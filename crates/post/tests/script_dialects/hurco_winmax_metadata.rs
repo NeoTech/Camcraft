@@ -10,10 +10,10 @@ use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{engine, machine};
 use serde_json::{json, Value};
 
-const SCRIPT: &str = include_str!("../../../assets/posts/hurco-winmax.cps");
+const SCRIPT: &str = include_str!("../../../../assets/posts/hurco-winmax.cps");
 
 fn vm10i() -> Value {
-    let m = parse_mch(include_str!("../../../assets/machines/hurco-vm10i.mch")).expect("hurco-vm10i.mch parses");
+    let m = parse_mch(include_str!("../../../../assets/machines/hurco-vm10i.mch")).expect("hurco-vm10i.mch parses");
     machine::mirror(&m)
 }
 

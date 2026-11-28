@@ -19,6 +19,7 @@ mod script_grblhal;
 mod script_haas;
 mod script_heidenhain;
 mod script_heidenhain_klartext;
+mod script_hurco_winmax;
 mod script_linuxcnc;
 mod script_mach3;
 mod script_mach4;

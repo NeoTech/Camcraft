@@ -5,12 +5,11 @@
 //! them current (`recorded_streams.rs`, app's `recorded_post_streams.rs`).
 //!
 //! Regenerate after an intentional change, then read the diff:
-//! `WRITE_GOLDEN=1 cargo test -p camcraft-post --test script_hurco_winmax`
+//! `WRITE_GOLDEN=1 cargo test -p camcraft-post --test script_goldens script_hurco_winmax::`
 //!
 //! Gate map (M4.4): covers assets/posts/hurco-winmax.cps, camcraft_post::post::engine,
 //! camcraft_post::post::cnc, the post binary.
 
-#[macro_use]
-mod recorded;
+use crate::recorded;
 
 post_suite!("hurco-winmax.cps");

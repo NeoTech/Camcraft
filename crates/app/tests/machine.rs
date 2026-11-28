@@ -39,6 +39,9 @@ mod axis_rows;
 // #3071: the hobby router frames on the Grbl 1.1 post.
 #[path = "machine/hobby_routers.rs"]
 mod hobby_routers;
+// #2573: the Hurco VM10i and the Hurco WinMax (NC) post at the app doors.
+#[path = "machine/hurco_vm10i.rs"]
+mod hurco_vm10i;
 // #4081: the laser machine kind and the laser head at the app doors.
 #[path = "machine/laser_kind.rs"]
 mod laser_kind;
