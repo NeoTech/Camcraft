@@ -49,6 +49,8 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     ("LinuxCNC", AssetFile("linuxcnc.cps")),
     // #2481: classic Grbl 1.1 - no canned cycles (drilling as plain moves), M0 tool change, 80-character lines.
     ("Grbl 1.1", AssetFile("grbl.cps")),
+    // #3192: FluidNC (ESP32, grbl-derived) - the Grbl 1.1 words, M0 tool change; not verified on a machine.
+    ("FluidNC", AssetFile("fluidnc.cps")),
     ("Doosan DNM", AssetFile("doosan-dnm.cps")),
     ("Makera Carvera", AssetFile("carvera.cps")),
     ("Mach4", AssetFile("mach4.cps")),
@@ -126,6 +128,8 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     ("LinuxCNC 3-axis", AssetFile("linuxcnc-3axis.mch")),
     // #2481: a generic Grbl 1.1 router / mill; pairs with the "Grbl 1.1" post.
     ("Grbl 3-axis", AssetFile("grbl-3axis.mch")),
+    // #3192: a generic 3040 hobby router (typical values, the owner confirms them); pairs with the "FluidNC" post.
+    ("3040 router (FluidNC)", AssetFile("fluidnc-3040.mch")),
     // #620: the PathPilot routers, each from its own manual / spec sheet
     // (the plain xsTECH from its spec sheet and knowledge base: no manual).
     ("Tormach 24R", AssetFile("tormach-24r.mch")),
@@ -150,6 +154,14 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     // #3038: the 1000x1500 frame, the smaller of the owner's and Ooznest's travel; Estlcam control, so no post is
     // named until #3735 (sources in docs/decisions/3038-workbee-estlcam.md).
     ("Ooznest WorkBee 1000x1500 (Estlcam)", AssetFile("ooznest-workbee-1000x1500.mch")),
+    // #3071: hobby router frames from the makers' published figures, on the
+    // "Grbl 1.1" post (sources in docs/decisions/3071-hobby-routers.md).
+    ("Carbide 3D Shapeoko 5 Pro 4x4", AssetFile("carbide3d-shapeoko-5-pro-4x4.mch")),
+    ("Carbide 3D Shapeoko 5 Pro 4x2", AssetFile("carbide3d-shapeoko-5-pro-4x2.mch")),
+    ("Carbide 3D Shapeoko 5 Pro 2x2", AssetFile("carbide3d-shapeoko-5-pro-2x2.mch")),
+    ("Inventables X-Carve 2021 1000 mm", AssetFile("inventables-x-carve-1000.mch")),
+    ("Inventables X-Carve Pro 4x4", AssetFile("inventables-x-carve-pro-4x4.mch")),
+    ("Inventables X-Carve Pro 4x2", AssetFile("inventables-x-carve-pro-4x2.mch")),
     // #614: Doosan DNM 5700 VMC (Fanuc 0i-MF). #1433: the plain 3-axis
     // machine, and the catalog's optional A table as its own entry (no
     // published nose_to_axis, so that one refuses until a setup states it).
@@ -368,6 +380,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "tinyg.cps") => Some(include_str!("../../../assets/posts/tinyg.cps")),
         ("posts", "linuxcnc.cps") => Some(include_str!("../../../assets/posts/linuxcnc.cps")),
         ("posts", "grbl.cps") => Some(include_str!("../../../assets/posts/grbl.cps")),
+        ("posts", "fluidnc.cps") => Some(include_str!("../../../assets/posts/fluidnc.cps")),
         ("posts", "doosan-dnm.cps") => Some(include_str!("../../../assets/posts/doosan-dnm.cps")),
         ("posts", "carvera.cps") => Some(include_str!("../../../assets/posts/carvera.cps")),
         ("posts", "mach4.cps") => Some(include_str!("../../../assets/posts/mach4.cps")),
@@ -407,7 +420,14 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "tinyg-3axis.mch") => Some(include_str!("../../../assets/machines/tinyg-3axis.mch")),
         ("machines", "linuxcnc-3axis.mch") => Some(include_str!("../../../assets/machines/linuxcnc-3axis.mch")),
         ("machines", "grbl-3axis.mch") => Some(include_str!("../../../assets/machines/grbl-3axis.mch")),
+        ("machines", "fluidnc-3040.mch") => Some(include_str!("../../../assets/machines/fluidnc-3040.mch")),
         ("machines", "ooznest-workbee-1000x1500.mch") => Some(include_str!("../../../assets/machines/ooznest-workbee-1000x1500.mch")),
+        ("machines", "carbide3d-shapeoko-5-pro-4x4.mch") => Some(include_str!("../../../assets/machines/carbide3d-shapeoko-5-pro-4x4.mch")),
+        ("machines", "carbide3d-shapeoko-5-pro-4x2.mch") => Some(include_str!("../../../assets/machines/carbide3d-shapeoko-5-pro-4x2.mch")),
+        ("machines", "carbide3d-shapeoko-5-pro-2x2.mch") => Some(include_str!("../../../assets/machines/carbide3d-shapeoko-5-pro-2x2.mch")),
+        ("machines", "inventables-x-carve-1000.mch") => Some(include_str!("../../../assets/machines/inventables-x-carve-1000.mch")),
+        ("machines", "inventables-x-carve-pro-4x4.mch") => Some(include_str!("../../../assets/machines/inventables-x-carve-pro-4x4.mch")),
+        ("machines", "inventables-x-carve-pro-4x2.mch") => Some(include_str!("../../../assets/machines/inventables-x-carve-pro-4x2.mch")),
         ("machines", "tormach-24r.mch") => Some(include_str!("../../../assets/machines/tormach-24r.mch")),
         ("machines", "tormach-xstech-pro.mch") => Some(include_str!("../../../assets/machines/tormach-xstech-pro.mch")),
         ("machines", "tormach-xstech.mch") => Some(include_str!("../../../assets/machines/tormach-xstech.mch")),
