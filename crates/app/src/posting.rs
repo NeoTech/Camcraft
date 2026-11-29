@@ -550,6 +550,9 @@ pub use mounts::{
     post_mounts_for_post_with_options, post_mounts_script, post_mounts_script_with_options,
     post_mounts_with_script_options, post_of_setup, PostedMount,
 };
+#[path = "posting_preview.rs"]
+mod preview;
+pub use preview::program_context;
 pub use per_op::{
     file_stem, post_per_op, post_per_op_for_post_with_options, post_per_op_script, post_per_op_script_with_options,
     post_per_op_with_script_options, PostedFile,
@@ -686,44 +689,12 @@ fn post_script_body_with(
     post: Option<&PostRef>,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, String> {
-    // #388: the program's one machine (a program over several refuses).
-    let mount = mounts::single(world, false)?;
-    let streams = op_streams_by(world, false)?;
-    // #1190: a turning dialect opens only what a lathe may run.
-    crate::lathe_voice::at_post(world, streams.iter().map(|(n, _)| n.as_str()), cps, label)?;
-    // #1232: and a post writes only for a machine kind it serves.
-    let names: Vec<&str> = streams.iter().map(|(n, _)| n.as_str()).collect();
-    let unserved = serves::refusal(world, &mount.setups, &names, &mount.machine, cps, label)?;
+    // The one mount, its records and the blocking checks (#2074: shared
+    // with the MCP document preview, so the two cannot disagree).
+    let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label)?;
     let machine = mount.machine;
-    let records = join_streams(streams);
-    // The verification gate (M2.3 D): the same two program-level
-    // judgments the Deviate cell shows, made binding. Evidence is
-    // computed here and now - never a cached verdict carried in from
-    // the viewer (the PostView law: a verdict about an older world
-    // must not release this one's metal).
-    // #1174: the workholding clause reads the dialect of THIS script.
-    let voice = post::dialect::work_voice(cps).map_err(|e| format!("post engine: {e}"))?;
-    let mut report = verification_report_by(world, &|_| voice);
-    report.problems.splice(0..0, unserved);
-    // #760: Control mode checks against the explicit script when invoked directly.
-    for msg in wcs_rotation::explicit_script_problems(world, cps) {
-        if !report.problems.contains(&msg) {
-            report.problems.push(msg);
-        }
-    }
-    // One file, one register per word (#196): two setups posting the same
-    // word from different placements refuse here - per-op files are exempt.
-    report.problems.extend(wcs_slot::shared_word_problems(world));
-    if !report.problems.is_empty() {
-        return Err(format!("post blocked - {}", report.problems.join("; ")));
-    }
     let stream = cnc::serialize(&records);
     let id = document_program_id(world, 1)?;
-    let mount_setup = mount
-        .setups
-        .first()
-        .cloned()
-        .or_else(|| crate::setup::active(world));
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
     // #2319: no mounted machine and a bad default file refuses by name.
     let mch = mounts::posted_machine_for(&machine)?;
@@ -750,7 +721,7 @@ fn post_script_body_with(
         program: out.program,
         line_pos,
         blocks: out.blocks,
-        not_judged: report.not_judged,
+        not_judged,
     })
 }
 
@@ -1410,6 +1381,7 @@ impl HeightRefs for OpParams {
             OpParams::Probe { clearance_z, .. } => vec![clearance_z],
             OpParams::PlasmaProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::WaterjetProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
+            OpParams::LaserProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::WireContour(p) => vec![&p.top_z, &p.bottom_z],
             OpParams::SinkerBurn(p) | OpParams::SinkerSideBurn(crate::operation::SinkerSideBurnOp { burn: p, .. }) => vec![&p.clearance_z, &p.top_z, &p.floor_z],
             OpParams::SlotUndercut(p) => {

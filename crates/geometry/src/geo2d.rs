@@ -17,6 +17,8 @@ use thiserror::Error;
 
 mod arc;
 mod clip_line;
+// #2440: a triangle against the inside of a ring.
+pub mod overlap;
 mod segments;
 mod slivers;
 mod sweep;

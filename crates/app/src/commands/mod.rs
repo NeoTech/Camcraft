@@ -83,6 +83,8 @@ pub mod tool;
 // #368: a tool's modelled body.
 pub mod tool_body;
 pub mod tool_assembly;
+// #4339: standalone tools converted to component stacks in one step.
+pub mod tool_convert;
 // #3645: the undoable pull of a user library component.
 pub mod component_sync;
 // #4389: holder files - export, and the import as one undo step.
@@ -170,11 +172,12 @@ pub use color_vision::{color_vision_of, color_vision_set};
 pub use set_wcs::{BoxPoint, OriginAt, SetWcsOrigin, place_setup_origin};
 pub use wcs_circle::SetWcsAtCircleCentre;
 pub use set_wcs_flip::SetWcsFlip;
-pub use tool::{AddTool, ChangeTool, DeleteTool, DuplicateTool, HolderPick};
+pub use tool::{AddTool, ChangeTool, DeleteTool, DuplicateTool, HolderPick, RenameTool};
 pub use tool_body::{LatheBodySpec, SetToolBody, ToolBodySpec};
 pub use tool_assembly::{DeleteDocumentComponent, EditDocumentComponent, SetToolAssembly, UpsertDocumentComponent};
 pub use component_sync::SyncDocumentComponent;
 pub use holder_file::{ImportHolders, export_holders};
+pub use tool_convert::ConvertToComponents;
 pub use tool_cutter::{ReshapeTool, SetToolCutter};
 pub use tool_import::{ImportMode, ImportReport, ImportTools};
 pub use electrode::ElectrodeFromFaces;

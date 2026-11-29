@@ -41,6 +41,8 @@
 //! user holder opens in the holder form (`holder_form`): each field an
 //! input, the drawing, the tools that use it; Apply is one undoable
 //! `EditDocumentComponent` that derives each of those tools again.
+//! #4339: "Convert to components…" opens a preview in place of the tool
+//! list (`convert`); its ticked rows convert in one undo step.
 //! Provenance: our own window, after the tool shape window pattern
 //! (`pages::tool_shape_editor_window`) and the egui `Window` docs; no
 //! HSMWorks material involved.
@@ -49,6 +51,7 @@ pub(crate) mod assembly_group;
 pub(crate) mod categories;
 pub(crate) mod component_edit;
 pub(crate) mod components;
+pub(crate) mod convert;
 mod details_tab;
 pub(crate) mod frame;
 pub(crate) mod holder_drawing;
@@ -252,20 +255,36 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
 
 /// One Apply queues the draft (`ChangeTool`, or `ReshapeTool` when a drawn
 /// cutter rides it) and, when the number changed, `SetToolNumber` - the
-/// same commands as Properties' Apply.
+/// same commands as Properties' Apply. A typed name lands last, and only
+/// if all earlier steps succeed.
 fn apply_tool(state: &mut State) {
-    let _ = state.with_library_draft(|state, _| {
+    let rename = state.library_rename();
+    let apply_fields = rename.is_none() || state.library_fields_changed();
+    let apply = state.with_library_draft(|state, _| {
+        use crate::state::CommandKind;
+
         let name = state.tool_ui.name.clone();
-        let apply = state.apply_tool_numbers(&name);
-        state.pending.push_back(apply);
-        super::tool_settings::push_number_if_changed(state, &name);
+        let mut steps = Vec::new();
+        if apply_fields {
+            steps.push(state.apply_tool_numbers(&name));
+            steps.extend(super::tool_settings::number_if_changed(state, &name));
+        }
+        if let Some((from, to)) = rename {
+            steps.push(CommandKind::RenameTool { from, to });
+        }
+        CommandKind::ApplyLibraryTool { name, steps }
     });
+    state.pending.extend(apply);
 }
 
 /// The full list, or the rail beside the editor when a tool is open.
 fn tools_page(ui: &mut Ui, state: &mut State) {
     if state.tool_library.as_ref().and_then(|v| v.open_tool()).is_none() {
-        list::draw(ui, state);
+        if state.tool_library.as_ref().is_some_and(|v| v.convert.is_some()) {
+            convert::draw(ui, state);
+        } else {
+            list::draw(ui, state);
+        }
         return;
     }
     let rail = rail_w(ui.available_width());

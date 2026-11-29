@@ -89,7 +89,7 @@ shank would rub a deep wall at a vertical pose.
 | Heights | Hop below clearance (Retract Z) | off |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
-| Passes | Tolerance | 0.05: levels drop by 2 x sqrt(tool radius x tolerance) |
+| Passes | Cusp height | 0.05: levels drop by 2 x sqrt(tool radius x cusp height) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 ## 5-Axis Parallel
@@ -110,10 +110,10 @@ the ball off its dead centre on flat-ish ground.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Passes | Stepover | Auto: from tolerance and tool by the scallop law, times the slope's cosine |
+| Passes | Stepover | Auto: from Cusp height and tool by the scallop law, times the slope's cosine |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
-| Passes | Tolerance | 0.05 |
+| Passes | Cusp height | 0.05 |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 A stated stepover is the flat-ground spacing; on a slope it follows the
@@ -192,7 +192,7 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 | Heights | Clearance Z / Top Z / Bottom Z | Top is the first line's plane, Bottom the last one's |
 | Passes | Stepover | Auto: by the scallop law, across the ruling |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
-| Passes | Tolerance | 0.05 |
+| Passes | Cusp height | 0.05 |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 ![Unsafe CamCraft five-axis swarf example with red collision paths along a cylindrical blade](../../../images/guide/op-multiaxis-swarf.png)
@@ -236,9 +236,9 @@ No catalog case yet.
 
 {{ <icon name="op-advanced-swarf" /> }} ![View of successive coarse and fine passes along a ruled flank.](../../../operation-paths.svg#AdvancedSwarf)
 
-**For:** Swarf run coarse to fine. Each rough pass relaxes the tolerance
+**For:** Swarf run coarse to fine. Each rough pass relaxes the Cusp height
 fourfold and doubles the spacing; the last pass cuts to the stated
-tolerance. Choose it over Swarf when one pass would take too much at
+Cusp height. Choose it over Swarf when one pass would take too much at
 once.
 
 Settings as Swarf, plus **Pass count** on the Passes tab: 2 on a new
@@ -266,7 +266,7 @@ an upright Z part axis and a horizontal X part axis.
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | mapped onto stations along the fitted axis: Top where the run starts, Bottom where it ends |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90, off the radial |
-| Passes | Tolerance | 0.05: stations drop by the scallop law |
+| Passes | Cusp height | 0.05: stations drop by the scallop law |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 **Common refusals:** "the model's normals share no rotation axis - a
@@ -379,7 +379,7 @@ neither, the axis is fitted to the model as for Rotary Contour.
 | Passes | Rotation axis | follows the machine |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
-| Passes | Tolerance | 0.05: the scallop budget between passes |
+| Passes | Cusp height | 0.05: the scallop budget between passes |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 **Common refusals:** "Rotary Flow needs at least one picked guide chain;

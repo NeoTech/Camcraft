@@ -95,7 +95,7 @@ does not verify the control settings, cables or fixtures of a real machine.
    the rotary's centreline.
 3. Add **Rotary Offset** to rough: set the radial **Stepdown** and the
    top and bottom stations.
-4. Add **Rotary Contour** with the ball tool, tolerance 0.05, lead and
+4. Add **Rotary Contour** with the ball tool, Cusp height 0.05, lead and
    lag at zero.
 5. Run both and read the refusals, if any. Post with the Doosan post.
 

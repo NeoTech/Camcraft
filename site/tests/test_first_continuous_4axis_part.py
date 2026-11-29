@@ -84,7 +84,7 @@ UI_STRINGS = {
     "Tool lead angle": UI + "kind_editors.rs",
     "Tool lag angle": UI + "kind_editors.rs",
     "Max tilt": UI + "kind_editors.rs",
-    "Tolerance": UI + "kind_editors.rs",
+    "Cusp height": UI + "kind_editors.rs",
     "Feed": UI + "kind_editors.rs",
     "Plunge feed": UI + "kind_editors.rs",
     "Climb milling": UI + "kind_editors.rs",
@@ -266,7 +266,7 @@ class FirstContinuousFourAxisProgram(unittest.TestCase):
                                        ("Tool lead angle", "lead_deg", 1.0, "Passes"),
                                        ("Tool lag angle", "lag_deg", 1.0, "Passes"),
                                        ("Max tilt", "max_tilt_deg", 1.0, "Passes"),
-                                       ("Tolerance", "tolerance", IN, "Passes"),
+                                       ("Cusp height", "tolerance", IN, "Passes"),
                                        ("Feed", "feed", IN, "Feeds"),
                                        ("Plunge feed", "plunge_feed", IN, "Feeds")):
             with self.subTest(setting=label):

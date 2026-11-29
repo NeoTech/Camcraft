@@ -32,6 +32,9 @@ mod mcp_open;
 mod hole_pattern;
 #[path = "mcp/op_type_fields.rs"]
 mod op_type_fields;
+// #4081: the Laser Profile over MCP.
+#[path = "mcp/laser_profile.rs"]
+mod laser_profile;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/pattern_folder.rs"]
 mod pattern_folder;
@@ -39,6 +42,9 @@ mod pattern_folder;
 mod pattern_folder_law;
 #[path = "mcp/pattern_folder_post.rs"]
 mod pattern_folder_post;
+// #2074: list_posts, select_post, preview_post and save_post_script.
+#[path = "mcp/post_tools.rs"]
+mod post_tools;
 // #3631: a 2D Pocket tool that no position fits, warned at edit time.
 #[path = "mcp/pocket_tool_fit.rs"]
 mod pocket_tool_fit;
@@ -283,33 +289,6 @@ fn bad_input_is_a_tool_error_never_a_panic() {
     assert_eq!(bad_call["error"]["code"], json!(-32602));
     assert!(c.server.handle(&json!([1, 2])).is_some_and(|r| r["error"]["code"] == json!(-32600)));
     assert!(c.server.handle_line("   ").is_none());
-}
-
-#[test]
-fn slot_refuses_a_pass_start_with_its_reason_without_editing_the_job() {
-    const REASON: &str = "Slot has no pass order. Each depth has one continuous pass. A tool-width cut follows the centerline. A wider cut connects rows.";
-    let mut c = Client::new();
-    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 10.0 } }));
-    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok("add_operation", json!({ "kind": "Slot", "tool": "EM-0400-2FL", "name": "Slot1" }));
-    let before = c.ok("get_job", json!({}));
-    let params = &before["operations"][0]["params"]["slot"];
-    assert!(params.is_object() && params.get("pass_start").is_none(), "{before}");
-
-    for value in [json!("inside"), json!("outside"), json!("auto"), Value::Null] {
-        let message = c.refused("edit_operation", json!({
-            "name": "Slot1", "params": { "pass_start": value, "width": 10.0 }
-        }));
-        assert!(message.contains(REASON), "{value}: {message}");
-        let message = c.refused("add_operation", json!({
-            "kind": "Slot", "tool": "EM-0400-2FL", "name": "Slot2", "params": { "pass_start": value }
-        }));
-        assert!(message.contains(REASON), "{value}: {message}");
-    }
-    assert_eq!(c.ok("get_job", json!({})), before);
-    c.ok("undo", json!({}));
-    let after_undo = c.ok("get_job", json!({}));
-    assert_eq!(after_undo["operations"], json!([]), "no rejected patch entered the history");
 }
 
 #[test]

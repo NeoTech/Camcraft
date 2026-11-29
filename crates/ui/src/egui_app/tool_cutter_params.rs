@@ -53,8 +53,12 @@ pub(super) fn params_block(ui: &mut Ui, state: &mut State, u: Unit) {
         }
         ui.end_row();
         labelled(ui, "flutes", |ui| size_cell(ui, u, &mut t.flute_len, form));
-        ui.label("");
-        ui.label("");
+        if t.tool_kind() == ToolKind::Dovetail {
+            labelled(ui, "corner R", |ui| len_cell(ui, u, &mut t.corner_r));
+        } else {
+            ui.label("");
+            ui.label("");
+        }
         ui.end_row();
         labelled(ui, "shank Ø", |ui| len_cell(ui, u, &mut t.shank_d));
         labelled(ui, "shank length", |ui| len_cell(ui, u, &mut t.shank_len));

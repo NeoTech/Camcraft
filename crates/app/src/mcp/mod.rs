@@ -71,6 +71,8 @@ mod pockets;
 // #1534: document and per-setup post options (`SetPostOptions` / `SetSetupPostOptions`).
 mod agie_inspection;
 mod post_options_tools;
+mod post_files;
+mod post_tools;
 mod post_offer_view;
 // #3915: what a re-import moved, in the `import_model` answer.
 mod reimport_changes;
@@ -81,6 +83,7 @@ mod setup_tools;
 mod source_names;
 mod tool_delete;
 mod tool_duplicate;
+mod tool_rename;
 mod tool_edit;
 mod tools;
 mod wcs_circle;
@@ -118,6 +121,7 @@ mod component_tools;
 mod holder_shape_tools;
 // #4389: holder files.
 mod holder_file_tools;
+mod convert_tools;
 
 // #183: the same tool table served live from inside the GUI, over a
 // loopback socket, against the app's own document and History.
@@ -177,6 +181,13 @@ impl Server {
         let (tx, rx) = std::sync::mpsc::channel();
         self.gate = Some(std::sync::Arc::new(std::sync::Mutex::new(rx)));
         tx
+    }
+
+    /// Test hook (#2074): the post tools read and write `.cps` files in
+    /// `dir` instead of the process's user posts folder.
+    #[doc(hidden)]
+    pub fn set_user_posts_dir(&mut self, dir: std::path::PathBuf) {
+        self.env.user_posts = Some(dir);
     }
 
     /// One wire line in, at most one wire line out (notifications get

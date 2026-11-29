@@ -11,6 +11,7 @@ mod crossing_buckets;
 mod crossing_retrace;
 mod crossing_touch;
 mod model_excess;
+mod undercut_dovetail;
 mod undercut_laws;
 mod verify_avoid;
 mod verify_avoid_undercut;
