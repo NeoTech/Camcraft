@@ -256,20 +256,30 @@ fn assert_hop_law(stream: &str, tag: &str) {
     assert_hop_law_from(stream, tag, false);
 }
 
-pub(super) fn assert_hop_law_from(stream: &str, tag: &str, from_start: bool) {
+/// Checks each cycle post and returns the posts that it checked.
+pub(super) fn assert_hop_law_from(stream: &str, tag: &str, from_start: bool) -> Vec<&'static str> {
     let hop = param(stream, "RetractPlane");
     let exit = param(stream, "ClearancePlane");
+    // These two posts deliberately refuse probe moves. Skip them only for a
+    // stream that probes; a cut-then-cycle stream still checks them.
+    let probes = stream_probes(stream);
+    let mut checked = Vec::new();
     for script in CYCLE_POSTS {
-        // The from-start fixture probes before its first cycle. These two
-        // posts deliberately refuse probe cycles.
-        if from_start && matches!(script, "mach3.cps" | "grblhal.cps") {
+        if probes && matches!(script, "mach3.cps" | "grblhal.cps") {
             continue;
         }
+        checked.push(script);
         let program = post(script, stream, tag).unwrap_or_else(|e| panic!("{script} {tag}: must post: {e}"));
         let r = check_from(&program, hop, exit, from_start);
         assert_eq!(r.holes, 2, "{script} {tag}: two holes drilled by cycle words:\n{program}");
         assert!(r.faults.is_empty(), "{script} {tag}: {:#?}\n{program}", r.faults);
     }
+    checked
+}
+
+/// True when the stream has a probe record (`GUARD`, `TOUCH`, `RETREAT`).
+pub(super) fn stream_probes(stream: &str) -> bool {
+    stream.lines().any(|l| ["GUARD ", "TOUCH ", "RETREAT "].iter().any(|k| l.starts_with(k)))
 }
 
 fn drill_retract() -> String {

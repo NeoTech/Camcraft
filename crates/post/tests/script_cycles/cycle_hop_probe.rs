@@ -57,12 +57,17 @@ ENDSECTION
 
 #[test]
 fn a_cycle_read_after_probing_or_cutting_is_seated_at_the_hop() {
-    assert_hop_law_from(PROBE_THEN_CYCLE, "probe_then_cycle", true);
+    let checked = assert_hop_law_from(PROBE_THEN_CYCLE, "probe_then_cycle", true);
+    // Mach3 and grblHAL refuse probe moves, so the probe case skips them.
+    assert_eq!(checked.len(), CYCLE_POSTS.len() - 2, "{checked:?}");
     let probe = "GUARD 10000 10000 5000 F 300000\nTOUCH 10000 10000 -5000 EXPECT 10000 10000 0 F 30000 M -\nRETREAT 0 0 1000 EXPECT 10000 10000 1000 F 300000\n";
     for movement in ["Plunge X 10000 Y 10000 Z 1000 F 300000\n", "Arc CW X 10000 Y 10000 Z 1000 F 300000 I 20000 J 10000\n"] {
         let stream = PROBE_THEN_CYCLE.replace(probe, movement).replace("PARAM StartZ 10.000000", "PARAM StartZ 1.000000").replace(" AT 0\n", " AT 1\n").replace(" AT 9\n", " AT 10\n");
         assert_ne!(stream, PROBE_THEN_CYCLE);
-        assert_hop_law_from(&stream, "cut_then_cycle", true);
+        // A cut has no probe move: each cycle post is checked, Mach3 and
+        // grblHAL included.
+        let checked = assert_hop_law_from(&stream, "cut_then_cycle", true);
+        assert_eq!(checked, CYCLE_POSTS, "cut_then_cycle must check each cycle post");
     }
 }
 
