@@ -27,6 +27,7 @@ mod haas_feed_decimal_point;
 mod heidenhain_arc_centre;
 mod heidenhain_block_form;
 mod hurco_winmax_isnc;
+mod hurco_winmax_limits;
 mod hurco_winmax_metadata;
 mod hurco_winmax_post;
 mod lathe_live_feed_cap;

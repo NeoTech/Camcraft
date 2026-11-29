@@ -7,8 +7,10 @@
 //! Gate map: covers assets/posts/hurco-winmax.cps, camcraft_post::post::engine.
 
 use camcraft_post::machine::parse_mch;
+use camcraft_post::post::options::{declared_options, resolve_options, OptionValue};
 use camcraft_post::post::{engine, machine};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 const SCRIPT: &str = include_str!("../../../../assets/posts/hurco-winmax.cps");
 
@@ -91,4 +93,34 @@ fn hurco_m140_and_m126_options_write_their_blocks() {
     let z = after.find("G00 Z6.").expect("Z first");
     let xy = after.find("G00 X0. Y0.").expect("then X/Y");
     assert!(z < xy, "Z before X/Y after M140:\n{p}");
+}
+
+/// The app posts with the declared defaults (`merge_post_options`), not with the
+/// fallbacks in the script's `optBool` calls: the two must stay off.
+#[test]
+fn hurco_declared_defaults_keep_the_opt_in_words_off() {
+    let schema = declared_options(SCRIPT).expect("declaredOptions parses");
+    for key in ["toolLengthOffset", "retractAlongToolVector", "shortestRotaryPath"] {
+        let opt = schema.iter().find(|o| o.key == key).unwrap_or_else(|| panic!("{key} is declared"));
+        assert_eq!(opt.default, OptionValue::Bool(false), "{key} must default to off");
+    }
+    let defaults = Value::Object(resolve_options(&schema, &BTreeMap::new()).expect("defaults resolve"));
+    let out = engine::run_with(SCRIPT, &vm10i(), &two_ops(562, 4), &defaults).expect("declared defaults post");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let p = &out.program;
+    assert!(p.contains("T562 M6\n"), "tool change:\n{p}");
+    for word in ["G43", " H", "M126", "M127", "M140"] {
+        assert!(!p.contains(word), "the declared defaults must write no {word}:\n{p}");
+    }
+    let bare = engine::run(SCRIPT, &vm10i(), &two_ops(562, 4)).expect("fallbacks post");
+    assert_eq!(*p, bare.program, "the declared defaults and the script fallbacks must agree");
+}
+
+/// The parser reads the tool changer from the root `tooling` table.
+#[test]
+fn vm10i_states_its_tool_changer_where_the_parser_reads_it() {
+    let m = parse_mch(include_str!("../../../../assets/machines/hurco-vm10i.mch")).expect("hurco-vm10i.mch parses");
+    assert_eq!(m.tool_count, Some(24));
+    assert_eq!(m.spindle_mount.as_deref(), Some("CAT40"));
+    assert_eq!(m.default_holder.as_deref(), Some("CAT40 ER32"));
 }

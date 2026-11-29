@@ -10,6 +10,7 @@ mod mazak_sequence_labels;
 mod probe_dialects;
 mod probe_guard;
 mod probe_hurco_winmax;
+mod probe_hurco_winmax_limits;
 mod probe_report;
 mod probe_rotated_wcs;
 mod probe_spindle;

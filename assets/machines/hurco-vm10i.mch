@@ -12,11 +12,8 @@
         { "id": "head", "name": "head", "type": "head",
           "spindle": { "min_speed": 100.0, "max_speed": 12000.0, "power": 11.0, "rigid_tapping": true },
           "tool_station": {
-            "number_of_tools": 24,
             "max_tool_length": 250.0,
             "max_tool_diameter": 80.0,
-            "spindle_mount": "CAT40",
-            "default_holder": "CAT40 ER32",
             "coolants": [
               { "name": "Flood", "mCode": "M8" },
               { "name": "Mist", "mCode": "M7" }
@@ -29,5 +26,6 @@
     "X": { "coordinate": 0, "max_normal_speed": 28000.0, "max_rapid_speed": 28000.0 },
     "Y": { "coordinate": 1, "max_normal_speed": 28000.0, "max_rapid_speed": 28000.0 },
     "Z": { "coordinate": 2, "max_normal_speed": 28000.0, "max_rapid_speed": 28000.0 }
-  } } }
+  } } },
+  "tooling": { "number_of_tools": 24, "spindle_mount": "CAT40", "default_holder": "CAT40 ER32" }
 }

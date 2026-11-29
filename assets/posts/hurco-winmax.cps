@@ -154,6 +154,32 @@ function ff(v) {
   if (!unitInch) return String(Math.round(n));
   return pt(trimNum(n.toFixed(2)));
 }
+// A tap cuts the pitch F / S (#3699): its feed keeps three mm or four inch decimals.
+function ft(v) {
+  var s = fn(Number(v) * unitScale);
+  return unitInch ? pt(s) : s;
+}
+// The F word of a move, or "" after a refusal by name: a feed that writes as zero is never posted.
+function feedWord(v, what, tap) {
+  var s = tap ? ft(v) : ff(v);
+  if (!(Number(s) > 0)) {
+    msg(who() + what + " feed " + v + " mm/min writes as F" + s + " - refused");
+    return "";
+  }
+  return "F" + s;
+}
+// A tap whose written F and S do not hold the pitch to 0.01 percent is refused by name.
+function tapPitchHolds(feed, g) {
+  var speed = Math.round(sRpm);
+  var written = Number(ft(feed)) * (unitInch ? 25.4 : 1);
+  var want = sRpm > 0 ? feed / sRpm : 0;
+  var got = speed > 0 ? written / speed : 0;
+  if (!(want > 0 && Math.abs(got - want) / want <= 1e-4)) {
+    msg(who() + "tapping cycle " + g + " feed " + feed + " mm/min at " + sRpm + " rpm posts as F" + ft(feed) + " S" + speed + " - refused: the written pitch differs by more than 0.01 percent");
+    return false;
+  }
+  return true;
+}
 function cleanComment(s) {
   var c = String(s).replace(/[^\x20-\x7E]/g, " ").replace(/[();*]/g, " ").replace(/\s+/g, " ").trim();
   if (/^\s*(MSG|DEBUG|PROBEOPEN|PROBECLOSE|LOGOPEN|LOGCLOSE|LOGAPPEND|LOG)\s*[,:]/i.test(c)) {
@@ -245,6 +271,8 @@ function seqPrefix() {
   var emit = mode === "always" || (mode === "tool-change" && seqNextForce);
   if (!emit) return "";
   seqNextForce = false;
+  // N9001..N9999 are the probe branch targets (probeLabel): a sequence number never takes one.
+  if (seqNext >= 9001 && seqNext <= 9999) seqNext = 10000;
   var n = "N" + seqNext;
   seqNext += seqInc;
   return n + (optBool("separateWordsWithSpace", true) ? " " : "");
@@ -253,7 +281,22 @@ function seqPrefix() {
 function block(words) {
   start();
   var sep = optBool("separateWordsWithSpace", true) ? " " : "";
-  writeln(seqPrefix() + words.join(sep));
+  var line = seqPrefix() + words.join(sep);
+  // #1386: omit an explanation that does not fit; never cut executable words.
+  var c = explain(words);
+  if (c && line.length + 1 + c.length <= 80) line += " " + c;
+  writeln(line);
+}
+
+// The target block of a probe branch: the bare N word, with no sequence number before it.
+function probeLabel() {
+  var lbl = probeLabelNext++;
+  if (lbl > 9999) msg(who() + "the program needs more than 999 probe branch labels (N9001..N9999)");
+  return lbl;
+}
+function labelBlock(lbl) {
+  start();
+  writeln("N" + lbl);
 }
 
 function note(text) {
@@ -645,11 +688,14 @@ function onRadiusCompensation(mode) {
   if (m === "off" || m === "0") {
     compG = compOn ? "G40" : "";
     compD = "";
-  } else if (m === "left" || m === "1") {
-    compG = "G41";
-    compD = "D" + ni(tNo);
-  } else if (m === "right" || m === "2") {
-    compG = "G42";
+  } else if (m === "left" || m === "1" || m === "right" || m === "2") {
+    // Hurco online help, Tool and Radius Offsets (G40-G49): a D word overrides the Tool Setup
+    // radius, and the register table ends at D200.
+    if (!(tNo >= 1 && tNo <= 200)) {
+      msg(who() + "tool " + ni(tNo) + " has no Hurco WinMax radius offset register (G41/G42 D01..D200) - cutter compensation in the control is refused");
+      return;
+    }
+    compG = (m === "left" || m === "1") ? "G41" : "G42";
     compD = "D" + ni(tNo);
   }
 }
@@ -689,7 +735,9 @@ function onLinear() {
   if (has(p.FeedRate)) {
     var fv = Number(p.FeedRate);
     if (!(fv > 0)) { msg(who() + "non-positive feed rate on linear move"); return; }
-    w.push("F" + ff(fv));
+    var fl = feedWord(fv, "linear move", false);
+    if (!fl) return;
+    w.push(fl);
   }
   block(w);
 }
@@ -801,6 +849,7 @@ function onCircular() {
   var cz = has(ijk.K) ? Number(ijk.K) : sz;
   var fv = has(p.FeedRate) ? Number(p.FeedRate) : null;
   if (fv !== null && !(fv > 0)) { msg(who() + "non-positive feed rate on arc"); return; }
+  if (fv !== null && !feedWord(fv, "arc", false)) return;
 
   if (optBool("useRadiusArcs", false) && emitRadiusArc(p, g, planeNum, sx, sy, sz, ex, ey, ez, cx, cy, cz, ccw, fv)) {
     curX = ex; curY = ey; curZ = ez;
@@ -912,6 +961,11 @@ function onCycle() {
       msg(who() + "dwell P is not valid on Hurco WinMax ISNC floating tapping (G84)");
       return;
     }
+    // Hurco online help, Special Program Support (tapping): G84 taps clockwise, also after M4.
+    if (spinRev) {
+      msg(who() + "left-hand floating tapping is refused: Hurco WinMax ISNC G84 taps right-hand (use rigid tapping, G84.3)");
+      return;
+    }
     g = "G84";
   } else if (kind === "TAP") {
     if (rawDwell > 0) {
@@ -948,13 +1002,17 @@ function onCycle() {
   var zVal = Number(p.Z);
   var rVal = has(p.R) ? Number(p.R) : 0;
   var fVal = Number(fRaw);
-  var sig = [g, fu(zVal - orgZ), fu(rVal - orgZ), qStr, pStr, ff(fVal)].join("|");
+  var isTap = kind === "TAP";
+  if (isTap && !tapPitchHolds(fVal, g)) return;
+  var fCyc = feedWord(fVal, "canned cycle " + g, isTap);
+  if (!fCyc) return;
+  var sig = [g, fu(zVal - orgZ), fu(rVal - orgZ), qStr, pStr, fCyc].join("|");
 
   if (!inCycle || sig !== cycleSig) {
     var blk = ["G99", g, "X" + fu(xVal - orgX), "Y" + fu(yVal - orgY), "Z" + fu(zVal - orgZ)];
     if (qStr) blk.push(qStr);
     if (pStr) blk.push(pStr);
-    blk.push("R" + fu(rVal - orgZ), "F" + ff(fVal));
+    blk.push("R" + fu(rVal - orgZ), fCyc);
     block(blk);
     inCycle = true;
     cycleSig = sig;
@@ -990,12 +1048,14 @@ function onProbeMove() {
   }
   if (!xyFirst(p.X, p.Y, p.Z, false)) return;
   restorePlane();
-  block(["G31", "X" + fu(Number(p.X) - orgX), "Y" + fu(Number(p.Y) - orgY), "Z" + fu(Number(p.Z) - orgZ), "F" + ff(Number(p.Feed))]);
+  var fp = feedWord(Number(p.Feed), "probe move G31", false);
+  if (!fp) return;
+  block(["G31", "X" + fu(Number(p.X) - orgX), "Y" + fu(Number(p.Y) - orgY), "Z" + fu(Number(p.Z) - orgZ), fp]);
   // Hurco's NCPP variable summary defines #3020: 1 = touch, 0 = no touch.
-  var lbl = probeLabelNext++;
+  var lbl = probeLabel();
   block(["IF[#3020EQ1]GOTO" + lbl]);
   block(["#3000=2(PROBE NO CONTACT)"]);
-  block(["N" + lbl]);
+  labelBlock(lbl);
   var slot = Math.round(num(p.Measure, -1));
   if (slot >= 0) {
     var info = probeAxisInfo(p);
@@ -1011,11 +1071,13 @@ function onProbeGuard() {
   endCycle();
   if (!xyFirst(p.X, p.Y, p.Z, false)) return;
   restorePlane();
-  block(["G31", "X" + fu(Number(p.X) - orgX), "Y" + fu(Number(p.Y) - orgY), "Z" + fu(Number(p.Z) - orgZ), "F" + ff(Number(p.Feed))]);
-  var lbl = probeLabelNext++;
+  var fp = feedWord(Number(p.Feed), "probe move G31", false);
+  if (!fp) return;
+  block(["G31", "X" + fu(Number(p.X) - orgX), "Y" + fu(Number(p.Y) - orgY), "Z" + fu(Number(p.Z) - orgZ), fp]);
+  var lbl = probeLabel();
   block(["IF[#3020EQ0]GOTO" + lbl]);
   block(["#3000=1(PROBE UNEXPECTED CONTACT)"]);
-  block(["N" + lbl]);
+  labelBlock(lbl);
   curX = Number(p.X); curY = Number(p.Y); curZ = Number(p.Z);
 }
 
@@ -1024,7 +1086,9 @@ function onProbeRetreat() {
   seatKnown = true;
   startPreamble();
   endCycle();
-  block(["G91", "G01", "X" + fu(num(p.DeltaX, 0)), "Y" + fu(num(p.DeltaY, 0)), "Z" + fu(num(p.DeltaZ, 0)), "F" + ff(Number(p.Feed))]);
+  var fr = feedWord(Number(p.Feed), "probe back-off", false);
+  if (!fr) return;
+  block(["G91", "G01", "X" + fu(num(p.DeltaX, 0)), "Y" + fu(num(p.DeltaY, 0)), "Z" + fu(num(p.DeltaZ, 0)), fr]);
   block(["G90"]);
 }
 
@@ -1034,6 +1098,15 @@ function onProbeResult() {
   endCycle();
   var axes = Array.isArray(p.Axes) ? p.Axes : [];
   var tol = num(p.Tolerance, 0.5);
+  // The written limit is never wider than the stated one: round down at the output step
+  // (0.013 mm is LE0.0005 in inch, not LE0.001), and refuse a limit that writes as zero.
+  var tolStep = unitInch ? 1e4 : 1e3;
+  var tolOut = Math.floor(tol * unitScale * tolStep + 1e-6) / tolStep;
+  if (!(tolOut > 0)) {
+    msg(who() + "probe tolerance " + tol + " mm writes as 0 at the output resolution - refused");
+    return;
+  }
+  var tolWord = trimNum(tolOut.toFixed(unitInch ? 4 : 3));
   var setX = false, setY = false, setZ = false;
   for (var i = 0; i < axes.length; i++) {
     var ax = axes[i];
@@ -1047,10 +1120,10 @@ function onProbeResult() {
     var org = letter === "Z" ? orgZ : (letter === "Y" ? orgY : orgX);
     var exp = trimNum(((Number(ax.Expected) - org) * unitScale).toFixed(unitInch ? 4 : 3));
     block(["#" + devVar + "=" + avg + "-" + exp]);
-    var lbl = probeLabelNext++;
-    block(["IF[ABS[#" + devVar + "]LE" + trimNum((tol * unitScale).toFixed(3)) + "]GOTO" + lbl]);
+    var lbl = probeLabel();
+    block(["IF[ABS[#" + devVar + "]LE" + tolWord + "]GOTO" + lbl]);
     block(["#3000=3(PROBE TOLERANCE EXCEEDED)"]);
-    block(["N" + lbl]);
+    labelBlock(lbl);
     if (letter === "X") setX = true;
     if (letter === "Y") setY = true;
     if (letter === "Z") setZ = true;

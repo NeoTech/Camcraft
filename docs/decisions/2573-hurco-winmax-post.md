@@ -105,3 +105,40 @@ Cost to change later: low (`assets/posts/hurco-winmax.cps`,
   when that parameter is Yes. When it is No, a `T` word alone changes the tool.
   The post also cannot know the next tool: `programTools` is sorted by number,
   not by tool-change order. Follow-up issue #4113 holds this work.
+- **Decided (review fix round 3):** A tap feed (`G84`, `G84.2`, `G84.3`)
+  keeps three mm or four inch decimals. A tap whose written `F` and `S` do not
+  hold the pitch to 0.01 percent is refused by name. Each feed that writes as
+  `F0` is refused by name.
+  **Why:** The control cuts the pitch `F / S`. A 0.3 mm tap at 115 rpm posted
+  `F35` for 34.5 mm/min, a 1.45 percent pitch error. This is the rule of
+  `fanuc.cps` (#3699).
+  **Dropped:** more decimals on each feed word, which moves recorded programs.
+- **Decided:** A left-hand floating tap is refused by name.
+  **Why:** Hurco's online help (Special Program Support, tapping) says that
+  `G84` taps clockwise, also after `M4`. The post wrote `S.. M4` and `G84`.
+  The left-hand rigid tap (`G84.3`) stays.
+  **Dropped:** a left-hand floating cycle word. Its form was not checked on a
+  control.
+- **Decided:** `G41`/`G42` with a tool number outside 1..200 is refused by
+  name.
+  **Why:** Hurco's online help (Tool and Radius Offsets (G40-G49)) gives 200
+  radius registers, and a `D` word overrides the Tool Setup radius.
+  **Dropped:** `G41`/`G42` with no `D` word for a high tool number. That form
+  was not checked on a control.
+- **Decided:** The probe tolerance is rounded down at the output step (four
+  inch decimals). A tolerance that writes as zero is refused by name.
+  **Why:** Inch output wrote `LE0.001` (0.0254 mm) for a 0.013 mm tolerance.
+  A written limit must not be wider than the stated limit.
+- **Decided:** A probe branch target is the bare word `N9001`..`N9999`, with
+  no sequence number before it. A sequence number that reaches 9001 continues
+  at 10000.
+  **Why:** With sequence numbers on, a block number could be equal to a
+  `GOTO` target. The control could then branch to the wrong block.
+  **Dropped:** a refusal of sequence numbers in a program that probes.
+- **Decided:** `block()` appends `explain(words)` when the complete line fits
+  in 80 characters. The words that the shared table does not know (`G84.2`,
+  `M140`, `M126`) get no comment.
+  **Why:** The post declares `explains = "paren"`, but Explain G-code had no
+  effect.
+- **Decided:** `hurco-vm10i.mch` states the tool count, the spindle mount and
+  the default holder in the root `tooling` table, where the parser reads them.
