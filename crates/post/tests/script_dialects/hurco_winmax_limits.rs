@@ -117,6 +117,41 @@ fn hurco_feed_that_writes_as_zero_is_refused_by_name() {
     .join("\n");
     let why = refusal(engine::run_with(&cps(), &vm10i(), &linear, &json!({})));
     assert!(why.contains("linear move feed") && why.contains("writes as F0"), "{why}");
+    let arc = linear.replace(
+        "Feed X 0 Y 0 Z -1000 F 300",
+        "Feed X 0 Y 0 Z -1000 F 400000\nArc CW X 8000 Y 0 Z -1000 F 300 I 4000 J 0",
+    );
+    let res = engine::run_with(&cps(), &vm10i(), &arc, &json!({}));
+    if let Ok(out) = &res {
+        assert!(!out.program.lines().any(|l| l.starts_with("G02")), "the arc was written:\n{}", out.program);
+    }
+    let why = refusal(res);
+    assert!(why.contains("arc feed") && why.contains("writes as F0"), "{why}");
+}
+
+/// Each probe move (G31 touch, G31 guard, back-off) with a feed that writes as F0 is refused by name.
+#[test]
+fn hurco_probe_feed_that_writes_as_zero_is_refused_by_name() {
+    let stream = read("crates/post/tests/recorded/streams/probe.cnc");
+    let cases = [
+        ("GUARD 30000 30000 25000 F 300000", "probe move G31 feed"),
+        ("TOUCH 43000 30000 15000 EXPECT 38000 30000 15000 F 300000 M -", "probe move G31 feed"),
+        ("RETREAT -1000 0 0 EXPECT 37000 30000 15000 F 300000", "probe back-off feed"),
+    ];
+    for (line, what) in cases {
+        assert!(stream.contains(line), "the recorded probe stream has no line {line:?}");
+        let slow = stream.replacen(line, &line.replacen(" F 300000", " F 300", 1), 1);
+        let res = engine::run_with(&cps(), &json!({}), &slow, &json!({}));
+        if let Ok(out) = &res {
+            // The refused move is not written: each G31 and each back-off that posts keeps a feed above zero.
+            for l in out.program.lines().filter(|l| l.contains("G31") || l.contains("G91 G01")) {
+                let f = l.split_whitespace().find_map(|w| w.strip_prefix('F')).unwrap_or("");
+                assert!(f.parse::<f64>().is_ok_and(|v| v > 0.0), "{line}: a probe move posted without a feed: {l}");
+            }
+        }
+        let why = refusal(res);
+        assert!(why.contains(what) && why.contains("writes as F0"), "{line}: {why}");
+    }
 }
 
 #[test]
