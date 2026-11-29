@@ -16,6 +16,10 @@ use camcraft_app::machine::validate::validate_text;
 use camcraft_app::machine::Kind;
 use camcraft_app::posting;
 
+// #3244: the Mikron WF3 DCM (LinuxCNC) machine file (suite directory, #3187).
+#[path = "machine_library/mikron_wf3.rs"]
+mod mikron_wf3;
+
 /// A good 3-axis mill; `patch` edits its JSON before it is written out.
 fn mill(patch: impl FnOnce(&mut serde_json::Value)) -> String {
     let mut v = serde_json::json!({

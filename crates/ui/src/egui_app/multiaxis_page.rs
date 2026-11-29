@@ -61,8 +61,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_PASSES {
                 axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
                 shank_avoid_editor(ui, shank_avoid);
-                prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
-                hint(ui, "the finish budget: levels drop by 2 x sqrt(tool radius x tolerance), so the cusp under the ball stays within it");
+                prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
+                hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball stays within it");
                 hint(ui, "the rings are the waterline's; the leaning spindle is what makes this a 5-axis op");
             }
             if tab == SEC_FEEDS {
@@ -113,11 +113,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
                     num(ui, u, s)
                 });
-                hint(ui, "Auto: from tolerance and tool by the scallop law, times the slope's cosine. Stated: flat-ground spacing; on a slope it follows the terrain's cosine");
+                hint(ui, "Auto: from cusp height and tool by the scallop law, times the slope's cosine. Stated: flat-ground spacing; on a slope it follows the terrain's cosine");
                 axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
                 shank_avoid_editor(ui, shank_avoid);
-                prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
-                hint(ui, "the finish budget: lines are spaced and levels drop from it, so the cusp under the ball stays within it");
+                prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
+                hint(ui, "the finish budget: lines are spaced and levels drop from the cusp height, so the cusp under the ball stays within it");
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
@@ -170,11 +170,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
                     num(ui, u, s)
                 });
-                hint(ui, "Auto: from tolerance and tool by the scallop law, times the slope's cosine. Stated: flat-ground spacing; on a slope it follows the terrain's cosine");
+                hint(ui, "Auto: from cusp height and tool by the scallop law, times the slope's cosine. Stated: flat-ground spacing; on a slope it follows the terrain's cosine");
                 axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
                 shank_avoid_editor(ui, shank_avoid);
-                prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
-                hint(ui, "the finish budget: lines are spaced and levels drop from it, so the cusp under the ball stays within it");
+                prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
+                hint(ui, "the finish budget: lines are spaced and levels drop from the cusp height, so the cusp under the ball stays within it");
                 hint(ui, "the lines follow the surface's own least-curving direction; flat ground is cut in straight passes");
             }
             if tab == SEC_FEEDS {
@@ -282,10 +282,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
                     num(ui, u, s)
                 });
-                hint(ui, "Auto: from tolerance and tool by the scallop law. Stated: developed spacing at the band's outermost radius");
+                hint(ui, "Auto: from cusp height and tool by the scallop law. Stated: developed spacing at the band's outermost radius");
                 rotary_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
-                prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
-                hint(ui, "the scallop budget: the flow passes blend between the picked chains and the cusps between them stay within it");
+                prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
+                hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them stay within it");
                 hint(ui, "the guide: the picked edge chains span the band - pick them on the Geometry tab; a pick that is not an edge chain refuses by name");
             }
             if tab == SEC_FEEDS {

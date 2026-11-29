@@ -37,7 +37,7 @@ does not judge posed programs.
 1. Mount `tilthead.mch` with `fanuc.cps` or `doosan-dnm.cps`.
 2. Import a part with a ruled wall (a bladed or tapered side wall).
 3. Add **Swarf** with a flat or bull-nose tool. Leave lead and lag at
-   zero, set Max tilt to 90, and leave **Stepover** empty so the tolerance
+   zero, set Max tilt to 90, and leave **Stepover** empty so Cusp height
    sets it.
 4. Run it. If the model is doubly curved, the refusal names it; use
    **5-Axis Parallel** instead.

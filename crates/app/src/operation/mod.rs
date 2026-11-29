@@ -122,6 +122,8 @@ pub mod probe_op;
 pub mod plasma_op;
 // #1883: the Waterjet Profile's seed and generation glue.
 pub mod waterjet_op;
+// #4081: the laser profile's seed and generation glue.
+pub mod laser_op;
 // #894: the thread-milling operation's door, kernel plan and its two verdict readings.
 pub mod thread_op;
 mod thread_entry;
@@ -133,6 +135,8 @@ pub mod wire_op;
 pub mod wire_comp;
 mod agie_profile;
 mod agie_die;
+mod planner_switch;
+pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;

@@ -877,6 +877,40 @@ function startPreamble() {
   aiccOn();                  // #2603: after G68, so G68 / G69 stay outside AICC
 }
 
+// #4511 review: a bare G49 can move the tool by its offset when TCPM is
+// cancelled. Public manuals settle that it CAN move; the direction and
+// distance are installation parameters a post cannot read. The post
+// therefore cancels at a setup-change stop only when the section ends at
+// a verified clearance pose AND the machine declares the cancellation
+// verified for its installation. Every other case is refused by name.
+var TCP_CANCEL_VERIFIED = "tcp-cancellation-verified";
+var exitClear = false;  // the section's last move is a verified clearance exit
+
+// The declaration rides the existing machine installation fact
+// controller.identity.installed_options; no new machine field is needed.
+function cancellationVerified() {
+  var id = (typeof machine !== "undefined" && machine) ? machine.controllerIdentity : undefined;
+  if (!id || !id.installed_options) return false;
+  for (var i = 0; i < id.installed_options.length; i++) {
+    if (String(id.installed_options[i]) === TCP_CANCEL_VERIFIED) return true;
+  }
+  return false;
+}
+// A verified exit: a rapid ending at or above the section's stated
+// clearance height, with the tool still tilted. Tip height alone is not
+// the safe envelope - the declaration above establishes that too.
+function verifiedClearExit() {
+  if (!has(properties.Z)) return false;
+  var c = has(clearZ) ? clearZ : (has(hopZ) ? hopZ : null);
+  if (!has(c) || Number(properties.Z) < Number(c) - 1e-6) return false;
+  var ls = ["A", "B", "C"];
+  for (var i = 0; i < ls.length; i++) {
+    if (has(properties[ls[i]]) && Math.abs(Number(properties[ls[i]])) > 1e-6) return true;
+  }
+  return false;
+}
+function onCommand(name) { exitClear = false; }  // before every motion; onRapid may re-arm it
+
 // The op's after-action (#110), written once its spindle has stopped:
 // the stream says nothing to carry on, or PARAM AfterOperation
 // optional-stop / stop / home. The ask resets here, so the next
@@ -890,6 +924,20 @@ function afterOp() {
   if (next && (ask === "optional-stop" || ask === "stop")) {
     // #1532: a setup change - Z up to its reference point, clear of
     // the part, then say what comes next before the stop.
+    // #4511: a reference return under G43.4 is not safe. Cancel TCPM
+    // first, in the same order as the Go home branch below - but only
+    // where the exit pose and the installation make that cancellation
+    // safe. Otherwise refuse by name; never write G28 under G43.4.
+    if (tcpmOn) {
+      if (!exitClear || !cancellationVerified()) {
+        var why = !cancellationVerified()
+          ? "the machine does not declare '" + TCP_CANCEL_VERIFIED + "' in controller.identity.installed_options, so the cancellation motion is not verified for this installation"
+          : "the section's last move is not a rapid to its stated clearance plane";
+        throw new Error("Fanuc: " + coolantWho() + "the setup change to '" + next + "' after a G43.4 section cannot cancel compensation safely: " + why +
+          " - refusing the program; post a verified clearance exit and declare the verified installation before a setup-change stop");
+      }
+      block(["G49"]); tcpmOn = false;
+    }
     retractHome(false);
     if (optStr("safeRetract", "G28") !== "G53") block(["G90"]);
     note("SETUP CHANGE - NEXT: " + next);
@@ -1040,6 +1088,7 @@ function onRapid() {
   if (!xyFirst(properties.X, properties.Y, properties.Z, false)) return;  // #1633: refused - the move is not written
   block(["G00"].concat(xyz(properties), tw));
   heldAngles(properties, tw);
+  exitClear = verifiedClearExit();  // #4511 review: last move wins
 }
 // #885: a feed that turns a rotary under G43.4. Tool centre point
 // control reads F as the tip's speed relative to the work, the rotaries

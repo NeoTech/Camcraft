@@ -101,7 +101,8 @@ var inch = false;          // the document's unit is inch (onOpen, #902: postOpt
 // ------------------------------------------------------------ helpers
 // The stream speaks mm and mm/min. An inch program gets every length and
 // feed divided by 25.4 and written at four decimals (a tenth of a
-// thousandth); a metric one keeps mm at three. Angles and rpm never scale.
+// thousandth); a metric one keeps mm at three. G64 is an exception (below).
+// Angles and rpm never scale.
 function has(v) { return v !== null && v !== undefined && isFinite(v); }
 function trim(s) {
   if (s.indexOf(".") >= 0) s = s.replace(/0+$/, "").replace(/\.$/, "");
@@ -591,18 +592,18 @@ function beltNote(rpm) {
 // when the tool is not in the tray, and G43 H applies the length the
 // tool table holds (measured by the tool setter).
 // #616: per-operation smoothing, only when the document turned it on
-// (the stream then carries PARAM Smoothing / SmoothingMode). LinuxCNC path blending: G64 P is the deviation the trajectory planner may take.
+// (the stream then carries PARAM Smoothing / SmoothingMode). G64 P sets the
+// allowed path deviation.
 // Written after the preamble, undone at the section's end so no
 // tolerance leaks into the next operation.
-// The header's path-blending tolerance (#616: shared by the header and
-// the per-section reset, one constant).
-function blendP() { return inch ? "P0.001" : "P0.025"; }
-// #4147: PathPilot / LinuxCNC reads G64 P0 as G64 with no deviation limit.
-// Clamp positive tolerances that round to zero under fu() to the smallest
-// positive value (0.001 mm, 0.0001 in). Never write P0.
+// Tormach's G64/M59 Guide and Post Processor Guidelines specify inches
+// even under G21 (#4516). The header and the section reset use 0.001 in.
+function blendP() { return "P0.001"; }
+// #4147: never write P0. Use the smallest positive value at this precision
+// when the tolerance rounds to zero.
 function tolP(tol) {
-  var s = fu(tol);
-  return (s === "0" || s === "-0") ? (inch ? "P0.0001" : "P0.001") : "P" + s;
+  var s = has(tol) ? trim((tol / 25.4).toFixed(4)) : "0";
+  return s === "0" ? "P0.0001" : "P" + s;
 }
 function smoothOn() {
   if (!(smoothTol > 0)) return;

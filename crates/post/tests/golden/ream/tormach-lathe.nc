@@ -1,7 +1,7 @@
 (synthetic program, posted for syntax conformance)
 (CAMCRAFT)
 G7 G18 G21 G90 G91.1 G40 G95
-G64 P0.025
+G64 P0.001
 (OPERATION: Ream - G54)
 G54
 (T0303 REAMER 8H7 - D8)

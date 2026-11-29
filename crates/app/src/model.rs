@@ -212,6 +212,15 @@ pub fn is_tool(world: &World, entity: &Entity) -> bool {
     entity.entity_view(world).try_get::<&ToolDef>(|_| ()).is_some()
 }
 
+/// The current name of a tool that may have been renamed or deleted.
+#[must_use]
+pub fn live_tool_name(world: &World, entity: &Entity) -> Option<String> {
+    if !world.is_alive(*entity) || !is_tool(world, entity) {
+        return None;
+    }
+    name_of(world, entity)
+}
+
 #[must_use]
 pub fn is_operation(world: &World, entity: &Entity) -> bool {
     entity.entity_view(world).try_get::<&Operation>(|_| ()).is_some()

@@ -166,6 +166,10 @@ fn an_inch_machine_posts_every_length_and_feed_in_inches() {
             mm.contains("G21 G17 G90 G91.1 G94"),
             "{golden}: metric header"
         );
+        assert!(
+            mm.lines().any(|line| line == "G64 P0.001"),
+            "{golden}: PathPilot reads the blending tolerance in inches under G21"
+        );
         // The belt-range note is the 770MX's own (its two ranges); the
         // metric reference machine states none.
         let (a, b): (Vec<&str>, Vec<&str>) =
@@ -204,8 +208,6 @@ fn an_inch_machine_posts_every_length_and_feed_in_inches() {
                         compared += 1;
                     }
                     (Some(('G', _)), _) if *wa == "G20" => assert_eq!(*wb, "G21"),
-                    // The G64 tolerance: 0.001 in, and its round metric twin.
-                    (Some(('P', _)), _) if *wa == "P0.001" => assert_eq!(*wb, "P0.025"),
                     (Some(('M', _)), _) => {} // coolant codes are the machine's own
                     _ => assert_eq!(wa, wb, "{golden}: {la} / {lb}"),
                 }

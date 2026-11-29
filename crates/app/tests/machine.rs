@@ -45,6 +45,12 @@ mod hurco_vm10i;
 // #4081: the laser machine kind and the laser head at the app doors.
 #[path = "machine/laser_kind.rs"]
 mod laser_kind;
+// #4081: the Laser Profile operation.
+#[path = "machine/laser_profile.rs"]
+mod laser_profile;
+// #287, #3244: the shipped machine inventory against the Setup pane.
+#[path = "machine/shipped_inventory.rs"]
+mod shipped_inventory;
 
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()
@@ -733,90 +739,6 @@ fn the_coolant_list_reaches_the_script() {
         (Some("Flood"), Some("M8"))
     );
     assert_eq!(list[1]["mCode"].as_str(), Some(""), "named only - the post stays silent on it");
-}
-
-#[test]
-fn every_shipped_machine_mounts_and_speaks_its_declaration() {
-    // The built-in library the Setup pane offers: every entry is
-    // parseable, sane, and its declared kind matches what its own
-    // axis inventory infers - the files are honest both ways.
-    use camcraft_app::machine::{Kind, kind};
-    let expectations = [
-        ("VMC 3-axis", Kind::Mill),
-        ("Fehlmann Picomax 55 (iTNC 530)", Kind::Mill),
-        ("Tilt-head 5-axis", Kind::Mill),
-        ("Mill-turn", Kind::MillTurn),
-        ("Lathe", Kind::Lathe),
-        ("Tormach 770MX", Kind::Mill),
-        ("Tormach 770MX (ML)", Kind::Mill),
-        // #785: an A about X leans the tool - still a mill, never a mill-turn.
-        ("Tormach 770MX + microARC 4", Kind::Mill),
-        ("Tormach 770M", Kind::Mill),
-        ("Tormach 1100MX", Kind::Mill),
-        ("Tormach 1500MX", Kind::Mill),
-        ("Tormach PCNC 440", Kind::Mill),
-        ("Tormach 1100M", Kind::Mill),
-        ("Tormach PCNC 770", Kind::Mill),
-        ("Tormach PCNC 770 (Series 3)", Kind::Mill),
-        ("Tormach PCNC 1100 (Series I)", Kind::Mill),
-        ("Tormach PCNC 1100 (Series II)", Kind::Mill),
-        ("Tormach PCNC 1100 (Series 3)", Kind::Mill),
-        ("Tormach 770M+", Kind::Mill),
-        ("Tormach 1100M+", Kind::Mill),
-        ("grblHAL 3-axis", Kind::Mill),
-        ("TinyG 3-axis", Kind::Mill),
-        ("LinuxCNC 3-axis", Kind::Mill),
-        ("Grbl 3-axis", Kind::Mill),
-        ("3040 router (FluidNC)", Kind::Mill),
-        ("Tormach 24R", Kind::Mill),
-        ("Tormach xsTECH Pro", Kind::Mill),
-        ("Tormach xsTECH", Kind::Mill),
-        ("Tormach 1300PL", Kind::Plasma),
-        ("Tormach 8L", Kind::Lathe),
-        ("Tormach 15L Slant-PRO", Kind::Lathe),
-        ("Tormach 15LX Slant-PRO", Kind::Lathe),
-        ("Makera Carvera", Kind::Mill),
-        ("Makera Carvera Air", Kind::Mill),
-        ("Makera Z1", Kind::Mill),
-        ("Sienci AltMill 2x4", Kind::Mill),
-        ("Sienci AltMill 4x4", Kind::Mill),
-        ("Sienci AltMill 4x8", Kind::Mill),
-        ("Ooznest WorkBee 1000x1500 (Estlcam)", Kind::Mill),
-        ("Carbide 3D Shapeoko 5 Pro 4x4", Kind::Mill),
-        ("Carbide 3D Shapeoko 5 Pro 4x2", Kind::Mill),
-        ("Carbide 3D Shapeoko 5 Pro 2x2", Kind::Mill),
-        ("Inventables X-Carve 2021 1000 mm", Kind::Mill),
-        ("Inventables X-Carve Pro 4x4", Kind::Mill),
-        ("Inventables X-Carve Pro 4x2", Kind::Mill),
-        ("Doosan DNM 5700", Kind::Mill),
-        ("Doosan DNM 5700 + rotary table", Kind::Mill),
-        ("Haas VF-2", Kind::Mill),
-        ("Haas VF-2SS", Kind::Mill),
-        ("Haas VF-2SS YT", Kind::Mill),
-        ("Haas Mini Mill", Kind::Mill),
-        ("Haas DT-1", Kind::Mill),
-        ("Haas DM-1", Kind::Mill),
-        ("Hurco VM10i", Kind::Mill),
-        ("EMCO VMC-200", Kind::Mill),
-        ("Sinker EDM 3-axis (template)", Kind::SinkerEdm),
-        ("Sodick ALC400G", Kind::WireEdm),
-        ("Sodick AQ600L", Kind::WireEdm),
-        ("AGIECUT Classic 2S (template)", Kind::WireEdm),
-    ];
-    assert_eq!(camcraft_app::posting::shipped_machines().expect("the shipped machines read").len(), expectations.len(), "the pane offers what the tests pin");
-    for ((name, text), (want_name, want_kind)) in camcraft_app::posting::shipped_machines().expect("the shipped machines read").iter().zip(expectations) {
-        assert_eq!(*name, want_name);
-        let m = parse_mch(text).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert!(m.is_sane(), "{name} must be a machine this app can check");
-        assert_eq!(kind(Some(&m)), want_kind, "{name} declared");
-        let mut inferred = m.clone();
-        inferred.kind = None;
-        // #669: plasma is declared, never inferred - its X/Y/Z reads mill.
-        // #1135: so is a sinker EDM (#530: no axis inventory infers an EDM); #1501: so is a wire EDM.
-        let axes_say =
-            if matches!(want_kind, Kind::Plasma | Kind::SinkerEdm | Kind::WireEdm) { Kind::Mill } else { want_kind };
-        assert_eq!(kind(Some(&inferred)), axes_say, "{name}'s axes agree with its word");
-    }
 }
 
 // ---- the checker on a live program: poses (M5.1 stage A) ----

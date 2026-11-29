@@ -345,14 +345,14 @@ function onPartUnloading() { flushPass(); note("PART UNLOAD"); }
 // on: G7 diameter X, G18 ZX plane, the unit (before any motion, as
 // Tormach asks), absolute positions, incremental arc centres (G91.1,
 // stated, never assumed), no cutter comp, feed per revolution. Path
-// blending gets an explicit tolerance: a bare G64 is "no tolerance" in
-// plain LinuxCNC (0.001 in, or its 0.025 mm twin).
+// blending gets an explicit 0.001 in tolerance in both program units.
+// Tormach's Post Processor Guidelines specify inches for G64 (#4516).
 function onOpen() {
   inch = typeof postOptions !== "undefined" && postOptions.Units === "inch";
   var nm = (typeof machine !== "undefined" && machine.name) || "CAMCRAFT";
   note(clean(nm));
   block(["G7", "G18", inch ? "G20" : "G21", "G90", "G91.1", "G40", "G95"]);
-  block(["G64", inch ? "P0.001" : "P0.025"]);
+  block(["G64", "P0.001"]);
 }
 
 // Cutter compensation in the control: on a lathe G41/G42 is tool NOSE
