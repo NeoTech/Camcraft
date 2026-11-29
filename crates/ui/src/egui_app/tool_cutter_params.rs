@@ -16,6 +16,7 @@ use camcraft_app::cutter_fit::Neck;
 use camcraft_app::tools::ToolKind;
 use camcraft_app::units::{self, Unit};
 
+use super::layout::{labelled, name_by_row};
 use super::tool_profile_page::{bad_ink, len_cell};
 use crate::state::State;
 
@@ -27,8 +28,7 @@ pub(super) fn params_block(ui: &mut Ui, state: &mut State, u: Unit) {
         // (`ToolUi::to_tool` writes them over the draft), so they are
         // shown here, never typed - as on the Tool tab.
         let form = t.tool_kind() == ToolKind::FormMill;
-        ui.label("cutter Ø");
-        size_cell(ui, u, &mut t.diameter, form);
+        labelled(ui, "cutter Ø", |ui| size_cell(ui, u, &mut t.diameter, form));
         match t.tool_kind() {
             // #263: a ball's corner IS its ball - shown, never edited.
             ToolKind::BallNose | ToolKind::Probe => {
@@ -36,8 +36,7 @@ pub(super) fn params_block(ui: &mut Ui, state: &mut State, u: Unit) {
                 ui.label(units::len(t.diameter * 0.5, u, 3));
             }
             ToolKind::BullNose => {
-                ui.label("corner R");
-                len_cell(ui, u, &mut t.corner_r);
+                labelled(ui, "corner R", |ui| len_cell(ui, u, &mut t.corner_r));
             }
             ToolKind::Drill => angle(ui, "point angle °", &mut t.tip_angle),
             ToolKind::Taper => angle(ui, "cone angle °", &mut t.tip_angle),
@@ -53,15 +52,12 @@ pub(super) fn params_block(ui: &mut Ui, state: &mut State, u: Unit) {
             }
         }
         ui.end_row();
-        ui.label("flutes");
-        size_cell(ui, u, &mut t.flute_len, form);
+        labelled(ui, "flutes", |ui| size_cell(ui, u, &mut t.flute_len, form));
         ui.label("");
         ui.label("");
         ui.end_row();
-        ui.label("shank Ø");
-        len_cell(ui, u, &mut t.shank_d);
-        ui.label("shank length");
-        len_cell(ui, u, &mut t.shank_len);
+        labelled(ui, "shank Ø", |ui| len_cell(ui, u, &mut t.shank_d));
+        labelled(ui, "shank length", |ui| len_cell(ui, u, &mut t.shank_len));
         ui.end_row();
     });
     neck_row(ui, state, u);
@@ -83,10 +79,8 @@ fn neck_row(ui: &mut Ui, state: &mut State, u: Unit) {
             let start = Neck { d: 0.9 * t.diameter.min(t.shank_d), len: 0.5 * t.shank_len };
             state.set_cutter_neck(on.then_some(start));
         } else if let Some(mut n) = neck {
-            ui.label("neck Ø");
-            let a = len_changed(ui, u, &mut n.d);
-            ui.label("neck length");
-            let b = len_changed(ui, u, &mut n.len);
+            let a = labelled(ui, "neck Ø", |ui| len_changed(ui, u, &mut n.d));
+            let b = labelled(ui, "neck length", |ui| len_changed(ui, u, &mut n.len));
             if a || b {
                 state.set_cutter_neck(Some(n));
             }
@@ -115,6 +109,8 @@ fn len_changed(ui: &mut Ui, u: Unit, v: &mut f64) -> bool {
 
 /// A degrees cell (no unit lens).
 fn angle(ui: &mut Ui, label: &str, v: &mut f64) {
-    ui.label(label);
-    ui.add_sized([54.0, ui.spacing().interact_size.y], egui::DragValue::new(v).speed(0.5));
+    labelled(ui, label, |ui| {
+        let r = ui.add_sized([54.0, ui.spacing().interact_size.y], egui::DragValue::new(v).speed(0.5));
+        name_by_row(ui, r)
+    });
 }

@@ -16,8 +16,8 @@ use camcraft_app::tool_body_lathe_view::{self, FrameChoice};
 use camcraft_app::tool_body_view::{self, AXIS_CHOICES};
 use camcraft_app::units::{self, Unit};
 
-use super::fields::num_narrow;
-use super::layout::prop_row;
+use super::fields::{named, num_narrow};
+use super::layout::{name_by_row, named_by, prop_row};
 use crate::state::{BodyPickMode, State, ToolBodyUi};
 
 /// A boring bar's frame switch; nothing for any other kind (a lathe
@@ -29,12 +29,14 @@ pub(super) fn frame_row(ui: &mut Ui, state: &mut State) {
     let lathe = state.tool_body_ui.lathe.is_some();
     let mut pick = lathe;
     prop_row(ui, "Body frame", |ui| {
-        ComboBox::from_id_salt("tool_body_frame")
+        let r = ComboBox::from_id_salt("tool_body_frame")
             .selected_text(if lathe { "Lathe (turning tool frame)" } else { "Mill (spindle axis)" })
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut pick, false, "Mill (spindle axis)");
                 ui.selectable_value(&mut pick, true, "Lathe (turning tool frame)");
             });
+        // #1119: the property row's label names the combo.
+        name_by_row(ui, r.response);
     });
     if pick != lathe {
         state.set_body_draft_frame(pick);
@@ -47,17 +49,18 @@ pub(super) fn frame_row(ui: &mut Ui, state: &mut State) {
 pub(super) fn section(ui: &mut Ui, state: &mut State, u: Unit) {
     let Some(l) = state.tool_body_ui.lathe.as_mut() else { return };
     ui.horizontal(|ui| {
-        ui.label("Radial").on_hover_text("the model direction that points away from the spindle axis");
-        direction_combo(ui, "tool_body_radial", &mut l.place.radial);
+        let lab = ui.label("Radial").on_hover_text("the model direction that points away from the spindle axis");
+        named_by(ui, lab.id, |ui| direction_combo(ui, "tool_body_radial", &mut l.place.radial));
     });
     ui.horizontal(|ui| {
-        ui.label("Spindle +Z").on_hover_text("the model direction of the lathe's +Z: from the chuck toward the free end");
-        direction_combo(ui, "tool_body_along", &mut l.place.along);
+        let lab = ui.label("Spindle +Z").on_hover_text("the model direction of the lathe's +Z: from the chuck toward the free end");
+        named_by(ui, lab.id, |ui| direction_combo(ui, "tool_body_along", &mut l.place.along));
     });
     ui.horizontal(|ui| {
         ui.label(format!("Tip ({})", u.suffix())).on_hover_text("the model point the moves carry: the insert's nose centre (model X, Y, Z)");
-        for v in &mut l.place.tip {
-            num_narrow(ui, u, v);
+        // #1119: three fields on one label; each names its axis.
+        for (v, axis) in l.place.tip.iter_mut().zip(["X", "Y", "Z"]) {
+            named(num_narrow(ui, u, v), &format!("Tip {axis}"));
         }
     });
     let pick = state.tool_body_ui.pick;
@@ -114,8 +117,9 @@ fn zone_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     for (k, caption, hover) in rows {
         ui.horizontal(|ui| {
             ui.label(caption).on_hover_text(hover);
-            num_narrow(ui, u, &mut l.zone_toward[k]);
-            num_narrow(ui, u, &mut l.zone_away[k]);
+            // #1119: two fields on one label; each names its side.
+            named(num_narrow(ui, u, &mut l.zone_toward[k]), &format!("{caption} toward"));
+            named(num_narrow(ui, u, &mut l.zone_away[k]), &format!("{caption} away"));
         });
     }
 }
@@ -123,13 +127,14 @@ fn zone_rows(ui: &mut Ui, state: &mut State, u: Unit) {
 fn direction_combo(ui: &mut Ui, id: &str, dir: &mut [f64; 3]) {
     let text = tool_body_view::axis_label(*dir)
         .map_or_else(|| format!("picked ({:.2}, {:.2}, {:.2})", dir[0], dir[1], dir[2]), str::to_owned);
-    ComboBox::from_id_salt(id).selected_text(text).show_ui(ui, |ui| {
+    let r = ComboBox::from_id_salt(id).selected_text(text).show_ui(ui, |ui| {
         for (name, d) in AXIS_CHOICES {
             if ui.selectable_label(tool_body_view::axis_label(*dir) == Some(name), name).clicked() {
                 *dir = d;
             }
         }
     });
+    name_by_row(ui, r.response);
 }
 
 /// The lathe placement over the preview: the tip, the radial direction

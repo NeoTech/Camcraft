@@ -146,3 +146,16 @@ fn the_editors_apply_carries_a_landed_cutter_onto_new_numbers() {
     harness.run();
     assert_eq!(landed(&harness.state().state), (6.0, Some(NECK), true), "one undo restores the numbers and the outline");
 }
+
+/// #1119: each field of the Draw cutter view, the neck's too, has an
+/// accessible name: its label in the parameter grid.
+#[test]
+fn every_field_of_the_cutter_view_has_a_name() {
+    let mut harness = cutter_tab();
+    harness.get_by_label("Neck").click();
+    harness.run();
+    harness.run();
+    assert!(harness.query_by_label("neck Ø").is_some(), "the neck's fields stand");
+    let ours: Vec<String> = super::name_census::unnamed(&harness).into_iter().filter(|l| !l.starts_with("Splitter\t")).collect();
+    assert!(ours.is_empty(), "widgets without a name (role, row, value): {ours:#?}");
+}

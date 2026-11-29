@@ -205,3 +205,19 @@ fn a_step_meshed_too_coarsely_is_refused_at_the_import_by_name() {
     assert!(st.status.contains("tool body not imported") && st.status.contains("too detailed to import at full fidelity"), "{}", st.status);
     assert!(st.tool_body_ui.facets.is_empty(), "a refused file leaves no draft");
 }
+
+/// #1119: the lathe placement and the insert zone name each field: the
+/// direction combos by their labels, the tip by its axis, the zone by its
+/// row and side.
+#[test]
+fn every_field_of_the_lathe_placement_has_a_name() {
+    let mut harness = editor_on(INSERT);
+    place(&mut harness, PLACED);
+    harness.state_mut().state.tool_body_ui.lathe.as_mut().expect("a lathe draft").zone_on = true;
+    harness.run();
+    for name in ["Tip X", "Tip Y", "Tip Z", "Insert radial toward", "Insert spindle away"] {
+        assert!(harness.query_by_label(name).is_some(), "a field named {name:?}");
+    }
+    let ours: Vec<String> = super::name_census::unnamed(&harness).into_iter().filter(|l| !l.starts_with("Splitter\t")).collect();
+    assert!(ours.is_empty(), "widgets without a name (role, row, value): {ours:#?}");
+}

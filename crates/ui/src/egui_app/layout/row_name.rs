@@ -60,3 +60,12 @@ pub fn grid_row<R>(ui: &mut Ui, label: impl Into<WidgetText>, add: impl FnOnce(&
     ui.end_row();
     (lab, out)
 }
+
+/// A label, then `add`'s controls named by it, in the same row: a
+/// `label | control` pair inside a wider grid row or a horizontal line
+/// (#1119). Unlike [`grid_row`] it does not end the row. Nothing visible
+/// changes against a plain `ui.label` + controls.
+pub fn labelled<R>(ui: &mut Ui, label: impl Into<WidgetText>, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let lab = ui.label(label);
+    named_by(ui, lab.id, add)
+}

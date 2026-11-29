@@ -51,18 +51,21 @@ pub(super) fn section(ui: &mut Ui, state: &mut State) {
         }
     });
     ui.horizontal(|ui| {
-        ui.label("Target CSYS").on_hover_text("blank = auto-mate MCS <-> CSW");
+        // #1119: each label names the field after it.
+        let lab = ui.label("Target CSYS").on_hover_text("blank = auto-mate MCS <-> CSW");
         ui.add(
             TextEdit::singleline(&mut state.tool_body_ui.assembly.target_csys)
                 .desired_width(64.0)
                 .hint_text("auto"),
-        );
-        ui.label("Piece CSYS").on_hover_text("blank = auto-mate MCS <-> CSW");
+        )
+        .labelled_by(lab.id);
+        let lab = ui.label("Piece CSYS").on_hover_text("blank = auto-mate MCS <-> CSW");
         ui.add(
             TextEdit::singleline(&mut state.tool_body_ui.assembly.piece_csys)
                 .desired_width(64.0)
                 .hint_text("auto"),
-        );
+        )
+        .labelled_by(lab.id);
     });
     for (i, piece) in pieces.iter().enumerate() {
         ui.push_id(i, |ui| {
