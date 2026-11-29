@@ -277,6 +277,7 @@ time. The current, authoritative tool list is whatever the client's
 | Models | `import_model`, `move_model`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `delete_model`, `set_model_link`, `vouch_model_fidelity` |
 | DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile` |
 | Engraving text | `insert_text` |
+| Quick ops (shapes by dimensions) | `add_sketch_recipe`, `edit_sketch_recipe`, `add_quick_op` |
 | Outline-font text (closed shapes) | `insert_outline_text` |
 | Setups and work offsets | `add_setup`, `activate_setup`, `set_wcs`, `set_wcs_from_features`, `set_wcs_circle_centre`, `place_setup_origin`, `set_work_offset`, `load_machine`, `set_workholding_max_rpm`, `set_sheet_job`, `set_stock`, `fit_stock`, `set_raw_stock_only`, `set_operation_setup`, `delete_setup`, `set_program`, `set_setup_post`, `set_wcs_flip`, `edit_machine`, `get_rotary_stack`, `set_setup_nose_to_axis` |
 | Fixtures and workholding | `add_fixture`, `remove_fixture`, `move_fixture`, `locate_part`, `get_fixture_findings`, `add_builtin_vise`, `set_vise`, `add_mod_vise_pair`, `set_mod_jaw`, `refit_mod_vise`, `add_accessory`, `set_accessory`, `add_fixture_plate`, `set_fixture_plate`, `place_on_plate`, `detect_plate_grid`, `get_plate_grid`, `turn_fixture`, `import_dxf_fixture`, `set_fixture_profile`, `derive_fixture_profile`, `get_fixture_profile`, `export_fixture_dxf` |
@@ -284,11 +285,11 @@ time. The current, authoritative tool list is whatever the client's
 | Materials and cutting data | `set_work_material`, `set_stock_material`, `suggest_cutting_data`, `apply_cutting_data` |
 | Tool bodies and numbers | `set_tool_number`, `get_tool_body`, `set_tool_body`, `set_lathe_tool_body`, `attach_tool_body_piece`, `remove_tool_body_piece`, `set_lathe_insert_zone`, `clear_tool_body` |
 | Tool components and assemblies | `list_tool_components`, `get_tool_assembly`, `set_tool_assembly`, `upsert_tool_component`, `delete_tool_component`, `sync_tool_component`, `save_library_component`, `delete_library_component`, `edit_user_holder`, `export_holders`, `import_holders`, `convert_tools_to_components` |
-| Operations | `list_operation_types`, `add_operation`, `edit_operation`, `delete_operation`, `rename_operation`, `reorder_operation`, `set_operation_coolant`, `get_thread_infeed`, `set_thread_infeed`, `mark_operation_reviewed`, `electrode_from_faces`, `save_cut_recipe`, `list_cut_recipes`, `apply_cut_recipe` |
+| Operations | `list_operation_types`, `add_operation`, `face_to_size`, `edit_operation`, `delete_operation`, `rename_operation`, `reorder_operation`, `set_operation_coolant`, `get_thread_infeed`, `set_thread_infeed`, `mark_operation_reviewed`, `electrode_from_faces`, `save_cut_recipe`, `list_cut_recipes`, `apply_cut_recipe` |
 | Pattern folders | `create_pattern_folder`, `edit_pattern_folder`, `set_pattern_members`, `set_pattern_instance_enabled`, `delete_pattern_folder` |
 | Hole patterns from numbers (no model) | `add_hole_pattern` |
 | Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box` |
-| Generate, verify, post | `generate`, `verify`, `render_stock`, `get_post_options`, `set_post_options`, `post` |
+| Generate, verify, post | `generate`, `verify`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
 
 `list_operation_types` returns each operation kind's parameters, their
@@ -334,6 +335,27 @@ option fields. The options include `skip_stops`, `per_op`, `threading`
 `detect_holes` reports holes it does not create in its `skipped` field.
 Read that field before assuming that every detected hole became an
 operation. A refused Bore is not silently replaced by Drill.
+
+### Post scripts
+
+`list_posts {}` lists the built-in posts and the `.cps` files in your user
+posts folder. Each row gives the machine kinds that the post serves, its
+program units, its file extension and its declared options.
+`select_post {"post":"Haas"}` selects the document's post as one undo
+step. Give a `.cps` path for a script of your own, or `null` for the
+default post.
+
+`preview_post` runs a script and returns the program text. It writes no
+file. Give the script as `source` or `path`, and a `sample` (`Facing`,
+`Contour`, `Pocket`, `Drilling`) or no sample for the document's
+operations. A `machine` name applies to a sample only. The document
+preview uses the machine of its mount, as `post` does, and refuses a
+`machine` name. A script that fails returns `ok: false` and the 1-based line
+of the error. `save_post_script {"file":"my-post","source":"..."}` saves
+the script in the user posts folder (`CAMCRAFT_POSTS`, or the per-user
+data folder `camcraft/posts`). The file name must be a plain name. An
+existing file is replaced only with `"overwrite": true`. In a live app
+session, the app asks you before `save_post_script` and `select_post`.
 
 ### Agie nominal inspection
 
