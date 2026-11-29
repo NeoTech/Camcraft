@@ -68,6 +68,9 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     if track_ai_turn {
         state.ai_chat.note_mcp_execution(&before_entries, &state.history);
     }
+    if state.history.done_entry_ids() != before_entries {
+        state.clear_model_group_z_preview();
+    }
     if let Some(tool) = &answer.tool {
         // A tool may have changed the document: every view keyed on
         // the document version refetches, the same as after an undo.

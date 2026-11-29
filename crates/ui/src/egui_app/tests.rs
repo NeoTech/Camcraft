@@ -278,6 +278,7 @@ mod settings_window;
 mod browser_files;
 mod browser_delete;
 mod model_groups;
+mod model_groups_z;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
 mod file_drop;

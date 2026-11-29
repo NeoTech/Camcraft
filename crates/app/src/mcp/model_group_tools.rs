@@ -6,10 +6,13 @@
 use serde_json::{Map, Value, json};
 
 use super::tools::{Tool, opt_str, req_str};
-use crate::commands::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers};
+use crate::commands::{
+    AlignModelGroupToZPlane, CreateModelGroup, DeleteModelGroup, RenameModelGroup,
+    SetModelGroupMembers,
+};
 use crate::model;
 use crate::model_group;
-use crate::script::Env;
+use crate::script::{Env, fnum};
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
@@ -47,6 +50,12 @@ pub(super) const TOOLS: &[Tool] = &[
         description: "Remove one model from its current group while keeping the model and all other member order. One undo step.",
         schema: s_model,
         run: remove_model_from_group,
+    },
+    Tool {
+        name: "align_model_group_to_z_plane",
+        description: "Align every member model to the chosen setup's XY plane at Z=0 by one translation-only move per member. name accepts the group stable key or display label. setup is optional and defaults to the active setup. A planar horizontal support face at each member's lowest setup Z is required. The whole action refuses before history changes if any member is tilted, curved, empty, missing or invalid at its lower geometry. Stock follows through MoveModel; the response lists lower_z, z_delta, following_stock and warnings for each member. One undo step.",
+        schema: s_align,
+        run: align_model_group_to_z_plane,
     },
 ];
 
@@ -162,6 +171,27 @@ fn remove_model_from_group(env: &mut Env, args: &Map<String, Value>) -> Result<V
     group_view(env, &key)
 }
 
+fn align_model_group_to_z_plane(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
+    let key = find_group(env, req_str(args, "name")?)?;
+    let setup = super::setup_tools::setup_or_active(env, args)?;
+    let command = AlignModelGroupToZPlane::new(&env.world, &key, setup.as_deref())
+        .map_err(|error| error.to_string())?;
+    let out = json!({
+        "key": command.key(),
+        "name": command.name(),
+        "setup": command.setup(),
+        "members": command.members().iter().map(|member| json!({
+            "name": member.name,
+            "lower_z": fnum(member.lower_z),
+            "z_delta": fnum(member.z_delta),
+            "following_stock": member.following_stock,
+            "warnings": member.warnings,
+        })).collect::<Vec<_>>(),
+    });
+    env.history.execute(&env.world, command);
+    Ok(out)
+}
+
 fn object(properties: Value, required: &[&str]) -> Value {
     json!({
         "type": "object",
@@ -234,5 +264,21 @@ fn s_model() -> Value {
             "model": { "type": "string", "description": "The grouped ordinary model to remove." }
         }),
         &["model"],
+    )
+}
+
+fn s_align() -> Value {
+    object(
+        json!({
+            "name": {
+                "type": "string",
+                "description": "The model group stable key or display label."
+            },
+            "setup": {
+                "type": ["string", "null"],
+                "description": "Optional declared setup. Omitted uses the active setup; null has the same omitted behavior."
+            }
+        }),
+        &["name"],
     )
 }

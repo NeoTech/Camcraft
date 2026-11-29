@@ -123,6 +123,93 @@ fn invalid_member_refuses_without_changing_the_job() {
 }
 
 #[test]
+fn align_model_group_to_z_plane_uses_one_batch_and_reports_each_solve() {
+    let mut client = with_parts("model-groups-z-plane");
+    client.ok(
+        "move_model",
+        json!({ "name": "Left", "position": [10.0, 20.0, 5.0] }),
+    );
+    client.ok(
+        "move_model",
+        json!({ "name": "Right", "position": [30.0, 40.0, -2.0] }),
+    );
+    client.ok("set_stock", json!({ "from_model": "Left" }));
+    client.ok(
+        "create_model_group",
+        json!({ "label": "Sheet parts", "members": ["Left", "Right"] }),
+    );
+    client.ok("add_setup", json!({ "name": "Setup1" }));
+
+    let aligned = client.ok(
+        "align_model_group_to_z_plane",
+        json!({ "name": "Sheet parts" }),
+    );
+    assert_eq!(aligned["key"], json!("ModelGroup1"));
+    assert_eq!(aligned["setup"], json!("Setup1"));
+    assert_eq!(aligned["members"][0]["name"], json!("Left"));
+    assert_eq!(aligned["members"][0]["lower_z"], json!(5.0));
+    assert_eq!(aligned["members"][0]["z_delta"], json!(-5.0));
+    assert_eq!(aligned["members"][0]["following_stock"], json!(["Stock"]));
+    assert_eq!(aligned["members"][0]["warnings"], json!([]));
+    assert_eq!(aligned["members"][1]["lower_z"], json!(-2.0));
+    assert_eq!(aligned["members"][1]["z_delta"], json!(2.0));
+
+    let after = job(&mut client);
+    let left = after["models"]
+        .as_array()
+        .expect("models")
+        .iter()
+        .find(|model| model["name"] == "Left")
+        .expect("Left");
+    let right = after["models"]
+        .as_array()
+        .expect("models")
+        .iter()
+        .find(|model| model["name"] == "Right")
+        .expect("Right");
+    assert_eq!(left["bounds"]["min"][2], json!(0.0));
+    assert_eq!(right["bounds"]["min"][2], json!(0.0));
+
+    client.ok("undo", json!({}));
+    let restored = job(&mut client);
+    let left = restored["models"]
+        .as_array()
+        .expect("models")
+        .iter()
+        .find(|model| model["name"] == "Left")
+        .expect("Left");
+    let right = restored["models"]
+        .as_array()
+        .expect("models")
+        .iter()
+        .find(|model| model["name"] == "Right")
+        .expect("Right");
+    assert_eq!(left["bounds"]["min"][2], json!(5.0));
+    assert_eq!(right["bounds"]["min"][2], json!(-2.0));
+
+    let again = client.ok(
+        "align_model_group_to_z_plane",
+        json!({ "name": "ModelGroup1", "setup": "Setup1" }),
+    );
+    assert_eq!(again["setup"], json!("Setup1"));
+    assert_eq!(again["members"].as_array().expect("members").len(), 2);
+}
+
+#[test]
+fn empty_group_alignment_refuses_atomically() {
+    let mut client = with_parts("model-groups-z-empty");
+    client.ok(
+        "create_model_group",
+        json!({ "label": "Empty", "members": [] }),
+    );
+    let before = job(&mut client);
+    let error = client.refused("align_model_group_to_z_plane", json!({ "name": "Empty" }));
+    assert!(error.contains("Empty"), "{error}");
+    assert!(error.contains("no members"), "{error}");
+    assert_eq!(job(&mut client), before);
+}
+
+#[test]
 fn live_group_tools_appear_in_the_reference_table() {
     let tools = camcraft_app::mcp::catalog::tool_names();
     let reference = camcraft_app::mcp::catalog::reference_markdown();
@@ -133,6 +220,7 @@ fn live_group_tools_appear_in_the_reference_table() {
         "delete_model_group",
         "move_model_to_group",
         "remove_model_from_group",
+        "align_model_group_to_z_plane",
     ] {
         assert!(tools.contains(&name), "{name}");
         assert!(reference.contains(&format!("| `{name}` |")), "{name}");

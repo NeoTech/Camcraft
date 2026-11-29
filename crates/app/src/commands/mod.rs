@@ -100,6 +100,7 @@ pub mod update_model;
 pub mod update_model_follow;
 // #2463: link a model to its source file, or unlink it.
 pub mod model_group;
+pub mod model_group_z;
 pub mod model_link;
 // #1339: a person vouches for a mesh of unknown fidelity.
 pub mod vouch_fidelity;
@@ -121,6 +122,7 @@ pub use fixture_plate::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlate, Set
 pub use mod_vise::PlaceModVisePair;
 pub use mod_vise_edit::{RefitModVise, SetModJaw};
 pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers};
+pub use model_group_z::{AlignModelGroupToZPlane, ModelGroupZPlaneMember};
 pub use import_fixture::ImportFixture;
 pub use import_dxf::{DxfOptions, ImportDxf};
 pub use import_svg::ImportSvg;

@@ -573,8 +573,11 @@ fn viewport_panel(
     }
 
     // #1198 b: Escape drops a body drag in flight - nothing reaches history.
+    // A staged group alignment is the same no-write law, but lasts across
+    // frames until Apply or Cancel instead of until pointer release.
     let handle_drag = state.body_drag.is_some() || state.body_turn.is_some();
-    if handle_drag
+    let group_align = state.model_group_z_preview().is_some();
+    if (handle_drag || group_align)
         && ui.input_mut(|i| {
             i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
                 || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Escape)
@@ -582,17 +585,21 @@ fn viewport_panel(
     {
         crate::move_drag::cancel(state);
         crate::turn_drag::cancel(state);
+        state.cancel_align_model_group_to_z_plane(false);
     }
     // The window lost focus (Alt+Tab) or the pointer left it mid-drag: the
     // release may never arrive, or arrive later from elsewhere - drop the
     // drag so that no later release sends a move or a turn.
-    if (state.body_drag.is_some() || state.body_turn.is_some())
+    if (state.body_drag.is_some()
+        || state.body_turn.is_some()
+        || state.model_group_z_preview().is_some())
         && ui.input(|i| {
             !i.focused || i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(false) | egui::Event::PointerGone))
         })
     {
         crate::move_drag::cancel(state);
         crate::turn_drag::cancel(state);
+        state.cancel_align_model_group_to_z_plane(false);
     }
     // Releases. A short press released inside the pane is a pick; a same-
     // frame press+release (fast click) is handled here, not at the press.

@@ -5,6 +5,8 @@
 
 #[path = "commands_undo/model_groups.rs"]
 mod model_groups;
+#[path = "commands_undo/model_group_z.rs"]
+mod model_group_z;
 
 use std::path::{Path, PathBuf};
 
