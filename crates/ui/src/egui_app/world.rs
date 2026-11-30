@@ -219,10 +219,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>) {
         .into_iter()
         .filter(|(name, _)| !state.hidden_in_view(name))
         .map(|(name, entity)| {
-            let by = state
-                .model_group_z_preview_offset(&name)
-                .or_else(|| crate::move_drag::preview_offset(state, &name))
-                .unwrap_or([0.0; 3]);
+            let by = crate::move_drag::preview_offset(state, &name).unwrap_or([0.0; 3]);
             let src = model_src(state, &entity, by);
             let view =
                 if crate::work_turn::turns_with_work(state, &entity) { work_view.as_ref() } else { None };
@@ -243,34 +240,6 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>) {
             GpuPart { verts, selected: model::is_selected(&state.world, &entity), stock: false, fill: false, classes }
         })
         .collect();
-    // A group alignment stages a body for every solved member, including
-    // members hidden by an individual or group eye. The eye state itself
-    // is untouched; Cancel removes only these temporary scene entries.
-    if let Some(preview) = state.model_group_z_preview() {
-        for member in preview.members() {
-            if !state.hidden_in_view(&member.name) {
-                continue;
-            }
-            let Some(entity) = model::find_by_name(&state.world, &member.name) else {
-                continue;
-            };
-            let src = model_src(state, &entity, member.preview_offset());
-            let view = if crate::work_turn::turns_with_work(state, &entity) { work_view.as_ref() } else { None };
-            let (verts, body) = match src {
-                Some(s) => {
-                    let turned = turned_cached(state, &s.verts, view);
-                    (turned.as_ref().clone(), Some(ModelSrc { view: view_bits(view), verts: turned, ..s }))
-                }
-                None => (Vec::new(), None),
-            };
-            bodies.extend(body);
-            let classes =
-                if struck.contains(&member.name) { vec![crate::viewport::STRUCK_CLASS; verts.len()] } else { Vec::new() };
-            parts.push(GpuPart {
-                verts, selected: model::is_selected(&state.world, &entity), stock: false, fill: false, classes,
-            });
-        }
-    }
     drop(models);
     parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_body_part(state)));
     let stock = crate::frame_cost::span("scene/parts.stock");

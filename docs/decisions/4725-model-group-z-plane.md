@@ -2,7 +2,7 @@
 
 **What was decided**
 
-Group alignment is a staged viewport action and one undoable app command.
+Group alignment is an immediate viewport action and one undoable app command.
 The command solves and builds every member `MoveModel` before it writes.
 It refuses the whole action if the group or any member is invalid.
 
@@ -17,14 +17,15 @@ The face's own posed Z range also stays within `1e-4 mm`. This is the
 strict placement scale already used for fixture mates, not the one-degree
 WCS snapping band.
 
-The Browser group action prepares a no-write preview. Every solved member
-shows its setup-frame offset. Hidden members appear in the temporary scene
-without changes to either eye state. Apply writes one `BatchCommand` history
-entry. Cancel and Escape drop the preview.
+The Browser group action validates and solves all members, then writes one
+`BatchCommand` history entry in the same action. The menu and Properties
+page do not have an Apply or Cancel stage. Group-alignment Escape,
+focus-loss and pointer-loss handlers do not exist. The viewport renders
+only the committed document and the existing move-drag preview.
 
-Any document, active-setup, membership, group, undo or redo change clears
-the staged command. A fresh command then validates against the new world.
-The MCP command uses the same app command without a preview.
+Hidden models stay hidden while the committed transforms change. The MCP
+command uses the same app command, so the UI and MCP have one immediate
+history boundary.
 
 **Why**
 
@@ -33,10 +34,8 @@ A sloped or curved low point could sit below a horizontal face. A strict
 planar lower face prevents a translation-only action from hiding geometry
 below the setup plane.
 
-The staged preview lets a user inspect all members, including hidden
-members, before the atomic history write. The command reuses `MoveModel`
-so stock follow, operation staleness, fixture-clash warnings and exact undo
-do not get a second implementation.
+The command reuses `MoveModel`, so stock follow, operation staleness,
+fixture-clash warnings and exact undo do not get a second implementation.
 
 **Considered and dropped**
 
@@ -44,8 +43,11 @@ do not get a second implementation.
   sloped face that cannot land on the setup plane by translation alone.
 - A minimum vertex-Z solve without face topology was dropped. It accepts
   curved, tilted and missing lower geometry.
-- Immediate application without preview was dropped. It hides the
-  multi-model consequence until after undoable writes.
+- The staged preview was dropped after user testing. The preview floor did
+  not follow the offset models, and PointerGone or focus loss cleared the
+  staged offsets. The models then snapped back below the grid. Immediate
+  application keeps the displayed transforms equal to the undoable
+  document state.
 - A group transform component was dropped. #4596 keeps a group as Browser
   organisation only.
 - Rotation, picked faces, stock-face alignment, group transform handles,
@@ -58,6 +60,6 @@ placement. Reviewers must update the solver tests, the strictness decision
 and the placement refusal text together.
 
 Changing from prepared `MoveModel` commands requires a replacement proof
-for stock follow, staleness, fixture warnings and exact undo. Changing the
-preview lifecycle requires review of visibility, setup switching, every
-history door and Escape.
+for stock follow, staleness, fixture warnings and exact undo.
+Changing the UI action boundary requires a new proof that validation still
+precedes every write and that one action still creates one history entry.

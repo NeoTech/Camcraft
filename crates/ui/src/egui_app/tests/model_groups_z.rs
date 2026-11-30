@@ -1,8 +1,8 @@
-//! #4725: staged group Z alignment in the Browser and viewport.
+//! #4725: immediate group Z alignment in the Browser and viewport.
 //! Provenance: CamCraft's own structural and interaction tests.
 
-use camcraft_app::commands::{CreateModelGroup, CreateSetup, ImportModel, MoveModel};
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::commands::{CreateModelGroup, ImportModel, MoveModel};
+use camcraft_app::geometry::{Point3, cube, quat_from_axis_angle};
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 
@@ -55,7 +55,7 @@ fn z_of(state: &State, name: &str) -> f64 {
 }
 
 #[test]
-fn group_menu_and_page_expose_staged_alignment() {
+fn group_menu_and_page_expose_immediate_alignment_without_dialog_text() {
     let mut state = State::new();
     import_box(&mut state, "A", 5.0);
     let key = group(&mut state, "Assembly", &["A"]);
@@ -67,10 +67,10 @@ fn group_menu_and_page_expose_staged_alignment() {
         },
     );
     assert!(rows.iter().any(|(label, action)| {
-        label == "Align members to setup Z=0…"
+        label == "Align members to setup Z=0"
             && matches!(
                 action,
-                Some(CommandKind::BeginAlignModelGroupToZPlane(action_key))
+                Some(CommandKind::AlignModelGroupToZPlane(action_key))
                     if action_key == &key
             )
     }));
@@ -82,11 +82,11 @@ fn group_menu_and_page_expose_staged_alignment() {
         UiTarget::ModelGroup(harness_key),
     );
     harness.run_steps(2);
-    let _ = harness.get_by_label("Align members to setup Z=0…");
+    let _ = harness.get_by_label("Align members to setup Z=0");
 }
 
 #[test]
-fn hidden_members_preview_without_changing_eye_state_then_cancel_cleanly() {
+fn menu_action_aligns_all_members_once_and_preserves_hidden_eye_state() {
     let mut state = State::new();
     import_box(&mut state, "A", 5.0);
     import_box(&mut state, "B", -2.0);
@@ -96,40 +96,42 @@ fn hidden_members_preview_without_changing_eye_state_then_cancel_cleanly() {
     assert_eq!(super::super::world::collect(&state).parts.len(), 0);
     let before_a = z_of(&state, "A");
     let before_b = z_of(&state, "B");
+    let before_history = state.history.done_len();
 
-    state
-        .pending
-        .push_back(CommandKind::BeginAlignModelGroupToZPlane(key.clone()));
+    let command = super::super::fixture_menu::menu_rows(
+        &state,
+        &TreeMenuTarget::ModelGroup {
+            name: key.clone(),
+            row: 1,
+        },
+    )
+    .into_iter()
+    .find(|(label, _)| label == "Align members to setup Z=0")
+    .and_then(|(_, command)| command)
+    .expect("align group menu action");
+    assert!(matches!(
+        &command,
+        CommandKind::AlignModelGroupToZPlane(action_key) if action_key == &key
+    ));
+    state.pending.push_back(command);
     state.drain_actions();
-    assert!(state.model_group_z_preview().is_some());
-    assert_eq!(
-        state.model_group_z_preview_offset("A"),
-        Some([0.0, 0.0, -5.0])
-    );
-    assert_eq!(
-        state.model_group_z_preview_offset("B"),
-        Some([0.0, 0.0, 2.0])
-    );
-    assert_eq!(super::super::world::collect(&state).parts.len(), 2);
+    assert_eq!(z_of(&state, "A"), 0.0);
+    assert_eq!(z_of(&state, "B"), 0.0);
+    assert_eq!(state.history.done_len(), before_history + 1);
+    assert_eq!(super::super::world::collect(&state).parts.len(), 0);
     assert_eq!(state.hidden_models, vec!["B".to_owned()]);
     assert_eq!(state.hidden_model_groups, vec![key.clone()]);
     assert!(state.model_hidden_in_view("A"));
     assert!(state.model_hidden_in_view("B"));
+    assert!(state.status.contains("aligned model group Assembly: 2 member(s)"));
+
+    assert!(state.history.undo(&state.world));
     assert_eq!(z_of(&state, "A"), before_a);
     assert_eq!(z_of(&state, "B"), before_b);
-
-    state
-        .pending
-        .push_back(CommandKind::CancelAlignModelGroupToZPlane);
-    state.drain_actions();
-    assert!(state.model_group_z_preview().is_none());
-    assert_eq!(super::super::world::collect(&state).parts.len(), 0);
-    assert_eq!(state.hidden_models, vec!["B".to_owned()]);
-    assert_eq!(state.hidden_model_groups, vec![key]);
 }
 
 #[test]
-fn page_preview_escape_cancel_and_apply_are_no_write_then_one_undo() {
+fn page_action_is_immediate_stable_and_undoable() {
     let mut harness = shell_harness();
     {
         let state = &mut harness.state_mut().state;
@@ -152,34 +154,33 @@ fn page_preview_escape_cancel_and_apply_are_no_write_then_one_undo() {
     }
     harness.run_steps(2);
     let done = harness.state().state.history.done_len();
-    harness.get_by_label("Align members to setup Z=0…").click();
-    harness.run_steps(2);
-    assert!(harness.state().state.model_group_z_preview().is_some());
-    assert_eq!(z_of(&harness.state().state, "Block"), 5.0);
-    assert_eq!(harness.state().state.history.done_len(), done);
-    let _ = harness.get_by_label("Apply alignment");
-    let _ = harness.get_by_label("Cancel alignment");
-
-    harness.key_press(egui::Key::Escape);
-    harness.run_steps(2);
-    assert!(harness.state().state.model_group_z_preview().is_none());
-    assert_eq!(z_of(&harness.state().state, "Block"), 5.0);
-    assert_eq!(harness.state().state.history.done_len(), done);
-
-    harness.get_by_label("Align members to setup Z=0…").click();
-    harness.run_steps(2);
-    harness.get_by_label("Cancel alignment").click();
-    harness.run_steps(2);
-    assert_eq!(z_of(&harness.state().state, "Block"), 5.0);
-    assert_eq!(harness.state().state.history.done_len(), done);
-
-    harness.get_by_label("Align members to setup Z=0…").click();
-    harness.run_steps(2);
-    harness.get_by_label("Apply alignment").click();
+    harness.get_by_label("Align members to setup Z=0").click();
     harness.run_steps(3);
-    assert!(harness.state().state.model_group_z_preview().is_none());
     assert_eq!(z_of(&harness.state().state, "Block"), 0.0);
     assert_eq!(harness.state().state.history.done_len(), done + 1);
+
+    harness.run_steps(3);
+    assert_eq!(z_of(&harness.state().state, "Block"), 0.0);
+    assert_eq!(harness.state().state.history.done_len(), done + 1);
+    harness.input_mut().events.push(egui::Event::PointerGone);
+    harness.run_steps(2);
+    assert_eq!(z_of(&harness.state().state, "Block"), 0.0);
+    assert_eq!(harness.state().state.history.done_len(), done + 1);
+    harness
+        .input_mut()
+        .events
+        .push(egui::Event::WindowFocused(false));
+    harness.run_steps(2);
+    assert_eq!(z_of(&harness.state().state, "Block"), 0.0);
+    assert_eq!(harness.state().state.history.done_len(), done + 1);
+    harness
+        .input_mut()
+        .events
+        .push(egui::Event::WindowFocused(true));
+    harness.run_steps(2);
+    assert_eq!(z_of(&harness.state().state, "Block"), 0.0);
+    assert_eq!(harness.state().state.history.done_len(), done + 1);
+
     harness
         .state_mut()
         .state
@@ -190,53 +191,43 @@ fn page_preview_escape_cancel_and_apply_are_no_write_then_one_undo() {
 }
 
 #[test]
-fn setup_group_and_history_changes_clear_a_staged_alignment() {
+fn invalid_member_refuses_before_ui_history_or_world_changes() {
     let mut state = State::new();
     import_box(&mut state, "A", 5.0);
-    let key = group(&mut state, "Assembly", &["A"]);
+    import_box(&mut state, "B", 9.0);
+    let entity_b = model::find_by_name(&state.world, "B").expect("B");
+    let before_b = model::transform_of(&state.world, &entity_b).expect("B transform");
     state.history.execute(
         &state.world,
-        CreateSetup::new(&state.world, Some("Setup1"), None).expect("first setup"),
+        MoveModel::new(
+            &state.world,
+            "B",
+            Location {
+                rot: quat_from_axis_angle(0, 0.5_f64.to_radians()),
+                ..before_b
+            },
+        )
+        .expect("tilt B"),
     );
-    state.history.execute(
-        &state.world,
-        CreateSetup::new(&state.world, Some("Setup2"), None).expect("second setup"),
+    let key = group(&mut state, "Assembly", &["A", "B"]);
+    let entity_a = model::find_by_name(&state.world, "A").expect("A");
+    let before_a = model::transform_of(&state.world, &entity_a).expect("A transform");
+    let tilted_b = model::transform_of(&state.world, &entity_b).expect("tilted B transform");
+    let before_history = state.history.done_len();
+    let before_doc = state.doc_version;
+
+    state.pending.push_back(CommandKind::AlignModelGroupToZPlane(key));
+    state.drain_actions();
+    assert_eq!(state.history.done_len(), before_history);
+    assert_eq!(state.doc_version, before_doc);
+    assert_eq!(
+        model::transform_of(&state.world, &entity_a).expect("A transform"),
+        before_a
     );
-
-    state
-        .pending
-        .push_back(CommandKind::BeginAlignModelGroupToZPlane(key.clone()));
-    state.drain_actions();
-    assert!(state.model_group_z_preview().is_some());
-    state
-        .pending
-        .push_back(CommandKind::ActivateSetup(Some("Setup1".to_owned())));
-    state.drain_actions();
-    assert!(state.model_group_z_preview().is_none());
-
-    state
-        .pending
-        .push_back(CommandKind::BeginAlignModelGroupToZPlane(key.clone()));
-    state.drain_actions();
-    state.pending.push_back(CommandKind::RenameModelGroup {
-        key: key.clone(),
-        label: "Renamed".to_owned(),
-    });
-    state.drain_actions();
-    assert!(state.model_group_z_preview().is_none());
-
-    state
-        .pending
-        .push_back(CommandKind::BeginAlignModelGroupToZPlane(key));
-    state.drain_actions();
-    state.pending.push_back(CommandKind::Undo);
-    state.drain_actions();
-    assert!(state.model_group_z_preview().is_none());
-    state
-        .pending
-        .push_back(CommandKind::BeginAlignModelGroupToZPlane("ModelGroup1".to_owned()));
-    state.drain_actions();
-    state.pending.push_back(CommandKind::Redo);
-    state.drain_actions();
-    assert!(state.model_group_z_preview().is_none());
+    assert_eq!(
+        model::transform_of(&state.world, &entity_b).expect("tilted B transform"),
+        tilted_b
+    );
+    assert!(state.status.contains("B"), "{}", state.status);
+    assert!(state.status.contains("support face"), "{}", state.status);
 }

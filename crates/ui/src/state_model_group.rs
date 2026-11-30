@@ -97,37 +97,25 @@ impl State {
         }
     }
 
-    /// The staged command that supplies each member's setup-frame preview.
-    #[must_use]
-    pub(crate) fn model_group_z_preview(&self) -> Option<&commands::AlignModelGroupToZPlane> {
-        self.model_group_z_preview.as_ref()
-    }
-
-    /// The no-write setup-frame offset for one member, when staged.
-    #[must_use]
-    pub(crate) fn model_group_z_preview_offset(&self, name: &str) -> Option<[f64; 3]> {
-        self.model_group_z_preview
-            .as_ref()?
-            .members()
-            .iter()
-            .find(|member| member.name == name)
-            .map(commands::ModelGroupZPlaneMember::preview_offset)
-    }
-
-    /// Drop a staged group alignment. This changes view state only.
-    pub(crate) fn clear_model_group_z_preview(&mut self) {
-        self.model_group_z_preview = None;
-    }
-
-    pub(crate) fn begin_align_model_group_to_z_plane(&mut self, key: &str) {
-        self.clear_model_group_z_preview();
+    pub(crate) fn align_model_group_to_z_plane(&mut self, key: &str) {
         crate::move_drag::cancel(self);
         crate::turn_drag::cancel(self);
         match commands::AlignModelGroupToZPlane::new(&self.world, key, None) {
             Ok(command) => {
-                self.model_group_z_preview = Some(command);
-                self.status = "model group Z alignment preview - Apply commits or Cancel keeps the document unchanged"
-                    .to_owned();
+                let label = command.name().to_owned();
+                let count = command.move_count();
+                let warnings: Vec<String> = command
+                    .members()
+                    .iter()
+                    .flat_map(|member| member.warnings.iter().cloned())
+                    .collect();
+                self.history.execute(&self.world, command);
+                self.doc_version = self.doc_version.wrapping_add(1);
+                let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
+                self.status = super::locate_ui::with_warning(
+                    format!("aligned model group {label}: {count} member(s) at setup Z=0"),
+                    warning,
+                );
                 actions::target(self, UiTarget::ModelGroup(key.to_owned()));
             }
             Err(error) => self.refuse(
@@ -135,47 +123,6 @@ impl State {
                 format!("model group not aligned: {error}"),
             ),
         }
-    }
-
-    pub(crate) fn apply_align_model_group_to_z_plane(&mut self, key: &str) {
-        let matches = self
-            .model_group_z_preview
-            .as_ref()
-            .is_some_and(|preview| preview.key() == key);
-        if !matches {
-            self.refuse(
-                ErrorScope::Setup,
-                "model group alignment not applied: the preview is no longer current".to_owned(),
-            );
-            return;
-        }
-        let Some(command) = self.model_group_z_preview.take() else {
-            return;
-        };
-        let label = command.name().to_owned();
-        let count = command.move_count();
-        let warnings: Vec<String> = command
-            .members()
-            .iter()
-            .flat_map(|member| member.warnings.iter().cloned())
-            .collect();
-        self.history.execute(&self.world, command);
-        self.doc_version = self.doc_version.wrapping_add(1);
-        let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
-        self.status = super::locate_ui::with_warning(
-            format!("aligned model group {label}: {count} member(s) at setup Z=0"),
-            warning,
-        );
-    }
-
-    /// Cancel through a UI command or Escape. Returns whether a preview
-    /// existed, so shell tests can assert that Escape consumed it.
-    pub(crate) fn cancel_align_model_group_to_z_plane(&mut self, announce: bool) -> bool {
-        let had = self.model_group_z_preview.take().is_some();
-        if had && announce {
-            self.status = "cancelled model group Z alignment - document unchanged".to_owned();
-        }
-        had
     }
 
     fn rebuild_hidden_model_members(&mut self) {
@@ -249,13 +196,11 @@ impl State {
 
     pub(crate) fn sync_model_group_view(&mut self) {
         if self.model_group_view_synced_doc != Some(self.doc_version) {
-            self.clear_model_group_z_preview();
             self.reconcile_model_group_view();
         }
     }
 
     pub(crate) fn note_external_model_group_change(&mut self) {
-        self.clear_model_group_z_preview();
         self.rename_model_group = None;
         self.select_all_model_group_name = false;
         self.model_group_picker = None;
@@ -357,7 +302,6 @@ impl State {
     }
 
     pub(crate) fn reset_model_group_view(&mut self) {
-        self.clear_model_group_z_preview();
         self.expanded_model_groups.clear();
         self.hidden_model_groups.clear();
         self.rename_model_group = None;

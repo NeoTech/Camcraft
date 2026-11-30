@@ -242,12 +242,8 @@ pub enum CommandKind {
         members: Vec<String>,
     },
     DeleteModelGroup(String),
-    /// Stage every group member at setup Z=0, with no world write.
-    BeginAlignModelGroupToZPlane(String),
-    /// Apply the currently staged group alignment as one history entry.
-    ApplyAlignModelGroupToZPlane(String),
-    /// Drop the staged group alignment without writing the document.
-    CancelAlignModelGroupToZPlane,
+    /// Align every group member at setup Z=0 in one history entry.
+    AlignModelGroupToZPlane(String),
     /// UI-only doors into group naming and the anchored member choosers.
     BeginModelGroupRename(String),
     OpenModelGroupChoice {
@@ -1876,10 +1872,6 @@ pub struct State {
     pub(crate) hidden_model_group_members: HashSet<String>,
     /// Document revision mirrored into the model-group view state.
     pub(crate) model_group_view_synced_doc: Option<u64>,
-    /// Ephemeral, no-write group landing preview. Apply moves every prepared
-    /// `MoveModel` in one history entry; Cancel/Escape drops this value.
-    pub(crate) model_group_z_preview:
-        Option<camcraft_app::commands::AlignModelGroupToZPlane>,
     /// #1863: a DXF drawing that states no unit, held for the units prompt.
     pub dxf_units_prompt: Option<DxfUnitsPrompt>,
     /// #1863: the Stock page's DXF profile placement drafts.
@@ -2553,7 +2545,6 @@ impl State {
             expanded_model_groups: Vec::new(),
             hidden_model_group_members: HashSet::new(),
             model_group_view_synced_doc: Some(0),
-            model_group_z_preview: None,
             dxf_units_prompt: None,
             sketch_ui: SketchUi::default(),
             hidden_stocks: Vec::new(),
@@ -3604,7 +3595,6 @@ impl State {
             self.history.cancel_group();
         }
         if history_changed || self.doc_version != before_doc {
-            self.clear_model_group_z_preview();
             self.reconcile_model_group_view();
         }
     }
@@ -3755,14 +3745,8 @@ impl State {
                 self.dispatch_set_model_group_members(&key, members);
             }
             CommandKind::DeleteModelGroup(key) => self.dispatch_delete_model_group(&key),
-            CommandKind::BeginAlignModelGroupToZPlane(key) => {
-                self.begin_align_model_group_to_z_plane(&key);
-            }
-            CommandKind::ApplyAlignModelGroupToZPlane(key) => {
-                self.apply_align_model_group_to_z_plane(&key);
-            }
-            CommandKind::CancelAlignModelGroupToZPlane => {
-                self.cancel_align_model_group_to_z_plane(true);
+            CommandKind::AlignModelGroupToZPlane(key) => {
+                self.align_model_group_to_z_plane(&key);
             }
             CommandKind::BeginModelGroupRename(key) => self.begin_model_group_rename(&key),
             CommandKind::OpenModelGroupChoice { model, row } => {

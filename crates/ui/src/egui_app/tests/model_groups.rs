@@ -257,7 +257,7 @@ fn menus_open_ordered_choosers_and_group_delete_keeps_models() {
             "Model group",
             "Rename",
             "Add models…",
-            "Align members to setup Z=0…",
+            "Align members to setup Z=0",
             "Hide group",
             "Delete group (keep models)"
         ],

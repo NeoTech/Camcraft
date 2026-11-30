@@ -16,7 +16,7 @@ use crate::schema::Location;
 use crate::setup;
 use crate::setup_align;
 
-/// One solved member in the staged command.
+/// One solved member in the alignment command.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelGroupZPlaneMember {
     /// Persistent model key.
@@ -31,15 +31,7 @@ pub struct ModelGroupZPlaneMember {
     pub warnings: Vec<String>,
 }
 
-impl ModelGroupZPlaneMember {
-    /// The no-write viewport offset in the setup frame.
-    #[must_use]
-    pub fn preview_offset(&self) -> [f64; 3] {
-        [0.0, 0.0, self.z_delta]
-    }
-}
-
-/// One staged, all-or-refused, one-step group placement.
+/// One all-or-refused, one-step group placement.
 ///
 /// Construction solves and builds every inner `MoveModel` command without
 /// writing the world. Applying the wrapper runs the prepared batch; undo
@@ -119,7 +111,7 @@ impl AlignModelGroupToZPlane {
         &self.name
     }
 
-    /// The exact setup frame this preview and command use.
+    /// The exact setup frame this command uses.
     #[must_use]
     pub fn setup(&self) -> Option<&str> {
         self.setup.as_deref()

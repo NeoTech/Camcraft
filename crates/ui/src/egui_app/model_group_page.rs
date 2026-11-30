@@ -27,48 +27,13 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, key: String, pal: &Tokens) {
             .pending
             .push_back(CommandKind::BeginModelGroupRename(key.clone()));
     }
-    if state
-        .model_group_z_preview()
-        .is_some_and(|preview| preview.key() == key)
+    if ui
+        .button("Align members to setup Z=0")
+        .clicked()
     {
-        ui.separator();
-        ui.label("Preview: every member lands on the active setup Z=0 plane.");
-        let Some(preview) = state.model_group_z_preview() else {
-            return;
-        };
-        for member in preview.members() {
-            ui.label(format!(
-                "{}: lower Z {:+.6} mm, move Z {:+.6} mm",
-                member.name, member.lower_z, member.z_delta
-            ));
-            if !member.following_stock.is_empty() {
-                ui.label(format!(
-                    "{} follows stock: {}",
-                    member.name,
-                    member.following_stock.join(", ")
-                ));
-            }
-            for warning in &member.warnings {
-                ui.label(format!("Warning: {warning}"));
-            }
-        }
-        ui.horizontal(|ui| {
-            if ui.button("Apply alignment").clicked() {
-                state
-                    .pending
-                    .push_back(CommandKind::ApplyAlignModelGroupToZPlane(key.clone()));
-            }
-            if ui.button("Cancel alignment").clicked() {
-                state
-                    .pending
-                    .push_back(CommandKind::CancelAlignModelGroupToZPlane);
-            }
-        });
-        ui.label("Escape cancels. The document remains unchanged until Apply.");
-    } else if ui.button("Align members to setup Z=0…").clicked() {
         state
             .pending
-            .push_back(CommandKind::BeginAlignModelGroupToZPlane(key.clone()));
+            .push_back(CommandKind::AlignModelGroupToZPlane(key.clone()));
     }
     if state
         .rename_model_group
