@@ -330,6 +330,10 @@ pub(crate) fn toggle_projection(state: &mut State) {
 /// frame. Surfaces that also change what the world highlights (tree nodes,
 /// viewport picks) push a `Select` alongside; a bare retarget never does.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
+    // A browser retarget changes the geometric subject. A held preview
+    // belongs to its press-time target, so it never follows the new row.
+    crate::move_drag::cancel(state);
+    crate::turn_drag::cancel(state);
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
     if let UiTarget::Tool(name) = &t {

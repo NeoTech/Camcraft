@@ -50,7 +50,7 @@ pub(super) const TOOLS: &[Tool] = &[
     },
 ];
 
-fn find_group(env: &Env, name: &str) -> Result<String, String> {
+pub(super) fn find_group(env: &Env, name: &str) -> Result<String, String> {
     model_group::groups(&env.world)
         .into_iter()
         .find(|(key, def)| key == name || def.label == name)

@@ -239,6 +239,27 @@ impl MoveModel {
         self.stock.iter().map(|m| m.name.as_str())
     }
 
+    /// Exact before and after placements for every following stock.
+    pub fn following_stock_poses(
+        &self,
+    ) -> impl Iterator<Item = (&str, Location, Location)> {
+        self.stock
+            .iter()
+            .map(|m| (m.name.as_str(), m.before, m.after))
+    }
+
+    /// The exact document placement before this command.
+    #[must_use]
+    pub fn before(&self) -> Location {
+        self.prev
+    }
+
+    /// The exact solved document placement after this command.
+    #[must_use]
+    pub fn after(&self) -> Location {
+        self.next
+    }
+
     /// Each following stock's facets where the move leaves it (setup
     /// frame) - what the locate's interpenetration check reads.
     #[must_use]

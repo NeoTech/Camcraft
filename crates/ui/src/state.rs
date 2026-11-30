@@ -881,12 +881,26 @@ pub enum CommandKind {
         name: String,
         delta: [f64; 3],
     },
+    /// A viewport group Move release or typed control, carrying the
+    /// validated member snapshot and one setup-frame axis distance.
+    MoveModelGroupBy {
+        group: camcraft_app::commands::ModelGroupTransformPlan,
+        axis: usize,
+        distance: f64,
+    },
     /// A viewport ring drag's release (#2047): turn part `name` by
     /// `angle_rad` about SHOWN axis `axis` (0 X, 1 Y, 2 Z) through its
     /// bounding-box centre. The drain turns it into the one `MoveModel`
     /// the Model page's rotation fields run - one undo step per drag.
     TurnModelBy {
         name: String,
+        axis: usize,
+        angle_rad: f64,
+    },
+    /// A viewport group Rotate release or typed control, carrying the
+    /// same snapshot as the group bounds-centre preview.
+    TurnModelGroupBy {
+        group: camcraft_app::commands::ModelGroupTransformPlan,
         axis: usize,
         angle_rad: f64,
     },
@@ -4487,7 +4501,13 @@ impl State {
                 }
             }
             CommandKind::MoveModelBy { name, delta } => self.move_model_by(&name, delta),
+            CommandKind::MoveModelGroupBy { group, axis, distance } => {
+                self.move_model_group_by(&group, axis, distance)
+            }
             CommandKind::TurnModelBy { name, axis, angle_rad } => self.turn_model_by(&name, axis, angle_rad),
+            CommandKind::TurnModelGroupBy { group, axis, angle_rad } => {
+                self.turn_model_group_by(&group, axis, angle_rad)
+            }
             CommandKind::RepairModel { name, weld_tol, max_hole_edges } => {
                 match RepairModel::new(&self.world, &name, weld_tol, max_hole_edges) {
                     Ok(command) => {

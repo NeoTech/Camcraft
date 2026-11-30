@@ -74,6 +74,7 @@ mod height_display;
 mod height_memo;
 pub mod locate_pick;
 pub mod move_drag;
+pub(crate) mod transform_target;
 pub mod turn_drag;
 pub mod machined;
 // #4266: the playhead's work turn as the display reads it - membership
@@ -154,6 +155,8 @@ mod pockets_tests;
 mod wcs_gizmo_tests;
 #[cfg(test)]
 mod move_drag_tests;
+#[cfg(test)]
+mod move_drag_group_tests;
 #[cfg(test)]
 mod turn_drag_tests;
 #[cfg(test)]
