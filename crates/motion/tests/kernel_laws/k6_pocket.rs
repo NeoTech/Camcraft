@@ -11,12 +11,13 @@
 //! - the old planner against the kernel with the law measures (#4154).
 
 use super::common::law_measure::{EntryKind as MeasuredEntry, EntryStart, Readings, measure};
-use super::fixture::{R, STEP, TOP, band, parts, planned_deg, pocket_params, region, side, spec_round, stock};
+use super::fixture::{R, STEP, TOP, band, parts, pin_readings, planned_deg, pocket_params, region, side, spec_round, stock};
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Point2, Region};
+use camcraft_motion::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels_fitted};
 use camcraft_motion::machining2d::{
-    CornerRelief, KERNEL_POCKET_NOTE, KERNEL_POCKET_ZIGZAG, KERNEL_RETRACT_AT_CLEARANCE, PassStart, PocketParams, PocketStrategy, StartSide, pocket_kernel_plans, pocket_on_kernel,
+    ARC_FIT_TOL, CornerRelief, KERNEL_POCKET_NOTE, KERNEL_POCKET_ZIGZAG, KERNEL_RETRACT_AT_CLEARANCE, PassStart, PocketParams, PocketStrategy, StartSide, pocket_kernel_plans, pocket_on_kernel,
     pocket_started_on,
 };
 use camcraft_motion::pathkernel::entry::{EntryKind, NO_SAFE_ENTRY};
@@ -269,6 +270,34 @@ fn a_retract_height_under_the_clearance_is_named_not_raised_in_silence() {
     assert!(!none.notes.iter().any(|n| n == KERNEL_RETRACT_AT_CLEARANCE), "{:?}", none.notes);
 }
 
+/// Attribute final feeds to their plan steps in these single-level bands (#4800).
+fn report_band_load(name: &str, area: &Region, p: &PocketParams, s: &StartSide, path: &Toolpath, r: &Readings) {
+    let plan = pocket_kernel_plans(area, p, &[], s).expect("planned");
+    let [(level, plane, None)] = plan.levels.as_slice() else { panic!("{name}: expected one level that enters from the stock top") };
+    let level = LevelPlan { plan: &level.plan, plane: *plane, top_z: None };
+    let heights = EmitHeights::new(p.clearance_z, TOP).expect("band heights");
+    let feeds = EmitFeeds::new(p.feed, p.plunge_feed).expect("band feeds");
+    let replay = emit_levels_fitted(&[level], heights, feeds, Some(ARC_FIT_TOL)).expect("emitted band plan");
+    assert_eq!(replay.path.moves, path.moves, "{name}: the replay matches all production moves");
+    assert_eq!((replay.entries, replay.lifts, replay.exits), (1, 0, 1), "{name}: one entry and exit with no lifts");
+    let first = replay.cut_moves.first().expect("first cut").start;
+    let last = replay.cut_moves.last().expect("last cut").end;
+    // With no lifts, gaps between cuts are stay-down links. Before the
+    // first cut the approach is above stock and the descent uses Plunge.
+    for feed in &r.over {
+        let i = feed.move_idx;
+        assert_eq!(path.moves[i].kind, MoveKind::Feed, "{name}: unexpected motion kind for over-limit move {i}");
+        let cause = match replay.cut_moves.iter().position(|cut| cut.contains(&i)) {
+            Some(0) => "first Waterline cut | no preceding ring has cleared material at this level",
+            Some(_) => "later Waterline cut | fixed stepover keeps this pass through residual stock without load adjustment",
+            None if i < first => "entry lead-in | the feed after descent cuts residual stock outside the guide load stage",
+            None if i >= last => "exit lead-out | the feed before retract cuts residual stock outside the guide load stage",
+            None => "stay-down link | the connection at cutting depth meets residual stock outside the guide load stage",
+        };
+        eprintln!("{name} move {i} at ({:.3}, {:.3}) | {:.1} deg | {cause}", feed.at.x, feed.at.y, feed.deg);
+    }
+}
+
 /// The law readings of the kernel's 2D Pocket (Waterline) round the disc
 /// and the dog bone, the cases of `laws_pockets::pocket_2d_readings_of_the_old_planner`
 /// (old: lifts 18 / 26, none named, 18 / 26 entries into solid). Each
@@ -317,21 +346,25 @@ fn pocket_2d_readings_of_the_kernel() {
          "lifts 0 named 0 re 0 | cross 0 leave 4 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 82 worst 180 full 1 | fallback 2",
          "link L6"),
     ];
-    let mut cases = Vec::new();
+    let mut readings = Vec::new();
+    let p = waterline();
     for (pname, part) in parts() {
+        let area = band(&part);
+        let spec = spec_round(&part, planned_deg(STEP, R));
         for (sname, start) in [("Inside", PassStart::Inside), ("Outside", PassStart::Outside)] {
-            let path = pocket_on_kernel(&band(&part), &waterline(), &[], &side(start)).expect("planned");
-            cases.push((format!("{pname} {sname}"), path, spec_round(&part, planned_deg(STEP, R))));
+            let name = format!("{pname} {sname}");
+            let s = side(start);
+            let path = pocket_on_kernel(&area, &p, &[], &s).expect("planned");
+            let r = measure(&path, &spec).expect("measured band path");
+            eprintln!("{name} | {} | breaks {} | Waterline reference {:.1} deg", r.row(), r.breaks(false), spec.limit_deg);
+            report_band_load(&name, &area, &p, &s, &path, &r);
+            assert_eq!(r.named_lifts, r.lifts.count, "{name}: each lift is named");
+            for e in &r.entries {
+                let proved = e.start != EntryStart::Solid || matches!(e.kind, MeasuredEntry::Helix | MeasuredEntry::Ramp);
+                assert!(proved, "{name}: a plunge into solid without a proved entry: {e:?}");
+            }
+            readings.push((name, r));
         }
     }
-    for (n, path, spec) in &cases {
-        let r: Readings = measure(path, spec).unwrap();
-        eprintln!("{n}: {} | breaks {}", r.row(), r.breaks(false));
-        assert_eq!(r.named_lifts, r.lifts.count, "{n}: each lift is named");
-        for e in &r.entries {
-            let proved = e.start != EntryStart::Solid || matches!(e.kind, MeasuredEntry::Helix | MeasuredEntry::Ramp);
-            assert!(proved, "{n}: a plunge into solid without a proved entry: {e:?}");
-        }
-    }
-    super::fixture::pin("2D Pocket (kernel)", false, TABLE, cases);
+    pin_readings("2D Pocket (kernel)", false, TABLE, &readings);
 }
