@@ -307,3 +307,49 @@ ENDSECTION
     let res_probe = engine::run(&cps(), &vm10i(), &probe_bad);
     assert_refused(res_probe, "not one of G54..G59", "FOUND SET 7 refused");
 }
+
+#[test]
+fn wear_compensation_notes_the_delta_register_before_engagement() {
+    let section = "PARAM SpindleSpeed 5000
+PARAM ClearancePlane 10
+TOOL 1 EM10
+SECTION
+Rapid X -10000 Y 0 Z 10000
+Plunge X -10000 Y 0 Z -2000 F 200000
+COMP LEFT 5000 WEAR
+Feed X 0 Y 0 Z -2000 F 400000
+Feed X 20000 Y 0 Z -2000 F 400000
+COMP OFF
+Feed X 25000 Y 0 Z -2000 F 400000
+COMP LEFT 5000 WEAR
+Feed X 35000 Y 0 Z -2000 F 400000
+COMP OFF
+Feed X 45000 Y 0 Z -2000 F 400000
+ENDSECTION
+";
+    let note = "(WEAR COMP - D1 HOLDS THE WEAR DELTA ONLY, NOT THE TOOL RADIUS)";
+    for wear in [true, false] {
+        let stream = format!("; HSMW-CNC v1\n{section}{section}");
+        let stream = if wear {
+            stream
+        } else {
+            stream.replace(" WEAR", "")
+        };
+        let out = engine::run(&cps(), &vm10i(), &stream).expect("compensation stream posts");
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        assert_eq!(out.program.matches(note).count(), if wear { 2 } else { 0 });
+        let engagement = "G41 D1 G01 X0. Y0. Z-2. F400";
+        assert_eq!(out.program.matches(engagement).count(), 2, "{}", out.program);
+        if wear {
+            let mut remainder = out.program.as_str();
+            for _ in 0..2 {
+                let note_at = remainder.find(note).expect("wear note in each section");
+                let engage_at = remainder
+                    .find(engagement)
+                    .expect("compensation engagement");
+                assert!(note_at < engage_at, "note must precede engagement");
+                remainder = &remainder[engage_at + engagement.len()..];
+            }
+        }
+    }
+}

@@ -253,6 +253,7 @@ var cycR = 0;
 var compG = "";
 var compD = "";
 var compOn = false;
+var wearNoted = false;
 
 var afterAsk = "";
 var setupName = "";
@@ -576,6 +577,7 @@ function onSectionEnd() {
     msg(who() + "section ends with cutter compensation active (missing G40)");
     compG = ""; compD = ""; compOn = false;
   }
+  wearNoted = false;
   if (wcsRotActive) {
     block(["G69"]);
     wcsRotActive = false;
@@ -697,6 +699,10 @@ function onRadiusCompensation(mode) {
     }
     compG = (m === "left" || m === "1") ? "G41" : "G42";
     compD = "D" + ni(tNo);
+    if (p.CompensationType === "wear" && !wearNoted) {
+      note("WEAR COMP - " + compD + " HOLDS THE WEAR DELTA ONLY, NOT THE TOOL RADIUS");
+      wearNoted = true;
+    }
   }
 }
 
@@ -1046,7 +1052,7 @@ function onProbeMove() {
     msg(who() + "probing with active G68 rotation is refused");
     return;
   }
-  if (!xyFirst(p.X, p.Y, p.Z, false)) return;
+  if (!xyFirst(p.StartX, p.StartY, p.StartZ, true)) return;
   restorePlane();
   var fp = feedWord(Number(p.Feed), "probe move G31", false);
   if (!fp) return;
@@ -1069,7 +1075,7 @@ function onProbeGuard() {
   seatKnown = true;
   startPreamble();
   endCycle();
-  if (!xyFirst(p.X, p.Y, p.Z, false)) return;
+  if (!xyFirst(p.StartX, p.StartY, p.StartZ, true)) return;
   restorePlane();
   var fp = feedWord(Number(p.Feed), "probe move G31", false);
   if (!fp) return;

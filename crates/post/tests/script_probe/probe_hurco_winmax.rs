@@ -172,3 +172,41 @@ fn probe_offsets_use_active_winmax_source_and_independent_target() {
         }
     }
 }
+
+#[test]
+fn first_touch_and_guard_seat_at_the_start_after_a_tool_change() {
+    for probe_move in [
+        "TOUCH 45000 0 10000 EXPECT 50000 0 10000 F 300000 M -",
+        "GUARD 45000 0 10000 F 300000",
+    ] {
+        let stream = format!(
+            "; HSMW-CNC v1\nPARAM StartX 60\nPARAM StartY 0\nPARAM StartZ 10\n\
+             PARAM ClearancePlane 40\nPARAM RetractPlane 40\nTOOL 7 PROBE-4\n\
+             SECTION\n{probe_move}\nENDSECTION\n"
+        );
+        for inch in [false, true] {
+            let program = post(&stream, inch);
+            let motions: Vec<_> = program
+                .lines()
+                .filter(|line| line.starts_with("G00 ") || line.starts_with("G31 "))
+                .take(4)
+                .collect();
+            let expected = if inch {
+                vec![
+                    "G00 Z1.5748",
+                    "G00 X2.3622 Y0.",
+                    "G00 Z0.3937",
+                    "G31 X1.7717 Y0. Z0.3937 F11.81",
+                ]
+            } else {
+                vec![
+                    "G00 Z40.",
+                    "G00 X60. Y0.",
+                    "G00 Z10.",
+                    "G31 X45. Y0. Z10. F300",
+                ]
+            };
+            assert_eq!(motions, expected, "first move: {probe_move}; inch: {inch}");
+        }
+    }
+}

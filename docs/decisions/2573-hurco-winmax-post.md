@@ -142,3 +142,15 @@ Cost to change later: low (`assets/posts/hurco-winmax.cps`,
   effect.
 - **Decided:** `hurco-vm10i.mch` states the tool count, the spindle mount and
   the default holder in the root `tooling` table, where the parser reads them.
+
+- **Decided (review fix, 2026-11-30):** Seat the first TOUCH or GUARD at its
+  stated start. Raise to clearance, move X/Y, then descend to the start Z.
+  **Why:** Seating at the target skips the approach and changes the probe path.
+  **Dropped:** An X/Y rapid to the probe target before the G31 move.
+  Cost to change later: low; two hooks and their shared stream pin.
+- **Decided:** State once per section that the wear D register holds only the
+  wear delta. Put the note before the first wear engagement.
+  **Why:** The wear stream is already a cutter-centre path. A full radius in
+  the register would apply the radius again.
+  **Dropped:** Silent wear engagement or a note on normal control compensation.
+  Cost to change later: low; one note guard and its stream pin.
