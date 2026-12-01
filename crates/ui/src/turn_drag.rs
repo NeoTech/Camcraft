@@ -7,7 +7,10 @@
 //! `MoveModel` the Model page's rotation fields run - so staleness, the
 //! stock that follows the part and the fixture-clash warning behave exactly
 //! as for a typed turn. Escape cancels with no history step; a drag that
-//! ends at its start angle adds none.
+//! ends at its start angle, or a whole number of turns from it, adds none
+//! (#2514). A part that moves while the button is held (an undo, say)
+//! cancels the drag: the preview turned about the press centre, and the
+//! drain would turn about the new one.
 //!
 //! Provenance: our own code. The angle is the cursor ray's hit on the
 //! ring's plane, measured about the centre (ray-plane intersection and
@@ -94,6 +97,12 @@ pub(crate) fn rings(state: &State) -> Option<Rings> {
 /// Each ring as a closed polyline in logical px: (axis, points). A point
 /// behind the camera drops out of its ring.
 pub(crate) fn rings_px(state: &State) -> Vec<(usize, Vec<[f32; 2]>)> {
+    rings_px_phi(state).into_iter().map(|(axis, pts)| (axis, pts.into_iter().map(|(p, _)| p).collect())).collect()
+}
+
+/// `rings_px` with the in-plane angle of each kept point. A dropped point
+/// leaves a gap in the list, so a list index is not an angle (#2514).
+fn rings_px_phi(state: &State) -> Vec<(usize, Vec<([f32; 2], f64)>)> {
     let (Some(r), Some(aspect)) = (rings(state), aspect(state)) else {
         return Vec::new();
     };
@@ -101,11 +110,11 @@ pub(crate) fn rings_px(state: &State) -> Vec<(usize, Vec<[f32; 2]>)> {
     (0..3)
         .filter_map(|axis| {
             let (e1, e2) = plane(axis)?;
-            let pts: Vec<[f32; 2]> = (0..=RING_SEGS)
+            let pts: Vec<([f32; 2], f64)> = (0..=RING_SEGS)
                 .filter_map(|k| {
                     let phi = std::f64::consts::TAU * k as f64 / RING_SEGS as f64;
                     let p = add(add(r.center, e1, r.radius * phi.cos()), e2, r.radius * phi.sin());
-                    project_uv(&mvp, p).map(|uv| to_px(state, uv))
+                    project_uv(&mvp, p).map(|uv| (to_px(state, uv), phi))
                 })
                 .collect();
             (pts.len() > 1).then_some((axis, pts))
@@ -121,21 +130,31 @@ fn seg_dist(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
 }
 
-/// The ring under `p` and the in-plane angle of the nearest ring point,
-/// nearest ring first, among rings already computed this frame.
-fn ring_hit(rings: &[(usize, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<(usize, f64)> {
+/// The ring under `p`, nearest ring first, among rings already computed
+/// this frame: (index into `rings`, index of the nearest segment).
+fn ring_hit<T>(rings: &[(usize, Vec<T>)], p: [f32; 2], at: impl Fn(&T) -> [f32; 2]) -> Option<(usize, usize)> {
     rings
         .iter()
-        .filter_map(|(axis, pts)| {
+        .enumerate()
+        .filter_map(|(i, (_, pts))| {
             let (k, d) = pts
                 .windows(2)
                 .enumerate()
-                .map(|(k, w)| (k, seg_dist(p, w[0], w[1])))
+                .map(|(k, w)| (k, seg_dist(p, at(&w[0]), at(&w[1]))))
                 .min_by(|a, b| a.1.total_cmp(&b.1))?;
-            (d <= RING_HIT_PX).then(|| (*axis, std::f64::consts::TAU * (k as f64 + 0.5) / RING_SEGS as f64, d))
+            (d <= RING_HIT_PX).then_some((i, k, d))
         })
         .min_by(|a, b| a.2.total_cmp(&b.2))
-        .map(|(axis, phi, _)| (axis, phi))
+        .map(|(i, k, _)| (i, k))
+}
+
+/// The ring under `p` and the in-plane angle of the middle of its nearest
+/// segment, read from the segment's own end points (#2514).
+pub(crate) fn ring_hit_phi(rings: &[(usize, Vec<([f32; 2], f64)>)], p: [f32; 2]) -> Option<(usize, f64)> {
+    let (i, k) = ring_hit(rings, p, |q| q.0)?;
+    let (axis, pts) = rings.get(i)?;
+    let (a, b) = (pts.get(k)?.1, pts.get(k + 1)?.1);
+    Some((*axis, 0.5 * (a + b)))
 }
 
 /// The ring under `p`, if any (the tests ask; the paint uses `ring_in`).
@@ -147,7 +166,7 @@ pub(crate) fn ring_at(state: &State, p: [f32; 2]) -> Option<usize> {
 /// The ring under `p` among rings already computed this frame (the paint
 /// code computes them once and asks twice).
 pub(crate) fn ring_in(rings: &[(usize, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<usize> {
-    ring_hit(rings, p).map(|(axis, _)| axis)
+    ring_hit(rings, p, |q| *q).and_then(|(i, _)| rings.get(i)).map(|(axis, _)| *axis)
 }
 
 /// The in-plane angle of the cursor ray's hit on the ring plane. None (the
@@ -210,7 +229,7 @@ pub(crate) fn snap_angle_rad(raw_rad: f64, step_deg: f64) -> f64 {
 /// A left press at `p`: a ring under it starts a turn and the press is
 /// taken (true) - the ring wins over orbit and pick. Elsewhere: false.
 pub(crate) fn press(state: &mut State, p: [f32; 2]) -> bool {
-    let Some((axis, ring_phi)) = ring_hit(&rings_px(state), p) else { return false };
+    let Some((axis, ring_phi)) = ring_hit_phi(&rings_px_phi(state), p) else { return false };
     let Some(r) = rings(state) else { return false };
     if !ring_enabled(state, r.center, axis) {
         state.status = edge_on_hint(axis);
@@ -236,6 +255,9 @@ pub(crate) fn motion(state: &mut State, p: [f32; 2]) {
 /// `state.handle_bar.rotate_snap_deg` when `snap` is true.
 pub(crate) fn motion_snapped(state: &mut State, p: [f32; 2], snap: bool) {
     let Some(d) = state.body_turn.clone() else { return };
+    if cancel_if_moved(state, &d) {
+        return;
+    }
     let Some(min_r) = hold_radius(state, d.center) else { return };
     if let Some(a) = plane_angle(state, p, d.center, d.axis, min_r) {
         let step = (a - d.last + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
@@ -267,12 +289,43 @@ pub(crate) fn resnap(state: &mut State, snap: bool) {
     }
 }
 
+/// The turn `angle` comes to, as a signed angle in (-180, 180] degrees:
+/// a whole turn is no turn (#2514). NaN stays NaN.
+#[must_use]
+pub(crate) fn net_turn(angle: f64) -> f64 {
+    use std::f64::consts::{PI, TAU};
+    let n = PI - (PI - angle).rem_euclid(TAU);
+    // Remove the rounding of a whole number of turns.
+    if n.abs() <= MIN_TURN_RAD * TAU { 0.0 } else { n }
+}
+
+/// True when the part being turned has left its press centre (an undo or a
+/// script moved it while the button was held). The drag is then dropped:
+/// the preview turned about the press centre and the drain would turn
+/// about the new one (#2514).
+fn cancel_if_moved(state: &mut State, d: &TurnDrag) -> bool {
+    let now = camcraft_app::model::find_by_name(&state.world, &d.name).and_then(|e| shown_center(state, &e));
+    let same = now.is_some_and(|c| c.iter().zip(d.center).all(|(a, b)| (a - b).abs() <= 1e-6));
+    if same {
+        return false;
+    }
+    state.body_turn = None;
+    crate::egui_app::viewport_bar::controls::clear_live_draft(state, false);
+    state.status = format!("turn cancelled: {} moved during the drag", d.name);
+    true
+}
+
 /// The release: one `TurnModelBy` for a real turn, nothing for none.
 pub(crate) fn release(state: &mut State) {
-    let Some(d) = state.body_turn.take() else { return };
-    if d.angle.is_finite() && d.angle.abs() > MIN_TURN_RAD {
-        crate::egui_app::viewport_bar::controls::sync_turn_drag(state, d.axis, d.angle);
-        state.pending.push_back(CommandKind::TurnModelBy { name: d.name, axis: d.axis, angle_rad: d.angle });
+    let Some(d) = state.body_turn.clone() else { return };
+    if cancel_if_moved(state, &d) {
+        return;
+    }
+    state.body_turn = None;
+    let angle = net_turn(d.angle);
+    if angle.is_finite() && angle.abs() > MIN_TURN_RAD {
+        crate::egui_app::viewport_bar::controls::sync_turn_drag(state, d.axis, angle);
+        state.pending.push_back(CommandKind::TurnModelBy { name: d.name, axis: d.axis, angle_rad: angle });
     } else {
         crate::egui_app::viewport_bar::controls::clear_live_draft(state, false);
     }

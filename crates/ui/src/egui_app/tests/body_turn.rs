@@ -20,6 +20,10 @@ use crate::interact::project_uv;
 use crate::move_drag;
 use crate::turn_drag;
 
+// #2514: the review follow-ups of the ring drag (whole turns, a part that
+// moves mid-drag, the press angle, the Rotate button's node).
+mod guards;
+
 fn block(sh: &ShellUi) -> Location {
     let e = model::find_by_name(&sh.state.world, "Block").expect("seed has Block");
     model::transform_of(&sh.state.world, &e).unwrap_or_default()

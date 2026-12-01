@@ -172,6 +172,13 @@ pub(crate) fn apply_turn_text(state: &mut State) {
         state.refuse(ErrorScope::Setup, format!("part not turned: axis {axis} is not X, Y or Z"));
         return;
     }
+    // #2514: a whole number of turns changes nothing, so it is no step.
+    let rad = crate::turn_drag::net_turn(rad);
+    if rad.abs() <= crate::turn_drag::MIN_TURN_RAD {
+        // The same note as a zero angle: nothing is wrong, nothing to do.
+        state.status = format!("part not turned: {raw} degrees is a whole number of turns");
+        return;
+    }
     state.pending.push_back(CommandKind::TurnModelBy { name, axis, angle_rad: rad });
 }
 
