@@ -109,7 +109,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         return;
     }
     let is_wcs = matches!(t, UiTarget::Wcs);
-    let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::SetupNode(..));
+    let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
     let content_height = (ui.available_height() - if has_close { 40.0 } else { 0.0 }).max(80.0);
     ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -153,6 +153,10 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             UiTarget::Model(n) => {
                 state.sync_setup_ui();
                 model_page(ui, state, n);
+                setup_error(ui, state);
+            }
+            UiTarget::ModelGroup(key) => {
+                super::model_group_page::page(ui, state, key, pal);
                 setup_error(ui, state);
             }
             // #343: a setup's own node pages.

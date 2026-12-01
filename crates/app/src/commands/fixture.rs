@@ -91,6 +91,11 @@ impl TagFixture {
                 "'{name}' is not a model, so it cannot be marked as a fixture - it is a setup's stock or work offset, a setup, a tool, an operation or other CAM data"
             )));
         }
+        if let Some((group, _)) = crate::model_group::group_of_model(world, name) {
+            return Err(CommandError::Invalid(format!(
+                "'{name}' belongs to model group '{group}'; remove it from the group before using it as a fixture"
+            )));
+        }
         if let Some(s) = setup_name
             && !setup::exists(world, s)
         {
@@ -304,7 +309,7 @@ impl AddFixtureModel {
                 "'Machine/Table' names the derived machine table".into(),
             ));
         }
-        if model::find_by_name(world, name).is_some() {
+        if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         let graded = crate::geometry::import::load_model_graded(path)?;

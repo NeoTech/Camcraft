@@ -262,7 +262,7 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         Some(n) => n.to_owned(),
         None => (1..)
             .map(|n| format!("{label}{n}"))
-            .find(|c| model::find_by_name(&env.world, c).is_none())
+            .find(|c| model::name_is_free(&env.world, c))
             .unwrap_or_else(|| label.to_owned()),
     };
     let src = match opt_str(a, "source")? {

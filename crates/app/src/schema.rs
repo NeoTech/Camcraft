@@ -667,6 +667,19 @@ pub struct PatternDef {
     pub disabled_instances: Vec<u32>,
 }
 
+/// Persistent organisation for ordinary part models. The entity's [`Name`]
+/// is the stable key; the label and member list are document data, not CAM
+/// geometry. A group has one membership owner and no transform of its own.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct ModelGroupDef {
+    /// User-facing Browser label.
+    pub label: String,
+    /// Stable display position among model groups.
+    pub order: u32,
+    /// Member model keys, in Browser order.
+    pub members: Vec<String>,
+}
+
 /// The cached result of generating an operation: the path plus the
 /// warnings `verify` attached to it. Deleting the operation entity frees
 /// both through the Rust-owned drop hooks (AGENTS.md resource invariant).
@@ -1094,6 +1107,7 @@ pub fn register_schema(world: &World) {
     world.component::<OperationMeta>();
     world.component::<ProgramEntry>();
     world.component::<PatternDef>();
+    world.component::<ModelGroupDef>();
     world.component::<Toolpath>();
     world.component::<Units>();
     world.component::<MachineDef>();

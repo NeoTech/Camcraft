@@ -471,6 +471,9 @@ pub enum EntityKind {
     Entry,
     /// A pattern folder of the operation list (#3012).
     Pattern,
+    /// A persistent Browser group over ordinary part models (#4596).
+    #[serde(rename = "model_group")]
+    ModelGroup,
     /// A DXF profile placed on a setup's stock (#1862).
     Sketch,
 }

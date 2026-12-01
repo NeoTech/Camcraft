@@ -168,5 +168,5 @@ pub fn face_placement(at: Location) -> Option<(f64, f64, f64)> {
 pub fn free_name(world: &World, stem: &str) -> Option<String> {
     std::iter::once(stem.to_owned())
         .chain((2..10_000).map(|n| format!("{stem} ({n})")))
-        .find(|name| model::find_by_name(world, name).is_none())
+        .find(|name| model::name_is_free(world, name))
 }

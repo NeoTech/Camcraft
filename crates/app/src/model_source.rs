@@ -6,7 +6,7 @@
 //! Provenance: our own ECS helper, the `step_source` pattern; the digest is
 //! the kernel's FIPS 180-4 SHA-256.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Entity, World};
@@ -23,6 +23,37 @@ pub fn of(world: &World, entity: &Entity) -> Option<ModelSource> {
         .entity_view(world)
         .try_get::<&ModelSource>(|s| s.clone())
         .filter(|s| !s.path.is_empty())
+}
+
+/// Resolve a stored link. Relative text belongs to the saved project's
+/// folder; an absolute link, or an unsaved project, keeps the path as it
+/// was written.
+#[must_use]
+pub fn resolve(path: &str, project: Option<&Path>) -> PathBuf {
+    let path = Path::new(path);
+    match project.and_then(Path::parent) {
+        Some(folder) if path.is_relative() => folder.join(path),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// Every model linked to `path`, with each model's original link text.
+/// The caller can therefore update every copy and preserve relative links.
+#[must_use]
+pub fn linked_models_at(
+    world: &World,
+    path: &Path,
+    project: Option<&Path>,
+) -> Vec<(String, ModelSource)> {
+    crate::model::model_entities(world)
+        .into_iter()
+        .filter_map(|(name, entity)| {
+            let source = of(world, &entity)?;
+            let as_text = source.path.as_str() == path.to_string_lossy();
+            (as_text || resolve(&source.path, project) == path)
+                .then_some((name, source))
+        })
+        .collect()
 }
 
 /// Link (`Some`) or unlink (`None`) `entity`.

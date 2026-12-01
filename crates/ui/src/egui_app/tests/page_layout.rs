@@ -223,6 +223,34 @@ fn layout_page_model() {
 }
 
 #[test]
+fn layout_page_model_group_narrow() {
+    let _g = snapshot_guard();
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(920.0, 720.0))
+        .build_ui_state(frame, ShellUi::seeded());
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ModelGroup(crate::state::ModelGroupAction::Create {
+            label: Some("Assembly".into()),
+            members: vec!["Block".into()],
+        }));
+    h.run_steps(5);
+    assert_page_layout(
+        &h,
+        "Model Group",
+        &[
+            "Model Group: Assembly",
+            "Stable key: ModelGroup1",
+            "Rename group",
+            "1 member(s)",
+            "Add models…",
+            "Delete group (keep models)",
+        ],
+    );
+}
+
+#[test]
 fn layout_page_tool() {
     let _g = snapshot_guard();
     let h = page(UiTarget::Tool("EM-0600-4FL".into()));

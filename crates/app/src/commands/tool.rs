@@ -129,7 +129,7 @@ impl AddTool {
         if let Some(why) = tool.why_not_sane() {
             return Err(CommandError::Invalid(format!("tool '{name}': {why}")));
         }
-        if model::find_by_name(world, name).is_some() {
+        if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         let taken: Vec<u32> = crate::tool_numbers::numbers(world).map_err(CommandError::Invalid)?

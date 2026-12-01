@@ -192,6 +192,8 @@ pub use links::*;
 pub use entity::*;
 mod wire;
 pub use wire::*;
+mod save;
+pub use save::{save, save_text};
 // #3609: a project open read-only refuses a save over its own file.
 mod read_only;
 pub use read_only::refuse_read_only_save;
@@ -237,6 +239,8 @@ pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};
 // #155: Pause / Home entries of the operation list.
 mod program_entry_dto;
 // #3012: pattern folders of the operation list.
+mod model_group_dto;
 mod pattern_dto;
+pub use model_group_dto::ModelGroupDto;
 pub use program_entry_dto::ProgramEntryDto;
 pub use pattern_dto::{PatternDto, PatternLayoutDto, PatternOrderDto};

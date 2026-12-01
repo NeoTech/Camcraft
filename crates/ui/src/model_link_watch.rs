@@ -51,21 +51,7 @@ fn linked(world: &World) -> Vec<(String, String, String)> {
 /// process. An absolute link, or a project not saved yet, keeps the path
 /// as it is.
 pub(crate) fn resolve(path: &str, project: Option<&Path>) -> PathBuf {
-    let p = Path::new(path);
-    match project.and_then(Path::parent) {
-        Some(dir) if p.is_relative() => dir.join(p),
-        _ => p.to_path_buf(),
-    }
-}
-
-/// The model linked to the file at `path`, if one is, and the link text it
-/// records: a re-import of that file lands on it, whatever the file's name
-/// says, and keeps the link as it was written.
-pub(crate) fn linked_to(world: &World, path: &Path, project: Option<&Path>) -> Option<(String, String)> {
-    linked(world)
-        .into_iter()
-        .find(|(_, p, _)| p.as_str() == path.to_string_lossy() || resolve(p, project) == path)
-        .map(|(n, p, _)| (n, p))
+    camcraft_app::model_source::resolve(path, project)
 }
 
 /// True when the frame timer must come back for the next check.
@@ -92,7 +78,16 @@ pub(crate) fn check(state: &mut State, now: Instant) {
                 if digest == sha256 || state.link_watch.acted.get(&name) == Some(&digest) {
                     continue;
                 }
-                state.link_watch.acted.insert(name.clone(), digest);
+                for (linked_name, _) in camcraft_app::model_source::linked_models_at(
+                    &state.world,
+                    &path,
+                    project.as_deref(),
+                ) {
+                    state
+                        .link_watch
+                        .acted
+                        .insert(linked_name, digest.clone());
+                }
                 state.status = format!("{name}: its file changed - importing it again");
                 state.pending.push_back(CommandKind::ImportFile(path));
                 return;

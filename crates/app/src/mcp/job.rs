@@ -174,6 +174,7 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         "work_material": super::cutting_tools::material_view(env),
         "setups": setups_view(env),
         "models": models,
+        "model_groups": super::model_group_tools::groups_view(env),
         // #1862: DXF profiles placed on a setup's stock - not models.
         "profiles": super::sketch_tools::profiles_view(env),
         "tools": tools,

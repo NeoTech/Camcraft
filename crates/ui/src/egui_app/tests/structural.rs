@@ -159,6 +159,43 @@ fn shell_structure_dark() {
     assert_shell_skeleton(&harness);
 }
 
+#[test]
+fn shell_structure_model_group() {
+    let _g = snapshot_guard();
+    let mut harness = shell_harness();
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ModelGroup(crate::state::ModelGroupAction::Create {
+            label: None,
+            members: vec!["Block".into()],
+        }));
+    harness.run_steps(5);
+    for label in [
+        "Model Group: ModelGroup1",
+        "Stable key: ModelGroup1",
+        "Rename group",
+        "1 member(s)",
+        "Add models…",
+        "Delete group (keep models)",
+    ] {
+        assert!(
+            harness.query_by_label(label).is_some(),
+            "model-group page has {label:?}"
+        );
+    }
+    let texts = painted(&harness);
+    assert!(
+        texts.iter().any(|(text, _)| text == "ModelGroup1"),
+        "the Browser paints the group label",
+    );
+    assert!(
+        texts.iter().any(|(text, _)| text == "Block"),
+        "the expanded group paints its member",
+    );
+}
+
 /// `egui_app_light.png`'s intent: the light column lands through the
 /// switcher's door (the world's `ThemeRef`, synced on the frame edge),
 /// reads (contrast law), and moves no widget out of the skeleton.

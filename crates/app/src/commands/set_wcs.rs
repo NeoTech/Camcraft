@@ -101,6 +101,9 @@ impl SetWcsOrigin {
                 }
                 Ok(Some(model::transform_of(world, &entity)))
             }
+            None if !model::name_is_free(world, entity_name) => {
+                Err(CommandError::NameConflict(entity_name.to_owned()))
+            }
             None => Ok(None),
         }
     }

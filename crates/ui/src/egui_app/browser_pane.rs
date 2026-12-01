@@ -45,6 +45,10 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
                     .clicked()
                 {
                     state.browser_expanded = [true; 3];
+                    state.model_groups.expanded_model_groups = camcraft_app::model_group::groups(&state.world)
+                        .into_iter()
+                        .map(|(key, _)| key)
+                        .collect();
                 }
                 if ui
                     .button("Collapse all")
@@ -52,6 +56,7 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
                     .clicked()
                 {
                     state.browser_expanded = [false; 3];
+                    state.model_groups.expanded_model_groups.clear();
                 }
             });
         });
@@ -68,16 +73,22 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         Vec2::new(ui.available_width().min(vis_w), rows.len() as f32 * pal.row_height),
     );
     let hit = painted::tree(ui, rect, &rows, pal, icons);
+    let rename_row = super::model_group_menu::tree_rename(ui, state, pal, rect, &leaves);
     drag_ops(ui, state, pal, rect, &leaves, hit.drag_started);
     if let Some(ix) = hit.radio
         && let Some(Leaf::Setup(name)) = leaves.get(ix)
     {
         focus(state, name);
     }
+    if let Some(Leaf::ModelGroup(key)) = hit.disclosure.and_then(|ix| leaves.get(ix)) {
+        state.toggle_model_group_expanded(key);
+    }
     if let Some(leaf) = hit.eye.and_then(|ix| leaves.get(ix)) {
         eye(state, leaf);
     }
-    if let Some(leaf) = hit.row.and_then(|ix| leaves.get(ix)).cloned() {
+    if hit.row != rename_row
+        && let Some(leaf) = hit.row.and_then(|ix| leaves.get(ix)).cloned()
+    {
         click(state, leaf);
     }
     // Operation rows offer the operation verbs; a setup's Operations row
@@ -95,6 +106,7 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
             }
             // #339 slice 4: the fixture verbs.
             Some(Leaf::Model(name)) => Some(TreeMenuTarget::Model { name: name.clone(), row: ix }),
+            Some(Leaf::ModelGroup(name)) => Some(TreeMenuTarget::ModelGroup { name: name.clone(), row: ix }),
             Some(Leaf::Tool(name)) => Some(TreeMenuTarget::Tool { name: name.clone(), row: ix }),
             Some(Leaf::Page(setup, SetupPage::Fixtures)) => {
                 focus(state, setup);
@@ -106,6 +118,7 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         state.retype_confirm = None;
     }
     super::tree_menu::tree_menu(ui, state, pal, rect, &leaves);
+    super::model_group_menu::tree_picker(ui, state, pal, rect, &leaves);
     ui.allocate_rect(rect, Sense::hover());
 }
 
@@ -175,6 +188,7 @@ fn ctx(name: &str) -> Option<&str> {
 pub(super) fn eye(state: &mut State, leaf: &Leaf) {
     match leaf {
         Leaf::Model(n) | Leaf::Sketch(_, n) => State::toggle_visibility(&mut state.hidden_models, n),
+        Leaf::ModelGroup(key) => state.toggle_model_group_visibility(key),
         Leaf::Stock(s) => {
             let name = setup::stock_entity_name(&state.world, ctx(s));
             State::toggle_visibility(&mut state.hidden_stocks, &name);
@@ -223,6 +237,10 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
         Leaf::Model(n) => {
             actions::target(state, UiTarget::Model(n.clone()));
             state.pending.push_back(CommandKind::Select(Some(n)));
+        }
+        Leaf::ModelGroup(key) => {
+            actions::target(state, UiTarget::ModelGroup(key.clone()));
+            state.pending.push_back(CommandKind::Select(Some(key)));
         }
         // #1863: a profile opens its Stock page (its placement lives
         // there) and is selected, so Del deletes it (undoable).
