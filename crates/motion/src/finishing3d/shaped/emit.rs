@@ -7,7 +7,7 @@
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
-use crate::geometry::Point3;
+use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{GenError, Seg};
 
 use super::super::scan::push_walk;
@@ -20,7 +20,9 @@ pub(crate) enum Links {
     /// down at the plunge feed and up at the cutting feed. It crosses
     /// in XY on the clearance plane only.
     Checked,
-    /// The ball rings' link moves, for comparison only. A lift to
+    /// **For comparison only. Never cut or post this path.** These are
+    /// the ball rings' link moves. Its hops can cross below the top of
+    /// the part or the stock, and nothing here refuses that. A lift to
     /// clearance is a rapid from the cut. A hop within a level feeds up
     /// to the retract plane and rapids across there. The rings also
     /// check that hop and the plunge column with ball-only tests, and
@@ -31,9 +33,11 @@ pub(crate) enum Links {
 /// The heights, feeds and direction of one path.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ShapedMotion {
+    /// The top of the model and the stock together ([`work_top`]).
+    /// `Links::Checked` refuses a rapid floor or clearance below it.
+    pub(crate) work_top_z: f64,
     pub(crate) clearance_z: f64,
-    /// `Links::Checked` makes no rapid below this plane. The caller
-    /// keeps it above the stock.
+    /// `Links::Checked` makes no rapid below this plane.
     pub(crate) rapid_floor_z: f64,
     /// Used by `Links::Today` only.
     pub(crate) retract_z: f64,
@@ -45,11 +49,27 @@ pub(crate) struct ShapedMotion {
     pub(crate) links: Links,
 }
 
+/// The higher of the model's top and `stock_top`. A `stock_top` that
+/// isn't finite gives NaN, which [`emit`] refuses.
+pub(crate) fn work_top(facets: &[Triangle], stock_top: f64) -> f64 {
+    if !stock_top.is_finite() {
+        return f64::NAN;
+    }
+    facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(stock_top, f64::max)
+}
+
 impl ShapedMotion {
     fn validate(&self, levels: &[Level]) -> Result<(), GenError> {
-        let finite = [self.clearance_z, self.rapid_floor_z, self.retract_z, self.feed, self.plunge_feed]
-            .into_iter()
-            .all(f64::is_finite);
+        let finite = [
+            self.work_top_z,
+            self.clearance_z,
+            self.rapid_floor_z,
+            self.retract_z,
+            self.feed,
+            self.plunge_feed,
+        ]
+        .into_iter()
+        .all(f64::is_finite);
         // A level with no loop is never visited, so it sets no height.
         let top = levels
             .iter()
@@ -64,6 +84,14 @@ impl ShapedMotion {
                  rapid floor at or below clearance"
                     .into(),
             ));
+        }
+        // Clearance is at or above the rapid floor by now.
+        if self.links == Links::Checked && self.rapid_floor_z < self.work_top_z {
+            return Err(GenError::Invalid(format!(
+                "shaped waterline needs its rapid floor and clearance at or above the top of the model and \
+                 stock (z {})",
+                self.work_top_z
+            )));
         }
         Ok(())
     }

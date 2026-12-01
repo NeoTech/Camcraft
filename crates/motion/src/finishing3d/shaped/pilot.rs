@@ -21,11 +21,16 @@ use crate::links::Links as RoughLinks;
 use crate::machining2d::{contour, ContourParams, Lead, Side};
 
 use super::{
-    emit, plan, Contour, Level, Links, LoopCount, Schedule, ShapedMotion, ShapedTool, SteepSide, CONTACT_PAD,
+    emit, plan, work_top, Contour, Level, Links, LoopCount, Schedule, ShapedMotion, ShapedTool, SteepSide,
+    CONTACT_PAD,
 };
 
 /// The version of the JSON. The measurement scripts check it.
 const FORMAT: &str = "camcraft-1531-pilot-1";
+
+/// The pilot's stock stands this far (mm) over each job's Top. The jobs
+/// have no stock key, so the driver works the stock top out from it.
+const STOCK_OVER_TOP: f64 = 2.0;
 
 /// The job folder: `jobs.json`, and the ASCII STL files it names. Only
 /// ASCII keeps the coordinates in f64.
@@ -132,7 +137,8 @@ fn edge_json(edge: &Value, tool: &ShapedTool, schedule: &Schedule) -> Value {
     })
 }
 
-/// A shaped waterline with both link rules, over the same contours.
+/// A shaped waterline with both link rules, over the same contours. The
+/// `today` path is for comparison only, and the output says so.
 fn finish(job: &Value, facets: &[Triangle]) -> Value {
     let tool = ShapedTool { diameter: num(job, "diameter"), corner: num(job, "corner"), flute: num(job, "flute") };
     let (top, bottom, stepdown) = (num(job, "top"), num(job, "bottom"), num(job, "stepdown"));
@@ -140,7 +146,9 @@ fn finish(job: &Value, facets: &[Triangle]) -> Value {
     let started = Instant::now();
     let levels = plan(facets, &tool, &schedule).unwrap();
     let plan_seconds = started.elapsed().as_secs_f64();
+    let work_top_z = work_top(facets, top + STOCK_OVER_TOP);
     let motion = |links| ShapedMotion {
+        work_top_z,
         clearance_z: num(job, "clearance"),
         rapid_floor_z: num(job, "rapid_floor"),
         retract_z: num(job, "retract"),
@@ -164,7 +172,9 @@ fn finish(job: &Value, facets: &[Triangle]) -> Value {
             "edges": list(job, "edges").iter().map(|e| edge_json(e, &tool, &schedule)).collect::<Vec<_>>(),
         },
         "levels": levels.iter().map(level_json).collect::<Vec<_>>(),
+        "work_top": work_top_z,
         "paths": { "checked": path(Links::Checked), "today": path(Links::Today) },
+        "comparison_only": ["today"],
     })
 }
 
@@ -213,6 +223,10 @@ fn rough(job: &Value, facets: &[Triangle]) -> Value {
 /// The release gate runs every ignored test of this crate. With neither
 /// folder set, this does nothing and says so: that run checks nothing.
 /// With only one set, it fails.
+///
+/// **Move this test out of the repo, or remove it, before any pull
+/// request.** A test that can pass without checking anything must not
+/// stay in the release gate.
 #[test]
 #[ignore = "lab run for #1531: needs CAMCRAFT_1531_JOBS and CAMCRAFT_1531_OUT (release, minutes)"]
 fn export_pilot_paths() {

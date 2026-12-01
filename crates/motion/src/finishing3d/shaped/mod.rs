@@ -19,11 +19,20 @@
 //!   along its walls, not around the whole floor.
 //! - **A lost loop must show.** Each level counts its loops with and
 //!   without the pad, and the loops it keeps ([`Level::agrees`]).
+//!   **The count can't show one kind.** A face more than about 1e-6
+//!   over a level is material there, so the level goes around the
+//!   outside of it. If that face was meant to be on the level, the loops
+//!   around the walls that stand on it are lost, and all three counts
+//!   still agree. This leaves stock, and doesn't gouge. A small error in
+//!   a mesh's heights is enough. There is no allowance for it yet, and a
+//!   larger `EVENT_LIFT` would cut that much deeper.
 
 mod contact;
 mod emit;
 #[cfg(test)]
 mod pilot;
+#[cfg(test)]
+mod scan_tests;
 #[cfg(test)]
 mod tests;
 
@@ -33,7 +42,7 @@ use crate::geometry::Triangle;
 use crate::machining2d::{cut_levels_under, GenError};
 
 pub(crate) use contact::CONTACT_PAD;
-pub(crate) use emit::{emit, Links, ShapedMotion};
+pub(crate) use emit::{emit, work_top, Links, ShapedMotion};
 
 /// The most levels in one schedule, as in the ball ladder.
 const MAX_LEVELS: usize = 8192;
@@ -195,8 +204,9 @@ impl Level {
     /// too small to keep. The level then needs a closer look.
     ///
     /// Equal counts are not a proof: one loop can open as another
-    /// closes, and both regions read the same section. An independent
-    /// count has to check them.
+    /// closes, and both regions read the same section. A face just over
+    /// the level can also hide a lost loop (the module doc has that
+    /// limit). An independent count has to check them.
     pub(crate) fn agrees(&self) -> bool {
         self.bare == self.padded && self.padded == self.kept()
     }

@@ -13,7 +13,7 @@
 //!
 //! - **The corner** is the lower half of a ball of radius `c` centred
 //!   at `T + c`, swept over a disc of radius `R - c`. The ball scan
-//!   ([`level_region`]) gives the ball's region. Growing it by `R - c`
+//!   ([`level_region_within`]) gives the ball's region. Growing it by `R - c`
 //!   gives the corner's.
 //! - **The flank** has the full radius, so it is the material over
 //!   `T + c` ([`material_above`]), grown by `R`.
@@ -31,12 +31,32 @@
 //!
 //! ## The errors
 //!
-//! - The scan and the round joins use chords inside the true curve. The
-//!   pad covers the circle terms: the scan's disc sagitta, the join's
-//!   [`ARC_TOL`] and the lattice. The scan also leaves ellipse chords on
-//!   shallow edges, and it can miss a vertex that is extreme only
-//!   between two scan directions. **The pad is not a proof for those.**
-//!   An independent measurement has to check them.
+//! The scan and the round joins use chords inside the true curve. In XY
+//! the planned region can fall short of the true one by at most:
+//!
+//! | Term | mm |
+//! |---|---|
+//! | the scan's edge chords, [`SCAN_CHORD`] | 0.0001 |
+//! | the round joins, [`ARC_TOL`] | 0.0002 |
+//! | rounding to the lattice, an allowance | 0.000003 |
+//! | together | 0.000303 |
+//!
+//! [`CONTACT_PAD`] is 0.0005, so 0.000197 is left. A gouge is never
+//! deeper than the XY error that caused it.
+//!
+//! - **The first two rows are bounds.** Each facet's edges are scanned
+//!   separately, so they cover long shallow edges, the points where an
+//!   ellipse meets an end's circle, and a vertex whose tangents turn by
+//!   less than one direction step. The ball paths' own scan
+//!   (`level_region`) covers none of these: its chords can reach 0.006.
+//! - **The last row is not.** It covers two roundings of 0.71 nm and a
+//!   spare. The polygon library's union rounding is not proved, so the
+//!   pad is not a proof of the whole plan. An independent measurement
+//!   still has to check it.
+//! - A facet that only skims the ball can drop out of the scan. That
+//!   leaves a depth of about 1e-12 mm.
+//! - **The pad is an XY distance.** On nearly flat ground it is worth
+//!   little depth: 0.00003 mm on a 3.7 degree face.
 //! - Contact is read [`EVENT_LIFT`] above the stated tip, so a face that
 //!   the tip only touches stays out. The overhead section moves up by
 //!   1 to 3 times that amount. This can cut up to 3 nm deeper along Z.
@@ -49,16 +69,20 @@ use crate::machining2d::GenError;
 use crate::machining3d::material_above;
 
 use super::super::params::dirs;
-use super::super::scan::level_region;
+use super::super::scan::level_region_within;
 use super::ShapedTool;
 
 /// The radial growth (mm) of the region that is cut, over the cutter's
 /// own size.
 pub(crate) const CONTACT_PAD: f64 = 5e-4;
 
-/// The tolerance (mm) for the number of scan directions: the sagitta of
-/// a disc of the corner radius is at most half of it.
+/// The tolerance (mm) for the number of scan directions. They leave a
+/// circle of the corner radius a chord of at most a quarter of it.
 const SCAN_TOL: f64 = 1e-4;
+
+/// The chord limit (mm) of the corner scan. Up to 0.00029 would fit the
+/// budget above. This leaves more room for its last row.
+const SCAN_CHORD: f64 = 1e-4;
 
 /// The chord error (mm) of the round joins.
 const ARC_TOL: f64 = 2e-4;
@@ -87,6 +111,12 @@ impl Scan {
         Self { tool: *tool, dirs }
     }
 
+    /// How many directions the scan has.
+    #[cfg(test)]
+    pub(super) fn directions(&self) -> usize {
+        self.dirs.len()
+    }
+
     pub(super) fn parts(&self, facets: &[Triangle], tip: f64) -> Result<Parts, GenError> {
         let overhead = material_above(facets, tip + self.tool.corner)?;
         Ok(Parts { tool: self.tool, ball: self.ball(facets, tip)?, overhead })
@@ -108,7 +138,7 @@ impl Scan {
             })
             .copied()
             .collect();
-        level_region(&near, c, cz, &self.dirs)
+        level_region_within(&near, c, cz, &self.dirs, SCAN_CHORD)
     }
 }
 

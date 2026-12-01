@@ -9,17 +9,19 @@ use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{cube, Point3, Triangle};
 
 use super::contact::{grow, Scan, CONTACT_PAD};
-use super::{emit, plan, Contour, Level, Links, LoopCount, Schedule, ShapedMotion, ShapedTool, SteepSide};
+use super::{
+    emit, plan, work_top, Contour, Level, Links, LoopCount, Schedule, ShapedMotion, ShapedTool, SteepSide,
+};
 
 /// Room for the pad and the chords: at most 100 mm of perimeter at
 /// 0.0005 mm is 0.05 mm^2, and the joins' chords take some off again.
 const AREA_TOL: f64 = 0.1;
 
 const FLAT6: ShapedTool = ShapedTool { diameter: 6.0, corner: 0.0, flute: 30.0 };
-const BULL_R1: ShapedTool = ShapedTool { diameter: 8.0, corner: 1.0, flute: 30.0 };
-const BULL_R3: ShapedTool = ShapedTool { diameter: 8.0, corner: 3.0, flute: 30.0 };
+pub(super) const BULL_R1: ShapedTool = ShapedTool { diameter: 8.0, corner: 1.0, flute: 30.0 };
+pub(super) const BULL_R3: ShapedTool = ShapedTool { diameter: 8.0, corner: 3.0, flute: 30.0 };
 
-fn p(x: f64, y: f64, z: f64) -> Point3 {
+pub(super) fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
@@ -44,7 +46,7 @@ fn quad(x0: f64, y0: f64, x1: f64, y1: f64, z: f64) -> [Triangle; 2] {
 
 /// A 40 x 40 x 10 block with a centred square pocket `w` wide, down to
 /// z 4. Every edge of the top ring is shared, so the mesh is closed.
-fn pocketed(w: f64) -> Vec<Triangle> {
+pub(super) fn pocketed(w: f64) -> Vec<Triangle> {
     let (a, b) = (20.0 - w * 0.5, 20.0 + w * 0.5);
     let mut out: Vec<Triangle> =
         block(p(0.0, 0.0, 0.0), p(40.0, 40.0, 10.0)).into_iter().filter(|t| t.normal().z < 0.5).collect();
@@ -63,15 +65,15 @@ fn pocketed(w: f64) -> Vec<Triangle> {
     out
 }
 
-/// A 20 x 20 x 5 slab with an 8 x 8 boss in the middle, up to z 10: one
-/// closed solid, with no face between the slab and the boss.
-fn slab_and_boss() -> Vec<Triangle> {
+/// A 20 x 20 slab, `h` high, with an 8 x 8 boss in the middle, up to
+/// z 10: one closed solid, with no face between the slab and the boss.
+fn slab_and_boss(h: f64) -> Vec<Triangle> {
     let mut out: Vec<Triangle> =
-        block(p(0.0, 0.0, 0.0), p(20.0, 20.0, 5.0)).into_iter().filter(|t| t.normal().z < 0.5).collect();
-    out.extend(block(p(6.0, 6.0, 5.0), p(14.0, 14.0, 10.0)).into_iter().filter(|t| t.normal().z > -0.5));
+        block(p(0.0, 0.0, 0.0), p(20.0, 20.0, h)).into_iter().filter(|t| t.normal().z < 0.5).collect();
+    out.extend(block(p(6.0, 6.0, h), p(14.0, 14.0, 10.0)).into_iter().filter(|t| t.normal().z > -0.5));
     let (o, i) = (
-        [p(0.0, 0.0, 5.0), p(20.0, 0.0, 5.0), p(20.0, 20.0, 5.0), p(0.0, 20.0, 5.0)],
-        [p(6.0, 6.0, 5.0), p(14.0, 6.0, 5.0), p(14.0, 14.0, 5.0), p(6.0, 14.0, 5.0)],
+        [p(0.0, 0.0, h), p(20.0, 0.0, h), p(20.0, 20.0, h), p(0.0, 20.0, h)],
+        [p(6.0, 6.0, h), p(14.0, 6.0, h), p(14.0, 14.0, h), p(6.0, 14.0, h)],
     );
     for k in 0..4 {
         let n = (k + 1) % 4;
@@ -85,13 +87,13 @@ fn area(c: &Contour) -> f64 {
     Loop::new(c.points.clone()).unwrap().area()
 }
 
-fn near(got: f64, want: f64, tol: f64, what: &str) {
+pub(super) fn near(got: f64, want: f64, tol: f64, what: &str) {
     assert!((got - want).abs() <= tol, "{what}: got {got}, want {want} within {tol}");
 }
 
 /// The plan at `tip`. The schedule runs from there to 0.001 lower, so
 /// the level under test is its first one.
-fn at(facets: &[Triangle], tool: &ShapedTool, tip: f64) -> Level {
+pub(super) fn at(facets: &[Triangle], tool: &ShapedTool, tip: f64) -> Level {
     let schedule = Schedule::new(tip, tip - 1e-3, 1.0).unwrap();
     plan(facets, tool, &schedule).unwrap().remove(0)
 }
@@ -139,12 +141,27 @@ fn the_corner_region_reaches_its_exact_support() {
 #[test]
 fn a_floor_on_a_level_is_cut_around_its_wall() {
     use std::f64::consts::PI;
-    let part = slab_and_boss();
+    let part = slab_and_boss(5.0);
     for tool in [FLAT6, BULL_R1, BULL_R3] {
         let (r, c) = (tool.radius(), tool.corner);
         one_loop(&at(&part, &tool, 5.0), 64.0 + 32.0 * r + PI * r * r, "floor level");
         let rho = r - c + (c * c - (c - 0.15) * (c - 0.15)).max(0.0).sqrt();
         one_loop(&at(&part, &tool, 4.85), 400.0 + 80.0 * rho + PI * rho * rho, "below the floor");
+    }
+}
+
+/// The limit in the module doc. The slab's top is 2 nm over the level,
+/// so it is material, and the only loop goes around the slab. The boss's
+/// loop is lost, but the counts agree. Contact is read 1 nm over the
+/// level, so the slab's edge is at h = 1e-6 on a bull.
+#[test]
+fn a_face_just_over_a_level_hides_its_wall_loop() {
+    let part = slab_and_boss(5.000002);
+    for tool in [FLAT6, BULL_R1, BULL_R3] {
+        let c = tool.corner;
+        let rho = tool.radius() - c + (1e-6 * (2.0 * c - 1e-6)).max(0.0).sqrt();
+        let want = 400.0 + 80.0 * rho + std::f64::consts::PI * rho * rho;
+        one_loop(&at(&part, &tool, 5.0), want, "just over the level");
     }
 }
 
@@ -283,6 +300,7 @@ fn a_steep_edge_has_a_guard_level_past_it() {
 
 fn motion(links: Links, climb: bool) -> ShapedMotion {
     ShapedMotion {
+        work_top_z: 10.0,
         clearance_z: 20.0,
         rapid_floor_z: 12.0,
         retract_z: 11.0,
@@ -372,6 +390,34 @@ fn bad_heights_and_empty_plans_are_refused() {
     let above = plan(&pocketed(20.0), &FLAT6, &Schedule::new(12.0, 10.0, 1.0).unwrap()).unwrap();
     assert!(above.iter().all(|l| l.contours.is_empty()));
     assert!(emit(&above, &good).is_err());
+}
+
+/// The part's rim is at z 10, and the cut levels are 6 and 4. At a
+/// clearance of 8 the tool would rapid through the rim from the outer
+/// loop to the hole. Those heights pass every other rule: a wrong top
+/// of 7 lets them through. Stock counts too. The comparison path isn't
+/// held to this rule.
+#[test]
+fn travel_below_the_part_or_stock_is_refused() {
+    let part = pocketed(20.0);
+    let levels = plan(&part, &FLAT6, &Schedule::new(6.0, 4.0, 2.0).unwrap()).unwrap();
+    let heights = |work_top_z, clearance_z, rapid_floor_z| ShapedMotion {
+        work_top_z,
+        clearance_z,
+        rapid_floor_z,
+        retract_z: 7.0,
+        ..motion(Links::Checked, true)
+    };
+    assert_eq!((work_top(&part, 5.0), work_top(&part, 12.0)), (10.0, 12.0));
+    let top = work_top(&part, 5.0);
+    assert!(emit(&levels, &heights(top, 8.0, 7.0)).is_err(), "through the rim");
+    assert!(emit(&levels, &heights(7.0, 8.0, 7.0)).is_ok(), "only the top refuses it");
+    assert!(emit(&levels, &heights(top, 20.0, 9.999)).is_err(), "rapid floor below the part");
+    assert!(emit(&levels, &heights(top, 20.0, 10.0)).is_ok(), "rapid floor at the top");
+    let stock = work_top(&part, 12.0);
+    assert!(emit(&levels, &heights(stock, 20.0, 11.0)).is_err(), "rapid floor below the stock");
+    assert!(emit(&levels, &heights(work_top(&part, f64::NAN), 20.0, 12.0)).is_err(), "no stock top");
+    assert!(emit(&levels, &ShapedMotion { links: Links::Today, ..heights(top, 8.0, 7.0) }).is_ok());
 }
 
 /// The region an empty model leaves is empty too, at any growth.
