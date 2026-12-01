@@ -26,7 +26,7 @@ use super::{
 };
 
 /// The version of the JSON. The measurement scripts check it.
-const FORMAT: &str = "camcraft-1531-pilot-1";
+pub(super) const FORMAT: &str = "camcraft-1531-pilot-1";
 
 /// The pilot's stock stands this far (mm) over each job's Top. The jobs
 /// have no stock key, so the driver works the stock top out from it.
@@ -34,20 +34,20 @@ const STOCK_OVER_TOP: f64 = 2.0;
 
 /// The job folder: `jobs.json`, and the ASCII STL files it names. Only
 /// ASCII keeps the coordinates in f64.
-const JOBS: &str = "CAMCRAFT_1531_JOBS";
+pub(super) const JOBS: &str = "CAMCRAFT_1531_JOBS";
 
 /// The output folder. One file is written for each job.
 const OUT: &str = "CAMCRAFT_1531_OUT";
 
-fn num(v: &Value, key: &str) -> f64 {
+pub(super) fn num(v: &Value, key: &str) -> f64 {
     v[key].as_f64().unwrap_or_else(|| panic!("job needs a number for {key}: {v}"))
 }
 
-fn text<'a>(v: &'a Value, key: &str) -> &'a str {
+pub(super) fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or_else(|| panic!("job needs text for {key}: {v}"))
 }
 
-fn list<'a>(v: &'a Value, key: &str) -> &'a [Value] {
+pub(super) fn list<'a>(v: &'a Value, key: &str) -> &'a [Value] {
     v[key].as_array().unwrap_or_else(|| panic!("job needs a list for {key}: {v}"))
 }
 
@@ -60,7 +60,7 @@ fn file_name<'a>(v: &'a Value, key: &str) -> &'a str {
     name
 }
 
-fn read_mesh(dir: &Path, job: &Value) -> Vec<Triangle> {
+pub(super) fn read_mesh(dir: &Path, job: &Value) -> Vec<Triangle> {
     let name = file_name(job, "stl");
     let bytes = fs::read(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
     assert!(bytes.starts_with(b"solid"), "{name} must be ASCII STL, for f64 coordinates");

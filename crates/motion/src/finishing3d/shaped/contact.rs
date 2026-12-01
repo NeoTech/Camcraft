@@ -13,7 +13,8 @@
 //!
 //! - **The corner** is the lower half of a ball of radius `c` centred
 //!   at `T + c`, swept over a disc of radius `R - c`. The ball scan
-//!   ([`level_region_within`]) gives the ball's region. Growing it by `R - c`
+//!   ([`outlines_within`]) gives each facet's outline. Their union
+//!   ([`union_outlines`]) is the ball's region. Growing it by `R - c`
 //!   gives the corner's.
 //! - **The flank** has the full radius, so it is the material over
 //!   `T + c` ([`material_above`]), grown by `R`.
@@ -38,10 +39,10 @@
 //! |---|---|
 //! | the scan's edge chords, [`SCAN_CHORD`] | 0.0001 |
 //! | the round joins, [`ARC_TOL`] | 0.0002 |
-//! | rounding to the lattice, an allowance | 0.000003 |
-//! | together | 0.000303 |
+//! | rounding, an allowance ([`ROUNDING`]) | 0.000092 |
+//! | together | 0.000392 |
 //!
-//! [`CONTACT_PAD`] is 0.0005, so 0.000197 is left. A gouge is never
+//! [`CONTACT_PAD`] is 0.0005, so 0.000108 is left. A gouge is never
 //! deeper than the XY error that caused it.
 //!
 //! - **The first two rows are bounds.** Each facet's edges are scanned
@@ -49,10 +50,22 @@
 //!   ellipse meets an end's circle, and a vertex whose tangents turn by
 //!   less than one direction step. The ball paths' own scan
 //!   (`level_region`) covers none of these: its chords can reach 0.006.
-//! - **The last row is not.** It covers two roundings of 0.71 nm and a
-//!   spare. The polygon library's union rounding is not proved, so the
-//!   pad is not a proof of the whole plan. An independent measurement
-//!   still has to check it.
+//! - **The last row is not.** It allows 3 nm for each union and 0.75 nm
+//!   for each set of points rounded to the lattice. On the corner's
+//!   longest chain there are 30 unions: 2 on each outline alone, up to
+//!   [`MAX_STAGES`] merge stages, 1 in the growth and 1 with the flank.
+//!   Two sets of points are rounded, the outline's and the growth's.
+//!   Together that is 30 x 3 + 2 x 0.75 = 91.5 nm. The flank's chain is
+//!   shorter, and has no scan chords. The errors only add up this way
+//!   if every union keeps to its 3 nm.
+//! - **Nothing proves that 3 nm.** The polygon library cuts a crossing
+//!   off toward zero instead of rounding it, so each one can move by up
+//!   to 1.415 nm, always the same way. Moving one onto a nearly flat
+//!   edge makes that 2.123 nm, and a join adds at most 0.592 nm. Those
+//!   fit. But the library also drops tiny pieces and repairs tiny
+//!   self-crossings, and that has no known bound. So the pad is not a
+//!   proof of the whole plan, and neither is what is left of it. An
+//!   independent measurement still has to check it.
 //! - A facet that only skims the ball can drop out of the scan. That
 //!   leaves a depth of about 1e-12 mm.
 //! - **The pad is an XY distance.** On nearly flat ground it is worth
@@ -63,13 +76,14 @@
 //!   On nearly flat ground it can move the contour in XY by far more.
 //! - The mesh's own error is separate, and is not in the pad.
 
-use crate::geo2d::Region;
+use crate::geo2d::{Loop, Region};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::machining3d::material_above;
 
 use super::super::params::dirs;
-use super::super::scan::level_region_within;
+use super::super::scan::outlines_within;
+use super::merge::{union_outlines, MAX_STAGES};
 use super::ShapedTool;
 
 /// The radial growth (mm) of the region that is cut, over the cutter's
@@ -80,12 +94,27 @@ pub(crate) const CONTACT_PAD: f64 = 5e-4;
 /// circle of the corner radius a chord of at most a quarter of it.
 const SCAN_TOL: f64 = 1e-4;
 
-/// The chord limit (mm) of the corner scan. Up to 0.00029 would fit the
+/// The chord limit (mm) of the corner scan. Up to 0.0002 would fit the
 /// budget above. This leaves more room for its last row.
 const SCAN_CHORD: f64 = 1e-4;
 
 /// The chord error (mm) of the round joins.
 const ARC_TOL: f64 = 2e-4;
+
+/// The allowance (mm) for one union. It is not a proved bound: the
+/// errors section says what it covers.
+pub(super) const UNION_STEP: f64 = 3e-6;
+
+/// The allowance (mm) for rounding one set of points to the lattice. A
+/// point moves by at most 0.708 nm.
+const POINT_STEP: f64 = 7.5e-7;
+
+/// The rounding row of the budget: the corner's longest chain of unions
+/// and its two sets of rounded points.
+const ROUNDING: f64 = (MAX_STAGES + 4) as f64 * UNION_STEP + 2.0 * POINT_STEP;
+
+// The three rows must fit in the pad.
+const _: () = assert!(SCAN_CHORD + ARC_TOL + ROUNDING < CONTACT_PAD);
 
 /// Contact is read this far (mm) above the tip. It matches the first
 /// nudge of the overhead section, so both parts leave out a face at the
@@ -124,9 +153,15 @@ impl Scan {
 
     /// The corner ball's region. It is empty for a flat tool.
     pub(super) fn ball(&self, facets: &[Triangle], tip: f64) -> Result<Region, GenError> {
+        union_outlines(self.outlines(facets, tip)?)
+    }
+
+    /// Each facet's outline for the corner ball, in mesh order. A flat
+    /// tool has none.
+    pub(super) fn outlines(&self, facets: &[Triangle], tip: f64) -> Result<Vec<Loop>, GenError> {
         let c = self.tool.corner;
         if c <= 0.0 {
-            return Ok(Region::empty());
+            return Ok(Vec::new());
         }
         let cz = tip + c + EVENT_LIFT;
         let near: Vec<Triangle> = facets
@@ -138,7 +173,7 @@ impl Scan {
             })
             .copied()
             .collect();
-        level_region_within(&near, c, cz, &self.dirs, SCAN_CHORD)
+        outlines_within(&near, c, cz, &self.dirs, SCAN_CHORD)
     }
 }
 

@@ -8,16 +8,16 @@ use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 
 use super::contact::{Scan, CONTACT_PAD};
-use super::tests::{at, near, p, pocketed, BULL_R1, BULL_R3};
+use super::tests::{at, p, pocketed, BULL_R1, BULL_R3};
 use super::LoopCount;
 
 /// The ramp's slope.
-const RAMP_DEG: f64 = 3.72;
+pub(super) const RAMP_DEG: f64 = 3.72;
 
 /// The closed ramp, turned by `turn` about Z: 60 x 20, with its base at
 /// z 0 and upright sides. Its top rises along X from z 10 at x = 0.
 /// Returns the mesh and its two long top edges.
-fn ramp(turn: f64) -> (Vec<Triangle>, [[Point3; 2]; 2]) {
+pub(super) fn ramp(turn: f64) -> (Vec<Triangle>, [[Point3; 2]; 2]) {
     let (sin, cos) = turn.sin_cos();
     let high = 10.0 + 60.0 * RAMP_DEG.to_radians().tan();
     let at = |x: f64, y: f64, z: f64| p(x * cos - y * sin, x * sin + y * cos, z);
@@ -31,6 +31,15 @@ fn ramp(turn: f64) -> (Vec<Triangle>, [[Point3; 2]; 2]) {
         .flat_map(|q| [Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])])
         .collect();
     (mesh, [[top[0], top[1]], [top[3], top[2]]])
+}
+
+/// Adds a line to `bad` if `got` isn't within `tol` of `want`. A NaN
+/// counts as bad.
+fn check(bad: &mut Vec<String>, got: f64, want: f64, tol: f64, what: &str) {
+    let ok = (got - want).abs() <= tol;
+    if !ok {
+        bad.push(format!("{what}: got {got}, want {want} within {tol}"));
+    }
 }
 
 /// The distance from a segment to a flat horizontal disc of radius
@@ -76,6 +85,8 @@ fn to_core(edge: &[Point3; 2], centre: Point2, z: f64, core: f64) -> f64 {
 /// all four cases.
 #[test]
 fn a_long_sloping_edge_stays_outside_the_corner() {
+    // Every bad case is listed, so the first one can't hide the others.
+    let mut bad: Vec<String> = Vec::new();
     for (tool, directions) in [(BULL_R1, 445), (BULL_R3, 770)] {
         assert_eq!(Scan::new(&tool).directions(), directions);
         let step = std::f64::consts::TAU / directions as f64;
@@ -87,8 +98,12 @@ fn a_long_sloping_edge_stays_outside_the_corner() {
             let z = 10.0 + 30.0 * RAMP_DEG.to_radians().tan();
             let core = tool.radius() - tool.corner;
             let level = at(&mesh, &tool, z - tool.corner);
-            assert_eq!(level.kept(), LoopCount { outer: 1, holes: 0 });
-            near(level.tip, z - tool.corner, 1e-6, "tip");
+            let what = format!("corner {}, turn {turn}", tool.corner);
+            if level.kept() != (LoopCount { outer: 1, holes: 0 }) {
+                bad.push(format!("{what}: {:?}", level.kept()));
+                continue;
+            }
+            check(&mut bad, level.tip, z - tool.corner, 1e-6, &format!("{what}, tip"));
             let disc_z = level.tip + tool.corner;
             let ring = &level.contours[0].points;
             let mut nearest = f64::INFINITY;
@@ -104,11 +119,12 @@ fn a_long_sloping_edge_stays_outside_the_corner() {
                 }
             }
             let gap = nearest - tool.corner;
-            let what = format!("corner {}, turn {turn}: gap {gap}", tool.corner);
-            assert!(gap >= 0.0, "{what}");
-            assert!(gap <= CONTACT_PAD + 2e-6, "{what}");
+            if !(0.0..=CONTACT_PAD + 2e-6).contains(&gap) {
+                bad.push(format!("{what}: gap {gap}"));
+            }
         }
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// A bull's pocket hole. Its sides are straight, so each one is exactly
@@ -124,25 +140,35 @@ fn a_long_sloping_edge_stays_outside_the_corner() {
 #[test]
 fn a_bull_pocket_hole_has_the_pad_on_every_side() {
     let part = pocketed(20.0);
+    let mut bad: Vec<String> = Vec::new();
     for (tool, tip, radius) in [
         (BULL_R1, 9.5, 3.0 + 0.75f64.sqrt()),
         (BULL_R3, 8.5, 1.0 + 6.75f64.sqrt()),
         (BULL_R1, 6.0, 4.0),
     ] {
         let level = at(&part, &tool, tip);
-        assert_eq!(level.kept(), LoopCount { outer: 1, holes: 1 }, "T = {tip}");
-        assert!(level.agrees(), "{level:?}");
-        let hole = &level.contours[1];
-        assert!(hole.hole);
+        let what = format!("corner {}, T = {tip}", tool.corner);
+        if !level.agrees() {
+            bad.push(format!("{what}: {:?} {:?} {:?}", level.bare, level.padded, level.kept()));
+        }
+        let [_, hole] = level.contours.as_slice() else {
+            bad.push(format!("{what}: {:?}", level.kept()));
+            continue;
+        };
+        if level.kept() != (LoopCount { outer: 1, holes: 1 }) || !hole.hole {
+            bad.push(format!("{what}: {:?}", level.kept()));
+            continue;
+        }
         let span = |pick: fn(&Point2) -> f64| {
             let start = (f64::INFINITY, f64::NEG_INFINITY);
             hole.points.iter().map(pick).fold(start, |(lo, hi), v| (lo.min(v), hi.max(v)))
         };
         for (axis, (lo, hi)) in [("x", span(|q| q.x)), ("y", span(|q| q.y))] {
-            near(lo - 10.0, radius + CONTACT_PAD, 2e-5, &format!("T = {tip}, low {axis}"));
-            near(30.0 - hi, radius + CONTACT_PAD, 2e-5, &format!("T = {tip}, high {axis}"));
+            check(&mut bad, lo - 10.0, radius + CONTACT_PAD, 2e-5, &format!("{what}, low {axis}"));
+            check(&mut bad, 30.0 - hi, radius + CONTACT_PAD, 2e-5, &format!("{what}, high {axis}"));
         }
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// A vertex whose tangents turn by less than one direction step. The

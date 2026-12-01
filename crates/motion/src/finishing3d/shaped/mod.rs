@@ -29,12 +29,17 @@
 
 mod contact;
 mod emit;
+mod merge;
+#[cfg(test)]
+mod merge_tests;
 #[cfg(test)]
 mod pilot;
 #[cfg(test)]
 mod scan_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod timing;
 
 use crate::cl::lattice;
 use crate::geo2d::{Point2, Region};

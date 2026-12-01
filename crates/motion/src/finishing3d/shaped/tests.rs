@@ -67,7 +67,7 @@ pub(super) fn pocketed(w: f64) -> Vec<Triangle> {
 
 /// A 20 x 20 slab, `h` high, with an 8 x 8 boss in the middle, up to
 /// z 10: one closed solid, with no face between the slab and the boss.
-fn slab_and_boss(h: f64) -> Vec<Triangle> {
+pub(super) fn slab_and_boss(h: f64) -> Vec<Triangle> {
     let mut out: Vec<Triangle> =
         block(p(0.0, 0.0, 0.0), p(20.0, 20.0, h)).into_iter().filter(|t| t.normal().z < 0.5).collect();
     out.extend(block(p(6.0, 6.0, h), p(14.0, 14.0, 10.0)).into_iter().filter(|t| t.normal().z > -0.5));

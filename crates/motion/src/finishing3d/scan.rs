@@ -374,22 +374,35 @@ pub(super) fn level_region(
     union_facets(facets, |f| facet_polygon(f, r, cz, ds))
 }
 
-/// [`level_region`] with each facet's polygon held within `max_chord` of
-/// its true outline, plus the lattice rounding ([`push_edge_outline`]
-/// has the law and its limit). Ball paths keep [`level_region`] and its
-/// coarser chords. The union's own rounding is not in this bound. A
-/// facet that only skims the ball can still drop out: its outline is
-/// then within a few lattice steps of a point or a line.
+/// Each facet's outline, in mesh order, with every polygon held within
+/// `max_chord` of its true outline, plus the lattice rounding
+/// ([`push_edge_outline`] has the law and its limit). The refusals and
+/// the facets left out are the ones in `union_facets`. The caller unites
+/// the outlines, and that rounding is not in this bound. Ball paths keep
+/// [`level_region`], its coarser chords and its one union. A facet that
+/// only skims the ball can still drop out: its outline is then within a
+/// few lattice steps of a point or a line.
 // #1531 pilot: test builds only, until the checks for it are built.
 #[cfg(test)]
-pub(super) fn level_region_within(
+pub(super) fn outlines_within(
     facets: &[Triangle],
     r: f64,
     cz: f64,
     ds: &[(f64, f64)],
     max_chord: f64,
-) -> Result<Region, GenError> {
-    union_facets(facets, |f| facet_polygon_within(f, r, cz, ds, max_chord))
+) -> Result<Vec<Loop>, GenError> {
+    let mut loops: Vec<Loop> = Vec::new();
+    for f in facets {
+        if !(f.a.is_finite() && f.b.is_finite() && f.c.is_finite()) {
+            return Err(GenError::Invalid("model has a non-finite facet".into()));
+        }
+        if let Ok(l) = Loop::new(facet_polygon_within(f, r, cz, ds, max_chord))
+            && l.area().abs() > 1e-12
+        {
+            loops.push(l);
+        }
+    }
+    Ok(loops)
 }
 
 fn union_facets(
