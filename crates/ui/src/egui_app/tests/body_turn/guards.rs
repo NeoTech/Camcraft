@@ -117,7 +117,7 @@ fn the_press_angle_comes_from_the_ring_point_when_points_are_missing() {
     // the fourth segment joins the points at 1.0 and 1.1 rad.
     let phis = [0.0, 0.1, 0.2, 1.0, 1.1];
     let pts: Vec<([f32; 2], f64)> = phis.iter().enumerate().map(|(i, &phi)| ([10.0 * i as f32, 0.0], phi)).collect();
-    let rings = vec![(2usize, pts)];
+    let rings: turn_drag::RingsPhi = vec![(2usize, pts)];
     let (axis, phi) = turn_drag::ring_hit_phi(&rings, [35.0, 1.0]).expect("on the ring");
     assert_eq!(axis, 2);
     assert!((phi - 1.05).abs() < 1e-12, "the middle of the 1.0..1.1 segment, not list index 3: {phi}");

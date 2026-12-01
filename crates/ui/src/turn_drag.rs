@@ -100,9 +100,12 @@ pub(crate) fn rings_px(state: &State) -> Vec<(usize, Vec<[f32; 2]>)> {
     rings_px_phi(state).into_iter().map(|(axis, pts)| (axis, pts.into_iter().map(|(p, _)| p).collect())).collect()
 }
 
+/// Projected rings with the in-plane angle of each kept point: (axis, (px, angle)).
+pub(crate) type RingsPhi = Vec<(usize, Vec<([f32; 2], f64)>)>;
+
 /// `rings_px` with the in-plane angle of each kept point. A dropped point
 /// leaves a gap in the list, so a list index is not an angle (#2514).
-fn rings_px_phi(state: &State) -> Vec<(usize, Vec<([f32; 2], f64)>)> {
+fn rings_px_phi(state: &State) -> RingsPhi {
     let (Some(r), Some(aspect)) = (rings(state), aspect(state)) else {
         return Vec::new();
     };
@@ -150,7 +153,7 @@ fn ring_hit<T>(rings: &[(usize, Vec<T>)], p: [f32; 2], at: impl Fn(&T) -> [f32; 
 
 /// The ring under `p` and the in-plane angle of the middle of its nearest
 /// segment, read from the segment's own end points (#2514).
-pub(crate) fn ring_hit_phi(rings: &[(usize, Vec<([f32; 2], f64)>)], p: [f32; 2]) -> Option<(usize, f64)> {
+pub(crate) fn ring_hit_phi(rings: &RingsPhi, p: [f32; 2]) -> Option<(usize, f64)> {
     let (i, k) = ring_hit(rings, p, |q| q.0)?;
     let (axis, pts) = rings.get(i)?;
     let (a, b) = (pts.get(k)?.1, pts.get(k + 1)?.1);
