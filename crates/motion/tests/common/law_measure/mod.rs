@@ -5,7 +5,7 @@
 //! stock model as in the pixel-based engagement methods (Choy and Chan,
 //! Computer-Aided Design 35, 2003). No vendor material consulted.
 //!
-//! Each reading is a count with the list of its places. The measures read
+//! The readings retain the places that were measured. The measures read
 //! only the toolpath, the stock, the part and the reach of the tool centre:
 //! they run the same on an old planner and on the new kernel.
 
@@ -76,6 +76,15 @@ impl Reading {
     }
 }
 
+/// The worst engagement on a single above-limit planar feed.
+#[derive(Clone, Copy, Debug)]
+pub struct OverFeed {
+    /// The zero-based index into `Toolpath::moves`.
+    pub move_idx: usize,
+    pub at: Point2,
+    pub deg: f64,
+}
+
 /// All the readings of one toolpath.
 #[derive(Clone, Debug, Default)]
 pub struct Readings {
@@ -92,7 +101,7 @@ pub struct Readings {
     /// Each descent below the stock top.
     pub entries: Vec<Entry>,
     /// Feed moves with an engagement above the limit.
-    pub over: Reading,
+    pub over: Vec<OverFeed>,
     /// The worst engagement on a planar feed, in degrees.
     pub worst_deg: f64,
     /// Feed moves with a full-width cut (180 degrees).
@@ -168,7 +177,7 @@ impl Readings {
             self.solid(EntryKind::Ramp),
             self.solid(EntryKind::Helix),
             self.solid(EntryKind::Rapid),
-            self.over.count,
+            self.over.len(),
             self.worst_deg,
             self.full_width.count,
             self.fallbacks.len(),
@@ -208,7 +217,7 @@ impl Readings {
             out.push("L5");
         }
         let planned_full = if slot { self.full_width.count } else { 0 };
-        if self.over.count > planned_full || (!slot && self.full_width.count > 0) {
+        if self.over.len() > planned_full || (!slot && self.full_width.count > 0) {
             out.push("L6");
         }
         if out.is_empty() {
