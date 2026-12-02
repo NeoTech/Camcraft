@@ -205,7 +205,10 @@ fn a_vertex_gap_inside_the_stated_tolerance_reads_with_a_note() {
         "{:?}",
         solid.notes
     );
-    assert!(imported.edge_gap.widest_mm >= solid.vertex_gap, "{:?}", imported.edge_gap);
+    // The vertex gap is kept apart from the edge gap (each note names its
+    // own measurement): the box's edges lie on their surfaces.
+    assert!((imported.edge_gap.vertex_mm - solid.vertex_gap).abs() < 1e-12, "{:?}", imported.edge_gap);
+    assert!(imported.edge_gap.widest_mm < 1e-3, "{:?}", imported.edge_gap);
 }
 
 /// #3252: the same corner in the unmodified box's file, which states

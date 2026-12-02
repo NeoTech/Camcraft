@@ -8,7 +8,10 @@ states no uncertainty keeps 0.001 mm. SolidCraft records keep 0.001 mm.
 
 - A kept gap over 0.001 mm gets a note on the solid with the limit that
   passed it.
-- The gap counts in `EdgeGap::widest_mm`. A gap over the chord makes
+- The gap is `EdgeGap::vertex_mm`, apart from the edge gap `widest_mm`, so
+  the reduced-fidelity note names the measurement that set the chord (an
+  edge off its surface, a vertex off its edges; review of PR #4547). A gap
+  over the chord makes
   `camcraft_geometry::step` mesh at the file's looser tolerance from the
   start and hand the model out as reduced fidelity (#864). Without that, the
   mesher passes a 5.7e-3 mm corner gap at a 0.005 mm chord

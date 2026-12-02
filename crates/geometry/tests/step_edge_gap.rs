@@ -112,6 +112,17 @@ fn a_vertex_gap_over_the_chord_meshes_coarser() {
     assert!((m.chord_mm - 0.02).abs() <= 1e-12, "chord {}", m.chord_mm);
     assert!(m.loosened);
     assert!(m.open.is_none());
+    // The cause the app shows is the vertex gap, by its own measurement:
+    // the box's edges lie on their surfaces.
+    assert_eq!(
+        m.notes.first().map(String::as_str),
+        Some(
+            "A vertex of this file sits up to 0.006 mm off the ends of its edges. \
+             The file states a tolerance of 0.010 mm. The model is used at reduced accuracy (0.020 mm)."
+        ),
+        "{:?}",
+        m.notes
+    );
 }
 
 /// #3252: a corner 2.8e-3 mm off its edges, under the chord, keeps the
