@@ -87,3 +87,19 @@ fn every_operation_page_tab_names_every_input() {
     bad.dedup();
     assert!(bad.is_empty(), "{} operation page inputs have no single name:\n{}", bad.len(), bad.join("\n"));
 }
+
+#[test]
+fn the_rename_field_is_named_by_its_name_row() {
+    // #1119: the rename field takes the "Name" line above it as its name.
+    let mut harness = shell_harness();
+    harness.run();
+    harness.get_by_label("Rename").click();
+    harness.run();
+    let pane = harness.get_by_role_and_label(Role::Pane, "Properties");
+    let named = pane
+        .children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::TextInput)
+        .filter(|n| n.accesskit_node().labelled_by().any(|l| l.value().is_some_and(|v| v == "Name")))
+        .count();
+    assert_eq!(named, 1, "one text field is named by the Name row");
+}

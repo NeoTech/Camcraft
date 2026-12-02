@@ -16,6 +16,8 @@ pub enum NonModalG {
     Dwell,
     HomeG28,
     SecondaryG30,
+    /// `G10`: set offset data (only `L2`, a work offset origin, is read).
+    OffsetData,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +57,10 @@ pub struct DecodedBlock {
     pub non_modal: Option<NonModalG>,
     pub g53: bool,
     pub group1: Option<Group1G>,
+    /// `G80` in the canned-cycle group (`Dialect::g80_in_cycle_group`); else `G80` is `group1`.
+    pub cycle_cancel: bool,
+    /// `Dialect::g80_in_cycle_group` of the parse: `G80` decodes to `cycle_cancel`, not to `group1`.
+    pub g80_in_cycle_group: bool,
     pub plane: Option<ArcPlane>,
     pub distance: Option<DistanceMode>,
     pub arc_center: Option<ArcCenterMode>,
@@ -72,6 +78,8 @@ pub struct DecodedBlock {
     pub flood_on: bool,
     pub coolant_off: bool,
     pub tsc: Option<bool>,
+    /// Listed passive M codes on the block, in written order.
+    pub passive_m: Vec<u16>,
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub z: Option<f64>,
@@ -97,6 +105,7 @@ impl DecodedBlock {
         self.non_modal.is_some()
             || self.g53
             || self.group1.is_some()
+            || self.cycle_cancel
             || self.plane.is_some()
             || self.distance.is_some()
             || self.arc_center.is_some()
@@ -114,6 +123,7 @@ impl DecodedBlock {
             || self.flood_on
             || self.coolant_off
             || self.tsc.is_some()
+            || !self.passive_m.is_empty()
             || self.has_any_param_or_axis()
     }
 
@@ -136,19 +146,20 @@ impl DecodedBlock {
     }
 }
 
-pub fn decode_block(parsed: &ParsedLine) -> Result<DecodedBlock, GcodeError> {
+pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -> Result<DecodedBlock, GcodeError> {
     let line = parsed.line;
     let mut b = DecodedBlock {
         line,
         is_percent: parsed.is_percent,
         program_number: parsed.program_number,
+        g80_in_cycle_group: options.dialect.g80_in_cycle_group,
         ..DecodedBlock::default()
     };
 
     for w in &parsed.words {
         match w.letter {
             'G' => apply_g(line, &mut b, w)?,
-            'M' => apply_m(line, &mut b, w)?,
+            'M' => apply_m(line, &mut b, w, &options.passive_m)?,
             'X' => set_unique(line, 'X', &mut b.x, w.value)?,
             'Y' => set_unique(line, 'Y', &mut b.y, w.value)?,
             'Z' => set_unique(line, 'Z', &mut b.z, w.value)?,
@@ -206,12 +217,12 @@ pub fn decode_block(parsed: &ParsedLine) -> Result<DecodedBlock, GcodeError> {
     }
     if b.path_control == Some(PathControlG::Continuous)
         && (b.p.is_some() || b.q.is_some())
-        && (b.non_modal == Some(NonModalG::Dwell)
+        && (matches!(b.non_modal, Some(NonModalG::Dwell | NonModalG::OffsetData))
             || matches!(b.group1, Some(Group1G::Cycle(_))))
     {
         return Err(GcodeError::InvalidModal {
             line,
-            message: "G64 P/Q cannot share a block with G4 or a canned cycle".to_string(),
+            message: "G64 P/Q cannot share a block with G4, G10 or a canned cycle".to_string(),
         });
     }
 

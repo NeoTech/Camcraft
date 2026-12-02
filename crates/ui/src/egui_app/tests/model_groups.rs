@@ -2,7 +2,9 @@
 //!
 //! Provenance: CamCraft's own UI tests over the app's group commands.
 
-use crate::state::{CommandKind, ModelGroupPicker, State, TreeMenuTarget, UiTarget};
+use crate::state::{
+    CommandKind, ModelGroupAction, ModelGroupPicker, State, TreeMenuTarget, UiTarget,
+};
 use camcraft_app::commands::{CreateModelGroup, ImportModel, TagFixture};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::{model, model_group};
@@ -88,7 +90,7 @@ fn model_rows_put_groups_then_stored_members_then_ungrouped_models() {
         &state.world,
         TagFixture::new(&state.world, "Fixture", None).expect("fixture"),
     );
-    state.expanded_model_groups = vec![first.clone(), second.clone()];
+    state.model_groups.expanded_model_groups = vec![first.clone(), second.clone()];
     assert_eq!(
         model_rows(&state),
         vec![
@@ -141,33 +143,33 @@ fn create_then_rename_are_two_history_steps() {
     state
         .pending
         .push_back(CommandKind::Select(Some("A".into())));
-    state.pending.push_back(CommandKind::CreateModelGroup {
+    state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
         label: None,
         members: vec!["A".into()],
-    });
+    }));
     state.drain_actions();
     assert_eq!(state.ui_target, UiTarget::ModelGroup("ModelGroup1".into()),);
     assert_eq!(
-        state.rename_model_group,
+        state.model_groups.rename_model_group,
         Some(("ModelGroup1".into(), "ModelGroup1".into())),
     );
     assert!(
         state
-            .expanded_model_groups
+            .model_groups.expanded_model_groups
             .iter()
             .any(|key| key == "ModelGroup1")
     );
-    assert!(state.select_all_model_group_name);
+    assert!(state.model_groups.select_all_model_group_name);
     assert_eq!(
         model::selected_names(&state.world),
         vec!["ModelGroup1".to_owned()],
         "the generated group is the selected entity during rename"
     );
 
-    state.pending.push_back(CommandKind::RenameModelGroup {
+    state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::Rename {
         key: "ModelGroup1".into(),
         label: "Assembly".into(),
-    });
+    }));
     state.drain_actions();
     assert_eq!(
         model_group::group_label(&state.world, "ModelGroup1").as_deref(),
@@ -239,7 +241,10 @@ fn menus_open_ordered_choosers_and_group_delete_keeps_models() {
     );
     assert!(matches!(
         &rows[5].1,
-        Some(CommandKind::SetModelGroupMembers { key: row_key, members })
+        Some(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
+            key: row_key,
+            members,
+        }))
             if row_key == &key && members == &vec!["B".to_owned()]
     ));
     let rows = super::super::fixture_menu::menu_rows(
@@ -263,7 +268,11 @@ fn menus_open_ordered_choosers_and_group_delete_keeps_models() {
     );
     assert!(matches!(
         &rows[2].1,
-        Some(CommandKind::OpenModelGroupMembers { group, row: Some(1), anchor: None })
+        Some(CommandKind::ModelGroup(ModelGroupAction::OpenMembers {
+            group,
+            row: Some(1),
+            anchor: None,
+        }))
             if group == &key
     ));
     state.pending.push_back(
@@ -274,7 +283,7 @@ fn menus_open_ordered_choosers_and_group_delete_keeps_models() {
     );
     state.drain_actions();
     assert!(matches!(
-        &state.model_group_picker,
+        &state.model_groups.model_group_picker,
         Some(ModelGroupPicker::Members { members, .. })
             if members == &vec!["A".to_owned(), "B".to_owned()]
     ));
@@ -285,7 +294,7 @@ fn menus_open_ordered_choosers_and_group_delete_keeps_models() {
 
     state
         .pending
-        .push_back(CommandKind::DeleteModelGroup(key.clone()));
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::Delete(key.clone())));
     state.drain_actions();
     assert!(model_group::group_label(&state.world, &key).is_none());
     assert!(model::find_by_name(&state.world, "A").is_some());
@@ -295,6 +304,28 @@ fn menus_open_ordered_choosers_and_group_delete_keeps_models() {
         model_group::group_members(&state.world, &key),
         Some(vec!["A".into(), "B".into()])
     );
+}
+
+#[test]
+fn paste_operation_names_skip_group_and_operation_labels() {
+    let mut shell = ShellUi::seeded();
+    shell.state.copy_operation("Contour1");
+    shell
+        .state
+        .pending
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
+            label: Some("Contour1 Copy".into()),
+            members: vec!["Block".into()],
+        }));
+    shell.state.pending.push_back(CommandKind::RenameOperation {
+        name: "Contour1".into(),
+        label: "Contour1 Copy 2".into(),
+    });
+    shell.state.drain_actions();
+
+    shell.state.paste_operation();
+    shell.state.drain_actions();
+    assert!(model::find_by_name(&shell.state.world, "Contour1 Copy 3").is_some());
 }
 
 #[test]

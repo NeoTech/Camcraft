@@ -4,6 +4,8 @@
 //! notes and machine-tool handbook chamfer geometry.
 
 use crate::finishing3d::DeburrParams;
+use crate::geometry::Point3;
+use crate::machine::AxisLimits;
 use crate::machining2d::GenError;
 use crate::multiaxis::{AxisDeburrParams, DeburrAxisMode, Shank};
 
@@ -71,6 +73,7 @@ pub fn kernel_params(
     tip_angle_deg: f64,
     cone_d: f64,
     shank: Shank,
+    rotary: Point3,
 ) -> Option<AxisDeburrParams> {
     let OpParams::MultiAxisDeburr {
         width,
@@ -114,8 +117,59 @@ pub fn kernel_params(
         max_tilt_deg: *max_tilt_deg,
         tool_diameter: cone_d,
         shank: Some(shank),
+        rotary,
     })
 }
+
+/// The line `Axis4` turns about (#3568), read from the mounted
+/// machine's rotaries that state an axis vector. A rotary on the X
+/// line (A) is taken first: it is the line the mode has always used.
+/// Else the one rotary square to Z (a B about Y, or a skewed table)
+/// is taken. No machine, or no stated vector, keeps X (the unstated-
+/// limit law of `rotary_gate`). Every other inventory is refused by
+/// name: no tilting rotary (a C alone) or two tilting rotaries off X.
+/// `Axis5` reads no rotary and is never refused here.
+pub fn axis4_rotary(params: &OpParams, machine: Option<&(String, Vec<AxisLimits>)>) -> Result<Point3, GenError> {
+    let x = Point3::new(1.0, 0.0, 0.0);
+    let OpParams::MultiAxisDeburr { axis_mode: DeburrAxisMode::Axis4, .. } = params else {
+        return Ok(x);
+    };
+    let Some((model, rotaries)) = machine else {
+        return Ok(x);
+    };
+    let stated: Vec<(&str, Point3)> = rotaries
+        .iter()
+        .filter_map(|a| {
+            let v = a.axis?;
+            let len = v[0].hypot(v[1]).hypot(v[2]);
+            (len.is_finite() && len > 1e-12).then(|| (a.name.as_str(), Point3::new(v[0] / len, v[1] / len, v[2] / len)))
+        })
+        .collect();
+    if stated.is_empty() {
+        return Ok(x);
+    }
+    if stated.iter().any(|(_, v)| v.x.abs() >= SAME_LINE) {
+        return Ok(x);
+    }
+    let tilting: Vec<&(&str, Point3)> = stated.iter().filter(|(_, v)| v.z.abs() <= SQUARE).collect();
+    match tilting.as_slice() {
+        [(_, v)] => Ok(*v),
+        _ => {
+            let names: Vec<String> = stated.iter().map(|(n, v)| format!("{n} ({:.3}, {:.3}, {:.3})", v.x, v.y, v.z)).collect();
+            let what = if tilting.is_empty() { "no rotary that tilts the tool axis" } else { "more than one tilting rotary off the X line" };
+            Err(GenError::Invalid(format!(
+                "Multi-Axis Deburr Axis4 keeps the tool axis square to one tilting rotary; {model} states {what} (its rotaries: {}) - use Axis5 or mount a machine with one A or B rotary",
+                names.join(", ")
+            )))
+        }
+    }
+}
+
+/// A cosine this close to one reads two unit lines as the same line.
+const SAME_LINE: f64 = 0.999;
+/// A rotary whose line has a Z part this small tilts the tool axis:
+/// the sine of the `SAME_LINE` angle.
+const SQUARE: f64 = 0.0447;
 
 /// The source guards judge the complete posed tool against the source
 /// facets. They also judge stock only when its complete boundary is the

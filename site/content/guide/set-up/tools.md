@@ -326,7 +326,8 @@ Choose the import mode before opening the file:
 | **Update same-named** | Update tools with matching names in place. Keep their controller numbers and operation references. Add new names. |
 | **Replace library** | Update matching names and add new names. Remove document tools absent from the file, unless an operation uses one. |
 
-**Import tool holders** controls whether imported bodies accompany the
+**Import tool holders** (in **Settings > Tools and import**; the
+**Import…** menu has a link to it) controls whether imported bodies accompany the
 tools. It is checked by default and remembered as a user preference.
 In Add mode, clearing it adds bare tool records. In Update or Replace
 mode, clearing it keeps an existing document holder; a file with no body

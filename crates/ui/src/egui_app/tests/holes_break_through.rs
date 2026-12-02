@@ -178,16 +178,16 @@ fn drill_break_through_from_is_disabled_where_it_has_no_effect() {
     let blind = [camcraft_app::drilling::Hole { through: false, ..through_hole() }];
     let drill = catalog_tool("DR-0400");
     let d = Some(&drill);
-    assert_eq!(idle(false, false, &through, &C::Auto, d), None, "a through hole on a mill");
-    assert_eq!(idle(false, false, &through, &C::Peck, d), None);
-    assert_eq!(idle(false, false, &through, &C::Auto, None), None, "no tool: the choice stays live");
-    assert!(idle(true, false, &through, &C::Auto, d).is_some_and(|w| w.contains("lathe")));
-    assert!(idle(false, true, &through, &C::Auto, d).is_some_and(|w| w.contains("Bottom")));
+    assert_eq!(idle(false, false, &through, &[], &C::Auto, d), None, "a through hole on a mill");
+    assert_eq!(idle(false, false, &through, &[], &C::Peck, d), None);
+    assert_eq!(idle(false, false, &through, &[], &C::Auto, None), None, "no tool: the choice stays live");
+    assert!(idle(true, false, &through, &[], &C::Auto, d).is_some_and(|w| w.contains("lathe")));
+    assert!(idle(false, true, &through, &[], &C::Auto, d).is_some_and(|w| w.contains("Bottom")));
     for c in [C::Spot, C::Tap, C::FloatingTap, C::Ream] {
-        assert!(idle(false, false, &through, &c, d).is_some_and(|w| w.contains("spot, tap or ream")), "{c:?}");
+        assert!(idle(false, false, &through, &[], &c, d).is_some_and(|w| w.contains("spot, tap or ream")), "{c:?}");
     }
-    assert!(idle(false, false, &blind, &C::Auto, d).is_some_and(|w| w.contains("no hole in the list is through")));
-    assert!(idle(false, false, &[], &C::Auto, d).is_some());
+    assert!(idle(false, false, &blind, &[], &C::Auto, d).is_some_and(|w| w.contains("no hole in the list is through")));
+    assert!(idle(false, false, &[], &[], &C::Auto, d).is_some());
 
     // On the page: disabled with the reason, enabled once a hole is through.
     let _g = snapshot_guard();
@@ -241,14 +241,14 @@ fn drill_break_through_from_is_idle_for_a_tool_without_a_point() {
     let no_cone = |w: Option<&str>| w.is_some_and(|w| w.contains("no point cone"));
     for name in ["TAP-M6", "BR-1000", "EM-0600-4FL"] {
         let t = catalog_tool(name);
-        assert!(no_cone(idle(false, false, &through, &C::Auto, Some(&t))), "Auto with {name}");
+        assert!(no_cone(idle(false, false, &through, &[], &C::Auto, Some(&t))), "Auto with {name}");
     }
     let flat = flat_drill();
     for c in [C::Auto, C::Drill, C::Peck] {
-        assert!(no_cone(idle(false, false, &through, &c, Some(&flat))), "flat-bottom drill, {c:?}");
+        assert!(no_cone(idle(false, false, &through, &[], &c, Some(&flat))), "flat-bottom drill, {c:?}");
     }
     let bad = camcraft_app::tools::Tool { tip_angle: 0.0, ..catalog_tool("DR-0400") };
-    assert_eq!(idle(false, false, &through, &C::Auto, Some(&bad)), None, "a refused tip angle stays live");
+    assert_eq!(idle(false, false, &through, &[], &C::Auto, Some(&bad)), None, "a refused tip angle stays live");
 }
 
 /// #2528 review, on the page: Auto with a Tap tool, and Auto with a
@@ -293,4 +293,42 @@ fn drill_break_through_from_page_disables_a_tap_and_a_flat_drill_on_auto() {
             structural::painted(&h)
         );
     }
+}
+
+#[test]
+fn radial_break_through_from_is_enabled_and_switches_to_tip() {
+    use camcraft_app::drilling::{BreakThroughFrom, CrossHole};
+    use camcraft_app::geometry::Point3;
+    let _g = snapshot_guard();
+    let mut h = page("Drill", Unit::Millimeters);
+    let OpParams::Drill { holes, cross, .. } = &mut h.state_mut().state.op_ui.params else {
+        panic!("drill params");
+    };
+    holes.clear();
+    *cross = vec![CrossHole {
+        origin: Point3::new(20.0, 0.0, 0.0),
+        dir: Point3::new(-1.0, 0.0, 0.0),
+        radius: 2.0,
+        entry_d: 0.0,
+        floor_d: -40.0,
+        through: true,
+    }];
+    h.run_steps(3);
+    let at = h.get_by_role_and_label(egui::accesskit::Role::Label, "Break-through from").rect().center();
+    h.input_mut().events.push(egui::Event::PointerMoved(at));
+    h.run_steps(60);
+    let y = h.get_by_label("Break-through from").rect().center().y;
+    let control = h.query_all_by_role(egui::accesskit::Role::ComboBox)
+        .find(|n| (n.rect().center().y - y).abs() < 15.0)
+        .expect("Break-through from combo");
+    assert!(!control.accesskit_node().is_disabled(), "a radial through hole uses the point choice");
+    assert!(structural::painted(&h).iter().any(|(text, _)| text.contains("Axial and radial through holes")), "the help describes the radial through depth");
+    control.click();
+    h.run_steps(2);
+    h.get_by_label("Tip").click();
+    h.run_steps(2);
+    let OpParams::Drill { break_through_from, .. } = &h.state().state.op_ui.params else {
+        panic!("drill params");
+    };
+    assert_eq!(*break_through_from, BreakThroughFrom::Tip);
 }

@@ -18,7 +18,7 @@ use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 
 use crate::interact::{project_uv, ray_at};
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, ModelGroupAction, State};
 pub use crate::transform_target::CenterCache;
 #[cfg(test)]
 pub(crate) use crate::transform_target::one_part;
@@ -283,11 +283,13 @@ pub(crate) fn release(state: &mut State) {
     if d.delta.is_finite() && d.delta.abs() > MIN_MOVE_MM {
         crate::egui_app::viewport_bar::controls::sync_move_drag(state, d.axis, d.delta);
         match d.group {
-            Some(group) => state.pending.push_back(CommandKind::MoveModelGroupBy {
-                group,
-                axis: d.axis,
-                distance: d.delta,
-            }),
+            Some(group) => state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::MoveBy {
+                    group,
+                    axis: d.axis,
+                    distance: d.delta,
+                },
+            )),
             None => state.pending.push_back(CommandKind::MoveModelBy { delta: d.offset(), name: d.name }),
         }
     } else {

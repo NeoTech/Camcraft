@@ -374,7 +374,7 @@ function reversedLoneXRotary() {  // the rotary's name, else ""
   if (!(n2 > 0) || d[0] * d[0] < 0.998 * n2 || d[0] > 0) return "";
   return String(rs[0].name || "A").toUpperCase();
 }
-function tilt(p) {  // words to append, [] if none, null if refused
+function tilt(p, cutting) {  // words to append, [] if none, null if refused
   if (!has(p.A)) return [];
   if (typeof machine === "undefined" || machine.rtcp !== true) {
     if (!tiltRefused) { tiltRefused = true; msg("tilted move on a machine without a tilting rotary"); }
@@ -394,6 +394,20 @@ function tilt(p) {  // words to append, [] if none, null if refused
   if (rev && Math.abs(p.A) > 1e-9) {
     if (!tiltRefused) { tiltRefused = true; msg("tilted move on rotary " + rev + ", stated along -X - this dialect does not reverse its angle for the stated axis direction, so it would leave the travel the machine check judged"); }
     return null;
+  }
+  // #4417: the words are the joint angles of the machine's own nest
+  // (prelude chainAngles), which the machine check judges - on a chain
+  // whose outer rotary is A they differ from the pose letters. The
+  // record takes them, so the feed cap and the held angles read them too.
+  // The joints follow the held ones; a word outside the travel and a cut
+  // with no continuous branch throw, by name (the prelude).
+  if (!p.jointAngles) {
+    var j = chainAngles(p, cutting === true);
+    if (j === null) {
+      if (!tiltRefused) { tiltRefused = true; msg(tiltChainWhy); }
+      return null;
+    }
+    p.A = j.A; p.B = j.B; p.C = j.C; p.jointAngles = true;
   }
   if (!tcpmOn) {
     block(["G43.4", "H" + pad2(tNo)]);
@@ -1123,7 +1137,7 @@ function heldAngles(p, tw) {
 }
 function onLinear() {
   startPreamble();
-  var tw = tilt(properties);
+  var tw = tilt(properties, true);
   if (tw === null || chainCut()) return;
   if (spindleStopped("feed move G01")) return;
   var fwd = feedWord(properties, false);
@@ -1216,7 +1230,7 @@ function onCircular() {
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
   var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
-  var tw = tilt(properties);
+  var tw = tilt(properties, true);
   if (tw === null || chainCut()) return;
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G02" : "G03"))) return;
   var p = properties;

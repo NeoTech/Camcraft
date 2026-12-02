@@ -652,17 +652,31 @@ function meridianArc(p) {
   // direction seen in the (Z, radius) frame is the block's own.
   var cwB = p.CircularDirection === "CW";
   if (yz) cwB = !cwB;
-  var fate = arcFateOf({
+  var shape = {
     plane: "XZ", ccw: !cwB, rotary: false,
     start: { X: r0, Y: 0, Z: p.StartZ }, end: { X: r1, Y: 0, Z: p.Z }, center: { X: rc, Y: 0, Z: c.K }
-  }, function (k, v) { return k === "X" ? xWord(v) : (k === "Z" ? zWord(v) : ""); },
+  };
+  function posWord(k, v) { return k === "X" ? xWord(v) : (k === "Z" ? zWord(v) : ""); }
+  // #4517: I K are increments from the WRITTEN start, fitted so that the
+  // written start and end radii agree within the control's limit: 0.002
+  // mm (G21), 0.0002 in (G20) (arcCentreFit, PRELUDE). X is a diameter
+  // word (scale 2); the radii here are origin-relative already.
+  var fit = arcCentreFit(shape, {
+    word: posWord, fmt: fu, rel: function (k, v) { return k === "Z" ? v - orgZ : v; },
+    unit: inch ? 25.4 : 1, step: inch ? 0.0001 : 0.001, tol: inch ? 0.0002 : 0.002,
+    scale: function (k) { return k === "X" ? 2 : 1; }
+  });
   // #3474: the centre the control reads: the written start plus the
   // written I (a radius, doubled to the diameter X scale) and K.
-  function (k, d) { return (k === "X" ? 2 : 1) * _arcWordNum(fu(d)); });
+  var fate = arcFateOf(shape, posWord, fit ? fit.inc : function (k, d) { return (k === "X" ? 2 : 1) * _arcWordNum(fu(d)); });
   if (fate !== "arc") {
     // #3474: a short arc whose written ends differ on one ray: the feed move.
     if (fate === "linear") block(["G1", xWord(r1), zWord(p.Z), feedWord(p.FeedRate)]);
     at(r1, p.Z);
+    return;
+  }
+  if (fit && !fit.ok) {
+    refuse("arc whose start radius and end radius differ by more than " + (inch ? "0.0002 in" : "0.002 mm") + " as written - the control stops on it; regenerate the toolpath");
     return;
   }
   var cw = p.CircularDirection === "CW";
@@ -670,7 +684,7 @@ function meridianArc(p) {
   block([
     cw ? "G2" : "G3",
     xWord(r1), zWord(p.Z),
-    "I" + fu(rc - r0), "K" + fu(c.K - p.StartZ),
+    "I" + (fit ? fit.text.X : fu(rc - r0)), "K" + (fit ? fit.text.Z : fu(c.K - p.StartZ)),
     feedWord(p.FeedRate),
   ]);
   at(r1, p.Z);

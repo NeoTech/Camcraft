@@ -4,7 +4,7 @@
 //! and ephemeral view state only; specced from our own design notes, no
 //! HSMWorks material involved.
 
-use egui::{Align, Id, Label, Layout, ScrollArea, Sense, Ui, Vec2, Window};
+use egui::{Align, Id, Label, Layout, ScrollArea, Sense, Ui, Vec2};
 
 use crate::state::{PostView, State};
 
@@ -60,7 +60,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
             .position(|b| ln >= b.first && ln < b.last.max(b.first + 1))
     };
     let jump = std::cell::Cell::new(None::<usize>);
-    Window::new(format!("G-code - {stem}"))
+    super::window_chrome::window(ctx, format!("G-code - {stem}"))
         .id(Id::new("gcode-viewer"))
         .open(&mut open)
         .default_size([560.0, 400.0])
@@ -109,15 +109,24 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
                         .show(ui, |ui| {
                             for (i, b) in blocks.iter().enumerate() {
                                 let txt = format!("{:>4}  {}", b.first + 1, b.label);
-                                let rt = egui::RichText::new(txt).monospace().size(11.0).color(
-                                    if sel == Some(i) {
-                                        ui.visuals().strong_text_color()
-                                    } else {
-                                        ui.visuals().text_color()
-                                    },
-                                );
-                                let r =
-                                    ui.add(Label::new(rt).selectable(false).sense(Sense::click()));
+                                let rt = egui::RichText::new(txt).monospace().size(11.0);
+                                // #4655: the selected block wears the
+                                // selection fill and the strong weight,
+                                // not an ink alone; a frame without
+                                // margin moves no row.
+                                let picked = sel == Some(i);
+                                let fill = if picked {
+                                    ui.visuals().selection.bg_fill
+                                } else {
+                                    egui::Color32::TRANSPARENT
+                                };
+                                let rt = if picked { rt.strong() } else { rt };
+                                let r = egui::Frame::new()
+                                    .fill(fill)
+                                    .show(ui, |ui| {
+                                        ui.add(Label::new(rt).selectable(false).sense(Sense::click()))
+                                    })
+                                    .inner;
                                 if r.clicked() {
                                     jump.set(Some(b.first));
                                 }

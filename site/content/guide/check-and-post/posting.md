@@ -124,6 +124,10 @@ path in the label. Check this path when two scripts have similar names.
 - **LinuxCNC:** the header clears G92 offsets and states G97. In preview
   mode the probe measure check is guarded. The comment guard also finds
   active comment keywords written with spaces, and PYRELOAD.
+- **LinuxCNC, manual tool change:** on a machine that states
+  `tooling.tool_change: "manual"`, the post writes `M5`, a message that
+  names the tool, and `M0` after each `T<n> M6`. The program continues
+  with `G43` after the operator starts the cycle again.
 - **LinuxCNC and Tormach:** a small blend tolerance does not write G64 P0.
 - **Tormach milling:** the post writes G54.1 P1 to P500 work offsets, M4
   reverse spindle, and G41/G42 in control and wear compensation. It
@@ -135,6 +139,19 @@ path in the label. Check this path when two scripts have similar names.
   Lathe write a decimal point on whole-number lengths, angles and
   feed-per-revolution words, for example `Z14.`. This prevents a control
   with DPI=0 from reading that number as least increments.
+  Fanuc, Doosan DNM and Mazak also write the point on a whole feed word,
+  for example `F80.`. Without the point, a control can read a whole inch
+  feed in units of 0.01 inch/min. The capped rotary feed of Fanuc and
+  Doosan DNM has the point too.
+- **G84 tap feed:** Fanuc, Doosan DNM, Mazak, Siemens 840D, Tormach and
+  LinuxCNC write the exact tap feed in the G84 block, for example `F34.5`
+  and not `F35`. The word has three decimals in mm/min and four decimals
+  in inch/min, without trailing zeros. A whole tap feed is `F750.` on
+  Fanuc, Doosan DNM and Mazak, and `F750` on the other three. Each post
+  compares the pitch that the control reads (the written F divided by the
+  written S) with the programmed pitch. A difference of more than
+  0.01 percent refuses the tap by name. No G84 is written then. Change
+  the spindle speed or the pitch so that the two words hold the pitch.
 - **Indexed work offsets:** grblHAL and TinyG accept G54 through G59
   for indexed work. An offset beyond that range is refused.
 

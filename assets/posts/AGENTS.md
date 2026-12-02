@@ -19,7 +19,7 @@ the property table there is the vocabulary, this file is the grammar.
 
 Manifest: top-level assignments only — `description`, `vendor`, `legal`,
 `certificationLevel`, `minimumRevision`, `extension`, `setCodePage`,
-`capabilities`, `serves`, `coolantModes`, `programUnits`, `endUnits`, `liveTooling`, `afterModes`, `axisInversion`, `probeAxisInversion`, `threadHands`, `workOffsetIndex`, `workOffsetMax`, `continuousThreading`, `rotariesBeforeTraverse`, `uprightReturn`, `manualToolChange`. All but `serves` and the last thirteen are
+`capabilities`, `serves`, `coolantModes`, `programUnits`, `endUnits`, `liveTooling`, `afterModes`, `axisInversion`, `probeAxisInversion`, `threadHands`, `workOffsetIndex`, `workOffsetMax`, `continuousThreading`, `rotariesBeforeTraverse`, `uprightReturn`, `manualToolChange`, `trunnionInverseKinematics`. All but `serves` and the last fourteen are
 text the engine reads none of; `serves = ["plasma"];` (#1266; one word or a list of kind words: mill, lathe, mill-turn, plasma, wire_edm, sinker_edm) names the machine kinds a script of the user's own posts to - the app refuses it by name on any other kind, and a script that states none is accepted only on a mill (non-turning dialect), a lathe (turning) or a mill-turn, never on a plasma table or an EDM; shipped posts are judged by registry name and need no `serves`; `programUnits = "mm inch"` (#902) says
 the script writes the program in the document's unit -
 `postOptions.Units`, `"mm"` or `"inch"`, absent = mm: the dialect's
@@ -56,16 +56,24 @@ script receives the word `G54`..`G59` for offsets 1-6 and the engine
 refuses any offset above 6. A flagged script also defines
 `workOffsetName(n)`, its control's name for offset n (display only).
 Every shipped post sets it. An extended word (`G59.1`, `G505`...) is
-written only where the control's public manual is cited (tormach.cps
-and tormach-lathe.cps: the LinuxCNC G-code reference's G59.1-G59.3);
+written only where the control's public manual is cited (tormach.cps,
+tormach-lathe.cps and tormach-plasma.cps: the LinuxCNC G-code
+reference's G59.1-G59.3);
 `threadHands = true` (#629) says the script
 reads `PARAM SpindleDirection` and states a thread's hand (M04 when the
 helix needs the spindle reversed) - without it the engine refuses a
-reverse-spindle thread section by name (fanuc-lathe.cps and tormach-lathe.cps set it); `rotariesBeforeTraverse = true` (#3100) says the script turns the rotaries to each section's pose at the safe Z before its first X/Y traverse - the first-traverse law then reads the work at the operation's own pose, not at every pose the previous program can leave; a script without it is read the strict way, a user's own script that declares it is taken at its word with a note on the path, and each shipped post that declares it has a posting test of the real order (tormach.cps sets it); `uprightReturn = true` (#3477) says the script retracts to a safe height and commands the rotaries to zero at the start of each section that follows a tilted section, before its first X/Y traverse - without it the engine refuses by name a section that opens with no stated angle after a section that left a rotary off zero, and each shipped post that declares it has a posting test of the real order (`crates/post/tests/script_rotary/upright_after_tilt.rs`; fanuc, doosan-dnm, mach4 and tormach set it); `manualToolChange = ["manual-retract-top"]` (#4085) lists the manual tool change modes (`tooling.tool_change`: `manual`, `manual-retract-top`) for which the script writes a stop and the operator checks at each tool change - on a machine that states a manual mode the script does not list, the engine refuses by name, with the post and the machine, before any hook runs (`crates/post/src/post/manual_change.rs`; heidenhain.cps and heidenhain-klartext.cps list `manual-retract-top`); a script that lists a mode also refuses by name each installation its sequence was not verified for, because the retract and the stop depend on machine parameters (#4114: both Heidenhain posts accept only the Fehlmann Picomax 55 with iTNC 530 NC 340490-03); `liveTooling = true` (issue #33) says the
+reverse-spindle thread section by name (fanuc-lathe.cps and tormach-lathe.cps set it); `rotariesBeforeTraverse = true` (#3100) says the script turns the rotaries to each section's pose at the safe Z before its first X/Y traverse - the first-traverse law then reads the work at the operation's own pose, not at every pose the previous program can leave; a script without it is read the strict way, a user's own script that declares it is taken at its word with a note on the path, and each shipped post that declares it has a posting test of the real order (tormach.cps sets it); `uprightReturn = true` (#3477) says the script retracts to a safe height and commands the rotaries to zero at the start of each section that follows a tilted section, before its first X/Y traverse - without it the engine refuses by name a section that opens with no stated angle after a section that left a rotary off zero, and each shipped post that declares it has a posting test of the real order (`crates/post/tests/script_rotary/upright_after_tilt.rs`; fanuc, doosan-dnm, mach4 and tormach set it); `manualToolChange = ["manual-retract-top"]` (#4085) lists the manual tool change modes (`tooling.tool_change`: `manual`, `manual-retract-top`) for which the script writes a stop and the operator checks at each tool change - on a machine that states a manual mode the script does not list, the engine refuses by name, with the post and the machine, before any hook runs (`crates/post/src/post/manual_change.rs`; heidenhain.cps and heidenhain-klartext.cps list `manual-retract-top`; richauto.cps lists `manual` and writes the change only with its `ReadT` option, #4290; linuxcnc.cps lists `manual` and refuses `retractMode: "none"` by machine name; its `g53`, `g28` and `g30` options write a retract before M6 and the stop, #4548); a script that lists a mode also refuses by name each installation its sequence was not verified for, because the retract and the stop depend on machine parameters (#4114: both Heidenhain posts accept only the Fehlmann Picomax 55 with iTNC 530 NC 340490-03); `trunnionInverseKinematics = true` (#3590) says the script posts a simultaneous 5-axis section on a non-RTCP AC table-table machine (`controller.rtcp: false`) from the engine's pre-compensated stream: each motion hook reads machine `X Y Z A C` (B is 0), solved by the shared Rust IK (`crates/post/src/post/trunnion_ik.rs`), and each feed block's inverse-time feed as `properties.InverseTimeFeed` (min^-1, for G93; null on a rapid and on the section's first positioning block; `FeedRate` keeps mm/min), and a solved pose outside the stated linear travel (program coordinates, the posted XYZ, as `assets/machines/AGENTS.md` states the travel) is refused by name; each rapid that turns A or C is subdivided as a feed is, and a section starts from the pose and C winding that the last solved section left (after a tilted pose that the pass did not solve, the section is refused by name) - without it the engine hands the script the stream unchanged, and no shipped post sets it yet; `liveTooling = true` (issue #33) says the
 script voices a `PARAM LiveTool` section - C-axis live-tool work, the
 stream's X Y Z the part-frame tip and C the stated spindle angle - and
 without it the engine refuses such a section by name (only
-fanuc-lathe.cps sets it); `coolantModes = true` says the script reads `PARAM
+fanuc-lathe.cps sets it); `partInSpindle = true` (#4486) says the script
+writes a `PARAM PartInSpindle` section - the mill spindle holds the stock
+and the section's tool stands on the table: the stock's `G43 H<PartInSpindle>`,
+the station's `WorkOffset`, the spindle word of `PARAM TableStationSpindle`
+(`M3` / `M4`), no tool change, and X as a radius (the engine lays the
+section onto the XZ meridian and mirrors a `+X` station before the script
+reads it, `crates/post/src/post/table_station.rs`) - and without it the
+engine refuses such a section by name (only tormach.cps sets it); `coolantModes = true` says the script reads `PARAM
 Coolant` (#150) - without it the engine refuses a section asking Off,
 Mist or Through tool by name, since the script would post its own
 flood. Every shipped post sets it. `afterModes = true` says the script
@@ -328,6 +336,44 @@ goldens ride under `crates/post/tests/golden/waterjet/`
 (`waterjet_iso_post.rs`); the decision record is
 `docs/decisions/1882-waterjet-post.md`.
 
+## Cut numbers and partial programs (sheet posts)
+
+`tormach-plasma.cps` and `waterjet-iso.cps` number each cut (#4589).
+A cut is one torch or jet span. Its contour note is `(CUT <n> - C<id>
+<ROLE> ...)`: `<n>` counts from 1 through the whole program, so it
+stays unique when a program has more than one operation. The same
+stream always gives the same numbers.
+
+Three declared options post a program again after a failed cut:
+
+- `resumeFrom` (a whole number): the cuts before it write no block.
+- `skipCuts` (numbers and ranges, `2,5-7`): the named cuts write no
+  block.
+- `confirmSkips` (true / false): the user states that each cut in
+  `skipCuts` is cut through.
+
+A partial program keeps the whole preamble of the program and of each
+section (unit, modal state, work offset, tool setup). It says `(PARTIAL
+PROGRAM - ...)` after the title, and each skipped cut keeps its note
+with `- SKIPPED AS ALREADY CUT`. A skipped cut writes no pierce, no
+motion and no rapid to its pierce point. The law is the shared prelude
+helper `crates/post/src/post/cut_resume.rs` (`cutResumeNew`,
+`cutResumeHeader`, `cutResumeNext`, `cutResumeAhead`,
+`cutResumeSection`, `cutResumeEnd`), which another sheet dialect can
+call; the words stay in the post. The refusals, each by name:
+
+- a cut in `skipCuts` whose enclosing contour is still cut, without
+  `confirmSkips` (the plasma record states the parent contour; the
+  waterjet record does not, so a skipped inner contour and a later
+  outer contour of the same operation are refused);
+- a `resumeFrom` or a `skipCuts` number larger than the number of cuts;
+- a malformed `resumeFrom` or `skipCuts`;
+- a program in which each cut is skipped.
+
+A restart in the middle of a contour (a new pierce with its own
+lead-in) is not written by these posts. The decision record is
+`docs/decisions/4589-sheet-cut-recovery.md`.
+
 ## The wire EDM posts
 
 `posting::WIRE_POSTS` has four entries. `wire-iso.cps` (#533, "Generic
@@ -337,7 +383,9 @@ wire section (`PARAM EdmCondition`) through any script without it. It
 writes only RS-274 / ISO 6983 motion and program words; every EDM code
 (condition select, compensation cancel, AWT thread / cut, wire-tip
 disposal) is the machine's `edm.codes` text (`machine.edm.codes`, #290
-D5), and a missing one is refused by name. The path is the wire-centre
+D5). AWT requires thread and cut codes. Tip disposal is optional (#4352).
+The post repeats absolute mode on its own block before a fourth consecutive
+executable block with an M code and no G code. The path is the wire-centre
 path, so compensation is cancelled, never engaged. Its golden rides
 under `nc/wire-iso/` (`wire_post.rs`); the decision record is
 `docs/decisions/533-wire-iso-post.md`.

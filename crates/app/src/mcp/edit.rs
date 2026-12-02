@@ -6,6 +6,7 @@
 //!
 //! Provenance: our own tool surface over this repo's command layer.
 
+use super::nested_keys::lost;
 use super::tools::{opt_str, req_str};
 use crate::commands::{AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, EditOperationParams, HolderPick};
 use crate::model;
@@ -130,6 +131,15 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     if let Some(path) = lost(patch, &back, "") {
         return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
     }
+    // #4783: `lost` does not see into a list; a key there is probed.
+    let reads = |probe: &Map<String, Value>| {
+        let mut fields = Value::Object(fields_of(base));
+        merge(&mut fields, &Value::Object(probe.clone()));
+        project::params_from_json(&json!({ key.as_str(): fields })).is_ok()
+    };
+    if let Some(path) = super::nested_keys::in_lists(patch, &back, &reads) {
+        return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
+    }
     Ok(next)
 }
 
@@ -199,37 +209,6 @@ fn corner_relief_kept(key: &str, fields: &Map<String, Value>) -> bool {
 /// off `auto` survives the typed round-trip.
 fn pass_start_kept(key: &str, fields: &Map<String, Value>) -> bool {
     probe_kept(key, fields, "pass_start", json!("outside"))
-}
-
-/// The first key path of `patch` (dotted, e.g. `clearance_z.ofset`) the
-/// typed round-trip did not keep, at any depth. A null value is a
-/// removal (RFC 7386) and has nothing to keep; an object is checked key
-/// by key against what came back; any other value is a leaf that must
-/// simply be present.
-pub(super) fn lost(patch: &Map<String, Value>, back: &Map<String, Value>, prefix: &str) -> Option<String> {
-    for (k, v) in patch {
-        if v.is_null() {
-            continue;
-        }
-        let path = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
-        match (v, back.get(k)) {
-            (_, None) => return Some(path),
-            (Value::Object(p), Some(Value::Object(b))) => {
-                if let Some(deeper) = lost(p, b, &path) {
-                    return Some(deeper);
-                }
-            }
-            // An object patch whose field came back as a scalar or null
-            // lost every key it carried.
-            (Value::Object(p), Some(_)) => {
-                if let Some(first) = p.iter().find(|(_, x)| !x.is_null()).map(|(n, _)| n) {
-                    return Some(format!("{path}.{first}"));
-                }
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 pub(super) fn merge(target: &mut Value, patch: &Value) {

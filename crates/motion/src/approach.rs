@@ -172,6 +172,15 @@ pub struct Approach {
     /// into the level's solid - the helix, then the ramp, stand in, or
     /// the operation is refused by name.
     pub center_cutting: bool,
+    /// The corner radius of the tool's tip (mm, #4739): 0 for a square
+    /// end, the radius for a ball, between for a bull nose. Not a saved
+    /// parameter: laid over from the tool for each generation, as
+    /// `center_cutting` is. The 3-D ladder's level fit reads it.
+    pub tool_corner: f64,
+    /// The tool's flute length (mm, #4976), laid over as `tool_corner`
+    /// is. The tip's corner arc stands only up to it: a shorter flute
+    /// has the body above it. Infinite: the arc is whole.
+    pub tool_flute: f64,
     /// The top of the material standing over the operation's region when
     /// it is above the top of the cut (#1559): the stock a Top set below
     /// the faced or raw top carries. Not a saved parameter: the
@@ -271,6 +280,8 @@ impl Approach {
         axis_tol: DEFAULT_AXIS_TOL,
         compensation: Compensation::Computer,
         center_cutting: true,
+        tool_corner: 0.0,
+        tool_flute: f64::INFINITY,
         material_top: None,
     };
 

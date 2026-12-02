@@ -57,6 +57,10 @@ pub struct AxisDeburrParams {
     pub tool_diameter: f64,
     /// The physical shank and holder; `None` checks the cone only.
     pub shank: Option<Shank>,
+    /// The line `Axis4` keeps every axis square to, unit, in the facets'
+    /// frame (#3568: the mounted machine's tilting rotary). `Axis5`
+    /// does not read it.
+    pub rotary: Point3,
 }
 
 impl AxisDeburrParams {
@@ -65,6 +69,10 @@ impl AxisDeburrParams {
         let fin = [self.lead_deg, self.lag_deg, self.max_tilt_deg, self.tool_diameter];
         if fin.iter().any(|v| !v.is_finite()) {
             return Err(GenError::Invalid("multi-axis deburr angles and tool diameter must be finite".into()));
+        }
+        let len = self.rotary.x.hypot(self.rotary.y).hypot(self.rotary.z);
+        if !(len.is_finite() && (len - 1.0).abs() <= 1e-9) {
+            return Err(GenError::Invalid(format!("multi-axis deburr needs a unit Axis4 rotary axis, not {:?}", self.rotary)));
         }
         if self.tool_diameter <= 0.0 {
             return Err(GenError::Invalid("multi-axis deburr needs a tool diameter above zero".into()));
@@ -117,7 +125,7 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
         flank: 0.5 * p.tool_diameter / half.sin(),
         lean: (p.lead_deg - p.lag_deg).to_radians(),
         max_tilt_deg: p.max_tilt_deg,
-        rotary: Point3::new(1.0, 0.0, 0.0),
+        rotary: p.rotary,
     };
     let air_z = deburr_clear::air_height(&lean, p.shank.as_ref(), facets)
         .ok_or_else(|| GenError::Invalid("multi-axis deburr: tool clearance exceeds the finite horizon".into()))?;
@@ -162,7 +170,7 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
     runs.sort_by(|a, b| crease::cmp_pt(a[0], b[0]));
 
     let clear = |st: &Station, pose: &Pose| -> Option<Station> {
-        let probe = clipped(st, &lean, pose, b0)?;
+        let probe = clipped(st, &lean, pose, b0, p.shank.as_ref())?;
         b0.sizing
             .pass_setbacks(probe.s)
             .all(|sk| {
@@ -335,10 +343,11 @@ fn above(tip: Point3, a: [f64; 3], clearance_z: f64, lean: &Lean) -> Result<Poin
     })
 }
 
-/// Trim the edge itself along its line until the lowest cone point
-/// stays above the bottom on every pass. No endpoint is lowered.
-fn clipped(st: &Station, lean: &Lean, pose: &Pose, base: &DeburrParams) -> Option<Station> {
-    let floor = deburr_clear::cone_floor(lean, pose);
+/// Trim the edge itself along its line until the lowest tool point
+/// (cone, shank and holder) stays above the bottom on every pass.
+/// No endpoint is lowered.
+fn clipped(st: &Station, lean: &Lean, pose: &Pose, base: &DeburrParams, shank: Option<&Shank>) -> Option<Station> {
+    let floor = deburr_clear::tool_floor(lean, pose, shank)?;
     let offset = base.sizing.pass_setbacks(st.s).map(|sk| lean.tip(&st.cr, pose, Point3::ZERO, sk).z + floor).fold(f64::INFINITY, f64::min);
     if !offset.is_finite() {
         return None;

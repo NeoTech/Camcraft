@@ -25,11 +25,7 @@ pub struct PointsPick {
 /// Start (or restart) collecting points for `setup`: Vertex mode, and
 /// the other alignment drafts stop (one draft collects at a time).
 pub fn arm(state: &mut State, setup: &str) {
-    state.plane_pick = None;
-    state.cylinder_pick = None; // #771
-    state.origin_pick = None; // #771
-    crate::axis_pick::disarm(state);
-    crate::wcs_pick::disarm(state); // #701: one draft collects at a time
+    crate::pick_collectors::activate(state, crate::pick_collectors::Collector::Points);
     state.points_pick = Some(PointsPick { setup: setup.to_owned(), picks: Vec::new() });
     state.geo_pick = GeoPick::Vertex;
     state.status = format!("{setup}: pick point 1 of the plane");

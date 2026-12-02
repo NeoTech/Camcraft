@@ -51,7 +51,7 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 /// to the floor at `-d`: the base under the floor plus a four-box frame
 /// around the hole, overlapping off the hole's edges so no slice welds
 /// two boxes' corners together.
-fn block(d: f64) -> Vec<Triangle> {
+pub(super) fn block(d: f64) -> Vec<Triangle> {
     let mut f = box_facets([-W, -W, ZB], [W, W, -d]);
     f.extend(box_facets([-W, -W, -d], [-A, W, 0.0]));
     f.extend(box_facets([A, -W, -d], [W, W, 0.0]));
@@ -60,7 +60,7 @@ fn block(d: f64) -> Vec<Triangle> {
     f
 }
 
-fn params(entry: Entry3D, strategy: PocketStrategy, stepdown: f64, bottom_z: f64) -> Pocket3DParams {
+pub(super) fn params(entry: Entry3D, strategy: PocketStrategy, stepdown: f64, bottom_z: f64) -> Pocket3DParams {
     Pocket3DParams {
         pass_start: Default::default(),
         links: Links::ROUGH3D,
@@ -116,7 +116,7 @@ fn first_gouge(t: &camcraft_motion::cl::Toolpath, d: f64) -> Option<(usize, Poin
     None
 }
 
-fn tool() -> ToolGeom {
+pub(super) fn tool() -> ToolGeom {
     ToolGeom {
         radius: R,
         nose_radius: 0.0,

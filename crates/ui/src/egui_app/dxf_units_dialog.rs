@@ -8,7 +8,7 @@
 //! Provenance: our own layout over egui's `Modal`, after the unsaved
 //! prompt (#107); no vendor material consulted.
 
-use egui::{Id, Modal};
+use egui::Id;
 
 use camcraft_app::units::Unit;
 
@@ -51,7 +51,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let file = prompt.source.label();
     let [mm, inch] = readings(prompt.width, prompt.height);
     let mut answer: Option<Option<Unit>> = None;
-    let response = Modal::new(Id::new("dxf-units-prompt")).show(ctx, |ui| {
+    let response = super::window_chrome::modal(ctx, Id::new("dxf-units-prompt")).show(ctx, |ui| {
         ui.set_max_width(420.0);
         ui.heading("DXF units");
         ui.label(format!("{file} does not state its units. Choose the unit of its coordinates."));

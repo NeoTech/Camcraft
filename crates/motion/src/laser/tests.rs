@@ -94,3 +94,21 @@ fn an_open_run_and_a_missing_silhouette_say_so_in_the_lasers_words() {
     assert!(path.notes.iter().any(|n| n.starts_with("laser: contour C0 is an open run, cut on its centre line")), "{:?}", path.notes);
     assert!(path.notes.iter().any(|n| n.starts_with("laser: no part silhouette to judge")), "{:?}", path.notes);
 }
+
+#[test]
+fn a_laser_pierce_keeps_off_a_neighbour_part_with_no_part_silhouette() {
+    // #4802: two 20 x 20 parts 2 mm apart and a 10 mm arc lead-in. With
+    // no silhouette the part is read by nesting and judged all the same.
+    let loops = vec![rect(0.0, 0.0, 20.0, 20.0), rect(22.0, 0.0, 42.0, 20.0)];
+    let p = LaserParams { lead_in: 10.0, lead_out: 0.0, ..params() };
+    let path = laser_profile(&loops, &[], &Region::empty(), &p).unwrap();
+    let band = Region::new(loops.clone()).unwrap().offset(p.kerf * 0.5 - crate::waterjet::KERF_TOL).unwrap();
+    for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed || (m.kind == MoveKind::Rapid && m.to.z == p.cut_z && m.from.z > p.cut_z)) {
+        let q = Point2::new(m.to.x, m.to.y);
+        assert!(!band.contains(q), "the beam is on at X{:.3} Y{:.3}, on a part", q.x, q.y);
+    }
+    assert!(path.notes.iter().any(|n| n.starts_with("laser: no part silhouette given - the part is read from the closed contours by nesting")), "{:?}", path.notes);
+    assert!(!path.notes.iter().any(|n| n.contains("kerf law not run")), "{:?}", path.notes);
+    let given = laser_profile(&loops, &[], &Region::new(loops.clone()).unwrap(), &p).unwrap();
+    assert_eq!(path.moves, given.moves);
+}

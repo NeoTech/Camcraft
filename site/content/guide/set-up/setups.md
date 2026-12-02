@@ -68,10 +68,17 @@ itself, a missing block and too many copies are refused by name. A
 damaged file that hides an MPOLYGON or a 3D surface record in a section
 without geometry is refused, not read without that record.
 
-**Current limit:** a 2D operation can name a profile, but generation from
-the chains is not available yet. Generate refuses by name and writes no
-toolpath. A 3D operation needs a solid model. Model-top and model-bottom
-heights have no value for a profile; use stock or fixed references.
+**Supported operations:** 2D Contour, 2D Chamfer, Trace and Engrave can
+generate from a whole profile or selected chains or layers. Chamfer requires closed
+chains. 2D Pocket, 2D Adaptive and 2D Offset require picked closed chains
+or layers and refuse a whole profile as their source.
+Slot and Trochoidal slot require one picked chain; Wire Contour
+requires one picked closed chain. Each kind keeps its own tool, stock and
+geometry checks. Other kinds refuse profile generation by name. See
+[DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles) for the
+remaining milling limits. A 3D operation needs a solid model. Model-top
+and model-bottom heights have no value for a profile; use stock or fixed
+references.
 
 **Breaking file change:** profiles require project format version 71 or
 later. A build that reads only version 70 or earlier refuses a newer file
@@ -115,10 +122,14 @@ refused by name. The setup must have stock.
 The result appears with the other **DXF profiles** on the Stock page.
 Use **Profile X**, **Profile Y**, **Profile angle (deg)** and
 **Place profile** to move it as described above. Insertion is one undo
-step. Saving the project keeps the closed shapes. The current profile
-generation limit above also applies to outline text: an operation can
-name it as its source, but generation from its chains is not available
-in this release. It does not produce a machinable text toolpath yet.
+step. Saving the project keeps the closed shapes. The supported profile
+operations and their limits above also apply to outline text, including
+the sampled-region overlap rule for 2D Chamfer. For
+example, 2D Contour can follow a letter outline, or 2D Chamfer can break
+its closed rim; neither operation treats the outline as a solid part or
+grants permission to cut a kept part. A 2D Pocket, Adaptive or Offset
+clears the picked closed chains of the letters. A letter's inner loop
+(for example in "O") is an island only when it is picked too.
 
 ## Linked models
 

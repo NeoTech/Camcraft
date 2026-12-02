@@ -85,19 +85,39 @@ const SLOT_EXIT: PointRows = PointRows {
 
 /// Both groups, for a kind whose pick is one of two ends (the Slot, #3325).
 pub(super) fn end_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
-    pick_list_group(ui, u, &SLOT_START, &mut picks.start);
-    pick_list_group(ui, u, &SLOT_EXIT, &mut picks.exit);
+    pick_list_group(ui, u, &SLOT_START, &mut picks.start, Point2::default());
+    pick_list_group(ui, u, &SLOT_EXIT, &mut picks.exit, Point2::default());
+}
+
+const TROCHOID_START: PointRows = PointRows {
+    pick_help: "click a face, edge or corner in the viewport to place the Trochoidal Slot start point",
+    help: "the bore starts at the slot end nearest this model X and Y point",
+    says: "a point out of reach or equally distant from both ends is refused by name",
+    ..START
+};
+
+const TROCHOID_EXIT: PointRows = PointRows {
+    pick_help: "click a face, edge or corner in the viewport to place the Trochoidal Slot exit point",
+    help: "the last loop ends at the slot end nearest this model X and Y point",
+    says: "the exit must be opposite the entry bore. Picks at the same end are refused by name",
+    ..EXIT
+};
+
+/// Both groups for the Trochoidal Slot, seeded at the authored ends.
+pub(super) fn trochoidal_end_groups(ui: &mut Ui, u: Unit, a: Point2, b: Point2, picks: &mut PathPicks) {
+    pick_list_group(ui, u, &TROCHOID_START, &mut picks.start, a);
+    pick_list_group(ui, u, &TROCHOID_EXIT, &mut picks.exit, b);
 }
 
 /// Both groups, for the closed 2D contour's lead tab.
 pub(super) fn start_exit_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
-    pick_list_group(ui, u, &START, &mut picks.start);
-    pick_list_group(ui, u, &EXIT, &mut picks.exit);
+    pick_list_group(ui, u, &START, &mut picks.start, Point2::default());
+    pick_list_group(ui, u, &EXIT, &mut picks.exit, Point2::default());
 }
 
-fn pick_list_group(ui: &mut Ui, u: Unit, rows: &PointRows, list: &mut Vec<PathPick>) {
+fn pick_list_group(ui: &mut Ui, u: Unit, rows: &PointRows, list: &mut Vec<PathPick>, seed: Point2) {
     let mut pt = list.first().map(|p| p.xy);
-    point_group(ui, u, rows, &mut pt);
+    point_group(ui, u, rows, &mut pt, seed);
     match pt {
         Some(xy) if list.is_empty() => list.push(PathPick::xy(xy)),
         Some(xy) => {
@@ -267,10 +287,10 @@ pub(super) fn not_taken_groups(ui: &mut Ui, kind: OpType) {
 /// The lead words of a not-taken group's line, as the tests find it.
 pub(super) const NOT_TAKEN: &str = "Not taken - ";
 
-fn point_group(ui: &mut Ui, u: Unit, rows: &PointRows, p: &mut Option<Point2>) {
+fn point_group(ui: &mut Ui, u: Unit, rows: &PointRows, p: &mut Option<Point2>, seed: Point2) {
     let was_on = p.is_some();
     let mut on = was_on;
-    let mut q = p.unwrap_or(Point2 { x: 0.0, y: 0.0 });
+    let mut q = p.unwrap_or(seed);
     let armed: Option<StartExitRole> = ui.ctx().data(|d| d.get_temp(armed_id())).flatten();
     let is_armed = armed == Some(rows.role);
     let pick_label = if is_armed { "Stop picking" } else { rows.pick };

@@ -82,6 +82,7 @@ fn plasma_op() -> PlasmaOp {
         cut_height: None,
         pierce_delay: None,
         picks: Default::default(),
+        rules: Default::default(),
     }
 }
 
@@ -256,4 +257,23 @@ fn a_picked_top_face_cuts_its_hole_and_outline_the_same_way() {
     let (whole_world, mut h2) = plasma_doc();
     cut(&whole_world, &mut h2, OpParams::PlasmaProfile(plasma_op()));
     assert_eq!(path(&whole_world).plasma, picked.plasma);
+}
+
+/// #4583: the path rules are in the op's stamp - a rule edit reads the
+/// cached cut stale - and an op with no rule keeps the stamp it had.
+#[test]
+fn path_rules_enter_the_stamp_only_when_set() {
+    use camcraft_app::plasma::{CornerRule, PathRules};
+    let (world, _) = plasma_doc();
+    let src = SrcRef::Entity("plate".into());
+    let st = |p: PlasmaOp| operation::current_stamp(&world, TORCH, &src, &OpParams::PlasmaProfile(p), "Plasma1", None).expect("stamps");
+    let corner = |feed: f64| PathRules {
+        corner: Some(CornerRule { angle: 100.0, feed, before: 1.0, after: 1.0, thc_lock: true }),
+        ..PathRules::default()
+    };
+    let plain = st(plasma_op());
+    assert_eq!(plain, st(PlasmaOp { rules: PathRules::default(), ..plasma_op() }));
+    let half = st(PlasmaOp { rules: corner(0.5), ..plasma_op() });
+    assert_ne!(plain, half, "setting a rule must read the cut stale");
+    assert_ne!(half, st(PlasmaOp { rules: corner(0.4), ..plasma_op() }), "a rule's factor is in the stamp");
 }

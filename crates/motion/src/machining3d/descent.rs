@@ -49,7 +49,7 @@ pub(super) struct Ask<'a> {
 }
 
 /// The plane a descent starts from (M11.3, #3671): on the first level the top
-/// of the cut plus the plunge height (air above by the generator's
+/// of the material (Top Z, or the carried stock over it, #4749) plus the plunge height (air above by the generator's
 /// contract), on later levels the plane above plus the plunge height,
 /// capped under the traverse plane - or, for a plain-ladder ramp to depth,
 /// the top of the cut again plus the plunge height. Pass restarts inside
@@ -59,13 +59,13 @@ pub(super) fn from(lvl: &LevelCtx, a: &Ask, ramp: bool) -> f64 {
     let ap = &p.links.approach;
     if a.restart {
         if a.prev_cut.is_none() || (ramp && ap.ramp_to_depth && lvl.field.is_none()) {
-            (p.top_z + ap.plunge_height).min(a.prev_z)
+            (p.material_top() + ap.plunge_height).min(a.prev_z)
         } else {
             a.prev_z
         }
     } else {
         let top = if ramp && ap.ramp_to_depth && lvl.field.is_none() {
-            p.top_z
+            p.material_top()
         } else {
             mat_top(lvl, a)
         };
@@ -75,11 +75,12 @@ pub(super) fn from(lvl: &LevelCtx, a: &Ask, ramp: bool) -> f64 {
 
 /// The material's top under a plunge at this level: the plane above on
 /// the plain ladder; on a lifted shell (whose previous level may have cut
-/// higher than its plane) and on the first level, the top of the cut.
+/// higher than its plane) and on the first level, the top of the
+/// material - the carried stock's top where it stands over Top Z (#4749).
 pub(super) fn mat_top(lvl: &LevelCtx, a: &Ask) -> f64 {
     match (lvl.field, a.prev_cut) {
         (None, Some(pz)) => pz,
-        _ => lvl.p.top_z,
+        _ => lvl.p.material_top(),
     }
 }
 

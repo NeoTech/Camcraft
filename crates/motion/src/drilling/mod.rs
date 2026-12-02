@@ -34,6 +34,8 @@ mod axial;
 mod boss;
 mod cylinder;
 mod cross;
+// #4798: the radial traverse law, split from `cross.rs`.
+mod cross_travel;
 mod cycle;
 mod fine_bore;
 mod hole;
@@ -79,3 +81,5 @@ mod tests_opposite;
 mod tests_punched_bar;
 #[cfg(test)]
 mod tests_tilted;
+#[cfg(test)]
+mod tests_user_values;

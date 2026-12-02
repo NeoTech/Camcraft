@@ -17,21 +17,34 @@ use crate::path_picks::{PathPicks, PickRole};
 
 use crate::sheet::laws::{cover_law, kerf_law};
 use crate::sheet::lead::{clear, cross, lead, push_piece, ride, LeadAsk, Piece, LEAD_TRIES};
-use crate::sheet::nest::Contour;
+use crate::sheet::nest::{self, Contour};
+use crate::sheet::rules_apply::signal_spans;
 use crate::sheet::ring::{along, centroid, kerf_ring, longest_mid, nearest, unit, walk_from};
 use crate::sheet::{Lit, Voice};
 
+use super::path_rules::{self, Planned};
 use super::picks::{assign, length, run_on, Ask};
 use super::{header, PlasmaParams, SMALL_HOLE_THICKNESS};
 
 /// One contour, planned: where the torch pierces, what it rides lit,
 /// the feed factor of the small-hole rule, and the programmed part
-/// contour under control compensation.
+/// contour under control compensation - and, for the path rules
+/// (#4583), how many lit pieces are the lead-in and the lead-out and the
+/// lap of the ring the cut rides.
 struct Plan {
     pierce: Point2,
     lit: Vec<Piece>,
     small: Option<f64>,
     comp: Option<(CompSide, Vec<Piece>)>,
+    n_in: usize,
+    n_out: usize,
+    lap: f64,
+}
+
+/// The length of one lap of a closed ring.
+fn lap(ring: &[Point2]) -> f64 {
+    let n = ring.len();
+    (0..n).map(|i| crate::sheet::ring::dist(ring[i], ring[(i + 1) % n])).sum()
 }
 
 fn invalid(why: String) -> GenError {
@@ -77,7 +90,19 @@ fn plan_closed(c: &Contour, p: &PlasmaParams, ask: Ask, forbidden: Option<&Regio
         let mut lit = vec![Piece::Line(s)];
         lit.extend(ride(&walk));
         let tail = match ask.exit {
-            None => along(&walk, p.overburn),
+            None => {
+                // #4768: `along` stops at the end of the walk, so an
+                // overburn longer than one lap would be cut short with no
+                // word. Refuse it by name instead.
+                let lap: f64 = walk.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+                if p.overburn > lap + 1e-9 {
+                    return Err(invalid(format!(
+                        "{label} (a small hole) walks {lap:.3} mm all round, shorter than its {:.3} mm overburn - shorten the overburn, or cut it with the normal rule",
+                        p.overburn
+                    )));
+                }
+                along(&walk, p.overburn)
+            }
             Some(q) => {
                 // The overburn keeps its law: the torch goes off at the
                 // exit, and the exit stands at or past the overburn.
@@ -102,7 +127,7 @@ fn plan_closed(c: &Contour, p: &PlasmaParams, ask: Ask, forbidden: Option<&Regio
                 "plasma: {label} (small hole) rides the computer's kerf offset - its rule has no lead-out to carry the G40 cancel"
             ));
         }
-        return Ok(Plan { pierce: cpt, lit, small: Some(p.small_hole_feed), comp: None });
+        return Ok(Plan { pierce: cpt, lit, small: Some(p.small_hole_feed), comp: None, n_in: 1, n_out: 0, lap: lap(&ring) });
     }
     let (seg, s) = ask.start.map_or_else(|| longest_mid(&ring), |q| nearest(&ring, q.foot));
     let walk = walk_from(&ring, seg, s, ccw);
@@ -171,7 +196,8 @@ fn plan_closed(c: &Contour, p: &PlasmaParams, ask: Ask, forbidden: Option<&Regio
     } else {
         None
     };
-    Ok(Plan { pierce, lit, small: None, comp })
+    let (n_in, n_out) = (lead_in.len(), lead_out.len());
+    Ok(Plan { pierce, lit, small: None, comp, n_in, n_out, lap: lap(&ring) })
 }
 
 /// Lay the contours down in `order` and certify the result. `picks` are
@@ -184,6 +210,12 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
     // and the cover law's reach read the same model-aware figure, so
     // neither can fall back to the plain one alone.
     let tol = p.kerf_tol();
+    // #4767: with no silhouette the part is the picked rings by nesting
+    // parity (the roles' own reading), so each lead and each lit move
+    // is still judged. Only a cut of open runs alone has no part.
+    let nested = if part.is_empty() { nest::part_by_nesting(cs)? } else { Region::empty() };
+    let read_by_nesting = !nested.is_empty();
+    let part = if part.is_empty() { &nested } else { part };
     let forbidden = if part.is_empty() { None } else { Some(part.offset((r - tol).max(0.0))?) };
     let mut id_of = vec![0u32; cs.len()];
     for (pos, &k) in order.iter().enumerate() {
@@ -198,7 +230,15 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
         let label = format!("contour C{}", id_of[k]);
         let plan = if c.role == ContourRole::Open {
             notes.push(format!("plasma: open run C{} is cut on its centre line - no kerf side, no leads, not judged by the kerf law", id_of[k]));
-            Plan { pierce: c.pts[0], lit: c.pts[1..].iter().copied().map(Piece::Line).collect(), small: None, comp: None }
+            Plan {
+                pierce: c.pts[0],
+                lit: c.pts[1..].iter().copied().map(Piece::Line).collect(),
+                small: None,
+                comp: None,
+                n_in: 0,
+                n_out: 0,
+                lap: 0.0,
+            }
         } else {
             plan_closed(c, p, asks.get(k).copied().unwrap_or_default(), forbidden.as_ref(), &mut notes, &label)?
         };
@@ -207,9 +247,24 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
     let Some((_, first)) = plans.first() else {
         return Err(GenError::Empty("plasma profile: no contour to cut".into()));
     };
+    // #4583: the path rules split and mark each contour's lit pieces.
+    let planned: Vec<Planned> = plans
+        .iter()
+        .map(|(k, q)| Planned {
+            id: id_of[*k],
+            pierce: q.pierce,
+            lit: &q.lit,
+            n_in: q.n_in,
+            n_out: q.n_out,
+            small: q.small.is_some(),
+            lap: q.lap,
+            contour: &cs[*k],
+        })
+        .collect();
+    let marked = path_rules::lay(&planned, p, &mut notes)?;
     let mut b = PathBuilder::new(Point3::new(first.pierce.x, first.pierce.y, p.clearance_z));
     let mut rec = header(p);
-    for (k, plan) in &plans {
+    for ((k, plan), pieces) in plans.iter().zip(&marked) {
         let c = &cs[*k];
         if b.at().z < p.clearance_z {
             b.push(MoveKind::Rapid, Point3::new(b.at().x, b.at().y, p.clearance_z), None);
@@ -218,9 +273,14 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
         b.push(MoveKind::Rapid, Point3::new(plan.pierce.x, plan.pierce.y, p.cut_z), None);
         let on = b.moves_len();
         let feed = p.feed.map(|f| f * plan.small.unwrap_or(1.0));
-        for q in &plan.lit {
-            push_piece(&mut b, *q, p.cut_z, feed, None);
+        let mut laid = Vec::with_capacity(pieces.len());
+        for m in pieces {
+            let at = b.moves_len();
+            let f = p.feed.map(|f| f * plan.small.unwrap_or(1.0).min(m.feed));
+            push_piece(&mut b, m.piece, p.cut_z, f, None);
+            laid.push((at, b.moves_len(), m));
         }
+        rec.signals.extend(signal_spans(&laid));
         if b.moves_len() == on {
             // #871: part-way refusals hand back the contours cut so far.
             return Err(invalid(format!("contour C{} lays down no cut", id_of[*k])).with_ghost_moves(b.moves()));
@@ -261,6 +321,9 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
     cover_law(&path, &lit, cs, order, (p.kerf, tol), Voice::PLASMA, &|_, _| false).map_err(|e| e.with_ghost(&path))?;
     if let Some(f) = &forbidden {
         kerf_law(&path, &lit, f, Voice::PLASMA).map_err(|e| e.with_ghost(&path))?;
+        if read_by_nesting {
+            notes.push("plasma: no part silhouette given - the part is read from the picked contours by nesting, and the leads and the kerf law are judged against it".into());
+        }
     } else {
         notes.push("plasma: no part silhouette to judge - roles read by nesting, the kerf law not run".into());
     }
@@ -279,6 +342,7 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
     });
     head.extend(notes);
     path.notes.extend(head);
+    crate::cl::canonical_signals(&mut rec.signals);
     if !rec.is_sane(&path.moves) {
         return Err(invalid("the torch spans do not sit on the moves - refused".into()).with_ghost(&path));
     }

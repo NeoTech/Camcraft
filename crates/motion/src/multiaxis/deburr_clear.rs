@@ -8,6 +8,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::avoid::{shank_hits_at, Shank};
 use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
+use super::facet_clip::{intersection, Plane};
 
 const SIDES: usize = 32;
 const EPS: f64 = 1e-9;
@@ -15,17 +16,31 @@ const EPS: f64 = 1e-9;
 /// facet proof below remains mandatory even inside this travel bound.
 const REACH_DIAMETERS: f64 = 100.0;
 
-#[derive(Clone, Copy)]
-struct Plane {
-    n: Point3,
-    d: f64,
-}
-
 /// Exact lowest point of the cone, relative to its tip.
 pub(super) fn cone_floor(lean: &Lean, pose: &Pose) -> f64 {
     let h = lean.flank * lean.half.cos();
     let r = lean.flank * lean.half.sin();
     (h * pose.a[2] - r * (1.0 - pose.a[2] * pose.a[2]).max(0.0).sqrt()).min(0.0)
+}
+
+/// Lowest point of the complete posed tool, relative to its tip: the
+/// cone, and the shank and holder bands when they are given (#3568).
+/// `None` for a band with a non-finite or negative dimension.
+pub(super) fn tool_floor(lean: &Lean, pose: &Pose, shank: Option<&Shank>) -> Option<f64> {
+    let radial_z = (1.0 - pose.a[2] * pose.a[2]).max(0.0).sqrt();
+    let mut floor = cone_floor(lean, pose);
+    if let Some(sh) = shank {
+        for (z, r, len) in [(sh.flute_len, sh.shank_r, sh.shank_len), (sh.flute_len + sh.shank_len, sh.holder_r, sh.holder_len)] {
+            if [z, r, len].iter().any(|v| !v.is_finite() || *v < 0.0) {
+                return None;
+            }
+            if len > 0.0 {
+                // The lower rim of a band, at either end of its length.
+                floor = floor.min((z * pose.a[2]).min((z + len) * pose.a[2]) - r * radial_z);
+            }
+        }
+    }
+    floor.is_finite().then_some(floor)
 }
 
 /// Clearance endpoint with a finite, bounded axis-line reach.
@@ -75,22 +90,11 @@ pub(super) fn clear(
     if shank.is_some_and(|sh| !holder_compatible(tips, pose.a, diameter * 0.5, sh, facets)) {
         return false;
     }
-    let radial_z = (1.0 - pose.a[2] * pose.a[2]).max(0.0).sqrt();
-    let mut floor = cone_floor(lean, pose);
-    if let Some(sh) = shank {
-        for (z, r, len) in [(sh.flute_len, sh.shank_r, sh.shank_len), (sh.flute_len + sh.shank_len, sh.holder_r, sh.holder_len)] {
-            if [z, r, len].iter().any(|v| !v.is_finite() || *v < 0.0) {
-                return false;
-            }
-            if len > 0.0 {
-                floor = floor.min(z * pose.a[2] - r * radial_z);
-            }
-        }
-    }
+    let Some(floor) = tool_floor(lean, pose, shank) else { return false };
     let sky = facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(f64::NEG_INFINITY, f64::max);
     // Every rapid and every axis change then stands wholly above
     // the part, including intermediate positions between runs.
-    if !floor.is_finite() || clearance + floor <= sky {
+    if clearance + floor <= sky {
         return false;
     }
     let (Some(start), Some(end)) = (above(tips.0, pose.a, clearance, diameter), above(tips.1, pose.a, clearance, diameter)) else {
@@ -232,46 +236,4 @@ fn in_break(q: Point3, cr: &Cross, s: f64, (p, end): (Point3, Point3)) -> bool {
         && dot(d, cr.c).abs() <= -h * spread + EPS
         && along >= -EPS
         && along <= dot(sub(end, p), t) + EPS
-}
-
-/// Clip a triangle to all halfspaces. None means arithmetic could not
-/// prove clearance and is unsafe. The result is convex, so containment
-/// of every vertex proves containment of the whole intersection.
-fn intersection(f: &Triangle, planes: &[Plane]) -> Option<Vec<Point3>> {
-    let mut poly = vec![f.a, f.b, f.c];
-    for plane in planes {
-        if !plane.n.is_finite() || !plane.d.is_finite() {
-            return None;
-        }
-        if poly.is_empty() {
-            break;
-        }
-        let mut next = Vec::new();
-        let mut prev = *poly.last()?;
-        let mut dp = dot(plane.n, prev) - plane.d;
-        for &cur in &poly {
-            let dc = dot(plane.n, cur) - plane.d;
-            if !dp.is_finite() || !dc.is_finite() {
-                return None;
-            }
-            if (dp <= 0.0) != (dc <= 0.0) {
-                let denom = dp - dc;
-                if !denom.is_finite() || denom == 0.0 {
-                    return None;
-                }
-                let q = add(prev, scale(sub(cur, prev), dp / denom));
-                if !q.is_finite() {
-                    return None;
-                }
-                next.push(q);
-            }
-            if dc <= 0.0 {
-                next.push(cur);
-            }
-            prev = cur;
-            dp = dc;
-        }
-        poly = next;
-    }
-    Some(poly)
 }

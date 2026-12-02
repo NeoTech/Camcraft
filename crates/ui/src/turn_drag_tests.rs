@@ -15,7 +15,7 @@ use camcraft_app::schema::Location;
 
 use crate::interact::project_uv;
 use crate::move_drag::{self, shown_center};
-use crate::state::{CommandKind, State, UiTarget};
+use crate::state::{CommandKind, ModelGroupAction, State, UiTarget};
 use crate::turn_drag::{self, rings, rings_px};
 
 fn run(state: &mut State, k: CommandKind) {
@@ -284,7 +284,7 @@ fn a_group_ring_previews_every_member_about_the_same_hidden_aware_pivot() {
     turn_drag::release(&mut state);
     assert!(matches!(
         state.pending.front(),
-        Some(CommandKind::TurnModelGroupBy { group, axis: 2, .. })
+        Some(CommandKind::ModelGroup(ModelGroupAction::TurnBy { group, axis: 2, .. }))
             if group.members() == ["Left".to_owned(), "Right".to_owned()]
     ));
     state.drain_actions();

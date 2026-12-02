@@ -23,7 +23,7 @@ use flecs_ecs::prelude::Entity;
 
 use crate::interact::{project_uv, ray_at};
 use crate::move_drag::{self, aspect, px_per_mm, to_px};
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, ModelGroupAction, State};
 use crate::transform_target;
 
 /// The ring radius on screen, logical px, whatever the zoom.
@@ -292,11 +292,13 @@ pub(crate) fn release(state: &mut State) {
     if d.angle.is_finite() && d.angle.abs() > MIN_TURN_RAD {
         crate::egui_app::viewport_bar::controls::sync_turn_drag(state, d.axis, d.angle);
         match d.group {
-            Some(group) => state.pending.push_back(CommandKind::TurnModelGroupBy {
-                group,
-                axis: d.axis,
-                angle_rad: d.angle,
-            }),
+            Some(group) => state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::TurnBy {
+                    group,
+                    axis: d.axis,
+                    angle_rad: d.angle,
+                },
+            )),
             None => state.pending.push_back(CommandKind::TurnModelBy {
                 name: d.name,
                 axis: d.axis,

@@ -12,7 +12,7 @@ use camcraft_app::model;
 
 use crate::interact::project_uv;
 use crate::move_drag::{self, arms_px, handles};
-use crate::state::{CommandKind, State, UiTarget};
+use crate::state::{CommandKind, ModelGroupAction, State, UiTarget};
 
 fn run(state: &mut State, command: CommandKind) {
     state.pending.push_back(command);
@@ -106,7 +106,7 @@ fn a_group_handle_uses_all_members_and_previews_every_visible_member() {
     move_drag::release(&mut state);
     assert!(matches!(
         state.pending.front(),
-        Some(CommandKind::MoveModelGroupBy { group, .. })
+        Some(CommandKind::ModelGroup(ModelGroupAction::MoveBy { group, .. }))
             if group.members() == ["Left".to_owned(), "Right".to_owned()]
     ));
     state.drain_actions();

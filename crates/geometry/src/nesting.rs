@@ -3,6 +3,8 @@
 
 pub mod cut_order;
 pub mod raster;
+// #4588: remnant crop cuts and the skeleton cut-up over a sheet's waste.
+pub mod remnant;
 
 mod blf;
 mod candidates;

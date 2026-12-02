@@ -24,8 +24,10 @@ use camcraft_app::component::{ADAPTIVE_PORT, ToolComponent};
 use camcraft_app::component_geometry::ComponentGeometry;
 use camcraft_app::holder_library::{ER_SIZES, HolderEntry, HolderShape, ShapeClamp, tapers};
 
-use super::component_edit::{close, current};
+use super::component_edit::{changed, close, current, open};
 use crate::state::{ComponentAction, ComponentDraft, ErrorScope, State};
+
+pub(in crate::egui_app) mod rail;
 
 /// The field labels (their AccessKit names).
 pub(crate) const NAME: &str = "Name";
@@ -44,7 +46,10 @@ pub(crate) const EDIT_OUTLINE: &str = "Edit outline…";
 pub(crate) const IMPORT_STEP: &str = "Import model (STEP)…";
 /// Why the outline buttons are not offered yet.
 pub(crate) const NO_OUTLINE: &str = "an outline edit and a STEP import follow in #4390";
+pub(crate) const SWITCH_DIRTY: &str =
+    "Apply the changes or use Cancel to discard them before opening another holder or tool.";
 const FIELDS_W: f32 = 380.0;
+const DRAWING_MIN_W: f32 = 200.0;
 const WELDON: &str = "Weldon side lock";
 const SHRINK: &str = "shrink fit";
 
@@ -172,7 +177,7 @@ fn number(ui: &mut Ui, label: &str, v: &mut f64, enabled: bool, why: &str) -> bo
 }
 
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
-    let Some((mut d, _row, _, users)) = current(state) else {
+    let Some((mut d, row, _, users)) = current(state) else {
         // Deleted (or undone) under the form: back to the list.
         close(state);
         return;
@@ -182,15 +187,27 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         return;
     };
     let mut open_tool = None;
+    if d != crate::state::draft_of(&row) {
+        ui.weak(SWITCH_DIRTY);
+    }
     if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
         super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
     }
     let h = ui.available_height().min(ui.ctx().viewport_rect().height() * 0.7 - 140.0).max(200.0);
+    let rail_width = super::rail_w(ui.available_width());
     let checked = check(&s);
     let largest_d = largest(&s);
-    ui.horizontal_top(|ui| {
+    let picked = ui.horizontal_top(|ui| {
+        let picked = ui
+            .vertical(|ui| {
+                ui.set_width(rail_width);
+                rail::draw(ui, state, &d.id, h)
+            })
+            .inner;
+        ui.separator();
+        let fields_width = (ui.available_width() - DRAWING_MIN_W - 24.0).clamp(280.0, FIELDS_W);
         ui.vertical(|ui| {
-            ui.set_width(FIELDS_W);
+            ui.set_width(fields_width);
             egui::ScrollArea::vertical().id_salt("tool_library_holder_form").max_height(h).show(ui, |ui| {
                 fields(ui, &mut d.name, &mut s, largest_d);
                 if let Err(why) = &checked {
@@ -215,7 +232,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.separator();
         ui.vertical(|ui| {
             ui.weak("to scale · mm");
-            let size = Vec2::new(ui.available_width().max(200.0), (h - 24.0).max(180.0));
+            let size = Vec2::new(ui.available_width().max(DRAWING_MIN_W), (h - 24.0).max(180.0));
             match &checked {
                 Ok((entry, _)) => super::holder_drawing::outline(ui, entry, s.clamps(), size, camcraft_app::units::Unit::Millimeters, true),
                 Err(_) => {
@@ -223,14 +240,33 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                 }
             }
         });
-    });
+        picked
+    })
+    .inner;
     d.shape = Some(s);
     if let Some(v) = state.tool_library.as_mut() {
         v.component_edit = Some(d);
     }
-    if let Some(name) = open_tool {
-        close(state);
-        state.open_tool_in_library(&name);
+    // Store field edits before checking the draft, including edits made
+    // in the same frame as the pick. Apply or the existing Cancel is explicit.
+    if (picked.is_some() || open_tool.is_some()) && changed(state) {
+        return;
+    }
+    match picked {
+        Some(rail::Pick::User(id)) => {
+            state.open_holder_in_library(None);
+            open(state, &id);
+        }
+        Some(rail::Pick::BuiltIn(name)) => {
+            close(state);
+            state.open_holder_in_library(Some(&name));
+        }
+        None => {
+            if let Some(name) = open_tool {
+                close(state);
+                state.open_tool_in_library(&name);
+            }
+        }
     }
 }
 

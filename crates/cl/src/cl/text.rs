@@ -13,6 +13,7 @@ use super::cycle::{Cycle, CycleKind};
 use super::moves::{Move, MoveKind};
 use super::path::Toolpath;
 use super::plane::ArcPlane;
+use super::torch_signal::Signal;
 use super::pose::{angles_to_axis, axis_to_angles, is_vertical};
 
 /// The dump's fixed-point unit: one micron, in millimetres.
@@ -95,6 +96,12 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
             s.push_str(&span.on_line());
             s.push('\n');
         }
+        // #4583: a signal span opens after its torch's ON and closes
+        // before its OFF - the reader takes back the same spans.
+        for sig in plasma.iter().flat_map(|p| p.signals.iter()).filter(|sg| sg.first == i) {
+            s.push_str(&sig.signal.start_line());
+            s.push('\n');
+        }
         let mut k = match m.kind {
             MoveKind::Rapid => "Rapid",
             MoveKind::Feed => "Feed",
@@ -123,6 +130,10 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
             s.push_str(&format!(" {SPINDLE_C_WORD}{}", (c * 1000.0).round() as i64));
         }
         s.push('\n');
+        for sig in plasma.iter().flat_map(|p| p.signals.iter().rev()).filter(|sg| sg.last == i) {
+            s.push_str(&sig.signal.end_line());
+            s.push('\n');
+        }
         for span in plasma.iter().flat_map(|p| p.torches.iter()).filter(|sp| sp.off == i) {
             s.push_str(&span.off_line());
             s.push('\n');
@@ -205,6 +216,7 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
     let mut at: Option<Point3> = None;
     let mut plasma: Option<super::torch::PlasmaCut> = None;
     let mut lit: Option<super::torch::TorchSpan> = None;
+    let mut open: Vec<(Signal, usize)> = Vec::new();
     for (i, raw) in text.lines().enumerate() {
         let fail = |why: String| TextError { line: i + 1, why };
         let line = raw.trim();
@@ -225,7 +237,12 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
                     return Err(fail("TORCH ON before the PLASMA header or inside a lit span".into()));
                 }
                 lit = Some(super::torch::parse_on(w, moves.len()).map_err(fail)?);
+            } else if let Some((sig, start)) = Signal::parse(rest).map_err(fail)? {
+                signal_record(sig, start, moves.len(), lit.is_some(), &mut open, plasma.as_mut()).map_err(fail)?;
             } else if let Some(w) = rest.strip_prefix("TORCH OFF") {
+                if let Some((sig, _)) = open.first() {
+                    return Err(fail(format!("TORCH OFF while {} is still open", sig.start_line().trim_start_matches("; "))));
+                }
                 let id = super::torch::parse_off(w).map_err(fail)?;
                 let (Some(mut span), Some(p)) = (lit.take(), plasma.as_mut()) else {
                     return Err(fail("TORCH OFF with no torch lit".into()));
@@ -306,14 +323,47 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
     }
     let mut t = Toolpath::new(moves);
     t.cycles = cycles;
+    // An open signal span needs a lit torch (`signal_record`), and TORCH
+    // OFF refuses one still open: a span left open here is a torch never
+    // put out, refused just below.
     if let Some(span) = lit {
         return Err(TextError { line: text.lines().count(), why: format!("torch C{} is never put out", span.contour) });
     }
-    if let Some(p) = plasma {
+    if let Some(mut p) = plasma {
+        super::torch_signal::canonical(&mut p.signals);
         if !p.is_sane(&t.moves) {
             return Err(TextError { line: text.lines().count(), why: "plasma torch spans do not sit on the moves".into() });
         }
         t.plasma = Some(p);
     }
     Ok(t)
+}
+
+/// One signal record of the dump (#4583): a start opens its span at the
+/// next move, an end closes the open span of the same signal over the
+/// moves read since. Each is legal only while a torch is lit.
+fn signal_record(
+    sig: Signal,
+    start: bool,
+    at: usize,
+    lit: bool,
+    open: &mut Vec<(Signal, usize)>,
+    plasma: Option<&mut super::torch::PlasmaCut>,
+) -> Result<(), String> {
+    let word = if start { sig.start_line() } else { sig.end_line() };
+    let word = word.trim_start_matches("; ");
+    let Some(p) = plasma.filter(|_| lit) else {
+        return Err(format!("{word} outside a lit torch span"));
+    };
+    let pos = open.iter().position(|(o, _)| *o == sig);
+    match (start, pos) {
+        (true, None) => open.push((sig, at)),
+        (true, Some(_)) => return Err(format!("{word} while the same signal is already open")),
+        (false, Some(k)) if at > open[k].1 => {
+            let (signal, first) = open.remove(k);
+            p.signals.push(super::torch_signal::SignalSpan { first, last: at - 1, signal });
+        }
+        (false, _) => return Err(format!("{word} closes no open span over a move")),
+    }
+    Ok(())
 }

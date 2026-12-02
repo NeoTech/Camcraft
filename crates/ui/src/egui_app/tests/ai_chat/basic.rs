@@ -40,7 +40,9 @@ fn view_door_opens_ai_chat_tab_beside_properties_with_expected_controls() {
 
     assert!(h.query_by_role_and_label(Role::ComboBox, "Provider").is_some());
     assert!(h.query_by_role_and_label(Role::TextInput, "Model").is_some());
-    assert!(h.query_by_role_and_label(Role::CheckBox, "Offline only").is_some());
+    // #4494: Offline only is in the Settings window; the chat links there.
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Offline only").is_none());
+    assert!(h.query_by_label(crate::egui_app::settings_moved::LINK_OFFLINE).is_some());
     assert!(h.query_by_role_and_label(Role::CheckBox, "Attach selection").is_some());
     assert!(h.query_by_role_and_label(Role::CheckBox, "Attach screenshot").is_some());
     assert!(h.query_by_role_and_label(Role::TextInput, "Prompt").is_some());
@@ -217,8 +219,15 @@ fn offline_only_blocks_cloud_providers_before_transport_and_allows_local() {
         .ai_chat
         .set_transport(Arc::clone(&transport) as Arc<dyn ChatTransport>);
 
-    // Turn on Offline only while Cloud provider is selected.
-    h.get_by_role_and_label(Role::CheckBox, "Offline only").click();
+    // Turn on Offline only while Cloud provider is selected: the chat's
+    // link opens the Settings window on the AI section (#4494).
+    h.get_by_label(crate::egui_app::settings_moved::LINK_OFFLINE).click();
+    h.run_steps(4);
+    assert_eq!(h.state().state.settings_section, crate::egui_app::settings_window::Section::Ai);
+    h.get_by_label(crate::egui_app::settings_moved::OFFLINE_ONLY).click();
+    h.run_steps(2);
+    assert!(h.state().state.ai_chat.offline_only, "the Settings row turns Offline only on");
+    h.state_mut().state.settings_open = false;
     h.run_steps(2);
     select_provider(&mut h, "Anthropic (Cloud)");
 

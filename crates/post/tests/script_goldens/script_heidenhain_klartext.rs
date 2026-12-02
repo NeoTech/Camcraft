@@ -17,6 +17,32 @@ const MCH: &str = include_str!("../../../../assets/machines/fehlmann-picomax55.m
 
 post_suite!("heidenhain-klartext.cps");
 
+#[test]
+fn drill_full_diameter_on_a_machine_posts_the_full_diameter_depth() {
+    let stream = std::fs::read_to_string(recorded::stream_path("drill_full_diameter"))
+        .expect("read the recorded drilling stream");
+    // Supply the Picomax55 setup without changing the shared peck stream.
+    let stream = stream
+        .replace("PARAM SpindleSpeed", "PARAM ToolKind drill\nPARAM SpindleSpeed")
+        .replace("PARAM StockXYRight 0.000000", "PARAM StockXYRight 40.000000")
+        .replace("PARAM StockXYBack 0.000000", "PARAM StockXYBack 20.000000")
+        .replace("PARAM StockZTop 0.000000", "PARAM StockZTop 0.000000\nPARAM StockZBottom -10.000000");
+    let input = tempfile::NamedTempFile::new().expect("create the Klartext drilling stream");
+    std::fs::write(input.path(), stream).expect("write the Klartext drilling stream");
+    let mch = recorded::repo().join("assets/machines/fehlmann-picomax55.mch");
+    let case = "drill_full_diameter_on_machine";
+    let (verdict, nc) = recorded::verdict_on(SCRIPT, case, input.path(), Some(&mch));
+    assert_eq!(verdict, "nc", "{nc}");
+    // Klartext emits the checked peck chain as linear moves.
+    assert!(
+        nc.lines().any(|line| line.split_once(' ').is_some_and(|(_, block)| {
+            block.starts_with("L ") && block.ends_with(" Z-12.803 R0 F60")
+        })),
+        "the peck must feed to Z-12.803:\n{nc}"
+    );
+    recorded::compare(SCRIPT, case, verdict, &nc);
+}
+
 fn post(mch: &str, stream: &str, options: &Value) -> Result<String, String> {
     let parsed = parse_mch(mch).map_err(|e| e.to_string())?;
     let script =

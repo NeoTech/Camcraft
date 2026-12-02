@@ -138,6 +138,12 @@ named on the line:
 - "kerf crossing: contour C... comes within a kerf of contour C...'s cut -
   the torch height control can dive into the open kerf".
 
+The two warnings do not hold the post. Verify lists each one as a finding
+of the kind `plasma_kerf_crossing` or `plasma_tip_up`, with
+`blocks_post: false`. The same text is in the operation's warnings. Read
+them before you post: a clean verify result does not mean that there are
+no plasma warnings.
+
 **Common refusals:** "plasma profile: no contour to cut"; "picked contour
 ... crosses itself - a cut path cannot cross its own kerf"; "picked
 contour ... has no area (a zero-length or collinear ring) - there is

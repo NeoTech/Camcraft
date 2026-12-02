@@ -250,7 +250,7 @@ impl Run {
         println!("[{n:02}] {}", s.name);
         match &direct {
             Some(d) => println!("     (cwd {}) {}", leaf(&d.cwd), crate::direct::describe(d, root)),
-            None => println!("     (cwd {}) cargo {}", leaf(&dir), args.join(" ")),
+            None => println!("     (cwd {}) cargo {}", leaf(&dir), crate::shard::shown(&args)),
         }
         if dry {
             return Ok(Done { name: s.name.clone(), ok: true, stall: false, secs: 0, note: "dry run".into(), built: None });

@@ -11,7 +11,7 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::sheet::laws::{cover_law, kerf_law};
 use crate::sheet::lead::push_piece;
-use crate::sheet::nest::Contour;
+use crate::sheet::nest::{self, Contour};
 use crate::sheet::ring::kerf_ring;
 use crate::sheet::{Lit, Voice};
 
@@ -27,6 +27,12 @@ fn invalid(v: Voice, why: String) -> GenError {
 pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetParams) -> Result<Toolpath, GenError> {
     let r = p.kerf * 0.5;
     let tol = p.kerf_tol();
+    // #4802: with no silhouette the part is the closed contours by
+    // nesting parity (the roles' own reading), so each lead and each lit
+    // move is still judged. Only a cut of open runs alone has no part.
+    let nested = if part.is_empty() { nest::part_by_nesting(cs)? } else { Region::empty() };
+    let read_by_nesting = !nested.is_empty();
+    let part = if part.is_empty() { &nested } else { part };
     let forbidden = if part.is_empty() { None } else { Some(part.offset((r - tol).max(0.0))?) };
     // Cut-order ids: contour `order[pos]` is C{pos}.
     let label = |pos: usize| format!("contour C{pos}");
@@ -116,6 +122,12 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetPa
     }
     if let Some(f) = &forbidden {
         kerf_law(&path, &lit, f, p.voice).map_err(|e| e.with_ghost(&path))?;
+        if read_by_nesting {
+            notes.push(format!(
+                "{}: no part silhouette given - the part is read from the closed contours by nesting, and the leads and the kerf law are judged against it",
+                p.voice.short
+            ));
+        }
     } else {
         notes.push(format!("{}: no part silhouette to judge - roles read by nesting, the kerf law not run", p.voice.short));
     }

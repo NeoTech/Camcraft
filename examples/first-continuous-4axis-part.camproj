@@ -1,5 +1,5 @@
 {
-  "version": 84,
+  "version": 87,
   "units": "in",
   "machine": {
     "path": "built-in: Tormach 770MX + microARC 4",
@@ -174,7 +174,7 @@
             "max_tilt_deg": 60.0
           }
         },
-        "stamp": 4022234438548300931,
+        "stamp": 12046949009705852331,
         "cache": {
           "moves": [
             {

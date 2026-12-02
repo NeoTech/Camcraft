@@ -1,16 +1,25 @@
 //! View state and command dispatch for persistent model groups (#4596).
 //!
 //! Provenance: CamCraft's own Browser grouping and undoable command law.
-
 use std::collections::HashSet;
-
-use camcraft_app::{commands, model_group};
-
+use camcraft_app::{commands, model, model_group};
 use crate::actions;
 use crate::egui_app::browser_tree::BrowserSection;
-use crate::state::{
-    ErrorScope, LayoutRequest, Panel, State, TreeMenuTarget, UiTarget,
-};
+use crate::state::{CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMenuTarget, UiTarget};
+#[path = "state_model_group_action.rs"]
+mod action;
+pub use action::ModelGroupAction;
+
+#[derive(Clone, Debug, Default)]
+pub struct ModelGroupViewState {
+    pub hidden_model_groups: Vec<String>,
+    pub expanded_model_groups: Vec<String>,
+    pub(crate) hidden_model_group_members: HashSet<String>,
+    pub(crate) synced_doc: Option<u64>,
+    pub rename_model_group: Option<(String, String)>,
+    pub select_all_model_group_name: bool,
+    pub model_group_picker: Option<ModelGroupPicker>,
+}
 
 /// Draft for one of the Browser's model-group choosers.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,11 +38,14 @@ pub enum ModelGroupPicker {
 impl State {
     #[must_use]
     pub(crate) fn model_group_expanded(&self, key: &str) -> bool {
-        self.expanded_model_groups.iter().any(|name| name == key)
+        self.model_groups
+            .expanded_model_groups
+            .iter()
+            .any(|name| name == key)
     }
 
     pub(crate) fn toggle_model_group_expanded(&mut self, key: &str) {
-        Self::toggle_visibility(&mut self.expanded_model_groups, key);
+        Self::toggle_visibility(&mut self.model_groups.expanded_model_groups, key);
     }
 
     /// Hide state for one model, including its group's eye. The individual
@@ -41,19 +53,19 @@ impl State {
     #[must_use]
     pub(crate) fn model_hidden_in_view(&self, name: &str) -> bool {
         self.hidden_models.iter().any(|hidden| hidden == name)
-            || self.hidden_model_group_members.contains(name)
+            || self.model_groups.hidden_model_group_members.contains(name)
     }
 
     pub(crate) fn begin_model_group_rename(&mut self, key: &str) {
         let Some(label) = model_group::group_label(&self.world, key) else {
-            self.model_group_picker = None;
+            self.model_groups.model_group_picker = None;
             return;
         };
         self.browser_expanded[BrowserSection::Models.index()] = true;
         self.layout_request = Some(LayoutRequest::Show(Panel::Browser));
-        self.rename_model_group = Some((key.to_owned(), label));
-        self.select_all_model_group_name = true;
-        self.model_group_picker = None;
+        self.model_groups.rename_model_group = Some((key.to_owned(), label));
+        self.model_groups.select_all_model_group_name = true;
+        self.model_groups.model_group_picker = None;
         self.pending
             .push_back(crate::state::CommandKind::Select(Some(key.to_owned())));
     }
@@ -62,9 +74,9 @@ impl State {
         if !model_group::groupable_model(&self.world, model) {
             return;
         }
-        self.rename_model_group = None;
-        self.select_all_model_group_name = false;
-        self.model_group_picker = Some(ModelGroupPicker::ChooseGroup {
+        self.model_groups.rename_model_group = None;
+        self.model_groups.select_all_model_group_name = false;
+        self.model_groups.model_group_picker = Some(ModelGroupPicker::ChooseGroup {
             model: model.to_owned(),
             row,
         });
@@ -77,12 +89,12 @@ impl State {
         anchor: Option<[f32; 2]>,
     ) {
         let Some(members) = model_group::group_members(&self.world, group) else {
-            self.model_group_picker = None;
+            self.model_groups.model_group_picker = None;
             return;
         };
-        self.rename_model_group = None;
-        self.select_all_model_group_name = false;
-        self.model_group_picker = Some(ModelGroupPicker::Members {
+        self.model_groups.rename_model_group = None;
+        self.model_groups.select_all_model_group_name = false;
+        self.model_groups.model_group_picker = Some(ModelGroupPicker::Members {
             group: group.to_owned(),
             row,
             anchor,
@@ -94,18 +106,23 @@ impl State {
         if camcraft_app::model::find_by_name(&self.world, key)
             .is_some_and(|entity| model_group::is_group(&self.world, &entity))
         {
-            Self::toggle_visibility(&mut self.hidden_model_groups, key);
+            Self::toggle_visibility(&mut self.model_groups.hidden_model_groups, key);
             self.rebuild_hidden_model_members();
         }
     }
 
     fn rebuild_hidden_model_members(&mut self) {
-        if self.hidden_model_groups.is_empty() {
-            self.hidden_model_group_members.clear();
+        if self.model_groups.hidden_model_groups.is_empty() {
+            self.model_groups.hidden_model_group_members.clear();
             return;
         }
-        let hidden: HashSet<String> = self.hidden_model_groups.iter().cloned().collect();
-        self.hidden_model_group_members = model_group::groups(&self.world)
+        let hidden: HashSet<String> = self
+            .model_groups
+            .hidden_model_groups
+            .iter()
+            .cloned()
+            .collect();
+        self.model_groups.hidden_model_group_members = model_group::groups(&self.world)
             .into_iter()
             .filter(|(key, _)| hidden.contains(key.as_str()))
             .flat_map(|(_, definition)| definition.members)
@@ -118,23 +135,27 @@ impl State {
     pub(crate) fn reconcile_model_group_view(&mut self) {
         let groups = model_group::groups(&self.world);
         let keys: HashSet<String> = groups.iter().map(|(key, _)| key.clone()).collect();
-        self.expanded_model_groups
+        self.model_groups
+            .expanded_model_groups
             .retain(|key| keys.contains(key.as_str()));
-        self.hidden_model_groups
+        self.model_groups
+            .hidden_model_groups
             .retain(|key| keys.contains(key.as_str()));
 
         if self
+            .model_groups
             .rename_model_group
             .as_ref()
             .is_some_and(|(key, _)| !keys.contains(key.as_str()))
         {
-            self.rename_model_group = None;
-            self.select_all_model_group_name = false;
+            self.model_groups.rename_model_group = None;
+            self.model_groups.select_all_model_group_name = false;
         }
-        if self.rename_model_group.is_none() {
-            self.select_all_model_group_name = false;
+        if self.model_groups.rename_model_group.is_none() {
+            self.model_groups.select_all_model_group_name = false;
         }
         let picker_exists = self
+            .model_groups
             .model_group_picker
             .as_ref()
             .is_none_or(|picker| match picker {
@@ -144,7 +165,7 @@ impl State {
                 ModelGroupPicker::Members { group, .. } => keys.contains(group.as_str()),
             });
         if !picker_exists {
-            self.model_group_picker = None;
+            self.model_groups.model_group_picker = None;
         }
         if matches!(
             &self.ui_target,
@@ -159,44 +180,61 @@ impl State {
             self.tree_menu = None;
         }
 
-        let hidden: HashSet<String> = self.hidden_model_groups.iter().cloned().collect();
-        self.hidden_model_group_members = groups
+        let hidden: HashSet<String> = self
+            .model_groups
+            .hidden_model_groups
+            .iter()
+            .cloned()
+            .collect();
+        self.model_groups.hidden_model_group_members = groups
             .into_iter()
             .filter(|(key, _)| hidden.contains(key.as_str()))
             .flat_map(|(_, definition)| definition.members)
             .collect();
-        self.model_group_view_synced_doc = Some(self.doc_version);
+        self.model_groups.synced_doc = Some(self.doc_version);
     }
 
     pub(crate) fn sync_model_group_view(&mut self) {
-        if self.model_group_view_synced_doc != Some(self.doc_version) {
+        if self.model_groups.synced_doc != Some(self.doc_version) {
             self.reconcile_model_group_view();
         }
     }
 
+    pub(crate) fn run_action_with_model_groups(&mut self, action: CommandKind) {
+        let before_entries = self.history.done_entry_ids();
+        let before_doc = self.doc_version;
+        self.run_action(action);
+        let history_changed = self.history.done_entry_ids() != before_entries;
+        if self.history.in_group() && history_changed { self.history.cancel_group(); }
+        if history_changed || self.doc_version != before_doc { self.reconcile_model_group_view(); }
+    }
+
     pub(crate) fn note_external_model_group_change(&mut self) {
-        self.rename_model_group = None;
-        self.select_all_model_group_name = false;
-        self.model_group_picker = None;
+        self.close_model_group_editors();
         self.reconcile_model_group_view();
     }
 
     fn forget_model_group_view_key(&mut self, key: &str) {
-        self.expanded_model_groups.retain(|name| name != key);
-        self.hidden_model_groups.retain(|name| name != key);
+        self.model_groups
+            .expanded_model_groups
+            .retain(|name| name != key);
+        self.model_groups
+            .hidden_model_groups
+            .retain(|name| name != key);
         if self
+            .model_groups
             .rename_model_group
             .as_ref()
             .is_some_and(|(name, _)| name == key)
         {
-            self.rename_model_group = None;
-            self.select_all_model_group_name = false;
+            self.model_groups.rename_model_group = None;
+            self.model_groups.select_all_model_group_name = false;
         }
         if matches!(
-            &self.model_group_picker,
+            &self.model_groups.model_group_picker,
             Some(ModelGroupPicker::Members { group, .. }) if group == key
         ) {
-            self.model_group_picker = None;
+            self.model_groups.model_group_picker = None;
         }
         if matches!(&self.ui_target, UiTarget::ModelGroup(name) if name == key) {
             self.ui_target = UiTarget::None;
@@ -222,11 +260,11 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.doc_version = self.doc_version.wrapping_add(1);
                 if !self.model_group_expanded(&key) {
-                    self.expanded_model_groups.push(key.clone());
+                    self.model_groups.expanded_model_groups.push(key.clone());
                 }
                 actions::target(self, UiTarget::ModelGroup(key.clone()));
                 self.begin_model_group_rename(&key);
-                self.select_all_model_group_name = true;
+                self.model_groups.select_all_model_group_name = true;
                 let label = model_group::group_label(&self.world, &key).unwrap_or(key.clone());
                 self.status = format!("created model group {label}");
             }
@@ -239,8 +277,8 @@ impl State {
             Ok(command) => {
                 self.history.execute(&self.world, command);
                 self.doc_version = self.doc_version.wrapping_add(1);
-                self.rename_model_group = None;
-                self.select_all_model_group_name = false;
+                self.model_groups.rename_model_group = None;
+                self.model_groups.select_all_model_group_name = false;
                 self.status = format!("renamed model group to {label}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("model group not renamed: {err}")),
@@ -252,7 +290,7 @@ impl State {
             Ok(command) => {
                 self.history.execute(&self.world, command);
                 self.doc_version = self.doc_version.wrapping_add(1);
-                self.model_group_picker = None;
+                self.model_groups.model_group_picker = None;
                 let label =
                     model_group::group_label(&self.world, key).unwrap_or_else(|| key.to_owned());
                 self.status = format!("updated model group {label}");
@@ -276,18 +314,39 @@ impl State {
     }
 
     pub(crate) fn reset_model_group_view(&mut self) {
-        self.expanded_model_groups.clear();
-        self.hidden_model_groups.clear();
-        self.rename_model_group = None;
-        self.select_all_model_group_name = false;
-        self.model_group_picker = None;
+        self.model_groups = ModelGroupViewState::default();
         if matches!(&self.ui_target, UiTarget::ModelGroup(_)) {
             self.ui_target = UiTarget::None;
         }
         if matches!(&self.tree_menu, Some(TreeMenuTarget::ModelGroup { .. })) {
             self.tree_menu = None;
         }
-        self.hidden_model_group_members.clear();
-        self.model_group_view_synced_doc = None;
     }
+
+    pub(crate) fn close_model_group_editors(&mut self) {
+        self.model_groups.rename_model_group = None;
+        self.model_groups.select_all_model_group_name = false;
+        self.model_groups.model_group_picker = None;
+    }
+
+    pub(crate) fn refuse_grouped_fixture(&mut self, name: &str) -> bool {
+        let Some((key, definition)) = model_group::group_of_model(&self.world, name) else {
+            return false;
+        };
+        self.refuse(
+            ErrorScope::Setup,
+            format!(
+                "fixture not marked: remove {name} from model group {} ({key}) first",
+                definition.label
+            ),
+        );
+        true
+    }
+
+    pub(crate) fn refuse_model_group_name(&mut self, name: &str) -> bool {
+        if model::name_is_free(&self.world, name) { return false; }
+        self.status = format!("import refused: '{name}' is reserved by a model group");
+        true
+    }
+
 }

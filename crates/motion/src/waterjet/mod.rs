@@ -157,8 +157,10 @@ impl WaterjetParams {
 
 /// Cut `loops` (closed contours) and `chains` (open runs) with the jet.
 /// `part` is the material the kerf must never reach - the model's
-/// through-silhouette; an empty region skips that law and the roles
-/// fall back to nesting parity (both said in the notes).
+/// through-silhouette. With an empty region the roles and the part
+/// itself are read from the closed contours by nesting parity (#4802,
+/// said in the notes): each lead and each lit move is judged against
+/// that part, never skipped.
 pub fn waterjet_profile(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &WaterjetParams) -> Result<Toolpath, GenError> {
     p.door()?;
     if loops.is_empty() && chains.is_empty() {
@@ -169,5 +171,7 @@ pub fn waterjet_profile(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p
     emit::cut(&contours, &order, part, p)
 }
 
+#[cfg(test)]
+mod nest_part_tests;
 #[cfg(test)]
 mod tests;

@@ -17,8 +17,9 @@ use super::cmd::{Cmd, Group};
 // so the PNG and the painted fallback occupy the same box; the 11.5 px
 // label needs 35, and shell.rs's ribbon height follows the token
 // (`theme::ribbon_h`). GAP/PAD_H stay literals: the ribbon's own
-// rhythm, not a theme knob.
-const GAP: f32 = 4.0;
+// rhythm, not a theme knob. #4498: the cell painter reads GAP too
+// (`ribbon_cell::CAPTION_BLEED`).
+pub(in crate::egui_app) const GAP: f32 = 4.0;
 const PAD_H: f32 = 8.0;
 
 /// One laid-out ribbon cell: which command, where, and its id salt.

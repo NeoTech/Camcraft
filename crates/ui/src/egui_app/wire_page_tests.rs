@@ -330,3 +330,62 @@ fn open_cut_hides_the_agie_statements_for_another_wire_post() {
         assert!(h.query_by_label(row).is_some(), "{row} is missing for the Agie post");
     }
 }
+
+/// #4243: the compensation mode is a choice on the geometry tab; the
+/// default is computer, and Apply stores the choice as one undoable edit.
+#[test]
+fn wire_compensation_mode_applies_and_undoes() {
+    use camcraft_app::links::Compensation;
+    let mut h = wire_page();
+    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
+    h.run_steps(3);
+    assert_eq!(draft(&h).compensation, Compensation::Computer, "computer by default");
+    show_row(&mut h, "Compensation");
+    choose(&mut h, "Compensation", "In control (G41/G42)");
+    assert_eq!(draft(&h).compensation, Compensation::Control);
+    assert_eq!(live(&h).compensation, Compensation::Computer, "edits wait for Apply");
+    press(&mut h, "Apply");
+    h.state_mut().drain_actions();
+    assert_eq!(live(&h).compensation, Compensation::Control, "{}", h.state().status);
+    let st = h.state_mut();
+    assert!(st.history.undo(&st.world));
+    assert_eq!(live(&h).compensation, Compensation::Computer, "one undo restores the computer mode");
+}
+
+/// #4243: a control mode on an open run shows the command door's own
+/// refusal on the page, and Apply refuses it and changes nothing.
+#[test]
+fn wire_compensation_shows_the_door_refusal() {
+    use camcraft_app::links::Compensation;
+    let mut h = wire_page();
+    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
+    if let OpParams::WireContour(w) = &mut h.state_mut().op_ui.params {
+        w.side = camcraft_app::operation::WireSide::Left;
+        w.compensation = Compensation::Wear;
+    }
+    h.run_steps(3);
+    let why = "wear compensation is stated with an open run";
+    assert!(h.query_by_label_contains(why).is_some(), "the page shows the refusal before Apply");
+    press(&mut h, "Apply");
+    h.state_mut().drain_actions();
+    h.run_steps(3);
+    assert_eq!(live(&h).compensation, Compensation::Computer, "a refused edit changes no live parameters");
+    assert!(h.state().status.contains(why), "the status names the refusal: {}", h.state().status);
+}
+
+/// #1953 page law for the wire geometry tab (#4243): the compensation
+/// row stands under the side and over the run-out clearance.
+#[test]
+fn layout_page_wire() {
+    let mut h = wire_page();
+    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
+    h.run_steps(3);
+    let mut last: Option<(&str, f32)> = None;
+    for row in ["Side", "Compensation", "Run-out clearance"] {
+        let top = h.get_by_role_and_label(Role::Label, row).rect().top();
+        if let Some((prev, y)) = last {
+            assert!(top > y, "wire page: {row:?} (top {top}) must be under {prev:?} (top {y})");
+        }
+        last = Some((row, top));
+    }
+}

@@ -2,9 +2,15 @@
 //! version or corrupt file is a clean error.
 //!
 //! Gate map (M4.4): covers app::commands, motion::drilling, motion::finishing3d, app::geometry, app::machine, post::machine, motion::machining2d, motion::machining3d, app::model, app::model_group, app::operation, app::posting, app::project, app::schema, app::setup, geometry::geometry::stock, tools::tools, app::units, app::world.
+//! #4779 (`project_roundtrip/`): a corrupt row is refused on open, by
+//! name, before any world write (`row_checks`); covers app::project
+//! (apply, row_checks, validate).
 
 #[path = "project_roundtrip/model_groups.rs"]
 mod model_groups;
+
+#[path = "project_roundtrip/row_checks.rs"]
+mod row_checks;
 
 use std::path::PathBuf;
 
@@ -188,17 +194,14 @@ fn rotation_survives_round_trip() {
 }
 
 #[test]
-fn garbage_rotation_loads_as_identity() {
-    // Prime Directive: a hand-corrupted quaternion is a logged fallback,
-    // not a NaN geometry bomb.
+fn garbage_rotation_is_refused_by_name() {
+    // Prime Directive: a hand-corrupted quaternion is a named refusal
+    // (#4779), not a silent identity and not a NaN geometry bomb.
     let text = r#"{"version": 2, "entities": [{"name": "g", "translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 0.0]}]}"#;
     let world = new_world();
-    project::open(&world, text).expect("opens");
-    let e = model::find_by_name(&world, "g").expect("entity");
-    assert_eq!(
-        model::transform_of(&world, &e).expect("location").rot,
-        IDENTITY_Q
-    );
+    let err = project::open(&world, text).expect_err("a zero-norm rotation must not load");
+    assert!(err.to_string().contains("'g' has a non-finite or degenerate placement"), "{err}");
+    assert!(model::find_by_name(&world, "g").is_none(), "nothing was written");
 }
 
 #[test]

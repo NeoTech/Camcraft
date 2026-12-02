@@ -272,7 +272,7 @@ pub(super) fn emit_band_avoid(
                 if k == 0 {
                     let prev_z = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
                     let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
-                    let opened = rzi >= 2 || (rzi == 1 && arm == p.entry);
+                    let opened = super::contour_step::column_opened(rzi, arm, p.entry);
                     let use_inside = inside && center_avoid.contains(e2);
                     let step = Step {
                         arm,

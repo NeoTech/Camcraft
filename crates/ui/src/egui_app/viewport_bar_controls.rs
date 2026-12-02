@@ -8,7 +8,7 @@
 
 use camcraft_app::units::{self, Unit};
 
-use crate::state::{CommandKind, ErrorScope, State, UiTarget};
+use crate::state::{CommandKind, ErrorScope, ModelGroupAction, State, UiTarget};
 use crate::transform_target::{self, TransformTarget};
 
 /// Default grid step for Shift-snapped Move drags, mm.
@@ -176,11 +176,13 @@ pub(crate) fn apply_move_text(state: &mut State) {
             state.pending.push_back(CommandKind::MoveModelBy { delta, name });
         }
         TransformTarget::Group { plan, .. } => {
-            state.pending.push_back(CommandKind::MoveModelGroupBy {
-                group: plan,
-                axis,
-                distance: mm,
-            });
+            state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::MoveBy {
+                    group: plan,
+                    axis,
+                    distance: mm,
+                },
+            ));
         }
     }
 }
@@ -204,11 +206,13 @@ pub(crate) fn apply_turn_text(state: &mut State) {
             angle_rad: rad,
         }),
         TransformTarget::Group { plan, .. } => {
-            state.pending.push_back(CommandKind::TurnModelGroupBy {
-                group: plan,
-                axis,
-                angle_rad: rad,
-            });
+            state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::TurnBy {
+                    group: plan,
+                    axis,
+                    angle_rad: rad,
+                },
+            ));
         }
     }
 }

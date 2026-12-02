@@ -15,7 +15,8 @@
           "tool_station": {
             "coolants": [
               { "name": "Flood", "mCode": "M8" },
-              { "name": "Mist", "mCode": "M7" }
+              { "name": "Mist", "mCode": "M7" },
+              { "name": "Through-spindle", "mCode": "M207" }
             ] } }
       ] }
     ] } },

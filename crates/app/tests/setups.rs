@@ -8,6 +8,9 @@
 //!
 //! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::operation, app::posting, app::rest, app::schema, app::setup, geometry::geometry::stock, tools::tools, app::world.
 
+#[path = "setups/guided.rs"]
+mod guided;
+
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{

@@ -10,6 +10,7 @@
 
 use super::height::Height;
 use crate::path_picks::PathPicks;
+use crate::plasma::PathRules;
 
 /// Where the kerf offset is made: walked by the computer (the default -
 /// the path is the torch centre), or posted as G41/G42 for the control
@@ -64,6 +65,9 @@ pub struct PlasmaOp {
     pub pierce_delay: Option<f64>,
     /// The operation's start and exit picks (#3339).
     pub picks: PathPicks,
+    /// The path rules and action points (#4583): slowdowns, THC locks
+    /// and named signals. The default is none.
+    pub rules: PathRules,
 }
 
 impl PlasmaOp {
@@ -107,5 +111,13 @@ impl PlasmaOp {
             && opt(self.cut_height)
             && opt(self.pierce_delay)
             && self.picks.refusal().is_none()
+            && self.rules_refusal().is_none()
+    }
+
+    /// The by-name refusal of the path rules' numbers (#4583), the same
+    /// words the generator's door gives. `None` when they are sane.
+    #[must_use]
+    pub fn rules_refusal(&self) -> Option<String> {
+        self.rules.door(crate::plasma::PLASMA_VOICE).err().map(|e| e.to_string())
     }
 }

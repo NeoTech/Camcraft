@@ -104,7 +104,14 @@ fn typed_group_move_and_turn_work_when_all_members_are_hidden() {
     click_viewport(&mut harness, nav);
     harness.run();
     harness.state_mut().state.toggle_model_group_visibility(&key);
-    assert!(harness.state().state.hidden_model_group_members.contains("Block"));
+    assert!(
+        harness
+            .state()
+            .state
+            .model_groups
+            .hidden_model_group_members
+            .contains("Block")
+    );
     assert!(move_drag::arms_px(&harness.state().state).is_empty());
     assert!(turn_drag::rings_px(&harness.state().state).is_empty());
     assert!(harness.query_by_label("Move distance").is_some());

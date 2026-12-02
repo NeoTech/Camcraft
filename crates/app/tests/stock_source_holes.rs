@@ -258,6 +258,14 @@ fn framed_stock_chamfer_live_refusal_keeps_hint_without_local_move_number() {
     // right. At Z10 the plane and the corner plane Z9 cut only the walls.
     const MID: f64 = 10.0;
     let (world, mut h) = job_without_part(HALF);
+    // #4793: the catalog CM-0600-90 has its Ø8 shank 10 mm over the tip.
+    // At the tip's Z9 that shank stands up to 6.8 mm inside the stock wall
+    // above the cutting plane. Law (c) reads the whole straight move since
+    // #4696 and refuses it by name. The same cone with 25 mm of flute keeps
+    // the shank (Z34 along the axis) over the block's high corner (25.77).
+    const LONG: &str = "CM-0600-90-L25";
+    let cone = catalog().into_iter().find(|(n, _)| *n == CHAMFER).map(|(_, t)| t).expect("catalog chamfer");
+    h.execute(&world, AddTool::new(&world, LONG, Tool { flute_len: 25.0, ..cone }).expect("tool"));
     let mut params = chamfer(1.0);
     if let OpParams::Chamfer2D { tilt, top_z, clearance_z, .. } = &mut params {
         *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0; 3] });
@@ -266,7 +274,7 @@ fn framed_stock_chamfer_live_refusal_keeps_hint_without_local_move_number() {
         // 25.77; the first traverse needs a clearance plane over it.
         *clearance_z = Height::fixed(30.0);
     }
-    let warns = generated(&world, &mut h, CHAMFER, params);
+    let warns = generated(&world, &mut h, LONG, params);
     assert!(warns.iter().all(|w| !w.blocks_post()), "previously clear chamfer: {warns:?}");
     let e = model::find_by_name(&world, "S1").expect("op");
     let op = model::operation_of(&world, &e).expect("operation");

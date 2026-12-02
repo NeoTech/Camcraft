@@ -80,7 +80,7 @@ fn selected_tool_settings_live_in_properties_without_the_catalog() {
     let diameter = h.get_by_label("6.000 mm").rect();
     assert!(diameter.min.x > properties_x && diameter.max.x <= 1280.0, "the summary belongs to Properties");
     assert_eq!(props_spins(&h), 0, "the summary has no number field");
-    for label in ["New tool…", crate::egui_app::tool_library_dialog::list_header::IMPORT, "Import tool holders", "Support features"] {
+    for label in ["New tool…", crate::egui_app::tool_library_dialog::list_header::IMPORT, "Support features"] {
         assert!(h.query_by_label(label).is_none(), "catalog control {label:?} must not occupy Properties");
     }
     assert_eq!(h.state().state.ui_target, UiTarget::Tool(TOOL.into()));
@@ -151,7 +151,7 @@ fn tools_ribbon_opens_the_tool_library_window_without_retargeting_properties() {
     assert_eq!(h.state().state.ui_target, before, "opening the catalog preserves the Properties subject");
     assert!(painted(&h).iter().any(|(t, _)| t == "Tool library"), "the window's title is painted");
     assert!(h.query_by_label("Catalog").is_some(), "the catalog is visible");
-    // #4335: "Import tool holders" stands in the Import… menu.
+    // #4335: the Import… menu holds the import choices.
     assert_eq!(h.get_by_label(crate::egui_app::tool_library_dialog::list_header::IMPORT).accesskit_node().role(), egui::accesskit::Role::Button);
     assert_eq!(h.get_by_label("New tool…").accesskit_node().role(), egui::accesskit::Role::Button);
     // #3892: the library is its own window now, not a dock tab.
@@ -297,4 +297,37 @@ fn tool_page_keeps_its_buttons_and_add_tool_beside_close_without_scrolling() {
     assert!(leaf.expand(1.0).contains_rect(warn), "block message {warn:?} stays visible in {leaf:?}");
     assert!(leaf.expand(1.0).contains_rect(add), "Add tool {add:?} stays visible with message in {leaf:?}");
     assert!(leaf.expand(1.0).contains_rect(close), "Close {close:?} stays visible with message in {leaf:?}");
+}
+
+#[test]
+fn a_new_tool_name_cannot_claim_a_model_group_label() {
+    const GROUP: &str = "Fixture Assembly";
+    const REFUSAL: &str = "That name is already in the document.";
+    let mut h = shell_harness();
+    {
+        let state = &mut h.state_mut().state;
+        let command = camcraft_app::commands::CreateModelGroup::new(
+            &state.world,
+            Some(GROUP),
+            &["Block".to_owned()],
+        )
+        .expect("group");
+        state.history.execute(&state.world, command);
+        crate::actions::begin_new_tool(state);
+        state.tool_ui.name = GROUP.to_owned();
+    }
+    h.run_steps(3);
+
+    assert!(
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Add tool")
+            .accesskit_node()
+            .is_disabled(),
+        "the add button blocks a group label"
+    );
+    let leaf = super::super::layout::leaf_rect(&h.state().dock, &Tab::Properties)
+        .expect("Properties leaf");
+    assert!(
+        leaf.expand(1.0).contains_rect(h.get_by_label(REFUSAL).rect()),
+        "the visible refusal explains the disabled button"
+    );
 }

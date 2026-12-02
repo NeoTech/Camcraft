@@ -14,7 +14,7 @@
 //! picture is not what a triage needs). Their code was not read; the
 //! mechanism is egui's public API. No vendor material consulted.
 
-use egui::{Button, Context, Id, Image, Response, TextEdit, Ui, Vec2, Window};
+use egui::{Button, Context, Id, Image, Response, TextEdit, Ui, Vec2};
 
 use super::icons::{Icon, IconSet};
 use crate::state::State;
@@ -182,7 +182,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
     let folded = ctx.data(|d| d.get_temp::<bool>(id.with("collapsed"))).unwrap_or(false);
     let mut open = true;
     let mut filed: Option<ReportKind> = None;
-    Window::new("Report an issue")
+    super::window_chrome::window(ctx, "Report an issue")
         .id(id)
         .title_bar(false)
         .resizable(!folded)
@@ -193,10 +193,12 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
             }
             ui.separator();
             ui.label("CamCraft fills the title, the description and the label into GitHub, and copies the whole window to the clipboard. Type a short title:");
-            ui.add_sized(
+            let r = ui.add_sized(
                 [ui.available_width(), 0.0],
                 TextEdit::singleline(&mut state.report_title).hint_text("e.g. Contour leaves a witness line"),
             );
+            // #1119: the prompt above is long; the field takes a short name.
+            let _ = super::fields::named(r, "Issue title");
             ui.horizontal(|ui| {
                 for kind in [ReportKind::Bug, ReportKind::Feature] {
                     if ui.button(kind.button()).clicked() {

@@ -18,6 +18,8 @@ use camcraft_app::sketch;
 use camcraft_app::stock::StockShape;
 
 use crate::state::DxfSource;
+#[path = "dxf_profile_numeric.rs"]
+mod numeric_commit;
 
 /// One closed 40 x 20 rectangle on OUTLINE and one open line on GUIDE.
 fn drawing(insunits: Option<i32>) -> Vec<u8> {
@@ -45,14 +47,15 @@ fn bytes(name: &str, insunits: Option<i32>) -> DxfSource {
 /// A blank shell with a 100 x 50 x 20 box stock and no model.
 fn stock_only() -> Harness<'static, ShellUi> {
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 900.0)).build_ui_state(frame, ShellUi::blank());
-    {
-        let st = &mut h.state_mut().state;
-        let shape = StockShape::Box { dx: 100.0, dy: 50.0, dz: 20.0 };
-        st.pending.push_back(CommandKind::SetStock { shape, pos: [0.0, 0.0, 0.0], yaw_deg: 0.0 });
-        st.drain_actions();
-    }
+    apply_box_stock(&mut h.state_mut().state);
     h.run();
     h
+}
+
+pub(super) fn apply_box_stock(st: &mut State) {
+    let shape = StockShape::Box { dx: 100.0, dy: 50.0, dz: 20.0 };
+    st.pending.push_back(CommandKind::SetStock { shape, pos: [0.0, 0.0, 0.0], yaw_deg: 0.0 });
+    st.drain_actions();
 }
 
 fn place(h: &mut Harness<'static, ShellUi>, source: DxfSource, units: Option<Unit>) {
@@ -77,6 +80,7 @@ fn the_stock_page_adds_lists_places_and_deletes_a_dxf_profile() {
     for label in ["Profile X", "Profile Y", "Profile angle (deg)", "Place profile", "Hide profile", "Delete profile"] {
         assert!(h.query_by_label(label).is_some(), "the profile list shows {label}");
     }
+    assert!(h.query_by_label("Apply recipe").is_none(), "a DXF drawing has no recipe editor");
     // Placement is a command: MoveSketch through the page's queue, undone by Ctrl+Z.
     h.state_mut().state.pending.push_back(CommandKind::MoveSketch { name: "plate".into(), x: 10.0, y: 5.0, angle_deg: 90.0 });
     h.run();

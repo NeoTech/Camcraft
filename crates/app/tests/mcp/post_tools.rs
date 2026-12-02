@@ -282,6 +282,7 @@ fn save_post_script_without_overwrite_keeps_the_existing_file() {
     let mut c = Client::new();
     let dir = tempfile::tempdir().expect("temp dir");
     c.server.set_user_posts_dir(dir.path().to_path_buf());
+    c.server.allow_post_save();
     let path = dir.path().join("mine.cps");
     std::fs::write(&path, PREVIEW_HEADER).expect("existing post");
 
@@ -297,6 +298,7 @@ fn save_post_script_writes_a_plain_name_into_the_user_posts_folder_only() {
     let root = tempfile::tempdir().expect("temp dir");
     let dir = root.path().join("posts");
     c.server.set_user_posts_dir(dir.clone());
+    c.server.allow_post_save();
 
     let saved = c.ok("save_post_script", json!({ "file": "mine", "source": SMALL }));
     let path = dir.join("mine.cps");
@@ -329,6 +331,56 @@ fn save_post_script_writes_a_plain_name_into_the_user_posts_folder_only() {
     assert!(!root.path().join("escape.cps").exists(), "nothing lands outside the folder");
     let files: Vec<_> = std::fs::read_dir(&dir).expect("folder").filter_map(Result::ok).map(|e| e.file_name()).collect();
     assert_eq!(files, vec![std::ffi::OsString::from("mine.cps")], "no temp file is left");
+}
+
+/// #4688: a headless session without the opt-in refuses the post file
+/// write by name, and writes nothing.
+#[test]
+fn a_headless_session_refuses_save_post_script_without_the_opt_in() {
+    let mut c = Client::new();
+    let dir = tempfile::tempdir().expect("temp dir");
+    c.server.set_user_posts_dir(dir.path().to_path_buf());
+    let why = c.refused("save_post_script", json!({ "file": "mine", "source": SMALL }));
+    assert!(why.contains("save_post_script") && why.contains("--allow-post-save"), "{why}");
+    assert_eq!(std::fs::read_dir(dir.path()).expect("posts folder").count(), 0, "no file is written");
+}
+
+/// #4688: the real `camcraft-cli mcp` lane saves a post script only when
+/// the person who starts it gives `--allow-post-save`.
+#[test]
+fn the_cli_mcp_lane_saves_a_post_script_only_with_the_opt_in() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": "save_post_script", "arguments": { "file": "mine", "source": SMALL } } });
+    let run = |extra: &[&str]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_camcraft-cli"))
+            .arg("mcp")
+            .args(extra)
+            .env("CAMCRAFT_POSTS", dir.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the CLI binary runs");
+        if let Some(mut pipe) = child.stdin.take() {
+            let _ = pipe.write_all(format!("{call}\n").as_bytes());
+        }
+        let out = child.wait_with_output().expect("the CLI finishes");
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+        let line = String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or_default().to_owned();
+        serde_json::from_str::<Value>(&line).expect("one JSON-RPC answer")
+    };
+    let saved = dir.path().join("mine.cps");
+
+    let refused = run(&[]);
+    assert_eq!(refused["result"]["isError"], json!(true), "{refused}");
+    assert!(!saved.exists(), "no opt-in, no file");
+
+    let done = run(&["--allow-post-save"]);
+    assert_eq!(done["result"]["isError"], json!(false), "{done}");
+    assert_eq!(std::fs::read_to_string(&saved).expect("saved"), SMALL);
 }
 
 /// A live app session asks the user before an agent writes a post file

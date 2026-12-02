@@ -103,6 +103,8 @@ fn a_typed_start_point_applies_through_the_history_and_undoes() {
         .expect("editing")
         .type_text("12.5");
     harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(2);
     assert!(same(draft(&harness).0, 12.5, 0.0), "the draft took the typed X: {:?}", draft(&harness));
     assert_eq!(live(harness.state()), (None, None), "the world waits for Apply");
 
@@ -175,6 +177,42 @@ fn the_slot_lead_tab_has_both_point_groups_and_takes_a_start() {
     let st = harness.state_mut();
     assert!(st.history.undo(&st.world));
     assert_eq!(live(harness.state()), (None, None), "Ctrl+Z puts the automatic start back");
+}
+
+#[test]
+fn the_trochoidal_slot_lead_tab_seeds_both_authored_ends_and_applies() {
+    let prm = crate::operations::retype(&face(), kind("Trochoidal slot"));
+    let OpParams::TrochoidalSlot { a, b, .. } = &prm else {
+        panic!("expected a Trochoidal Slot");
+    };
+    let ends = (Some(*a), Some(*b));
+    let mut state = opened(prm);
+    state.op_tab = SEC_LEADS;
+    let mut harness = page(state);
+    harness.run();
+    assert_eq!(draft(&harness), (None, None));
+    for (group, pick, rows, expected) in [
+        (EXIT_GROUP, "Pick exit", ["Exit X", "Exit Y"], (None, ends.1)),
+        (START_GROUP, "Pick start", ["Start X", "Start Y"], ends),
+    ] {
+        assert_eq!(harness.query_all_by_label(group).count(), 1);
+        assert!(harness.query_by_label(pick).is_some());
+        let switch = on_row(&harness, group, Role::CheckBox);
+        assert_eq!(switch.accesskit_node().toggled(), Some(Toggled::False));
+        switch.scroll_to_me();
+        harness.run_steps(4);
+        on_row(&harness, group, Role::CheckBox).click();
+        harness.run();
+        assert_eq!(draft(&harness), expected, "{group} seeds its authored end");
+        for row in rows {
+            assert!(harness.query_by_label(row).is_some(), "{row}");
+        }
+    }
+    assert_eq!(live(harness.state()), (None, None));
+    harness.get_by_label("Apply").click();
+    harness.run();
+    harness.state_mut().drain_actions();
+    assert_eq!(live(harness.state()), ends);
 }
 
 #[test]

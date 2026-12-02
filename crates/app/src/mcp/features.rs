@@ -194,14 +194,23 @@ fn chains_view(
         .take(limit)
         .map(|c| {
             let pts = feature::chain_points(f, c);
+            let distance = |a: &[f64; 3], b: &[f64; 3]| {
+                let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+            };
             let length: f64 = pts
                 .windows(2)
-                .map(|w| {
-                    let d = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
-                    (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
-                })
+                .map(|w| distance(&w[0], &w[1]))
                 .filter(|l| l.is_finite())
-                .sum();
+                .sum::<f64>()
+                + if c.closed {
+                    pts.first().zip(pts.last()).map_or(0.0, |(first, last)| {
+                        let closing = distance(last, first);
+                        if closing.is_finite() { closing } else { 0.0 }
+                    })
+                } else {
+                    0.0
+                };
             json!({
                 "id": feature_id(&FeatureSel::Chain(c.id)),
                 "name": crate::pick::label_in_table(names, name, &FeatureSel::Chain(c.id)),

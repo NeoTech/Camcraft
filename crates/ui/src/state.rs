@@ -9,7 +9,7 @@
 //! STEP never freezes the window; the resulting `ImportModel` command is
 //! executed on this thread, so the history stays the single source of truth.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, TryRecvError};
 use camcraft_app::clock::Instant;
@@ -32,6 +32,7 @@ use camcraft_app::operation::{
     self, AreaControls, FeatureSel, GeoSel, Height, HeightReference, OpParams, SrcRef,
 };
 use camcraft_app::schema::{ColorVision, Location, Operation as OperationDef, PostRef, ThemeRef};
+use camcraft_app::sketch_recipe::SketchRecipe;
 use camcraft_app::geometry::stock_axis::{StockAxis, stock_axis_of};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::FitKind as StockFitKind;
@@ -43,7 +44,7 @@ use camcraft_app::{machine, model, posting, project, world::new_world};
 mod model_group_ui;
 #[path = "state_per_op.rs"]
 mod per_op;
-pub use model_group_ui::ModelGroupPicker;
+pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
 #[path = "state_stock_pose.rs"]
 mod stock_pose;
 pub use stock_pose::SIM_NOTE_TILTED;
@@ -100,8 +101,12 @@ pub use component_views::{
 #[path = "state_tool_list.rs"]
 mod tool_list;
 pub use tool_list::{ListBuilds, ToolHits, ToolListCache, ToolRow};
+#[path = "state_guided_tool.rs"]
+pub(crate) mod guided_tool;
 #[path = "state_setup_mount.rs"]
 mod setup_mount;
+#[path = "state_guided_setup.rs"]
+pub(crate) mod guided_setup;
 #[path = "state_pockets.rs"]
 mod pockets;
 pub use pockets::PocketScan;
@@ -109,6 +114,8 @@ pub use pockets::PocketScan;
 mod setup_post_options;
 #[path = "state_setup_workholding.rs"]
 mod setup_workholding;
+#[path = "state_face_to_size.rs"]
+mod face_to_size;
 #[path = "state_sheet_job.rs"]
 mod sheet_job;
 #[path = "state_fixture.rs"]
@@ -227,33 +234,7 @@ pub enum CommandKind {
     DeleteSelected,
     DeleteByName(String),
     Select(Option<String>),
-    /// Persistent Browser grouping (#4596). The app command allocates the
-    /// stable key; the second rename is a separate history entry.
-    CreateModelGroup {
-        label: Option<String>,
-        members: Vec<String>,
-    },
-    RenameModelGroup {
-        key: String,
-        label: String,
-    },
-    SetModelGroupMembers {
-        key: String,
-        members: Vec<String>,
-    },
-    DeleteModelGroup(String),
-    /// UI-only doors into group naming and the anchored member choosers.
-    BeginModelGroupRename(String),
-    OpenModelGroupChoice {
-        model: String,
-        row: usize,
-    },
-    OpenModelGroupMembers {
-        group: String,
-        row: Option<usize>,
-        anchor: Option<[f32; 2]>,
-    },
-    ToggleModelGroupVisibility(String),
+    ModelGroup(ModelGroupAction),
     FrameAll,
     Quit,
     /// The answer to the unsaved-changes prompt (#107): New, Open or Quit
@@ -364,6 +345,8 @@ pub enum CommandKind {
     SetSetupWorkholdingRpm { setup: String, max_rpm: Option<f64> },
     /// #3070: set up (`Some`) or clear the setup's sheet job (`SetSheetJob`).
     SetSheetJob { setup: String, job: Option<camcraft_app::sheet_job::SheetJob> },
+    /// #3196: face a block to height from numbers (`FaceToSize`), one undo step.
+    FaceToSize(camcraft_app::commands::FaceToSizeSpec),
     /// The post's user options (issue #34): the undoable
     /// `SetPostOptions` with the picked value.
     SetPostOptions(camcraft_app::schema::PostOptions),
@@ -412,6 +395,8 @@ pub enum CommandKind {
         name: String,
         tool: Tool,
     },
+    /// Add the reviewed guide draft through the existing AddTool command.
+    FinishGuidedTool,
     /// Tool library: replace a tool entity's numbers (referencing
     /// operations read Stale from their stamp - no cascade writes).
     ChangeTool {
@@ -590,6 +575,9 @@ pub enum CommandKind {
     /// Generate and verify the cached path. The command does the work at
     /// construction, synchronously; status arrives with the result.
     GenerateOperation(String),
+    /// Read the visible draft after rendering has committed pending numeric
+    /// text. Menu and ribbon actions can run before the properties pane.
+    GenerateOperationDraft(String),
     /// The batch fix (M3.1 C): regenerate every Stale operation in one
     /// undo unit. What it finds stale at dispatch is what it fixes.
     RegenerateAll,
@@ -602,6 +590,7 @@ pub enum CommandKind {
         name: Option<String>,
         datum_from: Option<String>,
     },
+    FinishGuidedSetup,
     DeleteSetup(String),
     /// Move the active-setup cursor. Inert for every stamp - it decides
     /// where NEW things join, never what already cuts.
@@ -862,6 +851,10 @@ pub enum CommandKind {
     ResolveDxfUnits(Option<camcraft_app::units::Unit>),
     /// #1863: move and turn a DXF profile on its stock top - one `MoveSketch`.
     MoveSketch { name: String, x: f64, y: f64, angle_deg: f64 },
+    /// #4464: place a recipe profile and a 2D Contour in one undo step. Depth is in mm below stock top.
+    AddQuickOp { recipe: Result<SketchRecipe, CommandError>, tool: String, depth: f64 },
+    /// #4464: give an existing recipe profile new dimensions.
+    EditSketchRecipe { name: String, recipe: Result<SketchRecipe, CommandError> },
     /// Part orientation (M5.2 G): a model's full rigid placement -
     /// position plus yaw-pitch-roll degrees (R = Rz ⊗ Ry ⊗ Rx, the
     /// `SetWcs` voice). The world stores a unit quaternion; the
@@ -881,12 +874,13 @@ pub enum CommandKind {
         name: String,
         delta: [f64; 3],
     },
-    /// A viewport group Move release or typed control, carrying the
-    /// validated member snapshot and one setup-frame axis distance.
-    MoveModelGroupBy {
-        group: camcraft_app::commands::ModelGroupTransformPlan,
-        axis: usize,
-        distance: f64,
+    /// The Model page's "Apply alignment" (#4565): turn `model` so the
+    /// picked face looks down or up along the active setup's Z, and set
+    /// it on Z = 0 when `lay.place`. One `AlignModelToZPlane`.
+    AlignModelToZ {
+        model: String,
+        picks: Vec<camcraft_app::operation::GeoSel>,
+        lay: camcraft_app::pick::ModelLay,
     },
     /// A viewport ring drag's release (#2047): turn part `name` by
     /// `angle_rad` about SHOWN axis `axis` (0 X, 1 Y, 2 Z) through its
@@ -894,13 +888,6 @@ pub enum CommandKind {
     /// the Model page's rotation fields run - one undo step per drag.
     TurnModelBy {
         name: String,
-        axis: usize,
-        angle_rad: f64,
-    },
-    /// A viewport group Rotate release or typed control, carrying the
-    /// same snapshot as the group bounds-centre preview.
-    TurnModelGroupBy {
-        group: camcraft_app::commands::ModelGroupTransformPlan,
         axis: usize,
         angle_rad: f64,
     },
@@ -1040,6 +1027,7 @@ pub struct WcsUi {
 pub struct SetupsUi {
     pub pick: usize,
     pub datum: bool,
+    pub(crate) guide: Option<guided_setup::GuidedSetup>,
 }
 
 /// The fixtures section's placement draft (M3.2 stage B): one fixture's
@@ -1292,7 +1280,7 @@ fn fit_circle(pts: &[[f64; 3]]) -> Option<([f64; 2], f64)> {
 /// Editable fields of the Tool Library pane's tool page; see [`StockUi`]
 /// for the transient-ness rule. `exists` records whether `name` resolved
 /// to a tool entity when the draft was fetched: Apply edits, Add creates.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ToolUi {
     pub name: String,
     pub exists: bool,
@@ -1407,6 +1395,9 @@ impl ToolUi {
                 ToolKind::Lollipop => 21,
                 ToolKind::FormMill => 22,
                 ToolKind::Laser => 23,
+                // #3573: the reamer and the counterbore append.
+                ToolKind::Reamer => 24,
+                ToolKind::Counterbore => 25,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -1471,6 +1462,8 @@ impl ToolUi {
             21 => ToolKind::Lollipop,
             22 => ToolKind::FormMill,
             23 => ToolKind::Laser,
+            24 => ToolKind::Reamer,
+            25 => ToolKind::Counterbore,
             _ => ToolKind::EndMill,
         }
     }
@@ -1547,54 +1540,9 @@ pub fn quat_yaw_deg(q: [f64; 4]) -> f64 {
     (2.0 * q[2].atan2(q[3])).to_degrees()
 }
 
-/// Which viewport drag is live; ephemeral UI state, deliberately not
-/// undoable (AGENTS.md). The shell's pointer layer owns it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DragMode {
-    Orbit,
-    Pan,
-    Zoom,
-}
-
-/// Where a Face/Edge viewport pick lands while the Boundary group is
-/// collecting (M11.5): an include or exclude boundary, or the open
-/// boundary - into the page's draft, committed by Apply like every
-/// other draft field. `None` on [`State::boundary_pick`] is the plain
-/// selection pick. Ephemeral view state, never a command.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BoundaryPick {
-    /// A new include boundary: the first pick creates it, and the target
-    /// becomes [`BoundaryPick::Extra`] of it (`boundary_draft::take_pick`).
-    Include,
-    /// A new exclude boundary, likewise.
-    Exclude,
-    /// The open boundary (created by the first pick if there is none).
-    Open,
-    /// An existing entry of `AreaControls::extra` (M11.5 UX re-pick).
-    Extra(usize),
-    /// Protected faces and edges for "Do not touch" (#2055).
-    DoNotTouch,
-}
-
-/// What a viewport click selects. Transient view state - the mode
-/// itself is not undoable; what the click does with it is (a pick in
-/// Face/Edge mode queues `CommandKind::SetOperationGeometry`). The
-/// same rule `wcs_ui.pick_anchor` follows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GeoPick {
-    /// Whole entities: click raycasts to a facet and selects the model.
-    Model,
-    /// One planar face of a feature: click raycasts, then maps the facet
-    /// to its feature face id.
-    Face,
-    /// One tangent-continuous edge chain: click finds the nearest visible
-    /// feature edge in screen space (Alt narrows it to that single
-    /// segment). Falls back to Face behavior when nothing is close.
-    Edge,
-    /// One feature corner (M13.4): the nearest visible vertex in screen
-    /// space, depth-tested against the part. Nothing else falls through.
-    Vertex,
-}
+#[path = "state_viewport_pick.rs"]
+mod viewport_pick;
+pub use viewport_pick::{BoundaryPick, DragMode, GeoPick};
 
 /// How the viewport paints solid geometry. View state - like the camera
 /// and [`GeoPick`], never a command; a kept preference since #2818, never
@@ -1803,7 +1751,6 @@ pub enum TreeMenuTarget {
     /// clicked row's index, so the menu anchors on the row clicked even
     /// when the name stands in the tree twice.
     Model { name: String, row: usize },
-    /// A persistent group row, anchored to that row's occurrence.
     ModelGroup { name: String, row: usize },
     /// A tool row, anchored on the clicked occurrence.
     Tool { name: String, row: usize },
@@ -1875,15 +1822,7 @@ pub struct State {
     /// computed from it keeps running - hiding geometry must never
     /// silently change what the machine does).
     pub hidden_models: Vec<String>,
-    /// View-only group eyes. A group hide never changes `hidden_models`.
-    pub hidden_model_groups: Vec<String>,
-    /// Browser disclosure state for persistent model groups.
-    pub expanded_model_groups: Vec<String>,
-    /// Names owned by currently hidden groups. Rebuilt only when the
-    /// document or a group eye changes, so per-model frame checks are O(1).
-    pub(crate) hidden_model_group_members: HashSet<String>,
-    /// Document revision mirrored into the model-group view state.
-    pub(crate) model_group_view_synced_doc: Option<u64>,
+    pub model_groups: ModelGroupViewState,
     /// #1863: a DXF drawing that states no unit, held for the units prompt.
     pub dxf_units_prompt: Option<DxfUnitsPrompt>,
     /// #1863: the Stock page's DXF profile placement drafts.
@@ -1950,6 +1889,8 @@ pub struct State {
     /// anti-aliasing, kept in the same per-user view file.
     pub line_width: camcraft_app::view::LineWidth,
     pub antialias: camcraft_app::view::Antialias,
+    /// #4563: the zoom of the whole UI, kept in the same per-user view file.
+    pub ui_scale: camcraft_app::view::UiScale,
     /// #2958: the sample counts the graphics device offers for the 3D
     /// targets, set by the windowed shell at bring-up. Headless and the
     /// browser keep WebGPU's guaranteed pair, 1 and 4.
@@ -2128,12 +2069,6 @@ pub struct State {
     pub retype_confirm: Option<(String, usize)>,
     /// Inline rename editor: stable key and current draft.
     pub rename_draft: Option<(String, String)>,
-    /// Inline model-group rename editor: stable key and user-facing draft.
-    pub rename_model_group: Option<(String, String)>,
-    /// Select the generated label once the new group's rename field gains focus.
-    pub select_all_model_group_name: bool,
-    /// One anchored group chooser or membership checklist.
-    pub model_group_picker: Option<ModelGroupPicker>,
     /// Operation key being dragged in the browser; discarded on release.
     pub dragging_op: Option<String>,
     pub pending: VecDeque<CommandKind>,
@@ -2248,6 +2183,9 @@ pub struct State {
     /// The Setups page's lay-on-a-plane draft (#330); `Some` routes
     /// Face picks into it ahead of the boundary and the selection.
     pub plane_pick: Option<crate::plane_pick::PlanePick>,
+    /// The Model page's align-to-Z-plane draft (#4565): the picked face,
+    /// its options and the previewed pose. View state, never saved.
+    pub model_align: Option<crate::model_align_pick::ModelAlignDraft>,
     /// The locate-in-fixture mate draft (#561); `Some` routes Face and
     /// Vertex picks into it ahead of everything else.
     pub locate_pick: Option<crate::locate_pick::LocateDraft>,
@@ -2324,6 +2262,7 @@ pub struct State {
     pub tool_shape_editor: Option<String>,
     /// #3892: the tool library window - `None` closed (view state).
     pub tool_library: Option<ToolLibraryView>,
+    pub(crate) guided_tool: Option<guided_tool::GuidedTool>,
     /// #3898: the component library the tool library window reads (a
     /// cached read of the built-ins and the user's file).
     pub component_lib: ComponentLib,
@@ -2437,7 +2376,6 @@ pub enum UiTarget {
     Wcs,
     /// A model entity: the info page.
     Model(String),
-    /// A persistent model group: its label and ordered members.
     ModelGroup(String),
     /// A tool entity, or the empty name for the tool page as destination
     /// (the catalog / new-draft form, e.g. CAM > Tool Library).
@@ -2478,8 +2416,7 @@ impl UiTarget {
             UiTarget::Model(name) => model::model_entities(world)
                 .into_iter()
                 .any(|(n, _)| *name == n),
-            UiTarget::ModelGroup(name) => model::find_by_name(world, name)
-                .is_some_and(|entity| camcraft_app::model_group::is_group(world, &entity)),
+            UiTarget::ModelGroup(name) => model::find_by_name(world, name).is_some_and(|entity| camcraft_app::model_group::is_group(world, &entity)),
             UiTarget::Tool(name) => {
                 name.is_empty()
                     || model::find_by_name(world, name).is_some_and(|e| model::is_tool(world, &e))
@@ -2535,6 +2472,7 @@ impl State {
             geo_pick: GeoPick::Model,
             boundary_pick: None,
             plane_pick: None,
+            model_align: None,
             locate_pick: None,
             locate_form_drawn: false,
             axis_pick: None,
@@ -2553,10 +2491,7 @@ impl State {
             geo_row_marked: Vec::new(),
             op_tab: 0,
             hidden_models: Vec::new(),
-            hidden_model_groups: Vec::new(),
-            expanded_model_groups: Vec::new(),
-            hidden_model_group_members: HashSet::new(),
-            model_group_view_synced_doc: Some(0),
+            model_groups: ModelGroupViewState::default(),
             dxf_units_prompt: None,
             sketch_ui: SketchUi::default(),
             hidden_stocks: Vec::new(),
@@ -2579,6 +2514,7 @@ impl State {
             show_gizmo_names: true,
             line_width: camcraft_app::view::LineWidth::default(),
             antialias: camcraft_app::view::Antialias::default(),
+            ui_scale: camcraft_app::view::UiScale::default(),
             samples_offered: crate::viewport::GUARANTEED_SAMPLES.to_vec(),
             show_all_paths: false,
             display: DisplayMode::default(),
@@ -2629,9 +2565,6 @@ impl State {
             tree_menu: None,
             retype_confirm: None,
             rename_draft: None,
-            rename_model_group: None,
-            select_all_model_group_name: false,
-            model_group_picker: None,
             dragging_op: None,
             pending: VecDeque::new(),
             picker_in_click: false,
@@ -2690,6 +2623,7 @@ impl State {
             },
             tool_shape_editor: None,
             tool_library: None,
+            guided_tool: None,
             component_lib: ComponentLib::default(),
             component_views: ComponentViews::default(),
             tool_list: ToolListCache::default(),
@@ -3320,9 +3254,7 @@ impl State {
         self.boundary_view.shown = false;
         self.op_ui.start_exit_pick = None;
         self.rename_draft = None;
-        self.rename_model_group = None;
-        self.select_all_model_group_name = false;
-        self.model_group_picker = None;
+        self.close_model_group_editors();
     }
 
     pub(crate) fn close_operation_editor(&mut self, name: &str) {
@@ -3545,7 +3477,6 @@ impl State {
         self.ai_chat.poll(&mut self.history);
         // #183: an agent's live calls, after the user's own clicks.
         crate::mcp_host::pump(self);
-        self.sync_model_group_view();
         self.ai_chat.poll(&mut self.history);
         drop(s);
         let s = span("commands/import+files");
@@ -3557,8 +3488,7 @@ impl State {
         // #31: a file the browser's picker has read since the last frame.
         self.take_picked_files();
         // #2428: non-blocking check for the one-shot startup update result.
-        self.poll_update_check();
-        self.sync_model_group_view();
+        self.poll_update_check(); self.sync_model_group_view();
         drop(s);
         // A refusal that no longer describes the page retires, with its
         // status-strip mirror (crate::feedback).
@@ -3599,16 +3529,7 @@ impl State {
     }
 
     pub(crate) fn run(&mut self, action: CommandKind) {
-        let before_entries = self.history.done_entry_ids();
-        let before_doc = self.doc_version;
-        self.run_action(action);
-        let history_changed = self.history.done_entry_ids() != before_entries;
-        if self.history.in_group() && history_changed {
-            self.history.cancel_group();
-        }
-        if history_changed || self.doc_version != before_doc {
-            self.reconcile_model_group_view();
-        }
+        self.run_action_with_model_groups(action);
     }
 
     fn run_action(&mut self, action: CommandKind) {
@@ -3632,8 +3553,10 @@ impl State {
             CommandKind::OpenModelDialog => self.open_model_dialog(),
             CommandKind::ImportFile(path) => self.import_path(path),
             CommandKind::NewDocument => {
+                self.guided_tool = None;
                 self.reset_ai_document();
                 self.abandon_imports();
+                self.setups_ui.guide = None;
                 self.project_path = None;
                 self.project_read_only = false;
                 self.hidden_stocks.clear();
@@ -3747,26 +3670,7 @@ impl State {
                 );
                 self.selection_version = self.selection_version.wrapping_add(1);
             }
-            CommandKind::CreateModelGroup { label, members } => {
-                self.dispatch_create_model_group(label, members);
-            }
-            CommandKind::RenameModelGroup { key, label } => {
-                self.dispatch_rename_model_group(&key, label);
-            }
-            CommandKind::SetModelGroupMembers { key, members } => {
-                self.dispatch_set_model_group_members(&key, members);
-            }
-            CommandKind::DeleteModelGroup(key) => self.dispatch_delete_model_group(&key),
-            CommandKind::BeginModelGroupRename(key) => self.begin_model_group_rename(&key),
-            CommandKind::OpenModelGroupChoice { model, row } => {
-                self.open_model_group_choice(&model, row);
-            }
-            CommandKind::OpenModelGroupMembers { group, row, anchor } => {
-                self.open_model_group_members(&group, row, anchor);
-            }
-            CommandKind::ToggleModelGroupVisibility(key) => {
-                self.toggle_model_group_visibility(&key);
-            }
+            CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
             CommandKind::Quit => self.request_quit = true,
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
@@ -3834,6 +3738,7 @@ impl State {
             CommandKind::SetupNoseToAxis { setup, value } => self.set_setup_nose(&setup, value),
             CommandKind::SetSetupWorkholdingRpm { setup, max_rpm } => self.set_workholding_rpm(&setup, max_rpm),
             CommandKind::SetSheetJob { setup, job } => self.set_sheet_job(&setup, job),
+            CommandKind::FaceToSize(spec) => self.face_to_size(&spec),
             CommandKind::EditMachineDialog => {
                 let (path, m) = machine::of(&self.world);
                 match m {
@@ -3913,20 +3818,11 @@ impl State {
             CommandKind::SetWcsFlip { flip } => self.dispatch_set_wcs_flip(flip),
             // #828: a new tool starts with the machine's default holder,
             // named in the status line (or why it was left off).
-            CommandKind::AddTool { name, tool } => match AddTool::with_holder(&self.world, &name, tool, HolderPick::MachineDefault) {
-                Ok(command) => {
-                    let number = command.number();
-                    // #3792: a speed outside the machine's range is said here too.
-                    let notes: Vec<String> = command.note().into_iter().chain(command.warning()).collect();
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    self.status = match notes.is_empty() {
-                        false => format!("tool {name} added (T{number}) - {}", notes.join(" - ")),
-                        true => format!("tool {name} added (T{number})"),
-                    };
-                }
-                Err(err) => self.refuse(ErrorScope::Tool, format!("tool not added: {err}")),
-            },
+            CommandKind::AddTool { name, tool } => {
+                let command = AddTool::with_holder(&self.world, &name, tool, HolderPick::MachineDefault);
+                self.land_added_tool(&name, command);
+            }
+            CommandKind::FinishGuidedTool => self.finish_guided_tool(),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {
                     Ok(command) => {
@@ -4200,6 +4096,7 @@ impl State {
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("mark reviewed failed: {err}")),
             },
+            CommandKind::GenerateOperationDraft(name) => self.generate_operation(&name),
             CommandKind::GenerateOperation(name) => {
                 // Generation happens in the constructor (a refusal writes
                 // nothing); the status line reports what was produced.
@@ -4263,6 +4160,7 @@ impl State {
                     }
                 }
             }
+            CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
             CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
@@ -4381,18 +4279,7 @@ impl State {
                 }
             }
             CommandKind::TagFixture { name, setup } => {
-                if let Some((key, def)) =
-                    camcraft_app::model_group::group_of_model(&self.world, &name)
-                {
-                    self.refuse(
-                        ErrorScope::Setup,
-                        format!(
-                            "fixture not marked: remove {name} from model group {} ({key}) first",
-                            def.label
-                        ),
-                    );
-                    return;
-                }
+                if self.refuse_grouped_fixture(&name) { return; }
                 match TagFixture::new(&self.world, &name, setup.as_deref()) {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
@@ -4501,13 +4388,8 @@ impl State {
                 }
             }
             CommandKind::MoveModelBy { name, delta } => self.move_model_by(&name, delta),
-            CommandKind::MoveModelGroupBy { group, axis, distance } => {
-                self.move_model_group_by(&group, axis, distance)
-            }
+            CommandKind::AlignModelToZ { model, picks, lay } => self.align_model_to_z(&model, &picks, lay),
             CommandKind::TurnModelBy { name, axis, angle_rad } => self.turn_model_by(&name, axis, angle_rad),
-            CommandKind::TurnModelGroupBy { group, axis, angle_rad } => {
-                self.turn_model_group_by(&group, axis, angle_rad)
-            }
             CommandKind::RepairModel { name, weld_tol, max_hole_edges } => {
                 match RepairModel::new(&self.world, &name, weld_tol, max_hole_edges) {
                     Ok(command) => {
@@ -4552,6 +4434,8 @@ impl State {
             CommandKind::ImportDxf { source, units } => self.import_dxf(source, units),
             CommandKind::ResolveDxfUnits(units) => self.resolve_dxf_units(units),
             CommandKind::MoveSketch { name, x, y, angle_deg } => self.move_sketch(&name, x, y, angle_deg),
+            CommandKind::AddQuickOp { recipe, tool, depth } => self.add_quick_op(recipe, &tool, depth),
+            CommandKind::EditSketchRecipe { name, recipe } => self.edit_sketch_recipe(&name, recipe),
             CommandKind::InsertBuiltinVise { setup, params, fit_stock, pos, yaw_deg } => {
                 self.insert_builtin_vise(setup, &params, fit_stock, pos, yaw_deg);
             }
@@ -4792,9 +4676,7 @@ impl State {
                         }
                         Err(err) => self.status = format!("import refused: {err}"),
                     }
-                } else if !model::name_is_free(&self.world, &name) {
-                    self.status = format!("import refused: '{name}' is reserved by a model group");
-                } else {
+                } else if self.refuse_model_group_name(&name) {} else {
                     // Fresh model: the spawn path, unchanged.
                     self.history.execute(&self.world, command);
                     self.doc_version += 1;
@@ -5020,11 +4902,13 @@ impl State {
     /// Install a fully loaded replacement (disk or browser bytes, #1613).
     /// User preferences belong to the window, not to either document.
     fn reset_for_open(&mut self, loaded: World) {
+        self.guided_tool = None;
         use camcraft_app::commands::{color_vision_of, color_vision_set, theme_set};
         theme_set(&loaded, &theme_of(&self.world));
         color_vision_set(&loaded, color_vision_of(&self.world));
         self.reset_ai_document();
         self.abandon_imports();
+        self.setups_ui.guide = None;
         self.project_path = None;
         self.project_read_only = false;
         self.hidden_stocks.clear();

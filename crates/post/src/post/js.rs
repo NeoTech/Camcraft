@@ -10,10 +10,13 @@
 //! (`NativeFunction::from_fn_ptr` is a bare `fn`), so the prelude is
 //! pure JS and the Rust side *pulls*: it sets the globals
 //! (`properties`, `currentPosition`, `machine`), calls the hooks, and
-//! reads the output buffer back as JSON. One direction per seam.
+//! reads the output buffer back as JSON. One direction per seam. The
+//! one exception is a pure function with no state: `__tiltJoints`
+//! (#4417, `tilt_chain`), JSON in and out, so that the post and the
+//! machine check share one tilt-chain rule.
 
 use super::PostError;
-use boa_engine::{Context, JsValue, Source};
+use boa_engine::{Context, JsString, JsValue, NativeFunction, Source};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -98,14 +101,24 @@ impl Script {
         limits.set_loop_iteration_limit(1_000_000);
         limits.set_recursion_limit(64);
         limits.set_stack_size_limit(4096);
+        // #4417: the one tilt-chain rule, shared with the machine check.
+        ctx.register_global_callable(
+            JsString::from(super::tilt_chain::HOST_CALL),
+            1,
+            NativeFunction::from_fn_ptr(super::tilt_chain::host_call),
+        )
+        .map_err(|e| PostError::Script(format!("{e}")))?;
         let host = format!(
-            "var _maxOutputLines = {}; var _outputOperation = {};\n{PRELUDE}\n{}\n{}\n{}\n{}",
+            "var _maxOutputLines = {}; var _outputOperation = {};\n{PRELUDE}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{}",
             output_budget.max,
             serde_json::to_string(operation)?,
             super::rotary_cap::ROTARY_CAP,
             super::arc_guard::ARC_GUARD_JS,
+            super::arc_fit::ARC_FIT_JS,
             super::wire_offset::WIRE_OFFSET_JS,
-            super::explain::EXPLAIN_JS
+            super::explain::EXPLAIN_JS,
+            tilt_chain = super::tilt_chain::TILT_CHAIN_JS,
+            cut_resume = super::cut_resume::CUT_RESUME_JS,
         );
         ctx.eval(Source::from_bytes(host.as_bytes()).with_path(std::path::Path::new("host.js")))
             .map_err(|e| PostError::Script(format!("{e}")))?;

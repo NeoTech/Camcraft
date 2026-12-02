@@ -40,7 +40,7 @@ A failed test shows the cause (for example a rejected key, an unknown model,
 billing, a rate limit or the network), the model and host, what to try, and
 the provider's error text. The key is never shown. The app log gets the same
 text, so you can add it to a bug report.
-The provider can bill this request. Clear **Offline only** before a cloud test.
+The provider can bill this request. Clear **Offline only** in **Settings > AI** before a cloud test.
 **Remove** deletes the keychain entry only. It does not revoke the key at
 the provider or remove an environment variable.
 
@@ -86,7 +86,7 @@ Google AI Studio with your Google account.
 | OpenAI Chat (Cloud) | OPENAI_API_KEY | Select this preset for the Chat Completions API. Enter a model ID supported by that API. |
 | Gemini (Cloud) | GEMINI_API_KEY | Select this preset and enter an available Google Gemini model ID. |
 
-Clear **Offline only** to use a cloud provider. Send a read-only request:
+Clear **Offline only** in **Settings > AI** to use a cloud provider. Send a read-only request:
 “Read the current job and tell me which setup is active. Change nothing.”
 Check that the returned setup matches the Browser.
 
@@ -142,7 +142,7 @@ model named in **Model** if it is missing, then select **Test** again.
 
 1. Choose **Offline local (Ollama)**.
 2. Enter the exact installed model name in **Model**.
-3. Tick **Offline only**.
+3. Tick **Offline only** in **Settings > AI**. The AI Chat has a link to it.
 4. Send the read-only request above.
 
 Set these environment variables before `ollama serve`:
@@ -165,7 +165,7 @@ The local tool set includes `rename_operation`, `edit_tool` and
 edit a tool and set the work material. These tools keep their usual
 checks, confirmation and undo.
 
-**Offline only** is saved in the app preferences. It blocks cloud presets
+**Offline only** is in **Settings > AI** and is saved in the app preferences. It blocks cloud presets
 before a request leaves the app. The HTTP client also restricts the
 connection to loopback endpoints. It does not configure an external agent:
 set that agent's model and network policy separately.

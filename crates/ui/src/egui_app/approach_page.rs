@@ -253,6 +253,11 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             out.push(format!("warning: {n}"));
             continue;
         }
+        // #4739: the levels a 3D Pocket skipped keep material: say so.
+        if n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) {
+            out.push(format!("warning: {n}"));
+            continue;
+        }
         let stand_in = camcraft_app::machining2d::is_entry_stand_in(n);
         let fix = if n.contains("not centre-cutting") {
             "fix: a centre-cutting tool, or a Helix / Ramp entry that fits"
@@ -288,6 +293,17 @@ mod top_stock_tests {
     #[test]
     fn the_waterlines_off_note_is_a_visible_warning() {
         let note = format!("{} 6 steep flank facet(s) (>45 deg) left uncut", camcraft_app::finishing3d::WATERLINES_OFF_NOTE);
+        assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+    }
+
+    /// #4739: the 3D Pocket note that names its skipped levels reaches the
+    /// op page as a warning line, so the op never reads as a clean result.
+    #[test]
+    fn the_skipped_levels_note_is_a_visible_warning() {
+        let note = format!(
+            "{} for the 8 mm tool and 0 mm stock to leave. Material stays at these levels: Z15.8, Z14.5, Z14.1",
+            camcraft_app::machining3d::SKIPPED_LEVELS
+        );
         assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
     }
 

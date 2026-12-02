@@ -19,10 +19,12 @@ mod chain_memo;
 mod patch_memo;
 mod geometry;
 mod toolpath;
+mod tool_attachment;
 
 pub use chain_memo::{chain_walks, resolve_chain};
 pub use patch_memo::{patch_builds, patch_rings, patches};
 pub use toolpath::toolpath_nonempty;
+pub use tool_attachment::{ToolAttachment, tool_attachment_of};
 pub use geometry::{feature_digests, features_of, features_of_local, features_of_shared, geometry_signature};
 use crate::tools::Tool;
 
@@ -115,7 +117,8 @@ pub fn find_by_name(world: &World, name: &str) -> Option<Entity> {
 
 /// A fresh stable entity key must not shadow an existing entity or a
 /// model-group display label. Load and undo restore names through
-/// [`spawn`], while every fresh-name constructor uses this door.
+/// [`spawn`], while every fresh-name constructor must use this door;
+/// otherwise a later project save refuses the duplicate name.
 #[must_use]
 pub fn name_is_free(world: &World, name: &str) -> bool {
     find_by_name(world, name).is_none()

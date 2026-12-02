@@ -6,7 +6,7 @@ use egui::Ui;
 
 use camcraft_app::model_group;
 
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, ModelGroupAction, State};
 
 use super::theme::Tokens;
 
@@ -25,10 +25,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, key: String, pal: &Tokens) {
     if ui.small_button("Rename group").clicked() {
         state
             .pending
-            .push_back(CommandKind::BeginModelGroupRename(key.clone()));
+            .push_back(CommandKind::ModelGroup(ModelGroupAction::BeginRename(
+                key.clone(),
+            )));
     }
     if state
-        .rename_model_group
+        .model_groups.rename_model_group
         .as_ref()
         .is_some_and(|(rename_key, _)| rename_key == &key)
     {
@@ -51,24 +53,26 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, key: String, pal: &Tokens) {
                 .on_hover_text(format!("Remove {member} from this group"))
                 .clicked()
             {
-                state.pending.push_back(CommandKind::SetModelGroupMembers {
+                state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
                     key: key.clone(),
                     members,
-                });
+                }));
             }
         });
     }
     let add = ui.button("Add models…");
     if add.clicked() {
-        state.pending.push_back(CommandKind::OpenModelGroupMembers {
+        state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::OpenMembers {
             group: key.clone(),
             row: None,
             anchor: Some([add.rect.left(), add.rect.bottom()]),
-        });
+        }));
     }
     ui.add_space(6.0);
     if ui.button("Delete group (keep models)").clicked() {
-        state.pending.push_back(CommandKind::DeleteModelGroup(key));
+        state
+            .pending
+            .push_back(CommandKind::ModelGroup(ModelGroupAction::Delete(key)));
     }
     super::model_group_menu::page_picker(ui, state, pal);
 }

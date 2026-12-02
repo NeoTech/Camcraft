@@ -8,6 +8,7 @@ type H = Harness<'static, ShellUi>;
 
 /// Every anchor exists, sits inside `container`, and stacks top to bottom.
 fn assert_stack_in(h: &H, container: egui::Rect, who: &str, anchors: &[&str]) {
+    super::name_census::census(h, &format!("window: {who}"));
     let mut last: Option<(&str, f32)> = None;
     for a in anchors {
         let Some(node) = h.query_by_label(a) else {
@@ -289,21 +290,31 @@ fn layout_window_panel_setups() {
     );
 }
 
-/// #2818: the Display menu of the viewport toolbar. It opens above its
-/// button, inside the viewport, with its groups from top to bottom.
-#[test]
-fn layout_window_display_menu() {
-    // The plan's smallest screen (#4245, 1366 x 768): at 720 px high the
-    // menu bar (#4484) leaves too little room above the Display button.
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(1366.0, 768.0))
-        .build_ui_state(frame, ShellUi::seeded());
+/// The shell at `size` with the viewport's Display menu open: the
+/// harness, the viewport pane and the Display button.
+fn display_menu_at(size: Vec2) -> (H, egui::Rect, egui::Rect) {
+    let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
     h.run();
     let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport leaf");
     let button = hud(h.state()).nav_rect(viewcube::Nav::Display);
     let bar = crate::egui_app::viewport_bar::bar_rect(pane);
     assert!(bar.contains_rect(button), "the Display button sits in the toolbar");
     click_viewport(&mut h, button.center());
+    h.run_steps(2);
+    let menu = h.ctx.memory(|m| m.area_rect(egui::Id::new("viewport-display-menu"))).expect("the Display menu is open");
+    assert!(menu.bottom() <= button.top(), "{size:?}: the menu {menu:?} covers the Display button {button:?}");
+    assert!(pane.expand(1.0).contains_rect(menu), "{size:?}: the menu {menu:?} leaves the viewport {pane:?}");
+    (h, pane, button)
+}
+
+/// #2818: the Display menu of the viewport toolbar. It opens above its
+/// button, inside the viewport, with its groups from top to bottom.
+/// #4491: at 1280 x 720 (the menu bar of #4484 takes room) the menu also
+/// stays above its button; its rows scroll there.
+#[test]
+fn layout_window_display_menu() {
+    // The plan's smallest screen (#4245, 1366 x 768).
+    let (h, pane, button) = display_menu_at(Vec2::new(1366.0, 768.0));
     assert_stack_in(
         &h,
         pane,
@@ -331,6 +342,9 @@ fn layout_window_display_menu() {
     );
     let last = h.get_by_label("Ambient occlusion").rect();
     assert!(last.bottom() <= button.top(), "the menu stands above the Display button");
+    // #4491: a low window. The first group shows from the top of the menu.
+    let (h, pane, _) = display_menu_at(Vec2::new(1280.0, 720.0));
+    assert_stack_in(&h, pane, "Display menu at 720 px", &["Display mode", "Shaded, with edges", "Shaded"]);
 }
 
 /// #4493: the Settings window at the plan's smallest screen (1366 x 768).
@@ -345,14 +359,24 @@ fn layout_window_settings() {
     crate::egui_app::settings_window::open(&mut h.state_mut().state);
     h.run_steps(3);
     let title = crate::egui_app::settings_window::TITLE;
-    assert_window_layout(&h, title, &["Appearance", "Graphics", "Graphics device", "Updates"]);
+    assert_window_layout(
+        &h,
+        title,
+        &["Appearance", "Graphics", "Graphics device", "Tools and import", "AI", "Updates"],
+    );
     assert_window_layout(&h, title, &["Colour theme", "Colour vision", "Reset to defaults"]);
     h.get_by_label("Graphics").click();
     h.run_steps(2);
-    assert_window_layout(&h, title, &["Line width", "Anti-aliasing", "Reset to defaults"]);
+    assert_window_layout(&h, title, &["Line width", "Anti-aliasing", "Show origin names", "Reset to defaults"]);
     h.get_by_label("Graphics device").click();
     h.run_steps(2);
     assert_window_layout(&h, title, &["Adapter", "Backend", "Sample counts"]);
+    h.get_by_label("Tools and import").click();
+    h.run_steps(2);
+    assert_window_layout(&h, title, &["Import tool holders", "Reset to defaults"]);
+    h.get_by_label("AI").click();
+    h.run_steps(2);
+    assert_window_layout(&h, title, &["Offline only", "Reset to defaults"]);
     h.get_by_label("Updates").click();
     h.run_steps(2);
     assert_window_layout(&h, title, &["Check for updates", "Reset to defaults"]);

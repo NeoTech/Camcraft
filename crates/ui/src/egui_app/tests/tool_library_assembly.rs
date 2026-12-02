@@ -34,7 +34,7 @@ pub(super) fn window() -> H {
 /// #3930: a tall shell with `name` open in the window, so the whole Tool
 /// tab (the assembly group and the Body section) is in view.
 pub(super) fn tall_window(name: &str) -> H {
-    let mut h = Harness::builder().with_size(egui::vec2(1280.0, 1400.0)).build_ui_state(super::frame, ShellUi::seeded());
+    let mut h = Harness::builder().with_size(egui::vec2(1280.0, 1600.0)).build_ui_state(super::frame, ShellUi::seeded());
     h.run_steps(2);
     open_in_window(&mut h, name);
     h
@@ -280,7 +280,7 @@ fn the_body_section_imports_into_the_window_draft_only() {
 #[test]
 fn a_turning_tool_has_the_body_section_and_no_holder_pick() {
     const INSERT: &str = "TN-1600-0R8";
-    let mut h = Harness::builder().with_size(egui::vec2(1280.0, 1400.0)).build_ui_state(super::frame, ShellUi::seeded());
+    let mut h = Harness::builder().with_size(egui::vec2(1280.0, 1600.0)).build_ui_state(super::frame, ShellUi::seeded());
     h.run_steps(2);
     super::rack(&mut h.state_mut().state, &[INSERT]);
     h.run_steps(2);

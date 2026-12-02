@@ -130,6 +130,20 @@ fn the_shell_transport_has_the_steps_and_names_the_operation() {
     assert!(h.query_by_label_contains(&format!("{first} · ")).is_some(), "the readout names the current operation");
 }
 
+/// #5018: the scrub and the speed of the shell transport have no visible
+/// label. Their accessible names (#1119, #4617) are the only names they
+/// have, so the shell keeps each one.
+#[test]
+fn the_shell_transport_names_the_scrub_and_the_speed() {
+    let mut h = shell_harness();
+    h.state_mut().state.sim = Some(Sim { t: 0.0, playing: false, speed: 1.0 });
+    h.run_steps(3);
+    for (role, name) in [(Role::Slider, "Simulation time"), (Role::ComboBox, "Playback speed")] {
+        let n = h.query_all_by_role_and_label(role, name).count();
+        assert_eq!(n, 1, "the transport has one {role:?} named {name:?}");
+    }
+}
+
 /// Review of PR #2763 and the #2238 frame-cost rule: the transport walks
 /// a timeline's segments one time, not in each frame. Still frames give
 /// the same kept starts (a counter: the same `Arc`, no new walk). A

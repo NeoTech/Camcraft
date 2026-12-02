@@ -288,13 +288,16 @@ fn contour_without_do_not_touch_keeps_same_toolpath() {
     assert!(posted["lines"].as_u64().is_some_and(|n| n > 0));
     let before = std::fs::read_to_string(&nc).expect("read baseline nc");
 
-    // No "picks" clears the protection (an empty list is refused).
-    c.ok("set_operation_do_not_touch", json!({ "operation": op_name, "clearance": 0.0 }));
-    c.ok("generate", json!({ "name": op_name }));
+    // Clearing protection that is already absent keeps the generated path.
+    let unchanged = c.ok("set_operation_do_not_touch", json!({ "operation": op_name, "clearance": 0.0 }));
+    assert_eq!(unchanged["status"], "ok");
     let nc2 = dir.join("empty_dnt.nc");
     c.ok("post", json!({ "output": nc2.display().to_string(), "post": "Fanuc" }));
     let after = std::fs::read_to_string(&nc2).expect("read empty dnt nc");
     assert_eq!(before, after, "empty Do not touch must preserve Contour output");
+    c.ok("undo", json!({}));
+    let job = c.ok("get_job", json!({}));
+    assert_eq!(job["operations"][0]["status"], "never", "one undo takes back generation");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

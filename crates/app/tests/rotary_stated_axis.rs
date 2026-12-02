@@ -42,7 +42,7 @@ use camcraft_app::commands::{
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
-use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -143,6 +143,10 @@ fn parallel_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         retract_z: None,
         top_z: Height::fixed(6.0),
         bottom_z: Height::fixed(1.0),
+        clearance_r: None,
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
@@ -168,6 +172,10 @@ fn contour_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         retract_z: None,
         top_z: Height::fixed(16.0),
         bottom_z: Height::fixed(-14.0),
+        clearance_r: None,
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
@@ -223,6 +231,8 @@ fn offset(stated_axis: Option<[f64; 3]>) -> OpParams {
         clearance_z: Height::fixed(25.0),
         top_z: Height::fixed(16.0),
         bottom_z: Height::fixed(-14.0),
+        clearance_r: None,
+        top_r: None,
         stepdown: 0.5,
         feed: 500.0,
         plunge_feed: 100.0,
@@ -504,7 +514,7 @@ fn a_v77_file_opens_and_a_newer_file_is_refused() {
     let saved: serde_json::Value = serde_json::from_str(&text).expect("json");
     assert_eq!(saved["version"], serde_json::json!(project::PROJECT_VERSION), "{text}");
     let mut future = saved.clone();
-    future["version"] = serde_json::json!(project::PROJECT_VERSION + 1);
+    future["version"] = serde_json::json!(project::NEWEST_PROJECT_VERSION + 1);
     let back = camcraft_app::world::new_world();
     let raw = serde_json::to_string(&future).expect("json");
     let err = project::open(&back, &raw).expect_err("a future version is refused");
@@ -549,4 +559,46 @@ fn a_stated_axis_on_every_rotary_kind_needs_the_new_reader() {
         };
         assert_eq!(read, Some([1.0, 0.0, 0.0]), "{kind}: the stated direction survives the round trip");
     }
+}
+
+/// #4687: the laid bar's window. A height that names a world plane
+/// (the defaults, TopOfModel / BottomOfModel) names no station and
+/// leaves the bar whole; a Fixed pair is the stations and clips.
+fn laid_offset_with(top: Height, bottom: Height) -> (Vec<camcraft_app::cl::Move>, Vec<String>) {
+    let mut params = offset(None);
+    if let OpParams::RotaryOffset { top_z, bottom_z, .. } = &mut params {
+        (*top_z, *bottom_z) = (top, bottom);
+    }
+    let world = world_on(bar(0), params, None);
+    generate(&world).expect("the laid bar generates");
+    let e = model::find_by_name(&world, "OP").expect("op");
+    let c = model::toolpath_of(&world, &e).expect("a cached path");
+    (c.path.moves, c.path.notes)
+}
+
+fn cut_x(moves: &[camcraft_app::cl::Move]) -> (f64, f64) {
+    moves
+        .iter()
+        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
+        .map(|m| m.to.x)
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)))
+}
+
+#[test]
+fn a_laid_bar_with_model_heights_is_roughed_whole() {
+    let (moves, notes) = laid_offset_with(
+        Height::of(HeightReference::TopOfModel, 0.0),
+        Height::of(HeightReference::BottomOfModel, 0.0),
+    );
+    let (lo, hi) = cut_x(&moves);
+    assert!(lo < -12.0 && hi > 12.0, "the default heights clipped the bar: {lo}..{hi}");
+    assert!(notes.iter().all(|n| !n.contains("height window")), "{notes:?}");
+}
+
+#[test]
+fn a_laid_bar_with_fixed_heights_is_roughed_between_them() {
+    let (moves, notes) = laid_offset_with(Height::fixed(10.0), Height::fixed(-6.0));
+    let (lo, hi) = cut_x(&moves);
+    assert!(lo >= -9.0 - 1e-6 && hi <= 13.0 + 1e-6 && lo > -12.0 && hi < 12.0, "cuts left the window +- the ball radius: {lo}..{hi}");
+    assert!(notes.iter().any(|n| n.contains("height window")), "{notes:?}");
 }

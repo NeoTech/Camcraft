@@ -13,6 +13,17 @@ impl Tool {
     /// and geometrically consistent for its kind.
     #[must_use]
     pub fn why_not_sane(&self) -> Option<String> {
+        self.sanity_refusal(false)
+    }
+
+    /// Project load may hold a dovetail that passes this check and fails
+    /// [`Self::why_not_sane`] on the corner radius limit or arc fit.
+    #[must_use]
+    pub fn why_not_sane_for_project_load(&self) -> Option<String> {
+        self.sanity_refusal(self.kind == ToolKind::Dovetail)
+    }
+
+    fn sanity_refusal(&self, allow_held_corner: bool) -> Option<String> {
         let named = [
             ("diameter", self.diameter),
             ("corner radius", self.corner_r),
@@ -39,7 +50,7 @@ impl Tool {
         if self.corner_r < 0.0 {
             return Some(format!("corner radius {} mm is negative", self.corner_r));
         }
-        if self.corner_r > d * 0.5 {
+        if !allow_held_corner && self.corner_r > d * 0.5 {
             return Some(format!("corner radius {} mm is more than half the {d} mm diameter", self.corner_r));
         }
         if self.tip_angle >= 180.0 {
@@ -106,12 +117,12 @@ impl Tool {
         if let Some(why) = crate::form_mill::refusal(self) {
             return Some(why);
         }
-        self.kind_rule()
+        self.kind_rule(allow_held_corner)
     }
 
     /// The kind-scoped rules: each kind's own fields (see the notes on
     /// [`ToolKind`]); an inert field may carry any sane number.
-    fn kind_rule(&self) -> Option<String> {
+    fn kind_rule(&self, allow_held_corner: bool) -> Option<String> {
         let (d, a, w, r) = (self.diameter, self.tip_angle, self.width, self.nose_radius);
         match self.kind {
             // A point that cannot self-center is not a drill, and a tap
@@ -164,7 +175,11 @@ impl Tool {
             ToolKind::Wire => crate::wire::refusal(self),
             ToolKind::Electrode => self.electrode_rule(),
             ToolKind::ThreadMill | ToolKind::ThreadMillSingle => self.thread_mill_rule(),
-            ToolKind::TSlot | ToolKind::Keyseat | ToolKind::Dovetail | ToolKind::Lollipop => crate::undercut::refusal(self),
+            ToolKind::TSlot | ToolKind::Keyseat | ToolKind::Dovetail | ToolKind::Lollipop => {
+                crate::undercut::refusal_with_corner_hold(self, allow_held_corner)
+            }
+            // #3573: a reamer's lead chamfer and a counterbore's pilot.
+            ToolKind::Reamer | ToolKind::Counterbore => crate::hole_kinds::refusal(self),
             // No kind rule, or each guarded rule above held. Each kind is
             // named, with no catch-all: a new `ToolKind` does not compile
             // until this match names it (#2505).

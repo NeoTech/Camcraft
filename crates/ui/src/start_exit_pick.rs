@@ -1,6 +1,6 @@
-//! The 2D Contour page's Start point / Exit point viewport pick (#1448,
-//! #1473 item 2): while armed on the Lead in / Lead out tab, a click on a
-//! part or stock face, edge or corner writes its model `(x, y)` into the
+//! Start point / Exit point viewport picks for 2D Contour and the slot
+//! kinds (#1448, #1473 item 2, #3325). On the Lead in / Lead out tab, an
+//! armed click on a part or stock face, edge or corner writes model `(x, y)` into the
 //! page draft (`OpUi::params`'s `picks`). Apply / Generate then rides `EditOperationParams`,
 //! undoable like any parameter edit; leaving the tab, closing the editor,
 //! clearing a point, or applying disarms the pick. Fixtures and tilted
@@ -18,7 +18,7 @@ use camcraft_app::units;
 use crate::interact::project_uv;
 use crate::state::{State, UiTarget};
 
-/// Which contour point a viewport pick sets.
+/// Which path point a viewport pick sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartExitRole {
     Start,
@@ -53,6 +53,7 @@ pub(crate) fn act_id() -> egui::Id {
 
 /// Arm viewport picking for `role` without inventing a coordinate.
 pub fn arm(state: &mut State, role: StartExitRole) {
+    crate::pick_collectors::activate(state, crate::pick_collectors::Collector::StartExit);
     state.op_ui.start_exit_pick = Some(role);
     state.status = format!("Picking {}: click on the part or stock in the viewport", role.label());
 }
@@ -80,7 +81,7 @@ pub fn collecting(state: &State) -> bool {
         && state.panels_open.properties
         && state.properties_shown
         && state.op_tab == crate::egui_app::op_tabs::SEC_LEADS
-        && matches!(state.op_ui.params, OpParams::Contour { .. } | OpParams::Slot { .. })
+        && matches!(state.op_ui.params, OpParams::Contour { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. })
         && state.pane_target() == UiTarget::Operation(state.op_ui.name.clone())
 }
 
@@ -105,13 +106,14 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         state.status = format!("that pick on '{}' has no finite position", found.entity);
         return;
     }
-    // #3325: the Slot takes the same pick as the 2D Contour.
+    // #3325: both slot kinds take the same viewport pick as the 2D Contour.
     let kind = state.op_ui.params.kind().info().label;
-    let (OpParams::Contour { picks, tilt, .. } | OpParams::Slot { picks, tilt, .. }) = &mut state.op_ui.params else {
+    let tilted = state.op_ui.params.tilt().is_some();
+    let (OpParams::Contour { picks, .. } | OpParams::Slot { picks, .. } | OpParams::TrochoidalSlot { picks, .. }) = &mut state.op_ui.params else {
         state.op_ui.start_exit_pick = None;
         return;
     };
-    if tilt.is_some() {
+    if tilted {
         state.status = format!("{kind}: clear tilt before picking the {}", role.label());
         return;
     }
@@ -141,8 +143,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
 pub(crate) type Seg = ([f32; 2], [f32; 2]);
 
 /// Screen-space viewport uv markers for the drafted `(start, exit)` points
-/// projected at the contour's resolved `top_z`, shown only while the Contour's
-/// Lead in / Lead out tab is visible.
+/// projected at the operation's resolved `top_z` on the Lead in / Lead out tab.
 #[must_use]
 pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
     let mut start_segs = Vec::new();
@@ -155,7 +156,9 @@ pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
     {
         return (start_segs, exit_segs);
     }
-    let (OpParams::Contour { picks, top_z, tilt: None, .. } | OpParams::Slot { picks, top_z, tilt: None, .. }) = &state.op_ui.params else {
+    let (OpParams::Contour { picks, top_z, tilt: None, .. }
+    | OpParams::Slot { picks, top_z, tilt: None, .. }
+    | OpParams::TrochoidalSlot { picks, top_z, .. }) = &state.op_ui.params else {
         return (start_segs, exit_segs);
     };
     let Some(op) = model::find_by_name(&state.world, &state.op_ui.name)
@@ -268,6 +271,27 @@ mod tests {
         assert!(picks.start.is_empty());
         assert_eq!(picks.exit, vec![camcraft_app::path_picks::PathPick::xy(Point2::new(60.0, 18.0))]);
         assert_eq!(marks(&st, 1.5).1.len(), 2, "the exit point renders its X-cross");
+    }
+
+    #[test]
+    fn a_trochoidal_slot_takes_both_viewport_picks_and_shows_their_marks() {
+        let mut st = contour_state();
+        st.op_ui.params = crate::operations::retype(&st.op_ui.params, operation::OpType::TrochoidalSlot.ordinal());
+        let OpParams::TrochoidalSlot { a, b, .. } = &st.op_ui.params else {
+            panic!("expected a Trochoidal Slot");
+        };
+        let (a, b) = (*a, *b);
+        for (role, at) in [(StartExitRole::Start, b), (StartExitRole::Exit, a)] {
+            arm(&mut st, role);
+            assert!(collecting(&st), "the armed Lead tab collects the click");
+            take(&mut st, &wall_hit("Block", [at.x, at.y, 15.0]));
+            assert!(st.status.starts_with(&format!("Trochoidal slot {}", role.label())), "{}", st.status);
+        }
+        let picks = st.op_ui.params.path_picks();
+        assert_eq!(picks.start[0].xy, b);
+        assert_eq!(picks.exit[0].xy, a);
+        let (start, exit) = marks(&st, 1.5);
+        assert_eq!((start.len(), exit.len()), (4, 2), "the bore and exit both have viewport marks");
     }
 
     #[test]

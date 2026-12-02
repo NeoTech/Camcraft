@@ -166,6 +166,78 @@ fn operation_menu_creates_a_kind() {
     );
 }
 
+/// #4498: the menu text of each row. A row that opens a dialog ends with
+/// "…"; a row that acts at once does not.
+#[test]
+fn menu_rows_end_with_an_ellipsis_only_where_they_open_a_dialog() {
+    const DIALOG: [&str; 5] = ["file.model", "file.project", "file.save_as", "file.post", "file.settings"];
+    for m in panes::Menu::ALL {
+        for r in panes::menu_rows(m) {
+            let text = r.menu_label.unwrap_or(r.label);
+            assert_eq!(text.ends_with('\u{2026}'), DIALOG.contains(&r.id), "{}: menu text {text:?}", r.id);
+            assert!(!r.label.ends_with('\u{2026}') || r.ribbon.is_none(), "{}: the ribbon keeps its short caption", r.id);
+        }
+    }
+}
+
+/// The ids of one menu, one inner list for each group, in menu order.
+fn groups(m: panes::Menu) -> Vec<Vec<&'static str>> {
+    let mut out: Vec<Vec<&'static str>> = Vec::new();
+    let mut last = None;
+    for r in panes::menu_rows(m) {
+        if last != Some(r.group) {
+            out.push(Vec::new());
+            last = Some(r.group);
+        }
+        if let Some(g) = out.last_mut() {
+            g.push(r.id);
+        }
+    }
+    out
+}
+
+/// #4498: the File and Edit menus list their groups in the stated order.
+#[test]
+fn file_and_edit_menus_list_their_groups_in_order() {
+    assert_eq!(
+        groups(panes::Menu::File),
+        vec![
+            vec!["file.new", "file.project"],
+            vec!["file.save", "file.save_as"],
+            vec!["file.model"],
+            vec!["file.post"],
+            vec!["file.settings"],
+            vec!["file.quit"],
+        ]
+    );
+    assert_eq!(
+        groups(panes::Menu::Edit),
+        vec![vec!["edit.undo", "edit.redo"], vec!["edit.copy", "edit.paste", "edit.delete"]]
+    );
+    assert_eq!(groups(panes::Menu::View), vec![vec!["view.panels", "view.theme"], vec!["view.projection"]]);
+}
+
+/// #4498: the File menu shows the dialog rows with "…", and the command
+/// that makes a toolpath is "Generate" in the ribbon and in the menu.
+#[test]
+fn file_menu_text_and_generate_in_ribbon_and_menu() {
+    let mut h = shell_harness();
+    h.run();
+    assert_eq!(panes::text_of(Cmd::Run, &h.state().state), "Generate", "the ribbon's word");
+    assert_eq!(h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(), 1, "the ribbon cell");
+    assert!(h.query_by_role_and_label(Role::Button, "Run").is_none(), "no cell says Run");
+    open_menu(&mut h, "File");
+    for row in ["Open\u{2026}", "Save As\u{2026}", "Import model\u{2026}", "Post\u{2026}", "Settings\u{2026}", "Quit"] {
+        assert!(h.query_by_role_and_label(Role::Button, row).is_some(), "File menu row {row:?}");
+    }
+    open_menu(&mut h, "Operation");
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(),
+        2,
+        "the ribbon cell and the menu row"
+    );
+}
+
 /// #1953: the menu bar's coarse layout. The six menus sit in one row at
 /// the top of the window, in bar order, and the ribbon (its workspace tabs
 /// and its cells) starts below them.

@@ -1,7 +1,7 @@
 //! Split from `drilling.rs` by M5.0.1; structure only.
 
 use super::hole::{
-    auto_kind, through_tip_run, CHIP_BREAK, CycleChoice, CycleParams, FIT_TOL, Hole, SPOT_DEPTH,
+    auto_kind, peck_step, through_tip_run, CHIP_BREAK, CycleChoice, CycleParams, FIT_TOL, Hole, SPOT_DEPTH,
 };
 
 use crate::cl::{lattice, Cycle, CycleKind, MoveKind, PathBuilder, Toolpath};
@@ -94,6 +94,20 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
             _ => resolve_choice(p),
         };
         refuse_solid_cycle(p.tool, kind, mouth)?;
+        // #3573: a counterbore wider than the hole is cut to a stated
+        // depth. With none it would follow the narrow hole to its floor.
+        if p.tool.kind == ToolKind::Counterbore && p.bottom_z.is_none() && (h.stepped || 0.5 * d > h.radius + FIT_TOL) {
+            return Err(GenError::invalid_at(
+                format!(
+                    "counterbore dia. {d} is wider than the dia. {} hole at ({}, {}): state the counterbore depth \
+                     (the hole bottom) - without it the cycle would run to the hole's floor",
+                    2.0 * h.radius,
+                    h.xy.x,
+                    h.xy.y
+                ),
+                mouth,
+            ));
+        }
         // The bore door (M8.3): the slide's whole cutting diameter
         // travels inside the hole's wall, so a tool wider than the
         // wall's radius is a wall-cutting plunge. And a stepped hole
@@ -135,8 +149,7 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
                 b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, p.r_z), None);
             }
             CycleKind::Peck | CycleKind::Deep => {
-                let auto = if kind == CycleKind::Peck { 3.0 * d } else { d };
-                let step = if p.peck > 0.0 { p.peck } else { auto }.max(0.25 * d);
+                let step = peck_step(p.peck, kind, d);
                 if !(step.is_finite() && step > 0.0) || (p.r_z - bottom) / step > 4096.0 {
                     return Err(GenError::Invalid("peck plan unusable".into()));
                 }
@@ -156,7 +169,11 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
                         p.r_z
                     };
                     b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, up), None);
-                    t = (t - step).max(bottom);
+                    let next = (t - step).max(bottom);
+                    if next >= t {
+                        return Err(GenError::Invalid("peck plan unusable: a peck makes no progress".into()));
+                    }
+                    t = next;
                 }
                 if kind == CycleKind::Peck {
                     b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, p.r_z), None);
@@ -244,6 +261,10 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
 /// `at` is the hole's mouth: the sentence names its X and Y, the
 /// refusal points at it (#261 part 2).
 pub(super) fn refuse_solid_cycle(tool: &crate::tools::Tool, kind: CycleKind, at: Point3) -> Result<(), GenError> {
+    // #3573: no check reads a counterbore's pilot yet, on any cycle.
+    if let Some(why) = camcraft_tools::hole_kinds::cycle_refusal(tool) {
+        return Err(GenError::invalid_at(why, at));
+    }
     if tool.center_cutting
         || matches!(kind, CycleKind::Tap | CycleKind::FloatingTap | CycleKind::Bore | CycleKind::BackBore | CycleKind::Ream | CycleKind::FineBore)
     {

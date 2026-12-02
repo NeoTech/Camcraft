@@ -193,6 +193,7 @@ fn torch(model_excess: f64) -> PlasmaParams {
         pierce_delay: None,
         model_excess,
         file_tolerance: false,
+        rules: Default::default(),
     }
 }
 

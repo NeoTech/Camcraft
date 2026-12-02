@@ -83,9 +83,12 @@ pub(super) fn verify_sections(
             warns.extend(verify::solid_hits(&s.path, target, &cutter, &law));
         }
         if !fixtures.is_empty() {
+            // #4824: the stack the post gate reads (`fixture_struck`): an
+            // electrode reaches its farthest corner, a lollipop its pole.
             let holder = HolderStack::cylinder(&geom);
-            warns.extend(verify::bands_vs_fixtures_held(&s.path, &geom, &holder, fixtures, spindle, tol));
-            warns.extend(verify::rapids_vs_fixtures_held(&s.path, &geom, &holder, fixtures, spindle));
+            let steel = crate::undercut::fixture_geom(&s.tool.tool);
+            warns.extend(verify::bands_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, tol));
+            warns.extend(verify::rapids_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle));
         }
         for w in warns {
             let (kind, at) = kind_at(&w);

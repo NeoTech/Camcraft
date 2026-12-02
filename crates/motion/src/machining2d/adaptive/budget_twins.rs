@@ -19,7 +19,7 @@ use super::{GEOM_MAX, PEAK, PEAK_LEN, WORK_MAX};
 use crate::machining2d::PocketStrategy;
 use crate::machining3d::Pocket3DParams;
 use crate::multiaxis::rotary_offset_developed;
-use rotary::{LevelRead, R, bar, params, planner_overloads, read_levels, stock};
+use rotary::{LevelRead, R, bar, params, planner_overloads, read_levels_on, stock};
 
 /// The openings' perturbations (nm). On Linux x86-64 the first margin
 /// attempt of the r7 bar's level 5.0 runs out of margin at 0, 8, 16, 32
@@ -57,7 +57,9 @@ fn twin(nm: f64, p: &Pocket3DParams) -> Twin {
         Err(e) => panic!("the developed ladder, openings {nm} nm deeper: {e}"),
     };
     OPEN_INSET.with(|c| c.set(0.0));
-    let reads = read_levels(&dev, 7.0, 0.0, p.stepdown);
+    // #4620: the wrap's 0.5 radial leave shifts the lattice to 7.5 - k *
+    // stepdown; the measuring stock stays the r7 skin.
+    let reads = read_levels_on(&dev, 7.0, 7.5, 0.0, p.stepdown);
     Twin { nm, reads, notes: dev.notes, verts: PEAK.with(|c| c.get()), len_r: PEAK_LEN.with(|c| c.get()) / R }
 }
 
@@ -113,16 +115,20 @@ fn the_r7_bars_levels_decide_the_same_way_under_sub_micron_perturbations() {
     // Issue #1050: level 5.0 posts no in-cut break past 5 degrees from
     // either margin (planned inside the first it posted up to 5, the
     // closing laps' fillet kinks, before `adaptive::conform`).
-    assert_same_verdict("the r7 bar", &ts, &[6.5, 6.0, 5.5, 5.0]);
+    // #4620: the 0.5 radial leave keeps the r5 neck's skin, so the 5.0
+    // level is gone; 5.5 is the deepest level.
+    assert_same_verdict("the r7 bar", &ts, &[6.5, 6.0, 5.5]);
 }
 
 /// The window (`rotary_adaptive`'s 12 long window, 1 mm stepdown): levels
-/// 6.0 and 5.0 are HSM-planned in every twin, no break past 5 degrees.
+/// 6.5 and 5.5 are HSM-planned in every twin, no break past 5 degrees.
+/// (#4620: the 0.5 radial leave shifts the ladder half a step; the
+/// levels were 6.0 and 5.0.)
 /// Before #1051 they were refused past the budget at 0 and 16 nm and
 /// planned at 250 nm.
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed window planned 5 times on 5 threads, ~1 min release)"]
 fn the_windows_levels_decide_the_same_way_under_sub_micron_perturbations() {
     let p = Pocket3DParams { top_z: 16.0, bottom_z: 4.0, stepdown: 1.0, ..params(PocketStrategy::Adaptive) };
-    assert_same_verdict("the window", &twins(&p), &[6.0, 5.0]);
+    assert_same_verdict("the window", &twins(&p), &[6.5, 5.5]);
 }

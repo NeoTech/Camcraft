@@ -59,13 +59,14 @@ pub(crate) mod holder_form;
 /// #3908: display only - private to this window, so no law can read it.
 mod flutes;
 pub(crate) mod holder_view;
+pub(crate) mod help;
 pub(crate) mod holders;
 pub(crate) mod list;
 pub(crate) mod list_header;
 mod list_rows;
 pub(crate) mod model;
 pub(crate) mod preview;
-mod rail;
+pub(crate) mod rail;
 pub(crate) mod recipes_actions;
 mod recipes_derived;
 mod recipes_fill;
@@ -80,7 +81,7 @@ pub(crate) mod thread_form;
 pub(crate) mod thumbs;
 pub(crate) mod tool_tab;
 
-use egui::{Id, Ui, Window};
+use egui::{Id, Ui};
 
 use crate::actions;
 use crate::state::{LibraryPage, State, ToolEditorTab, UiTarget};
@@ -148,14 +149,14 @@ pub(crate) fn width(screen: egui::Rect) -> (f32, f32) {
 /// nothing is queued.
 pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     if state.tool_library.is_none() {
+        state.guided_tool = None;
         return;
     }
     let screen = ctx.viewport_rect();
     let (w, left) = width(screen);
-    // Flat, docked look (#4245): the theme's window fill and hairline, a
-    // small radius, no shadow; the panels give their own margins.
-    let frame = egui::Frame::window(&ctx.global_style()).shadow(egui::Shadow::NONE).inner_margin(0.0);
-    Window::new(TITLE)
+    // One window frame for all windows (#4797); the panels give their own margins.
+    let frame = super::window_chrome::frame(ctx).inner_margin(0.0);
+    super::window_chrome::window(ctx, TITLE)
         .id(Id::new("tool-library"))
         .title_bar(false)
         .frame(frame)
@@ -167,6 +168,7 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
         .default_size([w, (screen.height() * 0.7).max(320.0)])
         .min_width(w)
         .show(ctx, |ui| body(ui, state));
+    super::guided_tool::window(ctx, state);
 }
 
 /// #4334: the header, the footer, then the page between them.
@@ -301,11 +303,7 @@ fn tools_page(ui: &mut Ui, state: &mut State) {
             pick
         })
         .inner;
-    match pick {
-        Some(rail::Pick::List) => state.close_tool_in_library(),
-        Some(rail::Pick::Tool(name)) => state.open_tool_in_library(&name),
-        None => {}
-    }
+    rail::apply(state, pick);
 }
 
 /// What the editor asks for after its draft is put back.
@@ -321,6 +319,7 @@ enum After {
 /// on the left, the preview on the right. The draft is swapped into
 /// `tool_ui` only while it is drawn (`with_library_draft`).
 fn editor(ui: &mut Ui, state: &mut State) {
+    let changed = state.library_draft_changed();
     let after = state
         .with_library_draft(|state, face| {
             if !state.tool_ui.exists {
@@ -345,7 +344,7 @@ fn editor(ui: &mut Ui, state: &mut State) {
                 ui.vertical(|ui| {
                     ui.set_width(rows_w);
                     ui.set_max_height(col_h);
-                    shape = tabs(ui, state, &mut face.tab, col_h);
+                    shape = tabs(ui, state, &mut face.tab, col_h, &help::regeneration_note(state, &name, changed));
                 });
                 // A plain separator would take the whole height left in
                 // the window and push Apply out of it: this one is col_h.
@@ -367,7 +366,7 @@ fn editor(ui: &mut Ui, state: &mut State) {
 
 /// The tab row and the chosen tab's rows in a scroll area of `col_h`.
 /// Gives whether "Edit tool shape" was clicked.
-fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32) -> bool {
+fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32, note: &str) -> bool {
     let mut shape = false;
     ui.horizontal(|ui| {
         ui.selectable_value(tab, ToolEditorTab::Tool, "Tool").on_hover_text("type, geometry and the rows the tool's kind reads");
@@ -377,6 +376,7 @@ fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32) -> 
             .on_hover_text("material group, catalog facts and the tool number");
     });
     ui.separator();
+    help::show(ui, note);
     egui::ScrollArea::vertical()
         .id_salt("tool_library_editor")
         .auto_shrink([false, false])

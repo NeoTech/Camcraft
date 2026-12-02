@@ -50,6 +50,9 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         crate::tools::ToolKind::FormMill => 22,
         // #4081: the laser head appends.
         crate::tools::ToolKind::Laser => 23,
+        // #3573: the reamer and the counterbore append.
+        crate::tools::ToolKind::Reamer => 24,
+        crate::tools::ToolKind::Counterbore => 25,
     });
     for v in [
         tool.diameter,
@@ -129,6 +132,16 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         crate::tools::ToolKind::ThreadMill | crate::tools::ToolKind::ThreadMillSingle => {
             w(h, tool.tip_angle);
             w(h, tool.pitch_min);
+        }
+        // #3573: a reamer's lead chamfer and a counterbore's pilot are
+        // the tool's own shape - a pilot decides if a cycle may run.
+        crate::tools::ToolKind::Reamer => {
+            w(h, tool.tip_angle);
+            w(h, tool.tip_diameter);
+        }
+        crate::tools::ToolKind::Counterbore => {
+            w(h, tool.tip_diameter);
+            w(h, tool.width);
         }
         // #3369: a form mill IS its outline - every point, arc and the
         // pilot's length, so a redrawn form is a different cutter.

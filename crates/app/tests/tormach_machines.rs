@@ -257,7 +257,12 @@ fn every_tormach_machine_states_its_manuals_figures() {
             .iter()
             .map(|c| (c.name.as_str(), c.m_code.as_str()))
             .collect();
-        assert_eq!(codes, [("Flood", "M8"), ("Mist", "M7")], "{n} coolant");
+        // #4519: only the 1500MX states through-spindle coolant (M207).
+        let mut want = vec![("Flood", "M8"), ("Mist", "M7")];
+        if s.name == "Tormach 1500MX" {
+            want.push(("Through-spindle", "M207"));
+        }
+        assert_eq!(codes, want, "{n} coolant");
     }
 }
 

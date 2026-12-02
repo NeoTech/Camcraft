@@ -117,6 +117,8 @@ pub enum ToolCategory {
     Drills,
     Taps,
     BoringBars,
+    /// #3573: reamers and counterbores.
+    ReamersCounterbores,
     Turning,
     Probes,
     BeamAndWire,
