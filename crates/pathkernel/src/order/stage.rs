@@ -15,7 +15,7 @@ use crate::guide::{Curve, Family, GuideSet, MarkKind, Span};
 use crate::region::{KernelRegion, PlanarRegion};
 use crate::frame::PlanePoint;
 use crate::verdict::{Note, Refusal, Stage, Verdict};
-use crate::{Point2, Region};
+use crate::{Loop, Point2, Region};
 
 /// Refusal reason: the order stage was given a region that is not planar.
 pub const ORDER_NOT_PLANAR: &str = "the order stage plans planar regions only";
@@ -135,7 +135,7 @@ type Start = (StartKey, usize, Curve);
 /// (reversed when the guide set holds it upward): a reversal in the plane
 /// would also turn it up its lead, so its hand sets its side, and a side
 /// against `want_left` is named, not met (#4176).
-fn orient(p: &PlanarRegion, c: &Curve, want_left: bool) -> Result<Oriented, Refusal> {
+fn orient(from: &[Loop], c: &Curve, want_left: bool) -> Result<Oriented, Refusal> {
     if c.family() == Family::Helix {
         let (down, turned) = if c.descends() {
             (c.clone(), false)
@@ -143,10 +143,10 @@ fn orient(p: &PlanarRegion, c: &Curve, want_left: bool) -> Result<Oriented, Refu
             let r = reversed(c)?;
             if r.descends() { (r, true) } else { (c.clone(), false) }
         };
-        let unmet = side::deeper_left(p, &down).is_some_and(|left| left != want_left);
+        let unmet = side::deeper_left(&down, from).is_some_and(|left| left != want_left);
         return Ok((down, turned, unmet));
     }
-    match side::deeper_left(p, c) {
+    match side::deeper_left(c, from) {
         Some(left) if left != want_left => Ok((reversed(c)?, true, false)),
         _ => Ok((c.clone(), false, false)),
     }
@@ -350,11 +350,13 @@ impl OrderPlanner for OrderStage {
             };
         };
         let resolved = side::resolve(p, o.start);
-        let deep = side::senses(p, g.curves(), o.start, resolved);
+        let walls = side::walls(&g);
+        let from = side::start_walls(p, &g, &walls);
+        let deep = side::senses(p, g.curves(), &walls, o.start, resolved);
         // Climb puts the uncut material on the right of the travel: the
         // deeper side when the deeper curves come later, else the other.
         let climb = o.direction == Direction::Climb;
-        let oriented = g.curves().iter().zip(&deep).map(|(c, &d)| orient(p, c, d == climb)).collect::<Result<Vec<_>, _>>()?;
+        let oriented = g.curves().iter().zip(&deep).map(|(c, &d)| orient(&from, c, d == climb)).collect::<Result<Vec<_>, _>>()?;
         let notes = if oriented.iter().any(|o| o.2) { vec![Note::new(Stage::Order, HELIX_HAND_SETS_DIRECTION)?] } else { Vec::new() };
         let (runs, turned): (Vec<Curve>, Vec<bool>) = oriented.into_iter().map(|(c, t, _)| (c, t)).unzip();
         let heavy = heavy(&g, &turned);

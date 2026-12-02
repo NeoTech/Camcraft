@@ -42,6 +42,9 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
         .into_iter()
         .filter(|(_, e)| model::is_operation(&state.world, e))
         .count();
+    // #4879: each operation whose path the path kernel planned is
+    // experimental; its post is held (decision 4882, D3).
+    let experimental = operation::experimental_ops(&state.world);
     // #192: a refusal on the status line must not read like any other
     // status - error ink, bold, a "!" marker, on an error-tinted band.
     let alert = crate::egui_app::status_alert::is_alert(state);
@@ -83,6 +86,10 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
                     state.pending.push_back(CommandKind::RegenerateAll);
                 }
             }
+            if !experimental.is_empty() {
+                ui.label(RichText::new(experimental_label(experimental.len())).color(pal.text_faint).small())
+                    .on_hover_text(format!("Planned by the path kernel; the post is held: {}", experimental.join(", ")));
+            }
             // #2262: placed before the status line, which fills what is
             // left; behind it the label ran past the line onto the door.
             if ops_n > 0 {
@@ -101,4 +108,10 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
         });
     });
     ui.allocate_rect(rect, Sense::hover());
+}
+
+/// The status line mark of the kernel paths (#4879).
+#[must_use]
+fn experimental_label(n: usize) -> String {
+    format!("Experimental: {n} (post held)")
 }

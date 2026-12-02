@@ -18,7 +18,7 @@ use camcraft_motion::pathkernel::load::SPIRAL_BREAK;
 /// so the spiral breaks once (read on this tree, #4714: one break at
 /// (16.080, 30.000), where the middle arm leaves the spine). The T of
 /// #3933 no longer breaks (#4714, `k3_spiral_shapes`).
-fn e_pocket() -> Region {
+pub(super) fn e_pocket() -> Region {
     let p = |x, y| Point2::new(x, y);
     region(vec![vec![
         p(0.0, 0.0),

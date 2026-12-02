@@ -57,7 +57,7 @@ pub fn run_job_on(mut job: GenJob, engine: PlannerEngine) -> Result<(Toolpath, V
     // #4055, #4878: the one planner switch - the old planner unless
     // CAMCRAFT_PLANNER names the kind; a named kind that the kernel
     // does not plan is refused by name.
-    let (mut path, warns) = crate::operation::check_engine(kind, engine)
+    let (mut path, mut warns) = crate::operation::check_engine(kind, engine)
         .and_then(|()| pocket_reach(&job))
         .and_then(|()| run_job_arms(job, engine))
         .map_err(|e| match stock_band { Some(band) => band.name(e), None => e })
@@ -79,6 +79,13 @@ pub fn run_job_on(mut job: GenJob, engine: PlannerEngine) -> Result<(Toolpath, V
         ms = crate::logging::elapsed_ms(started),
         "generated"
     );
+    // #4879 (decision 4882 D3): each path that the kernel planned is
+    // experimental - shown and simulated, its post held by name until
+    // the kind's switch PR. The warning holds the post on every route.
+    if engine == PlannerEngine::New {
+        let at = path.moves.iter().position(|m| m.kind != crate::cl::MoveKind::Rapid).unwrap_or(0);
+        warns.push(Warning::KernelExperimental { at });
+    }
     let carried = carried.map(|o| o.note(&path, tool_r));
     for n in note.into_iter().chain(carried).chain(declared) {
         if !path.notes.contains(&n) {

@@ -1,6 +1,8 @@
 //! #3752 (K6 of the path kernel): the 2D Pocket recipe on the kernel
 //! (`machining2d::pocket_on_kernel`), with the pins of the issue:
-//! - Inside, Outside and Auto (Waterline) cut the same rings;
+//! - Inside, Outside and Auto (Waterline) cut the same rings on a pocket
+//!   without an island (with an island, each start side cuts the old
+//!   planner's rings, #4648: `ring_set.rs`);
 //! - the rings of a square pocket do not lift, and each lift on a pocket
 //!   with an island and round a part has a named reason;
 //! - no ramp entry ends in a dead end: each ramp descends along its own
@@ -105,19 +107,26 @@ fn same_rings(a: &[Curve], b: &[Curve]) -> bool {
 
 #[test]
 fn pocket_inside_and_outside_cut_the_same_rings() {
-    for (name, area) in [("square pocket", square_pocket()), ("pocket with an island", island_pocket())] {
-        let mut sets = Vec::new();
-        for (sname, start) in SIDES {
-            let (plans, _, _, _) = plans_of(&area, &waterline(), &closed(start));
-            let c = cuts(&plans.iter().collect::<Vec<_>>());
-            eprintln!("{name} {sname}: {} rings", c.len());
-            sets.push((sname, c));
-        }
-        let (_, auto) = &sets[0];
-        assert!(!auto.is_empty(), "{name}: the kernel cuts rings");
-        for (sname, c) in &sets[1..] {
-            assert!(same_rings(auto, c), "{name}: {sname} cuts other rings than Auto");
-        }
+    // #4648: on a pocket with an island, Inside and Outside cut the rings
+    // of the distance from the island or from the outer wall (the old
+    // planner's set, `ring_set.rs`); Auto keeps the rings of all walls.
+    let (plans, _, _, _) = plans_of(&island_pocket(), &waterline(), &closed(PassStart::Auto));
+    let auto = cuts(&plans.iter().collect::<Vec<_>>());
+    for s in [PassStart::Inside, PassStart::Outside] {
+        let (plans, _, _, _) = plans_of(&island_pocket(), &waterline(), &closed(s));
+        assert!(!same_rings(&auto, &cuts(&plans.iter().collect::<Vec<_>>())), "pocket with an island: {s:?} cuts the rings of Auto");
+    }
+    let mut sets = Vec::new();
+    for (sname, start) in SIDES {
+        let (plans, _, _, _) = plans_of(&square_pocket(), &waterline(), &closed(start));
+        let c = cuts(&plans.iter().collect::<Vec<_>>());
+        eprintln!("square pocket {sname}: {} rings", c.len());
+        sets.push((sname, c));
+    }
+    let (_, auto) = &sets[0];
+    assert!(!auto.is_empty(), "square pocket: the kernel cuts rings");
+    for (sname, c) in &sets[1..] {
+        assert!(same_rings(auto, c), "square pocket: {sname} cuts other rings than Auto");
     }
 }
 

@@ -12,7 +12,8 @@
 //! (edit_operation, undo), app::project (params, params_impl),
 //! motion::machining2d (pass_start, pocket, waterscan, kernel_pocket,
 //! kernel_level, kernel_held), pathkernel (the 2D Pocket recipe under the switch, #3752),
-//! sim::verify (PlanIncomplete, #4715), app::posting (the held post).
+//! sim::verify (PlanIncomplete, #4715; KernelExperimental, #4879),
+//! app::posting (the held post), app::operation::experimental (#4879).
 //! Provenance: our own regression of the #3316 report on the pocket
 //! kind; no vendor material consulted.
 

@@ -130,8 +130,10 @@ fn kernel_held_a_spiral_break_is_shown_and_held_at_the_post() {
     assert!(cache.path.notes.iter().any(|n| n.starts_with(KERNEL_POCKET_NOT_AS_ASKED)));
 }
 
+/// #4879: the complete spiral is not incomplete; it is experimental (a
+/// kernel path), and that mark alone holds its post.
 #[test]
-fn kernel_held_a_spiral_without_a_break_stays_complete_and_posts() {
+fn kernel_held_a_spiral_without_a_break_stays_complete_and_is_held_as_experimental() {
     let (world, mut h) = world_with(block_with_pocket(40.0, 45.0, &square_ring(), FLOOR, TOP), 0.25);
     h.execute(&world, GenerateOperation::new_on(&world, "P", PlannerEngine::New).expect("the square spiral plans"));
     let e = model::find_by_name(&world, "P").expect("op");
@@ -139,7 +141,7 @@ fn kernel_held_a_spiral_without_a_break_stays_complete_and_posts() {
     assert!(!cache.warnings.iter().any(|w| matches!(w, Warning::PlanIncomplete { .. })), "{:?}", cache.warnings);
     assert!(!cache.path.notes.iter().any(|n| n.starts_with(KERNEL_POCKET_NOT_AS_ASKED)), "{:?}", cache.path.notes);
     let blocking: Vec<_> = cache.warnings.iter().filter(|w| w.blocks_post()).collect();
-    assert!(blocking.is_empty(), "{blocking:?}");
-    let nc = post(&world, "done").unwrap_or_else(|e| panic!("the complete pocket posts: {e}"));
-    assert!(nc.contains("G1") || nc.contains("G01"), "the program cuts");
+    assert!(blocking.len() == 1 && matches!(blocking[0], Warning::KernelExperimental { .. }), "{blocking:?}");
+    let err = post(&world, "done").expect_err("a kernel path is not posted");
+    assert!(err.contains("P: experimental:") && err.contains("CAMCRAFT_PLANNER"), "{err}");
 }

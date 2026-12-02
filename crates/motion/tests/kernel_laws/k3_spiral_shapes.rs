@@ -97,3 +97,20 @@ fn k3_common_pockets_plan_a_spiral_at_each_load() {
         assert!(!notes.iter().any(|n| n.contains(SPIRAL_BREAK)), "dog bone at {load}: no break: {notes:?}");
     }
 }
+
+/// #5003: the last spiral revolution and the wall ring meet at the wall
+/// seam. A fitted arc of the wall ring over that stretch crossed the
+/// chords of the revolution (T at 0.25, E at 0.30), and the Crossing
+/// warning held the post. No feed crosses another at these loads.
+#[test]
+fn k3_the_wall_ring_does_not_cross_the_last_revolution_at_its_seam() {
+    for (name, part, load) in [("T", t_pocket(), 0.25), ("E", super::k3_spiral_break::e_pocket(), 0.30)] {
+        let mut prm = pocket_params(PocketStrategy::OffsetRings);
+        prm.optimal_load = load;
+        let path = pocket_on_kernel(&part, &prm, &[], &closed(PassStart::Inside)).unwrap_or_else(|e| panic!("{name} at {load}: {e}"));
+        for tol in [0.01, 0.001] {
+            let pairs = camcraft_motion::verify::crossed_pairs_all(&path, tol);
+            assert!(pairs.is_empty(), "{name} at {load}, chord tol {tol}: no feed crossing: {pairs:?}");
+        }
+    }
+}

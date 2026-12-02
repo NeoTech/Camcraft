@@ -113,9 +113,16 @@ pub fn resolved_strategy(region: &Region, p: &PocketParams) -> PocketStrategy {
 /// strategy. Round a part with the stock known (`around`) the rings are the
 /// distance from the part walls only, one ring set for each start side, as
 /// the old planner cuts them (#3744, #4652): Inside from the part out,
-/// Outside from the stock edge in. Else they are the rings of all walls.
-fn guide_and_load(strategy: PocketStrategy, p: &PocketParams, around: bool) -> Result<(GuideChoice, LoadControl, f64), GenError> {
-    let reference = if around { RingRef::Part } else { RingRef::Boundary };
+/// Outside from the stock edge in. A closed area takes the old rings of its
+/// start side (#4648): from the islands or the outer wall, the other walls
+/// cut last; Auto keeps the rings of all walls (the old core-first Auto).
+fn guide_and_load(strategy: PocketStrategy, p: &PocketParams, around: bool, start: PassStart) -> Result<(GuideChoice, LoadControl, f64), GenError> {
+    let reference = match (around, start) {
+        (true, _) => RingRef::Part,
+        (false, PassStart::Inside) => RingRef::Inner,
+        (false, PassStart::Outside) => RingRef::Outer,
+        (false, PassStart::Auto) => RingRef::Boundary,
+    };
     let k = |e: Refusal| refusal(&e, p.top_z);
     let per_d = |s: f64| (s / p.tool_diameter).clamp(1e-6, 1.0);
     match strategy {
@@ -299,7 +306,7 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
         return Err(GenError::Empty("empty pocket region".into()));
     }
     let strategy = resolved_strategy(region, p);
-    let (guide, load, limit) = guide_and_load(strategy, p, side.around_part && side.stock.is_some())?;
+    let (guide, load, limit) = guide_and_load(strategy, p, side.around_part && side.stock.is_some(), side.start)?;
     let a = &p.links.approach;
     let top = [Some(p.top_z), a.stock_top, a.material_top].into_iter().flatten().fold(f64::NEG_INFINITY, f64::max);
     let k = |e: Refusal| refusal(&e, top);

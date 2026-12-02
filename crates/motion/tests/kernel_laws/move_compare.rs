@@ -237,6 +237,12 @@ pub fn cases_with(keep: impl Fn(&str) -> bool, climb: bool) -> Vec<Case> {
     built(keep, climb, false)
 }
 
+/// The cases of [`cases`], climb or conventional (`climb`), the kernel
+/// OffsetRings without its load stage, with the cuts of that kernel plan.
+pub fn ring_cases(keep: impl Fn(&str) -> bool, climb: bool) -> Vec<Case> {
+    built(keep, climb, true)
+}
+
 /// The cases; with `rings_only`, the kernel side of an OffsetRings case is
 /// the kernel Waterline at the OffsetRings ring step (load x diameter).
 fn built(keep: impl Fn(&str) -> bool, climb: bool, rings_only: bool) -> Vec<Case> {
@@ -269,7 +275,7 @@ fn built(keep: impl Fn(&str) -> bool, climb: bool, rings_only: bool) -> Vec<Case
                 }
                 let new = pocket_on_kernel(area, &k, &[], &s(start)).unwrap_or_else(|e| panic!("{n}: the kernel plans: {e}"));
                 let Ok(old) = pocket_started_on(area, &p, &[], &CornerRelief::default(), &s(start)) else { continue };
-                let plans = pocket_kernel_plans(area, &p, &[], &s(start)).unwrap_or_else(|e| panic!("{n}: the kernel plans: {e}"));
+                let plans = pocket_kernel_plans(area, &k, &[], &s(start)).unwrap_or_else(|e| panic!("{n}: the kernel plans: {e}"));
                 let cuts = plans.levels.first().map_or_else(Vec::new, |(l, _, _)| {
                     l.plan.steps().iter().filter_map(|s| if let Step::Cut(c) = s { Some(c.curve().clone()) } else { None }).collect()
                 });
@@ -375,11 +381,11 @@ fn the_kernel_pocket_cuts_the_arcs_of_the_old_planner() {
 }
 
 /// The open part of #4648 (each case reads its breaches on stderr): the
-/// arcs are fixed and OffsetRings compares by its ring step; the ring set
-/// of each start side is not the old one yet:
-/// - a closed pocket with an island: the kernel cuts the rings of all the
-///   walls; the old planner cuts the rings of the distance from the island
-///   (Inside) or from the outer wall (Outside), then the other wall;
+/// arcs are fixed, OffsetRings compares by its ring step, and the ring
+/// set of a closed pocket with an island is the old one for Inside and
+/// Outside (pinned by `ring_set.rs`; their moves differ only by the named
+/// link order, `docs/decisions/4648-island-rings.md`, so they are not
+/// read here). Open:
 /// - round a part: the kernel rings stop at the stock edge, the old rings
 ///   run on into the air round the stock as whole rings;
 /// - the same ring, but other chord points or another start point: the
@@ -387,7 +393,7 @@ fn the_kernel_pocket_cuts_the_arcs_of_the_old_planner() {
 #[test]
 #[ignore = "known-fail #4648 | kernel_laws | move_compare::the_kernel_pocket_cuts_the_moves_of_the_old_planner | the kernel's moves differ from the old planner's:"]
 fn the_kernel_pocket_cuts_the_moves_of_the_old_planner() {
-    let bad = read(cases(|n| !holds(n)));
+    let bad = read(cases(|n| !holds(n) && !super::ring_set::rings_of_the_old_set(n)));
     // known-fail-assert
     assert!(bad.is_empty(), "the kernel's moves differ from the old planner's:\n{}", bad.join("\n"));
 }

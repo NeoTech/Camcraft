@@ -136,6 +136,9 @@ pub mod wire_comp;
 mod agie_profile;
 mod agie_die;
 mod planner_switch;
+// #4879: the experimental mark of a kernel path.
+mod experimental;
+pub use experimental::{experimental_ops, is_kernel_experimental};
 mod pocket_kernel;
 pub use planner_switch::{KERNEL_KINDS, PHASE1_KINDS, PlannerSelection, check_engine, planner_engine_for, planner_selection};
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};

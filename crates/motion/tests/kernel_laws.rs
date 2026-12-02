@@ -15,7 +15,9 @@
 //! machining2d::kernel_level; #3752), and the old-against-new move
 //! comparison of the 2D Pocket (#4634, with the pathkernel laws' `kit_geo`),
 //! and the start side law of the kernel 2D Pocket (#4652: the first ring
-//! and the uncut side of each ring, camcraft_pathkernel::order::side).
+//! and the uncut side of each ring, camcraft_pathkernel::order::side), and the
+//! ring set of each start side of a pocket with an island (#4648,
+//! camcraft_pathkernel::guide::rings).
 //! Provenance: our own design record (#4024, "the laws as checks" and the
 //! switch-over proof); no vendor material consulted.
 
@@ -50,6 +52,8 @@ mod kit_geo;
 mod move_compare;
 #[path = "kernel_laws/start_side.rs"]
 mod start_side;
+#[path = "kernel_laws/ring_set.rs"]
+mod ring_set;
 #[path = "kernel_laws/k3_spiral_shapes.rs"]
 mod k3_spiral_shapes;
 #[path = "kernel_laws/k3_lobe_join.rs"]

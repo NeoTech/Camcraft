@@ -18,6 +18,15 @@ pub enum RingRef {
     Boundary,
     /// The band between the part and the stock edge.
     Band,
+    /// The inner walls of a closed area (its holes: the islands), #4648:
+    /// the rings are the distance from them only, and each outer wall is
+    /// one wall ring, cut after all the rings ([`crate::guide::MarkKind::Wall`]).
+    /// An area without an inner or an outer wall, or with a stock edge,
+    /// gets the rings of all the walls.
+    Inner,
+    /// The outer walls of a closed area, #4648: as [`RingRef::Inner`]
+    /// with the two sets of walls swapped (the islands are the wall rings).
+    Outer,
 }
 
 /// An exact circle, for G2/G3 rings (Circular, Bore): a finite centre and

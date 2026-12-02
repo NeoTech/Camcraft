@@ -228,26 +228,42 @@ pub fn emit_levels(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds) -> Re
 /// cut) crosses it, where the chords lay on one another. A cut whose arc
 /// crosses another feed (the verifier's crossing law, read with the chords
 /// of `tol` and of a quarter of it) keeps its chords; the others keep
-/// their arcs.
+/// their arcs. The check repeats on each new emission until no new cut
+/// must keep its chords (#5003): the chords of one cut can cross the arc
+/// of a second cut that runs close to them, as the last spiral revolution
+/// and the wall ring at the wall seam.
 pub fn emit_levels_fitted(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds, fit: Option<f64>) -> Result<Emitted, EmitRefusal> {
-    let first = emit_with(levels, h, f, fit, Vec::new())?;
+    let mut out = emit_with(levels, h, f, fit, Vec::new())?;
     let Some(tol) = fit.filter(|t| t.is_finite() && *t > 0.0) else {
-        return Ok(first);
+        return Ok(out);
     };
-    let moves = &first.path.moves;
-    let arc_cut = |i: usize| moves.get(i).is_some_and(|m| m.arc.is_some()).then(|| first.cut_moves.iter().position(|r| r.contains(&i))).flatten();
-    let mut chords: Vec<usize> = [tol, 0.25 * tol]
+    let mut chords: Vec<usize> = Vec::new();
+    // Each round adds at least one cut, so the rounds end by the count of cuts.
+    for _ in 0..=out.cut_moves.len() {
+        let fresh = crossing_arc_cuts(&out, tol);
+        let before = chords.len();
+        chords.extend(fresh);
+        chords.sort_unstable();
+        chords.dedup();
+        if chords.len() == before {
+            break;
+        }
+        out = emit_with(levels, h, f, fit, chords.clone())?;
+    }
+    Ok(out)
+}
+
+/// The cuts (by their order among the cuts) with an arc move in a crossing
+/// pair, read with the chords of `tol` and of a quarter of it.
+fn crossing_arc_cuts(e: &Emitted, tol: f64) -> Vec<usize> {
+    let moves = &e.path.moves;
+    let arc_cut = |i: usize| moves.get(i).is_some_and(|m| m.arc.is_some()).then(|| e.cut_moves.iter().position(|r| r.contains(&i))).flatten();
+    [tol, 0.25 * tol]
         .into_iter()
-        .flat_map(|t| crate::verify::crossed_pairs(&first.path, t))
+        .flat_map(|t| crate::verify::crossed_pairs(&e.path, t))
         .flat_map(|[a, b]| [arc_cut(a), arc_cut(b)])
         .flatten()
-        .collect();
-    if chords.is_empty() {
-        return Ok(first);
-    }
-    chords.sort_unstable();
-    chords.dedup();
-    emit_with(levels, h, f, fit, chords)
+        .collect()
 }
 
 fn emit_with(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds, fit: Option<f64>, chords: Vec<usize>) -> Result<Emitted, EmitRefusal> {

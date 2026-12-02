@@ -1,13 +1,14 @@
 //! #3752: the 2D Pocket through the real generate path with the planner
 //! engine given (`GenerateOperation::new_on`, `operation::generate_on`;
 //! #4055: a test passes the engine, it never sets the process setting).
-//! Under "new" the path kernel plans the pocket: it generates, the
-//! verifier finds nothing that blocks the post, and it posts on a shipped
-//! machine post. Under the default engine the op is the old planner's,
+//! Under "new" the path kernel plans the pocket: it generates, and the
+//! verifier finds nothing that blocks the post. #4879: the path is
+//! experimental, and each post route (app, mounts, per operation, MCP and
+//! the script verb) refuses it by name. Under the default engine the op is the old planner's,
 //! unchanged. The options that the first recipe does not plan are refused
 //! by name, and each other phase-1 kind is still refused under "new".
 
-use super::{EM8, PassStart, PocketStrategy, R8, fig8_world, horizontal_face, model, sel};
+use super::{EM8, PassStart, Server, Value, json, PocketStrategy, R8, fig8_world, horizontal_face, model, sel};
 use crate::motion_common::law_measure::{EntryKind as MeasuredEntry, Readings, Spec, measure};
 use camcraft_app::geo2d::{Loop, Point2, Region};
 use crate::area_support::*;
@@ -15,7 +16,7 @@ use crate::pocket_support::{block_with_pocket, rounded_rect};
 use camcraft_app::commands::{CreateOperation, GenerateOperation, ImportModel};
 use camcraft_app::machining2d::{KERNEL_POCKET_NOTE, RestParams, RestSource};
 use camcraft_app::machining3d::Entry3D;
-use camcraft_app::operation::{HeightReference, KERNEL_KINDS, OpType, PHASE1_KINDS, check_engine, generate_on};
+use camcraft_app::operation::{self, HeightReference, KERNEL_KINDS, OpType, PHASE1_KINDS, check_engine, generate_on};
 use camcraft_app::pathkernel::PlannerEngine;
 use camcraft_app::pathkernel::entry::NO_SAFE_ENTRY;
 use camcraft_app::posting;
@@ -55,23 +56,98 @@ fn op_of(world: &World, name: &str) -> Operation {
     model::operation_of(world, &e).expect("operation")
 }
 
+/// The one warning that holds the post of a kernel path that the verifier
+/// passes (#4879): `KernelExperimental`, and nothing else.
+fn only_the_experimental_hold(warns: &[Warning]) {
+    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
+    assert!(
+        blocking.len() == 1 && matches!(blocking[0], Warning::KernelExperimental { .. }),
+        "the verifier passes the kernel pocket, and only the experimental mark holds it: {blocking:?}"
+    );
+}
+
+/// A refusal of the hold names the operation and the setting.
+fn names_the_hold(err: &str, route: &str) {
+    assert!(err.contains("K1: experimental: the path kernel planned this path"), "{route}: the op by name: {err}");
+    assert!(err.contains("CAMCRAFT_PLANNER"), "{route}: the setting by name: {err}");
+}
+
+/// K1 generated on the path kernel, through the generate command.
+fn kernel_world() -> (World, History) {
+    let (world, mut h) = block_world();
+    block_op(&world, &mut h, "K1", Entry3D::Helix, PocketStrategy::Waterline);
+    h.execute(&world, GenerateOperation::new_on(&world, "K1", PlannerEngine::New).expect("generate on the kernel"));
+    (world, h)
+}
+
+fn temp_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("camcraft-4879-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    dir
+}
+
+/// #3752, reversed by #4879 (decision 4882 D3): the kernel plans the
+/// pocket and the verifier passes it, but the path is experimental and
+/// the app post refuses it by name.
 #[test]
-fn kernel_route_pocket_generates_verifies_and_posts() {
+fn kernel_route_pocket_generates_verifies_and_is_held_at_the_post() {
     let (world, mut h) = block_world();
     block_op(&world, &mut h, "K1", Entry3D::Helix, PocketStrategy::Waterline);
     let (path, warns) = generate_on(&world, &op_of(&world, "K1"), "K1", PlannerEngine::New).expect("the kernel plans the pocket");
     eprintln!("kernel: {} moves, notes {:?}, warnings {warns:?}", path.moves.len(), path.notes);
     assert!(path.notes.iter().any(|n| n == KERNEL_POCKET_NOTE), "the status line names the kernel");
-    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
-    assert!(blocking.is_empty(), "the verifier blocks the kernel pocket: {blocking:?}");
+    only_the_experimental_hold(&warns);
     h.execute(&world, GenerateOperation::new_on(&world, "K1", PlannerEngine::New).expect("generate on the kernel"));
-    let dir = std::env::temp_dir().join(format!("camcraft-3752-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
+    assert_eq!(operation::experimental_ops(&world), vec!["K1".to_owned()], "the status line marks K1");
+    let dir = temp_dir("app");
     let cps = posting::builtin_post_text("Fanuc").expect("built-in post");
     let posted = posting::post_script(&world, &dir.join("prog.nc"), cps).map(|p| p.program);
+    let wrote = dir.join("prog.nc").exists();
     let _ = std::fs::remove_dir_all(&dir);
-    let nc = posted.expect("the kernel pocket posts");
-    assert!(nc.contains("G1") || nc.contains("G01"), "the program cuts: {nc}");
+    let err = posted.expect_err("a kernel path is never posted");
+    names_the_hold(&err, "app");
+    assert!(!wrote, "nothing is written");
+}
+
+/// #4879: the mount and per-operation routes (the script `post` verb and
+/// the CLI use them) hold the kernel path too.
+#[test]
+fn kernel_route_mount_and_per_op_routes_hold_the_post() {
+    let (world, _h) = kernel_world();
+    let dir = temp_dir("routes");
+    let mounts = posting::post_mounts(&world, &dir.join("prog.nc")).map(|_| ());
+    let per_op = posting::post_per_op(&world, &dir, "prog").map(|_| ());
+    let files = std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);
+    let _ = std::fs::remove_dir_all(&dir);
+    names_the_hold(&mounts.expect_err("post_mounts holds the kernel path"), "mounts");
+    names_the_hold(&per_op.expect_err("post_per_op holds the kernel path"), "per op");
+    assert_eq!(files, 0, "nothing is written");
+}
+
+/// #4879: the MCP `post` tool (the script `post` verb, `api::v_post`)
+/// refuses the kernel path by name, and MCP `verify` names the mark.
+#[test]
+fn kernel_route_mcp_post_and_verify_hold_the_kernel_path() {
+    let (world, _h) = kernel_world();
+    let dir = temp_dir("mcp");
+    let file = dir.join("kernel.camproj");
+    project::save(&world, &file).expect("save");
+    let mut s = Server::new();
+    let call = |s: &mut Server, id: i64, name: &str, args: Value| {
+        let msg = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } });
+        s.handle(&msg).expect("a response")["result"].clone()
+    };
+    let open = call(&mut s, 1, "open_project", json!({ "path": file.display().to_string() }));
+    let out = dir.join("prog.nc");
+    let posted = call(&mut s, 2, "post", json!({ "output": out.display().to_string(), "post": "Fanuc" }));
+    let report = call(&mut s, 3, "verify", json!({ "name": "K1" })).to_string();
+    let wrote = out.exists();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(open["isError"] != json!(true), "{open}");
+    assert_eq!(posted["isError"], json!(true), "MCP post refuses: {posted}");
+    names_the_hold(&posted.to_string(), "mcp post");
+    assert!(!wrote, "nothing is written");
+    assert!(report.contains("kernel_experimental"), "MCP verify names the mark: {report}");
 }
 
 #[test]
@@ -86,6 +162,7 @@ fn kernel_route_default_engine_keeps_the_old_pocket() {
     assert!(!old.notes.iter().any(|n| n == KERNEL_POCKET_NOTE), "the default is the old planner");
     assert_eq!(old.moves, default.moves, "the default engine is the old planner");
     assert_eq!(old.moves, cached.moves, "the command reads the default engine");
+    assert!(operation::experimental_ops(&world).is_empty(), "#4879: the old planner's path is not experimental");
 }
 
 #[test]
@@ -182,7 +259,11 @@ fn fig8_readings(start: PassStart) -> (Readings, Option<Readings>) {
     // post. The entry now plans in its level: no lead crosses a move of it.
     assert_eq!(crossings, 0, "fig8 {start:?}: no feed of the kernel crosses another");
     let old_blocking = kinds(&old_warns.iter().filter(|w| w.blocks_post()).cloned().collect::<Vec<_>>());
-    for k in kinds(&warns.iter().filter(|w| w.blocks_post()).cloned().collect::<Vec<_>>()) {
+    // #4879: the experimental mark holds each kernel path; it is the
+    // expected hold, not a finding of the verifier.
+    assert!(warns.iter().any(|w| matches!(w, Warning::KernelExperimental { .. })), "fig8 {start:?}: the kernel path is experimental");
+    let found = warns.iter().filter(|w| w.blocks_post() && !matches!(w, Warning::KernelExperimental { .. }));
+    for k in kinds(&found.cloned().collect::<Vec<_>>()) {
         assert!(old_blocking.contains(&k), "fig8 {start:?}: the kernel adds the blocking kind {k}");
     }
     let rn = read(&new);

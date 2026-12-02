@@ -484,6 +484,11 @@ pub enum Warning {
         #[serde(default)]
         cause: super::plan_incomplete::IncompleteCause,
     },
+    /// #4879: the path kernel planned this path (`CAMCRAFT_PLANNER` names
+    /// the operation kind), from the first cut at `at`. The path is shown
+    /// and simulated as experimental; the post is held until the kind's
+    /// switch PR (decision 4882, D3).
+    KernelExperimental { at: usize },
 }
 
 impl Warning {
@@ -690,6 +695,7 @@ impl core::fmt::Display for Warning {
             Warning::PlanIncomplete { gaps, x_mm, y_mm, z_mm, cause, .. } => {
                 super::plan_incomplete::write_incomplete(f, *gaps, [*x_mm, *y_mm, *z_mm], *cause)
             }
+            Warning::KernelExperimental { .. } => super::plan_incomplete::write_experimental(f),
         }
     }
 }

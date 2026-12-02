@@ -9,7 +9,7 @@
 //! clockwise spindle, as in any machining handbook.
 
 use super::StartSide;
-use crate::guide::{Curve, Family};
+use crate::guide::{Curve, Family, GuideSet, MarkKind};
 use crate::region::PlanarRegion;
 use crate::{Loop, Point2, to_loops};
 
@@ -108,7 +108,16 @@ fn level_of_all(c: &Curve, walls: &[Loop]) -> bool {
 /// [`deeper_first`]. Auto on an area without a stock edge keeps the
 /// core-first order of the old Auto plan, and a single index keeps
 /// [`deeper_first`] (its material is on the wall side).
-pub(super) fn senses(p: &PlanarRegion, curves: &[Curve], asked: StartSide, side: StartSide) -> Vec<bool> {
+///
+/// A ring field from one set of walls (#4648: `RingRef::Inner` or
+/// `RingRef::Outer`, the set has wall rings, `walls`) is the ring set of
+/// the old planner for its start side: each curve but a wall ring is cut
+/// before its deeper neighbours (its index rises from the start walls),
+/// and the wall rings are cut last.
+pub(super) fn senses(p: &PlanarRegion, curves: &[Curve], walls: &[bool], asked: StartSide, side: StartSide) -> Vec<bool> {
+    if walls.iter().any(|w| *w) {
+        return (0..curves.len()).map(|i| walls.get(i).copied().unwrap_or(false)).collect();
+    }
     let all = deeper_first(p, curves, side);
     let (lo, hi) = (curves.iter().map(Curve::k).min(), curves.iter().map(Curve::k).max());
     if lo == hi || (asked == StartSide::Auto && p.stock_edge().is_empty()) {
@@ -130,16 +139,18 @@ pub(super) fn senses(p: &PlanarRegion, curves: &[Curve], asked: StartSide, side:
 /// True when the deeper curves lie on the left of `c` as it runs, `None`
 /// when the curve has no such side (a row: its direction is free). A
 /// closed ring is a loop of a level area whose inside is deeper: the area
-/// is on the left of its loops. An open piece of a ring round a part has
-/// the deeper side away from the part walls.
-pub(super) fn deeper_left(p: &PlanarRegion, c: &Curve) -> Option<bool> {
+/// is on the left of its loops. An open piece of a ring has the deeper
+/// side away from the walls `from` that its field measures: the part
+/// walls round a part, the start walls of a field from one set of walls
+/// ([`start_walls`]).
+pub(super) fn deeper_left(c: &Curve, from: &[Loop]) -> Option<bool> {
     if c.family() == Family::Row {
         return None;
     }
     if c.closed() {
         return Some(true);
     }
-    if p.part_walls().is_empty() {
+    if from.is_empty() {
         return None;
     }
     let pts = c.pts();
@@ -155,7 +166,33 @@ pub(super) fn deeper_left(p: &PlanarRegion, c: &Curve) -> Option<bool> {
     let (a, b, len) = at?;
     let m = Point2::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y));
     let (nx, ny) = (-(b.y - a.y) / len * SIDE_STEP, (b.x - a.x) / len * SIDE_STEP);
-    let left = to_loops(Point2::new(m.x + nx, m.y + ny), p.part_walls());
-    let right = to_loops(Point2::new(m.x - nx, m.y - ny), p.part_walls());
+    let left = to_loops(Point2::new(m.x + nx, m.y + ny), from);
+    let right = to_loops(Point2::new(m.x - nx, m.y - ny), from);
     (left.is_finite() && right.is_finite() && left != right).then_some(left > right)
 }
+
+/// The wall rings of a guide set (#4648, [`MarkKind::Wall`]), one flag
+/// for each curve.
+pub(super) fn walls(g: &GuideSet) -> Vec<bool> {
+    let mut out = vec![false; g.curves().len()];
+    for m in g.marks().iter().filter(|m| m.kind() == MarkKind::Wall) {
+        if let Some(w) = out.get_mut(m.curve()) {
+            *w = true;
+        }
+    }
+    out
+}
+
+/// The walls that the rings of `g` measure: for a field from one set of
+/// walls (a set with wall rings), the loops of the cutter-centre area that
+/// are not wall rings; else the part walls.
+pub(super) fn start_walls(p: &PlanarRegion, g: &GuideSet, walls: &[bool]) -> Vec<Loop> {
+    let on: Vec<Point2> = g.curves().iter().zip(walls).filter(|(_, w)| **w).filter_map(|(c, _)| c.pts().first().map(|q| q.at())).collect();
+    if on.is_empty() {
+        return p.part_walls().to_vec();
+    }
+    p.center().loops().iter().filter(|l| !on.iter().any(|q| to_loops(*q, std::slice::from_ref(*l)) <= WALL_ON)).cloned().collect()
+}
+
+/// How near (mm) the first point of a wall ring is to its loop.
+const WALL_ON: f64 = 1e-6;
