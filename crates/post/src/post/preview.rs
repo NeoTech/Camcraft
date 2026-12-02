@@ -42,6 +42,10 @@ function onProbeResult() {}
 function onPlasma() {}
 function onTorchOn() {}
 function onTorchOff() {}
+function onThcOff() {}
+function onThcOn() {}
+function onSignalOn() {}
+function onSignalOff() {}
 function onComment() {}
 function onClose() {}
 "#;

@@ -185,6 +185,11 @@ pub fn pocket3d_open_avoid(
 /// and a window whose only open level is the wrap top stays air. So with no plane above
 /// `air_above` it is [`pocket3d`] move for move only on a model with no
 /// flat floor between Top Z and the first level.
+///
+/// #4620: both legs carry `stock_to_leave` to the ladder's own level law.
+/// In the rotary wrap the developed height is a RADIUS, so the leave the
+/// ladder subtracts per level is the radial allowance on the turned skin;
+/// the plain 3-D Pocket legs pass the same number (#3669).
 pub fn pocket3d_air_split(
     facets: &[Triangle],
     air_footprint: &Region,
@@ -208,16 +213,16 @@ pub fn pocket3d_air_split(
     let zs = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
     let k = air_levels(&zs, air_above);
     if k == 0 || air_footprint.is_empty() {
-        return ladder(facets, footprint, p, &zs, None, None, home(p), false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, 0.0, None);
+        return ladder(facets, footprint, p, &zs, None, None, home(p), false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None);
     }
-    let air = ladder(facets, air_footprint, p, &zs[..k], None, None, home(p), false, sm_air.as_ref(), None, None, AdaptiveMethod::Spiral, 0.0, None)?;
+    let air = ladder(facets, air_footprint, p, &zs[..k], None, None, home(p), false, sm_air.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None)?;
     if k == zs.len() {
         return Ok(air);
     }
     let start = air.moves.last().map_or_else(|| home(p), |m| m.to);
     let mut moves = air.moves;
     let mut notes = air.notes;
-    match ladder(facets, footprint, p, &zs[k..], None, None, start, false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, 0.0, None) {
+    match ladder(facets, footprint, p, &zs[k..], None, None, start, false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None) {
         Ok(rest) => {
             moves.extend(rest.moves);
             notes.extend(rest.notes);

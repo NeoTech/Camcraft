@@ -23,7 +23,8 @@ pub(in crate::egui_app) enum Menu {
     File,
     Edit,
     Setup,
-    /// The operation kinds, one submenu for each catalog section, and Run.
+    /// The operation kinds, one submenu for each catalog section, and
+    /// Generate.
     Operation,
     Inspect,
     View,
@@ -113,6 +114,25 @@ pub(in crate::egui_app) struct Row {
     /// The menu that lists the command, if any.
     pub menu: Option<Menu>,
     pub key: Option<Shortcut>,
+    /// #4498: the menu row's own text, where it differs from the ribbon's
+    /// short caption. A row that opens a dialog ends with "…" (the desktop
+    /// menu convention); a row that acts at once does not.
+    pub menu_label: Option<&'static str>,
+    /// #4498: the row's group inside its menu. The menu lists the groups
+    /// in ascending order, with a separator between two groups.
+    pub group: u8,
+}
+
+impl Row {
+    /// The row with its own menu text.
+    const fn menu_text(self, text: &'static str) -> Row {
+        Row { menu_label: Some(text), ..self }
+    }
+
+    /// The row in group `g` of its menu.
+    const fn group(self, g: u8) -> Row {
+        Row { group: g, ..self }
+    }
 }
 
 const fn ctrl(key: Key, shift: Option<bool>, text: &'static str) -> Option<Shortcut> {
@@ -131,22 +151,29 @@ const fn row(
     menu: Option<Menu>,
     key: Option<Shortcut>,
 ) -> Row {
-    Row { cmd, id, label, ribbon, menu, key }
+    Row { cmd, id, label, ribbon, menu, key, menu_label: None, group: 0 }
 }
 
 /// The table. Row order is ribbon order inside a group and menu order
 /// inside a menu. `Cmd::Create` and `Cmd::More` are the registry's
 /// (`camcraft_app::operation`), so they have no row here.
 pub(in crate::egui_app) const TABLE: &[Row] = &[
+    // #4498: File groups New, Open… | Save, Save As… | Import model… |
+    // Post… | Settings… | Quit.
     row(Cmd::New, "file.new", "New", Some(FILE), Some(Menu::File), ctrl(Key::N, None, "N")),
-    row(Cmd::Model, "file.model", "Model", Some(FILE), Some(Menu::File), ctrl(Key::O, Some(false), "O")),
-    row(Cmd::Project, "file.project", "Open", Some(FILE), Some(Menu::File), ctrl(Key::O, Some(true), "Shift+O")),
-    row(Cmd::Save, "file.save", "Save", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(false), "S")),
-    row(Cmd::SaveAs, "file.save_as", "Save As", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(true), "Shift+S")),
-    row(Cmd::Post, "file.post", "Post", Some(FILE), Some(Menu::File), ctrl(Key::P, None, "P")),
+    row(Cmd::Model, "file.model", "Model", Some(FILE), Some(Menu::File), ctrl(Key::O, Some(false), "O"))
+        .menu_text("Import model…")
+        .group(2),
+    row(Cmd::Project, "file.project", "Open", Some(FILE), Some(Menu::File), ctrl(Key::O, Some(true), "Shift+O"))
+        .menu_text("Open…"),
+    row(Cmd::Save, "file.save", "Save", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(false), "S")).group(1),
+    row(Cmd::SaveAs, "file.save_as", "Save As", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(true), "Shift+S"))
+        .menu_text("Save As…")
+        .group(1),
+    row(Cmd::Post, "file.post", "Post", Some(FILE), Some(Menu::File), ctrl(Key::P, None, "P")).menu_text("Post…").group(3),
     // #4493: the top band's Settings button is its ribbon entry.
-    row(Cmd::Settings, "file.settings", "Settings…", None, Some(Menu::File), None),
-    row(Cmd::Quit, "file.quit", "Quit", None, Some(Menu::File), ctrl(Key::Q, None, "Q")),
+    row(Cmd::Settings, "file.settings", "Settings…", None, Some(Menu::File), None).group(4),
+    row(Cmd::Quit, "file.quit", "Quit", None, Some(Menu::File), ctrl(Key::Q, None, "Q")).group(5),
     row(Cmd::Setups, "setup.setups", "Setups", Some(SETUP), Some(Menu::Setup), None),
     row(Cmd::Stock, "setup.stock", "Stock", Some(SETUP), Some(Menu::Setup), None),
     row(Cmd::Origin, "setup.origin", "Origin", Some(SETUP), Some(Menu::Setup), None),
@@ -171,9 +198,11 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(Menu::Edit),
         Some(Shortcut { key: Key::Y, command: Some(true), shift: None, alt: None, typing: true, text: "Y" }),
     ),
-    row(Cmd::Run, "operation.run", "Run", Some(MODIFY), Some(Menu::Operation), None),
-    row(Cmd::Copy, "edit.copy", "Copy", None, Some(Menu::Edit), ctrl(Key::C, None, "C")),
-    row(Cmd::Paste, "edit.paste", "Paste", None, Some(Menu::Edit), ctrl(Key::V, None, "V")),
+    // #4498: "Generate", the word of the status "Needs regenerate" (#4245).
+    row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), None),
+    // #4498: Edit groups Undo, Redo | Copy, Paste, Delete.
+    row(Cmd::Copy, "edit.copy", "Copy", None, Some(Menu::Edit), ctrl(Key::C, None, "C")).group(1),
+    row(Cmd::Paste, "edit.paste", "Paste", None, Some(Menu::Edit), ctrl(Key::V, None, "V")).group(1),
     row(
         Cmd::Delete,
         "edit.delete",
@@ -181,7 +210,8 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(MODIFY),
         Some(Menu::Edit),
         Some(Shortcut { key: Key::Delete, command: None, shift: None, alt: None, typing: false, text: "Del" }),
-    ),
+    )
+    .group(1),
     row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::Inspect), bare(Key::F, "F")),
     row(Cmd::Paths, "inspect.paths", "Paths", Some(INSPECT), Some(Menu::Inspect), None),
     row(Cmd::Simulate, "inspect.simulate", "Simulate", Some(INSPECT), Some(Menu::Inspect), None),
@@ -189,7 +219,7 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     row(Cmd::View, "view.panels", "Panels", Some(VIEW), Some(Menu::View), None),
     row(Cmd::Theme, "view.theme", "Theme", Some(VIEW), Some(Menu::View), None),
     // #434: bare P flips perspective/ortho (Ctrl+P is the post lane).
-    row(Cmd::Projection, "view.projection", "Toggle projection", None, Some(Menu::View), bare(Key::P, "P")),
+    row(Cmd::Projection, "view.projection", "Toggle projection", None, Some(Menu::View), bare(Key::P, "P")).group(1),
 ];
 
 /// The table row of a fixed command; `None` for the registry's commands.
@@ -200,6 +230,14 @@ pub(in crate::egui_app) fn row_of(c: Cmd) -> Option<&'static Row> {
 /// The commands of one ribbon anchor group, in table order.
 pub(in crate::egui_app) fn ribbon_group(title: &str) -> Vec<Cmd> {
     TABLE.iter().filter(|r| r.ribbon == Some(title)).map(|r| r.cmd).collect()
+}
+
+/// #4498: the rows of one menu in menu order: by group, and in table order
+/// inside a group.
+pub(in crate::egui_app) fn menu_rows(m: Menu) -> Vec<&'static Row> {
+    let mut rows: Vec<&'static Row> = TABLE.iter().filter(|r| r.menu == Some(m)).collect();
+    rows.sort_by_key(|r| r.group);
+    rows
 }
 
 /// The shortcut hint of a command, if it has a key.

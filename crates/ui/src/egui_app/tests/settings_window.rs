@@ -2,8 +2,10 @@
 //! and from the menu bar's "Settings…" row; each control applies at once
 //! and writes the per-user file; "Reset to defaults" restores each section;
 //! an old `prefs.json` / `view.json` shows the same values as before.
+//! #4494: the moved rows - "Show origin names", "Import tool holders" and
+//! "Offline only" - work the same way from their new sections.
 //! Gate map: covers ui::egui_app::settings_window, ui::egui_app::settings_drop,
-//! ui::state_prefs, ui::state_view.
+//! ui::egui_app::settings_moved, ui::state_prefs, ui::state_view.
 //! Provenance: our own tests over our own window; no vendor material.
 
 use std::path::PathBuf;
@@ -16,6 +18,7 @@ use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::NodeT;
 
 use super::super::settings_drop::SETTINGS;
+use super::super::settings_moved as moved;
 use super::super::settings_window::{self as settings, Section};
 use super::*;
 
@@ -239,4 +242,83 @@ fn old_prefs_and_view_files_load_with_the_same_values() {
     h.get_by_label(Section::Updates.label()).click();
     h.run_steps(2);
     assert_eq!(row_check(&h, settings::CHECK_FOR_UPDATES).accesskit_node().toggled(), Some(Toggled::False));
+}
+
+/// #4494: "Show origin names" is a Graphics row. A click applies at once,
+/// is kept in `view.json`, and the section's reset turns it on again.
+#[test]
+fn graphics_origin_names_row_is_kept_and_reset() {
+    let dir = temp_dir("names");
+    let file = dir.join(view::FILE_NAME);
+    let mut h = open_on(&dir, Section::Graphics);
+    assert_eq!(row_check(&h, moved::SHOW_ORIGIN_NAMES).accesskit_node().toggled(), Some(Toggled::True));
+    h.get_by_label(moved::SHOW_ORIGIN_NAMES).click();
+    h.run_steps(2);
+    assert!(!h.state().state.show_gizmo_names);
+    assert!(!view::load(&file).0.show_gizmo_names, "kept at once");
+    assert!(h.state().state.pending.is_empty(), "a setting, never a command");
+    h.get_by_label(settings::RESET).click();
+    h.run_steps(2);
+    assert!(h.state().state.show_gizmo_names);
+    assert!(view::load(&file).0.show_gizmo_names, "the reset is kept");
+}
+
+/// #4494: "Import tool holders" (Tools and import) and "Offline only" (AI)
+/// apply at once, are kept in `prefs.json` and have a reset each.
+#[test]
+fn tools_and_ai_rows_apply_at_once_are_kept_and_reset() {
+    let dir = temp_dir("tools-ai");
+    let file = dir.join(prefs::FILE_NAME);
+    let mut h = open_on(&dir, Section::Tools);
+    let dirty = h.state().state.history.is_dirty();
+    assert_eq!(row_check(&h, moved::IMPORT_HOLDERS).accesskit_node().toggled(), Some(Toggled::True));
+    h.get_by_label(moved::IMPORT_HOLDERS).click();
+    h.run_steps(2);
+    assert!(!h.state().state.import_tool_holders);
+    assert!(prefs::load(&file).0.skip_tool_holders, "kept at once");
+    h.get_by_label(settings::RESET).click();
+    h.run_steps(2);
+    assert!(h.state().state.import_tool_holders);
+    assert!(!prefs::load(&file).0.skip_tool_holders, "the reset is kept");
+
+    h.get_by_label(Section::Ai.label()).click();
+    h.run_steps(2);
+    assert_eq!(row_check(&h, moved::OFFLINE_ONLY).accesskit_node().toggled(), Some(Toggled::False));
+    h.get_by_label(moved::OFFLINE_ONLY).click();
+    h.run_steps(2);
+    assert!(h.state().state.ai_chat.offline_only);
+    assert!(prefs::load(&file).0.ai_offline_only, "kept at once");
+    h.get_by_label(settings::RESET).click();
+    h.run_steps(2);
+    assert!(!h.state().state.ai_chat.offline_only);
+    assert!(!prefs::load(&file).0.ai_offline_only, "the reset is kept");
+    assert_eq!(h.state().state.history.is_dirty(), dirty, "a setting is not an unsaved change");
+    assert!(h.state().state.pending.is_empty(), "a setting, never a command");
+}
+
+/// #4494: files written before the move show the same values in the new rows.
+#[test]
+fn old_files_show_the_moved_rows_with_the_same_values() {
+    let dir = temp_dir("old-moved");
+    std::fs::write(
+        dir.join(prefs::FILE_NAME),
+        r#"{"format":"camcraft-prefs/1","importToolHolders":false,"aiOfflineOnly":true}"#,
+    )
+    .expect("write prefs");
+    std::fs::write(dir.join(view::FILE_NAME), r#"{"format":"camcraft-view/1","view":{"show_gizmo_names":false}}"#)
+        .expect("write view");
+    let mut h = shell_harness();
+    h.state_mut().state.load_prefs_from(dir.join(prefs::FILE_NAME));
+    h.state_mut().state.load_view_from(&dir.join(view::FILE_NAME));
+    h.run();
+    for (section, row) in [
+        (Section::Graphics, moved::SHOW_ORIGIN_NAMES),
+        (Section::Tools, moved::IMPORT_HOLDERS),
+        (Section::Ai, moved::OFFLINE_ONLY),
+    ] {
+        settings::open_at(&mut h.state_mut().state, section);
+        h.run_steps(4);
+        let want = if row == moved::OFFLINE_ONLY { Toggled::True } else { Toggled::False };
+        assert_eq!(row_check(&h, row).accesskit_node().toggled(), Some(want), "{row}");
+    }
 }

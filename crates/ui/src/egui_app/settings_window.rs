@@ -1,6 +1,8 @@
 //! The Settings window (#4493, design on #3025): one in-app window for the
-//! per-user application settings, in four sections - Appearance, Graphics,
-//! Graphics device (read-only) and Updates. Each choice applies at once and
+//! per-user application settings, in six sections - Appearance (with the
+//! UI scale of #4563), Graphics, Graphics device (read-only), Tools and
+//! import, AI and Updates. #4494 (F2) moved the last three per-user rows in
+//! (`settings_moved.rs`). Each choice applies at once and
 //! goes to the per-user file (`prefs.json`, `view.json`), outside the
 //! project file and the undo history (#877). Each section that holds a
 //! setting has "Reset to defaults". The ribbon's Settings button and the
@@ -12,7 +14,7 @@
 
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
-use camcraft_app::view::{Antialias, LineWidth};
+use camcraft_app::view::{Antialias, LineWidth, UiScale};
 use egui::{ComboBox, Ui};
 
 use super::layout;
@@ -25,6 +27,8 @@ pub(crate) const RESET: &str = "Reset to defaults";
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
+/// #4563: the zoom of the whole UI.
+pub(crate) const UI_SCALE: &str = "UI scale";
 /// The Graphics rows (#2958; they were in the Display menu, #2818).
 pub(crate) const LINE_WIDTH: &str = "Line width";
 pub(crate) const ANTIALIAS: &str = "Anti-aliasing";
@@ -42,11 +46,16 @@ pub enum Section {
     Appearance,
     Graphics,
     Device,
+    /// #4494: the tool library import choices.
+    Tools,
+    /// #4494: the AI Chat policy.
+    Ai,
     Updates,
 }
 
 impl Section {
-    pub(crate) const ALL: [Section; 4] = [Section::Appearance, Section::Graphics, Section::Device, Section::Updates];
+    pub(crate) const ALL: [Section; 6] =
+        [Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Updates];
 
     /// The section's name in the list.
     pub(crate) const fn label(self) -> &'static str {
@@ -54,6 +63,8 @@ impl Section {
             Section::Appearance => "Appearance",
             Section::Graphics => "Graphics",
             Section::Device => "Graphics device",
+            Section::Tools => "Tools and import",
+            Section::Ai => "AI",
             Section::Updates => "Updates",
         }
     }
@@ -68,6 +79,12 @@ pub(crate) fn open(state: &mut State) {
     state.ribbon_view_open = false;
     state.ribbon_theme_open = false;
     state.ribbon_recent_open = None;
+}
+
+/// Open the window on one section (#4494: the links of the moved rows).
+pub(crate) fn open_at(state: &mut State, section: Section) {
+    open(state);
+    state.settings_section = section;
 }
 
 /// The entry label of a line width.
@@ -109,7 +126,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         return;
     }
     let mut open = true;
-    egui::Window::new(TITLE)
+    super::window_chrome::window(ctx, TITLE)
         .id(egui::Id::new("settings-window"))
         .open(&mut open)
         .collapsible(false)
@@ -134,6 +151,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     Section::Appearance => appearance(ui, state),
                     Section::Graphics => graphics(ui, state),
                     Section::Device => device(ui, state),
+                    Section::Tools => super::settings_moved::tools(ui, state),
+                    Section::Ai => super::settings_moved::ai(ui, state),
                     Section::Updates => updates(ui, state),
                 });
             });
@@ -144,7 +163,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 }
 
 /// The reset button at the foot of a section.
-fn reset_button(ui: &mut Ui, help: &str) -> bool {
+pub(crate) fn reset_button(ui: &mut Ui, help: &str) -> bool {
     ui.add_space(layout::GROUP_GAP);
     ui.button(RESET).on_hover_text(help).clicked()
 }
@@ -185,13 +204,14 @@ fn appearance(ui: &mut Ui, state: &mut State) {
         });
         layout::name_by_row(ui, r.response);
     });
+    ui_scale_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.pending.push_back(cmd);
     }
     if let Some(cmd) = chose {
         state.pending.push_back(cmd);
     }
-    if reset_button(ui, "Use the Dark theme and no colour-vision remap.") {
+    if reset_button(ui, "Use the Dark theme, no colour-vision remap and a 100 % UI scale.") {
         let d = camcraft_app::prefs::ViewPrefs::default();
         if theme != d.theme {
             state.pending.push_back(CommandKind::SelectTheme(d.theme));
@@ -199,6 +219,29 @@ fn appearance(ui: &mut Ui, state: &mut State) {
         if vision != d.color_vision {
             state.pending.push_back(CommandKind::SelectColorVision(d.color_vision));
         }
+        if state.ui_scale != UiScale::default() {
+            state.select_ui_scale(UiScale::default());
+        }
+    }
+}
+
+/// #4563: the UI scale. A pick is a per-user view setting, kept at once
+/// (never a command); the shell zooms egui to it (`ui_scale.rs`).
+fn ui_scale_row(ui: &mut Ui, state: &mut State) {
+    let mut chose = None;
+    let hint = "The size of the whole application: text, icons and spacing. Ctrl+Plus, Ctrl+Minus and Ctrl+0 change it too.";
+    layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
+        let r = ComboBox::from_id_salt("settings-ui-scale").selected_text(state.ui_scale.word()).show_ui(ui, |ui| {
+            for s in UiScale::ALL {
+                if ui.selectable_label(s == state.ui_scale, s.word()).clicked() && s != state.ui_scale {
+                    chose = Some(s);
+                }
+            }
+        });
+        layout::name_by_row(ui, r.response);
+    });
+    if let Some(s) = chose {
+        state.select_ui_scale(s);
     }
 }
 
@@ -230,10 +273,14 @@ fn graphics(ui: &mut Ui, state: &mut State) {
             }
         },
     );
+    super::settings_moved::origin_names_row(ui, state);
     if reset_button(
         ui,
-        "Use a 1.5 pt line width and 4x anti-aliasing. If 4x is unavailable, use the highest offered count.",
+        "Use a 1.5 pt line width and 4x anti-aliasing, and show the origin names. If 4x is unavailable, use the highest offered count.",
     ) {
+        if !state.show_gizmo_names {
+            state.set_gizmo_names(true);
+        }
         if state.line_width != LineWidth::default() {
             state.select_line_width(LineWidth::default());
         }

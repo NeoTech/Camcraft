@@ -267,7 +267,10 @@ fn seed_warnings(h: &H) -> usize {
     let e = model::find_by_name(w, "Contour1").expect("the seed's op");
     let n = model::with_toolpath(w, &e, |tp| tp.warnings.len()).unwrap_or(0);
     // A literal, so that a miscount in the chip's counter fails here.
-    assert_eq!(n, 89, "the seed's cached toolpath warnings");
+    // #4793: 93 since #4696 reads law (c) along each straight move. The
+    // seed's 15 mm flute cuts 32 mm deep (`FluteShort`), so its buried
+    // shank gives 4 more `ShankHit`s in the middle of moves.
+    assert_eq!(n, 93, "the seed's cached toolpath warnings");
     n
 }
 

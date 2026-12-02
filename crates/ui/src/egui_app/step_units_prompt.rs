@@ -8,7 +8,7 @@
 //! the unsaved-changes prompt. No HSMWorks material consulted.
 
 use camcraft_app::units::Unit;
-use egui::{Id, Modal};
+use egui::Id;
 
 use crate::state::{CommandKind, State};
 
@@ -28,7 +28,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         .file_name()
         .map_or_else(|| ask.path.display().to_string(), |n| n.to_string_lossy().into_owned());
     let mut answer: Option<Option<Unit>> = None;
-    let response = Modal::new(Id::new("step-units-prompt")).show(ctx, |ui| {
+    let response = super::window_chrome::modal(ctx, Id::new("step-units-prompt")).show(ctx, |ui| {
         ui.set_max_width(380.0);
         ui.heading(TITLE);
         ui.label(format!("{name} states no length unit."));

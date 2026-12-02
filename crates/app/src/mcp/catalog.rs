@@ -85,6 +85,34 @@ pub fn reference_markdown() -> String {
     out
 }
 
+/// #4445: every tool as `tools/list` lists it (name, description, input
+/// schema and, for a fixed answer, output schema), as one JSON document
+/// that needs no MCP session.
+#[must_use]
+pub fn schemas_json() -> String {
+    let doc = serde_json::json!({
+        "server": "camcraft",
+        "version": env!("CARGO_PKG_VERSION"),
+        "protocolVersion": super::PROTOCOL_VERSIONS[0],
+        "tools": tools::list(),
+    });
+    let mut out = serde_json::to_string_pretty(&doc).unwrap_or_default();
+    out.push('\n');
+    out
+}
+
+/// The text that `camcraft-cli mcp <word>` prints, or `None` for another word.
+#[must_use]
+pub fn document(word: &str) -> Option<String> {
+    match word {
+        // #1947: the generated agent docs, from the same tool table.
+        "reference" => Some(reference_markdown()),
+        "prompt" => Some(local_prompt()),
+        "--schemas" => Some(schemas_json()),
+        _ => None,
+    }
+}
+
 /// The compact prompt for a local model (Ollama, LM Studio,
 /// `llama-server` and the like): the rules, then one line per tool.
 #[must_use]

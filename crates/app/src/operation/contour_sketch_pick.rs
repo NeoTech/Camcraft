@@ -212,6 +212,15 @@ pub(super) fn collect_chains(
         let chain_id = chain.id();
         let closed = chain.is_closed();
         let pts = transform_chain_pts(pose, &chain.sample(tolerance))?;
+        // Upright placement is rigid; its XY projection cannot enlarge the
+        // ideal chord error. Keep a scale-dependent floating arithmetic pad
+        // too, rather than assuming a micron grid covers huge translations.
+        let coordinate_scale = chain.bounds().map_or(0.0, |(lo, hi)| {
+            lo.x.abs().max(lo.y.abs()).max(hi.x.abs()).max(hi.y.abs())
+        }) + pose.pos.x.abs().max(pose.pos.y.abs()).max(pose.pos.z.abs()) + 1.0;
+        let arithmetic = 64.0 * f64::EPSILON;
+        let sample_error = chain.chord_error(tolerance) * (1.0 + arithmetic)
+            + arithmetic * coordinate_scale;
         if (closed && pts.len() < 3) || (!closed && pts.len() < 2) {
             return Err(GenError::Invalid(format!(
                 "{label} has too few points to machine"
@@ -270,6 +279,7 @@ pub(super) fn collect_chains(
             label,
             closed,
             pts,
+            sample_error,
             parent,
             eff_side,
             eff_climb,

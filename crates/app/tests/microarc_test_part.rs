@@ -30,6 +30,9 @@ use camcraft_app::tools::{Tool, catalog};
 use flecs_ecs::prelude::World;
 use std::path::{Path, PathBuf};
 
+#[path = "microarc_test_part/document_post.rs"]
+mod document_post;
+
 const IN: f64 = 25.4;
 /// 3/4" bar, 1.5" sticking out of the chuck.
 const R: f64 = 0.375 * IN;
@@ -233,6 +236,10 @@ fn wrap_world() -> World {
         retract_z: None,
         top_z: Height::fixed(R),
         bottom_z: Height::fixed(-R),
+        clearance_r: None,
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
         feed: 8.0 * IN,
         plunge_feed: 2.0 * IN,
         climb: true,

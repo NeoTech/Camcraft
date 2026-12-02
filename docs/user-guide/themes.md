@@ -98,6 +98,11 @@ refused with "unknown token".
 
 ## Geometry (`geometry`, in points)
 
+To make the whole UI larger or smaller, do not change these sizes. Use
+**Settings > Appearance > UI scale** (75 % to 250 %), or Ctrl+Plus,
+Ctrl+Minus and Ctrl+0. The UI scale changes text, icons and spacing
+together, and the app keeps it for the next start.
+
 | Setting | What it changes | Range |
 |---|---|---|
 | `radius_widget` | Corner radius of controls and ribbon cells | 0 to 12 |

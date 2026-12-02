@@ -97,12 +97,12 @@ impl OpParams {
             OpParams::Finish3D { direction_angle, .. } => {
                 crate::finishing3d::parallel_angle_refusal(*direction_angle).map(str::to_owned)
             }
-            OpParams::Bore { entry, .. } => Self::bore_entry_refusal(*entry),
             OpParams::SinkerBurn(p) => p.compensation_refusal(),
             OpParams::SinkerSideBurn(p) => p.refusal(),
             OpParams::SlotUndercut(p) => p.refusal(),
             // #3334: an exit pick beside control compensation.
-            OpParams::PlasmaProfile(p) => p.pick_refusal(),
+            // #4583: the path rules' numbers, in the generator's words.
+            OpParams::PlasmaProfile(p) => p.pick_refusal().or_else(|| p.rules_refusal()),
             OpParams::Pocket { corner_relief, .. }
             | OpParams::Offset2D { corner_relief, .. } => corner_relief.validate().err().map(|e| e.to_string()),
             OpParams::Adaptive2D { method, troch, corner_relief, pass_start, .. } => troch.refusal().or_else(|| {
@@ -114,6 +114,11 @@ impl OpParams {
                     corner_relief.validate().err().map(|e| e.to_string())
                 }
             }),
+            // #3828: the entry word; #3360 x #2830: one helix per hole has
+            // no ring order; #3828 x #2830: the helix is the hole's entry.
+            OpParams::Bore { strategy, pass_start, entry, .. } => Self::bore_entry_refusal(*entry)
+                .or_else(|| crate::machining2d::helical_pass_start_refusal(*strategy, *pass_start))
+                .or_else(|| crate::machining2d::helical_entry_refusal(*strategy, *entry)),
             OpParams::Chamfer2D {
                 minimum_cone_radius,
                 ..
@@ -794,6 +799,22 @@ impl OpParams {
                     && (match self {
                         OpParams::RotaryContour { stated_axis, .. } | OpParams::RotaryParallel { stated_axis, .. } => {
                             direction(stated_axis)
+                        }
+                        _ => true,
+                    })
+                    // #2774 review: the radial fields are part of the
+                    // door - a radius whose offset is not finite (or an
+                    // absolute one under the axis) is refused before it
+                    // is stored, on create, edit, paste and retype alike.
+                    && (match self {
+                        OpParams::RotaryContour { clearance_r, retract_r, top_r, bottom_r, .. }
+                        | OpParams::RotaryParallel { clearance_r, retract_r, top_r, bottom_r, .. } => {
+                            let radial = |h: &Option<crate::operation::RadialHeight>| h.as_ref().is_none_or(crate::operation::RadialHeight::is_sane);
+                            radial(clearance_r) && radial(retract_r) && radial(top_r) && radial(bottom_r)
+                        }
+                        OpParams::RotaryOffset { clearance_r, top_r, .. } => {
+                            clearance_r.as_ref().is_none_or(crate::operation::RadialHeight::is_sane)
+                                && top_r.as_ref().is_none_or(crate::operation::RadialHeight::is_sane)
                         }
                         _ => true,
                     })

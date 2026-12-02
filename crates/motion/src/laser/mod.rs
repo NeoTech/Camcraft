@@ -100,8 +100,9 @@ impl LaserParams {
 }
 
 /// Cut `loops` (closed contours) and `chains` (open runs) with the
-/// beam. `part` is the material the kerf must never reach; an empty
-/// region skips that law (said in the notes).
+/// beam. `part` is the material the kerf must never reach; with an
+/// empty region the part is read from the closed contours by nesting
+/// parity and judged all the same (#4802, said in the notes).
 pub fn laser_profile(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &LaserParams) -> Result<Toolpath, GenError> {
     p.door()?;
     let mut path = waterjet_profile(loops, chains, part, &p.as_sheet())?;

@@ -7,7 +7,7 @@ use egui::{Key, Pos2, Rect, TextEdit, Ui};
 
 use camcraft_app::{model, model_group};
 
-use crate::state::{CommandKind, ModelGroupPicker, State};
+use crate::state::{CommandKind, ModelGroupAction, ModelGroupPicker, State};
 
 use super::browser_tree::Leaf;
 use super::theme::{Tokens, clamp};
@@ -32,7 +32,7 @@ pub(super) fn tree_picker(
     rect: Rect,
     leaves: &[Leaf],
 ) {
-    let Some(draft) = state.model_group_picker.clone() else {
+    let Some(draft) = state.model_groups.model_group_picker.clone() else {
         return;
     };
     let row = match &draft {
@@ -51,7 +51,7 @@ pub(super) fn tree_picker(
     } else if let Some(row) = leaves.iter().position(|leaf| leaf == &expected) {
         row
     } else {
-        state.model_group_picker = None;
+        state.model_groups.model_group_picker = None;
         return;
     };
     let (anchor, width) =
@@ -68,7 +68,7 @@ pub(super) fn page_picker(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             anchor: Some(anchor),
             ..
         },
-    ) = state.model_group_picker.clone()
+    ) = state.model_groups.model_group_picker.clone()
     else {
         return;
     };
@@ -92,13 +92,13 @@ pub(super) fn tree_rename(
     rect: Rect,
     leaves: &[Leaf],
 ) -> Option<usize> {
-    let (key, before) = state.rename_model_group.clone()?;
+    let (key, before) = state.model_groups.rename_model_group.clone()?;
     let Some(row) = leaves
         .iter()
         .position(|leaf| leaf == &Leaf::ModelGroup(key.clone()))
     else {
-        state.rename_model_group = None;
-        state.select_all_model_group_name = false;
+        state.model_groups.rename_model_group = None;
+        state.model_groups.select_all_model_group_name = false;
         return None;
     };
     let glyph = clamp::range(pal.tree_glyph_px, clamp::GLYPH);
@@ -126,7 +126,7 @@ pub(super) fn tree_rename(
         egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Model group name")
     });
     response.request_focus();
-    if state.select_all_model_group_name && response.gained_focus() {
+    if state.model_groups.select_all_model_group_name && response.gained_focus() {
         let mut editor = TextEdit::load_state(ui.ctx(), response.id).unwrap_or_default();
         editor.cursor.set_char_range(Some(CCursorRange::two(
             CCursor::new(0),
@@ -134,7 +134,7 @@ pub(super) fn tree_rename(
         )));
         TextEdit::store_state(ui.ctx(), response.id, editor);
         ui.ctx().request_repaint();
-        state.select_all_model_group_name = false;
+        state.model_groups.select_all_model_group_name = false;
     }
     let enter = (response.has_focus() || response.lost_focus())
         && ui.input(|input| input.key_pressed(Key::Enter));
@@ -143,14 +143,17 @@ pub(super) fn tree_rename(
     if enter {
         state
             .pending
-            .push_back(CommandKind::RenameModelGroup { key, label: draft });
-        state.rename_model_group = None;
-        state.select_all_model_group_name = false;
+            .push_back(CommandKind::ModelGroup(ModelGroupAction::Rename {
+                key,
+                label: draft,
+            }));
+        state.model_groups.rename_model_group = None;
+        state.model_groups.select_all_model_group_name = false;
     } else if escape {
-        state.rename_model_group = None;
-        state.select_all_model_group_name = false;
+        state.model_groups.rename_model_group = None;
+        state.model_groups.select_all_model_group_name = false;
     } else if draft != before {
-        state.rename_model_group = Some((key, draft));
+        state.model_groups.rename_model_group = Some((key, draft));
     }
     Some(row)
 }
@@ -246,40 +249,43 @@ fn draw_picker(
     let panel = area.response.rect;
 
     if cancel {
-        state.model_group_picker = None;
+        state.model_groups.model_group_picker = None;
     } else if create {
         if let ModelGroupPicker::ChooseGroup { model, .. } = draft {
-            state.pending.push_back(CommandKind::CreateModelGroup {
+            state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
                 label: None,
                 members: vec![model],
-            });
+            }));
         }
-        state.model_group_picker = None;
+        state.model_groups.model_group_picker = None;
     } else if let Some(key) = chosen {
         if let ModelGroupPicker::ChooseGroup { model, .. } = draft {
             let Some(members) = append_member(&state.world, &key, &model) else {
-                state.model_group_picker = None;
+                state.model_groups.model_group_picker = None;
                 return;
             };
             state
                 .pending
-                .push_back(CommandKind::SetModelGroupMembers { key, members });
+                .push_back(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
+                    key,
+                    members,
+                }));
         }
-        state.model_group_picker = None;
+        state.model_groups.model_group_picker = None;
     } else if apply {
         if let ModelGroupPicker::Members { group, members, .. } = next {
-            state.pending.push_back(CommandKind::SetModelGroupMembers {
+            state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
                 key: group,
                 members,
-            });
+            }));
         }
-        state.model_group_picker = None;
+        state.model_groups.model_group_picker = None;
     } else {
-        state.model_group_picker = Some(next);
+        state.model_groups.model_group_picker = Some(next);
     }
 
     if row_anchored
-        && state.model_group_picker.is_some()
+        && state.model_groups.model_group_picker.is_some()
         && ui.input(|input| {
             input.pointer.button_pressed(egui::PointerButton::Primary)
                 && input
@@ -288,6 +294,6 @@ fn draw_picker(
                     .is_none_or(|pos| !panel.contains(pos))
         })
     {
-        state.model_group_picker = None;
+        state.model_groups.model_group_picker = None;
     }
 }

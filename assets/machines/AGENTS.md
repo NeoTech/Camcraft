@@ -257,7 +257,11 @@ unstated capability into existence.
     `rigid_tapping: false` - its published HAL does not connect the
     spindle index to the encoder's index-enable pin, which G33.1 needs -
     with manual tool change and flood-only coolant for the LinuxCNC
-    post, #3244); and
+    post, #3244); `direction_output` (#4292: `true` | `false`, anything
+    else refuses the file by name; the control has a spindle direction
+    output - only a stated `true` lets the Grbl 1.1 post write `M4` for
+    a reverse section, and unstated or `false` keeps its refusal by
+    name; no shipped file states it); and
     `tool_station { max_tool_length, max_tool_diameter, coolants }`.
     Separately from first-match, the checker also COUNTS (M5.3 C):
     `Machine.spindles` is how many head parts anywhere in the tree
@@ -288,6 +292,43 @@ unstated capability into existence.
     flood code and a Flood op on it is refused by name. A file that
     keeps its list at `tooling.coolants` instead of on the station also
     reads.
+- `kinematics.default.urdf` (#3638, optional object): the URDF machine
+  model of the file, and the URDF joint that each axis letter drives.
+  A file that states no `urdf` reads as before. `parse_mch_tree` reads
+  the block into `MachineTree.urdf` (`UrdfSpec`); `parse_mch` and
+  `Machine` do not read it. This reader opens no URDF file.
+
+      "urdf": {
+        "file": "cell/mill.urdf",
+        "joints": { "X": "slide_x", "Y": { "joint": "slide_y", "sign": -1, "zero": 12.5 } },
+        "root_frame": { "offset": [0, 0, 100], "rpy": [0, 0, 90] },
+        "tool_link": "spindle_nose",
+        "table_link": "table_top"
+      }
+
+  - `file` (required): the relative path of the URDF file, not empty.
+    An absolute path (`/...`, `\...`, `C:...`), a null byte and a URL
+    (`http://`, `https://`, `package://`, each `scheme://`) REFUSE.
+  - `joints` (required): an object keyed by axis letter. The letter is
+    read without its case, as in `controller.synced_configuration.parts`.
+    A value is a joint name (`sign` 1, `zero` 0), or
+    `{ "joint": "<name>", "sign": 1 | -1, "zero": <number> }`. `zero` is
+    the joint value at axis zero: the file length unit on a linear axis
+    (scaled to mm), degrees on a rotary axis (never scaled).
+  - `root_frame` (optional): `{ "offset": [x, y, z], "rpy": [rx, ry, rz] }`,
+    the URDF root link in machine coordinates. `offset` is scaled to mm.
+    `rpy` stays in degrees. An unstated vector is zero.
+  - `tool_link` and `table_link` (optional): URDF link names, not empty.
+  - Refusals, each by name (`urdf_refusals`, the one list for
+    `parse_mch_tree` and `validate_text`):
+    - an unknown key in `urdf`, in `root_frame` or in a joint entry;
+    - a driven axis (`linear` or `rotary` part) with no entry in `joints`;
+    - a letter in `joints` that is not a driven axis of `parts`;
+    - a letter stated twice (`"x"` and `"X"`);
+    - two letters with the same joint name;
+    - a `sign` that is not 1 or -1, or a `zero`, `offset` or `rpy` that
+      is not finite (also after the conversion to mm);
+    - a file that states `urdf` and a per-part `body` (#2591).
 - `controller.synced_configuration.parts` is keyed BY LETTER:
   `{ "coordinate": i, "max_normal_speed": r, "max_rapid_speed": r }`.
   The kinematics tree decides WHICH axes exist; this table says how

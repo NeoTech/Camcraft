@@ -28,15 +28,10 @@ use std::path::{Path, PathBuf};
 use crate::geometry::Mesh;
 use crate::units::Unit;
 
-/// Hard cap on facets per model. 30M facets is the M5.3 E door: the
-/// roadmap's 10M+ models walk through with room for the mesh to ride the
-/// undo history as an Arc (one allocation, not one per revision) - at
-/// 72-byte facets, 30M is a 2.16 GiB peak, under the 128 GiB machine's
-/// comfort and under the file cap below (a 30M-facet binary STL is
-/// ~1.5 GiB of disk).
-pub const MAX_FACETS: usize = 30_000_000;
-/// Hard cap on OBJ vertex definitions.
-pub const MAX_VERTICES: usize = 5_000_000;
+/// The facet cap and the OBJ vertex cap (#3639: they are with the mesh
+/// readers, in `camcraft-geometry`). A 30M-facet binary STL is ~1.5 GiB of
+/// disk, under the file cap below.
+pub use camcraft_geometry::mesh_read::{MAX_FACETS, MAX_VERTICES};
 /// Cap on the size of any file we are willing to read into memory
 /// (buffered formats) or declare from disk (the STL streaming law's
 /// pre-allocation check).
@@ -71,6 +66,21 @@ pub enum ImportError {
     AmbiguousShells,
     #[error("unsupported file type: {0}")]
     Unsupported(String),
+}
+
+/// #3639: a refusal of the STL or OBJ reader in `camcraft-geometry`, as the
+/// same variant of the facade's error. The texts are the same.
+impl From<camcraft_geometry::mesh_read::MeshReadError> for ImportError {
+    fn from(error: camcraft_geometry::mesh_read::MeshReadError) -> Self {
+        use camcraft_geometry::mesh_read::MeshReadError as Read;
+        match error {
+            Read::Io(error) => ImportError::Io(error),
+            Read::Empty => ImportError::Empty,
+            Read::TooLarge => ImportError::TooLarge,
+            Read::Stl(reason) => ImportError::Stl(reason),
+            Read::Obj(reason) => ImportError::Obj(reason),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

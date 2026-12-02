@@ -1,5 +1,6 @@
 //! RenameTool (#4370): give a document tool a new name, and move every
-//! operation that uses the tool to that name, in one undo step.
+//! operation and table station (#3406) that uses the tool to that name,
+//! in one undo step.
 //! Provenance: our own command model; identity by name, like every
 //! sibling tool command. The entity keeps its records (definition,
 //! number, holder body, cutter, component stack); only the key moves.
@@ -41,7 +42,7 @@ impl RenameTool {
         if to == from {
             return Err(CommandError::Invalid(format!("tool '{from}' already has that name")));
         }
-        if model::find_by_name(world, to).is_some() {
+        if !model::name_is_free(world, to) {
             return Err(CommandError::NameConflict(to.to_string()));
         }
         let mut operations = Vec::new();
@@ -101,6 +102,9 @@ fn rename(world: &World, old: &str, new: &str, operations: &[String]) {
             e.entity_view(world).set(op);
         }
     }
+    // #3406: a table station follows its tool, so a saved setup never
+    // names a tool that the document does not have.
+    crate::commands::part_in_spindle::rename_station_tool(world, old, new);
     for e in fresh {
         let Some(mut op) = model::operation_of(world, &e) else { continue };
         let name = model::name_of(world, &e).unwrap_or_default();

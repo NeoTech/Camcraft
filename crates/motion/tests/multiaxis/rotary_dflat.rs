@@ -198,11 +198,13 @@ fn a_d_flat_bar_wraps_in_every_placement() {
             }
             let low = feeds(&t).map(|m| m.to.x.hypot(m.to.y)).fold(f64::INFINITY, f64::min);
             if span.is_some() {
-                assert!(low < 5.6, "{name} flat at phi {phi}: the flat's channel is not roughed (lowest tip r{low:.3})");
+                // #4620: the 0.1 radial leave lifts the channel's deepest
+                // plane from 5.6 to 5.7, still far inside the r6 round skin.
+                assert!(low < 5.8, "{name} flat at phi {phi}: the flat's channel is not roughed (lowest tip r{low:.3})");
                 // Every tip down in the channel stands over the flat: its
                 // posted azimuth is the flat's true one, not a seam turn off.
                 let half = (d / RAD).acos();
-                for m in feeds(&t).filter(|m| m.to.x.hypot(m.to.y) < 5.6) {
+                for m in feeds(&t).filter(|m| m.to.x.hypot(m.to.y) < 5.8) {
                     let off = (m.to.y.atan2(m.to.x) - phi).rem_euclid(TAU);
                     let off = off.min(TAU - off);
                     assert!(off < half, "{name} flat at phi {phi}: a channel tip at {:?} stands {off:.3} rad off the flat", m.to);

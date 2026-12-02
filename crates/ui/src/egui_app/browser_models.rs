@@ -37,7 +37,7 @@ pub(super) fn rows(
     }
     for (key, def) in groups {
         let expanded = state.model_group_expanded(&key);
-        let hidden = state.hidden_model_groups.iter().any(|name| name == &key);
+        let hidden = state.model_groups.hidden_model_groups.iter().any(|name| name == &key);
         let mut suffix = count(def.members.len(), "model");
         if hidden {
             if !suffix.is_empty() {

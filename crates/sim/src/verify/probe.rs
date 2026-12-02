@@ -34,7 +34,7 @@ pub struct Cutter {
     /// `None` reads the holder cylinder, as always.
     pub body: Option<BodyBands>,
     /// A necked tool's drawn shank bands (#852), standing in for the
-    /// shank band where they are narrower. `None` reads the stated shank
+    /// shank cylinder over the shank span. `None` reads the stated shank
     /// cylinder, as always.
     pub neck: Option<NeckBands>,
     /// An undercut cutter's head (#1444): a dovetail's frustum or a

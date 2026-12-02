@@ -311,7 +311,10 @@ when a session chooses to check a wave before the merges. A missing
    its review: the record is not a merge condition.
 9. If `origin/main` moved after the run (its sha is not the `base` of the
    record), the record is stale. Run `cargo xtask merge-plan` again for the
-   merge order, as usual.
+   merge order, as usual. The record names the PR heads and `main` base used
+   for the trial tree. A clean trial merge does not establish coverage of
+   the combined tree after `main` moves. The post-merge batch gate checks
+   `main`, and the cut tier checks the tagged tree.
 10. A wave-2 PR merges alone. It needs no heavy result.
 11. The one heavy condition (AGENTS.md "Heavy lanes at review"): a `P1` PR
     under the safety floor needs its one targeted heavy step, green on its

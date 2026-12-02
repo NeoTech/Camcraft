@@ -23,7 +23,7 @@ fn library_window(h: &H) -> egui::Rect {
 
 /// The tool library is its own window: (#3897) the Cutting tools | Holders
 /// switch first, then (#4335) the one header row of the list - the source
-/// tabs, the search box, New tool…, Import… and Export… - then "N of M
+/// tabs, the search box, Guided setup…, New tool…, Import… and Export… - then "N of M
 /// tools", the column heads and the rows with the categories on their
 /// left. It floats beside the dock and leaves the Properties pane free, so
 /// both can be used at once. #4334: the header row holds the title, the
@@ -32,7 +32,7 @@ fn library_window(h: &H) -> egui::Rect {
 #[test]
 fn layout_window_tool_library() {
     use crate::egui_app::tool_library_dialog::list::{self, RECIPES};
-    use crate::egui_app::tool_library_dialog::list_header::{CATALOG, DOCUMENT, EXPORT, IMPORT, NEW, SEARCH};
+    use crate::egui_app::tool_library_dialog::list_header::{CATALOG, DOCUMENT, EXPORT, GUIDED, IMPORT, NEW, SEARCH};
     let _g = snapshot_guard();
     let mut h = shell_harness();
     h.run_steps(2);
@@ -53,12 +53,12 @@ fn layout_window_tool_library() {
     let all = rect(categories::ALL);
     assert!(all.right() < rect(RECIPES).left(), "the categories {all:?} stand left of the rows");
     // #4335: one header row, from left to right.
-    let row = [DOCUMENT, crate::egui_app::tool_library_dialog::components::SOURCE, CATALOG, SEARCH, NEW, IMPORT, EXPORT].map(rect);
+    let row = [DOCUMENT, crate::egui_app::tool_library_dialog::components::SOURCE, CATALOG, SEARCH, GUIDED, NEW, IMPORT, EXPORT].map(rect);
     for pair in row.windows(2) {
         assert!(pair[0].right() <= pair[1].left() + 1.0, "the header row runs left to right: {pair:?}");
         assert!((pair[0].center().y - pair[1].center().y).abs() < 4.0, "one header row: {pair:?}");
     }
-    assert!(win.expand(1.0).contains_rect(row[6]), "Export {:?} stays in the window {win:?}", row[6]);
+    assert!(win.expand(1.0).contains_rect(row[7]), "Export {:?} stays in the window {win:?}", row[7]);
     assert!(row[0].bottom() <= rect(&count).top() + 1.0 && rect(&count).bottom() <= rect(RECIPES).top() + 1.0, "the count stands between the header row and the column heads");
     // #4335: the column heads, from left to right.
     let heads: Vec<egui::Rect> = list::heads(h.state().state.units()).iter().filter(|t| !t.is_empty()).map(|t| rect(t)).collect();
@@ -220,6 +220,10 @@ fn layout_window_tool_editor() {
         .max_by(|a, b| a.top().total_cmp(&b.top()))
         .unwrap_or_else(|| panic!("the rail has no row {name}"));
     assert!(rail.right() < rect("Diameter").left() && row.top() > rect(&heading).bottom(), "the rail {rail:?} stands left of the editor, under the header");
+    // #4457: the rail's groups - Document with the tools, then My library.
+    let (doc, lib) = (rect(crate::egui_app::tool_library_dialog::rail::DOCUMENT), rect(crate::egui_app::tool_library_dialog::rail::LIBRARY));
+    assert!(doc.top() > rail.bottom() && doc.bottom() <= row.top() + 1.0 && row.bottom() <= lib.top() + 1.0, "Document {doc:?} heads the tools {row:?}, then My library {lib:?}");
+    assert!(doc.right() < rect("Diameter").left() && lib.right() < rect("Diameter").left(), "the groups stand in the rail");
     assert!(node.query_all_by_label(crate::egui_app::tool_library_dialog::list_header::IMPORT).next().is_none(), "the header row folds away with the list");
     let Some(props) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
         panic!("the Properties leaf is not laid out");
@@ -254,8 +258,9 @@ fn layout_window_tool_editor() {
     assert!(tab.top() < explain.top() && explain.bottom() <= material.top() + 1.0, "the explanation {explain:?} heads the table {material:?}");
     assert!(material.left() < rpm.left() && rpm.left() < stepdown.left(), "Material, Spindle rpm, Stepdown read left to right");
     assert!(add.top() > material.bottom(), "the buttons {add:?} follow the table");
-    // #4453: the surface speed and chip load inputs stand between the
-    // table and the buttons, the surface speed left of the chip load.
+    // #4453, #4456: the surface speed and chip load inputs stand under
+    // their table row (above the buttons), the surface speed left of the
+    // chip load.
     let vc_fz = |what: &str| {
         node.query_all_by_label_contains(what)
             .find(|n| n.accesskit_node().role() == egui::accesskit::Role::SpinButton)
@@ -263,7 +268,7 @@ fn layout_window_tool_editor() {
             .rect()
     };
     let (vc, fz) = (vc_fz(crate::egui_app::tool_library_dialog::recipes_speeds::VC), vc_fz(crate::egui_app::tool_library_dialog::recipes_speeds::FZ));
-    assert!(vc.top() > rpm.bottom() && vc.bottom() <= add.top() + 1.0, "the surface speed {vc:?} stands under the table, above the buttons");
+    assert!(vc.top() > rpm.bottom() && vc.bottom() <= add.top() + 1.0, "the surface speed {vc:?} stands under the table head, above the buttons");
     assert!((vc.top() - fz.top()).abs() < 2.0 && vc.right() <= fz.left(), "the surface speed {vc:?} then the chip load {fz:?} on one row");
     assert!((add.top() - suggest.top()).abs() < 2.0 && add.right() <= suggest.left() + 1.0, "Add {add:?} then Suggest {suggest:?} on one row");
     assert!(copy.top() >= suggest.top() - 2.0, "Copy {copy:?} follows Suggest, on its row or under it");
@@ -336,7 +341,10 @@ fn layout_window_holder_form() {
     let (apply, cancel, dup) = (rect(frame::APPLY), rect(frame::CANCEL), rect(frame::DUPLICATE));
     assert!(dup.right() <= cancel.left() && cancel.right() <= apply.left(), "Duplicate, Cancel, Apply from the left");
     assert!(apply.top() > nose.bottom(), "the footer stands below the fields");
-    for r in [apply, scale, nose] {
+    // #4457: the rail of holders by taper stands left of the fields and under the way back.
+    let rail = rect(holder_form::rail::HEADING);
+    assert!(rail.right() < taper.left() && rail.top() > back.bottom(), "the rail {rail:?} stands left of the fields {taper:?}");
+    for r in [apply, scale, nose, rail] {
         assert!(win.expand(1.0).contains_rect(r), "{r:?} stays in the window {win:?}");
     }
 }

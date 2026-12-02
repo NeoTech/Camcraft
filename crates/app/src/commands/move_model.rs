@@ -224,6 +224,13 @@ impl MoveModel {
         Ok(command)
     }
 
+    /// The placement this move stores, as validated (#4565: the
+    /// alignment command reports the pose that it owns).
+    #[must_use]
+    pub fn target(&self) -> Location {
+        self.next
+    }
+
     /// The interpenetration warning (#582), by name: the part or its
     /// stock would sit inside a fixture where this move leaves it.
     #[must_use]

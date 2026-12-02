@@ -35,6 +35,7 @@ tests that behavior. A declaration does not implement controller support.
 | `coolantModes` | Reads `Coolant` and writes the selected machine coolant code. Without it, non-flood requests refuse. |
 | `afterModes` | Implements `AfterOperation`, including requested stops or home moves and setup-change stops. |
 | `liveTooling` | Implements radial live-tool work with spindle C angles. |
+| `partInSpindle` | Writes a part-in-spindle section on a mill: the stock's `G43 H`, the table station's work offset and `M3` or `M4`, no tool change, and X as a radius. |
 | `axisInversion` | Implements the engine's mirrored X/Y stream, including arc and compensation changes. Also required for WCS flips. |
 | `probeAxisInversion` | Implements verified probing on mirrored machine axes. |
 | `threadHands` | Reads `SpindleDirection` and writes the spindle direction needed for the thread hand. |
@@ -45,6 +46,7 @@ tests that behavior. A declaration does not implement controller support.
 | `rotariesBeforeTraverse` | `true` says the script turns the rotary axes to each section's pose at the safe Z before the first X/Y traverse. The first-traverse check then reads the work at the operation's own pose. Without it, the check reads every pose that the previous program can leave. A user's own script that declares it gets a note on the path. |
 | `uprightReturn` | `true` says the script retracts to a safe height and turns the rotary axes to zero at the start of each section that follows a tilted section, before its first X/Y traverse. Without it, the engine refuses by name a section that starts with no stated angle after a section that left a rotary axis off zero. |
 | `manualToolChange` | A list of the manual tool change modes for which the script writes a stop, so that the operator can check each tool change, for example `["manual-retract-top"]`. The modes are those of the machine's `tooling.tool_change`: `manual` and `manual-retract-top`. If the machine states a manual mode that the script does not list, the engine refuses by name, with the post and the machine, before a hook runs. A script that lists a mode can also refuse each machine that its stop sequence was not checked on, because the retract and the stop depend on machine parameters. |
+| `trunnionInverseKinematics` | `true` says the script posts a simultaneous 5-axis section on an AC table-table machine without RTCP (`controller.rtcp: false`). The engine solves each block into machine `X Y Z A C` (B is 0) and gives each feed block its inverse-time feed as `InverseTimeFeed` (min^-1, for G93; null on a rapid and on the first positioning block). `FeedRate` keeps mm/min. The engine refuses by name an arc, a canned cycle, cutter compensation, a probing, threading, torch or jet record, incomplete trunnion geometry, and a solved pose outside the stated linear travel. Without it, the script gets the stream unchanged. |
 | `lineEnding` | `"lf"` (the default) or `"crlf"`: the end of each program line. The engine reads it after `onClose`, so `onOpen` can set it from a declared option. Other values are refused by name. |
 | `linearizeArcs` | `true` writes each arc record as straight chords through `onLinear`, for a control without G2/G3. The chord sagitta is `chordTolerance` (mm, 0.01 when unstated). The engine reads both after `onOpen`; a `chordTolerance` that is not a positive number is refused by name. |
 | `explains` | `"paren"` or `"semi"`. The post must append `explain(...)` to its blocks. |
@@ -96,6 +98,8 @@ The table describes events, rather than a requirement to call every row.
 | Measurement request | `onProbe()`. This is separate from probing motion. |
 | Probing motion and result | `onProbeMove()`, `onProbeRetreat()`, `onProbeGuard()`, `onProbeResult()`. |
 | Plasma header and torch | `onPlasma()`, `onTorchOn()`, `onTorchOff()`. |
+| Plasma THC lock | `onThcOff()` starts the height-control lock before its first motion. `onThcOn()` ends the lock after its last motion. Both hooks take no arguments. |
+| Plasma named signal | `onSignalOn()` starts the signal before its first motion. `onSignalOff()` ends it after its last motion. Both hooks take no arguments; the name is in `properties.Signal`. |
 | Waterjet jet | `onJetOn()` and `onJetOff()`: the jet opens before the next motion record and closes after the previous one, under the section's `WATERJET` header. |
 | Program end | `onClose()` |
 
@@ -104,6 +108,7 @@ The engine counts filtered records and shows them in the trace.
 Lifecycle hooks, including probing and torch events, bypass `onCommand`.
 Most hooks can be absent, but the engine refuses missing hooks for
 compensation, protected probing, or torch control when those records occur.
+THC locks and named signals require both hooks of their pair and a lit torch.
 Other unsupported behavior must call `message()` with a clear cause.
 
 ## Input records

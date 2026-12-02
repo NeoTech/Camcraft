@@ -94,9 +94,8 @@ fn draw_header(ui: &mut Ui, state: &mut State, pal: &theme::Tokens) {
 
     ui.horizontal_wrapped(|ui| {
         // #1945: the switch is the person's policy - kept in prefs.json.
-        if ui.checkbox(&mut state.ai_chat.offline_only, "Offline only").changed() {
-            state.persist_prefs();
-        }
+        // #4494: it is in the Settings window's AI section now.
+        crate::egui_app::settings_moved::link(ui, state, crate::egui_app::settings_moved::LINK_OFFLINE, crate::egui_app::settings_window::Section::Ai);
         ui.checkbox(&mut state.ai_chat.attach_selection, "Attach selection");
         ui.add_enabled(
             false,

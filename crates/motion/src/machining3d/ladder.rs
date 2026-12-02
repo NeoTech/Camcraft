@@ -13,6 +13,7 @@ use super::level_seam::{self, LevelSeam};
 use super::rest::{level_target, mask_center};
 use super::shell::Field;
 use super::short_moves;
+use super::tool_fit;
 use super::troch;
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
@@ -110,7 +111,7 @@ pub(super) fn ladder(
     // (The previous level's dive link rides in it too: a planar cut at
     // that plane, which the Crossing law reads like any pass.)
     let mut lifted = LinkTally::default();
-    let mut too_narrow = false;
+    let mut narrow = tool_fit::Skipped::default();
     let mut avoid_blocked = 0usize;
     let mut masked_empty = false;
     // #1591: the Trochoidal method's levels (`troch`). Its levels can
@@ -148,12 +149,12 @@ pub(super) fn ladder(
         // islands act as walls (#1749); a mask boundary is air an
         // earlier op cut, never a wall. `mask_center` then keeps only
         // centers whose disc meets material still standing in `mask`.
-        let center = target.offset(-(r + p.stock_to_leave))?;
+        // #4739: by the tool's true tip where the flat law finds no room.
+        let center = tool_fit::center(facets, footprint, p, z, axial_leave, &target)?;
         if center.is_empty() {
-            too_narrow = true;
-            continue; // narrower than the tool at this level: the
-                      // staircase (or a wall this tool cannot enter) -
-                      // rest material's later problem, never a lie now
+            narrow.level(z);
+            continue; // narrower than the tool at this level: named in
+                      // the path's note, never a silent skip (#4739)
         }
         let center = match avoid.filter(|a| !a.is_empty()) {
             None => center,
@@ -392,6 +393,9 @@ pub(super) fn ladder(
     }
     lifted.say(&mut b, "level/pass");
     tr.say(&mut b);
+    if rest.is_none() {
+        narrow.say(&mut b, p); // a rest leg's report is the sim's verdict
+    }
     if let Some(n) = p.links.approach.engagement_note()
         && prev_state.is_some()
     {
@@ -423,7 +427,7 @@ pub(super) fn ladder(
                 av.names_list()
             )));
         }
-        let why = if too_narrow && !masked_empty {
+        let why = if narrow.any() && !masked_empty {
             format!(
                 "nothing to cut: the open area is too narrow for the {} mm tool and {} mm stock to leave at every level",
                 p.tool_diameter, p.stock_to_leave,

@@ -368,7 +368,11 @@ function onOpen() {
     block(["(MACHINE " + ax + "+ MOVES " + (dirDesc[ax] || "THE OTHER WAY") + " - INVERTED AXIS)"]);
   }
   block([inch ? "G20" : "G21"]);
-  block(["G90", "G94", "G91.1", "G40", "G49", "G17", "G64"]);
+  // #4522: Mach4 keeps the canned cycles in a modal group of their own
+  // (Mach4 Mill G-code Programming Guide, safe-start block): a G00 or G01
+  // does not end a cycle that MDI or a stopped program left active, so
+  // the start block states G80.
+  block(["G90", "G94", "G91.1", "G40", "G49", "G80", "G17", "G64"]);
   checkSafeRetractZ();
 }
 
@@ -461,6 +465,12 @@ function startPreamble() {
   opName = ""; opKind = "";
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  // #4522: the safe-start block of each section, before its tool change.
+  // A restart at a tool change runs from here, so the plane, the offset,
+  // the compensation cancel and the cycle cancel are stated again before
+  // the M6 macro and the first move.
+  block(["G17", "G90", wcsWord, "G40", "G80"]);
+  planeG = 17;
   if (toolWait) {
     if (spindleOn) { block(["M5"]); spindleOn = false; }
     if (coolant) { block(["M9"]); coolant = ""; }
@@ -478,7 +488,6 @@ function startPreamble() {
     toolWait = false;
     if (sRpm > 0) spindleWait = true;
   }
-  block(["G90", wcsWord]);
   if (spindleWait && sRpm > 0) {
     block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]);
     spindleOn = true;

@@ -212,6 +212,10 @@ icon_table! {
     // #3369: a router bit - a cutter body with a concave form over a
     // pilot bearing.
     ToolFormMill => "tool-form-mill", "icon-tool-form-mill";
+    // #3573: a reamer - a straight fluted body with a chamfered front -
+    // and a counterbore - a wide flat cutter over a narrow pilot.
+    ToolReamer => "tool-reamer", "icon-tool-reamer";
+    ToolCounterbore => "tool-counterbore", "icon-tool-counterbore";
     // The operation page's section tabs (M1.4's named sections), one
     // per tab the page shows; drawn from what each section is.
     SecGeometry => "sec-geometry", "icon-sec-geometry";

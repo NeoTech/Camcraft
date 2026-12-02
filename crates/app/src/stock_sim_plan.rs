@@ -148,6 +148,9 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
         }
         let cache = model::toolpath_of(world, e)
             .ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        if let Some(why) = camcraft_tools::hole_kinds::simulation_refusal(&tool) {
+            return Err(format!("{name}: tool {}: {why}", op.tool));
+        }
         // The cone's slope, cot of the half-angle from the axis -
         // the number the dexel / drill cone reads directly, so the sim and
         // the congruence door in `generate` see the same steel (#2441).

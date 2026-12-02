@@ -159,9 +159,10 @@ fn footer(ui: &mut Ui, state: &mut State, summary: bool) {
 }
 
 fn block_reason(state: &State, exists: bool, name_now: &str) -> String {
-    if name_now.trim().is_empty() {
+    let name = name_now.trim();
+    if name.is_empty() {
         "Name the tool first.".to_owned()
-    } else if !exists && model::find_by_name(&state.world, name_now).is_some() {
+    } else if !exists && !model::name_is_free(&state.world, name) {
         "That name is already in the document.".to_owned()
     } else {
         String::new()
@@ -233,6 +234,8 @@ pub(super) fn seed_kind(state: &mut State, before: usize) {
     super::tool_undercut_row::seed(&mut state.tool_ui);
     // #3368: only a chamfer mill states a tip; its form keeps sane numbers.
     super::tool_taper_tip_row::seed(&mut state.tool_ui);
+    // #3573: a reamer's lead chamfer and a counterbore's pilot stay sane.
+    super::tool_hole_kind_row::seed(&mut state.tool_ui);
     // #3369: only a form mill states a form; a new one starts as a roundover.
     super::tool_form_mill_row::seed(&mut state.tool_ui);
     // The torch (#670): no spindle, no corner - a kerf. The sinker

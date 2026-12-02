@@ -26,6 +26,8 @@ pub(crate) const COPY: &str = "Copy recipes from tool…";
 /// offers it first.
 pub(super) fn buttons(ui: &mut Ui, state: &mut State, stock: Option<WorkMaterial>) {
     ui.horizontal_wrapped(|ui| {
+        // #4456: a button's text never wraps to a second line.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         add_button(ui, state);
         suggest_button(ui, state, stock);
         copy_button(ui, state);

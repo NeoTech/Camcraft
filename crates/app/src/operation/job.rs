@@ -47,6 +47,9 @@ pub struct GenJob {
     /// arithmetic and belongs to `run_job`. A tilted op's reference
     /// heights are read along its tool axis (`fold_height`, #2389).
     pub(super) hs: ResolvedHeights,
+    /// #2774: the rotary kinds' radial heights, resolved against the same
+    /// world (all `None` for every other kind and every Z-plane rotary op).
+    pub(super) radial: super::radial_heights::ResolvedRadial,
     pub(super) stock_facets: Option<Vec<Triangle>>,
     pub(super) stock_aabb: Option<(Point3, Point3)>,
     // Sampled mesh stock can miss narrow features; only analytic stock credits this advisory.
@@ -67,6 +70,8 @@ pub struct GenJob {
     pub(super) slot_bound: Option<Result<crate::machining2d::SlotBound, GenError>>,
     /// #2848: a rotary op's picked faces, read here; the rotary arms keep to them or refuse by name.
     pub(super) rotary_picks: Option<Result<super::rotary_picks::Picked, GenError>>,
+    /// #4734: a 3D Finish's picked faces, read here; its arm keeps the cut to them or says why not.
+    pub(super) finish_picks: Option<Result<super::finish_picks::Picked, GenError>>,
     /// The rest grid, once [`GenJob::settle_prior`] has cut `prior_staged`.
     pub(super) prior: Option<Result<Arc<crate::rest::PriorState>, GenError>>,
     /// #3035: the rest grid's world reads, done at collect; its stock
@@ -251,6 +256,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
+    // #2774: the rotary kinds' radial heights, resolved against the same
+    // world so the generator reads numbers, never a source.
+    let radial = super::radial_heights::resolve_radial(world, setup, Some(&op.src), &op.params)
+        .map_err(GenError::Invalid)?;
 
     // The 3+2 wrap (M5.1 B), read through the seam: the same refusal,
     // the same words, at the same statement - one construction site.
@@ -281,8 +290,11 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
             return Err(GenError::Invalid("area boundaries cannot clip sketch mark strokes - pick the chains or layers to mark".into()));
         }
     }
-    let picked_region = if sketch_mark.is_some() || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
+    let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params);
+    let picked_region = if sketch_mark.is_some() || sketch_chamfer || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
         None
+    } else if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
+        Some(super::area_sketch::resolve_region(world, &op.src, &op.params))
     } else if sketch_slot {
         // #1868: sketch picks bound the slot (`slot_bound`); the region
         // is the authored stadium, as for a typed slot on the stock.
@@ -320,8 +332,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         .then(|| super::wire_sketch::resolve(world, op, op_name, &hs))
         .transpose().map_err(GenError::Invalid)?;
     let wire_ruled = super::wire_ruled::picks_of(world, op);
-    let sketch_contour = super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
-        .then(|| super::contour_sketch::resolve_plan(world, &op.src, &op.params));
+    let sketch_contour = if sketch_chamfer {
+        Some(super::chamfer_sketch::resolve_plan(world, &op.src, &op.params))
+    } else {
+        super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
+            .then(|| super::contour_sketch::resolve_plan(world, &op.src, &op.params))
+    };
     let contour_sel = match (&op.params, &op.src) {
         // The plasma cut and 2D Chamfer read their picks the contour's
         // way (#670, #2988): closed rings AND open runs, each cut as
@@ -444,7 +460,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         )
     };
     // #388: the op's own setup's machine, active or not.
-    let machine_kind = crate::machine::kind_of_setup(world, setup);
+    // #3406: a part-in-spindle setup's work is a lathe's (the part turns).
+    let machine_kind = crate::part_in_spindle::work_kind(world, setup);
     // The lathe spindle law (issue #62): every kind that turns about the
     // fitted axis - the turning family, and the lathe's axial Drill -
     // must have that axis ON the spindle the post programs (world Z
@@ -513,6 +530,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         material,
         frame,
         hs,
+        radial,
         stock_facets,
         stock_aabb,
         analytic_stock,
@@ -525,6 +543,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         drive_chains,
         slot_bound,
         rotary_picks: super::rotary_picks::picks_of(world, op),
+        finish_picks: super::finish_picks::picks_of(world, op),
         prior: None,
         prior_staged,
         verify_prior,

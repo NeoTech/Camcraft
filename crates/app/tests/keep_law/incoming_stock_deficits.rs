@@ -76,6 +76,7 @@ fn part() -> Mesh {
 /// A milled bore of one hole, from the part's top to `floor`.
 fn bore(xy: Point2, radius: f64, floor: f64) -> OpParams {
     OpParams::Bore {
+        strategy: Default::default(),
         pass_start: camcraft_app::machining2d::PassStart::Auto,
         break_through: None,
         links: camcraft_app::links::Links::PLANAR,
@@ -400,6 +401,7 @@ fn torch_job_in(two_setups: bool, acknowledge: bool) -> World {
         cut_height: None,
         pierce_delay: None,
         picks: Default::default(),
+        rules: Default::default(),
     });
     let setups: &[&str] = if two_setups { &["Setup1", "Setup2"] } else { &[""] };
     if two_setups {

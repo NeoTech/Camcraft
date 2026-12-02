@@ -13,7 +13,7 @@
 //! Provenance: our own layout, specced from the egui docs; no HSMWorks
 //! material involved.
 
-use egui::{Button, Context, Id, RichText, TextEdit, Window};
+use egui::{Button, Context, Id, RichText, TextEdit};
 
 use crate::state::{LayoutRequest, PanelSetupAsk, State};
 
@@ -22,7 +22,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         return;
     }
     let mut open = true;
-    Window::new("Panel setups")
+    super::window_chrome::window(ctx, "Panel setups")
         .id(Id::new("panel-setups"))
         .open(&mut open)
         .resizable(false)
@@ -37,12 +37,14 @@ fn body(ui: &mut egui::Ui, state: &mut State) {
     ui.add_space(6.0);
     let named = !state.setup_name_draft.trim().is_empty();
     ui.horizontal(|ui| {
-        ui.label("Name");
+        // #1119: the row's label is the field's accessible name.
+        let lab = ui.label("Name");
         ui.add(
             TextEdit::singleline(&mut state.setup_name_draft)
                 .hint_text("My setup")
                 .desired_width(180.0),
-        );
+        )
+        .labelled_by(lab.id);
         let hint = if named {
             "Save the open panels with their sides, sizes and tab order"
         } else {

@@ -19,6 +19,8 @@ mod common;
 // ahead leaves.
 #[path = "drill_prior/auto_material.rs"]
 mod auto_material;
+#[path = "drill_prior/reamer_counterbore_ops.rs"]
+mod reamer_counterbore_ops;
 
 use flecs_ecs::prelude::World;
 

@@ -44,6 +44,7 @@ pub(super) fn seed_plasma_profile(c: &Carried) -> OpParams {
         cut_height: None,
         pierce_delay: None,
         picks: crate::path_picks::PathPicks::default(),
+        rules: crate::plasma::PathRules::default(),
     })
 }
 
@@ -87,6 +88,7 @@ pub fn plasma_params(op: &PlasmaOp, tool: &Tool, hs: &ResolvedHeights, model_exc
         pierce_delay: op.pierce_delay,
         model_excess,
         file_tolerance,
+        rules: op.rules.clone(),
     })
 }
 

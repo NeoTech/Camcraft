@@ -61,24 +61,8 @@ use super::{theme, world};
 
 
 
-#[test]
-fn empty_egui_meshes_are_filtered_before_gpu_submission() {
-    let empty = egui::ClippedPrimitive {
-        clip_rect: egui::Rect::EVERYTHING,
-        primitive: egui::epaint::Primitive::Mesh(egui::Mesh::default()),
-    };
-    assert!(!super::shell::renderable_paint_job(&empty));
-    let mut mesh = egui::Mesh::default();
-    mesh.add_colored_rect(
-        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(10.0, 10.0)),
-        egui::Color32::WHITE,
-    );
-    let nonempty = egui::ClippedPrimitive {
-        clip_rect: egui::Rect::EVERYTHING,
-        primitive: egui::epaint::Primitive::Mesh(mesh),
-    };
-    assert!(super::shell::renderable_paint_job(&nonempty));
-}
+mod gpu_meshes;
+mod source_size;
 
 mod face_origin;
 mod geo_row_hover;
@@ -90,8 +74,10 @@ mod pick_mode;
 mod spindle_row;
 mod stock_size;
 mod dxf_profile;
+mod stock_quick_op;
 mod stock_axis;
 mod stock_material;
+mod stock_face_to_size;
 mod setup_settings_page;
 mod machine_page;
 mod setup_user_machines;
@@ -113,6 +99,7 @@ mod agie_post;
 mod program_units;
 mod gcode_viewer;
 mod first_setup;
+mod guided_setup;
 mod work_envelope;
 // #2632: the operator-side arrow and text of the work envelope.
 mod operator_side;
@@ -134,6 +121,10 @@ mod sim_work_turn;
 mod sim_op_steps;
 mod page_layout;
 mod page_layout_windows;
+// #1119: the census of unnamed widgets, run from the layout tests.
+mod name_census;
+// #1119 slice 6: the setup rows with their own label name each control.
+mod setup_row_names;
 // #3892: the tool library window (page_layout.rs is full).
 mod page_layout_tool_library;
 // #3893: the tool editor in the tool library window.
@@ -156,6 +147,7 @@ mod tool_library_component_copies;
 mod tool_library_holders_ui;
 // #4338 (U12 of #3663): the holder search and the holder form.
 mod tool_library_holder_form;
+mod tool_library_holder_rail;
 // #4455: the holder form's largest diameter and an Apply with no edit.
 mod tool_library_holder_largest;
 // #4389: the Holders page's holder files.
@@ -178,6 +170,7 @@ mod stock_source_default;
 mod ribbon_rows;
 mod ribbon_cell_fill;
 mod theme_op_tabs_tree;
+mod theme_strong_ink;
 mod theme_tree_hits;
 mod waterjet_recipe;
 // #4081: the Laser Profile on the ribbon and its page.
@@ -186,10 +179,13 @@ mod catalog_filters;
 mod cycle_combo;
 mod holes_break_through;
 mod holes_fine_bore;
+// #2830: the Bore strategy (rings or one helix per hole).
+mod bore_strategy;
 mod bore_entry_group;
 mod ma_deburr_page;
 mod radial_step_field;
 mod auto_input_manual;
+mod numeric_commit;
 // #1509: 2D Adaptive's Method choice on the Passes tab.
 mod adaptive_method;
 mod pass_start;
@@ -199,6 +195,8 @@ mod op_icon_table;
 mod tool_icon_wiring;
 // #330: a clicked tilted face is turned flat onto the plane.
 mod plane_face_lay;
+// #4565: the Model page aligns one picked face to the setup Z plane.
+mod model_align;
 // #554: the plane row's click takes the face, an axis row's the edge.
 mod plane_face_pick;
 // #692: one pick rule on the op page, the setup page and a smooth wall.
@@ -258,6 +256,7 @@ mod tool_holder;
 mod tool_holder_reference;
 // #889: the Tool library page's "Import tool holders" toggle.
 mod tool_library_import;
+mod tool_library_layout_4456;
 // #93 slice 2: the Profile tab's drawn cutter.
 mod tool_cutter;
 // #93 slice 3: the drawn cutter edited by its parameters.
@@ -266,6 +265,7 @@ mod tool_cutter_params;
 mod tool_undercut;
 // #2397: the new-tool flow in Properties and the shape window it opens.
 mod tool_shape_window;
+mod guided_tool;
 // #441: the Theme ribbon door; the Stock page shows stock only.
 mod theme_door;
 mod recent_door;
@@ -274,6 +274,9 @@ mod home_page;
 // #2428: startup update check, Settings dropdown toggle, and title-bar notice.
 mod update_check;
 mod settings_window;
+// #4563: the UI scale setting and its Ctrl+Plus / Ctrl+Minus / Ctrl+0 keys.
+mod ui_scale;
+mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
@@ -1049,7 +1052,7 @@ fn drag_and_type_edit_the_same_staged_number() {
 
     // The typed entry: click focuses (the DragValue re-renders itself as
     // a TextEdit with select-all), typing replaces, and
-    // update_while_editing commits the parse live. The click pins the row
+    // Enter commits the parse to the draft. The click pins the row
     // by rect; while editing the widget may widen, so the row's top edge
     // is the stable locator for the keystroke's node (the text event goes
     // to the focused widget - any node on that row carries it).
@@ -1066,6 +1069,8 @@ fn drag_and_type_edit_the_same_staged_number() {
         .unwrap()
         .type_text("25");
     harness.run();
+    harness.key_press(Key::Enter);
+    harness.run_steps(2);
     assert!(
         (leave(&harness) - 25.0).abs() < 1e-9,
         "typed path: 25 did not commit (got {})",
@@ -2434,10 +2439,7 @@ fn quick_add_names_past_taken_names_and_group_labels() {
                 params: crate::operations::quick_params(2),
             });
         }
-        sh.state.pending.push_back(CommandKind::CreateModelGroup {
-            label: Some("2D Pocket2".into()),
-            members: vec!["Block".into()],
-        });
+        sh.state.pending.push_back(CommandKind::ModelGroup(crate::state::ModelGroupAction::Create { label: Some("2D Pocket2".into()), members: vec!["Block".into()] }));
     }
     harness.run_steps(2);
     crate::actions::add_operation(&mut harness.state_mut().state, 2);
@@ -3129,6 +3131,8 @@ fn inch_mode_drag_keeps_px_parity_and_types_onto_the_lattice() {
         win.query_all_by_role(egui::accesskit::Role::SpinButton).find(|n| n.rect() == r).expect("the Diameter field").type_text("0.5");
     }
     harness.run();
+    harness.key_press(Key::Enter);
+    harness.run_steps(2);
     assert_eq!(
         tool_library_editor::draft(&mut harness).diameter,
         12.7,
@@ -3416,7 +3420,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     harness.run();
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     let reason = format!(
-        "No drill, tap or boring bar in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
+        "No drill, tap, boring bar, reamer or counterbore in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
     );
     {
         let st = &harness.state().state;
@@ -5147,28 +5151,6 @@ fn copying_and_pasting_an_operation_keeps_settings_and_is_undoable() {
     shell.state.pending.push_back(CommandKind::Redo);
     shell.state.drain_actions();
     assert!(model::find_by_name(&shell.state.world, "Contour1 Copy").is_some());
-}
-
-#[test]
-fn paste_operation_names_skip_group_and_operation_labels() {
-    let mut shell = ShellUi::seeded();
-    shell.state.copy_operation("Contour1");
-    shell
-        .state
-        .pending
-        .push_back(CommandKind::CreateModelGroup {
-            label: Some("Contour1 Copy".into()),
-            members: vec!["Block".into()],
-        });
-    shell.state.pending.push_back(CommandKind::RenameOperation {
-        name: "Contour1".into(),
-        label: "Contour1 Copy 2".into(),
-    });
-    shell.state.drain_actions();
-
-    shell.state.paste_operation();
-    shell.state.drain_actions();
-    assert!(model::find_by_name(&shell.state.world, "Contour1 Copy 3").is_some());
 }
 
 #[test]

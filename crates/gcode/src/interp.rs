@@ -16,14 +16,19 @@ use crate::types::{
 
 pub(crate) struct Interpreter<'a> {
     pub(crate) options: &'a ParseOptions,
+    /// Machine origins of `G54`..`G59`: the caller's values, then each program `G10 L2`.
+    pub(crate) wcs_table: crate::offset_data::WcsTable,
     pub(crate) modal: ModalState,
     pub(crate) pos: Point3,
     pub(crate) active_cycle: Option<ActiveCycle>,
+    /// The motion mode before the active canned cycle; `G80` in the cycle group returns to it.
+    pub(crate) motion_before_cycle: MotionMode,
     program_number: Option<u32>,
     pub(crate) sections: Vec<ParsedSection>,
     pub(crate) current: SectionBuilder,
     pub(crate) dwells: Vec<DwellEvent>,
     stops: Vec<StopEvent>,
+    pub(crate) passive_m: Vec<crate::types::PassiveMEvent>,
     ended: Option<ProgramEnd>,
     pub(crate) tools: Vec<u32>,
 }
@@ -32,17 +37,22 @@ impl<'a> Interpreter<'a> {
     fn new(options: &'a ParseOptions) -> Self {
         let modal = ModalState::from_dialect(&options.dialect);
         let pos = options.dialect.initial_position;
-        let current = SectionBuilder::new(0, pos, &modal);
+        let wcs_table = crate::offset_data::wcs_table(&options.references);
+        let mut current = SectionBuilder::new(0, pos, &modal);
+        current.work_origin = wcs_table.known(modal.work_offset);
         Self {
             options,
+            wcs_table,
             modal,
             pos,
             active_cycle: None,
+            motion_before_cycle: MotionMode::None,
             program_number: None,
             sections: Vec::new(),
             current,
             dwells: Vec::new(),
             stops: Vec::new(),
+            passive_m: Vec::new(),
             ended: None,
             tools: Vec::new(),
         }
@@ -98,6 +108,7 @@ impl<'a> Interpreter<'a> {
                 }
             }
         }
+        self.record_passive_m(b);
         Ok(())
     }
 
@@ -197,10 +208,11 @@ impl<'a> Interpreter<'a> {
     }
 
     fn finish(mut self) -> ParsedProgram {
-        // An empty last section is kept only when a dwell or stop names it.
+        // An empty last section is kept only when a dwell, stop or passive M code names it.
         let idx = self.current.index;
         let named = self.dwells.iter().any(|d| d.section == idx)
-            || self.stops.iter().any(|s| s.section == idx);
+            || self.stops.iter().any(|s| s.section == idx)
+            || self.passive_m.iter().any(|m| m.section == idx);
         if self.current.has_moves() || named {
             self.sections.push(self.current.finish());
         }
@@ -220,6 +232,7 @@ impl<'a> Interpreter<'a> {
             line_map: LineMap { entries },
             dwells: self.dwells,
             stops: self.stops,
+            passive_m: self.passive_m,
             ended: self.ended,
             tools: self.tools,
             final_modal: self.modal,
@@ -239,7 +252,7 @@ pub fn interpret(program: &str, options: &ParseOptions) -> Result<ParsedProgram,
     let lines = tokenize(program)?;
     let mut interp = Interpreter::new(options);
     for parsed in &lines {
-        let block = decode_block(parsed)?;
+        let block = decode_block(parsed, options)?;
         interp.step_block(&block)?;
     }
     Ok(interp.finish())

@@ -7,10 +7,13 @@ mod cycle_bounds;
 mod cycle_rules;
 mod degenerate_input;
 mod dialects_and_planes;
+mod fanuc_g80;
 mod frames;
 mod numeric_domain;
+mod passive_m;
 mod sections;
 mod three_axis;
+mod work_offset_data;
 
 use std::sync::mpsc;
 use std::thread;

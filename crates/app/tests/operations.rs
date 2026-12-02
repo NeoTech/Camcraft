@@ -14,6 +14,8 @@
 //! -- --ignored`).
 
 mod common;
+#[path = "operations/rotary_contact.rs"]
+mod rotary_contact;
 
 use flecs_ecs::prelude::World;
 
@@ -5783,6 +5785,10 @@ fn rotary_contour_params(top_z: f64, bottom_z: f64) -> OpParams {
         retract_z: None,
         top_z: Height::fixed(top_z),
         bottom_z: Height::fixed(bottom_z),
+        clearance_r: None,
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
@@ -5802,6 +5808,10 @@ fn rotary_parallel_params(top_z: f64, bottom_z: f64) -> OpParams {
         retract_z: None,
         top_z: Height::fixed(top_z),
         bottom_z: Height::fixed(bottom_z),
+        clearance_r: None,
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
@@ -5829,6 +5839,8 @@ fn rotary_offset_params(top_z: f64, bottom_z: f64) -> OpParams {
         clearance_z: Height::fixed(25.0),
         top_z: Height::fixed(top_z),
         bottom_z: Height::fixed(bottom_z),
+        clearance_r: None,
+        top_r: None,
         stepdown: 4.0,
         feed: 500.0,
         plunge_feed: 100.0,
@@ -5978,8 +5990,7 @@ fn rotary_parallel_generates_radial_axes_and_verifies_clean() {
     // bar is planned in two halves, the laid frame (A) and that frame
     // turned half a turn about the axis (B); each half's ladder never
     // sinks below its Bottom in its OWN frame, and its last line IS
-    // the Bottom. B's tips are also held to the Bottom where they touch
-    // the bar: a posed tip on the wall is the contact. The links are
+    // the Bottom. B reads the model contact nearest the ball centre. Links are
     // not the raster (M13.8): a pass retracts along ITS radius onto the
     // 25 mm clearance cylinder, in air - those retract ends are judged
     // by the verdict above, not by the Bottom law.
@@ -5995,14 +6006,10 @@ fn rotary_parallel_generates_radial_axes_and_verifies_clean() {
         .filter(|m| matches!(m.kind, MoveKind::Feed | MoveKind::Plunge))
         .filter(|m| !on_clearance(m))
         .collect();
-    // The Bottom bound of both halves: every feed and plunge touches the
-    // bar at or over the Bottom in world z (a posed tip on the bar is
-    // where the ball touches; tolerance 0.1). It reads half A's cuts
-    // under the axis plane that the two-half filter keeps as well as
-    // half B's. A per-half reading in each half's own frame cannot fail
-    // here (over the axis plane `low` >= -3, under it B's `-cz - 3` >
-    // -3), so it is not asserted; this bound, the counts and the sector
-    // check below are the bounds.
+    // Check both halves in world z, including A's cuts under the axis plane.
+    // Use the model contact, the half counts and the sector check below.
+    // #4984: check the model contact, not the posed tip or a facet-sag proxy.
+    let mesh = laid_mesh();
     let (mut over, mut under) = (0usize, 0usize);
     for m in &cuts {
         if center(m).1 >= 0.0 {
@@ -6010,7 +6017,10 @@ fn rotary_parallel_generates_radial_axes_and_verifies_clean() {
         } else {
             under += 1;
         }
-        assert!(m.to.z >= -4.0 - 0.1 - 1e-9, "a cut touches under the Bottom: {m:?}");
+        // #4983: a cut that touches nothing also keeps its tip over the Bottom.
+        let tip = camcraft_app::geometry::Point3::new(m.to.x, m.to.y, m.to.z);
+        let bound = rotary_contact::bottom_bound(&mesh, tip, m.axis.unwrap_or([0.0, 0.0, 1.0]), 3.0, 0.1, -4.0);
+        assert!(bound.is_ok(), "a cut touches under the Bottom: {bound:?}, {m:?}");
     }
     assert!(over > 20 && under > 20, "both halves cut: {over} over the axis plane, {under} under it");
     // #2970: the passes go all the way round - every 30-degree sector
@@ -6251,8 +6261,9 @@ fn rotary_offset_peels_the_wrap_ladder_and_verifies_clean() {
     // stepdown (the helper's) skips the window and the staircase law
     // - reading each column's stock off its own surface, the same one
     // pocket3d runs on block work - honestly leaves the whole step to
-    // the finishing kind. 0.5 lands levels at 6.0/5.5/5.0: a real
-    // ladder, floor one step under the skin.
+    // the finishing kind. 0.5 lands the levels at 6.2/5.7 (#4975: no
+    // level over the r6.2 stock skin); the 5.2 plane reads islands at
+    // 4.7 and cuts nothing. The ladder's bottom carries the leave.
     let mut params = rotary_offset_params(14.0, -14.0);
     if let OpParams::RotaryOffset { stepdown, .. } = &mut params {
         *stepdown = 0.5;
@@ -6297,11 +6308,13 @@ fn rotary_offset_peels_the_wrap_ladder_and_verifies_clean() {
     assert!(c.warnings.is_empty(), "the wrap ladder on its bar verifies silent: {:?}", c.warnings);
     let t = c.path;
     radial_pose_law("RO1", &t, 2);
-    // The ladder really DESCENDED: the skim ring's TIP stands on the
-    // 6.0 skin (its ball center one radius out - the M13 pivot law),
-    // the 5.5 level peels the neck column's band one infeed under it,
-    // and the floor ring - one step above the 5.0 neck surface - rides
-    // at tip rho 5.0. One plane's spread is not a rough.
+    // The ladder really DESCENDED: the top ring's TIP stands on the
+    // r6.2 stock skin (its ball center one radius out - the M13 pivot
+    // law; #4975 dropped the 6.7 ring over the skin, #5004), and the
+    // floor ring rides at tip rho 5.7, one infeed under it. The 5.2
+    // plane reads islands at 4.7, so it cuts nothing. The lowest tip
+    // keeps 0.7 mm over the 5.0 neck: never less than the leave.
+    // One plane's spread is not a rough: two levels, one infeed apart.
     let (lo, hi) = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).fold(
         (f64::MAX, 0.0f64),
         |(lo, hi), m| {
@@ -6309,10 +6322,14 @@ fn rotary_offset_peels_the_wrap_ladder_and_verifies_clean() {
             (lo.min(rho), hi.max(rho))
         },
     );
-    assert!(hi > 5.9, "no ring at the skin (max rho {hi})");
-    assert!(lo < 5.6, "the ladder never left the skin: {lo}..{hi}");
+    let tol = 0.1; // the operation's tolerance
+    assert!(hi > 6.0 && hi <= 6.2 + 1e-6, "no ring at the stock skin, or one over it (max rho {hi})");
     assert!(
-        hi - lo > 0.5,
+        lo >= 5.5 - tol && lo < 6.0,
+        "the ladder lost the radial leave below the skin: {lo}..{hi}"
+    );
+    assert!(
+        hi - lo > 0.5 - 1e-6,
         "one plane of cut is not a ladder: {lo}..{hi}"
     );
 }
@@ -7586,6 +7603,42 @@ fn rotary_flow_refuses_a_flat_tool_and_nonsense_numbers_by_name() {
         matches!(mk(no_cone), Err(CommandError::Invalid(_))),
         "a 0 cone allows no lean at all"
     );
+}
+
+/// #4820: every Rotary Flow was refused at post by a proves-not Gouge
+/// at the first cut. The kind's depth law is None, so law (f) had no
+/// model and could not measure the band the radial guard had already
+/// proved. The pin reads the command's cached verdict and the post gate:
+/// the scan now measures the posed facets, the first cut is clean, and
+/// the program is not held.
+#[test]
+fn rotary_flow_posts_on_its_radial_verdict() {
+    use camcraft_app::cl::MoveKind;
+    use camcraft_app::posting;
+    use camcraft_app::verify::Warning;
+
+    let world = common::rotary_bar::world_for(common::rotary_bar::Kind::Flow);
+    let e = model::find_by_name(&world, "OP").expect("op");
+    let tp = model::toolpath_of(&world, &e).expect("cached");
+    let first_cut = tp
+        .path
+        .moves
+        .iter()
+        .position(|m| m.kind != MoveKind::Rapid)
+        .expect("a cut");
+    assert_eq!(status(&world, "OP"), OpStatus::Ok);
+    assert!(
+        !tp.warnings.iter().any(|w| matches!(w, Warning::Gouge { at } if *at == first_cut)),
+        "a proves-not Gouge at the first cut holds every flow: {:?}",
+        tp.warnings
+    );
+    assert!(
+        !tp.warnings.iter().any(|w| matches!(w, Warning::Gouge { .. })),
+        "the radial verdict stands, no cut may be convicted: {:?}",
+        tp.warnings
+    );
+    let gate = posting::verification_report(&world);
+    assert!(gate.problems.is_empty(), "the post gate holds the flow: {:?}", gate.problems);
 }
 
 #[test]

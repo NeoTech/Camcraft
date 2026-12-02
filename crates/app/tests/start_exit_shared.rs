@@ -106,15 +106,17 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             OpType::Facing | OpType::ProfileRough | OpType::ProfileFinish => {
                 assert_eq!(cap, PickCapability::Meridian, "{} takes a lathe-plane pick", k.label)
             }
-            // #3325: the Slot's slice of #1448 shipped.
-            OpType::Slot => assert_eq!(cap, PickCapability::Ends, "the slot takes a pick at one of its ends"),
+            // #3325: both slot kinds take endpoint picks.
+            OpType::Slot | OpType::TrochoidalSlot => {
+                assert_eq!(cap, PickCapability::Ends, "{} takes a pick at one of its ends", k.label)
+            }
             // #3333: the orbit ring, and the two ends of the side move.
             OpType::SinkerBurn => assert_eq!(cap, PickCapability::Ring, "the sinker burn takes a pick on its orbit"),
             OpType::SinkerSideBurn => assert_eq!(cap, PickCapability::Ends, "the side burn takes an end of its side move"),
             _ => {
                 // #4110: pin refusal text naming hole-order and sinker kinds.
                 let PickCapability::NotTaken(why) = cap else {
-                    panic!("{}: only the contour, the wire, the face, the slot, the three turning kinds, the hole-order kinds and the sinker kinds take a pick", k.label)
+                    panic!("{} unexpectedly takes a pick with {cap:?}", k.label)
                 };
                 assert!(!why.is_empty(), "{}: the reason is named", k.label);
             }

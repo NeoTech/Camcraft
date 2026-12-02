@@ -110,7 +110,7 @@ pub fn record(run: &Run, lane: Lane, planned: usize) {
         .collect();
     let result = if run.void.is_some() {
         "void"
-    } else if planned > 0 && rows.iter().all(|r| r.ok) && rows.len() == planned {
+    } else if planned > 0 && rows.iter().all(|r| r.ok) && crate::shard::whole_steps(rows.iter().map(|r| r.name.as_str())) == planned {
         "green"
     } else {
         "red"
@@ -173,7 +173,7 @@ pub fn verdict(records: &[Record], problems: &[String]) -> (String, bool) {
             continue;
         };
         reported += 1;
-        let ran = r.rows.len();
+        let ran = crate::shard::whole_steps(r.rows.iter().map(|row| row.name.as_str())); // #3431: shards are one step
         table.push_str(&format!(
             "| {label} | {} | {} | {} | {ran} of {} | `{}` |\n",
             r.runner,

@@ -100,7 +100,7 @@ impl KindInfo {
             OpType::Facing | OpType::ProfileRough | OpType::ProfileFinish => PickCapability::Meridian,
             OpType::Threading => PickCapability::NotTaken(PICK_THREAD_LAW),
             // #3325: the end where the pass starts, and where it stops.
-            OpType::Slot => PickCapability::Ends,
+            OpType::Slot | OpType::TrochoidalSlot => PickCapability::Ends,
             // #3330: the raster corner where the cut starts, and the end
             // of the last pass.
             OpType::Parallel5D => PickCapability::Raster,
@@ -140,7 +140,6 @@ impl KindInfo {
             | OpType::WaterjetProfile
             // #4081: the laser rides the waterjet's generator; its lead picks too.
             | OpType::LaserProfile
-            | OpType::TrochoidalSlot
             | OpType::SlotUndercut
             // #2826: the flow band's own start and exit ride its
             // picked chains' own ends, the planner's choice.

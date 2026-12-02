@@ -12,6 +12,9 @@
 //!
 //! Gate map (M4.4): covers cl::cl, app::commands, app::geometry, motion::machining2d, motion::machining3d, app::model, app::operation, app::schema, geometry::geometry::stock, tools::tools, app::world.
 
+#[path = "remachining/narrow_reason.rs"]
+mod narrow_reason;
+
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{

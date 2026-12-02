@@ -202,7 +202,7 @@ impl Settings {
             && camcraft_app::ai::by_id(&request.preset_id).is_some_and(|p| p.key.is_some())
         {
             self.status =
-                "Offline only blocks the cloud test. Clear Offline only to test this key.".into();
+                "Offline only blocks the cloud test. Clear Offline only in Settings > AI to test this key.".into();
             return;
         }
         if matches!(action, SettingsAction::Test) && self.no_key {

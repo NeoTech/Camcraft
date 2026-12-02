@@ -215,6 +215,11 @@ pub struct Machine {
     /// `Some(false)` refuses a fine-bore cycle by name. Unstated: not limited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spindle_orientation: Option<bool>,
+    /// Whether the control has a spindle direction output (#4292,
+    /// `spindle.direction_output`): only `Some(true)` lets the Grbl 1.1
+    /// post write M4. Unstated is not a yes - the post refuses by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spindle_direction_output: Option<bool>,
     /// The builder's codes for C-axis live-tool work (issue #33), or
     /// None - unstated, and a post refuses a C-axis section by name
     /// rather than guess a builder-specific M word.

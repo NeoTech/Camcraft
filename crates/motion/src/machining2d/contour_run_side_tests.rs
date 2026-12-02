@@ -198,11 +198,51 @@ fn a_run_that_ends_at_a_wall_is_refused() {
 }
 
 #[test]
+fn a_run_without_material_beside_it_that_ends_at_a_wall_is_refused() {
+    let run = [Point2::new(0.0, 0.0), Point2::new(20.0, 0.0)];
+    let notched = |z: f64| -> Result<Option<Region>, GenError> {
+        if !(10.0..20.0).contains(&z) {
+            return Ok(None);
+        }
+        let part = Loop::new(vec![
+            Point2::new(20.0, 0.0),
+            Point2::new(40.0, 0.0),
+            Point2::new(40.0, 30.0),
+            Point2::new(0.0, 30.0),
+            Point2::new(0.0, 15.0),
+            Point2::new(20.0, 15.0),
+        ])?;
+        Ok(Some(Region::new(vec![part])?))
+    };
+    let p = ContourParams {
+        tool_diameter: 8.0,
+        clearance_z: 30.0,
+        retract_z: 25.0,
+        top_z: 20.0,
+        bottom_z: 10.0,
+        ..params()
+    };
+    let err = contour_open_run(&run, &p, &notched).expect_err("wall at the end of the centerline");
+    assert!(err.to_string().contains("the run ends at a wall"), "{err}");
+}
+
+#[test]
 fn a_run_with_no_material_beside_it_rides_its_line() {
     let none = |_z: f64| -> Result<Option<Region>, GenError> { Ok(None) };
     let path = contour_open_run(&north(), &params(), &none).expect("air");
     assert!(feeds(&path).iter().all(|q| (q.y - 20.0).abs() < 1e-9));
     assert!(path.notes.iter().any(|n| n.contains("no part material")), "{:?}", path.notes);
+}
+
+#[test]
+fn a_run_clear_of_nonempty_part_sections_rides_its_line() {
+    let distant = |_z: f64| -> Result<Option<Region>, GenError> {
+        Ok(Some(Region::new(vec![rect(-20.0, -20.0, 20.0, 10.0)])?))
+    };
+    let path = contour_open_run(&north(), &params(), &distant).expect("clear at both ends");
+    let f = feeds(&path);
+    assert!(!f.is_empty());
+    assert!(f.iter().all(|q| (q.y - 20.0).abs() < 1e-9), "{f:?}");
 }
 
 #[test]

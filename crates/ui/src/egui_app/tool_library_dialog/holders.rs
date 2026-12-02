@@ -61,7 +61,8 @@ pub(crate) const IMPORT_HINT: &str =
 pub(crate) const EXPORT_HINT: &str = "write the user holders of this document to a holder file (.camcomponents)";
 /// The column heads.
 pub(crate) const HEADS: [&str; 7] = ["Name", "Taper", "Clamp", "Clamps Ø", "Gauge length", "Largest Ø", "Used by"];
-const TAPER_W: f32 = 170.0;
+/// #4456: narrow enough that the Used by column stays in the window.
+const TAPER_W: f32 = 140.0;
 
 /// One library holder as the list shows it.
 #[derive(Clone, Debug)]
@@ -352,7 +353,7 @@ fn taper_column(ui: &mut Ui, rows: &[Row], machine: Option<&str>, picked: Option
 /// user opened.
 fn table(ui: &mut Ui, rows: &[Row], users: &HashMap<String, Vec<String>>, machine: Option<&str>, hits: &HolderHits, u: Unit) -> Option<String> {
     let mut open = None;
-    egui::Grid::new("tool_library_holder_rows").striped(true).show(ui, |ui| {
+    egui::Grid::new("tool_library_holder_rows").striped(true).spacing([6.0, 4.0]).show(ui, |ui| {
         for h in HEADS {
             ui.label(RichText::new(h).strong());
         }

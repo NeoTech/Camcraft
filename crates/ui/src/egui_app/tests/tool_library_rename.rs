@@ -203,9 +203,13 @@ fn a_new_editor_draft_drops_the_old_typed_name() {
     open_in_window(&mut h, &name);
     h.state_mut().state.set_library_name_text(&name, format!("{name} draft"));
     click_window_button(&mut h, &other);
+    assert_eq!(open_tool(&h).as_deref(), Some(name.as_str()), "a draft with unapplied edits stays on a switch (#4457)");
+    assert_eq!(h.state().state.library_name_text(&name), format!("{name} draft"), "and keeps the typed name");
+    click_window_button(&mut h, frame::CANCEL);
+    open_in_window(&mut h, &other);
     assert_eq!(open_tool(&h).as_deref(), Some(other.as_str()));
     click_window_button(&mut h, &name);
-    assert_eq!(h.state().state.library_name_text(&name), name, "switching tools drops the typed name");
+    assert_eq!(h.state().state.library_name_text(&name), name, "a new editor draft drops the typed name");
 
     h.state_mut().state.set_library_name_text(&name, format!("{name} draft again"));
     let renamed = format!("{name} external");

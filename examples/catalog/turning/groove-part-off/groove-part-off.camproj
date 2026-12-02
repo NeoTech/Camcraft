@@ -1,5 +1,5 @@
 {
-  "version": 84,
+  "version": 85,
   "machine": {
     "path": "built-in: Lathe",
     "machine": {
@@ -119,7 +119,7 @@
             "plunge_feed": 40.0
           }
         },
-        "stamp": 8382268904509782876,
+        "stamp": 11407656931097734107,
         "cache": {
           "moves": [
             {
@@ -267,7 +267,7 @@
             "plunge_feed": 40.0
           }
         },
-        "stamp": 16736940373991951530,
+        "stamp": 9532780069302366600,
         "cache": {
           "moves": [
             {
@@ -419,7 +419,7 @@
             "inspect_tol": 0.0
           }
         },
-        "stamp": 8481411986232876490,
+        "stamp": 16945961426435145889,
         "cache": {
           "moves": [
             {

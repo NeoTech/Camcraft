@@ -1,9 +1,8 @@
-//! #4335 (U9 of #3663): the one header row of the tool list - the source
-//! tabs (Document, My library, Catalog), the one search box, then New
-//! tool…, Import…, Export… and (#4339) Convert to components… at the right. Import… opens a small menu
-//! with the import mode (#899), the "Import tool holders" choice (#889)
-//! and the file button, so the row stays one row. Esc in the box clears
-//! it. All of it is view state; the import and New tool are the commands.
+//! #4335 (U9 of #3663): the tool list header has source tabs, a search
+//! box and the New tool…, Import…, Export… and Convert to components…
+//! buttons. Guided setup… goes next to New tool… or below the row.
+//! Import… opens a menu with the import mode (#899), the "Import tool
+//! holders" choice (#889) and the file button. Esc clears the search.
 //! Provenance: our own header row after the #3663 mock-up and the egui
 //! menu docs; no HSMWorks material involved.
 
@@ -20,19 +19,23 @@ pub(crate) const SEARCH: &str = "Search tools";
 pub(crate) const PLACEHOLDER: &str = "Filter by name, diameter or part number";
 /// The buttons of the row.
 pub(crate) const NEW: &str = "New tool…";
+pub(crate) const GUIDED: &str = "Guided setup…";
 pub(crate) const IMPORT: &str = "Import…";
 pub(crate) const EXPORT: &str = "Export…";
-/// The file button and the holders choice in the Import… menu.
+/// The file button of the Import… menu.
 pub(crate) const CHOOSE_FILE: &str = "Choose a library file…";
-pub(crate) const HOLDERS: &str = "Import tool holders";
 /// The source tabs, in the order the row shows them.
 pub(crate) const DOCUMENT: &str = "Document";
 pub(crate) const CATALOG: &str = "Catalog";
-/// The width the three buttons need at the row's right.
+/// The width of the four standard buttons at the row's right.
 const BUTTONS_W: f32 = 390.0;
+const GUIDED_W: f32 = 110.0;
 
 /// The header row, then the Tool refusal (if any).
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
+    // Keep Guided setup reachable on windows that only fit the standard row.
+    let inline_guide = ui.available_width() >= BUTTONS_W + GUIDED_W + 320.0;
+    let mut guided = false;
     let Some(source) = state.tool_library.as_ref().map(|v| v.source) else {
         return;
     };
@@ -45,7 +48,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.selectable_value(&mut picked, ToolSource::Catalog, CATALOG)
             .on_hover_text("the built-in catalog: Add puts a tool into the document");
         ui.add_space(8.0);
-        let w = (ui.available_width() - BUTTONS_W).max(120.0);
+        let guide_width = if inline_guide { GUIDED_W } else { 0.0 };
+        let w = (ui.available_width() - BUTTONS_W - guide_width).max(120.0);
         search_box(ui, &mut state.tool_search, w);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             convert = ui
@@ -60,8 +64,14 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             );
             import = import_menu(ui, state);
             new = ui.button(NEW).on_hover_text("make a new tool in this document").clicked();
+            if inline_guide {
+                guided = guided_button(ui);
+            }
         });
     });
+    if !inline_guide {
+        guided = guided_button(ui);
+    }
     if picked != source
         && let Some(view) = state.tool_library.as_mut()
     {
@@ -79,9 +89,18 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     if import {
         state.import_tool_library_dialog();
     }
+    if guided {
+        state.guided_tool = Some(crate::state::guided_tool::GuidedTool::new(state));
+    }
     if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
         error_text::error_text(ui, colorvision::text_inks(ui, &state.world).error, &msg);
     }
+}
+
+fn guided_button(ui: &mut Ui) -> bool {
+    crate::egui_app::layout::button(ui, GUIDED)
+        .on_hover_text("Make a new tool in this document, one step at a time")
+        .clicked()
 }
 
 /// The search box: the placeholder while it is empty; Esc clears it.
@@ -116,13 +135,10 @@ fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
         ui.selectable_value(mode, ImportMode::Replace, "Replace library")
             .on_hover_text("update, and tools the file lacks are removed - refused if an operation uses one");
         ui.separator();
-        let mut holders = state.import_tool_holders;
-        if ui
-            .checkbox(&mut holders, HOLDERS)
-            .on_hover_text("take each tool's holder body from the library file; unticked, tools arrive with their holder cylinder only")
-            .changed()
-        {
-            state.set_import_tool_holders(holders);
+        // #4494: the holders choice (#889) is a per-user setting now, in the
+        // Settings window; the menu links to it.
+        if crate::egui_app::settings_moved::link(ui, state, crate::egui_app::settings_moved::LINK_HOLDERS, crate::egui_app::settings_window::Section::Tools) {
+            ui.close();
         }
         ui.separator();
         if browser_files::button(

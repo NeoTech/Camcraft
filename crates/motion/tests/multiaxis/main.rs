@@ -12,6 +12,7 @@ mod rotary_coverage;
 mod rotary_dflat;
 mod rotary_links;
 mod rotary_offset;
+mod rotary_offset_allowance;
 mod rotary_zigzag_rings;
 mod ruling;
 mod swarf_pose_continuity;

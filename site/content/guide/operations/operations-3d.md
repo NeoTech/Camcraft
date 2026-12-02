@@ -202,6 +202,13 @@ the Jump link. Straight therefore does not guarantee a continuous feed
 across every gap. This choice applies to the raster runs; geodesic rings
 keep their hops. Older projects keep Jump.
 
+With **Hop below clearance (Retract Z)** on, a link between two rings at
+the same level travels at the retract height. CamCraft checks that link
+against the model with the swept ball. If the link would touch the model,
+it travels at the clearance height instead. Only the height of that link
+changes. A link that clears the model keeps the retract height. The
+descent to the next ring is checked from the height that the link uses.
+
 There is no stepdown: the levels drop by 2 x sqrt(tool radius x
 Cusp height), so the cusp under the ball stays within the Cusp height.
 

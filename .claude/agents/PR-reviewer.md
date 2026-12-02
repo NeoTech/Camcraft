@@ -156,6 +156,9 @@ merge.
    background a run and wait on it: reviewers have stalled for an hour
    waiting on a run that had already died. Time box ~40 min of build+test.
 5. **Heavy check on both paths** (AGENTS.md "Heavy lanes at review").
+   If the PR has two priority labels, report both labels to the maintainer.
+   Read the PR by the lower number until the maintainer decides (AGENTS.md
+   "Issue Law").
    This step is required after runner results and after local tests. Do not
    run the full heavy lanes for a PR (#3556): they run at the cut, in the
    cut gate on the cut runner. A diff that reaches a heavy lane is not a

@@ -6,7 +6,7 @@ use camcraft_app::geometry::{Point3, cube, quat_from_axis_angle};
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 
-use crate::state::{CommandKind, State, TreeMenuTarget, UiTarget};
+use crate::state::{CommandKind, ModelGroupAction, State, TreeMenuTarget, UiTarget};
 
 use super::*;
 
@@ -70,7 +70,7 @@ fn group_menu_and_page_expose_immediate_alignment_without_dialog_text() {
         label == "Align members to setup Z=0"
             && matches!(
                 action,
-                Some(CommandKind::AlignModelGroupToZPlane(action_key))
+                Some(CommandKind::ModelGroup(ModelGroupAction::AlignToZPlane(action_key)))
                     if action_key == &key
             )
     }));
@@ -111,7 +111,7 @@ fn menu_action_aligns_all_members_once_and_preserves_hidden_eye_state() {
     .expect("align group menu action");
     assert!(matches!(
         &command,
-        CommandKind::AlignModelGroupToZPlane(action_key) if action_key == &key
+        CommandKind::ModelGroup(ModelGroupAction::AlignToZPlane(action_key)) if action_key == &key
     ));
     state.pending.push_back(command);
     state.drain_actions();
@@ -120,7 +120,7 @@ fn menu_action_aligns_all_members_once_and_preserves_hidden_eye_state() {
     assert_eq!(state.history.done_len(), before_history + 1);
     assert_eq!(super::super::world::collect(&state).parts.len(), 0);
     assert_eq!(state.hidden_models, vec!["B".to_owned()]);
-    assert_eq!(state.hidden_model_groups, vec![key.clone()]);
+    assert_eq!(state.model_groups.hidden_model_groups, vec![key.clone()]);
     assert!(state.model_hidden_in_view("A"));
     assert!(state.model_hidden_in_view("B"));
     assert!(state.status.contains("aligned model group Assembly: 2 member(s)"));
@@ -216,7 +216,9 @@ fn invalid_member_refuses_before_ui_history_or_world_changes() {
     let before_history = state.history.done_len();
     let before_doc = state.doc_version;
 
-    state.pending.push_back(CommandKind::AlignModelGroupToZPlane(key));
+    state
+        .pending
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::AlignToZPlane(key)));
     state.drain_actions();
     assert_eq!(state.history.done_len(), before_history);
     assert_eq!(state.doc_version, before_doc);

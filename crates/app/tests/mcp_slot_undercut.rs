@@ -145,6 +145,50 @@ fn an_end_mill_and_a_narrow_entry_slot_are_refused_by_name() {
 }
 
 #[test]
+fn a_t_slot_collar_must_fit_the_neck_slot_below_the_roof() {
+    let dir = tmp_dir("collar-neck-slot");
+    let mut c = job(&dir);
+    let under_roof = [
+        [0.0, 0.0],
+        [0.0, 10.0],
+        [6.0, 10.0],
+        [6.0, 5.5],
+        [11.0, 5.5],
+        [11.0, 4.0],
+        [36.0, 4.0],
+        [36.0, 0.0],
+    ];
+    c.ok("set_tool_cutter_profile", json!({ "tool": "TS-20", "points": under_roof }));
+    add_neck_slot(&mut c);
+    add_undercut(&mut c, json!({}));
+    let msg = c.refused("generate", json!({ "name": "Undercut" }));
+    assert!(msg.contains("Undercut"), "{msg}");
+    assert!(msg.contains("neck") && msg.contains("11") && msg.contains("entry slot") && msg.contains("9"), "{msg}");
+
+    // This collar starts above the roof. The same 11 mm diameter is clear there.
+    let above_roof = [
+        [0.0, 0.0],
+        [0.0, 10.0],
+        [6.0, 10.0],
+        [6.0, 4.0],
+        [13.0, 4.0],
+        [13.0, 5.5],
+        [14.0, 5.5],
+        [14.0, 4.0],
+        [36.0, 4.0],
+        [36.0, 0.0],
+    ];
+    c.ok("set_tool_cutter_profile", json!({ "tool": "TS-20", "points": above_roof }));
+    let generated = c.ok("generate", json!({ "name": "Undercut" }));
+    let statuses: Vec<&Value> = generated["generated"]
+        .as_array()
+        .map(|items| items.iter().map(|item| &item["status"]).collect())
+        .unwrap_or_default();
+    assert_eq!(statuses, vec![&json!("ok")], "{generated}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_neck_with_no_slot_cut_for_it_holds_the_post() {
     let dir = tmp_dir("neck");
     let mut c = job(&dir);

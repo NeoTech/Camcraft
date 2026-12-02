@@ -13,3 +13,4 @@ mod sodick_taper;
 mod waterjet_engine;
 mod waterjet_iso_post;
 mod waterjet_machine;
+mod waterjet_resume;

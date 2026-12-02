@@ -85,6 +85,31 @@ fn narrow_pocket_names_the_tool() {
     );
 }
 
+/// #4738: behind a mask, the ladder's "too narrow" reason stays and the
+/// "model fills" reason becomes the program's. The first assert reads the
+/// ladder's real words, so the two cannot drift apart.
+#[test]
+fn a_mask_keeps_the_too_narrow_reason() {
+    use camcraft_motion::machining3d::{MACHINED_AHEAD, masked_empty};
+    let region = boundary();
+    let reason = |facets: &[Triangle], masked: bool| match pocket3d(facets, &region, &params()) {
+        Err(e) => match masked_empty(e, masked) {
+            GenError::Empty(message) => message,
+            other => panic!("expected an empty-pocket refusal, got {other:?}"),
+        },
+        Ok(_) => panic!("expected a refusal"),
+    };
+    let narrow = box_facets([-20.0, -20.0, -20.0], [4.0, 20.0, 5.0]);
+    let filled = box_facets([-20.0, -20.0, -20.0], [20.0, 20.0, 5.0]);
+    assert_eq!(reason(&narrow, true), reason(&narrow, false));
+    assert!(reason(&narrow, true).contains("too narrow for the 8 mm tool"));
+    assert_eq!(reason(&filled, true), MACHINED_AHEAD);
+    assert!(reason(&filled, false).contains("the model fills the pocket"));
+    // An error of a different kind passes unchanged.
+    let other = masked_empty(GenError::Invalid("x".into()), true);
+    assert!(matches!(&other, GenError::Invalid(m) if m == "x"), "{other:?}");
+}
+
 #[test]
 fn stock_allowance_names_the_clearance_needed() {
     // A 10 mm strip fits the tool alone, but not its 2 mm allowance on each side.

@@ -48,9 +48,11 @@ pub const THREAD_MILL: &[ToolKind] = &[ToolKind::ThreadMill, ToolKind::ThreadMil
 
 /// The drilling cycles, Z or cross (live tooling on a mill-turn): the
 /// cycle the tool expands into - a drill drills (plain/peck/deep and a
-/// user-chosen spot), a tap taps, a boring bar bores. Spot is never
-/// automatic, and no spot-specific kind exists to claim here.
-pub const HOLE_CYCLES: &[ToolKind] = &[ToolKind::Drill, ToolKind::Tap, ToolKind::Bore];
+/// user-chosen spot), a tap taps, a boring bar bores, a reamer reams
+/// and a counterbore plunges once (#3573). Spot is never automatic, and
+/// no spot-specific kind exists to claim here.
+pub const HOLE_CYCLES: &[ToolKind] =
+    &[ToolKind::Drill, ToolKind::Tap, ToolKind::Bore, ToolKind::Reamer, ToolKind::Counterbore];
 
 /// The 3D rough ladder (3D Pocket): planes cut with a cylinder of the
 /// tool's diameter. Every mill form at the same tip sits inside that

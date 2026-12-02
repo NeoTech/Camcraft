@@ -11,6 +11,8 @@ mod recorded;
 mod reader;
 
 mod arc_planes;
+mod arc_radius_agreement;
+mod arc_start;
 mod cnc_arc_lattice;
 mod coincident_arcs;
 mod comp;

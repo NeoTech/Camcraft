@@ -6,7 +6,7 @@ use camcraft_app::commands::{
     CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers,
 };
 use camcraft_app::{model, model_group};
-use crate::state::{CommandKind, ModelGroupPicker, State};
+use crate::state::{CommandKind, ModelGroupAction, ModelGroupPicker, State};
 
 use super::super::layout;
 use super::super::shell::Tab;
@@ -33,10 +33,10 @@ fn member_checklist_appends_in_picker_order_and_applies_one_command() {
         .state_mut()
         .state
         .pending
-        .push_back(CommandKind::CreateModelGroup {
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
             label: Some("Assembly".into()),
             members: Vec::new(),
-        });
+        }));
     harness.run_steps(3);
     harness.get_by_label("Add models…").click();
     harness.run_steps(3);
@@ -46,7 +46,7 @@ fn member_checklist_appends_in_picker_order_and_applies_one_command() {
     harness.run();
     assert!(
         matches!(
-            &harness.state().state.model_group_picker,
+            &harness.state().state.model_groups.model_group_picker,
             Some(ModelGroupPicker::Members { members, .. }) if members == &vec!["Block".to_owned()]
         ),
         "checking Block updates the active member draft"
@@ -76,10 +76,10 @@ fn generated_group_rename_commits_on_enter_and_escape_clears_only_draft() {
         .state_mut()
         .state
         .pending
-        .push_back(CommandKind::CreateModelGroup {
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
             label: None,
             members: vec!["Block".into()],
-        });
+        }));
     harness.run_steps(5);
     harness
         .get_all_by_role(egui::accesskit::Role::TextInput)
@@ -98,7 +98,9 @@ fn generated_group_rename_commits_on_enter_and_escape_clears_only_draft() {
         .state_mut()
         .state
         .pending
-        .push_back(CommandKind::BeginModelGroupRename("ModelGroup1".into()));
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::BeginRename(
+            "ModelGroup1".into(),
+        )));
     harness.run_steps(2);
     harness
         .get_all_by_role(egui::accesskit::Role::TextInput)
@@ -107,7 +109,7 @@ fn generated_group_rename_commits_on_enter_and_escape_clears_only_draft() {
         .type_text("Discard");
     harness.key_press(egui::Key::Escape);
     harness.run_steps(2);
-    assert!(harness.state().state.rename_model_group.is_none());
+    assert!(harness.state().state.model_groups.rename_model_group.is_none());
     assert_eq!(
         model_group::group_label(&harness.state().state.world, "ModelGroup1").as_deref(),
         Some("Assembly"),
@@ -126,7 +128,7 @@ fn external_group_changes_drop_stale_drafts_and_recreated_view_state() {
         RenameModelGroup::new(&state.world, &key, "Agent name").expect("external rename"),
     );
     state.note_external_model_group_change();
-    assert!(state.rename_model_group.is_none());
+    assert!(state.model_groups.rename_model_group.is_none());
 
     state.open_model_group_members(&key, None, Some([10.0, 20.0]));
     state.history.execute(
@@ -135,21 +137,21 @@ fn external_group_changes_drop_stale_drafts_and_recreated_view_state() {
             .expect("external members"),
     );
     state.note_external_model_group_change();
-    assert!(state.model_group_picker.is_none());
+    assert!(state.model_groups.model_group_picker.is_none());
 
-    state.expanded_model_groups.push(key.clone());
-    state.hidden_model_groups.push(key.clone());
+    state.model_groups.expanded_model_groups.push(key.clone());
+    state.model_groups.hidden_model_groups.push(key.clone());
     state.history.execute(
         &state.world,
         DeleteModelGroup::new(&state.world, &key).expect("external delete"),
     );
     state.note_external_model_group_change();
     assert!(!state.model_group_expanded(&key));
-    assert!(state.hidden_model_groups.is_empty());
+    assert!(state.model_groups.hidden_model_groups.is_empty());
     assert!(state.history.undo(&state.world));
     state.note_external_model_group_change();
     assert!(!state.model_group_expanded(&key));
-    assert!(state.hidden_model_groups.is_empty());
+    assert!(state.model_groups.hidden_model_groups.is_empty());
 }
 
 #[test]
@@ -159,12 +161,12 @@ fn rename_reveals_a_collapsed_models_section_and_closed_browser() {
         .state_mut()
         .state
         .pending
-        .push_back(CommandKind::CreateModelGroup {
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
             label: Some("Assembly".into()),
             members: vec!["Block".into()],
-        });
+        }));
     harness.run_steps(4);
-    harness.state_mut().state.rename_model_group = None;
+    harness.state_mut().state.model_groups.rename_model_group = None;
     harness.state_mut().state.browser_expanded = [false; 3];
     layout::apply(
         &mut harness.state_mut().dock,
@@ -177,11 +179,13 @@ fn rename_reveals_a_collapsed_models_section_and_closed_browser() {
         .state_mut()
         .state
         .pending
-        .push_back(CommandKind::BeginModelGroupRename("ModelGroup1".into()));
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::BeginRename(
+            "ModelGroup1".into(),
+        )));
     harness.run_steps(4);
     assert!(harness.state().state.browser_expanded[BrowserSection::Models.index()]);
     assert!(layout::is_open(&harness.state().dock, &Tab::Browser));
-    assert!(harness.state().state.rename_model_group.is_some());
+    assert!(harness.state().state.model_groups.rename_model_group.is_some());
     assert!(
         harness
             .query_by_role_and_label(

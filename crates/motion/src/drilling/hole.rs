@@ -237,6 +237,18 @@ pub fn through_tip_run(
     Ok(clear + extra)
 }
 
+/// The depth of one peck (#4756). An entered peck (`> 0`) is the step:
+/// it is not changed. `<= 0` is the Auto rule: three diameters for a
+/// chip-break peck, one for a full-retract peck, not below 0.25 d. The
+/// caller's peck budget refuses a step that is too small for the travel.
+pub(super) fn peck_step(entered: f64, kind: CycleKind, d: f64) -> f64 {
+    if entered > 0.0 {
+        return entered;
+    }
+    let auto = if kind == CycleKind::Peck { 3.0 * d } else { d };
+    auto.max(0.25 * d)
+}
+
 /// G73 chip-break hop: up about a millimeter, snap the chip, continue.
 /// Published general practice for chip-breaking peck cycles.
 pub const CHIP_BREAK: f64 = 1.0;
@@ -259,7 +271,7 @@ pub const FIT_TOL: f64 = 0.02;
 pub const AUTO_TOL: f64 = 1e-6;
 
 /// The Auto cycle law: the tool's kind speaks first (a tap taps, a
-/// boring bar bores); otherwise it is depth against the diameter -
+/// boring bar bores, a reamer reams, a counterbore plunges once); otherwise it is depth against the diameter -
 /// one length or less is a plain drill, up to four diameters a
 /// chip-break peck, deeper gets full-retract pecks and the dwell word
 /// (G83's shape). Spot is never automatic: it is what the user says it
@@ -270,6 +282,10 @@ pub fn auto_kind(tool_kind: ToolKind, depth: f64, diameter: f64) -> CycleKind {
     match tool_kind {
         ToolKind::Tap => CycleKind::Tap,
         ToolKind::Bore => CycleKind::Bore,
+        // #3573: a reamer reams (feed in, feed out), and a counterbore
+        // cuts one plunge to its depth - a flat face never pecks.
+        ToolKind::Reamer => CycleKind::Ream,
+        ToolKind::Counterbore => CycleKind::Drill,
         _ => {
             if depth <= diameter + AUTO_TOL {
                 CycleKind::Drill

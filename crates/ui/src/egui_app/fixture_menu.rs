@@ -16,7 +16,7 @@ use egui::{Rect, Sense, Ui, Vec2};
 
 use camcraft_app::{model, model_group, setup};
 
-use crate::state::{CommandKind, SetupPage, State, TreeMenuTarget};
+use crate::state::{CommandKind, ModelGroupAction, SetupPage, State, TreeMenuTarget};
 
 use super::browser_tree::Leaf;
 use super::theme::Tokens;
@@ -53,10 +53,10 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
                 if let Some((key, def)) = model_group::group_of_model(w, name) {
                     rows.push((
                         "Move to group…".to_owned(),
-                        Some(CommandKind::OpenModelGroupChoice {
+                        Some(CommandKind::ModelGroup(ModelGroupAction::OpenChoice {
                             model: name.clone(),
                             row: *row,
-                        }),
+                        })),
                     ));
                     let members = def
                         .members
@@ -65,15 +65,18 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
                         .collect();
                     rows.push((
                         "Remove from group".to_owned(),
-                        Some(CommandKind::SetModelGroupMembers { key, members }),
+                        Some(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
+                            key,
+                            members,
+                        })),
                     ));
                 } else {
                     rows.push((
                         "Add to group…".to_owned(),
-                        Some(CommandKind::OpenModelGroupChoice {
+                        Some(CommandKind::ModelGroup(ModelGroupAction::OpenChoice {
                             model: name.clone(),
                             row: *row,
-                        }),
+                        })),
                     ));
                 }
             }
@@ -92,24 +95,28 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
             if !model_group::is_group(w, &entity) {
                 return Vec::new();
             }
-            let hidden = state.hidden_model_groups.iter().any(|key| key == name);
+            let hidden = state.model_groups.hidden_model_groups.iter().any(|key| key == name);
             vec![
                 ("Model group".to_owned(), None),
                 (
                     "Rename".to_owned(),
-                    Some(CommandKind::BeginModelGroupRename(name.clone())),
+                    Some(CommandKind::ModelGroup(ModelGroupAction::BeginRename(
+                        name.clone(),
+                    ))),
                 ),
                 (
                     "Add models…".to_owned(),
-                    Some(CommandKind::OpenModelGroupMembers {
+                    Some(CommandKind::ModelGroup(ModelGroupAction::OpenMembers {
                         group: name.clone(),
                         row: Some(*row),
                         anchor: None,
-                    }),
+                    })),
                 ),
                 (
                     "Align members to setup Z=0".to_owned(),
-                    Some(CommandKind::AlignModelGroupToZPlane(name.clone())),
+                    Some(CommandKind::ModelGroup(ModelGroupAction::AlignToZPlane(
+                        name.clone(),
+                    ))),
                 ),
                 (
                     if hidden {
@@ -117,11 +124,13 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
                     } else {
                         "Hide group".to_owned()
                     },
-                    Some(CommandKind::ToggleModelGroupVisibility(name.clone())),
+                    Some(CommandKind::ModelGroup(ModelGroupAction::ToggleVisibility(
+                        name.clone(),
+                    ))),
                 ),
                 (
                     "Delete group (keep models)".to_owned(),
-                    Some(CommandKind::DeleteModelGroup(name.clone())),
+                    Some(CommandKind::ModelGroup(ModelGroupAction::Delete(name.clone()))),
                 ),
             ]
         }

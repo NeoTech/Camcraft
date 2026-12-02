@@ -7,6 +7,7 @@
 //! one ended.
 //! #2958: the line width and the anti-aliasing are kept the same way;
 //! every write takes all the view settings, so one never resets another.
+//! #4563: the UI scale is kept the same way.
 //! Provenance: our own wiring over our own app::view; no HSMWorks material.
 
 use std::path::Path;
@@ -38,6 +39,7 @@ impl State {
         self.ambient_occlusion = prefs.ambient_occlusion;
         self.line_width = prefs.line_width;
         self.antialias = prefs.antialias;
+        self.ui_scale = prefs.ui_scale;
         self.view_store = Some(path.to_path_buf());
         if let Some(why) = note {
             self.status = why;
@@ -68,6 +70,7 @@ impl State {
             ambient_occlusion: self.ambient_occlusion,
             line_width: self.line_width,
             antialias: self.antialias,
+            ui_scale: self.ui_scale,
         };
         let _ = view::save(path, &prefs);
     }
@@ -84,6 +87,14 @@ impl State {
         self.line_width = next;
         self.persist_view();
         self.status = format!("line width: {} pt", next.word());
+    }
+
+    /// #4563: choose the UI scale; kept at once. The shell zooms egui to
+    /// it on the next frame (`egui_app::ui_scale`).
+    pub(crate) fn select_ui_scale(&mut self, next: view::UiScale) {
+        self.ui_scale = next;
+        self.persist_view();
+        self.status = format!("UI scale: {}", next.word());
     }
 
     /// #2958: choose the anti-aliasing. A sample count that this graphics

@@ -57,6 +57,15 @@ pub(super) struct Step {
     pub uncut: Option<f64>,
 }
 
+/// [`Step::opened`] for the descent of level `rzi` by `arm` (#2004): an
+/// earlier descent of the same arm opened the column down to `prev_z`.
+/// The arc entry never does (#5077): each level's arc starts where its
+/// own drop puts it, and the arc above passed that start shallower than
+/// `prev_z`, so the descent starts over the material's top.
+pub(super) fn column_opened(rzi: usize, arm: Entry3D, entry: Entry3D) -> bool {
+    arm != Entry3D::Arc && (rzi >= 2 || (rzi == 1 && arm == entry))
+}
+
 /// Structural refusals, each said once per path.
 #[derive(Default)]
 pub(super) struct Said {

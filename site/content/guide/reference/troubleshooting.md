@@ -191,7 +191,20 @@ carries the note `Clearance in stock: ...` with the heights.
 stock top or above, and regenerate. Facing the stock down in an earlier
 operation does not fix a clearance plane that is inside the stock: the
 first move of the operation still has to clear the stock as it was at the
-start (see the next entry).
+start (see the first-rapid entry below).
+
+### `tool meets the part on rapid move <n>`
+
+**Means.** The tool, its shank or its holder touches the finished part
+on a fast move. The move can be a lift or a drop, not only a traverse.
+This is not the stock message above: the clearance plane can be correct.
+The diagnostics show the part rapids in their own group, apart from the
+stock rapids, each with its move number. MCP `verify` reports the kind
+`rapid_in_part`. The finding blocks the post.
+
+**Fix.** Select the named move in the viewport. Move the entry or the
+link away from the part, raise the retract or clearance height, or use a
+shorter or slimmer tool assembly. Then regenerate.
 
 ### `the first rapid (move <n>) comes from an unknown X/Y at the clearance height Z<h>, under the <stock|fixture> top at Z<t> - raise the clearance height above Z<t>`
 
@@ -519,7 +532,7 @@ no endpoint field. For other runtimes and external agents, see the
 `OPENAI_API_KEY` or `GEMINI_API_KEY` first, then the OS keychain. Keys are not saved in the project or preferences; there
 is no key-entry control in this panel yet.
 
-**Offline only** is remembered between runs and permits only loopback
+**Offline only** (in **Settings > AI**) is remembered between runs and permits only loopback
 endpoints on this computer. Turn it off to use a cloud provider. A
 nonlocal plain HTTP endpoint is refused. This is a short connection
 pointer; see the [AI guide](../../automate/ai/) for the full setup steps.

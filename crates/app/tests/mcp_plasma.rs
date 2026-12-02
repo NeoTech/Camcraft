@@ -314,3 +314,6 @@ fn plasma_mcp_verify_lists_a_tip_up_as_a_finding_and_an_operation_warning() {
     assert_eq!(verified["ok"], json!(true), "{verified}");
     std::fs::remove_dir_all(dir).expect("clean temporary files");
 }
+
+#[path = "mcp_plasma/path_rules.rs"]
+mod path_rules;

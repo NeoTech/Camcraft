@@ -8,7 +8,8 @@ use solidcore_record::brep::Brep as Record;
 
 use super::StepSolid;
 use crate::solidcore_impl::{SolidcoreKernel, VOLUME_ACCURACY, checked, failed};
-use crate::solidcore_import::{EdgeEndpoint, HEAL_GAP_LIMIT, vertex_gaps_with_edge};
+use crate::solidcore_import::{EdgeEndpoint, vertex_gaps_with_edge};
+use crate::step_vertex_gap::VertexGapLimit;
 use crate::{Kernel, Measure};
 
 type Refusal = (&'static str, String);
@@ -67,6 +68,7 @@ fn check_source_topology(
     k: &mut SolidcoreKernel,
     record: &Record,
     healed: Candidate,
+    limit: VertexGapLimit,
 ) -> Result<(Candidate, String), Refusal> {
     let healed_edges = healed.brep.edge_list().len();
     let healed_gap = healed.gap;
@@ -78,7 +80,8 @@ fn check_source_topology(
         (
             stage,
             format!(
-                "{healed_summary} (limit {HEAL_GAP_LIMIT:e} mm); could not check the source topology: {why}"
+                "{healed_summary} ({}); could not check the source topology: {why}",
+                limit.describe()
             ),
         )
     };
@@ -90,7 +93,7 @@ fn check_source_topology(
         to_kernel(&mut k.k, record, true).map_err(|e| source_error(("build", e.to_string())))?;
     let mut source = check_topology(k, brep).map_err(source_error)?;
     let source_edges = source.brep.edge_list().len();
-    if source.gap > HEAL_GAP_LIMIT {
+    if source.gap > limit.limit_mm {
         let location = source.worst_edge.and_then(|worst| {
             let index = order.edges.iter().position(|&e| e == worst.edge)?;
             let vertex = worst.vertex;
@@ -105,10 +108,13 @@ fn check_source_topology(
         return Err((
             "check",
             format!(
-                "The source endpoint gap is {} mm, above the {HEAL_GAP_LIMIT} mm limit. {location} \
-                 Before healing: {source_edges} edges; after healing: {healed_edges} edges, maximum gap {} mm.",
-                over_limit_gap_mm(source.gap),
-                over_limit_gap_mm(healed_gap)
+                "The source endpoint gap is {} mm, above the {} mm limit. {location} \
+                 Before healing: {source_edges} edges; after healing: {healed_edges} edges, maximum gap {} mm. \
+                 The limit: {}.",
+                over_limit_gap_mm(source.gap, limit.limit_mm),
+                limit.limit_text(),
+                over_limit_gap_mm(healed_gap, limit.limit_mm),
+                limit.source()
             ),
         ));
     }
@@ -134,9 +140,9 @@ fn check_source_topology(
 }
 
 /// Keep a small excess visible even when six decimal places would hide it.
-fn over_limit_gap_mm(gap: f64) -> String {
+fn over_limit_gap_mm(gap: f64, limit: f64) -> String {
     let rounded = format!("{gap:.6}");
-    if rounded == format!("{HEAL_GAP_LIMIT:.6}") {
+    if rounded == format!("{limit:.6}") {
         gap.to_string()
     } else {
         rounded
@@ -150,24 +156,26 @@ pub(crate) fn build_record(
     name: String,
     record: Record,
     mut notes: Vec<String>,
+    limit: VertexGapLimit,
 ) -> Result<StepSolid, Refusal> {
     // A file is untrusted. Run the converter's ordinary healing pass first.
     let brep = to_kernel_body(&mut k.k, &record, false).map_err(|e| ("build", e.to_string()))?;
     let mut body = check_topology(k, brep)?;
     let mut recovered = None;
-    if body.gap > HEAL_GAP_LIMIT {
+    if body.gap > limit.limit_mm {
         if !matches!(source, RecordSource::Step(_))
             || body.brep.edge_list().len() >= record.edges.len()
         {
             return Err((
                 "check",
                 format!(
-                    "a vertex sits {:.3e} mm off its edges (limit {HEAL_GAP_LIMIT:e})",
-                    body.gap
+                    "a vertex sits {:.3e} mm off its edges ({})",
+                    body.gap,
+                    limit.describe()
                 ),
             ));
         }
-        let (original, comparison) = check_source_topology(k, &record, body)?;
+        let (original, comparison) = check_source_topology(k, &record, body, limit)?;
         body = original;
         recovered = Some(comparison);
     }

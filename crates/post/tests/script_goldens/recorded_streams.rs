@@ -356,11 +356,6 @@ fn each_drilling_post_records_the_full_diameter_depth() {
             assert!(nc.is_none(), "{post} is listed with no drilling cycle but posts one");
             continue;
         }
-        if let Some((_, why)) = recorded::DRILL_DEPTH_GAP.iter().find(|(p, _)| *p == post) {
-            assert!(nc.is_none(), "{post} now posts the case: remove it from DRILL_DEPTH_GAP");
-            eprintln!("{post}: no recorded drilling depth - {why}");
-            continue;
-        }
         let nc = nc.unwrap_or_else(|| panic!("{post}: no NC golden of drill_full_diameter records the depth"));
         assert!(nc.contains("12.803"), "{post}: the full-diameter depth 12.803 is missing:\n{nc}");
         assert!(every_depth_is_below_zero(&nc), "{post}: the full-diameter depth is not Z-12.803 (wrong sign):\n{nc}");

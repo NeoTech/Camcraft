@@ -6,7 +6,7 @@
 //! Provenance: our own layout, specced from common desktop-editor
 //! save-on-close prompts; egui's `Modal` container. No HSMWorks material.
 
-use egui::{Id, Modal};
+use egui::Id;
 
 use crate::actions;
 use crate::state::State;
@@ -23,7 +23,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         .and_then(|path| path.file_name())
         .map_or_else(|| String::from("Untitled"), |n| n.to_string_lossy().into_owned());
     let mut choice = None;
-    let response = Modal::new(Id::new("unsaved-prompt")).show(ctx, |ui| {
+    let response = super::window_chrome::modal(ctx, Id::new("unsaved-prompt")).show(ctx, |ui| {
         ui.set_max_width(360.0);
         ui.heading("Unsaved changes");
         ui.label(format!("Save the changes to {name} before {verb}?"));

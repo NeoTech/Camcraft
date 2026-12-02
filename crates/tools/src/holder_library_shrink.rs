@@ -3,7 +3,8 @@
 //! the DIN 69882-8 form of the shrink chuck (4.5-degree outer taper;
 //! nose diameter d2 and body diameter d3 for each clamping diameter d1)
 //! as tooling makers publish its table (the numbers and their sources
-//! are in docs/decisions/3919-standard-holders-2.md); the outline is our
+//! are in docs/decisions/3919-standard-holders-2.md, and for SK50 in
+//! 3919-standard-holders-4.md); the outline is our
 //! own conservative envelope, not any vendor's model.
 //!
 //! The laws here, on top of `holder_library.rs`'s:
@@ -16,7 +17,7 @@
 //!   The outline is the larger of the two at each height, so a short
 //!   chuck whose cone runs into its flare is drawn whole, never refused.
 
-use super::{HolderEntry, Taper, BT30, BT40, CAT40, FLARE, BT50, CAT50, HSK_A63, HSK_E32, HSK_E40, HSK_F63, ISO30, SK30, SK40};
+use super::{HolderEntry, Taper, BT30, BT40, CAT40, FLARE, BT50, CAT50, HSK_A63, HSK_E32, HSK_E40, HSK_F63, ISO30, SK30, SK40, SK50};
 use super::Clamp;
 use crate::spun::SpunPoint;
 
@@ -55,7 +56,7 @@ const E32_SIZES: [Size; 4] = [("6 mm", 6.0, 21.0, 26.0), ("8 mm", 8.0, 21.0, 26.
 
 /// Each taper's bores with their default gauge lengths (mm, gauge line
 /// to nose face): the shortest length the table lists for that bore.
-const BORES: [(Taper, &[(f64, f64)]); 12] = [
+const BORES: [(Taper, &[(f64, f64)]); 13] = [
     (BT30, &[(3.0, 80.0), (4.0, 80.0), (5.0, 80.0), (6.0, 80.0), (8.0, 80.0), (10.0, 80.0), (12.0, 80.0), (14.0, 80.0), (16.0, 80.0), (20.0, 80.0)]),
     (BT40, &[(3.0, 80.0), (4.0, 80.0), (5.0, 80.0), (6.0, 90.0), (8.0, 90.0), (10.0, 90.0), (12.0, 90.0), (14.0, 90.0), (16.0, 90.0), (18.0, 90.0), (20.0, 90.0), (25.0, 100.0), (32.0, 100.0)]),
     (CAT40, &[(6.0, 80.0), (8.0, 80.0), (10.0, 80.0), (12.0, 80.0), (16.0, 80.0), (20.0, 80.0), (25.0, 100.0), (32.0, 100.0)]),
@@ -68,6 +69,8 @@ const BORES: [(Taper, &[(f64, f64)]); 12] = [
     (HSK_E32, &[(3.0, 60.0), (4.0, 60.0), (5.0, 60.0), (6.0, 70.0), (8.0, 70.0), (10.0, 70.0), (12.0, 80.0), (14.0, 90.0), (16.0, 90.0)]),
     (BT50, &[(6.0, 100.0), (8.0, 100.0), (10.0, 100.0), (12.0, 100.0), (16.0, 100.0), (20.0, 100.0), (25.0, 120.0), (32.0, 120.0)]),
     (CAT50, &[(6.0, 100.0), (8.0, 100.0), (10.0, 100.0), (12.0, 100.0), (14.0, 100.0), (16.0, 100.0), (18.0, 100.0), (20.0, 100.0), (25.0, 100.0), (32.0, 100.0)]),
+    // SK50: the DIN ISO 7388-1 short series (docs/decisions/3919-standard-holders-4.md).
+    (SK50, &[(6.0, 80.0), (8.0, 80.0), (10.0, 80.0), (12.0, 80.0), (14.0, 80.0), (16.0, 80.0), (18.0, 80.0), (20.0, 80.0), (25.0, 100.0), (32.0, 100.0)]),
 ];
 
 /// The table row of `bore` on `taper` (HSK-E32 reads its own body

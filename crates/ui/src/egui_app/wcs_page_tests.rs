@@ -47,6 +47,14 @@ fn rect(h: &Harness<'static, State>, label: &str) -> Rect {
     h.get_by_label(label).rect()
 }
 
+/// The rect of the visible text `label` itself: since #1119 the field of
+/// a row takes its label's text as its name, so a by-label query can also
+/// find the field.
+fn label_rect(h: &Harness<'static, State>, label: &str) -> Rect {
+    h.get_by(|n| n.role() == Role::Label && (n.label().as_deref() == Some(label) || n.value().as_deref() == Some(label)))
+        .rect()
+}
+
 fn live(h: &Harness<'static, State>, label: &str) -> bool {
     !h.get_by_label(label).accesskit_node().is_disabled()
 }
@@ -74,7 +82,7 @@ fn the_page_has_three_sections_and_one_row_fields_in_one_column() {
         "Tilt about Y (pitch)",
         "Turn about Z (yaw)",
     ] {
-        let l = rect(&h, label);
+        let l = label_rect(&h, label);
         let field = spins
             .iter()
             .find(|s| (s.center().y - l.center().y).abs() <= l.height() * 0.5 + 1.0 && s.min.x > l.max.x)
@@ -244,7 +252,7 @@ fn quarter_turns_follow_each_oblique_setup_axis_in_both_directions() {
 }
 
 fn spin_live(h: &Harness<'static, State>, label: &str) -> bool {
-    let l = rect(h, label);
+    let l = label_rect(h, label);
     let spin = h
         .get_all_by_role(Role::SpinButton)
         .find(|s| (s.rect().center().y - l.center().y).abs() < 4.0 && s.rect().min.x > l.max.x)

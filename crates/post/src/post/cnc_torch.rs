@@ -13,7 +13,8 @@
 
 use super::js::Script;
 use super::PostError;
-use crate::cl::{ContourRole, PlasmaCut, TorchSpan};
+use super::cnc_signal::SignalRec;
+use crate::cl::{ContourRole, PlasmaCut, Signal, TorchSpan};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -64,6 +65,7 @@ impl PlasmaRec {
             auto_feed: self.auto_feed,
             reversed: self.reversed,
             torches: Vec::new(),
+            signals: Vec::new(),
         }
     }
 
@@ -200,6 +202,8 @@ pub fn parse_torch(words: &str) -> Result<TorchRec, String> {
 pub struct TorchLaw {
     header: bool,
     lit: Option<u32>,
+    /// #4583: the signal spans open inside the lit contour.
+    open: Vec<Signal>,
 }
 
 fn who(base: &BTreeMap<String, Value>) -> String {
@@ -242,6 +246,10 @@ impl TorchLaw {
                 true
             }
             (false, Some(c)) if c == t.contour => {
+                if let Some(g) = self.open.first() {
+                    warnings.push(format!("{w}plasma: C{c} goes out while {} is still open - refused", super::cnc_signal::word(g, true)));
+                    self.open.clear();
+                }
                 self.lit = None;
                 true
             }
@@ -254,6 +262,46 @@ impl TorchLaw {
                 false
             }
         }
+    }
+
+    /// A signal record (#4583): legal only while a torch is lit, a
+    /// start only when its signal is not open, an end only when it is.
+    /// True when the hook may fire; a script without the hooks is
+    /// refused by name - a THC lock or a signal is never dropped.
+    pub fn signal(&mut self, g: &SignalRec, s: &Script, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) -> bool {
+        let w = who(base);
+        let word = super::cnc_signal::word(&g.signal, g.start);
+        let Some(c) = self.lit else {
+            warnings.push(format!("{w}plasma: {word} with no torch lit - refused"));
+            return false;
+        };
+        let pos = self.open.iter().position(|o| *o == g.signal);
+        match (g.start, pos) {
+            (true, None) => self.open.push(g.signal.clone()),
+            (false, Some(k)) => {
+                self.open.remove(k);
+            }
+            (true, Some(_)) => {
+                warnings.push(format!("{w}plasma: {word} on C{c} while the same signal is already open - refused"));
+                return false;
+            }
+            (false, None) => {
+                warnings.push(format!("{w}plasma: {word} on C{c} closes no open signal - refused"));
+                return false;
+            }
+        }
+        let (on, off) = g.hooks();
+        if !(s.hook_exists(on) && s.hook_exists(off)) {
+            let what = match &g.signal {
+                Signal::ThcLock => "lock the torch height control (THC) where the path rules ask for it".to_owned(),
+                Signal::Named(n) => format!("hold the signal {n} an action point asks for"),
+            };
+            warnings.push(format!(
+                "{w}plasma: this post script does not define {on} / {off}, so it cannot {what} - use a post that can, or clear the rule"
+            ));
+            return false;
+        }
+        true
     }
 
     /// A rapid: never while lit.

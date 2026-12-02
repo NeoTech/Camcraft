@@ -10,6 +10,8 @@
 //! WCS, a machine that is not a mill, a posed move.
 
 mod checks;
+#[cfg(test)]
+mod checks_tests;
 mod frame;
 mod fidelity;
 mod tools;
@@ -202,7 +204,7 @@ fn sections<'a>(
         }
         let n = src.tool_number.ok_or(NcSimError::NoTool { line })?;
         let tool = map.get(n).ok_or_else(|| NcSimError::UnmappedTools { numbers: vec![n], reasons: Vec::new() })?;
-        let frame = frame_for(world, opts, machine, src.work_offset.index())
+        let frame = frame::section_frame(world, opts, machine, program, src)
             .map_err(|e| NcSimError::Refused(format!("line {line}: {e}")))?;
         let moves = src
             .toolpath

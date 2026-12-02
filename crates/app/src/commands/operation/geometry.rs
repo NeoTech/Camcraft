@@ -90,6 +90,7 @@ impl SetOperationGeometry {
         // #1504: a Slot's picks seed the slot that fills them, in this
         // same command - one undo takes back the pick and the seed.
         params = crate::operation::slot_from_picks(world, prev.setup.as_deref(), &params, src_items(&src)).unwrap_or(params);
+        super::gates::slot_gate(world, prev.setup.as_deref(), &src, &params, &prev.tool)?;
         if let Some(ovs) = overrides {
             match &mut params {
                 OpParams::Contour { chain_overrides, .. } => {
