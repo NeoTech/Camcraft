@@ -10,7 +10,8 @@
 //! app::operation (detect_holes, #312), app::mcp::pockets (detect_pockets, #35),
 //! app::pattern_folder, app::commands::pattern_folder, app::mcp::pattern_tools (#3012),
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
-//! app::commands::align_model, app::mcp::model_align_tools (#4565).
+//! app::commands::align_model, app::mcp::model_align_tools (#4565),
+//! app::model_group, app::commands::model_group, app::mcp::model_group_tools (#4579).
 
 mod common;
 #[path = "mcp/tips.rs"]
@@ -40,6 +41,9 @@ mod hole_pattern;
 // #4565: align_model_to_z_plane over AlignModelToZPlane.
 #[path = "mcp/model_align.rs"]
 mod model_align;
+// #4579: model groups - commands, project file and MCP.
+#[path = "mcp/model_group.rs"]
+mod model_group;
 #[path = "mcp/nested_unknown_keys.rs"]
 mod nested_unknown_keys;
 #[path = "mcp/op_type_fields.rs"]

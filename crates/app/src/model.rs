@@ -171,6 +171,7 @@ pub fn is_model(world: &World, entity: &Entity) -> bool {
         && !crate::program_entry::is_entry(world, entity) // #155
         && !crate::sketch::is_sketch(world, entity) // #1862: a DXF profile is not a model
         && !crate::pattern_folder::is_pattern(world, entity) // #3012: a folder is a list row
+        && !crate::model_group::is_group(world, entity) // #4579: a group holds models
 }
 
 /// The model's geometry revision counter (M3.1): `0` for an entity that

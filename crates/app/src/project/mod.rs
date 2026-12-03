@@ -246,3 +246,6 @@ mod program_entry_dto;
 mod pattern_dto;
 pub use program_entry_dto::ProgramEntryDto;
 pub use pattern_dto::{PatternDto, PatternLayoutDto, PatternOrderDto};
+// #4579: model groups.
+mod model_group_dto;
+pub use model_group_dto::ModelGroupDto;

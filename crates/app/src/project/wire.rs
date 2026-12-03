@@ -57,6 +57,8 @@ pub fn collect(world: &World) -> ProjectFile {
                 Some(EntityKind::Pattern)
             } else if crate::sketch::is_sketch(world, &entity) {
                 Some(EntityKind::Sketch)
+            } else if crate::model_group::is_group(world, &entity) {
+                Some(EntityKind::Group)
             } else {
                 None
             };
@@ -150,7 +152,8 @@ pub fn collect(world: &World) -> ProjectFile {
                 | Some(EntityKind::Setup)
                 | Some(EntityKind::Sketch)
                 | Some(EntityKind::Entry)
-                | Some(EntityKind::Pattern) => None,
+                | Some(EntityKind::Pattern)
+                | Some(EntityKind::Group) => None,
                 Some(EntityKind::Stock)
                     if matches!(
                         stock,
@@ -206,6 +209,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 fixture,
                 entry: super::program_entry_dto::collect(world, &entity),
                 pattern: super::pattern_dto::collect(world, &entity),
+                group: super::model_group_dto::collect(world, &entity),
                 sketch: super::sketch_dto::collect(world, &entity),
                 flip: matches!(kind, Some(EntityKind::Wcs))
                     .then(|| crate::setup_wcs_flip::of_entity(world, &entity))

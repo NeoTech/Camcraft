@@ -72,6 +72,8 @@ mod machine_tools;
 mod order_tools;
 // #3012: pattern folders (linear and grid copies at the post).
 mod pattern_tools;
+// #4579: named groups of models.
+mod model_group_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
 mod hole_pattern_tools;
 mod pick;

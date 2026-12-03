@@ -91,6 +91,12 @@ impl TagFixture {
                 "'{name}' is not a model, so it cannot be marked as a fixture - it is a setup's stock or work offset, a setup, a tool, an operation or other CAM data"
             )));
         }
+        // #4579: a model group holds parts, never workholding.
+        if let Some((group, _)) = crate::model_group::group_of_member(world, name) {
+            return Err(CommandError::Invalid(format!(
+                "'{name}' is in model group '{group}' - take it out of the group before you mark it as a fixture"
+            )));
+        }
         if let Some(s) = setup_name
             && !setup::exists(world, s)
         {

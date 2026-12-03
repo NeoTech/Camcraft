@@ -86,6 +86,8 @@ pub mod nc_sim;
 pub mod program_entry;
 // #3012: pattern folders - linear and grid copies of member operations.
 pub mod pattern_folder;
+// #4579: model groups - named sets of the document's models.
+pub mod model_group;
 pub use camcraft_motion::plasma;
 // #1883: the waterjet profile and the 2D sheet kernel it shares.
 pub use camcraft_motion::{sheet, waterjet};

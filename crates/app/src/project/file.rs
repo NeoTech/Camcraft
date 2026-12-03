@@ -522,6 +522,8 @@ pub enum EntityKind {
     Pattern,
     /// A DXF profile placed on a setup's stock (#1862).
     Sketch,
+    /// A named group of models (#4579).
+    Group,
 }
 
 /// The file mirror of `StockShape`, kept separate so the domain enum can

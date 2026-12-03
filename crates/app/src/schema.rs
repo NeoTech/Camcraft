@@ -690,6 +690,14 @@ pub struct PatternDef {
     pub disabled_instances: Vec<u32>,
 }
 
+/// A model group (#4579): a named set of the document's models, one
+/// level only. A model is a member of one group at most. Members are
+/// model keys (`Name`), in group order. Not a model itself.
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct ModelGroupDef {
+    pub members: Vec<String>,
+}
+
 /// The cached result of generating an operation: the path plus the
 /// warnings `verify` attached to it. Deleting the operation entity frees
 /// both through the Rust-owned drop hooks (AGENTS.md resource invariant).
@@ -1117,6 +1125,7 @@ pub fn register_schema(world: &World) {
     world.component::<OperationMeta>();
     world.component::<ProgramEntry>();
     world.component::<PatternDef>();
+    world.component::<ModelGroupDef>();
     world.component::<Toolpath>();
     world.component::<Units>();
     world.component::<MachineDef>();

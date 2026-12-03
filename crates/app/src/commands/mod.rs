@@ -48,6 +48,8 @@ pub mod program_info;
 // #155: Pause / Home entries of the operation list.
 pub mod program_entry;
 pub mod pattern_folder;
+// #4579: named groups of models.
+pub mod model_group;
 // M13.11: mesh repair (weld + fill holes) as one undo unit over UpdateModel.
 pub mod repair_model;
 // Issue #143: ribbon pins are saved with the project, so they are a command.
@@ -163,6 +165,7 @@ pub use pattern_folder::{
     CreatePatternFolder, DeletePatternFolder, EditPatternFolder, PatternEdit, SetPatternInstanceEnabled,
     SetPatternMembers,
 };
+pub use model_group::{AddModelsToGroup, CreateModelGroup, DeleteModelGroup, RemoveModelsFromGroup, RenameModelGroup};
 pub use model_link::SetModelSource;
 pub use repair_model::RepairModel;
 pub use vouch_fidelity::VouchModelFidelity;

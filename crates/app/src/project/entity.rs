@@ -731,6 +731,9 @@ pub struct EntityDto {
     /// `kind == Some(Pattern)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<super::pattern_dto::PatternDto>,
+    /// A model group (#4579); present exactly when `kind == Some(Group)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<super::model_group_dto::ModelGroupDto>,
     /// A DXF profile's drawing (#1862); present exactly when
     /// `kind == Some(Sketch)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
