@@ -16,6 +16,7 @@ use crate::geo2d::{Point2, Region};
 
 use super::contour::ContourParams;
 use super::contour_chain::contour_along_chain;
+use super::contour_run_pick::source_start;
 use super::face::GenError;
 
 /// How far (mm) beside the run the side probes read the section: well
@@ -49,13 +50,6 @@ pub(super) fn open_run_ride(
 ) -> Result<(Vec<Point2>, String), GenError> {
     p.validate()?;
     let run = simple(pts)?;
-    if let Some(q) = p.picks.start.first().map(|k| k.xy) {
-        return Err(GenError::Invalid(format!(
-            "start point ({:.3}, {:.3}): the part open run has no proved source endpoint mapping; \
-             clear the start point",
-            q.x, q.y
-        )));
-    }
     let zs = p.levels()?;
     let mut levels: Vec<(f64, Region)> = Vec::with_capacity(zs.len());
     for &z in &zs {
@@ -99,8 +93,11 @@ pub(super) fn open_run_ride(
 /// clears the part, the tool rides the run's line and the path says so.
 pub fn contour_open_run(pts: &[Point2], p: &ContourParams, section: &SectionAt) -> Result<Toolpath, GenError> {
     let (ride, note) = open_run_ride(pts, p, section)?;
-    let mut path = contour_along_chain(&ride, p)?;
+    // #1473: a start pick is a source end; its proved image starts the cut.
+    let (cp, picked) = source_start(&simple(pts)?, &ride, p.tool_diameter * 0.5 + p.stock_to_leave, p)?;
+    let mut path = contour_along_chain(&ride, &cp)?;
     path.notes.push(note);
+    path.notes.extend(picked);
     Ok(path)
 }
 
