@@ -166,9 +166,15 @@ pub(super) fn duplicate(state: &mut State) {
 
 /// A value row: the label, the input (`mm`) and the unit.
 fn number(ui: &mut Ui, label: &str, v: &mut f64, enabled: bool, why: &str) -> bool {
+    use crate::egui_app::fields::numeric::{Field, add};
     let l = ui.label(label);
     let r = ui
-        .add_enabled(enabled, egui::DragValue::new(v).speed(0.1).range(0.0..=1000.0).max_decimals(3))
+        .add_enabled_ui(enabled, |ui| {
+            // #5038: the seam's commit policy - focus without typing writes nothing.
+            let field = Field { max_decimals: Some(3), ..Field::new(0.1) };
+            add(ui, v, 0.0..=1000.0, field)
+        })
+        .inner
         .labelled_by(l.id)
         .on_disabled_hover_text(why);
     ui.weak("mm");

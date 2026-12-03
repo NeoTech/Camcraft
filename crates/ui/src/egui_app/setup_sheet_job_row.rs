@@ -9,7 +9,7 @@
 //! that already states a job.
 //! Provenance: our own page law (issue #3070); no vendor material consulted.
 
-use egui::{ComboBox, DragValue, RichText, Ui};
+use egui::{ComboBox, RichText, Ui};
 
 use camcraft_app::machine::Kind;
 use camcraft_app::sheet_job::{self, SheetCorner, SheetJob, SheetZero, MAX_ALLOWANCE, MAX_CLAMP_CLEARANCE};
@@ -61,7 +61,9 @@ fn mm_row(ui: &mut Ui, label: &str, v: &mut f64, max: f64) {
     ui.horizontal(|ui| {
         // #1119: the row's label is the field's accessible name.
         let lab = ui.label(label);
-        ui.add(DragValue::new(v).speed(0.1).range(0.0..=max).suffix(" mm")).labelled_by(lab.id);
+        // #5038: the seam's commit policy - focus without typing writes nothing.
+        let field = super::fields::numeric::Field { suffix: " mm", ..super::fields::numeric::Field::new(0.1) };
+        super::fields::numeric::add(ui, v, 0.0..=max, field).labelled_by(lab.id);
     });
 }
 

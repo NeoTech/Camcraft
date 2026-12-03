@@ -286,6 +286,11 @@ those compilations cache hits.
   PATH. Cargo fails if the wrapper is missing.
 - Never export `CARGO_TARGET_DIR`. sccache hashes the `CARGO_*` variables,
   thus that variable makes each worktree miss the cache.
+- To measure sccache across two empty worktree targets, set
+  `CAMCRAFT_NO_SEED=1`. This prevents the gate from copying build artifacts
+  from another worktree before the test.
+- The Flecs C build can use the same wrapper. On macOS arm64, the locked
+  `cc` crate picked up `RUSTC_WRAPPER=sccache` with `CC` unset (#915).
 - Release packaging never uses the cache. `cargo xtask release` clears the
   wrapper for the packaging build.
 - The cache is in the sccache default directory: Windows

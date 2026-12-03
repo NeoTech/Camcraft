@@ -8,13 +8,14 @@
 //! Provenance: our own editor over our own component command; no HSMWorks
 //! material involved.
 
-use egui::{DragValue, RichText, Ui};
+use egui::{RichText, Ui};
 
 use camcraft_app::commands::MeshJudge;
 use camcraft_app::frame::Frame;
 use camcraft_app::schema::DocumentComponent;
 
 use super::super::super::layout::{drag_row, prop_row, radio_pair, readout, small_button, text_row};
+use crate::egui_app::fields::numeric::{Field, UNBOUNDED};
 use crate::state::{MeshFrameDraft, State};
 
 pub(crate) const PICK: &str = "Body from file…";
@@ -51,7 +52,9 @@ fn vector_row(ui: &mut Ui, n: usize, what: &str, unit: &str, v: &mut [f64; 3]) {
     prop_row(ui, &format!("Frame {n} {what}{unit}"), |ui| {
         // Right to left: Z first, so X reads first.
         for (k, axis) in [(2, "Z"), (1, "Y"), (0, "X")] {
-            let r = drag_row(ui, DragValue::new(&mut v[k]).speed(0.1).max_decimals(4).prefix(format!("{axis} ")));
+            let field = Field { max_decimals: Some(4), ..Field::new(0.1) };
+            let r = drag_row(ui, &mut v[k], UNBOUNDED, field);
+            ui.label(axis);
             let name = field_name(n, what, axis);
             r.ctx.accesskit_node_builder(r.id, |node| node.set_label(name));
         }

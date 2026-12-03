@@ -57,7 +57,7 @@ Rotary Flow glyph (`op-rotary-flow`, #2827) joins the same set: drawn
 original for #2826's flow band, on the same 24-unit grid, no vendor
 material.
 
-## Tabler Icons (file-plus, folder-open, file-import, device-floppy, arrow-back-up, arrow-forward-up, trash, tools, heart, home PNGs and assets/ui/svg/heart.svg, assets/ui/svg/home.svg, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs)
+## Tabler Icons (file-plus, folder-open, file-import, device-floppy, arrow-back-up, arrow-forward-up, trash, tools, heart, home PNGs and assets/ui/svg/heart.svg, assets/ui/svg/home.svg, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs; the chevron-down and chevron-right geometry, as SVG source in crates/ui/src/egui_app/layout/kit_icons.rs)
 
 Outline glyphs from Tabler Icons (https://tabler-icons.io), version 3.49.0,
 MIT (below): recolored to white at load; shapes otherwise unmodified.
@@ -477,6 +477,88 @@ LICENSE (verbatim):
        WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
        See the License for the specific language governing permissions and
        limitations under the License.
+
+## SolidCraft UI kit (crates/ui - #655)
+
+`solidcraft-ui-kit` and `solidcraft-theme` come from SolidCraft
+(https://github.com/tangency-labs/solidcraft), rev
+93b055fe32389f43c3dcffe5593ed1097a174eed, unchanged, as a git dependency
+(the same rev as the egui family above, #658). No source is copied into this
+repository. Decision: `docs/decisions/655-solidcraft-ui-kit.md`.
+
+Licence. At this rev the SolidCraft workspace `Cargo.toml` states
+`license = "MIT OR Apache-2.0"`, and each SolidCraft crate below takes it from
+the workspace. Copyright (c) 2026 the SolidCraft maintainers; the MIT text is
+the one of the egui stack section above, with that copyright line. Section 1
+of SolidCraft's `LICENSE-BRAND` says the same: the built-in themes, the UI kit
+and the theme's design tokens are not Brand Material and are under MIT OR
+Apache-2.0. The brand licence covers only the SolidCraft name, logo, app icon
+and brand kit, and the interface icon artwork (the SVG masters in
+`crates/look/icons/design/svg`). CamCraft links none of that material and
+does not use the SolidCraft name, logo or app icon.
+
+Recorded fact: the SolidCraft maintainers also gave CamCraft written
+permission to use the kit (request: tangency-labs/solidcraft#15340; grant
+reported by the NeoTech/Camcraft maintainer on 2026-11-29). The licence above
+does not depend on it.
+
+Packages that this kit adds to `Cargo.lock`, with the `license` value that
+each `Cargo.toml` states at the locked version:
+
+| Package(s) | Source | Licence |
+|---|---|---|
+| `solidcraft-ui-kit`, `solidcraft-theme`, `solidcraft-ui-registry`, `solidcraft-ui-text`, `solidcraft-color`, `solidcraft-icon-svg`, `solidcraft-panel-layout`, `solidcraft-space-mouse`, `solidcraft-window-gpu`, `solidcraft-viewport`, `solidcraft-viewport-egui`, `solidcraft-viewport-gpu` (0.53.0) | SolidCraft git, rev 93b055fe | MIT OR Apache-2.0 (workspace) |
+| `solidcore` 1.0.1, `solidcore-convert`, `solidcore-record`, `solidcore-tess` (0.1.0) | SolidCraft git, rev 93b055fe (vendored `solidcore/` workspace) | Apache-2.0 (workspace) |
+| `accesskit_atspi_common` 0.21.1, `accesskit_ios` 0.2.2, `accesskit_macos` 0.27.2, `accesskit_unix` 0.24.1, `accesskit_windows` 0.35.2 | crates.io | MIT OR Apache-2.0 |
+| `accesskit_winit` 0.34.2 | crates.io | Apache-2.0 |
+| `atspi` 0.29.0, `atspi-common` 0.13.0, `atspi-proxies` 0.13.0, `muda` 0.21.2 | crates.io | Apache-2.0 OR MIT |
+| `crossbeam-channel` 0.5.17, `dyn-clone` 1.0.20, `keyboard-types` 0.8.3, `ref-cast` / `ref-cast-impl` 1.0.27, `serde_derive_internals` 0.30.0, `sys-locale` 0.3.2, `unicode-bidi` 0.3.18 | crates.io | MIT OR Apache-2.0 |
+| `phf`, `phf_generator`, `phf_macros`, `phf_shared` 0.14.0 | crates.io | MIT (copyright (c) 2014-2022 Steven Fackler, Yuki Okushi) |
+| `schemars` / `schemars_derive` 1.2.3 | crates.io | MIT (copyright (c) 2019 Graham Esau) |
+| `zbus-lockstep` / `zbus-lockstep-macros` 0.5.2, `zbus_xml` 5.2.1 | crates.io | MIT |
+| `tiny-skia` / `tiny-skia-path` 0.12.0 | crates.io | BSD-3-Clause (text below) |
+
+The same rev supplies the patched egui 0.37.0 family, `egui_kittest` and
+winit 0.30.13 that the kit builds on: see "Patched egui 0.37 family and
+winit (#658)" above.
+
+solidcore is Apache-2.0 and carries the same NOTICE as the solidcore section
+above (a Rust port of NVIDIA's USD BRep SMLib and SM_API, copyright (c)
+2020-2026 NVIDIA CORPORATION & AFFILIATES); that notice applies to this copy
+too. The Apache-2.0 text is the one of the solidcore section above.
+
+BSD-3-Clause (tiny-skia, tiny-skia-path), verbatim:
+
+Copyright (c) 2011 Google Inc. All rights reserved.
+Copyright (c) 2020 Yevhenii Reizner All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived
+    from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## CamCraft logotype (assets/logo/)
 

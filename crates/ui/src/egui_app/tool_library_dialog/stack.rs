@@ -33,6 +33,7 @@ use camcraft_app::tool_assembly as ta;
 
 #[cfg(test)]
 pub(crate) use crate::state::candidates;
+use crate::egui_app::fields::numeric::{Field, add};
 use crate::state::{ComponentAction, StackDraft, StackValues, State, SwapOffer};
 
 pub(crate) const HEADING: &str = "Component stack";
@@ -91,11 +92,12 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                 match link.mount.as_mut() {
                     Some(m) => {
                         ui.label(m.port.clone().unwrap_or_else(|| "-".to_owned()));
-                        ui.add(egui::DragValue::new(&mut m.z_rot_deg).speed(1.0).range(-360.0..=360.0))
+                        // #5038: the seam's commit policy - focus without typing writes nothing.
+                        add(ui, &mut m.z_rot_deg, -360.0..=360.0, Field::new(1.0))
                             .labelled_by(columns[3])
                             .labelled_by(component.id);
                         let mut p = m.projection_mm.unwrap_or(0.0);
-                        ui.add(egui::DragValue::new(&mut p).speed(0.5).range(0.0..=1000.0))
+                        add(ui, &mut p, 0.0..=1000.0, Field::new(0.5))
                             .labelled_by(columns[4])
                             .labelled_by(component.id)
                             .on_hover_text("from the holder's port to the cutting tip; 0: home on the bore stop");

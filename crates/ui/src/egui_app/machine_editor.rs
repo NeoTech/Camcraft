@@ -15,7 +15,7 @@
 //! whether a number participates, mirroring the checker's law that
 //! `None` checks nothing and a zero is not a ceiling.
 
-use egui::{ComboBox, DragValue, TextEdit, Ui};
+use egui::{ComboBox, TextEdit, Ui};
 use camcraft_app::machine::{self, AxisDirection, Coolant, Kind, Machine};
 use camcraft_app::units::Unit;
 
@@ -287,7 +287,9 @@ fn draw_tooling(ui: &mut Ui, u: Unit, m: &mut Machine) {
             m.tool_count = if stated { Some(1) } else { None };
         }
         if let Some(n) = &mut m.tool_count {
-            fields::named(ui.add(DragValue::new(n).suffix(" slots")), "Tool changer slots");
+            // #5038: the seam's commit policy - focus without typing writes nothing.
+            let field = fields::numeric::Field { suffix: " slots", ..fields::numeric::Field::new(1.0) };
+            fields::named(fields::numeric::add(ui, n, 0..=usize::MAX, field), "Tool changer slots");
         } else {
             ui.label("unstated");
         }

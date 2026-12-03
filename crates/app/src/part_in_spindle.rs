@@ -261,6 +261,19 @@ fn used_stations(world: &World, name: &str) -> Vec<TableStation> {
     used
 }
 
+/// The table stations that the program of the `declared` setup context
+/// writes, with the setup's name (#5199): `None` when the context is not
+/// an active part-in-spindle setup. The readers of a program word (the
+/// NC simulation frame) judge it against these, as the post writes them.
+pub(crate) fn stations_in_use(world: &World, declared: Option<&str>) -> Option<(String, Vec<TableStation>)> {
+    let name = setup::effective(world, declared)?;
+    if !active(world, Some(&name)) {
+        return None;
+    }
+    let used = used_stations(world, &name);
+    Some((name, used))
+}
+
 /// A table station's work offset that another setup of the program also
 /// posts at: the control holds one zero for the word, and the two zeros
 /// differ (a tool tip on the table, a part datum). Another part-in-spindle

@@ -325,3 +325,6 @@ mod review_pins;
 
 #[path = "part_in_spindle/post_section.rs"]
 mod post_section;
+
+#[path = "part_in_spindle/station_words.rs"]
+mod station_words;

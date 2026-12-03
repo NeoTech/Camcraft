@@ -125,9 +125,11 @@ truck-meshalgo = { version = "=0.4.0", default-features = false, features = ["te
 
 # egui 0.37 family (#658, docs/decisions/658-egui-037.md): the egui crates
 # and winit come from SolidCraft's patched vendor/ tree, at one pinned commit
-# of upstream SolidCraft main (tangency-labs/solidcraft; no fork commits).
-# Cargo finds each package by name in that repository. Change the rev in all
-# entries at once. egui_kittest is the unchanged crates.io 0.37.0: SolidCraft's
+# of upstream SolidCraft main (tangency-labs/solidcraft; no fork commits),
+# the same commit as the SolidCraft UI kit crates (#655,
+# docs/decisions/655-solidcraft-ui-kit.md; crates/ui/Cargo.toml). Cargo finds
+# each package by name in that repository. Change the rev in all places at
+# once. egui_kittest is the unchanged crates.io 0.37.0: SolidCraft's
 # egui-wgpu is stock in its test-adapter API again, so kittest builds against
 # it without a patch. egui_dock is the unchanged crates.io 0.22.0: its resize
 # handles have no accessible name, and the test harness skips only those

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use camcraft_app::post::options::{DeclaredOption, OptionKind, OptionValue};
 use camcraft_app::{posting, setup_post_options};
-use egui::{ComboBox, DragValue, Role, TextEdit, Ui, WidgetInfo};
+use egui::{ComboBox, Role, TextEdit, Ui, WidgetInfo};
 
 use super::fields;
 use super::layout::{check_row, group, hint, prop_row_hint};
@@ -79,7 +79,8 @@ fn draw_option_row(
             let lo = min.unwrap_or(i64::MIN / 2);
             let hi = max.unwrap_or(i64::MAX / 2);
             let changed = prop_row_hint(ui, &opt.title, &opt.description, |ui| {
-                let r = fields::named(ui.add(DragValue::new(&mut i).range(lo..=hi)), &opt.title);
+                // #5038: the seam's commit policy - focus without typing writes nothing.
+                let r = fields::named(fields::numeric::add(ui, &mut i, lo..=hi, fields::numeric::Field::new(1.0)), &opt.title);
                 r.changed()
             });
             if changed {
@@ -96,10 +97,7 @@ fn draw_option_row(
             let lo = min.unwrap_or(-1e9);
             let hi = max.unwrap_or(1e9);
             let changed = prop_row_hint(ui, &opt.title, &opt.description, |ui| {
-                let r = fields::named(
-                    ui.add(DragValue::new(&mut f).speed(0.1).range(lo..=hi)),
-                    &opt.title,
-                );
+                let r = fields::named(fields::numeric::add(ui, &mut f, lo..=hi, fields::numeric::Field::new(0.1)), &opt.title);
                 r.changed()
             });
             if changed {

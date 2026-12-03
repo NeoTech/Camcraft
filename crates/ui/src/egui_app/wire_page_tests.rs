@@ -9,7 +9,7 @@ use camcraft_app::{model, operation::{OpParams, WireContourOp}};
 use crate::state::{CommandKind, State};
 use super::super::dialog_tests::page;
 
-fn wire_page() -> Harness<'static, State> {
+pub(in crate::egui_app) fn wire_page() -> Harness<'static, State> {
     let mut st = super::super::dialog_tests::opened(super::super::dialog_tests::face());
     let machine = camcraft_app::machine::parse_mch(include_str!("../../../app/tests/edm/wire-iso-fixture.mch")).expect("fixture");
     st.pending.push_back(CommandKind::EditMachineApply { path: "wire-test.mch".into(), machine: Box::new(machine) });
@@ -29,7 +29,7 @@ fn wire_page() -> Harness<'static, State> {
     h
 }
 
-fn draft<'a>(h: &'a Harness<'static, State>) -> &'a WireContourOp {
+pub(in crate::egui_app) fn draft<'a>(h: &'a Harness<'static, State>) -> &'a WireContourOp {
     let OpParams::WireContour(w) = &h.state().op_ui.params else { panic!("wire draft") };
     w
 }

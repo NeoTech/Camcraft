@@ -11,7 +11,7 @@
 
 use egui::{Align, Button, Layout, RichText, Ui, WidgetInfo, Role};
 
-use super::super::{colorvision, contrast, error_text, theme};
+use super::super::{colorvision, error_text};
 use crate::state::{ErrorScope, LibraryPage, State, ToolSource};
 use camcraft_app::tools::ToolKind;
 
@@ -261,13 +261,12 @@ fn title(ui: &Ui, text: &str) -> RichText {
 
 /// The primary button: filled with the theme's accent while enabled.
 fn primary(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
-    let btn = if enabled {
-        let accent = theme::current().accent;
-        Button::new(RichText::new(label).strong().color(contrast::on_fill(accent))).fill(accent)
+    // #655: the SolidCraft kit's primary button while enabled.
+    if enabled {
+        super::super::layout::kit_primary(ui, true, label)
     } else {
-        Button::new(label)
-    };
-    ui.add_enabled(enabled, btn)
+        super::super::layout::kit_button(ui, false, false, label)
+    }
 }
 
 /// Why the tool editor's draft cannot be applied (a torch that states a

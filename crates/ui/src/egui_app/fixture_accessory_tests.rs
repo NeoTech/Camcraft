@@ -287,3 +287,25 @@ fn chuck_fit_is_off_by_pose_for_an_inside_grip_and_square_stock() {
     assert!(matches!(draft(h.state()).placement(), AccessoryPlacement::At(_)));
     assert_eq!(draft(h.state()).params.grip(), Some(camcraft_app::accessory::chuck::Grip::Inside));
 }
+
+/// #5038: the step block's Steps field, clicked in and left by Tab without
+/// typing, keeps the draft and adds no history step.
+#[test]
+fn the_step_count_left_untouched_keeps_the_draft() {
+    use super::tests::untouched_fields::{Leave, click_in_and_out};
+    let mut state = with_stock();
+    state.pending.push_back(CommandKind::AccessoryDialog(String::new()));
+    let mut h = dialog(state);
+    h.run();
+    h.get_by_label("Step block").click();
+    h.run();
+    let steps = |h: &Harness<'static, State>| match &h.state().fixture_lib {
+        Some(FixtureLibDialog::Accessory(d)) => format!("{d:?}"),
+        _ => String::new(),
+    };
+    let before = steps(&h);
+    let done = h.state().history.done_len();
+    click_in_and_out(&mut h, "Steps", 0, Leave::Tab, "");
+    assert_eq!(steps(&h), before, "the draft");
+    assert_eq!(h.state().history.done_len(), done, "no history step");
+}

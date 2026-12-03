@@ -97,3 +97,38 @@ fn a_machine_that_is_no_trunnion_draws_no_trunnion_rows() {
     harness.run_steps(2);
     assert!(harness.query_by_label(HEADING).is_none());
 }
+
+/// #5038: the three pivot fields go through the seam's commit policy. Each
+/// holds more digits than it shows; focus in and out without typing
+/// queues no command and keeps the stored bits.
+#[test]
+fn trunnion_pivot_fields_left_untouched_send_no_command() {
+    use super::untouched_fields::{Leave, click_in_and_out};
+    let mut harness = Harness::builder().with_size(Vec2::new(1280.0, 1000.0)).build_ui_state(frame, ShellUi::seeded());
+    let dir = std::env::temp_dir().join(format!("camcraft-5038-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("make the machine folder");
+    let mch = dir.join("ac.mch");
+    std::fs::write(&mch, trunnion_mch()).expect("write the machine file");
+    let pivot = Some([310.123_456_789, 75.987_654_321, -162.555_555_555]);
+    {
+        let st = &mut harness.state_mut().state;
+        st.pending.push_back(CommandKind::LoadMachineFile(mch));
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        st.pending.push_back(CommandKind::SetupTrunnion { setup: "Setup1".into(), pivot, datum: None });
+    }
+    harness.run_steps(3);
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
+    harness.run_steps(2);
+    harness.get_by_label(STATE_OWN).scroll_to_me();
+    harness.run_steps(10);
+    for axis in ["X", "Y", "Z"] {
+        let label = format!("Trunnion pivot {axis}");
+        let done = harness.state().state.history.done_len();
+        click_in_and_out(&mut harness, &label, 0, Leave::Tab, "");
+        assert_eq!(harness.state().state.history.done_len(), done, "{label}: history");
+        assert!(harness.state().state.pending.is_empty(), "{label}: no command queued");
+    }
+    let stated = setup_trunnion::stated(&harness.state().state.world, Some("Setup1")).0;
+    assert_eq!(stated.map(|p| p.map(f64::to_bits)), pivot.map(|p| p.map(f64::to_bits)), "the pivot keeps its bits");
+    let _ = std::fs::remove_dir_all(&dir);
+}

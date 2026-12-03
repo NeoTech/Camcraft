@@ -49,7 +49,7 @@
 //! Provenance: our own port, specced from imgui operations.rs/setup.rs
 //! (our code) and the egui vendored sources; no HSMWorks material involved.
 
-use egui::{DragValue, Id, ScrollArea, Ui};
+use egui::{Id, ScrollArea, Ui};
 
 use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
 use camcraft_app::model;
@@ -637,7 +637,8 @@ fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     ui.label("Mesh repair");
     captioned(ui, "Weld tolerance", |ui| num(ui, u, &mut state.repair_ui.weld_tol));
     captioned(ui, "Largest hole to fill (edges)", |ui| {
-        let r = ui.add(DragValue::new(&mut state.repair_ui.max_hole_edges).range(3..=100_000));
+        // #5038: the seam's commit policy - focus without typing writes nothing.
+        let r = super::fields::numeric::add(ui, &mut state.repair_ui.max_hole_edges, 3..=100_000, super::fields::numeric::Field::new(1.0));
         super::layout::name_by_row(ui, r)
     });
     hint(

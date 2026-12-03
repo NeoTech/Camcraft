@@ -121,6 +121,8 @@ fn len_changed(ui: &mut Ui, u: Unit, v: &mut f64, label: egui::Id) -> bool {
 /// A degrees cell (no unit lens).
 fn angle(ui: &mut Ui, label: &str, v: &mut f64) {
     let caption = ui.label(label);
-    ui.add_sized([54.0, ui.spacing().interact_size.y], egui::DragValue::new(v).speed(0.5))
-        .labelled_by(caption.id);
+    // #5038: the seam's commit policy - focus without typing writes nothing.
+    let size = Some(egui::vec2(54.0, ui.spacing().interact_size.y));
+    let field = super::fields::numeric::Field { size, ..super::fields::numeric::Field::new(0.5) };
+    super::fields::numeric::add(ui, v, super::fields::numeric::UNBOUNDED, field).labelled_by(caption.id);
 }

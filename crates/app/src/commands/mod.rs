@@ -114,6 +114,8 @@ pub mod update_model;
 pub mod update_model_follow;
 // #2463: link a model to its source file, or unlink it.
 pub mod model_link;
+// #3691: a save into another folder keeps relative model links on their files.
+pub mod model_link_rebase;
 // #1339: a person vouches for a mesh of unknown fidelity.
 pub mod vouch_fidelity;
 // #547: a sinker electrode generated from a cavity's picked faces.
@@ -167,6 +169,7 @@ pub use pattern_folder::{
 };
 pub use model_group::{AddModelsToGroup, CreateModelGroup, DeleteModelGroup, RemoveModelsFromGroup, RenameModelGroup};
 pub use model_link::SetModelSource;
+pub use model_link_rebase::RebaseModelLinks;
 pub use repair_model::RepairModel;
 pub use vouch_fidelity::VouchModelFidelity;
 pub use ribbon_pins::SetRibbonPins;

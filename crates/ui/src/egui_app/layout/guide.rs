@@ -52,7 +52,7 @@ pub(crate) fn navigation(
         super::Action { label: "Cancel", kind: super::ActionKind::Secondary, enabled: true, hint: None, why_not: None },
     ];
     // No destructive action here, so the danger ink is never painted.
-    let inks = super::BarInks { accent: t.accent, on_accent: super::super::contrast::on_fill(t.accent), danger: t.text };
+    let inks = super::BarInks { danger: t.text };
     match super::action_bar(ui, &actions, &inks)? {
         0 => Some(Direction::Back),
         1 if last => Some(Direction::Finish),

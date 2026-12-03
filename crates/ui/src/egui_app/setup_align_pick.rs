@@ -13,7 +13,9 @@
 //! Provenance: our own UI over plain shop practice (re-clamping a part
 //! face-down or turned); no vendor material consulted.
 
-use egui::{ComboBox, DragValue, Ui};
+use egui::{ComboBox, Ui};
+
+use super::fields::numeric;
 
 use camcraft_app::setup_align::{self, AlignPreset};
 use camcraft_app::setup_turn::TurnPivot;
@@ -76,7 +78,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
         for (axis, v) in ["X", "Y", "Z"].into_iter().zip(draft.iter_mut()) {
             ui.label(axis);
             // #1119: each field names its axis.
-            let r = ui.add(DragValue::new(v).speed(1.0).range(-360.0..=360.0).suffix("°"));
+            // #5038: the seam's commit policy - focus without typing writes nothing.
+            let r = numeric::add(ui, v, -360.0..=360.0, numeric::Field { suffix: "°", ..numeric::Field::new(1.0) });
             let _ = super::fields::named(r, &format!("Turn {axis}"));
         }
     });

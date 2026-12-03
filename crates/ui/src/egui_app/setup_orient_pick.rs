@@ -204,8 +204,9 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
             });
         // #1119: the row's label is the combo's accessible name.
         let _ = r.response.labelled_by(lab.id);
-        let r = ui
-            .add(egui::DragValue::new(&mut d.angle).speed(1.0).suffix("°"))
+        // #5038: the seam's commit policy - focus without typing writes nothing.
+        let field = super::fields::numeric::Field { suffix: "°", ..super::fields::numeric::Field::new(1.0) };
+        let r = super::fields::numeric::add(ui, &mut d.angle, super::fields::numeric::UNBOUNDED, field)
             .on_hover_text("The angle about the axis it landed on, applied after the landing.");
         let _ = super::fields::named(r, "Angle after landing");
         ui.checkbox(&mut d.flip, "Flip axis").on_hover_text("Run the wall's axis the other way.");

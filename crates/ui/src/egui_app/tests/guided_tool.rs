@@ -13,7 +13,7 @@ use camcraft_app::{cutting, machine, spun::SpunProfile, tool_assembly, tool_body
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
-mod review_fixes;
+pub(super) mod review_fixes;
 mod type_availability;
 
 type H = Harness<'static, ShellUi>;
@@ -63,7 +63,7 @@ fn pick(h: &mut H, field: &str, name: &str) {
     h.run_steps(3);
 }
 
-fn draft(h: &mut H) -> &mut GuidedTool {
+pub(super) fn draft(h: &mut H) -> &mut GuidedTool {
     h.state_mut()
         .state
         .guided_tool

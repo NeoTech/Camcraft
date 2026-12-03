@@ -172,6 +172,8 @@ pub use tool_cutter_ui::ToolCutterUi;
 mod recent_ui;
 #[path = "state_read_only.rs"]
 mod read_only_ui;
+#[path = "state_save.rs"]
+mod save_ui;
 #[path = "state_wcs.rs"]
 mod wcs_ui;
 #[path = "state_view.rs"]
@@ -4623,7 +4625,9 @@ impl State {
                     Some((linked, link)) => {
                         let mut command = if linked == command.name { command } else { command.renamed(&linked) };
                         if let Some(source) = command.source.as_mut() {
-                            source.path = link;
+                            // #3691: the folder the text is read against rides too.
+                            source.path = link.path;
+                            source.base = link.base;
                         }
                         command
                     }
@@ -4940,29 +4944,6 @@ impl State {
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
         self.frame_all();
-    }
-
-    pub(crate) fn save_project_path(&mut self, path: PathBuf) {
-        if self.refuse_read_only_save(&path) {
-            return;
-        }
-        // #3608: when the file on disk changed after the open or the last
-        // save, the save waits for the Overwrite prompt; nothing is written.
-        if !self.may_save_over(&path) {
-            return;
-        }
-        match project::save(&self.world, &path) {
-            Ok(()) => {
-                // What is on disk now matches the history position (#107).
-                self.history.mark_clean();
-                self.save_guard.stamp = camcraft_app::project::DiskStamp::of(&path);
-                self.status = format!("saved {}", path.display());
-                self.note_recent(camcraft_app::recent::RecentKind::Project, &path);
-                self.project_path = Some(path);
-                self.project_read_only = false;
-            }
-            Err(err) => self.status = format!("save failed: {err}"),
-        }
     }
 
     #[must_use]

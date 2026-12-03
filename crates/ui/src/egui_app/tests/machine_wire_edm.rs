@@ -138,7 +138,7 @@ fn a_wire_contour_quick_adds_with_the_first_condition_and_mounted_wire_tool() {
     assert_eq!(side(&h), Some(side0), "one undo restores it");
 }
 
-fn editor_harness(machine: camcraft_app::machine::Machine, path: &str) -> Harness<'static, crate::state::State> {
+pub(super) fn editor_harness(machine: camcraft_app::machine::Machine, path: &str) -> Harness<'static, crate::state::State> {
     let mut state = crate::state::State::new();
     state.pending.push_back(CommandKind::EditMachineApply { path: path.to_owned(), machine: Box::new(machine.clone()) });
     state.drain_actions();

@@ -20,6 +20,14 @@
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 
+/// The glyphs that SolidCraft's kit paints inside its own controls (#655,
+/// #5268): the drop-down chevron and the closed disclosure chevron, by the
+/// names the kit asks for. They are not textures of this set: their SVG
+/// masters (Tabler geometry, assets/ui/LICENSES.md) are in
+/// `layout/kit_icons.rs`, and `ensure_kit_icons` installs them into the kit.
+pub(crate) const KIT_GLYPHS: [&str; 2] = ["chevron", "chevron_right"];
+pub(crate) use super::layout::ensure_kit_icons;
+
 /// One table row per slot: the variant, its PNG stem under assets/ui/
 /// (an `op-*` stem has an SVG master under assets/ui/svg/), and its egui
 /// texture key - stable per slot, never reused for other pixels (a rename

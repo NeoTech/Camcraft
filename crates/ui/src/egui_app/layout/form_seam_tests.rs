@@ -347,6 +347,7 @@ struct MoreProbe {
 /// the row.
 #[test]
 fn the_2d_seam_helpers_keep_clicks_text_and_names() {
+    use crate::egui_app::fields::numeric::{Field, UNBOUNDED};
     use egui::accesskit::Role;
     use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -365,8 +366,9 @@ fn the_2d_seam_helpers_keep_clicks_text_and_names() {
             super::checkbox(ui, &mut p.on, "Use the start point");
             super::note(ui, "Not taken - the kind has no exit");
             super::list_row_truncated(ui, "Edge 12 of body 3");
-            super::prop_row(ui, "Tab count", |ui| super::drag_row(ui, egui::DragValue::new(&mut p.count)));
-            super::prop_row(ui, "Optimal load", |ui| super::drag_sized_row(ui, egui::DragValue::new(&mut p.pct).suffix(" %")));
+            super::prop_row(ui, "Tab count", |ui| super::drag_row(ui, &mut p.count, 0..=u32::MAX, Field::new(1.0)));
+            let load = Field { suffix: " %", ..Field::new(0.1) };
+            super::prop_row(ui, "Optimal load", |ui| super::drag_sized_row(ui, &mut p.pct, UNBOUNDED, load));
         },
         MoreProbe::default(),
     );

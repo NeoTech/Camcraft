@@ -290,12 +290,14 @@ pub(super) fn points_grid(ui: &mut Ui, u: Unit, points: &mut [SpunPoint], editab
 /// A compact unit-lens length cell (the `fields::num` law, narrower).
 /// Inside an open property row the row's label names it (#1119).
 pub(super) fn len_cell(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Response {
-    let w = [54.0, ui.spacing().interact_size.y];
+    use super::fields::numeric::{Field, UNBOUNDED, add};
+    let size = Some(egui::vec2(54.0, ui.spacing().interact_size.y));
+    // #5038: the seam's commit policy - focus without typing writes nothing.
     let r = if u == Unit::Millimeters {
-        ui.add_sized(w, egui::DragValue::new(v).speed(0.1))
+        add(ui, v, UNBOUNDED, Field { size, ..Field::new(0.1) })
     } else {
         let mut d = units::to_display(*v, u);
-        let r = ui.add_sized(w, egui::DragValue::new(&mut d).speed(0.1 / 25.4));
+        let r = add(ui, &mut d, UNBOUNDED, Field { size, ..Field::new(0.1 / 25.4) });
         if r.changed() {
             *v = units::from_display(d, u);
         }

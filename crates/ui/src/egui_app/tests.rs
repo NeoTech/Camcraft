@@ -71,6 +71,7 @@ mod frame_cost_caches;
 mod frame_cost_probe;
 mod pick_mode;
 mod spindle_row;
+mod kit_review_5268;
 mod stock_size;
 mod dxf_profile;
 mod stock_quick_op;
@@ -120,6 +121,9 @@ mod sim_work_turn;
 mod sim_op_steps;
 mod page_layout;
 mod page_layout_windows;
+mod pocket_climb;
+// #4601: Contour Feeds -> Climb milling through the kit checkbox.
+mod contour_climb;
 mod contour_plunge_feed;
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
@@ -187,6 +191,11 @@ mod ma_deburr_page;
 mod radial_step_field;
 mod auto_input_manual;
 mod numeric_commit;
+// #5038: number fields left without typing write nothing.
+pub(super) mod untouched_fields;
+mod untouched_fields_ops;
+mod untouched_fields_setup;
+mod untouched_fields_tools;
 // #1509: 2D Adaptive's Method choice on the Passes tab.
 mod adaptive_method;
 mod pass_start;
@@ -889,55 +898,6 @@ fn post_cell_queues_and_the_file_arm_runs_the_gate() {
         "the re-posted program carries the new stepdown's passes"
     );
     let _ = std::fs::remove_file(&path);
-}
-
-/// Port of the spike's `click_apply_edits_operation_through_commands`
-/// (M-c: the properties pane is the real one now). The draft law end to
-/// end: the checkbox edits the staged `op_ui` only, Apply queues
-/// EditOperationParams, and the NEXT drain writes the world - the history
-/// afterwards is the proof, not any intermediate queue state (egui may run
-/// the state closure across several passes per `run`).
-#[test]
-fn click_apply_edits_operation_through_commands() {
-    let mut harness = shell_harness();
-    let staged_climb = |h: &Harness<'static, ShellUi>| match h.state().state.op_ui.params {
-        OpParams::Contour { climb, .. } => climb,
-        _ => false,
-    };
-    assert!(staged_climb(&harness));
-    // M1.4 sectioning (restored after M9.1 B): the checkbox lives on the
-    // Feeds tab, and a tab cell is the way in - navigation first, then the
-    // click law itself.
-    harness.get_by_label("Feeds").click();
-    harness.run();
-    // Keep this caption-click pin explicit now that the checkbox has the same accessible name.
-    harness.get_by_role_and_label(egui::accesskit::Role::Label, "Climb milling").scroll_to_me();
-    harness.run();
-    harness.get_by_role_and_label(egui::accesskit::Role::Label, "Climb milling").click();
-    harness.run();
-    assert!(!staged_climb(&harness), "checkbox did not reach the staged params");
-    harness.get_by_label("Apply").scroll_to_me();
-    harness.run();
-    harness.get_by_label("Apply").click();
-    harness.run();
-    let st = &harness.state().state;
-    let live = model::find_by_name(&st.world, "Contour1")
-        .and_then(|e| model::operation_of(&st.world, &e))
-        .map(|op| match op.params {
-            OpParams::Contour { climb, .. } => climb,
-            _ => true,
-        });
-    assert_eq!(live, Some(false), "Apply did not reach the world");
-    assert!(
-        !st.pending
-            .iter()
-            .any(|c| matches!(c, CommandKind::EditOperationParams { .. })),
-        "the queued command outlived the drain - queue and panels disagree"
-    );
-    assert!(
-        !st.history.can_redo() && st.history.can_undo(),
-        "Apply must sit on the undo timeline"
-    );
 }
 
 /// M3.1 C: the batch fix lives in the status strip, and appears exactly

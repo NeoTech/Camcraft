@@ -7,7 +7,7 @@
 //! Provenance: our own widget over `camcraft_tools::turning_data`
 //! (machine-tool handbook turning relations); no vendor material.
 
-use egui::{DragValue, Ui};
+use egui::Ui;
 
 use camcraft_app::cutting_turn;
 use camcraft_app::tools::TurningData;
@@ -100,13 +100,12 @@ fn turning_value(
 ) {
     let mut shown = *stored * scale;
     let upper = max * scale;
-    let edit = DragValue::new(&mut shown)
-        .range(0.0..=upper)
-        .clamp_existing_to_range(false)
-        .speed(speed)
-        .max_decimals(decimals)
-        .suffix(suffix);
-    if drag_row(ui, edit).changed() {
+    let field = super::fields::numeric::Field {
+        suffix,
+        max_decimals: Some(decimals),
+        ..super::fields::numeric::Field::new(speed)
+    };
+    if drag_row(ui, &mut shown, 0.0..=upper, field).changed() {
         // Keyboard and accessibility edits can go past DragValue's range
         // when its passive clamp is disabled.
         let edited = shown.clamp(0.0, upper);
