@@ -22,6 +22,9 @@ use super::icons::IconSet;
 use super::painted;
 use super::theme::{Tokens, clamp};
 
+#[path = "cut_recipe_dialog.rs"]
+pub(super) mod cut_recipe_dialog;
+
 /// The browser pane.
 pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     // One compact chrome row: the view
@@ -107,6 +110,7 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     }
     super::tree_menu::tree_menu(ui, state, pal, rect, &leaves);
     ui.allocate_rect(rect, Sense::hover());
+    cut_recipe_dialog::window(ui.ctx(), state);
 }
 
 /// Make `setup` the active setup (one undoable `ActivateSetup`) unless it

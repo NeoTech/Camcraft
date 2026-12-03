@@ -25,6 +25,7 @@ use camcraft_app::commands::{
     SetWorkMaterial, TagFixture, UntagFixture, ImportFixture,
     UpdateModel, theme_of,
 };
+use camcraft_app::cut_recipe::CutRecipe;
 use camcraft_app::geometry::{
     Point3, feature, quat_from_euler, quat_from_yaw, quat_to_euler, transform_point,
 };
@@ -42,6 +43,8 @@ use camcraft_app::{machine, model, posting, project, world::new_world};
 
 #[path = "state_per_op.rs"]
 mod per_op;
+#[path = "state_operation_create.rs"]
+mod operation_create;
 #[path = "state_stock_pose.rs"]
 mod stock_pose;
 pub use stock_pose::SIM_NOTE_TILTED;
@@ -510,6 +513,7 @@ pub enum CommandKind {
         src: SrcRef,
         params: OpParams,
     },
+    ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
     PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String> },
     /// The properties page's parameter draft.
     EditOperationParams {
@@ -3925,6 +3929,7 @@ impl State {
                     );
                 }
             },
+            CommandKind::ApplyCutRecipe { recipe, src } => self.apply_cut_recipe(&recipe, src),
             CommandKind::PasteOperation { name, operation, needs_review } => {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
                     Ok(command) => {

@@ -26,6 +26,8 @@ const MENU_PASTE: usize = usize::MAX - 4;
 /// through `AfterOperation::ALL`.
 const MENU_SUPPRESS: usize = usize::MAX - 5;
 const MENU_AFTER: usize = usize::MAX - 6;
+const MENU_SAVE_RECIPE: usize = usize::MAX - 7;
+const MENU_APPLY_RECIPE: usize = usize::MAX - 8;
 
 /// The after-action row's text: what happens now; a click steps on.
 fn after_row_label(a: operation::AfterOperation) -> &'static str {
@@ -140,6 +142,9 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
     if name.is_some() {
         lines.push(("Rename operation", true, Some(MENU_RENAME)));
         lines.push(("Copy operation", true, Some(MENU_COPY)));
+        lines.push(("Save as Cut Recipe", true, Some(MENU_SAVE_RECIPE)));
+    } else if matches!(target, TreeMenuTarget::Operations) {
+        lines.push(("Apply Cut Recipe…", true, Some(MENU_APPLY_RECIPE)));
     }
     lines.push(("Paste operation", state.operation_clipboard.is_some(), Some(MENU_PASTE)));
     if name.is_some() {
@@ -255,6 +260,8 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
             // queued: the add rows of an operation or a setup's list
         } else if i == MENU_PASTE {
             actions::paste_operation(state);
+        } else if i == MENU_APPLY_RECIPE {
+            super::browser_pane::cut_recipe_dialog::open_apply(ui.ctx(), state);
         } else if let Some(name) = name {
             if i == MENU_RENAME {
                 let label = model::find_by_name(&state.world, name)
@@ -264,6 +271,8 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
                 actions::target(state, UiTarget::Operation(name.to_owned()));
             } else if i == MENU_COPY {
                 actions::copy_operation(state, name);
+            } else if i == MENU_SAVE_RECIPE {
+                super::browser_pane::cut_recipe_dialog::open_save(ui.ctx(), name);
             } else if i == MENU_CLEAR {
                 state.pending.push_back(CommandKind::ClearToolpath(name.to_owned()));
             } else if i == MENU_DELETE {
