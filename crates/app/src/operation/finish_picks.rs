@@ -1,4 +1,4 @@
-//! The 3D Finish's picked faces (#4734), read from the world: a face
+//! The 3D Finish's and the 3D Pocket's picked faces (#4734, #5184), read from the world: a face
 //! selection names the faces the path keeps to - the tool centre stays
 //! within a tool radius of their footprint along the tool axis - and a
 //! pick that cannot limit the path is named in a note, never silently
@@ -27,7 +27,10 @@ use crate::schema::Operation;
 
 use super::types::{FeatureSel, GeoSel, OpParams, SrcRef};
 
-const KIND: &str = "3D Finish";
+/// The label of the kind that a selection drives (its refusals and notes name it).
+fn kind_of(params: &OpParams) -> &'static str {
+    if matches!(params, OpParams::Pocket3D { .. }) { "3D Pocket" } else { "3D Finish" }
+}
 /// Below this (mm^2) a projected facet, or the whole footprint, is nothing.
 const AREA_EPS: f64 = 1e-6;
 
@@ -44,17 +47,17 @@ pub(super) enum Picked {
 /// other kind and source (the whole-model read, untouched).
 pub(super) fn picks_of(world: &World, op: &Operation) -> Option<Result<Picked, GenError>> {
     let SrcRef::Selection(items) = &op.src else { return None };
-    matches!(op.params, OpParams::Finish3D { .. }).then(|| resolve(world, items))
+    matches!(op.params, OpParams::Finish3D { .. } | OpParams::Pocket3D { .. }).then(|| resolve(world, items, kind_of(&op.params)))
 }
 
-fn resolve(world: &World, items: &[GeoSel]) -> Result<Picked, GenError> {
+fn resolve(world: &World, items: &[GeoSel], kind: &str) -> Result<Picked, GenError> {
     let Some(first) = items.first() else {
         return Ok(Picked::Unusable("the selection is empty".into()));
     };
     if let Some(other) = items.iter().find(|g| g.entity != first.entity) {
         return Ok(Picked::Unusable(format!("the picks are on different models ('{}' and '{}')", first.entity, other.entity)));
     }
-    let gone = |label: &str| GenError::Invalid(format!("{KIND}: {label} is no longer in the model: re-pick it"));
+    let gone = |label: &str| GenError::Invalid(format!("{kind}: {label} is no longer in the model: re-pick it"));
     let name = first.entity.as_str();
     let mut facets: Vec<u32> = Vec::new();
     let mut faces = 0usize;
@@ -108,28 +111,36 @@ pub(super) struct Limit {
     pub(super) note: Option<String>,
 }
 
-fn whole(reason: &str) -> Limit {
-    Limit {
+/// A selection that cannot limit the path. The 3D Finish says so in a
+/// note and machines the whole model; the 3D Pocket REFUSES by name
+/// (#5184): it would clear more than the user picked.
+fn whole(kind: &str, reason: &str, refuse: bool) -> Result<Limit, GenError> {
+    if refuse {
+        return Err(GenError::Invalid(format!(
+            "{kind} cannot keep to the selection: {reason} - pick the floor of the pocket (a face the tool sees from above), or pick the whole model"
+        )));
+    }
+    Ok(Limit {
         footprint: None,
         note: Some(format!(
-            "{KIND} machines the whole model: {reason}, so the selection cannot limit the path - pick faces the tool sees from above, or set a machining boundary"
+            "{kind} machines the whole model: {reason}, so the selection cannot limit the path - pick faces the tool sees from above, or set a machining boundary"
         )),
-    }
+    })
 }
 
 /// The picks read against `material` (the picked model's facets, in the
 /// job's own frame, +Z the tool axis). No selection limits nothing and
 /// says nothing.
-pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangle]) -> Result<Limit, GenError> {
+pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangle], kind: &str, refuse: bool) -> Result<Limit, GenError> {
     let Some(picks) = picks else { return Ok(Limit { footprint: None, note: None }) };
     let (facets, faces, others) = match picks? {
-        Picked::Unusable(reason) => return Ok(whole(&reason)),
+        Picked::Unusable(reason) => return whole(kind, &reason, refuse),
         Picked::Faces { facets, faces, others } => (facets, faces, others),
     };
     let mut loops = Vec::with_capacity(facets.len());
     for i in facets {
         let Some(t) = material.get(i as usize) else {
-            return Err(GenError::Invalid(format!("{KIND}: a picked face is no longer in the model: re-pick it")));
+            return Err(GenError::Invalid(format!("{kind}: a picked face is no longer in the model: re-pick it")));
         };
         let (a, b, c) = (Point2::new(t.a.x, t.a.y), Point2::new(t.b.x, t.b.y), Point2::new(t.c.x, t.c.y));
         let twice = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -144,12 +155,25 @@ pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangl
     }
     if loops.is_empty() {
         let what = if faces == 1 { "the picked face stands" } else { "the picked faces stand" };
-        return Ok(whole(&format!("{what} along the tool axis and bound no area")));
+        return whole(kind, &format!("{what} along the tool axis and bound no area"), refuse);
     }
     let footprint = Region::union_all(loops)?;
     if footprint.area().abs() < AREA_EPS {
-        return Ok(whole("the picked faces bound no area"));
+        return whole(kind, "the picked faces bound no area", refuse);
     }
-    let note = (!others.is_empty()).then(|| format!("{KIND} keeps to the picked faces; {} is not a face and does not limit the path", list(&others)));
+    let note = (!others.is_empty()).then(|| format!("{kind} keeps to the picked faces; {} is not a face and does not limit the path", list(&others)));
     Ok(Limit { footprint: Some(footprint), note })
+}
+
+/// The 3D Pocket's region kept to the picked faces (#5184): the model's
+/// silhouette cut down to the footprint of the picks. An empty answer
+/// is refused by name - the picks lie outside the machining area.
+pub(super) fn keep_region(region: Region, footprint: &Region) -> Result<Region, GenError> {
+    let both = region.intersect(footprint)?;
+    if both.area().abs() < AREA_EPS {
+        return Err(GenError::Empty(
+            "3D Pocket: none of the picked faces lies inside the machining area - relax the Boundary settings, or re-pick".into(),
+        ));
+    }
+    Ok(both)
 }

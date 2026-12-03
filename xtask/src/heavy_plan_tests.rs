@@ -65,7 +65,7 @@ fn a_motion_source_change_reaches_the_motion_and_app_heavy_lanes() {
     let want: Vec<Step> = plan::heavy_steps(&root())
         .into_iter()
         .skip(1)
-        .filter(|s| !s.args.contains(&"camcraft-kernel".to_string()))
+        .filter(|s| s.args.windows(2).any(|w| w == ["-p", "camcraft-motion"] || w == ["-p", "camcraft-app"]))
         .collect();
     assert_eq!(p.steps[1..], want[..]);
     let n = names(&p);
@@ -99,8 +99,20 @@ fn a_kernel_or_workspace_change_reaches_every_heavy_lane() {
     for f in ["crates/kernel/src/lib.rs", "Cargo.lock", "Cargo.toml", ".cargo/config.toml", "rust-toolchain.toml"] {
         assert_eq!(heavy_plan(&[f]).steps, all, "{f}");
     }
-    // geometry sits above kernel: it reaches motion and app, not the kernel lanes.
-    assert_eq!(built(&heavy_plan(&["crates/geometry/src/lib.rs"])), ["camcraft-motion", "camcraft-app"]);
+    // Geometry reaches its own lanes and its dependents, but not kernel.
+    assert_eq!(built(&heavy_plan(&["crates/geometry/src/lib.rs"])), ["camcraft-geometry", "camcraft-motion", "camcraft-app"]);
+}
+
+#[test]
+fn release_schedules_the_ignored_geometry_sweep() {
+    let release = plan::release_with(&root(), false);
+    let build = release.steps.iter().find(|s| s.name == "heavy build (release --no-run)").expect("heavy prebuild");
+    assert!(build.args.windows(2).any(|w| w == ["-p", "camcraft-geometry"]));
+    let step = release.steps.iter().find(|s| s.name == "geometry heavy: slice_shadow_sliver").expect("geometry sweep");
+    assert_eq!(step.args, [
+        "test", "--release", "-j", plan::J, "-p", "camcraft-geometry", "--no-fail-fast",
+        "--test", "slice_shadow_sliver", "--", plan::T, "--ignored",
+    ]);
 }
 
 #[test]
