@@ -1592,9 +1592,13 @@ has the procedure. Its rules:
 
 - **The cut list.** A cut does not clear all `P1` and `P2` issues. Before a
   cut starts, the maintainer decides which open issues and PRs the cut
-  includes. That list is the cut list. The agent proposes it one time, in
-  the question dialog: each open `P1` and `P2` and each waiting breaking PR,
-  with "in" or "out" recommended. The maintainer's answer is the list.
+  includes. That list is the cut list. The maintainer sets the label
+  `cut-list` on each listed issue and PR, and the cut reads that label, so
+  the cut starts with no dialog for each item (#5153 part 6).
+  - When no item has the `cut-list` label, the agent proposes the list one
+    time, in the question dialog: each open `P1` and `P2` and each waiting
+    breaking PR, with "in" or "out" recommended. The maintainer's answer is
+    the list.
 - **The cut line.** When the list is set, it is closed. Nothing is added to
   it: not a new `P1`, not a defect that a review of a listed PR finds in
   other code, not a PR that became `merge-ready` later. Only the maintainer

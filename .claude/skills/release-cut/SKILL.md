@@ -23,7 +23,11 @@ The cut list (AGENTS.md "The cut list", "The cut line"; replaces the start
 condition of #1424):
 
 1. A cut does not clear all `P1` and `P2` issues. The maintainer decides
-   what the cut includes.
+   what the cut includes. Read the label first (#5153 part 6):
+   `gh issue list --state open --search 'label:cut-list' --limit 200` and
+   `gh pr list --state open --label cut-list --limit 200`. When they are not
+   empty, the cut list is those items, and items 2 and 3 are skipped: the cut
+   starts with no dialog for each item.
 2. List the candidates one time:
    - each open `P1` and `P2` issue
      (`gh issue list --state open --search 'label:P1,P2' --limit 200`);
