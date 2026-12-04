@@ -1,8 +1,8 @@
 //! The trace guide planner (#4176, second part): the picked chains at the
 //! choice's offset, open and closed, the keep-out area, each refusal named
-//! through the public API, and L1 to L4 on the chain region (the kit's
-//! stages plan an area, so the laws are read here on the guide and the
-//! stand-in order stage).
+//! through the public API, L1 to L4 on the chain region (read here on the
+//! guide and the stand-in order stage), and each later stage on the chain
+//! region (#4236; the real stages through every law: `kind_trace.rs`).
 
 use super::guide_kit::{p, pocket, rect, seg, xy_of};
 use super::kit::{Law, MATCH_TOL, Measure, assert_held, judge, set_gap};
@@ -127,18 +127,18 @@ fn ell_region(_m: camcraft_pathkernel::MaterialSide) -> Result<KernelRegion, Ref
 }
 
 #[test]
-fn each_later_stage_refuses_the_chain_region_of_a_trace_by_name() {
-    // The trace guide plans on a chain region, but the later stages on this
-    // branch plan an area only. Each stage that reads the region must refuse
-    // the chain region by a named reason: never a panic, never a plan. The
-    // follow-up #4236 makes these stages accept it; then this table changes
-    // with it. The order stage refuses it; the link stage lifts for a named
-    // reason (it proves no in-plane link on it). The load stage refuses it
-    // in each of its modes (K3, PR #4265).
-    use camcraft_pathkernel::entry::{self, ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights};
+fn each_later_stage_accepts_the_chain_region_of_a_trace_or_names_why() {
+    // #4236: each stage that reads the region accepts the chain region of
+    // a trace, or refuses (or lifts) by a named reason where it needs an
+    // area: never a panic. The order, entry and exit stages and the law
+    // kit accept it, and the load stage reads it with no load control. The
+    // load modes that change the curves refuse it (they need the area round
+    // the curves), and the link stage lifts for a named reason (it proves
+    // no in-plane link on it).
+    use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights, MaterialChoice};
     use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkStage, LinkTally, NOT_PLANAR_LINK};
-    use camcraft_pathkernel::load::{LOAD_NOT_PLANAR, LoadControl, LoadPlanner, LoadStage, Reach, Trochoid};
-    use camcraft_pathkernel::order::{ORDER_NOT_PLANAR, OrderStage, OrderedSet};
+    use camcraft_pathkernel::load::{LOAD_NEEDS_AREA, LoadControl, LoadPlanner, LoadStage, Reach, Trochoid};
+    use camcraft_pathkernel::order::{OrderStage, TRACE_KEEPS_ITS_CHAINS};
     use camcraft_pathkernel::plan::Cut;
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -149,7 +149,8 @@ fn each_later_stage_refuses_the_chain_region_of_a_trace_by_name() {
     let set = done(&plan(&r, 0.0).unwrap()).clone();
     let cut = Cut::new(set.curves()[0].clone(), None).unwrap();
     let stage = EntryStage::new(Heights::new(5.0, 2.0, 10.0).unwrap(), ArcChoice::new(5.0, 90.0).unwrap(), 0.01).unwrap();
-    let choice = EntryChoice::new(EntryKind::Plunge, 1.0, vec![]).unwrap();
+    let plunge = EntryChoice::new(EntryKind::Plunge, 1.0, vec![]).unwrap();
+    let ramp = EntryChoice::new(EntryKind::Ramp, 1.0, vec![]).unwrap().with_material(MaterialChoice::new(5.0, None).unwrap());
     let case = Case {
         name: "trace of an open chain",
         region: ell_region,
@@ -173,34 +174,39 @@ fn each_later_stage_refuses_the_chain_region_of_a_trace_by_name() {
     let named = |r: Result<(), Refusal>| r.err().map(|e| e.reason());
     let order = OrderChoice { start: StartSide::Auto, direction: Default::default() };
     let cuts = [cut.clone()];
-    // The order stage refuses the region, so the load stage gets the guide
-    // set as an ordered set as it is.
-    let ordered = OrderedSet::new(&set, set.curves().to_vec(), set.curves()[0].pts()[0].at(), StartSide::Inside).unwrap();
+    let ordered = OrderStage.order(set.clone(), &r, &order, None).unwrap();
+    let Verdict::Done { notes, .. } = &ordered else { panic!("the order stage orders a trace: {ordered:?}") };
+    assert!(notes.iter().any(|n| n.text() == TRACE_KEEPS_ITS_CHAINS), "the unused direction is named: {notes:?}");
+    let ordered = ordered.out().unwrap().clone();
+    assert_eq!(xy_of(&ordered.curves()[0]), xy_of(&set.curves()[0]), "the trace keeps its curve");
     let stock = ShapeReader(Region::empty());
     let load = |lc: LoadControl| named(LoadStage::default().control(ordered.clone(), &r, &stock, &lc, 1.0).map(|_| ()));
-    let table: Vec<(&str, &str, Call<'_>)> = vec![
-        ("order stage", ORDER_NOT_PLANAR, Box::new(|| named(OrderStage.order(set.clone(), &r, &order, None).map(|_| ())))),
-        ("load stage: none", LOAD_NOT_PLANAR, Box::new(|| load(LoadControl::None))),
-        ("load stage: constant engagement", LOAD_NOT_PLANAR, Box::new(|| load(LoadControl::constant(0.25, Reach::Rings).unwrap()))),
-        ("load stage: trochoidal", LOAD_NOT_PLANAR, Box::new(|| load(LoadControl::Trochoidal(Trochoid::new(2.0, 0.8).unwrap())))),
+    let table: Vec<(&str, Option<&str>, Call<'_>)> = vec![
+        ("order stage", None, Box::new(|| named(OrderStage.order(set.clone(), &r, &order, None).map(|_| ())))),
+        ("load stage: none", None, Box::new(|| load(LoadControl::None))),
+        ("load stage: constant engagement", Some(LOAD_NEEDS_AREA), Box::new(|| load(LoadControl::constant(0.25, Reach::Rings).unwrap()))),
+        ("load stage: trochoidal", Some(LOAD_NEEDS_AREA), Box::new(|| load(LoadControl::Trochoidal(Trochoid::new(2.0, 0.8).unwrap())))),
         (
             "link stage",
-            NOT_PLANAR_LINK,
+            Some(NOT_PLANAR_LINK),
             Box::new(|| match LinkStage.link(&cut, &cut, &r, Level::new(&cuts, &cuts), LinkPolicy::StayWhereProved, &mut LinkTally::default()) {
                 Hop::Lift(why) => Some(why.get()),
                 Hop::Stay(_) => None,
             }),
         ),
-        ("entry stage: entry", entry::NOT_PLANAR, Box::new(|| named(stage.entry(&cut, &r, &Region::empty(), &choice).map(|_| ())))),
-        ("entry stage: exit", entry::NOT_PLANAR, Box::new(|| named(stage.exit(&cut, &r, &Region::empty()).map(|_| ())))),
-        ("law kit: planar", kit::NOT_PLANAR, Box::new(|| named(kit::planar(&r).map(|_| ())))),
-        ("law kit: run", kit::NOT_PLANAR, Box::new(|| named(kit::run(&planners, &case, StartSide::Auto).map(|_| ())))),
+        ("entry stage: plunge", None, Box::new(|| named(stage.entry(&cut, &r, &Region::empty(), &plunge).map(|_| ())))),
+        ("entry stage: ramp", None, Box::new(|| named(stage.entry(&cut, &r, &Region::empty(), &ramp).map(|_| ())))),
+        ("entry stage: exit", None, Box::new(|| named(stage.exit(&cut, &r, &Region::empty()).map(|_| ())))),
+        ("law kit: planar", Some(kit::NOT_PLANAR), Box::new(|| named(kit::planar(&r).map(|_| ())))),
+        // The stand-in planners of an area read the area through
+        // `kit::planar`; the kit itself goes on (the real stages run
+        // through every law in `kind_trace.rs`).
+        ("law kit: run with the stand-ins of an area", Some(kit::NOT_PLANAR), Box::new(|| named(kit::run(&planners, &case, StartSide::Auto).map(|_| ())))),
     ];
     for (what, reason, call) in table {
         match catch_unwind(AssertUnwindSafe(&call)) {
             Err(_) => panic!("{what}: panics on the chain region of a trace"),
-            Ok(None) => panic!("{what}: accepts the chain region of a trace (a finding of #4236)"),
-            Ok(Some(got)) => assert_eq!(got, reason, "{what}"),
+            Ok(got) => assert_eq!(got, reason, "{what}"),
         }
     }
 }

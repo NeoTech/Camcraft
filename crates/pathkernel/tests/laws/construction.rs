@@ -75,6 +75,20 @@ fn verdict_records_name_their_reason() {
     assert_eq!(Refusal::new(Stage::Region, "empty").fix("select a loop").to_string(), "Region: empty (select a loop)");
 }
 
+/// #3933: a named gap (a place that is not planned as asked, such as a
+/// spiral break) has a finite place, a reason that is not blank and no
+/// area; an incomplete verdict of named gaps only is not postable.
+#[test]
+fn a_named_gap_has_a_finite_place_and_a_reason() {
+    assert_eq!(Gap::named(Stage::Load, Point2::new(NAN, 0.0), "why").unwrap_err().reason(), BAD_GAP);
+    assert_eq!(Gap::named(Stage::Load, Point2::new(0.0, INF), "why").unwrap_err().reason(), BAD_GAP);
+    assert_eq!(Gap::named(Stage::Load, Point2::new(0.0, 0.0), " ").unwrap_err().reason(), NO_REASON);
+    let g = Gap::named(Stage::Load, Point2::new(1.0, 2.0), "why").unwrap();
+    assert_eq!((g.at(), g.why(), g.area_mm2()), (Point2::new(1.0, 2.0), Some("why"), 0.0));
+    assert_eq!(Gap::new(0.2, Point2::new(0.0, 0.0)).unwrap().why(), None, "an area gap has no reason of its own");
+    assert!(!Verdict::incomplete(Stage::Load, (), vec![g]).unwrap().postable());
+}
+
 #[test]
 fn an_incomplete_verdict_keeps_a_fallback_named_and_is_not_postable() {
     let gap = Gap::new(0.2, Point2::new(0.0, 0.0)).unwrap();

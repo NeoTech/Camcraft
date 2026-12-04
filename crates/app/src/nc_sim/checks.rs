@@ -55,7 +55,9 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::EntryNotRecommended { at, .. }
         | Warning::EntryStandIn { at, .. }
         | Warning::PlungeIntoStock { at }
-        | Warning::EngagementExceeded { at, .. } => (K::Path, *at),
+        | Warning::EngagementExceeded { at, .. }
+        | Warning::PlanIncomplete { at, .. }
+        | Warning::KernelExperimental { at } => (K::Path, *at),
     }
 }
 

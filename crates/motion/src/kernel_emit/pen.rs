@@ -6,13 +6,14 @@
 
 use super::arcs::arc_runs;
 use super::{
-    APPROACH_IN_MATERIAL, AXIS_NOT_NORMAL, CUT_DROPPED, ENDS_DOWN, ENTRY_NOT_CLEAR, EXIT_UNDER_CLEARANCE, EmitFeeds, EmitHeights,
-    EmitRefusal, Emitted, NOT_FINITE, NOT_SETUP_XY, STEP_NOT_DOWN, STEP_OFF_TOOL,
+    APPROACH_IN_MATERIAL, AXIS_NOT_NORMAL, BAD_LEVEL_TOP, CUT_DROPPED, ENDS_DOWN, ENTRY_NOT_CLEAR, EXIT_UNDER_CLEARANCE, EmitFeeds,
+    EmitHeights, EmitRefusal, Emitted, NOT_FINITE, NOT_SETUP_XY, STEP_NOT_DOWN, STEP_OFF_TOOL,
 };
 use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::{CLEARANCE_PLANE, LinkTally};
+use crate::machining2d::{fit_arcs, push_segs};
 use camcraft_pathkernel::entry::{Entry, Exit};
 use camcraft_pathkernel::link::Hop;
 use camcraft_pathkernel::plan::Cut;
@@ -64,11 +65,20 @@ impl Frame {
 
 pub(super) struct Pen {
     h: EmitHeights,
+    /// The material top of the level (setup Z): the approach floor.
+    top: f64,
     f: EmitFeeds,
     frame: Option<Frame>,
     b: Option<PathBuilder>,
     state: State,
     tally: LinkTally,
+    /// The arc fit of the cuts without an exact circle (#4648): `Some(tol)`
+    /// fits arcs within `tol` of the plan's chords, as the old planner of
+    /// the op does; `None` keeps the chords.
+    fit: Option<f64>,
+    /// The cuts (by their order among the cuts) that keep their chords
+    /// under the fit: a fitted arc of theirs crossed another feed.
+    chords: Vec<usize>,
     out: Emitted,
 }
 
@@ -77,12 +87,24 @@ fn near3(a: Point3, b: Point3) -> bool {
 }
 
 impl Pen {
-    pub(super) fn new(h: EmitHeights, f: EmitFeeds) -> Self {
-        Self { h, f, frame: None, b: None, state: State::Clear, tally: LinkTally::default(), out: Emitted::default() }
+    pub(super) fn new(h: EmitHeights, f: EmitFeeds, fit: Option<f64>, chords: Vec<usize>) -> Self {
+        let fit = fit.filter(|t| t.is_finite() && *t > 0.0);
+        let tally = LinkTally::default();
+        Self { h, top: h.top_z(), f, frame: None, b: None, state: State::Clear, tally, fit, chords, out: Emitted::default() }
     }
 
     pub(super) fn set_plane(&mut self, plane: WorkPlane) -> Result<(), EmitRefusal> {
         self.frame = Some(Frame::of(plane)?);
+        Ok(())
+    }
+
+    /// The material top of the level: `None` is the stock top.
+    pub(super) fn set_top(&mut self, top: Option<f64>) -> Result<(), EmitRefusal> {
+        let t = top.unwrap_or(self.h.top_z());
+        if !(t.is_finite() && t <= self.h.top_z()) {
+            return Err(EmitRefusal::new(BAD_LEVEL_TOP));
+        }
+        self.top = t;
         Ok(())
     }
 
@@ -163,7 +185,7 @@ impl Pen {
             return Err(EmitRefusal::new(ENTRY_NOT_CLEAR));
         }
         let approach = e.approach().iter().map(|p| self.xyz(p)).collect::<Result<Vec<_>, _>>()?;
-        if approach.iter().any(|p| p.z < self.h.top_z() - EMIT_TOL) {
+        if approach.iter().any(|p| p.z < self.top - EMIT_TOL) {
             return Err(EmitRefusal::new(APPROACH_IN_MATERIAL));
         }
         let descent = e.descent().iter().map(|p| self.xyz(p)).collect::<Result<Vec<_>, _>>()?;
@@ -214,11 +236,20 @@ impl Pen {
                     b.push_arc(MoveKind::Feed, to, Some(rate), circle.center(), ccw);
                 }
             }
-            None => {
-                for p in pts.iter().skip(1) {
-                    self.feed(MoveKind::Feed, *p);
+            None => match self.fit.filter(|_| !self.chords.contains(&self.out.cut_moves.len()) && pts.iter().all(|p| (p.z - start.z).abs() <= EMIT_TOL)) {
+                // A level cut: arcs where its chords fit one within the
+                // tolerance (#4648), each arc ends on a plan point.
+                Some(tol) => {
+                    let flat: Vec<Point2> = pts.iter().map(|p| Point2::new(p.x, p.y)).collect();
+                    let segs = fit_arcs(&flat, tol);
+                    push_segs(self.builder(start), &segs, start.z, rate);
                 }
-            }
+                None => {
+                    for p in pts.iter().skip(1) {
+                        self.feed(MoveKind::Feed, *p);
+                    }
+                }
+            },
         }
         let end = self.b.as_ref().map_or(0, PathBuilder::moves_len);
         if end <= begin {

@@ -65,14 +65,40 @@ enum Field {
     /// The distance to the part walls only; the stretches on the stock edge
     /// (`edge`, a thin band round it) are not rings.
     Part { walls: Vec<Vec<Point2>>, edge: Region },
+    /// The distance to one set of walls of a closed area (#4648), each
+    /// wall as the area that its loop bounds (`shells`), so that a level
+    /// is the polygon offset of the old ring planner; the stretches on the
+    /// other walls (`edge`) are not rings.
+    Front { shells: Vec<Region>, edge: Region },
 }
 
 impl Field {
-    fn new(p: &PlanarRegion, reference: RingRef, tol: f64) -> Result<Self, Refusal> {
-        if reference == RingRef::Boundary || p.stock_edge().is_empty() {
-            return Ok(Self::Boundary);
+    /// The field of `reference`, and the wall rings that it leaves to cut
+    /// last (#4648: the other walls of a field from one set of walls).
+    fn new(p: &PlanarRegion, reference: RingRef, tol: f64) -> Result<(Self, Vec<Raw>), Refusal> {
+        if matches!(reference, RingRef::Inner | RingRef::Outer) {
+            return Self::front(p, reference == RingRef::Inner, tol);
         }
-        Ok(Self::Part { walls: loop_walks(p.part_walls()), edge: geo(Region::sweep(&loop_walks(p.stock_edge()), tol))? })
+        if reference == RingRef::Boundary || p.stock_edge().is_empty() {
+            return Ok((Self::Boundary, Vec::new()));
+        }
+        Ok((Self::Part { walls: loop_walks(p.part_walls()), edge: geo(Region::sweep(&loop_walks(p.stock_edge()), tol))? }, Vec::new()))
+    }
+
+    /// The distance from the inner walls (`inner`: the holes of the
+    /// cutter-centre area) or from the outer walls of a closed area, as
+    /// the old ring planner cuts a start side (#4648). The stretches of the
+    /// level areas on the other walls are not rings; each other wall is one
+    /// closed wall ring. An area with a stock edge, or without one of the
+    /// two sets of walls, keeps the rings of all the walls.
+    fn front(p: &PlanarRegion, inner: bool, tol: f64) -> Result<(Self, Vec<Raw>), Refusal> {
+        let (start, other): (Vec<Loop>, Vec<Loop>) = p.center().loops().iter().cloned().partition(|l| l.is_ccw() != inner);
+        if !p.stock_edge().is_empty() || start.is_empty() || other.is_empty() {
+            return Ok((Self::Boundary, Vec::new()));
+        }
+        let walls = other.iter().map(|l| Raw { pts: l.points().to_vec(), closed: true, k: 0 }).collect();
+        let shells = start.into_iter().map(|l| geo(Region::new(vec![l]))).collect::<Result<_, _>>()?;
+        Ok((Self::Front { shells, edge: geo(Region::sweep(&loop_walks(&other), tol))? }, walls))
     }
 
     /// The area at distance `d` or more from the reference walls.
@@ -83,6 +109,14 @@ impl Field {
         match self {
             Self::Boundary => geo(center.offset(-d)),
             Self::Part { walls, .. } => geo(center.difference(&geo(Region::sweep(walls, d))?)),
+            Self::Front { shells, .. } => {
+                // The band of width `d` on each side of each wall.
+                let mut near = Region::empty();
+                for s in shells {
+                    near = geo(near.union(&geo(geo(s.offset(d))?.difference(&geo(s.offset(-d))?))?))?;
+                }
+                geo(center.difference(&near))
+            }
         }
     }
 
@@ -93,7 +127,7 @@ impl Field {
             let pts = l.points().to_vec();
             match self {
                 Self::Boundary => out.push(Raw { pts, closed: true, k }),
-                Self::Part { edge, .. } => match geo(edge.clip_ring(&pts, false))? {
+                Self::Part { edge, .. } | Self::Front { edge, .. } => match geo(edge.clip_ring(&pts, false))? {
                     RingClip::Whole => out.push(Raw { pts, closed: true, k }),
                     RingClip::Pieces(ps) => out.extend(ps.into_iter().filter(|s| s.len() >= 2).map(|s| Raw { pts: s, closed: false, k })),
                 },
@@ -128,7 +162,7 @@ fn plan(p: &PlanarRegion, c: &RingsChoice, tol: f64) -> Result<Verdict<GuideSet>
         return Err(Refusal::new(Stage::Guide, TOO_MANY_RINGS).fix("use a larger stepover"));
     }
     let margin = tol + ARC_SAG;
-    let field = Field::new(p, c.reference(), tol)?;
+    let (field, walls) = Field::new(p, c.reference(), tol)?;
     let (mut raws, levels) = regular(p.center(), &field, d0, step, c.count())?;
     if raws.is_empty() {
         return Err(Refusal::new(Stage::Guide, NO_RING).fix("use a smaller first offset"));
@@ -136,15 +170,22 @@ fn plan(p: &PlanarRegion, c: &RingsChoice, tol: f64) -> Result<Verdict<GuideSet>
     let mut marks = Vec::new();
     // A ring count asks for that many rings, not for a cleared area: the
     // clean-up rings apply to a choice without a count. The guard reads the
-    // whole centre area in both cases.
+    // whole centre area in both cases. The wall rings cut their strip, so
+    // the clean-up rings do not cut it again.
     let ask = match c.count() {
         None => {
-            fill(p.center(), &levels, &mut raws, &mut marks, rad.min(step), (rad, margin))?;
+            fill(p.center(), &levels, &mut raws, &walls, &mut marks, rad.min(step), (rad, margin))?;
             Ask::Clear
         }
         Some(n) => Ask::Count(n),
     };
+    // The wall rings come after all the rings: no full-width stretch of
+    // the rings reads them, and they have none.
     full_width(p, &raws, &mut marks, rad, (margin, tol))?;
+    for w in walls {
+        marks.push((raws.len(), Mark::whole(0, MarkKind::Wall)));
+        raws.push(w);
+    }
     let (curves, marks, notes) = finish(&raws, marks, |_| Family::Ring)?;
     judge(p, GuideSet::with_marks(curves, marks)?, notes, ask, margin)
 }
@@ -174,10 +215,11 @@ fn regular(center: &Region, field: &Field, d0: f64, step: f64, count: Option<u32
 /// area), at most [`MAX_FILL_ROUNDS`] rounds. The guard ([`judge`]) then
 /// reads what stays uncut. A clean-up ring of an uncovered piece is the
 /// boundary of the piece eroded by half of `inset` (the piece itself when
-/// it is thinner).
-fn fill(target: &Region, levels: &[Region], raws: &mut Vec<Raw>, marks: &mut Vec<(usize, Mark)>, inset: f64, (rad, margin): (f64, f64)) -> Result<(), Refusal> {
+/// it is thinner). The `walls` (wall rings) count as cut.
+fn fill(target: &Region, levels: &[Region], raws: &mut Vec<Raw>, walls: &[Raw], marks: &mut Vec<(usize, Mark)>, inset: f64, (rad, margin): (f64, f64)) -> Result<(), Refusal> {
     for _ in 0..MAX_FILL_ROUNDS {
-        let left = uncovered(target, raws, rad, margin)?;
+        let all: Vec<Raw> = raws.iter().chain(walls).cloned().collect();
+        let left = uncovered(target, &all, rad, margin)?;
         let big: Vec<Region> = pieces(&left)?.into_iter().filter(|(_, a)| *a >= FILL_MIN).map(|(g, _)| g).collect();
         if big.is_empty() {
             return Ok(());

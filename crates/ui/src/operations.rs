@@ -357,6 +357,10 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::PlungeIntoStock { .. } => (229, false),
             // #3849: trochoidal clean-up engagement above limit - advisory.
             Warning::EngagementExceeded { .. } => (230, false),
+            // #4715: a level not planned as asked - it holds the post.
+            Warning::PlanIncomplete { .. } => (231, false),
+            // #4879: a path of the path kernel - experimental, post held.
+            Warning::KernelExperimental { .. } => (232, false),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -390,7 +394,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::EntryNotRecommended { at, .. }
             | Warning::EntryStandIn { at, .. }
             | Warning::PlungeIntoStock { at }
-            | Warning::EngagementExceeded { at, .. } => *at,
+            | Warning::EngagementExceeded { at, .. }
+            | Warning::PlanIncomplete { at, .. }
+            | Warning::KernelExperimental { at } => *at,
         }
     }
     let mut lines: Vec<(String, Option<usize>)> = Vec::new();

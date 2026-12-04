@@ -269,6 +269,14 @@ fn rest_pocket_inner(
     p.validate()?;
     relief.validate()?;
     let p = &PocketParams { strategy: rest_strategy(p.strategy)?, ..*p };
+    let (plan, notes) = checked_rest_plan(region, p, rest)?;
+    emit_rest_avoid(region, p, &plan, notes, relief, avoid)
+}
+
+/// The rest plan of a rest pocket that has work, and its status line
+/// notes. Refused by name: nothing left to cut, and rest material that
+/// this tool cannot reach. The kernel route reads it too (#3753).
+pub(super) fn checked_rest_plan(region: &Region, p: &PocketParams, rest: &RestParams) -> Result<(RestPlan, Vec<String>), GenError> {
     let plan = rest_plan(region, p.tool_diameter, p.stock_to_leave, rest)?;
     if plan.rest.is_empty() {
         return Err(GenError::Empty(format!(
@@ -292,7 +300,7 @@ fn rest_pocket_inner(
     if !plan.previous_fits {
         notes.push("the previous tool fits nowhere in this pocket: the whole pocket is cut".into());
     }
-    emit_rest_avoid(region, p, &plan, notes, relief, avoid)
+    Ok((plan, notes))
 }
 
 /// The strategy a rest pass runs for the asked `strategy`: `Auto` reads as

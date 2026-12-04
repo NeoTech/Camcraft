@@ -42,6 +42,15 @@ pub fn check_l2(
 ) -> LawVerdict {
     let mut m = Vec::new();
     let (inside, outside) = (region(MaterialSide::Inside), region(MaterialSide::Outside));
+    // #4236: the chain region of a trace takes no material side, so the
+    // two sides give the same chains, and there is no side to flip for the
+    // order leg.
+    if let (Ok(a), Ok(b)) = (&inside, &outside)
+        && (a.chains().is_some() || b.chains().is_some())
+    {
+        m.push(Measure::count(usize::from(a != b), "region: a chain region takes no material side, so Inside and Outside give the same chains", None));
+        return judge(Law::L2, m);
+    }
     match (&inside, &outside) {
         (Ok(a), Ok(b)) => match (planar(a), planar(b)) {
             (Ok(pa), Ok(pb)) => {

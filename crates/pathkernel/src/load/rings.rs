@@ -11,7 +11,9 @@
 //! engagement tool path generation for convex geometries", J. Manuf.
 //! Systems 19(3)); rings as level sets of the distance to the walls (Held
 //! 1991); the floor of 15 % of the load width from the held #3933 design
-//! (`docs/decisions/3933-pocket-offset-rings-spiral.md`).
+//! (`docs/decisions/3933-kernel-offset-rings-spiral.md`). The closed
+//! pocket takes the spiral of `spiral.rs` first; this insertion is its
+//! named fallback.
 
 use std::collections::{HashMap, HashSet};
 
@@ -55,7 +57,7 @@ enum Field {
     Part,
 }
 
-fn geo<T>(r: Result<T, camcraft_geometry::geo2d::GeoError>) -> Result<T, Refusal> {
+pub(super) fn geo<T>(r: Result<T, camcraft_geometry::geo2d::GeoError>) -> Result<T, Refusal> {
     r.map_err(|e| crate::geo_refusal(Stage::Load, &e, LOAD_GEOMETRY, LOAD_GEOMETRY_INVALID))
 }
 

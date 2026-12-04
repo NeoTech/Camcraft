@@ -9,7 +9,8 @@
 //! are posted):
 //! - A lateral rapid only at or above the clearance height. A rapid along
 //!   the tool axis goes only up (the retract of a lift or an exit).
-//! - Below the stock top only the moves of a step that the plan proved: a
+//! - Below the stock top (or the level's proved material top) only the
+//!   moves of a step that the plan proved: a
 //!   cut, a stay-down link, the descent and lead of an entry, the lead-out
 //!   of an exit. Each step must start where the tool stands.
 //! - A lift is a retract to the clearance height. Its named reason goes to
@@ -17,8 +18,10 @@
 //! - An exit retracts to its own height, which must be at or above the
 //!   clearance height; an exit with a named fallback (no lead-out) writes
 //!   that fallback to the notes.
-//! - A cut whose curve holds an exact circle becomes arcs (G2/G3); each other
-//!   cut, lead and descent is the plan's chords, as feeds.
+//! - A cut whose curve holds an exact circle becomes arcs (G2/G3). With the
+//!   op's arc fit (`emit_levels_fitted`, #4648), a level cut becomes arcs
+//!   where its chords fit one within the op's tolerance. Each other cut,
+//!   lead and descent is the plan's chords, as feeds.
 //!
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! (K6, the converter in motion) and `docs/decisions/4269-kernel-plan-converter.md`;
@@ -46,6 +49,8 @@ pub const NOT_SETUP_XY: &str =
     "the converter emits only plans in the setup's XY plane with the tool along +Z (a tilted or lathe plane is not supported yet)";
 /// Refusal reason: a cut with a tool axis other than the plane normal.
 pub const AXIS_NOT_NORMAL: &str = "the converter emits only cuts with the tool along the plane normal";
+/// Refusal reason: a level material top above the stock top or not finite.
+pub const BAD_LEVEL_TOP: &str = "the material top of a level must be a finite height at or under the stock top";
 /// Refusal reason: a step kind that this converter does not know.
 pub const UNKNOWN_STEP: &str = "the plan has a step kind that the converter cannot emit";
 /// Refusal reason: an entry while the tool is not at the clearance height.
@@ -126,10 +131,17 @@ impl EmitFeeds {
 
 /// One level: the plan that the caller made for it and the work plane of
 /// that level (its origin is on the level; a plan depth of 0 is the level).
+/// `top_z` is the material top over the approach of each entry of the
+/// level, in setup Z, when the caller proved it lower than the stock top
+/// (#3752: the entry of a lower level starts over the floor of the level
+/// above, where that level cut the column of the entry). `None` is the
+/// stock top of [`EmitHeights`]. A value above the stock top or not finite
+/// is refused (`BAD_LEVEL_TOP`).
 #[derive(Clone, Copy, Debug)]
 pub struct LevelPlan<'a> {
     pub plan: &'a Plan,
     pub plane: WorkPlane,
+    pub top_z: Option<f64>,
 }
 
 /// Why the converter refused, with the level and the step where it did.
@@ -194,7 +206,7 @@ pub struct Emitted {
 
 /// The toolpath of one level's plan. See [`emit_levels`].
 pub fn emit_plan(plan: &Plan, plane: WorkPlane, h: EmitHeights, f: EmitFeeds) -> Result<Emitted, EmitRefusal> {
-    emit_levels(&[LevelPlan { plan, plane }], h, f)
+    emit_levels(&[LevelPlan { plan, plane, top_z: None }], h, f)
 }
 
 /// The toolpath of the plans of each level, in the order given (the level
@@ -203,9 +215,62 @@ pub fn emit_plan(plan: &Plan, plane: WorkPlane, h: EmitHeights, f: EmitFeeds) ->
 /// move from one level to the next is the exit of the one and the entry of
 /// the next, through the clearance height.
 pub fn emit_levels(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds) -> Result<Emitted, EmitRefusal> {
-    let mut pen = Pen::new(h, f);
+    emit_levels_fitted(levels, h, f, None)
+}
+
+/// [`emit_levels`] with the arc fit of the op (#4648): with `Some(tol)`, a
+/// level cut without an exact circle becomes arcs where its chords fit one
+/// within `tol` (`machining2d::fit_arcs`, the fit of the old planners), and
+/// stays its chords elsewhere. Each arc ends on a plan point.
+///
+/// A fitted arc stands up to `tol` off the plan's chords, so a feed that
+/// runs along the same chords (a stay-down link over a cut piece, a second
+/// cut) crosses it, where the chords lay on one another. A cut whose arc
+/// crosses another feed (the verifier's crossing law, read with the chords
+/// of `tol` and of a quarter of it) keeps its chords; the others keep
+/// their arcs. The check repeats on each new emission until no new cut
+/// must keep its chords (#5003): the chords of one cut can cross the arc
+/// of a second cut that runs close to them, as the last spiral revolution
+/// and the wall ring at the wall seam.
+pub fn emit_levels_fitted(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds, fit: Option<f64>) -> Result<Emitted, EmitRefusal> {
+    let mut out = emit_with(levels, h, f, fit, Vec::new())?;
+    let Some(tol) = fit.filter(|t| t.is_finite() && *t > 0.0) else {
+        return Ok(out);
+    };
+    let mut chords: Vec<usize> = Vec::new();
+    // Each round adds at least one cut, so the rounds end by the count of cuts.
+    for _ in 0..=out.cut_moves.len() {
+        let fresh = crossing_arc_cuts(&out, tol);
+        let before = chords.len();
+        chords.extend(fresh);
+        chords.sort_unstable();
+        chords.dedup();
+        if chords.len() == before {
+            break;
+        }
+        out = emit_with(levels, h, f, fit, chords.clone())?;
+    }
+    Ok(out)
+}
+
+/// The cuts (by their order among the cuts) with an arc move in a crossing
+/// pair, read with the chords of `tol` and of a quarter of it.
+fn crossing_arc_cuts(e: &Emitted, tol: f64) -> Vec<usize> {
+    let moves = &e.path.moves;
+    let arc_cut = |i: usize| moves.get(i).is_some_and(|m| m.arc.is_some()).then(|| e.cut_moves.iter().position(|r| r.contains(&i))).flatten();
+    [tol, 0.25 * tol]
+        .into_iter()
+        .flat_map(|t| crate::verify::crossed_pairs(&e.path, t))
+        .flat_map(|[a, b]| [arc_cut(a), arc_cut(b)])
+        .flatten()
+        .collect()
+}
+
+fn emit_with(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds, fit: Option<f64>, chords: Vec<usize>) -> Result<Emitted, EmitRefusal> {
+    let mut pen = Pen::new(h, f, fit, chords);
     for (li, level) in levels.iter().enumerate() {
         pen.set_plane(level.plane).map_err(|e| e.at(li, None))?;
+        pen.set_top(level.top_z).map_err(|e| e.at(li, None))?;
         for (si, step) in level.plan.steps().iter().enumerate() {
             let done = match step {
                 Step::Entry(e) => pen.entry(e),

@@ -2,13 +2,29 @@
 //! Provenance: standard axial tool-stack clearance; issue #1844.
 
 use super::*;
+use camcraft_motion::pathkernel::PlannerEngine;
 
 /// Run a fully-collected job: every world read happened in
 /// [`collect_job`], on the caller's thread, and nothing here names a
 /// `World`. Batch jobs run on worker threads, where a `&World` cannot
 /// exist. The reach preflight refuses unsupported depths before any
 /// generator builds a path.
-pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+pub fn run_job(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let engine = job_engine(&job);
+    run_job_on(job, engine)
+}
+
+/// The engine that the process setting selects for the kind of `job`
+/// (#4878: `CAMCRAFT_PLANNER` names the kinds that the kernel plans).
+#[must_use]
+pub fn job_engine(job: &GenJob) -> PlannerEngine {
+    crate::operation::planner_engine_for(job.params.kind())
+}
+
+/// [`run_job`] with the planner engine given (#4055: a test passes it
+/// directly; [`run_job`] passes the engine that the process setting
+/// selects for the job's kind).
+pub fn run_job_on(mut job: GenJob, engine: PlannerEngine) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #3035: a job cancelled before it starts, or during its rest
     // simulation, builds no path (`camcraft_motion::cancel`).
     camcraft_motion::cancel::check()?;
@@ -42,11 +58,12 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let _span = tracing::info_span!("generate", op = %job.op_name).entered();
     let started = crate::clock::Instant::now();
     tracing::debug!(kind = %kind, "generation started");
-    // #4055: the one planner switch - the old planners unless
-    // CAMCRAFT_PLANNER=new, which refuses a phase-1 kind by name.
-    let (mut path, warns) = crate::operation::check_engine(kind, crate::operation::planner_engine())
+    // #4055, #4878: the one planner switch - the old planner unless
+    // CAMCRAFT_PLANNER names the kind; a named kind that the kernel
+    // does not plan is refused by name.
+    let (mut path, mut warns) = crate::operation::check_engine(kind, engine)
         .and_then(|()| pocket_reach(&job))
-        .and_then(|()| run_job_arms(job))
+        .and_then(|()| run_job_arms(job, engine))
         .map_err(|e| match stock_band { Some(band) => band.name(e), None => e })
         .map_err(|e| name_outside_entry_refusal(e, outside_clearing))
         .map_err(|e| crate::operation::body_judged::name_enclosure(e, &judged_tool, body.as_ref()))
@@ -66,6 +83,13 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         ms = crate::logging::elapsed_ms(started),
         "generated"
     );
+    // #4879 (decision 4882 D3): each path that the kernel planned is
+    // experimental - shown and simulated, its post held by name until
+    // the kind's switch PR. The warning holds the post on every route.
+    if engine == PlannerEngine::New {
+        let at = path.moves.iter().position(|m| m.kind != crate::cl::MoveKind::Rapid).unwrap_or(0);
+        warns.push(Warning::KernelExperimental { at });
+    }
     let carried = carried.map(|o| o.note(&path, tool_r));
     for n in note.into_iter().chain(carried).chain(declared) {
         if !path.notes.contains(&n) {

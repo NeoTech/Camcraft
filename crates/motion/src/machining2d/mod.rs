@@ -106,7 +106,11 @@ mod level_rings;
 mod levels;
 mod microlift;
 mod pass_start;
+mod kernel_level;
+mod kernel_held;
+mod kernel_pocket;
 mod kernel_region;
+mod kernel_rest;
 mod ring_fill;
 mod ring_links;
 mod ring_side;
@@ -222,11 +226,18 @@ pub use corner_relief::{
 };
 pub use corner_relief_spur::pocket_relief_plan;
 pub use level_rings::level_ring_plan;
+pub use kernel_level::{GUIDE_TOL as KERNEL_GUIDE_TOL, LevelStages, PlannedLevel, fallback_text, plan_level};
+pub use kernel_pocket::{
+    KERNEL_NO_BLEND, KERNEL_POCKET_ADAPTIVE, KERNEL_POCKET_INCOMPLETE, KERNEL_POCKET_NOT_AS_ASKED, KERNEL_POCKET_NOTE, KERNEL_POCKET_ZIGZAG, KERNEL_RETRACT_AT_CLEARANCE, KernelPocketPlan, kernel_pocket_reach, kernel_side, link_policy, pocket_kernel_plans, pocket_on_kernel,
+    resolved_strategy,
+};
+pub use kernel_rest::{KernelRestAreas, kernel_rest_areas, rest_pocket_kernel_plans, rest_pocket_on_kernel};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,
     pocket_selection as kernel_pocket_selection, selection_of_area, selection_of_picks,
 };
 pub use crate::approach::OUTSIDE_AIR_REFUSAL;
+pub use kernel_held::{held_note, plan_incomplete_warning, read_held};
 pub use entry_warn::{ENTRY_STAND_IN_NOTE, PLUNGE_INTO_STOCK_NOTE, entry_stand_ins, entry_warnings, is_entry_stand_in};
 pub use pass_start::{
     PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, StartSide, advised, entry_advice, pass_start_fallbacks,

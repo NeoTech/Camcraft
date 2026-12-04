@@ -27,6 +27,10 @@ pub enum MarkKind {
     Fill,
     /// The closing ring that a row choice asks for.
     Closing,
+    /// A wall ring of a ring field from one set of walls (#4648,
+    /// `RingRef::Inner` and `RingRef::Outer`): a wall of the other set,
+    /// cut once, after all the rings of the field.
+    Wall,
 }
 
 /// The part of a curve that a mark names.

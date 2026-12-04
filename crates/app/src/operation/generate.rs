@@ -20,8 +20,19 @@ pub fn generate(
     run_job(job)
 }
 
+/// [`generate`] with the planner engine given, for the tests of the
+/// planner switch (#4055, #3752): the process setting is not read.
+pub fn generate_on(
+    world: &World,
+    op: &Operation,
+    op_name: &str,
+    engine: camcraft_motion::pathkernel::PlannerEngine,
+) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    run_job_on(collect_job(world, op, op_name)?, engine)
+}
+
 mod run_job;
-pub use run_job::run_job;
+pub use run_job::{job_engine, run_job, run_job_on};
 
 /// #3035: the areas the Offset rings cut in place of the planned order -
 /// a warning, not only a note; advisory (the rings are verified). #3542:
@@ -76,7 +87,7 @@ pub fn cleanup_engagement_warning(path: &Toolpath) -> Option<Warning> {
 }
 
 /// [`run_job`]'s body: every arm, unchanged.
-fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let GenJob {
         tool,
         body,
@@ -1015,7 +1026,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             corner_relief,
             pass_start,
             ..
-        } => {
+        } => 'pocket: {
+            // #3752: under the planner switch "new" the path kernel plans
+            // the pocket (its own refusals by name, never the old planner).
+            let kernel = engine == camcraft_motion::pathkernel::PlannerEngine::New;
+            if kernel {
+                super::pocket_kernel::out_of_scope(*strategy, rest.as_ref(), avoid_spec.is_some(), corner_relief)?;
+            }
             if *strategy == PocketStrategy::Adaptive {
                 return Err(GenError::Invalid(super::POCKET_ADAPTIVE_RETIRED.into()));
             }
@@ -1054,6 +1071,38 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     blend_radius: *blend_radius,
             };
             pp.validate()?;
+            if kernel {
+                let side = machining2d::StartSide {
+                    start: *pass_start,
+                    stock: around_band
+                        .then(|| super::pass_start_stock::footprint(stock_region.as_ref(), frame.as_ref(), stock_facets.as_deref(), &src, &params, &material))
+                        .flatten(),
+                    around_part: around_band,
+                };
+                // #3753: the kernel cuts only what the entered previous
+                // tool left (`out_of_scope` refused the other rest source).
+                let plan = |pp: &PocketParams| match rest {
+                    Some(r) => machining2d::rest_pocket_on_kernel(&region, pp, r),
+                    None => machining2d::pocket_on_kernel(&region, pp, &holes, &side),
+                };
+                let mut path = plan(&pp)?;
+                if let Some(m) = carry_need!(&region, &path) {
+                    pp.links.approach.material_top = Some(m);
+                    lk = pp.links;
+                    path = plan(&pp)?;
+                }
+                super::predrilled_entry::say(&mut path, hole_notes);
+                if rest.is_some() {
+                    // #3354: the rest areas have no start side; say so by name.
+                    if *pass_start != machining2d::PassStart::Auto {
+                        super::predrilled_entry::say(&mut path, vec![machining2d::PASS_START_REST_NOTE.to_owned()]);
+                    }
+                    // No entry or exit of a rest pass is in the air round the stock.
+                    break 'pocket (region, path);
+                }
+                // The verifier reads the air round the stock as no wall.
+                break 'pocket (machining2d::kernel_pocket_reach(&region, &pp, &side)?, path);
+            }
             let (relieved_region, zones) = super::corner_relief::check_op_relief(
                 &region,
                 &super::corner_relief::JobReliefCtx {
@@ -4635,6 +4684,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #3849: trochoidal clean-up passes that still exceed the
             // engagement limit - advisory (verified path, load risk).
             warns.extend(cleanup_engagement_warning(&path));
+            // #4715: a kernel level not planned as asked - the path is
+            // shown, and this warning holds the post by name.
+            warns.extend(crate::machining2d::plan_incomplete_warning(&path));
             // #3748: a selected entry that is not the recommended Arc on a
             // start-side pass - one advisory warning, the entry kept.
             let advice = entry_not_recommended(&path);

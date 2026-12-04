@@ -12,7 +12,7 @@ use camcraft_pathkernel::Refusal;
 use camcraft_pathkernel::load::PLAN_TOL;
 
 use super::grid::{GRID_TOL, walk};
-use super::kit::{Case, Law, LawVerdict, Measure, Planners, Run, assert_broken, assert_held, dist, judge, planar, refused, run};
+use super::kit::{Case, Law, LawVerdict, Measure, Planners, Run, assert_broken, assert_held, dist, judge, refused, run};
 use super::l5_entry::NO_STOCK;
 use super::standins::{LIMIT, ReadLoad, good, island_case, square_case};
 
@@ -22,8 +22,8 @@ pub fn check_l6(run: &Result<Run, Refusal>, c: &Case) -> LawVerdict {
         Ok(r) => r,
         Err(e) => return refused(Law::L6, e),
     };
-    let (Some(ctl), Ok(tool_r)) = (r.controlled.out(), planar(&r.region).map(|p| p.tool().radius())) else {
-        return judge(Law::L6, vec![Measure::new(f64::INFINITY, 0.0, "no load output or no planar region", None)]);
+    let (Some(ctl), tool_r) = (r.controlled.out(), r.region.tool().radius()) else {
+        return judge(Law::L6, vec![Measure::new(f64::INFINITY, 0.0, "no load output", None)]);
     };
     let Some(w) = walk(&r.plan, &c.stock, tool_r) else {
         return judge(Law::L6, vec![Measure::new(f64::INFINITY, 0.0, NO_STOCK, None)]);

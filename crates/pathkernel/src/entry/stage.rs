@@ -7,6 +7,7 @@ use super::room::Ctx;
 use super::{Entry, EntryChoice, EntryKind, EntryPlanner, Exit, named};
 use super::{air, column, exit, hole, material};
 use crate::frame::Positive;
+use crate::link::Level;
 use crate::plan::Cut;
 use crate::region::KernelRegion;
 use crate::verdict::{Note, Refusal, Stage, Verdict};
@@ -195,15 +196,61 @@ fn attempt(k: EntryKind, ctx: &mut Ctx<'_>) -> Result<Option<Entry>, Refusal> {
 
 impl EntryPlanner for EntryStage {
     fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
+        self.plan(first, r, cleared, e, Vec::new())
+    }
+
+    /// The entry in its level (#4300): the swath of the cuts and links made
+    /// at the depth of the level is a cleared column, and each lead
+    /// crosses no move of the level.
+    fn entry_in_level(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, level: Level<'_>) -> Result<Verdict<Entry>, Refusal> {
+        // The descent ends at the start of the first cut (#4556); a cut
+        // with no point has no cleared column.
+        let depth = first.curve().pts().first().map_or(f64::NEG_INFINITY, |q| q.depth());
+        let room = super::level::cleared_of(cleared, r, level, depth)?;
+        self.plan(first, r, &room, e, super::level::moves(level))
+    }
+
+    fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
+        exit::plan(self, last, r, cleared, &[])
+    }
+
+    /// The exit in its level (#4629): each lead-out arc tried crosses no
+    /// move of the level; where none fits, the tool goes straight up.
+    fn exit_in_level(&self, last: &Cut, r: &KernelRegion, cleared: &Region, level: Level<'_>) -> Result<Exit, Refusal> {
+        exit::plan(self, last, r, cleared, &super::level::moves(level))
+    }
+}
+
+impl EntryStage {
+    /// The entry at the start of `first`, its leads and its descent at the
+    /// depth of the level clear of `avoid`.
+    fn plan(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, avoid: Vec<super::level::Move>) -> Result<Verdict<Entry>, Refusal> {
         let mut ctx = Ctx::new(self, first, r, cleared, e)?;
+        ctx.avoid = avoid;
         if ctx.depth() >= self.heights.top() - KERNEL_TOL {
             let at = ctx.start.at();
             let proof = super::Proof::InAir(super::room::disc(at, super::ROOM_TOL)?);
             let entry = Entry::new(EntryKind::Air, vec![ctx.above(at)?], vec![ctx.start], proof, e, ctx.tool())?;
+            if !super::trace::allowed(r, &ctx, &entry)? {
+                return Err(Refusal::new(Stage::Entry, super::TRACE_ENTRY_MOVE).at(at));
+            }
             return named(entry, e, ABOVE, above_notes(e.asked())?);
         }
         for k in order(e.asked()) {
-            if let Some(entry) = attempt(k, &mut ctx)? {
+            // A descent that feeds at the depth of the level across a move
+            // of it is a named miss (#4629): the next kind is tried.
+            let found = attempt(k, &mut ctx)?;
+            let found = found.filter(|en| ctx.descent_clear_of_level(k, en));
+            // #4236: on the chain region of a trace, only the moves of the
+            // trace rule are flown; any other try is a named miss.
+            let found = match found {
+                Some(en) if !super::trace::allowed(r, &ctx, &en)? => {
+                    ctx.checked::<()>(k, Err(Refusal::new(Stage::Entry, super::TRACE_ENTRY_MOVE)));
+                    None
+                }
+                other => other,
+            };
+            if let Some(entry) = found {
                 let mut notes = rejected_notes(&ctx.rejected)?;
                 notes.append(&mut ctx.notes);
                 return named(entry, e, missed(e.asked()), notes);
@@ -220,9 +267,5 @@ impl EntryPlanner for EntryStage {
             Refusal::new(Stage::Entry, NO_SAFE_ENTRY).at(at).fix("pre-drill a hole at the start of the cut, or select a helix or ramp entry")
         }
         .after(&tried))
-    }
-
-    fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
-        exit::plan(self, last, r, cleared)
     }
 }

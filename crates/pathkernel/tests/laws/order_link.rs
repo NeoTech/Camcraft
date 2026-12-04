@@ -107,12 +107,18 @@ fn k4_order_obeys_l3_with_the_ring_planner() {
 /// the start of the next piece with an approach from the air whose disc
 /// cuts only the swath of that piece (#4254,
 /// `docs/decisions/4254-kernel-air-approach.md`). The strip along the edge
-/// is not open ground by itself (#4234).
+/// is not open ground by itself (#4234). The island pocket Inside lifts 6
+/// times, not 7: a ring with a full-width stretch starts at a second-choice
+/// vertex when only that start stays down (#4619). #4652: Inside and
+/// Outside now start at the island and at the outer wall (the meaning of
+/// the old planner), and cut the rings of the other walls after them from
+/// the deepest back; the island pocket lifts 2 times on each side, not 6
+/// and 5. Auto keeps the core-first order (6).
 const LIFTS: [(&str, [u32; 3]); 4] = [
     ("disc pocket", [0, 0, 0]),
     ("disc, material round it", [0, 0, 0]),
     ("dog bone, material round it", [0, 0, 0]),
-    ("pocket with an island", [7, 7, 5]),
+    ("pocket with an island", [6, 2, 2]),
 ];
 
 #[test]
@@ -326,6 +332,34 @@ fn a_whole_full_width_curve_is_cut_after_the_other_ready_curves() {
 }
 
 #[test]
+fn a_ring_with_a_stretch_starts_elsewhere_when_only_that_start_stays_down() {
+    // #4619: ring `b` runs 1 mm round ring `a`, and its stretch ends at the
+    // far corner (21, 21). The link from the end of `a` (5, 5) to that
+    // corner runs across the uncut middle of `a`: it is not proved. The
+    // corner (4, 4) of `b` is one swath from the end of `a`: the walk
+    // starts `b` there, a second choice, and the tool stays down.
+    let r = pocket(rect(0.0, 0.0, 60.0, 30.0), vec![], 2.0);
+    let (a, b) = (ring(rect(5.0, 5.0, 20.0, 20.0), true, Family::Ring), ring(rect(4.0, 4.0, 21.0, 21.0), true, Family::Ring));
+    let stretch = [(21.0, 4.0), (21.0, 21.0)].iter().map(|&(x, y)| PlanePoint::flat(Point2::new(x, y)).unwrap()).collect();
+    let marks = vec![Mark::part(1, MarkKind::FullWidth, stretch).unwrap()];
+    let o = order_of(&r, GuideSet::with_marks(vec![a.clone(), b.clone()], marks).unwrap());
+    let (first, second) = (&o.curves()[0], &o.curves()[1]);
+    assert!(first.same_cut(&a) && second.same_cut(&b), "the ring with the stretch is cut after the plain ring");
+    assert_eq!(second.pts()[0].at(), Point2::new(4.0, 4.0), "the ring starts at the second choice nearest the tool");
+    let (from, to) = (Cut::new(first.clone(), None).unwrap(), Cut::new(second.clone(), None).unwrap());
+    let (made, planned) = ([from.clone()], [to.clone()]);
+    let mut tally = LinkTally::default();
+    let hop = LinkStage.link(&from, &to, &r, Level::new(&made, &planned), LinkPolicy::StayWhereProved, &mut tally);
+    assert!(matches!(hop, Hop::Stay(_)), "the link to the second choice stays: {hop:?}");
+    // The stretch end itself: the link lifts, with its reason.
+    let corner = ring(vec![Point2::new(21.0, 21.0), Point2::new(4.0, 21.0), Point2::new(4.0, 4.0), Point2::new(21.0, 4.0)], true, Family::Ring);
+    let to = Cut::new(corner, None).unwrap();
+    let planned = [to.clone()];
+    let hop = LinkStage.link(&from, &to, &r, Level::new(&made, &planned), LinkPolicy::StayWhereProved, &mut tally);
+    assert!(matches!(hop, Hop::Lift(_)), "the link to the stretch end is not proved: {hop:?}");
+}
+
+#[test]
 fn a_row_on_the_first_step_keeps_its_direction_and_the_next_rows_zigzag() {
     let r = pocket(rect(0.0, 0.0, 60.0, 30.0), vec![], 2.0);
     let row = |y: f64, x0: f64, x1: f64| ring(vec![Point2::new(x0, y), Point2::new(x1, y)], false, Family::Row);
@@ -343,4 +377,32 @@ fn a_row_on_the_first_step_keeps_its_direction_and_the_next_rows_zigzag() {
         firsts.push(o.curves()[0].clone());
     }
     assert_eq!(firsts[0], firsts[1], "the input direction of the rows does not change the first cut (law 1)");
+}
+
+#[test]
+fn a_ring_with_two_vertices_within_the_tolerance_is_restarted_and_reversed() {
+    // #4324: a ring can hold two vertices within the kernel tolerance (an
+    // exact arc cut in short chords). A restart at the second of them, or a
+    // reversal that keeps the first as the start, puts a repeated point at
+    // the closure. The order stage starts such a ring at the vertex within
+    // the tolerance before it, and refuses no side and no direction.
+    let r = pocket(rect(0.0, 0.0, 60.0, 30.0), vec![], 2.0);
+    let a = ring(rect(5.0, 5.0, 20.0, 20.0), true, Family::Ring);
+    let mut near_pair = rect(40.0, 5.0, 55.0, 20.0);
+    near_pair.insert(1, Point2::new(40.0 + 5e-7, 5.0));
+    let b = ring(near_pair, true, Family::Ring);
+    let closure = |c: &Curve| {
+        let (f, l) = (c.pts()[0].at(), c.pts()[c.pts().len() - 1].at());
+        (f.x - l.x).hypot(f.y - l.y)
+    };
+    for start in [StartSide::Inside, StartSide::Outside] {
+        for direction in [Direction::Climb, Direction::Conventional] {
+            let set = GuideSet::new(vec![a.clone(), b.clone()]);
+            let o = OrderStage.order(set, &r, &OrderChoice { start, direction }, None);
+            let o = o.unwrap_or_else(|e| panic!("{start:?} {direction:?}: {e}")).out().unwrap().clone();
+            assert_eq!(o.curves().len(), 2, "{start:?} {direction:?}");
+            assert!(o.curves().iter().all(|c| c.same_cut(&a) || c.same_cut(&b)), "{start:?} {direction:?}: law 3");
+            assert!(o.curves().iter().all(|c| closure(c) > 1e-6), "{start:?} {direction:?}: no repeated start");
+        }
+    }
 }

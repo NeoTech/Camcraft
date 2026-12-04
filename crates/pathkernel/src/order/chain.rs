@@ -13,17 +13,19 @@
 use crate::guide::Curve;
 use crate::{Point2, seg_dist};
 
-/// The curve indices grouped by ring index, the groups in the walk's
-/// order (the deepest first when `deeper_first`), each group in the order
-/// of the guide set.
-pub(super) fn levels(curves: &[Curve], deeper_first: bool) -> Vec<Vec<usize>> {
-    let mut ks: Vec<u32> = curves.iter().map(Curve::k).collect();
-    ks.sort_unstable();
-    ks.dedup();
-    if deeper_first {
-        ks.reverse();
-    }
-    ks.into_iter().map(|k| (0..curves.len()).filter(|&i| curves.get(i).is_some_and(|c| c.k() == k)).collect()).collect()
+/// The curve indices grouped by ring index and sense, the groups in the
+/// walk's order: first the curves cut before their deeper neighbours
+/// (`deep[i]` false), the lowest index first; then the curves cut after
+/// them, the deepest first (#4652). Each group is in the order of the
+/// guide set.
+pub(super) fn levels(curves: &[Curve], deep: &[bool]) -> Vec<Vec<usize>> {
+    let sense = |i: usize| deep.get(i).copied().unwrap_or(false);
+    let mut keys: Vec<(bool, u32)> = curves.iter().enumerate().map(|(i, c)| (sense(i), c.k())).collect();
+    keys.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(if a.0 { b.1.cmp(&a.1) } else { a.1.cmp(&b.1) }));
+    keys.dedup();
+    keys.into_iter()
+        .map(|(d, k)| (0..curves.len()).filter(|&i| sense(i) == d && curves.get(i).is_some_and(|c| c.k() == k)).collect())
+        .collect()
 }
 
 fn dist(a: Point2, b: Point2) -> f64 {
@@ -94,16 +96,21 @@ fn near(a: &Curve, b: &Curve, reach: f64) -> bool {
     one(a, &segs(b)) || one(b, &segs(a))
 }
 
-/// The runs that each run waits for: the runs of the level before it in
-/// the walk (`k + 1` when the deepest come first, else `k - 1`) that come
-/// within `reach` of it. A ring is cut only when its neighbours on the
-/// side the walk comes from are cut (the order of the offset tree, Held
-/// 1991).
-pub(super) fn needs(runs: &[Curve], deeper_first: bool, reach: f64) -> Vec<Vec<usize>> {
+/// The runs that each run waits for: the runs of its own sense and of the
+/// level before it in the walk (`k + 1` when `deep[i]`, the deepest first,
+/// else `k - 1`) that come within `reach` of it. A ring is cut only when
+/// its neighbours on the side the walk comes from are cut (the order of
+/// the offset tree, Held 1991). A run never waits for a run of the other
+/// sense: the walk cuts all the runs of one sense first (#4652).
+pub(super) fn needs(runs: &[Curve], deep: &[bool], reach: f64) -> Vec<Vec<usize>> {
+    let sense = |i: usize| deep.get(i).copied().unwrap_or(false);
     runs.iter()
-        .map(|c| {
-            let before = if deeper_first { c.k().checked_add(1) } else { c.k().checked_sub(1) };
-            (0..runs.len()).filter(|&j| runs.get(j).is_some_and(|o| Some(o.k()) == before && near(c, o, reach))).collect()
+        .enumerate()
+        .map(|(i, c)| {
+            let before = if sense(i) { c.k().checked_add(1) } else { c.k().checked_sub(1) };
+            (0..runs.len())
+                .filter(|&j| sense(j) == sense(i) && runs.get(j).is_some_and(|o| Some(o.k()) == before && near(c, o, reach)))
+                .collect()
         })
         .collect()
 }

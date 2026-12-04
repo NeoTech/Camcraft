@@ -149,11 +149,14 @@ impl Fallback {
     }
 }
 
-/// An area of the cutter-centre region that no swept disc covers.
+/// What an incomplete result leaves out: an area of the cutter-centre
+/// region that no swept disc covers, or (#3933) a place where the plan is
+/// not made as asked, with its reason and no area.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gap {
     area_mm2: f64,
     at: Point2,
+    why: Option<&'static str>,
 }
 
 /// Refusal reason: a gap with no positive, finite area or no finite place.
@@ -164,7 +167,20 @@ impl Gap {
         if !finite(&[area_mm2, at.x, at.y]) || area_mm2 <= 0.0 {
             return Err(Refusal::new(Stage::Guide, BAD_GAP));
         }
-        Ok(Self { area_mm2, at })
+        Ok(Self { area_mm2, at, why: None })
+    }
+    /// A place at `at` where `stage` did not make the plan as asked, for
+    /// `why` (#3933: a break of the offset spiral). It has no area: the
+    /// plan cuts the place, but not in the asked way. Refused when the
+    /// place is not finite ([`BAD_GAP`]) or the reason is blank.
+    pub fn named(stage: Stage, at: Point2, why: &'static str) -> Result<Self, Refusal> {
+        if !finite(&[at.x, at.y]) {
+            return Err(Refusal::new(stage, BAD_GAP));
+        }
+        if why.trim().is_empty() {
+            return Err(Refusal::new(stage, NO_REASON));
+        }
+        Ok(Self { area_mm2: 0.0, at, why: Some(why) })
     }
     #[must_use]
     pub fn area_mm2(&self) -> f64 {
@@ -173,6 +189,11 @@ impl Gap {
     #[must_use]
     pub fn at(&self) -> Point2 {
         self.at
+    }
+    /// The reason of a named gap; `None` for an uncut area.
+    #[must_use]
+    pub fn why(&self) -> Option<&'static str> {
+        self.why
     }
 }
 

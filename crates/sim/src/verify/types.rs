@@ -471,6 +471,24 @@ pub enum Warning {
     /// gouge): shown on the operation and status line; does not hold the
     /// post.
     EngagementExceeded { at: usize, measured_deg: f64, limit_deg: f64 },
+    /// #4715: a level that the planner did not plan as asked (the path
+    /// kernel's named gap), the first of `gaps` gaps of that level at
+    /// (`x_mm`, `y_mm`) on the level `z_mm`, from the first cut at `at`.
+    /// The path is shown; the post is held until the operation changes.
+    PlanIncomplete {
+        at: usize,
+        gaps: usize,
+        x_mm: f64,
+        y_mm: f64,
+        z_mm: f64,
+        #[serde(default)]
+        cause: super::plan_incomplete::IncompleteCause,
+    },
+    /// #4879: the path kernel planned this path (`CAMCRAFT_PLANNER` names
+    /// the operation kind), from the first cut at `at`. The path is shown
+    /// and simulated as experimental; the post is held until the kind's
+    /// switch PR (decision 4882, D3).
+    KernelExperimental { at: usize },
 }
 
 impl Warning {
@@ -674,6 +692,10 @@ impl core::fmt::Display for Warning {
                 "clean-up engagement measured {measured_deg:.1} deg from move {at}, above the {limit_deg:.1} deg limit - \
                  reduce optimal load or increase the engagement limit (the post is not held: the risk is the tool load)"
             ),
+            Warning::PlanIncomplete { gaps, x_mm, y_mm, z_mm, cause, .. } => {
+                super::plan_incomplete::write_incomplete(f, *gaps, [*x_mm, *y_mm, *z_mm], *cause)
+            }
+            Warning::KernelExperimental { .. } => super::plan_incomplete::write_experimental(f),
         }
     }
 }

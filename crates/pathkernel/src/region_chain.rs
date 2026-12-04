@@ -7,10 +7,10 @@
 //! area as a new variant") and `docs/decisions/4176-kernel-guides-medial-trace-helix.md`.
 
 use crate::frame::{ToolShape, WorkPlane};
-use crate::region::KernelRegion;
+use crate::region::{KernelRegion, MaterialSide, PlanarRegion};
 use crate::selection::{Chain, Selection};
 use crate::verdict::{Refusal, Stage};
-use crate::{Region, region_finite};
+use crate::{Point2, Region, region_finite};
 
 /// Refusal reason: a keep-out area with a point that is not finite.
 pub const KEEP_OUT_NOT_FINITE: &str = "the keep-out area has a point that is not a finite number";
@@ -52,6 +52,19 @@ impl ChainRegion {
     #[must_use]
     pub fn tool(&self) -> ToolShape {
         self.tool
+    }
+    /// The room of the tool centre along `paths` (the tool-centre paths of
+    /// the cuts of a trace, #4236): the band of half-width `width` about
+    /// them, as an area with only part walls, no air and no stock edge, and
+    /// the keep-out area of the chains. A trace has no known material
+    /// round its curve, so an entry or exit stage that reads this room
+    /// leaves the curve only in air above the material top: never in the
+    /// plane. Refused for no path, a band with no area, or geometry that
+    /// cannot be computed (`stage` names the stage that asks).
+    pub(crate) fn room_along(&self, paths: &[Vec<Point2>], width: f64, stage: Stage, geo: (&'static str, &'static str)) -> Result<PlanarRegion, Refusal> {
+        let center = Region::sweep(paths, width).map_err(|e| crate::geo_refusal(stage, &e, geo.0, geo.1))?;
+        let walls = center.loops().to_vec();
+        PlanarRegion::new(self.plane, center, MaterialSide::Inside, walls, Vec::new(), Region::empty(), self.keep_out.clone(), self.tool)
     }
 }
 

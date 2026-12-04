@@ -8,6 +8,7 @@
 //! cutter-centre offsets as in Held (1991).
 
 use super::proof::Area;
+use std::borrow::Cow;
 use super::stage::{ENTRY_GEOMETRY, ENTRY_GEOMETRY_INVALID, EntryStage, NOT_PLANAR};
 use super::EntryChoice;
 use crate::frame::{PlanePoint, ToolShape};
@@ -25,8 +26,19 @@ pub(super) fn geo<T>(r: Result<T, camcraft_geometry::geo2d::GeoError>) -> Result
     r.map_err(|e| crate::geo_refusal(Stage::Entry, &e, ENTRY_GEOMETRY, ENTRY_GEOMETRY_INVALID))
 }
 
-pub(super) fn planar(r: &KernelRegion) -> Result<&PlanarRegion, Refusal> {
-    r.planar().ok_or_else(|| Refusal::new(Stage::Entry, NOT_PLANAR))
+/// The area that the stage reads for `cut`: the planar region itself, or
+/// for the chain region of a trace (#4236) the band of [`ROOM_TOL`] about
+/// the tool-centre path of the cut. That room has no air and no stock
+/// edge, so a trace enters in air above the material top, by a ramp along
+/// its own curve, or by a plunge: never by a lead in the plane.
+pub(super) fn room_of<'a>(r: &'a KernelRegion, cut: &Cut) -> Result<Cow<'a, PlanarRegion>, Refusal> {
+    if let Some(p) = r.planar() {
+        return Ok(Cow::Borrowed(p));
+    }
+    let Some(c) = r.chains() else {
+        return Err(Refusal::new(Stage::Entry, NOT_PLANAR));
+    };
+    c.room_along(&[path_of(cut)], ROOM_TOL, Stage::Entry, (ENTRY_GEOMETRY, ENTRY_GEOMETRY_INVALID)).map(Cow::Owned)
 }
 
 /// The unit vector of `d`, if it has a length.
@@ -112,10 +124,10 @@ pub(super) fn air_zone(p: &PlanarRegion, approach: f64) -> Result<(Region, Optio
 }
 
 /// The context of one entry: the stage, the region, the user's choice, the
-/// cut start and direction, and the legal room.
+/// cut start and direction, the legal room and the moves of the level.
 pub(super) struct Ctx<'a> {
     pub stage: &'a EntryStage,
-    pub region: &'a PlanarRegion,
+    pub region: Cow<'a, PlanarRegion>,
     pub choice: &'a EntryChoice,
     pub cleared: &'a Region,
     pub cut: &'a Cut,
@@ -128,6 +140,9 @@ pub(super) struct Ctx<'a> {
     /// named reason (#4407): never dropped, they go to the notes of the
     /// entry or to the final refusal.
     pub rejected: Vec<(super::EntryKind, &'static str)>,
+    /// The moves of the level at its depth that a lead must not cross
+    /// (#4300); empty for an entry planned without its level.
+    pub avoid: Vec<super::level::Move>,
 }
 
 /// Refusal reason: a first cut with no direction at its start.
@@ -135,7 +150,7 @@ pub const NO_DIRECTION: &str = "the first cut has no direction at its start";
 
 impl<'a> Ctx<'a> {
     pub fn new(stage: &'a EntryStage, cut: &'a Cut, r: &'a KernelRegion, cleared: &'a Region, choice: &'a EntryChoice) -> Result<Self, Refusal> {
-        let region = planar(r)?;
+        let region = room_of(r, cut)?;
         let pts = cut.curve().pts();
         let start = *pts.first().ok_or_else(|| Refusal::new(Stage::Entry, NO_DIRECTION))?;
         let dir = path_of(cut)
@@ -143,9 +158,9 @@ impl<'a> Ctx<'a> {
             .skip(1)
             .find_map(|q| unit(Point2::new(q.x - start.at().x, q.y - start.at().y)))
             .ok_or_else(|| Refusal::new(Stage::Entry, NO_DIRECTION).at(start.at()))?;
-        let legal = legal_room(region)?;
+        let legal = legal_room(&region)?;
         let legal_area = Area::new(legal.clone())?;
-        Ok(Self { stage, region, choice, cleared, cut, start, dir, legal, legal_area, notes: Vec::new(), rejected: Vec::new() })
+        Ok(Self { stage, region, choice, cleared, cut, start, dir, legal, legal_area, notes: Vec::new(), rejected: Vec::new(), avoid: Vec::new() })
     }
     pub fn tool(&self) -> ToolShape {
         self.region.tool()
@@ -177,7 +192,29 @@ impl<'a> Ctx<'a> {
         if crate::near(from, s) {
             return Ok(None);
         }
+        if super::level::crosses(&self.avoid, &[from, s]) {
+            return Err(Refusal::new(Stage::Entry, super::LEAD_CROSSES).at(from));
+        }
         super::Lead::new(vec![self.at_depth(from)?, self.at_depth(s)?], &self.legal_area).map(Some)
+    }
+    /// True when `path` crosses no move of the level (#4300); else false,
+    /// with the reason [`super::LEAD_CROSSES`] kept for the `kind` try.
+    pub fn clear_of_level(&mut self, kind: super::EntryKind, path: &[Point2]) -> bool {
+        if !super::level::crosses(&self.avoid, path) {
+            return true;
+        }
+        self.checked::<()>(kind, Err(Refusal::new(Stage::Entry, super::LEAD_CROSSES)));
+        false
+    }
+    /// True when no stretch of the descent of `e` at the depth of the level
+    /// crosses a move of the level (#4629); else false, with the reason
+    /// [`super::DESCENT_CROSSES`] kept for the `kind` try.
+    pub fn descent_clear_of_level(&mut self, kind: super::EntryKind, e: &super::Entry) -> bool {
+        if !super::level::descent_at_depth(e).iter().any(|s| super::level::crosses(&self.avoid, s)) {
+            return true;
+        }
+        self.checked::<()>(kind, Err(Refusal::new(Stage::Entry, super::DESCENT_CROSSES)));
+        false
     }
     /// Adds a note for the status line.
     pub fn note(&mut self, text: String) -> Result<(), Refusal> {

@@ -12,7 +12,7 @@ use std::cell::Cell;
 
 use camcraft_pathkernel::guide::{GuideChoice, GuidePlanner, GuideSet};
 use camcraft_pathkernel::region::{KernelRegion, MaterialSide};
-use camcraft_pathkernel::{Point2, Refusal, Verdict};
+use camcraft_pathkernel::{Chain, ChainRegion, Point2, Refusal, Selection, Verdict, chain_region};
 
 use super::kit::{GUIDE_TOL, Law, LawVerdict, MATCH_TOL, Measure, assert_broken, assert_held, judge, permuted, planar, set_gap};
 use super::standins::{RingGuide, loop_curve, rings, rings_choice, square_region};
@@ -61,7 +61,11 @@ pub fn check_l1(guide: &dyn GuidePlanner, region: &KernelRegion, choice: &GuideC
     }
     let base = &base;
     let mut m = vec![gap(base, &guide.guide(region, choice, GUIDE_TOL), "a second call")];
-    match planar(region).and_then(permuted) {
+    let turned = match region.chains() {
+        Some(c) => permuted_chains(c),
+        None => planar(region).and_then(permuted),
+    };
+    match turned {
         Ok(turned) => m.push(gap(base, &guide.guide(&turned, choice, GUIDE_TOL), "the loops permuted and restarted")),
         Err(e) => m.push(Measure::new(f64::INFINITY, MATCH_TOL, format!("the permuted region: {}", e.reason()), None)),
     }
@@ -69,6 +73,26 @@ pub fn check_l1(guide: &dyn GuidePlanner, region: &KernelRegion, choice: &GuideC
         m.push(gap(base, &o.guide(region, choice, GUIDE_TOL), &format!("shared guide {i}")));
     }
     judge(Law::L1, m)
+}
+
+/// The chain region of a trace given another way (#4236): the chains in
+/// reverse order, each closed one started at its next vertex.
+fn permuted_chains(c: &ChainRegion) -> Result<KernelRegion, Refusal> {
+    let chains = c
+        .chains()
+        .iter()
+        .rev()
+        .map(|ch| {
+            let mut pts = ch.points().to_vec();
+            if ch.is_closed() {
+                pts.rotate_left(1);
+                Chain::closed(pts)
+            } else {
+                Chain::open(pts)
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    chain_region(&Selection::new(chains)?, c.plane(), c.tool(), c.keep_out().clone())
 }
 
 /// Breaks L1 one way: each call moves the rings a little (hidden state).

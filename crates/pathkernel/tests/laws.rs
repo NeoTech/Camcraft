@@ -7,7 +7,7 @@
 //! prove each check (`standins`), and the registry of the 16 phase-1 kinds
 //! (`registry`).
 //!
-//! Gate map: covers pathkernel::{frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::rows, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::hole, entry::material, entry::proof, entry::room, entry::stage, plan, recipe}.
+//! Gate map: covers pathkernel::{frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::rows, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::hole, entry::level, entry::material, entry::proof, entry::room, entry::stage, plan, recipe}.
 //! Provenance: our own design record, RECOMMENDED.md heading "#4024 - Path
 //! kernel K0" (the laws as checks), and the delivery plan
 //! docs/decisions/4325-path-kernel-delivery.md.
@@ -20,6 +20,8 @@ mod common;
 mod construction;
 #[path = "laws/entry.rs"]
 mod entry;
+#[path = "laws/entry_level.rs"]
+mod entry_level;
 #[path = "laws/entry_stage.rs"]
 mod entry_stage;
 #[path = "laws/exit.rs"]
@@ -46,6 +48,10 @@ mod guide_rings;
 mod guide_rows;
 #[path = "laws/guide_trace.rs"]
 mod guide_trace;
+#[path = "laws/kind_pocket.rs"]
+mod kind_pocket;
+#[path = "laws/kind_trace.rs"]
+mod kind_trace;
 #[path = "laws/kit.rs"]
 mod kit;
 #[path = "laws/kit_geo.rs"]
@@ -72,6 +78,8 @@ mod link_rule;
 mod load;
 #[path = "laws/load_stage.rs"]
 mod load_stage;
+#[path = "laws/load_spiral.rs"]
+mod load_spiral;
 // #4407: the pins of "no silent recovery", outside `laws/` (another PR
 // edits that directory at the same time).
 #[path = "no_silent/entry.rs"]
@@ -90,5 +98,7 @@ mod refusals;
 mod region;
 #[path = "laws/registry.rs"]
 mod registry;
+#[path = "laws/side_order.rs"]
+mod side_order;
 #[path = "laws/standins.rs"]
 mod standins;

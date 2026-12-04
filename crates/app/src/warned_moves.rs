@@ -52,6 +52,10 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::PlungeIntoStock { at }
         // #3849: clean-up pass above the engagement limit.
         | Warning::EngagementExceeded { at, .. } => [Some(*at), None],
+        // #4715: the held level names its gap in the notes, not one move.
+        Warning::PlanIncomplete { .. } => [None, None],
+        // #4879: the whole path is experimental, not one move.
+        Warning::KernelExperimental { .. } => [None, None],
         // #3035: the fallback names areas in the notes, not one move;
         // #3884: so do the stand-in entries.
         Warning::RestUnjudged { .. } | Warning::StrategyFallback { .. } | Warning::EntryStandIn { .. } => [None, None],

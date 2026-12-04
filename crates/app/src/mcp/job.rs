@@ -379,6 +379,8 @@ pub(super) fn finding(op: &str, w: &Warning) -> Value {
         Warning::EntryStandIn { at, .. } => ("entry_stand_in", *at),
         Warning::PlungeIntoStock { at } => ("plunge_into_stock", *at),
         Warning::EngagementExceeded { at, .. } => ("engagement_exceeded", *at),
+        Warning::PlanIncomplete { at, .. } => ("plan_incomplete", *at),
+        Warning::KernelExperimental { at } => ("kernel_experimental", *at),
     };
     json!({
         "op": op,

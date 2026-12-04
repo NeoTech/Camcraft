@@ -9,7 +9,7 @@
 use super::common::law_measure::measure;
 use super::fixture::{R, STEP, parts, planned_deg, spec_round, stock};
 use super::k4_order_link::cuts_path_with;
-use camcraft_motion::geo2d::{Point2, Region};
+use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_pathkernel::load::{LoadControl, LoadStage, Reach, StockRead, Trochoid};
 use camcraft_pathkernel::order::StartSide;
 
@@ -19,6 +19,10 @@ struct Left(Region, Region);
 impl StockRead for Left {
     fn material_at(&self, p: Point2) -> Option<bool> {
         Some(self.0.contains(p) && !self.1.contains(p))
+    }
+    /// The boundary of the stock less the part lies on the two boundaries.
+    fn boundary(&self) -> Vec<&Loop> {
+        self.0.loops().iter().chain(self.1.loops()).collect()
     }
 }
 
@@ -37,13 +41,25 @@ impl StockRead for Left {
 /// limit are not named yet (#4272; before #4254 the Outside rows were
 /// [402, 145, 13], [334, 118, 74] on the disc and [724, 167, 3],
 /// [678, 143, 66] on the dog bone; with #4253 the disc row with constant
-/// engagement read [337, 118, 77], #4269). The path is the cuts-only path
+/// engagement read [337, 118, 77], #4269). Since #4555 the stock raster
+/// marks each cell that a stock or part edge crosses: the disc row with
+/// constant engagement went from [344, 122, 81] to [350, 122, 87], the six
+/// new moves on the stock edge line. The path is the cuts-only path
 /// of the plan (`cuts_path_with`): the approach stretches are its feeds.
+/// Since #4300 each link is proved clear of the lead of the first entry:
+/// on the dog bone Outside with constant engagement two moves above the
+/// limit go (was [683, 143, 69]). Since #4615 the raster keeps 8 x 8
+/// sub-cells in each cell: the disc row with constant engagement reads the
+/// rim of each ring to one eighth of a cell, and two moves above the limit
+/// go (was [350, 122, 87]). Since #4636 a sub-cell is cleared only when the
+/// tool disc holds all of it: the sub-cells that the edge of a ring cuts
+/// keep their material, the read is up to one sub-cell higher, and the two
+/// moves above the limit come back (was [348, 122, 85]).
 const READ: [(&str, &str, [u32; 3], [u32; 3]); 4] = [
     ("disc", "Inside", [3507, 173, 0], [833, 173, 1]),
-    ("disc", "Outside", [415, 145, 19], [344, 122, 81]),
+    ("disc", "Outside", [415, 145, 19], [350, 122, 87]),
     ("dog bone", "Inside", [2587, 173, 0], [581, 173, 1]),
-    ("dog bone", "Outside", [739, 180, 13], [683, 143, 69]),
+    ("dog bone", "Outside", [739, 180, 13], [681, 143, 67]),
 ];
 
 #[test]

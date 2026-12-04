@@ -9,7 +9,7 @@
 
 use std::fmt;
 
-use camcraft_pathkernel::entry::{Entry, EntryPlanner};
+use camcraft_pathkernel::entry::{Entry, EntryPlanner, lead_path};
 use camcraft_pathkernel::guide::{Curve, GuidePlanner, GuideSet};
 use camcraft_pathkernel::link::{Hop, Level, LinkProof, LinkTally};
 use camcraft_pathkernel::load::{Controlled, LoadPlanner, StockRead};
@@ -242,7 +242,7 @@ pub fn planar(r: &KernelRegion) -> Result<&PlanarRegion, Refusal> {
 /// lift needs a new entry), and one exit.
 pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
     let region = (c.region)(c.material)?;
-    let tool_r = planar(&region)?.tool().radius();
+    let tool_r = region.tool().radius();
     let (guide, gs) = live(p.guide.guide(&region, &c.recipe.guide(), GUIDE_TOL)?)?;
     let oc = OrderChoice { start: side, direction: c.recipe.order().direction };
     let (ordered, os) = live(p.order.order(gs, &region, &oc, None)?)?;
@@ -252,10 +252,11 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
     let mut paths: Vec<Vec<Point2>> = Vec::new();
     let mut entries = Vec::new();
     for (i, cut) in cuts.iter().enumerate() {
+        let (made, planned) = (cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default());
         let lifted = match i.checked_sub(1).and_then(|j| cuts.get(j)) {
             None => true,
             Some(prev) => {
-                let level = Level::new(cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default()).with_links(&paths);
+                let level = Level::new(made, planned).with_links(&paths);
                 let hop = p.link.link(prev, cut, &region, level, c.recipe.link(), &mut tally);
                 if let Hop::Stay(path) = &hop {
                     paths.push(path.points());
@@ -266,14 +267,17 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
             }
         };
         if lifted {
-            let (v, e) = live(p.entry.entry(cut, &region, &cleared, c.recipe.entry())?)?;
+            let level = Level::new(made, planned).with_links(&paths);
+            let (v, e) = live(p.entry.entry_in_level(cut, &region, &cleared, c.recipe.entry(), level)?)?;
+            paths.extend(lead_path(&e));
             steps.push(Step::Entry(e));
             entries.push(v);
         }
         steps.push(Step::Cut(cut.clone()));
     }
     if let Some(last) = cuts.last() {
-        steps.push(Step::Exit(p.entry.exit(last, &region, &cleared)?));
+        let level = Level::new(&cuts, &[]).with_links(&paths);
+        steps.push(Step::Exit(p.entry.exit_in_level(last, &region, &cleared, level)?));
     }
     let plan = Plan::new(steps)?;
     Ok(Run { side, region, guide, ordered, controlled, plan, tally, entries })

@@ -256,6 +256,7 @@ mod types;
 mod undercut;
 // #3679: the feed plunge depth law (d3).
 mod plunge_depth;
+mod plan_incomplete;
 mod upright;
 mod workholding;
 mod corner_relief;
@@ -268,6 +269,7 @@ pub use first_traverse::{box_top, first_traverse_low, first_traverse_low_swept, 
 pub use first_traverse_posed::{first_traverse_low_posed, posed_top, PosedTurn, PosedWork};
 pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, LiveUnjudged};
 pub use entry_advice::{AdvisedEntry, entry_advice};
+pub use plan_incomplete::IncompleteCause;
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all};

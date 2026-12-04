@@ -5,7 +5,7 @@
 //! exit stage) is made into a toolpath by the real converter of motion
 //! (`camcraft_motion::kernel_emit`, #4269), which writes one link note for
 //! each lift reason (the note text of `links.rs`).
-//! Pins: the crossing feeds as measured (`CROSSINGS`), each lift named,
+//! Pins: no crossing feed (`CROSSINGS`, #4300), each lift named,
 //! and the lift count. The test prints the places of the full-width feeds
 //! (load is K3's, #4254 reports them).
 
@@ -15,7 +15,7 @@ use camcraft_motion::cl::{MoveKind, PathBuilder, Toolpath};
 use camcraft_motion::geometry::Point3;
 use camcraft_motion::geo2d::{Point2, Region};
 use camcraft_motion::kernel_emit::{EmitFeeds, EmitHeights, Emitted, emit_plan};
-use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights};
+use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights, lead_path};
 use camcraft_pathkernel::guide::{GuideChoice, GuidePlanner, RingPlanner, RingRef, RingsChoice};
 use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkStage, LinkTally};
 use camcraft_pathkernel::load::{Controlled, LoadControl, LoadPlanner, StockRead};
@@ -74,8 +74,10 @@ pub fn kernel_plan_with(part: &Region, side: StartSide, load: Load) -> (Plan, Li
             }
         };
         if lifted {
-            let e = stage.entry(cut, &r, &cleared, &choice).unwrap();
-            steps.push(Step::Entry(e.out().unwrap().clone()));
+            let level = Level::new(&cuts[..i], &cuts[i..]).with_links(&paths);
+            let e = stage.entry_in_level(cut, &r, &cleared, &choice, level).unwrap().out().unwrap().clone();
+            paths.extend(lead_path(&e));
+            steps.push(Step::Entry(e));
         }
         steps.push(Step::Cut(cut.clone()));
     }
@@ -188,20 +190,19 @@ const LIFTS: [(&str, &str, usize); 4] = [
 ];
 
 /// The feed crossings of the converted plan for each part and side:
-/// (part, side, crossings). Measured on the merge of #4254 (the approach
-/// from the air) and #4269 (the real converter, which emits the arc lead
-/// of each entry). Each Outside crossing is in the air, one tool radius
-/// outside the stock: a link of #4254 runs along the air line (y -29) to
-/// the door of its approach and crosses the arc lead of the first entry
-/// (moves 2 to 11). The link stage proves a link against the cuts, the
-/// links and the planned cuts, not against the leads of the entry stage
-/// (follow-up issue named in `docs/decisions/4269-kernel-plan-converter.md`).
-/// The kernel's own test pen has no leads and reads 0 on each case.
+/// (part, side, crossings). On the merge of #4254 (the approach from the
+/// air) and #4269 (the real converter, which emits the arc lead of each
+/// entry) Outside read 3 on the disc and 1 on the dog bone: a link of
+/// #4254 ran along the air line (y -29) to the door of its approach and
+/// crossed the arc lead of the first entry. The entry in its level (#4300,
+/// `docs/decisions/4300-entry-lead-in-level.md`) adds each lead to the
+/// paths of the level, so a later link is proved clear of it, and plans
+/// each lead clear of the cuts and links: 0 on each case.
 const CROSSINGS: [(&str, &str, usize); 4] = [
     ("disc", "Inside", 0),
-    ("disc", "Outside", 3),
+    ("disc", "Outside", 0),
     ("dog bone", "Inside", 0),
-    ("dog bone", "Outside", 1),
+    ("dog bone", "Outside", 0),
 ];
 
 #[test]

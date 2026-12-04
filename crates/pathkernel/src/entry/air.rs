@@ -2,8 +2,9 @@
 //! stock, clear of it by the approach distance, then moves in the cut plane
 //! onto the start of the cut - a straight lead in air where one is needed,
 //! then one arc of the asked radius and sweep, tangent to the cut at its
-//! start. The arc and the lead stay in the legal room; the straight lead
-//! does not enter the cutter-centre area. Where no arc fits at a smaller
+//! start. The arc and the lead stay in the legal room and cross no move of
+//! the level (#4300); the straight lead does not enter the cutter-centre
+//! area. Where no arc fits at a smaller
 //! radius either, a cut that starts in the air zone is entered straight
 //! down; else the stage tries the next kind.
 //!
@@ -54,10 +55,13 @@ fn march(zone: &Region, a: Point2, t: Point2, reach: f64) -> Option<Point2> {
 
 /// The air entry at the start of the first cut, if one fits.
 pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> {
-    let p = ctx.region;
-    if p.air().is_empty() {
+    if ctx.region.air().is_empty() {
         return Ok(None);
     }
+    // A borrowed region clones as a reference; only the room of a trace
+    // (#4236) is owned, and it has no air, so it never comes here.
+    let region = ctx.region.clone();
+    let p: &crate::region::PlanarRegion = &region;
     let (zone, capped) = air_zone(p, ctx.choice.approach())?;
     if zone.is_empty() {
         return Ok(None);
@@ -78,7 +82,7 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
     for _ in 0..RADIUS_TRIES {
         for ccw in [true, false] {
             let (a, c, pts) = arc_onto(s, u, radius, arc.sweep(), ccw, tol)?;
-            if !ctx.holds(&pts)? {
+            if !ctx.holds(&pts)? || !ctx.clear_of_level(EntryKind::ArcLead, &pts) {
                 continue;
             }
             if zone.contains(a) {
@@ -88,7 +92,7 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
                 continue;
             }
             let Some(q) = tangent(a, c, ccw).and_then(|t| march(&zone, a, t, reach)) else { continue };
-            if ctx.holds(&[q, a])? && !into_center(q, a)? {
+            if ctx.holds(&[q, a])? && !into_center(q, a)? && ctx.clear_of_level(EntryKind::ArcLead, &[q, a]) {
                 let mut lead = vec![q];
                 lead.extend(pts);
                 with_line = Some((q, lead, radius));
