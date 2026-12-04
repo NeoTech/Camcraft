@@ -244,11 +244,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 }
                 // #3362: the shared row; only Contour and Flat read it.
                 super::pass_start_row::pass_start_row(ui, "finish3d", pass_start);
-                super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown); // #1531
                 if !camcraft_app::finishing3d::reads_pass_start(*pattern) {
                     let name = FINISH_PATTERNS.get(pat_idx).copied().unwrap_or("This pattern");
                     consequence(ui, &super::pass_start_row::finish3d_no_ring_order(name));
                 }
+                // #1531: under the pass-start note, so that note stays with its row.
+                super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown);
                 if !matches!(pattern, camcraft_app::finishing3d::FinishPattern::Waterline) {
                     // The scallop law on the reference R3 ball -
                     // sqrt(8 r tol) - seeds the stated spacing.

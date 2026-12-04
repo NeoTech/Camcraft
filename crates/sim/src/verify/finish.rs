@@ -1,7 +1,8 @@
 //! Laws (f) and (f2), the finish-envelope verdict and posed contact.
 //! Ball-rolling paths use `stock_sim::envelope_scan`. Upright, straight
-//! flat and bull-nose cuts use the solid sweep for gouge and leave rest
-//! unjudged (#1531 opened the flat end mill to it).
+//! flat and bull-nose cuts use the solid sweep for gouge; a Waterline of
+//! them at a stated stepdown has its rest measured (`shaped_rest`,
+//! #1531), any other leaves rest unjudged.
 
 use super::laws::dist2_seg;
 use super::midpose;
@@ -72,10 +73,15 @@ pub(super) fn finish_envelope(
             })
         {
             match bullnose_gouge(path, cx, cutter, first_cut) {
-                Ok(gouge) => {
-                    warns.extend(gouge.map(|at| Warning::Gouge { at }));
-                    warns.push(Warning::RestUnjudged { at: first_cut, cells: 0, claims: 0 });
-                }
+                // #1531: a gouge-free Waterline at a stated stepdown has
+                // its rest measured; any other path leaves it unjudged.
+                Ok(gouge) => match (gouge, cx.level_stepdown.zip(cx.finish_tol)) {
+                    (None, Some((s, tol))) => warns.extend(super::shaped_rest::judge(path, cx, cutter, tol, s, first_cut)),
+                    (gouge, _) => {
+                        warns.extend(gouge.map(|at| Warning::Gouge { at }));
+                        warns.push(Warning::RestUnjudged { at: first_cut, cells: 0, claims: 0 });
+                    }
+                },
                 // Law (f) holds the post when the geometry cannot be judged.
                 Err(at) => warns.push(Warning::Gouge { at }),
             }

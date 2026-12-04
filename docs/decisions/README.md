@@ -27,6 +27,7 @@ files. This file, `README.md`, stays.
 | #5184 | 3D Pocket keeps to its picked faces; a pick that cannot limit it is refused | [5184-pocket3d-picked-faces.md](5184-pocket3d-picked-faces.md) |
 | #5137 | Haas left-hand tap as G74 under M4; `PARAM TapHand` and the `leftHandTapping` flag | [5137-haas-g74.md](5137-haas-g74.md) |
 | #4627 | Separate chord tolerance from cusp height | [4627-chord-tolerance.md](4627-chord-tolerance.md) |
+| #1531 | 3D Finish Waterline takes flat end mills and bull-noses; verify measures their rest | [1531-flat-bull-waterline.md](1531-flat-bull-waterline.md) |
 | #4095 | DIN/ISO post: helix as pole + G12/G13 G91 H Z, then G01 G90 | [4095-din-iso-helix.md](4095-din-iso-helix.md) |
 | #5228 | Workspace layout seam; panes draw as cards over the view ground | [5228-floating-frame.md](5228-floating-frame.md) |
 | #5258 | Heidenhain posts: a verified manual tool change is machine-file data | [5258-manual-change-verified.md](5258-manual-change-verified.md) |

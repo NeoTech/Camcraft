@@ -249,9 +249,12 @@ down and up from there. The levels are planned on the imported mesh and
 checked against it, as the ball's are: a default STEP mesh can stand up to
 0.005 mm inside the true surface, so a path clear of the mesh can be up to
 that far into the CAD. Verify checks these cuts for gouges with the real
-cutter, but does not measure the stock they leave yet: it reports "flat or
-bull-nose rest unmeasured", which holds the post. Every other pattern
-refuses these tools by name. Fill openings, ramped entries, straight gap
+cutter and measures the stock they leave. Step marks between levels show
+as a scallop note and do not hold the post, so a clean Waterline posts.
+Stock in a corner tighter than the cutter is named ("... mm left near move
+<n> where the flat or bull-nose cannot form the model") and holds the
+post: use a tool whose radius fits the corner. Every other pattern refuses these
+tools by name. Fill openings, ramped entries, straight gap
 links, a stated chord tolerance, area controls, picked faces, 'Do not
 touch' items and start or exit picks are refused by name for them too.
 

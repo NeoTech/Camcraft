@@ -4385,6 +4385,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // stepdown; None keeps the kinds that cut no levels
                 // silent.
                 plunge_stepdown: crate::cutting_rows::plunge_stepdown(&params),
+                // #1531: a flat or bull-nose Waterline's stated stepdown;
+                // only law (f)'s flat and bull-nose branch reads it.
+                level_stepdown: match &params {
+                    OpParams::Finish3D { stepdown, .. } => *stepdown,
+                    _ => None,
+                },
             };
             // The picks' touching bodies, read as their union
             // (M13.11); empty for one body.
@@ -4809,6 +4815,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // law, not to the column - so the law stays silent
                     // here.
                     plunge_stepdown: None,
+                    level_stepdown: None,
                 },
                 &m_gen.bodies,
             );

@@ -206,6 +206,11 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The stated stepdown of a flat or bull-nose Waterline (#1531): given,
+    /// law (f) measures that path's rest (`shaped_rest`) instead of
+    /// reporting it unmeasured. `None` - every other path - keeps every
+    /// verdict as it was.
+    pub level_stepdown: Option<f64>,
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -248,6 +253,7 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            level_stepdown: None,
         }
     }
 }
@@ -373,6 +379,12 @@ pub enum Warning {
     /// Zero cells and claims mark the bull-nose sweep, which measures no
     /// rest. Reported at the first cutting move; holds the post.
     RestUnjudged { at: usize, cells: usize, claims: usize },
+    /// A flat or bull-nose Waterline leaves `mm` (worst) where its cutter
+    /// cannot form the model - a corner tighter than the cutter (#1531):
+    /// posed to touch the point, the cutter would enter the model. Measured
+    /// against this operation's own cuts, at the cutting move nearest it.
+    /// Holds the post.
+    RestUnformed { at: usize, mm: f64 },
     /// A 3-D finish's spacing left a scallop past tolerance (M13.9,
     /// the ridge flank law): `mm` standing outside every ball at a
     /// point the pass flanked, against the `gate_mm` the scan holds
@@ -597,6 +609,10 @@ impl core::fmt::Display for Warning {
             Warning::RestUnjudged { at, cells, claims } => write!(
                 f,
                 "finish envelope from move {at}: hidden rest NOT JUDGED - the scan's budget ran out ({cells} cells, {claims} plane claims); material under an overhang may stand unreported"
+            ),
+            Warning::RestUnformed { at, mm } => write!(
+                f,
+                "{mm:.3} mm left near move {at} where the flat or bull-nose cannot form the model (a corner tighter than the cutter)"
             ),
             Warning::Scallop { at, mm, gate_mm } => write!(
                 f,
