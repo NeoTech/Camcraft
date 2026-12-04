@@ -61,6 +61,29 @@ fn a_pick_survives_new_open_and_a_restart() {
 }
 
 #[test]
+fn a_language_pick_is_written_and_survives_a_restart() {
+    let store = temp_dir("language-ui").join(FILE_NAME);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    run(&mut state, CommandKind::SelectLanguage("zh-CN".into()));
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn);
+    let (saved, note) = prefs::load(&store);
+    assert_eq!(note, None);
+    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "written at the pick");
+
+    let mut restarted = State::new();
+    restarted.load_prefs_from(store);
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn, "the tag survives a restart");
+}
+
+#[test]
+fn an_unshipped_language_tag_is_refused_by_name() {
+    let mut state = State::new();
+    run(&mut state, CommandKind::SelectLanguage("xx-ZZ".into()));
+    assert!(state.status.contains("xx-ZZ") && state.status.contains("not shipped"), "{}", state.status);
+}
+
+#[test]
 fn a_corrupt_preferences_file_starts_dark_and_says_why() {
     let store = temp_dir("corrupt").join(FILE_NAME);
     std::fs::write(&store, "{ not json").expect("corrupt file");

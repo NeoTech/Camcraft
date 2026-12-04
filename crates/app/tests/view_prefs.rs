@@ -46,6 +46,20 @@ fn the_preferences_survive_a_restart() {
 }
 
 #[test]
+fn the_language_tag_survives_a_restart_and_never_writes_a_blank_key() {
+    let path = dir("language").join(FILE_NAME);
+    let chosen = ViewPrefs { language: Some("zh-CN".into()), ..ViewPrefs::default() };
+    prefs::save(&path, &chosen).expect("save");
+    let (back, note) = prefs::load(&path);
+    assert_eq!(back.language.as_deref(), Some("zh-CN"));
+    assert_eq!(note, None);
+
+    prefs::save(&path, &ViewPrefs::default()).expect("save default");
+    let text = std::fs::read_to_string(&path).expect("written");
+    assert!(!text.contains("language"), "{text}");
+}
+
+#[test]
 fn no_file_is_a_quiet_default_start() {
     let (p, note) = prefs::load(&dir("none").join(FILE_NAME));
     assert_eq!(p, ViewPrefs::default());

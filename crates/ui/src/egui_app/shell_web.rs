@@ -130,6 +130,8 @@ impl WebShell {
             .wgpu_render_state
             .as_ref()
             .ok_or_else(|| "the web runner started without a wgpu device".to_string())?;
+        // #853: the web shell has the same one-run language override.
+        camcraft_i18n::init_from_env();
         let mut state = State::new();
         let gpu_line = gpu::describe(&rs.adapter).log_line();
         console_log(&gpu_line);
@@ -153,6 +155,7 @@ impl WebShell {
                 .write()
                 .register_native_texture(&rs.device, view.color_view(), wgpu::FilterMode::Linear);
         theme::apply(&cc.egui_ctx);
+        crate::egui_app::fonts::install(&cc.egui_ctx);
         // A file the async picker reads wakes the next frame to land it.
         crate::file_pick::set_repaint(&cc.egui_ctx);
 
