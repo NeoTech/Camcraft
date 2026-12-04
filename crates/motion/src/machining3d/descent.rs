@@ -13,18 +13,18 @@
 //! and machining handbooks; the legality laws are M8.1's superset law and
 //! the shell's tip law (`machining3d::shell`). No vendor material.
 
-use super::descent_place::{Hel, along_pass, helix, plunge_at};
-use super::level_ctx::{LevelCtx, bore_meets_lifted_leg, dive_link, feed_leg, substituted_dive, traverse};
+use super::descent_place::{Hel, find_clear_helix, helix, plunge_at, probe_helix};
+use super::level_ctx::{LevelCtx, dive_link, feed_leg, push_if_clear, substituted_dive, traverse};
 use super::params::Entry3D;
 
 use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};
-use crate::cl::{MoveKind, PathBuilder, lattice};
-use crate::entry::{disc_clears, dive_room, helix_about};
+use crate::cl::{MoveKind, PathBuilder};
+use crate::entry::helix_about;
 use crate::entry_arc::{arc_lead_swept, pts_dir, push_arc_lead};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use crate::links::{helix_turns, plan_zig_capped, push_zig};
-use crate::machining2d::{chord_clears, ARC_FIT_TOL};
+use crate::links::{plan_zig_capped, push_zig};
+use crate::machining2d::{ARC_FIT_TOL, chord_clears};
 use crate::plunge_law;
 
 /// One level's descent: the motion and how it reads the level.
@@ -173,45 +173,6 @@ pub(super) fn start(lvl: &LevelCtx, a: &Ask, leg: Point2) -> Point2 {
     }
 }
 
-fn probe_helix(b: &PathBuilder, lvl: &LevelCtx, a: &Ask, h: &Hel, z0: f64) -> Option<(f64, f64)> {
-    let ap = &lvl.p.links.approach;
-    let z_hel = lvl.tip(h.start, h.r * 2.0);
-    let pitch = if a.transition { lvl.p.links.helix_pitch } else { ap.entry_pitch(h.r) };
-    let turns = helix_turns(z0 - z_hel, h.r, pitch).unwrap_or(h.turns);
-    let mut probe = PathBuilder::new(Point3::new(h.start.x, h.start.y, z0));
-    helix_about(&mut probe, h.start, h.center, z0, z_hel, turns, ap.descent_feed(lvl.p.feed), !ap.helix_cw);
-    (!crate::machining2d::moves_cross_prior(probe.moves(), b.moves())).then_some((z_hel, turns))
-}
-
-fn find_clear_helix(b: &PathBuilder, lvl: &LevelCtx, a: &Ask, z0: f64) -> Option<(Hel, f64, f64)> {
-    let ap = &lvl.p.links.approach;
-    let crosses_lifted = |c: Point2| matches!((lvl.field, a.prev_cut), (Some(_), Some(pz)) if bore_meets_lifted_leg(lvl, pz, c));
-    for r in ap.helix_radii(lvl.p.helix_radius) {
-        let pitch = if a.transition { lvl.p.links.helix_pitch } else { ap.entry_pitch(r) };
-        let Some(t) = helix_turns(z0 - lvl.z, r, pitch) else { continue };
-        for q in std::iter::once(a.entry).chain(along_pass(lvl, a)) {
-            for k in 0..8 {
-                let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
-                let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
-                let cand = Hel { start: q, center: c, turns: t, r };
-                if disc_clears(lvl.cen, c, r + 1e-3) && !crosses_lifted(c)
-                    && let Some((z_hel, turns)) = probe_helix(b, lvl, a, &cand, z0)
-                {
-                    return Some((cand, z_hel, turns));
-                }
-            }
-        }
-        if let Some(c) = dive_room(lvl.cen, r + 1e-3).filter(|&c| !crosses_lifted(c)) {
-            let s = Point2::new(lattice(c.x - r), lattice(c.y));
-            let cand = Hel { start: s, center: Point2::new(lattice(s.x + r), lattice(s.y)), turns: t, r };
-            if let Some((z_hel, turns)) = probe_helix(b, lvl, a, &cand, z0) {
-                return Some((cand, z_hel, turns));
-            }
-        }
-    }
-    None
-}
-
 /// Post a helix and its link (if it did not close on the pass start).
 fn push_helix(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, h: &Hel) -> Option<Point2> {
     let p = lvl.p;
@@ -270,6 +231,11 @@ pub(super) fn fallback(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, why: &str, 
     }
     if (tried_helix || !cc)
         && let Ok((pre, n, zf)) = zig_fallback(lvl, a)
+        && push_if_clear(b, lvl, |t| {
+            push_zig3(t, lvl, a, &pre, n, zf);
+            None
+        })
+        .is_some()
     {
         let note = if cc {
             format!("entry: {why} - the helix stands down to a ramp along the first cut")
@@ -277,7 +243,6 @@ pub(super) fn fallback(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, why: &str, 
             format!("{NOT_CENTER_CUTTING} ({why}) - ramp along the first cut instead")
         };
         b.note_once(&note);
-        push_zig3(b, lvl, a, &pre, n, zf);
         return None;
     }
     if !cc {
@@ -306,7 +271,14 @@ pub(super) fn descend(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask) -> Option<Po
     match a.arm {
         Entry3D::Ramp => match ramp_zig(lvl, a) {
             Some(Ok((pre, n, zf))) => {
-                push_zig3(b, lvl, a, &pre, n, zf);
+                if push_if_clear(b, lvl, |t| {
+                    push_zig3(t, lvl, a, &pre, n, zf);
+                    None
+                })
+                .is_none()
+                {
+                    return fallback(b, lvl, a, "the ramp crosses an earlier cut", false);
+                }
                 None
             }
             Some(Err(why)) => fallback(b, lvl, a, why, false),
@@ -322,37 +294,43 @@ pub(super) fn descend(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask) -> Option<Po
                 } else if chord_clears(lvl.cen, leg, entry) {
                     let s = ap.ramp_start(leg, entry);
                     let s = if chord_clears(lvl.cen, s, entry) { s } else { leg };
-                    if s.x != leg.x || s.y != leg.y {
-                        b.push(MoveKind::Rapid, Point3::new(s.x, s.y, at.z), None);
-                    }
-                    let z_from = from(lvl, a, true);
-                    let rapid_z = if a.restart { (z_from + ap.plunge_height).min(lvl.tz) } else { z_from };
-                    b.push(MoveKind::Rapid, Point3::new(s.x, s.y, rapid_z), None);
-                    if rapid_z > z_from {
-                        b.push(MoveKind::Plunge, Point3::new(s.x, s.y, z_from), Some(ap.descent_feed(p.feed)));
-                    }
-                    let fd = ap.descent_feed(p.feed);
-                    if lvl.field.is_none() {
-                        b.push(MoveKind::Feed, Point3::new(entry.x, entry.y, z), Some(fd));
-                    } else {
-                        // The shell's ramp rides strictly above the plane
-                        // until one chord short of its destination, and
-                        // only then descends to the destination's tip.
-                        let cap = p.tool_diameter * 0.5;
-                        let (dx, dy) = (entry.x - s.x, entry.y - s.y);
-                        let l = (dx * dx + dy * dy).sqrt();
-                        let t = if l > cap { 1.0 - cap / l } else { 0.0 };
-                        if t > 0.0 {
-                            let q1 = Point2::new(s.x + dx * t, s.y + dy * t);
-                            b.push(MoveKind::Feed, Point3::new(q1.x, q1.y, z), Some(fd));
-                            // The tail rides the plane this level's passes
-                            // are cut at, so it answers the dive link's law:
-                            // fed only when it crosses none of them, flown
-                            // over to the pass start when it would.
-                            dive_link(b, lvl, q1, entry);
-                        } else {
-                            feed_leg(b, lvl, entry, 0.0);
+                    let ok = push_if_clear(b, lvl, |t| {
+                        if s.x != leg.x || s.y != leg.y {
+                            t.push(MoveKind::Rapid, Point3::new(s.x, s.y, at.z), None);
                         }
+                        let z_from = from(lvl, a, true);
+                        let rapid_z = if a.restart { (z_from + ap.plunge_height).min(lvl.tz) } else { z_from };
+                        t.push(MoveKind::Rapid, Point3::new(s.x, s.y, rapid_z), None);
+                        if rapid_z > z_from {
+                            t.push(MoveKind::Plunge, Point3::new(s.x, s.y, z_from), Some(ap.descent_feed(p.feed)));
+                        }
+                        let fd = ap.descent_feed(p.feed);
+                        if lvl.field.is_none() {
+                            t.push(MoveKind::Feed, Point3::new(entry.x, entry.y, z), Some(fd));
+                        } else {
+                            // The shell's ramp rides strictly above the plane
+                            // until one chord short of its destination, and
+                            // only then descends to the destination's tip.
+                            let cap = p.tool_diameter * 0.5;
+                            let (dx, dy) = (entry.x - s.x, entry.y - s.y);
+                            let l = (dx * dx + dy * dy).sqrt();
+                            let t_end = if l > cap { 1.0 - cap / l } else { 0.0 };
+                            if t_end > 0.0 {
+                                let q1 = Point2::new(s.x + dx * t_end, s.y + dy * t_end);
+                                t.push(MoveKind::Feed, Point3::new(q1.x, q1.y, z), Some(fd));
+                                // The tail rides the plane this level's passes
+                                // are cut at, so it answers the dive link's law:
+                                // fed only when it crosses none of them, flown
+                                // over to the pass start when it would.
+                                dive_link(t, lvl, q1, entry);
+                            } else {
+                                feed_leg(t, lvl, entry, 0.0);
+                            }
+                        }
+                        None
+                    });
+                    if ok.is_none() {
+                        return fallback(b, lvl, a, "the ramp crosses an earlier cut", false);
                     }
                     None
                 } else {
@@ -369,10 +347,16 @@ pub(super) fn descend(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask) -> Option<Po
                 fallback(b, lvl, a, "the arc's capped sweep ends in an axial drop", false)
             }
             Ok(l) => {
-                if lvl.kept && (leg.x != l.start.x || leg.y != l.start.y) {
-                    traverse(b, lvl, l.start);
+                let ok = push_if_clear(b, lvl, |t| {
+                    if lvl.kept && (leg.x != l.start.x || leg.y != l.start.y) {
+                        traverse(t, lvl, l.start);
+                    }
+                    push_arc_lead(t, &l, lvl.tz, from(lvl, a, false), ap.descent_feed(p.feed), ap.plunge(p.plunge_feed));
+                    None
+                });
+                if ok.is_none() {
+                    return fallback(b, lvl, a, "the arc crosses an earlier cut", false);
                 }
-                push_arc_lead(b, &l, lvl.tz, from(lvl, a, false), ap.descent_feed(p.feed), ap.plunge(p.plunge_feed));
                 None
             }
             Err(why) => fallback(b, lvl, a, why, false),

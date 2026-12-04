@@ -11,9 +11,12 @@
 //!
 //! Eight checks, each with the exact condition that raises it:
 //!
-//! - [`Warning::Crossing`] - two Feed moves whose Z ranges overlap cross
-//!   in XY. Proper crossings only: touching at a shared vertex (a closed
-//!   trace loop, a serpentine join) is not a crossing. Grid-bucketed
+//! - [`Warning::Crossing`] - two Feed moves cross in XY at a shared
+//!   depth: two planar moves at one Z, a planar move strictly between a
+//!   ramp's end depths, or two ramps whose open Z bands overlap (a graze
+//!   at a ramp's start or end depth stays exempt). Proper crossings only:
+//!   touching at a shared vertex (a closed trace loop, a serpentine
+//!   join) is not a crossing. Grid-bucketed
 //!   (`crossing`, M11.4 C round 4: the all-pairs pair set exactly,
 //!   [`crossed_pairs_all`] its reference). `Mode::Envelope`
 //!   stands it down - crossed raster families overlap by design, and the
@@ -270,7 +273,7 @@ pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, Liv
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 #[doc(hidden)]
-pub use crossing::{crossed_pairs, crossed_pairs_all};
+pub use crossing::{crossed_pairs, crossed_pairs_all, crossing_z_overlap};
 pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies};
 pub use flute_reach::{flute_note, flute_reach};

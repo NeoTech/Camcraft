@@ -355,3 +355,22 @@ pub(super) fn walk_pass(b: &mut PathBuilder, pass: &[Point2], lvl: &LevelCtx, pi
         feed_leg(b, lvl, *q, 0.0);
     }
 }
+
+/// Append `run(&mut trial)` to `b` only if the added moves do not cross any prior cut.
+pub(super) fn push_if_clear(
+    b: &mut PathBuilder,
+    lvl: &LevelCtx,
+    run: impl FnOnce(&mut PathBuilder) -> Option<Point2>,
+) -> Option<Option<Point2>> {
+    let saved_settle = lvl.settle.get();
+    let mut trial = b.clone();
+    let n0 = trial.moves().len();
+    let dove = run(&mut trial);
+    if !crate::machining2d::moves_cross_prior(&trial.moves()[n0..], b.moves()) {
+        *b = trial;
+        Some(dove)
+    } else {
+        lvl.settle.set(saved_settle);
+        None
+    }
+}
