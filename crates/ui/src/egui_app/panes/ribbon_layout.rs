@@ -75,7 +75,7 @@ pub(in crate::egui_app) fn ribbon_layout_with_overflow(
     pal: &Tokens,
     plan: &[Group],
 ) -> (RibbonGeom, Option<(Rect, Vec<Group>)>) {
-    const FLOOR_W: f32 = 47.5;
+    const FLOOR_W: f32 = 40.0;
     const BUILD_BADGE_W: f32 = 310.0;
     let group_slots = |g: &Group| -> usize {
         if g.section.is_some() {
@@ -116,12 +116,17 @@ pub(in crate::egui_app) fn ribbon_layout_with_overflow(
     let overhead = 2.0 * PAD_H
         + (n_cells.saturating_sub(n_groups)) as f32 * GAP
         + (n_groups.saturating_sub(1)) as f32 * (GAP + 2.0);
-    // Reserve the largest build label that fits after the minimum cell row.
-    // The three sizes carry full details, version plus source, or version.
-    let minimum = overhead + n_cells as f32 * FLOOR_W;
+    // Reserve the largest build label that fits without squeezing cells
+    // below a readable label width (45 px), falling back to the 75 px
+    // version-only badge down to FLOOR_W.
+    let badge_min = overhead + n_cells as f32 * 45.0;
+    let floor_min = overhead + n_cells as f32 * FLOOR_W;
     let badge_w = [BUILD_BADGE_W, 165.0, 75.0]
         .into_iter()
-        .find(|w| strip.width() >= minimum + *w)
+        .find(|w| {
+            let base = if *w > 75.0 { badge_min } else { floor_min };
+            strip.width() >= base + *w
+        })
         .unwrap_or(0.0);
     let cell_w = ((strip.width() - overhead - badge_w) / n_cells.max(1) as f32)
         .clamp(FLOOR_W, pal.cell_w);

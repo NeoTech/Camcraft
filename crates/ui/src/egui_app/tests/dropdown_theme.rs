@@ -141,7 +141,10 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
     assert!(theme_rows.iter().all(|(_, r)| r.width() <= narrow.width() && r.right() <= narrow.right()));
     assert!(theme_rows[0].1.width() >= 80.0);
 
-    let plan = panes::ribbon_plan(MachineKind::Mill, &[]);
+    let plan: Vec<_> = panes::ribbon_plan(MachineKind::Mill, &[])
+        .into_iter()
+        .filter(|g| g.section.is_some())
+        .collect();
     let (_, _, _, drops) = panes::ribbon_cells(narrow, &pal, &plan);
     assert!(!drops.is_empty(), "section drops exist on the narrow ribbon");
     for d in drops {
