@@ -1,6 +1,7 @@
 //! The operation page: the Plasma Profile's fields (#670) - the kerf,
 //! compensation and cut direction on Geometry, the plate and the
-//! controller's heights on Heights, the small-hole rule on Passes, the
+//! controller's heights on Heights, the small-hole rule and the holding
+//! tabs (#4585) on Passes, the
 //! leads on Lead in / Lead out, the feed and pierce delay on Feeds.
 //! Every value edits the page draft; Apply rides the command history
 //! (EditOperationParams, undoable). A blank (Auto) number is the
@@ -36,7 +37,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         feed,
         pierce_height,
         cut_height,
-        pierce_delay, picks: _,
+        pierce_delay, picks: _, rules: _, tabs, leads: _,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Torch", kerf, "the torch's diameter", 1.5, |ui, v| num(ui, u, v));
@@ -68,6 +69,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         }
         prop_row(ui, "Overburn", |ui| num(ui, u, overburn));
         hint(ui, "holes under this diameter (or 1.5x the plate) lead in from the centre, take no lead-out and cut at this share of the feed");
+        super::sheet_tabs_page::tab_fields(ui, u, tabs);
     }
     if tab == SEC_LEADS {
         prop_row(ui, "Lead-in length", |ui| num(ui, u, lead_in));

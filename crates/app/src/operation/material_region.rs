@@ -101,12 +101,25 @@ fn region_turn_core(
     frame: Option<&crate::cl::TiltedFrame>,
     controlled: impl Fn(Option<Region>) -> Option<(Region, f64)>,
 ) -> Option<Laid> {
-    if super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
+    let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params);
+    if sketch_chamfer || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
         if frame.is_some() {
             return None;
         }
-        let plan = super::contour_sketch::resolve_plan(world, &op.src, &op.params).ok()?;
+        let plan = if sketch_chamfer {
+            super::chamfer_sketch::resolve_plan(world, &op.src, &op.params)
+        } else {
+            super::contour_sketch::resolve_plan(world, &op.src, &op.params)
+        }.ok()?;
         let (r, turn) = controlled(plan.region().ok()?)?;
+        return Some((r, turn, None));
+    }
+    if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
+        if frame.is_some() {
+            return None;
+        }
+        let region = super::area_sketch::resolve_region(world, &op.src, &op.params).ok()?;
+        let (r, turn) = controlled(Some(region))?;
         return Some((r, turn, None));
     }
     if let SrcRef::Selection(items) = &op.src
@@ -196,10 +209,15 @@ fn region_turn_core(
 /// a vanished source in `region_of`.
 #[must_use]
 pub fn chains_of(world: &World, op: &Operation) -> Vec<Vec<Point2>> {
+    if super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params) {
+        return Vec::new(); // Only closed sketch boundaries can generate.
+    }
+    // A sketch area has no open runs. Its region is the closed chains.
+    if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
+        return Vec::new();
+    }
     if super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
-        return super::contour_sketch::resolve_plan(world, &op.src, &op.params)
-            .map(|p| p.open_chains())
-            .unwrap_or_default();
+        return super::contour_sketch_open::preview(world, op).unwrap_or_default();
     }
     let SrcRef::Selection(items) = &op.src else {
         return Vec::new();

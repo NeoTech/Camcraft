@@ -86,7 +86,7 @@ impl InsertText {
         let name = text_name(world, &options.text, options.name.as_deref())?;
         // One turn is every turn: keep the angle in (-180, 180], as `MoveSketch` does.
         let angle = 180.0 - (180.0 - angle_deg).rem_euclid(360.0);
-        Ok(InsertText { name, at: sketch::on_face(x, y, angle), sketch: Sketch { setup, data: Arc::new(data) } })
+        Ok(InsertText { name, at: sketch::on_face(x, y, angle), sketch: Sketch { setup, data: Arc::new(data), recipe: None } })
     }
 
     /// The name the profile lands under.
@@ -111,7 +111,7 @@ fn text_name(world: &World, text: &str, stated: Option<&str>) -> Result<String, 
         if name.trim().is_empty() || reserved(name) {
             return Err(CommandError::Invalid(format!("'{name}' is not a usable name for a text profile")));
         }
-        if model::find_by_name(world, name).is_some() {
+        if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
         return Ok(name.to_owned());

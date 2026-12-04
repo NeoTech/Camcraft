@@ -72,10 +72,16 @@ pub mod interact;
 pub(crate) mod sketch_overlay;
 mod height_display;
 mod height_memo;
+mod radial_view;
 pub mod locate_pick;
+pub mod model_align_pick;
+pub(crate) mod pick_collectors;
 pub mod move_drag;
 pub mod turn_drag;
 pub mod machined;
+// #4266: the playhead's work turn as the display reads it - membership
+// and the one shared transform.
+pub(crate) mod work_turn;
 mod setup_display;
 mod sketch_chip_memo;
 mod sketch_memo;
@@ -87,7 +93,10 @@ pub mod mcp_host;
 pub mod operations;
 pub mod update_check;
 pub mod path_lines;
+// #2261: the filled direction arrows of a cached path.
+mod path_arrows;
 pub(crate) mod path_overlay;
+pub mod overlay_parts;
 pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;
 pub mod post_file;

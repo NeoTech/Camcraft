@@ -7,7 +7,7 @@
 
 use egui::Vec2;
 use egui::accesskit::{Role, Toggled};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel};
@@ -177,4 +177,38 @@ fn the_pre_drilled_group_names_the_refusal_beside_rest_machining() {
     switch(&h).click();
     h.run();
     assert!(h.query_by_label(REST_PREDRILLED).is_some(), "the group names the refusal that Apply will give");
+}
+
+#[test]
+fn the_pre_drilled_switch_carries_a_descriptive_tooltip() {
+    let mut h = opened_pocket(None);
+    h.ctx.all_styles_mut(|s| {
+        s.interaction.tooltip_delay = 0.0;
+        s.interaction.show_tooltips_only_when_still = false;
+    });
+    h.run_steps(2);
+
+    let pos = switch(&h).rect().center();
+    h.hover_at(pos);
+    h.run_steps(3);
+
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut painted = Vec::new();
+    for clipped in &h.output().shapes {
+        walk(&clipped.shape, &mut painted);
+    }
+    assert!(
+        painted.iter().any(|s| s.contains("pre-drilled hole") && s.contains("drilling operation")),
+        "hovering the pre-drilled switch must explain what it does, got: {painted:?}"
+    );
+    assert!(
+        !painted.iter().any(|s| s == &format!("use {GROUP}")),
+        "the switch must not fall back to the generic 'use {GROUP}' tooltip, got: {painted:?}"
+    );
 }

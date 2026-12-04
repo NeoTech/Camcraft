@@ -17,7 +17,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::contour::{PreparedBand, finish_contour, prepare_band};
 use super::contour_comp;
-use super::contour_depth::{Ladder, ladder};
+use super::contour_depth::{Ladder, ladder, unread_error};
 use super::contour_entry::say;
 use super::contour_params::{ContourParams, Side};
 use super::contour_start;
@@ -52,14 +52,7 @@ pub(super) fn check_unread(
             skipped.join(", ")
         );
         let partial = b.clone().finish();
-        if why.contains("open") || why.contains("non-manifold") || why.contains("hole") {
-            return Err(GenError::Model(msg));
-        }
-        return Err(if partial.moves.is_empty() {
-            GenError::Invalid(msg)
-        } else {
-            GenError::Invalid(msg).with_ghost(&partial)
-        });
+        return Err(unread_error(msg, why, Some(&partial)));
     }
     Ok(())
 }

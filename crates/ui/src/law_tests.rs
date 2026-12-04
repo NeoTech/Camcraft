@@ -14,8 +14,8 @@ use camcraft_app::{model, operation};
 
 use crate::egui_app::world;
 use crate::interact::{
-    CLEARANCE_RGB, CUT_RGB, FEED_RGB, MAX_OVERLAY_VERTICES, PLUNGE_RGB, RAPID_RGB,
-    REGION_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference, capped, chevrons,
+    CLEARANCE_RGB, CUT_RGB, FEED_RGB, PLUNGE_RGB, RAPID_RGB,
+    REGION_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference,
     collect_overlay, ftoz, ground_grid_lines, height_plane_lines, height_planes,
     gizmo_segments, hover_features, is_axis_label, row_hover_segments, overlay_labels, plane_corner, plane_rect, project_uv, queue_feature_pick,
     region_lines, selection_feature_lines, shown_regions, toolpath_lines,
@@ -472,7 +472,7 @@ mod anchor_tests {
 #[cfg(test)]
 mod path_tests {
     //! The display half of M1.3: a generated path shows as colored lines
-    //! with direction chevrons, and the toggle says how much of that is on
+    //! with direction arrows, and the toggle says how much of that is on
     //! screen. The tool/operation commands run straight off the history -
     //! their ribbon buttons (M1.4) are elsewhere; the producer feeding
     //! the overlay buffer is what these pin down.
@@ -554,10 +554,13 @@ mod path_tests {
         let cache = model::find_by_name(&state.world, "Face1")
             .and_then(|e| model::toolpath_of(&state.world, &e))
             .expect("cache");
-        assert!(
-            lines.len() > cache.path.moves.len() * 2,
-            "chevrons ride on top of the move lines"
-        );
+        assert!(lines.len() >= cache.path.moves.len() * 2, "every move draws its own line");
+        // #2261: the direction marks are filled arrows in their own
+        // colour, in their own list - none rides on the path lines.
+        let arrows = crate::path_overlay::toolpath_overlay(&state).arrows.flat();
+        assert!(!arrows.is_empty(), "the feeds show their direction");
+        let ink = crate::egui_app::colorvision::palette_of(&state.world).arrow;
+        assert!(arrows.iter().all(|v| v[3..6] == ink), "every arrow wears the arrow colour");
         // One vertex pair per move minimum: every move's own segment made it.
         assert!(lines.iter().all(|v| v[3] <= 1.0 && v[4] <= 1.0 && v[5] <= 1.0));
         let green = lines.iter().any(|v| v[3..6] == FEED_RGB);
@@ -701,6 +704,8 @@ mod path_tests {
                     blend_turns: false, blend_radius: None,
                     links: camcraft_app::links::Links::PLANAR,
                     chain_overrides: Vec::new(),
+                    finish: None,
+                    finish_feed: None,
                     picks: Default::default(),
                 },
             )
@@ -719,35 +724,13 @@ mod path_tests {
         let lines = toolpath_lines(&state);
         // At the display chord tolerance a half-circle arc fans into a
         // couple dozen chords; a straight-chord draw would emit exactly
-        // one line (two vertices) per arc move, and arcs carry no
-        // chevrons to pad the count with.
+        // one line (two vertices) per arc move.
         let arcs = cache.path.arc_count().max(1);
         let feed = lines.iter().filter(|v| v[3..6] == FEED_RGB).count();
         assert!(
             feed > 8 * 2 * arcs,
             "{feed} feed vertices for {arcs} arc moves: arcs must draw as chord runs"
         );
-    }
-
-    #[test]
-    fn the_cap_truncates_on_whole_lines() {
-        let over = vec![[0.0f32; 6]; MAX_OVERLAY_VERTICES + 3];
-        let out = capped(over);
-        assert_eq!(out.len(), MAX_OVERLAY_VERTICES & !1);
-        assert_eq!(out.len() % 2, 0, "never half a line");
-    }
-
-    #[test]
-    fn degenerate_feeds_get_no_chevrons() {
-        // A zero-length feed is the pathological cache entry; it must draw
-        // its (zero-length) segment and nothing else - no NaN marker.
-        let mut out = Vec::new();
-        let p = Point3::new(1.0, 2.0, 3.0);
-        chevrons(&mut out, p, p, FEED_RGB, 2.0);
-        assert!(out.is_empty());
-        let mut out = Vec::new();
-        chevrons(&mut out, p, Point3::new(1.0, 2.0, 3.5), FEED_RGB, 2.0);
-        assert!(out.is_empty(), "a feed shorter than two chevron arms stays plain");
     }
 
     #[test]
@@ -1452,6 +1435,8 @@ mod height_plane_tests {
             blend_turns: false, blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             chain_overrides: Vec::new(),
+            finish: None,
+            finish_feed: None,
             picks: Default::default(),
         }
     }
@@ -1808,6 +1793,8 @@ mod height_plane_tests {
             blend_turns: false, blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             chain_overrides: Vec::new(),
+            finish: None,
+            finish_feed: None,
             picks: Default::default(),
         };
         let mut state = state_with("C1", params);
@@ -1875,6 +1862,8 @@ mod height_plane_tests {
             blend_turns: false, blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             chain_overrides: Vec::new(),
+            finish: None,
+            finish_feed: None,
             picks: Default::default(),
         };
         let state = state_with("C1", params);

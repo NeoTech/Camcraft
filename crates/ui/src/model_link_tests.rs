@@ -4,8 +4,10 @@
 //! a missing file leaves the model as it is and is said one time; Unlink
 //! stops the check; the frame timer comes back while a model is linked.
 //!
+//! #3691: Save As into another folder keeps a relative link on its file.
+//!
 //! Gate map (M4.4): covers ui::model_link_watch, ui::state (finish_import
-//! link landing, UnlinkModel), ui::egui_app::fixture_menu (Unlink row).
+//! link landing, UnlinkModel, save_project_path), ui::egui_app::fixture_menu (Unlink row).
 //! Provenance: our own tests.
 
 use std::cell::Cell;
@@ -275,4 +277,30 @@ fn unlink_stops_the_check_and_undo_links_again() {
     assert!(state.history.undo(&state.world));
     tick(&mut state, &mut at, 2);
     assert_eq!(rev(&state), 2, "linked again, the changed file is imported: {}", state.status);
+}
+
+/// #3691: Save As into another folder writes the relative link again, as
+/// one history step that the save marks clean, so the link watch still
+/// reads the same file from the new folder and sees its changes.
+#[test]
+fn save_as_into_another_folder_keeps_a_relative_link_on_its_file() {
+    let dir = Dir::new("save-as");
+    let mut state = linked_job(&dir.part());
+    relink(&state, "part.stl");
+    state.project_path = Some(dir.0.join("job.camproj"));
+    let copy = dir.0.join("copy");
+    std::fs::create_dir_all(&copy).expect("copy folder");
+    state.run(CommandKind::SaveProjectFile(copy.join("job.camproj")));
+    state.settle();
+    assert_eq!(link_text(&state).as_deref(), Some("../part.stl"), "{}", state.status);
+    assert!(state.status.contains("1 relative model link(s) written again for the new folder"), "{}", state.status);
+    assert!(!state.history.is_dirty(), "the save marks the history clean");
+    state.status = String::from("saved");
+    let mut at = Instant::now() + INTERVAL;
+    tick(&mut state, &mut at, 2);
+    assert_eq!(state.status, "saved", "no link error from the new folder");
+    dir.write(10.0, 10.0, 8.0);
+    tick(&mut state, &mut at, 2);
+    assert_eq!(rev(&state), 2, "a change of the file is seen from the new folder: {}", state.status);
+    assert_eq!(link_text(&state).as_deref(), Some("../part.stl"), "the import again keeps the new text");
 }

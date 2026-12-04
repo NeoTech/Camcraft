@@ -125,6 +125,7 @@ fn contour5d_over_a_dome_ramps_or_refuses_a_tool_that_is_not_centre_cutting() {
     let world = world_with(StockShape::Box { dx: 40.0, dy: 40.0, dz: 12.0 }, Point3::ZERO, dome());
     let params = OpParams::Contour5D {
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(11.0),
@@ -235,6 +236,8 @@ fn rotary_offset_on_the_bar() -> (World, OpParams) {
         clearance_z: Height::fixed(20.0),
         top_z: Height::fixed(14.0),
         bottom_z: Height::fixed(-14.0),
+        clearance_r: None,
+        top_r: None,
         stepdown: 0.5,
         feed: 500.0,
         plunge_feed: 100.0,
@@ -314,6 +317,7 @@ fn the_rotary_twins_under_the_forced_ramp_retry() {
         stepover: Some(2.0),
         tool_diameter: 2.0 * R,
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: 20.0,
         retract_z: None,
         top_z: 14.0,
@@ -374,6 +378,7 @@ fn swarf_first_entry_ramps_under_the_forced_retry() {
         stepover: Some(2.0),
         tool_diameter: 2.0 * R,
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: 20.0,
         retract_z: None,
         top_z: 6.0,

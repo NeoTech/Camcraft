@@ -60,20 +60,7 @@ pub(super) fn selection_geometry(
 
 /// [`side_sane`]'s question, answered for one concrete source.
 pub(crate) fn side_sane(world: &World, params: &OpParams, src: &SrcRef) -> Option<String> {
-    let OpParams::Contour { side, .. } = params else {
-        return None;
-    };
-    if *side != Side::Inside
-        || matches!(src, SrcRef::Selection(_))
-        || !crate::sketch_model::source_profiles(world, src).is_empty()
-    {
-        return None;
-    }
-    Some(
-        "Side 'Inside' needs picked rings: this source machines the whole model section, whose \
-         hole walls are already cut from inside - switch Side to Auto, or pick the wall's edges"
-            .into(),
-    )
+    super::contour_sketch_open::side_refusal(world, src, params)
 }
 
 /// The side [`Side::Auto`] resolves to for this operation's contour,
@@ -92,6 +79,7 @@ pub fn contour_auto_side(
     params: &OpParams,
 ) -> Option<bool> {
     if !super::contour_sketch::is_sketch_contour(world, src, params)
+        && !super::chamfer_sketch::is_sketch_chamfer(world, src, params)
         && matches!(src, SrcRef::Stock | SrcRef::Entity(_))
     {
         return Some(false);
@@ -197,7 +185,7 @@ pub(super) fn selection_geometry_impl(
         params,
         OpParams::Contour { .. }
             | OpParams::PlasmaProfile(_)
-            | OpParams::WaterjetProfile(_)
+            | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
             | OpParams::WireContour(_)
             | OpParams::Chamfer2D { .. }
     )
@@ -247,7 +235,9 @@ pub(super) fn selection_geometry_in(
         params,
         OpParams::Contour { .. }
             | OpParams::PlasmaProfile(_)
-            | OpParams::WaterjetProfile(_)
+            | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
+            // #4587: the center punch reads its picked circles as rings.
+            | OpParams::CenterPunch(_)
             | OpParams::WireContour(_)
             | OpParams::Chamfer2D { .. }
     );

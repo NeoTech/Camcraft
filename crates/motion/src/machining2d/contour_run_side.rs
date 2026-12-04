@@ -16,6 +16,7 @@ use crate::geo2d::{Point2, Region};
 
 use super::contour::ContourParams;
 use super::contour_chain::contour_along_chain;
+use super::contour_run_pick::source_start;
 use super::face::GenError;
 
 /// How far (mm) beside the run the side probes read the section: well
@@ -59,6 +60,9 @@ pub(super) fn open_run_ride(
         }
     }
     let Some(material_left) = material_side(&run, &levels, &PART_WORDS)? else {
+        if !levels.is_empty() {
+            clear_of_part(&run, p.tool_diameter * 0.5, &levels)?;
+        }
         return Ok((
             run,
             "contour: no part material beside the open run at any level - the tool centre rides its line".into(),
@@ -85,12 +89,15 @@ pub(super) fn open_run_ride(
 }
 
 /// Contour along the open run `pts`, the tool on the run's air side read
-/// from `section`. A run with no part material beside it at any level is
-/// ridden on its own line (nothing is there to cut), and the path says so.
+/// from `section`. If no level has material beside the run and the tool
+/// clears the part, the tool rides the run's line and the path says so.
 pub fn contour_open_run(pts: &[Point2], p: &ContourParams, section: &SectionAt) -> Result<Toolpath, GenError> {
     let (ride, note) = open_run_ride(pts, p, section)?;
-    let mut path = contour_along_chain(&ride, p)?;
+    // #1473: a start pick is a source end; its proved image starts the cut.
+    let (cp, picked) = source_start(&simple(pts)?, &ride, p.tool_diameter * 0.5 + p.stock_to_leave, p)?;
+    let mut path = contour_along_chain(&ride, &cp)?;
     path.notes.push(note);
+    path.notes.extend(picked);
     Ok(path)
 }
 

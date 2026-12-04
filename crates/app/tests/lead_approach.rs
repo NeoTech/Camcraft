@@ -17,7 +17,7 @@
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Point3;
-use camcraft_app::links::{Approach, Link, Links};
+use camcraft_app::links::{Approach, FeedStart, Link, Links};
 use camcraft_app::machining2d::{Lead, PocketStrategy, Side};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, SrcRef};
@@ -51,6 +51,8 @@ fn contour_op(lead: Lead, links: Links) -> OpParams {
         tilt: None,
         links,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     }
 }
@@ -335,6 +337,14 @@ fn the_stamp_tells_the_approach_apart_and_a_default_op_keeps_its_digest() {
     ] {
         assert_ne!(stamp(with(a)), base, "{a:?}");
         assert_ne!(stamp(Links { approach: a, ..kd }), stamp(kd), "{a:?}");
+    }
+    // #4720: each stated feed start has its own digest.
+    let fs = |f| stamp(with(Approach { feed_start: f, ..Approach::DEFAULT }));
+    let stated = [fs(FeedStart::AboveMaterial(0.0)), fs(FeedStart::AboveMaterial(1.0)), fs(FeedStart::AbsoluteZ(0.0))];
+    assert_eq!(fs(FeedStart::Auto), base, "Auto keeps the digest");
+    for (i, s) in stated.iter().enumerate() {
+        assert_ne!(*s, base, "feed start {i}");
+        assert!(stated.iter().skip(i + 1).all(|t| t != s), "feed start {i} is told apart");
     }
     // The runtime centre-cutting flag never reaches the stored digest.
     assert_eq!(stamp(with(Approach { center_cutting: false, ..Approach::DEFAULT })), base);

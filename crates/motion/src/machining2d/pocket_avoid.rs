@@ -268,7 +268,7 @@ pub(super) fn pocket_avoid_over(
         let level_motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
             .with_entry(p.entry, hr)
             .with_arc_radius(p.tool_diameter)
-            .with_links(p.links, hr)
+            .with_links_and_feed_start(p.links, hr)
             .with_top(p.links.approach.entry_top(p.top_z))
             .with_xy_arc(p.links.approach.arc_xy)
             .with_microlift(joins)
@@ -347,7 +347,7 @@ pub(super) fn pocket_avoid_over(
     let end_motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
         .with_entry(p.entry, p.helix_radius)
         .with_arc_radius(p.tool_diameter)
-        .with_links(p.links, p.helix_radius)
+        .with_links_and_feed_start(p.links, p.helix_radius)
         .with_top(p.links.approach.entry_top(p.top_z))
         .with_holes(holes);
     ws.finish(&mut b, &end_motion);

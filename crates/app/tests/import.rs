@@ -281,6 +281,37 @@ fn facet_cap_is_30_million() {
     assert_eq!(MAX_FACETS, 30_000_000);
 }
 
+/// #3639: the facade wraps the readers of `camcraft-geometry`. Each refusal
+/// of a reader arrives as the same variant with the same text, and the
+/// caps are the caps of the readers.
+#[test]
+fn the_facade_wraps_the_geometry_mesh_readers() {
+    use camcraft_geometry::mesh_read::{self, MeshReadError};
+    assert_eq!(MAX_FACETS, mesh_read::MAX_FACETS);
+    assert_eq!(import::MAX_VERTICES, mesh_read::MAX_VERTICES);
+    let io = || std::io::Error::other("disk");
+    assert!(matches!(ImportError::from(MeshReadError::Io(io())), ImportError::Io(_)));
+    assert!(matches!(ImportError::from(MeshReadError::Empty), ImportError::Empty));
+    assert!(matches!(ImportError::from(MeshReadError::TooLarge), ImportError::TooLarge));
+    assert!(matches!(ImportError::from(MeshReadError::Stl("s".into())), ImportError::Stl(r) if r == "s"));
+    assert!(matches!(ImportError::from(MeshReadError::Obj("o".into())), ImportError::Obj(r) if r == "o"));
+    for error in [MeshReadError::Io(io()), MeshReadError::Empty, MeshReadError::TooLarge, MeshReadError::Stl("s".into()), MeshReadError::Obj("o".into())] {
+        let text = error.to_string();
+        assert_eq!(ImportError::from(error).to_string(), text);
+    }
+    let text = |result: Result<Mesh, String>| result.err().unwrap_or_else(|| "accepted".into());
+    let flat_stl: &[u8] = b"solid s\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 0 0 0\nvertex 1 0 0\nendloop\nendfacet\nendsolid s\n";
+    assert_eq!(
+        text(import::stl::parse(flat_stl).map_err(|e| e.to_string())),
+        text(mesh_read::stl::parse(flat_stl).map_err(|e| e.to_string())),
+    );
+    let flat_obj: &[u8] = b"v 0 0 0\nv 1 0 0\nv 2 0 0\nf 1 2 3\n";
+    assert_eq!(
+        text(import::obj::parse(flat_obj).map_err(|e| e.to_string())),
+        text(mesh_read::obj::parse(flat_obj).map_err(|e| e.to_string())),
+    );
+}
+
 // ---------- helpers ----------
 
 fn mesh_to_binary(m: &Mesh) -> Vec<u8> {

@@ -93,7 +93,7 @@ pub fn fit(facets: &[Triangle]) -> Result<Axis, GenError> {
 
 /// [`fit`], with what it set aside and the plain fit it started from.
 pub fn fit_report(facets: &[Triangle]) -> Result<Fit, GenError> {
-    let (data, a_total) = data_of(facets);
+    let (data, _, a_total) = data_of(facets);
     if data.is_empty() || a_total <= 0.0 {
         return Err(GenError::Invalid(
             "rotary has no surface to read a rotation axis from".into(),
@@ -169,9 +169,14 @@ pub fn fit_report(facets: &[Triangle]) -> Result<Fit, GenError> {
 }
 
 /// Each facet's claim (normal, circumcenter, area) and the total area;
-/// degenerate facets and slivers make no claim.
-pub(super) fn data_of(facets: &[Triangle]) -> (Vec<Datum>, f64) {
+/// degenerate facets and slivers make no claim. The facet's own three
+/// vertices ride along (same order as the datums): the stated-line
+/// judge's tolerant re-read (#5273) measures each anchor's excursion
+/// against the facet's own footprint, which the datum alone does not
+/// carry.
+pub(super) fn data_of(facets: &[Triangle]) -> (Vec<Datum>, Vec<[Point3; 3]>, f64) {
     let mut data: Vec<Datum> = Vec::with_capacity(facets.len());
+    let mut verts: Vec<[Point3; 3]> = Vec::with_capacity(facets.len());
     let mut a_total = 0.0;
     for f in facets {
         let n = f.normal();
@@ -188,9 +193,10 @@ pub(super) fn data_of(facets: &[Triangle]) -> (Vec<Datum>, f64) {
             continue; // a sliver's circumcenter runs off to nowhere;
         }; // its good neighbors' areas carry the vote anyway
         data.push(Datum { n, p, a: area });
+        verts.push([f.a, f.b, f.c]);
         a_total += area;
     }
-    (data, a_total)
+    (data, verts, a_total)
 }
 
 /// The second moment of the normals, area-weighted: symmetric,
@@ -323,10 +329,26 @@ pub(super) fn judge(data: &[Datum], ax: Axis, rho: f64, a_total: f64) -> Option<
 /// [`judge`] with the concurrency share `ok_share` asked in place of
 /// [`OK_SHARE`] (the consensus gate of `axis_consensus.rs`).
 pub(super) fn judge_at(data: &[Datum], ax: Axis, rho: f64, a_total: f64, ok_share: f64) -> Option<f64> {
+    judge_admitting(data, ax, rho, a_total, ok_share, &[])
+}
+
+/// [`judge_at`] with per-facet admissions: `admit[i]` (parallel to
+/// `data`) counts facet i as meeting the axis for the SHARE alone, its
+/// disagreement already explained (the stated-line judge's
+/// anchor-excursion class, #5273). The coarseness and pencil gates run
+/// unchanged.
+pub(super) fn judge_admitting(
+    data: &[Datum],
+    ax: Axis,
+    rho: f64,
+    a_total: f64,
+    ok_share: f64,
+    admit: &[bool],
+) -> Option<f64> {
     let (u, o) = (ax.dir, ax.origin);
     let tol = (REL_TOL * rho).max(1e-9);
     let (mut sq, mut area_ok, mut area_ans) = (0.0, 0.0, 0.0);
-    for d in data {
+    for (i, d) in data.iter().enumerate() {
         let k = d.n.cross(u);
         let kn = k.dot(k).sqrt();
         if k.dot(k) > 1e-8 {
@@ -339,7 +361,7 @@ pub(super) fn judge_at(data: &[Datum], ax: Axis, rho: f64, a_total: f64, ok_shar
         if !dist.is_finite() {
             return None;
         }
-        if dist <= tol {
+        if dist <= tol || admit.get(i).copied().unwrap_or(false) {
             area_ok += d.a;
         }
         sq += d.a * dist * dist;

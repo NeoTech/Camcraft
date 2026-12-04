@@ -274,18 +274,23 @@ time. The current, authoritative tool list is whatever the client's
 | Area | Tools |
 |---|---|
 | Document and history | `open_project`, `save_project`, `get_job`, `get_selection`, `set_units`, `undo`, `redo` |
-| Models | `import_model`, `move_model`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `delete_model`, `set_model_link`, `vouch_model_fidelity` |
-| DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile` |
+| Help | `list_tips` |
+| Models and model groups | `import_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `delete_model`, `set_model_link`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group` |
+| DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile` |
 | Engraving text | `insert_text` |
+| Quick ops (shapes by dimensions) | `add_sketch_recipe`, `edit_sketch_recipe`, `add_quick_op` |
 | Outline-font text (closed shapes) | `insert_outline_text` |
-| Setups and work offsets | `add_setup`, `activate_setup`, `set_wcs`, `set_wcs_from_features`, `set_wcs_circle_centre`, `place_setup_origin`, `set_work_offset`, `load_machine`, `set_workholding_max_rpm`, `set_sheet_job`, `set_stock`, `fit_stock`, `set_raw_stock_only`, `set_operation_setup`, `delete_setup`, `set_program`, `set_setup_post`, `set_wcs_flip`, `edit_machine`, `get_rotary_stack`, `set_setup_nose_to_axis` |
+| Setups and work offsets | `add_setup`, `finish_setup_guide`, `activate_setup`, `set_wcs`, `set_wcs_from_features`, `set_wcs_circle_centre`, `place_setup_origin`, `set_work_offset`, `load_machine`, `set_workholding_max_rpm`, `set_sheet_job`, `set_part_in_spindle`, `set_table_station`, `get_setup_trunnion`, `set_setup_trunnion`, `set_stock`, `fit_stock`, `set_raw_stock_only`, `set_operation_setup`, `delete_setup`, `set_program`, `set_setup_post`, `set_wcs_flip`, `edit_machine`, `get_rotary_stack`, `set_setup_nose_to_axis` |
 | Fixtures and workholding | `add_fixture`, `remove_fixture`, `move_fixture`, `locate_part`, `get_fixture_findings`, `add_builtin_vise`, `set_vise`, `add_mod_vise_pair`, `set_mod_jaw`, `refit_mod_vise`, `add_accessory`, `set_accessory`, `add_fixture_plate`, `set_fixture_plate`, `place_on_plate`, `detect_plate_grid`, `get_plate_grid`, `turn_fixture`, `import_dxf_fixture`, `set_fixture_profile`, `derive_fixture_profile`, `get_fixture_profile`, `export_fixture_dxf` |
-| Tools and holders | `list_tool_catalog`, `add_tool`, `set_tool`, `import_tool_library`, `export_tool_library`, `list_holder_library`, `set_tool_holder`, `get_tool_cutter_profile`, `set_tool_cutter_profile`, `set_tool_cutter_params`, `edit_tool`, `delete_tool`, `import_tool_holder_dxf`, `export_tool_holder_dxf`, `convert_tool_step_to_profile` |
+| Tools and holders | `list_tool_catalog`, `add_tool`, `set_tool`, `import_tool_library`, `export_tool_library`, `list_holder_library`, `set_tool_holder`, `get_tool_cutter_profile`, `set_tool_cutter_profile`, `set_tool_cutter_params`, `edit_tool`, `delete_tool`, `duplicate_tool`, `rename_tool`, `import_tool_holder_dxf`, `export_tool_holder_dxf`, `convert_tool_step_to_profile` |
 | Materials and cutting data | `set_work_material`, `set_stock_material`, `suggest_cutting_data`, `apply_cutting_data` |
 | Tool bodies and numbers | `set_tool_number`, `get_tool_body`, `set_tool_body`, `set_lathe_tool_body`, `attach_tool_body_piece`, `remove_tool_body_piece`, `set_lathe_insert_zone`, `clear_tool_body` |
-| Operations | `list_operation_types`, `add_operation`, `edit_operation`, `delete_operation`, `rename_operation`, `reorder_operation`, `set_operation_coolant`, `get_thread_infeed`, `set_thread_infeed`, `mark_operation_reviewed`, `electrode_from_faces`, `save_cut_recipe`, `list_cut_recipes`, `apply_cut_recipe` |
+| Tool components and assemblies | `list_tool_components`, `get_tool_assembly`, `set_tool_assembly`, `upsert_tool_component`, `set_tool_component_mesh`, `delete_tool_component`, `sync_tool_component`, `save_library_component`, `delete_library_component`, `edit_user_holder`, `export_holders`, `import_holders`, `convert_tools_to_components` |
+| Operations | `list_operation_types`, `add_operation`, `face_to_size`, `edit_operation`, `delete_operation`, `rename_operation`, `reorder_operation`, `set_operation_coolant`, `get_thread_infeed`, `set_thread_infeed`, `mark_operation_reviewed`, `electrode_from_faces`, `save_cut_recipe`, `list_cut_recipes`, `apply_cut_recipe` |
+| Pattern folders | `create_pattern_folder`, `edit_pattern_folder`, `set_pattern_members`, `set_pattern_instance_enabled`, `delete_pattern_folder` |
+| Hole patterns from numbers (no model) | `add_hole_pattern` |
 | Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box` |
-| Generate, verify, post | `generate`, `verify`, `render_stock`, `get_post_options`, `set_post_options`, `post` |
+| Generate, verify, post | `generate`, `verify`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
 
 `list_operation_types` returns each operation kind's parameters, their
@@ -332,6 +337,30 @@ option fields. The options include `skip_stops`, `per_op`, `threading`
 Read that field before assuming that every detected hole became an
 operation. A refused Bore is not silently replaced by Drill.
 
+### Post scripts
+
+`list_posts {}` lists the built-in posts and the `.cps` files in your user
+posts folder. Each row gives the machine kinds that the post serves, its
+program units, its file extension and its declared options.
+`select_post {"post":"Haas"}` selects the document's post as one undo
+step. Give a `.cps` path for a script of your own, or `null` for the
+default post.
+
+`preview_post` runs a script and returns the program text. It writes no
+file. Give the script as `source` or `path`, and a `sample` (`Facing`,
+`Contour`, `Pocket`, `Drilling`) or no sample for the document's
+operations. A `machine` name applies to a sample only. The document
+preview uses the machine of its mount, as `post` does, and refuses a
+`machine` name. A script that fails returns `ok: false` and the 1-based line
+of the error. `save_post_script {"file":"my-post","source":"..."}` saves
+the script in the user posts folder (`CAMCRAFT_POSTS`, or the per-user
+data folder `camcraft/posts`). The file name must be a plain name. An
+existing file is replaced only with `"overwrite": true`. In a live app
+session, the app asks you before `save_post_script` and `select_post`.
+A headless server (`camcraft-cli mcp`) refuses `save_post_script` unless
+you start it with `--allow-post-save`. A post script decides the G-code,
+and no check reads its text.
+
 ### Agie nominal inspection
 
 Mount the Classic 2S template on the active setup. Place a DXF on the top of a 10 mm reference box and set the work Z origin at its top. Use `list_features` to identify the closed chain. Pass its ID, drawing name, operation name, 0.25 mm wire tool and the centre of the 3 mm hole to `create_agie_inspection`. The start coordinates are world XY in millimetres. The operation has no machining condition and can be saved and reopened.
@@ -351,6 +380,66 @@ Hurco WinMax `.TCM` libraries. Pass optional `format` (`"auto"`,
 `"inch"`, defaulting to document units for controller tables). See
 [Tools and tool libraries](@/guide/set-up/tools.md#machine-tool-tables-tormach-pathpilot-and-hurco-winmax)
 for field mapping and refusals.
+
+### Tool components and assemblies
+
+An indexable tool can be built from components: a holder or adapter, a
+cutter body with insert seats, and an insert. `list_tool_components`
+lists the built-in components, your component library and the
+components of the document. With `compatible_with` it keeps only the
+components that fit a given one, for example the cutter bodies that
+take an insert. `set_tool_assembly` stacks document components on a
+tool, and the tool's diameter, corner radius and holder body follow
+from the stack. `get_tool_assembly` reads the stack back.
+`upsert_tool_component` edits a shared component, and every tool built
+from it changes in the same undo step. `set_tool_component_mesh` gives
+a component its body from a STEP, STL or OBJ file, placed by its
+mounting frame, as a spindle or a lathe body. `edit_user_holder` edits a
+holder by its shape (taper, clamp, bore, gauge length, nose and largest
+diameter), as the holder form does, in one undo step.
+`sync_tool_component` takes the
+library copy of a component into the document.
+`save_library_component` and `delete_library_component` change your
+component library file. They are file edits and have no undo. Built-in
+components are read only.
+
+### Background generation and cancellation
+
+In **Headless** mode (`camcraft-cli mcp`), `generate` runs on a background
+worker thread (one operation at a time in program order for unnamed
+`generate {}`, skipping operations that are already current or were removed
+before their turn). Attached mode (`--connect`) remains synchronous.
+
+While a headless `generate` worker runs:
+
+- Other calls answer immediately on the session thread, so JSON-RPC replies
+  can arrive out of request order (matched by `id`).
+- `get_job` reads the live document immediately and reports the operation's
+  current status (`"never"` or `"stale"`) until the worker finishes and
+  lands the path (`"ok"`).
+- `save_project` answers immediately and writes the document as it currently
+  stands without the unlanded toolpath (normal read-only and stale-file
+  `overwrite` rules still apply).
+- A second `generate` is refused while a worker is active, including while a
+  cancelled worker is still stopping
+  (`generate: another generate is running (<name>) - wait for its worker to finish`).
+- `open_project` is refused while a worker runs
+  (`open_project: refused while generate runs (<name>) - wait for its worker to finish`).
+- Editing or undoing the target operation while its worker runs is allowed,
+  but when the worker finishes CamCraft checks that the operation and cached
+  path still match what was staged; if they changed, the result is discarded
+  and `generate` answers with an error
+  (`generate: <name> - discarded: the operation changed while it generated - generate it again`).
+- Sending the JSON-RPC notification `notifications/cancelled` with
+  `{ "requestId": <id> }` cancels a matching headless `generate`: remaining
+  queued operations are cleared, no response is sent for the notification or
+  the cancelled request id, and any in-flight result is dropped without
+  touching the document or undo history. Supported generators (such as 3D
+  Pocket and waterline finishing Z levels, and the start and post-rest
+  boundaries of a generation job) check cancellation cooperatively to stop
+  early and free the worker slot; other passes finish their current step
+  before releasing the slot. On standard input EOF, the server waits for a
+  non-cancelled active worker to finish and write its reply before exiting.
 
 ## Example session
 
@@ -382,30 +471,30 @@ undoable command with the same checks.
 
 What the pane offers:
 
-- **Provider** and **Model**. The presets are Anthropic (Cloud), OpenAI
-  Responses (Cloud), OpenAI Chat (Cloud), Gemini (Cloud), Offline local
-  (Ollama), Local Prompt-JSON and Local Q&A (Read-Only). A line under the
-  boxes shows the mode and whether the endpoint is Cloud or Local.
+- **Provider** and **Model**. The providers are Anthropic (Cloud), OpenAI
+  (ChatGPT models), Gemini (Cloud), Offline local (Ollama), Local Prompt-JSON
+  and Local Q&A (Read-Only). **Choose model** lists the provider's models. The
+  lines under it say where the provider runs and what the model can do.
 - **Offline only** refuses any cloud preset before anything is sent.
 - **Attach selection** sends your current selection with the prompt. It is
   off until you tick it. **Attach screenshot** is disabled: the pane says
   viewport screenshot capture is unavailable.
 - A **Prompt** box with **Send** and **Cancel**. Each tool the model calls
   shows as a card with its status.
-- **Native tools** mode runs tools directly, but asks first for **post**,
+- A model with tools runs them directly, but asks first for **post**,
   **open_project**, **save_project**, **import_model**,
-  **import_tool_library** and **export_tool_library**. **Prompt JSON
-  (confirm every edit)** mode asks before every tool that changes the
-  document. **Read-only Q&A** mode runs no tools and shows a banner. A
+  **import_tool_library** and **export_tool_library**. A local model without
+  tools, and **Local Prompt-JSON**, ask before every tool that changes the
+  document. **Local Q&A (Read-Only)** runs no tools and shows a banner. A
   prompt shows **Confirmation required**, the tool and its arguments, with
   **Allow** and **Deny**. Deny tells the model the user refused.
 - **Undo Turn** reverts all the changes of one chat turn in one click. It
   is disabled, and refuses, once you have made a later edit by hand.
 
 The native desktop pane connects to the cloud providers and local Ollama.
-Keys come from environment variables or the OS keychain; there is no key
-entry form. All local panel presets use Ollama, and the panel has no
-endpoint field. See [Use AI with CamCraft](@/guide/automate/ai.md) for
+Keys come from environment variables first, or from the OS keychain through
+**Set API key...** in the panel. All local panel presets use Ollama, and the
+panel has no endpoint field. See [Use AI with CamCraft](@/guide/automate/ai.md) for
 provider setup, external clients, current limits and four worked CAM tasks.
 
 ## Undo and redo
@@ -430,6 +519,16 @@ CamCraft window, a `git pull` or a colleague in a shared folder wrote it.
 The error names the file. Save to a different path, or call the tool again
 with `overwrite: true` to replace the file. In the window, Save shows a
 prompt for the same case.
+
+Some edits succeed with a top-level `warning` field rather than a refusal.
+For a **2D Pocket**, `add_operation`, `edit_operation`, `set_tool` and
+`set_operation_area` include `"warning"` when the tool has no position
+inside the exact region that `generate` will cut (after subtracting tool
+radius and `stock_to_leave`), warning that `generate` will refuse it as
+narrower than the tool. By contrast, a **Slot** `edit_operation` that
+changes `width`, `stock_to_leave` or `floor_radius` so the tool is wider
+than `width - 2 * stock_to_leave` is refused outright and leaves the
+document unchanged.
 
 ## Safety
 

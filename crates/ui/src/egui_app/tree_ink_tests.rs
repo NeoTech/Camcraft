@@ -32,10 +32,13 @@ fn tree_row_ink_clears_body_contrast_on_every_row_ground() {
                 // Only a selected row sits on the selection fill.
                 let selected = ground == "selection_bg";
                 let (label, suffix) = row_inks(&t, hidden, selected);
-                for (part, ink) in [("label", label), ("suffix", suffix)] {
+                // #655 contrast rule: the label is body text (4.5:1); the
+                // suffix and a hidden row's dimmed label are dim labels (3:1).
+                let label_floor = if hidden && !selected { contrast::DIM } else { contrast::BODY };
+                for (part, ink, floor) in [("label", label, label_floor), ("suffix", suffix, contrast::DIM)] {
                     let r = contrast::ratio(ink, bg);
                     assert!(
-                        r >= contrast::BODY,
+                        r >= floor,
                         "{name}: {part} (hidden={hidden}) {ink:?} on {ground} {bg:?} reads {r:.2}:1"
                     );
                 }
@@ -56,7 +59,8 @@ fn applied_theme_fills_both_egui_theme_slots() {
         for slot in [egui::Theme::Dark, egui::Theme::Light] {
             let v = &ctx.style_of(slot).visuals;
             assert_eq!(v.panel_fill, t.ink, "{name}: {slot:?} slot's panel is the table's ink");
-            assert_eq!(v.window_fill, t.ink_alt, "{name}: {slot:?} slot's window is the table's");
+            // #655: SolidCraft's model - windows on the panel ground.
+            assert_eq!(v.window_fill, t.ink, "{name}: {slot:?} slot's window is the table's");
             assert_eq!(v.override_text_color, Some(t.text), "{name}: {slot:?} slot's text");
             let (label, _) = row_inks(&t, false, false);
             let r = contrast::ratio(label, v.panel_fill);

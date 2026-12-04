@@ -54,6 +54,8 @@ enum KindWord {
     Probe,
     Torch,
     Waterjet,
+    // #4081: the laser head.
+    Laser,
     Electrode,
     ThreadMill,
     ThreadMillSingle,
@@ -63,6 +65,9 @@ enum KindWord {
     Dovetail,
     Lollipop,
     FormMill,
+    // #3573: the reamer and the counterbore.
+    Reamer,
+    Counterbore,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -152,6 +157,7 @@ impl Def {
                 KindWord::Probe => ToolKind::Probe,
                 KindWord::Torch => ToolKind::Torch,
                 KindWord::Waterjet => ToolKind::Waterjet,
+                KindWord::Laser => ToolKind::Laser,
                 KindWord::Electrode => ToolKind::Electrode,
                 KindWord::ThreadMill => ToolKind::ThreadMill,
                 KindWord::ThreadMillSingle => ToolKind::ThreadMillSingle,
@@ -161,6 +167,8 @@ impl Def {
                 KindWord::Dovetail => ToolKind::Dovetail,
                 KindWord::Lollipop => ToolKind::Lollipop,
                 KindWord::FormMill => ToolKind::FormMill,
+                KindWord::Reamer => ToolKind::Reamer,
+                KindWord::Counterbore => ToolKind::Counterbore,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,

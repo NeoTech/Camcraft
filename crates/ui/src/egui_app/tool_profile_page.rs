@@ -16,7 +16,6 @@
 use egui::{Align2, Color32, FontId, Pos2, Sense, Shape, Stroke, Ui, Vec2};
 
 use camcraft_app::spun::{SpunPoint, SpunProfile};
-use camcraft_app::tool_body_view;
 use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
 
@@ -24,9 +23,15 @@ use crate::state::{State, ToolColumn, is_spun_kind};
 
 /// The side view's size, logical px.
 const VIEW: Vec2 = Vec2::new(260.0, 230.0);
-const NOTE: Color32 = Color32::from_rgb(0x9E, 0xA8, 0xB8);
-const HOLDER: Color32 = Color32::from_rgb(230, 160, 60);
-pub(super) const BAD: Color32 = Color32::from_rgb(230, 90, 80);
+fn note_ink() -> Color32 {
+    crate::egui_app::theme::current().tool_note
+}
+fn holder_ink() -> Color32 {
+    crate::egui_app::theme::current().tool_holder
+}
+pub(super) fn bad_ink() -> Color32 {
+    crate::egui_app::theme::current().bad_ink
+}
 /// #2007: the points table's height. It is also its least height, so a
 /// table low on a scrolled page does not shrink to a few rows.
 const TABLE_H: f32 = 150.0;
@@ -189,7 +194,8 @@ fn profile_view(ui: &mut Ui, state: &mut State, u: Unit) {
     points_table(ui, state, u);
     let tool = state.tool_ui.to_tool();
     let points = state.tool_profile_ui.points.clone();
-    let check = if points.is_empty() { Err("No holder: the tool has none.".to_owned()) } else { tool_body_view::spun_preview(&tool, &points) };
+    // #2685: the same memoised check the preview reads - one per changed draft.
+    let check = if points.is_empty() { Err("No holder: the tool has none.".to_owned()) } else { super::tool_preview_inputs::holder_check(&tool, &points) };
     let cutter = camcraft_app::tool_cutter::shown(&tool, state.editor_tool_cutter().as_ref()).map(|c| c.outline()).unwrap_or_default();
     let holder: Vec<(f64, f64)> = check.as_ref().map_or_else(|_| points.iter().map(|p| (p.z, p.r)).collect(), SpunProfile::outline);
     side_view(ui, &tool, (&cutter, true), (&holder, check.is_ok()), u);
@@ -209,7 +215,7 @@ fn profile_view(ui: &mut Ui, state: &mut State, u: Unit) {
             ));
         }
         Err(e) => {
-            ui.colored_label(BAD, e);
+            ui.colored_label(bad_ink(), e);
         }
     }
 }
@@ -259,9 +265,12 @@ pub(super) fn points_grid(ui: &mut Ui, u: Unit, points: &mut [SpunPoint], editab
                 ui.end_row();
                 for (i, p) in points.iter_mut().enumerate() {
                     ui.label(format!("{}", i + 1));
-                    len_cell(ui, u, &mut p.z);
-                    len_cell(ui, u, &mut p.r);
-                    len_cell(ui, u, &mut p.arc);
+                    // #1119: a table cell has no row label; each carries
+                    // its point and column as its accessible name.
+                    let at = i + 1;
+                    let _ = super::fields::named(len_cell(ui, u, &mut p.z), &format!("Point {at} height"));
+                    let _ = super::fields::named(len_cell(ui, u, &mut p.r), &format!("Point {at} radius"));
+                    let _ = super::fields::named(len_cell(ui, u, &mut p.arc), &format!("Point {at} arc"));
                     if i + 1 < n && ui.small_button("+").on_hover_text("insert a point after this one").clicked() {
                         insert = Some(i);
                     } else if i + 1 >= n {
@@ -279,16 +288,22 @@ pub(super) fn points_grid(ui: &mut Ui, u: Unit, points: &mut [SpunPoint], editab
 }
 
 /// A compact unit-lens length cell (the `fields::num` law, narrower).
-pub(super) fn len_cell(ui: &mut Ui, u: Unit, v: &mut f64) {
-    let w = [54.0, ui.spacing().interact_size.y];
-    if u == Unit::Millimeters {
-        ui.add_sized(w, egui::DragValue::new(v).speed(0.1));
+/// Inside an open property row the row's label names it (#1119).
+pub(super) fn len_cell(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Response {
+    use super::fields::numeric::{Field, UNBOUNDED, add};
+    let size = Some(egui::vec2(54.0, ui.spacing().interact_size.y));
+    // #5038: the seam's commit policy - focus without typing writes nothing.
+    let r = if u == Unit::Millimeters {
+        add(ui, v, UNBOUNDED, Field { size, ..Field::new(0.1) })
     } else {
         let mut d = units::to_display(*v, u);
-        if ui.add_sized(w, egui::DragValue::new(&mut d).speed(0.1 / 25.4)).changed() {
+        let r = add(ui, &mut d, UNBOUNDED, Field { size, ..Field::new(0.1 / 25.4) });
+        if r.changed() {
             *v = units::from_display(d, u);
         }
-    }
+        r
+    };
+    super::layout::name_by_row(ui, r)
 }
 
 /// The flat side view: the cutter, neck and shank outline and the
@@ -300,13 +315,14 @@ pub(super) fn side_view(ui: &mut Ui, tool: &Tool, cutter: (&[(f64, f64)], bool),
     const PAD: f32 = 16.0;
     let (resp, painter) = ui.allocate_painter(VIEW, Sense::hover());
     let rect = resp.rect;
-    painter.rect_filled(rect, 4.0, Color32::from_rgb(24, 26, 31));
+    let pal = crate::egui_app::theme::current();
+    painter.rect_filled(rect, 4.0, pal.tool_ground);
     let ((cutter, cutter_ok), (holder, ok)) = (cutter, holder);
     let all = || cutter.iter().chain(holder.iter()).filter(|q| q.0.is_finite() && q.1.is_finite());
     let r_max = all().fold(0.0f64, |a, q| a.max(q.1));
     let z_max = all().fold(0.0f64, |a, q| a.max(q.0));
     if r_max <= 0.0 || z_max <= 0.0 {
-        painter.text(rect.center(), Align2::CENTER_CENTER, "enter dimensions", FontId::proportional(11.0), NOTE);
+        painter.text(rect.center(), Align2::CENTER_CENTER, "enter dimensions", FontId::proportional(11.0), note_ink());
         return;
     }
     // The tool sits left of centre; the right margin holds the labels.
@@ -314,7 +330,7 @@ pub(super) fn side_view(ui: &mut Ui, tool: &Tool, cutter: (&[(f64, f64)], bool),
     let base_y = rect.max.y - PAD;
     let scale = ((rect.width() * 0.34) / r_max as f32).min((rect.height() - 2.0 * PAD) / z_max as f32).max(f32::EPSILON);
     let at = |z: f64, r: f64| Pos2::new(axis_x + r as f32 * scale, base_y - z as f32 * scale);
-    painter.line_segment([Pos2::new(axis_x, rect.min.y + 4.0), Pos2::new(axis_x, rect.max.y - 4.0)], Stroke::new(1.0, Color32::from_rgb(70, 74, 84)));
+    painter.line_segment([Pos2::new(axis_x, rect.min.y + 4.0), Pos2::new(axis_x, rect.max.y - 4.0)], Stroke::new(1.0, pal.tool_axis));
     let zc = tool.flute_len.max(0.0);
     let slices = |o: &[(f64, f64)], fill: &dyn Fn(f64) -> Color32| {
         for w in o.windows(2) {
@@ -325,10 +341,10 @@ pub(super) fn side_view(ui: &mut Ui, tool: &Tool, cutter: (&[(f64, f64)], bool),
         }
     };
     if cutter_ok {
-        slices(cutter, &|zm| if zm < zc { Color32::from_rgb(168, 178, 192) } else { Color32::from_rgb(122, 130, 142) });
+        slices(cutter, &|zm| if zm < zc { pal.tool_flute } else { pal.tool_shank });
     }
     if ok {
-        slices(holder, &|_| Color32::from_rgba_unmultiplied(230, 160, 60, 90));
+        slices(holder, &|_| crate::egui_app::theme::with_alpha(pal.tool_holder, 90));
     }
     let outline = |o: &[(f64, f64)], ink: Color32| {
         let mut pts: Vec<Pos2> = o.iter().map(|&(z, r)| at(z, r)).collect();
@@ -337,15 +353,15 @@ pub(super) fn side_view(ui: &mut Ui, tool: &Tool, cutter: (&[(f64, f64)], bool),
             painter.add(Shape::closed_line(pts, Stroke::new(1.0, ink)));
         }
     };
-    outline(cutter, if cutter_ok { Color32::from_rgb(214, 220, 228) } else { BAD });
-    outline(holder, if ok { HOLDER } else { BAD });
+    outline(cutter, if cutter_ok { pal.tool_edge } else { pal.bad_ink });
+    outline(holder, if ok { holder_ink() } else { bad_ink() });
     // Heights: flute top, the holder's foot (stickout) and top (gauge).
     let small = FontId::proportional(10.0);
     let tick = |z: f64, what: &str| {
         if z.is_finite() && z > 0.0 {
             let y = base_y - z as f32 * scale;
-            painter.line_segment([Pos2::new(axis_x + 4.0, y), Pos2::new(rect.max.x - 4.0, y)], Stroke::new(0.5, Color32::from_rgb(80, 86, 98)));
-            painter.text(Pos2::new(rect.max.x - 4.0, y - 1.0), Align2::RIGHT_BOTTOM, format!("{what} {}", units::len(z, u, 1)), small.clone(), NOTE);
+            painter.line_segment([Pos2::new(axis_x + 4.0, y), Pos2::new(rect.max.x - 4.0, y)], Stroke::new(0.5, pal.tool_grid));
+            painter.text(Pos2::new(rect.max.x - 4.0, y - 1.0), Align2::RIGHT_BOTTOM, format!("{what} {}", units::len(z, u, 1)), small.clone(), note_ink());
         }
     };
     tick(zc, "flutes");
@@ -355,13 +371,13 @@ pub(super) fn side_view(ui: &mut Ui, tool: &Tool, cutter: (&[(f64, f64)], bool),
     } else {
         tick(zc + tool.shank_len.max(0.0), "shank");
     }
-    painter.text(Pos2::new(axis_x, rect.max.y - 2.0), Align2::CENTER_BOTTOM, format!("Ø {}", units::len(tool.diameter, u, 2)), small.clone(), NOTE);
+    painter.text(Pos2::new(axis_x, rect.max.y - 2.0), Align2::CENTER_BOTTOM, format!("Ø {}", units::len(tool.diameter, u, 2)), small.clone(), note_ink());
     painter.text(
         rect.min + Vec2::new(6.0, 4.0),
         Align2::LEFT_TOP,
         format!("shank Ø {} {}", units::len(tool.shank_d, u, 2), u.suffix()),
         small,
-        NOTE,
+        note_ink(),
     );
 }
 

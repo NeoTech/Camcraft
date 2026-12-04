@@ -144,6 +144,14 @@ impl StagedGeneration {
     pub fn finish(self) -> Result<GenerateOperation, CommandError> {
         self.0.finish()
     }
+
+    /// #3035: [`finish`](Self::finish) with `cancel` as this thread's
+    /// cancel flag. When the flag is set, the job stops at its next cancel
+    /// point and refuses with no path.
+    pub fn finish_cancellable(self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<GenerateOperation, CommandError> {
+        let _scope = camcraft_motion::cancel::Scope::install(cancel);
+        self.0.finish()
+    }
 }
 
 impl Command for GenerateOperation {

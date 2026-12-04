@@ -9,7 +9,7 @@
 // used; original work. Structure follows our own tormach.cps (coolant and
 // after-operation handling as in mazak.cps); the goldens lock this file's
 // decisions.
-description = "grblHAL (3-axis mill, G20/G21 from the document, G73/G81/G82/G83/G86/G89, G2/G3, G98; no G41/G42, no G84, no probing macros)";
+description = "grblHAL (3-axis mill, G20/G21 from the document, G73/G81/G82/G83/G86/G89, G2/G3, G99; no G41/G42, no G84, no probing macros)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -25,6 +25,8 @@ afterModes = true;   // reads PARAM AfterOperation (#110)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
 explains = "paren"; // #1389: trailing RS-274 comments; shared helper guards their text
+explainWords = { "G92.1": "CLEAR G92 OFFSETS" }; // #4292: grblHAL G-code reference, G92.1
+millSpindleReverse = true; // #4292: reads PARAM MillSpindle (#988): M4 for a left-hand-cut mill (grblHAL G-code reference, M3 / M4)
 
 declaredOptions = {
   showSequenceNumbers: {
@@ -48,6 +50,8 @@ declaredOptions = {
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
+  // #4292: off by default - some senders set the work zero with G92, and G92.1 removes it.
+  clearG92: { type: "boolean", title: "Clear G92 offsets (G92.1)", group: "Behavior", description: "Write G92.1 in the header to clear a G92 offset left on the control. Keep it off when the sender sets the work zero with G92", default: false },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -56,13 +60,14 @@ declaredOptions = {
 // ---------------------------------------------------------------- state
 var wcsWord = "G54";       // from the WorkOffset PARAM
 var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
+var spinRev = false;       // PARAM MillSpindle reverse (#988, #4292): this section's spindle runs M4
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
 var loadedTool = null;     // #3445: the tool this program wrote M6 for; null = unknown
 var inCycle = false;       // a cycle group is open; its chain is suppressed
-var cycleSig = "";         // g|Z|R|Q of the open group (modal X Y holes)
-var retractSet = false;    // G98 written once per program
+var cycleSig = "";         // cycle words of the open group (modal X Y holes)
+var cycX = 0, cycY = 0, cycR = 0;  // the open group's hole and return plane
 var coolant = "";          // the M-code this section started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
 var afterAsk = "";         // the section's PARAM AfterOperation (#110), none when unstated
@@ -331,7 +336,7 @@ function onOpen() {
   note(clean(nm) || "CAMCRAFT");
   invertedNotes();
   writeHeaderExtras();
-  block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G80"]);
+  block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G80", optBool("clearG92", false) ? "G92.1" : ""]);  // #4292
 }
 // The machine's inverted linear axes (#375): the engine has mirrored the
 // stream into the controller's frame, and the header says so, one note
@@ -395,7 +400,8 @@ function workOffsetName(n) { return "G" + (53 + n); }
 
 function onParameter(name, value) {
   commentParam(name, value);
-  if (name === "OperationName") coolantOp = String(value || "");
+  if (name === "OperationName") { coolantOp = String(value || ""); spinRev = false; }
+  if (name === "MillSpindle") { spinRev = String(value || "") === "reverse"; return; }  // #4292
   if (name === "Coolant") { coolantAsk = String(value || "flood"); return; }
   if (name === "AfterOperation") { afterAsk = String(value || ""); return; }
   if (name === "SetupChange") { setupNext = clean(value); return; }
@@ -473,7 +479,7 @@ function startPreamble() {
   }
   // A touch probe states 0 rpm: no spindle start and no cutting fluid.
   var touchProbe = spindleWait && !(sRpm > 0);
-  if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), "M3"]); spindleOn = true; }
+  if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;
   coolant = touchProbe ? "" : coolantFor(coolantAsk);
@@ -511,8 +517,7 @@ function endPreamble() {
   restorePlane();            // the plane never leaks past its section
   sectionOpen = false;
   smoothOff();
-  if (inCycle) block(["G80"]);
-  inCycle = false;
+  endCycle();
   if (coolant) block(["M9"]);
   coolant = "";
   coolantAsk = "flood";      // the next section states its own ask
@@ -593,19 +598,32 @@ function startXY(p) {  // false: refused (#1682), the caller writes nothing
   return true;
 }
 
-// While a canned-cycle group is open its expanded hole chain is the
-// cycle block's business only.
+// #994: suppress only the expanded chain on the hole, at or below R.
+// Cancel before writing the stream's hop, traverse, or exit.
+function onHole(p) {
+  return Math.abs(p.X - cycX) < 1e-6 && Math.abs(p.Y - cycY) < 1e-6 && p.Z <= cycR + 1e-6;
+}
+function endCycle() {
+  if (inCycle) block(["G80"]);
+  inCycle = false;
+}
 function onRapid() {
   startPreamble();
   seeZ(properties.Z);
-  if (!tiltOk(properties) || inCycle) return;
+  if (!tiltOk(properties)) return;
+  if (inCycle && onHole(properties)) return;
+  endCycle();
   if (!xyFirst(properties.X, properties.Y, properties.Z)) return;  // #1682: refused - the move is not written
   block(["G0"].concat(xyz(properties)));
 }
 function onLinear() {
   startPreamble();
   seeZ(properties.Z); seeZ(properties.StartZ);
-  if (!tiltOk(properties) || inCycle) return;
+  if (!tiltOk(properties)) return;
+  if (inCycle) {
+    if (!onHole(properties)) msg("a cutting move leaves its hole inside a canned-cycle group");
+    return;
+  }
   if (spindleStopped("feed move G1")) return;
   if (!startXY(properties)) return;  // #1682: refused - the move is not written
   block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
@@ -615,7 +633,8 @@ function onCircular() {
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
   var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
-  if (!tiltOk(properties) || inCycle) return;
+  if (!tiltOk(properties)) return;
+  if (inCycle) { msg("an arc cannot be part of a canned-cycle hole chain"); return; }
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G2" : "G3"))) return;
   var p = properties;
   seeZ(p.Z); seeZ(p.StartZ);
@@ -708,6 +727,33 @@ function emitArcWithRadius(p, g, fwd) {
 // (and G33 depends on the driver), so a tap is refused by name - a tap
 // cannot be plain moves.
 function secs(s) { return trim(Number(s).toFixed(3)); }
+// #1028: when the input omits the approach, move over the hole at the
+// section's hop and only then descend to R. An open group has
+// already returned to R, even if the last expanded move was suppressed.
+function cycleSeat(p) {
+  if (xyUnknown) return xyFirst(p.X, p.Y, p.R);
+  var x = inCycle ? cycX : p.StartX, y = inCycle ? cycY : p.StartY;
+  var z = inCycle ? cycR : p.StartZ;
+  var away = Math.abs(x - p.X) >= 1e-6 || Math.abs(y - p.Y) >= 1e-6;
+  if (away) {
+    if (!has(hopZ)) {
+      msg("a canned cycle is read away from its hole with no rapid to it, and the section states no RetractPlane to traverse at");
+      return false;
+    }
+    endCycle();
+    var top = Math.max(hopZ, p.R);
+    if (z < top - 1e-6) {
+      block(["G0", wo("Z", top, orgZ)]);
+      z = top;
+    }
+    block(["G0", wo("X", p.X, orgX), wo("Y", p.Y, orgY)]);
+  }
+  if (Math.abs(z - p.R) >= 1e-6) {
+    endCycle();
+    block(["G0", wo("Z", p.R, orgZ)]);
+  }
+  return true;
+}
 function onCycle() {
   startPreamble();
   restorePlane();            // a cycle drills along G17's Z
@@ -756,17 +802,16 @@ function onCycle() {
     return;
   }
   if (spindleStopped("canned cycle " + g)) return;
-  if (!xyFirst(p.X, p.Y)) return;  // a cycle as the first move: its first hole (#1682: refused - not written)
-  var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q;
+  if (!cycleSeat(p)) return;
+  var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q + "|" + p.FeedRate;
   // #2360 (as #2350 for Haas): P is sticky in the dwell cycles, so a
   // changed dwell reopens the cycle and each hole posts its own P.
   if (g === "G82" || g === "G86" || g === "G89") sig += "|" + secs(dwell);
   if (inCycle && sig === cycleSig) {
     block([wo("X", p.X, orgX), wo("Y", p.Y, orgY)]);
   } else {
-    if (inCycle) block(["G80"]);
-    // The chain retracts to its initial (clearance) level each hole.
-    if (!retractSet) { block(["G98"]); retractSet = true; }
+    endCycle();
+    block(["G99"]);          // return to R; the stream supplies the hop
     // Q is an increment (peck depth), not a position: no origin shift.
     var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), wo("R", p.R, orgZ)];
     if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
@@ -779,6 +824,7 @@ function onCycle() {
     block(words);
     cycleSig = sig;
   }
+  cycX = p.X; cycY = p.Y; cycR = p.R;
   inCycle = true;
 }
 

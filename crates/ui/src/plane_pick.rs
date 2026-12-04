@@ -30,11 +30,7 @@ pub struct PlanePick {
 /// click anywhere on a face - near its edge included - takes the face.
 /// A paused draft of the same setup resumes with its pick kept (#664).
 pub fn arm(state: &mut State, setup: &str) {
-    crate::axis_pick::disarm(state); // #557: one draft collects at a time
-    state.points_pick = None; // #555
-    state.cylinder_pick = None; // #771
-    state.origin_pick = None; // #771
-    crate::wcs_pick::disarm(state); // #701: one draft collects at a time
+    crate::pick_collectors::activate(state, crate::pick_collectors::Collector::Plane);
     match state.plane_pick.as_mut().filter(|d| d.setup == setup) {
         Some(d) => d.picking = true,
         None => state.plane_pick = Some(PlanePick { setup: setup.to_owned(), picks: Vec::new(), picking: true }),

@@ -43,7 +43,7 @@ impl Default for Draft {
 
 /// One setup row's control.
 pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
-    let id = ui.id().with(("setup_points_draft", setup));
+    let id = ui.scope_id().with(("setup_points_draft", setup));
     let mut d: Draft = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, Draft::default));
     if !state.setup_pick_rows.iter().any(|s| s == setup) {
         state.setup_pick_rows.push(setup.to_owned()); // #664: the rows are on screen
@@ -65,7 +65,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
                 crate::points_pick::arm(state, setup);
             }
         }
-        ComboBox::from_id_salt(("setup_points_plane", setup))
+        let r = ComboBox::from_id_salt(("setup_points_plane", setup))
             .selected_text(pick::plane_label(d.plane))
             .show_ui(ui, |ui| {
                 for p in PLANES {
@@ -74,6 +74,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
             })
             .response
             .on_hover_text("The plane the three points are laid on.");
+        // #1119: no label beside it; the combo carries a plain name.
+        let _ = super::fields::named(r, "Points plane");
     });
     ui.horizontal(|ui| {
         ui.label("     ");

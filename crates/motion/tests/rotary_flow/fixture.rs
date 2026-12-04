@@ -191,6 +191,7 @@ pub fn params<'a>(tool: &'a Tool, stepover: Option<f64>) -> RotaryFlowParams<'a>
         feed: 400.0,
         plunge_feed: 100.0,
         climb: true,
+        link_style: camcraft_motion::multiaxis::RotaryLinkStyle::Lift,
     }
 }
 

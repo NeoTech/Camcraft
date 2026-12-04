@@ -5,7 +5,7 @@
 //! start.
 //! Provenance: our own page law; no vendor material consulted.
 
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::commands::{AddTool, CreateOperation};
@@ -67,7 +67,9 @@ fn draft(h: &Harness<'static, State>) -> PathPicks {
 
 #[test]
 fn the_turning_kinds_show_both_point_groups_off_by_default() {
-    for ty in [OpType::Facing, OpType::ProfileRough, OpType::ProfileFinish] {
+    // #3331 slice 2: Chamfering, Taper Turning and Multi-Pass Turning too.
+    let kinds = [OpType::Facing, OpType::ProfileRough, OpType::ProfileFinish, OpType::Chamfering, OpType::TaperTurning, OpType::MultiPassTurning];
+    for ty in kinds {
         let harness = opened(ty);
         for label in [START_GROUP, EXIT_GROUP, "Start point stated", "Exit point stated"] {
             assert!(harness.query_by_label(label).is_some(), "{ty:?} has {label} on Geometry");

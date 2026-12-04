@@ -13,7 +13,7 @@ use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
 use crate::verify::Warning;
 
-use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
+use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
 
 /// Create an operation entity. Deliberately does not generate: a new
 /// operation reads "never generated" until `GenerateOperation` runs, the
@@ -120,7 +120,9 @@ impl CreateOperation {
             skims: Vec::new(),
             four_axis: None,
             sharp_corners: false,
+            overlap: 0.0,
             lead_arc_radius: None,
+            compensation: Default::default(),
         });
         Self::build(world, name, tool, src, params, true, false)
     }
@@ -137,7 +139,7 @@ impl CreateOperation {
         if name.is_empty() {
             return Err(CommandError::Invalid("operation name must not be empty".into()));
         }
-        if model::find_by_name(world, name).is_some() {
+        if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         tool_door(world, &params, tool)?;
@@ -173,6 +175,8 @@ impl CreateOperation {
         // (AGENTS.md: validate early), not deep in the generator - and
         // so is a From: Selection height its source cannot answer.
         heights_gate(world, setup.as_deref(), &src, &params)?;
+        // #2774: a rotary height read as a radius must clear the bar.
+        rotary_radial_gate(world, setup.as_deref(), &src, &params)?;
         if let Some(msg) = crate::operation::side_sane(world, &params, &src) {
             return Err(CommandError::Invalid(msg));
         }
@@ -249,7 +253,7 @@ impl PasteOperation {
         mut operation: Operation,
         needs_review: Vec<String>,
     ) -> Result<Self, CommandError> {
-        if name.trim().is_empty() || model::find_by_name(world, name).is_some() {
+        if name.trim().is_empty() || !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
         if let Some(setup_name) = &operation.setup
@@ -269,11 +273,14 @@ impl PasteOperation {
             return Err(CommandError::Invalid("copied operation parameters are not usable".into()));
         }
         heights_gate(world, context, &operation.src, &operation.params)?;
+        // #2774: a rotary height read as a radius must clear the bar.
+        rotary_radial_gate(world, context, &operation.src, &operation.params)?;
         if let Some(msg) = crate::operation::side_sane(world, &operation.params, &operation.src) {
             return Err(CommandError::Invalid(msg));
         }
         family_gate(world, context, &operation.params)?;
         tool_gate(world, &operation.params, &operation.tool)?;
+        slot_gate(world, context, &operation.src, &operation.params, &operation.tool)?;
         wire_gate(world, context, &operation.tool, &operation.params)?;
         area_gate(world, context, &operation.src, &operation.params)?;
         operation.stamp = None;
@@ -313,6 +320,8 @@ pub struct DeleteOperation {
     cache: Option<(ClPath, Vec<Warning>)>,
     location: Location,
     meta: OperationMeta,
+    /// #3012: the operation leaves its pattern folder; undo puts it back.
+    member_drop: Option<crate::commands::pattern_folder::MemberDrop>,
 }
 
 impl DeleteOperation {
@@ -329,6 +338,7 @@ impl DeleteOperation {
             cache,
             location: model::transform_of(world, &entity).unwrap_or_default(),
             meta: model::operation_meta_of(world, &entity),
+            member_drop: crate::commands::pattern_folder::MemberDrop::of(world, name),
         })
     }
 }
@@ -338,9 +348,15 @@ impl Command for DeleteOperation {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::remove(world, &entity);
         }
+        if let Some(drop) = &self.member_drop {
+            drop.write(world, true);
+        }
     }
 
     fn invert(&self, world: &World) {
+        if let Some(drop) = &self.member_drop {
+            drop.write(world, false);
+        }
         if model::find_by_name(world, &self.name).is_some() {
             return; // already restored (idempotent redo path)
         }

@@ -21,9 +21,8 @@ fn the_light_viewport_is_light_and_the_dark_one_stays_dark() {
     assert!(light_ground(Tokens::LIGHT.viewport), "light column's viewport must read light");
     assert!(!light_ground(Tokens::DARK.viewport), "dark column's viewport must stay dark");
     assert_ne!(Tokens::LIGHT.viewport, Tokens::DARK.viewport);
-    // The dark ground is the clear colour the viewport always drew
-    // (0.09, 0.10, 0.12 on an 8-bit target), so the dark look is unchanged.
-    assert_eq!(Tokens::DARK.viewport, Color32::from_rgb(23, 26, 31));
+    // #655: the dark ground is SolidCraft's dark viewport.
+    assert_eq!(Tokens::DARK.viewport, solidcraft_theme::Tokens::dark().viewport_top);
 }
 
 #[test]
@@ -39,10 +38,32 @@ fn every_overlay_ink_clears_3_to_1_on_the_light_viewport() {
 fn the_light_palette_move_inks_clear_3_to_1() {
     let p = &Semantic::OFF_LIGHT_GROUND;
     let ground = Tokens::LIGHT.viewport;
-    for (name, c) in [("feed", p.feed), ("rapid", p.rapid), ("plunge", p.plunge)] {
+    for (name, c) in [("feed", p.feed), ("rapid", p.rapid), ("plunge", p.plunge), ("arrow", p.arrow)] {
         let r = contrast::ratio(ink(c), ground);
         assert!(r >= GRAPHIC, "{name} on the light viewport reads {r:.2}:1, under {GRAPHIC}:1");
     }
+}
+
+/// #2261: the direction arrows wear a second colour in every set: it
+/// clears 3:1 on its own viewport ground and stands apart from the feed
+/// it sits on for normal vision too (the remaps hold it for their eyes
+/// through `must_distinguish`). The house set is the teal the maintainer
+/// asked for.
+#[test]
+fn every_arrow_ink_reads_on_its_ground_and_apart_from_the_feed() {
+    for light in [false, true] {
+        let ground = if light { Tokens::LIGHT.viewport } else { Tokens::DARK.viewport };
+        for mode in [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan] {
+            let p = palette_for(mode, light);
+            let r = contrast::ratio(ink(p.arrow), ground);
+            assert!(r >= GRAPHIC, "{mode:?} light {light}: the arrow reads {r:.2}:1");
+            let wide = |c: [f32; 3]| [f64::from(c[0]), f64::from(c[1]), f64::from(c[2])];
+            let d = cvd::seen_apart(wide(p.arrow), wide(p.feed), ColorVision::Off);
+            assert!(d >= MIN_DE00, "{mode:?} light {light}: arrow/feed CIEDE2000 {d:.1}");
+        }
+    }
+    assert_eq!(Semantic::OFF.arrow, [0.10, 0.78, 0.82], "teal on the dark ground");
+    assert_eq!(Semantic::OFF_LIGHT_GROUND.arrow, [0.00, 0.42, 0.47], "deep teal on the light ground");
 }
 
 #[test]
@@ -105,17 +126,19 @@ fn the_dark_cube_keeps_its_greys() {
 }
 
 #[test]
-fn light_hover_is_the_viewport_grey_with_dark_ink_and_dark_keeps_its_accent() {
+fn light_hover_is_solidcraft_s_hover_with_dark_ink_and_dark_too() {
     let light = Tokens::LIGHT.visuals();
-    assert_eq!(Tokens::LIGHT.field_hover, Tokens::LIGHT.viewport);
+    // #655: SolidCraft's hover fill, in both themes.
+    assert_eq!(Tokens::LIGHT.field_hover, solidcraft_theme::Tokens::light().hover);
     assert_eq!(light.widgets.hovered.weak_bg_fill, Tokens::LIGHT.field_hover);
     let r = contrast::ratio(light.widgets.hovered.fg_stroke.color, light.widgets.hovered.weak_bg_fill);
     assert!(r >= contrast::BODY, "light hover ink reads {r:.2}:1");
     // Title bars wear the window fill, never egui's dark default grey.
     assert_eq!(light.widgets.open.weak_bg_fill, Tokens::LIGHT.ink_alt);
     let dark = Tokens::DARK.visuals();
-    assert_eq!(dark.widgets.hovered.weak_bg_fill, Tokens::DARK.accent);
-    assert_eq!(dark.widgets.hovered.fg_stroke.color, Color32::WHITE);
+    assert_eq!(dark.widgets.hovered.weak_bg_fill, Tokens::DARK.field_hover);
+    let r = contrast::ratio(dark.widgets.hovered.fg_stroke.color, dark.widgets.hovered.weak_bg_fill);
+    assert!(r >= contrast::BODY, "dark hover ink reads {r:.2}:1");
 }
 
 #[test]
@@ -180,9 +203,9 @@ fn the_light_colour_vision_sets_pass_the_cvd_gate_and_clear_3_to_1() {
 }
 
 #[test]
-fn the_dark_title_bar_keeps_eguis_own_open_fill() {
+fn the_dark_title_bar_wears_the_header_ground() {
+    // #655: SolidCraft's model - title bars on the header ground, body ink.
     let dark = Tokens::DARK.visuals();
-    let egui_dark = egui::Visuals::dark();
-    assert_eq!(dark.widgets.open.weak_bg_fill, egui_dark.widgets.open.weak_bg_fill);
-    assert_eq!(dark.widgets.open.fg_stroke, egui_dark.widgets.open.fg_stroke);
+    assert_eq!(dark.widgets.open.weak_bg_fill, Tokens::DARK.ink_alt);
+    assert_eq!(dark.widgets.open.fg_stroke.color, Tokens::DARK.text);
 }

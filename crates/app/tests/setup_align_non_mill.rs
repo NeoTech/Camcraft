@@ -109,6 +109,9 @@ fn plasma_params() -> OpParams {
         small_hole_dia: 32.0, small_hole_feed: 0.65, overburn: 1.0, feed: Some(2500.0),
         pierce_height: None, cut_height: None, pierce_delay: None,
         picks: Default::default(),
+        rules: Default::default(),
+        tabs: None,
+        leads: Default::default(),
     })
 }
 
@@ -232,7 +235,9 @@ fn wire_edm_2axis_and_4axis_ruled_cut_like_baked() {
             SrcRef::Entity("slug".into())
         };
         let op = WireContourOp {
+        overlap: 0.0,
             lead_arc_radius: None,
+            compensation: Default::default(),
             top_z: Height::of(HeightReference::TopOfModel, 0.0),
             bottom_z: Height::of(HeightReference::BottomOfModel, 0.0),
             condition: "C110".into(), side: WireSide::Punch, picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-25.0, 0.0))], exit: Vec::new() }, tabs: None, capture: true, both_pieces_restrained: false, stock_centered_in_xy_travel: false,

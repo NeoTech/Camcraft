@@ -274,10 +274,15 @@ fn rotary(coarse: Option<f64>, clearance: f64) -> World {
     h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar)).with_fidelity(coarse));
     let params = OpParams::RotaryContour {
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: Height::fixed(clearance),
         retract_z: None,
         top_z: Height::fixed(14.0),
         bottom_z: Height::fixed(-14.0),
+        clearance_r: None,
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,

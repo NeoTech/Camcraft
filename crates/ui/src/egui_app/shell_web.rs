@@ -20,7 +20,6 @@ use std::rc::Rc;
 
 use eframe::wasm_bindgen::JsCast as _;
 use eframe::web_sys;
-use egui_dock::DockState;
 use egui_wgpu::wgpu;
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -28,7 +27,8 @@ use crate::state::State;
 use crate::trace::eye::StockEye;
 use crate::viewport::View3D;
 
-use super::shell::{build_dock, shell_layout, Tab, VIEW3D_FORMAT};
+use super::shell::{shell_layout, VIEW3D_FORMAT};
+use super::workspace::Workspace;
 use super::{gpu, icons, theme, view_pass, world};
 
 /// The page element that carries start-up state and refusals.
@@ -110,7 +110,7 @@ fn report(state: &str, text: &str) {
 /// are eframe's (`Frame::wgpu_render_state`); the shell keeps only what it
 /// draws with them.
 struct WebShell {
-    dock_state: DockState<Tab>,
+    dock_state: Workspace,
     view: View3D,
     stock_eye: Option<StockEye>,
     eye_slot: EyeSlot,
@@ -145,7 +145,9 @@ impl WebShell {
         let scene_digest = scene.digest();
         view.set_document(&rs.device, &rs.queue, &scene.parts);
         view.set_shade(&rs.device, &rs.queue, &scene.shade);
-        view.set_overlay(&rs.device, &rs.queue, &scene.overlay);
+        view.set_overlay(&rs.device, &rs.queue, &scene.overlay.flat());
+        view.set_arrows(&rs.device, &rs.queue, &scene.arrows.flat());
+        view.set_marks(&rs.device, &rs.queue, &scene.marks.flat());
         let view_tex =
             rs.renderer
                 .write()
@@ -169,7 +171,7 @@ impl WebShell {
         }
 
         Ok(Self {
-            dock_state: build_dock(),
+            dock_state: Workspace::default_layout(),
             view,
             stock_eye: None,
             eye_slot,

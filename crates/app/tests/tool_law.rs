@@ -43,6 +43,9 @@ fn every_tool_kind() -> Vec<ToolKind> {
         ToolKind::Dovetail,
         ToolKind::Lollipop,
         ToolKind::FormMill,
+        ToolKind::Laser,
+        ToolKind::Reamer,
+        ToolKind::Counterbore,
     ];
     for k in &all {
         match k {
@@ -68,7 +71,10 @@ fn every_tool_kind() -> Vec<ToolKind> {
             | ToolKind::Keyseat
             | ToolKind::Dovetail
             | ToolKind::Lollipop
-            | ToolKind::FormMill => {}
+            | ToolKind::FormMill
+            | ToolKind::Laser
+            | ToolKind::Reamer
+            | ToolKind::Counterbore => {}
         }
     }
     all
@@ -101,6 +107,19 @@ fn no_orphan_tool_kinds() {
                     row.accepts(k),
                     row.ty == OpType::WaterjetProfile,
                     "{:?}: only the Waterjet Profile machines with a waterjet nozzle",
+                    row.ty
+                );
+            }
+            continue;
+        }
+        if k == ToolKind::Laser {
+            // #4081: the Laser Profile is the one operation that cuts
+            // with a laser head; every other family refuses it.
+            for row in KindInfo::ALL {
+                assert_eq!(
+                    row.accepts(k),
+                    row.ty == OpType::LaserProfile,
+                    "{:?}: only the Laser Profile cuts with a laser head",
                     row.ty
                 );
             }

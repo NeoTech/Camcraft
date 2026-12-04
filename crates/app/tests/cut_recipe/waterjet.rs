@@ -77,7 +77,7 @@ fn cut_recipe_refuses_saved_waterjet_tab_positions_by_name() {
     let tabs = JetTabsOp {
         count: 2,
         width: 2.0,
-        at: vec![[0.0, -20.0], [0.0, 20.0]],
+        at: vec![[0.0, -20.0], [0.0, 20.0]], ..Default::default()
     };
     let recipe = waterjet_recipe(Some(tabs));
     // The same parameters are legal in a plain operation: only the recipe

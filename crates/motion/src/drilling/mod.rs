@@ -34,9 +34,12 @@ mod axial;
 mod boss;
 mod cylinder;
 mod cross;
+// #4798: the radial traverse law, split from `cross.rs`.
+mod cross_travel;
 mod cycle;
 mod fine_bore;
 mod hole;
+mod chain;
 mod merge;
 mod mouth;
 // #3328: the hole order under the start and exit picks.
@@ -49,6 +52,8 @@ use {cross::*, cycle::*, hole::*, recognize::*};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_recognize;
+#[cfg(test)]
 mod tests_cross;
 #[cfg(test)]
 mod tests_backbore;
@@ -56,22 +61,30 @@ mod tests_backbore;
 mod tests_fine_bore;
 #[cfg(test)]
 mod tests_ream;
+#[cfg(test)]
+mod tests_auto_depth;
+#[cfg(test)]
+mod tests_guards;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;
-pub use cross::{cross_drill, CrossParams};
+pub use cross::{cross_drill, cross_drill_with_mesh_entry, CrossParams};
 pub use cycle::drill;
 pub use fine_bore::FINE_BORE_MAX_SHIFT_UM;
 pub use hole::{
     auto_kind, drill_point_length, through_tip_run, BreakThroughFrom, CrossHole, CycleChoice,
-    CycleParams, Hole, CHIP_BREAK, SPOT_DEPTH, THROUGH_CLEAR,
+    CycleParams, Hole, AUTO_TOL, CHIP_BREAK, SPOT_DEPTH, THROUGH_CLEAR,
 };
 pub use order::{hole_order, in_order, HOLE_PICK_TOL};
 pub use recognize::{recognize, recognize_cross};
 
+#[cfg(test)]
+mod tests_cavity;
 #[cfg(test)]
 mod tests_opposite;
 #[cfg(test)]
 mod tests_punched_bar;
 #[cfg(test)]
 mod tests_tilted;
+#[cfg(test)]
+mod tests_user_values;

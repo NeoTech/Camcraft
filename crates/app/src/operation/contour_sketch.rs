@@ -3,7 +3,7 @@
 //!
 //! Provenance: clean-room 2D contouring over `geometry::sketch_chains`; closed loops honour per-chain
 //! `ChainSide` overrides or operation `Side` (`Auto` reads `ClosedChain::nesting` outer-vs-hole); open
-//! chains cut along centerline under `Side::Auto` and refuse any side/control compensation by name.
+//! chains keep their centerline or select Left/Right after reversal using the existing open-run offset law.
 
 use std::collections::HashSet;
 
@@ -26,10 +26,15 @@ pub(super) struct ResolvedSketchChain {
     pub(super) label: String,
     pub(super) closed: bool,
     pub(super) pts: Vec<Point2>,
+    /// Sampling sagitta plus placement arithmetic allowance, before the grid.
+    pub(super) sample_error: f64,
     pub(super) parent: Option<ChainId>,
     pub(super) eff_side: Option<Side>,
     pub(super) eff_climb: bool,
     pub(super) natural_auto: bool,
+    pub(super) open_side: Option<super::ChainSide>,
+    pub(super) reverse: bool,
+    pub(super) authored_reversed: bool,
     pub(super) open_side_err: Option<String>,
     pub(super) auto_role_err: Option<String>,
 }
@@ -94,6 +99,7 @@ pub(super) fn resolve_plan(
     else {
         return Err(GenError::Invalid("not a 2D Contour operation".into()));
     };
+    super::contour_chain_rows::generation_check(world, src, params)?;
     let items = collect_chains(world, src, *tolerance, *side, *climb, chain_overrides)?;
     let mut region_loops = Vec::new();
     let mut closed_outer = 0usize;
@@ -110,12 +116,7 @@ pub(super) fn resolve_plan(
             open_count += 1;
         }
     }
-    let mut notes = Vec::new();
-    if closed_outer + closed_inside > 0 || open_count > 0 {
-        notes.push(format!(
-            "DXF sketch contour: {closed_outer} outside, {closed_inside} inside, {open_count} open centerline"
-        ));
-    }
+    let notes = super::contour_sketch_open::notes(&items, closed_outer, closed_inside, open_count);
     Ok(SketchContourPlan {
         items,
         region_loops,
@@ -123,7 +124,7 @@ pub(super) fn resolve_plan(
     })
 }
 
-fn validate_plan(plan: &SketchContourPlan, control_comp: bool, comp_name: &str) -> Result<(), GenError> {
+pub(super) fn validate_plan(plan: &SketchContourPlan, control_comp: bool, comp_name: &str) -> Result<(), GenError> {
     for item in &plan.items {
         if let Some(why) = &item.open_side_err {
             return Err(GenError::Invalid(why.clone()));
@@ -179,7 +180,7 @@ fn uniform_inside(plan: &SketchContourPlan) -> Option<bool> {
 /// comes from each profile's own nesting, and an even-odd region of the union would turn a
 /// loop that lies inside another profile's loop into a hole (#1864 review). The grouped and
 /// the per-chain paths must give the same side, so a Reverse-only change never moves it.
-fn can_group_natural(closed: &[&ResolvedSketchChain], op_climb: bool) -> bool {
+pub(super) fn can_group_natural(closed: &[&ResolvedSketchChain], op_climb: bool) -> bool {
     let Some(first) = closed.first() else {
         return false;
     };
@@ -200,7 +201,14 @@ fn append_notes(dst: &mut Vec<String>, src: Vec<String>) {
     }
 }
 
-fn is_avoid_empty_room(err: &GenError, avoid: Option<&crate::verify::AvoidSpec>) -> bool {
+// A skip that comes before the first generated path must outlive its adoption:
+// that path replaces the accumulator, notes and all. Keep each skip to restore.
+fn note_skip(path: &mut Toolpath, skips: &mut Vec<String>, note: String) {
+    append_notes(&mut path.notes, vec![note.clone()]);
+    append_notes(skips, vec![note]);
+}
+
+pub(super) fn is_avoid_empty_room(err: &GenError, avoid: Option<&crate::verify::AvoidSpec>) -> bool {
     avoid.is_some_and(|s| !s.is_empty())
         && matches!(
             err,
@@ -225,6 +233,12 @@ pub(super) fn generate_plan(
 ) -> Result<(Region, Toolpath, Option<f64>), GenError> {
     let control_comp = cp.links.approach.compensation.in_control();
     validate_plan(&plan, control_comp, comp_name)?;
+    if !cp.picks.start.is_empty() && plan.items.iter().any(|item| !item.closed) && plan.items.len() != 1 {
+        return Err(GenError::Invalid(
+            "start point: a picked start on an open sketch chain requires exactly one sketch chain; \
+             select one chain or clear the start point".into(),
+        ));
+    }
     if plan.region_loops.is_empty() && area.is_some() {
         return Err(GenError::Invalid(
             "the Boundary settings shape an area, and these picks are open sketch chains the cutter rides - reset them, or pick closed chains".into(),
@@ -242,6 +256,7 @@ pub(super) fn generate_plan(
         )));
     }
 
+    let walls = super::contour_sketch_open::sided_walls(&plan.items, cp.tool_diameter * 0.5 + cp.stock_to_leave)?;
     let closed_items: Vec<&ResolvedSketchChain> = plan.items.iter().filter(|i| i.closed).collect();
     let verify_region = if plan.region_loops.is_empty() {
         Region::empty()
@@ -252,6 +267,7 @@ pub(super) fn generate_plan(
     let mut path = Toolpath::new(Vec::new());
     let mut max_carried: Option<f64> = None;
     let mut blocked_err: Option<GenError> = None;
+    let mut skips: Vec<String> = Vec::new();
     let spec_opt = avoid.filter(|s| !s.is_empty());
     let multi_items = plan.items.len() > 1;
     append_notes(&mut path.notes, plan.notes.clone());
@@ -280,6 +296,9 @@ pub(super) fn generate_plan(
                         max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
                         sub = run_closed(&reg, &g_cp)?;
                     }
+                    let only = closed_items.first().copied().filter(|_| closed_items.len() == 1);
+                    super::contour_sketch_open::check_closed_path(&walls, only, &sub, &g_cp)
+                        .map_err(|error| error.after_moves(&path.moves))?;
                     let notes = std::mem::take(&mut sub.notes);
                     path = if path.moves.is_empty() { sub } else { stitch(path, sub) };
                     append_notes(&mut path.notes, notes);
@@ -287,10 +306,10 @@ pub(super) fn generate_plan(
                 Err(e) if !plan.open_chains().is_empty() && is_avoid_empty_room(&e, spec_opt) => {
                     blocked_err.get_or_insert(e);
                     if let Some(spec) = spec_opt {
-                        append_notes(&mut path.notes, vec![format!(
+                        note_skip(&mut path, &mut skips, format!(
                             "Do not touch ({}): skipped closed sketch loops blocked on every level",
                             spec.names_list()
-                        )]);
+                        ));
                     }
                 }
                 Err(e) => return Err(e),
@@ -324,6 +343,8 @@ pub(super) fn generate_plan(
                             max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
                             sub = run_closed(&reg, &c_cp)?;
                         }
+                        super::contour_sketch_open::check_closed_path(&walls, Some(item), &sub, &c_cp)
+                            .map_err(|error| error.after_moves(&path.moves))?;
                         let notes = std::mem::take(&mut sub.notes);
                         path = if path.moves.is_empty() { sub } else { stitch(path, sub) };
                         append_notes(&mut path.notes, notes);
@@ -331,10 +352,10 @@ pub(super) fn generate_plan(
                     Err(e) if multi_items && is_avoid_empty_room(&e, spec_opt) => {
                         blocked_err.get_or_insert(e);
                         if let Some(spec) = spec_opt {
-                            append_notes(&mut path.notes, vec![format!(
+                            note_skip(&mut path, &mut skips, format!(
                                 "Do not touch ({}): skipped blocked sketch chain {}",
                                 spec.names_list(), item.label
-                            )]);
+                            ));
                         }
                     }
                     Err(e) => return Err(e),
@@ -344,32 +365,34 @@ pub(super) fn generate_plan(
     }
 
     for item in plan.items.iter().filter(|i| !i.closed) {
-        let mut o_cp = cp.clone();
-        o_cp.side = Side::Auto;
-        o_cp.climb = item.eff_climb;
-        let res = match spec_opt {
-            Some(spec) => machining2d::contour_along_chain_avoid(&item.pts, &o_cp, spec),
-            None => machining2d::contour_along_chain(&item.pts, &o_cp),
-        };
+        let res = super::contour_sketch_open::generate(item, cp, op_climb, spec_opt, &walls);
         match res {
             Ok(next) => {
+                super::contour_sketch_open::check_unset_path(&walls, item, &next, cp)
+                    .map_err(|error| error.after_moves(&path.moves))?;
                 let notes = next.notes.clone();
                 path = if path.moves.is_empty() { next } else { stitch(path, next) };
                 append_notes(&mut path.notes, notes);
             }
             Err(e) if multi_items && is_avoid_empty_room(&e, spec_opt) => {
-                blocked_err.get_or_insert(e);
+                blocked_err.get_or_insert_with(|| super::contour_sketch_open::label_sided(item, e));
                 if let Some(spec) = spec_opt {
-                    append_notes(&mut path.notes, vec![format!(
+                    note_skip(&mut path, &mut skips, format!(
                         "Do not touch ({}): skipped blocked open sketch chain {}",
                         spec.names_list(), item.label
-                    )]);
+                    ));
                 }
             }
-            Err(e) => return Err(e.after_moves(&path.moves)),
+            Err(e) => {
+                let e = if is_avoid_empty_room(&e, spec_opt) {
+                    super::contour_sketch_open::label_sided(item, e)
+                } else { e };
+                return Err(e.after_moves(&path.moves));
+            }
         }
     }
 
+    append_notes(&mut path.notes, skips);
     if path.moves.is_empty()
         && let Some(e) = blocked_err
     {

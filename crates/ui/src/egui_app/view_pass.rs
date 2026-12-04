@@ -30,7 +30,9 @@ pub(crate) fn sync_scene(
     if d != *scene_digest {
         view.set_document(device, queue, &scene.parts);
         view.set_shade(device, queue, &scene.shade);
-        view.set_overlay(device, queue, &scene.overlay);
+        view.set_overlay(device, queue, &scene.overlay.flat());
+        view.set_arrows(device, queue, &scene.arrows.flat());
+        view.set_marks(device, queue, &scene.marks.flat());
         *scene_digest = d;
     }
 }
@@ -40,6 +42,13 @@ pub(crate) fn sync_scene(
 /// zero or absurd ratio can neither collapse nor explode the target.
 pub(crate) fn target_scale(reported: f64) -> f64 {
     if reported.is_nan() { 1.0 } else { reported.clamp(0.1, 8.0) }
+}
+
+/// #4563: the pixels per point that the native shell draws with: the
+/// window's scale times the user's UI scale (egui's zoom factor). Held by
+/// `target_scale`, so neither factor can collapse or explode the frame.
+pub(crate) fn shell_scale(window: f64, zoom: f32) -> f64 {
+    target_scale(target_scale(window) * f64::from(zoom))
 }
 
 /// The 3D target's pixel size for a laid-out viewport of `points` at
@@ -138,7 +147,23 @@ pub(crate) fn encode(
             Some(Ok(fv)) if !state.display.is_wireframe() => Some(fv),
             _ => None,
         };
-        match se.prepare(device, queue, encoder, fv, &state.cam, &mvp, (ew, eh)) {
+        match se.prepare(
+            device,
+            queue,
+            encoder,
+            fv,
+            &state.cam,
+            &mvp,
+            (ew, eh),
+            // #5221: the playhead's work turn - the traced stock rides
+            // it exactly as the scene's part and the posed tool do
+            // (one display frame, `work_turn::play_view`'s own read).
+            crate::work_turn::play_view(state).map(|v| crate::trace::eye::Turn {
+                origin: v.origin,
+                dir: v.dir,
+                angle: v.angle,
+            }),
+        ) {
             Ok(t) => traced = t,
             Err(err) => {
                 state.say_once(&format!("the cut stock cannot be drawn, the uncut stock shows: {err}"));
@@ -215,8 +240,20 @@ pub(crate) fn state_redraw_delay(
 
 #[cfg(test)]
 mod tests {
-    use super::{limit_extent, redraw_delay, target_extent, viewport_after_layout};
+    use super::{limit_extent, redraw_delay, shell_scale, target_extent, viewport_after_layout};
     use std::time::Duration;
+
+    /// #4563: a display that reports 1.0 and a 150 % UI scale draw at 1.5
+    /// pixels per point; the window's scale alone is not the frame's scale.
+    #[test]
+    fn shell_scale_is_the_window_scale_times_the_ui_scale() {
+        assert!((shell_scale(1.0, 1.5) - 1.5).abs() < 1e-9);
+        assert!((shell_scale(2.0, 1.25) - 2.5).abs() < 1e-9);
+        assert!((shell_scale(1.0, 1.0) - 1.0).abs() < 1e-9);
+        assert!((shell_scale(f64::NAN, 2.0) - 2.0).abs() < 1e-9, "not a number is 1 before the zoom");
+        assert!((shell_scale(8.0, 2.5) - 8.0).abs() < 1e-9, "held to 8");
+        assert!((shell_scale(1.0, 0.0) - 0.1).abs() < 1e-9, "never zero");
+    }
 
     #[test]
     fn target_extent_is_never_zero_and_scales_with_the_pixel_ratio() {

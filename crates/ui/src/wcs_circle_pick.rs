@@ -15,6 +15,18 @@ use camcraft_app::pick::{EdgeUnit, PickKinds};
 use crate::feature_click::{Ask, feature_at};
 use crate::state::{CommandKind, State};
 
+/// Start collecting an origin anchor and retire incompatible viewport drafts.
+pub(crate) fn arm_anchor(state: &mut State) {
+    crate::pick_collectors::activate(state, crate::pick_collectors::Collector::WcsAnchor);
+    state.wcs_ui.pick_anchor = true;
+}
+
+/// Start collecting a circular edge and retire incompatible viewport drafts.
+pub(crate) fn arm_circle(state: &mut State) {
+    crate::pick_collectors::activate(state, crate::pick_collectors::Collector::WcsCircle);
+    state.wcs_ui.pick_circle = true;
+}
+
 /// What a circle-centre click takes: feature edges, one run (an arc or a
 /// whole round rim) per click.
 pub(crate) const CIRCLE_ASK: Ask = Ask { kinds: PickKinds::EDGES, unit: EdgeUnit::Run };

@@ -1,4 +1,4 @@
-//! #1864: `egui_kittest::Harness` shell test for DXF sketch layer picking
+//! #1864: `crate::egui_app::test_harness::Harness` shell test for DXF sketch layer picking
 //! and `mill2d_page` per-chain overrides driving `GenerateOperation` to `OpStatus::Ok`.
 //!
 //! Provenance: our own page harness test; no vendor material consulted.
@@ -351,3 +351,6 @@ fn start_exit_marks_read_the_sketch_height_through_the_display_memo() {
         "a still frame takes no authoritative sketch Z read"
     );
 }
+
+#[path = "contour_dxf_sketch_open_side.rs"]
+mod open_side;

@@ -17,9 +17,18 @@ truck = ["dep:truck-shapeops", "dep:truck-modeling", "dep:truck-meshalgo"]
 
 [dependencies]
 thiserror = { workspace = true }
+# #163, #4200: stage timings of the STEP read and the machining mesh are
+# tracing events; the app binaries and the benches print them (at debug
+# level; the bench sets its own filter).
+tracing = { workspace = true }
 # The Solidcraft reader (#1456): deflate for the .sc ZIP container (already
 # in Cargo.lock through png/tiff), JSON for its manifests.
 flate2 = "1.1"
+# #4200: the deviation sweep measures a plan's faces in parallel. rayon's
+# ordered collect keeps the sweep's serial fold, and the sweep pool's
+# threads ask for the evaluator's 8 MiB stack (solidcore-tess does the
+# same for its planner).
+rayon = { workspace = true }
 serde_json = { workspace = true }
 # The SMLib port (tangency-labs, Apache-2.0, pure Rust, forbid(unsafe_code))
 # and its STEP reader, at ONE commit of the owner's fork (#916): the STEP
@@ -44,6 +53,8 @@ truck-meshalgo = { workspace = true, optional = true }
 
 [dev-dependencies]
 camcraft-kernel = { path = ".", features = ["truck"] }
+# The #4200 profile bench prints the stage timings of the rotor read.
+tracing-subscriber = { workspace = true }
 # #2790: the STEP bench's truck side (truck-stepio, ruststep, truck-topology)
 # is a recorded reading now (tests/step_agreement/rows.rs); no truck STEP
 # crate is a dependency of this crate.

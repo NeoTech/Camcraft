@@ -6,6 +6,11 @@
 //!
 //! Provenance: our own tool surface over this repo's command layer.
 
+#[path = "edit_params.rs"]
+mod params;
+use params::{fields_of, merged_key_context};
+
+use super::nested_keys::lost;
 use super::tools::{opt_str, req_str};
 use crate::commands::{AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, EditOperationParams, HolderPick};
 use crate::model;
@@ -27,7 +32,7 @@ pub(super) fn seed(kind: usize) -> OpParams {
 }
 
 /// A kind by its label ("Pocket", any case) or its file key ("pocket").
-fn kind_index(name: &str) -> Result<usize, String> {
+pub(super) fn kind_index(name: &str) -> Result<usize, String> {
     let want = name.trim().to_ascii_lowercase();
     (0..KindInfo::ALL.len())
         .find(|&i| {
@@ -50,7 +55,7 @@ pub(super) fn find_op(env: &Env, name: &str) -> Result<String, String> {
 /// field object) and read the result back as domain params. A key the
 /// kind does not have is refused by name - serde would drop it, and a
 /// silently dropped edit reads as "done as asked".
-fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
+pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     let Value::Object(patch) = patch else {
         return Err("\"params\" must be an object of fields".into());
     };
@@ -102,6 +107,7 @@ fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     if let OpParams::WireContour(wire) = &next {
         back.insert("taper_deg".into(), json!(wire.taper_deg));
     }
+    params::restore_override_defaults(&next, &mut back);
     // Opt-in fields (`blend_turns`, `minimum_cone_radius`) are omitted at
     // their false/zero default, but a literal patch of that default is
     // still a known field: it is kept when a true/positive probe would
@@ -130,36 +136,16 @@ fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     if let Some(path) = lost(patch, &back, "") {
         return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
     }
-    Ok(next)
-}
-
-/// Context for a failed enum parse: merge patch can retain a former tag.
-/// These are merged keys, not a claim that every singleton object is an enum.
-fn merged_key_context(base: &Value, merged: &Value, path: &str, out: &mut Vec<String>) {
-    let (Some(base), Some(merged)) = (base.as_object(), merged.as_object()) else {
-        return;
+    // #4783: `lost` does not see into a list; a key there is probed.
+    let reads = |probe: &Map<String, Value>| {
+        let mut fields = Value::Object(fields_of(base));
+        merge(&mut fields, &Value::Object(probe.clone()));
+        project::params_from_json(&json!({ key.as_str(): fields })).is_ok()
     };
-    for (key, value) in merged {
-        if let Some(old) = base.get(key) {
-            let child = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
-            merged_key_context(old, value, &child, out);
-        }
+    if let Some(path) = super::nested_keys::in_lists(patch, &back, &reads) {
+        return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
     }
-    if !path.is_empty() && base.len() == 1 && merged.len() > 1 && base.keys().all(|k| merged.contains_key(k)) {
-        out.push(format!("{path}: {}", merged.keys().cloned().collect::<Vec<_>>().join(", ")));
-    }
-}
-
-/// The kind's field object of `p`, without its tag.
-fn fields_of(p: &OpParams) -> Map<String, Value> {
-    match project::params_to_json(p) {
-        Value::Object(tagged) => tagged.into_iter().next().and_then(|(_, v)| match v {
-            Value::Object(m) => Some(m),
-            _ => None,
-        }),
-        _ => None,
-    }
-    .unwrap_or_default()
+    Ok(next)
 }
 
 fn probe_kept(key: &str, fields: &Map<String, Value>, k: &str, val: Value) -> bool {
@@ -199,37 +185,6 @@ fn corner_relief_kept(key: &str, fields: &Map<String, Value>) -> bool {
 /// off `auto` survives the typed round-trip.
 fn pass_start_kept(key: &str, fields: &Map<String, Value>) -> bool {
     probe_kept(key, fields, "pass_start", json!("outside"))
-}
-
-/// The first key path of `patch` (dotted, e.g. `clearance_z.ofset`) the
-/// typed round-trip did not keep, at any depth. A null value is a
-/// removal (RFC 7386) and has nothing to keep; an object is checked key
-/// by key against what came back; any other value is a leaf that must
-/// simply be present.
-pub(super) fn lost(patch: &Map<String, Value>, back: &Map<String, Value>, prefix: &str) -> Option<String> {
-    for (k, v) in patch {
-        if v.is_null() {
-            continue;
-        }
-        let path = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
-        match (v, back.get(k)) {
-            (_, None) => return Some(path),
-            (Value::Object(p), Some(Value::Object(b))) => {
-                if let Some(deeper) = lost(p, b, &path) {
-                    return Some(deeper);
-                }
-            }
-            // An object patch whose field came back as a scalar or null
-            // lost every key it carried.
-            (Value::Object(p), Some(_)) => {
-                if let Some(first) = p.iter().find(|(_, x)| !x.is_null()).map(|(n, _)| n) {
-                    return Some(format!("{path}.{first}"));
-                }
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 pub(super) fn merge(target: &mut Value, patch: &Value) {
@@ -307,7 +262,7 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         Some(n) => n.to_owned(),
         None => (1..)
             .map(|n| format!("{label}{n}"))
-            .find(|c| model::find_by_name(&env.world, c).is_none())
+            .find(|c| model::name_is_free(&env.world, c))
             .unwrap_or_else(|| label.to_owned()),
     };
     let src = match opt_str(a, "source")? {
@@ -336,12 +291,27 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
 }
 
 pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let key = find_op(env, req_str(a, "name")?)?;
+    let name = req_str(a, "name")?;
+    let key = find_op(env, name)?;
     let patch = a.get("params").ok_or("\"params\" is required")?;
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     let named_entry = patch.as_object().is_some_and(|p| p.contains_key("entry"));
-    let next = patched(&op.params, patch)?;
+    let next = patched(&op.params, patch).map_err(|error| {
+        // #3476: suggest only a lossless, matching-kind patch that the edit door accepts.
+        // Constructing the command validates it; only history.execute changes the job.
+        let tagged = project::params_to_json(&op.params);
+        let Some(fields) = tagged.as_object().and_then(|t| t.keys().next())
+            .and_then(|kind| patch.as_object().filter(|p| p.len() == 1)?.get(kind))
+            .filter(|fields| fields.is_object()) else { return error; };
+        let Ok(next) = patched(&op.params, fields) else { return error; };
+        let explicit_entry = fields.as_object().is_some_and(|p| p.contains_key("entry"));
+        if EditOperationParams::with_named_entry(&env.world, &key, next, explicit_entry).is_err() {
+            return error;
+        }
+        let call = json!({ "name": name, "params": fields });
+        format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
+    })?;
     let cmd = EditOperationParams::with_named_entry(&env.world, &key, next, named_entry).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let params = model::operation_of(&env.world, &e).map(|o| project::params_to_json(&o.params));

@@ -30,6 +30,9 @@ use camcraft_app::tools::{Tool, catalog};
 use flecs_ecs::prelude::World;
 use std::path::{Path, PathBuf};
 
+#[path = "microarc_test_part/document_post.rs"]
+mod document_post;
+
 const IN: f64 = 25.4;
 /// 3/4" bar, 1.5" sticking out of the chuck.
 const R: f64 = 0.375 * IN;
@@ -103,6 +106,7 @@ fn flat(tilt: Option<Tilt>) -> OpParams {
         tilt,
         extend_start: 0.0,
         extend_end: 0.0,
+        floor_radius: 0.0,
         picks: Default::default(),
     }
 }
@@ -131,6 +135,7 @@ fn cross() -> OpParams {
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
+        floor_radius: 0.0,
         picks: Default::default(),
     }
 }
@@ -228,11 +233,16 @@ fn wrap_world() -> World {
     let mut h = History::default();
     let wrap = OpParams::RotaryParallel {
         tolerance: 0.5,
+        chord_tolerance: None,
         stepover: Some(3.0),
         clearance_z: Height::fixed(R + 0.5 * IN),
         retract_z: None,
         top_z: Height::fixed(R),
         bottom_z: Height::fixed(-R),
+        clearance_r: None,
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
         feed: 8.0 * IN,
         plunge_feed: 2.0 * IN,
         climb: true,

@@ -13,8 +13,6 @@
 //! egui/egui-wgpu/egui_dock docs and vendored sources; no HSMWorks material
 //! involved.
 
-use egui_dock::{DockArea, DockState, Style as DockStyle, TabViewer};
-
 // The unified-wgpu guarantee from the S0 resolution test: every wgpu type in
 // this file names egui_wgpu's re-export, so Renderer and View3D cannot drift
 // apart onto different wgpu majors.
@@ -24,7 +22,7 @@ use crate::interact;
 use crate::state::{DragMode, State};
 
 use super::icons;
-use super::layout;
+use super::workspace::{PaneBody, Workspace};
 use super::machine_editor;
 use super::machines_pane;
 use super::unsaved_prompt;
@@ -68,13 +66,6 @@ impl Tab {
     }
 }
 
-/// The default dock lives with the layout law (layout.rs); re-exported
-/// here because the web shell and its frame tests build it by this name.
-// #31: the native window starts from `layout::setups::start_dock` (#2339).
-#[allow(unused_imports)]
-pub(crate) use super::layout::build_dock;
-
-
 /// The whole shell for one egui pass: keyboard shortcuts, the ribbon and
 /// status strips, and the three-leaf dock. Shared by the live frame (draw)
 /// and the frame tests (tests.rs) so the two can never disagree about
@@ -83,7 +74,7 @@ pub(crate) use super::layout::build_dock;
 pub(crate) fn shell_layout(
     ui: &mut egui::Ui,
     state: &mut State,
-    dock: &mut DockState<Tab>,
+    dock: &mut Workspace,
     tex: egui::TextureId,
     icons: Option<&icons::IconSet>,
     viewport_points: &mut [f32; 2],
@@ -96,11 +87,14 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
+    // #5268: the kit's widget registry holds one frame (no growth).
+    super::layout::kit_frame_start();
     // Ephemeral hover clears every frame before anything recomputes it (the
     // imgui App::draw law); the viewport's update_hover and the property-page
     // chip hovers then own it until the pointer moves on.
     state.geo_hover_drawn = state.geo_hover.take();
     state.geo_row_marked.clear();
+    super::ui_scale::frame(ui.ctx(), state);
     panes::shortcuts(ui, state);
     // #1450: a model file dropped on the window goes through Model's import;
     // #2950: a drop with a machine or post file goes to those lists instead.
@@ -113,7 +107,12 @@ pub(crate) fn shell_layout(
     let pal = theme::current();
     // The View door's checkmarks read the dock as it stands; a toggle the
     // door files lands right after the ribbon, before the dock lays out.
-    layout::settle(state, dock);
+    dock.settle(state);
+    // #4484: the menu bar over the ribbon, read from the same command table.
+    egui::Panel::top("menu_bar")
+        .frame(egui::Frame::NONE)
+        .exact_size(panes::menu_bar_h(&pal))
+        .show(ui, |ui| panes::menu_bar(ui, &mut *state, &pal));
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
         .exact_size(theme::ribbon_h(&pal))
@@ -121,7 +120,7 @@ pub(crate) fn shell_layout(
             let _s = crate::frame_cost::span("ui/ribbon");
             panes::ribbon(ui, &mut *state, &pal, icons);
         });
-    layout::settle(state, dock);
+    dock.settle(state);
     egui::Panel::bottom("status")
         .frame(egui::Frame::NONE)
         .exact_size(theme::status_h(&pal))
@@ -139,7 +138,7 @@ pub(crate) fn shell_layout(
     // AFTER it. A pick left armed at a frame's end therefore had its rows
     // on screen that frame, and the next frame's click sees the result:
     // no frame where a hidden draft takes a click.
-    state.properties_shown = layout::is_shown(dock, &Tab::Properties);
+    state.properties_shown = dock.is_shown(&Tab::Properties);
     if !state.properties_shown {
         crate::axis_pick::disarm_all(state);
         // #673: the locate draft's form is on that pane too - dropped
@@ -153,18 +152,19 @@ pub(crate) fn shell_layout(
             super::home::page(ui, state, &pal);
             return;
         }
-        DockArea::new(&mut *dock)
-            .style(DockStyle::from_egui(ui.style().as_ref()))
-            // No per-area close-all: it is the X that took whole panes
-            // away by accident. Tabs keep their own X where closable.
-            .show_leaf_close_all_buttons(false)
-            .show_inside(ui, &mut ShellTabs {
-                state: &mut *state,
-                tex,
-                icons,
-                viewport_points,
-                left_press,
-            });
+        // #4483: the fold law holds folded side panes at chip width.
+        if dock.hold_folds(&mut state.pane_folds) {
+            ui.ctx().request_repaint();
+        }
+        // #5228: the panes draw as cards over the view, through the seam.
+        dock.show(ui, &pal, &mut ShellTabs {
+            state: &mut *state,
+            tex,
+            icons,
+            viewport_points,
+            left_press,
+        });
+        dock.chips(ui, state, &pal);
     });
     // A locate draft whose form the dock did not draw is dropped (#566).
     crate::locate_pick::sweep(state);
@@ -179,6 +179,8 @@ pub(crate) fn shell_layout(
     pages::tool_shape_editor_window(ui.ctx(), state);
     // #3892: the tool library - same window law, closed on a fresh State.
     super::tool_library_dialog::tool_library_window(ui.ctx(), state);
+    // #4493: the per-user Settings window - same window law, closed on a fresh State.
+    super::settings_window::window(ui.ctx(), state);
     // M1.7d: the G-code viewer - same window law as the tool editor (an
     // in-app egui::Window over the dock; the single-OS-window law
     // stands). None on a fresh State, closed by ✖, reopened by the next
@@ -194,11 +196,13 @@ pub(crate) fn shell_layout(
     // #1696: the Report an issue window - same window law (closed on a
     // fresh State, opened from the status strip's Report door).
     super::report::window(ui.ctx(), state);
+    super::tips::window(ui.ctx(), state);
     super::post_dialog::window(ui.ctx(), state);
     // #339 slice 6: the fixture library dialogs (None on a fresh State).
     super::fixture_library_dialog::window(ui.ctx(), state);
     // #2339: the Panel setups window - same window law, closed by default.
     super::panel_setups::window(ui.ctx(), state);
+    super::guided_setup::window(ui.ctx(), state);
     // #1874: the length unit of a STEP file that states none.
     super::step_units_prompt::window(ui.ctx(), state);
     // #1863: the DXF units prompt (None on a fresh State).
@@ -237,34 +241,10 @@ struct ShellTabs<'a> {
     left_press: &'a mut Option<[f32; 2]>,
 }
 
-impl TabViewer for ShellTabs<'_> {
-    type Tab = Tab;
-
-    fn id(&mut self, tab: &mut Self::Tab) -> egui::Id {
-        // Title-derived: stable across frames, collision-free while the
-        // dockspace holds one tab per title (true for the whole migration).
-        egui::Id::new(tab.title())
-    }
-
-    fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
-        tab.title().into()
-    }
-
-    /// The viewport is permanent: no X, no middle-click close, no
-    /// context-menu close, and a float holding it cannot close either.
-    /// The browser and the properties pane may close - the ribbon's
-    /// View door reopens them (layout.rs).
-    fn is_closeable(&self, tab: &Self::Tab) -> bool {
-        layout::closeable(tab)
-    }
-
-    /// The viewport never floats: it stays in the main dock, so the
-    /// main surface always has a root to reopen panels against.
-    fn allowed_in_windows(&self, tab: &mut Self::Tab) -> bool {
-        layout::closeable(tab)
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
+/// The pane bodies, as the workspace seam draws them (#5228). The seam
+/// owns the permanence law (the viewport never closes or floats).
+impl PaneBody for ShellTabs<'_> {
+    fn draw(&mut self, ui: &mut egui::Ui, tab: &Tab) {
         match tab {
             Tab::Viewport => {
                 let _s = crate::frame_cost::span("ui/viewport");
@@ -367,14 +347,17 @@ fn viewport_panel(
             if total > 0.0 {
                 // #2608: step to an operation's start (sim_steps).
                 super::sim_steps::op_step_buttons(ui, sim, &sc, &starts, held);
-                ui.add_enabled(!held, egui::Slider::new(&mut sim.t, 0.0..=total).show_value(false));
-                egui::ComboBox::from_id_salt("sim_speed")
+                // #1119: the scrub and the speed have no label beside them.
+                let scrub = ui.add_enabled(!held, egui::Slider::new(&mut sim.t, 0.0..=total).show_value(false));
+                let _ = super::fields::named(scrub, "Simulation time");
+                let speed = egui::ComboBox::from_id_salt("sim_speed")
                     .selected_text(format!("{:.0}x", sim.speed))
                     .show_ui(ui, |ui| {
                         for sp in [1.0, 2.0, 4.0, 8.0] {
                             ui.selectable_value(&mut sim.speed, sp, format!("{sp:.0}x"));
                         }
                     });
+                let _ = super::fields::named(speed.response, "Playback speed");
                 // Readout AFTER the widgets: the scrub sets t this frame.
                 let t = sim.t;
                 ui.label(sim_readout(&sc, t, unit));
@@ -392,8 +375,10 @@ fn viewport_panel(
         } else if !sc.is_empty()
             && let Some(sim) = &state.sim
         {
-            let f = sc.at(sim.t);
-            sim_marker = Some(([f.pos.x, f.pos.y, f.pos.z], f.axis));
+            // #4266: ONE display frame - the marker sits on the carried
+            // tip, the same pose the tool body draws from
+            // (`world::sim_tool_tris`), not the original program point.
+            sim_marker = sim_marker_pose(&sc, sim.t);
         }
         ui.separator();
     }
@@ -566,6 +551,10 @@ fn viewport_panel(
     {
         crate::move_drag::cancel(state);
         crate::turn_drag::cancel(state);
+    }
+    // #4565: Escape drops the Model page's alignment draft and its preview.
+    if crate::model_align_pick::live(state).is_some() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        crate::model_align_pick::cancel(state);
     }
     // The window lost focus (Alt+Tab) or the pointer left it mid-drag: the
     // release may never arrive, or arrive later from elsewhere - drop the
@@ -954,101 +943,10 @@ fn viewport_panel(
     }
 }
 
-/// The transport bar's right-hand text: `{op} · {verb}[ · A/B/C] ·
-/// {t}/{total} s`, the verb the current segment reports (RAPID, the live
-/// feed through the units lens, DWELL n s, END at the finish, STANDBY
-/// before the first move), and - since M5.1 stage G - the commanded
-/// letters whenever the head is off home. Pure and `pub(crate)` so the
-/// tests pin the string law without a window.
-pub(crate) fn sim_readout(
-    sc: &camcraft_app::sim::Script,
-    t: f64,
-    unit: camcraft_app::units::Unit,
-) -> String {
-    let f = sc.at(t);
-    let verb = match f.readout {
-        camcraft_app::sim::Readout::Rapid => "RAPID".to_owned(),
-        camcraft_app::sim::Readout::Feed(v) => {
-            format!("F {} {}", camcraft_app::units::feed(v, unit), unit.feed_suffix())
-        }
-        camcraft_app::sim::Readout::Dwell(x) => format!("DWELL {x:.1} s"),
-        camcraft_app::sim::Readout::Idle if f.done => "END".to_owned(),
-        camcraft_app::sim::Readout::Idle => "STANDBY".to_owned(),
-    };
-    let op = f
-        .op
-        .and_then(|i| sc.ops.get(i))
-        .map_or("(none)", |s| s.as_str());
-    // The head's letters (M5.1 stage G), stated only while it is off
-    // home: a prismatic program's readout is the exact string it
-    // always was (the transport-law tests pin it), and the moment
-    // the timeline carries a tilt, the numbers the post wrote and
-    // the mid-turn law judged become readable mid-swing.
-    let pose = if camcraft_app::cl::is_vertical(&f.axis) {
-        String::new()
-    } else {
-        let [a, b, c] = camcraft_app::cl::axis_to_angles(f.axis);
-        format!(" · A{a:.0} B{b:.0} C{c:.0}")
-    };
-    format!("{op} · {verb}{pose} · {t:.1}/{:.1} s", sc.total.max(0.0))
-}
-
-/// The timeline for this document version: `sim_script` once per
-/// `doc_version` bump, shared by the transport and the traced
-/// playback, so no frame re-walks (or re-clones) every op's path.
-pub(crate) fn cached_script(state: &mut State) -> std::sync::Arc<camcraft_app::sim::Script> {
-    if let Some((v, sc)) = &state.sim_script_cache
-        && *v == state.doc_version
-    {
-        return std::sync::Arc::clone(sc);
-    }
-    let sc = std::sync::Arc::new(sim_script(state));
-    state.sim_script_cache = Some((state.doc_version, std::sync::Arc::clone(&sc)));
-    sc
-}
-
-/// Rebuild the timeline from the live world (`cached_script` is the
-/// per-frame door): the same
-/// tree-order walk the post takes (hidden paths included - hidden is
-/// display, not suppression; the law stands on `State::has_toolpaths`),
-/// so the transport clock and the posted program count the same moves.
-pub(crate) fn sim_script(state: &State) -> camcraft_app::sim::Script {
-    use camcraft_app::{model, posting, setup, sim};
-    let tr = sim::Traverse::from_machine(&posting::machine_value(&state.world));
-    let paths: Vec<(String, camcraft_app::cl::Toolpath)> = setup::operation_order(&state.world)
-        .into_iter()
-        .filter_map(|(n, e)| model::toolpath_of(&state.world, &e).map(|tp| (n, tp.path)))
-        .collect();
-    sim::script(paths.iter().map(|(n, t)| (n.as_str(), t)), &tr)
-}
-
-/// The move the G-code viewer's cursor points at, as the segment that
-/// arrives at it: the last recorded position at or before the scroll
-/// line, drawn from the one before that (so the highlight is the path's
-/// own polyline, not a floating point - the first move's segment
-/// collapses to its endpoint ring). None with no viewer up, the window
-/// closed, or a map that holds no position yet. Pure, like the readout
-/// - the viewport pass draws what this resolves, nothing more.
-pub(crate) fn gcode_segment(state: &State) -> Option<([f64; 3], [f64; 3])> {
-    let view = state.post_view.as_ref()?;
-    if !view.open {
-        return None;
-    }
-    let cursor = view.line.min(view.line_pos.len().saturating_sub(1));
-    let mut to = None;
-    let mut from = None;
-    for (i, p) in view.line_pos.iter().enumerate() {
-        if i > cursor {
-            break;
-        }
-        if let Some(p) = p {
-            from = to;
-            to = Some(*p);
-        }
-    }
-    let to = to?;
-    Some((from.unwrap_or(to), to))
-}
+mod simulation;
+pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_readout};
+#[cfg(test)]
+pub(crate) use simulation::sim_script;
 
 /// egui Pos2 -> the `[f32; 2]` convention interact.rs speaks (0.36 has no
 /// `to_array` on Pos2).
@@ -1112,7 +1010,9 @@ pub(crate) mod headless {
         .map_err(|_| "View3D pipeline panicked on validation".to_string())?;
         let scene = world::collect(&state);
         view.set_document(&device, &queue, &scene.parts);
-        view.set_overlay(&device, &queue, &scene.overlay);
+        view.set_overlay(&device, &queue, &scene.overlay.flat());
+        view.set_arrows(&device, &queue, &scene.arrows.flat());
+        view.set_marks(&device, &queue, &scene.marks.flat());
 
         let (w, h) = view.extent();
         let mvp = cam.mvp(f64::from(w.max(1)) / f64::from(h.max(1)));

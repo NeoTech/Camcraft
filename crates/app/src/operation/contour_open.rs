@@ -45,13 +45,25 @@ pub(super) fn open_pass(
     };
     let c = &ctx.controls;
     let (run, d) = open_run(base, ctx, cp.stock_to_leave)?;
+    if let Some(q) = cp.picks.start.first().map(|k| k.xy) {
+        return Err(GenError::Invalid(format!(
+            "start point ({:.3}, {:.3}): the offset or extended open boundary has no proved source endpoint mapping; \
+             clear the start point",
+            q.x, q.y
+        )));
+    }
     let mut path = match avoid.filter(|s| !s.is_empty()) {
         Some(spec) => crate::machining2d::contour_along_chain_avoid(&run, cp, spec)?,
         None => contour_along_chain(&run, cp)?,
     };
     path.notes.push(format!(
         "contour: rides the open boundary {d:.3} mm to its {} side (tool centre), {} entering and leaving past its ends",
-        if *side == ChainSide::Inside { "Inside (A)" } else { "Outside (B)" },
+        match side {
+            ChainSide::Inside => "Inside (A)",
+            ChainSide::Outside => "Outside (B)",
+            ChainSide::Left => "invalid Left",
+            ChainSide::Right => "invalid Right",
+        },
         if c.extension > 0.0 { "extended by the Boundary extension," } else { "its leads" },
     ));
     Ok(path)
@@ -122,7 +134,14 @@ pub(super) fn open_run(base: &Region, ctx: &AreaCtx, stock_to_leave: f64) -> Res
         None => base.offset_sharp(2.0 * r)?,
     };
     let (left, right, _) = sides_of_chain(&chain, &reach)?;
-    let mut tool_left = (*side == ChainSide::Inside) == pick_side_left(base, &left, &right)?;
+    let inside = match side {
+        ChainSide::Inside => true,
+        ChainSide::Outside => false,
+        ChainSide::Left | ChainSide::Right => return Err(GenError::Invalid(format!(
+            "Boundary {} side needs a sketch Contour pick; use Inside or Outside here", side.word()
+        ))),
+    };
+    let mut tool_left = inside == pick_side_left(base, &left, &right)?;
     // Where the tool centre stands: one radius out (its edge on the
     // chain), on it, or one radius across - plus the Boundary offset and
     // the stock to leave.

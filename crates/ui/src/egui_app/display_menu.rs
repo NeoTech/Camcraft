@@ -1,11 +1,11 @@
 //! The viewport's Display menu (#2818): the toolbar's Display button opens
 //! it above the ribbon. Three groups: the display mode (one choice), Look
-//! at, and the graphics switches (what the view shows, and the projection).
+//! at, and the view switches (what the view shows, and the projection).
 //! Each entry is view state: a direct field write, never a command. The
 //! display mode and the grid switch are kept preferences (`state_view`).
-//! #2958 adds the overlay line width and the anti-aliasing to Graphics,
-//! also kept in the view file. An anti-aliasing count that the graphics
-//! device does not offer is a disabled entry that says why on hover.
+//! #4493: the overlay line width and the anti-aliasing (#2958) moved to
+//! the Settings window (`settings_window.rs`), and the group that held
+//! them here is now "View options".
 //!
 //! Each setting here draws through the one wgpu pass that the native window
 //! and the browser shell share (`view_pass`), so no entry is hidden on wasm.
@@ -17,8 +17,6 @@
 //! Provenance: our own menu, written from the group list of issue #2818 and
 //! published CAD viewport practice; our own wording. No vendor material.
 
-use camcraft_app::view::{Antialias, LineWidth};
-
 use crate::display_quality::QualityPreset;
 use crate::state::{DisplayMode, State};
 use crate::viewport::ProjectionMode;
@@ -26,7 +24,7 @@ use crate::viewport::ProjectionMode;
 /// The group titles and the entry labels: the tests read the same words.
 pub(crate) const GROUP_MODE: &str = "Display mode";
 pub(crate) const GROUP_LOOK_AT: &str = "Look at";
-pub(crate) const GROUP_GRAPHICS: &str = "Graphics";
+pub(crate) const GROUP_VIEW: &str = "View options";
 pub(crate) const LOOK_AT_FACE: &str = "Look at a face";
 pub(crate) const SHOW_GRID: &str = "Grid";
 pub(crate) const SHOW_AXES: &str = "Origin axes";
@@ -35,20 +33,6 @@ pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
 pub(crate) const GROUND_SHADOW: &str = "Ground shadow";
 pub(crate) const AMBIENT_OCCLUSION: &str = "Ambient occlusion";
-pub(crate) const LINE_WIDTH: &str = "Line width";
-pub(crate) const ANTIALIAS: &str = "Anti-aliasing";
-
-/// The entry label of a line width.
-#[must_use]
-pub(crate) fn line_label(w: LineWidth) -> String {
-    format!("{} pt", w.word())
-}
-
-/// Why an anti-aliasing entry cannot be picked on this device, if it cannot.
-pub(crate) fn antialias_refusal(state: &State, a: Antialias) -> Option<String> {
-    (!state.samples_offered.contains(&a.samples()))
-        .then(|| format!("This graphics device does not offer {} anti-aliasing.", a.word()))
-}
 
 /// The gap between the menu and the button that opened it.
 const GAP: f32 = 8.0;
@@ -60,13 +44,21 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
     if !state.display_menu_open {
         return;
     }
-    let area = egui::Area::new(egui::Id::new("viewport-display-menu"))
+    // #4491: the menu never grows past the room above the button. On a
+    // low window (1280 x 720 under the menu bar) the rows scroll, so the
+    // pane's clamp never pushes the menu down over the Display button.
+    let frame = egui::Frame::popup(ui.style());
+    let chrome = frame.total_margin().sum().y;
+    let room = max_rows_height(button, pane, chrome);
+    let area = egui::Area::new(egui::Id::unique("viewport-display-menu"))
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::CENTER_BOTTOM)
         .fixed_pos(egui::pos2(button.center().x, button.min.y - GAP))
         .constrain_to(pane)
         .show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| entries(ui, state));
+            frame.show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(room).show(ui, |ui| entries(ui, state));
+            });
         });
     let on_button = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| button.contains(p));
     let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -74,6 +66,15 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
         state.display_menu_open = false;
     }
 }
+
+/// The height that the menu's rows can use: the pane's room above the
+/// button, less the gap and the frame (`chrome`). Never below one row.
+fn max_rows_height(button: egui::Rect, pane: egui::Rect, chrome: f32) -> f32 {
+    (button.min.y - GAP - pane.min.y - chrome).max(MIN_ROWS)
+}
+
+/// The least height of the rows: about one row.
+const MIN_ROWS: f32 = 24.0;
 
 /// The three groups. Radios and check boxes carry the check mark of the
 /// active entry and its AccessKit checked state.
@@ -104,7 +105,7 @@ fn entries(ui: &mut egui::Ui, state: &mut State) {
         state.display_menu_open = !state.look_at_plane_armed;
     }
     ui.separator();
-    ui.strong(GROUP_GRAPHICS);
+    ui.strong(GROUP_VIEW);
     kept |= ui
         .checkbox(&mut state.show_grid, SHOW_GRID)
         .on_hover_text("Show the ground grid below the model. The origin axes do not change it.")
@@ -115,7 +116,6 @@ fn entries(ui: &mut egui::Ui, state: &mut State) {
         .on_hover_text("Far objects look smaller, as the eye sees them.");
     ui.radio_value(&mut state.cam.projection, ProjectionMode::Orthographic, ORTHOGRAPHIC)
         .on_hover_text("Parallel edges stay parallel. Sizes do not change with distance.");
-    lines(ui, state);
     ui.separator();
     kept |= quality(ui, state);
     if kept {
@@ -123,34 +123,7 @@ fn entries(ui: &mut egui::Ui, state: &mut State) {
     }
 }
 
-/// #2958: the overlay line width and the anti-aliasing. Each pick is kept
-/// at once by its `State` method (which also refuses an unoffered count).
-fn lines(ui: &mut egui::Ui, state: &mut State) {
-    ui.label(LINE_WIDTH).on_hover_text("The width of toolpaths, height planes, outlines and axes.");
-    ui.horizontal(|ui| {
-        for w in LineWidth::ALL {
-            if ui.radio(state.line_width == w, line_label(w)).clicked() && state.line_width != w {
-                state.select_line_width(w);
-            }
-        }
-    });
-    ui.label(ANTIALIAS).on_hover_text("Smooths the edges of models and stock. 4x uses the most graphics memory.");
-    ui.horizontal(|ui| {
-        for a in Antialias::ALL {
-            let why = antialias_refusal(state, a);
-            let r = ui.add_enabled(why.is_none(), egui::RadioButton::new(state.antialias == a, a.word()));
-            let r = match &why {
-                Some(why) => r.on_disabled_hover_text(why),
-                None => r,
-            };
-            if r.clicked() && state.antialias != a {
-                state.select_antialias(a);
-            }
-        }
-    });
-}
-
-/// The quality rows of the Graphics group (#2834): the two presets (one
+/// The quality rows of the View options group (#2834): the two presets (one
 /// choice, or none after a switch changed by hand) and the two shading
 /// switches. True when a kept value changed.
 fn quality(ui: &mut egui::Ui, state: &mut State) -> bool {

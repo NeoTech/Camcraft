@@ -24,7 +24,7 @@ decides whether tilted moves post at all. The list of
 
 ## Machines that ship with a rotary axis
 
-Of the machine files in `assets/machines/`, four state a rotary axis. Every
+Of the machine files in `assets/machines/`, five state a rotary axis. Every
 other shipped machine is 3-axis (or a lathe).
 
 | Machine file | Rotary axes | Notes |
@@ -32,6 +32,7 @@ other shipped machine is 3-axis (or a lathe).
 | `doosan-dnm.mch` (Doosan DNM 5700 + rotary table) | A about X, travel stated as 360000 degrees, no `nose_to_axis` | A table. Pairs with `doosan-dnm.cps`. The catalog gives no nose-to-axis figure, so every op refuses until the setup states its own (`SetSetupNoseToAxis`). The plain 3-axis machine is `doosan-dnm-3axis.mch` (Doosan DNM 5700). |
 | `tormach-770mx-microarc4.mch` (Tormach 770MX + microARC 4) | A about X, no stated A travel limit, `nose_to_axis` 10.6 | A table. Pairs with `tormach.cps`, which indexes A and posts an A that turns inside an operation (`G93`). The file states an A rate of 360 degrees per minute. |
 | `tilthead.mch` (Tilt-head 5-axis) | A about X and B about Y, each -120 to 120 degrees, carrying the head | Head-head tilt. The 5-axis machine in the set. |
+| `ac-trunnion-mach4.mch` (AC trunnion 5-axis (Mach4, example)) | A about X, -120 to 30 degrees, carrying C about Z, -720 to 720 degrees | Table-table trunnion for `mach4.cps`, with no tool-tip control. An example: every number is invented, so replace the travels, the A pivot and the C offset with your machine's measured values. |
 | `millturn.mch` (Multitasking 5-axis) | C about Z, -360 to 360 degrees | Mill-turn (live tooling); a C axis tilts nothing. |
 
 To add a rotary to your own machine file, follow

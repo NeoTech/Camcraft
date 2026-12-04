@@ -19,7 +19,7 @@ use camcraft_app::model;
 use crate::state::{CommandKind, ErrorScope, State};
 
 use super::fields::{combo_owned, num};
-use super::layout::{group, prop_grid};
+use super::layout::{grid_row, group, prop_grid};
 
 /// A button row's height (the WCS page's).
 const BUTTON_H: f32 = 24.0;
@@ -37,6 +37,9 @@ pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
     // #1863: DXF profiles placed on this stock's top, under the stock's
     // own actions (those act on the stock, not on its profiles).
     group(ui, "DXF profiles", None, |ui| super::stock_profiles::profiles_group(ui, state));
+    group(ui, super::stock_quick_op::GROUP, None, |ui| super::stock_quick_op::group_body(ui, state));
+    // #3196: face this block to height from numbers, one undo step.
+    group(ui, super::stock_face_to_size::GROUP, None, |ui| super::stock_face_to_size::group_body(ui, state));
 }
 
 /// Units, the shape choice and the models' size it is sized against.
@@ -78,24 +81,14 @@ fn shape_section(ui: &mut Ui, state: &mut State) {
 fn size_fields(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
     match state.stock_ui.shape {
         1 => prop_grid(ui, "stock_size_grid", |ui| {
-            ui.label("Diameter");
-            num(ui, u, &mut state.stock_ui.diameter);
-            ui.end_row();
-            ui.label("Height");
-            num(ui, u, &mut state.stock_ui.height);
-            ui.end_row();
+            grid_row(ui, "Diameter", |ui| num(ui, u, &mut state.stock_ui.diameter));
+            grid_row(ui, "Height", |ui| num(ui, u, &mut state.stock_ui.height));
         }),
         2 => source_fields(ui, state),
         _ => prop_grid(ui, "stock_size_grid", |ui| {
-            ui.label("Length (X)");
-            num(ui, u, &mut state.stock_ui.dx);
-            ui.end_row();
-            ui.label("Width (Y)");
-            num(ui, u, &mut state.stock_ui.dy);
-            ui.end_row();
-            ui.label("Height (Z)");
-            num(ui, u, &mut state.stock_ui.dz);
-            ui.end_row();
+            grid_row(ui, "Length (X)", |ui| num(ui, u, &mut state.stock_ui.dx));
+            grid_row(ui, "Width (Y)", |ui| num(ui, u, &mut state.stock_ui.dy));
+            grid_row(ui, "Height (Z)", |ui| num(ui, u, &mut state.stock_ui.dz));
         }),
     }
 }
@@ -114,17 +107,17 @@ fn source_fields(ui: &mut Ui, state: &mut State) {
         return;
     }
     prop_grid(ui, "stock_source_grid", |ui| {
-        ui.label("Source");
-        let mut idx = models.iter().position(|m| *m == state.stock_ui.source).unwrap_or(models.len() - 1);
-        combo_owned(ui, "stk_src", &mut idx, &models);
-        // #3261: the draft holds the part the picker shows, also when the
-        // user accepts the default (one model: the index never changes).
-        if let Some(shown) = models.get(idx).or(models.last())
-            && state.stock_ui.source != *shown
-        {
-            state.stock_ui.source = shown.clone();
-        }
-        ui.end_row();
+        grid_row(ui, "Source", |ui| {
+            let mut idx = models.iter().position(|m| *m == state.stock_ui.source).unwrap_or(models.len() - 1);
+            combo_owned(ui, "stk_src", &mut idx, &models);
+            // #3261: the draft holds the part the picker shows, also when the
+            // user accepts the default (one model: the index never changes).
+            if let Some(shown) = models.get(idx).or(models.last())
+                && state.stock_ui.source != *shown
+            {
+                state.stock_ui.source = shown.clone();
+            }
+        });
     });
     super::raw_stock_row::raw_stock_row(ui, state);
 }
@@ -133,9 +126,7 @@ fn position_fields(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit)
     prop_grid(ui, "stock_position_grid", |ui| {
         let s = &mut state.stock_ui;
         for (label, v) in [("X center", &mut s.x), ("Y center", &mut s.y), ("Z bottom", &mut s.z)] {
-            ui.label(label);
-            num(ui, u, v);
-            ui.end_row();
+            grid_row(ui, label, |ui| num(ui, u, v));
         }
     });
     super::stock_axis_rows::axis_rows(ui, &mut state.stock_ui);
@@ -152,14 +143,10 @@ fn fit_fields(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
     prop_grid(ui, "stock_fit_grid", |ui| {
         if per_side {
             for (i, name) in ["-X", "+X", "-Y", "+Y", "Bottom", "Top"].iter().enumerate() {
-                ui.label(format!("Fit margin {name}"));
-                num(ui, u, &mut state.stock_ui.fit_sides[i]);
-                ui.end_row();
+                grid_row(ui, format!("Fit margin {name}"), |ui| num(ui, u, &mut state.stock_ui.fit_sides[i]));
             }
         } else {
-            ui.label("Fit margin");
-            num(ui, u, &mut state.stock_ui.fit_margin);
-            ui.end_row();
+            grid_row(ui, "Fit margin", |ui| num(ui, u, &mut state.stock_ui.fit_margin));
         }
     });
 }

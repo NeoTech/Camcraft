@@ -42,6 +42,7 @@ fn params(mode: DeburrAxisMode, max_tilt_deg: f64) -> AxisDeburrParams {
         max_tilt_deg,
         tool_diameter: 6.0,
         shank: None,
+        rotary: Point3::new(1.0, 0.0, 0.0),
     }
 }
 
@@ -92,6 +93,27 @@ fn axis4_keeps_every_axis_in_the_rotary_plane_and_skips_the_corners() {
     let n = path.moves.iter().filter_map(|m| m.axis).inspect(|a| assert!(a[0].abs() < 1e-9, "axis off the YZ plane: {a:?}")).count();
     assert!(n > 0);
     assert!(path.notes.iter().any(|m| m.contains("no pose inside the max tilt, the rotary plane")), "{:?}", path.notes);
+}
+
+#[test]
+fn axis4_about_y_keeps_every_axis_square_to_the_stated_rotary() {
+    // #3568: a B rotary about Y. A 60-deg cone leans 15 deg on the
+    // top edges along Y (in the XZ plane); the edges along X need A.
+    let mut p = params(DeburrAxisMode::Axis4, 45.0);
+    p.base.tip_angle_deg = 60.0;
+    p.rotary = Point3::new(0.0, 1.0, 0.0);
+    let path = run(&boxy(), &p).expect("the B ride runs");
+    let axes: Vec<[f64; 3]> = path.moves.iter().filter_map(|m| m.axis).collect();
+    assert!(axes.iter().all(|a| a[1].abs() < 1e-9), "an axis off the XZ plane: {axes:?}");
+    assert!(axes.iter().any(|a| a[0].abs() > 0.1), "the ride leans about Y: {axes:?}");
+}
+
+#[test]
+fn a_rotary_axis_that_is_not_unit_is_refused_at_the_door() {
+    let mut p = params(DeburrAxisMode::Axis4, 45.0);
+    p.rotary = Point3::new(0.0, 0.0, 0.0);
+    let err = run(&boxy(), &p).expect_err("no rotary line");
+    assert!(format!("{err:?}").contains("unit Axis4 rotary axis"), "{err:?}");
 }
 
 #[test]
@@ -189,3 +211,6 @@ fn a_run_ends_where_the_chamfer_plane_turns_at_a_corner() {
 
 #[path = "deburr_safety_tests.rs"]
 mod safety;
+
+#[path = "deburr_degenerate_tests.rs"]
+mod degenerate;

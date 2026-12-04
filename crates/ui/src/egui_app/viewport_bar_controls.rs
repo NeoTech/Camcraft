@@ -8,6 +8,7 @@
 
 use camcraft_app::units::{self, Unit};
 
+use crate::egui_app::fields::numeric::{Field, add};
 use crate::state::{CommandKind, ErrorScope, State};
 
 /// Default grid step for Shift-snapped Move drags, mm.
@@ -247,13 +248,9 @@ pub(crate) fn draw(ui: &mut egui::Ui, state: &mut State, rect: egui::Rect) {
                 if move_mode {
                     draw_move_snap(ui, state, u, h);
                 } else {
-                    let dv = ui.add_sized(
-                        [56.0, h],
-                        egui::DragValue::new(&mut state.handle_bar.rotate_snap_deg)
-                            .speed(1.0)
-                            .range(MIN_SNAP_DEG..=MAX_SNAP_DEG)
-                            .suffix("\u{b0}"),
-                    );
+                    // #5038: the seam's commit policy - focus without typing writes nothing.
+                    let field = Field { suffix: "\u{b0}", size: Some(egui::vec2(56.0, h)), ..Field::new(1.0) };
+                    let dv = add(ui, &mut state.handle_bar.rotate_snap_deg, MIN_SNAP_DEG..=MAX_SNAP_DEG, field);
                     crate::egui_app::fields::named(dv, "Rotate snap step")
                         .on_hover_text("Angle step in degrees while holding Shift");
                 }
@@ -271,15 +268,12 @@ pub(crate) fn draw(ui: &mut egui::Ui, state: &mut State, rect: egui::Rect) {
     }
 }
 
+/// The move snap step (#5038: the seam's commit policy, so focus without
+/// typing writes nothing).
 fn draw_move_snap(ui: &mut egui::Ui, state: &mut State, u: Unit, h: f32) {
     if u == Unit::Millimeters {
-        let dv = ui.add_sized(
-            [62.0, h],
-            egui::DragValue::new(&mut state.handle_bar.move_snap_mm)
-                .speed(0.1)
-                .range(MIN_SNAP_MM..=MAX_SNAP_MM)
-                .suffix(" mm"),
-        );
+        let field = Field { suffix: " mm", size: Some(egui::vec2(62.0, h)), ..Field::new(0.1) };
+        let dv = add(ui, &mut state.handle_bar.move_snap_mm, MIN_SNAP_MM..=MAX_SNAP_MM, field);
         crate::egui_app::fields::named(dv, "Move snap step")
             .on_hover_text("Grid step in mm while holding Shift");
         return;
@@ -287,14 +281,8 @@ fn draw_move_snap(ui: &mut egui::Ui, state: &mut State, u: Unit, h: f32) {
     let mut disp = units::to_display(state.handle_bar.move_snap_mm, u);
     let lo = units::to_display(MIN_SNAP_MM, u);
     let hi = units::to_display(MAX_SNAP_MM, u);
-    let dv = ui.add_sized(
-        [62.0, h],
-        egui::DragValue::new(&mut disp)
-            .speed(0.1 / 25.4)
-            .range(lo..=hi)
-            .custom_formatter(|n, _| format!("{n:.4}"))
-            .suffix(" in"),
-    );
+    let field = Field { suffix: " in", size: Some(egui::vec2(62.0, h)), decimals: Some(4), ..Field::new(0.1 / 25.4) };
+    let dv = add(ui, &mut disp, lo..=hi, field);
     if dv.changed() {
         state.handle_bar.move_snap_mm = units::from_display(disp, u).clamp(MIN_SNAP_MM, MAX_SNAP_MM);
     }

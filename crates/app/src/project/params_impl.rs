@@ -75,6 +75,8 @@ impl ParamsDto {
             OpParams::Probe { .. } => ParamsDto::Probe(ProbeDto::from_params(p)),
             OpParams::PlasmaProfile(op) => ParamsDto::PlasmaProfile(PlasmaDto::from_op(op)),
             OpParams::WaterjetProfile(op) => ParamsDto::WaterjetProfile(WaterjetDto::from_op(op)),
+            OpParams::LaserProfile(op) => ParamsDto::LaserProfile(LaserDto::from_op(op)),
+            OpParams::CenterPunch(op) => ParamsDto::CenterPunch(CenterPunchDto::from_op(op)),
             OpParams::WireContour(op) => ParamsDto::WireContour(WireContourDto::from_op(op)),
             OpParams::SinkerBurn(op) => ParamsDto::SinkerBurn(SinkerDto::from_op(op)),
             OpParams::SinkerSideBurn(op) => ParamsDto::SinkerSideBurn(SinkerSideDto::from_op(op)),
@@ -177,6 +179,8 @@ impl ParamsDto {
                 links,
                 tilt,
                 chain_overrides,
+                finish,
+                finish_feed,
                 picks,
             } => ParamsDto::Contour {
                 stock_to_leave: *stock_to_leave,
@@ -226,6 +230,8 @@ impl ParamsDto {
                         reverse: o.reverse,
                     })
                     .collect(),
+                finish: finish.map(Into::into),
+                finish_feed: *finish_feed,
                 picks: PathPicksDto::from_picks(picks),
             },
             OpParams::Pocket {
@@ -473,6 +479,7 @@ impl ParamsDto {
                 lag_deg,
                 max_tilt_deg,
                 stated_axis,
+                link_style,
             } => ParamsDto::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -485,6 +492,7 @@ impl ParamsDto {
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
+                link_style: (*link_style).into(),
             },
             OpParams::Chamfer2D {
                 width,
@@ -630,6 +638,7 @@ impl ParamsDto {
                 direction_angle,
                 stepover,
                 tolerance,
+                chord_tolerance,
                 clearance_z,
                 retract_z,
                 top_z,
@@ -653,6 +662,7 @@ impl ParamsDto {
                 direction_angle: *direction_angle,
                 stepover: *stepover,
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 clearance_z: (*clearance_z).into(),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
@@ -718,6 +728,7 @@ impl ParamsDto {
             // reads it back (the or-pattern law again).
             OpParams::Contour5D {
                 tolerance,
+                chord_tolerance,
                 clearance_z,
                 retract_z,
                 top_z,
@@ -733,6 +744,7 @@ impl ParamsDto {
             }
             | OpParams::Parallel5D {
                 tolerance,
+                chord_tolerance,
                 clearance_z,
                 retract_z,
                 top_z,
@@ -760,6 +772,7 @@ impl ParamsDto {
                 match stepover {
                     Some(stepover) => ParamsDto::Parallel5D {
                         tolerance: *tolerance,
+                        chord_tolerance: *chord_tolerance,
                         stepover,
                         clearance_z: heights.0,
                         top_z: heights.1,
@@ -776,6 +789,7 @@ impl ParamsDto {
                     },
                     None => ParamsDto::Contour5D {
                         tolerance: *tolerance,
+                        chord_tolerance: *chord_tolerance,
                         clearance_z: heights.0,
                         top_z: heights.1,
                         bottom_z: heights.2,
@@ -797,6 +811,7 @@ impl ParamsDto {
             // name, and both swarf kinds have theirs.
             OpParams::Swarf {
                 tolerance,
+                chord_tolerance,
                 stepover,
                 clearance_z,
                 retract_z,
@@ -812,6 +827,7 @@ impl ParamsDto {
                 ..
             } => ParamsDto::Swarf {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 stepover: *stepover,
                 clearance_z: (*clearance_z).into(),
                 top_z: (*top_z).into(),
@@ -827,6 +843,7 @@ impl ParamsDto {
             },
             OpParams::AdvancedSwarf {
                 tolerance,
+                chord_tolerance,
                 stepover,
                 clearance_z,
                 retract_z,
@@ -843,6 +860,7 @@ impl ParamsDto {
                 ..
             } => ParamsDto::AdvancedSwarf {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 stepover: *stepover,
                 clearance_z: (*clearance_z).into(),
                 top_z: (*top_z).into(),
@@ -862,10 +880,15 @@ impl ParamsDto {
             // the fitted axis is model data, so no key names it.
             OpParams::RotaryContour {
                 tolerance,
+                chord_tolerance,
                 clearance_z,
                 retract_z,
                 top_z,
                 bottom_z,
+                clearance_r,
+                retract_r,
+                top_r,
+                bottom_r,
                 feed,
                 plunge_feed,
                 climb,
@@ -876,9 +899,14 @@ impl ParamsDto {
                 picks,
             } => ParamsDto::RotaryContour {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 clearance_z: (*clearance_z).into(),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
+                clearance_r: clearance_r.map(Into::into),
+                retract_r: retract_r.map(Into::into),
+                top_r: top_r.map(Into::into),
+                bottom_r: bottom_r.map(Into::into),
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -891,11 +919,16 @@ impl ParamsDto {
             },
             OpParams::RotaryParallel {
                 tolerance,
+                chord_tolerance,
                 stepover,
                 clearance_z,
                 retract_z,
                 top_z,
                 bottom_z,
+                clearance_r,
+                retract_r,
+                top_r,
+                bottom_r,
                 feed,
                 plunge_feed,
                 climb,
@@ -906,10 +939,15 @@ impl ParamsDto {
                 picks,
             } => ParamsDto::RotaryParallel {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 stepover: *stepover,
                 clearance_z: (*clearance_z).into(),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
+                clearance_r: clearance_r.map(Into::into),
+                retract_r: retract_r.map(Into::into),
+                top_r: top_r.map(Into::into),
+                bottom_r: bottom_r.map(Into::into),
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -930,6 +968,8 @@ impl ParamsDto {
                 clearance_z,
                 top_z,
                 bottom_z,
+                clearance_r,
+                top_r,
                 stepdown,
                 feed,
                 plunge_feed,
@@ -951,6 +991,8 @@ impl ParamsDto {
                 clearance_z: (*clearance_z).into(),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
+                clearance_r: clearance_r.map(Into::into),
+                top_r: top_r.map(Into::into),
                 stepdown: *stepdown,
                 feed: *feed,
                 plunge_feed: *plunge_feed,
@@ -1044,6 +1086,7 @@ impl ParamsDto {
             // twins is the shank dodge.
             OpParams::Flow5D {
                 tolerance,
+                chord_tolerance,
                 stepover,
                 clearance_z,
                 retract_z,
@@ -1059,6 +1102,7 @@ impl ParamsDto {
                 picks,
             } => ParamsDto::Flow5D {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 stepover: *stepover,
                 clearance_z: (*clearance_z).into(),
                 top_z: (*top_z).into(),
@@ -1397,6 +1441,7 @@ impl ParamsDto {
                 tilt,
                 extend_start,
                 extend_end,
+                floor_radius,
                 picks,
             } => ParamsDto::Slot {
                 links: links_to_dto(links, &p.default_links()),
@@ -1423,6 +1468,7 @@ impl ParamsDto {
                 tilt: (*tilt).map(Into::into),
                 extend_start: *extend_start,
                 extend_end: *extend_end,
+                floor_radius: *floor_radius,
                 picks: PathPicksDto::from_picks(picks),
             },
             OpParams::Trace {
@@ -1478,6 +1524,7 @@ impl ParamsDto {
                     CycleChoice::Spot => CycleChoiceDto::Spot,
                     CycleChoice::Drill => CycleChoiceDto::Drill,
                     CycleChoice::Peck => CycleChoiceDto::Peck,
+                    CycleChoice::Deep => CycleChoiceDto::Deep,
                     CycleChoice::Tap => CycleChoiceDto::Tap,
                     CycleChoice::FloatingTap => CycleChoiceDto::FloatingTap,
                     CycleChoice::Bore => CycleChoiceDto::Bore,
@@ -1513,12 +1560,15 @@ impl ParamsDto {
                 tolerance,
                 holes,
                 break_through,
+                strategy,
                 pass_start,
                 entry,
                 picks,
             } => ParamsDto::Bore {
                 entry: super::links::entry_dto(*entry),
                 break_through: *break_through,
+                helical: matches!(strategy, crate::machining2d::BoreStrategy::Helical { .. }),
+                spring_pass: matches!(strategy, crate::machining2d::BoreStrategy::Helical { spring_pass: true }),
                 pass_start: (*pass_start).into(),
                 links: links_to_dto(links, &p.default_links()),
                 clearance_z: (*clearance_z).into(),
@@ -1575,6 +1625,8 @@ impl ParamsDto {
             ParamsDto::Probe(d) => d.to_params(),
             ParamsDto::PlasmaProfile(d) => d.to_params(),
             ParamsDto::WaterjetProfile(d) => d.to_params(),
+            ParamsDto::LaserProfile(d) => d.to_params(),
+            ParamsDto::CenterPunch(d) => d.to_params(),
             ParamsDto::WireContour(d) => d.to_params(),
             ParamsDto::SinkerBurn(d) => d.to_params(),
             ParamsDto::SinkerSideBurn(d) => d.to_params(),
@@ -1635,6 +1687,8 @@ impl ParamsDto {
                 links,
                 tilt,
                 chain_overrides,
+                finish,
+                finish_feed,
                 picks,
             } => OpParams::Contour {
                 stock_to_leave: *stock_to_leave,
@@ -1686,6 +1740,8 @@ impl ParamsDto {
                         reverse: o.reverse,
                     })
                     .collect(),
+                finish: finish.map(Into::into),
+                finish_feed: *finish_feed,
                 picks: legacy_picks(picks, links.as_ref()),
             },
             ParamsDto::Pocket {
@@ -1935,6 +1991,7 @@ impl ParamsDto {
                 lag_deg,
                 max_tilt_deg,
                 stated_axis,
+                link_style,
             } => OpParams::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -1947,6 +2004,7 @@ impl ParamsDto {
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
+                link_style: (*link_style).into(),
             },
             ParamsDto::Chamfer2D {
                 width,
@@ -2092,6 +2150,7 @@ impl ParamsDto {
                 direction_angle,
                 stepover,
                 tolerance,
+                chord_tolerance,
                 clearance_z,
                 retract_z,
                 top_z,
@@ -2115,6 +2174,7 @@ impl ParamsDto {
                 direction_angle: *direction_angle,
                 stepover: *stepover,
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
@@ -2176,6 +2236,7 @@ impl ParamsDto {
             // parallel's None means the cos-law, not zero.
             ParamsDto::Contour5D {
                 tolerance,
+                chord_tolerance,
                 clearance_z,
                 retract_z,
                 top_z,
@@ -2190,6 +2251,7 @@ impl ParamsDto {
                 picks,
             } => OpParams::Contour5D {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
@@ -2205,6 +2267,7 @@ impl ParamsDto {
             },
             ParamsDto::Parallel5D {
                 tolerance,
+                chord_tolerance,
                 stepover,
                 clearance_z,
                 retract_z,
@@ -2220,6 +2283,7 @@ impl ParamsDto {
                 picks,
             } => OpParams::Parallel5D {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 stepover: *stepover,
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -2240,6 +2304,7 @@ impl ParamsDto {
             // name, exactly like a file with a negative feed.
             ParamsDto::Swarf {
                 tolerance,
+                chord_tolerance,
                 stepover,
                 clearance_z,
                 retract_z,
@@ -2254,6 +2319,7 @@ impl ParamsDto {
                 picks,
             } => OpParams::Swarf {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 stepover: *stepover,
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -2269,6 +2335,7 @@ impl ParamsDto {
             },
             ParamsDto::AdvancedSwarf {
                 tolerance,
+                chord_tolerance,
                 stepover,
                 clearance_z,
                 retract_z,
@@ -2284,6 +2351,7 @@ impl ParamsDto {
                 picks,
             } => OpParams::AdvancedSwarf {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 stepover: *stepover,
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -2303,10 +2371,15 @@ impl ParamsDto {
             // not zero - the same law as every raster kind's.
             ParamsDto::RotaryContour {
                 tolerance,
+                chord_tolerance,
                 clearance_z,
                 retract_z,
                 top_z,
                 bottom_z,
+                clearance_r,
+                retract_r,
+                top_r,
+                bottom_r,
                 feed,
                 plunge_feed,
                 climb,
@@ -2317,10 +2390,15 @@ impl ParamsDto {
                 picks,
             } => OpParams::RotaryContour {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
+                clearance_r: clearance_r.map(Into::into),
+                retract_r: retract_r.map(Into::into),
+                top_r: top_r.map(Into::into),
+                bottom_r: bottom_r.map(Into::into),
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -2332,11 +2410,16 @@ impl ParamsDto {
             },
             ParamsDto::RotaryParallel {
                 tolerance,
+                chord_tolerance,
                 stepover,
                 clearance_z,
                 retract_z,
                 top_z,
                 bottom_z,
+                clearance_r,
+                retract_r,
+                top_r,
+                bottom_r,
                 feed,
                 plunge_feed,
                 climb,
@@ -2347,11 +2430,16 @@ impl ParamsDto {
                 picks,
             } => OpParams::RotaryParallel {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 stepover: *stepover,
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
+                clearance_r: clearance_r.map(Into::into),
+                retract_r: retract_r.map(Into::into),
+                top_r: top_r.map(Into::into),
+                bottom_r: bottom_r.map(Into::into),
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -2371,6 +2459,8 @@ impl ParamsDto {
                 clearance_z,
                 top_z,
                 bottom_z,
+                clearance_r,
+                top_r,
                 stepdown,
                 feed,
                 plunge_feed,
@@ -2393,6 +2483,8 @@ impl ParamsDto {
                 clearance_z: (*clearance_z).into(),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
+                clearance_r: clearance_r.map(Into::into),
+                top_r: top_r.map(Into::into),
                 stepdown: *stepdown,
                 feed: *feed,
                 plunge_feed: *plunge_feed,
@@ -2481,6 +2573,7 @@ impl ParamsDto {
             // refused anything the door would fail (M5.1 I).
             ParamsDto::Flow5D {
                 tolerance,
+                chord_tolerance,
                 stepover,
                 clearance_z,
                 retract_z,
@@ -2496,6 +2589,7 @@ impl ParamsDto {
                 picks,
             } => OpParams::Flow5D {
                 tolerance: *tolerance,
+                chord_tolerance: *chord_tolerance,
                 stepover: *stepover,
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -2834,6 +2928,7 @@ impl ParamsDto {
                 tilt,
                 extend_start,
                 extend_end,
+                floor_radius,
                 picks,
             } => OpParams::Slot {
                 links: links_from_dto(links.as_ref(), crate::links::Links::PLANAR),
@@ -2860,6 +2955,7 @@ impl ParamsDto {
                 tilt: (*tilt).map(Into::into),
                 extend_start: *extend_start,
                 extend_end: *extend_end,
+                floor_radius: *floor_radius,
                 picks: legacy_picks(picks, links.as_ref()),
             },
             ParamsDto::Trace {
@@ -2915,6 +3011,7 @@ impl ParamsDto {
                     CycleChoiceDto::Spot => CycleChoice::Spot,
                     CycleChoiceDto::Drill => CycleChoice::Drill,
                     CycleChoiceDto::Peck => CycleChoice::Peck,
+                    CycleChoiceDto::Deep => CycleChoice::Deep,
                     CycleChoiceDto::Tap => CycleChoice::Tap,
                     CycleChoiceDto::FloatingTap => CycleChoice::FloatingTap,
                     CycleChoiceDto::Bore => CycleChoice::Bore,
@@ -2955,12 +3052,19 @@ impl ParamsDto {
                 tolerance,
                 holes,
                 break_through,
+                helical,
+                spring_pass,
                 pass_start,
                 entry,
                 picks,
             } => OpParams::Bore {
                 entry: super::links::entry_of(*entry),
                 break_through: *break_through,
+                strategy: if *helical {
+                    crate::machining2d::BoreStrategy::Helical { spring_pass: *spring_pass }
+                } else {
+                    crate::machining2d::BoreStrategy::Rings
+                },
                 pass_start: (*pass_start).into(),
                 links: links_from_dto(links.as_ref(), crate::links::Links::PLANAR),
                 clearance_z: (*clearance_z).into(),

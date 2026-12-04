@@ -101,8 +101,9 @@ pub(super) fn emit_band(
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
         .with_entry(p.entry, p.helix_radius)
         .with_arc_radius(p.tool_diameter)
-        .with_links(p.links, p.helix_radius);
-    let cert = Cert::Region(&band.center);
+        .with_links_and_feed_start(p.links, p.helix_radius);
+    // #4303: a fenced bore-side room certifies the descents too (no dive crosses another band).
+    let cert = Cert::Region(if inside { band.room.as_ref().unwrap_or(&band.center) } else { &band.center });
     // Climb travel keeps the part on the RIGHT on both sides (#1555, see
     // the per-loop flip below), so the air - the only side a fillet may
     // stand on - is left for climb, right for conventional.
@@ -301,7 +302,7 @@ pub(super) fn emit_band(
                 // #2004: the column of this descent is open down to prev_z
                 // when the descent one level up was the same arm.
                 let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
-                let opened = rzi >= 2 || (rzi == 1 && arm == p.entry);
+                let opened = super::contour_step::column_opened(rzi, arm, p.entry);
                 let step = Step { arm, e2, z, prev_z, first: first_entry, opened, inside, tabbed, lead_top, uncut: uncut_floor(p, rz, rzi), traverse: ring_in.as_ref().map(|r| r.plane) };
                 if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, said) {
                     if dives.0.to_bits() != z.to_bits() {

@@ -5,6 +5,8 @@ description: Run and select the CamCraft test gates with `cargo xtask gate` - th
 
 # gate - run the correct tests, and no more
 
+Read first: `docs/process/testing.md` (AGENTS.md **Process layers**).
+
 The rules are in AGENTS.md: "Three gate tiers", "Test the change, not
 everything", "Pixel snapshots are release-lane", "Fixes are tested in the
 background". This skill has the mechanics. If the two disagree, AGENTS.md is
@@ -19,11 +21,23 @@ wrappers `scripts/gate.ps1` (`-Tier quick`, `-Test <name>`) and
 
 | Tier | Command | Runs |
 |---|---|---|
-| quick | `cargo xtask gate quick [--base main]` | Only the test binaries that the diff touches, from the gate maps and the touched crates. One build for each crate, then one step for each binary. Debug. No heavy lanes. Target: 5 minutes. |
-| batch | `cargo xtask gate batch` | One debug build (`--no-run`) for each crate, then one step for each test target (`<crate> suites: lib`, `<crate> suites: <binary>`) that is not in `SLOW_BINARIES`, the `camcraft-kernel` suites (#1702), the ui suites from `crates/ui`, clippy. The steps run in the parallel lanes of `lanes.rs` (#2727). No release-mode heavy lanes. Target: 20 minutes. |
+| quick | `cargo xtask gate quick [--base main]` | Only the test binaries that the diff touches, from the gate maps and the touched crates. One build for each crate, then one step for each binary. Debug. No heavy lanes. The site tests step when the diff touches a path of `site_step::INPUTS` (`site/`, `assets/ui/`, and the source files that the site tests open, #4133). Target: 5 minutes. |
+| batch | `cargo xtask gate batch` | One debug build (`--no-run`) for each crate, then one step for each test target (`<crate> suites: lib`, `<crate> suites: <binary>`) that is not in `SLOW_BINARIES`, the `camcraft-kernel` suites (#1702), the ui suites from `crates/ui`, clippy, and the site tests step (#4133). The steps run in the parallel lanes of `lanes.rs` (#2727). No release-mode heavy lanes. Target: 20 minutes. |
 | heavy | `cargo xtask gate heavy [--base main]` | The release `--ignored` heavy lanes that the diff reaches, also through the crate dependencies (#2568). One release build of the reached crates, then one step for each reached target. A tool, not a merge condition (#3556): a PR never runs the full reach. Only a `P1` PR under the safety floor runs one targeted step with `--only "<crate> heavy: <target>"`. The wave form `--covers <PR>:<head sha>` (#3460) stays as an option. |
-| release | `cargo xtask gate release` | One step for each debug test target (`lib`, `bins`, each binary, `doc`) and the `--ignored` heavy lanes in release. Only at a cut. On the cut runner: `cargo xtask gate release --no-snapshots`. |
+| release | `cargo xtask gate release` | One step for each debug test target (`lib`, `bins`, each binary, `doc`) and the `--ignored` heavy lanes in release, and the site tests step (#4133). Only at a cut. On the cut runner: `cargo xtask gate release --no-snapshots`. |
 | test | `cargo xtask gate test <name> [--crate c] [--binary b] [--exact]` | One test by name. The plain form is `cargo test -p <crate> --test <binary> -- <name> --exact`. |
+
+**The site tests step** (#4133). The step `site tests (python unittest, zola, node)` is not a cargo
+command. It runs `python3 -m unittest discover -s site/tests` (else `python`) at the root, with
+`ZOLA` (else `zola` on PATH), `PYTHONUTF8=1` and `node` on PATH, as the `site` job of `release.yml`
+does. Run it alone with `cargo xtask gate batch --only "site tests"`.
+- A missing tool (python 3, zola, node) is a `SKIP` row in quick and batch, with the note
+  `SKIPPED (tool missing: <tool>)` and the install step. It is never an `ok` row.
+- In the release tier a missing tool is a `FAIL` row: the cut gate is the last check before the tag.
+- `release.yml` pins zola 0.23.6 (download and sha256 in its step "Install pinned Zola"). Another
+  zola version adds a note to the row.
+- A new path that a site test opens goes into `site_step::INPUTS` (`xtask/src/site_step.rs`). The
+  pin `each_path_that_a_site_test_names_is_an_input` fails until it is there.
 
 Flags:
 
@@ -274,6 +288,11 @@ those compilations cache hits.
   PATH. Cargo fails if the wrapper is missing.
 - Never export `CARGO_TARGET_DIR`. sccache hashes the `CARGO_*` variables,
   thus that variable makes each worktree miss the cache.
+- To measure sccache across two empty worktree targets, set
+  `CAMCRAFT_NO_SEED=1`. This prevents the gate from copying build artifacts
+  from another worktree before the test.
+- The Flecs C build can use the same wrapper. On macOS arm64, the locked
+  `cc` crate picked up `RUSTC_WRAPPER=sccache` with `CC` unset (#915).
 - Release packaging never uses the cache. `cargo xtask release` clears the
   wrapper for the packaging build.
 - The cache is in the sccache default directory: Windows
@@ -306,7 +325,8 @@ itself for a cut and the cut was abandoned.
 2. Dispatch a gate-runner subagent. It runs `cargo xtask gate batch` on
    `origin/main` in the MAIN checkout and uses the `target/` of that
    checkout. Never use a new worktree for it: its `target/` is about 25 GB.
-3. Do not wait for it. Claim the next issue and work in a worktree.
+3. Do not stop issue work for it. The next merge batch on `main` waits for
+   its result; post the result (merge commit, table) on #681.
 4. The gate runs in the main checkout only when all of these are true:
    - The checkout is on a clean `main` (`git pull --ff-only` first).
    - No `release/*` branch is checked out and no cut is in progress.

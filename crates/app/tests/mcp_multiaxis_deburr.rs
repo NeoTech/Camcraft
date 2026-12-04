@@ -325,7 +325,7 @@ fn disabling_shank_avoid_cannot_bypass_the_mandatory_holder_collision_guard() {
         holder_len: 40.0,
     };
     let p =
-        kernel_params(&params, (70.0, 10.0, 1.0), 90.0, 6.0, shank).expect("the kernel parameters");
+        kernel_params(&params, (70.0, 10.0, 1.0), 90.0, 6.0, shank, Point3::new(1.0, 0.0, 0.0)).expect("the kernel parameters");
     let mut facets = cube(Point3::ZERO, Point3::new(40.0, 40.0, 10.0))
         .facets
         .to_vec();

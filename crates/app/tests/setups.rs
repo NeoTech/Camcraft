@@ -8,6 +8,12 @@
 //!
 //! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::operation, app::posting, app::rest, app::schema, app::setup, geometry::geometry::stock, tools::tools, app::world.
 
+#[path = "setups/guided.rs"]
+mod guided;
+// #3592: a setup's trunnion pivot and work datum.
+#[path = "setups/trunnion_mount.rs"]
+mod trunnion_mount;
+
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{

@@ -20,6 +20,14 @@
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 
+/// The glyphs that SolidCraft's kit paints inside its own controls (#655,
+/// #5268): the drop-down chevron and the closed disclosure chevron, by the
+/// names the kit asks for. They are not textures of this set: their SVG
+/// masters (Tabler geometry, assets/ui/LICENSES.md) are in
+/// `layout/kit_icons.rs`, and `ensure_kit_icons` installs them into the kit.
+pub(crate) const KIT_GLYPHS: [&str; 2] = ["chevron", "chevron_right"];
+pub(crate) use super::layout::ensure_kit_icons;
+
 /// One table row per slot: the variant, its PNG stem under assets/ui/
 /// (an `op-*` stem has an SVG master under assets/ui/svg/), and its egui
 /// texture key - stable per slot, never reused for other pixels (a rename
@@ -106,6 +114,12 @@ icon_table! {
     /// A waterjet profile (#1883): the nozzle and its straight jet
     /// through the sheet.
     WaterjetProfile => "op-waterjet-profile", "icon-waterjet-profile";
+    /// A laser profile (#4081): the laser head, its thin beam and the
+    /// kerf it burns through the sheet.
+    LaserProfile => "op-laser-profile", "icon-laser-profile";
+    /// A center punch (#4587): the torch tip over a circle and the
+    /// mark at its centre.
+    CenterPunch => "op-center-punch", "icon-center-punch";
     // Holes and probing:
     Drill => "op-drill", "icon-drill";
     Bore => "op-bore", "icon-bore";
@@ -192,6 +206,8 @@ icon_table! {
     ToolProbe => "tool-probe", "icon-tool-probe";
     ToolTorch => "tool-torch", "icon-tool-torch";
     ToolWaterjet => "tool-waterjet", "icon-tool-waterjet";
+    // #4081: the laser head - a head, its beam and the burst on the sheet.
+    ToolLaser => "tool-laser", "icon-tool-laser";
     ToolElectrode => "tool-electrode", "icon-tool-electrode";
     ToolWire => "tool-wire", "icon-tool-wire";
     // #894: the thread mills - a neck over a toothed head (multi-form)
@@ -207,6 +223,10 @@ icon_table! {
     // #3369: a router bit - a cutter body with a concave form over a
     // pilot bearing.
     ToolFormMill => "tool-form-mill", "icon-tool-form-mill";
+    // #3573: a reamer - a straight fluted body with a chamfered front -
+    // and a counterbore - a wide flat cutter over a narrow pilot.
+    ToolReamer => "tool-reamer", "icon-tool-reamer";
+    ToolCounterbore => "tool-counterbore", "icon-tool-counterbore";
     // The operation page's section tabs (M1.4's named sections), one
     // per tab the page shows; drawn from what each section is.
     SecGeometry => "sec-geometry", "icon-sec-geometry";
@@ -234,7 +254,7 @@ pub(crate) struct IconSet {
 /// pixels) for panes that are not handed one: the property pages draw the
 /// tool kind glyphs through it (#661).
 fn ctx_key() -> egui::Id {
-    egui::Id::new("camcraft-icon-set")
+    egui::Id::unique("camcraft-icon-set")
 }
 
 impl IconSet {

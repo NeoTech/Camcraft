@@ -20,6 +20,7 @@ pub mod feature_pick;
 pub mod feature_sel;
 // #561: face / point datums for the fixture locate mates.
 pub mod mate;
+pub mod model_plane;
 pub mod names;
 pub mod plane;
 pub mod points;
@@ -31,6 +32,7 @@ pub mod winding;
 pub use align::{Alignment, align_321};
 pub use axis::{AxisPick, InPlaneAxes, InPlaneAxis, align_from_axes, in_plane_turn_deg, pick_coords, turn_in_plane};
 pub use cylinder::{TargetAxis, align_from_cylinder};
+pub use model_plane::{FaceDir, ModelLay, ModelZAlign, align_model_to_z, model_face_pick};
 pub use plane::{PlaneLay, lay_on_plane, lay_on_plane_in, plane_label, plane_side};
 pub use points::{PointsLay, lay_on_points, lay_on_points_in, points_side};
 pub use circle::{Circle, CircleRefusal, circle_centre, circle_centre_in, circle_of_edge, circle_of_run};

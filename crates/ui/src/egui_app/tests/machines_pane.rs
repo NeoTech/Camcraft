@@ -10,7 +10,6 @@
 //!
 //! Gate map (M4.4): covers ui::egui_app::machines_pane, ui::egui_app::layout, ui::state, app::machine::library, app::machine::validate, app::commands::load_machine, ui::state_setup_mount.
 
-use super::super::layout;
 use super::super::machines_pane::{row_label, verdict, USE_FOR_SETUP};
 use super::*;
 
@@ -57,12 +56,12 @@ pub(super) fn assert_no_commands(h: &Harness<'static, ShellUi>) {
 fn the_view_door_opens_the_machines_pane_beside_properties() {
     let mut h = blank_harness();
     h.run();
-    assert!(!layout::is_open(&h.state().dock, &Tab::Machines), "closed by default");
+    assert!(!h.state().dock.is_open(&Tab::Machines), "closed by default");
     open_machines(&mut h);
     let dock = &h.state().dock;
-    let m = dock.find_tab(&Tab::Machines).expect("the pane opened");
-    let p = dock.find_tab(&Tab::Properties).expect("properties still open");
-    assert_eq!(m.node_path(), p.node_path(), "a tab in the properties pane's leaf");
+    assert!(dock.is_open(&Tab::Machines), "the pane opened");
+    assert!(dock.is_open(&Tab::Properties), "properties still open");
+    assert!(dock.same_pane(&Tab::Machines, &Tab::Properties), "a tab in the properties pane's leaf");
     assert!(h.state().state.panels_open.machines);
     // The pane read the catalogue: the whole shipped library, in order.
     let names: Vec<String> = h
@@ -79,7 +78,7 @@ fn the_view_door_opens_the_machines_pane_beside_properties() {
     assert_eq!(names, want);
     // The same door closes it.
     open_machines(&mut h);
-    assert!(!layout::is_open(&h.state().dock, &Tab::Machines));
+    assert!(!h.state().dock.is_open(&Tab::Machines));
     assert_no_commands(&h);
 }
 
@@ -146,7 +145,13 @@ fn a_refused_machine_file_shows_each_refusal_by_name() {
     let path = std::env::temp_dir().join(format!("camcraft_ui_machines_pane_{}.mch", std::process::id()));
     std::fs::write(&path, text).expect("write the fixture file");
     let mut h = blank_harness();
-    let m = camcraft_app::machine::parse_mch(text).expect("the reader takes it (it drops the travel)");
+    // #4681: the reader now refuses the inverted travel by axis name, so the
+    // document holds the same file with a proper travel. The pane re-reads
+    // the bad text from the path and must still name the refusal.
+    let refused = camcraft_app::machine::parse_mch(text).expect_err("the reader refuses the inverted travel");
+    assert!(refused.contains("axis X"), "{refused}");
+    let m = camcraft_app::machine::parse_mch(&text.replace("\"min\": 10.0, \"max\": 5.0", "\"min\": 0.0, \"max\": 5.0"))
+        .expect("the same file with a proper travel parses");
     camcraft_app::machine::set(&h.state().state.world, &path.display().to_string(), Some(&m));
     h.run();
     open_machines(&mut h);
@@ -158,7 +163,9 @@ fn a_refused_machine_file_shows_each_refusal_by_name() {
         .as_ref()
         .and_then(|l| l.last().cloned())
         .expect("the document's file is listed last");
-    assert_eq!(bad.name, "BACKWARDS MILL");
+    // The pane cannot read a model from the refused text, so the row shows
+    // the file name.
+    assert_eq!(Some(bad.name.as_str()), path.file_name().and_then(|n| n.to_str()));
     let label = row_label(&bad);
     // The document's row is last, below the list's fold: scroll it in,
     // let the scroll settle, then press it with the real pointer.
@@ -331,7 +338,7 @@ fn the_kind_filter_offers_every_machine_kind_and_filters_its_rows() {
     use egui::accesskit::Role;
     let kinds = [
         Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma,
-        Kind::Waterjet, Kind::WireEdm, Kind::SinkerEdm,
+        Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm,
     ];
     let mut h = blank_harness();
     h.run();

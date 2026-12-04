@@ -5,7 +5,7 @@
 //! Provenance: our own tests over our own ribbon cell.
 
 use egui::{Color32, Pos2, Rect, Shape, Vec2};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 
 use super::ribbon_rows::{each_theme, line_h};
 use crate::egui_app::ribbon_cell::cell_box;
@@ -31,7 +31,7 @@ fn flat(shape: &Shape, out: &mut Vec<Shape>) {
 fn paint(pal: Tokens, toggled: bool, hover: bool) -> Painted {
     let cell = Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(CELL_W, pal.cell_h));
     let mut h = Harness::builder().with_size(Vec2::new(120.0, 120.0)).build_ui(move |ui| {
-        let _ = painted::cell(ui, egui::Id::new("cell_2752"), cell, "Paths", &pal, true, toggled, None);
+        let _ = painted::cell(ui, egui::Id::unique("cell_2752"), cell, "Paths", &pal, true, toggled, None);
     });
     h.run_steps(2);
     if hover {

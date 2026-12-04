@@ -25,22 +25,21 @@ pub(crate) fn family_at_post(world: &World, ops: &[(String, Entity)]) -> Result<
     for (name, e) in ops {
         if let Some(op) = model::operation_of(world, e) {
             let machine = crate::machine::kind_of_setup(world, op.setup.as_deref());
-            if !op.params.kind().info().admits(machine) {
+            // #3406: a part-in-spindle setup's own door, by its own words.
+            if let Some(Err(why)) = crate::part_in_spindle::door(world, op.setup.as_deref(), &op.params) {
+                return Err(format!("{name}: {why}"));
+            }
+            if !crate::part_in_spindle::active(world, op.setup.as_deref()) && !op.params.kind().info().admits(machine) {
                 return Err(format!(
                     "{name}: a {} operation cannot run on its setup's {} machine - mount a machine that runs it, or suppress the operation",
                     op.params.kind(),
                     machine.label()
                 ));
             }
-            // #1453: no post currently declares a left-hand tapping cycle.
-            if op.params.kind().info().mounts_tool()
-                && let Some(tool) = model::find_by_name(world, &op.tool)
-                    .and_then(|entity| model::tool_of(world, &entity))
-                && tool.kind == crate::tools::ToolKind::Tap
-                && tool.thread_hand == crate::tools::ThreadHand::Left
-            {
-                return Err(format!("{name}: left-hand tap {} is not supported by posting", op.tool));
-            }
+            // #1453 / #5137: a left-hand tap is not refused here. Its
+            // records state `PARAM TapHand left` (`posting::op_streams_by`),
+            // and the post engine refuses it by name for each script
+            // without `leftHandTapping = true`.
             // #532/#533: an op that mounts no tool posts only as its own
             // kind's section - the Wire Contour's (`posting_wire`), whose
             // condition word only a wire EDM post voices; any other
