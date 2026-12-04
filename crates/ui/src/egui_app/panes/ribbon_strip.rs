@@ -14,7 +14,7 @@ use crate::egui_app::theme::Tokens;
 use super::cmd::{Cmd, ribbon_plan, text_of, tip_of};
 use super::gates::{enabled, follow_gate, icon_of, toggled};
 use super::mode_tabs::ribbon_tabs;
-use super::ribbon_layout::{ribbon_cells, view_rows_of};
+use super::ribbon_layout::{ribbon_layout_with_overflow, view_rows_of};
 use super::run::{run_cmd, toggle_pin};
 use super::section_drop::section_drop;
 
@@ -57,7 +57,7 @@ pub fn ribbon(
     // group standing.
     let machine = camcraft_app::machine::kind_of(&state.world);
     let plan = ribbon_plan(machine, &camcraft_app::ribbon::pinned_of(&state.world));
-    let (cells, captions, dividers, drops) = ribbon_cells(rect, pal, &plan);
+    let ((cells, captions, dividers, drops), overflow) = ribbon_layout_with_overflow(rect, pal, &plan);
     // Self-heal first: a folded-away door (window widened, pin moved a
     // cell inline, document swapped) must not leave `ribbon_more`
     // naming a button that no longer exists.
@@ -127,18 +127,64 @@ pub fn ribbon(
         painted::divider(ui.painter(), dx, cells_band, pal);
     }
     section_drop(ui, state, pal, base, &drops, before);
+    if let Some((overflow_rect, overflow_groups)) = &overflow {
+        let overflow_id = base.with("overflow-menu");
+        let is_open = egui::Popup::is_id_open(ui.ctx(), overflow_id);
+        let resp = painted::cell(ui, base.with("overflow"), *overflow_rect, "»", pal, true, is_open, None);
+        ui.ctx().accesskit_node_builder(resp.id, |b| {
+            b.set_description("More ribbon commands");
+            b.set_label("»");
+        });
+        let set = resp.clicked().then_some(egui::SetOpenCommand::Toggle);
+        resp.on_hover_text("More ribbon commands");
+        egui::Popup::new(overflow_id, ui.ctx().clone(), *overflow_rect, ui.layer_id())
+            .kind(egui::PopupKind::Menu)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+            .open_memory(set)
+            .show(|ui| {
+                for (gi, g) in overflow_groups.iter().enumerate() {
+                    if g.cells.is_empty() {
+                        continue;
+                    }
+                    if gi > 0 {
+                        ui.separator();
+                    }
+                    ui.label(egui::RichText::new(g.title).small().color(pal.text_dim));
+                    for &c in &g.cells {
+                        let is_en = enabled(c, state);
+                        let b = ui.add_enabled(is_en, egui::Button::new(text_of(c)));
+                        if b.clicked() {
+                            if is_en {
+                                run_cmd(c, state);
+                            } else if matches!(c, Cmd::Create(_)) {
+                                follow_gate(c, state);
+                            }
+                        }
+                    }
+                }
+            });
+    }
     // The View door's dropdown (layout.rs): the panel toggles and the
     // layout reset, same popup law as the doors above.
     if state.ribbon_view_open {
-        match cells.iter().find(|c| c.cmd == Cmd::View) {
+        let view_rect = cells
+            .iter()
+            .find(|c| c.cmd == Cmd::View)
+            .map(|c| c.rect)
+            .or_else(|| {
+                overflow.as_ref().and_then(|(r, gs)| {
+                    gs.iter().any(|g| g.cells.contains(&Cmd::View)).then_some(*r)
+                })
+            });
+        match view_rect {
             None => {
                 debug_assert!(false, "ribbon: view door missing from the bar");
                 diag_warn!("ribbon: closing a view list whose button is gone");
                 state.ribbon_view_open = false;
             }
-            Some(cell) => {
-                let rows = view_rows_of(cell.rect, rect, pal);
-                layout::view_drop(ui, state, pal, base.with("view-drop"), cell.rect, &rows);
+            Some(cell_rect) => {
+                let rows = view_rows_of(cell_rect, rect, pal);
+                layout::view_drop(ui, state, pal, base.with("view-drop"), cell_rect, &rows);
             }
         }
     }

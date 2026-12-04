@@ -65,27 +65,57 @@ pub(in crate::egui_app) type RibbonGeom = (Vec<Cell>, Vec<(f32, f32, &'static st
 /// on purpose (clamped at FLOOR_W) rather than rendering a narrower
 /// lie. Every section's door owns its full list; the layout draws
 /// the door where the run of cells would have stood.
+#[cfg(test)]
 pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group]) -> RibbonGeom {
-    const FLOOR_W: f32 = 40.0;
+    ribbon_layout_with_overflow(strip, pal, plan).0
+}
+
+pub(in crate::egui_app) fn ribbon_layout_with_overflow(
+    strip: Rect,
+    pal: &Tokens,
+    plan: &[Group],
+) -> (RibbonGeom, Option<(Rect, Vec<Group>)>) {
+    const FLOOR_W: f32 = 47.5;
     const BUILD_BADGE_W: f32 = 310.0;
+    let group_slots = |g: &Group| -> usize {
+        if g.section.is_some() {
+            usize::from(!g.cells.is_empty())
+        } else {
+            g.cells.len()
+        }
+    };
+    let fit_count = (1..=plan.len())
+        .rev()
+        .find(|&k| {
+            let has_overflow = k < plan.len();
+            let tg = k + usize::from(has_overflow);
+            let tc: usize = plan[..k].iter().map(group_slots).sum::<usize>() + usize::from(has_overflow);
+            let ov = 2.0 * PAD_H + (tc.saturating_sub(tg)) as f32 * GAP + (tg.saturating_sub(1)) as f32 * (GAP + 2.0);
+            ov + tc as f32 * FLOOR_W <= strip.width()
+        })
+        .unwrap_or(1.min(plan.len()));
+    let fitted = &plan[..fit_count];
+    let overflow_groups: Vec<Group> = plan[fit_count..].to_vec();
+    let has_overflow = !overflow_groups.is_empty();
     // Each group's inline run and folded tail: sections start fully
     // folded, anchors fully inline - the split IS the law, no loop
     // decides it.
-    let groups: Vec<(&Group, Vec<Cmd>, Vec<Cmd>)> = plan
+    let groups: Vec<(&Group, Vec<Cmd>, Vec<Cmd>)> = fitted
         .iter()
         .map(|g| match g.section {
             Some(_) => (g, Vec::new(), g.cells.clone()),
             None => (g, g.cells.clone(), Vec::new()),
         })
         .collect();
-    let n_groups = groups.len();
+    let n_groups = groups.len() + usize::from(has_overflow);
     let n_cells: usize = groups
         .iter()
         .map(|(_, shown, hidden)| shown.len() + usize::from(!hidden.is_empty()))
-        .sum();
+        .sum::<usize>()
+        + usize::from(has_overflow);
     let overhead = 2.0 * PAD_H
-        + (n_cells - n_groups) as f32 * GAP
-        + (n_groups - 1) as f32 * (GAP + 2.0);
+        + (n_cells.saturating_sub(n_groups)) as f32 * GAP
+        + (n_groups.saturating_sub(1)) as f32 * (GAP + 2.0);
     // Reserve the largest build label that fits after the minimum cell row.
     // The three sizes carry full details, version plus source, or version.
     let minimum = overhead + n_cells as f32 * FLOOR_W;
@@ -180,7 +210,13 @@ pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group
             dividers.push(x - (GAP + 2.0) / 2.0 - 1.0);
         }
     }
-    (cells, captions, dividers, drops)
+    let overflow = if has_overflow {
+        let rect = Rect::from_min_size(egui::Pos2::new(x, cell_top), Vec2::new(cell_w, pal.cell_h));
+        Some((rect, overflow_groups))
+    } else {
+        None
+    };
+    ((cells, captions, dividers, drops), overflow)
 }
 
 /// The View door's rows under `button` in `strip` - the one geometry the
