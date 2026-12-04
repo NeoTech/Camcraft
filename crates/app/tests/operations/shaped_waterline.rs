@@ -2,12 +2,12 @@
 //! over the command surface: a filleted step plans at the stated
 //! stepdown, its wall pass sits at the planner's contact pad, verify
 //! measures the rest (the step marks are a scallop note) and the program
-//! posts; a vertical corner tighter than the cutter is reported as rest
+//! posts; a convex fillet is followed the same way; a vertical corner tighter than the cutter is reported as rest
 //! the cutter cannot form, which holds the post; and every other pattern
 //! refuses those tools by name, saying which pattern cuts with them.
 //!
 //! Provenance: our own synthetic parts (a step with a concave fillet,
-//! extruded; an L with a filleted inside corner, extruded); no vendor
+//! extruded; a block edge with a convex fillet, extruded; an L with a filleted inside corner, extruded); no vendor
 //! material consulted.
 //!
 //! Gate map (M4.4): covers app::operation (finish3d_tool, finish3d_shaped,
@@ -48,12 +48,17 @@ fn section(n: usize) -> Vec<(f64, f64)> {
     s
 }
 
-/// The section extruded along Y from 0 to 20: one closed solid.
+/// The step's section extruded along Y from 0 to 20: one closed solid.
 fn step_facets() -> Vec<Triangle> {
     // 24 chords: a crease of 3.75 degrees, which a 1 mm corner forms to
     // within 0.0006 mm. At 6 chords (15 degrees) a bull-nose reports its
     // creases as rest it cannot form (0.019 mm), true of that mesh.
-    let poly = section(24);
+    extrude(&section(24))
+}
+
+/// A section in XZ, counter-clockwise, extruded along Y from 0 to 20.
+/// Every point must see the first one (the end caps are fans from it).
+fn extrude(poly: &[(f64, f64)]) -> Vec<Triangle> {
     let (y0, y1) = (0.0, 20.0);
     let m = poly.len();
     let mut tris = Vec::new();
@@ -180,6 +185,11 @@ fn assert_clear(tool: &str, corner_r: f64) {
         let gap = (13.0 - 3.0) - x;
         assert!((0.0005 - 0.000392..=0.0005 + 1e-9).contains(&gap), "{tool}: wall gap {gap} at z {z}");
     }
+    assert_measured_and_posts(&world, &t, tool, corner_r);
+}
+
+/// Verify's verdict on a clean flat or bull-nose Waterline, and its post.
+fn assert_measured_and_posts(world: &World, t: &Toolpath, tool: &str, corner_r: f64) {
     // Verify measures the rest: no gouge, rapid, reach or rest finding
     // holds the post. Before #1531's rest law the rest was reported
     // unmeasured (`RestUnjudged`), which held it.
@@ -198,8 +208,57 @@ fn assert_clear(tool: &str, corner_r: f64) {
         .collect();
     let bound = 1.0 + corner_r + 0.01;
     assert!(!marks.is_empty() && marks.iter().all(|mm| (0.01..=bound).contains(mm)), "{tool}: {:?}", t.warnings);
-    let posted = posting::post_setup_unwritten(&world).expect("the clean Waterline posts");
+    let posted = posting::post_setup_unwritten(world).expect("the clean Waterline posts");
     assert!(!posted.program.is_empty(), "{tool}: G-code");
+}
+
+/// A block edge with a convex fillet, in XZ: a floor at z 4 for x 10..20,
+/// a wall at x 10 up to z 9, an R3 convex fillet (centre (7, 9)) in `n`
+/// chords to a top at z 12 for x 0..7. Every point sees (0, 0).
+fn convex_section(n: usize) -> Vec<(f64, f64)> {
+    let mut s = vec![(0.0, 0.0), (20.0, 0.0), (20.0, 4.0), (10.0, 4.0)];
+    for i in 0..=n {
+        let t = std::f64::consts::FRAC_PI_2 * (i as f64) / (n as f64);
+        s.push((7.0 + 3.0 * t.cos(), 9.0 + 3.0 * t.sin()));
+    }
+    s.push((0.0, 12.0));
+    s
+}
+
+/// The issue's own case: the cutter follows a convex fillet. The levels
+/// over it (z 9 to 11) step around the round, the wall pass below it sits
+/// at the contact pad, the steps are a scallop note, nothing is named as
+/// rest the cutter cannot form, and the program posts.
+fn assert_follows_convex(tool: &str, corner_r: f64) {
+    let (world, mut h) = world_of(extrude(&convex_section(24)), 12.0, tool);
+    let t = generate_in(&world, &mut h, tool, finish(FinishPattern::Waterline, Some(1.0)));
+    let got = levels(&t);
+    let want = [11.0, 10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0];
+    assert!(got.len() == want.len() && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-9), "{tool}: levels {got:?}");
+    for z in [5.0, 6.0, 7.0, 8.0] {
+        let x = t
+            .path
+            .moves
+            .iter()
+            .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed && (m.from.z - z).abs() < 1e-9 && (m.to.z - z).abs() < 1e-9)
+            .filter(|m| (m.from.x - m.to.x).abs() < 1e-9 && (m.from.y - m.to.y).abs() > 1.0 && m.to.x > 10.0)
+            .map(|m| m.to.x)
+            .fold(f64::INFINITY, f64::min);
+        let gap = x - (10.0 + 3.0);
+        assert!((0.0005 - 0.000392..=0.0005 + 1e-9).contains(&gap), "{tool}: wall gap {gap} at z {z}");
+    }
+    assert!(!t.warnings.iter().any(|w| matches!(w, Warning::RestUnformed { .. })), "{tool}: {:?}", t.warnings);
+    assert_measured_and_posts(&world, &t, tool, corner_r);
+}
+
+#[test]
+fn a_flat_end_mill_follows_a_convex_fillet_and_posts() {
+    assert_follows_convex("EM-0600-4FL", 0.0);
+}
+
+#[test]
+fn a_bull_nose_follows_a_convex_fillet_and_posts() {
+    assert_follows_convex("BB-0600-R1", 1.0);
 }
 
 /// An L, extruded along Z from 0 to 10: the outline x 0..20 by y 0..8

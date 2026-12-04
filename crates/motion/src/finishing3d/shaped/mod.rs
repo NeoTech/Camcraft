@@ -34,6 +34,7 @@ mod job;
 mod merge;
 #[cfg(test)]
 mod merge_tests;
+mod outline;
 #[cfg(test)]
 mod scan_tests;
 #[cfg(test)]

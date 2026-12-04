@@ -82,8 +82,8 @@ use crate::machining2d::GenError;
 use crate::machining3d::material_above;
 
 use super::super::params::dirs;
-use super::super::scan::outlines_within;
 use super::merge::{union_outlines, MAX_STAGES};
+use super::outline::outlines_within;
 use super::ShapedTool;
 
 /// The radial growth (mm) of the region that is cut, over the cutter's
