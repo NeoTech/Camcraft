@@ -92,6 +92,7 @@ pub fn selection_account(
 /// whose picked face is too steep are refused before a costly generation.
 /// Other errors stay with generation (an open run mid-pick is normal while
 /// building a chain edge by edge).
+/// A pocket-family selection of DXF sketch chains is judged by `area_sketch` (#1867).
 #[must_use]
 pub fn selection_refusal(
     world: &World,
@@ -102,6 +103,12 @@ pub fn selection_refusal(
     let SrcRef::Selection(items) = src else {
         return None;
     };
+    // #1867: picked DXF sketch chains of a pocket-family op are judged by
+    // the same resolver that Generate uses. An open chain or a partial
+    // overlap is refused here, at the pick, by name.
+    if super::area_sketch::is_sketch_area(world, src, params) {
+        return super::area_sketch::account(world, src, params).1;
+    }
     let facing_face = matches!(params, OpParams::Face { .. })
         && items.iter().any(|g| matches!(g.feature, FeatureSel::Face(_)));
     if !(pocket_family(params) || facing_face) || items.is_empty() {

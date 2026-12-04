@@ -124,7 +124,7 @@ pub fn lib_path(first: &[PathBuf], current: Option<OsString>, home: Option<OsStr
 /// The line the gate prints for a direct step.
 pub fn describe(d: &Direct, root: &Path) -> String {
     let exes: Vec<String> = d.exes.iter().map(|e| shown(&e.exe, root)).collect();
-    format!("{} {} (direct, from the build's cargo JSON artifacts)", exes.join(" + "), d.args.join(" "))
+    format!("{} {} (direct, from the build's cargo JSON artifacts)", exes.join(" + "), crate::shard::shown(&d.args))
 }
 
 fn shown(p: &Path, root: &Path) -> String {

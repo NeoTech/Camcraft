@@ -55,7 +55,12 @@ pub(crate) fn v_save(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     };
     crate::project::refuse_read_only_save(env.doc_path.as_deref(), env.doc_read_only, &path)?;
     super::save_guard::check(env.doc_stamp.as_ref(), &path, args.get(1))?;
-    crate::project::save(&env.world, &path).map_err(|e| e.to_string())?;
+    // #3691: a save into another folder keeps relative model links on
+    // their files (one history step, undone when the save fails).
+    let (saved, _) = crate::commands::model_link_rebase::save_rebased(&env.world, &mut env.history, env.doc_path.as_deref(), &path, |w| {
+        crate::project::save(w, &path)
+    });
+    saved.map_err(|e| e.to_string())?;
     env.doc_stamp = crate::project::DiskStamp::of(&path);
     env.doc_path = Some(path.clone());
     env.doc_read_only = false;
@@ -88,10 +93,15 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     let imp = ImportModel::within_in(&path, budget, units).map_err(|e| e.to_string())?;
     let name = given_name.unwrap_or_else(|| imp.name.clone());
     let notes = imp.notes.clone();
+    let mut picks = None;
     if model::find_by_name(&env.world, &name).is_some() {
-        let cmd = UpdateModel::new(&env.world, &name, imp.mesh).map_err(|e| e.to_string())?.with_fidelity(imp.coarse_mm).with_file_tolerance(imp.file_tolerance).with_hole(imp.hole.clone()).with_budget(imp.facet_budget).with_step_source(imp.step_source).with_source(imp.source);
+        let cmd = UpdateModel::new(&env.world, &name, imp.mesh).map_err(|e| e.to_string())?.with_fidelity(imp.coarse_mm).with_file_tolerance(imp.file_tolerance).with_hole(imp.hole.clone()).with_budget(imp.facet_budget).with_step_source(imp.step_source).with_source(imp.source).with_source_faces(imp.source_faces);
+        picks = cmd.follow_report().to_json();
         env.history.execute(&env.world, cmd);
     } else {
+        if !model::name_is_free(&env.world, &name) {
+            return Err(format!("name conflict: '{name}'"));
+        }
         env.history.execute(&env.world, imp.renamed(&name));
     }
     let entity = model::find_by_name(&env.world, &name);
@@ -109,6 +119,11 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     // with its neighbours) is in the result, by name.
     if !notes.is_empty() {
         out["notes"] = json!(notes);
+    }
+    // #3915: the picks that followed their SolidCraft names at this
+    // update, and each that could not, by operation and name.
+    if let Some(p) = picks {
+        out["picks"] = p;
     }
     Ok(out)
 }

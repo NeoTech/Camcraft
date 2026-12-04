@@ -214,7 +214,12 @@ fn rotated_wcs_problems_with(world: &World, explicit_cps: Option<&str>) -> Vec<S
             continue; // not in the program (#110)
         }
         let setup = op.setup.as_deref();
-        let slot = wcs_slot(world, setup);
+        // The word the section writes (#5199): a part-in-spindle station's
+        // own offset replaces the setup's slot, as in the post (#4486) and
+        // the one-file clause (#5124). The frame stays the setup's WCS.
+        let slot = crate::part_in_spindle::station_of(world, setup, &op.tool)
+            .and_then(Result::ok)
+            .map_or_else(|| wcs_slot(world, setup), |(_, s)| s.work_offset.saturating_sub(1));
         let Some(wcs) = crate::setup::wcs_entity(world, setup) else {
             continue; // never placed: the identity at the origin
         };

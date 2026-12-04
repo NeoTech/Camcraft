@@ -8,9 +8,11 @@
 //! is this crate's own geometry. No vendor material consulted.
 
 use crate::cl::{Move, MoveKind, PathBuilder};
+use crate::feed_start::FeedStart;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
+use super::axial_entry::plunge_contour;
 use super::contour_params::ContourParams;
 
 /// Height slack: a cut on the dive's own plane counts as at its depth.
@@ -120,23 +122,27 @@ pub(super) fn dive(
 ) {
     let depths = peck_depths(b.moves(), xy, z, p.tool_diameter * 0.5, p.stepdown, uncut);
     first(b, depths.first().copied().unwrap_or(z));
-    push_pecks(b, xy, &depths, retract_plane(p, hop_z), p.links.approach.plunge_height, feed);
+    push_pecks(b, p, xy, &depths, hop_z, feed);
 }
 
 /// The pecks after the first feed down (`depths[0]`, already posted): up
-/// to `retract` - air over the material - by rapid, down by rapid to the
-/// plunge height over the last depth, then the feed one stepdown deeper.
+/// to the peck retract plane by rapid, then descend one stepdown deeper.
+/// Auto re-enters just above the prior peck depth. A stated feed start
+/// defers to the contour plunge rule from the hop plane.
 /// A pecked dive is said in one note for the path.
-fn push_pecks(b: &mut PathBuilder, xy: Point2, depths: &[f64], retract: f64, h: f64, feed: f64) {
+fn push_pecks(b: &mut PathBuilder, p: &ContourParams, xy: Point2, depths: &[f64], hop_z: f64, feed: f64) {
     let Some((&first, rest)) = depths.split_first() else { return };
+    let auto = p.links.approach.feed_start == FeedStart::Auto;
+    let retract = if auto { retract_plane(p, hop_z) } else { hop_z };
+    let h = p.links.approach.plunge_height;
     let mut last = first;
     for &d in rest {
         b.push(MoveKind::Rapid, Point3::new(xy.x, xy.y, retract), None);
         let back = last + h.max(0.0);
-        if h > 0.0 && back < retract {
+        if auto && h > 0.0 && back < retract {
             b.push(MoveKind::Rapid, Point3::new(xy.x, xy.y, back), None);
         }
-        b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, d), Some(feed));
+        plunge_contour(b, p, xy, d, feed);
         last = d;
     }
     if !rest.is_empty() {

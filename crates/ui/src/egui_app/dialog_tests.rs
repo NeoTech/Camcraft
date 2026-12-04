@@ -7,7 +7,7 @@
 
 use egui::Vec2;
 use egui::accesskit::Role;
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel};
@@ -108,7 +108,7 @@ fn live(state: &State) -> OpParams {
 /// The control on the same row as `label`: the node of `role` whose
 /// vertical centre falls inside the label's rect.
 fn on_row<'a>(h: &'a Harness<'static, State>, label: &str, role: Role) -> egui_kittest::Node<'a> {
-    let lab = h.get_by_label(label).rect();
+    let lab = h.get_by_role_and_label(egui::accesskit::Role::Label, label).rect();
     h.query_all_by(move |n| n.role() == role)
         .find(|n| {
             let c = n.rect().center().y;
@@ -167,6 +167,8 @@ fn a_heights_offset_edits_the_draft_and_apply_commits_it() {
         .expect("editing")
         .type_text("30");
     harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(2);
     let draft = match &harness.state().op_ui.params {
         OpParams::Pocket { clearance_z, .. } => clearance_z.offset,
         _ => f64::NAN,
@@ -356,7 +358,7 @@ fn retyped(label: &str, tab: usize) -> Harness<'static, State> {
 #[test]
 fn contour_side_is_a_same_row_field() {
     let harness = retyped("2D Contour", super::op_tabs::SEC_GEO);
-    let lab = harness.get_by_label("Side").rect();
+    let lab = harness.get_by_role_and_label(egui::accesskit::Role::Label, "Side").rect();
     let combo = on_row(&harness, "Side", Role::ComboBox).rect();
     assert!(combo.left() > lab.right(), "the Side combo sits right of its label, not under it");
 }

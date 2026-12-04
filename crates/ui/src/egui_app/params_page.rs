@@ -33,6 +33,9 @@ pub(super) struct Cx<'a> {
     pub slot_fit: &'a Option<Result<String, String>>,
     /// #1815: diameter of the currently selected tool for seeding rest params.
     pub tool_diameter: Option<f64>,
+    /// #2528: the selected tool itself - Drill's Break-through from asks
+    /// the generator's rule (`drilling::through_tip_run`) if it adds a point.
+    pub tool: Option<&'a camcraft_app::tools::Tool>,
     /// #1864: current operation source for per-chain sketch overrides.
     pub op_src: &'a SrcRef,
     /// #1888: the op's picked features - the Deburr page moves its
@@ -112,8 +115,8 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     // height reads (M11.3 A): handed to every height editor of this
     // pass through the frame's temp data, so no row signature moves.
     ui.data_mut(|d| {
-        d.insert_temp(egui::Id::new(HEIGHT_SRC_ID), state.op_ui.src());
-        d.insert_temp(egui::Id::new(super::heights_page::HEIGHT_TILT_ID), state.op_ui.params.tilt());
+        d.insert_temp(egui::Id::unique(HEIGHT_SRC_ID), state.op_ui.src());
+        d.insert_temp(egui::Id::unique(super::heights_page::HEIGHT_TILT_ID), state.op_ui.params.tilt());
     });
     if let OpParams::Drill {
         cycle: camcraft_app::drilling::CycleChoice::Auto,
@@ -232,11 +235,28 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     } else {
         None
     };
-    let tool_diameter = model::find_by_name(&state.world, &state.op_ui.tool)
+    let tool = model::find_by_name(&state.world, &state.op_ui.tool)
         .as_ref()
-        .and_then(|t| model::tool_of(&state.world, t))
-        .map(|t| t.diameter);
+        .and_then(|t| model::tool_of(&state.world, t));
+    let tool_diameter = tool.as_ref().map(|t| t.diameter);
     let draft_src = state.op_ui.src();
+    if tab == SEC_PASSES
+        && matches!(
+            state.op_ui.params,
+            OpParams::RotaryContour { .. }
+                | OpParams::RotaryParallel { .. }
+                | OpParams::RotaryOffset { .. }
+                | OpParams::RotaryFlow { .. }
+        )
+    {
+        let axis = state.frame_cache.rotary_axis.read(
+            &state.world,
+            op_ctx.as_deref(),
+            draft_src.clone(),
+            &state.op_ui.params,
+        );
+        super::rotary_page::axis_readback(ui, u, axis);
+    }
     let picks = if matches!(state.op_ui.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
     let mut cx = Cx {
         u,
@@ -252,6 +272,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         circle_fit: &circle_fit,
         slot_fit: &slot_fit,
         tool_diameter,
+        tool: tool.as_ref(),
         op_src: &draft_src,
         picks: &picks,
     };
@@ -264,6 +285,8 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     super::probe_page::fields(ui, world, params, &mut cx);
     super::plasma_page::fields(ui, world, params, &mut cx);
     super::waterjet_page::fields(ui, world, params, &mut cx);
+    super::laser_page::fields(ui, world, params, &mut cx);
+    super::punch_page::fields(ui, world, params, &mut cx);
     super::wire_page::fields(ui, world, params, &mut cx);
     super::sinker_page::fields(ui, world, params, &mut cx);
     super::trochoid_page::fields(ui, world, params, &mut cx);

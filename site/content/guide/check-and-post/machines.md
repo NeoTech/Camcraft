@@ -6,9 +6,9 @@ aliases = ["guide/machines/"]
 +++
 
 A machine file (`.mch`) declares a **kind**: `mill`, `router`, `lathe`, `mill-turn`,
-`plasma`, `wire_edm`, `sinker_edm` or `waterjet`. A file that declares
+`plasma`, `wire_edm`, `sinker_edm`, `waterjet` or `laser`. A file that declares
 nothing is read from its axes (a mill unless it has a lathe's X/Z pair or
-a turning rotary); plasma, EDM and waterjet are never guessed, only
+a turning rotary); plasma, EDM, waterjet and laser are never guessed, only
 declared. The kind decides
 which operations the document accepts, which posts the picker lists and
 which limits the program is checked against. See [Setups](@/guide/set-up/setups.md)
@@ -24,7 +24,7 @@ both sit between CAD and the machine, see
 | Lathe | Turning, plus the axial Drill | Fanuc Lathe, Tormach PathPilot Lathe | Turning center 2-axis, Tormach 8L, 15L, 15LX |
 | Mill-turn (live tooling) | milling and turning | every post except plasma | Multitasking 5-axis |
 | Plasma | Plasma Profile only | Tormach PathPilot Plasma | Tormach 1300PL |
-| Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only); supply a sinker machine file |
+| Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions); supply a sinker machine file |
 
 A **waterjet** machine file needs linear X and Y axes; Z is optional. It
 is refused by name if it states a spindle, live tooling, a rotary axis or
@@ -36,6 +36,15 @@ feed limits, including arc extremes, and says which Z and spindle checks do
 not apply. The [Waterjet Profile](@/guide/operations/operations-waterjet.md)
 operation cuts on it, and the generic ISO abrasive waterjet post
 (`waterjet-iso.cps`) posts it.
+
+A **laser** machine file has the same rules as a waterjet file: linear X
+and Y axes, an optional Z (the focus height), and no spindle, live
+tooling, rotary axis or coolant. Its tool is a **Laser head**: no spindle
+(rpm zero), a positive kerf, and no cut recipes (the operation states the
+power and the feed). The machine check judges the same X/Y travel and
+feed limits. The [Laser Profile](@/guide/operations/operations-laser.md)
+operation cuts on it. No built-in post serves a laser cutter yet, so a
+laser program is not posted.
 
 The picker lists posts for the setup's machine kind. A loaded post also
 refuses by name any operation or move that it cannot express.
@@ -70,7 +79,60 @@ your installed hardware.
 The {{ <icon name="tree-machine" /> }} Machine page has a **Library** picker and **Load other**, **Edit** and
 **Clear** actions. The overview shows the file's stated limits. A blank
 means **not stated**. The editor names invalid inputs and blocks saving
-until all refusals are fixed.
+until all refusals are fixed. The editor shows the spindle min/max speed
+refusal only under the two speed fields, not under the spindle power field.
+
+The Machines file editor adds, moves and removes the axes of a machine.
+It also reverses a linear axis and sets the direction of a rotary axis.
+
+For a trunnion or a tilting head, the **Rotaries and limits** group has the
+fields of each rotary: **pivot** and **offset** (three numbers, for example
+`0, 0, -80`), **zero offset** in degrees, and **rollover** (true or false).
+**Offset** is measured from the rotary that carries it, so only a rotary
+that a rotary carries has it. A machine with a rotary also has **Tool-tip
+control (RTCP)**: true when the control keeps the tool tip in place as the
+rotaries turn. An empty field means not stated.
+
+The post reads these control and tooling settings from the machine file.
+
+- `controller.haas_control` selects `classic` or `ngc` for the Haas post
+  when **Control generation** is set to **From machine**. The Haas VF-7
+  Classic template selects `classic`. If the field is absent, the post
+  uses NGC.
+- `controller.work_offset_max` is the last preset row of the control. The
+  post refuses a higher work offset and names the setup.
+- `tooling.marking_head` states the marking head of a plasma, waterjet or
+  laser machine: `{ "dx": 2.0, "dy": -1.0, "on_code": 110, "off_code": 111 }`.
+  `dx` and `dy` are the position of the marking head from the cutting head,
+  in the length unit of the file. `on_code` and `off_code` are M code
+  numbers from 1 to 999. A code that the control already uses (M0-M9, M30,
+  M60, M200-M213) is refused by name, and so are two equal codes, an
+  offset of zero, and a marking head on a different machine kind. A Center
+  Punch that marks with the marking head needs this block.
+- `tooling.max_tool_number` is the highest tool number of the tool table.
+  Both Heidenhain posts refuse a higher tool number by name.
+- `tooling.d_number: "tool-number"` makes the Siemens 840D post write a
+  cutting edge D equal to the tool number T.
+- `tooling.spindle_mount` states the taper of the spindle. Each taper of
+  the holder library is a spindle mount, SK50 included.
+- `tooling.tool_change` can state a manual tool change: `manual` or
+  `manual-retract-top`. A post that does not write that manual tool change
+  refuses such a machine by name.
+- `tooling.manual_change_verified` states that a `manual-retract-top`
+  machine is checked for that procedure:
+  `{ "m92_is_change_position": true, "halts_on_m0": true }`. The first flag
+  says that the M92 Z datum is the upper tool change position. The second
+  flag says that the control stops the program at M0. Set each flag only
+  after you check it at the machine. The two Heidenhain posts refuse a
+  `manual-retract-top` machine unless both flags are true, and the message
+  names each missing flag. A project saved before this field keeps an older
+  copy of the machine without it, and the posts refuse that copy too. Load
+  the machine again from the machine library or its `.mch` file, then post.
+
+The **Fehlmann Picomax 55** file states its travel limits, rigid tapping,
+5 preset rows, tool numbers up to 254 and the two flags of its manual tool
+change. The library also has the
+**Haas VF-2SS YT** (`haas-vf2ssyt.mch`), with -508 to 508 mm of Y travel.
 
 In the browser's View controls, select **Show work envelope** to draw the
 active setup's machine travel as an outline. Mount a machine first. The
@@ -109,12 +171,22 @@ Rigid tapping uses G33.1 and requires stated rigid-tapping support and a
 spindle encoder. The generic file makes no such claim. Floating-holder
 tapping uses G84.
 
+The library also includes **Mikron WF3 DCM (LinuxCNC)**
+(`mikron-wf3-dcm-linuxcnc.mch`), a Mikron WF3 DCM retrofitted with
+LinuxCNC and EtherCAT servos, on the same **LinuxCNC** post. It states
+program-coordinate travel X and Y ±500 mm and Z ±350 mm, X and Z at
+3000 mm/min, Y at 2100 mm/min, a 3000 rpm ISO 40 spindle and flood coolant
+(M8). The tool change is manual. It states no rigid tapping: tap with a
+floating holder (G84) or thread mill, or state rigid tapping after you
+connect the spindle index. It states no safe retract, so the retract choice
+above applies to it too.
+
 ## Router
 
 A router declares `router` in its machine file. It follows the mill's
 operation, posting and safety rules, using its stated travel, spindle
-range and tool table. The Tormach 24R, xsTECH and Sienci AltMill files
-declare this kind.
+range and tool table. The Tormach 24R, xsTECH, Sienci AltMill, Shapeoko, X-Carve and Genmitsu
+3030-PROVer Ultra files declare this kind.
 
 Router options stay on the **Milling** tab; there is no separate Router
 tab. On the Setups page, **Sheet job** groups the sheet size, thickness,
@@ -131,7 +203,15 @@ before applying. Mounting a router does not relax the mill's checks:
 an out-of-travel move or excessive spindle rpm is refused by name.
 
 The library also supplies **Sienci AltMill 2x4**, **4x4** and **4x8**
-machines, paired with the **grblHAL** post. **grblHAL 3-axis** and
+machines, paired with the **grblHAL** post. For hobby frames it supplies
+**Carbide 3D Shapeoko 5 Pro** (4x4, 4x2 and 2x2), **Inventables X-Carve
+2021 1000 mm**, **Inventables X-Carve Pro** (4x4 and 4x2) and **SainSmart
+Genmitsu 3030-PROVer Ultra**, paired with the **Grbl 1.1** post. These
+files state only the travel and the spindle that the makers publish (the
+3030-PROVer Ultra also states its 2,000 mm/min axis rate). They state no
+machine-Z retract, so the Z lift stays in the work offset, and each tool
+change is an M0 stop.
+**grblHAL 3-axis** and
 **TinyG 3-axis** are generic controller examples. Check their travel,
 spindle and retract settings against your actual machine before use. For a
 complete sheet-goods walkthrough on the Sienci AltMill 4x4 (plus shop-router
@@ -225,6 +305,12 @@ machine has no spindle - a torch states no rpm, power, speed range or
 tapping` and `a plasma table cuts flat sheet in X and Y - it states no
 rotary axis`.
 
+## Laser
+
+A machine file can declare the `laser` kind, and a tool can be a laser
+head. There is no laser operation yet, so you cannot cut on a laser
+machine in this release.
+
 ## Wire and sinker EDM
 
 The library includes **Sodick ALC400G** (`sodick-alc400g.mch`): X/Y
@@ -270,6 +356,19 @@ program, so post the tapers of each setup as their own program. The
 post refuses a 4-axis cut with two profiles, an arc in a tapered cut,
 the angle form (`G51` / `G52` `A`) and a wire offset (G41 / G42) in a
 taper. Its output has not been verified on a control.
+
+The LN2W post can also let the control apply the wire offset. Set the
+Wire Contour compensation to control (see
+[Wire Contour](@/guide/operations/operations-edm.md#wire-contour)). The
+post then writes the part contour under G41 / G42 Hnnn before the
+lead-in, with one register for each pass from H001, and G40 on each
+lead-out. It refuses a lead-in or a lead-out that is shorter than the
+offset radius.
+
+The **Sodick Wire EDM (Mark 21)** program header names the Mark 21 /
+EX21 control. It warns that LN1W/LN2W is not supported (the `G21` alarm
+E00170 and other taper words). It states the threading that the program
+does: T91 with AWT.
 
 Wire Contour runs on a machine file that declares `wire_edm`. The
 **Generic ISO Wire EDM** post takes its EDM words from the file's

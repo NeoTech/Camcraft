@@ -72,7 +72,7 @@ cannot, so post multi-axis work with a machine that states its rotaries.
 <!-- catalog:examples:start -->
 **Example cases**
 
-No catalog case yet.
+- [multiaxis/five-axis](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/five-axis)
 <!-- catalog:examples:end -->
 
 {{ <icon name="op-contour5d" /> }} ![View of waterline passes with a leaning tool axis.](../../../operation-paths.svg#Contour5D)
@@ -89,7 +89,7 @@ shank would rub a deep wall at a vertical pose.
 | Heights | Hop below clearance (Retract Z) | off |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
-| Passes | Tolerance | 0.05: levels drop by 2 x sqrt(tool radius x tolerance) |
+| Passes | Cusp height | 0.05: levels drop by 2 x sqrt(tool radius x cusp height) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 ## 5-Axis Parallel
@@ -110,21 +110,26 @@ the ball off its dead centre on flat-ish ground.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Passes | Stepover | Auto: from tolerance and tool by the scallop law, times the slope's cosine |
+| Passes | Stepover | Auto: from Cusp height and tool by the scallop law, times the slope's cosine |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
-| Passes | Tolerance | 0.05 |
+| Passes | Cusp height | 0.05 |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 A stated stepover is the flat-ground spacing; on a slope it follows the
 terrain's cosine.
+
+5-Axis Parallel takes a start point and an exit point. The cut starts at
+the raster corner nearest the start point. The last pass ends at the
+corner nearest the exit point. A pick that no corner is near is refused
+by name.
 
 ## 5-Axis Flow
 
 <!-- catalog:examples:start -->
 **Example cases**
 
-No catalog case yet.
+- [multiaxis/five-axis](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/five-axis)
 <!-- catalog:examples:end -->
 
 {{ <icon name="op-flow5d" /> }} ![View of curved surface passes following the surface direction.](../../../operation-paths.svg#Flow5D)
@@ -171,7 +176,7 @@ model to ride".
 <!-- catalog:examples:start -->
 **Example cases**
 
-No catalog case yet.
+- [multiaxis/five-axis](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/five-axis)
 <!-- catalog:examples:end -->
 
 {{ <icon name="op-swarf" /> }} ![View of passes along a ruled flank with a leaning tool.](../../../operation-paths.svg#Swarf)
@@ -187,7 +192,7 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 | Heights | Clearance Z / Top Z / Bottom Z | Top is the first line's plane, Bottom the last one's |
 | Passes | Stepover | Auto: by the scallop law, across the ruling |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
-| Passes | Tolerance | 0.05 |
+| Passes | Cusp height | 0.05 |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 ![Unsafe CamCraft five-axis swarf example with red collision paths along a cylindrical blade](../../../images/guide/op-multiaxis-swarf.png)
@@ -217,6 +222,10 @@ direction follows it; split the ruled faces or finish with 5-Axis
 Parallel"; "the mesh is too coarse for the ruling to be seen anywhere:
 refine it or finish with 5-Axis Parallel".
 
+Each exit rise under a lying tool is proved with an exact swept-tool
+distance. A retract rapid that cannot rise straight up first leaves along
+the contact normal.
+
 ## Advanced Swarf
 
 <!-- catalog:examples:start -->
@@ -227,9 +236,9 @@ No catalog case yet.
 
 {{ <icon name="op-advanced-swarf" /> }} ![View of successive coarse and fine passes along a ruled flank.](../../../operation-paths.svg#AdvancedSwarf)
 
-**For:** Swarf run coarse to fine. Each rough pass relaxes the tolerance
+**For:** Swarf run coarse to fine. Each rough pass relaxes the Cusp height
 fourfold and doubles the spacing; the last pass cuts to the stated
-tolerance. Choose it over Swarf when one pass would take too much at
+Cusp height. Choose it over Swarf when one pass would take too much at
 once.
 
 Settings as Swarf, plus **Pass count** on the Passes tab: 2 on a new
@@ -240,7 +249,7 @@ operation, 1 to 4 (the panel clamps it). Refusals as Swarf.
 <!-- catalog:examples:start -->
 **Example cases**
 
-No catalog case yet.
+- [multiaxis/wrapped](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/wrapped)
 <!-- catalog:examples:end -->
 
 {{ <icon name="op-rotary-contour" /> }} ![View of ring passes around the fitted rotation axis.](../../../operation-paths.svg#RotaryContour)
@@ -248,6 +257,8 @@ No catalog case yet.
 **For:** finishing a turned workpiece in rings around its axis, the tool
 posed off the radial. The axis is fitted to the model, not set. Choose it
 for a part standing on its axis; a bar lying flat is Rotary Parallel work.
+The Rotary Contour and Rotary Parallel toolbar icons show this difference:
+an upright Z part axis and a horizontal X part axis.
 
 **Picks:** none.
 
@@ -255,7 +266,7 @@ for a part standing on its axis; a bar lying flat is Rotary Parallel work.
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | mapped onto stations along the fitted axis: Top where the run starts, Bottom where it ends |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90, off the radial |
-| Passes | Tolerance | 0.05: stations drop by the scallop law |
+| Passes | Cusp height | 0.05: stations drop by the scallop law |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 **Common refusals:** "the model's normals share no rotation axis - a
@@ -270,7 +281,7 @@ along it: Rotary Parallel".
 <!-- catalog:examples:start -->
 **Example cases**
 
-No catalog case yet.
+- [multiaxis/wrapped](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/wrapped)
 <!-- catalog:examples:end -->
 
 {{ <icon name="op-rotary-parallel" /> }} ![View of passes along a bar at successive rotary positions.](../../../operation-paths.svg#RotaryParallel)
@@ -292,7 +303,7 @@ work's ... mm radius - raise it".
 <!-- catalog:examples:start -->
 **Example cases**
 
-No catalog case yet.
+- [multiaxis/wrapped](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/wrapped)
 <!-- catalog:examples:end -->
 
 {{ <icon name="op-rotary-offset" /> }} ![View of roughing passes wrapping around a turned workpiece.](../../../operation-paths.svg#RotaryOffset)
@@ -341,9 +352,21 @@ passes blend from one picked guide edge to the next, so each pass follows
 the helix. Choose it when rings (Rotary Contour) or straight passes
 (Rotary Parallel) cross the band at a bad angle.
 
-**Picks:** two or more edge chains on the Geometry tab: the edges of the
-band. All chains must run the same way along the band. There is no Top Z
-or Bottom Z: the picked chains bound the band.
+**Picks:** one or more edge chains on the Geometry tab: the edges of the
+band. There is no Top Z or Bottom Z: the picked chains bound the band.
+The picked chains read as one ordered set:
+
+- Two chains machine one band between them.
+- Three or more chains machine one band for each adjacent pair. A shared
+  boundary chain is cut once, not twice.
+- A single helical chain machines the full revolution: its second edge is
+  the next lap of the same chain.
+- A chain that runs against its pair is walked backwards, and the notes
+  say so. You do not have to reverse a pick.
+
+Rotary Flow refuses a guide set where any two guide chains meet or cross,
+not only adjacent ones. The refusal names the two guides and the crossing
+point.
 
 **Rotation axis.** The axis is stated, not only fitted: the operation's
 own axis, else the machine's rotary axis through the work offset. With
@@ -356,13 +379,14 @@ neither, the axis is fitted to the model as for Rotary Contour.
 | Passes | Rotation axis | follows the machine |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
-| Passes | Tolerance | 0.05: the scallop budget between passes |
+| Passes | Cusp height | 0.05: the scallop budget between passes |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
-**Common refusals:** "Rotary Flow needs at least two picked guide chains
-to span a band; got ... - pick the two edges of the helical band";
-"Rotary Flow: guide chains ... and ... advance about the axis in opposite
-senses - reverse one pick so both run the same way along the band";
+**Common refusals:** "Rotary Flow needs at least one picked guide chain;
+got 0 - pick one helical edge for a full revolution, or the two edges that
+bound the band"; "Rotary Flow: the bands between chains ... advance in
+opposite directions - pick the guide chains in band order along the
+surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
 stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...".
 

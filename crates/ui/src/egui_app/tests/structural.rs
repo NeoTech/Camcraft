@@ -14,8 +14,14 @@ use egui_kittest::kittest::NodeT;
 
 use super::*;
 
+#[path = "structural/tips.rs"]
+mod tips;
+
 #[path = "structural/corner_relief.rs"]
 mod corner_relief;
+
+#[path = "structural/pocket_fit.rs"]
+mod pocket_fit;
 
 #[path = "structural/finish3d_direction.rs"]
 mod finish3d_direction;
@@ -159,6 +165,43 @@ fn shell_structure_dark() {
     assert_shell_skeleton(&harness);
 }
 
+#[test]
+fn shell_structure_model_group() {
+    let _g = snapshot_guard();
+    let mut harness = shell_harness();
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ModelGroup(crate::state::ModelGroupAction::Create {
+            label: None,
+            members: vec!["Block".into()],
+        }));
+    harness.run_steps(5);
+    for label in [
+        "Model Group: ModelGroup1",
+        "Stable key: ModelGroup1",
+        "Rename group",
+        "1 member(s)",
+        "Add models…",
+        "Delete group (keep models)",
+    ] {
+        assert!(
+            harness.query_by_label(label).is_some(),
+            "model-group page has {label:?}"
+        );
+    }
+    let texts = painted(&harness);
+    assert!(
+        texts.iter().any(|(text, _)| text == "ModelGroup1"),
+        "the Browser paints the group label",
+    );
+    assert!(
+        texts.iter().any(|(text, _)| text == "Block"),
+        "the expanded group paints its member",
+    );
+}
+
 /// `egui_app_light.png`'s intent: the light column lands through the
 /// switcher's door (the world's `ThemeRef`, synced on the frame edge),
 /// reads (contrast law), and moves no widget out of the skeleton.
@@ -225,7 +268,7 @@ fn tool_editor_structure() {
     for label in ["Body", "Profile", "Close"] {
         assert!(win.query_by_label(label).is_some(), "the shape window shows {label:?}");
     }
-    for label in ["Holder library", "Library holder"] {
+    for label in ["Apply holder", "Holder gauge length"] {
         assert!(win.query_by_label(label).is_none(), "the shape window has no {label:?}");
     }
     assert!(
@@ -330,9 +373,7 @@ fn setup_page_alignment_rows_structure() {
     let pane = h
         .state()
         .dock
-        .iter_leaves()
-        .find(|(_, l)| l.tabs.contains(&Tab::Properties))
-        .map(|(_, l)| l.viewport)
+        .body_of(&Tab::Properties)
         .expect("the properties leaf");
     assert!(pane.width() > 100.0 && pane.width() < 640.0, "the pane is the narrow right leaf: {pane:?}");
     for label in ["+Y by Two points", "Pick +Y edge", "Flip +Y", "+X by Two points", "Pick +X edge", "Flip +X", "Place origin"] {
@@ -451,7 +492,7 @@ fn ribbon_labels_whole_and_captions_painted() {
     // once - no two buttons share a label.
     let words = [
         "New", "Model", "Open", "Save", "Save As", "Post", "Setups", "Stock", "Origin", "Tools",
-        "Undo", "Redo", "Run", "Delete", "Frame", "Paths", "Simulate", "Deviate", "Panels",
+        "Undo", "Redo", "Generate", "Delete", "Frame", "Paths", "Simulate", "Deviate", "Panels",
         "Theme", "2D", "3D", "Drill", "Multi",
     ];
     for w in words {
@@ -489,7 +530,8 @@ fn ribbon_labels_whole_and_captions_painted() {
 /// paints. The properties pane's WCS row also reads "G54", so the
 /// painted probe stays inside the viewport, as the view-cube check does.
 /// The re-review also pins the checkbox's AccessKit checked state, in
-/// both states: `toggled()` is AccessKit 0.24's name for it.
+/// both states: `toggled()` is AccessKit 0.24's name for it. #4494: the
+/// switch is in the Settings window's Graphics section now.
 #[test]
 fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
     let _g = snapshot_guard();
@@ -506,7 +548,6 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
     // On: the painted frame shows the offset's name row in the viewport,
     // and the shared projection law agrees.
     h.run_steps(2);
-    super::open_view_menu(&mut h);
     let texts = painted(&h);
     let v = at(&texts, "Viewport").x;
     let p = at(&texts, "Properties").x;
@@ -521,11 +562,6 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
     let (segs_on, letters_on) = {
         let st = &h.state().state;
         assert!(st.show_gizmo_names, "the #727 default is on");
-        assert_eq!(
-            h.get_by_label("Show origin names").accesskit_node().toggled(),
-            Some(egui::accesskit::Toggled::True),
-            "the checkbox reads checked in the default state"
-        );
         let labels = interact::overlay_labels(st, 1.0);
         assert!(
             labels.iter().any(|(_, _, t)| t == "G54"),
@@ -541,15 +577,24 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
     };
 
     // Off: click the switch; letters and lines stay, the name row goes.
-    h.get_by_label("Show origin names").click();
+    let names = crate::egui_app::settings_moved::SHOW_ORIGIN_NAMES;
+    crate::egui_app::settings_window::open_at(&mut h.state_mut().state, crate::egui_app::settings_window::Section::Graphics);
+    h.run_steps(4);
+    assert_eq!(
+        super::settings_window::row_check(&h, names).accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True),
+        "the checkbox reads checked in the default state"
+    );
+    h.get_by_label(names).click();
     h.run_steps(2);
     assert!(!h.state().state.show_gizmo_names, "the click flipped the flag");
-    super::open_view_menu(&mut h);
     assert_eq!(
-        h.get_by_label("Show origin names").accesskit_node().toggled(),
+        super::settings_window::row_check(&h, names).accesskit_node().toggled(),
         Some(egui::accesskit::Toggled::False),
         "the checkbox reads unchecked after the click"
     );
+    h.state_mut().state.settings_open = false;
+    h.run_steps(2);
     let texts = painted(&h);
     let st = &h.state().state;
     let labels = interact::overlay_labels(st, 1.0);

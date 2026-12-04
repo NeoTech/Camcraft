@@ -20,7 +20,7 @@ pub(super) fn glyph(shapes: &mut Vec<Shape>, c: Pos2, kind: Kind, pal: &Tokens) 
             };
             shapes.push(Shape::convex_polygon(points, pal.text_dim, Stroke::NONE));
         }
-        Kind::Section => {
+        Kind::Section | Kind::ModelGroup(_) => {
             // Open folder: a body with a back-tab.
             let body = Rect::from_min_size(c + Vec2::new(-5.0, -3.0), Vec2::new(10.0, 7.0));
             shapes.push(Shape::rect_stroke(body, 1.0, s, egui::StrokeKind::Middle));

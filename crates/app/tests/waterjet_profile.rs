@@ -147,11 +147,37 @@ fn a_holed_plate_cuts_its_hole_first_with_every_pierce_in_the_scrap() {
 #[test]
 fn tabs_split_the_outline_into_led_in_stretches() {
     let (world, mut h) = waterjet_doc();
-    let tabs = JetTabsOp { count: 2, width: 2.0, at: vec![[0.0, -20.0], [0.0, 20.0]] };
+    let tabs = JetTabsOp { count: 2, width: 2.0, at: vec![[0.0, -20.0], [0.0, 20.0]], ..Default::default() };
     cut(&world, &mut h, OpParams::WaterjetProfile(WaterjetOp { tabs: Some(tabs), ..waterjet_op() }));
     let p = path(&world);
     assert_eq!(pierces(&p).len(), 3, "the hole, then two stretches of the outline");
     assert!(p.notes.iter().any(|n| n.contains("2 tab(s)), 3 pierce(s)")), "{:?}", p.notes);
+}
+
+/// #4585: automatic tabs by count go around the outline with no stated
+/// position, beside a manual tab; a hole takes tabs only by an override;
+/// a tab count the contour cannot hold is refused by name.
+#[test]
+fn automatic_tabs_hold_the_outline_and_an_override_holds_the_hole() {
+    use camcraft_app::operation::TabOverrideOp;
+    use camcraft_app::waterjet::AutoTabs;
+    let (world, mut h) = waterjet_doc();
+    let auto = JetTabsOp { width: 2.0, auto: Some(AutoTabs::Count(4)), ..Default::default() };
+    cut(&world, &mut h, OpParams::WaterjetProfile(WaterjetOp { tabs: Some(auto.clone()), ..waterjet_op() }));
+    let p = path(&world);
+    assert_eq!(pierces(&p).len(), 5, "the hole, then four stretches of the outline");
+    assert!(p.notes.iter().any(|n| n.contains("4 tab(s)), 5 pierce(s)")), "{:?}", p.notes);
+    // A manual tab on the bottom edge and two automatic tabs on the hole.
+    let hole = TabOverrideOp { near: [5.0, 0.0], auto: Some(AutoTabs::Count(2)) };
+    let mixed = JetTabsOp { count: 1, at: vec![[10.0, -20.0]], overrides: vec![hole], ..auto.clone() };
+    let edit = EditOperationParams::new(&world, "Jet1", OpParams::WaterjetProfile(WaterjetOp { tabs: Some(mixed), ..waterjet_op() })).expect("edit");
+    h.execute(&world, edit);
+    h.execute(&world, GenerateOperation::new(&world, "Jet1").expect("generates"));
+    let p = path(&world);
+    assert!(p.notes.iter().any(|n| n.contains("7 tab(s)), 7 pierce(s)")), "{:?}", p.notes);
+    // The command door refuses a bad automatic number.
+    let bad = JetTabsOp { auto: Some(AutoTabs::Spacing(0.0)), ..auto };
+    assert!(EditOperationParams::new(&world, "Jet1", OpParams::WaterjetProfile(WaterjetOp { tabs: Some(bad), ..waterjet_op() })).is_err());
 }
 
 #[test]
@@ -192,7 +218,7 @@ fn create_and_edit_undo_and_redo() {
 #[test]
 fn the_op_round_trips_byte_identically() {
     let (world, mut h) = waterjet_doc();
-    let tabs = JetTabsOp { count: 1, width: 1.5, at: vec![[20.0, 0.0]] };
+    let tabs = JetTabsOp { count: 1, width: 1.5, at: vec![[20.0, 0.0]], ..Default::default() };
     let op = WaterjetOp { kerf: Some(0.9), control_comp: true, open_side: JetSide::Left, tabs: Some(tabs), linearize: Some(0.02), ..waterjet_op() };
     cut(&world, &mut h, OpParams::WaterjetProfile(op.clone()));
     let file = std::env::temp_dir().join(format!("camcraft_waterjet_op_rt_{}.ccam", std::process::id()));

@@ -132,7 +132,7 @@ fn ownership_startup_and_review_fallback_use_the_same_guard() {
             "before dispatch",
             "coordinator",
             "record URL",
-            "read-only Opus",
+            "read-only review",
             "release",
             "claim lifetimes",
         ],

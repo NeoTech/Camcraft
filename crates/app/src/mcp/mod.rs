@@ -18,8 +18,12 @@
 pub mod provider;
 // #1947: the tool reference and local prompt, generated from the tool table.
 pub mod catalog;
+pub mod tips;
 mod provider_calls;
 mod fallback;
+// #3425: the system prompt of a Native chat turn.
+mod native_system;
+mod nested_keys;
 mod schema_validation;
 
 mod align_tools;
@@ -36,6 +40,12 @@ mod cutter_tools;
 mod cutting_tools;
 mod do_not_touch;
 mod edit;
+// #3812: external stdio MCP servers - their tools' names, and the client.
+pub mod external_tools;
+#[cfg(not(target_arch = "wasm32"))]
+mod external_child;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod external_client;
 mod features;
 mod fixture_profile_tools;
 mod fixture_tools;
@@ -51,15 +61,23 @@ pub mod link_owner;
 mod port_flag;
 mod wire;
 mod live;
+mod model_align_tools;
 mod model_tools;
+// #4596: persistent Browser groups over ordinary part models.
+mod model_group_tools;
 // #1862: DXF profiles placed on a setup's stock.
 mod sketch_tools;
+mod sketch_recipe_tools;
 mod svg_tools;
 // #3072: typed text in an outline font as a profile of closed shapes.
 mod outline_text_tools;
 // #45: an operation's display name and its place in its setup.
 mod machine_tools;
 mod order_tools;
+// #3012: pattern folders (linear and grid copies at the post).
+mod pattern_tools;
+// #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
+mod hole_pattern_tools;
 mod pick;
 // #979: the box pick, the viewport's Ctrl+drag box select headless.
 mod box_pick;
@@ -67,11 +85,20 @@ mod pockets;
 // #1534: document and per-setup post options (`SetPostOptions` / `SetSetupPostOptions`).
 mod agie_inspection;
 mod post_options_tools;
+mod output_schemas;
+mod post_files;
+mod post_tools;
 mod post_offer_view;
+// #3915: what a re-import moved, in the `import_model` answer.
+mod reimport_changes;
 mod render;
 mod selection;
 mod setup_tools;
+// #3915: SolidCraft face names on features and picks.
+mod source_names;
 mod tool_delete;
+mod tool_duplicate;
+mod tool_rename;
 mod tool_edit;
 mod tools;
 mod wcs_circle;
@@ -95,12 +122,30 @@ mod model_link_tools;
 // #1339: vouch for a mesh of unknown fidelity.
 mod vouch_tools;
 mod rotary_tools;
+// #3592: a setup's trunnion pivot and work datum.
+mod trunnion_tools;
 mod thread_infeed_tools;
 mod workholding_tools;
 // #3070: the guided sheet job.
 mod sheet_job_tools;
+// #4608: the New setup guide's Finish as one undo step.
+mod setup_guide_tools;
+// #3406: part-in-spindle mode and table tool stations.
+mod part_in_spindle_tools;
+// #3196: face a block to height from numbers.
+mod face_to_size_tools;
 // #3073: saved cut recipes.
 mod recipe_tools;
+// #3647: tool components, assemblies and the component library.
+mod assembly_tools;
+mod component_library_tools;
+mod component_tools;
+mod component_mesh_tools;
+// #4391: edit a user holder by its shape fields (the holder form's door).
+mod holder_shape_tools;
+// #4389: holder files.
+mod holder_file_tools;
+mod convert_tools;
 
 // #183: the same tool table served live from inside the GUI, over a
 // loopback socket, against the app's own document and History.
@@ -160,6 +205,20 @@ impl Server {
         let (tx, rx) = std::sync::mpsc::channel();
         self.gate = Some(std::sync::Arc::new(std::sync::Mutex::new(rx)));
         tx
+    }
+
+    /// Test hook (#2074): the post tools read and write `.cps` files in
+    /// `dir` instead of the process's user posts folder.
+    #[doc(hidden)]
+    pub fn set_user_posts_dir(&mut self, dir: std::path::PathBuf) {
+        self.env.user_posts = Some(dir);
+    }
+
+    /// #4688: let `save_post_script` write post files. The person who
+    /// starts the headless server opts in (`mcp --allow-post-save`): a
+    /// post script decides the G-code, and no gate reads its text.
+    pub fn allow_post_save(&mut self) {
+        self.env.post_save = true;
     }
 
     /// One wire line in, at most one wire line out (notifications get

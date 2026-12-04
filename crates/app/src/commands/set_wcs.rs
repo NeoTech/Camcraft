@@ -10,7 +10,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
-use crate::geometry::normalize_quat;
+use crate::geometry::{Point3, normalize_quat};
 use crate::model;
 use crate::schema::{Location, Wcs};
 
@@ -21,9 +21,9 @@ pub struct SetWcsOrigin {
     /// is never stored here: it is the setup's label at post time.
     entity_name: String,
     location: Location,
-    /// Where the WCS sat before; `None` means the entity did not exist
-    /// yet, so the inverse removes it.
-    prev: Option<Location>,
+    /// The previous placement, if the entity existed. An existing WCS
+    /// without a placement is distinct from a WCS created by this edit.
+    prev: Option<Option<Location>>,
 }
 
 impl SetWcsOrigin {
@@ -31,38 +31,8 @@ impl SetWcsOrigin {
     /// name collision with a model (AGENTS.md: validate early, never fail
     /// deep).
     pub fn new(world: &World, location: Location) -> Result<Self, CommandError> {
-        let mut location = location;
-        // #327: every refusal names the setup's WCS by its label
-        // ("WCS (G55)"), so a script or the pane reports which offset
-        // was refused.
         let active = crate::setup::active(world);
-        let label = crate::setup::wcs_label(world, active.as_deref());
-        if !location.rot.iter().all(|v| v.is_finite()) {
-            return Err(CommandError::Invalid(format!(
-                "{label}: rotation must be finite (check the angle inputs)"
-            )));
-        }
-        location.rot = normalize_quat(location.rot).ok_or_else(|| {
-            CommandError::Invalid(format!("{label}: rotation is degenerate (zero norm)"))
-        })?;
-        if !location.pos.is_finite() {
-            return Err(CommandError::Invalid(format!("{label}: origin must be finite")));
-        }
-        let entity_name = crate::setup::wcs_entity_name(world, active.as_deref());
-        let prev = match model::find_by_name(world, &entity_name) {
-            Some(entity) => {
-                if !model::is_wcs(world, &entity) {
-                    return Err(CommandError::NameConflict(entity_name));
-                }
-                model::transform_of(world, &entity)
-            }
-            None => None,
-        };
-        Ok(SetWcsOrigin {
-            entity_name,
-            location,
-            prev,
-        })
+        Self::for_setup(world, active.as_deref(), location)
     }
 
     /// The entity this command places.
@@ -74,40 +44,68 @@ impl SetWcsOrigin {
     /// Place a NAMED setup's WCS (#771): the same validation as
     /// [`SetWcsOrigin::new`], but the setup is named rather than the
     /// active one - the Setups pages place each setup's origin from
-    /// its own rows. `None` keeps the active-setup behaviour.
+    /// its own rows. `None` resolves to the first or implicit setup.
     pub fn for_setup(
         world: &World,
         setup: Option<&str>,
         location: Location,
     ) -> Result<Self, CommandError> {
-        let mut location = location;
         let label = crate::setup::wcs_label(world, setup);
+        let entity_name = crate::setup::wcs_entity_name(world, setup);
+        let location = Self::normalized_pose(&label, location)?;
+        let prev = Self::previous(world, &entity_name)?;
+        Ok(Self { entity_name, location, prev })
+    }
+
+    /// Prepare a translation of a WCS named by the setup being created.
+    /// Use the current orientation (or identity), with the same pose
+    /// normalization as the existing editor's origin placement.
+    pub(super) fn for_planned_origin(
+        world: &World,
+        entity_name: &str,
+        label: &str,
+        pos: Point3,
+    ) -> Result<Self, CommandError> {
+        let prev = Self::previous(world, entity_name)?;
+        let location = Location { pos, ..prev.flatten().unwrap_or_default() };
+        let location = Self::normalized_pose(label, location)?;
+        Ok(Self { entity_name: entity_name.to_owned(), location, prev })
+    }
+
+    fn normalized_pose(label: &str, mut location: Location) -> Result<Location, CommandError> {
         if !location.rot.iter().all(|v| v.is_finite()) {
             return Err(CommandError::Invalid(format!(
                 "{label}: rotation must be finite (check the angle inputs)"
             )));
         }
-        location.rot = normalize_quat(location.rot).ok_or_else(|| {
+        let rot = normalize_quat(location.rot).ok_or_else(|| {
             CommandError::Invalid(format!("{label}: rotation is degenerate (zero norm)"))
         })?;
         if !location.pos.is_finite() {
             return Err(CommandError::Invalid(format!("{label}: origin must be finite")));
         }
-        let entity_name = crate::setup::wcs_entity_name(world, setup);
-        let prev = match model::find_by_name(world, &entity_name) {
+        // The editor validated and normalized at construction, then
+        // model::set_transform normalized again. Store that same pose
+        // for both entry points. Undo restores the snapshot directly.
+        location.rot = normalize_quat(rot).ok_or_else(|| {
+            CommandError::Invalid(format!("{label}: rotation is degenerate (zero norm)"))
+        })?;
+        Ok(location)
+    }
+
+    fn previous(world: &World, entity_name: &str) -> Result<Option<Option<Location>>, CommandError> {
+        match model::find_by_name(world, entity_name) {
             Some(entity) => {
                 if !model::is_wcs(world, &entity) {
-                    return Err(CommandError::NameConflict(entity_name));
+                    return Err(CommandError::NameConflict(entity_name.to_owned()));
                 }
-                model::transform_of(world, &entity)
+                Ok(Some(model::transform_of(world, &entity)))
             }
-            None => None,
-        };
-        Ok(SetWcsOrigin {
-            entity_name,
-            location,
-            prev,
-        })
+            None if !model::name_is_free(world, entity_name) => {
+                Err(CommandError::NameConflict(entity_name.to_owned()))
+            }
+            None => Ok(None),
+        }
     }
 }
 
@@ -194,8 +192,9 @@ impl Command for SetWcsOrigin {
             Some(entity) => entity,
             None => model::spawn(world, &self.entity_name),
         };
-        entity.entity_view(world).add(Wcs); // tags add, not set (zero-sized)
-        model::set_transform(world, &entity, self.location);
+        let view = entity.entity_view(world);
+        view.add(Wcs); // tags add, not set (zero-sized)
+        view.set(self.location);
     }
 
     fn invert(&self, world: &World) {
@@ -203,7 +202,12 @@ impl Command for SetWcsOrigin {
             return; // already undone (idempotent undo path)
         };
         match self.prev {
-            Some(location) => model::set_transform(world, &entity, location),
+            Some(Some(location)) => {
+                entity.entity_view(world).set(location);
+            }
+            Some(None) => {
+                entity.entity_view(world).remove(world.component::<Location>());
+            }
             None => model::remove(world, &entity), // we created it
         }
     }

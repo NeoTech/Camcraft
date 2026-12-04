@@ -12,8 +12,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use camcraft_app::commands::{CommandError, DxfOptions, ImportDxf, MoveSketch};
+use camcraft_app::commands::{AddQuickOp, CommandError, DxfOptions, EditSketchRecipe, ImportDxf, MoveSketch, RecipePlacement};
+use camcraft_app::operation::{Height, HeightReference, OpParams, OpType, seed_params};
 use camcraft_app::sketch_data::SketchData;
+use camcraft_app::sketch_recipe::SketchRecipe;
+use camcraft_app::{cutting_rows, model};
 use camcraft_app::units::Unit;
 
 use super::{ErrorScope, State};
@@ -116,6 +119,49 @@ impl State {
                 self.status = format!("placed {name} at X {x}, Y {y}, {angle_deg} deg on the stock top");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile not moved: {err}")),
+        }
+    }
+
+    /// Place a recipe and a Contour on the active stock in one history step.
+    pub(super) fn add_quick_op(&mut self, recipe: Result<SketchRecipe, CommandError>, tool: &str, depth: f64) {
+        let built = recipe.and_then(|recipe| {
+            if !depth.is_finite() || depth <= 0.0 {
+                return Err(CommandError::Needs(format!(
+                    "\"depth\" must be a positive number of mm, got {depth}"
+                )));
+            }
+            let name = (1..)
+                .map(|n| format!("Contour{n}"))
+                .find(|name| model::find_by_name(&self.world, name).is_none())
+                .unwrap_or_else(|| "Contour".to_owned());
+            let mut params = seed_params(OpType::Contour.ordinal());
+            if let Some(tool) = model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e)) {
+                cutting_rows::seed_feed_for_tool(&self.world, &mut params, &tool);
+            }
+            if let OpParams::Contour { top_z, bottom_z, .. } = &mut params {
+                *top_z = Height::of(HeightReference::TopOfStock, 0.0);
+                *bottom_z = Height::of(HeightReference::TopOfStock, -depth);
+            }
+            AddQuickOp::new(&self.world, recipe, &RecipePlacement::default(), &name, tool, params)
+        });
+        match built {
+            Ok(cmd) => {
+                self.status = format!("added {} on {}", cmd.operation(), cmd.profile());
+                self.history.execute(&self.world, cmd);
+                self.doc_version += 1;
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, err.to_string()),
+        }
+    }
+
+    pub(super) fn edit_sketch_recipe(&mut self, name: &str, recipe: Result<SketchRecipe, CommandError>) {
+        match recipe.and_then(|recipe| EditSketchRecipe::new(&self.world, name, recipe)) {
+            Ok(cmd) => {
+                self.history.execute(&self.world, cmd);
+                self.doc_version += 1;
+                self.status = format!("updated recipe for {name}");
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, err.to_string()),
         }
     }
 }

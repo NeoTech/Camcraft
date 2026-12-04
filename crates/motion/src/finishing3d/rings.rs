@@ -6,7 +6,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{fit_arcs, GenError};
 
 use super::gaplink::straight_ok;
-use super::params::{BLEND_MZ, Finish3DParams, FinishPattern, SPLIT_MZ, TOUCH_EPS};
+use super::params::{BLEND_MZ, Finish3DParams, FinishPattern, SPLIT_MZ, TOUCH_EPS, chord_budget};
 use super::scan::{level_region, push_walk};
 use super::grid::SupSet;
 use super::support::{build_sups, closest_pt_tri, column_clear, dist2_pt_tri};
@@ -269,6 +269,7 @@ pub(super) fn emit_rings_seamed(
     let mut any = false;
     let mut refused = 0usize;
     for &z_tip in zs {
+        crate::cancel::check()?; // #3035: a cancelled job stops at the next level
         let region = level_region(facets, r, z_tip + r, ds)?;
         if region.is_empty() {
             continue; // no surface reaches this plane within a ball
@@ -339,15 +340,17 @@ pub(super) fn emit_rings_seamed(
                     poly.push(poly[0]); // close the ring for the fitter
                 }
             // The same chord law as the raster's: every XY shortcut of
-            // the plan holds to tolerance/4, not the full tolerance.
-            // The tessellated boundary already sits a chord-sag inside
-            // the true offset locus; a ring fitted at the full budget
-            // stacks its shortcut on top of that sag, and at a corner
-            // - where the vertex-sphere's radius changes fast - the
-            // Z-direction envelope sees more than the XY figure of
-            // speech promised (the tilted wedge's low corner, 0.144 mm
-            // at a full-tolerance fit).
-            let mut walk = fit_arcs(&poly, p.tolerance * 0.25);
+            // the plan holds to a quarter of the cusp height, never the
+            // full tolerance. The tessellated boundary already sits a
+            // chord-sag inside the true offset locus; a ring fitted at
+            // the full budget stacks its shortcut on top of that sag,
+            // and at a corner - where the vertex-sphere's radius changes
+            // fast - the Z-direction envelope sees more than the XY
+            // figure of speech promised (the tilted wedge's low corner,
+            // 0.144 mm at a full-tolerance fit). So the stated chord is
+            // capped: a coarse value cannot bypass the quarter-cusp
+            // envelope, while a finer value still tightens the fit.
+            let mut walk = fit_arcs(&poly, chord_budget(p));
             let mut entry = poly[0];
             let cur = b.at();
             // The plane the air moves park above the ring entry:
@@ -401,7 +404,7 @@ pub(super) fn emit_rings_seamed(
             // judged below and refused by name, never moved.
             if closed && seam.as_deref_mut().is_some_and(|s| s.seat(&mut poly)) {
                 entry = poly[0];
-                walk = fit_arcs(&poly, p.tolerance * 0.25);
+                walk = fit_arcs(&poly, chord_budget(p));
             }
             if closed && !p.entry_ramp {
                 let blocked = |q: &Point2| {
@@ -418,7 +421,7 @@ pub(super) fn emit_rings_seamed(
                             poly[..n].rotate_left(i);
                             poly[n] = poly[0];
                             entry = poly[0];
-                            walk = fit_arcs(&poly, p.tolerance * 0.25);
+                            walk = fit_arcs(&poly, chord_budget(p));
                             break;
                         }
                     }
@@ -557,7 +560,7 @@ pub(super) fn emit_rings_seamed(
                     if !column_clear(f.x, f.y, z_tip + r, p.clearance_z.max(z_tip) + r, r - p.tolerance, &sups) {
                         return Err(s.blocked_exit(z_tip));
                     }
-                    walk = fit_arcs(&poly, p.tolerance * 0.25);
+                    walk = fit_arcs(&poly, chord_budget(p));
                 }
                 push_walk(b, &walk, z_tip, p.feed);
                 *last = Some(z_tip);

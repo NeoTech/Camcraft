@@ -371,14 +371,11 @@ pub fn shadow_above(facets: &[Triangle], z: f64) -> Result<Region, SliceError> {
             continue; // up-facing, vertical, degenerate or non-finite
         }
         let poly = clip_above([t.a, t.b, t.c], c);
-        // Down-facing projects clockwise; the union wants material CCW.
-        let pts: Vec<Point2> = poly.iter().rev().map(|p| Point2::new(p.x, p.y)).collect();
-        if pts.len() < 3 {
-            continue;
-        }
-        if let Ok(l) = Loop::new(pts)
-            && l.area() > 0.0
-        {
+        // A clipped triangle is convex, and the union wants it CCW and
+        // simple on the grid: a sliver's ring can cross itself after the
+        // snap (#4732). One narrower than the grid has no area to add.
+        let pts: Vec<Point2> = poly.iter().map(|p| Point2::new(p.x, p.y)).collect();
+        if let Ok(Some(l)) = Loop::convex_hull(&pts) {
             loops.push(l);
         }
     }

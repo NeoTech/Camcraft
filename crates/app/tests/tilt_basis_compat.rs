@@ -14,7 +14,8 @@ use serde_json::Value;
 
 const OLD: &str = include_str!("fixtures/legacy-tilt-basis.camproj");
 const NAME: &str = "Flat A180";
-const PROGRAM: &str = include_str!("../../../examples/first-4axis-part.nc");
+// Pin the saved project's original cuts independently from the current guide.
+const PROGRAM: &str = include_str!("fixtures/legacy-tilt-basis.nc");
 
 fn opened(text: &str) -> World {
     let world = camcraft_app::world::new_world();

@@ -27,7 +27,7 @@ const Z_SLACK: f64 = 1e-6;
 /// whose ends stand within the hole's minor circle - every thread move
 /// does, the door keeps the mill inside it), or `None` when the path
 /// never enters the hole.
-fn lowest_in(path: &Toolpath, hole: &Hole) -> Option<f64> {
+pub(super) fn lowest_in(path: &Toolpath, hole: &Hole) -> Option<f64> {
     let inside = |p: crate::geometry::Point3| (p.x - hole.xy.x).hypot(p.y - hole.xy.y) <= hole.radius + 1e-6;
     path.moves
         .iter()

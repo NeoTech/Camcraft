@@ -1,9 +1,11 @@
 ---
 name: fork-sync
-description: Keep a fork of NeoTech/Camcraft in step with upstream - sync the fork's `main` to the newest cut tag (never to `upstream/main`), and pull the process files (AGENTS.md, skills, agents, xtask, gate wrappers) at the start of each session when upstream's `.claude/PROCESS_VERSION` is higher. Use at the start of each session in a repository that has an `upstream` remote, before you claim work, and when a PR from a fork conflicts with upstream's main.
+description: Keep a fork of NeoTech/Camcraft in step with upstream - sync the fork's `main` to the newest cut tag (never to `upstream/main`), and pull the process files (AGENTS.md, docs/process, skills, agents, xtask, gate wrappers) at the start of each session when upstream's `.claude/PROCESS_VERSION` is higher. Use at the start of each session in a repository that has an `upstream` remote, before you claim work, and when a PR from a fork conflicts with upstream's main.
 ---
 
 # fork-sync - a fork follows cut tags; its rules follow upstream
+
+Read first: `docs/process/issues.md` (AGENTS.md **Process layers**).
 
 The rule is in AGENTS.md: "A fork syncs from upstream at each cut tag, not
 continuously". If this skill and AGENTS.md disagree, AGENTS.md is correct.
@@ -26,7 +28,7 @@ a cut tag".
 3. If upstream's number is higher, pull only the process files:
 
    ```
-   git checkout upstream/main -- AGENTS.md .claude/agents .claude/skills \
+   git checkout upstream/main -- AGENTS.md docs/process .claude/agents .claude/skills \
      .claude/PROCESS_VERSION xtask .cargo/config.toml scripts/gate.ps1 \
      scripts/gate.sh scripts/release.ps1 scripts/collect-decisions.ps1 \
      scripts/collect-decisions.sh crates/ui/AGENTS.md
@@ -36,7 +38,7 @@ a cut tag".
    to upstream PROCESS_VERSION <n>`.
 5. Merge the branch into the fork's `main`. If the fork protects `main`,
    open a PR there.
-6. Read AGENTS.md again before you continue.
+6. Read AGENTS.md and the layers in `docs/process/` again before you continue.
 
 If the fork's cut tag is older than `xtask/` (the first cut after #748), add
 `"xtask"` to the `members` of the root `Cargo.toml` in the same commit, and

@@ -5,13 +5,20 @@ use camcraft_cl::cl::ArcPlane;
 use camcraft_geometry::geometry::units::Unit;
 
 use crate::block::{set_group, DecodedBlock, Group1G, LengthOp, NonModalG, PathControlG, StopOrEnd};
+use crate::dialect::Dialect;
 use crate::lexer::Word;
+use crate::passive_m::apply_passive_m;
 use crate::types::{
     ArcCenterMode, CycleReturnMode, CycleType, DistanceMode, FeedMode, GcodeError, SpindleDir,
     StopKind, WorkOffset,
 };
 
-pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeError> {
+pub fn apply_g(
+    line: usize,
+    b: &mut DecodedBlock,
+    w: &Word,
+    dialect: &Dialect,
+) -> Result<(), GcodeError> {
     let Some(c) = &w.code else {
         return Err(GcodeError::UnknownWord {
             line,
@@ -25,6 +32,7 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
         (2, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::ArcCw),
         (3, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::ArcCcw),
         (4, None) => set_group(line, "Group 0 (non-modal)", &mut b.non_modal, NonModalG::Dwell),
+        (10, None) => set_group(line, "Group 0 (non-modal)", &mut b.non_modal, NonModalG::OffsetData),
         (17, None) => set_group(line, "Group 2 (plane)", &mut b.plane, ArcPlane::Xy),
         (18, None) => set_group(line, "Group 2 (plane)", &mut b.plane, ArcPlane::Xz),
         (19, None) => set_group(line, "Group 2 (plane)", &mut b.plane, ArcPlane::Yz),
@@ -63,6 +71,16 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
         (61, None) => set_group(line, "Group 13 (path control)", &mut b.path_control, PathControlG::ExactStop),
         (64, None) => set_group(line, "Group 13 (path control)", &mut b.path_control, PathControlG::Continuous),
         (73, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::ChipBreakPeck)),
+        (80, None) if b.g80_in_cycle_group => {
+            if b.cycle_cancel {
+                return Err(GcodeError::InvalidModal {
+                    line,
+                    message: "duplicate G80 on block".to_string(),
+                });
+            }
+            b.cycle_cancel = true;
+            Ok(())
+        }
         (80, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cancel),
         (81, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::Drill)),
         (82, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::DwellDrill)),
@@ -103,6 +121,24 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
             code: name,
             reason: "only G94 feed-per-minute mode is supported".to_string(),
         }),
+        // Validate the spindle mode group before refusing constant surface speed.
+        (96, None) => set_group(line, "spindle speed mode", &mut b.constant_surface_speed, true),
+        (97, None) if dialect.g97_rpm_mode => {
+            set_group(line, "spindle speed mode", &mut b.constant_surface_speed, false)
+        }
+        (97, None) => Err(GcodeError::UnsupportedCode {
+            line,
+            code: name,
+            reason: format!("G97 RPM mode is not supported by the {} profile", dialect.name),
+        }),
+        (92, Some(1)) if dialect.g92_1_resets_offsets => {
+            set_group(line, "Group 0 (non-modal)", &mut b.non_modal, NonModalG::ResetG92)
+        }
+        (92, None | Some(1..=3)) => Err(GcodeError::UnsupportedCode {
+            line,
+            code: name,
+            reason: "a G92 offset is not supported; only G92.1 is read, in a dialect where it resets the G92 offsets".to_string(),
+        }),
         _ => Err(GcodeError::UnsupportedCode {
             line,
             code: name,
@@ -111,7 +147,7 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
     }
 }
 
-pub fn apply_m(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeError> {
+pub fn apply_m(line: usize, b: &mut DecodedBlock, w: &Word, passive: &[u16]) -> Result<(), GcodeError> {
     let Some(c) = &w.code else {
         return Err(GcodeError::UnknownWord {
             line,
@@ -176,11 +212,7 @@ pub fn apply_m(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
             code: name,
             reason: "subprogram calls (M98/M99) are not supported".to_string(),
         }),
-        _ => Err(GcodeError::UnsupportedCode {
-            line,
-            code: name,
-            reason: "unsupported M-code in 3-axis ISO mode".to_string(),
-        }),
+        _ => apply_passive_m(line, b, c, passive),
     }
 }
 

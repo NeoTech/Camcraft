@@ -150,6 +150,7 @@ pub fn parts(state: &State) -> Vec<String> {
 /// takes a feature point near the cursor, else the face (#692's one rule);
 /// Vertex mode takes points only.
 pub fn arm(state: &mut State, fixture: &str, part: Option<&str>) {
+    crate::pick_collectors::activate(state, crate::pick_collectors::Collector::Locate);
     let part = part.map(str::to_owned).or_else(|| match parts(state).as_slice() {
         [only] => Some(only.clone()),
         _ => None,

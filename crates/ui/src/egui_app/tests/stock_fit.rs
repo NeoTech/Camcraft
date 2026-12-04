@@ -14,9 +14,7 @@ fn stock_pane_delete<'h>(h: &'h Harness<'static, ShellUi>) -> egui_kittest::Node
     let pane = h
         .state()
         .dock
-        .iter_leaves()
-        .find(|(_, l)| l.tabs.contains(&Tab::Properties))
-        .map(|(_, l)| l.viewport)
+        .body_of(&Tab::Properties)
         .expect("the properties leaf");
     let mut nodes = h.get_all_by_label("Delete").filter(|n| pane.contains(n.rect().center()));
     let node = nodes.next().expect("a Delete button on the Stock page");

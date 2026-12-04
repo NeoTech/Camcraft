@@ -90,7 +90,7 @@ fn hop_over_leg(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64) {
     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, lvl.hop_z), None);
     b.push(MoveKind::Rapid, Point3::new(q.x, q.y, lvl.hop_z), None);
     let h = lvl.p.links.approach.plunge_height;
-    let top = lvl.p.top_z;
+    let top = lvl.p.material_top();
     let hz = (top + h).min(lvl.hop_z.max(top));
     if h > 0.0 && hz.is_finite() && hz < b.at().z && hz > zq {
         b.push(MoveKind::Rapid, Point3::new(q.x, q.y, hz), None);
@@ -216,12 +216,13 @@ pub(super) fn dive_link(b: &mut PathBuilder, lvl: &LevelCtx, d: Point2, e: Point
 }
 
 /// The axial feed onto `xy`'s tip (M11.3): a rapid first to the plunge
-/// height over the top of the cut - air by the generator's contract -
+/// height over the top of the material (the carried stock's top where it
+/// stands over Top Z, #4749) - air by the generator's contract -
 /// held under the retract plane, then the feed.
 pub(super) fn plunge_from_top(b: &mut PathBuilder, lvl: &LevelCtx, xy: Point2, feed: f64) {
     let z = lvl.tip(xy, 0.0);
     let h = lvl.p.links.approach.plunge_height;
-    let top = lvl.p.top_z;
+    let top = lvl.p.material_top();
     let hz = (top + h).min(lvl.hop_z.max(top));
     if h > 0.0 && hz.is_finite() && hz < b.at().z && hz > z {
         b.push(MoveKind::Rapid, Point3::new(xy.x, xy.y, hz), None);

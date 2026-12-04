@@ -8,7 +8,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{GenError, PassStart};
 
 use super::drape;
-use super::params::{Finish3DParams, FinishPattern, refinement_floor, scallop_stepdown, scallop_stepover, validate};
+use super::params::{Finish3DParams, FinishPattern, chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
 use super::grid::SupSet;
 use super::support::{build_sups, plunge_support};
 use super::march::{emit_runs, march_curve};
@@ -207,12 +207,16 @@ pub(super) fn shadow_pass(
             } else {
                 stored.iter().rev().copied().collect()
             };
+            // The march reads the resolved chord budget, capped at the
+            // quarter-cusp envelope like the rings' fit: Auto is the old
+            // quarter, a stated finer chord reaches the bisection, and a
+            // coarse chord cannot bypass the envelope.
             runs.extend(march_loop(
                 &poly,
                 &sup,
                 delta0,
                 p.tolerance,
-                p.tolerance * 0.25,
+                chord_budget(p),
                 refinement_floor(delta0, p.min_step),
             ));
         }

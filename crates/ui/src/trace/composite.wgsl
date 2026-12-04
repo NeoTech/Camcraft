@@ -18,6 +18,12 @@ struct C {
     rest: vec4<f32>,
     gouge: vec4<f32>,
     unjudged: vec4<f32>,
+    // #5221: the playhead's work turn the frame was marched under -
+    // origin xyz, w the signed angle (rad); then the line's unit
+    // direction xyz, w 1 when a turn is applied. The march saw the
+    // lattice's own (unturned) frame; the hit maps back through it.
+    turn0: vec4<f32>,
+    turn1: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> c: C;
 @group(0) @binding(1) var<storage, read> px: array<vec4<f32>>;
@@ -62,7 +68,20 @@ fn fs_composite(@builtin(position) pos: vec4<f32>) -> FOut {
         let a = c.eye.w * (vw / vh);
         dir = normalize(c.fwd.xyz + c.right.xyz * (u * a) + c.up.xyz * (v * c.eye.w));
     }
-    let hit = origin + dir * s.x;
+    var hit = origin + dir * s.x;
+    // #5221: the frame was marched in the lattice's own frame (the
+    // camera carried there by the playhead turn's inverse); the hit
+    // maps back into the machine frame through the turn itself, so the
+    // traced stock sorts against the turned part and the posed tool.
+    if (c.turn1.w > 0.5) {
+        let o = c.turn0.xyz;
+        let t = c.turn0.w;
+        let d = normalize(c.turn1.xyz);
+        let w = hit - o;
+        let k = cross(d, w);
+        let e = dot(d, w) * (1.0 - cos(t));
+        hit = o + w * cos(t) + k * sin(t) + d * e;
+    }
     let clip = c.mvp * vec4<f32>(hit, 1.0);
     if (clip.w <= 0.0) {
         discard;

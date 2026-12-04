@@ -230,6 +230,15 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
             e.x, e.y
         ));
     }
+    // Flat Circular uses both the arc-walk and ring-link laws. Keep its
+    // axial fallback explicit: another helix in this band can cross the
+    // level's entry (#3109).
+    if m.ring_zig && m.ring_links.is_some() && m.entry != Entry3D::Plunge {
+        b.note(format!(
+            "entry: lifted Circular ring link at ({:.3}, {:.3}), Z {z:.3} - used Plunge in place of {:?}",
+            e.x, e.y, m.entry,
+        ));
+    }
     b.push(MoveKind::Rapid, Point3::new(e.x, e.y, plane), None);
     feed_down(b, e, z, mat_top, m, m.plunge_feed);
 }

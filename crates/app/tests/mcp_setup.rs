@@ -470,6 +470,31 @@ fn set_raw_stock_only_marks_the_stock_source_through_the_command() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// #4056: the optional `report_inherited_deficits` through MCP. The reply
+/// carries the key only when the caller gave it; a bad value or a report
+/// without the mark is refused by name.
+#[test]
+fn set_raw_stock_only_reports_inherited_deficits_only_when_asked() {
+    let dir = tmp_dir("raw-deficits");
+    let casting = dir.join("casting.stl");
+    write_box_stl(&casting, (30.0, 30.0, 20.0));
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": casting.display().to_string() }));
+    c.ok("set_stock", json!({ "from_model": "casting" }));
+    let plain = c.ok("set_raw_stock_only", json!({ "on": true }));
+    assert!(plain.get("report_inherited_deficits").is_none(), "{plain}");
+    let asked = c.ok("set_raw_stock_only", json!({ "on": true, "report_inherited_deficits": true }));
+    assert_eq!(asked["raw_stock_only"], json!(true), "{asked}");
+    assert_eq!(asked["report_inherited_deficits"], json!(true), "{asked}");
+    let declined = c.ok("set_raw_stock_only", json!({ "on": true, "report_inherited_deficits": false }));
+    assert_eq!(declined["report_inherited_deficits"], json!(false), "{declined}");
+    let e = c.refused("set_raw_stock_only", json!({ "on": true, "report_inherited_deficits": "yes" }));
+    assert!(e.contains("\"report_inherited_deficits\" must be true or false"), "{e}");
+    let e = c.refused("set_raw_stock_only", json!({ "on": false, "report_inherited_deficits": true }));
+    assert!(e.contains("requires marking the model as incoming stock"), "{e}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// #1233: a setup's own post through the undoable command: set, read
 /// back in get_job, undo/redo, clear, and the refusals by name.
 #[test]

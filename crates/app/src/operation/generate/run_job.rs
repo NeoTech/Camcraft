@@ -9,8 +9,12 @@ use super::*;
 /// exist. The reach preflight refuses unsupported depths before any
 /// generator builds a path.
 pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    // #3035: a job cancelled before it starts, or during its rest
+    // simulation, builds no path (`camcraft_motion::cancel`).
+    camcraft_motion::cancel::check()?;
     // #3035: the rest grid's stock simulation, on this (the job's) thread.
     job.settle_prior();
+    camcraft_motion::cancel::check()?;
     // The spindle law's set-aside note (issue #71 review) rides the
     // path whichever arm cut it: a note, never a warning - the post
     // is not held for features the op honestly leaves standing.
@@ -38,7 +42,11 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let _span = tracing::info_span!("generate", op = %job.op_name).entered();
     let started = crate::clock::Instant::now();
     tracing::debug!(kind = %kind, "generation started");
-    let (mut path, warns) = pocket_reach(&job).and_then(|()| run_job_arms(job))
+    // #4055: the one planner switch - the old planners unless
+    // CAMCRAFT_PLANNER=new, which refuses a phase-1 kind by name.
+    let (mut path, warns) = crate::operation::check_engine(kind, crate::operation::planner_engine())
+        .and_then(|()| pocket_reach(&job))
+        .and_then(|()| run_job_arms(job))
         .map_err(|e| match stock_band { Some(band) => band.name(e), None => e })
         .map_err(|e| name_outside_entry_refusal(e, outside_clearing))
         .map_err(|e| crate::operation::body_judged::name_enclosure(e, &judged_tool, body.as_ref()))

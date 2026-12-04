@@ -12,6 +12,19 @@ use super::*;
 /// the name is part of the question. Callers that build a stamp for an
 /// operation that has no entity yet (or none that matters) pass `""`,
 /// which reads as "no predecessors" and writes no rest term.
+/// The generator-output version (#3704): the second rule at the salt. A
+/// change of generator output that fixes a defect bumps this number in the
+/// same PR, and every cache a project saved under the old number reads
+/// Stale once and clears on regenerate. A refactor whose output stays
+/// byte-identical does not bump it.
+/// 2 (#2443): Auto chose a drill cycle from the depth below the R plane,
+/// not the depth in material, so a shallow hole under a tall R plane got
+/// a peck cycle; a cache with the old cycle reads Stale.
+/// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and
+/// a radial through hole stopped without the drill point; a cache with the
+/// old pecks or the old depth reads Stale.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 3;
+
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
 /// the resolved heights and the re-machining mask all read it, so an
@@ -25,6 +38,21 @@ pub fn current_stamp(
     params: &OpParams,
     op_name: &str,
     setup: Option<&str>,
+) -> Option<GenStamp> {
+    stamp_at(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION)
+}
+
+/// The digest at an explicit generator-output version - the test seam for
+/// the #3704 rule: version - 1 is the stamp a document saved before a bump
+/// carries.
+fn stamp_at(
+    world: &World,
+    tool_name: &str,
+    src: &SrcRef,
+    params: &OpParams,
+    op_name: &str,
+    setup: Option<&str>,
+    generator_version: u64,
 ) -> Option<GenStamp> {
     let mut h = std::hash::DefaultHasher::new();
     // v2: heights became From+Offset expressions and their resolved
@@ -44,11 +72,33 @@ pub fn current_stamp(
     // rapid verdicts judged it: it reads Stale once and regenerates.
     // Bump this salt again whenever a verify law a cache records changes.
     h.write(b"camcraft-op-stamp-v4");
+    // (#3704) The second rule at this salt: a change of generator output
+    // that fixes a defect makes old caches stale. The PR that changes what
+    // a generator emits - a moved start, dive, lead, level or entry, any
+    // emitted move - bumps GENERATOR_OUTPUT_VERSION above in the same PR.
+    // Every cache stamped under the lower number reads Stale once and
+    // clears on regenerate (the one-time churn the salt bumps above
+    // produce; one knob for the output itself, beside the verify-law
+    // knobs). A refactor whose output is byte-identical does not bump it.
+    // PR #3684 changed where the levels above a tabbed contour start and
+    // would have bumped it, so the project saved before it reads Stale
+    // instead of posting the old 18 mm plunge at the first tab window.
+    h.write_u64(generator_version);
     // #4062: cached milling envelopes have no finished-part verdict
     // for vertical rapids until the operation is generated again.
     let kind = params.kind().info();
     if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning {
         h.write(b"vertical-rapid-part-4062");
+    }
+    // Closed model chamfers now verify the arcs that will post.
+    if matches!(params, OpParams::Chamfer2D { .. }) {
+        h.write(b"closed-model-chamfer-arcs-4411");
+    }
+    // #4649: published sketch chamfers could cache overlapping rides before
+    // selection validation. Regenerate those caches without churning models.
+    let sketch_chamfer = super::is_sketch_chamfer(world, src, params);
+    if sketch_chamfer {
+        h.write(b"closed-sketch-chamfer-selection-4649-v2");
     }
     // #2965: the multi-axis, rotary and cross-drill kinds answer to the
     // first-traverse law now. Only their caches read Stale once; the
@@ -89,6 +139,11 @@ pub fn current_stamp(
         h.write(b"first-traverse-declared-3100");
     }
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
+    // #3406: turning the part changes generation and verification,
+    // including the axial Drill law. A mode edit invalidates the cache.
+    if crate::part_in_spindle::of(world, setup).is_some() {
+        h.write(crate::part_in_spindle::work_kind(world, setup).word().as_bytes());
+    }
     super::stamp_tool::write(world, tool_name, params, &mut h)?;
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
@@ -136,6 +191,7 @@ pub fn current_stamp(
         }
     }
     params.stamp_with(world, setup, Some(src), &mut h);
+    super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
     }
@@ -243,6 +299,9 @@ pub fn current_stamp(
                     w(&mut h, v);
                 }
                 write_sketch_digest(&sketch, &mut h);
+                if sketch_chamfer {
+                    h.write_u64(sketch.data.primitive_signature());
+                }
             } else {
                 // #326: the pose in the setup's frame (as modelled: the
                 // document `Location`, the bytes every older stamp read).
@@ -305,6 +364,11 @@ pub fn current_stamp(
                             super::wire_sketch::stamp(world, setup, op_name, &sketch, &mut h);
                         } else {
                             write_sketch_digest(&sketch, &mut h);
+                        }
+                        if sketch_chamfer {
+                            // This source traversal already digests each
+                            // drawing once, including nonadjacent picks.
+                            h.write_u64(sketch.data.primitive_signature());
                         }
                     } else {
                         let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
@@ -530,3 +594,7 @@ fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::Defaul
     }
     h.write_usize(chains.rejected.len());
 }
+
+#[cfg(test)]
+#[path = "stamp_tests.rs"]
+mod tests;

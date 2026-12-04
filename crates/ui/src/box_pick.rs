@@ -35,6 +35,7 @@ pub(crate) fn armed(state: &State, mods: Mods) -> bool {
         && state.locate_pick.is_none()
         && state.points_pick.is_none()
         && !crate::plane_pick::collecting(state)
+        && !crate::model_align_pick::collecting(state)
         && !crate::axis_pick::collecting(state)
 }
 

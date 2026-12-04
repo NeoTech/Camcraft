@@ -15,10 +15,10 @@ class GuideAfter1995(unittest.TestCase):
     def test_ai_chat_pane_is_described_with_its_limits(self):
         mcp = read_page("automate/mcp.md")
         # #3271: 028495f5c gave the pane its transport, so the old limit
-        # "no live transport endpoint" is gone; the limits that stay are
-        # the missing key entry form and endpoint field.
+        # "no live transport endpoint" is gone. #3798 added the Set API key...
+        # form; the remaining limit here is the missing endpoint field.
         for fact in ("ai chat", "offline only", "undo turn", "allow",
-                     "deny", "no key entry form", "no endpoint field"):
+                     "deny", "set api key...", "no endpoint field"):
             with self.subTest(fact=fact):
                 self.assertIn(fact, mcp)
 

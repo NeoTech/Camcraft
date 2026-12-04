@@ -129,7 +129,7 @@ mod catalog_3d_rough_finish {
         use camcraft_motion::cl::MoveKind;
         use camcraft_motion::geometry::Point3;
         let dir = repo("examples/catalog/3d/rough-finish");
-        let witness = Point3::new(-0.138840, -17.8, 10.0);
+        let witness = Point3::new(-0.138840, -9.9, 10.0);
         let mesh = obj::parse(&fs::read(dir.join("model/rough-finish.obj")).expect("catalog OBJ")).expect("OBJ mesh");
         let surface = mesh.facets.iter().filter_map(|t| {
             let (ux, uy) = (t.b.x - t.a.x, t.b.y - t.a.y);
@@ -141,7 +141,7 @@ mod catalog_3d_rough_finish {
             (u >= -1e-9 && v >= -1e-9 && u + v <= 1.0 + 1e-9)
                 .then_some(t.a.z + u * (t.b.z - t.a.z) + v * (t.c.z - t.a.z))
         }).reduce(f64::max).expect("mesh surface under witness");
-        assert!((surface - 8.582312).abs() < 1e-5, "surface Z{surface}");
+        assert!((surface - 8.155466).abs() < 1e-5, "surface Z{surface}");
         assert!(surface < witness.z && witness.z < 22.0, "the witness is stock above the model");
         let w = world::new_world();
         let notes = project::load_noted(&w, &dir.join("rough-finish.camproj")).expect("rough-finish project");

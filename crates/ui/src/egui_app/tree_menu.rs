@@ -57,7 +57,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
         return;
     };
     // Models, tools and a setup's Fixtures node share the command menu.
-    if matches!(target, TreeMenuTarget::Model { .. } | TreeMenuTarget::Tool { .. } | TreeMenuTarget::Fixtures(_)) {
+    if matches!(target, TreeMenuTarget::Model { .. } | TreeMenuTarget::ModelGroup { .. } | TreeMenuTarget::Tool { .. } | TreeMenuTarget::Fixtures(_)) {
         super::fixture_menu::fixture_menu(ui, state, pal, rect, leaves, &target);
         return;
     }
@@ -75,6 +75,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
         TreeMenuTarget::Operation(_)
         | TreeMenuTarget::Entry(_)
         | TreeMenuTarget::Model { .. }
+        | TreeMenuTarget::ModelGroup { .. }
         | TreeMenuTarget::Tool { .. }
         | TreeMenuTarget::Fixtures(_) => None,
     });
@@ -112,6 +113,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
         TreeMenuTarget::Operations
         | TreeMenuTarget::Entry(_)
         | TreeMenuTarget::Model { .. }
+        | TreeMenuTarget::ModelGroup { .. }
         | TreeMenuTarget::Tool { .. }
         | TreeMenuTarget::Fixtures(_) => None,
     };
@@ -186,7 +188,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
         Vec2::new(width, lines.len() as f32 * pal.row_height),
     );
     let mut chosen: Option<usize> = None;
-    egui::Area::new(ui.id().with(("tree-menu", ix)))
+    egui::Area::new(ui.scope_id().with(("tree-menu", ix)))
         .fixed_pos(anchor)
         .order(egui::Order::Foreground)
         .movable(false)
@@ -209,7 +211,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
                     p.rect_filled(r, 0.0, pal.selection_bg);
                 }
                 let sense = if item.is_some() { Sense::click() } else { Sense::hover() };
-                let resp = ui.interact(r, ui.id().with(("tree-menu-row", k)), sense);
+                let resp = ui.interact(r, ui.scope_id().with(("tree-menu-row", k)), sense);
                 if item.is_some() && resp.hovered() && !is_current {
                     p.rect_filled(r, 0.0, pal.field_hover);
                 }
@@ -224,9 +226,9 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
                     (*label).to_owned()
                 };
                 let (kind, live) = if item.is_some() {
-                    (egui::WidgetType::Button, *runnable && !is_current)
+                    (egui::Role::Button, *runnable && !is_current)
                 } else {
-                    (egui::WidgetType::Label, true)
+                    (egui::Role::Label, true)
                 };
                 resp.widget_info(|| egui::WidgetInfo::labeled(kind, live, &text));
                 p.text(

@@ -44,8 +44,9 @@ FAMILIES = {
         "MultiPassTurning": "Multi-Pass", "FormTurning": "Form", "BoringTurning": "Bore",
     },
     "probing": {"Probe": "Probe"},
-    "plasma": {"PlasmaProfile": "Plasma Profile"},
+    "plasma": {"PlasmaProfile": "Plasma Profile", "CenterPunch": "Center Punch"},
     "waterjet": {"WaterjetProfile": "Waterjet Profile"},
+    "laser": {"LaserProfile": "Laser Profile"},
     "edm": {
         "WireContour": "Wire Contour", "SinkerBurn": "Sinker Burn",
         "SinkerSideBurn": "Sinker Side Burn",

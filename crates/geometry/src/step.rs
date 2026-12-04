@@ -110,10 +110,21 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
     use camcraft_kernel::solidcore_impl::SolidcoreKernel;
     use camcraft_kernel::solidcore_step::import_step_model_assuming;
 
+    // #4632: the chord cap is checked before any pass and any loosening, so
+    // no later rule (the edge-gap chord, the budget coarsening) can turn a
+    // bad request into a mesh.
+    if !(chord_cap.is_finite() && chord_cap > 0.0) {
+        return Err(StepError::Refused(format!(
+            "STEP import: the mesh tolerance {chord_cap} mm is refused (not a finite positive length)"
+        )));
+    }
+
     let stop = camcraft_kernel::CancelToken::new();
     let _watch = crate::kernel_import::Watchdog::start(stop.clone(), "STEP import");
+    let t_import = std::time::Instant::now();
     let import = import_step_model_assuming(&mut SolidcoreKernel::default(), data, &stop, assume_mm)
         .map_err(|e| StepError::Refused(locate(data, e.to_string())))?;
+    tracing::debug!(ms = t_import.elapsed().as_millis() as u64, "kernel read done: solids={} sheets={}", import.solids.len(), import.sheets.len());
     // #1874: a file that states no length unit is never read in a guessed
     // one; the caller states the unit, or the file is refused.
     if import.length_units_mm.is_empty() {
@@ -130,6 +141,9 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
         }
         _ => None,
     };
+    // The first pass is always at `chord_cap` (#4632): the edge-gap figure
+    // is an upper estimate, so only a refusal of the fine pass loosens the
+    // chord. A file that the fine pass meshes or refuses keeps that verdict.
     let mut chord = chord_cap;
     let mut loosened = false;
     let mut budget_coarsened = false;
@@ -139,8 +153,12 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
         let mut total = 0usize;
         for solid in &import.solids {
             let label = solid_label(solid.item, &solid.name);
+            let t_solid = std::time::Instant::now();
             let mesh = match machining_mesh(solid, chord, &stop) {
-                Ok(mesh) => mesh,
+                Ok(mesh) => {
+                    tracing::debug!(ms = t_solid.elapsed().as_millis() as u64, "solid '{label}' meshed, triangles={}", mesh.triangles.len());
+                    mesh
+                }
                 Err(MeshRefusal::FaceLeftOut { .. }) if keep_open => {
                     let open = partial_mesh(solid, chord, &stop).map_err(|e| refused(&label, e))?;
                     holes.push(hole(&label, solid.record.faces.len(), &open.left_out));

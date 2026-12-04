@@ -280,15 +280,6 @@ impl Motion {
         self.arc_radius = r;
         self
     }
-
-    /// The user's level transitions and links (M11.2 C/D).
-    pub(super) fn with_links(mut self, links: Links, helix_radius: f64) -> Self {
-        self.links = links;
-        if links.transition == Some(Entry3D::Helix) {
-            self.helix_radius = helix_radius;
-        }
-        self
-    }
 }
 
 /// Run XY passes at each of the cut levels. `center` is the level plan's

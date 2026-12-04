@@ -105,7 +105,7 @@ impl ImportDxf {
             other => CommandError::Dxf(other.to_string()),
         })?;
         let name = profile_name(world, path, options.name.as_deref())?;
-        Ok(ImportDxf { name, sketch: Sketch { setup, data: Arc::new(data) } })
+        Ok(ImportDxf { name, sketch: Sketch { setup, data: Arc::new(data), recipe: None } })
     }
 
     /// The name the profile lands under.
@@ -151,7 +151,7 @@ pub(super) fn profile_name(world: &World, path: &Path, stated: Option<&str>) -> 
         if name.trim().is_empty() || reserved(name) {
             return Err(CommandError::Invalid(format!("'{name}' is not a usable name for a DXF profile")));
         }
-        if model::find_by_name(world, name).is_some() {
+        if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
         return Ok(name.to_owned());

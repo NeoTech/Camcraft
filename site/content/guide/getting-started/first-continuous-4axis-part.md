@@ -154,7 +154,7 @@ Add a {{ <icon name="op-rotary-parallel" /> }} **Rotary Parallel** from the **Mu
 | **Passes** | **Tool lead angle** | 0 |
 | **Passes** | **Tool lag angle** | 0 |
 | **Passes** | **Max tilt** | 60 |
-| **Passes** | **Tolerance** | 0.02 |
+| **Passes** | **Cusp height** | 0.02 |
 | **Feeds** | **Feed** | 8 |
 | **Feeds** | **Plunge feed** | 2 |
 | **Feeds** | **Climb milling** | on |

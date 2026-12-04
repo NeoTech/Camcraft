@@ -98,11 +98,11 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
     // The id must be read once, outside the horizontal: a child Ui (the
     // horizontal's own) would name a different temp slot than the match
     // below reads, and the dropdown would never switch the content.
-    let id = ui.id().with(("orient_plane", setup));
+    let id = ui.scope_id().with(("orient_plane", setup));
     let mut method: PlaneMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PlaneMethod::Axes));
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Plane orientation").strong());
-        ComboBox::from_id_salt(id)
+        let lab = ui.label(RichText::new("Plane orientation").strong());
+        let r = ComboBox::from_id_salt(id)
             .selected_text(method.label())
             .show_ui(ui, |ui| {
                 ui.set_min_width(150.0);
@@ -110,6 +110,8 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
                     ui.selectable_value(&mut method, m, m.label()).on_hover_text(m.hint());
                 }
             });
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.response.labelled_by(lab.id);
     });
     ui.data_mut(|m| m.insert_temp(id, method));
     match method {
@@ -123,11 +125,11 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
 
 fn point_side(ui: &mut Ui, state: &mut State, setup: &str) {
     // Same law as plane_side: one id, read outside the horizontal.
-    let id = ui.id().with(("orient_point", setup));
+    let id = ui.scope_id().with(("orient_point", setup));
     let mut method: PointMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PointMethod::ModelBox));
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Orientation point").strong());
-        ComboBox::from_id_salt(id)
+        let lab = ui.label(RichText::new("Orientation point").strong());
+        let r = ComboBox::from_id_salt(id)
             .selected_text(method.label())
             .show_ui(ui, |ui| {
                 ui.set_min_width(150.0);
@@ -140,6 +142,8 @@ fn point_side(ui: &mut Ui, state: &mut State, setup: &str) {
                 "Where this setup's WCS origin sits. The frame comes from the plane side; \
                  the point only moves the origin, the rotation is kept.",
             );
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     ui.data_mut(|m| m.insert_temp(id, method));
     match method {
@@ -166,7 +170,7 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
             CylDraft { target: TargetAxis::Z, angle: 0.0, flip: false }
         }
     }
-    let id = ui.id().with(("setup_cylinder", setup));
+    let id = ui.scope_id().with(("setup_cylinder", setup));
     let mut d: CylDraft = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, CylDraft::default));
     ui.label("    Pick the bore's or cylinder's curved wall - its facet normals name the axis");
     let mine = state.cylinder_pick.as_ref().is_some_and(|p| p.setup == setup);
@@ -190,16 +194,21 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
         ui.label(format!("      wall: {}", camcraft_app::pick::geo_label(&state.world, g)));
     }
     ui.horizontal(|ui| {
-        ui.label("      Lands on");
-        ComboBox::from_id_salt(id.with("target"))
+        let lab = ui.label("      Lands on");
+        let r = ComboBox::from_id_salt(id.with("target"))
             .selected_text(d.target.label())
             .show_ui(ui, |ui| {
                 for t in [TargetAxis::X, TargetAxis::Y, TargetAxis::Z] {
                     ui.selectable_value(&mut d.target, t, t.label());
                 }
             });
-        ui.add(egui::DragValue::new(&mut d.angle).speed(1.0).suffix("°"))
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.response.labelled_by(lab.id);
+        // #5038: the seam's commit policy - focus without typing writes nothing.
+        let field = super::fields::numeric::Field { suffix: "°", ..super::fields::numeric::Field::new(1.0) };
+        let r = super::fields::numeric::add(ui, &mut d.angle, super::fields::numeric::UNBOUNDED, field)
             .on_hover_text("The angle about the axis it landed on, applied after the landing.");
+        let _ = super::fields::named(r, "Angle after landing");
         ui.checkbox(&mut d.flip, "Flip axis").on_hover_text("Run the wall's axis the other way.");
         ui.data_mut(|m| m.insert_temp(id, d));
     });
@@ -239,10 +248,10 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
     if !state.setup_pick_rows.iter().any(|s| s == setup) {
         state.setup_pick_rows.push(setup.to_owned()); // #664
     }
-    let id = ui.id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
+    let id = ui.scope_id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
     let mut point: BoxPoint = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || BoxPoint::Corner));
     ui.horizontal(|ui| {
-        ComboBox::from_id_salt(id)
+        let r = ComboBox::from_id_salt(id)
             .selected_text(point.label())
             .show_ui(ui, |ui| {
                 ui.set_min_width(90.0);
@@ -252,6 +261,8 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
             })
             .response
             .on_hover_text("Which reading of the box the origin takes.");
+        // #1119: no row label beside it, so the combo carries a plain name.
+        let _ = super::fields::named(r, "Box point");
         ui.data_mut(|m| m.insert_temp(id, point));
         let read = if stock {
             camcraft_app::model::stock_world_aabb_for(&state.world, Some(setup))

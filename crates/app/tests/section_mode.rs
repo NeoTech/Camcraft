@@ -167,6 +167,7 @@ fn make_parallel5d_world() -> World {
     history.execute(&world, stock_cmd);
     let params = OpParams::Contour5D {
         tolerance: 0.25,
+        chord_tolerance: None,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(11.0),

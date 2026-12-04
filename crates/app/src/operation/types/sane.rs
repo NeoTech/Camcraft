@@ -89,20 +89,30 @@ impl OpParams {
         if let Some(why) = self.pick_refusal() {
             return Some(why);
         }
-        // #3745: the approach distance outside the stock, by name.
-        if let Some(why) = self.links().and_then(|l| l.approach.approach_distance_refusal()) {
-            return Some(why.into());
+        // #3745 / #4720 / #5098: the approach distance and the plunge's feed-start height, by name.
+        if let Some(why) = self.approach_or_feed_start_refusal() {
+            return Some(why);
         }
         match self {
             OpParams::Finish3D { direction_angle, .. } => {
                 crate::finishing3d::parallel_angle_refusal(*direction_angle).map(str::to_owned)
             }
-            OpParams::Bore { entry, .. } => Self::bore_entry_refusal(*entry),
             OpParams::SinkerBurn(p) => p.compensation_refusal(),
             OpParams::SinkerSideBurn(p) => p.refusal(),
             OpParams::SlotUndercut(p) => p.refusal(),
             // #3334: an exit pick beside control compensation.
-            OpParams::PlasmaProfile(p) => p.pick_refusal(),
+            // #4583: the path rules' numbers, in the generator's words.
+            // #4585: the tabs' numbers, in the generator's words.
+            // #4586: the lead plan's numbers, in the generator's words.
+            OpParams::PlasmaProfile(p) => p
+                .pick_refusal()
+                .or_else(|| p.rules_refusal())
+                .or_else(|| p.tabs_refusal())
+                .or_else(|| p.leads_refusal()),
+            OpParams::WaterjetProfile(p) => p.tabs.as_ref().and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET)),
+            OpParams::LaserProfile(p) => p.tabs.as_ref().and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER)),
+            // #4587: a band or a dwell the mark cannot mean.
+            OpParams::CenterPunch(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }
             | OpParams::Offset2D { corner_relief, .. } => corner_relief.validate().err().map(|e| e.to_string()),
             OpParams::Adaptive2D { method, troch, corner_relief, pass_start, .. } => troch.refusal().or_else(|| {
@@ -114,12 +124,21 @@ impl OpParams {
                     corner_relief.validate().err().map(|e| e.to_string())
                 }
             }),
+            // #3828: the entry word; #3360 x #2830: one helix per hole has
+            // no ring order; #3828 x #2830: the helix is the hole's entry.
+            OpParams::Bore { strategy, pass_start, entry, .. } => Self::bore_entry_refusal(*entry)
+                .or_else(|| crate::machining2d::helical_pass_start_refusal(*strategy, *pass_start))
+                .or_else(|| crate::machining2d::helical_entry_refusal(*strategy, *entry)),
             OpParams::Chamfer2D {
                 minimum_cone_radius,
                 ..
             } if !(minimum_cone_radius.is_finite() && *minimum_cone_radius >= 0.0) => {
                 Some("tip offset must be finite and non-negative".into())
             }
+            // #4303: the finish sequence and the finish feed, by field and value.
+            OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => finish
+                .and_then(|f| f.refusal(*stock_to_leave))
+                .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
             _ => None,
         }
     }
@@ -147,7 +166,7 @@ impl OpParams {
         // The level transitions and links (M11.2) answer at the door for
         // every ladder kind at once: the ramp angle where it is read, a
         // pitch and a stay-down limit that are zero or positive.
-        let links_ok = self.links().is_none_or(|l| l.validate().is_ok());
+        let links_ok = self.links_sane();
         // #1449: pre-drilled entry is read by the 2-D Pocket only - set
         // on another kind it would be a silently dropped choice.
         let links_ok = links_ok && !self.predrilled_elsewhere();
@@ -164,6 +183,9 @@ impl OpParams {
             OpParams::PlasmaProfile(p) => p.is_sane(),
             // The waterjet door (#1883).
             OpParams::WaterjetProfile(p) => p.is_sane(),
+            OpParams::LaserProfile(p) => p.is_sane(),
+            // The center punch door (#4587).
+            OpParams::CenterPunch(p) => p.is_sane(),
             // The wire door (#532): the parameter set's own sanity; the
             // condition is the command door's world question.
             OpParams::WireContour(p) => p.is_sane(),
@@ -239,6 +261,8 @@ impl OpParams {
                 tab_height,
                 helix_radius,
                 chain_overrides,
+                finish,
+                finish_feed,
                 ..
             } => {
                 // Structural only, the pocket doors' word (M8.2 A): a
@@ -266,6 +290,8 @@ impl OpParams {
                     && nneg(*tab_height)
                     && pos(*helix_radius)
                     && lead_sane(lead)
+                    && finish.is_none_or(|f| f.refusal(*stock_to_leave).is_none())
+                    && crate::machining2d::finish_feed_refusal(*finish_feed).is_none()
             }
             OpParams::Pocket {
                 stepover,
@@ -526,6 +552,7 @@ impl OpParams {
                 steep_stepover,
                 pencil_reference,
                 fill_openings,
+                chord_tolerance,
                 ..
             } => {
                 // No stepdown to check: the scallop law derives it from
@@ -535,6 +562,10 @@ impl OpParams {
                 pos(*tolerance)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
                     && stepover.is_none_or(pos)
+                    // #4627: a stated chord tolerance is a spacing like
+                    // the raster's - finite and positive, or absent
+                    // (Auto, riding the cusp height's quarter split).
+                    && chord_tolerance.is_none_or(pos)
                     // M2.5 A: the flank's own number is a spacing
                     // like the raster's - finite and positive, or absent.
                     && steep_stepover.is_none_or(pos)
@@ -796,11 +827,42 @@ impl OpParams {
                         }
                         _ => true,
                     })
+                    // #2774 review: the radial fields are part of the
+                    // door - a radius whose offset is not finite (or an
+                    // absolute one under the axis) is refused before it
+                    // is stored, on create, edit, paste and retype alike.
+                    && (match self {
+                        OpParams::RotaryContour { clearance_r, retract_r, top_r, bottom_r, .. }
+                        | OpParams::RotaryParallel { clearance_r, retract_r, top_r, bottom_r, .. } => {
+                            let radial = |h: &Option<crate::operation::RadialHeight>| h.as_ref().is_none_or(crate::operation::RadialHeight::is_sane);
+                            radial(clearance_r) && radial(retract_r) && radial(top_r) && radial(bottom_r)
+                        }
+                        OpParams::RotaryOffset { clearance_r, top_r, .. } => {
+                            clearance_r.as_ref().is_none_or(crate::operation::RadialHeight::is_sane)
+                                && top_r.as_ref().is_none_or(crate::operation::RadialHeight::is_sane)
+                        }
+                        _ => true,
+                    })
                     && (match self {
                         OpParams::Parallel5D { stepover, .. }
                         | OpParams::Swarf { stepover, .. }
                         | OpParams::RotaryParallel { stepover, .. }
                         | OpParams::Flow5D { stepover, .. } => stepover.is_none_or(pos),
+                        _ => true,
+                    })
+                    // #4627: a stated chord tolerance is its own number,
+                    // so it carries its own finite-positive check; the
+                    // read-back again, because the or-pattern shares the
+                    // verify-only kinds, which state no chord.
+                    && (match self {
+                        OpParams::Contour5D { chord_tolerance, .. }
+                        | OpParams::Parallel5D { chord_tolerance, .. }
+                        | OpParams::Swarf { chord_tolerance, .. }
+                        | OpParams::RotaryContour { chord_tolerance, .. }
+                        | OpParams::RotaryParallel { chord_tolerance, .. }
+                        | OpParams::Flow5D { chord_tolerance, .. } => {
+                            chord_tolerance.is_none_or(pos)
+                        }
                         _ => true,
                     })
             }
@@ -817,6 +879,7 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb: _,
+                link_style: _,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -948,6 +1011,7 @@ impl OpParams {
                 lag_deg,
                 max_tilt_deg,
                 passes,
+                chord_tolerance,
                 ..
             } => {
                 // The swarf door, plus the ladder count: 1..4 is the
@@ -958,6 +1022,8 @@ impl OpParams {
                 let angle = |v: &f64| v.is_finite() && v.abs() <= 90.0;
                 pos(*tolerance)
                     && stepover.is_none_or(pos)
+                    // #4627: the stated chord, finite and positive or absent.
+                    && chord_tolerance.is_none_or(pos)
                     && clearance_z.is_sane()
                     && retract_z.is_none_or(|r| r.is_sane())
                     && top_z.is_sane()
@@ -985,6 +1051,7 @@ impl OpParams {
                 plunge_feed,
                 extend_start,
                 extend_end,
+                floor_radius,
                 ..
             } => {
                 a.x.is_finite()
@@ -1003,6 +1070,7 @@ impl OpParams {
                     && pos(*plunge_feed)
                     && nneg(*extend_start)
                     && nneg(*extend_end)
+                    && nneg(*floor_radius)
             }
             OpParams::TrochoidalSlot {
                 a,

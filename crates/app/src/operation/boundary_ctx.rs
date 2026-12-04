@@ -66,6 +66,14 @@ pub(super) const TILT_NO_DIRECTION: &str = "the 3+2 index commands no direction 
 
 fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_solid: bool) -> Result<AreaCtx, GenError> {
     let kind = op.params.kind();
+    if let Some(open) = &op.area.open
+        && !open.side.is_material_side()
+    {
+        return Err(GenError::Invalid(format!(
+            "Boundary {} side is for an open sketch Contour pick; choose Inside or Outside for a Boundary",
+            open.side.word()
+        )));
+    }
     if let Some(why) = area_unsupported(kind) {
         return Err(GenError::Invalid(format!("{why}; its Boundary settings must stay at their defaults")));
     }
@@ -316,7 +324,12 @@ pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp
     match &a.open {
         None => h.write_u8(0),
         Some(o) => {
-            h.write_u8(if o.side == ChainSide::Inside { 1 } else { 2 });
+            h.write_u8(match o.side {
+                ChainSide::Inside => 1,
+                ChainSide::Outside => 2,
+                ChainSide::Left => 3,
+                ChainSide::Right => 4,
+            });
             picks(&mut h, &o.picks)?;
         }
     }

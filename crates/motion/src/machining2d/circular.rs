@@ -11,7 +11,9 @@
 //! smooth-wall lamp-reflector sweep this codebase names a vault.
 //! Written clean-room from that surface definition.
 //!
-//! Ring-major, unlike the pocket's z-major grid: the rings of a disk
+//! #3755: the flat disk is level-major (`circular_flat`): all rings of
+//! a level are one walk at depth, linked in the cut plane. The vault is
+//! ring-major, unlike the pocket's z-major grid: the rings of a disk
 //! nest without interference, and on a vault each ring owns exactly
 //! the depth band its plane opens into, so running a ring to its
 //! floor before the next starts is the shape that never re-crosses a
@@ -34,7 +36,7 @@
 use std::f64::consts::PI;
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
-use crate::entry::Entry3D;
+use crate::entry::{Entry3D, helix_radius_refusal};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::links::{Link, Links};
@@ -49,6 +51,9 @@ use super::{PASS_START_NOTE, PassStart};
 #[path = "circular_levels.rs"]
 mod circular_levels;
 use circular_levels::{ring_levels, stock_top};
+
+#[path = "circular_flat.rs"]
+mod circular_flat;
 
 /// One circular ride's numbers. The circle is authored (center and
 /// radius), not picked - this is the interpolation kernel, and a
@@ -141,12 +146,10 @@ impl CircularParams {
             return Err(GenError::Invalid("retract plane sits inside the material".into()));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
-        if (self.entry == Entry3D::Helix || self.links.transition == Some(Entry3D::Helix))
-            && !(0.0..=(self.tool_diameter * 0.5)).contains(&self.helix_radius)
-        {
-            return Err(GenError::Invalid(
-                "helix radius must be positive and no larger than the cutter radius".into(),
-            ));
+        // #4704: the one helix law - radius 0 was accepted here.
+        let cap = Some(self.tool_diameter * 0.5);
+        if let Some(why) = helix_radius_refusal(self.entry, &self.links, self.helix_radius, cap) {
+            return Err(GenError::Invalid(why));
         }
         Ok(())
     }
@@ -284,6 +287,11 @@ pub fn circular(_region: &Region, p: &CircularParams) -> Result<Toolpath, GenErr
     // an extra candidate at the axis; the positivity test discards it.
     super::face::pass_budget("stepover", rc, p.stepover)?;
     let last = (rc / p.stepover).floor() as usize;
+    if !p.vault {
+        // #3755: a flat level is one walk over all its rings, at depth.
+        circular_flat::walk(&mut b, p, rc, last, center_region.as_ref(), motion)?;
+        return finish(b, p.clearance_z);
+    }
     for index in 0..=last {
         let k = if p.pass_start == PassStart::Inside { last - index } else { index };
         let rho = rc - p.stepover * k as f64;
@@ -344,8 +352,13 @@ pub fn circular(_region: &Region, p: &CircularParams) -> Result<Toolpath, GenErr
             return Err(GenError::Invalid(why).with_ghost_moves(b.moves()));
         }
     }
+    finish(b, p.clearance_z)
+}
+
+/// The last climb to clearance and the path's refusals.
+fn finish(mut b: PathBuilder, clearance_z: f64) -> Result<Toolpath, GenError> {
     let cur = b.at();
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, clearance_z), None);
 
     let path = b.finish();
     if let Some(why) = crate::approach::refusal(&path) {

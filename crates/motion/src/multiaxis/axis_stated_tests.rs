@@ -88,6 +88,38 @@ fn line(dir: [f64; 3]) -> Axis {
     canonical(dir, Point3::new(0.0, 0.0, 0.0)).expect("a direction")
 }
 
+/// The miter-cut cylinder (#5273): a tube along world X, radius `r`,
+/// from the square end at `x0` to a far end cut by the 45-degree
+/// plane `x + y = q`. The wall and the square end agree with X; the
+/// angled end plane is the ONLY disagreeing face - an end feature,
+/// like the lathe fit's flats and keyways.
+fn mitered(r: f64, x0: f64, q: f64, n: usize) -> Vec<Triangle> {
+    let ring = |x: f64, j: usize| {
+        let th = TAU * j as f64 / n as f64;
+        Point3::new(x, r * th.cos(), r * th.sin())
+    };
+    // The cut's station at each bearing: the plane meets the wall at
+    // x = q - y = q - r cos(th).
+    let cut = |j: usize| q - r * (TAU * j as f64 / n as f64).cos();
+    let mut f = Vec::new();
+    for j in 0..n {
+        let k = (j + 1) % n;
+        let (a1, a2, b1, b2) = (ring(x0, j), ring(x0, k), ring(cut(j), j), ring(cut(k), k));
+        f.push(Triangle::new(a1, a2, b2));
+        f.push(Triangle::new(a1, b2, b1));
+    }
+    let (c0, cq) = (Point3::new(x0, 0.0, 0.0), Point3::new(q, 0.0, 0.0));
+    for j in 0..n {
+        let k = (j + 1) % n;
+        // The square end: fan to the end's centre ...
+        f.push(Triangle::new(c0, ring(x0, k), ring(x0, j)));
+        // ... and the angled end plane: fan from the plane's own foot
+        // of the axis (the ellipse's centre) to the cut ring.
+        f.push(Triangle::new(cq, ring(cut(j), j), ring(cut(k), k)));
+    }
+    f
+}
+
 /// Every vertex of `facets` moved by `off`: a common model or WCS
 /// translation (the review of PR #3674).
 fn moved(facets: &[Triangle], off: [f64; 3]) -> Vec<Triangle> {
@@ -168,8 +200,75 @@ fn a_helical_part_refuses_the_stated_line_with_the_4_axis_wording() {
 }
 
 #[test]
-fn an_empty_mesh_refuses_like_the_fit_does() {
-    let e = judged_any(&[], &[("A".into(), line([1.0, 0.0, 0.0]))]).expect_err("no surface");
+fn a_miter_cut_cylinder_holds_its_stated_line() {
+    // #5273: the reporter's part. The wall and the square end agree
+    // with X; the angled end plane is the only disagreeing face, an
+    // end feature the band never machines - tolerated the way the
+    // lathe fit tolerates flats and keyways. The judgement keeps the
+    // STATED line itself - never a refit onto the part.
+    let facets = mitered(10.0, 0.0, 40.0, 16);
+    let stated = line([1.0, 0.0, 0.0]);
+    let held = holds(&facets, stated).expect("the angled end plane is an end feature");
+    assert_eq!(held, stated, "the judgement keeps the stated line itself");
+    assert!(judged_any(&facets, &[("A".into(), stated)]).is_ok());
+}
+
+#[test]
+fn a_two_ended_miter_still_refuses_by_name() {
+    // The tolerance is a MINORITY law: cut BOTH ends at 45 degrees
+    // and the disagreeing faces outgrow the fit's consensus share -
+    // the part is mostly not revolved about X and keeps #2772's
+    // refusal, worded by the freeform (no axis fits it).
+    let n = 16usize;
+    let (r, a, b) = (10.0, 10.0, 40.0);
+    let ring = |x: f64, j: usize| {
+        let th = TAU * j as f64 / n as f64;
+        Point3::new(x, r * th.cos(), r * th.sin())
+    };
+    let cut = |end: f64, j: usize| end - r * (TAU * j as f64 / n as f64).cos();
+    let mut facets = Vec::new();
+    for j in 0..n {
+        let k = (j + 1) % n;
+        let (a1, a2, b1, b2) = (
+            ring(cut(a, j), j),
+            ring(cut(a, k), k),
+            ring(cut(b, j), j),
+            ring(cut(b, k), k),
+        );
+        facets.push(Triangle::new(a1, a2, b2));
+        facets.push(Triangle::new(a1, b2, b1));
+    }
+    for end in [a, b] {
+        let c = Point3::new(end, 0.0, 0.0);
+        for j in 0..n {
+            let k = (j + 1) % n;
+            facets.push(Triangle::new(c, ring(cut(end, j), j), ring(cut(end, k), k)));
+        }
+    }
+    let e = judged_any(&facets, &[("A".into(), line([1.0, 0.0, 0.0]))])
+        .expect_err("two angled ends outgrow the minority");
+    let e = e.to_string();
+    assert!(e.contains("disagree with the stated rotary line (A)"), "{e}");
+    assert!(e.contains("share no rotation axis"), "{e}");
+}
+
+#[test]
+fn a_mitered_tube_refuses_a_line_the_wall_misses() {
+    // The tolerance explains an anchor's own excursion, never a line
+    // error: the same tube, stated 1 mm off its wall's axis, keeps the
+    // refusal - the wall's own meeting share collapses.
+    let facets = mitered(10.0, 0.0, 40.0, 16);
+    let moved = canonical([1.0, 0.0, 0.0], Point3::new(0.0, 1.0, 0.0)).expect("a direction");
+    let e = judged_any(&facets, &[("A".into(), moved)])
+        .expect_err("a line 1 mm off the wall refuses");
+    assert!(
+        e.to_string().contains("disagree with the stated rotary line (A)"),
+        "{e}"
+    );
+}
+
+#[test]
+fn an_empty_mesh_refuses_like_the_fit_does() {    let e = judged_any(&[], &[("A".into(), line([1.0, 0.0, 0.0]))]).expect_err("no surface");
     assert!(e.to_string().contains("no surface"), "{e}");
     assert!(holds_any(&[], &[line([1.0, 0.0, 0.0])]).is_none());
 }

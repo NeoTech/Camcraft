@@ -44,11 +44,17 @@ fn reach_follows_the_crate_dependencies() {
     let reach = heavy::reach(&root()).expect("manifests");
     assert_eq!(reach["app"], set(&["app", "ui"]));
     assert_eq!(reach["motion"], set(&["app", "motion", "ui"]));
-    assert_eq!(reach["geometry"], set(&["app", "cl", "gcode", "geometry", "motion", "post", "sim", "tools", "ui"]));
-    // gpu (#2620) has no camcraft-* dependency: the kernel reaches every crate but it.
-    let all_but_gpu = plan::ALL_CRATES.iter().filter(|d| **d != "gpu").map(|d| (*d).to_string());
+    assert_eq!(
+        reach["geometry"],
+        set(&["app", "cl", "gcode", "geometry", "motion", "pathkernel", "post", "sim", "simview", "tools", "ui"])
+    );
+    // #4055: the path kernel sits between geometry and motion; it reaches motion, app and ui only.
+    assert_eq!(reach["pathkernel"], set(&["app", "motion", "pathkernel", "ui"]));
+    // gpu (#2620) and ui-kit (#4394) have no camcraft-* dependency: the kernel reaches every crate but them.
+    let all_but_gpu = plan::ALL_CRATES.iter().filter(|d| !matches!(**d, "gpu" | "ui-kit")).map(|d| (*d).to_string());
     assert_eq!(reach["kernel"], all_but_gpu.collect::<BTreeSet<_>>());
     assert_eq!(reach["gpu"], set(&["gpu", "ui"]));
+    assert_eq!(reach["ui-kit"], set(&["ui", "ui-kit"]));
 }
 
 #[test]
@@ -59,7 +65,7 @@ fn a_motion_source_change_reaches_the_motion_and_app_heavy_lanes() {
     let want: Vec<Step> = plan::heavy_steps(&root())
         .into_iter()
         .skip(1)
-        .filter(|s| !s.args.contains(&"camcraft-kernel".to_string()))
+        .filter(|s| s.args.windows(2).any(|w| w == ["-p", "camcraft-motion"] || w == ["-p", "camcraft-app"]))
         .collect();
     assert_eq!(p.steps[1..], want[..]);
     let n = names(&p);
@@ -93,8 +99,20 @@ fn a_kernel_or_workspace_change_reaches_every_heavy_lane() {
     for f in ["crates/kernel/src/lib.rs", "Cargo.lock", "Cargo.toml", ".cargo/config.toml", "rust-toolchain.toml"] {
         assert_eq!(heavy_plan(&[f]).steps, all, "{f}");
     }
-    // geometry sits above kernel: it reaches motion and app, not the kernel lanes.
-    assert_eq!(built(&heavy_plan(&["crates/geometry/src/lib.rs"])), ["camcraft-motion", "camcraft-app"]);
+    // Geometry reaches its own lanes and its dependents, but not kernel.
+    assert_eq!(built(&heavy_plan(&["crates/geometry/src/lib.rs"])), ["camcraft-geometry", "camcraft-motion", "camcraft-app"]);
+}
+
+#[test]
+fn release_schedules_the_ignored_geometry_sweep() {
+    let release = plan::release_with(&root(), false);
+    let build = release.steps.iter().find(|s| s.name == "heavy build (release --no-run)").expect("heavy prebuild");
+    assert!(build.args.windows(2).any(|w| w == ["-p", "camcraft-geometry"]));
+    let step = release.steps.iter().find(|s| s.name == "geometry heavy: slice_shadow_sliver").expect("geometry sweep");
+    assert_eq!(step.args, [
+        "test", "--release", "-j", plan::J, "-p", "camcraft-geometry", "--no-fail-fast",
+        "--test", "slice_shadow_sliver", "--", plan::T, "--ignored",
+    ]);
 }
 
 #[test]
@@ -224,8 +242,9 @@ fn an_owed_heavy_result_is_allowed_for_p3_and_lower_only() {
         assert!(!common.contains(retired), "the retired owed rule must not return: {retired}");
     }
 
-    let law = include_str!("../../AGENTS.md");
-    let rule = law.split("**Owed heavy result** (#3467)").nth(1).expect("AGENTS.md retirement");
+    // The testing rules moved to their layer (AGENTS.md **Process layers**, #5359).
+    let law = include_str!("../../docs/process/testing.md");
+    let rule = law.split("**Owed heavy result** (#3467)").nth(1).expect("docs/process/testing.md retirement");
     let rule = rule.split("\n- **").next().expect("rule end");
     for required in [
         "is retired (#3556)",

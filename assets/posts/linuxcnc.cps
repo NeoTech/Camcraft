@@ -24,6 +24,7 @@ workOffsetMax = 9;      // LinuxCNC G-code reference: G54-G59.3 select coordinat
 coolantModes = true;    // reads PARAM Coolant (#112/#150)
 afterModes = true;      // reads PARAM AfterOperation (stop / optional stop) and PARAM SetupChange; a trip home is refused by name
 floatingTapping = true; // a floating-holder tap posts as G84 (LinuxCNC: not spindle-synchronized)
+manualToolChange = ["manual"]; // #4548: on a manual machine it writes its own stop after each T<n> M6 (manualStop)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before the program end when asked
 explains = "paren";       // LinuxCNC parenthesized comments; the shared helper keeps them inert
@@ -33,7 +34,8 @@ explainWords = {
   "G38.3": "PROBE TOWARD CONTACT, NO ERROR", // LinuxCNC G-code reference, G38.2-G38.5
   "G59.1": "WORK OFFSET 7", // LinuxCNC G-code reference, G54-G59.3: coordinate system 7
   "G59.2": "WORK OFFSET 8", // LinuxCNC G-code reference, G54-G59.3: coordinate system 8
-  "G59.3": "WORK OFFSET 9"  // LinuxCNC G-code reference, G54-G59.3: coordinate system 9
+  "G59.3": "WORK OFFSET 9", // LinuxCNC G-code reference, G54-G59.3: coordinate system 9
+  "G92.1": "CLEAR G92 OFFSETS" // LinuxCNC G-code reference, G92.1: reset G92 offsets
 };
 
 declaredOptions = {
@@ -94,6 +96,13 @@ declaredOptions = {
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
+  clearG92: {
+    type: "boolean",
+    title: "Clear G92 offsets (G92.1)",
+    group: "Machine",
+    description: "Write G92.1 in the header to clear any G92 offset left on the control",
+    default: true,
+  },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -308,13 +317,32 @@ function restorePlane() { var pw = planeWord(17); if (pw) block([pw]); }
 // point (G91.1, stated in the header - LinuxCNC's default, never
 // assumed): a shared translation cancels in an increment, so the origin
 // must NOT enter them.
-function centerWords(p) {
+// #4517: the in-plane words are increments from the WRITTEN start, fitted
+// so that the written start and end radii agree within the control's
+// limit: 0.002 mm (G21), 0.0002 in (G20) (arcCentreFit, PRELUDE). The
+// third word is as before.
+var arcFitRefused = false;  // the arc radius refusal, once per program
+function arcFit(p) {
+  return arcCentreFit(arcShapeOf(p), {
+    word: arcWord, fmt: fu, rel: function (k, v) { return v - (k === "X" ? orgX : (k === "Y" ? orgY : orgZ)); },
+    unit: inch ? 25.4 : 1, step: inch ? 0.0001 : 0.001, tol: inch ? 0.0002 : 0.002
+  });
+}
+function arcFitOk(fit, g) {  // false: refused by name, the arc is not written
+  if (!fit || fit.ok) return true;
+  if (!arcFitRefused) {
+    arcFitRefused = true;
+    msg("arc move " + g + inOp() + " - its start radius and end radius differ by more than " + (inch ? "0.0002 in" : "0.002 mm") + " as written; the control stops on it - regenerate the toolpath");
+  }
+  return false;
+}
+function centerWords(p, fit) {
   var c = p.IJKIncrement || {};
-  return [
-    w("I", has(c.I) && has(p.StartX) ? c.I - p.StartX : null),
-    w("J", has(c.J) && has(p.StartY) ? c.J - p.StartY : null),
-    w("K", has(c.K) && has(p.StartZ) ? c.K - p.StartZ : null),
-  ];
+  function cw(letter, k, cv, sv) {
+    if (fit && typeof fit.text[k] === "string") return letter + fit.text[k];
+    return w(letter, has(cv) && has(sv) ? cv - sv : null);
+  }
+  return [cw("I", "X", c.I, p.StartX), cw("J", "Y", c.J, p.StartY), cw("K", "Z", c.K, p.StartZ)];
 }
 
 // -------------------------------------------------------------- header
@@ -417,14 +445,18 @@ function invertedNotes() {
 
 function onOpen() {
   inch = typeof postOptions !== "undefined" && postOptions.Units === "inch";
-  if (optBool("percentDelimiters", false)) writeln("%");
   var nm = (typeof machine !== "undefined" && machine.name) || "CAMCRAFT";
+  var mode = retractMode();
+  if (typeof machine !== "undefined" && machine && machine.toolChangeMode === "manual" && mode === "none") {
+    throw new Error("the LinuxCNC post refuses machine " + nm + " with manual tool changes and retractMode none - choose g53 with a stated safe_retract, or g28 or g30 with a stored Z position above the work");
+  }
+  if (optBool("percentDelimiters", false)) writeln("%");
   note(headTitle(nm));
   invertedNotes();
   writeHeaderExtras();
-  block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G49", "G80"]);
+  var clearG92 = optBool("clearG92", true);
+  block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G49", "G80", clearG92 ? "G92.1" : "", "G97"]);
   block(pathWords());
-  var mode = retractMode();
   if (mode === "g53") {
     var z = safeZ();
     if (z !== null) note("SAFE RETRACT G53 Z" + fu(z) + " - STATED BY THE MACHINE");
@@ -554,6 +586,20 @@ function smoothOff() {
   smoothTol = 0;
 }
 
+// #4548: the stop of a manual tool change, on a machine whose file states
+// tooling.tool_change "manual". M6 stops only where the HAL connects a
+// manual tool change component; where tool-change is looped back to
+// tool-changed it does not. So the post writes a stop of its own after
+// M6 (after the post's retract): the spindle stated off, a
+// (MSG, ..) that names the tool, and M0. G43 follows the stop.
+function manualStop() {
+  if (typeof machine === "undefined" || !machine || machine.toolChangeMode !== "manual") return;
+  block(["M5"]);
+  spindleOn = false;
+  block(["(MSG, MANUAL TOOL CHANGE - PUT T" + ni(tNo) + (toolName ? " " + toolName : "") + " IN THE SPINDLE, THEN CYCLE START)"]);
+  block(["M0"]);
+}
+
 // The preamble closes over everything a raw motion line needs to be a
 // legal program: plane, offsets, tool, spindle, coolant. Before a tool
 // change Z goes up (liftZ, the user's retract choice), then T<n> M6 runs
@@ -584,6 +630,7 @@ function startPreamble() {
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
       block(["T" + ni(tNo), "M6"]);
+      manualStop();
       loadedTool = tNo;
     }
     xyUnknown = true;        // restate clearance after the change, even without one
@@ -756,7 +803,8 @@ function onLinear() {
 function onCircular() {
   startPreamble();
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
-  var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
+  var fit = arcFit(properties);  // #4517: the centre words as written
+  var fate = arcFate(arcWord, fit ? fit.inc : arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
   if (chainCut() || !upright(properties)) return;
   var p = properties;
@@ -764,12 +812,13 @@ function onCircular() {
   if (spindleStopped("arc move " + g)) return;
   if (!startXY(p)) return;
   if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, fw(p.FeedRate))) return;
+  if (!arcFitOk(fit, g)) return;
   // A helix is the same block with the plane's third axis moving.
   block([
     planeWord(planeOf(p)),
     g,
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
-  ].concat(centerWords(p)).concat([fw(p.FeedRate)]));
+  ].concat(centerWords(p, fit)).concat([fw(p.FeedRate)]));
 }
 // R-word arcs (option useRadiusArcs): near-180 and near-360 degree arcs
 // are split into segments that each take one R, and every posted segment
@@ -1060,6 +1109,7 @@ function onProbeResult() {
   var org = [orgX, orgY, orgZ];
   var axes = p.Axes || [];
   var dev = 190;  // #190.. hold each axis's deviation, found - expected
+  var setOffset = has(p.SetWorkOffset) && p.SetWorkOffset >= 0;
   for (var i = 0; i < axes.length; i++) {
     var a = axes[i];
     var ai = probeAxis(a.Axis);
@@ -1076,9 +1126,11 @@ function onProbeResult() {
     block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
     block(["M2"]);
     block([o, "endif"]);
-    block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
+    if (!setOffset) {
+      block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
+    }
   }
-  if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
+  if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
     // in unrotated systems. With an XY rotation (R of G10 L2, parameter
     // 5210 + 20 x the system number) the deviation lies along rotated
@@ -1096,11 +1148,20 @@ function onProbeResult() {
       block(["M2"]);
       block([g, "endif"]);
     }
+    // #4521: guard the deviation DEBUG lines and G10 L20 offset write with
+    // #<_task> EQ 1 so the UI preview interpreter does not emit unprobed
+    // deviations or write a work offset.
+    var t = nextO();
+    block([t, "if", "[#<_task> EQ 1]"]);
+    for (var d = 0; d < axes.length; d++) {
+      block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
+    }
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
     }
     block(words);
+    block([t, "endif"]);
   } else {
     block(["(MSG, CHECK PROBE RESULT #" + dev + "..)"]);
     block(["M0"]);

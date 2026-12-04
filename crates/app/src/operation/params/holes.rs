@@ -63,6 +63,7 @@ impl OpParams {
                     CycleChoice::BackBore => 6,
                     CycleChoice::Ream => 8,
                     CycleChoice::FineBore { .. } => 9,
+                    CycleChoice::Deep => 10,
                 });
                 // #1445: the fine-bore shift is params data; only a fine
                 // bore writes it, so every other op keeps its digest.
@@ -106,6 +107,7 @@ impl OpParams {
                 tolerance,
                 holes,
                 break_through,
+                strategy,
                 pass_start,
                 entry,
                 picks: _,
@@ -122,6 +124,12 @@ impl OpParams {
                 if let Some(b) = break_through {
                     h.write_u8(0xB7);
                     w(h, *b);
+                }
+                // #2830: the helix, written only when chosen - a ring
+                // ladder keeps the digest it was cached under.
+                if let crate::machining2d::BoreStrategy::Helical { spring_pass } = strategy {
+                    h.write_u8(0xB8);
+                    h.write_u8(u8::from(*spring_pass));
                 }
                 // #3360: written only off Auto, the #3316 bytes.
                 match pass_start {
@@ -216,6 +224,13 @@ impl OpParams {
                     w(h, passes.allowance);
                     h.write_u8(u8::from(passes.spindle_reverse));
                     h.write_u8(u8::from(passes.cutter_left));
+                    // #4740: the start count sets the lead - bytes only
+                    // for a multi-start thread, so every earlier pass
+                    // control keeps its digest.
+                    if passes.starts != 1 {
+                        h.write_u8(0xE9);
+                        h.write_u8(passes.starts);
+                    }
                 }
                 wh(h, *clearance_z);
                 wh(h, *top_z);

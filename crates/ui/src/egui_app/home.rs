@@ -14,7 +14,6 @@
 use camcraft_app::recent::{RecentEntry, RecentKind};
 use egui::{Button, Image, Rect, RichText, Ui, Vec2};
 
-use super::contrast;
 use super::icons::{Icon, IconSet};
 use super::layout::{Action, ActionKind, BarInks, action_bar};
 use super::theme::Tokens;
@@ -122,7 +121,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         ui.label(RichText::new(TITLE).size(pal.font_label * 1.4).strong().color(pal.text));
         ui.add_space(pal.item_spacing_y * 2.0);
         if entries.is_empty() {
-            ui.label(RichText::new(NO_RECENT).color(pal.text_faint));
+            ui.label(RichText::new(NO_RECENT).color(pal.text_dim));
         }
         for e in &entries {
             ui.horizontal(|ui| {
@@ -131,14 +130,14 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 let path = shown_path(&e.path);
                 let clicked = resp.clicked();
                 resp.on_hover_text(&path).on_disabled_hover_text(e.refusal(RecentKind::Project));
-                ui.label(RichText::new(path).size(pal.font_row).color(pal.text_faint));
+                ui.label(RichText::new(path).size(pal.font_row).color(pal.text_dim));
                 if clicked {
                     pick = Some(Pick::Recent(e.path.clone()));
                 }
             });
         }
         ui.add_space(pal.item_spacing_y * 2.0);
-        let inks = BarInks { accent: pal.accent, on_accent: contrast::on_fill(pal.accent), danger: pal.text };
+        let inks = BarInks { danger: pal.text };
         let bar = [
             Action { label: OPEN, kind: ActionKind::Primary, enabled: true, hint: Some("Choose a project file"), why_not: None },
             Action { label: NEW, kind: ActionKind::Secondary, enabled: true, hint: Some("Start an empty project"), why_not: None },
@@ -150,6 +149,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             Some(2) => Some(Pick::Back),
             _ => None,
         });
+        super::tips::start_tip(ui, state);
     });
     match pick {
         // The page stays up until the document changes: a refused open
