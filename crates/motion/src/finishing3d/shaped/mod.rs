@@ -1,19 +1,18 @@
-//! #1531 pilot: Z-level contours for flat and bull-nose cutters.
+//! #1531: Z-level contours for flat and bull-nose cutters, the
+//! Waterline pattern of 3D Finish for those tools ([`shaped_waterline`]).
 //!
-//! The parent declares this module for test builds only. No operation
-//! calls it, so nothing here can be posted. It exists to measure real
-//! paths before the public tool gate changes.
+//! The levels are planned on the mesh the operation reads, and the
+//! verdict judges the path against that mesh, as ball Waterline does. A
+//! mesh may stand inside the true surface by its chord error, so a path
+//! clear of the mesh may stand that far into the CAD.
 //!
 //! Provenance: Minkowski sums of convex cutter parts with a solid are
-//! textbook geometry. The split in [`contact`] and the schedule's guard
-//! levels are our own derivation. No vendor material consulted.
+//! textbook geometry. The split in [`contact`] is our own derivation. No vendor material consulted.
 //!
 //! ## The laws here
 //!
-//! - **The contoured area and the measured area are separate.** Every
-//!   scheduled level is cut as whole loops. Slope never trims a loop.
-//!   A report can measure the steep ground alone, and that ground still
-//!   needs the first level past its 45 degree edge ([`Schedule::guard`]).
+//! - **Every scheduled level is cut as whole loops.** Slope never trims
+//!   a loop, so shallow ground between levels keeps its step marks.
 //! - **Touching is not cutting.** A level that only touches a flat face
 //!   from above has no loop around that face. A floor on a level is cut
 //!   along its walls, not around the whole floor.
@@ -29,25 +28,25 @@
 
 mod contact;
 mod emit;
+#[cfg(test)]
+mod emit_tests;
+mod job;
 mod merge;
 #[cfg(test)]
 mod merge_tests;
 #[cfg(test)]
-mod pilot;
-#[cfg(test)]
 mod scan_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod timing;
 
 use crate::cl::lattice;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
 use crate::machining2d::{cut_levels_under, GenError};
 
-pub(crate) use contact::CONTACT_PAD;
-pub(crate) use emit::{emit, work_top, Links, ShapedMotion};
+use contact::CONTACT_PAD;
+pub(crate) use emit::{emit, work_top, ShapedMotion};
+pub use job::{shaped_waterline, ShapedWaterline, TRAVEL_MARGIN};
 
 /// The most levels in one schedule, as in the ball ladder.
 const MAX_LEVELS: usize = 8192;
@@ -74,13 +73,6 @@ impl ShapedTool {
         self.radius() - self.corner
     }
 
-    /// The tip height at which the bottom of the cutter touches a point
-    /// at `z` whose outward unit normal has the Z part `nz` (0 to 1). On
-    /// a vertical wall this is the highest tip that touches the point.
-    pub(crate) fn contact_tip(&self, z: f64, nz: f64) -> f64 {
-        z - self.corner * (1.0 - nz)
-    }
-
     fn validate(&self) -> Result<(), GenError> {
         let finite = self.diameter.is_finite() && self.corner.is_finite() && self.flute.is_finite();
         if !(finite && self.corner >= 0.0 && self.corner < self.radius() && self.flute > 0.0) {
@@ -95,13 +87,6 @@ impl ShapedTool {
         }
         Ok(())
     }
-}
-
-/// Which side of a 45 degree edge is the steep side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SteepSide {
-    Above,
-    Below,
 }
 
 /// The tip heights of one operation, top down, with both ends included.
@@ -139,30 +124,6 @@ impl Schedule {
         &self.tips
     }
 
-    /// The height of the last step. It is smaller than the others when
-    /// the stepdown does not divide the span.
-    pub(crate) fn last_step(&self) -> Option<f64> {
-        let [.., above, last] = self.tips.as_slice() else { return None };
-        Some(above - last)
-    }
-
-    /// The level at or above `tip`, and the one at or below it.
-    pub(crate) fn bracket(&self, tip: f64) -> (Option<f64>, Option<f64>) {
-        let upper = self.tips.iter().copied().rfind(|z| *z >= tip);
-        let lower = self.tips.iter().copied().find(|z| *z <= tip);
-        (upper, lower)
-    }
-
-    /// The first level on the shallow side of an edge that is touched at
-    /// `tip`. `None` means that the schedule ends first, so the steep
-    /// ground beside the edge is cut without its guard.
-    pub(crate) fn guard(&self, tip: f64, steep: SteepSide) -> Option<f64> {
-        let (upper, lower) = self.bracket(tip);
-        match steep {
-            SteepSide::Above => lower,
-            SteepSide::Below => upper,
-        }
-    }
 }
 
 /// Outer loops and holes of one region.

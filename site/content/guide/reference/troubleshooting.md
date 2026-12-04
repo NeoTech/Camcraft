@@ -245,12 +245,13 @@ in the setup.
 the operation so it keeps clear (a longer tool, a different approach), and
 regenerate.
 
-### `bull-nose rest unmeasured from move <n>`
+### `flat or bull-nose rest unmeasured from move <n>`
 
-**Means.** The Envelope verifier checked straight, upright bull-nose cutting
-moves against the model solid for gouges (arc or tilted moves fail closed as
-gouges), but it does not measure remaining stock for bull-nose cutters. MCP
-`verify` reports this as kind `rest_unjudged`.
+**Means.** The Envelope verifier checked straight, upright flat end mill or
+bull-nose cutting moves against the model solid for gouges (arc or tilted
+moves fail closed as gouges), but it does not measure remaining stock for
+those cutters. A 3D Finish Waterline with a flat end mill or bull-nose
+reports it every time. MCP `verify` reports this as kind `rest_unjudged`.
 
 **Fix.** Because unmeasured remaining stock is never treated as zero, this
 warning holds the post. Use a ball-nose cutter for Envelope finishing

@@ -1,4 +1,4 @@
-//! #1531 pilot: one level's facet outlines merged two at a time.
+//! #1531: one level's facet outlines merged two at a time.
 //!
 //! Provenance: merging neighbours in pairs is a textbook reduction. The
 //! simulator's avoid region and the nesting cuts merge the same way. No

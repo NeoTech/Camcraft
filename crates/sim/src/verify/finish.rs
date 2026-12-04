@@ -1,6 +1,7 @@
 //! Laws (f) and (f2), the finish-envelope verdict and posed contact.
 //! Ball-rolling paths use `stock_sim::envelope_scan`. Upright, straight
-//! bull-nose cuts use the solid sweep for gouge and leave rest unjudged.
+//! flat and bull-nose cuts use the solid sweep for gouge and leave rest
+//! unjudged (#1531 opened the flat end mill to it).
 
 use super::laws::dist2_seg;
 use super::midpose;
@@ -64,7 +65,10 @@ pub(super) fn finish_envelope(
         if cx.mode == Mode::Envelope
             && !nose_centers
             && let Some(cutter) = cx.cutter.filter(|c| {
-                c.corner_r > 0.0 && c.corner_r < c.radius && c.tip_angle == 0.0 && c.undercut.is_none()
+                // #1531: a flat end mill (corner 0) too. Turning tools
+                // never reach here: they state a nose, and their kinds
+                // refuse a zero one.
+                c.corner_r >= 0.0 && c.corner_r < c.radius && c.tip_angle == 0.0 && c.undercut.is_none()
             })
         {
             match bullnose_gouge(path, cx, cutter, first_cut) {
@@ -160,7 +164,7 @@ pub(super) fn finish_envelope(
     }
 }
 
-/// First gouging move of an upright, straight bull-nose cut. An error
+/// First gouging move of an upright, straight flat or bull-nose cut. An error
 /// locates a cut we cannot judge. The cutting atoms intersect the model
 /// solid; they carry no evidence about remaining stock.
 fn bullnose_gouge(

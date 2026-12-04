@@ -1,4 +1,4 @@
-//! #1531 pilot: the bull corner's scan error and pad, measured as
+//! #1531: the bull corner's scan error and pad, measured as
 //! distances. The expected values come from the parts' numbers and the
 //! cutter's profile, never from a planner routine.
 //!

@@ -159,7 +159,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, pass_start, picks: _,
+            chord_tolerance, stepdown, pass_start, picks: _,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -244,6 +244,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 }
                 // #3362: the shared row; only Contour and Flat read it.
                 super::pass_start_row::pass_start_row(ui, "finish3d", pass_start);
+                super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown); // #1531
                 if !camcraft_app::finishing3d::reads_pass_start(*pattern) {
                     let name = FINISH_PATTERNS.get(pat_idx).copied().unwrap_or("This pattern");
                     consequence(ui, &super::pass_start_row::finish3d_no_ring_order(name));

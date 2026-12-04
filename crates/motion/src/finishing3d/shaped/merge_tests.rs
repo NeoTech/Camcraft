@@ -1,4 +1,4 @@
-//! #1531 pilot: the pairwise union against one union of the same
+//! #1531: the pairwise union against one union of the same
 //! outlines, and the cases the merge must not change. The counts and
 //! areas are worked out from the parts' numbers.
 //!

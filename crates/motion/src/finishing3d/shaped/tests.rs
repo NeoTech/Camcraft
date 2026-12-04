@@ -1,23 +1,20 @@
-//! #1531 pilot: the planner's own laws on small hand-worked parts. Each
+//! #1531: the planner's own laws on small hand-worked parts. Each
 //! expected value is worked out beside its test from the part's numbers
 //! and the cutter's profile. None comes from a planner routine.
 //!
 //! Provenance: our own tests on synthetic parts.
 
-use crate::cl::{MoveKind, Toolpath};
-use crate::geo2d::{Loop, Point2, Region};
+use crate::geo2d::{Loop, Region};
 use crate::geometry::{cube, Point3, Triangle};
 
 use super::contact::{grow, Scan, CONTACT_PAD};
-use super::{
-    emit, plan, work_top, Contour, Level, Links, LoopCount, Schedule, ShapedMotion, ShapedTool, SteepSide,
-};
+use super::{plan, Contour, Level, LoopCount, Schedule, ShapedTool};
 
 /// Room for the pad and the chords: at most 100 mm of perimeter at
 /// 0.0005 mm is 0.05 mm^2, and the joins' chords take some off again.
-const AREA_TOL: f64 = 0.1;
+pub(super) const AREA_TOL: f64 = 0.1;
 
-const FLAT6: ShapedTool = ShapedTool { diameter: 6.0, corner: 0.0, flute: 30.0 };
+pub(super) const FLAT6: ShapedTool = ShapedTool { diameter: 6.0, corner: 0.0, flute: 30.0 };
 pub(super) const BULL_R1: ShapedTool = ShapedTool { diameter: 8.0, corner: 1.0, flute: 30.0 };
 pub(super) const BULL_R3: ShapedTool = ShapedTool { diameter: 8.0, corner: 3.0, flute: 30.0 };
 
@@ -255,169 +252,10 @@ fn the_schedule_has_every_level_and_exact_floors() {
         assert_eq!((s.tips()[0], s.tips()[count - 1]), (30.0, 0.0));
         assert!(s.tips().contains(&7.5) && s.tips().contains(&22.5));
         assert_eq!(s.tips().iter().filter(|z| **z < 22.5).count(), (22.5 / step).round() as usize);
-        near(s.last_step().unwrap(), step, 1e-9, "last step");
+        near(s.tips()[count - 2] - s.tips()[count - 1], step, 1e-9, "last step");
     }
     let partial = Schedule::new(1.0, 0.0, 0.3).unwrap();
     assert_eq!(partial.tips(), [1.0, 0.7, 0.4, 0.1, 0.0]);
-    near(partial.last_step().unwrap(), 0.1, 1e-9, "short last step");
-}
-
-/// A 3.125 fillet turns 45 degrees at 3.125 (1 - 1/sqrt(2)) = 0.915291
-/// from its tangent plane. A bull touches that line with its tip
-/// c (1 - 1/sqrt(2)) lower. On a floor fillet (floor at 7.5) the steep
-/// side is above the line. On the top rim (top at 22.5) it is below.
-/// The tips and guards are in the order flat, R1, R3.
-#[test]
-fn a_steep_edge_has_a_guard_level_past_it() {
-    let nz = 0.5f64.sqrt();
-    let lift = 3.125 * (1.0 - nz);
-    let cases = [
-        (7.5 + lift, SteepSide::Above, [8.415291, 8.122398, 7.536612], [8.40, 8.10, 7.50], [8.40, 8.10, 7.50]),
-        (
-            22.5 - lift,
-            SteepSide::Below,
-            [21.584709, 21.291815, 20.706029],
-            [21.60, 21.30, 20.85],
-            [21.60, 21.30, 20.75],
-        ),
-    ];
-    let (coarse, fine) = (Schedule::new(30.0, 0.0, 0.15).unwrap(), Schedule::new(30.0, 0.0, 0.05).unwrap());
-    for (z, side, tips, at_coarse, at_fine) in cases {
-        for (k, corner) in [0.0, 1.0, 3.0].into_iter().enumerate() {
-            let tool = ShapedTool { diameter: 8.0, corner, flute: 30.0 };
-            let tip = tool.contact_tip(z, nz);
-            near(tip, tips[k], 1e-5, "contact tip");
-            near(coarse.guard(tip, side).unwrap(), at_coarse[k], 1e-9, "guard at 0.15");
-            near(fine.guard(tip, side).unwrap(), at_fine[k], 1e-9, "guard at 0.05");
-        }
-    }
-    // No guard past either end of the schedule.
-    assert_eq!(coarse.guard(30.1, SteepSide::Below), None);
-    assert_eq!(coarse.guard(-0.1, SteepSide::Above), None);
-    // A level exactly at the tip is its own guard, on both sides.
-    assert_eq!(coarse.bracket(7.5), (Some(7.5), Some(7.5)));
-}
-
-fn motion(links: Links, climb: bool) -> ShapedMotion {
-    ShapedMotion {
-        work_top_z: 10.0,
-        clearance_z: 20.0,
-        rapid_floor_z: 12.0,
-        retract_z: 11.0,
-        feed: 800.0,
-        plunge_feed: 300.0,
-        climb,
-        links,
-    }
-}
-
-/// The signed area of each closed run of level feeds, in travel order.
-fn cut_areas(path: &Toolpath) -> Vec<f64> {
-    let mut runs: Vec<Vec<Point2>> = Vec::new();
-    let mut open = false;
-    for m in &path.moves {
-        let cut = m.kind == MoveKind::Feed && m.from.z == m.to.z;
-        if cut && !open {
-            runs.push(Vec::new());
-        }
-        if let (true, Some(run)) = (cut, runs.last_mut()) {
-            run.push(Point2::new(m.to.x, m.to.y));
-        }
-        open = cut;
-    }
-    runs.into_iter().map(|r| Loop::new(r).unwrap().area()).collect()
-}
-
-/// Two levels with two loops each. Checked links never rapid below
-/// z 12. Each loop has one plunge, from 12 to the level, so the depths
-/// are 6 + 6 + 8 + 8 = 28. Today's links plunge the first loop on each
-/// level from 20 and the second from the retract plane at 11, so the
-/// depths are 14 + 5 + 16 + 7 = 42. Their rapid lifts start in the cut,
-/// after each level's second loop.
-#[test]
-fn links_are_straight_joined_and_closed() {
-    let schedule = Schedule::new(6.0, 4.0, 2.0).unwrap();
-    let levels = plan(&pocketed(20.0), &FLAT6, &schedule).unwrap();
-    for (links, depth, low) in [(Links::Checked, 28.0, 0), (Links::Today, 42.0, 2)] {
-        let path = emit(&levels, &motion(links, true)).unwrap();
-        assert!(path.is_chained() && !path.has_arcs() && path.all_finite());
-        assert_eq!((path.moves[0].kind, path.end().unwrap().z), (MoveKind::Rapid, 20.0));
-        let plunges: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect();
-        assert_eq!(plunges.len(), 4);
-        assert!(plunges.iter().all(|m| m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z));
-        near(plunges.iter().map(|m| m.from.z - m.to.z).sum(), depth, 1e-9, "plunge depth");
-        let rapids: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).collect();
-        assert_eq!(rapids.iter().filter(|m| m.from.z.min(m.to.z) < 10.0).count(), low, "{links:?}");
-        if links == Links::Checked {
-            assert!(rapids.iter().all(|m| m.from.z.min(m.to.z) >= 12.0));
-            let across = |m: &&&crate::cl::Move| m.from.x != m.to.x || m.from.y != m.to.y;
-            assert!(rapids.iter().filter(across).all(|m| m.from.z == 20.0 && m.to.z == 20.0));
-        }
-    }
-}
-
-/// Climb under M3 keeps the material on the right of travel. An outer
-/// loop then runs clockwise (negative area), and a hole runs
-/// counter-clockwise. Conventional is the other way round.
-#[test]
-fn climb_keeps_the_material_on_the_right() {
-    let levels = plan(&pocketed(20.0), &FLAT6, &Schedule::new(6.0, 4.0, 2.0).unwrap()).unwrap();
-    for (climb, sign) in [(true, 1.0), (false, -1.0)] {
-        let areas = cut_areas(&emit(&levels, &motion(Links::Checked, climb)).unwrap());
-        assert_eq!(areas.len(), 4);
-        for pair in areas.chunks(2) {
-            assert!(pair[0] * sign < -196.0 && pair[1] * sign > 0.0, "{areas:?}");
-            near(pair[1].abs(), 196.0, AREA_TOL, "inner loop");
-        }
-    }
-}
-
-#[test]
-fn bad_heights_and_empty_plans_are_refused() {
-    let levels = plan(&pocketed(20.0), &FLAT6, &Schedule::new(6.0, 4.0, 2.0).unwrap()).unwrap();
-    let good = motion(Links::Checked, true);
-    assert!(emit(&levels, &good).is_ok());
-    for bad in [
-        ShapedMotion { rapid_floor_z: 5.0, ..good },
-        ShapedMotion { clearance_z: 11.0, ..good },
-        ShapedMotion { retract_z: 5.0, ..good },
-        ShapedMotion { feed: 0.0, ..good },
-        ShapedMotion { plunge_feed: f64::NAN, ..good },
-    ] {
-        assert!(emit(&levels, &bad).is_err(), "{bad:?}");
-    }
-    // Above the part there is nothing to cut, so there is no path.
-    let above = plan(&pocketed(20.0), &FLAT6, &Schedule::new(12.0, 10.0, 1.0).unwrap()).unwrap();
-    assert!(above.iter().all(|l| l.contours.is_empty()));
-    assert!(emit(&above, &good).is_err());
-}
-
-/// The part's rim is at z 10, and the cut levels are 6 and 4. At a
-/// clearance of 8 the tool would rapid through the rim from the outer
-/// loop to the hole. Those heights pass every other rule: a wrong top
-/// of 7 lets them through. Stock counts too. The comparison path isn't
-/// held to this rule.
-#[test]
-fn travel_below_the_part_or_stock_is_refused() {
-    let part = pocketed(20.0);
-    let levels = plan(&part, &FLAT6, &Schedule::new(6.0, 4.0, 2.0).unwrap()).unwrap();
-    let heights = |work_top_z, clearance_z, rapid_floor_z| ShapedMotion {
-        work_top_z,
-        clearance_z,
-        rapid_floor_z,
-        retract_z: 7.0,
-        ..motion(Links::Checked, true)
-    };
-    assert_eq!((work_top(&part, 5.0), work_top(&part, 12.0)), (10.0, 12.0));
-    let top = work_top(&part, 5.0);
-    assert!(emit(&levels, &heights(top, 8.0, 7.0)).is_err(), "through the rim");
-    assert!(emit(&levels, &heights(7.0, 8.0, 7.0)).is_ok(), "only the top refuses it");
-    assert!(emit(&levels, &heights(top, 20.0, 9.999)).is_err(), "rapid floor below the part");
-    assert!(emit(&levels, &heights(top, 20.0, 10.0)).is_ok(), "rapid floor at the top");
-    let stock = work_top(&part, 12.0);
-    assert!(emit(&levels, &heights(stock, 20.0, 11.0)).is_err(), "rapid floor below the stock");
-    assert!(emit(&levels, &heights(work_top(&part, f64::NAN), 20.0, 12.0)).is_err(), "no stock top");
-    assert!(emit(&levels, &ShapedMotion { links: Links::Today, ..heights(top, 8.0, 7.0) }).is_ok());
 }
 
 /// The region an empty model leaves is empty too, at any growth.

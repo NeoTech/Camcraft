@@ -202,8 +202,6 @@ pub(super) fn facet_polygon(f: &Triangle, r: f64, cz: f64, ds: &[(f64, f64)]) ->
 ///
 /// The points where the ellipse meets the end circles are always added.
 /// On a level edge they are the ends of its straight sides.
-// #1531 pilot: test builds only, until the checks for it are built.
-#[cfg(test)]
 fn push_edge_outline(
     [q0, q1]: [Point3; 2],
     cz: f64,
@@ -287,8 +285,6 @@ fn push_edge_outline(
 /// points is as close to it as each edge's own hull. Scanning each edge
 /// by itself also finds a vertex whose tangents turn by less than one
 /// direction step. The whole facet's scan can miss that one.
-// #1531 pilot: test builds only, until the checks for it are built.
-#[cfg(test)]
 fn facet_polygon_within(
     f: &Triangle,
     r: f64,
@@ -371,19 +367,33 @@ pub(super) fn level_region(
     cz: f64,
     ds: &[(f64, f64)],
 ) -> Result<Region, GenError> {
-    union_facets(facets, |f| facet_polygon(f, r, cz, ds))
+    let mut loops: Vec<Loop> = Vec::new();
+    for f in facets {
+        if !(f.a.is_finite() && f.b.is_finite() && f.c.is_finite()) {
+            return Err(GenError::Invalid("model has a non-finite facet".into()));
+        }
+        let hull = facet_polygon(f, r, cz, ds);
+        // A band-skimming facet can collapse to a segment or a point
+        // (a disk tangent from the side); it forbids no area, so it
+        // is no loop. That is a geometry fact, not a failure.
+        if let Ok(l) = Loop::new(hull) && l.area().abs() > 1e-12 {
+            loops.push(l);
+        }
+    }
+    if loops.is_empty() {
+        return Ok(Region::empty());
+    }
+    Ok(Region::union_all(loops)?)
 }
 
 /// Each facet's outline, in mesh order, with every polygon held within
 /// `max_chord` of its true outline, plus the lattice rounding
 /// ([`push_edge_outline`] has the law and its limit). The refusals and
-/// the facets left out are the ones in `union_facets`. The caller unites
+/// the facets left out are the ones in [`level_region`]. The caller unites
 /// the outlines, and that rounding is not in this bound. Ball paths keep
 /// [`level_region`], its coarser chords and its one union. A facet that
 /// only skims the ball can still drop out: its outline is then within a
 /// few lattice steps of a point or a line.
-// #1531 pilot: test builds only, until the checks for it are built.
-#[cfg(test)]
 pub(super) fn outlines_within(
     facets: &[Triangle],
     r: f64,
@@ -403,29 +413,6 @@ pub(super) fn outlines_within(
         }
     }
     Ok(loops)
-}
-
-fn union_facets(
-    facets: &[Triangle],
-    polygon: impl Fn(&Triangle) -> Vec<Point2>,
-) -> Result<Region, GenError> {
-    let mut loops: Vec<Loop> = Vec::new();
-    for f in facets {
-        if !(f.a.is_finite() && f.b.is_finite() && f.c.is_finite()) {
-            return Err(GenError::Invalid("model has a non-finite facet".into()));
-        }
-        let hull = polygon(f);
-        // A band-skimming facet can collapse to a segment or a point
-        // (a disk tangent from the side); it forbids no area, so it
-        // is no loop. That is a geometry fact, not a failure.
-        if let Ok(l) = Loop::new(hull) && l.area().abs() > 1e-12 {
-            loops.push(l);
-        }
-    }
-    if loops.is_empty() {
-        return Ok(Region::empty());
-    }
-    Ok(Region::union_all(loops)?)
 }
 
 /// Walk a fitted ring as tip-Z `z` feed moves (the private twin of

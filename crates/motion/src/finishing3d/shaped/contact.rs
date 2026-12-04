@@ -1,4 +1,4 @@
-//! #1531 pilot: where a flat or bull-nose cutter's axis may not go at
+//! #1531: where a flat or bull-nose cutter's axis may not go at
 //! one tip height.
 //!
 //! Provenance: the Minkowski sum of a torus corner as a ball swept over
