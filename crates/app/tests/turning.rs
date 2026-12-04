@@ -28,6 +28,8 @@ mod common;
 mod turning_axial_rapids;
 #[path = "turning/blade.rs"]
 mod turning_blade;
+#[path = "turning/setup_spindle.rs"]
+mod turning_setup_spindle;
 #[path = "turning/bore.rs"]
 mod turning_bore;
 #[path = "turning/bore_feeds.rs"]
@@ -58,6 +60,16 @@ mod turning_stock_approach;
 mod turning_thread;
 #[path = "turning/thread_helical.rs"]
 mod turning_thread_helical;
+#[path = "turning/transfer.rs"]
+mod turning_transfer;
+#[path = "turning/transfer_cut.rs"]
+mod turning_transfer_cut;
+#[path = "turning/transfer_carry.rs"]
+mod turning_transfer_carry;
+#[path = "turning/transfer_post.rs"]
+mod turning_transfer_post;
+#[path = "turning/transfer_order.rs"]
+mod turning_transfer_order;
 #[path = "turning/thread_infeed.rs"]
 mod turning_thread_infeed;
 

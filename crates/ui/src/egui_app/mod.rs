@@ -264,6 +264,8 @@ mod rotary_page;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
+// #4599 b2: the Transfer kind's fields.
+mod transfer_page;
 // #107: Save / Don't Save / Cancel over unsaved changes.
 mod unsaved_prompt;
 // #1874: the length unit of a STEP file that states none.

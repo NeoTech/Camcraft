@@ -423,6 +423,8 @@ pub enum OpParams {
         /// [`Self::RotaryContour`]'s `stated_axis`.
         stated_axis: Option<[f64; 3]>,
     },
+    /// Transfer (#4599 b2): the part handed to another setup's work spindle; cuts nothing.
+    Transfer(super::transfer::TransferOp),
     /// 2D chamfer (M2.4 B): one ride whose center line stands so the
     /// taper tool's CONE lies on the chamfer face the two authored
     /// numbers state - `width` along the top plane, `angle_deg` off it.
@@ -1746,6 +1748,7 @@ impl OpParams {
             OpParams::SlotUndercut(_) => OpType::SlotUndercut,
             OpParams::TrochoidalSlot { .. } => OpType::TrochoidalSlot,
             OpParams::RotaryFlow { .. } => OpType::RotaryFlow,
+            OpParams::Transfer(_) => OpType::Transfer,
         }
     }
 
@@ -1773,6 +1776,8 @@ impl OpParams {
             // torch stands vertical over a flat plate (#670); the
             // trochoid carries no index (#220 slice 1).
             OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::TrochoidalSlot { .. } => None,
+            // #4599 b2: a transfer moves no tool.
+            OpParams::Transfer(_) => None,
             // The wire stands vertical (#532): a taper is a pose per
             // move (#290 D2, #536), never a 3+2 index.
             OpParams::WireContour(_) => None,
@@ -1862,6 +1867,8 @@ impl OpParams {
             OpParams::WireContour(p) => p.top_z,
             OpParams::SinkerBurn(p) | OpParams::SinkerSideBurn(super::sinker::SinkerSideBurnOp { burn: p, .. }) => p.clearance_z,
             OpParams::SlotUndercut(p) => p.clearance_z,
+            // #4599 b3: a transfer with a cut clears at its cut's plane.
+            OpParams::Transfer(t) => t.part_off.as_ref().map_or_else(super::transfer::TransferOp::clearance, |c| c.clearance_z),
             OpParams::Face { clearance_z, .. }
             | OpParams::Contour { clearance_z, .. }
             | OpParams::Pocket { clearance_z, .. }
@@ -1919,6 +1926,8 @@ impl OpParams {
             // The probe's region plane is its safe plane (#108): it
             // cuts no section.
             OpParams::Probe { clearance_z, .. } => *clearance_z,
+            // #4599 b3: a transfer with a cut reads its cut's top, as the Part does.
+            OpParams::Transfer(t) => t.part_off.as_ref().map_or_else(super::transfer::TransferOp::clearance, |c| c.top_z),
             // The plasma contours are drawn on the plate's top (#670).
             OpParams::PlasmaProfile(p) => p.top_z,
             OpParams::WaterjetProfile(p) => p.top_z,
@@ -2004,6 +2013,14 @@ impl OpParams {
         }
         match self {
             OpParams::Probe { clearance_z, .. } => f(*clearance_z),
+            // #4599 b2: a transfer states no height; b3: its cut states the Part's three.
+            OpParams::Transfer(t) => {
+                if let Some(c) = &t.part_off {
+                    f(c.clearance_z);
+                    f(c.top_z);
+                    f(c.bottom_z);
+                }
+            }
             OpParams::PlasmaProfile(p) => {
                 f(p.clearance_z);
                 f(p.top_z);

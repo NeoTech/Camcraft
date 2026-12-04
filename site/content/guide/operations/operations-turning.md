@@ -254,7 +254,7 @@ the last rung puts the tip on the axis. Choose it last.
 | Passes | Back stock | 0 |
 | Feeds | Plunge feed | 300 |
 | Bar feeder | Load bar before the cut / Bar advance | off / Feeder stop |
-| Bar feeder | Unload part after the cut / Transfer to sub-spindle | off / off |
+| Bar feeder | Unload part after the cut | off |
 | Bar feeder | Probe budget | Off |
 
 **The part is** selects which piece is the finished part. **Cut-off piece**
@@ -267,14 +267,63 @@ keeps this much material on its end face for a later facing pass. Zero puts
 the blade's flank on the plane.
 
 The Bar feeder tab shapes no toolpath: it says what the posted program
-signals around the cut. **Transfer to sub-spindle** is refused at the
-program gate on a machine that states no second spindle. A **Probe
-budget** posts a measurement of the finished part, and holds the post
-when material stands above the model past it.
+signals around the cut. A **Probe budget** posts a measurement of the
+finished part, and holds the post when material stands above the model
+past it.
+
+An older Part operation can have **Transfer to sub-spindle** set. The
+page shows this check box only on such an operation, so that you can
+turn it off. Use a Transfer operation instead (see below). The program
+gate refuses the flag on a machine that states no second spindle.
 
 **Common refusals:** "nothing to part - the parting plane stands off the
 end of the bar"; "nothing to part - the parting plane stands in the air
 past the bar's top"; "parting needs a positive stepdown".
+
+## Transfer
+
+<!-- catalog:examples:start -->
+**Example cases**
+
+No catalog case yet.
+<!-- catalog:examples:end -->
+
+{{ <icon name="op-transfer" /> }} ![Side view of the sub-spindle moving to the pick-off position to take the part.](../../../operation-paths.svg#Transfer)
+
+**For:** handing the part from the setup it belongs to (on one work
+spindle) to another setup on another work spindle, such as the
+sub-spindle of a sub-spindle lathe. The posted program carries a
+part-transfer step with the two spindles' numbers.
+
+With **Part-off cut** on, the Transfer cuts the part off itself, with the
+parting blade and the same numbers as a Part operation. The receiving
+spindle grips the part before the cut: the part-transfer step comes
+before the first move of the cut. With **Part-off cut** off, the Transfer
+cuts nothing and its toolpath is empty. Then put it after the Part
+operation in the first setup.
+
+| Tab | Setting | Default |
+|---|---|---|
+| Machine | Hand to setup | none |
+| Machine | Sync speed | 500 rpm |
+| Machine | C phase | Off |
+| Machine | Pick-off Z / Grip length / Withdraw Z | 0 / 10 / 0 |
+| Machine | Seat check / Sever check / Unload to the part catcher | off / off / off |
+| Machine | Part-off cut | off |
+| Machine | Part-off cut: Clearance Z / Parting Plane Z / Stepdown | as a new Part operation |
+| Machine | Part-off cut: Tolerance / The part is / Back stock / Plunge feed | as a new Part operation |
+
+Each setup runs on the work spindle it states (the setup's spindle), or
+on the machine's first work spindle. **Pick-off Z** and **Withdraw Z** are
+positions of the receiving spindle's own Z axis. **C phase** syncs the two
+C axes to an angle before the clamp; Off syncs the speed only.
+
+**Common refusals:** "transfer to setup 'Sub' runs on work spindle 'main',
+the same spindle as setup 'Main'"; "a transfer needs two work spindles";
+"the transfer's sync speed ... rpm is above the ... rpm that work spindle
+'sub' states"; "the transfer's pick-off Z ... mm is outside the travel ...
+of axis 'Z2' that work spindle 'sub' stands on"; "the transfer's part-off
+cut: the stepdown 0 must be a finite number above 0".
 
 ## Threading
 

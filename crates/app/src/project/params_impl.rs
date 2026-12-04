@@ -81,6 +81,7 @@ impl ParamsDto {
             OpParams::SinkerBurn(op) => ParamsDto::SinkerBurn(SinkerDto::from_op(op)),
             OpParams::SinkerSideBurn(op) => ParamsDto::SinkerSideBurn(SinkerSideDto::from_op(op)),
             OpParams::SlotUndercut(op) => ParamsDto::SlotUndercut(SlotUndercutDto::from_op(op)),
+            OpParams::Transfer(t) => ParamsDto::Transfer(TransferDto::from_op(t)),
             // #1894: the Deburr's keys and the axis keys.
             OpParams::MultiAxisDeburr {
                 width,
@@ -1631,6 +1632,7 @@ impl ParamsDto {
             ParamsDto::SinkerBurn(d) => d.to_params(),
             ParamsDto::SinkerSideBurn(d) => d.to_params(),
             ParamsDto::SlotUndercut(d) => d.to_params(),
+            ParamsDto::Transfer(d) => d.to_params(),
             ParamsDto::MultiAxisDeburr(d) => d.to_params(),
             ParamsDto::TrochoidalSlot(d) => d.to_params(),
             // Absent v5 keys decode (via serde defaults) to the legacy

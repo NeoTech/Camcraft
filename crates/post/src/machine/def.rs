@@ -243,6 +243,9 @@ pub struct Machine {
     /// None: unstated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edm: Option<super::edm::Edm>,
+    /// The heads that turn the part, with ids and their own limits (#4599).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub work_spindles: Vec<super::work_spindle::WorkSpindle>,
     /// The EDM control's own words, `edm.codes` (#533, #290 D5): name ->
     /// the text the control reads. Empty = none stated; a post that
     /// needs one refuses by its name.

@@ -49,7 +49,12 @@ pub enum Record {
     /// is. Whether the machine HAS the second spindle is the
     /// stated-what's-stated law: the program gate names it, the
     /// engine never guesses.
-    Transfer { from: u32, to: u32 },
+    /// `hand` (#4599 part d): the numbers of steps 1 to 4 of a Transfer
+    /// operation's pick-off (`cnc_transfer`); `None` is the legacy line.
+    Transfer { from: u32, to: u32, hand: Option<super::cnc_transfer::HandOff> },
+    /// Steps 6 to 8 of a Transfer operation's pick-off, after its cut
+    /// (#4599 part d): sever check, withdraw, unload (`cnc_transfer`).
+    Release(super::cnc_transfer::ReleaseRec),
     /// A measurement ask (M5.3 D): probe the part against
     /// `tol_mm` - the deviation budget the op's author wrote, in
     /// millimeters (µm-integer on the lattice like every other
@@ -306,7 +311,8 @@ impl Record {
             }
             Record::Part { loading: true, .. } => "part load".into(),
             Record::Part { loading: false, .. } => "part unload".into(),
-            Record::Transfer { from, to } => format!("part transfer {from}→{to}"),
+            Record::Transfer { from, to, .. } => format!("part transfer {from}→{to}"),
+            Record::Release(r) => r.label(),
             Record::Probe { tol_mm } => format!("probe · tol {tol_mm:.3} mm"),
             Record::Comp { side: Some(side), radius_mm, wear } => format!(
                 "comp {} · r {radius_mm:.3} mm{}",
@@ -481,9 +487,11 @@ pub fn serialize(records: &[Record]) -> String {
                     if *loading { "LOAD" } else { "UNLOAD" }
                 ));
             }
-            Record::Transfer { from, to } => {
-                s.push_str(&format!("PART TRANSFER {from} {to}\n"));
+            Record::Transfer { from, to, hand } => {
+                let words = hand.map(|h| h.words()).unwrap_or_default();
+                s.push_str(&format!("PART TRANSFER {from} {to}{words}\n"));
             }
+            Record::Release(r) => s.push_str(&r.line()),
             Record::Probe { tol_mm } => {
                 // A length like the loader's ADVANCE: the µm integer,
                 // the lattice law - not a parameter real.
@@ -947,14 +955,17 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                         .next()
                         .ok_or_else(|| fail(format!("PART TRANSFER {from} needs its TO station")))?;
                     let to = station(tw).ok_or_else(|| bad(tw))?;
-                    out.push(Record::Transfer { from, to });
+                    let hand = super::cnc_transfer::parse_hand_off(&mut it).map_err(fail)?;
+                    out.push(Record::Transfer { from, to, hand });
+                } else if dir == "RELEASE" {
+                    out.push(Record::Release(super::cnc_transfer::parse_release(&mut it).map_err(fail)?));
                 } else {
                     let loading = match dir {
                         "LOAD" => true,
                         "UNLOAD" => false,
                         other => {
                             return Err(fail(format!(
-                                "PART needs LOAD, UNLOAD or TRANSFER, found {other:?}"
+                                "PART needs LOAD, UNLOAD, TRANSFER or RELEASE, found {other:?}"
                             )))
                         }
                     };

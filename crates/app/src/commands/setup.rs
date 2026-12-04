@@ -151,6 +151,7 @@ impl CreateSetup {
                 work_datum: None,
                 // #3447: the program order is the creation order.
                 order: Some(order),
+                spindle: None,
             }
         } else {
             SetupDef {
@@ -193,6 +194,8 @@ impl CreateSetup {
                 work_datum: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.work_datum),
                 // #3447: a setup added later posts later, whatever its name.
                 order: Some(order),
+                // #4599: a new setup runs on the machine's first work spindle.
+                spindle: None,
             }
         };
         for child in [&def.stock, &def.wcs] {

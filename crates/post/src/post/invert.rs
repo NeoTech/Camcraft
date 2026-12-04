@@ -158,7 +158,7 @@ pub fn translate(records: Vec<Record>, f: Flip) -> Result<Vec<Record>, Vec<Strin
 /// [`translate`], with `probing` true for a script whose probing blocks
 /// are verified on the mirrored stream (`probeAxisInversion = true`).
 pub fn translate_with(records: Vec<Record>, f: Flip, probing: bool) -> Result<Vec<Record>, Vec<String>> {
-    translate_rules(records, f, Rules { probing, helix: false, cause: "an inverted axis" })
+    translate_rules(records, f, Rules { probing, helix: false, lathe: false, cause: "an inverted axis" })
 }
 
 /// What one caller of the mirror carries (#1649): the machine door
@@ -171,6 +171,9 @@ pub struct Rules<'a> {
     /// A helical arc mirrors: the reflection is an isometry, so the arc
     /// reverses in its plane and the travel along the normal stays.
     pub helix: bool,
+    /// The sub-spindle Z mirror (#4599 d, `sub_spindle_z`): a thread record and the tool
+    /// orientation mirror in Z, and an XY arc (a thread half-turn) reverses with the turn.
+    pub lathe: bool,
     /// The refusal's last words: "an inverted axis", "a flipped WCS axis".
     pub cause: &'a str,
 }
@@ -180,7 +183,7 @@ pub fn translate_rules(records: Vec<Record>, f: Flip, rules: Rules) -> Result<Ve
     if !f.any() {
         return Ok(records);
     }
-    let Rules { probing, helix, cause } = rules;
+    let Rules { probing, helix, lathe, cause } = rules;
     let (sx, sy, sz) = (Flip::sign(f.x), Flip::sign(f.y), Flip::sign(f.z));
     let mut refused: Vec<String> = Vec::new();
     let mut refuse = |op: &str, what: &str| {
@@ -213,6 +216,11 @@ pub fn translate_rules(records: Vec<Record>, f: Flip, rules: Rules) -> Result<Ve
                 }
                 if name == "LiveTool" {
                     refuse(&op, "C-axis live tooling (polar / G12.1 work)");
+                }
+                if lathe && f.z && name == "ToolOrientation" {
+                    let q = super::sub_spindle_z::mirror_tip_value(&value).unwrap_or(value);
+                    out.push(Record::Param { name, value: q });
+                    continue;
                 }
                 let edge = match name.as_str() {
                     "StockXYLeft" | "StockXYRight" if f.x => Some((0, name == "StockXYLeft")),
@@ -261,7 +269,7 @@ pub fn translate_rules(records: Vec<Record>, f: Flip, rules: Rules) -> Result<Ve
                     }
                     let (ia, ib) = f.in_plane(m.plane);
                     m.center = Some((Flip::sign(ia) * ca, Flip::sign(ib) * cb));
-                    if ia != ib {
+                    if ia != ib || (lathe && f.z && m.plane == ArcPlane::Xy) {
                         m.ccw = !m.ccw;
                     }
                 }
@@ -299,8 +307,13 @@ pub fn translate_rules(records: Vec<Record>, f: Flip, rules: Rules) -> Result<Ve
                 };
                 Record::Comp { side, radius_mm, wear }
             }
-            Record::Thread(Some(t)) => {
-                refuse(&op, "a threading cycle");
+            Record::Thread(Some(mut t)) => {
+                if lathe {
+                    t.start[2] *= sz;
+                    t.end[2] *= sz;
+                } else {
+                    refuse(&op, "a threading cycle");
+                }
                 Record::Thread(Some(t))
             }
             Record::Touch(mut t) => {

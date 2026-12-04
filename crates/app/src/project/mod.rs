@@ -179,6 +179,9 @@ pub use trochoid_dto::*;
 // #1444: the Slot Undercut's file mirror.
 mod undercut_dto;
 pub use undercut_dto::*;
+// #4599 b2: the Transfer operation's file mirror.
+mod params_transfer;
+pub use params_transfer::{PartOffDto, TransferDto};
 // #1894: the Multi-Axis Deburr's file mirror.
 mod multiaxis_deburr_dto;
 pub use multiaxis_deburr_dto::*;
@@ -239,6 +242,8 @@ pub use setup_options_dto::SetupPostOptionsDto;
 // #316: setup links (v56), checked before any world write.
 mod setup_links;
 mod part_in_spindle_wire;
+// #4599: the conditional v92 step of the sub-spindle keys.
+mod sub_spindle_wire;
 // #368: a tool's modelled body on file (v57).
 mod tool_body_wire;
 pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};

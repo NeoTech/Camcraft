@@ -375,6 +375,8 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
         }
         axes.sort_by_key(|a| ctrl_coord(ctrl, &a.name));
         m.axes = axes;
+        let kind = super::kind::kind(Some(&m));
+        m.work_spindles = super::work_spindle::parse_work_spindles(parts, kind, &m.axes)?; // #4599
     }
     Ok(m)
 }

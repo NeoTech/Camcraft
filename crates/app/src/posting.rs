@@ -554,6 +554,8 @@ mod edm_params;
 mod laser_params;
 #[path = "posting_stock_shape.rs"]
 mod stock_shape;
+#[path = "posting_transfer.rs"]
+mod transfer;
 #[path = "posting_nose.rs"]
 pub mod nose;
 #[path = "posting_index_swing.rs"]
@@ -1292,7 +1294,7 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
             }),
             _ => None,
         };
-        let rpm = posted_rpm(&tool);
+        let rpm = transfer::rpm(&op.params).unwrap_or_else(|| posted_rpm(&tool));
         // Commentary for the program (#257): kinds by their panel
         // labels, the setup by the resolution law (implicit members
         // name the first setup, as the setup sheet does).
@@ -1303,7 +1305,8 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
         // point for its orientation (or is refused by name when the
         // orientation cannot cut it); the cache stays the nose truth.
         let path = pattern::path_for(unit, &cache.path, hs.clearance).map_err(|e| format!("{display_name}: {e}"))?;
-        let (posted, tool_orientation) = nose::posted_path(&op.params, &op.tool, &tool, &path, origin)
+        // #4599 b3: a transfer's cut posts the touched-off blade corner as its Part does.
+        let (posted, tool_orientation) = nose::posted_path(&operation::transfer_cut::cutting(&op.params), &op.tool, &tool, &path, origin)
             .map_err(|e| format!("{display_name}: {e}"))?;
         let d = Dump {
             op_kind: &op_kind,
@@ -1369,6 +1372,9 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
         laser_params::insert(&op.params, &mut records);
         // #2769: what the stock box bounds, for a post's blank definition.
         stock_shape::insert(world, setup, &mut records);
+        // #4599 b2: a transfer's hand-off record.
+        transfer::insert(world, name, setup, &op.params, &mut records)?;
+        transfer::work_spindle(world, setup, &mut records);
         // #3592: the setup's trunnion pivot and work datum ride the
         // section; a stated mount that cannot be resolved refuses the post.
         crate::setup_trunnion::insert(world, setup, &mut records).map_err(|e| format!("{display_name}: {e}"))?;
@@ -1437,6 +1443,8 @@ impl HeightRefs for OpParams {
     fn heights(&self) -> Vec<&Height> {
         match self {
             OpParams::Probe { clearance_z, .. } => vec![clearance_z],
+            // #4599 b3: a transfer with a cut states the heights of its Part.
+            OpParams::Transfer(t) => t.part_off.as_ref().map_or_else(Vec::new, |c| vec![&c.clearance_z, &c.top_z, &c.bottom_z]),
             OpParams::PlasmaProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::WaterjetProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::LaserProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],

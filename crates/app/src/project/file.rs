@@ -302,6 +302,29 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
+/// v92 (#4599), conditional: a setup states the work spindle it runs on
+/// (`spindle`; absent is the first work spindle, what every older file
+/// ran on), or the file holds a Transfer operation (`transfer`, with its
+/// optional part-off cut `part_off`). Older readers must refuse these
+/// files rather than drop the key and post a sub-spindle setup on the
+/// main spindle, or drop the hand-off between the setups. Files without
+/// these keys keep the version they would write without them. A v92 file
+/// is the `PROJECT_VERSION` shape plus these keys (and any of the v86,
+/// v89, v90 and v91 records it holds), so this build reads it as that
+/// version (`apply.rs`), and an older reader refuses it. The step stands
+/// above v91 so that each reader of an earlier step refuses a sub-spindle
+/// file. It was v87, v88 and v89 until the ladder and main's #3592, #4303
+/// and #4596 steps took those numbers.
+pub const SUB_SPINDLE_PROJECT_VERSION: u32 = 92;
+const _: () = assert!(
+    SUB_SPINDLE_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION,
+    "the sub-spindle step of #4599 must stand above every other conditional step"
+);
+const _: () = assert!(
+    PROJECT_VERSION < SUB_SPINDLE_PROJECT_VERSION,
+    "v92 is the sub-spindle step of #4599: step it past PROJECT_VERSION, or fold the sub-spindle keys into the unconditional ladder"
+);
+
 /// v79 (#3368), a conditional step of the release it shipped in: only
 /// a file that held a flat or ball taper tip said 79, and an older
 /// reader had to refuse such a file rather than read the tip as sharp
@@ -322,7 +345,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary };
     let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
-    if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish }
+    let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
+    if SUB_SPINDLE_PROJECT_VERSION > group { SUB_SPINDLE_PROJECT_VERSION } else { group }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

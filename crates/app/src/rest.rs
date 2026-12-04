@@ -102,6 +102,14 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
             return Some(h.finish());
         }
     };
+    // #4599 part c: the stock a transfer hands over is an input too.
+    if let Some(t) = chain.transfer {
+        let mut h = std::hash::DefaultHasher::new();
+        h.write(b"camcraft-rest-transfer");
+        h.write_u64(t);
+        h.write_u64(digest_of(&chain.into_ops()));
+        return Some(h.finish());
+    }
     if !chain.crosses() {
         let ahead = chain.into_ops();
         return (!ahead.is_empty()).then(|| digest_of(&ahead));

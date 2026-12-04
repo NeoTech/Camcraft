@@ -71,5 +71,6 @@ pub(crate) fn op_icon(kind: OpType) -> Icon {
         OpType::MultiPassTurning => Icon::MultiPassTurning,
         OpType::FormTurning => Icon::FormTurning,
         OpType::BoringTurning => Icon::BoringTurning,
+        OpType::Transfer => Icon::Transfer,
     }
 }

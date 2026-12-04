@@ -283,6 +283,30 @@ unstated capability into existence.
     or the machine states none and a C-axis live-tool section is
     refused by name. The mirror carries them as
     `head.liveTool { cAxisOn, cAxisOff, spindleOn, spindleOff }`.
+  - `work_spindle` (#4599), on a `head`: `{ "id", "z_axis"?, "c_axis"?,
+    "z_sense"?, "transfer"?, "spindle_words"? }`. A second work spindle states `z_axis` and
+    `z_sense` (`"control"`: the control mirrors its Z; `"post"`: the post
+    negates it). `transfer` (part d) states the hand-off words of that
+    spindle as the builder gives them: `sync_on`, `sync_off`,
+    `phase_sync`, `phase_address` (the letter of the phase angle),
+    `clamp`, `unclamp`, `torque_skip` (the seat and sever checks) and
+    `catcher`. Each is one control word; an unknown key or a value that
+    is not one word is refused when the file is read. No public standard
+    fixes them, so a post never guesses: a transfer step that is used and
+    whose word is not stated is refused by name. Shipped files state no
+    real builder codes. The script reads them as
+    `machine.workSpindles[i].transfer { syncOn, syncOff, phaseSync,
+    phaseAddress, clamp, unclamp, torqueSkip, catcher }` (`null` when not
+    stated). The giving spindle's own `unclamp` opens its chuck for a
+    transfer that has no part-off cut. `spindle_words` (second review of
+    #4600) states the words that start and stop a work spindle that is
+    not the machine's first: `forward` and `reverse` (the senses M03 and
+    M04 have for the first spindle, each seen from the spindle's own
+    headstock toward its chuck) and `stop`, one control word each. The
+    plain M03/M04/M05 drive the first spindle on a twin-spindle control,
+    so a post never writes them for another one: a section on it whose
+    word is not stated is refused by name. The script reads
+    `machine.workSpindles[i].spindleWords { forward, reverse, stop }`.
   - `coolants`: entries are `{ "name": "Flood", "mCode": "M8" }` (the
     M-code is the machine's own word — string `"M8"` or bare number
     `8`, both normalized to `M8`; `mcode` spelling reads too) or a

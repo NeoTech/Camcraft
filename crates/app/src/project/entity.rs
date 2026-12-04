@@ -348,6 +348,12 @@ pub struct SetupDto {
     /// must refuse the file rather than drop the key and post in name order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
+    /// #4599: the work spindle the setup runs on, v92 (conditional: only a
+    /// file that states one says 92). Absent - every older file - runs on
+    /// the first work spindle. An old reader must refuse the file rather
+    /// than drop the key and post a sub-spindle setup on the main spindle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spindle: Option<String>,
 }
 
 /// A setup's WCS as files hold it. v54 (#342) writes one entity name

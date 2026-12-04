@@ -131,6 +131,8 @@ fn has_saved_geometry(params: &OpParams) -> bool {
         | OpParams::MultiPassTurning { .. }
         | OpParams::FormTurning { .. }
         | OpParams::BoringTurning { .. }
+        // #4599 b2: a transfer names setups and spindle numbers, no source coordinate.
+        | OpParams::Transfer(_)
         // #4587: the band, the dwell and the head carry no coordinate.
         | OpParams::CenterPunch(_) => false,
     }

@@ -31,6 +31,7 @@ pub mod arc_start;
 pub mod cnc;
 pub mod cnc_arc_lattice;
 pub mod cnc_thread;
+pub mod cnc_transfer;
 pub mod cnc_signal;
 pub mod cnc_torch;
 pub mod cnc_jet;
@@ -44,6 +45,8 @@ pub mod g93;
 pub mod heidenhain_dialect;
 mod heidenhain_profiles;
 pub mod invert;
+mod sub_spindle_z;
+mod transfer_hook;
 pub mod js;
 mod js_host;
 mod line_ending;
@@ -51,6 +54,7 @@ pub mod preview;
 pub mod machine;
 mod machine_rotary;
 mod machine_installation;
+mod machine_spindles;
 mod machine_travel;
 mod manual_change;
 pub mod nose_tip;
@@ -641,7 +645,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         out.push(Record::Probe { tol_mm: t });
     }
     if d.part_transfer {
-        out.push(Record::Transfer { from: 1, to: 2 });
+        out.push(Record::Transfer { from: 1, to: 2, hand: None });
     }
     if d.part_unload {
         out.push(Record::Part {

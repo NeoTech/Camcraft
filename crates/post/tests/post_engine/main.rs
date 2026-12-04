@@ -26,3 +26,4 @@ mod tool_change_macros;
 mod tool_reservations;
 mod tool_reservations_cli;
 mod vendor_mch_cli;
+mod work_spindles;

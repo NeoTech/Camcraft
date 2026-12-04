@@ -32,7 +32,8 @@ committed golden is a legal post input.
 | `Arc CW\|CCW X.. Y.. Z.. F.. I.. J..` | arc; the center pair names its plane (M11.2 A): I J = XY (G17), I K = XZ (G18), J K = YZ (G19); absolute center coordinates in that plane; CW/CCW by the RS-274 rule (seen from the plane normal's positive end); exactly two of I J K or the line is refused |
 | `CYCLE <TYPE> X.. Y.. Z.. [R.. ENTRY.. Q.. P.. F.. AT..]` | one canned cycle |
 | `PART LOAD [ADVANCE <µm>]` / `PART UNLOAD` | a part lifecycle event: `dump` brackets each section with them; ADVANCE rides the LOAD alone (the bar's next bite, µm) |
-| `PART TRANSFER <from> <to>` | the handoff step of the same family: station `from` (1-based, the order the machine file states its spindles) hands the part to station `to`; both operands required, a missing or zero-station number refuses by name |
+| `PART TRANSFER <from> <to> [SYNC <rpm> [PHASE <deg>] PICKOFF <µm> GRIP <µm> [SEAT 1]]` | the handoff step of the same family: station `from` (1-based, the order the machine file states its work spindles) hands the part to station `to`; both operands required, a missing or zero-station number refuses by name. Without more words it is the legacy line (a bar-fed part-off; the default hook writes a comment). A Transfer operation (#4599 d) adds steps 1-4 of the pick-off: the sync speed (rpm, 6-decimal real), the C phase angle (degrees, only when phase sync is asked), the receiving spindle's MACHINE Z at the grip and the grip length (µm), and `SEAT 1` for a push-off seat check. A missing, repeated or unknown word refuses by name |
+| `PART RELEASE <from> <to> WITHDRAW <µm> [SEVER 1] [UNLOAD 1] [OPEN 1]` | steps 6-8 of a Transfer operation's pick-off (#4599 d), right after its cut's last feed move (before the blade's retract), or before `ENDSECTION` for a transfer with no cut: the receiving spindle's MACHINE Z after the withdraw, `SEVER 1` for a torque-limit sever check before it, `UNLOAD 1` for the part catcher after it, `OPEN 1` (a transfer with no cut) for the giving spindle's chuck to open before the withdraw. A reader older than #4599 d refuses the line by name, so a stream with a hand-off never posts there as a comment |
 | `COMP LEFT <µm> [WEAR]` / `COMP RIGHT <µm> [WEAR]` / `COMP OFF` | cutter radius compensation in the control (M13.11): engage (G41 / G42, the register holding this radius) on the next motion record, or cancel (G40) on it. The motion records between an engage and its cancel are the PART contour the control offsets, not the cutter centre - except under `WEAR` (#38), where they are the cutter-centre path walked at this radius and the register holds only the wear delta (`properties.CompensationType` `"wear"`, else `"control"`) - a script that cannot say the words refuses by name |
 | `THREAD X.. Y.. Z.. EX.. EY.. EZ.. MAJOR.. MINOR.. LEAD.. HEIGHT.. FIRST.. MIN.. FINISH.. ANGLE.. SPRING.. PULLOUT.. HAND.. [ALT 1] [REP 1] [DIP 1]` / `THREAD END` | a threading cycle (issue #34): opens / closes the span of explicit thread passes it stands for. X Y Z the cycle's start point (clearance radius, first station), EX EY EZ its end at the root, MAJOR / MINOR diameters, HEIGHT / FIRST / MIN / FINISH radial lengths and PULLOUT axial, all µm; LEAD (mm) and ANGLE (the compound infeed's included angle, degrees, 0 = radial) 6-decimal reals; SPRING the spring-pass count. FINISH is the finishing pass's own depth below the roughing pass before it (issue #417: a cycle roughs to HEIGHT - FINISH, then finishes); HAND `right` or `left`, the hand the passes cut (#629: every helical half-turn in the span lays it). Every word required, once, except `ALT 1` (issue #417): the passes alternate flanks along ANGLE's lines - written only when set, absent reads as 0; likewise `REP 1` (issue #418): every roughing depth is cut twice, the repeat the very same pass; and `DIP 1` (issue #419): the roughing passes carry chip-break dips (see `ChipBreakDips`). The passes between are ordinary motion records - a script without `onThreadCycle` posts them unchanged |
 | `PROBE <µm>` | the measurement ask (M5.3 D): the deviation budget, in µm, that the finished part is to be probed to after this section's last cut. The number is the switch - no word when no ask - and the verdict it deserves (whether the program's own cuts can measure to it, and which pass owes a re-run) is the app post gate's, never the streams |
@@ -119,10 +120,13 @@ behavior only):
 | `ClearancePlane` `RetractPlane` `TopOfStock` | plane heights (PARAMs) |
 | `OperationName` `ToolDiameter` | op identity (PARAMs) |
 | `OperationKind` `SetupName` `ToolKind` `ToolCornerRadius` | commentary (PARAMs, #257), each written only when stated: the op's kind label (`2D Contour`), its setup's name, the tool's kind label (`flat end mill`) and corner radius in mm (only above 0). Scripts voice them as program comments and nothing else; a script that does not know them ignores them |
+| `WorkSpindle` | the work spindle id of the section's setup (PARAM, #4599 d), written only when the setup states one. On a work spindle whose machine `z_sense` is `post`, the engine writes the section in the machine's frame before the script reads it: Z words, arc centres, `StartZ` and `OriginZ` negate; a G18 (XZ or YZ) arc and a thread half-turn (XY) reverse; the `THREAD` record's Z ends negate; `ToolOrientation` mirrors in Z (1-2, 3-4, 5-7 swap); and `SpindleDirection reverse` is removed, or added when absent, so the thread hand stays. A script without `subSpindleZ = true`, a canned cycle, C-axis live tooling or probing in such a section is refused by name. `z_sense` `control`: the section posts as it is |
 | `ToolOrientation` | the lathe tool orientation (PARAM, #630; LinuxCNC's 1-9 chart, `camcraft_tools::orientation`), written only for a nose-centre turning section (facing, profile, contour, boring): the section's moves are then the tool's CONTROL POINT for that orientation - the nose-centre CL moved by r x the chart's tip offset in the app - so a lathe script posts them as-is under G40. Commentary otherwise; a script that does not know it ignores it |
 | `command` | per motion/cycle record: `Rapid` `Linear` `Circular` `Drilling` (the `onCommand` argument); part events set `PartLoading` / `PartUnloading` / `PartTransfer` for their dedicated hooks and never reach `onCommand` |
 | `Advance` | the `PART LOAD` ADVANCE in mm (present only on loads; an unload's properties carry no `Advance` key at all) |
-| `From` `To` | the `PART TRANSFER` stations, 1-based (present only on transfer events) |
+| `From` `To` | the `PART TRANSFER` / `PART RELEASE` stations, 1-based (present only on transfer events) |
+| `SyncSpeed` `PhaseDegrees` `PickoffZ` `GripLength` `SeatCheck` | a hand-off's steps 1-4 (`onPartTransfer`, #4599 d): rpm, degrees or `null`, machine Z and grip in mm, a boolean; absent on the legacy line |
+| `WithdrawZ` `SeverCheck` `Unload` `OpenFrom` | a hand-off's steps 6-8 (`onPartRelease`, #4599 d): machine Z in mm and three booleans (`OpenFrom`: the giving chuck opens before the withdraw) |
 | `SetWorkOffset` | on a probing result (`onProbeResult`, #108): the work offset the measured deviation is written into, **0-based** (0 is the first offset, `G54`; -1 sets none). Not the same count as `WorkOffset`, which is 1-based: work offset n of a section is `SetWorkOffset` n-1 of a probe. A probe can only set offsets 1-6 (`0..=5`) |
 | `Tolerance` | the `PROBE` ask's deviation budget in mm (present only on probe events; the µm lattice word `PROBE <µm>` is its stream spelling) |
 | `CircularDirection` | `CW` / `CCW` (arcs) |
@@ -205,7 +209,11 @@ A post that declares `failOnWarning = true` refuses the complete program if the 
   defaults write the intent as a comment (`(PART LOAD [ADVANCE <mm>])`,
   `(PART UNLOAD)`, `(PART TRANSFER <from>-><to>)`); a script with a
   real feeder or handoff dialect overrides them as it would any hook
-  (the engine invents no M-code it was not given)
+  (the engine invents no M-code it was not given). A hand-off (#4599 d:
+  a `PART TRANSFER` line with its numbers, or a `PART RELEASE` line) is
+  never a comment: the engine refuses the program by name, before any
+  hook runs, when the script keeps the default `onPartTransfer` or
+  defines no `onPartRelease()`
 - `setLanguageVersion(_v)` — accepted and ignored (the engine decides
   semantics, not the script; a reference-era pragma kept harmless)
 
@@ -255,7 +263,7 @@ else the kind hook: `onRapid`, `onLinear`, `onCircular`, or
 cycles fire `onCycle`, `onCyclePoint`, `onDwell(seconds)` when the
 dwell is positive, then `onCycleEnd`. Part events are lifecycle, like
 `SECTION`: `onCommand` never sees them — `onPartLoading` /
-`onPartUnloading` / `onPartTransfer` is the whole contract. `onRadiusCompensation(side)`
+`onPartUnloading` / `onPartTransfer` / `onPartRelease` is the whole contract. `onRadiusCompensation(side)`
 fires per `COMP` record (M13.11; `side` is `"left"`, `"right"` or
 `"off"`, `properties.CompensationRadius` the register's radius in mm)
 — and a script that does not define it is REFUSED (counted warning)

@@ -42,6 +42,7 @@ FAMILIES = {
         "GrooveFinish": "Groove Finish", "Part": "Part", "Threading": "Threading",
         "Chamfering": "Chamfer", "TaperTurning": "Taper",
         "MultiPassTurning": "Multi-Pass", "FormTurning": "Form", "BoringTurning": "Bore",
+        "Transfer": "Transfer",
     },
     "probing": {"Probe": "Probe"},
     "plasma": {"PlasmaProfile": "Plasma Profile", "CenterPunch": "Center Punch"},

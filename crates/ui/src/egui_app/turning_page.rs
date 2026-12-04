@@ -333,8 +333,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 }
                 check_row(ui, "Unload part after the cut", bar_unload);
                 hint(ui, "the signals post as stream events around this section - a script voices them for the machine, M-code or comment, and silence posts silence");
-                check_row(ui, "Transfer to sub-spindle", bar_transfer);
-                hint(ui, "the handoff step (M5.3 C): after the last cut, the part moves to the machine's second spindle - check the program gate, it names a machine that states no second spindle");
+                // #4599 b3: the legacy flag is shown only on an op that has it, so it can be
+                // turned off; a Transfer operation replaces it.
+                if *bar_transfer {
+                    check_row(ui, "Transfer to sub-spindle", bar_transfer)
+                        .on_hover_text("legacy: a Transfer operation replaces this flag - add a Transfer after this cut, or give the Transfer its own part-off cut");
+                    hint(ui, "the handoff step (M5.3 C): after the last cut, the part moves to the machine's second spindle - check the program gate, it names a machine that states no second spindle");
+                }
                 auto_value(ui, "Probe budget", "Off", inspect_tol, "no probe", 0.02, |ui, v| num(ui, u, v));
                 hint(ui, "the measurement ask (M5.3 D): Off asks no probe; with a budget the program posts its PROBE intent and the post measures the part as machined - every blade's cut composed into one - against this bar; what stands above the model past it holds the post and names the pass to re-run (0.1 um is the least any probe measures)");
             }

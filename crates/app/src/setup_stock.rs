@@ -116,6 +116,10 @@ pub fn carry_refusal(world: &World, name: &str) -> Option<String> {
     let Some(prev) = previous(world, name) else {
         return Some(format!("'{name}' is the first setup - there is no setup before it to take stock from"));
     };
+    // #4599 part c: into the setup a transfer names, the transfer's carry decides.
+    if let Some(g) = crate::transfer_carry::grab(world, &prev, name) {
+        return g.err();
+    }
     crate::stock_sim::carry::carry_turn(world, &prev, name).err()
 }
 

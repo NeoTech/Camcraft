@@ -167,6 +167,7 @@ impl CreateOperation {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, setup.as_deref(), &params)?;
+        crate::operation::transfer_cut::door(name, &params).map_err(CommandError::Invalid)?; // #4599 b3
         if !params.is_sane() {
             return Err(CommandError::Invalid(super::field_refusal::unusable(&params)));
         }
@@ -187,6 +188,8 @@ impl CreateOperation {
             wire_gate(world, setup.as_deref(), tool, &params)?;
         }
         area_gate(world, setup.as_deref(), &src, &params)?;
+        // #4599 b2: a transfer's setups, spindles and numbers, by name.
+        crate::operation::transfer::door(world, name, setup.as_deref(), &params).map_err(CommandError::Invalid)?;
         let (reordered, order) = append_position(world, setup.as_deref())?;
         // #869: a new op starts on its machine's default coolant - Air on
         // a machine whose only coolant is an air blast, Flood elsewhere -
@@ -269,6 +272,7 @@ impl PasteOperation {
         if let Some(why) = operation.params.named_refusal() {
             return Err(CommandError::Invalid(why));
         }
+        crate::operation::transfer_cut::door(name, &operation.params).map_err(CommandError::Invalid)?; // #4599 b3
         if !operation.params.is_sane() {
             return Err(CommandError::Invalid("copied operation parameters are not usable".into()));
         }
@@ -283,6 +287,7 @@ impl PasteOperation {
         slot_gate(world, context, &operation.src, &operation.params, &operation.tool)?;
         wire_gate(world, context, &operation.tool, &operation.params)?;
         area_gate(world, context, &operation.src, &operation.params)?;
+        crate::operation::transfer::door(world, name, context, &operation.params).map_err(CommandError::Invalid)?;
         operation.stamp = None;
 
         let (reordered, order) = append_position(world, context)?;

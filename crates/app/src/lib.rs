@@ -161,6 +161,7 @@ pub mod setup_wcs_tilt;
 pub mod setup_wcs_flip;
 pub mod setup_post_options;
 // #1031: a setup's workholding (chuck/collet) rpm limit.
+pub mod setup_spindle;
 pub mod setup_workholding;
 // #3070: the guided sheet job - stock, Z zero, allowance, clamp plane.
 pub mod sheet_job;
@@ -194,6 +195,8 @@ pub mod stock_play_worker;
 // #1666: the radius the stock sweeps about the lathe's spindle axis.
 pub mod stock_turn;
 pub mod stock_view;
+// #4599 part c: the kept piece a transfer hands to the stage-2 setup.
+pub mod transfer_carry;
 pub mod tool_library;
 pub mod tool_picker_inputs;
 pub mod tool_table;

@@ -143,6 +143,8 @@ mod scan_hidden;
 mod scan_near;
 mod scan_turned;
 mod tiles;
+// #4599 part c: the kept piece handed to a second work spindle.
+mod transfer_carry;
 mod wall_slack;
 
 pub use backend::{Backend, Stock, FIELD_BAND, FIELD_VERDICT_EPS, LATHE_COLUMN_REFUSAL};
@@ -189,3 +191,4 @@ pub use kernel::{cells_across, measure, part_surface, StockError, StockReport};
 pub use preview::{preview, Preview, PreviewCamera};
 pub use scan::{envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_within, EnvelopeReport};
 pub use scan_hidden::{HiddenRest, ScanBudget};
+pub use transfer_carry::{deepest as deepest_cut, Handover, SEVER_TOL};

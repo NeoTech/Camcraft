@@ -19,6 +19,10 @@ mod common;
 mod tips;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
+#[path = "mcp/transfer.rs"]
+mod transfer;
+#[path = "mcp/setup_spindle.rs"]
+mod setup_spindle;
 #[path = "mcp/background_generate.rs"]
 mod background_generate;
 #[path = "mcp/background_streams.rs"]

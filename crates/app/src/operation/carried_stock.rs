@@ -86,6 +86,10 @@ fn holds(outer: (Point3, Point3), inner: (Point3, Point3)) -> bool {
 /// the stock this setup starts from is unknown, so nothing judges it.
 pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: f64) -> Result<Judged, GenError> {
     let named = |e: String| GenError::Invalid(format!("{op_name}: {e}"));
+    // #4599 part c: a setup a transfer hands the part to reads the kept piece's envelope.
+    if let Some(stock) = crate::transfer_carry::job_stock(world, setup).map_err(named)? {
+        return Ok(Judged { stock: Some(stock), overhang: None, distrust_prior: true });
+    }
     let Some((origin, block)) = crate::rest::carried_stock_block(world, op_name, setup).map_err(named)? else {
         return Ok(Judged::default());
     };

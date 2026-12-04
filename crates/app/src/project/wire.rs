@@ -101,6 +101,7 @@ pub fn collect(world: &World) -> ProjectFile {
                         trunnion_pivot: d.trunnion_pivot,
                         work_datum: d.work_datum,
                         order: d.order,
+                        spindle: d.spindle.clone(),
                     })
             } else {
                 None
@@ -219,7 +220,7 @@ pub fn collect(world: &World) -> ProjectFile {
         })
         .collect();
     ProjectFile {
-        version: super::part_in_spindle_wire::written_version(&entities),
+        version: super::sub_spindle_wire::written_version(&entities),
         // Only an inch document states its units.
         units: match units::of(world) {
             Unit::Millimeters => None,

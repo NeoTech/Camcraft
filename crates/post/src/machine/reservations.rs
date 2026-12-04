@@ -125,7 +125,7 @@ pub fn check_stream(machine: &super::Machine, text: &str) -> Result<(), String> 
                 fresh_kind = false;
             }
             Record::Param { .. } | Record::Warn { .. } | Record::Part { .. }
-            | Record::Transfer { .. } | Record::Comp { .. } | Record::Thread(None)
+            | Record::Transfer { .. } | Record::Release(_) | Record::Comp { .. } | Record::Thread(None)
             | Record::Plasma(_) | Record::Waterjet(_) => {}
         }
     }

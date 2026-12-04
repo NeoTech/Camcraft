@@ -67,6 +67,7 @@ pub mod setup_mount;
 pub mod setup_post_options;
 // #821: a setup's stated nose-to-rotary figure (a raised rotary).
 pub mod setup_nose;
+pub mod setup_spindle;
 // #3592: a setup's stated trunnion pivot and work datum.
 pub mod setup_trunnion;
 pub mod setup_workholding;
@@ -182,6 +183,7 @@ pub use setup_wcs::SetSetupWorkOffset;
 pub use setup_mount::{SetSetupMachine, SetSetupPost};
 pub use setup_post_options::SetSetupPostOptions;
 pub use setup_nose::SetSetupNoseToAxis;
+pub use setup_spindle::SetSetupSpindle;
 pub use setup_trunnion::SetSetupTrunnion;
 pub use setup_workholding::SetSetupWorkholdingRpm;
 pub use sheet_job::SetSheetJob;

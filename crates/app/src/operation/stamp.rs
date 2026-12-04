@@ -54,6 +54,10 @@ fn stamp_at(
     setup: Option<&str>,
     generator_version: u64,
 ) -> Option<GenStamp> {
+    // #4599 b3: a transfer with a cut stamps as its Part, mixed with its own fields.
+    if let (OpParams::Transfer(t), Some(part)) = (params, super::transfer_cut::cut_params(params)) {
+        return stamp_at(world, tool_name, src, &part, op_name, setup, generator_version).map(|s| super::transfer_cut::stamp_over(t, s));
+    }
     let mut h = std::hash::DefaultHasher::new();
     // v2: heights became From+Offset expressions and their resolved
     // sources feed the digest - every op cached under v1 reads Stale
@@ -440,7 +444,7 @@ pub fn status_of(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus
     let Some(op) = model::operation_of(world, entity) else {
         return OpStatus::Never;
     };
-    if !model::toolpath_nonempty(world, entity) {
+    if !model::toolpath_nonempty(world, entity) && !super::transfer::empty_cache(world, entity, &op.params) {
         return OpStatus::Never; // no cache or a cache with no moves is no cache
     }
     let name = model::name_of(world, entity).unwrap_or_default();
