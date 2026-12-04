@@ -198,3 +198,45 @@ fn each_task_file_names_its_layer_first() {
         assert!(head.contains("Read first: "), "{file}: the `Read first:` line is not in the first lines");
     }
 }
+
+/// The text of the rule that starts with `- **<name>**` in `rel`, up to the next rule at the same indent.
+fn rule_text(rel: &str, name: &str) -> String {
+    let text = read(rel);
+    let head = format!("- **{name}**");
+    let start = text.find(&head).unwrap_or_else(|| panic!("{rel} has no rule {name}"));
+    let indent = text[..start].rsplit('\n').next().map_or(0, str::len);
+    let next = format!("\n{}- **", " ".repeat(indent));
+    let body = &text[start + head.len()..];
+    let end = body.find(&next).unwrap_or(body.len());
+    norm(&body[..end])
+}
+
+#[test]
+fn the_rules_of_5369_keep_their_safeguards() {
+    // Each rule of #5369 is in its layer, with the safeguard that keeps it from loosening more.
+    let pins: &[(&str, &str, &[&str])] = &[
+        ("docs/process/review.md", "Audit order", &["as soon as a counted review"]),
+        ("docs/process/review.md", "Audit marker", &["`<!-- review-audit: <full head sha> -->`", "does not count as an audit"]),
+        ("docs/process/merge.md", "Post-merge cancel", &["No agent cancels a post-merge gate run", "Only the maintainer cancels a post-merge run", "only with a `Maintainer:` line", "A cancelled run is not green"]),
+        ("docs/process/issues.md", "Two lanes, two issues each.", &["At most four issues are in work on one host", "does not change the limit on local builds"]),
+        ("docs/process/merge.md", "Quick gate takeover", &["never the agent of a counted review of that head", "takeover record", "It pushes nothing"]),
+        ("docs/process/release.md", "Runner fault re-run", &["does not lift the **Red main hold**", "passed the runner check"]),
+        ("docs/process/roles.md", "Waiting is idle", &["read-only part", "direct message"]),
+        ("docs/process/roles.md", "A hold stops new work only", &["still reads its messages", "stops the action that it names at once"]),
+        ("docs/process/roles.md", "Maintainer session duties", &["never resolves a `BLOCKER` thread", "never merges an outside PR", "dispatches no agent"]),
+    ];
+    for (rel, name, needles) in pins {
+        let rule = rule_text(rel, name);
+        for needle in *needles {
+            assert!(rule.contains(needle), "{rel} **{name}** must say: {needle}");
+        }
+    }
+    let fixed = norm(&read("docs/process/issues.md"));
+    assert!(fixed.contains("`<!-- review-audit: ... -->`"), "the audit marker is a fixed string (ASD-STE100 rule)");
+    let runners = norm(&read(".claude/skills/runners/SKILL.md"));
+    assert!(runners.contains("AGENTS.md **Runner fault re-run**"), "the runners skill cites the rule");
+    assert!(runners.contains("AGENTS.md **Post-merge cancel**"), "the runners skill cites the cancel rule");
+    let release = norm(&read("docs/process/release.md"));
+    assert!(release.contains("For a post-merge run, **Post-merge cancel** applies"), "**Runner stops** cancels no post-merge run");
+    assert!(runners.contains("cargo fetch --locked") && runners.contains("rustfmt --version"), "the runner check");
+}

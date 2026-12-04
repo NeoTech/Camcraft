@@ -75,10 +75,11 @@ function refuse(key, s) {
 }
 function who() { return opName ? "operation " + opName + ": " : ""; }
 // Grbl ends a comment at the first `)` and has no nesting; `;` starts a
-// line comment and `%` is a parser error. A name is cut to 48 characters.
+// line comment, `%` is a parser error, and `!` / `~` are Grbl real-time
+// commands (feed hold / cycle start). A name is cut to 48 characters.
 function plain(s) {
   return String(s === null || s === undefined ? "" : s)
-    .replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
+    .replace(/[()%;!~]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
 }
 function clean(s) {
   var t = plain(s);

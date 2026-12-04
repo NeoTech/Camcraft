@@ -2,44 +2,12 @@
 //! Provenance: our own UI over the shared MCP tips and per-user prefs.
 
 use camcraft_app::mcp::tips::{self, Tip};
-use egui::{Button, Rect, RichText, Ui};
+use egui::Ui;
 
-use super::{browser_open, layout, theme::Tokens};
+use super::{browser_open, layout};
 use crate::state::State;
 
-/// The top-band Help door. Popup state belongs to egui, not the document.
-pub(super) fn help_button(
-    ui: &mut Ui,
-    state: &mut State,
-    pal: &Tokens,
-    band: Rect,
-    right: f32,
-) -> f32 {
-    let text = RichText::new("Help").size(pal.font_label).color(pal.text);
-    let width = ui
-        .painter()
-        .layout_no_wrap(
-            "Help".into(),
-            egui::FontId::proportional(pal.font_label),
-            pal.text,
-        )
-        .size()
-        .x
-        + 2.0 * pal.button_padding_x
-        + 8.0;
-    let rect = Rect::from_min_max(
-        egui::pos2(right - width, band.top() + 2.0),
-        egui::pos2(right, band.bottom() - 2.0),
-    );
-    let response = ui.put(rect, Button::new(text));
-    egui::Popup::menu(&response).show(|ui| {
-        if layout::button(ui, "Tips").clicked() {
-            state.tips_open = true;
-            ui.close();
-        }
-    });
-    rect.left()
-}
+// #5232: the Help door is the application bar's Help menu (panes/app_bar.rs).
 
 fn entry(ui: &mut Ui, state: &State, tip: &Tip) {
     let os = if ui.ctx().os().is_mac() {

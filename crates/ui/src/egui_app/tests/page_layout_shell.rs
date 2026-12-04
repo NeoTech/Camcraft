@@ -84,3 +84,44 @@ fn only_the_workspace_seam_names_the_dock_engine() {
     assert!(read > 100, "the walk read the UI sources ({read} files)");
     assert!(hits.is_empty(), "the dock engine outside the workspace seam:\n{}", hits.join("\n"));
 }
+
+/// #4483: at the plan's 1366 x 768, both side panes folded: each shows as
+/// a pill and takes no room, and the viewport takes the room.
+#[test]
+fn layout_shell_folded() {
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1366.0, 768.0))
+        .build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(3);
+    for tab in [Tab::Browser, Tab::Properties] {
+        assert!(h.state_mut().dock.fold(&tab));
+    }
+    h.run_steps(4);
+    let leaf = |t: &Tab| super::layout::leaf_rect(&h.state().dock, t).expect("docked");
+    let (b, v, p) = (leaf(&Tab::Browser), leaf(&Tab::Viewport), leaf(&Tab::Properties));
+    assert!(b.right() <= v.left() + 1.0 && v.right() <= p.left() + 1.0, "Browser | Viewport | Properties");
+    let chip = camcraft_ui_kit::fold::CHIP_WIDTH;
+    assert!(v.width() > 1366.0 - 4.0 * chip, "the viewport takes the room: {v:?}");
+    // The window is 1366 wide; the dock area starts 16 in from each edge
+    // and the card gap takes half of 6 on each side: nothing else stands
+    // at the edges.
+    assert!(v.left() < 16.0 + 3.0 + 1.0 && v.right() > 1366.0 - 16.0 - 3.0 - 1.0, "the view takes the room: {v:?}");
+    // revD: the "Viewport" tab bar is gone while a side pane is folded.
+    let (body, card) = (h.state().dock.body_of(&Tab::Viewport), h.state().dock.rect_of(&Tab::Viewport));
+    let (Some(body), Some(card)) = (body, card) else { panic!("laid out") };
+    assert!((body.top() - card.top()).abs() < 1.0, "no tab bar height above the view: {body:?} in {card:?}");
+    assert!(b.width() < 2.0 && p.width() < 2.0, "no strip is left at either edge (revD): {b:?} {p:?}");
+    // #5230: each folded pane is a pill at its own top corner of the view,
+    // the Properties pill under the view cube.
+    let cube = hud(h.state()).cube;
+    for (title, left) in [("Browser", true), ("Properties", false)] {
+        let label = camcraft_ui_kit::fold::chip_label(title);
+        let c = h.get_by_role_and_label(egui::accesskit::Role::Button, &label).rect();
+        assert!(v.contains(c.center()), "{title}: pill {c:?} on the view {v:?}");
+        assert!(c.height() < 40.0 && c.width() > c.height(), "{title}: a pill, not a pane-high chip: {c:?}");
+        assert!(c.center().y < v.center().y, "{title}: pill {c:?} in the top half of {v:?}");
+        let at_side = if left { c.right() < v.center().x } else { c.left() > v.center().x };
+        assert!(at_side, "{title}: pill {c:?} at its own side of {v:?}");
+        assert!(!c.intersects(cube), "{title}: pill {c:?} clear of the cube {cube:?}");
+    }
+}

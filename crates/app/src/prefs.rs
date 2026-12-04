@@ -60,6 +60,9 @@ pub struct ViewPrefs {
     /// which languages exist, and an unknown tag here is a status note, not
     /// an unreadable file.
     pub language: Option<String>,
+    /// #5396: the folder that holds the tool library's My library file.
+    /// `None` is the default folder of this system.
+    pub component_library_dir: Option<String>,
     /// #2428: check GitHub for a newer release at startup (at most once/day).
     pub check_for_updates: bool,
     /// #3030: show the optional tip on the start page (not in a project).
@@ -84,6 +87,7 @@ impl Default for ViewPrefs {
             ai_offline_only: false,
             cadmpeg_path: None,
             language: None,
+            component_library_dir: None,
             check_for_updates: true,
             show_start_tip: true,
             last_update_check_utc: None,
@@ -125,6 +129,9 @@ struct OnDisk {
     /// the system locale).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     language: Option<String>,
+    /// #5396: written only when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    component_library_dir: Option<String>,
     /// #2428: written only when false (update checks default to on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     check_for_updates: Option<bool>,
@@ -173,6 +180,7 @@ impl ViewPrefs {
             ai_offline_only,
             cadmpeg_path,
             language,
+            component_library_dir: self.component_library_dir.clone(),
             check_for_updates,
             show_start_tip: (!self.show_start_tip).then_some(false),
             last_update_check_utc,
@@ -230,6 +238,15 @@ impl ViewPrefs {
                 None
             }
         };
+        let component_library_dir = disk.component_library_dir.filter(|p| !p.trim().is_empty());
+        // #5396: a relative folder would resolve against the working directory.
+        let component_library_dir = match component_library_dir {
+            Some(p) if !std::path::Path::new(&p).is_absolute() => {
+                notes.push(format!("componentLibraryDir '{p}' is not an absolute folder - using the default"));
+                None
+            }
+            other => other,
+        };
         let check_for_updates = disk.check_for_updates != Some(false);
         let last_update_check_utc = match disk.last_update_check_utc {
             None | Some(serde_json::Value::Null) => None,
@@ -251,6 +268,7 @@ impl ViewPrefs {
                 ai_offline_only,
                 cadmpeg_path,
                 language,
+                component_library_dir,
                 check_for_updates,
                 show_start_tip: disk.show_start_tip != Some(false),
                 last_update_check_utc,

@@ -44,7 +44,9 @@ mod donate;
 #[path = "structural/ops_count.rs"]
 mod ops_count;
 
-/// Every painted text of the last frame with its top-left, in paint order.
+/// Every painted text of the last frame with its top-left, in paint order,
+/// then the view cube's face labels with the centre of each printed box
+/// (#5425: a label printed on its face is a glyph mesh, not a text shape).
 pub(super) fn painted(h: &Harness<'static, ShellUi>) -> Vec<(String, egui::Pos2)> {
     fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
         match shape {
@@ -57,6 +59,7 @@ pub(super) fn painted(h: &Harness<'static, ShellUi>) -> Vec<(String, egui::Pos2)
     for s in &h.output().shapes {
         walk(&s.shape, &mut out);
     }
+    out.extend(crate::egui_app::viewcube::label::printed(&h.ctx));
     out
 }
 

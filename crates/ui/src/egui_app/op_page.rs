@@ -34,7 +34,7 @@ use super::theme::Tokens;
 pub(crate) const REFUSAL_LINK_HINT: &str = "show where the operation was refused in the viewport";
 
 /// Room the action bar (and the line above it) keeps under the scroll.
-const BAR_RESERVE: f32 = 120.0;
+const BAR_RESERVE: f32 = 112.0;
 
 /// The empty state of the properties pane when nothing is targeted and
 /// nothing is selected (M9.1): the kind comes from the button you
@@ -117,7 +117,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         // (`State::op_tab`), never a command, never saved.
         let kind = state.op_ui.params.kind();
         let tab = super::op_tabs::tab_bar(ui, kind, &mut state.op_tab, pal);
-        if tab != SEC_LEADS {
+        if start_exit_pick::pick_tab(&state.op_ui.params) != Some(tab) {
             start_exit_pick::disarm(state);
         }
         if tab == SEC_GEO
@@ -157,17 +157,6 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
             }
             None => super::params_page::params_fields(ui, state, tab),
         }
-        if let Some(act) = ui.ctx().data(|d| d.get_temp::<Option<StartExitAct>>(act_id())).flatten() {
-            match act {
-                StartExitAct::Toggle(role) => start_exit_pick::toggle(state, role),
-                StartExitAct::ClearIf(role) => {
-                    if state.op_ui.start_exit_pick == Some(role) {
-                        start_exit_pick::disarm(state);
-                    }
-                }
-            }
-            ui.ctx().request_repaint();
-        }
         drop(fields);
         // #3324: a kind that does not take a start or exit pick says so
         // by name, on the tab where the contour's rows sit (else Geometry).
@@ -183,6 +172,19 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
             super::start_exit_rows::not_taken_groups(ui, kind);
             // #3331: a turning kind's picks, typed in the lathe (Z, X) plane.
             super::turning_start_exit_rows::meridian_groups(ui, state.units(), &mut state.op_ui.params);
+        }
+        // #4674: the Pick buttons of the Face and the hole groups sit in
+        // the groups above, so the act is read after them.
+        if let Some(act) = ui.ctx().data(|d| d.get_temp::<Option<StartExitAct>>(act_id())).flatten() {
+            match act {
+                StartExitAct::Toggle(role) => start_exit_pick::toggle(state, role),
+                StartExitAct::ClearIf(role) => {
+                    if state.op_ui.start_exit_pick == Some(role) {
+                        start_exit_pick::disarm(state);
+                    }
+                }
+            }
+            ui.ctx().request_repaint();
         }
         if tab == SEC_FEEDS {
             // M13.2: material, edge, flutes and the suggestion.

@@ -34,7 +34,7 @@ source-form distributions.
     OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
     USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-## Original artwork (assets/ui/svg/*.svg except heart.svg, home.svg and act-report.svg (the Tabler `banner` glyph, in the Tabler section below), and the PNG rasterised from each: the op-*, tool-*, tree-*, badge-* and act-* glyphs)
+## Original artwork (assets/ui/svg/*.svg except act-report.svg (the Tabler `banner` glyph, in the Tabler section below), and the PNG rasterised from each: the op-*, tool-*, tree-*, badge-* and act-* glyphs)
 
 These glyphs are our own drawings. Each has an SVG master in
 assets/ui/svg/, rasterised to its 32 px PNG by `cargo xtask icons`, drawn
@@ -57,20 +57,10 @@ Rotary Flow glyph (`op-rotary-flow`, #2827) joins the same set: drawn
 original for #2826's flow band, on the same 24-unit grid, no vendor
 material.
 
-## Tabler Icons (file-plus, folder-open, file-import, device-floppy, arrow-back-up, arrow-forward-up, trash, tools, heart, home PNGs and assets/ui/svg/heart.svg, assets/ui/svg/home.svg, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs; the chevron-down and chevron-right geometry, as SVG source in crates/ui/src/egui_app/layout/kit_icons.rs)
+## Tabler Icons (file-plus, folder-open, file-import, device-floppy, arrow-back-up, arrow-forward-up, trash, tools PNGs, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs; the chevron-down and chevron-right geometry, as SVG source in crates/ui/src/egui_app/layout/kit_icons.rs)
 
 Outline glyphs from Tabler Icons (https://tabler-icons.io), version 3.49.0,
 MIT (below): recolored to white at load; shapes otherwise unmodified.
-
-The heart outline master comes from the Tabler Icons source at
-https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/heart.svg.
-Its PNG is rasterised from that master. The existing MIT notice below
-also covers this icon.
-
-The home outline master (#2384) comes from the Tabler Icons source at
-https://raw.githubusercontent.com/tabler/tabler-icons/v3.49.0/icons/outline/home.svg.
-Its PNG is rasterised from that master. The existing MIT notice below
-also covers this icon.
 
 `assets/ui/svg/act-report.svg` and its PNG are Tabler's too: the `banner`
 glyph, used for the Report door (#1696). Its SVG master sits in

@@ -130,6 +130,16 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                 (None, Some(p)) => ui.weak(library_line(p)),
                 (None, None) => ui.weak(""),
             };
+            ui.horizontal(|ui| {
+                if ui.small_button("Change location...").on_hover_text("keep My library in another folder").clicked()
+                    && let Some(dir) = crate::file_dialog::FileDialog::new().set_title("Choose the My library folder").pick_folder()
+                {
+                    asks.push(ComponentAction::SetLocation { dir: Some(dir) });
+                }
+                if state.component_lib.custom.is_some() && ui.small_button("Default location").clicked() {
+                    asks.push(ComponentAction::SetLocation { dir: None });
+                }
+            });
             if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
                 super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
             }

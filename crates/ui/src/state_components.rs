@@ -98,6 +98,8 @@ pub struct LoadedLibrary {
 #[derive(Clone, Debug, Default)]
 pub struct ComponentLib {
     pub dir: Option<PathBuf>,
+    /// #5396: the folder that the person chose (a preference).
+    pub custom: Option<PathBuf>,
     loaded: Option<Rc<LoadedLibrary>>,
 }
 
@@ -135,6 +137,8 @@ pub enum ComponentAction {
     SetStack { tool: String, links: Option<Vec<AssemblyLink>> },
     /// #4339: convert these standalone tools to stacks (one undo step).
     Convert { tools: Vec<String> },
+    /// #5396: move My library to `dir` (`None`: back to the default folder).
+    SetLocation { dir: Option<PathBuf> },
 }
 
 impl State {
@@ -148,7 +152,7 @@ impl State {
             c.set(c.get().saturating_add(1));
             c.get()
         });
-        let path = self.component_lib.dir.clone().or_else(store::user_dir).map(|d| store::library_path(&d));
+        let path = self.component_lib.dir.clone().or_else(|| self.component_lib.custom.clone()).or_else(store::user_dir).map(|d| store::library_path(&d));
         let (user, error) = match &path {
             Some(p) => match store::load(p) {
                 Ok(user) => (user, None),
@@ -191,6 +195,7 @@ impl State {
             ComponentAction::DeleteFromLibrary { id } => self.delete_from_library(&id),
             ComponentAction::SetStack { tool, links } => self.set_stack(&tool, links),
             ComponentAction::Convert { tools } => self.convert_tools(&tools),
+            ComponentAction::SetLocation { dir } => self.set_library_location(dir),
         };
         if self.history.done_len() != done {
             self.doc_version += 1;

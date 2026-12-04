@@ -339,6 +339,12 @@ set before merging: the plan changes.
 
 **Batches** (AGENTS.md **Merge batches are small**, **Post-merge hold**):
 
+- **Audits and runs.** When a counted review of a PR under the safety
+  floor is posted, order its audit at once (AGENTS.md **Audit order**,
+  **Audit marker**). Do not cancel a post-merge run (AGENTS.md
+  **Post-merge cancel**). A missing quick gate on the final head can be run
+  by a different agent (AGENTS.md **Quick gate takeover**).
+
 - **Bulk first.** Before the first batch, read the newest `Maintainer:`
   lines on #681 at GitHub. If a bulk-merge line is in force, AGENTS.md
   **Maintainer bulk merge** says what it lifts, its scope and what stays.
