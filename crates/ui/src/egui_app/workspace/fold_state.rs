@@ -79,6 +79,15 @@ pub(crate) fn properties_state(state: &State) -> Option<ChipState> {
     })
 }
 
+/// What the pill of a folded pane that shows `tab` names besides its
+/// title (#5230): the open operation of Properties.
+pub(crate) fn subject(state: &State, tab: &Tab) -> Option<String> {
+    match (tab, &state.ui_target) {
+        (Tab::Properties, UiTarget::Operation(name)) => Some(name.clone()),
+        _ => None,
+    }
+}
+
 /// The state line for the chip of a folded pane that shows `tab`.
 pub(crate) fn of(state: &State, tab: &Tab) -> Option<ChipState> {
     match tab {

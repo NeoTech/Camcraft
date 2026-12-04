@@ -64,10 +64,19 @@ pub(crate) fn target_extent(points: [f32; 2], scale: f64) -> (u32, u32) {
 /// (`Limits::max_texture_dimension_2d`): a longer side is a fatal wgpu
 /// validation error, so a huge window or a degenerate layout must not reach
 /// `create_texture` (#3582). The limit comes from the device, so it holds on
-/// any GPU. Never zero.
+/// any GPU. Never zero. Both sides shrink by one factor, so the target
+/// keeps the aspect it was made for: the frame's lens decision
+/// (`view_lens::decide`) and the picture shown keep agreeing (#5354 review).
 pub(crate) fn limit_extent(want: (u32, u32), max_side: u32) -> (u32, u32) {
-    let max_side = max_side.max(1);
-    (want.0.min(max_side), want.1.min(max_side))
+    let max_side = u64::from(max_side.max(1));
+    let (w, h) = (u64::from(want.0.max(1)), u64::from(want.1.max(1)));
+    let long = w.max(h);
+    if long <= max_side {
+        return (w as u32, h as u32);
+    }
+    // Rounded `side * max_side / long`: at most `max_side`, never zero.
+    let side = |v: u64| ((v * max_side + long / 2) / long).clamp(1, max_side) as u32;
+    (side(w), side(h))
 }
 
 /// The viewport size to keep after a frame's layout. A window with no area
@@ -130,8 +139,10 @@ pub(crate) fn encode(
     scale: f64,
 ) {
     apply_quality(state, view, stock_eye, device, scale);
-    let (ew, eh) = view.extent();
-    let mvp = state.cam.mvp(f64::from(ew.max(1)) / f64::from(eh.max(1)));
+    // #5354: the target covers the ground under the cards; the visible
+    // view keeps its own projection through the lens (`view_lens`).
+    let frame = super::view_lens::frame_of(state, view.extent());
+    let mvp = frame.mvp;
     let eye = state.cam.eye_f32();
     // The traced stock (M7.2 B3b) takes the sheet's slot when the eye
     // has a frame; the field view is walked once per Deviate arming.
@@ -154,7 +165,8 @@ pub(crate) fn encode(
             fv,
             &state.cam,
             &mvp,
-            (ew, eh),
+            frame.view,
+            frame.origin,
             // #5221: the playhead's work turn - the traced stock rides
             // it exactly as the scene's part and the posed tool do
             // (one display frame, `work_turn::play_view`'s own read).
@@ -277,13 +289,16 @@ mod tests {
     fn limit_extent_holds_each_side_to_the_device_limit() {
         // The minimized-window layout of #3582: 6078 x 9838 points at a 2.5
         // pixel ratio, on a device whose longest texture side is 8192.
-        assert_eq!(limit_extent((15195, 24595), 8192), (8192, 8192));
+        // Both sides shrink by one factor, so the aspect stays (#5354 review).
+        assert_eq!(limit_extent((15195, 24595), 8192), (5061, 8192));
         // Any limit, not only 8192.
-        assert_eq!(limit_extent((3000, 500), 2048), (2048, 500));
-        assert_eq!(limit_extent((15195, 24595), 16384), (15195, 16384));
+        assert_eq!(limit_extent((3000, 500), 2048), (2048, 341));
+        assert_eq!(limit_extent((15195, 24595), 16384), (10122, 16384));
         // Inside the limit nothing changes; a zero limit never gives zero.
         assert_eq!(limit_extent((1500, 1000), 8192), (1500, 1000));
         assert_eq!(limit_extent((1500, 1000), 0), (1, 1));
+        assert_eq!(limit_extent((100_000, 1), 2048), (2048, 1));
+        assert_eq!(limit_extent((u32::MAX, u32::MAX), 8192), (8192, 8192));
     }
 
     #[test]

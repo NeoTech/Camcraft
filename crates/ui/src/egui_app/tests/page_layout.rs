@@ -28,7 +28,7 @@ use crate::state::SetupPage;
 type H = Harness<'static, ShellUi>;
 
 /// The seeded shell with one setup (`Setup1`) and `t` targeted.
-fn page(t: UiTarget) -> H {
+pub(super) fn page(t: UiTarget) -> H {
     page_in(shell_harness(), t)
 }
 
@@ -43,7 +43,7 @@ fn page_in(mut h: H, t: UiTarget) -> H {
 
 /// The page law: each anchor is drawn, lies across the Properties leaf's
 /// width, starts inside its height, and the anchors stack top to bottom.
-fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
+pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
     super::name_census::census(h, &format!("page: {page}"));
     let Some(leaf) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
         panic!("{page} page: the Properties leaf is not laid out");
@@ -128,29 +128,6 @@ fn layout_shell() {
     assert_shell_layout(&h);
 }
 
-/// #4483: at the plan's 1366 x 768, both side panes folded: each is a
-/// chip at its own edge, and the viewport takes the room between them.
-#[test]
-fn layout_shell_folded() {
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(1366.0, 768.0))
-        .build_ui_state(frame, ShellUi::seeded());
-    h.run_steps(3);
-    for tab in [Tab::Browser, Tab::Properties] {
-        assert!(h.state_mut().dock.fold(&tab));
-    }
-    h.run_steps(4);
-    let leaf = |t: &Tab| super::layout::leaf_rect(&h.state().dock, t).expect("docked");
-    let (b, v, p) = (leaf(&Tab::Browser), leaf(&Tab::Viewport), leaf(&Tab::Properties));
-    assert!(b.right() <= v.left() + 1.0 && v.right() <= p.left() + 1.0, "Browser | Viewport | Properties");
-    let chip = camcraft_ui_kit::fold::CHIP_WIDTH;
-    assert!(v.width() > 1366.0 - 4.0 * chip, "the viewport takes the room: {v:?}");
-    for (title, pane) in [("Browser", b), ("Properties", p)] {
-        let label = camcraft_ui_kit::fold::chip_label(title);
-        let c = h.get_by_role_and_label(egui::accesskit::Role::Button, &label).rect();
-        assert!(pane.contains(c.center()) && c.top() > pane.top(), "{title}: chip {c:?} under its tab bar in {pane:?}");
-    }
-}
 
 #[test]
 fn layout_page_viewport() {
@@ -287,62 +264,6 @@ fn layout_page_operation() {
         // #1992: Delete operation stands in the leaf, under Generate.
         &["Operation: Contour1", "Geometry", "Lead in / Lead out", "Models", "Edges", "Generate", "Delete operation"],
     );
-}
-
-#[test]
-fn layout_page_setups() {
-    let _g = snapshot_guard();
-    let h = page(UiTarget::Setups);
-    assert_page_layout(&h, "Setups", &["Setup1", "Carry stock and WCS over", "Guided setup…", "Export setup sheets…"]);
-}
-
-#[test]
-fn layout_page_setup_settings() {
-    let _g = snapshot_guard();
-    let h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
-    assert_page_layout(&h, "Setup settings", &["Its own stock (the Stock node)", "+Y by Edge", "+X by Edge", "Place origin"]);
-}
-
-#[test]
-fn layout_page_setup_machine() {
-    let _g = snapshot_guard();
-    let h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
-    assert_page_layout(&h, "Setup machine", &["This setup has its own machine", "Machine library", "Load machine (.mch)"]);
-    // #2105: "Refresh" no longer stacks under the combo - it shares the
-    // Library row, right of it. The action row's place above the page's
-    // visible bottom is the pin test's job:
-    // `machine_page::the_machine_page_buttons_fit_without_scrolling_at_720_px`.
-    let lib = h.query_by_label("Machine library").expect("the library combo").rect();
-    let refresh = h.query_by_label("Refresh machine list").expect("the refresh button").rect();
-    assert!((lib.top() - refresh.top()).abs() < 2.0, "Refresh shares the Library row: {lib:?} {refresh:?}");
-    assert!(refresh.left() > lib.left(), "Refresh right of the combo: {lib:?} {refresh:?}");
-}
-
-#[test]
-fn layout_page_setup_post() {
-    let _g = snapshot_guard();
-    let h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
-    assert_page_layout(
-        &h,
-        "Setup post",
-        &["This setup has its own post", "Load post (.cps)", "Skip pauses and homes", "This setup has its own post options"],
-    );
-    // #3996: the Agie inspection section is Agie-only; this setup mounts no Agie machine.
-    assert!(h.query_by_label_contains("Agie nominal inspection").is_none(), "no Agie section on a non-Agie setup");
-}
-
-#[test]
-fn layout_page_setup_fixtures() {
-    let _g = snapshot_guard();
-    let h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures));
-    assert_page_layout(&h, "Setup fixtures", &["Import fixture…", "Add built-in vise…", "Add accessory…", "Add fixture plate…"]);
-}
-
-#[test]
-fn layout_page_setup_tools() {
-    let _g = snapshot_guard();
-    let h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Tools));
-    assert_page_layout(&h, "Setup tool list", &["Tools in this setup", "Export tool list…", "Export setup sheets…"]);
 }
 
 /// The Debug info panel (a dock tab since #2262): inside the screen, its

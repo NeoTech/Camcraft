@@ -1,13 +1,17 @@
 //! The icons that SolidCraft's kit paints inside its own controls (#655,
 //! decision 655-solidcraft-ui-kit): the drop-down chevron (`chevron`) and
-//! the closed disclosure chevron (`chevron_right`). The kit resolves them
+//! the closed disclosure chevron (`chevron_right`), and since #5232 the
+//! application bar's glyphs (`home`, `settings`, `help`, `bug_report`,
+//! `heart`, `close`). The kit resolves them
 //! from the icon set that the host installs; with none installed it paints
 //! nothing, and a kit drop-down looked like a number field. CamCraft
-//! installs a set of its own with only these two masters, not SolidCraft's
+//! installs a set of its own with only these masters, not SolidCraft's
 //! icon artwork.
 //! Provenance: the Tabler Icons `chevron-down` / `chevron-right` geometry
 //! (MIT, assets/ui/LICENSES.md), drawn through SolidCraft's public kit
-//! icon API (decision 655). `icons.rs` lists these masters (`KIT_GLYPHS`)
+//! icon API (used with the maintainers' permission, decision 655). The
+//! application bar glyphs are our own simple strokes on the kit's grid.
+//! `icons.rs` lists these masters (`KIT_GLYPHS`)
 //! and re-exports the install, so it references every icon of the UI.
 
 use solidcraft_ui_kit::icons::{self, IconData, IconSet};
@@ -20,8 +24,16 @@ use crate::egui_app::icons::KIT_GLYPHS;
 const CHEVRON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M16 24L32 40L48 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></svg>"#;
 const CHEVRON_RIGHT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M24 16L40 32L24 48" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></svg>"#;
 
+/// #5232: the application bar's glyphs, our own strokes on the 64 grid.
+const HOME: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M10 31L32 12L54 31M17 26L17 52L47 52L47 26M27 52L27 38L37 38L37 52" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const SETTINGS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 8L32 16M32 48L32 56M8 32L16 32M48 32L56 32M15 15L21 21M43 43L49 49M15 49L21 43M43 21L49 15" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="32" cy="32" r="14" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="32" cy="32" r="5" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const HELP: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="23" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M25 26A7 7 0 1 1 35 32C33 33 32 35 32 37L32 39" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="32" cy="46" r="3" fill="currentColor"/></svg>"#;
+const BUG_REPORT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M20 32A12 12 0 0 1 44 32L44 40A12 12 0 0 1 20 40Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M32 30L32 52M20 34L10 34M44 34L54 34M21 46L12 52M43 46L52 52M24 14L28 21M40 14L36 21" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const HEART: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 52L13 33A13 13 0 0 1 32 17A13 13 0 0 1 51 33Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const CLOSE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M20 20L44 44M44 20L20 44" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+
 /// CamCraft's kit icon data: one colour role (`line`, the stroke of both
-/// masters) and the two masters. The role's light and dark values only
+/// masters) and the masters. The role's light and dark values only
 /// show where a caller paints without an ink; the kit's controls pass one.
 const DATA: IconData = IconData {
     role_names: &["line"],
@@ -30,7 +42,16 @@ const DATA: IconData = IconData {
     accent_names: &[],
     accents: &[],
     accent_variants: &[],
-    masters: &[(KIT_GLYPHS[0], "flat", CHEVRON), (KIT_GLYPHS[1], "flat", CHEVRON_RIGHT)],
+    masters: &[
+        (KIT_GLYPHS[0], "flat", CHEVRON),
+        (KIT_GLYPHS[1], "flat", CHEVRON_RIGHT),
+        (KIT_GLYPHS[2], "flat", HOME),
+        (KIT_GLYPHS[3], "flat", SETTINGS),
+        (KIT_GLYPHS[4], "flat", HELP),
+        (KIT_GLYPHS[5], "flat", BUG_REPORT),
+        (KIT_GLYPHS[6], "flat", HEART),
+        (KIT_GLYPHS[7], "flat", CLOSE),
+    ],
     aliases: &[],
     icon_accents: &[],
     danger_accent: "",
@@ -55,12 +76,13 @@ mod tests {
     use super::*;
     use crate::egui_app::test_harness::Harness;
 
-    /// Each master resolves in our set and paints pixels at the size the
+    /// Each master (the chevrons and, since #5232, the application bar's
+    /// glyphs) resolves in our set and paints pixels at the size the
     /// kit draws it (an empty role or a wrong grid paints none).
     #[test]
     fn the_kit_chevrons_resolve_and_paint_pixels() {
         ensure_installed();
-        for name in ["chevron", "chevron_right"] {
+        for name in ["chevron", "chevron_right", "home", "settings", "help", "bug_report", "heart", "close"] {
             let r = icons::resolve(name);
             assert!(!r.placeholder, "{name} resolves to the placeholder");
             for dark in [false, true] {

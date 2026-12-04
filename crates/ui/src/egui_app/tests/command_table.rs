@@ -244,7 +244,8 @@ fn file_menu_text_and_generate_in_ribbon_and_menu() {
 
 /// #1953: the menu bar's coarse layout. The six menus sit in one row at
 /// the top of the window, in bar order, and the ribbon (its workspace tabs
-/// and its cells) starts below them.
+/// and its cells) starts below them. Since #5232 the row is in the kit's
+/// application bar (`app_bar::layout_window_app_bar` has the whole bar).
 #[test]
 fn layout_window_menu_bar() {
     let mut h = shell_harness();
@@ -255,11 +256,17 @@ fn layout_window_menu_bar() {
     let mut bottom = f32::NEG_INFINITY;
     for m in panes::Menu::ALL {
         let r = h.get_by_role_and_label(Role::Button, &format!("{} menu", m.title())).rect();
-        // The harness wraps the frame in an 8 px margin.
-        assert!(r.top() >= 0.0 && r.bottom() <= 8.0 + bar_h + 1.0, "{} menu {r:?} leaves the bar", m.title());
+        // The harness wraps the frame in an 8 px margin. The File button
+        // is the kit's (26 points) and centres on the 36 point bar (#5232).
+        let bar = egui::Rect::from_min_max(egui::pos2(r.left(), 8.0), egui::pos2(r.right(), 8.0 + bar_h));
+        assert!(r.center().y >= bar.top() && r.center().y <= bar.bottom(), "{} menu {r:?} leaves the bar", m.title());
+        let r = r.intersect(bar);
+        assert!(r.height() >= bar_h.min(18.0) - 0.5, "{} menu {r:?} shows too little in the bar", m.title());
         assert!(r.left() > last_x, "{} menu is out of bar order", m.title());
         if let Some(y) = row {
-            assert!((r.top() - y).abs() < 1.0, "{} menu leaves the row", m.title());
+            // #5232: File is the kit's button and the others are egui's menu
+            // titles; the two kinds centre on the bar with their own heights.
+            assert!((r.top() - y).abs() < 6.0, "{} menu leaves the row", m.title());
         }
         row = Some(r.top());
         last_x = r.left();

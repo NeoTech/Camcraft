@@ -217,13 +217,10 @@ pub(crate) fn draw(
     hover: Option<egui::Pos2>,
 ) {
     let ink = super::ground_ink::cube();
-    let stroke = egui::Stroke::new(1.0, ink.edge);
-    let g = ink.button;
-    ui.painter().rect_filled(
-        bar,
-        BAR_RADIUS,
-        egui::Color32::from_rgba_unmultiplied(g, g, g, 160),
-    );
+    let stroke = egui::Stroke::new(1.0, ink.rim);
+    // The ribbon is a kit navigation card: panel ground, border rim.
+    ui.painter().rect_filled(bar, BAR_RADIUS, ink.bar);
+    ui.painter().rect_stroke(bar, BAR_RADIUS, stroke, egui::StrokeKind::Inside);
     for &(kind, r) in nav {
         let active = match kind {
             Nav::Frame | Nav::Iso => false,
@@ -247,10 +244,10 @@ pub(crate) fn draw(
         if hov && state.drag.is_none() {
             resp.on_hover_text(tip);
         }
-        let fill = if hov { ink.button.saturating_add(28) } else { ink.button };
-        ui.painter().rect_filled(r, 5.0, egui::Color32::from_gray(fill));
+        let fill = if hov { ink.button_hover } else { ink.button };
+        ui.painter().rect_filled(r, 5.0, fill);
         if ink.outline_buttons {
-            // The light ground outlines the button like a cube face.
+            // The light ground outlines the button like a kit control.
             ui.painter().rect_stroke(r, 5.0, stroke, egui::StrokeKind::Inside);
         }
         let s = egui::Stroke::new(1.4, if active { ink.glyph_on } else { ink.glyph_off });

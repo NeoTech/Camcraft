@@ -12,6 +12,8 @@
 
 pub mod arclen;
 pub mod laws;
+#[cfg(test)]
+mod laws_tests;
 pub mod lead;
 pub mod lead_plan;
 pub mod nest;

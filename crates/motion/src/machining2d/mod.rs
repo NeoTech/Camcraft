@@ -24,6 +24,7 @@ mod arc_biarc;
 mod arc_cross;
 mod arc_proof;
 mod arc_side;
+mod arc_sweep;
 mod arc_touch;
 mod arc_leads;
 mod arcs;

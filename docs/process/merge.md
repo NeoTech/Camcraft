@@ -65,7 +65,8 @@ skill and this layer disagree, this layer is correct.
      the final head follows in class SAME or MECHANICAL. A `P1` PR also has
      two counted reviews by different agents on that head, and its targeted
      heavy step where "Heavy lanes at review" gives it one (**Review
-     tier**).
+     tier**). A gate of **Quick gate takeover** counts as the author's
+     quick gate.
   5. Its kind can merge now (**When PRs merge**). These merges wait:
      - An outside PR, and a PR that changes a file in `.github/`. The
        maintainer merges them.
@@ -128,6 +129,35 @@ skill and this layer disagree, this layer is correct.
     it. Its hold is in **Side branch**: after a sync, no sub-PR merges
     until the local batch gate on the head of the side branch is green. The
     result (head sha, table) is a comment on the sync PR.
+- **Post-merge cancel** (#5369). No agent cancels a post-merge gate run on
+  its own decision. This holds for a queued run, a running run, a stalled
+  run and a run that a run of a newer head of `main` covers.
+  - Only the maintainer cancels a post-merge run. He does it on a request,
+    after deliberation.
+  - An agent that sees a reason for a cancel sends the request as an ASK
+    (**ASK, one time, without a stop**). The ASK names each run id and the
+    reason.
+  - An agent can do the cancel only with a `Maintainer:` line of his that
+    names those runs (**The maintainer's word**). It cancels no other run.
+    It logs each cancel on #3303: the run id, its commit and the line.
+  - A cancelled run is not green. The **Post-merge hold** reads the run of
+    the current head of `main`.
+- **Quick gate takeover** (#5369). Merge loop condition 4 needs the
+  author's quick gate on the final head. A different agent can run that
+  gate when one of these is true:
+  - the head moved after the author's last quick gate;
+  - the author does not answer an `ORDER` for the gate, with its one
+    repeat (**Orders over coor**, ACK row);
+  - the author is held (**A hold stops new work only**).
+  - The agent is a collaborator agent inside its declared capacity, and
+    it holds the build lease of its host. Before it starts, it posts a
+    takeover record (`takeover` skill) or a writer record on the PR.
+  - The agent is never the agent of a counted review of that head.
+  - It runs `cargo xtask gate quick --base origin/main` on the exact
+    head. It posts the result on the PR with the full head sha, the table
+    of the steps and its `Agent:` line.
+  - It pushes nothing. A fix of a red gate stays with the author, or
+    follows **Take over**.
 - **Maintainer bulk merge** (#5358). The maintainer can order a bulk merge
   on `main`. His order is a `Maintainer:` line on #681 (**The maintainer's
   word**) that names a bulk merge. Then the merger merges in bulk when

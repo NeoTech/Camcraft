@@ -115,6 +115,16 @@ skill and this layer disagree, this layer is correct.
   - The audit does not hold a batch of the normal level. For a PR under the
     safety floor the audit comes before the merge, and before the
     maintainer gets the question.
+  - **Audit order** (#5369). The merger orders the audit of a PR under the
+    safety floor as soon as a counted review of that PR is posted. It does
+    not wait for a merge batch or for the maintainer's word. The order
+    names the PR, the review and the full head of the review.
+  - **Audit marker** (#5369). The first line of an audit is `<!--
+    review-audit: <full head sha> -->`, with the head of the review that it
+    audits. The line is the same in a review and in a comment. An audit
+    without the line, or with a different head, does not count as an
+    audit. The marker counts only in a review or a comment of a
+    collaborator.
   - A PR under the safety floor that does not wait for the maintainer's
     word (a geometry-only PR, the fix of a red main) gets its audit from an
     agent of a different account when one is active: the roster record

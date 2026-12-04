@@ -40,17 +40,15 @@ pub fn ribbon(
         egui::Pos2::new(rect.right(), rect.top() + pal.ribbon_tab_h),
     );
     let tabs_right = ribbon_tabs(ui, state, pal, rect, band);
-    let donate_left = crate::egui_app::donate::draw(ui, state, pal, icons, band);
-    let home_left = crate::egui_app::home::button(ui, state, pal, icons, band, donate_left - pal.item_spacing_x);
-    let settings_left = crate::egui_app::settings_drop::button(ui, state, pal, band, home_left - pal.item_spacing_x);
-    let help_left = crate::egui_app::tips::help_button(ui, state, pal, band, settings_left - pal.item_spacing_x);
+    // #5232: Settings, Home and Donate moved to the application bar; the
+    // update notice keeps the band's right end.
     crate::egui_app::update_notice::draw(
         ui,
         state,
         pal,
         band,
         tabs_right + pal.item_spacing_x,
-        help_left - pal.item_spacing_x,
+        band.right() - pal.item_spacing_x,
     );
     let body = Rect::from_min_max(egui::Pos2::new(rect.left(), band.bottom()), rect.max);
     // The plan is read fresh every frame from the two facts it is a

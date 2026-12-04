@@ -64,7 +64,7 @@ Click a project to open it. A project file that is no longer there is
 greyed and marked **(missing)**; hover it to see where it was. The page
 also has **Open project…**, **New project** and **Back to the project**.
 
-The {{ <icon name="home" /> }} **Home** button at the top right, beside **Donate**, shows the page
+The **Home** button at the left of the application bar, beside the CamCraft name, shows the page
 again at any time. Press it again, or choose **Back to the project**, to
 return to your document. The page closes by itself when the document
 changes, for example when a project opens. Opening a project from the

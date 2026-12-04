@@ -5,6 +5,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod arc_pieces;
 mod arc_turn_kinds;
 mod arcs;
 mod climb_direction;

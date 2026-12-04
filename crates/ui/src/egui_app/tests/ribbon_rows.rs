@@ -151,7 +151,7 @@ mod issue_2064_pins {
     fn walk_accent_lines(shape: &egui::Shape, accent: egui::Color32, out: &mut Vec<f32>) {
         match shape {
             egui::Shape::LineSegment { points, stroke }
-                if stroke.color == accent && points[0].y < 60.0 && (points[0].y - points[1].y).abs() < 1.0 =>
+                if stroke.color == accent && points[0].y < crate::egui_app::panes::menu_bar_h(&crate::egui_app::theme::Tokens::DARK) + 36.0 && (points[0].y - points[1].y).abs() < 1.0 =>
             {
                 out.push(stroke.width);
             }

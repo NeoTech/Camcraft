@@ -73,6 +73,22 @@ pub fn toggle(state: &mut State, role: StartExitRole) {
     }
 }
 
+/// The tab whose Start point / Exit point groups take the viewport pick of
+/// `params`, or `None` for a kind that has no viewport pick (#4674): the
+/// Lead in / Lead out tab for the contour, the slots and Bore; Geometry
+/// for the Face (#3998), Drill and Thread (#3960).
+#[must_use]
+pub(crate) fn pick_tab(params: &OpParams) -> Option<usize> {
+    use crate::egui_app::op_tabs::{SEC_GEO, SEC_LEADS, has_section};
+    match params {
+        OpParams::Contour { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } | OpParams::Bore { .. } => Some(SEC_LEADS),
+        OpParams::Face { .. } | OpParams::Drill { .. } | OpParams::Thread { .. } => {
+            Some(if has_section(params.kind(), SEC_LEADS) { SEC_LEADS } else { SEC_GEO })
+        }
+        _ => None,
+    }
+}
+
 /// Whether viewport clicks currently route to Start/Exit point picking.
 #[must_use]
 pub fn collecting(state: &State) -> bool {
@@ -80,8 +96,7 @@ pub fn collecting(state: &State) -> bool {
         && !state.op_ui.name.is_empty()
         && state.panels_open.properties
         && state.properties_shown
-        && state.op_tab == crate::egui_app::op_tabs::SEC_LEADS
-        && matches!(state.op_ui.params, OpParams::Contour { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. })
+        && pick_tab(&state.op_ui.params) == Some(state.op_tab)
         && state.pane_target() == UiTarget::Operation(state.op_ui.name.clone())
 }
 
@@ -109,7 +124,21 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     // #3325: both slot kinds take the same viewport pick as the 2D Contour.
     let kind = state.op_ui.params.kind().info().label;
     let tilted = state.op_ui.params.tilt().is_some();
-    let (OpParams::Contour { picks, .. } | OpParams::Slot { picks, .. } | OpParams::TrochoidalSlot { picks, .. }) = &mut state.op_ui.params else {
+    if pick_tab(&state.op_ui.params).is_none() {
+        state.op_ui.start_exit_pick = None;
+        return;
+    }
+    // #3960: a hole kind takes the centre of the hole that the click is on.
+    let mut at = Point2::new(x, y);
+    if let OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } = &state.op_ui.params {
+        let Some(centre) = hole_under_click(holes, at) else {
+            state.status = format!("{kind}: that click is on no hole of this operation - click on one of its holes for the {}", role.label());
+            return;
+        };
+        at = centre;
+    }
+    let (x, y) = (at.x, at.y);
+    let Some(picks) = state.op_ui.params.path_picks_mut() else {
         state.op_ui.start_exit_pick = None;
         return;
     };
@@ -117,7 +146,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         state.status = format!("{kind}: clear tilt before picking the {}", role.label());
         return;
     }
-    let pick = camcraft_app::path_picks::PathPick::xy(Point2::new(x, y));
+    let pick = camcraft_app::path_picks::PathPick::xy(at);
     let list = match role {
         StartExitRole::Start => &mut picks.start,
         StartExitRole::Exit => &mut picks.exit,
@@ -139,6 +168,22 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     );
 }
 
+/// How far outside a hole's circle a click still snaps to that hole, mm:
+/// the click of an edge pick rides the rim, and a pick of the bore wall
+/// lands a few pixels off.
+const HOLE_SNAP: f64 = 0.5;
+
+/// The centre of the hole that `at` is on (inside its circle plus
+/// [`HOLE_SNAP`]); the nearest centre wins. `None` when `at` is on no hole.
+fn hole_under_click(holes: &[camcraft_app::drilling::Hole], at: Point2) -> Option<Point2> {
+    holes
+        .iter()
+        .map(|h| (h.xy, (at.x - h.xy.x).hypot(at.y - h.xy.y), h.radius))
+        .filter(|(_, d, r)| d.is_finite() && r.is_finite() && *d <= r + HOLE_SNAP)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(c, _, _)| c)
+}
+
 /// Screen-space viewport uv segment `([u0, v0], [u1, v1])`.
 pub(crate) type Seg = ([f32; 2], [f32; 2]);
 
@@ -151,15 +196,21 @@ pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
     if !state.panels_open.properties
         || !state.properties_shown
         || state.op_ui.name.is_empty()
-        || state.op_tab != crate::egui_app::op_tabs::SEC_LEADS
+        || pick_tab(&state.op_ui.params) != Some(state.op_tab)
         || state.pane_target() != UiTarget::Operation(state.op_ui.name.clone())
     {
         return (start_segs, exit_segs);
     }
-    let (OpParams::Contour { picks, top_z, tilt: None, .. }
-    | OpParams::Slot { picks, top_z, tilt: None, .. }
-    | OpParams::TrochoidalSlot { picks, top_z, .. }) = &state.op_ui.params else {
-        return (start_segs, exit_segs);
+    let (picks, top_z) = match &state.op_ui.params {
+        OpParams::Contour { picks, top_z, tilt: None, .. }
+        | OpParams::Slot { picks, top_z, tilt: None, .. }
+        | OpParams::TrochoidalSlot { picks, top_z, .. }
+        | OpParams::Bore { picks, top_z, .. }
+        | OpParams::Drill { picks, top_z, .. }
+        | OpParams::Thread { picks, top_z, .. } => (picks, top_z),
+        // #3998: the Face's rows are cut at `cut_z`.
+        OpParams::Face { picks, cut_z, tilt: None, .. } => (picks, cut_z),
+        _ => return (start_segs, exit_segs),
     };
     let Some(op) = model::find_by_name(&state.world, &state.op_ui.name)
         .and_then(|e| model::operation_of(&state.world, &e))

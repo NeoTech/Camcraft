@@ -83,4 +83,53 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
             state.pending.push_back(CommandKind::DeleteByName(name.to_owned()));
         }
     });
+    chain_edit(ui, state, name, &profile);
+}
+
+/// The most chain rows one profile row lists (a big drawing stays usable).
+const MAX_CHAIN_ROWS: usize = 100;
+
+/// #5049: tick chains, name a layer and "Move chains to layer", or
+/// "Split into parts": each button queues one undoable command; a
+/// refusal shows as the page's setup error.
+fn chain_edit(ui: &mut Ui, state: &mut State, name: &str, profile: &camcraft_app::schema::Sketch) {
+    let chains = profile.data.chains();
+    let rows: Vec<_> = chains.all().take(MAX_CHAIN_ROWS).map(|c| (c.id(), c.is_closed(), c.layer().to_owned())).collect();
+    let total = chains.closed.len() + chains.open.len();
+    if total > rows.len() {
+        ui.label(RichText::new(format!("{name}: first {} of {total} chains listed", rows.len())).weak());
+    }
+    let mut picks = state.sketch_ui.chain_picks.get(name).cloned().unwrap_or_default();
+    for (i, (id, closed, layer)) in rows.iter().enumerate() {
+        let mut on = picks.contains(id);
+        let label = format!("{name} chain {} · {} · {layer}", i + 1, if *closed { "closed" } else { "open" });
+        if ui.checkbox(&mut on, label).changed() {
+            if on {
+                picks.insert(*id);
+            } else {
+                picks.remove(id);
+            }
+        }
+    }
+    if picks.is_empty() {
+        state.sketch_ui.chain_picks.remove(name);
+    } else {
+        state.sketch_ui.chain_picks.insert(name.to_owned(), picks.clone());
+    }
+    let mut layer = state.sketch_ui.layer_drafts.get(name).cloned().unwrap_or_default();
+    prop_grid(ui, &format!("stock_profile_layer_grid_{name}"), |ui| {
+        let l = ui.label("Target layer");
+        ui.add(egui::TextEdit::singleline(&mut layer)).labelled_by(l.id);
+        ui.end_row();
+    });
+    state.sketch_ui.layer_drafts.insert(name.to_owned(), layer.clone());
+    ui.horizontal(|ui| {
+        if ui.button("Move chains to layer").clicked() {
+            let chains = picks.iter().copied().collect();
+            state.pending.push_back(CommandKind::MoveChainsToLayer { name: name.to_owned(), chains, layer: layer.clone() });
+        }
+        if ui.button("Split into parts").clicked() {
+            state.pending.push_back(CommandKind::SplitSketch { name: name.to_owned() });
+        }
+    });
 }

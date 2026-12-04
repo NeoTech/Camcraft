@@ -14,6 +14,7 @@
 mod cards;
 mod dock;
 mod fold;
+mod fold_pill;
 mod fold_state;
 mod setups;
 #[cfg(test)]
@@ -38,6 +39,19 @@ use super::theme::Tokens;
 /// pane that draws this frame, inside that pane's card.
 pub(crate) trait PaneBody {
     fn draw(&mut self, ui: &mut egui::Ui, tab: &Tab);
+
+    /// The picture that is the ground under the cards (#5354): the 3D
+    /// view's target, drawn over the whole of `ground_of`. `None` keeps
+    /// the plain viewport colour.
+    fn ground(&self) -> Option<egui::TextureId> {
+        None
+    }
+}
+
+/// The workspace ground in `ui` (the central panel, its margin included):
+/// the area the 3D view covers under the cards (#5354).
+pub(crate) fn ground_of(ui: &egui::Ui) -> Rect {
+    cards::ground_of(ui)
 }
 
 /// One pane of the main area as the last frame laid it out: its active
@@ -57,20 +71,24 @@ pub(crate) struct PaneRect {
 #[derive(Clone)]
 pub(crate) struct Workspace {
     dock: DockState<Tab>,
+    /// Whether the last frame drew a pill for each folded pane. While it
+    /// did, a folded pane takes no room; when the view has no room for a
+    /// pill, the pane keeps its chip strip (#5230).
+    pills_fit: bool,
 }
 
 impl Workspace {
     /// The default three panes: Browser | Viewport | Properties.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn default_layout() -> Self {
-        Self { dock: dock::build_dock() }
+        Self { dock: dock::build_dock(), pills_fit: true }
     }
 
     /// The layout the window starts with (#2339): the last setup the user
     /// saved or loaded, when auto-load is on and it reads back; otherwise
     /// the default, with the refusal on the status line.
     pub(crate) fn start(state: &mut State) -> Self {
-        Self { dock: setups::start_dock(state) }
+        Self { dock: setups::start_dock(state), pills_fit: true }
     }
 
     /// Whether `tab` is in the workspace - docked or floating.
@@ -145,7 +163,7 @@ impl Workspace {
     /// The fold law (#4483), once a frame before the panes lay out.
     /// Returns whether the shell must ask for one more frame.
     pub(crate) fn hold_folds(&mut self, folds: &mut Vec<(Tab, f32, f32)>) -> bool {
-        fold::settle(&mut self.dock, folds)
+        fold::settle(&mut self.dock, folds, self.pills_fit)
     }
 
     /// The whole arrangement as one JSON value for a saved setup (#2339),
@@ -159,7 +177,7 @@ impl Workspace {
     /// one that breaks the permanence law, is refused by name.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn load(value: &serde_json::Value) -> Result<Self, String> {
-        setups::decode(value).map(|dock| Self { dock })
+        setups::decode(value).map(|dock| Self { dock, pills_fit: true })
     }
 
     /// The panes of the main area as the last frame laid them out.
@@ -210,10 +228,14 @@ impl Workspace {
         cards::show(ui, &mut self.dock, pal, body);
     }
 
-    /// Draw the title chip of each folded side pane, after the panes drew.
-    /// A click on a chip unfolds that pane.
+    /// Draw the pill of each folded side pane at its corner of the view
+    /// (#5230), after the panes drew. A click on a pill unfolds that pane.
     pub(crate) fn chips(&mut self, ui: &mut egui::Ui, state: &mut State, pal: &Tokens) {
         let tab_bar = cards::tab_bar_height(ui, pal);
-        fold::chips(ui, &mut self.dock, state, pal, tab_bar);
+        let fit = fold_pill::pills(ui, &mut self.dock, state, pal, tab_bar);
+        if fit != self.pills_fit {
+            self.pills_fit = fit;
+            ui.ctx().request_repaint();
+        }
     }
 }
