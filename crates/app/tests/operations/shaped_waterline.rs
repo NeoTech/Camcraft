@@ -2,13 +2,14 @@
 //! over the command surface: a filleted step plans at the stated
 //! stepdown, its wall pass sits at the planner's contact pad, verify
 //! measures the rest (the step marks are a scallop note) and the program
-//! posts; a convex fillet is followed the same way; a vertical corner tighter than the cutter is reported as rest
-//! the cutter cannot form, which holds the post; and every other pattern
-//! refuses those tools by name, saying which pattern cuts with them.
+//! posts; a convex fillet into a top is followed the same way; a vertical
+//! corner tighter than the cutter is reported as rest the cutter cannot
+//! form, which holds the post; and every other pattern refuses those
+//! tools by name, saying which pattern cuts with them.
 //!
 //! Provenance: our own synthetic parts (a step with a concave fillet,
-//! extruded; a block edge with a convex fillet, extruded; an L with a filleted inside corner, extruded); no vendor
-//! material consulted.
+//! extruded; a block edge with a convex fillet, extruded; an L with a
+//! filleted inside corner, extruded); no vendor material consulted.
 //!
 //! Gate map (M4.4): covers app::operation (finish3d_tool, finish3d_shaped,
 //! the 3D Finish arm), motion::finishing3d (shaped_waterline),
@@ -225,15 +226,18 @@ fn convex_section(n: usize) -> Vec<(f64, f64)> {
     s
 }
 
-/// The issue's own case: the cutter follows a convex fillet. The levels
-/// over it (z 9 to 11) step around the round, the wall pass below it sits
-/// at the contact pad, the steps are a scallop note, nothing is named as
-/// rest the cutter cannot form, and the program posts.
+/// The issue's own case: the cutter follows a convex fillet into a top.
+/// The levels over it (z 9 to 11) step around the round, and the step
+/// over the highest level (z 11 to the top at 12) is bounded as a step
+/// mark, as between two levels. The wall pass below the round sits at the
+/// contact pad, nothing is named as rest the cutter cannot form, and the
+/// program posts. Bottom is z 5, over the sharp corner of the floor and
+/// the wall, which a bull-nose cannot form (the L pins hold that case).
 fn assert_follows_convex(tool: &str, corner_r: f64) {
     let (world, mut h) = world_of(extrude(&convex_section(24)), 12.0, tool);
-    let t = generate_in(&world, &mut h, tool, finish(FinishPattern::Waterline, Some(1.0)));
+    let t = generate_in(&world, &mut h, tool, finish_between(FinishPattern::Waterline, Some(1.0), 11.0, 5.0));
     let got = levels(&t);
-    let want = [11.0, 10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0];
+    let want = [11.0, 10.0, 9.0, 8.0, 7.0, 6.0, 5.0];
     assert!(got.len() == want.len() && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-9), "{tool}: levels {got:?}");
     for z in [5.0, 6.0, 7.0, 8.0] {
         let x = t

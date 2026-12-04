@@ -32,7 +32,12 @@ post), as before. The model is sampled on every facet in the band the
 levels cut, from the lowest level to one stepdown over the highest. For
 each sample, the distance along its outward normal to the swept cutter
 (exact sections: a level move's sweep, a vertical move's stretched
-flutes, an oblique move in poses) is the rest there. Where the rest is
+flutes, an oblique move in poses) is the rest there. A ray that leaves
+the band through its top ends there: over the highest level, the floor of
+a next level one stepdown up bounds the step as it does between two
+levels. Without that, a convex fillet running into a top over the highest
+level read as stock the levels missed (3.6 mm on the convex pin) and held
+the post of a clean path. Where the rest is
 over the tolerance, the cutter is posed to touch the sample and backed off
 along the normal until the solid sweep finds it clear of the model; how
 far it had to back off is what that cutter cannot form there. The verdicts:
@@ -44,7 +49,8 @@ far it had to back off is what that cutter cannot form there. The verdicts:
   (a bull-nose's corner stands up to that off near-flat ground between two
   levels a stepdown apart), shown as a scallop note; it does not hold the
   post, as for every scallop. With a corner radius at or over the stepdown,
-  one missing level also fits this bound;
+  one missing level also fits this bound, and so does a missing highest
+  level on a slope (a wall still shows it);
 - more: an envelope finding, which holds the post.
 
 Not judged, and said so: a sample farther than the cutter radius plus the

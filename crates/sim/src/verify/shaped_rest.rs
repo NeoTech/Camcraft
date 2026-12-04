@@ -17,7 +17,11 @@
 //!   tolerance. A sample no cut comes within one tool radius plus one
 //!   stepdown of is no claim of this operation - a floor or a top
 //!   between the levels, left to another operation, as the ball law
-//!   leaves untouched columns.
+//!   leaves untouched columns. A ray that leaves the band through its
+//!   top ends there: above the highest level, the next level's floor a
+//!   stepdown up bounds the step as it does between two levels, so a
+//!   slope over the highest level (a convex fillet into a top) reads as a
+//!   step mark, not as stock the levels missed.
 //! - **form limit** `f`, only where `r` is over the tolerance: how far
 //!   along `n` the cutter must stand when it is posed to touch `p` and
 //!   may enter the model by no more than the gouge allowance
@@ -32,7 +36,8 @@
 //!   marks the stated stepdown leaves - between two levels a stepdown
 //!   apart, a corner of radius `rc` stands at most `stepdown + rc` off
 //!   near-flat ground: [`Warning::Scallop`], advisory. With `rc` at or
-//!   over the stepdown, a single missing level fits this bound too.
+//!   over the stepdown, a single missing level fits this bound too, and
+//!   so does a missing highest level on a slope (a wall still shows it).
 //! - else stock the cutter could reach and the levels left:
 //!   [`Warning::Envelope`] rest, which holds the post.
 //! - A sample facing down (no upright cutter reaches under it), or more
@@ -217,16 +222,27 @@ impl<'p> Cuts<'p> {
     }
 
     /// The rest along `n` from `p`: where the ray first meets a sweep,
-    /// within `cap`, and the move it meets. `None` past `cap`. Every step
-    /// is more than `eps`, so the ray ends.
-    fn ray(&mut self, p: Point3, n: Point3, cap: f64, eps: f64) -> Option<(f64, usize)> {
+    /// within `cap`, and the move it meets. A ray that reaches the plane
+    /// `z = ceil` first ends there, against the nearest sweep it passed
+    /// (else the nearest within `cap` of `p`). `None` past `cap`, or at
+    /// the plane with no sweep within `cap`. Every step is more than
+    /// `eps`, so the ray ends.
+    fn ray(&mut self, p: Point3, n: Point3, cap: f64, eps: f64, ceil: f64) -> Option<(f64, usize)> {
         let reach = 0.5 * self.sec.r.max(4.0 * eps);
-        let mut t = 0.0;
+        let to_ceil = if n.z > 1e-12 { ((ceil - p.z) / n.z).max(0.0) } else { f64::INFINITY };
+        let (mut t, mut passed) = (0.0, None);
         while t <= cap {
+            if t >= to_ceil {
+                let at = passed.or_else(|| self.near(p, cap).map(|(_, at)| at));
+                return at.map(|at| (to_ceil, at));
+            }
             let q = Point3::new(p.x + n.x * t, p.y + n.y * t, p.z + n.z * t);
             match self.near(q, reach) {
                 Some((d, at)) if d <= eps => return Some((t, at)),
-                Some((d, _)) => t += d,
+                Some((d, at)) => {
+                    passed = Some(at);
+                    t += d;
+                }
                 None => t += reach,
             }
         }
@@ -339,7 +355,7 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, cutter: Cutter, tol: f6
             if p.z + sec.rc * (n.z - 1.0) < z_lo - 1e-6 {
                 continue;
             }
-            let Some((r, at)) = cuts.ray(p, n, cap, eps) else { continue };
+            let Some((r, at)) = cuts.ray(p, n, cap, eps, band.1) else { continue };
             if r <= tol {
                 continue;
             }
