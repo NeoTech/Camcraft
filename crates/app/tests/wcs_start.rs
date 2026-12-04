@@ -115,6 +115,7 @@ fn finish() -> OpParams {
         pencil_reference: None,
         fill_openings: None,
         waterlines: true,
+        stepdown: None,
         picks: Default::default(),
     }
 }

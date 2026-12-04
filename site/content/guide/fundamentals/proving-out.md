@@ -46,15 +46,20 @@ cannot see a clamp you forgot to enter or a wrong tool length.
 - **"Not judged" is not "fine".** If a check cannot run to completion, for
   example a hidden-material scan that hits its budget, that is reported as
   not judged and holds the post, never counted as zero. In Envelope mode, a
-  straight, upright bull-nose cut is checked for gouges against the model
-  solid; any arc or tilted bull-nose cut fails closed as a gouge. Envelope
-  does not measure remaining stock for bull-nose cutters. After the
+  straight, upright flat end mill or bull-nose cut is checked for gouges
+  against the model solid; any arc or tilted cut with those tools fails
+  closed as a gouge. For a 3D Finish Waterline with those cutters, Envelope
+  then measures the remaining stock: step marks between levels show as a
+  scallop note, and stock in a corner tighter than the cutter is named
+  (MCP kind `rest_unformed`) and holds the post. For any other flat or
+  bull-nose cut, Envelope does not measure remaining stock. After the
   upright geometry check completes, it reports
-  `bull-nose rest unmeasured from move <n>` (MCP kind `rest_unjudged`) and
-  holds the post rather than treating remaining stock as zero. An arc or
-  tilted cut that cannot be judged reports a gouge instead, without this
-  rest warning. (Milling
-  Envelope operations still require ball-nose tools.)
+  `flat or bull-nose rest unmeasured from move <n>` (MCP kind
+  `rest_unjudged`) and holds the post rather than treating remaining stock
+  as zero. An arc or tilted cut that cannot be judged reports a gouge
+  instead, without this rest warning. (3D Finish takes a flat end mill or
+  bull-nose in its Waterline pattern only; the other milling Envelope
+  operations still require ball-nose tools.)
 - **Setup sheets** list each setup's tools in change order, with estimated
   time, for the operator.
 
