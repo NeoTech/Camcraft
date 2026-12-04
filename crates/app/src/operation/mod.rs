@@ -66,6 +66,8 @@ use crate::model;
 use crate::schema::Operation;
 use crate::verify::{self, VerifyContext, Warning};
 
+mod floor_stock;
+pub(crate) use floor_stock::floor_stock_depth_refusal;
 mod heights;
 pub use heights::*;
 mod radial_heights;

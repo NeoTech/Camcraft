@@ -708,7 +708,7 @@ pub(crate) fn overlay_labels(state: &State, aspect: f64) -> Vec<([f32; 2], [f32;
                 // number and carry no parenthetical.
                 let u = state.units();
                 let value = crate::height_display::value(state, p.z);
-                let chip = if p.src.is_fixed() {
+                let mut chip = if p.src.is_fixed() {
                     format!("{} · {} {}", state.op_ui.name, p.name, value)
                 } else {
                     // A work-offset plane names the setup's WCS and its
@@ -730,6 +730,13 @@ pub(crate) fn overlay_labels(state: &State, aspect: f64) -> Vec<([f32; 2], [f32;
                         units::len_signed(p.src.offset, u, 2),
                     )
                 };
+                if matches!(p.name, "Bottom" | "Cut")
+                    && let Some(stock) = state.op_ui.params.floor_stock().filter(|stock| *stock != 0.0)
+                {
+                    chip.push_str(" (Floor stock ");
+                    chip.push_str(&units::len_signed(stock, u, 2));
+                    chip.push(')');
+                }
                 out.push((uv, p.rgb, chip));
             }
         }
@@ -1190,6 +1197,16 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
     let src_owned = state.op_ui.src();
     let src = Some(&src_owned);
     let resolve = |h| crate::height_memo::height(world, setup, src, draft.tilt(), h).ok();
+    let cut_depth = |h| {
+        let z = resolve(h)?;
+        match draft.floor_stock() {
+            Some(stock) if stock != 0.0 => {
+                let cut = z + stock;
+                cut.is_finite().then_some(cut)
+            }
+            _ => Some(z),
+        }
+    };
     let mut out = Vec::new();
     let clr = draft.clearance();
     if let Some(z) = resolve(clr) {
@@ -1323,7 +1340,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
         // stages: then its Top is the first level, drawn like the depth
         // kinds' Top, with the finished Cut below it.
         operation::OpParams::Face { top_z, cut_z, .. } => {
-            let cut = resolve(*cut_z);
+            let cut = cut_depth(*cut_z);
             if let (Some(t), Some(c)) = ((*top_z).to_owned(), cut)
                 && let Some(tz) = resolve(t)
                 && tz != c
@@ -1460,7 +1477,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
                     skip_rect: stands(z),
                 });
             }
-            if let Some(z) = resolve(*bottom_z) {
+            if let Some(z) = cut_depth(*bottom_z) {
                 out.push(HeightPlane {
                     z,
                     src: *bottom_z,

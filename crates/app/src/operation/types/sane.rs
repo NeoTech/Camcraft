@@ -73,6 +73,9 @@ impl OpParams {
         if let Some(why) = self.tilt().and_then(|t| t.refusal()) {
             return Some(why);
         }
+        if let Some(why) = self.floor_stock_refusal() {
+            return Some(why);
+        }
         if self.predrilled_elsewhere() {
             return Some(PREDRILLED_POCKET_ONLY.into());
         }
@@ -178,6 +181,7 @@ impl OpParams {
         let links_ok = links_ok && self.path_picks().refusal().is_none();
         tilt_ok
             && links_ok
+            && self.floor_stock_refusal().is_none()
             && match self {
             // The plasma door (#670): the parameter set's own sanity.
             OpParams::PlasmaProfile(p) => p.is_sane(),

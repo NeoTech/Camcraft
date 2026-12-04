@@ -350,6 +350,9 @@ impl SetOperationSetup {
             .ok_or_else(|| CommandError::NotFound(op_name.to_string()))?;
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{op_name}' is not an operation")))?;
+        if let Some(why) = prev.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         if let Some(t) = target
             && !setup::exists(world, t)
         {

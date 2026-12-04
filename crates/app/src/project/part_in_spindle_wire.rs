@@ -32,7 +32,13 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let finished = if holds_contour_finish { mounted.max(super::file::CONTOUR_FINISH_PROJECT_VERSION) } else { mounted };
     // #4596: a persistent model group steps above every other step.
     let holds_model_group = entities.iter().any(|entity| matches!(entity.kind, Some(EntityKind::ModelGroup)));
-    if holds_model_group { finished.max(super::file::MODEL_GROUP_PROJECT_VERSION) } else { finished }
+    let grouped = if holds_model_group { finished.max(super::file::MODEL_GROUP_PROJECT_VERSION) } else { finished };
+    // #4718: nonzero floor stock steps above every other step.
+    let holds_floor_stock = entities
+        .iter()
+        .filter_map(|entity| entity.operation.as_ref())
+        .any(|operation| operation.params.has_nonzero_floor_stock());
+    if holds_floor_stock { grouped.max(FLOOR_STOCK_PROJECT_VERSION) } else { grouped }
 }
 
 pub(super) fn check(file: &ProjectFile) -> Result<(), ProjectError> {

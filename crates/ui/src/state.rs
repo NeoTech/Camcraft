@@ -1154,7 +1154,7 @@ impl Default for OpUi {
             // carries this clearance into every kind, so the draft
             // default must already be the seed shape the panes display -
             // quick-add and the retype menu then say the same thing.
-            params: OpParams::Face { holes: Default::default(),
+            params: OpParams::Face { floor_stock: 0.0, holes: Default::default(),
                 tilt: None,
                 stepover: 3.0,
                 clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
@@ -3639,11 +3639,13 @@ impl State {
             CommandKind::PostProgramFile(path) => self.post_program_path(path),
             CommandKind::PostProgramFolder(dir) => self.post_program_folder(dir),
             CommandKind::Undo => {
-                self.status = if self.history.undo(&self.world) {
-                    self.doc_version += 1;
-                    String::from("undo")
-                } else {
-                    String::from("nothing to undo")
+                self.status = match self.history.try_undo(&self.world) {
+                    Ok(true) => {
+                        self.doc_version += 1;
+                        String::from("undo")
+                    }
+                    Ok(false) => String::from("nothing to undo"),
+                    Err(why) => why.into(),
                 };
             }
             CommandKind::Redo => {

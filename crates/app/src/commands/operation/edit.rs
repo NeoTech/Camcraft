@@ -56,11 +56,10 @@ impl EditOperationParams {
         name: &str,
         coolant: operation::CoolantMode,
     ) -> Result<Self, CommandError> {
-        let Some(entity) = model::find_by_name(world, name) else {
-            return Err(CommandError::NotFound(name.to_string()));
-        };
-        let prev = model::operation_of(world, &entity)
-            .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        let prev = Self::current(world, name)?;
+        if let Some(why) = prev.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         let next = Operation { coolant, ..prev.clone() };
         Ok(EditOperationParams { name: name.to_string(), prev, next })
     }
@@ -74,6 +73,9 @@ impl EditOperationParams {
         after: operation::AfterOperation,
     ) -> Result<Self, CommandError> {
         let prev = Self::current(world, name)?;
+        if let Some(why) = prev.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         let next = Operation { after, ..prev.clone() };
         Ok(EditOperationParams { name: name.to_string(), prev, next })
     }
@@ -202,6 +204,13 @@ impl EditOperationParams {
 }
 
 impl Command for EditOperationParams {
+    fn undo_refusal(&self) -> Option<&'static str> {
+        if self.next.params.face_floor_stock_refusal().is_none() {
+            return self.prev.params.face_floor_stock_refusal();
+        }
+        None
+    }
+
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
@@ -291,6 +300,10 @@ impl ChangeOperationKind {
 }
 
 impl Command for ChangeOperationKind {
+    fn undo_refusal(&self) -> Option<&'static str> {
+        self.prev.params.face_floor_stock_refusal()
+    }
+
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
@@ -324,6 +337,9 @@ impl EditOperationLinks {
         };
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        if let Some(why) = prev.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         let mut next = Operation {
             stamp: None,
             ..prev.clone()

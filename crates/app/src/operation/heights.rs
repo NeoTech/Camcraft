@@ -250,6 +250,9 @@ pub fn resolve_params_with(
     params: &OpParams,
     resolve: &dyn Fn(Height) -> Option<f64>,
 ) -> Result<ResolvedHeights, String> {
+    if let Some(why) = params.face_floor_stock_refusal() {
+        return Err(why.into());
+    }
     let req = |what: &str, h: Height| -> Result<f64, String> {
         resolve(h).ok_or_else(|| unresolved_msg(what, h, world, setup, src))
     };
@@ -488,6 +491,7 @@ pub fn resolve_params_with(
             opt("Retract Z", *retract_z)?,
         ),
     };
+    let bottom = super::floor_stock::offset(params, bottom, top.or(face_top))?;
     Ok(ResolvedHeights { clearance, top, bottom, face_top, retract })
 }
 

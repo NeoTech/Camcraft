@@ -8,6 +8,8 @@
 //! Provenance: our own command and MCP contract.
 
 mod common;
+#[path = "cut_recipe/floor_stock.rs"]
+mod floor_stock;
 #[path = "cut_recipe/picks.rs"]
 mod picks;
 #[path = "cut_recipe/relief.rs"]
@@ -34,6 +36,7 @@ const TOOL: &str = "EM-0600-4FL";
 
 fn face_params() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,

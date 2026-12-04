@@ -379,7 +379,7 @@ fn history_state(env: &Env) -> Value {
 }
 
 pub(super) fn undo(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    if !env.history.undo(&env.world) {
+    if !env.history.try_undo(&env.world)? {
         return Err("nothing to undo".into());
     }
     let mut out = history_state(env);

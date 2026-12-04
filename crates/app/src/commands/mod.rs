@@ -279,6 +279,10 @@ pub trait Command {
     fn apply(&self, world: &World);
     /// Exact inverse of `apply`.
     fn invert(&self, world: &World);
+    /// Refuse an inverse that would restore an invalid Face from a saved job.
+    fn undo_refusal(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 // Globally unique identities survive Undo/Redo but never a replacement edit or document.
@@ -375,6 +379,20 @@ impl History {
     }
 
     pub fn undo(&mut self, world: &World) -> bool {
+        self.try_undo(world).unwrap_or(false)
+    }
+
+    /// Check a contiguous undo before any step changes the document.
+    #[must_use]
+    pub fn undo_refusal(&self, steps: usize) -> Option<&'static str> {
+        self.done.iter().rev().take(steps).find_map(|entry| entry.command.undo_refusal())
+    }
+
+    /// Attempt one inverse, leaving both stacks intact on refusal.
+    pub fn try_undo(&mut self, world: &World) -> Result<bool, &'static str> {
+        if let Some(why) = self.undo_refusal(1) {
+            return Err(why);
+        }
         match self.done.pop() {
             Some(command) => {
                 tracing::debug!("undo");
@@ -383,9 +401,9 @@ impl History {
                 for frame in &mut self.groups {
                     frame.start_len = frame.start_len.min(self.done.len());
                 }
-                true
+                Ok(true)
             }
-            None => false,
+            None => Ok(false),
         }
     }
 

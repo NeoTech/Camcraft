@@ -302,6 +302,28 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
+/// v92 (#4718), conditional: an operation has nonzero floor stock.
+/// An older reader must refuse the file, since dropping the allowance
+/// changes the regenerated cut depth. Zero keeps the earlier format. A
+/// floor-stock file has the current PROJECT_VERSION shape plus the key,
+/// and may also hold the records of the other conditional steps
+/// (`apply.rs`). The step stands above v90 (and above #4719's open v91)
+/// so that every earlier conditional reader refuses a floor-stock file.
+pub const FLOOR_STOCK_PROJECT_VERSION: u32 = 92;
+const _: () = assert!(
+    FLOOR_STOCK_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && FLOOR_STOCK_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION
+        && FLOOR_STOCK_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION,
+    "the floor stock step of #4718 must stand above every other conditional step"
+);
+// v92 is not the next ladder number. If PROJECT_VERSION moves, a v92 file
+// (the v88 shape plus the key) would read as the new version and skip its
+// migrations. Stop the build so that a person maps v92 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v92 (#4718) reads as the v88 shape: map the floor stock step again when PROJECT_VERSION moves"
+);
+
 /// v79 (#3368), a conditional step of the release it shipped in: only
 /// a file that held a flat or ball taper tip said 79, and an older
 /// reader had to refuse such a file rather than read the tip as sharp
@@ -322,7 +344,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary };
     let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
-    if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish }
+    let grouped = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
+    if FLOOR_STOCK_PROJECT_VERSION > grouped { FLOOR_STOCK_PROJECT_VERSION } else { grouped }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

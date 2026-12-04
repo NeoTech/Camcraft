@@ -511,7 +511,7 @@ mod path_tests {
                 "Face1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(19.5),
@@ -681,7 +681,7 @@ mod path_tests {
                 "Skin1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Contour { tilt: None,
+                OpParams::Contour { floor_stock: 0.0, tilt: None,
                     stock_to_leave: 0.0,
                     clearance_z: Height::fixed(20.0),
                     retract_z: Height::fixed(15.0),
@@ -839,7 +839,7 @@ mod preview_tests {
                 name: "Face1".into(),
                 tool: "EM-0400-2FL".into(),
                 src: SrcRef::Stock,
-                params: OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(19.5),
@@ -878,7 +878,7 @@ mod preview_tests {
         // read, never a leftover from the last generation.
         state.pending.push_back(CommandKind::EditOperationParams {
             name: "Face1".into(),
-            params: OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(10.0),
@@ -1181,7 +1181,7 @@ mod feature_pick_tests {
                 "G1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(4.5),
@@ -1414,7 +1414,7 @@ mod height_plane_tests {
     use camcraft_app::tools::catalog;
 
     fn contour(clearance_z: Height) -> OpParams {
-        OpParams::Contour { tilt: None,
+        OpParams::Contour { floor_stock: 0.0, tilt: None,
             stock_to_leave: 0.0,
             clearance_z,
             retract_z: Height::fixed(15.0),
@@ -1442,7 +1442,7 @@ mod height_plane_tests {
     }
 
     fn pocket() -> OpParams {
-        OpParams::Pocket { pass_start: Default::default(), rest: None, tilt: None, blend_radius: None,
+        OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None, tilt: None, blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             stepover: 3.0,
             stock_to_leave: 0.0,
@@ -1552,7 +1552,7 @@ mod height_plane_tests {
     fn height_planes_stand_in_only_when_the_level_is_undrawn() {
         let staged = state_with(
             "F1",
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(18.0),
@@ -1578,7 +1578,7 @@ mod height_plane_tests {
         // Unstaged: region_z IS the cut, one outline at one level.
         let flat = state_with(
             "F2",
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(18.0),
@@ -1630,6 +1630,24 @@ mod height_plane_tests {
         let lines = height_plane_lines(&state);
         assert_eq!(count_at(&lines, 30.0, CLEARANCE_RGB), 8, "the plane moved with the draft");
         assert_eq!(count_at(&lines, 25.0, CLEARANCE_RGB), 0, "and not half-old");
+    }
+
+    #[test]
+    fn floor_stock_is_explained_on_the_effective_bottom_plane() {
+        let mut params = contour(Height::fixed(25.0));
+        let OpParams::Contour { bottom_z, floor_stock, .. } = &mut params else {
+            panic!("contour");
+        };
+        *bottom_z = Height::of(HeightReference::TopOfStock, -15.0);
+        *floor_stock = 1.0;
+        let state = state_with("C1", params);
+        let cut = height_planes(&state).into_iter().find(|p| p.name == "Bottom").expect("bottom plane");
+        assert_eq!(cut.z, 6.0);
+        let labels = overlay_labels(&state, 800.0 / 600.0);
+        let label = labels.iter().map(|(_, _, text)| text).find(|text| text.contains("Bottom"))
+            .expect("bottom label");
+        assert!(label.contains("Bottom 6.00") && label.contains("-15.00")
+            && label.contains("Floor stock +1.00"), "{label}");
     }
 
     #[test]
@@ -1722,7 +1740,7 @@ mod height_plane_tests {
         // level it will never cut. Staged, Top appears at the first level,
         // and editing the draft walks it live, the same honesty rule the
         // depth kinds follow.
-        let face_at = |top_z: Option<Height>| OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        let face_at = |top_z: Option<Height>| OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 8.0,
             clearance_z: Height::fixed(15.0),
             cut_z: Height::fixed(2.0),
@@ -1772,7 +1790,7 @@ mod height_plane_tests {
         // what the corner label rides on, not an accident of the last
         // resolve. Fixed planes stay bare - their number is the whole
         // story - and moving the source walks the chip with it.
-        let params = OpParams::Contour { tilt: None,
+        let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::of(HeightReference::TopOfStock, 5.0),
             retract_z: Height::fixed(15.0),
@@ -1841,7 +1859,7 @@ mod height_plane_tests {
         // The same reference with G54 never placed: no rectangle at a
         // guessed z, no chip claiming a number. The planes that DO
         // resolve keep theirs - an honest mixed state, drawn as one.
-        let params = OpParams::Contour { tilt: None,
+        let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(25.0),
             retract_z: Height::fixed(15.0),

@@ -360,6 +360,62 @@ fn catalog_tool(name: &str) -> Tool {
 }
 
 #[test]
+fn floor_stock_project_version_is_conditional_and_round_trips() {
+    use operation::OpType;
+
+    const TOOL: &str = "EM-0400-2FL";
+    assert_eq!(project::FLOOR_STOCK_PROJECT_VERSION, 92);
+    for kind in [OpType::Face, OpType::Contour, OpType::Pocket] {
+        for allowance in [0.0, -0.0, 0.5, -0.5] {
+            let world = new_world();
+            let mut history = History::default();
+            let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 };
+            history.execute(
+                &world,
+                SetStock::new(&world, stock, Location::default()).expect("stock"),
+            );
+            history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
+            let mut params = operation::seed_params(kind.ordinal());
+            match &mut params {
+                OpParams::Face { floor_stock, cut_z, top_z, stepdown, .. } => {
+                    *floor_stock = allowance;
+                    *cut_z = Height::fixed(5.0);
+                    *top_z = Some(Height::fixed(10.0));
+                    *stepdown = Some(2.0);
+                }
+                OpParams::Contour { floor_stock, bottom_z, top_z, .. }
+                | OpParams::Pocket { floor_stock, bottom_z, top_z, .. } => {
+                    *floor_stock = allowance;
+                    *bottom_z = Height::fixed(5.0);
+                    *top_z = Height::fixed(10.0);
+                }
+                _ => panic!("unexpected operation kind {kind:?}"),
+            }
+            history.execute(
+                &world,
+                CreateOperation::new(&world, "Cut", TOOL, SrcRef::Stock, params).expect("operation"),
+            );
+            let version = if allowance == 0.0 {
+                project::PROJECT_VERSION
+            } else {
+                project::FLOOR_STOCK_PROJECT_VERSION
+            };
+            let text = project::save_text(&world).expect("save");
+            let doc: serde_json::Value = serde_json::from_str(&text).expect("saved JSON");
+            assert_eq!(doc["version"].as_u64(), Some(u64::from(version)));
+            assert_eq!(text.contains("\"floor_stock\""), allowance != 0.0);
+
+            let reopened = new_world();
+            project::open(&reopened, &text).expect("open saved operation");
+            let entity = model::find_by_name(&reopened, "Cut").expect("loaded entity");
+            let loaded = model::operation_of(&reopened, &entity).expect("loaded operation");
+            assert_eq!(loaded.params.floor_stock(), Some(allowance));
+            assert_eq!(project::collect(&reopened).version, version);
+        }
+    }
+}
+
+#[test]
 fn tools_and_generated_operations_round_trip() {
     let path = tmp_path("cam");
     let world = new_world();
@@ -384,7 +440,7 @@ fn tools_and_generated_operations_round_trip() {
             "Face1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(19.5),
@@ -482,7 +538,7 @@ fn arc_move_round_trips() {
             "Skin1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Contour { tilt: None,
+            OpParams::Contour { floor_stock: 0.0, tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(20.0),
                 retract_z: Height::fixed(15.0),
@@ -564,7 +620,7 @@ fn a_stated_pose_round_trips_verbatim() {
             "Face1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 5.0,
                 clearance_z: Height::fixed(15.0),
                 cut_z: Height::fixed(9.0),
@@ -981,7 +1037,7 @@ fn v5_roundtrips_retract_and_auto() {
             "Pocket1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Pocket { pass_start: Default::default(), rest: None, blend_radius: None, tilt: None,
+            OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None, blend_radius: None, tilt: None,
                 links: camcraft_app::links::Links::PLANAR,
                 stepover: 1.0,
                 stock_to_leave: 0.0,
@@ -1091,7 +1147,7 @@ fn patch_selection_round_trips() {
                 entity: "boss".into(),
                 feature: FeatureSel::Patch(pid),
             }]),
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(4.5),
@@ -1167,7 +1223,7 @@ fn a_selection_round_trips_and_stays_ok() {
         })
         .map(|c| c.id)
         .expect("a horizontal rim edge");
-    let params = OpParams::Contour { tilt: None,
+    let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),
         retract_z: Height::fixed(8.0),
@@ -2683,6 +2739,7 @@ fn level_link_choice_round_trips_and_the_default_writes_no_key() {
             ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
         );
         let params = OpParams::Contour {
+            floor_stock: 0.0,
             tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(10.0),
@@ -2775,7 +2832,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
             "C1",
             "EM-0600-4FL",
             SrcRef::Entity("part".into()),
-            OpParams::Contour { tilt: None,
+            OpParams::Contour { floor_stock: 0.0, tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),
                 retract_z: Height::fixed(8.0),
@@ -2853,7 +2910,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
             "C2",
             "EM-0600-4FL",
             SrcRef::Selection(items),
-            OpParams::Contour { tilt: None,
+            OpParams::Contour { floor_stock: 0.0, tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),
                 retract_z: Height::fixed(8.0),
