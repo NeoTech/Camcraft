@@ -260,17 +260,17 @@ pub(super) fn raster_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
     typed_group(ui, u, EXIT_GROUP, exit, "the last row ends on the side nearest this point; a side that the row count cannot reach from the start corner is refused by name", Some((StartExitRole::Exit, help)), &mut picks.exit);
 }
 
-/// #3325: the Trace's Start point and Exit point groups, typed in model
-/// X and Y on the tab where its "Not taken" lines stood. Other kinds draw
-/// nothing here.
+/// #3325: the Trace and Engrave Start point and Exit point groups, typed in
+/// model X and Y on the tab where their "Not taken" lines stood. Other kinds
+/// draw nothing here.
 pub(super) fn trace_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
-    let OpParams::Trace { picks, .. } = params else {
+    let (OpParams::Trace { picks, .. } | OpParams::Engrave { picks, .. }) = params else {
         return;
     };
     let start = ["Start point stated", "Start X", "Start Y", "Clear start"];
     let exit = ["Exit point stated", "Exit X", "Exit Y", "Clear exit"];
-    typed_group(ui, u, START_GROUP, start, "the traced loop nearest this point is cut first, from where the point meets its line; a point far from every loop is refused by name", None, &mut picks.start);
-    typed_group(ui, u, EXIT_GROUP, exit, "the traced loop nearest this point is cut last, and its pass starts and stops where the point meets its line; a start and an exit at two places of one loop are refused by name", None, &mut picks.exit);
+    typed_group(ui, u, START_GROUP, start, "the loop nearest this point is cut first, from where the point meets its line; a point far from every loop is refused by name", None, &mut picks.start);
+    typed_group(ui, u, EXIT_GROUP, exit, "the loop nearest this point is cut last, and its pass starts and stops where the point meets its line; a start and an exit at two places of one loop are refused by name", None, &mut picks.exit);
 }
 
 /// One typed pick group: a switch, the X and Y rows, a Clear button and

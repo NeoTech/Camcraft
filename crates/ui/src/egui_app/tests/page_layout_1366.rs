@@ -93,7 +93,7 @@ fn layout_shell_ribbon_captions_at_1366() {
 fn layout_page_operation_pocket_at_1366() {
     let _g = snapshot_guard();
     let mut h = laptop();
-    h.get_by_role_and_label(Role::Button, "Operation menu").click();
+    h.get_by_role_and_label(Role::Button, "Operations menu").click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Milling 2D").hover();
     h.run_steps(2);

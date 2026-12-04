@@ -1,7 +1,7 @@
 //! The viewport's bottom furniture layout (#1198 fix round): where the
-//! control ribbon's neighbours sit - the legend at the bottom-right and the
-//! empty-document line - so that nothing overlaps anything at any pane width
-//! down to the hud's minimum.
+//! control ribbon's neighbours sit - the hint line under the Display pill
+//! (revD slice 5, #5231) and the empty-document line - so that nothing
+//! overlaps anything at any pane width down to the hud's minimum.
 //!
 //! Provenance: our own viewport layout, written for the #1198 maintainer
 //! review; no vendor material consulted.
@@ -13,10 +13,10 @@
 #[cfg(test)]
 use super::viewport_bar::bar_rect;
 
-/// The control legend the shell paints at the pane's bottom-right while the
-/// pointer is over the viewport (or a drag runs). Its text lives here so the
-/// layout and the tests measure the same string the shell draws.
-pub(crate) const LEGEND: &str = "LMB pick / drag-orbit · MMB orbit · RMB pan · wheel · F frame";
+/// The hint line the shell paints under the Display pill (#5231). Its text
+/// lives here so the layout and the tests measure the same string the shell
+/// draws.
+pub(crate) const LEGEND: &str = "Left pick, drag orbit, middle pan, wheel zoom, F fit all";
 /// The empty-document line the shell paints until a model exists.
 pub(crate) const EMPTY_LINE: &str = "No model yet - File > Model imports an STL, STEP or OBJ file";
 const LEGEND_INSET: f32 = 12.0;
@@ -27,10 +27,12 @@ const EMPTY_TOP: f32 = 24.0;
 /// The clear space kept between two pieces of furniture (and from the cube).
 pub(crate) const GAP: f32 = 8.0;
 
-/// Where the legend's bottom-right anchor sits: inset from the pane's corner.
+/// Where the hint line sits: centred under the pill, in the row between the
+/// pill's bottom edge and the pane's (`viewport_bar::HINT_ROW`).
 #[must_use]
-pub(crate) fn legend_anchor(pane: egui::Rect) -> egui::Pos2 {
-    pane.max - egui::vec2(LEGEND_INSET, LEGEND_INSET)
+pub(crate) fn hint_rect(pane: egui::Rect, bar: egui::Rect, size: egui::Vec2) -> egui::Rect {
+    let row_mid = (bar.max.y + pane.max.y) * 0.5;
+    egui::Rect::from_center_size(egui::pos2(bar.center().x, row_mid), size)
 }
 
 /// The text wrap width of the bottom furniture: the pane less the inset on
@@ -79,9 +81,9 @@ fn lift_above(r: egui::Rect, obstacle: egui::Rect) -> egui::Rect {
 
 /// The placement rule, pure on the pane, the cube and the measured sizes:
 /// 1. The ribbon is centred on the bottom edge and has priority.
-/// 2. The legend stays at the bottom-right corner while it clears the ribbon
-///    by `GAP`; where it would meet the ribbon it sits on its own line
-///    directly above the ribbon, right-aligned as before.
+/// 2. The hint line (the legend) sits centred under the ribbon. Where it
+///    would meet the ribbon (a wrapped line taller than its row) it sits
+///    on its own line directly above the ribbon.
 /// 3. The empty-document line is centred at its base height. It lifts above
 ///    the ribbon if it meets it, then above the legend if the legend is drawn
 ///    and it meets that too - so the line moves up by the legend's lift.
@@ -94,15 +96,14 @@ pub(crate) fn place_with_bar(
     empty: Option<egui::Vec2>,
     bar: egui::Rect,
 ) -> Placed {
-    let anchor = legend_anchor(pane);
-    let bottom_line = egui::Rect::from_min_size(
-        egui::pos2(anchor.x - legend.x, anchor.y - legend.y),
-        legend,
-    );
+    let under = hint_rect(pane, bar, legend);
     let fits = |r: egui::Rect| {
-        r.min.y >= pane.min.y && cube.is_none_or(|c| !r.expand(GAP).intersects(c))
+        r.min.y >= pane.min.y
+            && r.max.y <= pane.max.y
+            && cube.is_none_or(|c| !r.expand(GAP).intersects(c))
     };
-    let legend_rect = Some(lift_above(bottom_line, bar)).filter(|r| fits(*r));
+    let hint = if under.intersects(bar) { lift_above(under, bar) } else { under };
+    let legend_rect = Some(hint).filter(|r| fits(*r));
     let empty_rect = empty.and_then(|size| {
         let centre = egui::pos2(
             pane.center().x,
@@ -232,19 +233,15 @@ mod tests {
                         "{a} {ra:?} leaves the {w} x {h} pane"
                     );
                 }
-                if w == 1600.0 {
-                    assert_eq!(
-                        f.placed.legend.map(|r| r.max),
-                        Some(legend_anchor(pane)),
-                        "a wide pane keeps the legend on the bottom line"
-                    );
-                }
-                if w == min_w
-                    && let Some(r) = f.placed.legend
-                {
+                // #5231: at every width the hint line sits centred under
+                // the pill, in its own row.
+                let r = f.placed.legend;
+                assert!(r.is_some(), "the hint line is drawn on a {w} x {h} pane");
+                if let Some(r) = r {
+                    assert!(r.min.y >= f.placed.bar.max.y, "the hint line {r:?} is under the pill");
                     assert!(
-                        (r.max.y - (f.placed.bar.min.y - GAP)).abs() < 1e-3,
-                        "at the minimum the legend lifts onto its own line above the ribbon"
+                        (r.center().x - f.placed.bar.center().x).abs() < 1e-3,
+                        "the hint line is centred on the pill"
                     );
                 }
             }

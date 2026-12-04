@@ -7,7 +7,7 @@ use crate::operation::types::sel::{lead_sane, FeatureSel};
 
 /// The refusal of pre-drilled entry on a kind that does not read it (#1449).
 pub const PREDRILLED_POCKET_ONLY: &str =
-    "pre-drilled entry is read by the 2D Pocket only so far - turn it off for this operation kind";
+    "pre-drilled entry is read by the 2D Pocket and the 2D Adaptive only so far - turn it off for this operation kind";
 
 /// The refusal of the Adaptive strategy on 2D Pocket (#1517): Adaptive
 /// clearing lives in the 2D Adaptive operation only.
@@ -44,9 +44,10 @@ impl OpParams {
         (on && trochoidal).then_some(ARC_TURNS_TROCHOIDAL)
     }
 
-    /// Pre-drilled entry asked on a kind other than the 2-D Pocket.
+    /// Pre-drilled entry asked on a kind other than the 2-D Pocket and the
+    /// 2-D Adaptive (#1449, fourth slice).
     fn predrilled_elsewhere(&self) -> bool {
-        !matches!(self, OpParams::Pocket { .. }) && self.links().is_some_and(|l| l.approach.predrilled)
+        !matches!(self, OpParams::Pocket { .. } | OpParams::Adaptive2D { .. }) && self.links().is_some_and(|l| l.approach.predrilled)
     }
 
     /// A Bore's entry word: plunge, ramp or helix, by name otherwise.

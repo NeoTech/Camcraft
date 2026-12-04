@@ -7,7 +7,7 @@
 use egui::Color32;
 
 use super::colorvision::{MIN_DE00, Semantic, ink, palette_for};
-use super::ground_ink::{Overlay, cube_ink, dimmed, light_ground, overlay_ink, wire_ink};
+use super::ground_ink::{Overlay, cube_ink, dimmed, hint_ink, light_ground, overlay_ink, wire_ink};
 use super::{contrast, cvd, theme::Tokens};
 use camcraft_app::schema::ColorVision;
 
@@ -240,4 +240,27 @@ fn the_dark_title_bar_wears_the_header_ground() {
     let dark = Tokens::DARK.visuals();
     assert_eq!(dark.widgets.open.weak_bg_fill, Tokens::DARK.ink_alt);
     assert_eq!(dark.widgets.open.fg_stroke.color, Tokens::DARK.text);
+}
+
+/// #5231: the hint line under the Display pill reads at the body tier
+/// (4.5:1) on the viewport ground, in both built-in themes, and also when a
+/// table's viewport ground does not match its own hint ink (a light table
+/// with a dark viewport, a dark table with a light one).
+#[test]
+fn the_hint_line_reads_at_the_body_tier_on_the_viewport_ground() {
+    let mut cases = vec![("dark", Tokens::DARK), ("light", Tokens::LIGHT)];
+    let mut light_on_dark = Tokens::LIGHT;
+    light_on_dark.viewport = Tokens::DARK.viewport;
+    let mut dark_on_light = Tokens::DARK;
+    dark_on_light.viewport = Tokens::LIGHT.viewport;
+    cases.push(("light table, dark viewport", light_on_dark));
+    cases.push(("dark table, light viewport", dark_on_light));
+    for (what, t) in cases {
+        let ink = hint_ink(&t);
+        assert_eq!(ink.a(), 255, "{what}: the hint ink is opaque over the ground");
+        let r = contrast::ratio(ink, t.viewport);
+        assert!(r >= contrast::BODY, "{what}: the hint reads {r:.2}:1 on the viewport ground");
+    }
+    // The built-in tables keep their own hint inks.
+    assert_eq!(hint_ink(&Tokens::LIGHT), Tokens::LIGHT.viewport_hint);
 }

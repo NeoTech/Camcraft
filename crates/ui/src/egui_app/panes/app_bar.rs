@@ -217,14 +217,17 @@ fn help_menu(ui: &Ui, state: &mut State, bar: Rect, at: Option<f32>) {
         .style(egui::containers::menu::menu_style)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
         .open_memory(set)
-        .show(|ui| {
-            if crate::egui_app::layout::button(ui, "Tips").clicked() {
-                state.tips_open = true;
-            }
-            if crate::egui_app::layout::button(ui, "User guide").clicked() {
-                browser_open::open(ui, state.browser_build, "help-browser", help_result_id(), HELP_URL);
-            }
-        });
+        .show(|ui| help_rows(ui, state));
+}
+
+/// The Help rows, in the kit's Help button and in the Help menu (#4498).
+pub(super) fn help_rows(ui: &mut Ui, state: &mut State) {
+    if crate::egui_app::layout::button(ui, "Tips").clicked() {
+        state.tips_open = true;
+    }
+    if crate::egui_app::layout::button(ui, "User guide").clicked() {
+        browser_open::open(ui, state.browser_build, "help-browser", help_result_id(), HELP_URL);
+    }
 }
 
 fn donate_hidden_id() -> Id {

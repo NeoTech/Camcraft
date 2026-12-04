@@ -2093,6 +2093,10 @@ pub struct State {
     /// #4483: each folded side pane, its open share and its split width
     /// (`workspace::fold::PaneFolds`). View state, like the dock it belongs to.
     pub(crate) pane_folds: Vec<(crate::egui_app::shell::Tab, f32, f32)>,
+    /// #5231 on #5230: the bottom edge (screen y) of the lowest fold pill
+    /// at the view's left, as the last frame drew it; `None` when no pill
+    /// stands there. The heights key card starts below it. View state.
+    pub(crate) left_pill_bottom: Option<f32>,
     /// The browser row whose retype menu stands open (M9.1): the op's
     /// name, anchored to its row and recomputed per frame like the
     /// ribbon's dropdowns - a frame fact, not a document fact; the
@@ -2599,6 +2603,7 @@ impl State {
             setup_name_draft: String::new(),
             panel_setup_ask: None,
             pane_folds: Vec::new(),
+            left_pill_bottom: None,
             tree_menu: None,
             retype_confirm: None,
             rename_draft: None,

@@ -22,6 +22,7 @@ use crate::state::{CommandKind, State, UiTarget};
 
 const INSERT: &str = "TN-1600-0R8";
 const THREAD_INSERT: &str = "TD-1732-60";
+const BLADE: &str = "GT-0300";
 
 /// A mounted lathe, bar stock, a turning insert and one operation of
 /// `ty` named "Op" (the registry's quick-add seed), on the Geometry tab.
@@ -34,8 +35,13 @@ fn opened(ty: OpType) -> Harness<'static, State> {
         yaw_deg: 0.0,
     });
     state.drain_actions();
-    // Threading cuts with a threading insert; the other kinds with a turning insert.
-    let name = if ty == OpType::Threading { THREAD_INSERT } else { INSERT };
+    // Threading cuts with a threading insert, the groove kinds with a
+    // grooving blade, the other kinds with a turning insert.
+    let name = match ty {
+        OpType::Threading => THREAD_INSERT,
+        OpType::GrooveRough | OpType::GrooveFinish => BLADE,
+        _ => INSERT,
+    };
     let insert = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog insert");
     state.history.execute(&state.world, AddTool::new(&state.world, name, insert).expect("tool"));
     let kind = KindInfo::ALL.iter().position(|k| k.ty == ty).expect("the kind");
@@ -68,7 +74,9 @@ fn draft(h: &Harness<'static, State>) -> PathPicks {
 #[test]
 fn the_turning_kinds_show_both_point_groups_off_by_default() {
     // #3331 slice 2: Chamfering, Taper Turning and Multi-Pass Turning too.
-    let kinds = [OpType::Facing, OpType::ProfileRough, OpType::ProfileFinish, OpType::Chamfering, OpType::TaperTurning, OpType::MultiPassTurning];
+    // Slice 3: Groove Rough and Groove Finish.
+    let od = [OpType::Facing, OpType::ProfileRough, OpType::ProfileFinish, OpType::Chamfering, OpType::TaperTurning, OpType::MultiPassTurning];
+    let kinds = od.into_iter().chain([OpType::GrooveRough, OpType::GrooveFinish]);
     for ty in kinds {
         let harness = opened(ty);
         for label in [START_GROUP, EXIT_GROUP, "Start point stated", "Exit point stated"] {

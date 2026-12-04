@@ -68,7 +68,7 @@ fn display_button_toggles_the_menu_and_wire_works_from_each_mode() {
 fn bar_fits_its_buttons() {
     assert_eq!(NAVS.len(), NAV_COUNT, "NAV_COUNT sizes the ribbon");
     let count = NAVS.len() as f32;
-    let width = count * NAV_PX + (count - 1.0) * NAV_GAP + 2.0 * PAD;
+    let width = (count - 1.0) * NAV_PX + DISPLAY_W + (count - 1.0) * NAV_GAP + 2.0 * PAD;
     assert!((BAR_W - width).abs() < 1e-6, "the ribbon is as wide as its buttons");
     let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 600.0));
     let bar = bar_rect(pane);
@@ -219,9 +219,12 @@ fn every_bottom_toolbar_button_explains_its_action_on_hover() {
 
 #[test]
 fn bottom_toolbar_does_not_show_tooltips_outside_or_when_hover_is_suppressed() {
+    // The bar paints the Display button's word in each frame; that is no
+    // tooltip.
+    let quiet = |text: String| text.trim() == DISPLAY_WORD;
     for kind in NAVS {
-        assert!(hover_text(kind, true, true).is_empty(), "{kind:?}: pointer outside toolbar");
-        assert!(hover_text(kind, false, false).is_empty(), "{kind:?}: hover suppressed during drag");
+        assert!(quiet(hover_text(kind, true, true)), "{kind:?}: pointer outside toolbar");
+        assert!(quiet(hover_text(kind, false, false)), "{kind:?}: hover suppressed during drag");
     }
 }
 
@@ -283,3 +286,37 @@ fn typed_move_and_turn_respect_units_and_refuse_bad_input() {
 #[path = "viewport_bar_tooltip_tests.rs"]
 mod tooltip_tests;
 
+
+/// #5231: the ribbon has revD's card corners (radius 8, not round ends), at
+/// rest and when the Move / Rotate controls row extends it; each button
+/// stays inside the corner curve.
+#[test]
+fn the_ribbon_has_revd_card_corners_at_rest_and_extended() {
+    let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 600.0));
+    let bar = bar_rect(pane);
+    let r = pill_radius();
+    assert!((r - 8.0).abs() < 1e-6, "revD's card radius");
+    assert!(r < bar.height() * 0.5, "not round ends");
+    for (_, b) in buttons(bar) {
+        assert!(bar.contains_rect(b), "button {b:?} is inside the ribbon");
+    }
+    assert!(bar.max.y <= pane.max.y - HINT_ROW, "the pill leaves the hint line its row");
+}
+
+/// #5231: the Display button is wide, carries the word "Display" and keeps
+/// its place; the buttons after it shift right and the row stays inside the
+/// ribbon.
+#[test]
+fn the_display_button_is_wide_and_the_row_stays_in_the_ribbon() {
+    let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 600.0));
+    let bar = bar_rect(pane);
+    let row = buttons(bar);
+    let (_, d) = row.iter().find(|(k, _)| *k == Nav::Display).expect("the Display button");
+    assert!((d.width() - DISPLAY_W).abs() < 1e-6, "the Display button has room for its word");
+    assert_eq!(DISPLAY_WORD, "Display");
+    for pair in row.windows(2) {
+        assert!(pair[0].1.max.x + NAV_GAP - 1e-4 <= pair[1].1.min.x, "buttons do not overlap: {pair:?}");
+    }
+    let last = row.last().expect("buttons").1;
+    assert!((bar.max.x - PAD - last.max.x).abs() < 1e-3, "the last button ends at the ribbon's padding");
+}

@@ -99,10 +99,14 @@ pub(super) fn apply_holder_button(ui: &mut Ui, state: &mut State) {
 fn describe_row(r: &PickerRow, u: Unit) -> String {
     match r {
         PickerRow::Entry(e) => describe(e, u),
-        PickerRow::Weldon { taper: t, bores } | PickerRow::Shrink { taper: t, bores } => {
+        PickerRow::Weldon { taper: t, bores } | PickerRow::Shrink { taper: t, bores } | PickerRow::Hydraulic { taper: t, bores } => {
             let l = |v: f64| units::len(v, u, 2);
             let b: Vec<String> = bores.iter().map(|b| format!("Ø{}", l(*b))).collect();
-            let kind = if matches!(r, PickerRow::Shrink { .. }) { "shrink fit" } else { "Weldon" };
+            let kind = match r {
+                PickerRow::Shrink { .. } => "shrink fit",
+                PickerRow::Hydraulic { .. } => "hydraulic expansion",
+                _ => "Weldon",
+            };
             format!(
                 "{} {} Ø{} × {} {}; {kind}, bore for the tool's shank: {}",
                 t.name,
@@ -131,6 +135,9 @@ fn describe(e: &HolderEntry, u: Unit) -> String {
         Clamp::Weldon { bore, body_d } => format!("Weldon bore Ø{}, body Ø{}", l(bore), l(body_d)),
         Clamp::Shrink { bore, nose_d, body_d } => {
             format!("shrink-fit bore Ø{}, nose Ø{}, body Ø{}", l(bore), l(nose_d), l(body_d))
+        }
+        Clamp::Hydraulic { bore, nose_d, body_d } => {
+            format!("hydraulic expansion bore Ø{}, tool side Ø{}, body Ø{}", l(bore), l(nose_d), l(body_d))
         }
     };
     match e.taper {

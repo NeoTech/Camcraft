@@ -17,31 +17,34 @@ pub(in crate::egui_app) const MODIFY: &str = "Modify";
 pub(in crate::egui_app) const INSPECT: &str = "Inspect";
 pub(in crate::egui_app) const VIEW: &str = "View";
 
-/// The menu bar's top-level menus, in bar order.
+/// The menu bar's top-level menus, in bar order (#4498: the revD set).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::egui_app) enum Menu {
     File,
     Edit,
-    Setup,
-    /// The operation kinds, one submenu for each catalog section, and
-    /// Generate.
-    Operation,
-    Inspect,
+    /// Panels and Theme (submenus), then the viewport commands.
     View,
+    /// Setups, Stock, Origin; the operation kinds (one submenu for each
+    /// catalog section) and Generate; Simulate, Paths, Deviate.
+    Operation,
+    /// The tool library (the pane and page switches).
+    Window,
+    /// Tips and the user guide; no table row (they are not commands).
+    Help,
 }
 
 impl Menu {
     pub(in crate::egui_app) const ALL: [Menu; 6] =
-        [Menu::File, Menu::Edit, Menu::Setup, Menu::Operation, Menu::Inspect, Menu::View];
+        [Menu::File, Menu::Edit, Menu::View, Menu::Operation, Menu::Window, Menu::Help];
 
     pub(in crate::egui_app) const fn title(self) -> &'static str {
         match self {
             Menu::File => "File",
             Menu::Edit => "Edit",
-            Menu::Setup => "Setup",
-            Menu::Operation => "Operation",
-            Menu::Inspect => "Inspect",
             Menu::View => "View",
+            Menu::Operation => "Operations",
+            Menu::Window => "Window",
+            Menu::Help => "Help",
         }
     }
 }
@@ -121,12 +124,20 @@ pub(in crate::egui_app) struct Row {
     /// #4498: the row's group inside its menu. The menu lists the groups
     /// in ascending order, with a separator between two groups.
     pub group: u8,
+    /// #4498: the row's place inside its group where it differs from the
+    /// table order (the ribbon keeps the table order).
+    pub order: u8,
 }
 
 impl Row {
     /// The row with its own menu text.
     const fn menu_text(self, text: &'static str) -> Row {
         Row { menu_label: Some(text), ..self }
+    }
+
+    /// The row at place `n` inside its menu group.
+    const fn order(self, n: u8) -> Row {
+        Row { order: n, ..self }
     }
 
     /// The row in group `g` of its menu.
@@ -151,7 +162,7 @@ const fn row(
     menu: Option<Menu>,
     key: Option<Shortcut>,
 ) -> Row {
-    Row { cmd, id, label, ribbon, menu, key, menu_label: None, group: 0 }
+    Row { cmd, id, label, ribbon, menu, key, menu_label: None, group: 0, order: 0 }
 }
 
 /// The table. Row order is ribbon order inside a group and menu order
@@ -174,10 +185,10 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     // #4493: the top band's Settings button is its ribbon entry.
     row(Cmd::Settings, "file.settings", "Settings…", None, Some(Menu::File), None).group(4),
     row(Cmd::Quit, "file.quit", "Quit", None, Some(Menu::File), ctrl(Key::Q, None, "Q")).group(5),
-    row(Cmd::Setups, "setup.setups", "Setups", Some(SETUP), Some(Menu::Setup), None),
-    row(Cmd::Stock, "setup.stock", "Stock", Some(SETUP), Some(Menu::Setup), None),
-    row(Cmd::Origin, "setup.origin", "Origin", Some(SETUP), Some(Menu::Setup), None),
-    row(Cmd::Tools, "setup.tools", "Tools", Some(SETUP), Some(Menu::Setup), None),
+    row(Cmd::Setups, "setup.setups", "Setups", Some(SETUP), Some(Menu::Operation), None),
+    row(Cmd::Stock, "setup.stock", "Stock", Some(SETUP), Some(Menu::Operation), None),
+    row(Cmd::Origin, "setup.origin", "Origin", Some(SETUP), Some(Menu::Operation), None),
+    row(Cmd::Tools, "setup.tools", "Tools", Some(SETUP), Some(Menu::Window), None),
     // Undo and redo fire while typing too (the history keys).
     row(
         Cmd::Undo,
@@ -197,7 +208,7 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(Shortcut { key: Key::Y, command: Some(true), shift: None, alt: None, typing: true, text: "Y" }),
     ),
     // #4498: "Generate", the word of the status "Needs regenerate" (#4245).
-    row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), None),
+    row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), None).group(1),
     // #4498: Edit groups Undo, Redo | Copy, Paste, Delete.
     row(Cmd::Copy, "edit.copy", "Copy", None, Some(Menu::Edit), ctrl(Key::C, None, "C")).group(1),
     row(Cmd::Paste, "edit.paste", "Paste", None, Some(Menu::Edit), ctrl(Key::V, None, "V")).group(1),
@@ -210,10 +221,11 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(Shortcut { key: Key::Delete, command: None, shift: None, alt: None, typing: false, text: "Del" }),
     )
     .group(1),
-    row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::Inspect), bare(Key::F, "F")),
-    row(Cmd::Paths, "inspect.paths", "Paths", Some(INSPECT), Some(Menu::Inspect), None),
-    row(Cmd::Simulate, "inspect.simulate", "Simulate", Some(INSPECT), Some(Menu::Inspect), None),
-    row(Cmd::Deviate, "inspect.deviate", "Deviate", Some(INSPECT), Some(Menu::Inspect), None),
+    // #4498: Frame fits the view, so it is a View row (group 1).
+    row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::View), bare(Key::F, "F")).group(1),
+    row(Cmd::Paths, "inspect.paths", "Paths", Some(INSPECT), Some(Menu::Operation), None).group(2).order(1),
+    row(Cmd::Simulate, "inspect.simulate", "Simulate", Some(INSPECT), Some(Menu::Operation), None).group(2),
+    row(Cmd::Deviate, "inspect.deviate", "Deviate", Some(INSPECT), Some(Menu::Operation), None).group(2).order(2),
     row(Cmd::View, "view.panels", "Panels", Some(VIEW), Some(Menu::View), None),
     row(Cmd::Theme, "view.theme", "Theme", Some(VIEW), Some(Menu::View), None),
     // #434: bare P flips perspective/ortho (Ctrl+P is the post lane).
@@ -230,11 +242,11 @@ pub(in crate::egui_app) fn ribbon_group(title: &str) -> Vec<Cmd> {
     TABLE.iter().filter(|r| r.ribbon == Some(title)).map(|r| r.cmd).collect()
 }
 
-/// #4498: the rows of one menu in menu order: by group, and in table order
-/// inside a group.
+/// #4498: the rows of one menu in menu order: by group, then by `order`, and in table order
+/// inside that.
 pub(in crate::egui_app) fn menu_rows(m: Menu) -> Vec<&'static Row> {
     let mut rows: Vec<&'static Row> = TABLE.iter().filter(|r| r.menu == Some(m)).collect();
-    rows.sort_by_key(|r| r.group);
+    rows.sort_by_key(|r| (r.group, r.order));
     rows
 }
 

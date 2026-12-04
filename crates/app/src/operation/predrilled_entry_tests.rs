@@ -95,3 +95,33 @@ fn a_posed_pocket_and_no_drill_are_named() {
     let (holes, notes) = proved_holes(&[], 2.0, Some(&g), false);
     assert!(holes.is_empty() && notes.iter().any(|n| n.contains("no drilling operation ahead")), "{notes:?}");
 }
+
+#[test]
+fn the_adaptive_spiral_takes_the_pockets_proof_unchanged() {
+    // #1449, fourth slice: one proof for both kinds - the same holes
+    // and the same notes, for a proved hole and for one left out.
+    use super::predrilled_entry::{adaptive_unread, proved_for_adaptive};
+    assert_eq!(adaptive_unread(false, false, false), None);
+    for (g, r) in [(grid(Some((3.0, 5.0))), 3.0), (grid(None), 3.0), (grid(Some((3.0, 5.0))), 2.0)] {
+        let d = [drill(r, 5.0)];
+        assert_eq!(proved_for_adaptive(None, &d, 2.0, Some(&g), false), proved_holes(&d, 2.0, Some(&g), false));
+    }
+}
+
+#[test]
+fn an_adaptive_plan_that_does_not_read_holes_gets_none_and_says_which() {
+    use super::predrilled_entry::{adaptive_unread, proved_for_adaptive};
+    let g = grid(Some((3.0, 5.0)));
+    // Rest machining is named first, then the method, then the items.
+    for (rest, troch, avoid, word) in [
+        (true, true, true, "on a rest machining pass"),
+        (false, true, true, "with the Trochoidal method"),
+        (false, false, true, "with \"Do not touch\" items"),
+    ] {
+        let unread = adaptive_unread(rest, troch, avoid);
+        assert_eq!(unread, Some(word));
+        let (holes, notes) = proved_for_adaptive(unread, &[drill(3.0, 5.0)], 2.0, Some(&g), false);
+        assert!(holes.is_empty(), "a proved hole is still not handed to a plan that would not seat on it");
+        assert_eq!(notes, vec![format!("entry: pre-drilled entry is not read by the 2D Adaptive {word} yet - the asked entry stands")]);
+    }
+}

@@ -2124,7 +2124,9 @@ mod view_cube_tests {
         assert!((h.cube.min.y - 110.0).abs() < 1e-6, "the cube hugs the top");
         let bar = crate::egui_app::viewport_bar::bar_rect(pane);
         assert!((bar.center().x - pane.center().x).abs() < 1e-3, "the ribbon is centred");
-        assert!((bar.max.y - (700.0 - 10.0)).abs() < 1e-3, "the ribbon rests on the bottom edge");
+        // #5231: the pill rests on the hint line's row at the bottom edge.
+        let rest = 700.0 - 6.0 - crate::egui_app::viewport_bar::HINT_ROW;
+        assert!((bar.max.y - rest).abs() < 1e-3, "the ribbon rests on the hint row at the bottom edge");
         assert!(!h.cube.intersects(bar), "the cube and the ribbon never overlap");
         for kind in crate::egui_app::viewport_bar::NAVS {
             let r = h.nav_rect(kind);

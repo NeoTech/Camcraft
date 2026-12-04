@@ -341,3 +341,26 @@ mod notes;
 
 #[path = "retract_link_tests.rs"]
 mod retract_links;
+
+/// #5231: the heights key card has one row for each plane the scene draws,
+/// in the plane's colour, with the plane's name at the left and its value
+/// with the document unit ("mm" or "in") for the right-hand column.
+#[test]
+fn the_heights_key_lists_each_plane_with_its_colour_and_value() {
+    let state = opened(pocket(Height::fixed(25.0), Height::fixed(9.0), Height::fixed(5.0)));
+    let planes = crate::interact::height_planes(&state);
+    let rows = super::heights_key::rows(&state);
+    assert!(!planes.is_empty(), "an open pocket has height planes");
+    assert_eq!(rows.len(), planes.len(), "one key row for each plane");
+    for (row, p) in rows.iter().zip(&planes) {
+        assert_eq!(row.rgb, p.rgb, "the row's line has the plane's colour");
+        assert_eq!(row.name, p.name, "the row names the plane");
+        let number = crate::height_display::value(&state, p.z);
+        assert_eq!(row.value, format!("{number} mm"), "the value has the unit");
+        assert!(!row.name.contains(&number), "name and value are two cells");
+    }
+    assert!(rows.iter().any(|r| r.name == "Clearance"), "the clearance plane is in the key: {rows:?}");
+    camcraft_app::units::set(&state.world, camcraft_app::units::Unit::Inches);
+    let inch = super::heights_key::rows(&state);
+    assert!(inch.iter().all(|r| r.value.ends_with(" in")), "the document unit follows: {inch:?}");
+}

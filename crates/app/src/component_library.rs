@@ -160,7 +160,7 @@ fn builtin_holders() -> Vec<LibraryComponent> {
         let csw = match entry.clamp {
             Clamp::Er(er) => ConnectionCode::parse(er.name),
             Clamp::Weldon { bore, .. } => ConnectionCode::parse(&format!("WELDON {bore}")),
-            Clamp::Shrink { bore, .. } => ConnectionCode::parse(&format!("CYL {bore}")),
+            Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => ConnectionCode::parse(&format!("CYL {bore}")),
         };
         let (Ok(mcs), Ok(csw)) = (ConnectionCode::parse(taper.name), csw) else { continue };
         let name = entry.name();

@@ -83,6 +83,8 @@ mod multi_seat;
 mod lathe_stack;
 #[path = "tool_library_holders/lathe_stack_pad.rs"]
 mod lathe_stack_pad;
+#[path = "tool_library_holders/lathe_stack_sleeve.rs"]
+mod lathe_stack_sleeve;
 #[path = "tool_library_holders/builtin_shrink.rs"]
 mod builtin_shrink;
 #[path = "tool_library_holders/duplicate_tool.rs"]

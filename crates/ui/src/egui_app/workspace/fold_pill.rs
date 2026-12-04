@@ -33,7 +33,12 @@ fn first_top(view: egui::Rect, side: FoldSide) -> f32 {
 /// folded): the fold law then lets a folded pane take no room (revD).
 pub(super) fn pills(ui: &mut egui::Ui, dock: &mut DockState<Tab>, state: &mut crate::state::State, pal: &Tokens, tab_bar: f32) -> bool {
     let folded = fold::folded_side_panes(dock);
+    let before = state.left_pill_bottom;
+    state.left_pill_bottom = None;
     if folded.is_empty() {
+        if before.is_some() {
+            ui.ctx().request_repaint();
+        }
         return true;
     }
     let mut all_fit = true;
@@ -52,8 +57,11 @@ pub(super) fn pills(ui: &mut egui::Ui, dock: &mut DockState<Tab>, state: &mut cr
             (Some(v), Some((left, right))) => {
                 let top = if side == FoldSide::Left { left } else { right };
                 let resp = pill::fold_pill(ui, v, side, *top, id, &text, pal);
-                if resp.is_some() {
+                if let Some(r) = &resp {
                     *top += PILL_HEIGHT + PILL_GAP;
+                    if side == FoldSide::Left {
+                        state.left_pill_bottom = Some(r.rect.bottom());
+                    }
                 }
                 resp.map(|r| r.clicked())
             }
@@ -68,9 +76,24 @@ pub(super) fn pills(ui: &mut egui::Ui, dock: &mut DockState<Tab>, state: &mut cr
             ask = Some(tab);
         }
     }
+    if before != state.left_pill_bottom {
+        // The heights key card reads the pill's place: draw it again.
+        ui.ctx().request_repaint();
+    }
     if let Some(tab) = ask {
         fold::unfold(dock, &mut state.pane_folds, &tab);
         ui.ctx().request_repaint();
     }
     all_fit
+}
+
+/// The top of the view's first left-hand overlay (the heights key card,
+/// #5231): `inset` below the view's top edge (revD: 20 px) when no left
+/// pill stands, and `PILL_GAP` below the lowest left pill when one does.
+/// `pill_bottom` is `State::left_pill_bottom`, which `pills` writes from
+/// the rect it drew, so the card and the pill share one geometry.
+#[must_use]
+pub(crate) fn below_left_pill(view: egui::Rect, inset: f32, pill_bottom: Option<f32>) -> f32 {
+    let top = view.top() + inset;
+    pill_bottom.filter(|b| b.is_finite()).map_or(top, |b| top.max(b + PILL_GAP))
 }

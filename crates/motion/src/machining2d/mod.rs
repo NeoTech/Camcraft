@@ -122,6 +122,7 @@ mod pocket_troch;
 mod predrilled;
 mod adaptive;
 mod adaptive_method;
+mod adaptive_predrilled;
 mod adaptive_troch;
 mod adaptive_avoid;
 mod adaptive_troch_check;

@@ -42,6 +42,7 @@ mod run;
 mod section_drop;
 mod status_bar;
 mod table;
+mod view_menus;
 
 pub use app_bar::app_bar;
 pub use menu_bar::menu_bar_h;
@@ -59,6 +60,8 @@ pub(super) use app_bar_doc::{CLOSE_TAB, QUICK, document_name, tab_fill};
 pub(super) use app_bar_row::MORE;
 #[cfg(test)]
 pub(super) use menu_bar::{MENU_GAP, MENU_TYPE, menu_cmds, ribbon_cmds};
+#[cfg(test)]
+pub(super) use view_menus::dots;
 #[cfg(test)]
 pub(super) use table::{Menu, TABLE, id_of, menu_rows};
 #[cfg(test)]

@@ -292,7 +292,7 @@ fn the_flag_is_an_undoable_edit_and_refused_off_the_pocket() {
     let back = camcraft_app::project::params_from_json(&camcraft_app::project::params_to_json(&p)).expect("round trip");
     assert_eq!(back.links().map(|l| l.approach.predrilled), Some(true));
     // Another kind never silently drops it.
-    let mut off = camcraft_app::operation::seed_params(kind_of("Adaptive2D"));
+    let mut off = camcraft_app::operation::seed_params(kind_of("Contour"));
     if let Some(l) = off.links_mut() {
         l.approach.predrilled = true;
     }
@@ -300,8 +300,12 @@ fn the_flag_is_an_undoable_edit_and_refused_off_the_pocket() {
         .err()
         .map(|e| e.to_string())
         .unwrap_or_default();
-    assert!(err.contains("pre-drilled entry is read by the 2D Pocket only"), "{err}");
+    assert!(err.contains("pre-drilled entry is read by the 2D Pocket"), "{err}");
 }
+
+/// #1449, fourth slice: the 2D Adaptive twin of this file's tests.
+#[path = "predrilled_entry/adaptive.rs"]
+mod adaptive;
 
 fn kind_of(variant: &str) -> usize {
     (0..camcraft_app::operation::KindInfo::ALL.len())
@@ -338,7 +342,20 @@ fn mcp_sets_and_undoes_the_flag() {
     assert!(!err, "{body}");
     let (_, job) = call("get_job", json!({}));
     assert!(!job.to_string().contains("predrilled"), "undone: {job}");
-    let (err, _) = call("add_operation", json!({ "kind": "adaptive", "tool": "EM-0400-2FL", "source": "part", "name": "A",
+    // #1449, fourth slice: the 2D Adaptive carries the flag; a kind that
+    // does not read it still refuses it by name.
+    let (_, kinds) = call("list_operation_types", json!({}));
+    let key = |label: &str| {
+        let all = kinds["kinds"].as_array().cloned().unwrap_or_default();
+        let k = all.iter().find(|k| k["label"] == json!(label)).and_then(|k| k["key"].as_str().map(str::to_owned));
+        k.unwrap_or_else(|| panic!("no kind labelled {label}"))
+    };
+    let (err, body) = call("add_operation", json!({ "kind": key("2D Adaptive"), "tool": "EM-0400-2FL", "source": "part", "name": "A",
         "params": { "links": { "approach": { "predrilled": true } } } }));
-    assert!(err, "an adaptive cannot carry pre-drilled entry yet");
+    assert!(!err, "an adaptive carries pre-drilled entry: {body}");
+    let (_, job) = call("get_job", json!({}));
+    assert!(job.to_string().contains("\"predrilled\":true"), "kept on the adaptive: {job}");
+    let (err, body) = call("add_operation", json!({ "kind": key("2D Contour"), "tool": "EM-0400-2FL", "source": "part", "name": "C",
+        "params": { "links": { "approach": { "predrilled": true } } } }));
+    assert!(err && body.to_string().contains("pre-drilled entry is read by the 2D Pocket"), "a contour cannot carry it: {body}");
 }

@@ -62,7 +62,7 @@ pub(crate) enum ViewRow {
     Reset,
 }
 
-const ROWS: [ViewRow; 8] = [
+pub(crate) const ROWS: [ViewRow; 8] = [
     ViewRow::Viewport,
     ViewRow::Panel(Panel::Browser),
     ViewRow::Panel(Panel::Properties),
@@ -73,7 +73,7 @@ const ROWS: [ViewRow; 8] = [
     ViewRow::Reset,
 ];
 
-fn row_label(r: ViewRow) -> String {
+pub(crate) fn row_label(r: ViewRow) -> String {
     match r {
         ViewRow::Viewport => "Viewport".to_owned(),
         ViewRow::Panel(Panel::Browser) => "Browser".to_owned(),

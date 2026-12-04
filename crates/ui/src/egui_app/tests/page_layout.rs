@@ -133,6 +133,7 @@ fn layout_shell() {
 fn layout_page_viewport() {
     let mut h = shell_harness();
     h.run();
+    super::viewport_overlays::assert_overlay_layout(&h);
     let nav = hud(h.state()).nav_rect(viewcube::Nav::Move).center();
     click_viewport(&mut h, nav);
     let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport leaf");

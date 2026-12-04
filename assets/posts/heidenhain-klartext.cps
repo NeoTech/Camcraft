@@ -74,16 +74,10 @@ function onOpen() {
   if (!controller) {
     refuse("unsupported or missing controller profile; select iTNC 530 NC 340490-03");
   }
+  // #4095 steps 3a and 3b: each iTNC 530 release from 340 422 and each
+  // TNC 640 release that the resolver knows posts here; the flags decide
+  // the words (cycle names, cycle 200 level, cycle 32, decimals).
   dialectCheck(controller);
-  // #4095 step 3a: each iTNC 530 release that the resolver knows posts here;
-  // its flags decide the words (cycle 200 level, cycle 32, decimals) and
-  // dialectCheck refuses a release without M140, preset-table 247 or M137.
-  // The other models (TNC 640 and later) wait for their own slice, so they
-  // are refused by name. This is a dialect limit, not an installation one.
-  if (controller.model !== "iTNC 530") {
-    refuse("controller profile " + dialect.profile + " (" + controller.model + " NC " + controller.nc_software +
-      ") is not a model this post is specced for; select an iTNC 530 from NC 340422");
-  }
   var axes = Array.isArray(machine.linearAxes) ? machine.linearAxes.slice().sort() : [];
   if (machine.kind !== "mill" || axes.length !== 3 ||
       axes[0] !== "X" || axes[1] !== "Y" || axes[2] !== "Z" ||
@@ -132,22 +126,43 @@ function onOpen() {
 // docs/decisions/4095-heidenhain-dialect-resolver.md). This post writes
 // L M140 MB MAX, CYCL DEF 247 with Q339 (a preset-table row) and M137, so
 // each of these must exist with that meaning on the control. Coordinates
-// use the control's decimals.
+// use the control's decimals. #4095 step 3b: the name texts of cycles 247,
+// 206 and 207 come from the flags cycle247Name and tapNames (they change
+// between TNC 640 releases); a name that the flags do not settle is refused.
+// TNC 640 sources: Klartext User's Manuals 892903-20..-2C, Cycle Programming
+// 892905-20..-28 and Machining Cycles 1303406-20..-23 (NC 34059x-01..-18).
+// docs/decisions/4095-tnc640.md records the choices.
 var dialect = null;
+var SERVED_MODELS = ["iTNC 530", "TNC 640"];
 function dialectCheck(controller) {
   var d = machine.heidenhainDialect;
   var who = controller.model + " NC " + controller.nc_software;
   if (!d || typeof d !== "object" || d.error) {
     refuse("unsupported controller profile: " + (d && d.error ? String(d.error) : "no dialect for " + who));
   }
+  // The TNC7 changes the language and the editing of programs: it gets its
+  // own slice of #4095, so it is refused by name before the flag checks.
+  if (controller.model === "TNC7" || controller.model === "TNC7 basic") {
+    refuse("controller profile " + d.profile + " (" + who + ") is a TNC7; this post is not specced for the TNC7 " +
+      "dialect yet; select an iTNC 530 from NC 340422 or a TNC 640");
+  }
   var lacks = [];
   if (d.m140 !== "yes") lacks.push("M140 MB MAX");
   if (d.cycle247 !== "presetTable") lacks.push("cycle 247 as a preset-table row");
   if (d.m136m137 !== "yes") lacks.push("M137");
   if (d.decimals !== 3 && d.decimals !== 4) lacks.push("3 or 4 coordinate decimals");
+  // Each program writes cycle 247; cycles 206/207 only a tapping operation,
+  // so tapNames is checked there (tapName).
+  if (d.cycle247Name !== "datumSetting" && d.cycle247Name !== "presetting") lacks.push("the name text of cycle 247");
   if (lacks.length) {
     refuse("controller profile " + d.profile + " (" + who + ") does not confirm " + lacks.join(", ") +
       ", which this post writes");
+  }
+  // A dialect limit, not an installation one: a model with all the flags
+  // above that this post was not checked against is still refused.
+  if (SERVED_MODELS.indexOf(controller.model) === -1) {
+    refuse("controller profile " + d.profile + " (" + who + ") is not a model this post is specced for; " +
+      "select an iTNC 530 from NC 340422 or a TNC 640");
   }
   dialect = d;
 }
@@ -270,7 +285,7 @@ function writeSetup() {
   block("; VERIFY TOOL TABLE AND PRESET " + section.WorkOffset);
   block("; CHECK PRESET X Y Z FILLED AND ROTATION ZERO");
   block("M0");
-  block("CYCL DEF 247 DATUM SETTING ~");
+  block("CYCL DEF 247 " + (dialect.cycle247Name === "presetting" ? "PRESETTING" : "DATUM SETTING") + " ~");
   writeln("  Q339=+" + section.WorkOffset);
   block("M137"); // F is mm/min even if the previous program selected feed per revolution.
 }
@@ -535,8 +550,11 @@ function axialOnly(what) {
     refuse("a " + kind + " tool cuts only inside its drilling cycle (" + what + ")");
   }
 }
+// #4095 step 3b: the flag cycle9 says that cycle 9 is documented, also on a
+// TNC 640 release whose newer dwell form is FUNCTION DWELL; this post
+// writes cycle 9 only.
 function dwellWords(s) {
-  if (dialect.dwell !== "cycle9") {
+  if (dialect.cycle9 !== "yes") {
     refuse("controller profile " + dialect.profile + " does not confirm cycle 9 DWELL TIME, which this post writes");
   }
   var t = Number(s.toFixed(3));
@@ -598,7 +616,7 @@ function onCycle() {
     if (floating) {
       if (Math.abs(feedIn - feed) > 0.0000005) bad("the floating tapping feed cannot be written at the control's feed resolution");
       if (dwell > 0.5) bad("cycle 206 dwell must be at most 0.5 s to avoid wedging the tap");
-      text = "206 TAPPING NEW";
+      text = "206 " + tapName(bad, 206, "TAPPING");
       words.push(qword(206, feed), qword(211, dwell));
     } else {
       var pitch = feedIn / rpm;
@@ -607,7 +625,7 @@ function onCycle() {
       }
       if (machine.rigidTapping === false) bad("rigid tapping is unavailable on this machine; select a floating holder explicitly if installed");
       if (dwell !== 0) bad("cycle 207 has no dwell parameter");
-      text = "207 RIGID TAPPING NEW";
+      text = "207 " + tapName(bad, 207, "RIGID TAPPING");
       words.push(qword(239, pitch));
     }
   } else {
@@ -631,6 +649,16 @@ function onCycle() {
     x: x, y: y, r: r, native: true, name: name,
     steps: [{ rapid: false, z: bottom, f: feedIn }, tap ? { rapid: false, z: r, f: feedIn } : { rapid: true, z: r }]
   };
+}
+// #4095 step 3b: "<name> NEW" or the short "<name>" by the flag tapNames.
+// The TNC 640 34059x-09 and -10 manuals print both forms: tapNames is
+// unknown there, and a tapping cycle is refused by name.
+function tapName(bad, cycle, name) {
+  if (dialect.tapNames === "new") return name + " NEW";
+  if (dialect.tapNames === "short") return name;
+  return bad("controller profile " + dialect.profile + " (NC " + dialect.nc.id + "-" +
+    (dialect.nc.release < 10 ? "0" : "") + dialect.nc.release + ") does not confirm the name text of cycle " +
+    cycle + ", which this post writes");
 }
 // The engine sends the cycle's dwell after onCycle: the cycle wrote it.
 function onDwell(seconds) {

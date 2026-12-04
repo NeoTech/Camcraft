@@ -14,7 +14,7 @@
 mod cards;
 mod dock;
 mod fold;
-mod fold_pill;
+pub(crate) mod fold_pill;
 mod fold_state;
 mod setups;
 #[cfg(test)]

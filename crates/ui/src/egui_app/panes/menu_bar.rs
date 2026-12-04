@@ -1,5 +1,5 @@
-//! The in-app menus (#4484): File, Edit, Setup, Operation, Inspect and
-//! View, read from the same command table as the ribbon. Since #5232 they
+//! The in-app menus (#4484): File, Edit, View, Operations, Window and Help
+//! (the revD set, #4498), read from the same command table as the ribbon. Since #5232 they
 //! sit in the kit's application bar (`app_bar.rs`). Our own design notes
 //! (desktop menu-bar convention), no third-party text.
 
@@ -16,6 +16,7 @@ use super::cmd::{Cmd, text_of, tip_of};
 use super::gates::{disabled_reason, enabled};
 use super::run::run_direct;
 use super::table::{self, Menu};
+use super::view_menus;
 
 /// The revD mockup's application bar height, in points.
 const BAR_H: f32 = 36.0;
@@ -86,31 +87,52 @@ pub(super) fn menus(ui: &mut Ui, state: &mut State, pal: &Tokens, list: &[Menu])
     right
 }
 
-/// One open menu: the Operation menu's section submenus first, then the
-/// table's rows for the menu, in table order.
+/// One open menu: the table's rows for the menu, in menu order. The
+/// Operation menu lists its section submenus between its first two groups.
 pub(super) fn menu_body(ui: &mut Ui, state: &mut State, m: Menu, machine: Kind) {
-    if m == Menu::Operation {
-        for (s, kinds) in sections(machine) {
-            let r = ui.menu_button(s.label(), |ui| {
-                for i in kinds {
-                    item(ui, state, Cmd::Create(i));
-                }
-            });
-            // The submenu arrow is not part of the name.
-            let name = s.label();
-            ui.ctx().accesskit_node_builder(r.response.id, |b| b.set_label(name));
-        }
-        ui.separator();
-    }
     // #4498: the table's groups, with a separator between two groups.
     let mut last = None;
     for r in table::menu_rows(m) {
         if last.is_some_and(|g| g != r.group) {
             ui.separator();
         }
+        // The section submenus sit between the setup rows (group 0) and
+        // Generate (group 1), as one block with Generate.
+        if m == Menu::Operation && r.group == 1 {
+            section_menus(ui, state, machine);
+        }
         last = Some(r.group);
-        item_as(ui, state, r.cmd, r.menu_label);
+        // #4498: the View door's rows are submenus in the View menu.
+        match r.cmd {
+            Cmd::View => submenu(ui, state, r.label, view_menus::panels),
+            Cmd::Theme => submenu(ui, state, r.label, view_menus::theme),
+            c => item_as(ui, state, c, r.menu_label),
+        }
     }
+    if m == Menu::Help {
+        super::app_bar::help_rows(ui, state);
+    }
+}
+
+/// #4498: the Operation menu's section submenus, one for each catalog
+/// section the machine can run.
+fn section_menus(ui: &mut Ui, state: &mut State, machine: Kind) {
+    for (s, kinds) in sections(machine) {
+        let r = ui.menu_button(s.label(), |ui| {
+            for i in kinds {
+                item(ui, state, Cmd::Create(i));
+            }
+        });
+        // The submenu arrow is not part of the name.
+        let name = s.label();
+        ui.ctx().accesskit_node_builder(r.response.id, |b| b.set_label(name));
+    }
+}
+
+/// A submenu row; its AccessKit name is its title alone.
+fn submenu(ui: &mut Ui, state: &mut State, title: &str, body: fn(&mut Ui, &mut State)) {
+    let r = ui.menu_button(title, |ui| body(ui, state));
+    ui.ctx().accesskit_node_builder(r.response.id, |b| b.set_label(title.to_owned()));
 }
 
 /// The catalog sections the machine can run, each with every kind it

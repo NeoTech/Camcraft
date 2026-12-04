@@ -19,9 +19,10 @@ fn hsk() -> Vec<HolderEntry> {
 }
 
 /// The HSK ER and Weldon entries: the shrink-fit chucks are pinned in
-/// holder_library_shrink_tests.rs and holder_library_shrink_hsk_tests.rs.
+/// holder_library_shrink_tests.rs and holder_library_shrink_hsk_tests.rs,
+/// the hydraulic chucks (#3919 slice 9) in holder_library_hydraulic_tests.rs.
 fn er_weldon() -> Vec<HolderEntry> {
-    hsk().into_iter().filter(|e| !matches!(e.clamp, super::super::Clamp::Shrink { .. })).collect()
+    hsk().into_iter().filter(|e| !matches!(e.clamp, super::super::Clamp::Shrink { .. } | super::super::Clamp::Hydraulic { .. })).collect()
 }
 
 /// The dimension table, as recorded (mm): d1, f1, d2; no standoff.
@@ -39,10 +40,9 @@ fn the_hsk_tapers_match_the_recorded_table() {
 #[test]
 fn the_hsk_entries_are_listed() {
     // The shrink-fit chucks (#3919, second slice) are counted in
-    // holder_library_shrink_tests.rs.
-    let count = |t: &str| {
-        hsk().iter().filter(|e| e.taper.is_some_and(|x| x.name == t) && !matches!(e.clamp, super::super::Clamp::Shrink { .. })).count()
-    };
+    // holder_library_shrink_tests.rs, the hydraulic chucks (slice 9) in
+    // holder_library_hydraulic_tests.rs.
+    let count = |t: &str| er_weldon().iter().filter(|e| e.taper.is_some_and(|x| x.name == t)).count();
     assert_eq!((count("HSK-A63"), count("HSK-F63"), count("HSK-E40"), count("HSK-E32")), (5 + 11, 5 + 11, 4 + 7, 3 + 3));
     for (name, gauge) in [
         ("HSK-A63 ER32", 100.0),

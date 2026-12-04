@@ -153,7 +153,7 @@ fn view_menu_projection_and_disabled_paste() {
 fn operation_menu_creates_a_kind() {
     let mut h = shell_harness();
     h.run();
-    open_menu(&mut h, "Operation");
+    open_menu(&mut h, "Operations");
     h.get_by_role_and_label(Role::Button, "Milling 2D").hover();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Pocket").click();
@@ -214,7 +214,17 @@ fn file_and_edit_menus_list_their_groups_in_order() {
         groups(panes::Menu::Edit),
         vec![vec!["edit.undo", "edit.redo"], vec!["edit.copy", "edit.paste", "edit.delete"]]
     );
-    assert_eq!(groups(panes::Menu::View), vec![vec!["view.panels", "view.theme"], vec!["view.projection"]]);
+    assert_eq!(groups(panes::Menu::View), vec![vec!["view.panels", "view.theme"], vec!["inspect.frame", "view.projection"]]);
+    // The section submenus sit between group 0 and Generate (menu_body).
+    assert_eq!(
+        groups(panes::Menu::Operation),
+        vec![
+            vec!["setup.setups", "setup.stock", "setup.origin"],
+            vec!["operation.run"],
+            vec!["inspect.simulate", "inspect.paths", "inspect.deviate"],
+        ]
+    );
+    assert_eq!(groups(panes::Menu::Window), vec![vec!["setup.tools"]]);
 }
 
 /// #4498: the File menu shows the dialog rows with "…", and the command
@@ -234,7 +244,7 @@ fn file_menu_text_and_generate_in_ribbon_and_menu() {
     // closes the open menu, so the test closes File first.
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
-    open_menu(&mut h, "Operation");
+    open_menu(&mut h, "Operations");
     assert_eq!(
         h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(),
         2,

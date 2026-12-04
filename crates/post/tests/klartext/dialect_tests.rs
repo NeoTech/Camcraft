@@ -37,14 +37,15 @@ fn the_dialect_resolver_decides_the_klartext_profile() {
         (
             "iTNC 530",
             "340420-03",
-            "controller profile itnc-340420 (iTNC 530 NC 340420-03) does not confirm cycle 247 as a preset-table row, which this post writes",
+            "controller profile itnc-340420 (iTNC 530 NC 340420-03) does not confirm cycle 247 as a preset-table row, the name text of cycle 247, which this post writes",
         ),
         (
             "TNC 410",
             "286060-01",
             "controller profile tnc410 (TNC 410 NC 286060-01) does not confirm M140 MB MAX, cycle 247 as a preset-table row, M137",
         ),
-        ("TNC 640", "340595-11", "controller profile tnc640-d (TNC 640 NC 340595-11) does not confirm M137"),
+        // #4095 step 3b: the TNC 640 posts (tnc640_tests.rs); the TNC 620 does not.
+        ("TNC 620", "817601-17", "controller profile tnc620-81760x (TNC 620 NC 817601-17) does not confirm M137"),
         ("iTNC 530", "340490-09", "unsupported controller profile: iTNC 530 NC 340490-09 is not in the HEIDENHAIN dialect table"),
         ("iTNC 530", "606420-05", "unsupported controller profile: iTNC 530 NC 606420-05 is not in the HEIDENHAIN dialect table"),
         ("iTNC 530", "340490-3", "unsupported controller profile: NC software \"340490-3\" is not a canonical HEIDENHAIN identifier"),

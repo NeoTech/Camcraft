@@ -926,25 +926,12 @@ fn viewport_panel(
                 super::theme::current().empty_hint,
             );
         }
-        // Corner hint: the control legend, or the live mode while dragging.
-        let hint = match state.drag {
-            Some(DragMode::Orbit) => "orbit",
-            Some(DragMode::Pan) => "pan",
-            Some(DragMode::Zoom) => "zoom",
-            None => super::viewport_layout::LEGEND,
-        };
-        if (hot || state.drag.is_some())
-            && let Some(r) = furn.placed.legend
-        {
-            let g = if state.drag.is_none() {
-                furn.legend_text.clone()
-            } else {
-                super::viewport_layout::galley(ui.ctx(), hint, font.clone(), f32::INFINITY)
-            };
-            let at = egui::pos2(r.max.x - g.size().x, r.max.y - g.size().y);
-            ui.painter()
-                .galley_with_override_text_color(at, g, super::ground_ink::cube().hint);
-        }
+        // #5231: the hint line under the Display pill (or the live mode
+        // while dragging), and the heights key card at the top-left.
+        super::viewport_hint::paint(ui, &furn, state, &font);
+        crate::frame_cost::time("ui/viewport.heights_key", || {
+            super::heights_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.cube), furn.placed.bar, &font);
+        });
         // The corner furniture paints last of all: opaque over the scene,
         // and it lights the feature a click would command.
         if let Some(h) = &hud {

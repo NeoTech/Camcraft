@@ -4,7 +4,9 @@
 //! shaded/wireframe, toolpaths and world axes - and since slice b the Move
 //! mode that puts drag handles on the selected part (`crate::move_drag`),
 //! since slice c (#2047) the Rotate mode that puts turn rings on it
-//! (`crate::turn_drag`).
+//! (`crate::turn_drag`). Since revD slice 5 (#5231) the ribbon is the
+//! Display pill: a kit card with revD's corner radius, a toolbar node in the accessibility tree, and
+//! the hint line in its own row under it (`viewport_hint`).
 //!
 //! Provenance: the floating button ribbon of interactive 3D CAD viewports,
 //! written from published CAD practice - no vendor material.
@@ -24,14 +26,34 @@ use crate::viewport::ProjectionMode;
 pub(crate) const NAV_PX: f32 = 26.0;
 const NAV_GAP: f32 = 4.0;
 const PAD: f32 = 6.0;
-const BOTTOM_MARGIN: f32 = 10.0;
-/// Thirteen buttons in a row: the ribbon's width and height, so the layout
-/// gate can ask the pane for room (pinned by `bar_fits_its_buttons`).
-pub(crate) const BAR_W: f32 = 13.0 * NAV_PX + 12.0 * NAV_GAP + 2.0 * PAD;
+/// The row under the pill that holds the hint line (#5231, revD slice 5):
+/// the pill rests on top of it.
+pub(crate) const HINT_ROW: f32 = 18.0;
+const BOTTOM_MARGIN: f32 = 6.0 + HINT_ROW;
+/// The Display button is wider than the others: its icon, the word
+/// "Display" and a caret (#5231, as revD).
+pub(crate) const DISPLAY_W: f32 = 74.0;
+/// The word on the Display button.
+pub(crate) const DISPLAY_WORD: &str = "Display";
+/// Thirteen buttons in a row, the Display button wide: the ribbon's width
+/// and height, so the layout gate can ask the pane for room (pinned by
+/// `bar_fits_its_buttons`).
+pub(crate) const BAR_W: f32 = 12.0 * NAV_PX + DISPLAY_W + 12.0 * NAV_GAP + 2.0 * PAD;
 const BAR_H: f32 = NAV_PX + 2.0 * PAD;
 const CTRL_H: f32 = 52.0;
 const ROW_GAP: f32 = 4.0;
 const BAR_RADIUS: f32 = 8.0;
+/// The accessible name of the Display pill (#5231): the ribbon itself, a
+/// toolbar that holds the Display menu button and the view buttons.
+pub(crate) const PILL_LABEL: &str = "Display pill";
+
+/// The ribbon's corner radius: revD's card radius at rest and when the
+/// Move / Rotate controls row extends it (the revD mockups show a card
+/// with small corners, not round ends).
+#[must_use]
+pub(crate) fn pill_radius() -> f32 {
+    BAR_RADIUS
+}
 
 /// Camera buttons (#1198 follow-up): the projection is a direct
 /// view-state write like the display-mode toggle; the orbit / pan /
@@ -129,14 +151,13 @@ pub(crate) fn controls_rect(panel: egui::Rect) -> egui::Rect {
 /// Each button's rect inside the ribbon, left to right in `NAVS` order.
 #[must_use]
 pub(crate) fn buttons(bar: egui::Rect) -> Vec<(Nav, egui::Rect)> {
+    let mut x = bar.min.x + PAD;
     NAVS.iter()
-        .enumerate()
-        .map(|(i, &kind)| {
-            let min = egui::pos2(
-                bar.min.x + PAD + i as f32 * (NAV_PX + NAV_GAP),
-                bar.min.y + PAD,
-            );
-            (kind, egui::Rect::from_min_size(min, egui::vec2(NAV_PX, NAV_PX)))
+        .map(|&kind| {
+            let w = if kind == Nav::Display { DISPLAY_W } else { NAV_PX };
+            let r = egui::Rect::from_min_size(egui::pos2(x, bar.min.y + PAD), egui::vec2(w, NAV_PX));
+            x += w + NAV_GAP;
+            (kind, r)
         })
         .collect()
 }
@@ -218,9 +239,15 @@ pub(crate) fn draw(
 ) {
     let ink = super::ground_ink::cube();
     let stroke = egui::Stroke::new(1.0, ink.rim);
-    // The ribbon is a kit navigation card: panel ground, border rim.
-    ui.painter().rect_filled(bar, BAR_RADIUS, ink.bar);
-    ui.painter().rect_stroke(bar, BAR_RADIUS, stroke, egui::StrokeKind::Inside);
+    // The ribbon is a kit navigation card: panel ground, border rim. Its
+    // corner is revD's card radius (#5231).
+    let radius = pill_radius();
+    ui.painter().rect_filled(bar, radius, ink.bar);
+    ui.painter().rect_stroke(bar, radius, stroke, egui::StrokeKind::Inside);
+    // The pill is a toolbar for assistive tools; hover only, so the
+    // viewport under it keeps its pointer (as each button below).
+    let pill = ui.interact(bar, ui.scope_id().with("viewport_display_pill"), egui::Sense::hover());
+    pill.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Toolbar, true, PILL_LABEL));
     for &(kind, r) in nav {
         let active = match kind {
             Nav::Frame | Nav::Iso => false,
@@ -251,8 +278,24 @@ pub(crate) fn draw(
             ui.painter().rect_stroke(r, 5.0, stroke, egui::StrokeKind::Inside);
         }
         let s = egui::Stroke::new(1.4, if active { ink.glyph_on } else { ink.glyph_off });
-        glyphs::draw(ui, kind, r, s, ink.triad, state.cam.projection);
+        let icon = egui::Rect::from_min_size(r.min, egui::vec2(NAV_PX, NAV_PX));
+        glyphs::draw(ui, kind, icon, s, ink.triad, state.cam.projection);
+        if kind == Nav::Display {
+            display_word(ui, r, s.color);
+        }
     }
+}
+
+/// The word "Display" and a caret after the icon of the Display button.
+fn display_word(ui: &egui::Ui, r: egui::Rect, ink: egui::Color32) {
+    let font = egui::FontId::proportional(12.0);
+    let g = ui.ctx().fonts_mut(|f| f.layout_no_wrap(DISPLAY_WORD.to_owned(), font, ink));
+    let at = egui::pos2(r.min.x + NAV_PX, r.center().y - g.size().y * 0.5);
+    ui.painter().galley(at, g, ink);
+    let c = egui::pos2(r.max.x - 9.0, r.center().y);
+    let stroke = egui::Stroke::new(1.2, ink);
+    ui.painter().line_segment([c + egui::vec2(-3.0, -1.5), c + egui::vec2(0.0, 1.5)], stroke);
+    ui.painter().line_segment([c + egui::vec2(0.0, 1.5), c + egui::vec2(3.0, -1.5)], stroke);
 }
 
 #[cfg(test)]

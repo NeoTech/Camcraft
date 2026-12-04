@@ -151,6 +151,29 @@ pub fn cube() -> CubeInk {
     cube_ink_on(&t, light_ground(t.viewport))
 }
 
+/// The ink of the viewport's hint line (#5231): chosen against the
+/// viewport ground that the line sits on, never against the panels. The
+/// table's hint ink, laid over the ground, when it reads at the body tier
+/// (`contrast::BODY`, 4.5:1); else the more readable of white and black on
+/// that ground. A theme whose viewport differs from its panels so keeps a
+/// readable hint.
+#[must_use]
+pub fn hint_ink(t: &theme::Tokens) -> Color32 {
+    let ground = t.viewport;
+    let ink = over(t.viewport_hint, ground);
+    if super::contrast::ratio(ink, ground) >= super::contrast::BODY { ink } else { super::contrast::on_fill(ground) }
+}
+
+/// `ink` (premultiplied, maybe translucent) laid over the opaque `ground`.
+fn over(ink: Color32, ground: Color32) -> Color32 {
+    let keep = 255 - u16::from(ink.a());
+    let ch = |i: u8, g: u8| {
+        let v = u16::from(i) + (u16::from(g) * keep + 127) / 255;
+        u8::try_from(v.min(255)).unwrap_or(u8::MAX)
+    };
+    Color32::from_rgb(ch(ink.r(), ground.r()), ch(ink.g(), ground.g()), ch(ink.b(), ground.b()))
+}
+
 /// The alpha of the veil over a hovered facet of the machined part.
 const FACET_VEIL_ALPHA: u8 = 90;
 
