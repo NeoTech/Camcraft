@@ -245,6 +245,17 @@ in the setup.
 the operation so it keeps clear (a longer tool, a different approach), and
 regenerate.
 
+### `bull-nose rest unmeasured from move <n>`
+
+**Means.** The Envelope verifier checked straight, upright bull-nose cutting
+moves against the model solid for gouges (arc or tilted moves fail closed as
+gouges), but it does not measure remaining stock for bull-nose cutters. MCP
+`verify` reports this as kind `rest_unjudged`.
+
+**Fix.** Because unmeasured remaining stock is never treated as zero, this
+warning holds the post. Use a ball-nose cutter for Envelope finishing
+operations, or check the operation mode and tool kind before posting.
+
 ## Machine limits
 
 ### `machine <name>: <n> limit problem(s): ...`
@@ -284,6 +295,18 @@ the same in other words: a vise grips the stock, not the imported model.
 
 **Fix.** Move the vise clear of the stock (or fix the stock's size or
 position on the Stock page) and place it again.
+
+### `the stock band around the part ... is narrower than the tool (<d> diameter, <leave> stock to leave per wall): no cutter position fits.`
+
+**Means.** A stock-source 2D Pocket, 2D Adaptive or 2D Offset around kept
+part material cannot place the cutter anywhere in the stock strip after area
+controls and stock to leave. On a rectangular stock-and-part band, the
+message includes `(minimum side width <w>)`; curved, concave or multi-island
+bands omit that width. All lengths are in document units.
+
+**Fix.** Use a smaller tool, increase the stock margin on Setup > Stock,
+reduce stock to leave, or cut the outside of the part with a **2D Contour**
+instead.
 
 ## Tools
 
@@ -525,12 +548,13 @@ and does not stay at copying. The complete text report is kept.
 ## AI Chat connection settings
 
 Open **AI Chat** from **View > Panels**. Choose a **Provider** and a
-**Model**. Desktop builds support Anthropic, OpenAI Chat and Responses,
+**Model**. Desktop builds support Anthropic, OpenAI (ChatGPT models),
 Gemini, and Ollama. All local panel presets use Ollama. The panel has
 no endpoint field. For other runtimes and external agents, see the
 [AI guide](../../automate/ai/). Cloud keys come from `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY` or `GEMINI_API_KEY` first, then the OS keychain. Keys are not saved in the project or preferences; there
-is no key-entry control in this panel yet.
+`OPENAI_API_KEY` or `GEMINI_API_KEY` first, then the OS keychain. Use
+**Set API key...** in the panel to save a key in the OS keychain; keys are
+not saved in the project or preferences.
 
 **Offline only** (in **Settings > AI**) is remembered between runs and permits only loopback
 endpoints on this computer. Turn it off to use a cloud provider. A

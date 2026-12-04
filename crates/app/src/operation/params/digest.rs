@@ -68,6 +68,26 @@ pub(super) fn write_blend(h: &mut std::hash::DefaultHasher, on: bool, r: Option<
     }
 }
 
+/// The 2D Contour finish sequence and finish feed (#4303): each written
+/// only when present, so a single-pass contour keeps its digest, and
+/// every present field changes it.
+pub(super) fn write_contour_finish(
+    h: &mut std::hash::DefaultHasher,
+    finish: Option<&crate::machining2d::ContourFinish>,
+    finish_feed: Option<f64>,
+) {
+    if let Some(f) = finish {
+        h.write(b"contour-finish");
+        w(h, f.allowance);
+        h.write_u32(f.passes);
+        h.write_u32(f.spring_passes);
+    }
+    if let Some(feed) = finish_feed {
+        h.write(b"contour-finish-feed");
+        w(h, feed);
+    }
+}
+
 /// Rest machining (#1489, #2033, #1446): written only when ON, so
 /// operations without rest machining keep their digest. `entered` is
 /// `true` on 2D Pocket (`0xD7` + previous tool fields) and `false` on
@@ -285,6 +305,19 @@ impl OpParams {
                 // its digest.
                 if a.equal_steps {
                     h.write_u8(0xC9);
+                }
+                // #4720: a stated feed-start height moves the plunges -
+                // bytes only when stated, so `Auto` keeps the digest.
+                match a.feed_start {
+                    crate::links::FeedStart::Auto => {}
+                    crate::links::FeedStart::AboveMaterial(v) => {
+                        h.write_u8(0xCB);
+                        w(h, v);
+                    }
+                    crate::links::FeedStart::AbsoluteZ(v) => {
+                        h.write_u8(0xCC);
+                        w(h, v);
+                    }
                 }
                 match a.lead_out {
                     None => h.write_u8(0xFF),

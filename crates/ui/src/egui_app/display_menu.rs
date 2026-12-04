@@ -50,7 +50,7 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
     let frame = egui::Frame::popup(ui.style());
     let chrome = frame.total_margin().sum().y;
     let room = max_rows_height(button, pane, chrome);
-    let area = egui::Area::new(egui::Id::new("viewport-display-menu"))
+    let area = egui::Area::new(egui::Id::unique("viewport-display-menu"))
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::CENTER_BOTTOM)
         .fixed_pos(egui::pos2(button.center().x, button.min.y - GAP))

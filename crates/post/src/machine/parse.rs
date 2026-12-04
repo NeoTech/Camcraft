@@ -191,7 +191,9 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
         model: text_of(general.and_then(|g| g.get("model"))),
         vendor: text_of(general.and_then(|g| g.get("vendor"))),
         controller_identity: super::installation::identity(&v)?,
+        haas_control: super::installation::haas_control(&v)?,
         tool_change: super::installation::tool_change(&v)?,
+        manual_change_verified: super::installation::manual_change_verified(&v)?,
         max_tool_number: super::installation::max_tool_number(&v)?,
         work_offset_max: super::installation::work_offset_max(&v)?,
         d_number: super::installation::d_number(&v)?,
@@ -234,6 +236,12 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
     let length = v.pointer("/kinematics/default/units/length").and_then(|u| u.as_str());
     if matches!(length, Some("inch" | "inches")) {
         m.units = Some("inch".to_owned());
+    }
+
+    // #4587: the marking head of a sheet machine, lengths in the file's unit.
+    m.marking_head = super::marking_head::parse(&v, f).map_err(|e| format!("machine file: {e}"))?;
+    if let Some(why) = super::marking_head::refusal(&m) {
+        return Err(format!("machine file: {why}"));
     }
 
     // #530: the EDM section - only an EDM kind states one, and only

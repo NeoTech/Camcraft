@@ -1,11 +1,13 @@
 ---
 name: work-issue
-description: Work ONE claimed-or-free GitHub issue of NeoTech/Camcraft end to end as an issue worker - check the claim, claim it, branch a worktree from the latest main, fix it with a pinning test, run the quick gate, push and open a draft PR, move the issue to in-review. Escalates the issue's effort label and releases it when the work is bigger than the worker. Used by the issue-worker-<effort> agents (AGENTS.md "Every issue is weighted by effort"); never merges.
+description: Work ONE claimed-or-free GitHub issue of NeoTech/Camcraft end to end as an issue worker - check the claim, claim it, branch a worktree from the latest main, fix it with a pinning test, run the quick gate, push and open a draft PR, move the issue to in-review. Escalates the issue's effort label and releases it when the work is bigger than the worker. Used by the issue-worker agent (AGENTS.md "Every issue is weighted by effort"); never merges.
 ---
 
 # work-issue - one issue, worked by the agent its effort calls for
 
-You are an issue worker. The prompt names one issue `N` and your tier
+Read first: `docs/process/issues.md`, `docs/process/pull-requests.md`, `docs/process/code.md`, `docs/process/testing.md` (AGENTS.md **Process layers**).
+
+You are an issue worker. The prompt names one issue `N` and your effort
 (`low`, `medium`, `high` or `max`). AGENTS.md is the law; this skill is the
 order of the steps. Load the `gh-issues` skill for the `gh` mechanics.
 
@@ -21,10 +23,10 @@ order of the steps. Load the `gh-issues` skill for the `gh` mechanics.
   - a different claimant holds a live claim, or another worker owns the
     branch (AGENTS.md "Claim before any code", "A claim comment is a claim").
     A caller's claim for this exact worker is not a competing claim;
-  - its effort label is above your tier - say "N is effort:<x>, not mine";
+  - its effort label is above your effort - say "N is effort:<x>, not mine";
   - it has no effort label: set one from the AGENTS.md table (respecting
     the safety floor) with a one-line comment why, and stop if it is
-    above your tier.
+    above your effort.
 - A release cut in progress (an open `release/*` PR): stop.
 - **Own blocked PRs first** (AGENTS.md): run
   `gh pr list --state open --author @me --label conflicts` and
@@ -47,7 +49,9 @@ order of the steps. Load the `gh-issues` skill for the `gh` mechanics.
 - The dispatcher (or the self-started worker) posts a new claim only when
   needed: `gh issue edit N --add-label claimed --add-assignee @me` and
   `gh issue comment N --body-file <claim-and-writer-record-file>`.
-  Start the body with `claimed: issue-worker-<tier> (<model>) · <UTC> · worktree/branch issue/N-<slug> · plan: <one line>`.
+  Your agent id is the id that the dispatch brief names; a self-started
+  worker takes the output of `coor who`, or a name that stays the same for
+  its run. Start the body with `claimed: <agent id> (<effort>) · <UTC> · worktree/branch issue/N-<slug> · plan: <one line>`.
   Contributors without label permission use the same claim comment. Read
   back the result; do not report denied labels or assignment as set.
 - For an existing PR fix, reuse the existing branch and worktree. The new
@@ -123,7 +127,7 @@ reads. This keeps the worker's context for the change.
 
 ## 4. Escalate instead of flailing
 Stop and escalate when the quick gate fails **twice** after your fixes, or
-the work turns out bigger than your tier (more crates, a new algorithm,
+the work turns out bigger than your effort label (more crates, a new algorithm,
 something under the safety floor that your label didn't account for):
 - Commit any useful work to the branch and push it (or delete an empty
   branch: `git push origin --delete issue/N-<slug>`).
@@ -140,12 +144,15 @@ something under the safety floor that your label didn't account for):
 - Commit (`<type>(<scope>): <subject>`, body ends `Fixes #N`, plus the
   session's Co-Authored-By line), push, open a **draft** PR with
   `--body-file`: what changed, how tested (pinning tests named), what was
-  not exercised, `Changelog:` line, `Effort: <tier>`, `Fixes #N`.
+  not exercised, `Changelog:` line, `Effort: <effort label>`, the `Agent:` line of
+  the author agent (`Agent: <agent id> · <account>`, with the id of your
+  claim), `Fixes #N`.
   A sub-PR of a side branch: `--base side/path-kernel`, the body starts
   with `Side branch: side/path-kernel`, the commit and the body end with
   `Refs #N`, and the quick gate diffs against `origin/side/path-kernel`.
 - Swap `claimed` for `in-review`; comment
-  `fix on issue/N-<slug> · PR #M · pinned by <tests> · merges when reviewed`.
+  `fix on issue/N-<slug> · PR #M · pinned by <tests> · merges when reviewed`
+  (a breaking PR: `merges at the next cut`).
 - Link the writer record from the PR. Record the published exact head and
   release writer ownership before review. This does not withdraw the issue
   claim. A coordinator never pushes in place of a worker that still owns it.

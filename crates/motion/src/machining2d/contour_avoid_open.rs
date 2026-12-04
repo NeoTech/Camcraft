@@ -8,12 +8,11 @@ use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::links::Link;
-use crate::plunge_law;
 
 use super::arcs::{Seg, fit_arcs_sided, lead_in, lead_out, push_segs, walk_tangent};
 use super::contour::{ContourParams, Side, air_side};
 use super::contour_avoid_clip::{Clip, clip_polyline, finalize_avoid, segs_clear_of, segs_cross_prior};
-use super::contour_chain::contour_along_chain;
+use super::contour_chain::{contour_along_chain, plunge_open_chain};
 use super::contour_entry::{flatten, say};
 use super::contour_run_side::{SectionAt, contour_open_run, open_run_ride};
 use super::contour_run_stock::{contour_open_run_sided, sided_run_ride};
@@ -261,9 +260,7 @@ pub fn contour_along_chain_avoid(
                 }
                 let cur = b.at();
                 b.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, cur.z), None);
-                let cc = p.links.approach.center_cutting;
-                plunge_law::guard(&mut b, cc, p.tool_diameter * 0.5, entry, z, p.entry_top(), "the dive at the lead-in");
-                b.push(MoveKind::Plunge, Point3::new(entry.x, entry.y, z), Some(p.plunge_feed));
+                plunge_open_chain(&mut b, p, entry, z);
                 push_segs(&mut b, &lead, z, p.feed);
                 push_segs(&mut b, &walk, z, p.feed);
                 push_segs(&mut b, &lead_off, z, p.feed);

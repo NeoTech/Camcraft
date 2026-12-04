@@ -196,7 +196,13 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                     out.extend(check.problems);
                 }
                 match crate::fixture_struck::op_hits(world, &op, &path, &turning, &fixed, &meshes) {
-                    Ok(hits) => out.extend(hits.into_iter().map(|hit| format!("{at}: {hit}"))),
+                    Ok(hits) if !hits.is_empty() => {
+                        let messages = crate::fixture_struck::live_messages(
+                            world, &op, &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
+                        );
+                        out.extend(messages.into_iter().map(|message| format!("{at}: {message}")));
+                    }
+                    Ok(_) => {}
                     Err(why) => out.push(format!("{at}: {why}")),
                 }
             }

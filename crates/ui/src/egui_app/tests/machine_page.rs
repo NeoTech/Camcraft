@@ -34,9 +34,8 @@ fn rect(h: &H, label: &str) -> egui::Rect {
     let pane_top = h
         .state()
         .dock
-        .iter_leaves()
-        .find(|(_, l)| l.tabs.contains(&Tab::Properties))
-        .map(|(_, l)| l.viewport.top())
+        .body_of(&Tab::Properties)
+        .map(|r| r.top())
         .expect("the properties leaf");
     let hits: Vec<_> = h.query_all_by_label(label).filter(|n| n.rect().center().y >= pane_top).collect();
     // #1119: a field takes its caption's text as its name; the caption's

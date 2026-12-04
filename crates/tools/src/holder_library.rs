@@ -7,7 +7,7 @@
 //! straight-shank holders (#794, `holder_library_tts.rs`), plus the HSK
 //! (`holder_library_hsk.rs`) and DIN 69871 SK / router ISO30
 //! (`holder_library_din.rs`) holders, the BT50 / CAT50 tapers
-//! (`holder_library_fifty.rs`) and the DIN 69882-8 shrink-fit chucks
+//! (`holder_library_fifty.rs`), CAT30 (`holder_library_cat30.rs`) and the DIN 69882-8 shrink-fit chucks
 //! on the tapers (`holder_library_shrink.rs`) (#3919), each drawn as a spun
 //! profile (#93) the tool editor drops into a tool's holder. Specced
 //! from the published standards' dimension tables (the numbers and
@@ -331,6 +331,7 @@ pub fn library() -> Vec<HolderEntry> {
     v.extend(din::entries());
     v.extend(hsk::entries());
     v.extend(fifty::entries());
+    v.extend(cat30::entries());
     // #3919: the shrink-fit chucks, taper by taper, after every ER and
     // Weldon entry.
     v.extend(shrink::entries());
@@ -341,12 +342,7 @@ pub fn library() -> Vec<HolderEntry> {
 /// length, then each Weldon bore at `weldon_gauge`.
 fn family<'a>(taper: Taper, ers: &[(ErSize, f64)], bores: impl Iterator<Item = &'a Bore>, weldon_gauge: f64) -> Vec<HolderEntry> {
     let er = ers.iter().map(|&(e, gauge_len)| HolderEntry { taper: Some(taper), clamp: Clamp::Er(e), gauge_len, label: "" });
-    let weldon = bores.map(|b| HolderEntry {
-        taper: Some(taper),
-        clamp: Clamp::Weldon { bore: b.1, body_d: b.2 },
-        gauge_len: weldon_gauge,
-        label: b.0,
-    });
+    let weldon = bores.map(|b| HolderEntry { taper: Some(taper), clamp: Clamp::Weldon { bore: b.1, body_d: b.2 }, gauge_len: weldon_gauge, label: b.0 });
     er.chain(weldon).collect()
 }
 
@@ -368,11 +364,15 @@ pub use din::{ISO30, SK30, SK40, SK50};
 
 #[path = "holder_library_hsk.rs"]
 mod hsk;
-pub use hsk::{HSK_A63, HSK_E32, HSK_E40, HSK_F63};
+pub use hsk::{HSK_A100, HSK_A125, HSK_A40, HSK_A50, HSK_A63, HSK_A80, HSK_E25, HSK_E32, HSK_E40, HSK_F63};
 
 #[path = "holder_library_fifty.rs"]
 mod fifty;
 pub use fifty::{BT50, CAT50};
+
+#[path = "holder_library_cat30.rs"]
+mod cat30;
+pub use cat30::CAT30;
 
 #[path = "holder_library_shrink.rs"]
 mod shrink;

@@ -44,15 +44,16 @@ pub(crate) enum StartExitAct {
 }
 
 pub(crate) fn armed_id() -> egui::Id {
-    egui::Id::new("camcraft.start_exit_pick.armed")
+    egui::Id::unique("camcraft.start_exit_pick.armed")
 }
 
 pub(crate) fn act_id() -> egui::Id {
-    egui::Id::new("camcraft.start_exit_pick.act")
+    egui::Id::unique("camcraft.start_exit_pick.act")
 }
 
 /// Arm viewport picking for `role` without inventing a coordinate.
 pub fn arm(state: &mut State, role: StartExitRole) {
+    crate::pick_collectors::activate(state, crate::pick_collectors::Collector::StartExit);
     state.op_ui.start_exit_pick = Some(role);
     state.status = format!("Picking {}: click on the part or stock in the viewport", role.label());
 }

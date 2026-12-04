@@ -21,6 +21,24 @@
 //! to a free fit: the statement is the machine's, and the refusal is
 //! the honest output until a kernel can hold it.
 //!
+//! #5273: the stated gate learned the lathe fit's minority-face
+//! tolerance. A miter-cut cylinder's angled end plane is an END
+//! FEATURE - the round wall and the square end agree with the stated
+//! line, and the band machines the wall - yet the plain gate (90 % of
+//! the answering surface) refused the part, while the same part off
+//! any stated line earns the fit's tolerant consensus gate (75 %,
+//! `axis_consensus.rs`). So when the plain gate fails, the stated line
+//! re-judges at the fit's consensus share, with `axis_robust.rs`'s
+//! minimum-keeps backstop, on the SAME line - never a refit: the
+//! statement is about the machine, not the mesh. This makes the
+//! stated path agree with the fitted path, which already behaves this
+//! way. The tolerance relaxes only the axis-resolution gate: the
+//! swept-ball guard (`rotary_flow_guard::prove_path`) still proves
+//! every emitted move against every facet, so a band that would gouge
+//! the angled face is refused by name. A shape whose own band
+//! disagrees - helical lobes, a prism - has no agreeing majority and
+//! keeps #2772's refusal.
+//!
 //! Provenance: the judging law is `axis.rs`'s own (its published
 //! sources); a stated rotary line through the work offset's origin is
 //! the indexed-post setup law of machine-tool practice. Our own
@@ -29,7 +47,9 @@
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::axis::{self, data_of, judge, signed, Axis, Datum};
+use super::axis::{self, data_of, judge, judge_admitting, signed, Axis, Datum, REL_TOL};
+use super::axis_robust::MIN_KEPT;
+use super::axis_consensus::CONSENSUS_SHARE;
 
 /// One stated line as the caller names it (the machine's rotary
 /// letter, or "the operation's stated axis") - the refusal names what
@@ -58,8 +78,8 @@ pub fn canonical(dir: [f64; 3], anchor: Point3) -> Option<Axis> {
 /// with none of its candidate search. `None` when they do not.
 #[must_use]
 pub fn holds(facets: &[Triangle], line: Axis) -> Option<Axis> {
-    let (data, a_total) = data_of(facets);
-    holds_data(&data, a_total, line)
+    let (data, verts, a_total) = data_of(facets);
+    holds_data(&data, &verts, a_total, line)
 }
 
 /// The first of `lines` the model's faces hold as their axis of
@@ -69,8 +89,8 @@ pub fn holds(facets: &[Triangle], line: Axis) -> Option<Axis> {
 /// pass: the generator has refused the op by name already).
 #[must_use]
 pub fn holds_any(facets: &[Triangle], lines: &[Axis]) -> Option<Axis> {
-    let (data, a_total) = data_of(facets);
-    lines.iter().find_map(|l| holds_data(&data, a_total, *l))
+    let (data, verts, a_total) = data_of(facets);
+    lines.iter().find_map(|l| holds_data(&data, &verts, a_total, *l))
 }
 
 /// [`holds_any`] that refuses by name when no stated line holds: the
@@ -79,7 +99,7 @@ pub fn holds_any(facets: &[Triangle], lines: &[Axis]) -> Option<Axis> {
 /// wording when none does - the fit is ASKED here for the message
 /// only, never adopted as the axis).
 pub fn judged_any(facets: &[Triangle], lines: &[Stated]) -> Result<Axis, GenError> {
-    let (data, a_total) = data_of(facets);
+    let (data, verts, a_total) = data_of(facets);
     if data.is_empty() || a_total <= 0.0 {
         return Err(GenError::Invalid(
             "rotary has no surface to read a rotation axis from".into(),
@@ -87,12 +107,12 @@ pub fn judged_any(facets: &[Triangle], lines: &[Stated]) -> Result<Axis, GenErro
     }
     lines
         .iter()
-        .find_map(|(_, l)| holds_data(&data, a_total, *l))
+        .find_map(|(_, l)| holds_data(&data, &verts, a_total, *l))
         .ok_or_else(|| refused(facets, lines))
 }
 
 /// One line's judgement over data already read.
-fn holds_data(data: &[Datum], a_total: f64, line: Axis) -> Option<Axis> {
+fn holds_data(data: &[Datum], verts: &[[Point3; 3]], a_total: f64, line: Axis) -> Option<Axis> {
     if data.is_empty() || a_total <= 0.0 {
         return None;
     }
@@ -135,7 +155,82 @@ fn holds_data(data: &[Datum], a_total: f64, line: Axis) -> Option<Axis> {
     if area_ans <= 0.0 || r_wsum <= 0.0 {
         return None;
     }
-    judge(data, ax, r_wsum / area_ans, a_total).map(|_| ax)
+    let rho = r_wsum / area_ans;
+    if judge(data, ax, rho, a_total).is_some() {
+        return Some(ax);
+    }
+    end_features(data, verts, ax, rho, a_total).then_some(ax)
+}
+
+/// #5273's tolerant re-judgement: the stated line that failed the
+/// plain gate still holds when the disagreeing facets are a MINORITY
+/// whose disagreement is already explained, judged the way the lathe
+/// fit judges an earned-but-dragged line - the consensus share of
+/// `axis_consensus.rs` (#113), with `axis_robust.rs`'s minimum-keeps
+/// backstop. Two classes are set aside:
+///
+/// * END FEATURES - the miter-cut cylinder's angled end plane: a face
+///   the band never machines, dissenting the way a keyway or a flat
+///   dissent from the fit's own line.
+/// * SKEW-ANCHOR FACETS - a wall facet whose two edges span a CUT (the
+///   wall's rings stop being co-circular at a mitered end): its
+///   vertices keep the cylinder's radius, its normal stays square to
+///   the axis, and only the circumcenter anchor leaves the facet's own
+///   meridian plane. The miss is then the anchor's own tangential
+///   excursion past the facet's footprint, not the surface's: the
+///   facet counts as agreeing when its whole miss is inside that
+///   excursion plus the sagitta budget. The excursion is read off the
+///   facet's own vertices, so the law rides a translation of the part
+///   and its line together (the review of PR #3674).
+///
+/// The LINE is never refitted - the statement is the machine's - so a
+/// part that agrees is judged on the stated line itself, and a shape
+/// whose own surface disagrees (helical lobes: normals that leave the
+/// axis, a prism: bearings folded onto its flats) has no agreeing
+/// majority and stays refused. The swept-ball guard of the radial
+/// kinds stays the collision backstop: this relaxes only the
+/// axis-resolution gate.
+fn end_features(data: &[Datum], verts: &[[Point3; 3]], ax: Axis, rho: f64, a_total: f64) -> bool {
+    let tol = (REL_TOL * rho).max(1e-9);
+    let (u, o) = (ax.dir, ax.origin);
+    let mut admit = vec![false; data.len()];
+    let mut rows_ok = 0usize;
+    for (i, d) in data.iter().enumerate() {
+        let k = d.n.cross(u);
+        let kn = k.dot(k).sqrt();
+        if kn <= 1e-8 {
+            continue; // a pole facet bears no azimuth and no excursion
+        }
+        let miss = (k.x * (o.x - d.p.x) + k.y * (o.y - d.p.y) + k.z * (o.z - d.p.z)).abs() / kn;
+        let meets = miss <= tol;
+        if meets {
+            rows_ok += 1;
+            continue; // a true meeting needs no admission
+        }
+        // The skew-anchor class: square to the axis, and the whole
+        // miss explained by the anchor's tangential excursion past the
+        // facet's own footprint.
+        if d.n.dot(u).abs() > super::axis_point::FLAT_SQUARE {
+            continue;
+        }
+        let t = Point3::new(k.x / kn, k.y / kn, k.z / kn); // the tangent at the normal's own bearing
+        let Some(w) = verts.get(i) else { continue };
+        let mut lo = t.dot(w[0]);
+        let mut hi = lo;
+        for v in &w[1..] {
+            let t = t.dot(*v);
+            lo = lo.min(t);
+            hi = hi.max(t);
+        }
+        let mid = 0.5 * (lo + hi);
+        let excursion = (t.dot(d.p) - mid).abs();
+        if miss <= excursion + tol {
+            admit[i] = true;
+            rows_ok += 1;
+        }
+    }
+    rows_ok >= MIN_KEPT
+        && judge_admitting(data, ax, rho, a_total, CONSENSUS_SHARE, &admit).is_some()
 }
 
 /// The refusal when the model's faces disagree with every stated

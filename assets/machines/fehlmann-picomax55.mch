@@ -31,5 +31,9 @@
       "Z": { "coordinate": 2, "max_rapid_speed": 6000 }
     } }
   },
-  "tooling": { "tool_change": "manual-retract-top", "max_tool_number": 254 }
+  "tooling": {
+    "tool_change": "manual-retract-top",
+    "manual_change_verified": { "m92_is_change_position": true, "halts_on_m0": true },
+    "max_tool_number": 254
+  }
 }

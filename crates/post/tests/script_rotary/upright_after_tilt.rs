@@ -24,6 +24,8 @@ mod program_end; // #3540: the program end returns the rotaries too
 mod tool_change_retract; // #4341: TCPM off before the tool-change retract
 #[path = "upright_after_tilt/setup_change_stop.rs"]
 mod setup_change_stop; // #4511: TCPM off before the setup-change lift
+#[path = "upright_after_tilt/doosan_lone_a.rs"]
+mod doosan_lone_a; // #3541: lone A-axis Doosan return order (M11, G00 A0., M10)
 
 use camcraft_post::cl::{CycleKind, Move, MoveKind, Toolpath};
 use camcraft_post::geometry::Point3;
@@ -177,7 +179,9 @@ fn doosan_states_upright_after_a_tilted_section_with_a_tool_change() {
 /// case to the scripts.
 fn two_tilted_program(stem: &str) -> engine::PostOutput {
     let mut r = dump_of(&tilted_path(), "Lean1", 1);
-    r.extend(dump_of(&tilted_path(), "Lean2", 1));
+    let mut second = tilted_path();
+    [1, 2].into_iter().for_each(|i| second.moves[i].axis = second.moves[3].axis);
+    r.extend(dump_of(&second, "Lean2", 1));
     run(stem, &r)
 }
 
@@ -207,10 +211,8 @@ fn assert_return_between_two_tilted(stem: &str) {
         rest[..zero].iter().any(|l| l.contains("G28") || l.contains("G53")),
         "{stem}: the tool retracts to a safe height before the rotaries turn:\n{prog}"
     );
-    assert!(
-        rest.iter().any(|l| is_motion(l) && word(l, 'B').is_some_and(|v| (v - 20.0).abs() < 1e-9)),
-        "{stem}: the second tilted section states its lean again:\n{prog}"
-    );
+    let last_b = rest[zero + 1..cut].iter().rev().find_map(|l| word(l, 'B').map(|v| (l, v)));
+    assert!(last_b.is_some_and(|(l, v)| is_motion(l) && (v - 20.0).abs() < 1e-9), "{stem}: last B before cut is B20 after zero:\n{prog}");
 }
 
 #[test]

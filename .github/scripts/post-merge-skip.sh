@@ -6,7 +6,8 @@
 # GH overrides the gh binary (tests use a fake).
 # Docs-only rule (#4054): on a push, a commit whose diff against its first
 # parent touches only docs or process paths changes no code, so the run of the
-# commit before it covers this code. EVENT_NAME=push turns the rule on; a
+# commit before it covers this code. Site files are gate inputs because
+# `site_step::INPUTS` covers `site/`. EVENT_NAME=push turns the rule on; a
 # workflow_dispatch (any other value, or none) always runs. A commit with no
 # readable parent (a shallow clone of one commit) runs.
 set -uo pipefail
@@ -24,8 +25,8 @@ docs_only() {
   while IFS= read -r f; do
     case "$f" in
       crates/* | xtask/* | assets/* | .github/* | scripts/* | Cargo.* | build.rs | */build.rs) return 1 ;;
-      README.md | GEMINI.md | .agents/* | .claude/skills/camcraft-mcp/* | docs/agents/* | docs/tester-kits/* | site/content/* | site/tests/* | examples/*) return 1 ;;
-      site/* | docs/* | .claude/* | *.md) ;;
+      README.md | GEMINI.md | .agents/* | .claude/skills/camcraft-mcp/* | docs/agents/* | docs/tester-kits/* | site/* | examples/*) return 1 ;;
+      docs/* | .claude/* | *.md) ;;
       *) return 1 ;;
     esac
   done <<<"$files"

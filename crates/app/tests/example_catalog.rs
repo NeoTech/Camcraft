@@ -106,6 +106,8 @@ mod catalog_multiaxis_indexed {
     }
 }
 
+include!("example_catalog/case_multiaxis_five_axis.rs");
+
 // These full-case checks exceed the 60 s debug budget. The heavy lane keeps
 // both checks; example_catalog_adaptive pins the committed program in quick.
 mod catalog_2d_adaptive_pocket {
@@ -177,6 +179,7 @@ include!("example_catalog/case_2d_slots.rs");
 include!("example_catalog/case_2d_drill_overfeed.rs");
 include!("example_catalog/case_3d_rough_finish.rs"); // #2866: 3d/rough-finish
 include!("example_catalog/case_3d_rest.rs"); // #2867: 3d/rest
+include!("example_catalog/case_multiaxis_wrapped.rs"); // #2869: multiaxis/wrapped
 include!("example_catalog/case_edm_sinker.rs"); // #2872: edm/sinker
 
 mod catalog_turning_bushing {

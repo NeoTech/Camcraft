@@ -213,6 +213,31 @@ pub fn microlift_sane(
     params.microlift_refusal(r.clearance, r.top?)
 }
 
+/// Refuse an enabled contour finish sequence whose resolved depth ladder
+/// exceeds the motion planner's total pass bound, before a command exists.
+#[must_use]
+pub fn contour_finish_work_refusal(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+) -> Option<String> {
+    let OpParams::Contour { finish: Some(finish), stepdown, links, .. } = params else {
+        return None;
+    };
+    let opframe = OpFrame::new(setup.map(str::to_owned), params.tilt());
+    let frame = opframe.checked_frame().ok()?;
+    let heights = resolve_params_folded(world, setup, Some(src), params, frame.as_ref()).ok()?;
+    let material = opframe.material_of(world, src).ok()?;
+    let mut approach = links.approach;
+    approach.stock_top = super::area::stock_top(world, setup, &material.facets, material.top, frame.as_ref());
+    match crate::machining2d::cut_levels_for(heights.top?, &approach, heights.bottom?, *stepdown) {
+        Ok(levels) => finish.work_refusal(levels.len()),
+        Err(why) => Some(why.to_string()),
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;

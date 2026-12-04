@@ -108,6 +108,7 @@ fn rotary_world() -> World {
     history.execute(&world, ImportModel::from_mesh("lathe", lathe_mesh()));
     let params = OpParams::RotaryContour {
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(14.0),

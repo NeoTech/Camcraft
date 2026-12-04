@@ -47,6 +47,12 @@ fn checked(h: &Harness<'static, ShellUi>, label: &str) -> Option<Toggled> {
 }
 
 fn press(h: &mut Harness<'static, ShellUi>, label: &str) {
+    // #655: with IBM Plex the menu's rows pass the room above the Display
+    // button and scroll (#4491); the last row sits half under the edge. The
+    // row scrolls into view first, and egui 0.37's scroll settles over
+    // several frames.
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(10);
     h.get_by_label(label).click();
     h.run_steps(2);
 }

@@ -66,6 +66,47 @@ pub fn nearest_point(mesh: &Mesh, centre: Point3) -> Point3 {
     Point3::new(q[0], q[1], q[2])
 }
 
+/// #4983: the Bottom bound of one cut, with a ball of `radius` on the
+/// posed `tip` along `axis`. The model point nearest the ball centre is at
+/// or over `bottom - tolerance`. A ball that touches nothing (its centre
+/// more than `radius + tolerance` from the model) also keeps its tip at or
+/// over `bottom - tolerance`, so no cut is outside the bound.
+pub fn bottom_bound(mesh: &Mesh, tip: Point3, axis: V, radius: f64, tolerance: f64, bottom: f64) -> Result<(), String> {
+    let floor = bottom - tolerance;
+    let centre = along([tip.x, tip.y, tip.z], axis, radius);
+    let touch = nearest_point(mesh, Point3::new(centre[0], centre[1], centre[2]));
+    if touch.z < floor {
+        return Err(format!("the ball touches at {touch:?}, under {floor}"));
+    }
+    let gap = sub(centre, [touch.x, touch.y, touch.z]);
+    if dot(gap, gap).sqrt() > radius + tolerance && tip.z < floor {
+        return Err(format!("the ball touches nothing and its tip z {} is under {floor}", tip.z));
+    }
+    Ok(())
+}
+
+/// #4983 review: a feed under the Bottom that touches nothing fails the
+/// bound, on the laid bar and on a model whose nearest point is over it.
+#[test]
+fn bottom_bound_refuses_a_cut_under_the_bottom_that_touches_nothing() {
+    use camcraft_app::geometry::Triangle;
+    let z = [0.0, 0.0, 1.0];
+    let fake = Point3::new(0.0, 0.0, -20.0);
+    assert!(bottom_bound(&super::laid_mesh(), fake, z, 3.0, 0.1, -4.0).is_err());
+    let flat = |h: f64| {
+        Mesh::from_facets(vec![Triangle::new(
+            Point3::new(-5.0, -5.0, h),
+            Point3::new(5.0, -5.0, h),
+            Point3::new(0.0, 5.0, h),
+        )])
+    };
+    let low = Point3::new(0.0, 0.0, -20.0);
+    assert!(nearest_point(&flat(0.0), Point3::new(0.0, 0.0, -17.0)).z >= -4.1);
+    assert!(bottom_bound(&flat(0.0), low, z, 3.0, 0.1, -4.0).is_err());
+    assert!(bottom_bound(&flat(0.0), Point3::new(0.0, 0.0, 0.0), z, 3.0, 0.1, -4.0).is_ok());
+    assert!(bottom_bound(&flat(-4.2), Point3::new(0.0, 0.0, -4.2), z, 3.0, 0.1, -4.0).is_err());
+}
+
 #[test]
 fn nearest_point_projects_to_face_edge_and_vertex() {
     use camcraft_app::geometry::Triangle;

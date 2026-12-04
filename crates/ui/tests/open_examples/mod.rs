@@ -3,7 +3,8 @@
 //! Gate map: covers ui::egui_app::recent_drop, ui::unsaved.
 
 use super::*;
-use egui_kittest::{Harness, kittest::Queryable};
+use crate::egui_app::test_harness::Harness;
+use egui_kittest::kittest::Queryable;
 use std::path::PathBuf;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -53,7 +54,7 @@ fn menu(mut state: State, kind: RecentKind) -> Harness<'static, State> {
             let button = Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(100.0, 30.0));
             let cells = [Cell { cmd: Cmd::Project, rect: button, salt: 0 },
                          Cell { cmd: Cmd::Model, rect: button, salt: 1 }];
-            draw(ui, state, &Tokens::DARK, egui::Id::new("example-menu"), &cells, ui.max_rect());
+            draw(ui, state, &Tokens::DARK, egui::Id::unique("example-menu"), &cells, ui.max_rect());
         }, state);
     harness.run();
     harness

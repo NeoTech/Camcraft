@@ -23,7 +23,12 @@ fn reviewed_ui_modules_do_not_grow_past_their_existing_budgets() {
         ("entry.rs", include_str!("../entry.rs")),
         ("gpu_meshes.rs", include_str!("gpu_meshes.rs")),
         ("frame/events.rs", include_str!("../shell_window/frame/events.rs")),
+        ("mill2d_page.rs", include_str!("../mill2d_page.rs")),
+        ("mill2d_pocket_page.rs", include_str!("../mill2d_pocket_page.rs")),
         ("source_size.rs", include_str!("source_size.rs")),
+        ("trace/eye.rs", include_str!("../../trace/eye.rs")),
+        ("trace/eye/pending.rs", include_str!("../../trace/eye/pending.rs")),
+        ("trace/turn.rs", include_str!("../../trace/turn.rs")),
     ];
     for (name, source) in extracted {
         assert!(source.lines().count() <= 400, "{name} exceeds 400 lines");

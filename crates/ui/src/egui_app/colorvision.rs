@@ -51,6 +51,9 @@ pub struct Semantic {
     pub feed: [f32; 3],
     pub rapid: [f32; 3],
     pub plunge: [f32; 3],
+    /// The filled direction arrows on the feed moves (#2261): a second
+    /// colour, so the marks never read as part of the path they sit on.
+    pub arrow: [f32; 3],
     /// Selected stock fill and selected edges in wireframe.
     pub select_hot: [f32; 3],
     /// Selected edges over shaded faces.
@@ -91,7 +94,7 @@ impl Semantic {
 /// M11.5's pick UX), named for the gate's
     /// refusal sentence.
     #[must_use]
-    pub fn must_distinguish(&self) -> [(&'static str, [f32; 3], [f32; 3]); 16] {
+    pub fn must_distinguish(&self) -> [(&'static str, [f32; 3], [f32; 3]); 18] {
         [
             ("clean/rest", self.clean, self.rest),
             ("clean/gouge", self.clean, self.gouge),
@@ -102,6 +105,9 @@ impl Semantic {
             ("feed/rapid", self.feed, self.rapid),
             ("feed/plunge", self.feed, self.plunge),
             ("rapid/plunge", self.rapid, self.plunge),
+            // #2261: an arrow sits on a feed, or on a warned feed in gouge.
+            ("arrow/feed", self.arrow, self.feed),
+            ("arrow/gouge", self.arrow, self.gouge),
             ("selected/plain stock", self.select_hot, self.clean),
             ("selected/plain edge", self.select_warm, EDGE_DARK),
             ("selected/plain wire", self.select_hot, EDGE_WIRE),

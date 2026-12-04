@@ -32,7 +32,7 @@ pub(crate) enum BrowserSection {
 }
 
 impl BrowserSection {
-    pub(super) const fn index(self) -> usize {
+    pub(crate) const fn index(self) -> usize {
         self as usize
     }
 }
@@ -55,6 +55,7 @@ pub(crate) enum Leaf {
     /// A setup's Operations node: the menu row for Paste.
     SetupOps(String),
     Model(String),
+    ModelGroup(String),
     /// A DXF profile placed on a setup's stock (#1863): its setup, its name.
     Sketch(String, String),
     Tool(String),
@@ -172,17 +173,7 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<painted::Row>, Vec<Leaf>) {
     let models_open = state.browser_expanded[BrowserSection::Models.index()];
     push_row(&mut rows, &mut leaves, "MODELS".into(), String::new(), painted::Kind::Parent(models_open), None, false, false, 0, Leaf::Parent(BrowserSection::Models));
     if models_open {
-        let entities = model::model_entities(&state.world);
-        if entities.is_empty() {
-            push_row(&mut rows, &mut leaves, "(no models yet)".into(), String::new(), painted::Kind::Section, None, false, true, 1, Leaf::Section);
-        }
-        for (name, entity) in entities {
-            let selected = model::is_selected(&state.world, &entity);
-            let hidden = state.hidden_models.contains(&name);
-            let (suffix, kind, icon) = model_row_marks(model::is_fixture(&state.world, &entity), hidden);
-            let target = matches!(&t, UiTarget::Model(n) if *n == name) || selected;
-            push_row(&mut rows, &mut leaves, name.clone(), suffix, kind, Some(icon), target, hidden, 1, Leaf::Model(name));
-        }
+        super::browser_models::rows(state, &t, &mut rows, &mut leaves);
     }
 
     // The document's tool LIBRARY (decision #343 (b)): every setup's Tool

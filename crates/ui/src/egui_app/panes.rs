@@ -54,7 +54,7 @@ pub(super) use table::{Menu, TABLE, id_of, menu_rows};
 #[cfg(test)]
 pub(super) use gates::{GateRoute, browser_refusal, disabled_reason, enabled, follow_gate, gate_route, icon_of, toggled};
 #[cfg(test)]
-pub(super) use ribbon_layout::{Drop, machine_menu_width, machine_rows, ribbon_cells, view_rows_of};
+pub(super) use ribbon_layout::{Drop, ribbon_cells, view_rows_of};
 #[cfg(test)]
 pub(super) use run::toggle_pin;
 

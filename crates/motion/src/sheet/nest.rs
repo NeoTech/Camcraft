@@ -35,6 +35,15 @@ pub struct Contour {
     region: Option<Region>,
 }
 
+impl Contour {
+    /// An open run along `pts`, with no parent (#4585: the part contour
+    /// under one stretch of a tabbed cut, for the path rules).
+    #[must_use]
+    pub fn run(pts: Vec<Point2>) -> Self {
+        Contour { role: ContourRole::Open, pts, parent: None, area: 0.0, region: None }
+    }
+}
+
 /// Read the picks into contours with roles and parents. A closed
 /// contour is an outer edge when the part stands just inside it, a
 /// hole when air does; with no part to ask, nesting parity decides.
@@ -219,7 +228,7 @@ fn segments_cross(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
 }
 
 /// An open run affects a ring if it enters its interior or touches its boundary.
-fn run_affects_ring(run: &[Point2], ring: &Contour) -> bool {
+pub(super) fn run_affects_ring(run: &[Point2], ring: &Contour) -> bool {
     let Some(region) = &ring.region else {
         return false;
     };

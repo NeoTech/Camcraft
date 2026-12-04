@@ -175,3 +175,7 @@ impl ComponentGeometry {
 #[path = "component_geometry_regauge.rs"]
 mod regauge;
 pub use regauge::RegaugeError;
+
+#[path = "component_geometry_outline.rs"]
+mod outline;
+pub use outline::{OutlineError, clamped_d};

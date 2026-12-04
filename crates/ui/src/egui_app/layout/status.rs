@@ -89,8 +89,6 @@ pub struct Action<'a> {
 /// The inks the bar paints with (theme tokens and the colour-vision
 /// palette - never literals).
 pub struct BarInks {
-    pub accent: Color32,
-    pub on_accent: Color32,
     pub danger: Color32,
 }
 
@@ -101,14 +99,18 @@ pub fn action_bar(ui: &mut Ui, actions: &[Action<'_>], inks: &BarInks) -> Option
     let mut clicked = None;
     ui.separator();
     let draw = |ui: &mut Ui, i: usize, a: &Action<'_>, clicked: &mut Option<usize>| {
-        let btn = match a.kind {
-            ActionKind::Primary => Button::new(RichText::new(a.label).strong().color(inks.on_accent)).fill(inks.accent),
-            ActionKind::Secondary => Button::new(a.label),
+        // #655: the working verbs are SolidCraft kit buttons (its primary
+        // fill and white label - a bold label, the 3:1 tier - and its
+        // normal button). The destructive ones keep the colour-vision
+        // danger ink, a CAM state colour.
+        let mut r = match a.kind {
+            ActionKind::Primary => super::kit_primary(ui, a.enabled, a.label),
+            ActionKind::Secondary => super::kit_button(ui, a.enabled, false, a.label),
             ActionKind::Destructive => {
-                Button::new(RichText::new(a.label).color(inks.danger)).stroke(egui::Stroke::new(1.0, inks.danger))
+                let btn = Button::new(RichText::new(a.label).color(inks.danger)).stroke(egui::Stroke::new(1.0, inks.danger));
+                ui.add_enabled(a.enabled, btn.min_size(Vec2::new(0.0, 24.0)))
             }
         };
-        let mut r = ui.add_enabled(a.enabled, btn.min_size(Vec2::new(0.0, 24.0)));
         if let Some(h) = a.hint {
             r = r.on_hover_text(h);
         }
@@ -126,10 +128,15 @@ pub fn action_bar(ui: &mut Ui, actions: &[Action<'_>], inks: &BarInks) -> Option
             draw(ui, i, a, &mut clicked);
         }
     });
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        for (i, a) in actions.iter().enumerate().filter(|(_, a)| a.kind == ActionKind::Destructive) {
-            draw(ui, i, a, &mut clicked);
-        }
-    });
+    // #4835: with no destructive action there is no right-hand row. An
+    // empty right-to-left row still takes space, and in an auto-sized
+    // window (the guides) it moved the content between frames.
+    if actions.iter().any(|a| a.kind == ActionKind::Destructive) {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            for (i, a) in actions.iter().enumerate().filter(|(_, a)| a.kind == ActionKind::Destructive) {
+                draw(ui, i, a, &mut clicked);
+            }
+        });
+    }
     clicked
 }

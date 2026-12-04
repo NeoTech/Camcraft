@@ -75,7 +75,6 @@ impl Section {
 pub(crate) fn open(state: &mut State) {
     state.settings_open = true;
     state.ribbon_more = None;
-    state.ribbon_mode_open = false;
     state.ribbon_view_open = false;
     state.ribbon_theme_open = false;
     state.ribbon_recent_open = None;
@@ -127,7 +126,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     }
     let mut open = true;
     super::window_chrome::window(ctx, TITLE)
-        .id(egui::Id::new("settings-window"))
+        .id(egui::Id::unique("settings-window"))
         .open(&mut open)
         .collapsible(false)
         .resizable(true)

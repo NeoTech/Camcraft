@@ -6,6 +6,10 @@
 //!
 //! Provenance: our own tool surface over this repo's command layer.
 
+#[path = "edit_params.rs"]
+mod params;
+use params::{fields_of, merged_key_context};
+
 use super::nested_keys::lost;
 use super::tools::{opt_str, req_str};
 use crate::commands::{AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, EditOperationParams, HolderPick};
@@ -103,6 +107,7 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     if let OpParams::WireContour(wire) = &next {
         back.insert("taper_deg".into(), json!(wire.taper_deg));
     }
+    params::restore_override_defaults(&next, &mut back);
     // Opt-in fields (`blend_turns`, `minimum_cone_radius`) are omitted at
     // their false/zero default, but a literal patch of that default is
     // still a known field: it is kept when a true/positive probe would
@@ -141,35 +146,6 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
         return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
     }
     Ok(next)
-}
-
-/// Context for a failed enum parse: merge patch can retain a former tag.
-/// These are merged keys, not a claim that every singleton object is an enum.
-fn merged_key_context(base: &Value, merged: &Value, path: &str, out: &mut Vec<String>) {
-    let (Some(base), Some(merged)) = (base.as_object(), merged.as_object()) else {
-        return;
-    };
-    for (key, value) in merged {
-        if let Some(old) = base.get(key) {
-            let child = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
-            merged_key_context(old, value, &child, out);
-        }
-    }
-    if !path.is_empty() && base.len() == 1 && merged.len() > 1 && base.keys().all(|k| merged.contains_key(k)) {
-        out.push(format!("{path}: {}", merged.keys().cloned().collect::<Vec<_>>().join(", ")));
-    }
-}
-
-/// The kind's field object of `p`, without its tag.
-fn fields_of(p: &OpParams) -> Map<String, Value> {
-    match project::params_to_json(p) {
-        Value::Object(tagged) => tagged.into_iter().next().and_then(|(_, v)| match v {
-            Value::Object(m) => Some(m),
-            _ => None,
-        }),
-        _ => None,
-    }
-    .unwrap_or_default()
 }
 
 fn probe_kept(key: &str, fields: &Map<String, Value>, k: &str, val: Value) -> bool {
@@ -286,7 +262,7 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         Some(n) => n.to_owned(),
         None => (1..)
             .map(|n| format!("{label}{n}"))
-            .find(|c| model::find_by_name(&env.world, c).is_none())
+            .find(|c| model::name_is_free(&env.world, c))
             .unwrap_or_else(|| label.to_owned()),
     };
     let src = match opt_str(a, "source")? {

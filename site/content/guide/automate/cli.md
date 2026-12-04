@@ -69,10 +69,16 @@ choose one with `--window` and its process ID or open project path.
 tool's answer. `mcp` bridges an agent's stdio MCP session to the window;
 it does not start another document. `script` and `process` do not take `--ui`.
 
-- No running window: exit 3, with nothing run.
+- No running window (or only stale or unproved link files): exit 3, with nothing run.
 - Several windows without a selection, or invalid arguments: exit 2.
 - A refused tool call: exit 1.
-- A window busy with another command: exit 4. Wait for that command to end.
+- A window busy with another command: exit 4. The link serves one client at a
+  time. While an active command (such as a long `generate`) or an open
+  `--ui mcp` session holds the link, a second `call` or `mcp` connection waits
+  up to 5 seconds for the handshake, prints
+  `is busy with another call (nothing ran)` with the window's process ID and
+  project (or `an unsaved document`), and exits 4. Wait for the active call to
+  finish and retry instead of restarting the window or deleting link files.
 - A successful call: exit 0.
 
 Discovery uses the current user's local link folder. Do not share its
@@ -218,7 +224,9 @@ the file with `cam.save(null, { overwrite: true })`.
 |---|---|---|
 | 0 | stood: the run finished and, for `process`, verify passed | all runs above |
 | 1 | refused or failed: a refused post, a missing file, an unknown post name, a script error | below |
-| 2 | usage: no or unknown command, a missing argument, an unreadable script file | below |
+| 2 | usage: no or unknown command, a missing argument, an unreadable script file, or `--ui` with several windows and no `--window` | below |
+| 3 | `--ui` only: no running window answered (or link files are stale or unproved); nothing ran | live-window lane |
+| 4 | `--ui` only: the window is busy with another call; nothing ran | live-window lane |
 
 Refusals print on stderr, and a refused post writes no file.
 

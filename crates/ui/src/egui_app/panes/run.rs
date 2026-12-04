@@ -53,18 +53,8 @@ pub(super) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::More(s) => {
             state.ribbon_more = (state.ribbon_more != Some(s)).then_some(s);
             state.ribbon_recent_open = None;
-            state.ribbon_mode_open = false;
             state.ribbon_view_open = false;
             state.ribbon_theme_open = false;
-        }
-        Cmd::Machine => {
-            state.ribbon_mode_open = !state.ribbon_mode_open;
-            if state.ribbon_mode_open {
-                state.ribbon_recent_open = None;
-                state.ribbon_more = None;
-                state.ribbon_view_open = false;
-                state.ribbon_theme_open = false;
-            }
         }
         // Same door law; the dock itself is the shell's (layout.rs).
         Cmd::View => {
@@ -72,7 +62,6 @@ pub(super) fn run_cmd(c: Cmd, state: &mut State) {
             if state.ribbon_view_open {
                 state.ribbon_recent_open = None;
                 state.ribbon_more = None;
-                state.ribbon_mode_open = false;
                 state.ribbon_theme_open = false;
             }
         }
@@ -81,7 +70,6 @@ pub(super) fn run_cmd(c: Cmd, state: &mut State) {
             if state.ribbon_theme_open {
                 state.ribbon_recent_open = None;
                 state.ribbon_more = None;
-                state.ribbon_mode_open = false;
                 state.ribbon_view_open = false;
             }
         }

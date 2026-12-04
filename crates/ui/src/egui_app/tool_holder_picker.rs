@@ -32,17 +32,23 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     let picked = state.tool_profile_ui.library.clone();
     let mut choose = None;
     super::layout::prop_row(ui, HOLDER, |ui| {
-        egui::ComboBox::from_id_salt("tool_library_holder")
-            .selected_text(picked.as_deref().unwrap_or("choose a holder"))
-            .width(170.0)
-            .show_ui(ui, |ui| {
-                for r in holder_library::picker_rows() {
-                    let n = r.name();
-                    if ui.selectable_label(picked.as_deref() == Some(n.as_str()), &n).on_hover_text(describe_row(&r, u)).clicked() {
-                        choose = Some(n);
-                    }
-                }
-            });
+        let rows = holder_library::picker_rows();
+        let items: Vec<super::layout::SearchItem> = rows
+            .iter()
+            .map(|r| {
+                let n = r.name();
+                let mut it = super::layout::SearchItem::new(n.clone(), picked.as_deref() == Some(n.as_str()));
+                it.hover = Some(describe_row(r, u));
+                it
+            })
+            .collect();
+        let shown = picked.as_deref().unwrap_or("choose a holder");
+        let (resp, chosen) = super::layout::searchable_combo(ui, "tool_library_holder", shown, 170.0, &items);
+        if let Some(i) = chosen {
+            choose = rows.get(i).map(|r| r.name());
+        }
+        let picker = egui::InnerResponse::new((), resp);
+        super::layout::name_by_row(ui, picker.response);
     });
     if let Some(n) = choose {
         state.pick_library_holder(&n);

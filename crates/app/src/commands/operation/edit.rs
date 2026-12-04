@@ -141,17 +141,22 @@ impl EditOperationParams {
         rotary_radial_gate(world, prev.setup.as_deref(), &prev.src, &params)?;
         // #894: a thread's pitch, infeed and holes against the mounted thread mill.
         super::gates::thread_gate(world, &params, &prev.tool)?;
+        crate::operation::plasma_op::torch_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
         // #1489: the rest group's previous tool against the mounted one.
         super::gates::rest_gate(world, &params, &prev.tool)?;
         // #3631: a Slot width or wall stock edit that leaves the mounted
         // tool wider than the slot, by the #3475 door. Other edits keep
         // an older document editable.
-        if let (OpParams::Slot { width, stock_to_leave, .. }, OpParams::Slot { width: w0, stock_to_leave: l0, .. }) = (&params, &prev.params)
-            && (width != w0 || stock_to_leave != l0)
+        // #4741: a floor radius edit asks the floor law by the same door.
+        if let (
+            OpParams::Slot { width, stock_to_leave, floor_radius, .. },
+            OpParams::Slot { width: w0, stock_to_leave: l0, floor_radius: f0, .. },
+        ) = (&params, &prev.params)
+            && (width != w0 || stock_to_leave != l0 || floor_radius != f0)
         {
             slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
         }
-        if let Some(msg) = crate::operation::side_sane(world, &params, &prev.src) {
+        if let Some(msg) = crate::operation::side_edit_sane(world, &params, &prev.params, &prev.src) {
             return Err(CommandError::Invalid(msg));
         }
         // #532 / #2011: an edited wire cut still agrees with its wire tool
@@ -350,6 +355,7 @@ impl EditOperationLinks {
         }
         if let Some(src) = src {
             valid_src(world, prev.setup.as_deref(), &src, &next.params)?;
+            crate::operation::reconcile_chain_rows(world, &src, &mut next.params);
             // Retargeting onto a whole-model source under Inside would
             // arm the mirror law; refused here, and backstopped at
             // generate for commands that arrive via file load.

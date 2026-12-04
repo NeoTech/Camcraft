@@ -163,6 +163,7 @@ fn contour() -> Operation {
         src: SrcRef::Entity("bar".into()),
         params: OpParams::RotaryContour {
             tolerance: 0.05,
+            chord_tolerance: None,
             // Above the box stock's top, so the clearance plane is air.
             clearance_z: Height::fixed(40.0),
             retract_z: None,

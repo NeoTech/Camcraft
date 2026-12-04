@@ -11,7 +11,7 @@ use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::slice;
 use crate::geometry::Triangle;
-use crate::laser::{laser_profile, JetTabs, LaserParams, LeadShape, OpenSide};
+use crate::laser::{laser_profile, LaserParams, LeadShape, OpenSide};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
@@ -83,11 +83,7 @@ pub fn laser_params(op: &LaserOp, tool: &Tool, hs: &ResolvedHeights, model_exces
             JetSide::Left => OpenSide::Left,
             JetSide::Right => OpenSide::Right,
         },
-        tabs: op.tabs.as_ref().map(|t| JetTabs {
-            count: t.count,
-            width: t.width,
-            at: t.at.iter().map(|p| Point2::new(p[0], p[1])).collect(),
-        }),
+        tabs: op.tabs.as_ref().map(super::types::JetTabsOp::to_sheet),
         power: op.power,
         pierce_time: op.pierce_time,
         linearize: op.linearize,

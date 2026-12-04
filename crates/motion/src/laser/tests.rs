@@ -71,11 +71,11 @@ fn the_shared_refusals_speak_as_the_laser_profile() {
         (LaserParams { kerf: 0.0, ..params() }, "laser profile: the kerf width must be a positive number"),
         (LaserParams { clearance_z: -1.0, ..params() }, "laser profile: the clearance plane"),
         (
-            LaserParams { tabs: Some(JetTabs { count: 2, width: 1.0, at: vec![Point2::new(50.0, 0.0)] }), ..params() },
+            LaserParams { tabs: Some(JetTabs { count: 2, width: 1.0, at: vec![Point2::new(50.0, 0.0)], ..JetTabs::default() }), ..params() },
             "laser profile: the tab count is 2 but 1 tab position(s)",
         ),
         (
-            LaserParams { tabs: Some(JetTabs { count: 1, width: 1.0, at: vec![Point2::new(500.0, 500.0)] }), ..params() },
+            LaserParams { tabs: Some(JetTabs { count: 1, width: 1.0, at: vec![Point2::new(500.0, 500.0)], ..JetTabs::default() }), ..params() },
             "laser profile: tab 1",
         ),
     ];

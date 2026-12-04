@@ -20,6 +20,9 @@ pub(crate) struct Interpreter<'a> {
     pub(crate) wcs_table: crate::offset_data::WcsTable,
     pub(crate) modal: ModalState,
     pub(crate) pos: Point3,
+    /// The A index of an indexed 4th axis (#5091), degrees.
+    pub(crate) index_a: f64,
+    pub(crate) index_turns: Vec<crate::types::IndexTurn>,
     pub(crate) active_cycle: Option<ActiveCycle>,
     /// The motion mode before the active canned cycle; `G80` in the cycle group returns to it.
     pub(crate) motion_before_cycle: MotionMode,
@@ -45,6 +48,8 @@ impl<'a> Interpreter<'a> {
             wcs_table,
             modal,
             pos,
+            index_a: 0.0,
+            index_turns: Vec::new(),
             active_cycle: None,
             motion_before_cycle: MotionMode::None,
             program_number: None,
@@ -236,6 +241,7 @@ impl<'a> Interpreter<'a> {
             ended: self.ended,
             tools: self.tools,
             final_modal: self.modal,
+            index_turns: self.index_turns,
         }
     }
 }

@@ -1,7 +1,18 @@
 //! M1.1 acceptance: everything is a command, undo/redo is exact, and
 //! malformed input never enters the history.
 //!
-//! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::operation, app::schema, geometry::geometry::stock, tools::tools, app::units, app::world.
+//! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::model_group, app::operation, app::schema, geometry::geometry::stock, tools::tools, app::units, app::world,
+//! app::pick::model_plane, app::commands::align_model (#4565).
+
+#[path = "commands_undo/model_groups.rs"]
+mod model_groups;
+
+// #4565: one model's picked face onto the setup Z plane - the solve.
+#[path = "commands_undo/model_z_solve.rs"]
+mod model_z_solve;
+// #4565: the same, as the one undoable `AlignModelToZPlane`.
+#[path = "commands_undo/model_z_align.rs"]
+mod model_z_align;
 
 use std::path::{Path, PathBuf};
 

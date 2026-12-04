@@ -29,6 +29,14 @@ pub(crate) enum SettingsAction {
 
 pub(crate) trait SettingsBackend: Send + Sync {
     fn run(&self, request: &SettingsRequest, action: SettingsAction) -> Result<String, String>;
+
+    /// The models that the provider offers (#3783).
+    fn models(
+        &self,
+        _: &SettingsRequest,
+    ) -> Result<Vec<camcraft_app::ai::models::ModelRow>, String> {
+        Err("this build cannot ask the provider.".into())
+    }
 }
 
 pub(crate) struct Settings {
@@ -36,6 +44,7 @@ pub(crate) struct Settings {
     pub status: String,
     pub editing: bool,
     pub draft: String,
+    pub models: super::model_picker::ModelList,
     request: Option<SettingsRequest>,
     pending: Option<mpsc::Receiver<Result<String, String>>>,
     needs_check: bool,
@@ -56,6 +65,7 @@ impl Default for Settings {
             status: "Checking provider...".into(),
             editing: false,
             draft: String::new(),
+            models: super::model_picker::ModelList::default(),
             request: None,
             pending: None,
             needs_check: false,

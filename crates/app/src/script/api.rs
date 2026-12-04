@@ -55,7 +55,12 @@ pub(crate) fn v_save(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     };
     crate::project::refuse_read_only_save(env.doc_path.as_deref(), env.doc_read_only, &path)?;
     super::save_guard::check(env.doc_stamp.as_ref(), &path, args.get(1))?;
-    crate::project::save(&env.world, &path).map_err(|e| e.to_string())?;
+    // #3691: a save into another folder keeps relative model links on
+    // their files (one history step, undone when the save fails).
+    let (saved, _) = crate::commands::model_link_rebase::save_rebased(&env.world, &mut env.history, env.doc_path.as_deref(), &path, |w| {
+        crate::project::save(w, &path)
+    });
+    saved.map_err(|e| e.to_string())?;
     env.doc_stamp = crate::project::DiskStamp::of(&path);
     env.doc_path = Some(path.clone());
     env.doc_read_only = false;
@@ -94,6 +99,9 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         picks = cmd.follow_report().to_json();
         env.history.execute(&env.world, cmd);
     } else {
+        if !model::name_is_free(&env.world, &name) {
+            return Err(format!("name conflict: '{name}'"));
+        }
         env.history.execute(&env.world, imp.renamed(&name));
     }
     let entity = model::find_by_name(&env.world, &name);

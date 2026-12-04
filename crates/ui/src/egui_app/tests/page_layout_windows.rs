@@ -6,6 +6,14 @@ use egui_kittest::kittest::NodeT;
 
 type H = Harness<'static, ShellUi>;
 
+#[test]
+fn layout_window_tips() {
+    let mut h = shell_harness();
+    h.state_mut().state.tips_open = true;
+    h.run_steps(3);
+    assert_window_layout(&h, "Tips", &["Drive CamCraft from your AI agent", "Undo AI changes", "Verify before you post", "Start from an example"]);
+}
+
 /// Every anchor exists, sits inside `container`, and stacks top to bottom.
 fn assert_stack_in(h: &H, container: egui::Rect, who: &str, anchors: &[&str]) {
     super::name_census::census(h, &format!("window: {who}"));
@@ -40,7 +48,7 @@ pub(super) fn assert_window_layout(h: &H, title: &str, anchors: &[&str]) {
 /// Modal area: its full frame stays on screen, including every anchor and the dismiss button.
 fn assert_modal_layout(h: &H, id: &str, who: &str, anchors: &[&str], dismiss: &str) {
     let screen = h.ctx.content_rect();
-    let modal = h.ctx.memory(|m| m.area_rect(egui::Id::new(id)));
+    let modal = h.ctx.memory(|m| m.area_rect(egui::Id::unique(id)));
     let Some(modal) = modal else { panic!("{who}: modal area is not laid out") };
     assert!(screen.contains_rect(modal), "{who}: {modal:?} leaves the screen {screen:?}");
     assert_stack_in(h, modal, who, anchors);
@@ -238,9 +246,7 @@ fn layout_window_machines() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
     h.state_mut().state.machines_pane.user_dir = Some(None);
-    super::super::layout::apply(
-        &mut h.state_mut().dock,
-        crate::state::LayoutRequest::Toggle(crate::state::Panel::Machines),
+    h.state_mut().dock.apply(crate::state::LayoutRequest::Toggle(crate::state::Panel::Machines),
     );
     h.run_steps(3);
     let screen = h.ctx.content_rect();
@@ -301,7 +307,7 @@ fn display_menu_at(size: Vec2) -> (H, egui::Rect, egui::Rect) {
     assert!(bar.contains_rect(button), "the Display button sits in the toolbar");
     click_viewport(&mut h, button.center());
     h.run_steps(2);
-    let menu = h.ctx.memory(|m| m.area_rect(egui::Id::new("viewport-display-menu"))).expect("the Display menu is open");
+    let menu = h.ctx.memory(|m| m.area_rect(egui::Id::unique("viewport-display-menu"))).expect("the Display menu is open");
     assert!(menu.bottom() <= button.top(), "{size:?}: the menu {menu:?} covers the Display button {button:?}");
     assert!(pane.expand(1.0).contains_rect(menu), "{size:?}: the menu {menu:?} leaves the viewport {pane:?}");
     (h, pane, button)

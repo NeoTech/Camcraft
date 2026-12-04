@@ -73,6 +73,10 @@ pub struct Script {
     /// reads `PARAM MillSpindle reverse` and starts the spindle M04 for
     /// a left-hand-cut mill. Without it such a section is refused.
     mill_spindle_reverse: bool,
+    /// The `leftHandTapping = true` manifest flag (#5137): the script
+    /// reads `PARAM TapHand left` and writes a left-hand tapping cycle
+    /// (G74). Without it such a section is refused by name.
+    left_hand_tapping: bool,
     /// The `wireEdm = true` manifest flag (#533): the script voices a
     /// wire EDM section (`PARAM EdmCondition`). Without it such a
     /// section is refused by name - a cutting post would write a wire
@@ -109,15 +113,16 @@ impl Script {
         )
         .map_err(|e| PostError::Script(format!("{e}")))?;
         let host = format!(
-            "var _maxOutputLines = {}; var _outputOperation = {};\n{PRELUDE}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "var _maxOutputLines = {}; var _outputOperation = {};\n{PRELUDE}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{}",
             output_budget.max,
             serde_json::to_string(operation)?,
             super::rotary_cap::ROTARY_CAP,
-            super::tilt_chain::TILT_CHAIN_JS,
             super::arc_guard::ARC_GUARD_JS,
             super::arc_fit::ARC_FIT_JS,
             super::wire_offset::WIRE_OFFSET_JS,
-            super::explain::EXPLAIN_JS
+            super::explain::EXPLAIN_JS,
+            tilt_chain = super::tilt_chain::TILT_CHAIN_JS,
+            cut_resume = super::cut_resume::CUT_RESUME_JS,
         );
         ctx.eval(Source::from_bytes(host.as_bytes()).with_path(std::path::Path::new("host.js")))
             .map_err(|e| PostError::Script(format!("{e}")))?;
@@ -137,6 +142,7 @@ impl Script {
             thread_hands: false,
             continuous_threading: false,
             mill_spindle_reverse: false,
+            left_hand_tapping: false,
             wire_edm: false,
             output_budget,
             wcs_rotation: false,
@@ -172,6 +178,10 @@ impl Script {
             .unwrap_or(false);
         s.mill_spindle_reverse = s
             .eval("typeof millSpindleReverse !== \"undefined\" && millSpindleReverse === true")
+            .map(|v| is_true(&v))
+            .unwrap_or(false);
+        s.left_hand_tapping = s
+            .eval("typeof leftHandTapping !== \"undefined\" && leftHandTapping === true")
             .map(|v| is_true(&v))
             .unwrap_or(false);
         s.thread_hands = s
@@ -342,6 +352,11 @@ impl Script {
     /// True when the script declares `millSpindleReverse = true` (#988).
     pub fn voices_mill_spindle_reverse(&self) -> bool {
         self.mill_spindle_reverse
+    }
+
+    /// True when the script declares `leftHandTapping = true` (#5137).
+    pub fn voices_left_hand_tapping(&self) -> bool {
+        self.left_hand_tapping
     }
 
     /// True when the script declares `wireEdm = true` - it voices a

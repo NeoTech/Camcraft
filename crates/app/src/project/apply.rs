@@ -7,10 +7,31 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
+    // #4596: the model group step adds group rows to the current project
+    // shape; read them natively.
+    if file.version == super::file::MODEL_GROUP_PROJECT_VERSION
+        && super::file::MODEL_GROUP_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #4303: the finish step adds records to the current project shape.
+    // Read them natively, without sending the file through older migrations.
+    if file.version == super::file::CONTOUR_FINISH_PROJECT_VERSION
+        && super::file::CONTOUR_FINISH_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     // #3406: v86 adds spindle mode to the v85 shape; read the mode
     // natively while retaining the existing migrations for older files.
     if file.version == super::file::PART_IN_SPINDLE_PROJECT_VERSION
         && super::file::PART_IN_SPINDLE_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #3592: v89 adds the setup's trunnion mount to the v88 shape; the keys
+    // are read natively.
+    if file.version == super::file::TRUNNION_MOUNT_PROJECT_VERSION
+        && super::file::TRUNNION_MOUNT_PROJECT_VERSION > PROJECT_VERSION
     {
         file.version = PROJECT_VERSION;
     }
@@ -585,6 +606,14 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
         // nothing moves: pure step-up. An old reader must refuse v87
         // rather than drop the stated radii on resave; main's v86 door
         // would silently read the fields away, so the rung stands on 87.
+        // v87 -> v88 (#4627): the 3D and rotary finish kinds may state
+        // their chord tolerance (`chord_tolerance`); absent stays absent
+        // and rides the cusp height's quarter split, byte for byte, as
+        // every v84 file fit its lines and arcs. No rung between v87 and
+        // v88 rewrites an entity, so the step-up is the stamp itself.
+        // The rung stands above #4379's v87 (radial heights), whose
+        // fields an old reader would drop the same way; #3406's
+        // conditional v86 door below would read them away silently.
         notes = super::wcs_one::settle(&mut file, from)?;
         notes.extend(super::fidelity_migrate::settle(&mut file.entities, from));
         if from < 68 {
@@ -667,6 +696,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
         Some("in") => Unit::Inches,
         Some(other) => return Err(corrupt(format!("unknown units {other:?}"))),
     };
+    notes.extend(super::feed_start_settle::settle(&mut file.entities)); // #5098, any version
     // Whole-file validation BEFORE any world write: a corrupt entity deeper
     // in the list must not leave a half-loaded document behind.
     let mut held_tools = std::collections::HashSet::new();
@@ -677,6 +707,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
         }
     }
     super::pattern_dto::validate_members(&file.entities)?; // #3012
+    super::model_group_dto::validate_members(&file.entities)?; // #4596
     // #3645: the component table and every tool's stack, read whole.
     let (components, mut assemblies) = super::assembly_wire::read_all(&file).map_err(corrupt)?;
     freeze_legacy_tool_numbers(&mut file.entities);
@@ -890,6 +921,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             }
             EntityKind::Entry => super::program_entry_dto::apply(world, &entity, dto.entry)?,
             EntityKind::Pattern => super::pattern_dto::apply(world, &entity, dto.pattern)?,
+            EntityKind::ModelGroup => {
+                super::model_group_dto::apply(world, &entity, dto.model_group)?
+            }
             EntityKind::Sketch => match sketches.remove(&dto.name) {
                 Some(sketch) => {
                     entity.entity_view(world).set(sketch);
@@ -1023,6 +1057,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(why) = sdto.part_in_spindle.as_ref().and_then(crate::part_in_spindle::invalid) {
                     return Err(corrupt(format!("setup '{}': {why}", dto.name)));
                 }
+                // #3592: likewise a trunnion mount that is not finite.
+                if let Some(why) = crate::setup_trunnion::invalid(sdto.trunnion_pivot, sdto.work_datum) {
+                    return Err(corrupt(format!("setup '{}': {why}", dto.name)));
+                }
                 entity.entity_view(world).set(SetupDef {
                     stock: sdto.stock,
                     // `wcs_one` left exactly one name on every setup.
@@ -1046,6 +1084,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     workholding_max_rpm: sdto.workholding_max_rpm,
                     sheet_job: sdto.sheet_job,
                     part_in_spindle: sdto.part_in_spindle,
+                    // #3592: absent in every earlier file - states none.
+                    trunnion_pivot: sdto.trunnion_pivot,
+                    work_datum: sdto.work_datum,
                     // #3447: absent in every earlier file - name order.
                     order: sdto.order,
                 });

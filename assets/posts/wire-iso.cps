@@ -188,6 +188,19 @@ function machineOk() {
   return ok;
 }
 
+// #3597: a value the machine file marks as an example (edm.example_values).
+// A post that uses one says so in the program, as a note: a message() would
+// block the post, and the operator reads the program.
+function exampleValue(n) {
+  var e = typeof machine !== "undefined" && machine ? machine.edm : null;
+  return !!(e && e.example_values && e.example_values.indexOf(n) >= 0);
+}
+function exampleAwtNote() {
+  if (awt && exampleValue("awt")) note("WARNING AUTOMATIC WIRE THREADING IS AN EXAMPLE VALUE OF THE MACHINE FILE - THE PROGRAM THREADS WITH IT - REPLACE IT BEFORE CUTTING");
+}
+function exampleGuideNote() {
+  if (exampleValue("lower_guide_z") || exampleValue("upper_guide_z")) note("WARNING GUIDE HEIGHTS ARE EXAMPLE VALUES OF THE MACHINE FILE - THE U V WORDS OF THIS TAPER USE THEM - REPLACE THEM BEFORE CUTTING");
+}
 // -------------------------------------------------------------- header
 // ISO 6983 tape fence, the unit and absolute positions; the program
 // starts with the wire NOT threaded, which the header says.
@@ -197,6 +210,7 @@ function onOpen() {
   writeln("%");
   note(clean(machineName()));
   note("WIRE NOT THREADED AT START");
+  exampleAwtNote();
   // #1499: a tank or flushing the machine file states is the Sodick
   // post's to write; this post has no edm.codes word for either, so it
   // says so rather than drop the ask silently.
@@ -294,6 +308,7 @@ function onSection() {
     }
     if (fourAxis !== "") note("4-AXIS UPPER AND LOWER PROFILES PAIRED BY " + fourAxis.toUpperCase() + " - XY LOWER GUIDE, UV UPPER GUIDE OFFSET");
     else note("TAPER " + trim(Number(taper).toFixed(3)) + " DEG - XY LOWER GUIDE, UV UPPER GUIDE OFFSET");
+    exampleGuideNote();
   }
   if (wcsWord) block([wcsWord]);
 }

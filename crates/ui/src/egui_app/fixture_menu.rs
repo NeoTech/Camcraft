@@ -1,6 +1,7 @@
-//! The browser's fixture menu (#339 slice 4): a right-click on a model
-//! row offers "Use as fixture" (the active setup's) or "Stop using as
-//! fixture"; on a setup's Fixtures node, "Import fixture…" and the
+//! The browser's model and fixture menu (#339 slice 4, #4596): a right-click
+//! on a model row offers fixture and persistent-group verbs; on a model
+//! group row it offers rename, membership, visibility and keep-models
+//! delete; on a setup's Fixtures node, "Import fixture…" and the
 //! fixture library's "Save fixture to library…" / "Insert from
 //! library…" (#339 slice 6, `fixture_library_dialog`). Every row
 //! of slice 4 queues the very command the setup's Fixtures page queues
@@ -13,9 +14,9 @@
 
 use egui::{Rect, Sense, Ui, Vec2};
 
-use camcraft_app::{model, setup};
+use camcraft_app::{model, model_group, setup};
 
-use crate::state::{CommandKind, SetupPage, State, TreeMenuTarget};
+use crate::state::{CommandKind, ModelGroupAction, SetupPage, State, TreeMenuTarget};
 
 use super::browser_tree::Leaf;
 use super::theme::Tokens;
@@ -25,7 +26,7 @@ use super::theme::Tokens;
 pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, Option<CommandKind>)> {
     let w = &state.world;
     match target {
-        TreeMenuTarget::Model { name, .. } => {
+        TreeMenuTarget::Model { name, row } => {
             let Some(e) = model::find_by_name(w, name).filter(|e| model::is_model(w, e)) else {
                 return Vec::new();
             };
@@ -47,6 +48,38 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
                 (verb.0, Some(verb.1)),
                 ("Delete".to_owned(), Some(CommandKind::DeleteByName(name.clone()))),
             ];
+            if !model::is_fixture(w, &e) {
+                rows.push(("Group".to_owned(), None));
+                if let Some((key, def)) = model_group::group_of_model(w, name) {
+                    rows.push((
+                        "Move to group…".to_owned(),
+                        Some(CommandKind::ModelGroup(ModelGroupAction::OpenChoice {
+                            model: name.clone(),
+                            row: *row,
+                        })),
+                    ));
+                    let members = def
+                        .members
+                        .into_iter()
+                        .filter(|member| member != name)
+                        .collect();
+                    rows.push((
+                        "Remove from group".to_owned(),
+                        Some(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
+                            key,
+                            members,
+                        })),
+                    ));
+                } else {
+                    rows.push((
+                        "Add to group…".to_owned(),
+                        Some(CommandKind::ModelGroup(ModelGroupAction::OpenChoice {
+                            model: name.clone(),
+                            row: *row,
+                        })),
+                    ));
+                }
+            }
             // #2463: a linked model offers Unlink.
             if let Some(src) = camcraft_app::model_source::of(w, &e) {
                 let file = std::path::Path::new(&src.path).file_name().map_or(src.path.clone(), |f| f.to_string_lossy().into_owned());
@@ -54,6 +87,46 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
                 rows.push((format!("Unlink from {file}"), Some(CommandKind::UnlinkModel(name.clone()))));
             }
             rows
+        }
+        TreeMenuTarget::ModelGroup { name, row } => {
+            let Some(entity) = model::find_by_name(w, name) else {
+                return Vec::new();
+            };
+            if !model_group::is_group(w, &entity) {
+                return Vec::new();
+            }
+            let hidden = state.model_groups.hidden_model_groups.iter().any(|key| key == name);
+            vec![
+                ("Model group".to_owned(), None),
+                (
+                    "Rename".to_owned(),
+                    Some(CommandKind::ModelGroup(ModelGroupAction::BeginRename(
+                        name.clone(),
+                    ))),
+                ),
+                (
+                    "Add models…".to_owned(),
+                    Some(CommandKind::ModelGroup(ModelGroupAction::OpenMembers {
+                        group: name.clone(),
+                        row: Some(*row),
+                        anchor: None,
+                    })),
+                ),
+                (
+                    if hidden {
+                        "Show group".to_owned()
+                    } else {
+                        "Hide group".to_owned()
+                    },
+                    Some(CommandKind::ModelGroup(ModelGroupAction::ToggleVisibility(
+                        name.clone(),
+                    ))),
+                ),
+                (
+                    "Delete group (keep models)".to_owned(),
+                    Some(CommandKind::ModelGroup(ModelGroupAction::Delete(name.clone()))),
+                ),
+            ]
         }
         TreeMenuTarget::Tool { name, .. } => {
             if model::find_by_name(w, name).and_then(|e| model::tool_of(w, &e)).is_none() {
@@ -89,6 +162,11 @@ fn anchor_row(target: &TreeMenuTarget, leaves: &[Leaf]) -> Option<usize> {
                 leaves.iter().position(|l| *l == Leaf::Model(name.clone()))
             })
         }
+        TreeMenuTarget::ModelGroup { name, row } => {
+            (leaves.get(*row) == Some(&Leaf::ModelGroup(name.clone()))).then_some(*row).or_else(|| {
+                leaves.iter().position(|leaf| *leaf == Leaf::ModelGroup(name.clone()))
+            })
+        }
         TreeMenuTarget::Fixtures(s) => leaves.iter().position(|l| *l == Leaf::Page(s.clone(), SetupPage::Fixtures)),
         TreeMenuTarget::Tool { name, row } => {
             (leaves.get(*row) == Some(&Leaf::Tool(name.clone()))).then_some(*row).or_else(|| {
@@ -111,7 +189,7 @@ pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: R
     let (anchor, width) = g.tree_anchor(rect, ui.ctx().content_rect(), ix, pal.row_height);
     let panel = Rect::from_min_size(anchor, Vec2::new(width, lines.len() as f32 * pal.row_height));
     let mut chosen: Option<usize> = None;
-    egui::Area::new(ui.id().with(("fixture-menu", ix)))
+    egui::Area::new(ui.scope_id().with(("fixture-menu", ix)))
         .fixed_pos(anchor)
         .order(egui::Order::Foreground)
         .movable(false)
@@ -131,9 +209,9 @@ pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: R
                 let live = cmd.is_some() && why.is_none();
                 let resp = cmd.as_ref().map(|_| {
                     let resp = ui.add_enabled_ui(live, |ui| {
-                        ui.interact(r, ui.id().with(("fixture-menu-row", k)), Sense::click())
+                        ui.interact(r, ui.scope_id().with(("fixture-menu-row", k)), Sense::click())
                     }).inner;
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, live, label));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, live, label));
                     if let Some(why) = why { resp.on_disabled_hover_text(why) } else { resp }
                 });
                 if resp.as_ref().is_some_and(egui::Response::hovered) {

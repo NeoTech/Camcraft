@@ -13,8 +13,6 @@
 //! egui/egui-wgpu/egui_dock docs and vendored sources; no HSMWorks material
 //! involved.
 
-use egui_dock::{DockArea, DockState, Style as DockStyle, TabViewer};
-
 // The unified-wgpu guarantee from the S0 resolution test: every wgpu type in
 // this file names egui_wgpu's re-export, so Renderer and View3D cannot drift
 // apart onto different wgpu majors.
@@ -24,7 +22,7 @@ use crate::interact;
 use crate::state::{DragMode, State};
 
 use super::icons;
-use super::layout;
+use super::workspace::{PaneBody, Workspace};
 use super::machine_editor;
 use super::machines_pane;
 use super::unsaved_prompt;
@@ -68,13 +66,6 @@ impl Tab {
     }
 }
 
-/// The default dock lives with the layout law (layout.rs); re-exported
-/// here because the web shell and its frame tests build it by this name.
-// #31: the native window starts from `layout::setups::start_dock` (#2339).
-#[allow(unused_imports)]
-pub(crate) use super::layout::build_dock;
-
-
 /// The whole shell for one egui pass: keyboard shortcuts, the ribbon and
 /// status strips, and the three-leaf dock. Shared by the live frame (draw)
 /// and the frame tests (tests.rs) so the two can never disagree about
@@ -83,7 +74,7 @@ pub(crate) use super::layout::build_dock;
 pub(crate) fn shell_layout(
     ui: &mut egui::Ui,
     state: &mut State,
-    dock: &mut DockState<Tab>,
+    dock: &mut Workspace,
     tex: egui::TextureId,
     icons: Option<&icons::IconSet>,
     viewport_points: &mut [f32; 2],
@@ -96,6 +87,8 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
+    // #5268: the kit's widget registry holds one frame (no growth).
+    super::layout::kit_frame_start();
     // Ephemeral hover clears every frame before anything recomputes it (the
     // imgui App::draw law); the viewport's update_hover and the property-page
     // chip hovers then own it until the pointer moves on.
@@ -114,7 +107,7 @@ pub(crate) fn shell_layout(
     let pal = theme::current();
     // The View door's checkmarks read the dock as it stands; a toggle the
     // door files lands right after the ribbon, before the dock lays out.
-    layout::settle(state, dock);
+    dock.settle(state);
     // #4484: the menu bar over the ribbon, read from the same command table.
     egui::Panel::top("menu_bar")
         .frame(egui::Frame::NONE)
@@ -127,7 +120,7 @@ pub(crate) fn shell_layout(
             let _s = crate::frame_cost::span("ui/ribbon");
             panes::ribbon(ui, &mut *state, &pal, icons);
         });
-    layout::settle(state, dock);
+    dock.settle(state);
     egui::Panel::bottom("status")
         .frame(egui::Frame::NONE)
         .exact_size(theme::status_h(&pal))
@@ -145,7 +138,7 @@ pub(crate) fn shell_layout(
     // AFTER it. A pick left armed at a frame's end therefore had its rows
     // on screen that frame, and the next frame's click sees the result:
     // no frame where a hidden draft takes a click.
-    state.properties_shown = layout::is_shown(dock, &Tab::Properties);
+    state.properties_shown = dock.is_shown(&Tab::Properties);
     if !state.properties_shown {
         crate::axis_pick::disarm_all(state);
         // #673: the locate draft's form is on that pane too - dropped
@@ -160,24 +153,18 @@ pub(crate) fn shell_layout(
             return;
         }
         // #4483: the fold law holds folded side panes at chip width.
-        if layout::fold::settle(dock, &mut state.pane_folds) {
+        if dock.hold_folds(&mut state.pane_folds) {
             ui.ctx().request_repaint();
         }
-        let dock_style = DockStyle::from_egui(ui.style().as_ref());
-        let tab_bar = dock_style.tab_bar.height;
-        DockArea::new(&mut *dock)
-            .style(dock_style)
-            // No per-area close-all: it is the X that took whole panes
-            // away by accident. Tabs keep their own X where closable.
-            .show_leaf_close_all_buttons(false)
-            .show_inside(ui, &mut ShellTabs {
-                state: &mut *state,
-                tex,
-                icons,
-                viewport_points,
-                left_press,
-            });
-        layout::fold::chips(ui, dock, state, &pal, tab_bar);
+        // #5228: the panes draw as cards over the view, through the seam.
+        dock.show(ui, &pal, &mut ShellTabs {
+            state: &mut *state,
+            tex,
+            icons,
+            viewport_points,
+            left_press,
+        });
+        dock.chips(ui, state, &pal);
     });
     // A locate draft whose form the dock did not draw is dropped (#566).
     crate::locate_pick::sweep(state);
@@ -209,6 +196,7 @@ pub(crate) fn shell_layout(
     // #1696: the Report an issue window - same window law (closed on a
     // fresh State, opened from the status strip's Report door).
     super::report::window(ui.ctx(), state);
+    super::tips::window(ui.ctx(), state);
     super::post_dialog::window(ui.ctx(), state);
     // #339 slice 6: the fixture library dialogs (None on a fresh State).
     super::fixture_library_dialog::window(ui.ctx(), state);
@@ -253,34 +241,10 @@ struct ShellTabs<'a> {
     left_press: &'a mut Option<[f32; 2]>,
 }
 
-impl TabViewer for ShellTabs<'_> {
-    type Tab = Tab;
-
-    fn id(&mut self, tab: &mut Self::Tab) -> egui::Id {
-        // Title-derived: stable across frames, collision-free while the
-        // dockspace holds one tab per title (true for the whole migration).
-        egui::Id::new(tab.title())
-    }
-
-    fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
-        tab.title().into()
-    }
-
-    /// The viewport is permanent: no X, no middle-click close, no
-    /// context-menu close, and a float holding it cannot close either.
-    /// The browser and the properties pane may close - the ribbon's
-    /// View door reopens them (layout.rs).
-    fn is_closeable(&self, tab: &Self::Tab) -> bool {
-        layout::closeable(tab)
-    }
-
-    /// The viewport never floats: it stays in the main dock, so the
-    /// main surface always has a root to reopen panels against.
-    fn allowed_in_windows(&self, tab: &mut Self::Tab) -> bool {
-        layout::closeable(tab)
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
+/// The pane bodies, as the workspace seam draws them (#5228). The seam
+/// owns the permanence law (the viewport never closes or floats).
+impl PaneBody for ShellTabs<'_> {
+    fn draw(&mut self, ui: &mut egui::Ui, tab: &Tab) {
         match tab {
             Tab::Viewport => {
                 let _s = crate::frame_cost::span("ui/viewport");
@@ -587,6 +551,10 @@ fn viewport_panel(
     {
         crate::move_drag::cancel(state);
         crate::turn_drag::cancel(state);
+    }
+    // #4565: Escape drops the Model page's alignment draft and its preview.
+    if crate::model_align_pick::live(state).is_some() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        crate::model_align_pick::cancel(state);
     }
     // The window lost focus (Alt+Tab) or the pointer left it mid-drag: the
     // release may never arrive, or arrive later from elsewhere - drop the
@@ -1042,7 +1010,9 @@ pub(crate) mod headless {
         .map_err(|_| "View3D pipeline panicked on validation".to_string())?;
         let scene = world::collect(&state);
         view.set_document(&device, &queue, &scene.parts);
-        view.set_overlay(&device, &queue, &scene.overlay);
+        view.set_overlay(&device, &queue, &scene.overlay.flat());
+        view.set_arrows(&device, &queue, &scene.arrows.flat());
+        view.set_marks(&device, &queue, &scene.marks.flat());
 
         let (w, h) = view.extent();
         let mvp = cam.mvp(f64::from(w.max(1)) / f64::from(h.max(1)));

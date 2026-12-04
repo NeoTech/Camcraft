@@ -5,8 +5,6 @@ use egui::{Rect, Vec2};
 
 use camcraft_app::operation;
 
-use crate::machine_modes;
-
 use crate::egui_app::layout;
 use crate::egui_app::theme::Tokens;
 
@@ -49,43 +47,6 @@ pub(in crate::egui_app) struct Drop {
 /// What one layout pass answers: cells to draw, group captions (mid x,
 /// title), divider x's, and the doors with their dropdown rows.
 pub(in crate::egui_app) type RibbonGeom = (Vec<Cell>, Vec<(f32, f32, &'static str)>, Vec<f32>, Vec<Drop>);
-
-/// The machine door's dropdown rows, pure geometry (the section doors'
-/// `Drop` law, worn by the switcher): the modes in table order, one
-/// theme row tall each, `width` wide, hung under the door button in the
-/// strip's global frame. The tests click the switch through exactly
-/// these rects - one source of truth for where each mode lives.
-pub(in crate::egui_app) fn machine_rows(
-    button: Rect,
-    bounds: Rect,
-    row_h: f32,
-    width: f32,
-    g: &crate::egui_app::theme::DropGeom,
-) -> Vec<(camcraft_app::machine::Kind, Rect)> {
-    let left = g.fit_left(button.left(), bounds, width);
-    machine_modes::MACHINE_MODES
-        .iter()
-        .enumerate()
-        .map(|(k, (kind, _, _))| {
-            (
-                *kind,
-                Rect::from_min_size(
-                    egui::Pos2::new(
-                        left,
-                        button.bottom() + g.gap + k as f32 * row_h,
-                    ),
-                    Vec2::new(width, row_h),
-                ),
-            )
-        })
-        .collect()
-}
-
-/// The machine dropdown's width: as wide as its longest row (text is
-/// never cut), and never narrower than the theme menu width.
-pub(in crate::egui_app) fn machine_menu_width(longest_px: f32, pal: &Tokens) -> f32 {
-    pal.dropdown().machine_width(longest_px)
-}
 
 /// The ribbon's layout math, pure: a plan (ribbon_plan's groups) and the
 /// strip give back cell rects, group captions (centre x, title), the
@@ -207,7 +168,13 @@ pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group
             x += cell_w + GAP;
         }
         x -= GAP;
-        captions.push(((start + x) * 0.5, (x - start).max(0.0), group.title));
+        // The caption owns its group's span and GAP / 2 of each divider gap
+        // (the gap is GAP + 2, so two neighbours keep 2 px apart). The
+        // dividers stop above the caption row (ribbon_strip), so the bleed
+        // meets no hairline. With the SolidCraft caption face, DRILLING
+        // needs that bleed under its one cell at 1366 px (#659, PR 4); the
+        // cell labels bleed the same way (`ribbon_cell::CAPTION_BLEED`).
+        captions.push(((start + x) * 0.5, (x - start).max(0.0) + GAP, group.title));
         if gi + 1 < n_groups {
             x += GAP + 2.0;
             dividers.push(x - (GAP + 2.0) / 2.0 - 1.0);

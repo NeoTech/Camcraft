@@ -93,7 +93,6 @@ pub(super) fn press(state: &mut State, kind: RecentKind) {
     }
     state.ribbon_recent_open = Some(kind);
     state.ribbon_more = None;
-    state.ribbon_mode_open = false;
     state.ribbon_view_open = false;
     state.ribbon_theme_open = false;
 }

@@ -40,12 +40,12 @@ fn drawing(insunits: Option<i32>) -> Vec<u8> {
     s.into_bytes()
 }
 
-fn bytes(name: &str, insunits: Option<i32>) -> DxfSource {
+pub(super) fn bytes(name: &str, insunits: Option<i32>) -> DxfSource {
     DxfSource::Bytes { name: name.to_owned(), data: Arc::from(drawing(insunits)) }
 }
 
 /// A blank shell with a 100 x 50 x 20 box stock and no model.
-fn stock_only() -> Harness<'static, ShellUi> {
+pub(super) fn stock_only() -> Harness<'static, ShellUi> {
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 900.0)).build_ui_state(frame, ShellUi::blank());
     apply_box_stock(&mut h.state_mut().state);
     h.run();
@@ -58,7 +58,7 @@ pub(super) fn apply_box_stock(st: &mut State) {
     st.drain_actions();
 }
 
-fn place(h: &mut Harness<'static, ShellUi>, source: DxfSource, units: Option<Unit>) {
+pub(super) fn place(h: &mut Harness<'static, ShellUi>, source: DxfSource, units: Option<Unit>) {
     h.state_mut().state.pending.push_back(CommandKind::ImportDxf { source, units });
     h.run();
 }

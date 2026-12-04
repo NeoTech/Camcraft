@@ -5,6 +5,8 @@ description: Read, write, update, triage and close GitHub issues correctly with 
 
 # GitHub issues through `gh`
 
+Read first: `docs/process/issues.md` (AGENTS.md **Process layers**).
+
 Issues are a shared, public ledger: other people and other agents read them,
 GitHub notifies on mentions, and closing keywords fire automatically. So the
 work is half "run the right command" and half "leave the ledger truthful".

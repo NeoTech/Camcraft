@@ -5,7 +5,7 @@ use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::params::{Finish3DParams, refinement_floor, scallop_stepdown, scallop_stepover, validate};
+use super::params::{Finish3DParams, chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
 use super::support::{build_sups, plunge_support, plunge_support_grad};
 use super::march::{emit_runs, march_curve, march_curve_blind};
 use super::grid::SupSet;
@@ -59,7 +59,7 @@ pub fn radial(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenEr
                 &sup,
                 delta0,
                 p.tolerance,
-                p.tolerance * 0.25,
+                chord_budget(p),
                 refinement_floor(delta0, p.min_step),
             );
             if k % 2 == 1 {
@@ -141,7 +141,7 @@ pub fn spiral(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenEr
             &sup,
             delta0,
             p.tolerance,
-            p.tolerance * 0.25,
+            chord_budget(p),
             refinement_floor(delta0, p.min_step),
         );
         if !pieces.is_empty() {
@@ -287,7 +287,7 @@ pub fn morphed_spiral(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpat
             &sup,
             delta0,
             p.tolerance,
-            p.tolerance * 0.25,
+            chord_budget(p),
             refinement_floor(delta0, p.min_step),
         );
         if !pieces.is_empty() {

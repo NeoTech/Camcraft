@@ -49,16 +49,16 @@ pub use super::ribbon_cell::cell;
 /// Attach an AccessKit `MenuItem` node to a custom-painted dropdown row.
 pub(super) fn menu_item(resp: &Response, label: &str, enabled: bool, checked: Option<bool>) {
     resp.widget_info(|| match checked {
-        Some(on) => egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, on, label),
-        None => egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label),
+        Some(on) => egui::WidgetInfo::selected(egui::Role::Button, enabled, on, label),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
     });
     resp.ctx
         .accesskit_node_builder(resp.id, |b| b.set_role(egui::accesskit::Role::MenuItem));
 }
 
 /// A group caption in its own row, its top at `row_top`, centred on
-/// `mid_x`, faint ink. Painted only when it fits inside `width` (the
-/// group's own span): a caption wider than its group would run under the
+/// `mid_x`, dim ink. Painted only when it fits inside `width` (the
+/// group's own span and its half of each divider gap): a caption wider than its group would run under the
 /// neighbour's, so single-door groups - whose cell already names the
 /// section - skip it (#948). Returns whether it was painted.
 pub fn caption(
@@ -121,13 +121,14 @@ pub struct Row {
     /// Indent level (sections 0, children 1).
     pub depth: usize,
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Section,
     /// A browser parent; true points down, false points right.
     Parent(bool),
     Model,
+    /// A persistent model group; true means its member rows are expanded.
+    ModelGroup(bool),
     /// A model wearing the fixture marker (M3.2 B): the vise row, not
     /// the part row - same hideability, different noun.
     Fixture,
@@ -141,7 +142,7 @@ pub enum Kind {
 
 /// Rows whose viewport visibility the user can toggle get the eye.
 pub(crate) fn has_eye(kind: Kind) -> bool {
-    matches!(kind, Kind::Model | Kind::Fixture | Kind::Stock | Kind::Wcs | Kind::Op | Kind::Setup(_))
+    matches!(kind, Kind::Model | Kind::ModelGroup(_) | Kind::Fixture | Kind::Stock | Kind::Wcs | Kind::Op | Kind::Setup(_))
 }
 
 /// Hit result for one frame of the tree.
@@ -154,14 +155,15 @@ pub struct TreeHit {
     pub drag_started: Option<usize>,
     /// A setup row's radio was clicked (#343).
     pub radio: Option<usize>,
+    /// A model-group disclosure was clicked. The row itself is not a hit.
+    pub disclosure: Option<usize>,
 }
-
 /// A tree row's (label, suffix) ink (#506); the row's icon takes the
 /// label ink and its eye the suffix ink (#524). The label is body text; the
 /// suffix and a hidden row step down to the dim tier - never the faint
 /// (disabled) one, which reads ~3:1 on the light strip. A selected row is
-/// all body text: the dim tier does not clear the selection fill. Every
-/// ink here clears `contrast::BODY` on the ground it is painted on,
+/// all body text. The label clears `contrast::BODY` and the suffix
+/// `contrast::DIM` (#655 contrast rule) on the ground it is painted on,
 /// pinned by tree_ink_tests.
 #[must_use]
 pub fn row_inks(pal: &Tokens, hidden: bool, selected: bool) -> (Color32, Color32) {
@@ -189,7 +191,7 @@ pub fn tree(
     pal: &Tokens,
     icons: Option<&IconSet>,
 ) -> TreeHit {
-    let mut hit = TreeHit { row: None, eye: None, menu: None, drag_started: None, radio: None };
+    let mut hit = TreeHit { row: None, eye: None, menu: None, drag_started: None, radio: None, disclosure: None };
     let mut eye_resps: Vec<(usize, Response)> = Vec::new();
     let row_h = pal.row_height;
     let glyph_px = clamp::range(pal.tree_glyph_px, clamp::GLYPH);
@@ -212,16 +214,16 @@ pub fn tree(
         // Row first, eye after: egui allocates topmost right-first by
         // creation order; the eye pixel is created later so the eye
         // claims the click, not the row.
-        let row_resp = ui.interact(rr, ui.id().with(("tree-row", ix)), Sense::click_and_drag());
+        let row_resp = ui.interact(rr, ui.scope_id().with(("tree-row", ix)), Sense::click_and_drag());
         row_resp.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Browser: {}", row.label))
+            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Browser: {}", row.label))
         });
         let eye_rect = if has_eye(row.kind) {
             let er = Rect::from_center_size(
                 Pos2::new(rr.right() - eye_reserve * 0.5, rr.center().y),
                 Vec2::new(eye_w, glyph_px),
             );
-            let r = ui.interact(er.intersect(rr), ui.id().with(("tree-eye", ix)), Sense::click());
+            let r = ui.interact(er.intersect(rr), ui.scope_id().with(("tree-eye", ix)), Sense::click());
             if r.clicked() {
                 hit.eye = Some(ix);
             }
@@ -230,6 +232,8 @@ pub fn tree(
         } else {
             None
         };
+        let disclosure =
+            super::tree_disclosure::pick(ui, rr, row, ix, glyph_px, inset_x, indent, &mut hit);
         let painter = ui.painter();
         let is_header = row.depth == 0 && matches!(row.kind, Kind::Section | Kind::Parent(_));
         if is_header && !row.selected {
@@ -250,10 +254,13 @@ pub fn tree(
         } else if row_resp.hovered() {
             painter.add(Shape::rect_filled(rr.shrink2(Vec2::new(1.0, 1.0)), pal.radius_widget, pal.field_hover));
         }
-        let gx = rr.left() + inset_x + row.depth as f32 * indent;
+        let mut gx = rr.left() + inset_x + row.depth as f32 * indent;
+        if matches!(row.kind, Kind::ModelGroup(_)) {
+            gx += glyph_px + 4.0;
+        }
         if matches!(row.kind, Kind::Setup(_)) {
             let radio_rect = Rect::from_center_size(Pos2::new(gx, rr.center().y), Vec2::splat(glyph_px));
-            if ui.interact(radio_rect.intersect(rr), ui.id().with(("tree-radio", ix)), Sense::click()).clicked() {
+            if ui.interact(radio_rect.intersect(rr), ui.scope_id().with(("tree-radio", ix)), Sense::click()).clicked() {
                 hit.radio = Some(ix);
             }
         }
@@ -277,6 +284,9 @@ pub fn tree(
         let mut shapes = Vec::new();
         if !painted {
             super::tree_glyphs::glyph(&mut shapes, Pos2::new(gx, rr.center().y), row.kind, pal);
+        }
+        if let Some((rect, expanded)) = disclosure {
+            super::tree_disclosure::paint(&mut shapes, rect, expanded, pal);
         }
         if let Some(er) = eye_rect {
             let eye_tex = icons
@@ -338,12 +348,17 @@ pub fn tree(
             galley,
             ink,
         );
-        if row_resp.clicked() && hit.eye != Some(ix) && hit.radio != Some(ix) {
+        if row_resp.clicked()
+            && hit.eye != Some(ix)
+            && hit.radio != Some(ix)
+            && hit.disclosure != Some(ix)
+        {
             hit.row = Some(ix);
         }
         if row_resp.secondary_clicked() && hit.eye != Some(ix) {
             hit.menu = Some(ix);
         }
+
         if row_resp.drag_started() && hit.eye != Some(ix) {
             hit.drag_started = Some(ix);
         }
@@ -352,7 +367,7 @@ pub fn tree(
     // after the loop so the response lives past its borrow of `ui`.
     for (ix, r) in eye_resps {
         let tip = if rows[ix].hidden { "Show" } else { "Hide" };
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{tip} {}", rows[ix].label)));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip} {}", rows[ix].label)));
         r.on_hover_text(format!("{tip} in the viewport (view state; geometry still cuts)"));
     }
     hit

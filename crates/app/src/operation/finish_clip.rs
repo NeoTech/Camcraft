@@ -275,6 +275,7 @@ mod law {
             stepover: None,
             tool_diameter: 6.0,
             tolerance: 0.01,
+            chord_tolerance: None,
             clearance_z: 30.0,
             retract_z: None,
             top_z: 10.0,

@@ -191,6 +191,7 @@ fn stamp_at(
         }
     }
     params.stamp_with(world, setup, Some(src), &mut h);
+    super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
     }

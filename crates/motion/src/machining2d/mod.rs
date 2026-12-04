@@ -27,6 +27,7 @@ mod arc_side;
 mod arc_touch;
 mod arc_leads;
 mod arcs;
+mod axial_entry;
 mod blend;
 mod blend_cross;
 mod bore;
@@ -56,9 +57,11 @@ mod contour_avoid_open;
 mod contour_avoid_piece;
 mod contour_avoid_whole;
 mod contour_region;
+mod contour_finish;
 mod contour_auto;
 mod contour_bore;
 mod contour_chain;
+mod contour_chain_room;
 mod contour_comp;
 mod contour_comp_pick;
 mod contour_comp_room;
@@ -67,6 +70,7 @@ mod contour_entry;
 mod contour_link;
 mod contour_params;
 mod contour_peck;
+mod contour_run_pick;
 mod contour_run_side;
 mod contour_run_stock;
 mod contour_start;
@@ -138,10 +142,12 @@ mod sketch_trace;
 mod slots;
 mod slot_band;
 mod trace_avoid;
+mod trace_picks;
 mod slot_ends;
 mod slot_lap;
 mod slot_picks;
 mod slot_room;
+mod slot_round;
 mod slot_turns;
 mod undercut;
 mod unreached;
@@ -168,6 +174,8 @@ mod bore_core_tests;
 mod thread_tests;
 #[cfg(test)]
 mod thread_pass_tests;
+#[cfg(test)]
+mod thread_starts_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub use blend::MIN_BLEND_RADIUS;
@@ -187,8 +195,15 @@ pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_
 pub use contour_avoid_open::{contour_along_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid};
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
+pub use contour_finish::{
+    BandKind, ContourFinish, MAX_CONTOUR_SPRING_PASSES, MAX_FINISH_PASSES, PickedPart, RadialBand, contour_finish_bands, contour_finish_each,
+    finish_feed_refusal, finish_schedule,
+};
 pub use contour_auto::{auto_side, AutoSide, AUTO_BAND, AUTO_PROBE_DZ};
 pub use contour_chain::contour_along_chain;
+pub use contour_chain_room::{
+    SidedWall, sided_chain_path_clear, sided_chain_ride_clear, sided_chain_simple, sided_wall_resolves,
+};
 pub use contour_run_side::{contour_open_run, offset_run_side, SectionAt};
 pub use contour_run_stock::contour_open_run_sided;
 pub use contour_link::DEFAULT_LEVEL_RAMP_ANGLE;
@@ -239,10 +254,12 @@ pub use slot_band::slot_centre_band;
 pub use pocket_plan::pocket_tool_fits;
 pub use slots::{chord_clears, slot, trace, SlotParams, TraceParams};
 pub use trace_avoid::trace_avoid;
+pub use trace_picks::trace_picked;
 pub use slot_ends::extended_ends as slot_extended_ends;
 pub use slot_picks::picked_ends as slot_picked_ends;
 pub use slot_picks::trochoidal_slot_starts_at_a;
 pub use slot_room::{SlotBound, SlotFit, FIT_TOL as SLOT_FIT_TOL};
+pub use slot_round::{round_floor_refusal, slot_round, FLOOR_TOL as SLOT_FLOOR_TOL};
 pub use undercut::{undercut, undercut_band, undercut_station, undercut_with_entry_neck, UndercutParams, MAX_BULGE as UNDERCUT_MAX_BULGE};
 pub use vcarve::{v_carve, VCarveParams};
 pub use unreached::{unreached_corner_note, unreached_corners, unreached_note, unreached_pieces};
@@ -259,7 +276,7 @@ pub use trochoid_slot::{
     plan_trochoidal_slot, trochoidal_slot, TrochoidParams, TrochoidPlan, TrochoidReturn, DEFAULT_MAX_ENGAGEMENT,
     DEFAULT_MICROLIFT,
 };
-pub use thread_mill::{thread_mill, PassSchedule, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
+pub use thread_mill::{thread_mill, PassSchedule, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
 pub(crate) use pocket::plan_passes;
 pub(crate) use pocket_zigzag::{SeamWrap, ringed_passes as zigzag_ringed_passes};
 pub use pocket_zigzag::boundary_rings_probe;

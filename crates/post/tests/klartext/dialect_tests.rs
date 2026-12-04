@@ -1,7 +1,8 @@
 //! #4095: the Klartext post reads the shared dialect resolver. It writes
 //! L M140 MB MAX, CYCL DEF 247 with Q339 (a preset-table row) and M137, so a
-//! profile that does not confirm one of these is refused by name. The manual
-//! quill procedure stays verified for iTNC 530 NC 340490-03 only (#4114).
+//! profile that does not confirm one of these is refused by name. The post's
+//! other words stay specced for iTNC 530 NC 340490-03 only; the manual quill
+//! procedure is a machine-file fact (#4114, #5258, `manual_change_tests.rs`).
 
 use super::*;
 
@@ -28,7 +29,7 @@ fn the_dialect_resolver_decides_the_klartext_profile() {
         (
             "iTNC 530",
             "340490-04",
-            "controller profile itnc-49x (iTNC 530 NC 340490-04) is not verified for the manual quill procedure",
+            "controller profile itnc-49x (iTNC 530 NC 340490-04) is not a release this post is specced for",
         ),
         ("iTNC 530", "340490-3", "unsupported controller profile: NC software \"340490-3\" is not a canonical HEIDENHAIN identifier"),
         ("Sinumerik 840D", "340490-03", "unsupported controller profile: controller model \"Sinumerik 840D\" is not a HEIDENHAIN control"),

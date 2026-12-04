@@ -40,6 +40,7 @@ pub struct WireSync {
 
 /// Start collecting sync points: Vertex mode, and no waiting half.
 pub fn arm(state: &mut State) {
+    crate::pick_collectors::activate(state, crate::pick_collectors::Collector::WireSync);
     state.wire_sync.armed = true;
     state.wire_sync.half = None;
     state.geo_pick = GeoPick::Vertex;

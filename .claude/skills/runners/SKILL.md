@@ -5,6 +5,8 @@ description: The self-hosted GitHub Actions runners and workflows of NeoTech/Cam
 
 # runners - self-hosted runners and the workflows on them
 
+Read first: `docs/process/testing.md` (AGENTS.md **Process layers**).
+
 The rules are in AGENTS.md: "GitHub Actions minutes are budgeted", "The cut
 runner", "The post-merge gate", "The PR test runner". This skill has the
 details. If the two disagree, AGENTS.md is correct.
@@ -89,7 +91,9 @@ Safety:
 - Its jobs use the runner label `camcraft-post-merge` (the Linux runner
   `uma`). That runner does not have `camcraft-pr-test`, thus a PR test never
   waits for a gate.
-- A group of merges tests only the newest head (`cancel-in-progress`).
+- Each push to `main` has a separate run, and runs do not cancel one another.
+- Changes under `site/` keep the post-merge gate because the site test step
+  reads those paths (`site_step::INPUTS`).
 - It gives way to the cut. It skips itself (green, with a notice) while a
   `cut.yml` run is queued or in progress, or while an open `release/vX.Y.Z`
   PR from this repository exists (`.github/scripts/post-merge-skip.sh`).

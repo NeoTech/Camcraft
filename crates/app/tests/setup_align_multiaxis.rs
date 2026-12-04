@@ -269,7 +269,7 @@ fn finish5d_heights() -> (Height, Height) {
 fn turned_contour5d_cuts_and_posts_like_the_baked_part() {
     let (top_z, bottom_z) = finish5d_heights();
     let params = OpParams::Contour5D {
-        tolerance: 0.1, clearance_z: Height::fixed(20.0), retract_z: None, top_z, bottom_z,
+        tolerance: 0.1, chord_tolerance: None, clearance_z: Height::fixed(20.0), retract_z: None, top_z, bottom_z,
         feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: 60.0, shank_avoid: false,
         picks: Default::default(),
     };
@@ -282,7 +282,7 @@ fn turned_contour5d_cuts_and_posts_like_the_baked_part() {
 fn turned_parallel5d_cuts_and_posts_like_the_baked_part() {
     let (top_z, bottom_z) = finish5d_heights();
     let params = OpParams::Parallel5D {
-        tolerance: 0.1, stepover: Some(3.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z, bottom_z,
+        tolerance: 0.1, chord_tolerance: None, stepover: Some(3.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z, bottom_z,
         feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: 60.0, shank_avoid: false,
         picks: Default::default(),
     };
@@ -293,7 +293,7 @@ fn turned_parallel5d_cuts_and_posts_like_the_baked_part() {
 fn turned_flow5d_cuts_and_posts_like_the_baked_part() {
     let (top_z, bottom_z) = finish5d_heights();
     let params = OpParams::Flow5D {
-        tolerance: 0.1, stepover: Some(3.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z, bottom_z,
+        tolerance: 0.1, chord_tolerance: None, stepover: Some(3.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z, bottom_z,
         feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: 60.0, shank_avoid: false,
         picks: Default::default(),
     };
@@ -304,13 +304,13 @@ fn turned_flow5d_cuts_and_posts_like_the_baked_part() {
 fn turned_swarf_and_advanced_swarf_cut_and_post_like_the_baked_part() {
     let stock = cyl_stock(24.4, 48.0, Point3::new(-24.0, 0.0, 0.0), quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2));
     let swarf = OpParams::Swarf {
-        tolerance: 0.1, stepover: Some(2.0), clearance_z: Height::fixed(25.0), retract_z: None,
+        tolerance: 0.1, chord_tolerance: None, stepover: Some(2.0), clearance_z: Height::fixed(25.0), retract_z: None,
         top_z: Height::fixed(11.0), bottom_z: Height::fixed(5.0), feed: 500.0, plunge_feed: 100.0,
         climb: true, lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: 60.0,
         picks: Default::default(),
     };
     let adv = OpParams::AdvancedSwarf {
-        tolerance: 0.1, stepover: Some(2.0), clearance_z: Height::fixed(25.0), retract_z: None,
+        tolerance: 0.1, chord_tolerance: None, stepover: Some(2.0), clearance_z: Height::fixed(25.0), retract_z: None,
         top_z: Height::fixed(11.0), bottom_z: Height::fixed(5.0), feed: 500.0, plunge_feed: 100.0,
         climb: true, lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: 60.0, passes: 2,
         picks: Default::default(),
@@ -382,13 +382,13 @@ fn prove_rotary(kind: &str, raw: Vec<Triangle>, stock: &(StockShape, Location), 
 
 #[test]
 fn turned_rotary_contour_cuts_posts_and_fits_axis_like_the_baked_part() {
-    let rc = OpParams::RotaryContour { tolerance: 0.1, clearance_z: Height::fixed(25.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(-6.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default() };
+    let rc = OpParams::RotaryContour { tolerance: 0.1, chord_tolerance: None, clearance_z: Height::fixed(25.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(-6.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default() };
     prove_rotary("RotaryContour", unturn_xz(bar_facets()), &cyl_stock(12.4, 32.0, Point3::new(0.0, 0.0, -16.0), IDENTITY_Q), rc, [0.0, 0.0, 1.0], (false, true, OnModelled::CutsAbout([0.0, 1.0, 0.0])));
 }
 
 #[test]
 fn turned_rotary_parallel_cuts_posts_and_fits_axis_like_the_baked_part() {
-    let rp = OpParams::RotaryParallel { tolerance: 0.1, stepover: Some(4.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(1.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default() };
+    let rp = OpParams::RotaryParallel { tolerance: 0.1, chord_tolerance: None, stepover: Some(4.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(1.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default() };
     prove_rotary("RotaryParallel", bar_facets(), &cyl_stock(12.4, 32.0, Point3::new(-16.0, 0.0, 0.0), quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2)), rp, [1.0, 0.0, 0.0], (true, false, OnModelled::Refuses));
 }
 
@@ -519,6 +519,7 @@ fn turned_rotary_flow_routes_its_band_chains_through_setup_frame() {
             feed: 500.0,
             plunge_feed: 120.0,
             climb: true,
+            link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
             lead_deg: 0.0,
             lag_deg: 0.0,
             max_tilt_deg: 60.0,

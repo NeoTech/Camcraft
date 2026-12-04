@@ -84,7 +84,7 @@ fn draw_editor(ui: &mut Ui, settings: &mut Settings, name: KeyName) {
     }
     let mut open = true;
     crate::egui_app::window_chrome::window(ui.ctx(), "Set API key...")
-        .id(egui::Id::new("ai_key_editor"))
+        .id(egui::Id::unique("ai_key_editor"))
         .open(&mut open)
         .resizable(true)
         .default_width(440.0)
@@ -144,6 +144,7 @@ fn provider_help(ui: &mut Ui, name: KeyName) {
             ui.label("3. Copy the key now. It starts with sk-ant- and appears only once.");
         }
         KeyName::OpenAi => {
+            ui.label("A ChatGPT subscription does not include API access. The key needs its own billing at platform.openai.com.");
             ui.label("1. Sign in to the OpenAI platform. Open API keys.");
             ui.label("2. Create a new secret key. Name it CamCraft on my Mac.");
             ui.label("3. Copy the secret key now. You cannot view it again.");

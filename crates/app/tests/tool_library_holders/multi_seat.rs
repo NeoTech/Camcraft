@@ -9,21 +9,26 @@
 //! edit that breaks a seat is refused by the tool's name and changes
 //! nothing; the face mill is refused a plunge into solid; the facts and
 //! the running data save and reopen identically, and a fact on the
-//! wrong row refuses the file (#3645 wire format). Provenance:
+//! wrong row refuses the file (#3645 wire format); a fixture post that
+//! stands inside the holder band of the assembled face mill is a named
+//! holder collision that blocks the post, and the same post moved out
+//! past the widest band is clear. Provenance:
 //! our own tests over our own commands; standard entry practice (a
 //! cutter without centre teeth never plunges into solid).
 
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, EditDocumentComponent, GenerateOperation, History, SetStock};
-use camcraft_app::commands::{SetToolAssembly, UpsertDocumentComponent};
+use camcraft_app::commands::{SetToolAssembly, TagFixture, UpsertDocumentComponent};
 use camcraft_app::drilling::Hole;
 use camcraft_app::geo2d::Point2;
+use camcraft_app::geometry::{Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef, status_of};
 use camcraft_app::schema::{AssemblyLink, DocumentComponent, InsertRunning, Location, Operation, ToolAssembly, ToolBody};
 use camcraft_app::tool_assembly::{assembly_of, component, components};
 use camcraft_app::tool_body::body_of;
 use camcraft_app::tools::{Tool, ToolKind};
+use camcraft_app::verify::{FixturePart, Warning};
 use camcraft_motion::approach::CENTER_CUT_REFUSAL;
 use camcraft_tools::component::{ComponentKind, CuttingItem, InsertSeat, ToolComponent};
 use camcraft_tools::component_geometry::{ComponentBody, ComponentGeometry};
@@ -282,6 +287,55 @@ fn the_face_mill_is_refused_a_plunge_into_solid() {
     assert!(msg.contains(CENTER_CUT_REFUSAL), "refused by the centre-cutting law: {msg}");
     // The centre-cutting end mill plunges into its own tight hole.
     assert!(bore(&w, EM, 13.0).is_ok());
+}
+
+/// A post `gap` mm off the +X edge of the face mill's path (the
+/// spindle axis), over the heights `zb..zt` above its cutting tip.
+fn post_beside_the_face_mill(w: &World, h: &mut History, gap: f64, zb: f64, zt: f64) {
+    let cache = model::toolpath_of(w, &model::find_by_name(w, &format!("Face{FM}")).expect("op")).expect("generated");
+    let xs = cache.path.moves.iter().flat_map(|m| [m.from.x, m.to.x]);
+    let xmax = xs.fold(f64::NEG_INFINITY, f64::max);
+    let (min, max) = (Point3::new(xmax + gap, 40.0, 19.5 + zb), Point3::new(xmax + gap + 4.0, 80.0, 19.5 + zt));
+    let e = model::spawn(w, "Post1");
+    model::set_facets(w, &e, vec![Triangle::new(min, max, Point3::new(min.x, max.y, max.z))].into());
+    model::set_rev(w, &e, 1);
+    h.execute(w, TagFixture::new(w, "Post1", None).expect("tagged"));
+    h.execute(w, GenerateOperation::new(w, &format!("Face{FM}")).expect("regenerate"));
+}
+
+fn holder_hits(w: &World) -> usize {
+    let cache = model::toolpath_of(w, &model::find_by_name(w, &format!("Face{FM}")).expect("op")).expect("generated");
+    cache.warnings.iter().filter(|x| matches!(x, Warning::FixtureHit { fixture_part: FixturePart::Holder, .. })).count()
+}
+
+#[test]
+fn a_post_inside_the_face_mills_holder_band_is_a_named_collision_that_blocks_the_post() {
+    let profile = |w: &World| body_of(w, &model::find_by_name(w, FM).expect("tool")).and_then(|b| b.profile().cloned());
+    let (w, _h) = shop();
+    let p = profile(&w).expect("the assembly gives the face mill a judged holder profile");
+    // The widest band is the BT40 holder (r 25) over the Ø40 cutter body.
+    let wide = p.bands().iter().copied().max_by(|a, b| a.r.total_cmp(&b.r)).expect("bands");
+    assert!(wide.r >= 25.0 - 1e-9 && wide.above > 8.0, "the holder band stands above the flutes: {p:?}");
+    let (zb, zt) = (wide.above + 1.0, wide.above + wide.len.min(20.0) - 1.0);
+    assert!(zt > zb, "a post fits in the band: {wide:?}");
+
+    // Inside the band's reach: the holder strikes the post.
+    let (w, mut h) = shop();
+    post_beside_the_face_mill(&w, &mut h, wide.r - 3.0, zb, zt);
+    assert!(holder_hits(&w) > 0, "the holder band of the assembly strikes the post: {:?}", profile(&w));
+    let gate = camcraft_app::posting::verification_gate(&w);
+    let tag = format!("Face{FM}:");
+    assert!(
+        gate.iter().any(|s| s.starts_with(&tag) && s.contains("holder") && s.contains("strikes a fixture")),
+        "the gate names the operation and the holder, so the post is blocked: {gate:?}"
+    );
+
+    // Past the widest band: no part of the stack reaches the post.
+    let (w, mut h) = shop();
+    post_beside_the_face_mill(&w, &mut h, wide.r + 3.0, zb, zt);
+    assert_eq!(holder_hits(&w), 0, "the post stands clear of the widest band");
+    let gate = camcraft_app::posting::verification_gate(&w);
+    assert!(!gate.iter().any(|s| s.starts_with(&tag) && s.contains("strikes a fixture")), "{gate:?}");
 }
 
 fn reopened(text: &str) -> Result<World, String> {

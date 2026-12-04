@@ -27,7 +27,7 @@
 //! is the generic pattern of desktop property inspectors. No vendor
 //! material, strings or layouts copied.
 
-use egui::{Align, DragValue, Id, Label, Layout, Response, RichText, TextEdit, Ui, Vec2};
+use egui::{Align, Id, Label, Layout, Response, RichText, TextEdit, Ui, Vec2};
 
 use super::row_name::{name_by_row, named_by};
 
@@ -40,7 +40,7 @@ pub const GROUP_GAP: f32 = 6.0;
 
 /// Where the last row's label response waits for a [`hint`] this frame.
 fn last_label_id() -> Id {
-    Id::new("camcraft.form.last_label")
+    Id::unique("camcraft.form.last_label")
 }
 
 fn remember(ui: &Ui, r: &Response) {
@@ -94,6 +94,7 @@ pub fn prop_row_hint<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&
 pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, width: f32) -> Response {
     prop_row(ui, label, |ui| {
         let mut r = ui.add(TextEdit::singleline(text).id_salt(id_salt).desired_width(width));
+        super::kit_bevel(ui, &r);
         if let Some(l) = row_label_id(ui) {
             r = r.labelled_by(l);
         }
@@ -105,16 +106,29 @@ pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, widt
 /// box sits in the control column. Returns the box's response (callers
 /// read `.changed()`).
 pub fn check_row(ui: &mut Ui, label: &str, v: &mut bool) -> Response {
+    super::solidcraft_check_row(ui, label, v)
+}
+
+pub(super) fn check_row_with(
+    ui: &mut Ui,
+    label: &str,
+    v: &mut bool,
+    draw_box: impl FnOnce(&mut Ui, &mut bool) -> Response,
+) -> Response {
     ui.horizontal(|ui| {
-        // The caption toggles too, as a checkbox's own text would.
         let lab = label_cell(ui, label);
         remember(ui, &lab);
         let hit = ui.interact(lab.rect, lab.id.with("toggle"), egui::Sense::click());
-        let mut r = ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.checkbox(v, "")).inner.labelled_by(lab.id);
-        // The blank checkbox's empty name must not hide its associated caption.
-        r.ctx.accesskit_node_builder(r.id, |node| node.clear_label());
-        if hit.clicked() {
+        let caption_clicked = hit.enabled() && hit.clicked();
+        // Set the value before drawing so paint and AccessKit agree this frame.
+        if caption_clicked {
             *v = !*v;
+        }
+        let mut r = ui
+            .with_layout(Layout::right_to_left(Align::Center), |ui| draw_box(ui, v))
+            .inner
+            .labelled_by(lab.id);
+        if caption_clicked {
             r.mark_changed();
         }
         r
@@ -144,6 +158,15 @@ pub fn consequence(ui: &mut Ui, text: &str) {
         ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
         ui.add(Label::new(RichText::new(text).small().weak()).wrap());
     });
+}
+
+/// As `consequence`, for a note of several sentences that stands under a
+/// tab bar, not under one row: it wraps across the full form width. In the
+/// value column alone, a long note at the SolidCraft type sizes takes
+/// twice the lines and pushes the next section header out of the pane
+/// (#659, PR 4 at 1366 px).
+pub fn consequence_wide(ui: &mut Ui, text: &str) {
+    ui.add(Label::new(RichText::new(text).small().weak()).wrap());
 }
 
 /// A two-column property grid (label | control) for pages that draw
@@ -187,6 +210,28 @@ pub fn group_open<R>(
     default_open: bool,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> GroupOut<R> {
+    group_inner(ui, title, enabled, default_open, None, add)
+}
+
+/// [`group`] whose header switch carries a custom hover tooltip.
+pub fn group_tip<R>(
+    ui: &mut Ui,
+    title: &str,
+    enabled: Option<&mut bool>,
+    switch_tip: &str,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> GroupOut<R> {
+    group_inner(ui, title, enabled, true, Some(switch_tip), add)
+}
+
+fn group_inner<R>(
+    ui: &mut Ui,
+    title: &str,
+    enabled: Option<&mut bool>,
+    default_open: bool,
+    switch_tip: Option<&str>,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> GroupOut<R> {
     let id = ui.make_persistent_id(("camcraft.group", title));
     let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, default_open);
     let mut toggled = false;
@@ -194,7 +239,8 @@ pub fn group_open<R>(
     let mut title_clicked = false;
     let mut header = state.show_header(ui, |ui| {
         if let Some(e) = enabled {
-            let r = ui.checkbox(e, "").on_hover_text(format!("use {title}"));
+            let tip = switch_tip.map_or_else(|| format!("use {title}"), str::to_owned);
+            let r = ui.checkbox(e, "").on_hover_text(tip);
             // #1122: the switch has no visible caption (the title beside
             // it is the group's), so it takes its name here: a screen
             // reader read only "check box".
@@ -226,12 +272,11 @@ pub fn group_open<R>(
 /// A number with its unit as a suffix inside the field; returns the
 /// response (`changed()` on an edit).
 pub fn value_with_unit(ui: &mut Ui, v: &mut f64, unit: &str, speed: f64) -> Response {
-    let mut dv = DragValue::new(v).speed(speed);
-    if !unit.is_empty() {
-        dv = dv.suffix(format!(" {unit}"));
-    }
+    use super::super::fields::numeric;
+    let suffix = if unit.is_empty() { String::new() } else { format!(" {unit}") };
     let size = Vec2::new(CTRL_W, ui.spacing().interact_size.y);
-    let r = super::super::fields::numeric::add(ui, dv, Some(size));
+    let field = numeric::Field { suffix: &suffix, size: Some(size), ..numeric::Field::new(speed) };
+    let r = numeric::add(ui, v, numeric::UNBOUNDED, field);
     name_by_row(ui, r)
 }
 

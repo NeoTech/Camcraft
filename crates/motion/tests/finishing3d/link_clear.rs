@@ -71,6 +71,8 @@ fn params(pattern: FinishPattern, d: f64, top_z: f64) -> Finish3DParams {
         stepover: None,
         tool_diameter: d,
         tolerance: 0.05,
+        // #4627: Auto - the quarter-of-cusp chord every pre-field file fit.
+        chord_tolerance: None,
         clearance_z: CLEARANCE,
         retract_z: None,
         top_z,

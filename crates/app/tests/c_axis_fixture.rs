@@ -84,6 +84,7 @@ fn world() -> (World, History) {
     h.execute(&world, LoadMachine::new(&world, "millturn.mch".into(), Some(mill_turn())).expect("machine"));
     let params = OpParams::RotaryContour {
         tolerance: 0.05,
+        chord_tolerance: None,
         clearance_z: Height::fixed(40.0),
         retract_z: None,
         top_z: Height::fixed(6.0),

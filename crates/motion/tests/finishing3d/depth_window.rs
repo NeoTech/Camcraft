@@ -26,6 +26,7 @@ fn params(pattern: FinishPattern, stepover: Option<f64>) -> Finish3DParams {
         stepover,
         tool_diameter: 6.0,
         tolerance: TOL,
+        chord_tolerance: None,
         clearance_z: 40.0,
         retract_z: None,
         top_z: TOP,

@@ -178,8 +178,6 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     row(Cmd::Stock, "setup.stock", "Stock", Some(SETUP), Some(Menu::Setup), None),
     row(Cmd::Origin, "setup.origin", "Origin", Some(SETUP), Some(Menu::Setup), None),
     row(Cmd::Tools, "setup.tools", "Tools", Some(SETUP), Some(Menu::Setup), None),
-    // The workspace tabs carry the machine switch; the row keeps its label.
-    row(Cmd::Machine, "setup.machine", "Machine", None, None, None),
     // Undo and redo fire while typing too (the history keys).
     row(
         Cmd::Undo,

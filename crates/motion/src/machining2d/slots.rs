@@ -8,6 +8,7 @@ use crate::links::Links;
 
 use super::face::{GenError, band};
 use super::levels::{Cert, Motion, run_level_walks, run_levels};
+use super::trace_picks;
 /// Slotting: a straight channel between two XY points, cleared in rows
 /// parallel to its axis. The channel is the stadium swept by a disc of
 /// radius `width / 2` along `a` -> `b`; shrinking a stadium is narrowing
@@ -354,21 +355,14 @@ pub fn trace(region: &Region, p: &TraceParams) -> Result<Toolpath, GenError> {
     if region.is_empty() {
         return Err(GenError::Empty("empty trace region".into()));
     }
-    let mut loops: Vec<&Loop> = region.loops().iter().collect();
-    loops.sort_by(|x, y| y.area().abs().total_cmp(&x.area().abs()));
-    let mut passes: Vec<Vec<Point2>> = Vec::with_capacity(loops.len());
-    for l in &loops {
-        let mut pass: Vec<Point2> = if p.climb {
-            l.points().to_vec()
-        } else {
-            l.points().iter().rev().copied().collect()
-        };
-        if let Some(&start) = pass.first() {
-            pass.push(start);
-        }
-        passes.push(pass);
-    }
+    // #3325: the loop order and sense live beside the pick planner.
+    let passes: Vec<Vec<Point2>> = trace_picks::rings(region, p.climb).into_iter().map(trace_picks::closed).collect();
+    trace_passes(&passes, p)
+}
 
+/// The moves of a trace over `passes` (closed polylines, in cut order);
+/// `p` is validated by the caller.
+pub(super) fn trace_passes(passes: &[Vec<Point2>], p: &TraceParams) -> Result<Toolpath, GenError> {
     let zs = super::levels::cut_levels_under(p.top_z, p.stock_top, p.bottom_z, p.stepdown)?;
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     // Trace engraves the region's own vertices - the point is to ride
@@ -386,7 +380,7 @@ pub fn trace(region: &Region, p: &TraceParams) -> Result<Toolpath, GenError> {
     // above the level is material to avoid). M11.3: it still rapids to
     // the plunge height over the top before it feeds.
     let motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed).with_top(p.top_z);
-    run_levels(&mut b, &passes, &zs, &motion, None, None, None);
+    run_levels(&mut b, passes, &zs, &motion, None, None, None);
     let cur = b.at();
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
 

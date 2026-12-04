@@ -75,14 +75,13 @@ function onOpen() {
     refuse("unsupported or missing controller profile; select iTNC 530 NC 340490-03");
   }
   dialectCheck(controller);
-  // #4114/#4095: the manual quill procedure (M140, M0 stops) is verified on
-  // one installation and NC software only, the same check as the DIN/ISO post.
+  // #4095: the Klartext words of this post (TOOL CALL, FUNCTION DWELL, the
+  // drill cycles and the options) are specced for one NC software release
+  // only. The other releases wait for their own dialect flags, so they are
+  // refused by name here. This is a dialect limit, not an installation one.
   if (controller.model !== "iTNC 530" || controller.nc_software !== "340490-03") {
     refuse("controller profile " + dialect.profile + " (" + controller.model + " NC " + controller.nc_software +
-      ") is not verified for the manual quill procedure; select iTNC 530 NC 340490-03");
-  }
-  if (machine.model !== "Fehlmann Picomax 55 (iTNC 530)") {
-    refuse("the manual quill procedure requires the Fehlmann Picomax 55 (iTNC 530) installation");
+      ") is not a release this post is specced for; select iTNC 530 NC 340490-03");
   }
   var axes = Array.isArray(machine.linearAxes) ? machine.linearAxes.slice().sort() : [];
   if (machine.kind !== "mill" || axes.length !== 3 ||
@@ -92,6 +91,24 @@ function onOpen() {
   }
   if (machine.toolChangeMode !== "manual-retract-top") {
     refuse("requires the manual-retract-top tool change configuration");
+  }
+  // #4114, #5258: the manual quill procedure (M140, M0 stops) is safe only
+  // where the installation is verified for it. The machine file states the
+  // two facts (tooling.manual_change_verified, the owners' decision on #4095
+  // of 2026-12-02); each missing one is refused by name, the same check as
+  // the DIN/ISO post. A project saved before #5258 keeps a copy of the
+  // machine without the field: it is refused too (no flag is assumed), and
+  // the message says how to load the machine again.
+  var verified = machine.manualChangeVerified;
+  var missing = [];
+  ["m92_is_change_position", "halts_on_m0"].forEach(function (flag) {
+    if (!verified || verified[flag] !== true) missing.push("tooling.manual_change_verified." + flag);
+  });
+  if (missing.length) {
+    refuse("the manual quill procedure needs the machine file to state " + missing.join(" and ") +
+      " as true; the machine " + String(machine.model || machine.name || "") + " does not. If its machine file" +
+      " states them, the project holds an older copy of the machine: load the machine again from the machine" +
+      " library or its .mch file. Else verify the installation, or choose a post that is verified for it");
   }
   var minimum = required(machine.spindleMin, "minimum spindle speed");
   var maximum = required(machine.spindleMax, "maximum spindle speed");
@@ -348,14 +365,17 @@ function onCircular() {
   closeHole();
   axialOnly("arc");
   var p = motion();
-  if (p.CircularPlane !== "XY" || p.Z !== p.StartZ) refuse("only constant-Z XY arcs are supported");
+  if (p.CircularPlane !== "XY") refuse("only XY arcs are supported (the arc is in the " + p.CircularPlane + " plane)");
   var centre = p.IJKIncrement || {};
   var centreWords = coord("X", centre.I) + " " + coord("Y", centre.J);
   var endWords = coord("X", p.X) + " " + coord("Y", p.Y);
   var cx = local(centre.I, "X"), cy = local(centre.J, "Y");
   var startX = local(p.StartX, "X"), startY = local(p.StartY, "Y");
   var endX = local(p.X, "X"), endY = local(p.Y, "Y");
-  if (startX === endX && startY === endY && (p.StartX !== p.X || p.StartY !== p.Y)) {
+  // #4095: a Z that changes on the written grid makes the arc a helix (CP
+  // below). A Z change under the grid writes the C block at the start Z.
+  var helix = local(p.Z, "Z") !== local(p.StartZ, "Z");
+  if (!helix && startX === endX && startY === endY && (p.StartX !== p.X || p.StartY !== p.Y)) {
     refuse("rounding would turn the XY arc into a full circle");
   }
   var radius = Math.hypot(startX - cx, startY - cy);
@@ -377,8 +397,46 @@ function onCircular() {
   }
   if (p.CircularDirection !== "CW" && p.CircularDirection !== "CCW") refuse("unknown arc direction");
   var direction = p.CircularDirection === "CW" ? "DR-" : "DR+";
+  if (helix) {
+    helixBlocks(p, centreWords, [cx, cy], [startX, startY], [endX, endY], arcTolerance, direction);
+    return;
+  }
   block("CC " + centreWords);
   block("C " + endWords + " " + direction + " F" + rate(p.FeedRate, machine.feedRateMax, "arc feed"));
+}
+// #4095: a helix (an XY arc whose Z changes) in polar coordinates, iTNC 530
+// Klartext manual 533 190-22, helical interpolation (p. 3-52 per
+// docs/research/heidenhain/picomax-55-review.md): CC sets the pole, then
+// CP IPA (the incremental total angle) IZ (the incremental height) DR.
+// The research table gives this form for each control (dialects.md, "Helix:
+// CC + CP IPA.. IZ.. DR± always"), so no profile flag gates it. IPA and DR
+// have the same sign. The control computes the end point from the written
+// start, the pole and IPA; the post computes the same point and refuses the
+// helix when it differs from the path's end by more than the arc tolerance
+// (MP 7431), the limit that the C block above has. One record is at most one
+// turn: ends that are equal in the stream are a full turn.
+// docs/decisions/4095-klartext-helix.md records the choices.
+function helixBlocks(p, centreWords, c, s, e, tolerance, direction) {
+  var sweep = _arcSweep(arcShapeOf(p), "X", "Y");
+  if (!(sweep > 0)) sweep = 2 * Math.PI;
+  var degrees = Number((sweep * 180 / Math.PI).toFixed(4));
+  if (!(degrees > 0) || degrees > 360) refuse("helix sweep " + degrees + " degrees is outside IPA 0.0001 to 360");
+  var ipa = direction === "DR-" ? -degrees : degrees;
+  var ipaWord = "IPA" + (ipa < 0 ? "" : "+") + ipa;
+  var places = dialect ? dialect.decimals : 4;
+  var iz = Number((local(p.Z, "Z") - local(p.StartZ, "Z")).toFixed(places));
+  if (iz === 0) refuse("helix height rounds to IZ0");
+  var r = Math.hypot(s[0] - c[0], s[1] - c[1]);
+  var a = Math.atan2(s[1] - c[1], s[0] - c[0]) + ipa * Math.PI / 180;
+  var ex = c[0] + r * Math.cos(a), ey = c[1] + r * Math.sin(a);
+  var off = Math.hypot(ex - e[0], ey - e[1]);
+  if (off > tolerance + 1e-6) {
+    refuse("helix end point: CP " + ipaWord + " ends " + off.toFixed(6) + " mm from the path end X" + e[0] +
+      " Y" + e[1] + ", limit " + tolerance + " mm");
+  }
+  block("CC " + centreWords);
+  block("CP " + ipaWord + " IZ" + (iz < 0 ? "" : "+") + iz + " " + direction +
+    " F" + rate(p.FeedRate, machine.feedRateMax, "arc feed"));
 }
 function onSectionEnd() {
   if (!inSection || !moved) refuse("operation section is empty or has no start");

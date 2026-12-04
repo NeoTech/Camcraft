@@ -5,6 +5,7 @@ use camcraft_cl::cl::ArcPlane;
 use camcraft_geometry::geometry::units::Unit;
 
 use crate::block::{set_group, DecodedBlock, Group1G, LengthOp, NonModalG, PathControlG, StopOrEnd};
+use crate::dialect::Dialect;
 use crate::lexer::Word;
 use crate::passive_m::apply_passive_m;
 use crate::types::{
@@ -12,7 +13,12 @@ use crate::types::{
     StopKind, WorkOffset,
 };
 
-pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeError> {
+pub fn apply_g(
+    line: usize,
+    b: &mut DecodedBlock,
+    w: &Word,
+    dialect: &Dialect,
+) -> Result<(), GcodeError> {
     let Some(c) = &w.code else {
         return Err(GcodeError::UnknownWord {
             line,
@@ -114,6 +120,24 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
             line,
             code: name,
             reason: "only G94 feed-per-minute mode is supported".to_string(),
+        }),
+        // Validate the spindle mode group before refusing constant surface speed.
+        (96, None) => set_group(line, "spindle speed mode", &mut b.constant_surface_speed, true),
+        (97, None) if dialect.g97_rpm_mode => {
+            set_group(line, "spindle speed mode", &mut b.constant_surface_speed, false)
+        }
+        (97, None) => Err(GcodeError::UnsupportedCode {
+            line,
+            code: name,
+            reason: format!("G97 RPM mode is not supported by the {} profile", dialect.name),
+        }),
+        (92, Some(1)) if dialect.g92_1_resets_offsets => {
+            set_group(line, "Group 0 (non-modal)", &mut b.non_modal, NonModalG::ResetG92)
+        }
+        (92, None | Some(1..=3)) => Err(GcodeError::UnsupportedCode {
+            line,
+            code: name,
+            reason: "a G92 offset is not supported; only G92.1 is read, in a dialect where it resets the G92 offsets".to_string(),
         }),
         _ => Err(GcodeError::UnsupportedCode {
             line,

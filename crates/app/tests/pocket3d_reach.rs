@@ -228,12 +228,23 @@ fn a_ball_with_a_flute_under_its_radius_stops_where_its_body_meets_the_round_flo
     // stands from there up. The slot holds the body at the height h only while its section is
     // 6 mm wide: sqrt(3.1^2 - (17.1 - h)^2) >= 3, so h >= 16.32, and the tip z = h - 1 >= 15.32.
     // The levels are Z18.5, Z17, Z15.5 and Z14.1: Z15.5 cuts, Z14.1 does not and is named.
+    // At Z15.5 the body sits at Z16.5, where the slot half-width is sqrt(3.1^2 - 0.6^2) = 3.041 mm,
+    // so the 3 mm body keeps |x| <= 0.0414 mm.
     // The shank is as wide as the ball: a wider one is refused by the #1844 reach check.
-    let (path, _) = slot_pocket(Tool { flute_len: 1.0, shank_d: 6.0, ..ball() });
+    let (path, warnings) = slot_pocket(Tool { flute_len: 1.0, shank_d: 6.0, ..ball() });
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the short-flute ball verifies clean: {warnings:?}");
     let cut = |z: f64| path.moves.iter().filter(in_slot).any(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-6);
     assert!(cut(15.5), "the short ball cuts the slot at Z15.5: {:?}", path.notes);
+    let z15_5_bound = (3.1f64 * 3.1 - 0.6 * 0.6).sqrt() - 3.0;
     for m in path.moves.iter().filter(in_slot) {
         assert!(m.to.z >= 15.5 - 1e-6, "no move under Z15.5: {:?}", m.to);
+        if (m.to.z - 15.5).abs() < 1e-6 {
+            assert!(
+                m.to.x.abs() <= z15_5_bound + 1e-6,
+                "centre {:?} keeps the body inside the slot at Z15.5 ({z15_5_bound})",
+                m.to
+            );
+        }
     }
     let named = path.notes.iter().any(|n| n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) && n.ends_with(": Z14.1"));
     assert!(named, "the note names the skipped level Z14.1: {:?}", path.notes);

@@ -5,7 +5,7 @@
 // vendor script text; original work. Where a public convention leaves
 // a hole, the house style (see fanuc.cps) decides, and the conformance
 // goldens lock that decision, not any vendor's.
-description = "Haas (3-axis mill, G73/G81/G82/G83/G84/G86/G89, G2/G3, G99)";
+description = "Haas (3-axis mill, G73/G74/G81/G82/G83/G84/G86/G89, G2/G3, G99)";
 vendor = "CamCraft (independent, unaffiliated)";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -16,6 +16,7 @@ capabilities = 1; // reference contract: integer feature mask (bit 1 = milling)
 coolantModes = true; // reads PARAM Coolant (#112/#150): the engine refuses non-Flood ops for a post without it
 afterModes = true; // reads PARAM AfterOperation (#110): the engine refuses a stop or home ask for a post without it
 millSpindleReverse = true; // #1977: reads PARAM MillSpindle (#988): M4 for a left-hand-cut mill (Haas Mill NGC Operator's Manual 2025, M03/M04/M05, p. 436)
+leftHandTapping = true; // #5137: reads PARAM TapHand left and writes G74, the left-hand tapping cycle, under S.. M4 (Haas Mill NGC Operator's Manual 2025, G74 p. 371)
 fineBoring = true; // #1445: writes G76 with the I and J shift words (Haas Mill Operator's Manual, G76 Fine Boring Canned Cycle)
 axisInversion = true; // verified on the engine's mirrored stream for an inverted X/Y (#374): goldens + equivalence test
 probeAxisInversion = true; // probing blocks verified on the mirrored stream (#392): macro interpreter on a simulated inverted machine
@@ -57,6 +58,19 @@ declaredOptions = {
     ],
     default: "G28",
   },
+  // #5083: use the machine's stated generation unless explicitly overridden.
+  control: {
+    type: "enum",
+    title: "Control generation",
+    group: "Behavior",
+    description: "The Haas control that runs the program",
+    choices: [
+      { id: "machine", title: "From machine" },
+      { id: "ngc", title: "NGC (Next Generation Control)" },
+      { id: "classic", title: "Classic (pre-NGC)" },
+    ],
+    default: "machine",
+  },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
 };
 
@@ -91,6 +105,8 @@ var seatKnown = false;     // #994: this section moved, so the stream's Start is
 var hopZ = null;           // #1028: the section's RetractPlane (its hop), null when unstated
 var coolant = "";          // the M-code this program started, if any
 var spinRev = false;       // #1977: PARAM MillSpindle reverse (#988): this section's spindle runs M4
+var tapLeft = false;       // #5137: PARAM TapHand left: this section taps a left-hand thread (G74, spindle M4)
+var spinCcw = false;       // #5137: the last spindle start this program wrote was M4
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
 var afterAsk = "";         // the section's PARAM AfterOperation (#110), none when unstated
 var setupNext = null;      // #1647: null means no marker; a cleaned name may be empty
@@ -150,11 +166,11 @@ function ff(v) {
   if (Number(s) === 0) msg("feed rate " + v + " mm/min is below the smallest feed this post writes");
   return pt(s);
 }
-// #3694: the pitch a G84 block cuts is F / S as written. A feed or a speed
+// #3694: the pitch a G84 (or G74, #5137) block cuts is F / S as written. A feed or a speed
 // that the words cannot hold exactly moves that pitch; more than 0.01
 // percent off the stream's pitch (feed / rpm) is refused by name. Returns
 // false when refused.
-function tapPitchHolds(v) {
+function tapPitchHolds(v, g) {
   if (!(sRpm > 0)) return true;   // spindleStopped() refuses this case
   var sOut = Math.round(sRpm);
   var fOut = Number(ff(v)) * (inch ? 25.4 : 1);
@@ -162,7 +178,7 @@ function tapPitchHolds(v) {
   var got = sOut > 0 ? fOut / sOut : 0;
   var err = Math.abs(got - want) / want;
   if (err > 1e-4) {
-    msg("canned cycle G84 (tap) feed " + v + " mm/min at " + sRpm + " rpm posts as F" + ff(v) + " S" + sOut +
+    msg("canned cycle " + (g || "G84") + " (tap) feed " + v + " mm/min at " + sRpm + " rpm posts as F" + ff(v) + " S" + sOut +
       " - refused: the written pitch is " + (err * 100).toFixed(3) + " percent off the tap pitch (limit 0.01 percent)");
     return false;
   }
@@ -362,6 +378,43 @@ function coolantFor(ask) {
   return "";
 }
 
+// ------------------------------------------------- the classic control
+// #5083: the `control` option. "classic" is the pre-NGC Haas control
+// (Haas Mill Operator's Manual 96-8000, the classic control's manual).
+// A requested tolerance must be enforced or refused with a counted warning.
+//  - The O word is always written (oWord): the classic control stores
+//    a program under its Onnnnn number.
+//  - A positive smoothing tolerance is refused (smoothOn). The post
+//    cannot confirm the G187 form for the selected classic software.
+//  - A coolant code that this post has from the NGC manual only is
+//    refused by name (classicCoolant): M7 shower coolant and M73 tool air
+//    blast are not in the classic M-code list. M8/M9, M88/M89 and M83/M84
+//    are in it.
+// Sources and what stays unconfirmed: docs/decisions/5083-haas-classic-control.md.
+function classic() {
+  var c = optStr("control", "machine");
+  if (c === "machine") return typeof machine !== "undefined" && machine.haasControl === "classic";
+  return c === "classic";
+}
+// The host checks the option at its own door. A value that comes past it
+// (a raw options object) is refused by name here: a script error stops
+// the post, and nothing is written.
+function controlCheck() {
+  var c = (typeof postOptions !== "undefined" && postOptions) ? postOptions.control : undefined;
+  if (c === undefined || c === null || c === "machine") return;
+  if (c !== "ngc" && c !== "classic") throw new Error("post option control '" + c + "' is not a Haas control generation; expected machine, ngc or classic");
+}
+var NGC_ONLY_COOLANT = { 7: "shower coolant", 73: "tool air blast" };
+function classicCoolant(code) {  // the code, or "" when classic refuses it
+  if (!code || !classic()) return code;
+  var n = /^M0*(\d+)$/i.exec(String(code).trim());
+  var what = n ? NGC_ONLY_COOLANT[Number(n[1])] : undefined;
+  if (!what) return code;
+  msg(coolantWho() + "coolant code " + code + " (" + what + ") is not a code of the classic Haas control - " +
+    "change the machine's coolant code, pick another coolant for the operation, or set the post option Control generation to NGC");
+  return "";
+}
+
 // -------------------------------------------------------------- header
 // The NGC family needs no program number to start: the % fence and one
 // identity comment are the whole header. Plane select joins the
@@ -424,8 +477,11 @@ function progComment() { return clean(typeof program !== "undefined" ? program.c
 // a program with none keeps the header it always had. Haas's published
 // mill operator's manual names a program O followed by five digits,
 // O00000-O99999; O00000 is not a program this post writes (from O00001).
+// #5083: the classic control stores a program under its O number, so
+// "classic" always writes it (the engine's number is 1 when the document
+// states none: O00001).
 function oWord() {
-  if (!progNumbered()) return "";
+  if (!progNumbered() && !classic()) return "";
   var n = progNo();
   if (n < 1 || n > 99999) throw new Error("program number " + n + " is outside O00001-O99999, the control's program numbers");
   var t = String(n);
@@ -503,6 +559,7 @@ function unitBlock() {
 }
 
 function onOpen() {
+  controlCheck();  // #5083
   inch = typeof postOptions !== "undefined" && postOptions.Units === "inch";
   var nm = (typeof machine !== "undefined" && machine.name) || "CAMCRAFT";
   writeln("%");
@@ -571,8 +628,10 @@ function onParameter(name, value) {
   if (name === "Smoothing") { smoothTol = Number(value) || 0; return; }
   if (name === "SmoothingMode") { smoothMode = String(value || ""); return; }
   commentParam(name, value);
-  if (name === "OperationName") { coolantOp = String(value || ""); spinRev = false; }
+  if (name === "OperationName") { coolantOp = String(value || ""); spinRev = false; tapLeft = false; }
   if (name === "MillSpindle") { spinRev = String(value || "") === "reverse"; return; }
+  // #5137: any value but "right" is a left-hand ask, never read as right-hand.
+  if (name === "TapHand") { tapLeft = String(value || "") !== "right"; return; }
   if (name === "Coolant") { coolantAsk = String(value || "flood"); return; }
   if (name === "AfterOperation") { afterAsk = String(value || ""); return; }
   if (name === "SetupChange") { setupNext = clean(value); return; }
@@ -612,6 +671,12 @@ function onToolChange(number, name) {
 // tolerance leaks into the next operation.
 function smoothOn() {
   if (!(smoothTol > 0)) return;
+  if (classic()) {  // #5083: never drop a requested corner tolerance silently
+    msg(coolantWho() + "smoothing tolerance " + fu(smoothTol) +
+      " cannot be enforced by this post for the classic Haas control - " +
+      "use a verified post for the control before posting this operation");
+    return;
+  }
   block(["G187", smoothMode === "finish" ? "P3" : "P1", "E" + fu(smoothTol)]);
   smoothActive = true;
 }
@@ -648,7 +713,8 @@ function startPreamble() {
   }
   secStarted += 1;
   if (spindleWait && sRpm > 0) {   // a touch probe (#173) states no spindle
-    block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]);
+    spinCcw = spinRev || tapLeft;  // #5137: a left-hand tap feeds in turning M4
+    block(["S" + ni(sRpm), spinCcw ? "M4" : "M3"]);
     spindleOn = true;
     spindleWait = false;
   }
@@ -656,7 +722,7 @@ function startPreamble() {
   probeSection = probeStop && kindProbe;
   // #995: a touch probe section starts no coolant, whatever its ask -
   // fluid on the stylus and the measured faces spoils the reading.
-  coolant = probeStop ? "" : coolantFor(coolantAsk);
+  coolant = probeStop ? "" : classicCoolant(coolantFor(coolantAsk));  // #5083
   if (coolant) block([coolant]);
   smoothOn();
   if (wcsRotControl()) {
@@ -985,6 +1051,14 @@ function onCycle() {
     msg("canned cycle " + p.CycleType + " is not known to this post - refused, not posted as another cycle");
     return;
   }
+  // #5137: a left-hand tap section posts its tap as G74 (Haas G74: the
+  // spindle turns counter-clockwise into the hole and reverses at Z). Any
+  // other cycle in that section is refused by name: its tool is a tap.
+  if (tapLeft && g !== "G84") {
+    msg("canned cycle " + g + " in a left-hand tap section - refused: a left-hand tap posts only as a tapping cycle (G74)");
+    return;
+  }
+  if (tapLeft) g = "G74";
   // #1357: a canned cycle feeds at its own F word. Without one the
   // control drills at whatever feed was last modal (or alarms on a zero
   // feed), so a cycle the stream gives no positive feed is refused by name.
@@ -1003,7 +1077,7 @@ function onCycle() {
   }
   // #2356: this post does not map G73/G84 dwell across control modes.
   // Use the raw positive ask so rounding and the open-cycle shortcut cannot drop it.
-  if ((g === "G73" || g === "G84") && p.P > 0) {
+  if ((g === "G73" || g === "G84" || g === "G74") && p.P > 0) {
     msg("canned cycle " + g + " dwell is not supported by this post - a " + p.P + " s dwell is refused, not dropped; set the dwell to 0");
     return;
   }
@@ -1027,11 +1101,19 @@ function onCycle() {
   // #1977: Haas G84 is the right-hand tap (Haas Mill NGC Operator's Manual
   // 2025, Tapping Cycles p. 224; G74 is the left-hand one, p. 371). A section
   // whose spindle runs M4 does not tap right-hand: refused by name.
-  if (g === "G84" && spinRev) {
+  // #5137: spinCcw also holds an M4 that an earlier operation of a stream
+  // without SECTION records left running (no M5 falls between the two).
+  if (g === "G84" && (spinRev || spinCcw)) {
     msg("canned cycle G84 (right-hand tap) in a section whose spindle runs reverse (M4) - refused, not posted");
     return;
   }
-  if (g === "G84" && !tapPitchHolds(p.FeedRate)) return;
+  // #5137: G74 feeds in under the M4 that this section started; a spindle
+  // left running M3 by an earlier section is refused by name.
+  if (g === "G74" && !spinCcw) {
+    msg("canned cycle G74 (left-hand tap) with the spindle running forward (M3) - refused, not posted");
+    return;
+  }
+  if ((g === "G84" || g === "G74") && !tapPitchHolds(p.FeedRate, g)) return;
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   cycleSeat(p);
   var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q;
@@ -1058,7 +1140,7 @@ function onCycle() {
     // Haas G83/G04 documentation: integer P is milliseconds. P0 clears
     // a previous dwell; omitting P would reuse it even after a new G82,
     // G83 or G89 (#2350).
-    if (dwellCycle || (ms > 0 && g !== "G73" && g !== "G84")) words.push("P" + ms);
+    if (dwellCycle || (ms > 0 && g !== "G73" && g !== "G84" && g !== "G74")) words.push("P" + ms);
     words.push(fw(p.FeedRate));
     block(words);
     cycleSig = sig;

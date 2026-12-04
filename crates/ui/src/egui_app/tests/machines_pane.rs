@@ -10,7 +10,6 @@
 //!
 //! Gate map (M4.4): covers ui::egui_app::machines_pane, ui::egui_app::layout, ui::state, app::machine::library, app::machine::validate, app::commands::load_machine, ui::state_setup_mount.
 
-use super::super::layout;
 use super::super::machines_pane::{row_label, verdict, USE_FOR_SETUP};
 use super::*;
 
@@ -57,12 +56,12 @@ pub(super) fn assert_no_commands(h: &Harness<'static, ShellUi>) {
 fn the_view_door_opens_the_machines_pane_beside_properties() {
     let mut h = blank_harness();
     h.run();
-    assert!(!layout::is_open(&h.state().dock, &Tab::Machines), "closed by default");
+    assert!(!h.state().dock.is_open(&Tab::Machines), "closed by default");
     open_machines(&mut h);
     let dock = &h.state().dock;
-    let m = dock.find_tab(&Tab::Machines).expect("the pane opened");
-    let p = dock.find_tab(&Tab::Properties).expect("properties still open");
-    assert_eq!(m.node_path(), p.node_path(), "a tab in the properties pane's leaf");
+    assert!(dock.is_open(&Tab::Machines), "the pane opened");
+    assert!(dock.is_open(&Tab::Properties), "properties still open");
+    assert!(dock.same_pane(&Tab::Machines, &Tab::Properties), "a tab in the properties pane's leaf");
     assert!(h.state().state.panels_open.machines);
     // The pane read the catalogue: the whole shipped library, in order.
     let names: Vec<String> = h
@@ -79,7 +78,7 @@ fn the_view_door_opens_the_machines_pane_beside_properties() {
     assert_eq!(names, want);
     // The same door closes it.
     open_machines(&mut h);
-    assert!(!layout::is_open(&h.state().dock, &Tab::Machines));
+    assert!(!h.state().dock.is_open(&Tab::Machines));
     assert_no_commands(&h);
 }
 

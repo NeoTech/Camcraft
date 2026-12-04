@@ -180,7 +180,7 @@ fn create_edit_undo_redo_and_the_power_door() {
 #[test]
 fn the_op_round_trips_byte_identically() {
     let (world, mut h) = laser_doc();
-    let tabs = JetTabsOp { count: 1, width: 1.5, at: vec![[20.0, 0.0]] };
+    let tabs = JetTabsOp { count: 1, width: 1.5, at: vec![[20.0, 0.0]], ..Default::default() };
     let op = LaserOp { kerf: Some(0.25), open_side: JetSide::Left, tabs: Some(tabs), power: 65.5, linearize: Some(0.02), ..laser_op() };
     cut(&world, &mut h, OpParams::LaserProfile(op.clone()));
     let file = std::env::temp_dir().join(format!("camcraft_laser_op_rt_{}.ccam", std::process::id()));

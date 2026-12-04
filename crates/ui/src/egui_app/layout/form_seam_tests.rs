@@ -79,6 +79,7 @@ const FAMILIES: &[Family<'_>] = &[
         max_raw: 0,
         sources: &[
             ("mill2d_page.rs", include_str!("../mill2d_page.rs")),
+            ("mill2d_pocket_page.rs", include_str!("../mill2d_pocket_page.rs")),
             ("mill2d_more_page.rs", include_str!("../mill2d_more_page.rs")),
             ("trochoid_page.rs", include_str!("../trochoid_page.rs")),
             ("vcarve_page.rs", include_str!("../vcarve_page.rs")),
@@ -133,7 +134,7 @@ fn form_seam_guard_covers_only_the_migrated_families() {
     assert_eq!(files(0), ["holes_page.rs", "thread_page.rs"]);
     assert_eq!(files(1), ["turning_page.rs", "turning_more_page.rs", "turning_start_exit_rows.rs", "thread_infeed_page.rs"]);
     assert_eq!(files(2), ["multiaxis_page.rs", "rotary_page.rs", "multiaxis_deburr_page.rs"]);
-    assert_eq!(files(3).len(), 20, "the 2D family: {:?}", files(3));
+    assert_eq!(files(3).len(), 21, "the 2D family: {:?}", files(3));
     assert_eq!(files(4), ["mill3d_page.rs", "undercut_page.rs"]);
     assert_eq!(files(5), ["op_page.rs", "op_page/header.rs", "geo_page.rs", "boundary.rs", "heights_page.rs", "feeds_page.rs"]);
 }
@@ -185,7 +186,7 @@ impl Default for SeamProbe {
 #[test]
 fn form_seam_controls_preserve_labels_clicks_and_accessible_names() {
     use egui::accesskit::Role;
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 260.0)).build_ui_state(
@@ -228,7 +229,7 @@ fn form_seam_controls_preserve_labels_clicks_and_accessible_names() {
 
 // #2295: a wide property pane must use its free space for field names.
 fn assert_property_label_uses_spare_width(checkbox: bool) {
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
 
     const LABEL: &str = "Maximum spindle acceleration";
     let mut h = Harness::builder().with_size(egui::Vec2::new(560.0, 100.0)).build_ui_state(
@@ -274,7 +275,7 @@ fn checkbox_label_uses_spare_panel_width() {
 fn property_controls_fit_a_narrow_panel_and_checkbox_caption_toggles() {
     use egui_kittest::kittest::Queryable;
     for width in [200.0, 260.0] {
-        let mut h = egui_kittest::Harness::builder()
+        let mut h = crate::egui_app::test_harness::Harness::builder()
             .with_size(egui::Vec2::new(width, 100.0))
             .build_ui_state(
                 |ui, checked: &mut bool| {
@@ -305,7 +306,7 @@ fn truncated_property_label_shows_full_name_on_hover() {
     use egui_kittest::kittest::Queryable;
 
     const LABEL: &str = "Maximum spindle acceleration";
-    let mut h = egui_kittest::Harness::builder()
+    let mut h = crate::egui_app::test_harness::Harness::builder()
         .with_size(egui::Vec2::new(260.0, 100.0))
         .build_ui(|ui| {
             super::prop_row(ui, LABEL, |ui| {
@@ -347,8 +348,9 @@ struct MoreProbe {
 /// the row.
 #[test]
 fn the_2d_seam_helpers_keep_clicks_text_and_names() {
+    use crate::egui_app::fields::numeric::{Field, UNBOUNDED};
     use egui::accesskit::Role;
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 300.0)).build_ui_state(
@@ -365,8 +367,9 @@ fn the_2d_seam_helpers_keep_clicks_text_and_names() {
             super::checkbox(ui, &mut p.on, "Use the start point");
             super::note(ui, "Not taken - the kind has no exit");
             super::list_row_truncated(ui, "Edge 12 of body 3");
-            super::prop_row(ui, "Tab count", |ui| super::drag_row(ui, egui::DragValue::new(&mut p.count)));
-            super::prop_row(ui, "Optimal load", |ui| super::drag_sized_row(ui, egui::DragValue::new(&mut p.pct).suffix(" %")));
+            super::prop_row(ui, "Tab count", |ui| super::drag_row(ui, &mut p.count, 0..=u32::MAX, Field::new(1.0)));
+            let load = Field { suffix: " %", ..Field::new(0.1) };
+            super::prop_row(ui, "Optimal load", |ui| super::drag_sized_row(ui, &mut p.pct, UNBOUNDED, load));
         },
         MoreProbe::default(),
     );

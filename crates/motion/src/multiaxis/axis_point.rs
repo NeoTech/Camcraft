@@ -87,7 +87,7 @@ const FOLD_SHARE: f64 = 0.02;
 
 /// A facet counts as square to the axis when its normal's axial
 /// component stays under this (#246).
-const FLAT_SQUARE: f64 = 0.05;
+pub(super) const FLAT_SQUARE: f64 = 0.05;
 
 /// Does `d` face the axis squarely - a flat (a D-flat, a square plate's
 /// side) whose plane the axis's foot falls on (#246)? Its centroid's

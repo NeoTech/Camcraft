@@ -75,7 +75,7 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
             }
             // #183: the live MCP server says it is listening.
             if let Some(note) = crate::mcp_host::badge(state) {
-                ui.label(RichText::new(note).color(pal.text_faint).small());
+                ui.label(RichText::new(note).color(pal.text_dim).small());
             }
             if stale > 0 {
                 let button = ui.button(format!("Regenerate all stale ({stale})"));
@@ -86,7 +86,7 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
             // #2262: placed before the status line, which fills what is
             // left; behind it the label ran past the line onto the door.
             if ops_n > 0 {
-                ui.label(RichText::new(crate::egui_app::browser_tree::count(ops_n, "Operation")).color(pal.text_faint).small());
+                ui.label(RichText::new(crate::egui_app::browser_tree::count(ops_n, "Operation")).color(pal.text_dim).small());
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.add(Label::new(line).selectable(true).truncate())

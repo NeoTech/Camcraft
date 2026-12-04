@@ -2,14 +2,17 @@
 //! the machine's stated strokes and feed ceilings, by the pure machine
 //! check of #2585. A stroke of the machine file is in PROGRAM
 //! coordinates (`assets/machines/AGENTS.md`, `travel`), so the moves are
-//! judged as the program states them, with no work offset. A stroke that
-//! the machine file does not state is named as not judged.
+//! judged as the program states them, with no work offset. A move cut at
+//! an A index is judged at its program words too, before the part-frame
+//! turn (#5120); the travel of the A axis itself is not judged here. A
+//! stroke that the machine file does not state is named as not judged.
 //! Provenance: general machine-tool practice; the judgment is
 //! `camcraft_post::machine::MachineCheck`.
 
 use camcraft_post::machine::{MachineCheck, SourceLocation};
 use camcraft_sim::cl::Toolpath;
 
+use super::frames::unturned;
 use super::inputs::MachineFile;
 use super::program::Program;
 use super::report::Report;
@@ -37,7 +40,8 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
                 continue;
             }
             let mut c = MachineCheck::default();
-            let path = Toolpath::new(vec![*mv]);
+            // #5120: an indexed move is turned back to its program words.
+            let path = Toolpath::new(vec![if s.index_a.is_some() { unturned(mv) } else { *mv }]);
             // The NC moves are program coordinates already: the origin is zero.
             c.check_path(&m.machine, Some(SourceLocation::NcLine(*line)), &path, [0.0; 3], [false; 3], true);
             for p in &c.problems {

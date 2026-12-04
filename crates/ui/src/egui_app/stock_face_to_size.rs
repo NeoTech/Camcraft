@@ -80,7 +80,7 @@ struct Draft {
 pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     let tools = tool_names(state);
-    let id = ui.id().with("stock_face_to_size_draft");
+    let id = ui.scope_id().with("stock_face_to_size_draft");
     let mut d: Draft = ui.data_mut(|m| {
         m.get_temp_mut_or_insert_with(id, || {
             let spec = first_draft(state, &tools);

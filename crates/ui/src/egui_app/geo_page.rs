@@ -78,24 +78,32 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     }
     if state.op_ui.src_kind == 2 {
         crate::frame_cost::time("ui/properties.op.picks.chips", || chips(ui, state, target, pal));
-        // #187: the 3-2-1 alignment reads the picks as datums - a flat
-        // face for Z, a straight edge for X, a vertex or bore for the
-        // origin. The app builds the frame (or names what to re-pick).
-        let aligned = crate::frame_cost::time("ui/properties.op.picks.align_321", || {
-            crate::vertex_pick::wcs_321_checked(state)
-        });
-        let tip = match &aligned {
-            Ok(_) => "place the WCS slot chosen in the WCS pane: Z out of the picked flat face, X along the picked \
-                      edge, origin at the picked vertex or bore (else the edge's end), on the face"
-                .to_owned(),
-            Err(why) => format!("3-2-1 alignment: {why}"),
-        };
-        if small_button_enabled(ui, aligned.is_ok(), "Align WCS (3-2-1)")
-            .on_hover_text(&tip)
-            .on_disabled_hover_text(&tip)
-            .clicked()
-        {
-            crate::vertex_pick::queue_wcs_321(state);
+        // #187, #5270: the 3-2-1 alignment reads the picks as datums - a
+        // flat face for Z, a straight edge for X, a vertex or bore for
+        // the origin. The app builds the frame (or names what to
+        // re-pick). The kinds whose walk takes no datum picks (the guide
+        // chains of the flow band and the drive-curve contour, the
+        // wire's chains and profiles, the sinker electrode's faces)
+        // render no button - it could never leave the dark - but they
+        // keep the chips above: the pick list, the × remove and the
+        // hover light stay in reach for every Selection source.
+        if state.op_ui.params.kind().info().takes_wcs_datums() {
+            let aligned = crate::frame_cost::time("ui/properties.op.picks.align_321", || {
+                crate::vertex_pick::wcs_321_checked(state)
+            });
+            let tip = match &aligned {
+                Ok(_) => "place the WCS slot chosen in the WCS pane: Z out of the picked flat face, X along the picked \
+                          edge, origin at the picked vertex or bore (else the edge's end), on the face"
+                    .to_owned(),
+                Err(why) => format!("3-2-1 alignment: {why}"),
+            };
+            if small_button_enabled(ui, aligned.is_ok(), "Align WCS (3-2-1)")
+                .on_hover_text(&tip)
+                .on_disabled_hover_text(&tip)
+                .clicked()
+            {
+                crate::vertex_pick::queue_wcs_321(state);
+            }
         }
     }
     let (notes, refusal) = crate::frame_cost::time("ui/properties.op.picks.selection_account", || {

@@ -19,4 +19,5 @@ mod bands;
 mod fixture;
 mod guides;
 mod rotor;
+mod seams;
 mod sweep;

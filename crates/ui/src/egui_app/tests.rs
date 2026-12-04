@@ -38,9 +38,9 @@
 //! vendored sources; no HSMWorks material involved.
 
 use egui::{ColorImage, Event, Key, Modifiers, TextureOptions, Vec2};
-use egui_dock::DockState;
+use super::workspace::{self, Workspace};
 use egui_kittest::kittest::Queryable;
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, Height, OpParams, SrcRef};
@@ -55,16 +55,16 @@ use super::contrast;
 use super::icons::{Icon, IconSet};
 use super::panes::{self, Cmd};
 use super::painted;
-use super::shell::{Tab, build_dock, headless, shell_layout};
+use super::shell::{Tab, headless, shell_layout};
 use super::viewcube;
 use super::{theme, world};
 
-
-
 mod gpu_meshes;
 mod source_size;
+mod faint_ink;
 
 mod face_origin;
+mod harness_check;
 mod geo_row_hover;
 mod selection_frame_cost;
 mod generate_progress;
@@ -72,6 +72,7 @@ mod frame_cost_caches;
 mod frame_cost_probe;
 mod pick_mode;
 mod spindle_row;
+mod kit_review_5268;
 mod stock_size;
 mod dxf_profile;
 mod stock_quick_op;
@@ -118,9 +119,19 @@ mod rotary_flow_page;
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.
 mod sim_work_turn;
+mod sim_turn_shots;
 mod sim_op_steps;
 mod page_layout;
 mod page_layout_windows;
+mod page_layout_1366;
+// #5228: the workspace card frame and the seam check.
+mod page_layout_shell;
+mod pocket_climb;
+// #4601: Contour Feeds -> Climb milling through the kit checkbox.
+mod contour_climb;
+mod contour_plunge_feed;
+// #4310: the Contour finish sequence and the finish feed override.
+mod contour_finish;
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
 // #1119 slice 6: the setup rows with their own label name each control.
@@ -133,6 +144,8 @@ mod tool_library_editor;
 mod tool_library_frame;
 // #4370: the tool editor's Name field and RenameTool.
 mod tool_library_rename;
+// #4506: Duplicate guards the holder, body and stack drafts.
+mod tool_library_drafts_4506;
 // #3894: the 3D and side preview of the tool library window's editor.
 mod tool_library_preview;
 // #3895: the holder, gauge length and stick-out in the tool library window.
@@ -156,6 +169,7 @@ mod tool_library_holder_files;
 mod tool_library_generic_gauge;
 // #3898 (U7 of #3663): My library, the component editor and the stack.
 mod tool_library_components;
+mod tool_library_component_mesh;
 // #4339: the "Convert to components" preview.
 mod tool_library_convert;
 mod tool_library_stack;
@@ -186,6 +200,11 @@ mod ma_deburr_page;
 mod radial_step_field;
 mod auto_input_manual;
 mod numeric_commit;
+// #5038: number fields left without typing write nothing.
+pub(super) mod untouched_fields;
+mod untouched_fields_ops;
+mod untouched_fields_setup;
+mod untouched_fields_tools;
 // #1509: 2D Adaptive's Method choice on the Passes tab.
 mod adaptive_method;
 mod pass_start;
@@ -195,6 +214,8 @@ mod op_icon_table;
 mod tool_icon_wiring;
 // #330: a clicked tilted face is turned flat onto the plane.
 mod plane_face_lay;
+// #4565: the Model page aligns one picked face to the setup Z plane.
+mod model_align;
 // #554: the plane row's click takes the face, an axis row's the edge.
 mod plane_face_pick;
 // #692: one pick rule on the op page, the setup page and a smooth wall.
@@ -232,6 +253,7 @@ mod setup_post_options;
 mod machine_named_post;
 // #821: the raised-rotary rows of a setup's Machine page.
 mod setup_rotary;
+mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #1494: the setup eye (display only).
 mod setup_eye;
 // #155: Pause / Home entries in the operation list.
@@ -278,6 +300,8 @@ mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
+mod model_groups;
+mod model_groups_picker;
 // #1450: a model file dropped on the window.
 mod file_drop;
 // #2950: the browser loads .mch and .cps files from a pick, a folder or a drop.
@@ -334,7 +358,7 @@ mod contour_dxf_sketch;
 /// `shell_layout` touches, so the harness exercises the window's real body.
 struct ShellUi {
     state: State,
-    dock: DockState<Tab>,
+    dock: Workspace,
     viewport_points: [f32; 2],
     left_press: Option<[f32; 2]>,
     viewport_tex: Option<egui::TextureHandle>,
@@ -356,7 +380,7 @@ impl ShellUi {
         state.machines_pane.user_dir = Some(None);
         Self {
             state,
-            dock: build_dock(),
+            dock: Workspace::default_layout(),
             viewport_points: [1280.0, 649.0],
             left_press: None,
             viewport_tex: None,
@@ -475,7 +499,8 @@ fn shortcuts_only(ui: &mut egui::Ui, st: &mut State) {
 /// reachable - imgui's io.WantTextInput gate mirrored by `typing`).
 fn shortcuts_with_field(ui: &mut egui::Ui, st: &mut State) {
     let mut scratch = String::new();
-    ui.add(egui::TextEdit::singleline(&mut scratch).desired_width(80.0))
+    // egui_kittest 0.37 refuses an unnamed field; the fixture names it.
+    super::fields::named(ui.add(egui::TextEdit::singleline(&mut scratch).desired_width(80.0)), "Scratch")
         .request_focus();
     panes::shortcuts(ui, st);
 }
@@ -557,6 +582,7 @@ fn wheel(h: &mut Harness<'static, ShellUi>, pos: egui::Pos2, dy: f32) {
         unit: egui::MouseWheelUnit::Point,
         delta: Vec2::new(0.0, dy),
         phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Trackpad,
         modifiers: Modifiers::NONE,
     });
     h.run_steps(2);
@@ -883,55 +909,6 @@ fn post_cell_queues_and_the_file_arm_runs_the_gate() {
         "the re-posted program carries the new stepdown's passes"
     );
     let _ = std::fs::remove_file(&path);
-}
-
-/// Port of the spike's `click_apply_edits_operation_through_commands`
-/// (M-c: the properties pane is the real one now). The draft law end to
-/// end: the checkbox edits the staged `op_ui` only, Apply queues
-/// EditOperationParams, and the NEXT drain writes the world - the history
-/// afterwards is the proof, not any intermediate queue state (egui may run
-/// the state closure across several passes per `run`).
-#[test]
-fn click_apply_edits_operation_through_commands() {
-    let mut harness = shell_harness();
-    let staged_climb = |h: &Harness<'static, ShellUi>| match h.state().state.op_ui.params {
-        OpParams::Contour { climb, .. } => climb,
-        _ => false,
-    };
-    assert!(staged_climb(&harness));
-    // M1.4 sectioning (restored after M9.1 B): the checkbox lives on the
-    // Feeds tab, and a tab cell is the way in - navigation first, then the
-    // click law itself.
-    harness.get_by_label("Feeds").click();
-    harness.run();
-    // Keep this caption-click pin explicit now that the checkbox has the same accessible name.
-    harness.get_by_role_and_label(egui::accesskit::Role::Label, "Climb milling").scroll_to_me();
-    harness.run();
-    harness.get_by_role_and_label(egui::accesskit::Role::Label, "Climb milling").click();
-    harness.run();
-    assert!(!staged_climb(&harness), "checkbox did not reach the staged params");
-    harness.get_by_label("Apply").scroll_to_me();
-    harness.run();
-    harness.get_by_label("Apply").click();
-    harness.run();
-    let st = &harness.state().state;
-    let live = model::find_by_name(&st.world, "Contour1")
-        .and_then(|e| model::operation_of(&st.world, &e))
-        .map(|op| match op.params {
-            OpParams::Contour { climb, .. } => climb,
-            _ => true,
-        });
-    assert_eq!(live, Some(false), "Apply did not reach the world");
-    assert!(
-        !st.pending
-            .iter()
-            .any(|c| matches!(c, CommandKind::EditOperationParams { .. })),
-        "the queued command outlived the drain - queue and panels disagree"
-    );
-    assert!(
-        !st.history.can_redo() && st.history.can_undo(),
-        "Apply must sit on the undo timeline"
-    );
 }
 
 /// M3.1 C: the batch fix lives in the status strip, and appears exactly
@@ -1387,6 +1364,7 @@ fn every_field_lives_on_exactly_one_section() {
                     "Ramp between lines",
                     "Steep flanks",
                     "Cusp height",
+                    "Chord tolerance",
                 ]),
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
             ],
@@ -1837,6 +1815,7 @@ fn wheel_dollies_toward_the_cursor() {
         unit: egui::MouseWheelUnit::Line,
         delta: egui::vec2(0.0, 1.0),
         phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
         modifiers: Modifiers::NONE,
     });
     harness.run_steps(2);
@@ -1988,8 +1967,9 @@ fn anchor_click_queues_setwcs() {
 fn origin_page_shows_the_anchor_grid_and_arms_pick_mode() {
     // #870: the page's origin line made it taller; at 720 px the grid's
     // bottom row scrolls under the footer, so the window is 900 px.
+    // #655: SolidCraft's IBM Plex lines are taller: 1000 px.
     let mut harness = Harness::builder()
-        .with_size(Vec2::new(1280.0, 900.0))
+        .with_size(Vec2::new(1280.0, 1000.0))
         .build_ui_state(frame, ShellUi::seeded());
     harness.state_mut().state.ui_target = UiTarget::Wcs;
     harness.run();
@@ -2186,9 +2166,8 @@ fn tool_settings_edit_live_and_the_shape_editor_follows_its_tool() {
     let pane_top = harness
         .state()
         .dock
-        .iter_leaves()
-        .find(|(_, l)| l.tabs.contains(&Tab::Properties))
-        .map(|(_, l)| l.viewport.top())
+        .body_of(&Tab::Properties)
+        .map(|r| r.top())
         .expect("the properties leaf");
     harness
         .get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete")
@@ -2413,42 +2392,6 @@ fn ribbon_click_creates_through_the_actions_law() {
     assert!(
         matches!(&st.ui_target, UiTarget::Operation(n) if n == "2D Pocket1"),
         "quick-add must leave its target on the new operation"
-    );
-}
-
-/// The quick-add naming law (M9.1): a press names its operation after the
-/// kind's own label, and the number runs past the TAKEN names, not the
-/// count - a document holding "2D Pocket1" and "2D Pocket3" must land the
-/// next Pocket on "2D Pocket2", so no press ever looks dead. The names may
-/// carry spaces ("2D Pocket1"): the label is quoted verbatim, exactly what
-/// the ribbon cell and the retype menu row say.
-#[test]
-fn quick_add_names_past_taken_names_with_the_kind_label() {
-    let mut harness = shell_harness();
-    {
-        let sh = harness.state_mut();
-        for name in ["2D Pocket1", "2D Pocket3"] {
-            sh.state.pending.push_back(CommandKind::CreateOperation {
-                name: name.into(),
-                tool: "EM-0600-4FL".into(),
-                src: SrcRef::Stock,
-                params: crate::operations::quick_params(2),
-            });
-        }
-    }
-    harness.run_steps(2);
-    crate::actions::add_operation(&mut harness.state_mut().state, 2);
-    harness.run_steps(2);
-    let st = &harness.state().state;
-    assert!(
-        model::find_by_name(&st.world, "2D Pocket2").is_some(),
-        "the hole should fill, not widen (status: {})",
-        st.status
-    );
-    assert!(
-        matches!(&st.ui_target, UiTarget::Operation(n) if n == "2D Pocket2"),
-        "the press click-throughs to the op it just named: {:?}",
-        st.ui_target
     );
 }
 
@@ -2927,10 +2870,6 @@ fn tips_match_the_imgui_table() {
         (Cmd::Stock, "Stock definition"),
         (Cmd::Origin, "Work offset (WCS)"),
         (Cmd::Tools, "Tool library"),
-        (
-            Cmd::Machine,
-            "Switch the workspace: Milling, Turning, Mill-turning, Plasma cutting, Wire EDM or Sinker EDM (mounts the kind's built-in machine, undoable)",
-        ),
         (Cmd::Undo, undo.as_str()),
         (Cmd::Redo, redo.as_str()),
         (Cmd::Run, "Generate the selected operation"),
@@ -5494,13 +5433,6 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
     );
 }
 
-mod dropdown_icon_rows;
-mod dropdown_theme;
-mod review_1710_evidence;
-mod guide_projects;
-mod guide_images;
-mod step_units_prompt;
-
 
 #[test]
 fn clipboard_keeps_review_notes_after_source_is_deleted() {
@@ -5517,3 +5449,11 @@ fn clipboard_keeps_review_notes_after_source_is_deleted() {
     let copy = model::find_by_name(&shell.state.world, "Contour1 Copy").expect("copy");
     assert_eq!(model::operation_meta_of(&shell.state.world, &copy).needs_review, meta.needs_review);
 }
+
+mod dropdown_icon_rows;
+mod dropdown_theme;
+mod review_1710_evidence;
+mod guide_projects;
+mod guide_images;
+mod step_units_prompt;
+mod chord_row;

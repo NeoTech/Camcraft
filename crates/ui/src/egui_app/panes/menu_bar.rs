@@ -95,7 +95,7 @@ fn item_as(ui: &mut Ui, state: &mut State, c: Cmd, menu_text: Option<&str>) {
         Some(why) => why.to_owned(),
         None => tip.split('\t').next().unwrap_or_default().to_owned(),
     };
-    let text = menu_text.map_or_else(|| text_of(c, state), str::to_owned);
+    let text = menu_text.map_or_else(|| text_of(c), str::to_owned);
     let mut button = egui::Button::new(text.as_str());
     if let Some(k) = table::key_hint(c) {
         button = button.shortcut_text(k);

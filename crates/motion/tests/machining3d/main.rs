@@ -5,11 +5,13 @@
 mod blind_floor;
 mod engagement_3d;
 mod entry_arc_3d;
+mod generation_cancel;
 mod islands_model_fault;
 mod machining3d;
 mod offset_shells;
 mod one_descent;
 mod pocket3d_ball_fit;
+mod pocket3d_carried_top;
 mod pocket3d_hsm;
 mod pocket3d_mask_edge;
 mod pocket3d_pass_start;

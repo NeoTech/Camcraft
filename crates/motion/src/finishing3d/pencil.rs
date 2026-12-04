@@ -155,6 +155,7 @@ fn loci(
     let mut flips = 0usize;
     let mut manifold = 0usize;
     for &(lo, hi) in &keys {
+        crate::cancel::check()?; // #3035: a cancel point at each shared edge
         let list = &edges[&(lo, hi)];
         if list.len() != 2 {
             if list.len() > 2 {
@@ -260,6 +261,7 @@ fn loci(
     };
     let (mut refused, mut trimmed, mut cut) = (0usize, 0usize, 0usize);
     for run in &runs {
+        crate::cancel::check()?; // #3035: a cancel point at each corner run
         let Some(run) = law.certify(run) else {
             refused += 1;
             continue;

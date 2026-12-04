@@ -144,6 +144,32 @@ A rest operation (3D Pocket, Multi-Axis Rough, rest 2D Pocket or 2D
 Adaptive) simulates the operations ahead in its background job. The GUI
 and MCP calls stay responsive while the operation is staged.
 
+When a pass restarts inside a level after a hop over Retract Z or Clearance Z
+(for example, on the far side of an island), CamCraft checks whether an earlier
+straight cutting move at or below that depth already passed over the restart
+point to prove the full tool disc clear (arcs do not prove full-disc
+clearance). If the full disc is not proved clear and **Entry** is not
+**Plunge**, CamCraft tries these descents in order without crossing an earlier
+move or plunging into solid: the operation's own **Entry** (**Helix**, **Ramp**
+or **Arc**) from the cut plane above; a zig-zag ramp along the pass (note
+`entry: a pass start inside the level has no room for the entry - ramp along the pass instead`);
+or a straight plunge (note
+`entry: a pass start inside the level has no room for the entry or a ramp - plunged there`).
+When **Entry** is **Plunge** with a centre-cutting tool, or when the full disc
+is proved clear, the restart plunges without a note.
+
+If the tool has **Centre cutting (may plunge into solid)** turned off, a pass
+restart inside a level also checks whether earlier cutting moves at or below
+that depth cleared the tool's core (within half the tool radius, or a quarter
+of the tool diameter, of the restart axis). When the core is still in solid,
+CamCraft tries a **Helix** or a zig-zag ramp along the first cut and refuses
+the operation by name if neither fits
+(`entry refused: the tool is not centre-cutting - a pass start inside the level, and no helix or ramp fits onto Z <z>`).
+When earlier cuts cleared the core, CamCraft still tries a clean **Helix** or
+**Ramp** first; if neither fits, it does not refuse the operation and plunges
+over the cleared core with the note
+`entry: a pass start inside the level has no room for a helix or ramp - the tool is not centre-cutting, plunged over its cleared core`.
+
 ![CamCraft 3D pocket roughing waterline levels clearing stock above a curved dome surface](../../../images/guide/op-3d-pocket-roughing.png)
 
 ## 3D Finish

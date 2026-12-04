@@ -154,10 +154,11 @@ fn the_house_text_inks_need_the_remap() {
 fn off_text_inks_are_the_house_literals() {
     let off = colorvision::palette(ColorVision::Off);
     assert_eq!(off.text_dark, colorvision::TextInks::HOUSE);
-    assert_eq!(off.text_light, colorvision::TextInks::HOUSE);
-    for t in [Tokens::DARK, Tokens::LIGHT] {
-        assert_eq!(off.text_on(t.ink), colorvision::TextInks::HOUSE);
-        assert_eq!(t.visuals().warn_fg_color, colorvision::TextInks::HOUSE.warn, "warn_fg is the house warn");
+    // #655: a light panel takes the light theme's darker warning ink.
+    assert_eq!(off.text_light, colorvision::TextInks::HOUSE_LIGHT);
+    for (t, house) in [(Tokens::DARK, colorvision::TextInks::HOUSE), (Tokens::LIGHT, colorvision::TextInks::HOUSE_LIGHT)] {
+        assert_eq!(off.text_on(t.ink), house);
+        assert_eq!(t.visuals().warn_fg_color, house.warn, "warn_fg is the house warn of its ground");
     }
     assert_eq!(colorvision::TextInks::HOUSE.error, egui::Color32::from_rgb(0xFF, 0x59, 0x59));
     assert_eq!(colorvision::TextInks::HOUSE.missing, egui::Color32::from_rgb(0xB8, 0xB8, 0xC8));

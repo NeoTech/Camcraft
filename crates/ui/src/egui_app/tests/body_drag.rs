@@ -28,7 +28,7 @@ fn press_escape(h: &mut Harness<'static, ShellUi>) {
 }
 
 /// Move mode on (the bar button), the Block selected (a viewport click).
-fn moving_block() -> Harness<'static, ShellUi> {
+pub(super) fn moving_block() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     h.run();
     let nav = hud(h.state()).nav_rect(viewcube::Nav::Move).center();

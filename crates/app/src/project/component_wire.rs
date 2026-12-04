@@ -32,6 +32,9 @@ use super::{CuttingRowDto, ToolMaterialDto};
 #[path = "component_wire_lathe.rs"]
 mod lathe;
 pub use lathe::LatheBodyDto;
+#[path = "component_wire_mesh.rs"]
+mod mesh;
+pub use mesh::MeshDto;
 use crate::schema::{DocumentComponent, InsertRunning, LibraryRef};
 
 /// One tool component on file.
@@ -55,6 +58,9 @@ pub struct ComponentDto {
     /// #3643: a lathe component's body (facets in its own frame).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lathe_body: Option<LatheBodyDto>,
+    /// #3643: the mesh file the body was read from, and its stored frames.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<MeshDto>,
 }
 
 /// #3646: the catalog facts of a multi-seat cutter body - `DC`, `KAPR`
@@ -253,6 +259,7 @@ pub fn component_to_dto(row: &DocumentComponent) -> ComponentDto {
         milling: row.milling.as_ref().map(milling_dto),
         running: row.running.as_ref().map(running_dto),
         lathe_body: row.lathe_body.as_ref().map(lathe::lathe_body_dto),
+        mesh: row.mesh.as_ref().map(mesh::mesh_dto),
     }
 }
 
@@ -383,6 +390,7 @@ pub fn component_from_dto(dto: &ComponentDto) -> Result<DocumentComponent, Strin
         }),
         running: dto.running.as_ref().map(running),
         lathe_body: dto.lathe_body.as_ref().map(lathe::lathe_body).transpose().map_err(named)?,
+        mesh: dto.mesh.as_ref().map(mesh::mesh).transpose().map_err(named)?,
     };
     if let Some(why) = crate::commands::tool_assembly::row_refusal(&row) {
         return Err(why);

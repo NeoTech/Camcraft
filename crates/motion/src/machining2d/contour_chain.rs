@@ -129,11 +129,7 @@ pub fn contour_along_chain(
         }
         let cur = b.at();
         b.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, cur.z), None);
-        // The stock beside the run is not proved cleared: the one plunge
-        // law refuses a tool that is not centre-cutting by name.
-        let cc = p.links.approach.center_cutting;
-        plunge_law::guard(&mut b, cc, p.tool_diameter * 0.5, entry, z, p.entry_top(), "the dive at the lead-in");
-        b.push(MoveKind::Plunge, Point3::new(entry.x, entry.y, z), Some(p.plunge_feed));
+        plunge_open_chain(&mut b, p, entry, z);
         push_segs(&mut b, &lead, z, p.feed);
         push_segs(&mut b, &walk, z, p.feed);
         push_segs(&mut b, &out, z, p.feed);
@@ -150,4 +146,15 @@ pub fn contour_along_chain(
         return Err(GenError::Invalid("path left the finite horizon".into()));
     }
     Ok(path)
+}
+
+/// Feed down at the start of an open run or a protected piece of that run.
+pub(super) fn plunge_open_chain(b: &mut PathBuilder, p: &ContourParams, entry: Point2, z: f64) {
+    // The stock beside the run is not proved cleared: the one plunge
+    // law refuses a tool that is not centre-cutting by name.
+    let a = &p.links.approach;
+    let mat_top = p.entry_top();
+    plunge_law::guard(b, a.center_cutting, p.tool_diameter * 0.5, entry, z, mat_top, "the dive at the lead-in");
+    // Open runs in Auto feed from the lift plane.
+    super::axial_entry::plunge_contour(b, p, entry, z, p.plunge_feed);
 }

@@ -33,19 +33,19 @@ fn saved_mode(tag: &str, axial_drill: bool) -> serde_json::Value {
 fn an_axial_drill_only_file_has_a_version_barrier_for_older_readers() {
     let file = saved_mode("version", true);
     let version = file["version"].as_u64().expect("version");
-    // #4477 made v85 unconditional; #3490 stepped the ladder to v87, a
-    // number above this conditional sub-format step at v86, so a main
-    // reader refuses by name instead of reading the mode away.
+    // #4627 writes v88 for every file, above main's v85, the v86
+    // spindle sub-format and #4379's v87 radial-heights rung.
     assert_eq!(
-        version, 87,
-        "a v85 reader drops the mode and posts this Drill as milling"
+        version, 88,
+        "a reader below #4627's v88 rung refuses this file with the Drill mode"
     );
     project::open(&new_world(), &file.to_string()).expect("current reader keeps the mode");
     let mut newer = file.clone();
-    newer["version"] = serde_json::Value::from(88u64);
+    // The first version beyond all supported formats stays refused.
+    newer["version"] = serde_json::Value::from(u64::from(project::NEWEST_PROJECT_VERSION) + 1);
     assert!(
         project::open(&new_world(), &newer.to_string()).is_err(),
-        "a version past the spindle step stays refused"
+        "a version past the newest step stays refused"
     );
 }
 
@@ -62,8 +62,8 @@ fn a_plain_mill_file_keeps_the_existing_version() {
     let file: serde_json::Value = serde_json::from_str(&text).expect("saved JSON");
     assert_eq!(
         file["version"].as_u64(),
-        Some(87),
-        "ordinary files write the radial-heights ladder version"
+        Some(88),
+        "ordinary files keep #4627's unconditional v88 version"
     );
     project::open(&new_world(), &text).expect("ordinary file still loads");
 }

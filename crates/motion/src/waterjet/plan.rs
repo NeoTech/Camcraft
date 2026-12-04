@@ -9,7 +9,7 @@
 use crate::cl::{CompSide, ContourRole};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
-use crate::sheet::lead::{clear, cross, lead, ride, LeadAsk, Piece, LEAD_TRIES};
+use crate::sheet::lead::{clear, cross, lead, ride, LeadAsk, LeadStyle, Piece, LEAD_TRIES};
 use crate::sheet::nest::Contour;
 use crate::sheet::open::offset;
 use crate::sheet::ring::{centroid, longest_mid, nearest, unit, walk_from};
@@ -55,9 +55,10 @@ fn leads(
     label: &str,
 ) -> Result<(Point2, Vec<Piece>, Vec<Piece>), &'static str> {
     let straight = p.control_comp || p.lead_shape == LeadShape::Straight;
+    let style = if straight { LeadStyle::Perpendicular } else { LeadStyle::Arc };
     let tries = if p.control_comp { 1 } else { LEAD_TRIES };
-    let ask_in = LeadAsk { s, t: t_in, n: waste(t_in, inner, ccw), len: p.lead_in, straight, entry: true };
-    let ask_out = LeadAsk { s: e, t: t_out, n: waste(t_out, inner, ccw), len: p.lead_out, straight, entry: false };
+    let ask_in = LeadAsk { s, t: t_in, n: waste(t_in, inner, ccw), len: p.lead_in, style, entry: true };
+    let ask_out = LeadAsk { s: e, t: t_out, n: waste(t_out, inner, ccw), len: p.lead_out, style, entry: false };
     let (pierce, lead_in) = lead(ask_in, forbidden, tries, notes, (p.voice.short, label)).ok_or("in")?;
     let (_, lead_out) = lead(ask_out, forbidden, tries, notes, (p.voice.short, label)).ok_or("out")?;
     Ok((pierce, lead_in, lead_out))
@@ -115,7 +116,7 @@ fn tight_hole(ring: &[Point2], (ccw, _t_out): (bool, Point2), p: &WaterjetParams
     let mut lit = vec![Piece::Line(s)];
     lit.extend(ride(&walk));
     let mut quiet = Vec::new();
-    let ask_out = LeadAsk { s, t: t_out, n: waste(t_out, true, ccw), len: p.lead_out, straight: true, entry: false };
+    let ask_out = LeadAsk { s, t: t_out, n: waste(t_out, true, ccw), len: p.lead_out, style: LeadStyle::Perpendicular, entry: false };
     if let Some((_, out)) = lead(ask_out, forbidden, LEAD_TRIES, &mut quiet, (p.voice.short, label)) {
         lit.extend(out);
     }

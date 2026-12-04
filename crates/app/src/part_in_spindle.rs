@@ -16,9 +16,12 @@
 //! - **The collet's rating**: `SetupDef::workholding_max_rpm` is
 //!   required, and the work-spindle limit applies as on a lathe
 //!   (`setup_workholding`).
-//! - **The post** ([`program_problems`]): no post section voices the
-//!   table stations yet, so a program with work in the setup is refused
-//!   by name - never posted through a milling post as milling.
+//! - **The post** ([`station_of`], #4486): each operation posts at its
+//!   tool's table station - the station's work offset, side and spindle
+//!   word, under the stock's `G43 H` (`post::table_station`). A tool with
+//!   no station is refused by name ([`program_problems`]), and a mill
+//!   post that does not write the section refuses it by name - never
+//!   posted through a milling post as milling.
 //!
 //! Provenance: our own design (#2580's research: a part held in a mill
 //! spindle, lathe tools on the table, one work offset for each tool);
@@ -223,9 +226,120 @@ pub(crate) fn ops_of(world: &World, name: &str) -> Vec<(String, crate::schema::O
         .collect()
 }
 
+/// The table station an operation of the `declared` setup context posts
+/// at (#4486), with the stock's length-offset register: `None` when the
+/// context is not an active part-in-spindle setup (it posts as before).
+///
+/// # Errors
+/// The tool has no table station in the setup, by name: with no work
+/// offset, side and spindle word of its own the section cannot be written.
+pub(crate) fn station_of(world: &World, declared: Option<&str>, tool: &str) -> Option<Result<(u32, TableStation), String>> {
+    let name = setup::effective(world, declared)?;
+    if !active(world, Some(&name)) {
+        return None;
+    }
+    let record = setup::def_of(world, &name)?.part_in_spindle?;
+    let station = record.stations.iter().find(|s| s.tool == tool).cloned();
+    Some(station.map(|s| (record.holding.h_register, s)).ok_or_else(|| {
+        format!(
+            "tool {tool} has no table station in setup '{name}', which holds the part in the mill spindle (part-in-spindle mode) - give the tool a table station with its own work offset, or use a tool that has one"
+        )
+    }))
+}
+
+/// The table stations that the unsuppressed operations of setup `name`
+/// post at, each one time, in program order.
+fn used_stations(world: &World, name: &str) -> Vec<TableStation> {
+    let mut used: Vec<TableStation> = Vec::new();
+    for (_, op) in ops_of(world, name).into_iter().filter(|(_, op)| !op.suppressed) {
+        if let Some(Ok((_, station))) = station_of(world, Some(name), &op.tool)
+            && !used.contains(&station)
+        {
+            used.push(station);
+        }
+    }
+    used
+}
+
+/// The table stations that the program of the `declared` setup context
+/// writes, with the setup's name (#5199): `None` when the context is not
+/// an active part-in-spindle setup. The readers of a program word (the
+/// NC simulation frame) judge it against these, as the post writes them.
+pub(crate) fn stations_in_use(world: &World, declared: Option<&str>) -> Option<(String, Vec<TableStation>)> {
+    let name = setup::effective(world, declared)?;
+    if !active(world, Some(&name)) {
+        return None;
+    }
+    let used = used_stations(world, &name);
+    Some((name, used))
+}
+
+/// A table station's work offset that another setup of the program also
+/// posts at: the control holds one zero for the word, and the two zeros
+/// differ (a tool tip on the table, a part datum). Another part-in-spindle
+/// setup clashes where it posts a different station at the offset (another
+/// tool, side or spindle word), or the same station from a different work
+/// zero (a moved WCS origin, #5124); the same station at the same zero is
+/// the same zero.
+fn shared_offset(world: &World, name: &str, station: &TableStation) -> Option<String> {
+    let offset = u32::try_from(station.work_offset).ok()?;
+    let other = setup::setups(world).into_iter().map(|(n, _)| n).find(|n| {
+        if n == name {
+            return false;
+        }
+        if active(world, Some(n)) {
+            return used_stations(world, n).iter().any(|s| {
+                s.work_offset == station.work_offset
+                    && (s != station || !crate::posting::same_placement(world, Some(name), Some(n.as_str())))
+            });
+        }
+        crate::setup_offsets::index(world, Some(n)) == offset && ops_of(world, n).iter().any(|(_, op)| !op.suppressed)
+    })?;
+    Some(format!(
+        "setup '{name}' posts table tool {} at work offset {offset}, and setup '{other}' posts at the same work offset - the control holds one zero for it; give the table tool a work offset of its own",
+        station.tool
+    ))
+}
+
+/// The most two stick-outs of one register may differ and still be one
+/// length, mm: the control holds one value, so a real difference is a wrong Z.
+const STICK_OUT_TOL_MM: f64 = 1e-6;
+
+/// The setups of the program, after `name` in program order, that post the
+/// stock's `G43 H` section at the same register as `name` with a different
+/// stick-out (#5198): the control holds one length for the register, so one
+/// of the two sections runs with the other's length offset - a wrong Z.
+/// Only the stick-out is read: the collet's outer diameter is not in the
+/// post and does not change the length that the register holds. A setup
+/// that posts no section (no unsuppressed operation at a station) holds no
+/// register. The pair is named one time, from its earlier setup.
+fn shared_register(world: &World, name: &str, holding: &Holding) -> Vec<String> {
+    let all: Vec<String> = setup::setups(world).into_iter().map(|(n, _)| n).collect();
+    let Some(at) = all.iter().position(|n| n == name) else { return Vec::new() };
+    all.iter()
+        .skip(at + 1)
+        .filter_map(|other| {
+            let theirs = of(world, Some(other)).filter(|_| active(world, Some(other)))?.holding;
+            if theirs.h_register != holding.h_register || used_stations(world, other).is_empty() {
+                return None;
+            }
+            // A stick-out that is not a number fails `<=` and is refused.
+            if (theirs.stick_out - holding.stick_out).abs() <= STICK_OUT_TOL_MM {
+                return None;
+            }
+            Some(format!(
+                "setup '{name}' (stick-out {} mm) and setup '{other}' (stick-out {} mm) both post G43 H{} - the control holds one length for the register, so one setup runs with the other's length offset; give each setup its own H register, or the same stick-out",
+                holding.stick_out, theirs.stick_out, holding.h_register
+            ))
+        })
+        .collect()
+}
+
 /// The program-level clause: each setup that states the mode, refused
 /// by name where its machine is not a mill, where it states no collet
-/// rating, and where it holds work no post section voices yet.
+/// rating, where an operation's tool has no table station (#4486), where
+/// a used station shares its work offset with another setup, and where
+/// two setups post one `G43 H` register with different stick-outs (#5198).
 #[must_use]
 pub fn program_problems(world: &World) -> Vec<String> {
     let mut out = Vec::new();
@@ -247,10 +361,16 @@ pub fn program_problems(world: &World) -> Vec<String> {
                 "setup '{name}' holds the part in the mill spindle (part-in-spindle mode) but states no workholding maximum rpm for its collet - state it before posting"
             ));
         }
-        if ops_of(world, &name).iter().any(|(_, op)| !op.suppressed) {
-            out.push(format!(
-                "setup '{name}' holds the part in the mill spindle (part-in-spindle mode): no post section voices its table stations yet (the stock's G43 H, one work offset for each tool) - nothing is posted"
-            ));
+        for (op_name, op) in ops_of(world, &name).into_iter().filter(|(_, op)| !op.suppressed) {
+            if let Some(Err(why)) = station_of(world, Some(&name), &op.tool) {
+                out.push(format!("{op_name}: {why}"));
+            }
+        }
+        out.extend(used_stations(world, &name).iter().filter_map(|s| shared_offset(world, &name, s)));
+        if !used_stations(world, &name).is_empty()
+            && let Some(record) = def.part_in_spindle.as_ref()
+        {
+            out.extend(shared_register(world, &name, &record.holding));
         }
     }
     out

@@ -225,6 +225,45 @@ deburrs and marks before retaining gouges, including when the next setup
 starts from a new block. A cut deeper than the declared finish remains
 a gouge; a later setup cannot erase it.
 
+## Raw stock only
+
+A stock made from a model can be a casting or a blank that already stands
+below the part where it comes in. Tick **The source model is raw stock only
+(not judged as the part)** on the Stock page when the source model is that
+blank and the finished part is its own model. The post's gouge check then
+does not judge the source model as the part. An operation that machines the
+source model judges it again. CamCraft says by name when a mark no longer
+matches its model.
+
+With the mark on, a stock that is already below the part at its incoming
+heights still holds the post, as a gouge. To accept that stock for the
+session, acknowledge the inherited deficits: the post then compares the
+stock it receives with the stock the program leaves, on the same simulation
+grid, and reports the count of the cells that stay at their incoming
+heights, the worst depth and its location as a note. A new or deeper
+deficit still holds the post. The acknowledgment is available through MCP:
+`set_raw_stock_only` with `report_inherited_deficits`. It lasts for the
+session only; opening the project clears it and keeps the mark.
+
+The acknowledgment has a narrow scope. It reports the unchanged deficits
+only for one upright setup on the column stock engine. It does not clear
+them in these cases:
+
+- the stock walk spans more than one setup;
+- a planned operation uses an undercut cutter;
+- the program has a torch: the torch removes material that the column
+  stock never sees;
+- a touch probe runs in another setup.
+
+A wire program never reads the note. The stock simulation refuses a wire
+cut in every case and names the wire laws, because the wire laws verify it.
+
+A program of touch probes or torches alone cuts nothing, so its operations
+judge no stock. The stock walk judges that program, and the post refuses it
+by name when the walk cannot carry its stock across setups.
+
+Outside that scope the full gouge check stays in force.
+
 ## Machines
 
 The workspace button on the Setup group mounts a built-in machine for
@@ -235,6 +274,17 @@ Tormach mills, and **View > Panels > Machines** browses, validates and
 edits `.mch` machine files. The pane's kind filter offers **All** and every
 machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and
 Sinker EDM. New blank takes its kind from the same list, and is off under **All**. See [Machine types](@/guide/check-and-post/machines.md) for what each kind allows.
+
+In the **Machines** pane, the assignment row sits outside the list and
+detail scroll areas, so it stays visible while you scroll machine
+properties or edit fields. Single-click selects a machine to inspect
+without changing the setup; when it differs from the mounted machine, the
+pane shows `Selected: <name> - not yet this setup's machine`. Click
+**Use for this setup** or double-click a valid, unmounted row in the list
+to assign that machine in one undo step (Ctrl+Z or Cmd+Z restores the
+previous machine). If a machine is already mounted or fails validation,
+the pane disables the button, shows `Cannot assign:` with the reason, and
+ignores a double-click on that row.
 
 A machine file states facts such as axis travel, spindle speed range and
 rigid-tapping support. CamCraft checks a program against the facts the

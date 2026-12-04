@@ -171,6 +171,9 @@ pub struct GenJob {
     /// #541: a sinker burn's spark gap, read from its setup's machine
     /// condition (`sinker_op::condition_gap`); `None` for every other kind.
     pub(super) sinker_gap: Option<Result<f64, String>>,
+    /// #4587: does the setup's machine state a marking head? `None`
+    /// when no machine is mounted.
+    pub(super) has_marking_head: Option<bool>,
     /// #543: a rough or finish burn's condition undersize (and the rough
     /// a finish follows), `sinker_pass::read_pass`; `None` otherwise.
     pub(super) sinker_pass: Option<Result<super::sinker_pass::PassRead, String>>,
@@ -202,6 +205,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // and, for Wire Contour, the machine condition pair validated against it.
     let (tool, body, lathe_body, neck) = super::tool_gate::job_tool(world, op)?;
     let wire = super::wire_op::job_wire(world, op)?;
+    // Loaded Left/Right rows cannot fall back to ordinary solid contouring.
+    super::contour_chain_rows::generation_check(world, &op.src, &op.params)?;
     let setup = op.setup.as_deref();
     // #326: an op this slice has not verified in an aligned setup is
     // refused by name here, at the one door every generation passes -
@@ -264,6 +269,13 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // The 3+2 wrap (M5.1 B), read through the seam: the same refusal,
     // the same words, at the same statement - one construction site.
     let frame = opframe.checked_frame()?;
+    // #4303: name this unsupported finish form before the general
+    // tilted-selection refusal, for every generation entry point.
+    if matches!(&op.params, OpParams::Contour { finish: Some(_), tilt: Some(_), .. }) {
+        return Err(GenError::Invalid(
+            "the finish sequence cuts picked closed rings only, not a 3+2 tilt; turn the finish sequence off".into(),
+        ));
+    }
     // The one refusal the wrap owes (M5.1 B): a picked selection is
     // read as world geometry by the selection walk - projecting a pick
     // onto a tilted plane is not implemented, and a shadow of the pick
@@ -312,6 +324,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
                         OpParams::Contour { .. }
                             | OpParams::PlasmaProfile(_)
                             | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
+                            | OpParams::CenterPunch(_)
                             | OpParams::WireContour(_)
                             | OpParams::Chamfer2D { .. }
                     ) =>
@@ -346,6 +359,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
             OpParams::Contour { .. }
                 | OpParams::PlasmaProfile(_)
                 | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
+                | OpParams::CenterPunch(_)
                 | OpParams::WireContour(_)
                 | OpParams::Chamfer2D { .. },
             SrcRef::Selection(items),
@@ -442,6 +456,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         if turned || predrilled { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
+    // #5185: a picked 2D Pocket passes its open edges.
+    let picked_region = super::open_edge::past_open_edges(world, op, tool.diameter * 0.5, picked_region);
     let avoid = if op.area.do_not_touch.is_default() {
         None
     } else if let Some(why) = do_not_touch_unsupported(op.params.kind()) {
@@ -576,6 +592,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         wire_ruled,
         wire_sketch,
         sinker_gap,
+        has_marking_head: crate::machine::of_setup(world, setup).1.map(|m| m.marking_head.is_some()),
         sinker_pass,
         sinker_wear,
         unit: crate::units::of(world),

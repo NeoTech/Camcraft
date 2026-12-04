@@ -18,6 +18,10 @@
 //! never a cached one (`facet_order`); covers app::commands::update_model_follow,
 //! app::commands::update_model (with_source_faces, summary), app::project
 //! (source_faces_dto), app::source_faces, app::posting (review clause).
+//! #3691 (`model_link/rebase`): a save into another folder keeps each
+//! relative link on its file, through undo, redo, a failed save, a live
+//! MCP save and a symlink; covers app::commands::model_link_rebase,
+//! app::model_source (resolve), app::mcp::live.
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod area_support;
@@ -29,6 +33,8 @@ mod follow;
 mod face_record;
 #[path = "model_link/facet_order.rs"]
 mod facet_order;
+#[path = "model_link/rebase.rs"]
+mod rebase;
 
 use std::path::{Path, PathBuf};
 
@@ -100,7 +106,7 @@ fn an_update_trades_the_link_and_undo_restores_it() {
     let dir = Dir::new("update");
     let (world, mut h) = imported(&dir);
     let before = source_of(&world, "part").expect("linked");
-    let other = ModelSource { path: "/elsewhere/part.stl".into(), sha256: "a".repeat(64) };
+    let other = ModelSource { path: "/elsewhere/part.stl".into(), sha256: "a".repeat(64), base: None };
     let mesh = ImportModel::new(&testdata("cube.stl")).expect("mesh").mesh;
     h.execute(&world, UpdateModel::new(&world, "part", mesh.clone()).expect("update").with_source(Some(other.clone())));
     assert_eq!(source_of(&world, "part"), Some(other));

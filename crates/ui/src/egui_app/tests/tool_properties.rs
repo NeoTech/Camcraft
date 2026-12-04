@@ -156,7 +156,7 @@ fn tools_ribbon_opens_the_tool_library_window_without_retargeting_properties() {
     assert_eq!(h.get_by_label("New tool…").accesskit_node().role(), egui::accesskit::Role::Button);
     // #3892: the library is its own window now, not a dock tab.
     assert!(h.query_all_by_role(egui::accesskit::Role::Window).any(|n| n.accesskit_node().label().as_deref() == Some("Tool library")), "the library opens its own window");
-    assert!(!crate::egui_app::layout::is_open(&h.state().dock, &Tab::Tools), "the dock gets no Tool library tab");
+    assert!(!h.state().dock.is_open(&Tab::Tools), "the dock gets no Tool library tab");
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
     h.run_steps(3);
     assert!(h.query_by_label("Catalog").is_some(), "opening the library twice keeps it open");
@@ -297,4 +297,37 @@ fn tool_page_keeps_its_buttons_and_add_tool_beside_close_without_scrolling() {
     assert!(leaf.expand(1.0).contains_rect(warn), "block message {warn:?} stays visible in {leaf:?}");
     assert!(leaf.expand(1.0).contains_rect(add), "Add tool {add:?} stays visible with message in {leaf:?}");
     assert!(leaf.expand(1.0).contains_rect(close), "Close {close:?} stays visible with message in {leaf:?}");
+}
+
+#[test]
+fn a_new_tool_name_cannot_claim_a_model_group_label() {
+    const GROUP: &str = "Fixture Assembly";
+    const REFUSAL: &str = "That name is already in the document.";
+    let mut h = shell_harness();
+    {
+        let state = &mut h.state_mut().state;
+        let command = camcraft_app::commands::CreateModelGroup::new(
+            &state.world,
+            Some(GROUP),
+            &["Block".to_owned()],
+        )
+        .expect("group");
+        state.history.execute(&state.world, command);
+        crate::actions::begin_new_tool(state);
+        state.tool_ui.name = GROUP.to_owned();
+    }
+    h.run_steps(3);
+
+    assert!(
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Add tool")
+            .accesskit_node()
+            .is_disabled(),
+        "the add button blocks a group label"
+    );
+    let leaf = super::super::layout::leaf_rect(&h.state().dock, &Tab::Properties)
+        .expect("Properties leaf");
+    assert!(
+        leaf.expand(1.0).contains_rect(h.get_by_label(REFUSAL).rect()),
+        "the visible refusal explains the disabled button"
+    );
 }

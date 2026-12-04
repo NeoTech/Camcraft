@@ -25,6 +25,17 @@ pub fn solve_path(
     moves: &[PathMove],
     opts: &PathOptions,
 ) -> Result<Vec<SolvedMove>, KinematicsError> {
+    solve_path_from(cfg, None, moves, opts)
+}
+
+/// [`solve_path`] from a known machine pose: the first move must start at
+/// `start`'s part pose, and the solver keeps `start`'s A and C winding.
+pub fn solve_path_from(
+    cfg: &AcTrunnionConfig,
+    start: Option<MachinePose>,
+    moves: &[PathMove],
+    opts: &PathOptions,
+) -> Result<Vec<SolvedMove>, KinematicsError> {
     let chord_tol_mm = ensure_finite_scalar(opts.chord_tol_mm, "chord_tol_mm")?;
     if chord_tol_mm <= 0.0 {
         return Err(KinematicsError::InvalidConfig {
@@ -43,6 +54,11 @@ pub fn solve_path(
     let mut solver = AcSolver::new(cfg)?;
     let mut out = Vec::new();
     let mut prev_end: Option<(PartPose, MachinePose)> = None;
+    if let Some(m) = start {
+        let p = forward_part_validated(solver.trunnion(), m)?;
+        solver.set_modal_angles(m.a_deg, m.c_deg);
+        prev_end = Some((p, m));
+    }
 
     for (source_index, mv) in moves.iter().enumerate() {
         let from_tip = ensure_finite_vec(mv.from_tip, "move from_tip")?;

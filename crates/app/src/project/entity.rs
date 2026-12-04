@@ -335,6 +335,14 @@ pub struct SetupDto {
     /// mode and post an admitted axial Drill as ordinary milling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_in_spindle: Option<crate::part_in_spindle::PartInSpindle>,
+    /// #3592: the setup's trunnion `A` pivot (machine mm) and the point
+    /// its work offset is set on, v89. Absent states none. Older readers
+    /// must refuse the version rather than discard the mount and post
+    /// the setup on the machine file's pivot and datum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trunnion_pivot: Option<[f64; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_datum: Option<crate::setup_trunnion::WorkDatum>,
     /// #3447: the setup's place in the program (its creation order), v77.
     /// Absent - every older file - sorts first, by name. An old reader
     /// must refuse the file rather than drop the key and post in name order.
@@ -723,6 +731,10 @@ pub struct EntityDto {
     /// `kind == Some(Pattern)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<super::pattern_dto::PatternDto>,
+    /// A persistent model group (#4596); present exactly when
+    /// `kind == Some(ModelGroup)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_group: Option<super::model_group_dto::ModelGroupDto>,
     /// A DXF profile's drawing (#1862); present exactly when
     /// `kind == Some(Sketch)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

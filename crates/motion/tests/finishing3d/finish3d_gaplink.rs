@@ -78,6 +78,7 @@ fn fp(gap_link: GapLink, retract_z: Option<f64>, clearance_z: f64) -> Finish3DPa
         stepover: None,
         tool_diameter: 2.0 * R,
         tolerance: TOL,
+        chord_tolerance: None,
         clearance_z,
         retract_z,
         top_z: TOP,

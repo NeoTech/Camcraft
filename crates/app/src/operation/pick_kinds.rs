@@ -39,7 +39,8 @@ pub enum PickCapability {
     /// A point on an edge chain (#3329, the Deburr): the chain nearest
     /// the start pick is cut first from its end nearest it (a closed
     /// chain from its point nearest it), and the chain nearest the exit
-    /// pick is cut last to its end nearest it. Snaps to an edge.
+    /// pick is cut last to its end nearest it. Snaps to an edge. The
+    /// Trace's chains are its closed loops (#3325), read in X and Y.
     Chain,
     /// A point in the lathe (Z, X) plane (#3331): the first pass starts
     /// there and the last pass leaves there. Each pick states its Z.
@@ -92,12 +93,16 @@ impl KindInfo {
             OpType::SinkerBurn => PickCapability::Ring,
             OpType::SinkerSideBurn => PickCapability::Ends,
             OpType::Probe => PickCapability::NotTaken(PICK_NO_PATH),
+            // #4587: the marks run nearest first; no start or exit pick.
+            OpType::CenterPunch => PickCapability::NotTaken(PICK_NO_PATH),
             // #3334: the pierce and the torch-off place on a closed contour.
             OpType::PlasmaProfile => PickCapability::Ring,
             // #3328: the first hole and the last hole of the list.
             OpType::Thread | OpType::Drill | OpType::Bore => PickCapability::HoleOrder,
             // #3331 slice 1: the pick is a point in the lathe (Z, X) plane.
             OpType::Facing | OpType::ProfileRough | OpType::ProfileFinish => PickCapability::Meridian,
+            // #3331 slice 2: the nose-insert rides of the outer diameter.
+            OpType::Chamfering | OpType::TaperTurning | OpType::MultiPassTurning => PickCapability::Meridian,
             OpType::Threading => PickCapability::NotTaken(PICK_THREAD_LAW),
             // #3325: the end where the pass starts, and where it stops.
             OpType::Slot | OpType::TrochoidalSlot => PickCapability::Ends,
@@ -109,11 +114,13 @@ impl KindInfo {
             OpType::Finish3D => PickCapability::Raster,
             // #3329 slice 1: the chain cut first and the chain cut last.
             OpType::Deburr => PickCapability::Chain,
+            // #3325: the traced loop cut first and the loop cut last, each
+            // from its point nearest the pick.
+            OpType::Trace => PickCapability::Chain,
             // #3329 slice 3: the descent place of each level's first
             // pass, and the end of the last pass.
             OpType::Pocket3D => PickCapability::Region,
             OpType::Pocket
-            | OpType::Trace
             | OpType::Adaptive2D
             | OpType::Offset2D
             | OpType::Engrave
@@ -131,9 +138,6 @@ impl KindInfo {
             | OpType::GrooveRough
             | OpType::GrooveFinish
             | OpType::Part
-            | OpType::Chamfering
-            | OpType::TaperTurning
-            | OpType::MultiPassTurning
             | OpType::FormTurning
             | OpType::BoringTurning
             // #1883: the waterjet's lead picks are owed (the plasma's: #3334).
@@ -203,7 +207,7 @@ impl OpParams {
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
             OpParams::RotaryFlow { .. } => None,
-            OpParams::Probe { .. } => None,
+            OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
         }
     }
 
@@ -262,7 +266,7 @@ impl OpParams {
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
             OpParams::RotaryFlow { .. } => None,
-            OpParams::Probe { .. } => None,
+            OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
         }
     }
 
@@ -301,6 +305,10 @@ impl OpParams {
             // #3325: a pick is a model-frame point; the tilted slot's ends are not.
             if matches!(self, OpParams::Slot { tilt: Some(_), .. }) {
                 return Some(format!("a {what} point is not taken on a tilted (3+2) slot yet - clear it or the tilt"));
+            }
+            // #3325: the tilted trace's loops are not model-frame points either.
+            if matches!(self, OpParams::Trace { tilt: Some(_), .. }) {
+                return Some(format!("a {what} point is not taken on a tilted (3+2) trace yet - clear it or the tilt"));
             }
             if !cap.takes(role) {
                 let why = match cap {

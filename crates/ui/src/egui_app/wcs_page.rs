@@ -237,7 +237,9 @@ fn box_anchor(ui: &mut Ui, state: &mut State) {
             ui.radio_value(&mut state.wcs_ui.anchor_z, i, *name);
         }
     });
-    ui.checkbox(&mut state.wcs_ui.pick_anchor, "Pick markers in viewport");
+    if ui.checkbox(&mut state.wcs_ui.pick_anchor, "Pick markers in viewport").changed() && state.wcs_ui.pick_anchor {
+        crate::wcs_circle_pick::arm_anchor(state);
+    }
     if state.wcs_ui.pick_anchor {
         ui.label("Click a yellow marker, a corner or a circle centre of the part in the viewport to set the origin.");
     }
@@ -301,7 +303,11 @@ fn circle_anchor(ui: &mut Ui, state: &mut State) {
     let avail = ui.available_width();
     let armed = state.wcs_ui.pick_circle;
     if ui.add_sized(Vec2::new(avail, BUTTON_H), super::pick_button::pick_widget(ui, armed, "Pick a circular edge")).clicked() {
-        state.wcs_ui.pick_circle = !armed;
+        if armed {
+            state.wcs_ui.pick_circle = false;
+        } else {
+            crate::wcs_circle_pick::arm_circle(state);
+        }
     }
     if state.wcs_ui.pick_circle {
         ui.label("Click a hole rim or a boss edge in the viewport: the origin goes to its centre.");

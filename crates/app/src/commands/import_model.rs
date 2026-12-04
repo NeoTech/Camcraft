@@ -84,7 +84,7 @@ impl ImportModel {
         {
             let (graded, sha256) = import::load_model_open_sourced(path, budget, units)?;
             let mut cmd = Self::graded(path, graded, facet_budget);
-            cmd.source = Some(crate::schema::ModelSource { path: path.to_string_lossy().into_owned(), sha256 });
+            cmd.source = Some(crate::schema::ModelSource { path: path.to_string_lossy().into_owned(), sha256, base: None });
             Ok(cmd)
         }
         #[cfg(target_arch = "wasm32")]

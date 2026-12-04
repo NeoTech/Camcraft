@@ -21,6 +21,7 @@ use solidcore_step::topology;
 use crate::solidcore_impl::SolidcoreKernel;
 use crate::solidcore_trims::KernelTrims;
 use crate::step_edge_gap::{EdgeGap, EdgeGapCap, raised_edge_gap};
+use crate::step_vertex_gap::VertexGapLimit;
 use crate::{KernelError, Measure};
 
 mod record;
@@ -58,7 +59,7 @@ pub struct StepSolid {
     /// Surface area (mm^2), the port's estimate at [`crate::solidcore_impl::VOLUME_ACCURACY`].
     pub area: f64,
     /// Largest vertex-to-edge-end distance left in the solid (mm), always
-    /// at or under [`crate::solidcore_import::HEAL_GAP_LIMIT`].
+    /// at or under the file's [`VertexGapLimit`] (#5119).
     pub vertex_gap: f64,
     /// What the reader repaired or noted on this solid.
     pub notes: Vec<String>,
@@ -260,6 +261,9 @@ fn read_guarded(
     // are made by the kernel, each checked by its lift (#917), each edge
     // held to the cap that the file's stated tolerance sets (#2976).
     let cap = EdgeGapCap::read(&ex);
+    // #5119: a vertex may sit off its edge ends by the tolerance the file
+    // states, inside the bounds of VertexGapLimit.
+    let vertex_limit = VertexGapLimit::from_stated(cap.stated_mm);
     let t_read = std::time::Instant::now();
     let (read, measured) = {
         let trims = KernelTrims::with_cap(&mut k.k, cap);
@@ -321,7 +325,7 @@ fn read_guarded(
             out.sheets.push(StepSheet { item, name: s.name, record: s.brep, notes: s.notes });
             continue;
         }
-        match build_record(k, RecordSource::Step(item), s.name, s.brep, s.notes) {
+        match build_record(k, RecordSource::Step(item), s.name, s.brep, s.notes, vertex_limit) {
             Ok(solid) => {
                 tracing::debug!(stage = "build", ms = t_solid.elapsed().as_millis() as u64, "solid #{item} '{}' built, faces={}", solid.name, solid.record.faces.len());
                 out.solids.push(solid)

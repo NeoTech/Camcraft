@@ -13,7 +13,7 @@
 
 use egui::Ui;
 
-use camcraft_app::links::{Approach, Compensation};
+use camcraft_app::links::{Approach, Compensation, FeedStart};
 use camcraft_app::machining2d::{Lead, PassStart};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::units::Unit;
@@ -82,6 +82,42 @@ pub(super) fn plunge_group(ui: &mut Ui, u: Unit, a: &mut Approach) {
     if g.toggled {
         a.plunge_height = if on { 2.0 } else { 0.0 };
     }
+}
+
+/// The feed-start row's label (#4720).
+pub(crate) const FEED_START_LABEL: &str = "Feed starts";
+
+/// The feed-start choices (#4720), in combo order.
+pub(crate) const FEED_START_MODES: [&str; 3] = ["Auto", "Above material", "At Z"];
+
+/// Where a 2-D plunge changes from rapid to feed (#4720): Auto keeps the
+/// Plunge group's height; a stated offset above the material top (zero
+/// included) or an absolute Z replaces it for plunges. Helix and ramp
+/// entries keep their own start heights.
+pub(super) fn feed_start_group(ui: &mut Ui, u: Unit, tag: &str, a: &mut Approach) {
+    group(ui, "Feed start", None, |ui| {
+        let (mut idx, v) = match a.feed_start {
+            FeedStart::Auto => (0, 0.0),
+            FeedStart::AboveMaterial(v) => (1, v),
+            FeedStart::AbsoluteZ(v) => (2, v),
+        };
+        prop_row_hint(ui, FEED_START_LABEL, "where a plunge changes from rapid to feed", |ui| {
+            combo(ui, &format!("{tag}_feed_start"), &mut idx, &FEED_START_MODES)
+        });
+        a.feed_start = match idx {
+            1 => FeedStart::AboveMaterial(v),
+            2 => FeedStart::AbsoluteZ(v),
+            _ => FeedStart::Auto,
+        };
+        match &mut a.feed_start {
+            FeedStart::Auto => consequence(ui, "the Plunge height decides"),
+            FeedStart::AboveMaterial(v) => prop_row(ui, "Height above material", |ui| num(ui, u, v)),
+            FeedStart::AbsoluteZ(v) => {
+                prop_row(ui, "Z", |ui| num(ui, u, v));
+                consequence(ui, "a Z under the material top is refused when the path is made");
+            }
+        }
+    });
 }
 
 /// The row's label (#3745).

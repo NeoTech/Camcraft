@@ -42,7 +42,7 @@ impl RenameTool {
         if to == from {
             return Err(CommandError::Invalid(format!("tool '{from}' already has that name")));
         }
-        if model::find_by_name(world, to).is_some() {
+        if !model::name_is_free(world, to) {
             return Err(CommandError::NameConflict(to.to_string()));
         }
         let mut operations = Vec::new();

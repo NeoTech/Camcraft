@@ -56,6 +56,12 @@ impl LibraryComponent {
     /// or a #3643 lathe body, which a library component does not hold -
     /// a save never loses them without a word.
     pub fn from_row(row: DocumentComponent) -> Result<Self, String> {
+        if row.mesh.is_some() {
+            return Err(format!(
+                "tool component '{}' holds a mesh record, which the component library does not hold",
+                row.component.id()
+            ));
+        }
         if row.milling.is_some() || row.running.is_some() || row.lathe_body.is_some() {
             return Err(format!(
                 "tool component '{}' holds cutter facts, running data or a lathe body, which the component library does not hold",
@@ -108,6 +114,9 @@ pub fn parse(text: &str) -> Result<Vec<LibraryComponent>, String> {
             serde_json::from_value(raw.clone()).map_err(|e| format!("tool component {label} is malformed: {e}"))?;
         if dto.library_ref.is_some() {
             return Err(format!("tool component {label}: a library component has no library link"));
+        }
+        if dto.mesh.is_some() {
+            return Err(format!("tool component {label}: a library component holds no mesh record"));
         }
         if dto.milling.is_some() || dto.running.is_some() || dto.lathe_body.is_some() {
             return Err(format!(

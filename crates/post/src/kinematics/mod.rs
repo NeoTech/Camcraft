@@ -17,7 +17,7 @@ pub use crate::post::g93::{
     solve_g93_solved_moves, AxisSpeedLimits, G93Decision, G93Error, G93Options, G93Timing,
 };
 pub use math::{forward_machine, forward_part, validate_trunnion};
-pub use path::{solve_path, solve_toolpath};
+pub use path::{solve_path, solve_path_from, solve_toolpath};
 pub use solve::{analytical_branches, AcSolver};
 pub use types::{
     AcCandidate, AcTrunnionConfig, KinematicsError, MachinePose, PartPose, PathMove, PathOptions,

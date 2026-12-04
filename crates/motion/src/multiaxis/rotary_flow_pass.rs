@@ -211,7 +211,7 @@ pub(super) fn ball_center(
 
 /// The blended cylindrical coordinates at cross fraction `t` and
 /// normalized place `x` between the aligned pair.
-fn blend_track(a: &Unwrapped, b: &Unwrapped, t: f64, x: f64) -> (f64, f64, f64) {
+pub(super) fn blend_track(a: &Unwrapped, b: &Unwrapped, t: f64, x: f64) -> (f64, f64, f64) {
     let one = |ya: &[f64], ua: &[f64], yb: &[f64], ub: &[f64]| -> f64 {
         let va = lerp_at(ua, ya, x);
         let vb = lerp_at(ub, yb, x);
@@ -293,12 +293,12 @@ pub(super) fn flow_pass(
 }
 
 /// One pass's chord walk: the station oracle and the swept-ball law.
-struct Walk<'a> {
-    at: &'a dyn Fn(f64) -> Result<Point3, GenError>,
-    facets: &'a [Triangle],
-    boxes: &'a [[f64; 6]],
-    r: f64,
-    tol: f64,
+pub(super) struct Walk<'a> {
+    pub(super) at: &'a dyn Fn(f64) -> Result<Point3, GenError>,
+    pub(super) facets: &'a [Triangle],
+    pub(super) boxes: &'a [[f64; 6]],
+    pub(super) r: f64,
+    pub(super) tol: f64,
 }
 
 impl Walk<'_> {
@@ -313,7 +313,7 @@ impl Walk<'_> {
     /// span whose sweep still clears the bare ball is accepted and
     /// flagged (said in the notes); a span that does not is refused
     /// at its own spot - never posted.
-    fn flatten(
+    pub(super) fn flatten(
         &self,
         x0: f64,
         p0: Point3,

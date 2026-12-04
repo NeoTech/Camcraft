@@ -68,6 +68,15 @@ pub struct Pocket3DParams {
 }
 
 impl Pocket3DParams {
+    /// The highest the material stands over the region (#4749): Top Z,
+    /// or the carried stock's top where the application stated one above
+    /// it (`Approach::entry_top`, #1559). Every descent that starts "over
+    /// the material" starts over this plane, never over Top Z alone.
+    #[must_use]
+    pub fn material_top(&self) -> f64 {
+        self.links.approach.entry_top(self.top_z)
+    }
+
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let mut finite = [
             self.tool_diameter,

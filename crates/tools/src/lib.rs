@@ -73,6 +73,14 @@ mod tool_table_hurco_export;
 mod tool_table_pathpilot;
 mod tool_table_pathpilot_desc;
 mod tool_table_xml;
+#[cfg(test)]
+mod tool_table_xml_tests;
+/// The small W3C XML 1.0 tree reader of the controller tool tables (no
+/// DTD, no entity declarations, nesting limit), shared with the URDF
+/// machine-model reader of `camcraft-sim` (#3640).
+pub mod xml {
+    pub use crate::tool_table_xml::{parse_xml, XmlNode, MAX_XML_DEPTH};
+}
 // #891: turning surface speed, feed per rev and the max-rpm clamp.
 pub mod turning_data;
 

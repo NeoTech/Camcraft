@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use super::assembly_cmds::{A, B, INSERT, fly, holder, insert};
 use super::{call, cat};
 
-struct Mcp {
+pub(super) struct Mcp {
     s: Server,
     id: i64,
 }
@@ -32,13 +32,13 @@ impl Mcp {
         call(&mut self.s, self.id, name, args)
     }
 
-    fn ok(&mut self, name: &str, args: Value) -> Value {
+    pub(super) fn ok(&mut self, name: &str, args: Value) -> Value {
         let (err, body) = self.call(name, args);
         assert!(!err, "{name}: {body}");
         body
     }
 
-    fn refused(&mut self, name: &str, args: Value) -> String {
+    pub(super) fn refused(&mut self, name: &str, args: Value) -> String {
         let (err, body) = self.call(name, args);
         assert!(err, "{name} must be refused: {body}");
         body.as_str().unwrap_or_default().to_owned()
@@ -64,7 +64,7 @@ fn links(body: &str) -> Value {
 }
 
 /// The four components and both tools on their stacks, all by MCP.
-fn shop() -> Mcp {
+pub(super) fn shop() -> Mcp {
     let mut m = Mcp { s: Server::new(), id: 0 };
     m.s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }));
     for c in [holder(), fly("fly-25", 12.5), fly("fly-32", 16.0), insert("CCMT09T304")] {

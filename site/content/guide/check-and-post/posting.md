@@ -22,7 +22,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Post choice | Script | Control | Supplied machine files |
 |---|---|---|---|
 | Fanuc | `fanuc.cps` | Fanuc milling | No control-specific file; generic `vmc.mch` and `3axis-vmc.mch` templates |
-| Haas | `haas.cps` | Haas milling | `haas-vf2.mch`, `haas-vf2ss.mch`, `haas-vf2ssyt.mch`, `haas-mini-mill.mch`, `haas-dt1.mch`, `haas-dm1.mch` |
+| Haas | `haas.cps` | Haas milling | `haas-vf2.mch`, `haas-vf2ss.mch`, `haas-vf2ssyt.mch`, `haas-mini-mill.mch`, `haas-dt1.mch`, `haas-dm1.mch`, `haas-vf7-classic.mch` |
 | Siemens 840D | `sinumerik.cps` | Siemens Sinumerik 840D | None dedicated |
 | Siemens 810M | `sinumerik-810m.cps` | Siemens Sinumerik 810M / WinNC 810M | `emco-vmc-200.mch` (EMCO VMC-200) |
 | Heidenhain | `heidenhain.cps` | Heidenhain TNC DIN/ISO | None dedicated |
@@ -101,7 +101,20 @@ path in the label. Check this path when two scripts have similar names.
   left in G18, G19 or G95 then runs the program in the XY plane and in
   mm/min. When the last tilted section ends at zero angles, both posts
   write G49 before the program-end reference return, so G43.4 is not
-  active at G28.
+  active at G28. When the last section leaves any machine-declared rotary
+  axis held off zero, both posts cancel tool length (`G49`), retract Z
+  (`G91 G28 Z0` then `G90` in G28 mode, or `G53 G00 Z...` in G53 mode),
+  and return only the held rotary axes to zero (for example `G00 A0.` or
+  `G00 A0. B0.` with no X, Y or Z word). In G28 mode they finish with
+  incremental `G91 G28 X0 Y0` before `M30`. On Doosan DNM, when `A`
+  returns to zero, the post uses the declared `rotaryUnclamp` and
+  `rotaryClamp` codes as needed by the current brake state. With
+  `rotaryBrake` enabled and no custom codes, these default to `M11`
+  before the move and `M10` after it. An already unclamped axis needs no
+  extra unclamp code. If a trailing **Go home**
+  already retracted Z and restored `G90`, the post writes only the rotary
+  zero return without duplicating `G49` or the retract. Upright programs
+  with no rotary held off zero end as before.
 - **Doosan DNM:** the header cleans the machine name (no nested
   parentheses, no `%`). A program number outside O0001 to O9999 is refused
   by name; it does not become O9999. With AICC smoothing on, a drilling
@@ -111,6 +124,13 @@ path in the label. Check this path when two scripts have similar names.
   before M30. The G53 retract cancels the tool length offset (G49) and
   brings Y home. A reverse spindle starts with M4. Each coolant option
   stops with its own off code (M89, M84, M74).
+  **Control generation** defaults to **From machine**. The Haas VF-7
+  Classic machine selects Classic automatically. Machines that omit the
+  control generation use NGC. An explicit NGC or Classic selection
+  overrides the machine default. Classic output always writes the O word
+  (`O00001` when the document states no number). It refuses a positive
+  smoothing tolerance because the post cannot enforce the bound for the
+  selected classic control. It refuses the coolant codes M7 and M73 by name.
 - **Siemens 840D:** the opening block states G94. The tool call selects
   the first cutting edge, for example `T12 D1 M6`. Each G53 retract, the
   program end included, is `G0 G53 Z.. D0`.

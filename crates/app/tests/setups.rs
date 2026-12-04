@@ -10,6 +10,9 @@
 
 #[path = "setups/guided.rs"]
 mod guided;
+// #3592: a setup's trunnion pivot and work datum.
+#[path = "setups/trunnion_mount.rs"]
+mod trunnion_mount;
 
 use flecs_ecs::prelude::World;
 

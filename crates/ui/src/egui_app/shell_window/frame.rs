@@ -8,8 +8,8 @@ use egui_wgpu::wgpu;
 use egui_wgpu::{Renderer, ScreenDescriptor};
 
 use super::super::shell::*;
-use super::super::{icons, ui_scale, view_pass, world};
-use super::{eye_boot, Shell};
+use super::super::{icons, report, ui_scale, view_pass, world};
+use super::{capture, eye_boot, Shell};
 
 
 impl Shell {
@@ -104,10 +104,9 @@ impl Shell {
         // #4563: the user's UI scale reaches egui before this frame starts.
         ui_scale::apply(egui_ctx, state.ui_scale);
         let scale = view_pass::shell_scale(window.scale_factor(), state.ui_scale.factor());
-        let mut raw_input = winit_state.take_egui_input(window);
-        // #1696: pictures the capture read-back finished arrive as egui's
-        // own Screenshot event, so the door that asked can match its token.
-        raw_input.events.extend(capture.drain_events(state));
+        let raw_input = winit_state.take_egui_input(window);
+        // #1696: deliver the finished pictures before drawing the report.
+        capture.drain(state);
 
         // Size the 3D target from last frame's layout, like the imgui shell.
         let want = view_pass::target_extent(*viewport_points, scale);
@@ -153,13 +152,20 @@ impl Shell {
         let delay = view_pass::state_redraw_delay(state, egui_delay, followup_redraw);
         *next_repaint = delay.and_then(|d| now().checked_add(d));
         // #1696: the Report door asked egui for a window picture. Record
-        // its token; this same frame's egui pass is the subject, so the
+        // its callback; this same frame's egui pass is the subject, so the
         // dialog the user just pressed is in the picture too - the whole
         // window, the picture a triage needs.
+        let report_callbacks = report::take_screenshot_callbacks(egui_ctx);
         if let Some(root) = full_output.viewport_output.get(&egui::ViewportId::ROOT) {
             for cmd in &root.commands {
-                if let egui::ViewportCommand::Screenshot(token) = cmd {
-                    capture.want(token.clone(), now());
+                if let egui::ViewportCommand::Screenshot(callback) = cmd {
+                    capture.want(
+                        capture::Request {
+                            callback: callback.clone(),
+                            for_report: report_callbacks.contains(callback),
+                        },
+                        now(),
+                    );
                 }
             }
         }

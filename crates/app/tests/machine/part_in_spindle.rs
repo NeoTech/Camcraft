@@ -266,6 +266,7 @@ fn the_collets_rpm_is_required_and_enforced_and_the_post_is_refused_by_name() {
     slow.rpm = 3000.0;
     slow.turning = None;
     h.execute(&world, AddTool::new(&world, "T97", slow).expect("G97 insert"));
+    h.execute(&world, SetTableStation::put(&world, "Setup1", station("T97", 2)).expect("station"));
     h.execute(&world, create(&world, "F1", "T97", facing()).expect("turning is admitted"));
     h.execute(&world, GenerateOperation::new(&world, "F1").expect("generate"));
     let unset = gate(&world);
@@ -286,8 +287,8 @@ fn the_collets_rpm_is_required_and_enforced_and_the_post_is_refused_by_name() {
         lines.iter().any(|l| l.contains("F1: turns the work at 3000 rpm (G97)") && l.contains("2000 rpm")),
         "the collet's rating is enforced on the mill: {lines:?}"
     );
-    // No post section voices the table stations yet: refused by name, never milled.
-    assert!(lines.iter().any(|l| l.contains("Setup1") && l.contains("part-in-spindle")), "{lines:?}");
+    // T97 has a table station, so the mode itself refuses nothing (#4486).
+    assert!(!lines.iter().any(|l| l.contains("part-in-spindle")), "{lines:?}");
 }
 
 #[test]
@@ -321,3 +322,12 @@ fn the_mode_and_stations_round_trip_in_the_project_file() {
 
 #[path = "part_in_spindle/review_pins.rs"]
 mod review_pins;
+
+#[path = "part_in_spindle/post_section.rs"]
+mod post_section;
+
+#[path = "part_in_spindle/shared_register.rs"]
+mod shared_register;
+
+#[path = "part_in_spindle/station_words.rs"]
+mod station_words;

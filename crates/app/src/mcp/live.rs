@@ -68,6 +68,8 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "select_post"
         | "set_workholding_max_rpm"
         | "set_setup_nose_to_axis"
+        // #3592: the trunnion mount moves every posted coordinate.
+        | "set_setup_trunnion"
         | "set_sheet_job"
         | "set_part_in_spindle"
         | "set_table_station" => Some(GateKind::LimitEdit),

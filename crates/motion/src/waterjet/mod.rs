@@ -22,19 +22,20 @@
 
 mod emit;
 mod plan;
-mod tabs;
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
 use crate::sheet::{nest, Voice};
 
+/// The tabs of a jet cut and the most one operation lays: the shared
+/// sheet tabs (#4585), under the name this module always gave them.
+pub use crate::sheet::tabs::{AutoTabs, SheetTabs as JetTabs, TabOverride, MAX_TABS};
+
 /// How close (mm) a lit move's kerf may come to the part before the
 /// law refuses it: the offset's round-join flattening and the arc fit,
 /// with slack - the same figure the plasma laws hold.
 pub const KERF_TOL: f64 = 0.025;
-/// The most tabs one operation states.
-pub const MAX_TABS: u32 = 256;
 
 /// Which side of an open run's travel the kerf stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,15 +51,6 @@ pub enum OpenSide {
 pub enum LeadShape {
     Straight,
     Arc,
-}
-
-/// Tabs left as uncut gaps: how many, how wide (mm, along the part
-/// edge), and one position per tab near a closed contour (world XY).
-#[derive(Clone, Debug, PartialEq)]
-pub struct JetTabs {
-    pub count: u32,
-    pub width: f64,
-    pub at: Vec<Point2>,
 }
 
 /// Everything the generator reads, resolved to plain numbers (mm,
@@ -149,7 +141,7 @@ impl WaterjetParams {
             }
         }
         if let Some(t) = &self.tabs {
-            tabs::door(t, self.voice)?;
+            t.door(self.voice)?;
         }
         Ok(())
     }

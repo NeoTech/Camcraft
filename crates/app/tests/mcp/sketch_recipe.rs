@@ -148,6 +148,54 @@ fn a_refused_quick_op_places_nothing_and_leaves_no_history() {
 }
 
 #[test]
+fn recipe_and_quick_op_names_refuse_model_group_labels_without_changes() {
+    const GROUP: &str = "Fixture Assembly";
+    let mut c = Client::plate();
+    c.ok("create_model_group", json!({ "label": GROUP }));
+    let before = c.ok("get_job", json!({}));
+
+    for (tool, args) in [
+        (
+            "add_sketch_recipe",
+            json!({
+                "recipe": { "shape": "circle", "diameter": 30.0 },
+                "name": GROUP
+            }),
+        ),
+        (
+            "add_quick_op",
+            json!({
+                "recipe": { "shape": "circle", "diameter": 30.0 },
+                "tool": "EM-0400-2FL",
+                "operation": GROUP
+            }),
+        ),
+    ] {
+        let why = c.refused(tool, args);
+        assert!(why.contains(GROUP) && why.contains("already exists"), "{why}");
+        assert_eq!(c.ok("get_job", json!({})), before, "{tool} changed the document or history");
+    }
+
+    c.ok("undo", json!({}));
+    assert_eq!(c.ok("get_job", json!({}))["model_groups"], json!([]), "the group is still the top undo step");
+}
+
+#[test]
+fn an_automatic_quick_op_name_skips_a_model_group_label() {
+    let mut c = Client::plate();
+    c.ok("create_model_group", json!({ "label": "Contour1" }));
+    let result = c.ok(
+        "add_quick_op",
+        json!({
+            "recipe": { "shape": "circle", "diameter": 30.0 },
+            "tool": "EM-0400-2FL",
+            "depth": 2.0
+        }),
+    );
+    assert_eq!(result["operation"], json!("Contour2"));
+}
+
+#[test]
 fn editing_a_recipe_regenerates_the_outline_and_stales_its_operation() {
     let mut c = Client::plate();
     c.ok("add_quick_op", json!({ "recipe": { "shape": "rectangle", "width": 60.0, "height": 40.0 }, "tool": "EM-0400-2FL", "depth": 2.0, "name": "Plate" }));
@@ -184,7 +232,7 @@ fn a_recipe_profile_round_trips_the_project_file_and_edits_after_load() {
     c.ok("save_project", json!({ "path": file.display().to_string() }));
 
     let text = std::fs::read_to_string(&file).expect("saved");
-    assert!(text.contains("\"version\": 87") || text.contains("\"version\":87"), "v87 is written");
+    assert!(text.contains("\"version\": 88") || text.contains("\"version\":88"), "v88 is written");
 
     let mut d = Client::new();
     d.ok("open_project", json!({ "path": file.display().to_string() }));

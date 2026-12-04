@@ -152,6 +152,8 @@ mod probe_dto;
 pub use probe_dto::*;
 // #670: the plasma profile's file mirror and its path record.
 mod plasma_dto;
+mod plasma_leads_dto;
+mod plasma_rules_dto;
 // #890: a tool's cutting data per workpiece material.
 mod cutting_rows_dto;
 pub use cutting_rows_dto::{CuttingRowDto, MaterialWord, StockMaterialWord};
@@ -162,11 +164,16 @@ pub use waterjet_dto::*;
 // #4081: the laser profile's file mirror.
 mod laser_dto;
 pub use laser_dto::*;
+// #4587: the center punch's file mirror.
+mod punch_dto;
+pub use punch_dto::*;
 mod wire_edm_dto;
 pub use wire_edm_dto::*;
 // #541: the sinker burn's file mirror.
 mod sinker_dto;
 pub use sinker_dto::*;
+mod contour_finish_dto;
+pub use contour_finish_dto::*;
 mod trochoid_dto;
 pub use trochoid_dto::*;
 // #1444: the Slot Undercut's file mirror.
@@ -190,6 +197,8 @@ pub use links::*;
 pub use entity::*;
 mod wire;
 pub use wire::*;
+mod save;
+pub use save::{save, save_text};
 // #3609: a project open read-only refuses a save over its own file.
 mod read_only;
 pub use read_only::refuse_read_only_save;
@@ -204,6 +213,7 @@ pub use component_wire::*;
 mod assembly_wire;
 pub use assembly_wire::{assembly_from_dto, assembly_to_dto, stack_from_dto, LinkDto, MountDto};
 mod apply;
+mod feed_start_settle;
 mod fidelity_migrate;
 mod pocket_adaptive_migrate;
 use apply::*;
@@ -235,6 +245,8 @@ pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};
 // #155: Pause / Home entries of the operation list.
 mod program_entry_dto;
 // #3012: pattern folders of the operation list.
+mod model_group_dto;
 mod pattern_dto;
+pub use model_group_dto::ModelGroupDto;
 pub use program_entry_dto::ProgramEntryDto;
 pub use pattern_dto::{PatternDto, PatternLayoutDto, PatternOrderDto};

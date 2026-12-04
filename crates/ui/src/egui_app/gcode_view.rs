@@ -26,8 +26,9 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
         // Closed by ✖ or a document switch: allocate nothing, and drop
         // any click pin or queued click so a reopen starts clean.
         ctx.data_mut(|d| {
-            d.remove_temp::<(u64, usize, usize)>(Id::new(PIN_ID));
-            d.remove_temp::<usize>(Id::new(PENDING_ID));
+            d.remove_temp::<(u64, usize, usize)>(Id::unique(PIN_ID));
+            d.remove_temp::<usize>(Id::unique(PENDING_ID));
+            d.remove_temp::<f32>(Id::unique(MAX_OFFSET_ID));
         });
         return;
     }
@@ -61,7 +62,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
     };
     let jump = std::cell::Cell::new(None::<usize>);
     super::window_chrome::window(ctx, format!("G-code - {stem}"))
-        .id(Id::new("gcode-viewer"))
+        .id(Id::unique("gcode-viewer"))
         .open(&mut open)
         .default_size([560.0, 400.0])
         .show(ctx, |ui| {
@@ -144,7 +145,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
     // A click (listing row or trace block) is queued for the next
     // frame's listing, which scrolls and pins the cursor (#1089).
     if let Some(row) = jump.take() {
-        ctx.data_mut(|d| d.insert_temp(Id::new(PENDING_ID), row));
+        ctx.data_mut(|d| d.insert_temp(Id::unique(PENDING_ID), row));
         ctx.request_repaint();
     }
     view.open = open;
@@ -154,6 +155,9 @@ const PENDING_ID: &str = "gcode-click-pending";
 /// A pin whose middle row is not recorded yet.
 const UNSETTLED: usize = usize::MAX;
 const PIN_ID: &str = "gcode-cursor-pin";
+/// The listing's largest valid scroll offset, as the last frame laid it
+/// out (content height less viewport height).
+const MAX_OFFSET_ID: &str = "gcode-max-offset";
 
 /// The program listing: every line, uniformly `row_h` tall, with the
 /// scroll cursor law the viewer is tested against (the middle row of
@@ -174,8 +178,9 @@ fn gcode_listing(
     // A queued click: scroll so the row sits at the middle (instantly -
     // no animation, so the middle row read back below is settled this
     // frame) and pin the cursor to the clicked row (#1089).
-    let pend_id = Id::new(PENDING_ID);
-    let pin_id = Id::new(PIN_ID);
+    let pend_id = Id::unique(PENDING_ID);
+    let pin_id = Id::unique(PIN_ID);
+    let max_id = Id::unique(MAX_OFFSET_ID);
     let pending = ui.ctx().data_mut(|d| d.remove_temp::<usize>(pend_id));
     let n_rows = program.lines().count();
     let row_h0 = ui.text_style_height(&egui::TextStyle::Monospace);
@@ -185,9 +190,20 @@ fn gcode_listing(
     if let Some(r) = pending {
         let y = r.min(n_rows.saturating_sub(1)) as f32 * row_h0 + row_h0 * 0.5
             - ui.available_height() * 0.5;
-        area = area.vertical_scroll_offset(y.max(0.0));
+        // Clamp to the valid range ourselves. A row in the last half
+        // page asks for an offset past the end; egui 0.36 clamped that
+        // at the end of the frame, but egui 0.37 takes it as overscroll
+        // and springs it back over many frames (rubber band), so the
+        // middle row the pin records on the next frame is not the one
+        // the scroll settles on, and the pin was released. A clamped
+        // offset is the settled one on either version.
+        let max = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(max_id))
+            .unwrap_or(f32::INFINITY);
+        area = area.vertical_scroll_offset(y.min(max).max(0.0));
     }
-    area.show(ui, |ui| {
+    let out = area.show(ui, |ui| {
         // The scroll offset is read, not stored: egui lays the
         // inner ui out at `-offset`, so the clip rect's center
         // against the content top names the middle row - that row
@@ -271,7 +287,7 @@ fn gcode_listing(
                 |ui| {
                     ui.set_min_size(Vec2::new(width, row_h));
                     let rect = ui.max_rect();
-                    let bg = ui.interact(rect, ui.id().with(("row", i)), Sense::click());
+                    let bg = ui.interact(rect, ui.scope_id().with(("row", i)), Sense::click());
                     if at_cursor {
                         ui.painter().rect_filled(rect, 0.0, cursor_fill(ui));
                     }
@@ -295,6 +311,8 @@ fn gcode_listing(
             }
         }
     });
+    let max_offset = (out.content_size.y - out.inner_rect.height()).max(0.0);
+    ui.ctx().data_mut(|d| d.insert_temp(max_id, max_offset));
 }
 
 /// The cursor row's background: the theme's selection fill, softened so

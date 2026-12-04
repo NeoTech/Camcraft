@@ -1,6 +1,5 @@
 //! #2065: shared dropdown menu widths, recent width, trigger gap, and
-//! row horizontal padding come from the theme, clamp inside narrow
-//! windows, and keep `machine_menu_width` expansion intact.
+//! row horizontal padding come from the theme and clamp inside narrow windows.
 //! Provenance: our own structural tests over our own dropdown drawers.
 
 use camcraft_app::machine::Kind as MachineKind;
@@ -160,13 +159,6 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
 
     let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(170.0, 480.0));
 
-    // machine_rows stays inside narrow bounds too.
-    let g = pal.dropdown();
-    let m_w = g.fit_width(panes::machine_menu_width(220.0, &pal), screen.width());
-    let m_rows = panes::machine_rows(near_right, screen, pal.row_height, m_w, &g);
-    assert!(m_rows.iter().all(|(_, r)| r.width() <= screen.width() && r.right() <= screen.right()));
-    assert!(m_rows[0].1.width() >= 80.0);
-
     // Narrow rendered shell: tree_menu and fixture_menu stay inside content_rect.
     let check_narrow_menu = |setup: fn(&mut State), needle: &str| {
         let mut h = Harness::builder().with_size(screen.size()).build_ui_state(frame, ShellUi::seeded());
@@ -241,14 +233,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     assert!((txt_pos.x - (panel.left() + 40.0)).abs() < 0.5, "section text x: {txt_pos:?} vs panel {panel:?}");
     h.state_mut().state.ribbon_more = None;
 
-    // 2. panes machine dropdown math (uses menu_width, gap, and preserves machine_menu_width expansion)
-    let g = pal.dropdown();
-    assert!((panes::machine_menu_width(10.0, &pal) - 260.0).abs() < 0.01);
-    assert!((panes::machine_menu_width(400.0, &pal) - 432.0).abs() < 0.01);
-    let m_rows = panes::machine_rows(sec_drop.button, strip, pal.row_height, 260.0, &g);
-    assert!((m_rows[0].1.top() - sec_drop.button.bottom() - 10.0).abs() < 0.01);
-
-    // 3. layout::view_rows / view_drop (width, gap, checkbox inset, text inset, expand hit zone)
+    // 2. layout::view_rows / view_drop (width, gap, checkbox inset, text inset, expand hit zone)
     let view_btn = btn(Cmd::View);
     let vrows = panes::view_rows_of(view_btn, strip, &pal);
     assert!((vrows[0].1.width() - 260.0).abs() < 0.01);
@@ -277,7 +262,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     assert!(h.state().state.ribbon_view_open, "button.expand(gap) keeps View door open in 10px gap");
     h.state_mut().state.ribbon_view_open = false;
 
-    // 4. theme_drop
+    // 3. theme_drop
     let theme_btn = btn(Cmd::Theme);
     let trows = theme_drop::rows_of(&h.state().state, theme_btn, strip, &pal);
     assert!((trows[0].1.width() - 260.0).abs() < 0.01);
@@ -291,7 +276,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     assert!((txt_pos.x - (panel.left() + 16.0)).abs() < 0.5, "theme text x: {txt_pos:?}");
     h.state_mut().state.ribbon_theme_open = false;
 
-    // 5. recent_drop
+    // 4. recent_drop
     let dummy = path.with_file_name("sample.camproj");
     std::fs::write(&dummy, b"{}").ok();
     h.state_mut().state.recent.add(RecentKind::Project, &dummy);
@@ -309,7 +294,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     assert!((clip.left() - (panel.left() + 8.0)).abs() < 0.5, "recent clip inset: {clip:?}");
     h.state_mut().state.ribbon_recent_open = None;
 
-    // 6. tree_menu & 7. fixture_menu: measure delta from default theme so dock chrome height cancels.
+    // 5. tree_menu & 6. fixture_menu: measure delta from default theme so dock chrome height cancels.
     h.state_mut().state.tree_menu = Some(TreeMenuTarget::Operation("Contour1".into()));
     h.run_steps(2);
     let drawn = collect_drawn(&h);

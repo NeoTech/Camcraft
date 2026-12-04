@@ -252,7 +252,7 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
             outer = Some(reach);
             // Separate chains name their Inside themselves (between them).
             let left_inside = laid.is_some() || pick_side_left(&base, &left, &right)?;
-            let keep_left = (*side == ChainSide::Inside) == left_inside;
+            let keep_left = super::boundary_turn::material_inside(*side)? == left_inside;
             let (keep, drop) = if keep_left { (left, right) } else { (right, left) };
             if let Some(theta) = dir {
                 // Rows parallel to the chain, the machined side below it:
@@ -387,7 +387,7 @@ pub(super) fn pick_side_left(base: &Region, left: &Region, right: &Region) -> Re
 
 /// The pieces of `all` that overlap `seed` - extension never jumps to a
 /// pocket of reach the original area does not touch.
-fn connected_to(all: &Region, seed: &Region) -> Result<Region, GenError> {
+pub(super) fn connected_to(all: &Region, seed: &Region) -> Result<Region, GenError> {
     let outers: Vec<&Loop> = all.loops().iter().filter(|l| l.is_ccw()).collect();
     let mut kept: Vec<Loop> = Vec::new();
     for o in outers {

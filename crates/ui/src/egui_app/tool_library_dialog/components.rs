@@ -97,6 +97,16 @@ pub(crate) fn status_text(s: &SyncStatus) -> &'static str {
     }
 }
 
+/// The line above the library list: names the file only when it exists;
+/// before the first save it says that My library is empty (#5391).
+pub(crate) fn library_line(path: &std::path::Path) -> String {
+    if path.exists() {
+        format!("My library: {}", path.display())
+    } else {
+        format!("My library is empty. The first save creates {}", path.display())
+    }
+}
+
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     let lib = state.component_library();
     let Some(view) = state.tool_library.as_ref().map(|v| v.components.clone()) else {
@@ -117,7 +127,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.vertical(|ui| {
             match (&lib.error, &lib.path) {
                 (Some(e), _) => ui.weak(e.as_str()),
-                (None, Some(p)) => ui.weak(format!("My library: {}", p.display())),
+                (None, Some(p)) => ui.weak(library_line(p)),
                 (None, None) => ui.weak(""),
             };
             if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
@@ -328,4 +338,20 @@ fn document_rows(ui: &mut Ui, d: &Derived, view: &mut crate::state::ComponentsVi
             ui.end_row();
         }
     });
+}
+
+#[cfg(test)]
+mod library_line_tests {
+    use super::library_line;
+
+    #[test]
+    fn missing_file_says_empty_and_existing_file_names_it() {
+        let dir = std::env::temp_dir().join(format!("cc5391-{}", std::process::id()));
+        let file = dir.join("components.json");
+        let missing = library_line(&file);
+        assert!(missing.starts_with("My library is empty"), "{missing}");
+        assert!(std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, "[]").is_ok());
+        assert!(library_line(&file).starts_with("My library: "));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -30,7 +30,9 @@ pub(crate) fn sync_scene(
     if d != *scene_digest {
         view.set_document(device, queue, &scene.parts);
         view.set_shade(device, queue, &scene.shade);
-        view.set_overlay(device, queue, &scene.overlay);
+        view.set_overlay(device, queue, &scene.overlay.flat());
+        view.set_arrows(device, queue, &scene.arrows.flat());
+        view.set_marks(device, queue, &scene.marks.flat());
         *scene_digest = d;
     }
 }
@@ -145,7 +147,23 @@ pub(crate) fn encode(
             Some(Ok(fv)) if !state.display.is_wireframe() => Some(fv),
             _ => None,
         };
-        match se.prepare(device, queue, encoder, fv, &state.cam, &mvp, (ew, eh)) {
+        match se.prepare(
+            device,
+            queue,
+            encoder,
+            fv,
+            &state.cam,
+            &mvp,
+            (ew, eh),
+            // #5221: the playhead's work turn - the traced stock rides
+            // it exactly as the scene's part and the posed tool do
+            // (one display frame, `work_turn::play_view`'s own read).
+            crate::work_turn::play_view(state).map(|v| crate::trace::eye::Turn {
+                origin: v.origin,
+                dir: v.dir,
+                angle: v.angle,
+            }),
+        ) {
             Ok(t) => traced = t,
             Err(err) => {
                 state.say_once(&format!("the cut stock cannot be drawn, the uncut stock shows: {err}"));

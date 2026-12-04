@@ -45,6 +45,7 @@ fn params(retract_z: Option<f64>) -> Finish3DParams {
         stepover: None,
         tool_diameter: 2.0 * R,
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: CLEAR,
         retract_z,
         top_z: TOP,

@@ -141,7 +141,7 @@ fn text_name(world: &World, text: &str, stated: Option<&str>) -> Result<String, 
         if name.trim().is_empty() || reserved(name) {
             return Err(CommandError::Invalid(format!("'{name}' is not a usable name for a text profile")));
         }
-        if model::find_by_name(world, name).is_some() {
+        if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
         return Ok(name.to_owned());

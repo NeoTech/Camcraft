@@ -225,21 +225,81 @@ use super::*;
 /// v85 (#3194): a DXF profile row may hold the `recipe` it was made
 /// from (a rectangle, circle, obround or polygon by its dimensions).
 /// Absent is no recipe, what every v84 profile was, so a v84 file steps
-/// up unchanged. A v84 reader would drop the recipe, and the profile
-/// could no longer be edited by its dimensions.
-pub const PROJECT_VERSION: u32 = 87;
-
+/// up unchanged. This step is a compatibility break: a v84 reader
+/// refuses the new files (see the `BREAKING CHANGE` footer of the commit
+/// that stepped the ladder). A v84 reader would drop the recipe, and
+/// the profile could no longer be edited by its dimensions.
 /// v86 (#3406), conditional: a setup holds the part in its spindle.
 /// Older readers must refuse these files rather than discard the mode
 /// and post an axial Drill with milling offsets and spindle direction.
-/// Files without the mode keep the unconditional project version.
 /// This is a SUB-FORMAT step, not a ladder rung: a file that states
-/// the mode writes v86, while the unconditional ladder stands at v87.
+/// the mode writes v86, while the unconditional ladder stands above it.
 /// A v85 reader refuses it either way.
+/// v88 (#4627): the 3D and rotary finish kinds may state their chord
+/// tolerance (`chord_tolerance`); absent is Auto - the quarter of the
+/// cusp height every v84 file already fit its lines and arcs with,
+/// byte for byte. No file below v88 states a chord, so nothing moves:
+/// pure step-up, #2772's rung. The step is still a compatibility break:
+/// an old reader would silently drop a stated chord and post moves
+/// different from the ones the file's author saw, so every file this
+/// build writes says v88 and a v87 reader refuses the new files (see
+/// the `BREAKING CHANGE` footer of the commit that stepped the ladder).
+/// The earlier draft of this PR took the v85 rung; main then took v85
+/// (#3194), the conditional v86 (#3406) and #4379's v87 (radial
+/// heights) - all three would read a stated chord away on resave, so
+/// the merge-time refresh steps this field to v88, the next rung above
+/// all of them.
+pub const PROJECT_VERSION: u32 = 88;
+
+/// The part-in-spindle step is a sub-format, not a ladder rung: a file
+/// that states the mode writes v86, and `part_in_spindle_wire` still
+/// writes it at this version or above. The unconditional ladder stands
+/// at 88, above main's v87 radial-heights rung.
 pub const PART_IN_SPINDLE_PROJECT_VERSION: u32 = 86;
 const _: () = assert!(
-    PROJECT_VERSION > PART_IN_SPINDLE_PROJECT_VERSION,
-    "v86 is the part-in-spindle sub-format of #3406: the radial-heights ladder rung must stand above it, on a number no main reader reads"
+    PART_IN_SPINDLE_PROJECT_VERSION < PROJECT_VERSION,
+    "v86 is the part-in-spindle sub-format of #3406: the merged v88 ladder must stand above it"
+);
+
+/// v89 (#3592), conditional: a setup states its trunnion pivot or its
+/// work datum. Older readers must refuse these files rather than discard
+/// the mount and post the setup on the machine file's pivot, with the
+/// work offset on the C platter centre: every coordinate in the wrong
+/// place. Files without a mount keep the unconditional version. A v89
+/// file is the v88 shape plus the two keys, which this build reads
+/// natively (`apply.rs`).
+pub const TRUNNION_MOUNT_PROJECT_VERSION: u32 = 89;
+const _: () = assert!(
+    PROJECT_VERSION < TRUNNION_MOUNT_PROJECT_VERSION,
+    "v89 is the trunnion-mount step of #3592: step it past the other steps, or fold the mount into the unconditional ladder"
+);
+
+/// v90 (#4303), conditional: a 2D Contour holds a finish sequence
+/// (`finish`) or a finish feed override (`finish_feed`). Older readers
+/// must refuse these files rather than drop the records and post one
+/// pass that takes the whole finish allowance at the rough feed. Files
+/// without them keep the version they had. A finish file has the current
+/// PROJECT_VERSION shape plus these records, and may also hold #3592's
+/// trunnion keys (`apply.rs`). The step stands above v89 so that a v89
+/// (trunnion-mount) reader refuses a finish file.
+pub const CONTOUR_FINISH_PROJECT_VERSION: u32 = 90;
+const _: () = assert!(
+    CONTOUR_FINISH_PROJECT_VERSION > PROJECT_VERSION
+        && CONTOUR_FINISH_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the contour finish step of #4303 must stand above the unconditional project version and every other conditional step"
+);
+
+/// v91 (#4596), conditional: the document holds a persistent model group
+/// (an entity of kind `model_group`). Older readers must refuse these
+/// files with a version refusal, not fail on the unknown kind. Files
+/// without a group keep the version they had. A group file has the
+/// current PROJECT_VERSION shape plus the group rows, and may also hold
+/// the v89 and v90 records (`apply.rs`). The step stands above v90 so
+/// that each reader of an earlier step refuses a group file.
+pub const MODEL_GROUP_PROJECT_VERSION: u32 = 91;
+const _: () = assert!(
+    MODEL_GROUP_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION,
+    "the model group step of #4596 must stand above every other conditional step"
 );
 
 /// v79 (#3368), a conditional step of the release it shipped in: only
@@ -259,7 +319,10 @@ pub const TIP_FORM_PROJECT_VERSION: u32 = 79;
 /// The newest version this build reads, including conditional steps.
 pub const NEWEST_PROJECT_VERSION: u32 = {
     let ordinary = if TIP_FORM_PROJECT_VERSION > PROJECT_VERSION { TIP_FORM_PROJECT_VERSION } else { PROJECT_VERSION };
-    if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary }
+    let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary };
+    let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
+    let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
+    if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -471,6 +534,9 @@ pub enum EntityKind {
     Entry,
     /// A pattern folder of the operation list (#3012).
     Pattern,
+    /// A persistent Browser group over ordinary part models (#4596).
+    #[serde(rename = "model_group")]
+    ModelGroup,
     /// A DXF profile placed on a setup's stock (#1862).
     Sketch,
 }

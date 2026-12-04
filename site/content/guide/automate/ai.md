@@ -13,8 +13,8 @@ before you accept a program.
 ## Set up the in-app panel
 
 Use the native desktop app. Open **View > Panels > AI Chat**.
-Choose **Provider**, enter a **Model** that your provider or local runtime
-can serve, and type in **Prompt**. Select **Send** to start a turn.
+Choose **Provider**, pick a model from **Choose model** or type its name in
+**Model**, and type in **Prompt**. Select **Send** to start a turn.
 **Cancel** stops further work; inspect the completed tool cards afterward.
 
 ### Cloud providers
@@ -24,18 +24,23 @@ Keep it secret, like a password. Do not put it in a chat prompt or a
 project file. Cloud use can cost money, separate from a chat subscription.
 
 Choose a cloud **Provider**, then select **Set API key...**. Paste the key
-into the password field and save it. CamCraft stores it in the OS keychain.
+into the password field and select **Save key** (or **Cancel key entry** to
+close without saving). CamCraft stores the key in the OS keychain.
 The field clears after save, cancel, or a provider change. CamCraft never
 shows the stored key. To replace it, use **Set API key...** again.
 
 The status appears when you choose a provider. **Ready (key from keychain)**
-or **Ready (key from environment)** means that CamCraft found a key.
+or **Ready (key from environment; overrides the keychain)** means that CamCraft
+found a key.
 It does not prove that the key works or that the account has credits.
 **No key - Set API key...** means that you must add a key. **Test** stays
 disabled until CamCraft finds a key.
 Select **Test** to check access with a small request to the selected model.
 CamCraft removes spaces around the **Model** text. An empty **Model** uses the
-provider's default model. The result names the model that was tested.
+provider's default model and shows that ID as the field hint. The result names
+the model that was tested. If you edit **Model** after a test, the status reads
+`Model changed. Click Test to test this model.`. Open **API key help** in the
+panel for provider key, billing and spend-limit links.
 A failed test shows the cause (for example a rejected key, an unknown model,
 billing, a rate limit or the network), the model and host, what to try, and
 the provider's error text. The key is never shown. The app log gets the same
@@ -61,7 +66,7 @@ See Anthropic's [API key instructions](https://platform.claude.com/docs/en/get-a
 1. Sign in to the [OpenAI API keys page](https://platform.openai.com/api-keys).
 2. Create a secret key. Name it, for example, **CamCraft on my Mac**.
 3. Copy it at once. Save the secret when the page shows it.
-4. Paste it into **Set API key...** in CamCraft and save it. Both OpenAI presets use the same key.
+4. Paste it into **Set API key...** in CamCraft and save it.
 5. Keep it secret. Delete it on the same API keys page to revoke it.
 6. Check [API billing](https://platform.openai.com/settings/organization/billing/overview) and [limits](https://platform.openai.com/settings/organization/limits) before use. A ChatGPT subscription does not supply API credits.
 
@@ -79,12 +84,11 @@ Google AI Studio with your Google account.
 
 #### Environment keys and model selection
 
-| Provider choice | Credential | Setup |
-|---|---|---|
-| Anthropic (Cloud) | ANTHROPIC_API_KEY | Select this preset and enter an available Claude model ID in **Model**. |
-| OpenAI Responses (Cloud) | OPENAI_API_KEY | Select this preset for the Responses API. Enter an available GPT or Codex model ID. |
-| OpenAI Chat (Cloud) | OPENAI_API_KEY | Select this preset for the Chat Completions API. Enter a model ID supported by that API. |
-| Gemini (Cloud) | GEMINI_API_KEY | Select this preset and enter an available Google Gemini model ID. |
+| Provider choice | Credential | Default model | Setup |
+|---|---|---|---|
+| Anthropic (Cloud) | ANTHROPIC_API_KEY | `claude-sonnet-5-5` | Select this preset to use the default, or pick or type another Claude model ID in **Model**. |
+| OpenAI (ChatGPT models) | OPENAI_API_KEY | `gpt-6.2-sol` | Uses the Responses API. A model that supports only Chat Completions cannot be used. |
+| Gemini (Cloud) | GEMINI_API_KEY | `gemini-4-hydrogen` | Select this preset to use the default, or pick or type another Google Gemini model ID. |
 
 Clear **Offline only** in **Settings > AI** to use a cloud provider. Send a read-only request:
 “Read the current job and tell me which setup is active. Change nothing.”
@@ -125,7 +129,7 @@ Service is available, CamCraft reports that storage is unavailable.
 
 Install Ollama from the [download page](https://ollama.com/download), then
 start it. Follow the [quickstart](https://docs.ollama.com/quickstart) to
-install a model. For example, run `ollama pull qwen2.5:14b` in Terminal.
+install a model. For example, run `ollama pull ornith-1.5:35b` in Terminal.
 Choose a model that fits your computer's memory.
 
 Ollama runs on http://localhost:11434. The panel uses its OpenAI-compatible endpoint
@@ -140,10 +144,24 @@ send a prompt. While the server is unavailable, CamCraft checks it again
 every 5 seconds. **Test** shows **Testing...** and then a passed or failed result. Start Ollama if the server is unavailable. Install the exact
 model named in **Model** if it is missing, then select **Test** again.
 
-1. Choose **Offline local (Ollama)**.
-2. Enter the exact installed model name in **Model**.
+1. Choose **Offline local (Ollama)** (or **Local Prompt-JSON** or **Local Q&A (Read-Only)**).
+2. Leave **Model** empty (`Automatic: installed tool-capable model`), or pick an installed model from **Choose model**, or type its exact name in **Model**. Select **Get Ollama models** to browse the Ollama library, or open **Ollama setup** for download and install links.
 3. Tick **Offline only** in **Settings > AI**. The AI Chat has a link to it.
 4. Send the read-only request above.
+
+When **Model** is empty on a local preset, **Send** calls `GET /api/tags` and
+checks each installed model in server order with `POST /api/show`. CamCraft
+selects the first installed model that supports tools, while keeping the
+selected preset's confirmation mode. An explicit name in **Model** stays as
+entered and is never replaced automatically. If one model's capability probe
+fails, CamCraft checks the remaining installed models. Discovery stops at 5 s
+per request and 20 s total. When discovery checks all installed models
+without finding a tool-capable model, CamCraft reports why and suggests
+`ollama pull ornith-1.5:35b`. If the total budget expires, it asks you to
+enter a model name in **Model**. If the model list request fails, it asks
+you to start Ollama and send again. If a chat request fails
+after automatic selection, the error names the `automatic model` that was
+chosen.
 
 Set these environment variables before `ollama serve`:
 
@@ -154,11 +172,12 @@ Set these environment variables before `ollama serve`:
 | `OLLAMA_CONTEXT_LENGTH=32768` | Gives the tool list more context space. Use it if the computer has enough memory. A small context can truncate the tools. |
 | `OLLAMA_KEEP_ALIVE=30m` | Keeps the model loaded between messages. This avoids a reload on each Send. |
 
-In native-tools mode, CamCraft first asks Ollama whether the model supports
-tools. If it does not, choose **Local Prompt-JSON** for proposed tool calls,
-or **Local Q&A (Read-Only)** for text answers. Both presets use Ollama too.
-Prompt-JSON asks for confirmation before each document edit. Read-only Q&A
-runs no tools and displays a banner.
+With **Offline local (Ollama)**, CamCraft asks Ollama on each **Send** what
+the named model can do. A model with tools changes the project. A model
+without tools proposes changes, and you confirm each one. A model that cannot
+chat is refused by name. **Local Prompt-JSON** always asks before each document
+edit. **Local Q&A (Read-Only)** runs no tools and displays a banner. These two
+keep their mode for each Ollama model.
 
 The local tool set includes `rename_operation`, `edit_tool` and
 `set_work_material`. A local model can therefore rename an operation,
@@ -429,7 +448,7 @@ transport, not other programs or their network activity.
 
 | Symptom | What to check |
 |---|---|
-| A model cannot call tools | Ollama native mode refuses models without a tools capability. Select Local Prompt-JSON or Local Q&A. Q&A cannot edit the document. |
+| A model cannot call tools | CamCraft uses proposed changes for an Ollama model without tools, and you confirm each one. Pick a model with tools to run them directly. |
 | A small context window loses earlier details | Work in short turns with one task. Ask for the current job again and inspect the tool replies. Do not treat an incomplete answer as a completed edit. |
 | A connection refused error or “could not be reached” | Start the local runtime or the app listener first. Check the exact host and port. The panel's local presets need Ollama at port 11434. The MCP bridge uses the app's separate port, 7777 in this guide. |
 | HTTP 401 or 403, or a rejected key | Check the named environment variable or keychain account, provider access and model ID. A stale environment key overrides the keychain. Restart after changing the launch environment. Do not paste the key into the conversation. |

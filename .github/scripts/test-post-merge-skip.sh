@@ -43,7 +43,8 @@ run_case() {
   fi
 }
 
-run_case docs-only push skip docs/a.txt site/index.html CONTRIBUTING.md
+run_case docs-only push skip docs/a.txt CONTRIBUTING.md
+run_case site-index-input push run site/index.html
 run_case claude-only push skip .claude/skills/x/SKILL.md AGENTS.md
 # Documents consumed by Rust tests and the catalog are gate inputs too.
 # Keep each input in its own commit so another run path cannot hide a skip.
@@ -63,6 +64,9 @@ run_case machines-input push run site/content/guide/check-and-post/machines.md
 run_case operations-input push run site/content/guide/operations/contour.md
 run_case multi-axis-input push run site/content/guide/multi-axis/swarf.md
 run_case site-test-input push run site/tests/test_guide_navigation.py
+run_case site-static-input push run site/static/css/site.css
+run_case site-tools-input push run site/tools/build.py
+run_case site-templates-input push run site/templates/page.html
 run_case catalog-readme-input push run examples/catalog/example/README.md
 run_case mixed-docs-code push run docs/b.md crates/app/src/lib.rs
 run_case github-change push run .github/workflows/post-merge.yml

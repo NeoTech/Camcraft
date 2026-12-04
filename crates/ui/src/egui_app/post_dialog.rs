@@ -14,11 +14,9 @@ use camcraft_app::{posting, setup_post_options};
 use egui::{RichText, ScrollArea};
 
 use super::colorvision::text_inks;
-use super::contrast;
 use super::layout::{Action, ActionKind, BarInks, action_bar};
 use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section};
 use super::post_script_options;
-use super::theme;
 use crate::state::{CommandKind, State};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,17 +123,14 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let mut open = true;
     let mut clicked_action: Option<usize> = None;
-    let pal = theme::current();
 
     super::window_chrome::window(ctx, "Post")
-        .id(egui::Id::new("post-dialog"))
+        .id(egui::Id::unique("post-dialog"))
         .open(&mut open)
         .default_size([560.0, 660.0])
         .show(ctx, |ui| {
             let inks = text_inks(ui, &state.world);
             let bar_inks = BarInks {
-                accent: pal.accent,
-                on_accent: contrast::on_fill(pal.accent),
                 danger: inks.error,
             };
             ui.horizontal(|ui| {
@@ -168,6 +163,11 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             let max_h = (ctx.content_rect().height() * 0.78).max(240.0);
             ScrollArea::vertical()
                 .max_height(max_h)
+                // A resizable window grows to fit its content each frame. Sized
+                // only by the space left, the list would take that growth and
+                // push the action bar down again, one bar height per frame, so
+                // Apply moved away from the pointer. Size it by its own content.
+                .min_scrolled_height(max_h)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     // #3384: the floating scroll bar lies over the right edge of

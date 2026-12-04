@@ -1,212 +1,180 @@
 ---
 name: start-orchestrator
-description: Start the CamCraft agent team from a clean session - first coor (the broker monitor and leases), then the 60-minute heartbeat loop of the main session, then the coordinator (Fable), its four context scouts, the issue workers, and the relay to a second session (skill second-session). Carries the standing orders that the maintainer gave while the team ran (merge in batches without waiting for a second session, take over conflicting and idle PRs, delta review by a read-only Opus agent, ask only when two sides are exclusive). Use at the start of a session when the maintainer says "start the orchestrator", "start the team", or "work the issues", and after a restart of the main session.
+description: Start the CamCraft agent team from a clean session, as a short checklist - first coor (the broker monitor and leases), then the 60-minute nudge of the main session, then the coordinator with its context scouts and issue workers, and the relay to a second session (skill second-session). Keeps the token-saving rules of the start (heavy reads go through a context scout, a cheaper Claude model for a smaller effort, any model as the fallback). The standing orders are in AGENTS.md and in the coordinator agent file. Use at the start of a session when the maintainer says "start the orchestrator", "start the team", or "work the issues", and after a restart of the main session.
 ---
 
 # start-orchestrator - start the agent team
 
-The rules are in AGENTS.md: "Autonomous Work Law", "Agent roles", "Issue Law",
-"Pull Request Law". If this skill and AGENTS.md disagree, AGENTS.md is
-correct. This skill has the start procedure and the standing orders.
+Read first: `docs/process/roles.md` (AGENTS.md **Process layers**).
+
+The rules are in AGENTS.md: "Autonomous Work Law", "Agent roles", "Who
+acts", "Issue Law", "Pull Request Law". If this skill and AGENTS.md
+disagree, AGENTS.md is correct. This skill is only the start checklist. Run
+the `agent-startup` skill first (AGENTS.md **Startup**): it has the eleven
+start steps of each agent and the session roster. This skill then starts
+the team. The standing orders are rules of AGENTS.md, and the coordinator's
+own steps are in `.claude/agents/coordinator.md`.
 
 The main session keeps the user. It does not orchestrate. It starts the
 coordinator, relays, and asks the maintainer through the question dialog.
-It keeps context scouts available. Its reads obey AGENTS.md **Heavy reads go
-through a scout**.
+
+## Token rules of the start
+
+These rules save tokens. They are cost rules, not trust rules.
+
+- **Heavy reads go through a context scout** (AGENTS.md **Heavy reads go
+  through a scout**). This applies to the main session too. If no
+  coordinator runs, start a `context-scout` yourself before a long read.
+- **A cheaper Claude model for a smaller effort.** The scouts have their
+  model in their agent file. The worker `issue-worker` has no model line:
+  the dispatcher passes the "Cost hint" of the effort table of AGENTS.md
+  ("Every issue is weighted by effort") as the `model` of the Agent call.
+- **Fallback.** If the model is not available (a 404), or the session runs
+  no Claude model, run the agent without the model line and say so in the
+  claim comment (for the coordinator: in its first report).
+- The model choice is a hint for Claude models only. Never refuse, rank or
+  label a session or a review for its model or its vendor. A review counts
+  by its evidence (AGENTS.md **Review tier**).
+- One or two lines for each event. No tables unless asked. Say nothing when
+  nothing changed.
 
 ## 1. Before you start
-
-If a read below is long, give it to a context scout. If no coordinator runs,
-start a `context-scout` yourself before you read.
 
 1. `git fetch origin` and read `git log origin/main -5`. Do not pull in a
    checkout that another session uses.
 2. Read `.claude/tmp/coordinator-handover.md` if it exists. It is
-   machine-local and may be old. Check each fact at GitHub before you use it.
-3. Check if a coordinator is already running (`ListAgents`). Never start a
-   second one. Never start a coordinator while the old one is alive.
-4. Check the open post-merge run (`gh run list --workflow post-merge.yml
-   --limit 3`). Say if main is red and which issue tracks it.
+   machine-local and can be old. Check each fact at GitHub before you use it.
+3. `ListAgents`. Never start a second coordinator, and never start one
+   while the old one is alive.
+4. `gh run list --workflow post-merge.yml --limit 3`. Say if main is red
+   and which issue tracks it (AGENTS.md **Red main hold**).
 5. Check the free disk space. One `target/` is 10-20 GB.
+6. Declare the capacity of this session and host (skill
+   `self-assess-compute`).
 
-## 1a. Start coor
+## 2. coor first
 
-Do this before the team starts. The `coor` skill
-([coor](../coor/SKILL.md)) has the commands. Its section 3 has the
-background monitor and the wait script. If it differs from AGENTS.md,
-AGENTS.md is correct.
+The `coor` skill ([coor](../coor/SKILL.md)) has the commands, the monitor
+and the queues. Do this before the team starts.
 
 1. Run `coor --version` and `coor doctor` with the settings folder of this
-   session (`--home` or `COOR_HOME`). Use one folder for each agent on a
-   machine.
-2. If `coor` is absent or a check fails, tell the user one time. Use the
-   GitHub rules and skip the other steps. Never install or build `coor`
-   without the maintainer's word.
-3. Start one background monitor that appends to a log. Start the filtered
-   wait. Restart each one when it ends. Stop the two when the session ends.
+   session. Use one folder for each agent on a machine.
+2. If `coor` is absent or a check fails, tell the user one time, use the
+   GitHub rules and go to step 3 of this skill. Never install or build
+   `coor` without the maintainer's word.
+3. Start one filtered background monitor and the filtered wait (coor skill,
+   section 3). Never run two monitors on one settings folder: this includes
+   the monitor step of the `second-session` skill.
 4. Check that `coor who` lists this session.
-5. While this monitor runs, arm no second monitor. This includes the monitor
-   step of the `second-session` skill.
+5. If `coor queue review list` answers, AGENTS.md **Review slots** and
+   **Merge queue** apply. Take no legacy `review` lease then: it blocks all
+   the queue slots. If it does not answer, one review runs at a time.
 
-**Queue.** If `coor queue review list` answers, AGENTS.md "Review slots" and
-"Merge queue" apply.
+Who runs `coor`: the main session runs the monitor and holds the issue
+leases from the `LEASE <key>` and `RELEASE <key>` lines of the coordinator,
+and answers each `LEASE` line with the result. It takes the lease
+`coordinator:main` for its coordinator from the line `LEASE
+coordinator:main`, and announces it on the channel with one line `LEASE
+coordinator:main`. It takes a build lease from a line `LEASE
+file:build/<host>/<n>`. The coordinator runs only
+`coor queue` commands and `coor lease renew`, and no monitor. Workers and
+scouts run no `coor` command.
 
-- Take no legacy `review` lease. It blocks all the queue slots.
-- The monitor heartbeat and `coor lease renew` renew a queue slot, up to its
-  hard limit.
-- Use one opaque host ID for all the agents on a machine.
-
-If it does not answer, run one review at a time with the local lock. Where
-`coor` runs, use the `review` lease too.
-
-**Who runs `coor`.**
-
-| Agent | Does |
-|---|---|
-| Main session | Runs the monitor. Holds the issue leases, and the `review` lease without the queue, from the `LEASE <key>` and `RELEASE <key>` lines of the coordinator. It answers each `LEASE` line with the result |
-| Coordinator | Can run `coor queue` commands for its reviews and merges, with the settings folder of the main session. It runs no monitor |
-| Workers and scouts | Run no `coor` command |
-
-- A lease is not a claim, and a queue entry is not an approval.
-- Known problem of `coor` 0.1.1: a queue command can say that a lease belongs
-  to a different agent. This occurs when the broker name differs from
-  `agent_id`. Pass `--agent-id <name as coor who lists it>`.
+- `coor` 0.1.1: if a queue command says that a lease belongs to a different
+  agent, pass `--agent-id <name as coor who lists it>`.
 - In broker mode `agent`, the broker does not read GitHub. The agent checks
-  the red-main issue, the head, the base and the change requests.
-- A second session starts its own monitor in its own settings folder. Tell it
-  this. A session below the review tier takes no review slot and no merge
-  slot.
+  the red-main issue, the head, the base and the change requests itself.
+- Send each session that you start the sections "Reach the maintainer",
+  "Setup of a session" and "Admin orders" of the `coor` skill. An order is
+  one direct message under 200 characters, in the words of AGENTS.md
+  **Orders over coor**.
 
-## 2. Set the main loop (heartbeat), then start the team
+## 3. Monitors: the 60-minute nudge
 
-The team runs on events: a finished worker or a review line wakes the
-coordinator. One gap stays: the coordinator can wait for a worker that died
-without a notice, or for a run that never ends. The heartbeat covers it.
+The team runs on events. One gap stays: a worker that died without a
+notice, or a run that never ends. `coor` does not close it, because a
+monitor renews the leases of a dead agent too. The stall check itself is
+step 6 of `.claude/agents/coordinator.md`. The main session only wakes it.
 
-1. Load the deferred tools: `ToolSearch select:CronList,CronCreate,CronDelete`.
-2. `CronList`. If a heartbeat of this skill exists (its prompt starts with
-   `HEARTBEAT start-orchestrator`), keep it. Never create a second one. Delete
-   an old `/goal` orchestrator cron: the heartbeat replaces it.
-3. `CronCreate`, every 60 minutes, session-only, with this prompt:
+1. `ToolSearch select:CronList,CronCreate,CronDelete`, then `CronList`.
+2. If a loop whose prompt starts with `HEARTBEAT start-orchestrator`
+   exists, keep it. Never create a second one.
+3. Else `CronCreate`, every 60 minutes, session-only, with this prompt:
 
-   `HEARTBEAT start-orchestrator. Read GitHub (gh pr list, gh issue list for
-   P1/P2) and ListAgents. If one of our PRs is merge-ready or needs-rework,
-   or a P1/P2 issue is open and unclaimed, and the coordinator made no merge
-   or dispatch for 60 minutes, SendMessage one nudge to the coordinator that
-   names what waits. If the coordinator is not running, start it (section 3).
-   Check that the context scouts scout-1 to scout-4 are alive, and tell the
-   coordinator which one is not. If coor is in use (section 1a), check that
-   the monitor and the wait run, and restart each one that ended. If no
-   coordinator runs, start a context-scout yourself before you read. Give each
-   long read to a scout (AGENTS.md, Heavy reads go through a scout).
-   If nothing is stalled and no scout is missing, answer in one line and do
-   nothing else. No tables.`
+   `HEARTBEAT start-orchestrator. ListAgents. If the coordinator is not
+   running, start it (start-orchestrator, section 4). Else SendMessage it
+   one line: "stall check". If coor is in use, start again a monitor or a
+   wait that ended. List the open `ASK:` comments (one line for each) and
+   show them to the user. Give each long read to a context scout. Answer in one
+   line. No tables.`
 
-4. The loop lives only as long as the main session. Run this section again at
-   each start.
+4. The loop lives only as long as the main session. This is the one loop of
+   this skill. Run this section again at each start.
 
-## 3. Start the coordinator
+## 4. Roles: start the coordinator
 
-Start one agent of type `coordinator` (model Fable; if the model gives a 404,
-start it with `model: opus` and say so). Its brief has:
+Start one agent of type `coordinator`. Its agent file sets its model. If
+that model gives a 404, start it without the model and say so. Its brief
+has:
 
 - the handover file path, if it exists, and the line "check each fact at
   GitHub";
-- the build cap: at most 3 local builds at `-j 6`, the second session's
-  builds included;
-- the standing orders of section 5;
-- the `coor` state of section 1a (in use or not, queue or no queue). With
-  `coor`, the coordinator sends `LEASE <key>` and waits for the result before
-  a claim or a dispatch. It sends `RELEASE <key>` when the work stops. It
-  runs only `coor queue` commands, and `coor lease renew` for its slots. Its
-  workers and scouts run no `coor` command;
+- the limit on local builds of the setup record (without a record it is 1;
+  AGENTS.md **Scouts do not count as builds**), the builds of a second
+  session included, and the capacity that this host declared;
+- the `coor` state of section 2 (in use or not, queue or no queue) and the
+  settings folder for its `coor queue` commands;
 - [the ownership guard](../issue-claims/references/ownership.md): before
   dispatch of a writer or reviewer, the coordinator checks the public claim,
-  owner records and exact head. It records one named worker, reads it back,
-  and passes the record URL, base and starting exact head. A live owner
-  means stand down. Keep the existing claim lifetimes and explicit releases;
-- the rule that a maintainer decision goes to the main session as one line
-  that starts with `ASK:`, and that the coordinator continues with other work.
+  the owner records and the exact head. It records one named worker, reads
+  the record back, and passes the record URL, the base and the starting
+  exact head. A live owner means stand down. Keep the existing claim
+  lifetimes and explicit releases;
+- the rule that a maintainer decision goes to the maintainer session as
+  one line that starts with `ASK:`; the main session of a different account
+  relays it. The coordinator continues with other work (AGENTS.md **ASK,
+  one time, without a stop**);
+- the agent id of the coordinator, and the rule that it names one agent id
+  in the brief of each worker and each reviewer (AGENTS.md **Each record
+  names its agent**).
 
 The coordinator starts and restarts its own four `context-scout` agents
-(`scout-1` to `scout-4`, Haiku). It starts its own workers.
+(`scout-1` to `scout-4`) and its own `issue-worker` agents.
 
-## 4. Reviews and the second session
+## 5. Relay to a second session
 
-The `second-session` skill sets up, changes and stops a second session, and it
-has the line formats and the relay rules. This skill does not start a second
-session. Run that skill if the maintainer wants one.
+The `second-session` skill sets up, changes and stops a second session, and
+it has the line formats. This skill does not start one. Run that skill if
+the maintainer wants one.
 
 - The coordinator cannot message a second session. The main session relays.
-- If no second session takes reviews, the coordinator uses read-only Opus
-  reviews and merges on them. Do not start a Claude PR-reviewer as a fallback
-  unless the maintainer asks.
+- The team does not wait for a second session. If none takes reviews, the
+  coordinator dispatches the `PR-reviewer` agent (`review-prs` skill). Its
+  review with the evidence rows of its level is a counted review (**Review
+  tier**), from each model. The agent is read-only: it changes no branch
+  and no label of a different owner. It runs the commands of its evidence
+  level in its own worktree, inside the build limit.
+- A review request and its relay carry the ownership record URL, the base
+  and the exact head. This applies to a second session and to a read-only
+  review, a delta review included. The dispatcher checks collaborator
+  authority under the guard. A contributor pre-check claims no reviewer
+  ownership. The reviewer reads the record before its work, reads the owner
+  and the head again before a verdict or a label, and does its release at
+  the end, also when the review is skipped or fails. Verify the result and
+  the release before the next dispatch. If the main session dispatches
+  directly, it does these same guard steps.
 
-Review requests and relays carry the ownership record URL, base and exact
-head. This applies to a second session and read-only Opus reviews, including a
-delta review. The dispatcher checks collaborator authority under the guard;
-a contributor pre-check claims no reviewer ownership. Require the reviewer
-to read the record before work, re-read ownership and head before a verdict
-or labels, and release on completion, skip or failure. Verify the result and
-release before another dispatch. If this session dispatches directly, it
-performs these same guard steps; it does not bypass the coordinator's guard.
+## 6. Where the standing orders are
 
-## 5. Standing orders (maintainer, 2026-11-18)
+Each standing order of the maintainer is a rule now. Do not repeat one in a
+brief: name the rule.
 
-- **Do not wait for a second session.** The coordinator resolves
-  conflicts, delta-reviews and merges in batches. A second session is optional
-  for refreshes and for the delta of a refresh.
-- **Delta review.** A merge of main with a hand-resolved conflict (`DELTA`)
-  or new commits get a read-only Opus review of the remerge-diff or of the
-  new commits.
-- **Second review only for P1 floor work** (maintainer, 2026-11-18: "only
-  keep it for P1 Floor work"). A PR under the safety floor that fixes or
-  touches a `P1` issue (unsafe or wrong output) gets a read-only Opus review
-  of the diff on the same head, beside the collaborator's review. Any other
-  PR, floor or not, merges on a collaborator's review alone, pinned to its
-  head. An Opus review that is already running and has found a blocker still
-  counts.
-- **Take over.** A conflicting PR or a `needs-rework` PR of a contributor is
-  ours to fix when it is idle for more than 24 hours, or when the maintainer
-  says "take them over". Drafts are included only on that word. Push to the
-  author's branch only if `maintainerCanModify` is true.
-  These routing orders do not expire a live claim or writer record. Apply
-  issue-claims and the ownership guard first. Any maintainer override must
-  explicitly release the existing owner before a replacement dispatch.
-- **P1 and P2 first.** Close and merge them. A contributor claim with no
-  branch and no PR after 90 minutes is taken over when the maintainer says
-  so.
-- **Decide alone when both sides are kept.** A conflict resolution that keeps
-  both sides and loses no refusal or safety rule is decided and recorded by
-  the coordinator. It asks only when the two sides are exclusive.
-- **Post-merge hold.** After a merge batch, no merge until the queued
-  post-merge run ends, unless the maintainer lifts the hold. A push cancels or
-  replaces the run.
-- **UI PRs need before/after screenshots** in the body, unless the maintainer
-  waives them for that PR.
-- **Never merge:** `held-for-merge`, `needs-maintainer`, disputed PRs, a
-  change to `.github/`, an unfinished draft that the maintainer did not hand
-  over. Never `--admin`, never force-push, merge commits only.
-- **No local test builds for the maintainer.** Do not build a PR branch for
-  him unless he asks.
-- **Terse.** One or two lines for each event. No tables unless asked. Say
-  nothing when nothing changed. The maintainer's token budget is tight.
-- **Private files.** The maintainer's own project files in
-  `testdata/models/` (`fig8.camproj`, `testpart.sc`) are never committed,
-  uploaded, pasted or quoted (#1749).
-
-## 6. After a merge batch
-
-1. Remove `in-review` and `claimed` from each closed issue.
-2. If a process file changed: one `cargo xtask process-bump` in a worktree
-   off the new main, one `chore(process): PROCESS_VERSION <n>` PR, merge it,
-   and comment on #681 (AGENTS.md "Process changes bump `PROCESS_VERSION`").
-3. Tell the coordinator to write `.claude/tmp/coordinator-handover.md` when
-   the maintainer ends the session.
-
-## 7. What this skill does not do
-
-- It does not start or set up a second session (`second-session` skill).
-- It sets one loop only: the 60-minute heartbeat. No other schedule.
-- It does not merge PR #2465 (the trial PR with `held-for-merge`). The
-  maintainer decides that.
+| Order | Home |
+|---|---|
+| Post-merge hold, small batches, never merge a held PR, never `--admin` | AGENTS.md "Merge law" |
+| Take over after 24 hours; the 90-minute `P1` / `P2` claim | AGENTS.md **Take over**, **A claim must be live** |
+| Delta review; the second review of a `P1` PR under the safety floor | AGENTS.md **A clean merge of main keeps its review**, **Review tier** |
+| Screenshots in a UI PR; no build of a PR branch for the maintainer | AGENTS.md "Pull Request Law", **Scouts do not count as builds** |
+| Process bump after a merge batch; `in-review` at the merge | AGENTS.md **Process changes bump `PROCESS_VERSION` and are announced**, **When a PR merges** |
+| The maintainer's own project files (#1749) | AGENTS.md **Private files** |
+| Do not wait for a second session; decide alone when the two sides are kept; the stall check; the handover file | `.claude/agents/coordinator.md` |

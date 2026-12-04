@@ -6,7 +6,7 @@
 
 use super::*;
 
-use crate::operation::{JetLead, JetSide, JetTabsOp, LaserOp};
+use crate::operation::{JetLead, JetSide, LaserOp};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LaserDto {
@@ -54,7 +54,7 @@ impl LaserDto {
                 JetSide::Left => JetSideDto::Left,
                 JetSide::Right => JetSideDto::Right,
             },
-            tabs: p.tabs.as_ref().map(|t| JetTabsDto { count: t.count, width: t.width, at: t.at.clone() }),
+            tabs: p.tabs.as_ref().map(JetTabsDto::from_op),
             feed: p.feed,
             power: p.power,
             pierce_time: p.pierce_time,
@@ -82,7 +82,7 @@ impl LaserDto {
                 JetSideDto::Left => JetSide::Left,
                 JetSideDto::Right => JetSide::Right,
             },
-            tabs: self.tabs.as_ref().map(|t| JetTabsOp { count: t.count, width: t.width, at: t.at.clone() }),
+            tabs: self.tabs.as_ref().map(JetTabsDto::to_op),
             feed: self.feed,
             power: self.power,
             pierce_time: self.pierce_time,

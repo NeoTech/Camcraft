@@ -24,4 +24,5 @@ mod radial_step;
 mod shape_masks;
 mod slot_round_ends;
 mod slot_start_exit;
+mod trace_start_exit;
 mod trochoid_slot;

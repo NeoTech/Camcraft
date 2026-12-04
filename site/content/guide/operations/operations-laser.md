@@ -62,6 +62,14 @@ Without picks it cuts the through-silhouette of the model.
 kerf off the part on the waste side. One through-cut is made at the sheet
 top; there are no depth steps.
 
+**Tabs.** **Hold with tabs** leaves uncut gaps of **Tab width** that hold
+a part in the sheet. **Automatic tabs** lays a count of tabs, or a tab
+each spacing, evenly around each outer contour, clear of sharp corners.
+With a spacing, no cut between two tabs is longer than the spacing: if a
+tab must move off a corner, CamCraft adds one more tab.
+A tab position holds the contour nearest its X, Y. A contour override
+gives the contour nearest its point its own automatic tabs, or none.
+
 **Power.** The power is a percent of the source's maximum: more than 0
 and at most 100. The page names a power out of that range, and the
 command refuses it.

@@ -51,8 +51,11 @@ fn shares(a: &[f64], b: &[f64]) -> bool {
 
 /// The lead room of band `i`: its center, with a fence around each ring of
 /// another band that is cut on a level band `i` cuts. `None` when no other
-/// band shares a level (the room is the center, as before #2677).
-pub(super) fn room(planned: &[Planned], i: usize) -> Result<Option<Region>, GenError> {
+/// band shares a level (the room is the center, as before #2677). On the
+/// Outside side the center is the region a lead stays out of, so the fence
+/// joins it; on the Inside side (#4303's radial bands) it is the region a
+/// lead stays in, so the fence is cut out of it.
+pub(super) fn room(planned: &[Planned], i: usize, inside: bool) -> Result<Option<Region>, GenError> {
     let Some(me) = planned.get(i) else { return Ok(None) };
     let mut fence = Region::empty();
     for (j, other) in planned.iter().enumerate() {
@@ -72,6 +75,9 @@ pub(super) fn room(planned: &[Planned], i: usize) -> Result<Option<Region>, GenE
         return Ok(None);
     }
     let fence = fence.difference(&band_sweep(&me.band.center, OWN_GAP)?)?;
+    if inside {
+        return Ok(Some(me.band.center.difference(&fence)?));
+    }
     Ok(Some(me.band.center.union(&fence)?))
 }
 
@@ -83,7 +89,8 @@ pub(super) fn flush(
     p: &ContourParams,
     sink: &mut Sink<'_>,
 ) -> Result<(), GenError> {
-    let rooms = (0..planned.len()).map(|i| room(planned, i)).collect::<Result<Vec<_>, _>>()?;
+    // The whole-model bands are cut from the Outside side (#2677).
+    let rooms = (0..planned.len()).map(|i| room(planned, i, false)).collect::<Result<Vec<_>, _>>()?;
     for (mut pl, room) in planned.drain(..).zip(rooms) {
         pl.band.room = room;
         emit_band(b, &pl.band, p, &pl.lad, pl.pick, pl.exit, sink.said, sink.lead_notes, sink.tally)?;

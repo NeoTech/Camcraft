@@ -53,6 +53,7 @@ mod browser_open;
 mod donate;
 // #2384: the Home button and the recent projects start page.
 pub(crate) mod home;
+mod tips;
 // #2428: top-band Settings dropdown and startup update-available notice.
 mod settings_drop;
 pub(crate) mod settings_moved;
@@ -86,6 +87,8 @@ mod icons;
 mod op_icons;
 mod tool_icons;
 mod layout;
+// #5228: the workspace layout seam - the only home of the dock engine.
+pub(crate) mod workspace;
 mod load_field;
 mod pass_start_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
@@ -184,6 +187,8 @@ mod guided_setup;
 mod setup_settings_page;
 mod setup_post_page;
 mod setup_rotary_page;
+// #3592: the trunnion-mount rows of a setup's Machine page.
+mod setup_trunnion_page;
 // #509: one fixture's row on the Fixtures page, sized to the pane.
 mod fixture_rows;
 mod fixtures_page;
@@ -193,6 +198,7 @@ mod locate_form;
 mod setup_align_pick;
 pub(crate) use setup_align_pick::align_text;
 // #330: the Setups page's lay-on-a-plane row.
+mod model_align_row;
 mod setup_plane_pick;
 mod setup_axis_pick;
 mod setup_orient_pick;
@@ -209,6 +215,7 @@ mod setup_sheet_job_row;
 // (user review 2026-11-06): the frame, the Geometry pick block, the
 // params dispatcher and its kind-family pages, the shared widgets.
 mod fields;
+mod fields_search;
 mod geo_page;
 #[cfg(test)]
 pub(crate) use boundary::hints as boundary_hints;
@@ -223,8 +230,11 @@ mod probe_page;
 // #670: the Plasma Profile's page.
 mod plasma_page;
 mod waterjet_page;
+mod sheet_tabs_page;
 // #4081: the Laser Profile's page.
 mod laser_page;
+// #4587: the Center Punch's page.
+mod punch_page;
 mod wire_page;
 // #541: the Sinker Burn's fields.
 mod sinker_page;
@@ -238,6 +248,7 @@ mod deburr_page;
 mod mill2d_more_page;
 mod vcarve_page;
 mod mill2d_page;
+mod contour_finish_rows;
 // #1815: 2D Pocket's "Rest machining" group on the Passes tab.
 mod rest_pocket_page;
 mod mill3d_page;
@@ -267,12 +278,16 @@ mod file_drop;
 mod setup_file_drop;
 mod gen_overlay;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
-mod browser_tree;
+pub(crate) mod browser_tree;
 // #155: Pause / Home entry rows and their menu.
+mod browser_models;
 mod tree_entry;
 mod browser_pane;
 mod tree_menu;
 pub(crate) mod fixture_menu;
+mod model_group_menu;
+mod model_group_page;
+mod tree_disclosure;
 // #339 slice 6: the fixture library's Save / Insert dialogs.
 pub(crate) mod fixture_library_dialog;
 pub(crate) mod fixture_vise_dialog;
@@ -315,6 +330,8 @@ mod world_verts;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) mod test_harness;
 #[cfg(test)]
 mod heights_tests;
 #[cfg(test)]
@@ -370,6 +387,8 @@ mod program_info_tests;
 #[cfg(test)]
 mod post_dialog_tests;
 #[cfg(test)]
+mod post_dialog_overflow_tests;
+#[cfg(test)]
 mod setup_post_gap_tests;
 #[cfg(test)]
 mod colorvision_tests;
@@ -385,6 +404,8 @@ mod ribbon_icon_tests;
 mod plasma_ribbon_tests;
 #[cfg(test)]
 mod waterjet_ribbon_tests;
+#[cfg(test)]
+mod sheet_tabs_page_tests;
 #[cfg(test)]
 mod machine_mode_tests;
 #[cfg(test)]

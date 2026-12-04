@@ -17,7 +17,9 @@ the checks, and a recipe.
 ## What it needs
 
 - A machine that tilts in two directions: `tilthead.mch` is the only shipped
-  file with two tilting rotaries. The Doosan and microARC 4 files have a
+  file with two tilting rotaries. The example trunnion `ac-trunnion-mach4.mch`
+  tilts with A and turns the part with C, but its post `mach4.cps` refuses a
+  simultaneous move. The Doosan and microARC 4 files have a
   single A table, which can reach a pose only in the plane across A; the
   machine check refuses a pose it cannot reach.
 - A post that writes TCP: `fanuc.cps` or `doosan-dnm.cps`. Every other

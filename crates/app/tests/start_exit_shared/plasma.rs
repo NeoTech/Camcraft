@@ -77,6 +77,9 @@ fn plasma_op(picks: PathPicks) -> PlasmaOp {
         cut_height: None,
         pierce_delay: None,
         picks,
+        rules: Default::default(),
+        tabs: None,
+        leads: Default::default(),
     }
 }
 

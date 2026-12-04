@@ -166,6 +166,7 @@ pub(super) fn pocket_arms(
             lag_deg,
             max_tilt_deg,
             passes,
+            chord_tolerance,
             picks: _,
         } => {
             w(h, *tolerance);
@@ -188,6 +189,13 @@ pub(super) fn pocket_arms(
                 w(h, v);
             }
             h.write_u32(*passes);
+            // #4627: only a stated chord tolerance digests (a tag
+            // byte, then the number), so the ladder's stamp from
+            // before it, and its stamp at Auto, both keep still.
+            if let Some(c) = chord_tolerance {
+                h.write_u8(0x51);
+                w(h, *c);
+            }
         }
         _ => {}
     }

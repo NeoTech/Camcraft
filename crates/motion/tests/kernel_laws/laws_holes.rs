@@ -27,12 +27,13 @@ fn hole_spec(limit: f64) -> Spec {
 #[test]
 fn circular_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
+        // #3755: the rings of a level link at depth: no lift, one entry.
         ("disc Inside",
-         "lifts 3 named 0 re 3 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 4 (plunge 0 ramp 0 helix 4 rapid 0) | over 8 worst 180 full 1 | fallback 0",
-         "link L6"),
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 11 worst 180 full 1 | fallback 0",
+         "L6"),
         ("disc Outside",
-         "lifts 3 named 0 re 3 | cross 0 leave 0 | entry air 0 hole 0 col 1 solid 3 (plunge 0 ramp 0 helix 3 rapid 0) | over 3 worst 180 full 3 | fallback 0",
-         "link L6"),
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 4 worst 180 full 3 | fallback 0",
+         "L6"),
     ];
     let square = region(vec![rect(-12.0, -12.0, 12.0, 12.0)]);
     let mut cases = Vec::new();

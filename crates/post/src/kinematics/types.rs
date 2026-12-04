@@ -49,6 +49,8 @@ pub struct RotaryAxisConfig {
     pub zero_offset_deg: f64,
     /// Whether safe-retract re-wrapping targets `[0, 360)` rather than signed `[-180, 180]`.
     pub rollover: bool,
+    /// This axis's own sign convention (#3590); `None` uses the machine-level `sign`.
+    pub sign: Option<RotarySignConvention>,
 }
 
 /// Machine geometry and solver parameters for a table-table XYZAC mill.
@@ -68,7 +70,8 @@ pub struct AcTrunnionConfig {
     pub wcs_offset: [f64; 3],
     /// Machine work-datum shift subtracted from machine coordinates (`xyz = P_mach - work_datum`, mm).
     pub work_datum: [f64; 3],
-    /// Sign convention between programmed `A/C` angles and physical right-hand rotation.
+    /// Machine-level sign convention between programmed `A/C` angles and physical
+    /// right-hand rotation, for an axis that states none of its own.
     pub sign: RotarySignConvention,
     /// Pole threshold on `||k_c x tool_axis||`; below this, `C` holds its previous modal value.
     pub pole_sin_tol: f64,
@@ -89,6 +92,7 @@ impl Default for AcTrunnionConfig {
                 travel: Some((-110.0, 30.0)),
                 zero_offset_deg: 0.0,
                 rollover: false,
+                sign: None,
             },
             c: RotaryAxisConfig {
                 name: "C".to_string(),
@@ -96,6 +100,7 @@ impl Default for AcTrunnionConfig {
                 travel: None,
                 zero_offset_deg: 0.0,
                 rollover: false,
+                sign: None,
             },
             spindle_axis: [0.0, 0.0, 1.0],
             a_pivot: [0.0, 0.0, 0.0],
@@ -132,8 +137,12 @@ pub struct ValidatedTrunnion {
     pub wcs_offset: [f64; 3],
     /// Machine work-datum origin shift (mm).
     pub work_datum: [f64; 3],
-    /// Sign convention between programmed and physical rotary angles.
+    /// Machine-level sign convention between programmed and physical rotary angles.
     pub sign: RotarySignConvention,
+    /// Resolved sign convention of the `A` axis (its own, else the machine's).
+    pub sign_a: RotarySignConvention,
+    /// Resolved sign convention of the `C` axis (its own, else the machine's).
+    pub sign_c: RotarySignConvention,
     /// Normalized sine tolerance identifying a `C` pole.
     pub pole_sin_tol: f64,
     /// Cost weight per degree of `A` motion.

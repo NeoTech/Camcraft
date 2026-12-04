@@ -3,7 +3,6 @@
 
 use camcraft_app::operation;
 
-use crate::machine_modes;
 use crate::state::State;
 
 use super::TYPES;
@@ -29,12 +28,6 @@ pub(in crate::egui_app) enum Cmd {
     Stock,
     Origin,
     Tools,
-    /// The machine door (the ribbon law): one cell that opens the
-    /// workspaces of `machine_modes::MACHINE_MODES` and wears the
-    /// current one's plain caption. Switching mounts the kind's
-    /// built-in reference through `LoadBuiltinMachine`, so the change
-    /// rides undo like every other setup move.
-    Machine,
     Create(usize),
     /// The dropdown button of a folded section (M6.2): it carries the
     /// section's label, never a faceless chevron - the cell's whole
@@ -217,15 +210,13 @@ fn door_label(s: operation::Section) -> &'static str {
     }
 }
 
-pub(in crate::egui_app) fn text_of(c: Cmd, state: &State) -> String {
+pub(in crate::egui_app) fn text_of(c: Cmd) -> String {
     match c {
         // The overflow button wears the section's name plus an
         // ellipsis - "Milling 3D…" reads as "the rest of this is in
         // here", which is exactly the law the dropdown keeps (M6.2:
-        // a labeled door, never a faceless chevron). The machine door
-        // wears the same invitation: the ellipsis says "a list opens".
+        // a labeled door, never a faceless chevron).
         Cmd::More(s) => door_label(s).to_owned(),
-        Cmd::Machine => machine_modes::short_caption(camcraft_app::machine::kind_of(&state.world)).to_owned(),
         Cmd::View | Cmd::Theme => label_of(c).to_owned(),
         // The ribbon caption is registry data (M5.0.2) - imgui's strings,
         // same order as the Create cells below. The list here is built
@@ -265,12 +256,6 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Stock => "Stock definition".into(),
         Cmd::Origin => "Work offset (WCS)".into(),
         Cmd::Tools => "Tool library".into(),
-        // The cell's caption already says which workspace is running;
-        // the tip says what a click does, and how to undo it.
-        Cmd::Machine => format!(
-            "Switch the workspace: {} (mounts the kind's built-in machine, undoable)",
-            machine_modes::modes_phrase()
-        ),
         Cmd::Create(i) => {
             // The tool-less swap first (imgui's law, ribbon.rs:138):
             // an empty tool list is the deeper trouble - nothing

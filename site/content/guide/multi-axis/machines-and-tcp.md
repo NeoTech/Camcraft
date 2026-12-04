@@ -25,8 +25,9 @@ rotary part carries an `axis` direction (the line it turns about), a
 
 - **Table-table or table-only (a trunnion or a 4th-axis table).** The rotary
   turns the work. In the shipped set this is `doosan-dnm.mch` and
-  `tormach-770mx-microarc4.mch`, each with one A table about X. The
-  part sits on the rotary, so the work offset must lie on the rotary's
+  `tormach-770mx-microarc4.mch`, each with one A table about X, and the
+  example trunnion `ac-trunnion-mach4.mch` (A about X carrying a C platter;
+  its numbers are invented). The part sits on the rotary, so the work offset must lie on the rotary's
   centreline (see [Indexed work](@/guide/multi-axis/indexed.md)).
 - **Head-head or tilt-head.** The rotaries carry the spindle, so the part
   stays still. `tilthead.mch` is this: A about X, then B about Y, then the

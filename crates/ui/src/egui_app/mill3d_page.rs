@@ -159,7 +159,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            pass_start, picks: _,
+            chord_tolerance, pass_start, picks: _,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -366,6 +366,34 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball stays within it");
                 hint(ui, "stepdown follows from cusp height and tool - it is not a second knob");
+                // #4627/#5073: the field feeds `chord_budget`, which the
+                // ring fits, the shadow march, the raster, the polar
+                // family, morph and flow read. Pencil and Corner walk
+                // crease loci and Geodesic marches iso contours of the
+                // boundary's distance field - none of them fits lines
+                // or arcs against this budget, so the row stays off
+                // there: a value the op ignores is not a control.
+                if matches!(
+                    pattern,
+                    camcraft_app::finishing3d::FinishPattern::Waterline
+                        | camcraft_app::finishing3d::FinishPattern::Parallel
+                        | camcraft_app::finishing3d::FinishPattern::ParallelMulti
+                        | camcraft_app::finishing3d::FinishPattern::Scallop
+                        | camcraft_app::finishing3d::FinishPattern::SteepShallow
+                        | camcraft_app::finishing3d::FinishPattern::Ramp
+                        | camcraft_app::finishing3d::FinishPattern::Radial
+                        | camcraft_app::finishing3d::FinishPattern::Spiral
+                        | camcraft_app::finishing3d::FinishPattern::MorphSpiral
+                        | camcraft_app::finishing3d::FinishPattern::Contour
+                        | camcraft_app::finishing3d::FinishPattern::Project
+                        | camcraft_app::finishing3d::FinishPattern::Flat
+                        | camcraft_app::finishing3d::FinishPattern::Blend
+                        | camcraft_app::finishing3d::FinishPattern::Morph
+                        | camcraft_app::finishing3d::FinishPattern::Flow
+                ) {
+                    auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
+                    hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
+                }
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));

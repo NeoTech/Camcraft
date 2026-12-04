@@ -8,7 +8,7 @@
 //! in the app layer (`camcraft_app::machine::{chain, draft}`): this
 //! file draws the rows and calls the draft on a click.
 
-use egui::{ComboBox, DragValue, Id, Label, Response, RichText, TextEdit, Ui};
+use egui::{ComboBox, Id, Label, Response, RichText, TextEdit, Ui};
 
 use camcraft_app::machine::chain::{suggested_letter, AxisRow, Place, Step};
 use camcraft_app::machine::chain_view::ChainView;
@@ -238,7 +238,11 @@ fn row_fields(ui: &mut Ui, r: &AxisRow) -> Option<Edit> {
         // comes or goes above does not take the focus mid-edit.
         for (c, word) in a.iter_mut().zip(["x", "y", "z"]) {
             let id = ("machine-axis-dir", &r.pointer, word);
-            let d = ui.push_id(id, |ui| ui.add(DragValue::new(c).speed(0.01).max_decimals(4))).inner;
+            // #5038: the seam's commit policy - focus without typing writes nothing.
+            let field = super::fields::numeric::Field { max_decimals: Some(4), ..super::fields::numeric::Field::new(0.01) };
+            let d = ui.push_id(id, |ui| super::fields::numeric::add(ui, c, super::fields::numeric::UNBOUNDED, field)).inner;
+            // #5038: each cell names its axis and component (#1119).
+            let d = super::fields::named(d, &format!("{} axis {word}", r.name));
             changed |= d.on_hover_text(format!("{} axis {word}: any direction, not only ±X, ±Y, ±Z", r.name)).changed();
         }
     });

@@ -14,6 +14,8 @@
 //! (tools schema) and motion::finishing3d (raster_seam).
 //! Gate map (#3331): covers app::operation (generate: the Facing, Profile
 //! Rough and Profile Finish picks), app::commands (EditOperationParams).
+//! Slice 2 (`start_exit_shared/turning_od.rs`): app::operation (generate:
+//! the Chamfering, Taper Turning and Multi-Pass Turning arms; pick_kinds).
 //! Gate map (#3329, `start_exit_shared/pocket3d.rs`): covers
 //! app::operation (generate: the 3D Pocket arm, pick_kinds), app::mcp
 //! (tools schema), motion::machining3d (level_seam, picked).
@@ -21,6 +23,8 @@
 //! motion::sinker_picks, app::operation (sinker_op, sinker_side_op).
 //! #3329 (`start_exit_shared/finish3d.rs`): app::operation (generate,
 //! the 3D Finish arm; pick_kinds) and motion::finishing3d (finish_seam).
+//! Gate map (#3325, `start_exit_shared/trace.rs`): covers app::operation
+//! (generate: the Trace arm; pick_kinds), motion::machining2d (trace_picks).
 
 // #3333: the sinker kinds' orbit picks and side-move picks.
 #[path = "start_exit_shared/sinker.rs"]
@@ -43,6 +47,9 @@ use serde_json::{json, Value};
 // #3331: the turning kinds' picks, in the lathe (Z, X) plane.
 #[path = "start_exit_shared/turning.rs"]
 mod turning;
+// #3331 slice 2: Chamfering, Taper Turning and Multi-Pass Turning.
+#[path = "start_exit_shared/turning_od.rs"]
+mod turning_od;
 
 fn call(s: &mut Server, name: &str, args: Value) -> (bool, Value) {
     let msg = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
@@ -63,7 +70,8 @@ fn job() -> Server {
 #[test]
 fn a_pick_on_a_kind_that_does_not_take_it_names_the_kind_and_the_reason() {
     let mut s = job();
-    for (kind, label) in [("2D Offset", "2D Offset"), ("2D Pocket", "2D Pocket"), ("Trace", "Trace")] {
+    // #3325: the Trace takes its picks now (`start_exit_shared/trace.rs`).
+    for (kind, label) in [("2D Offset", "2D Offset"), ("2D Pocket", "2D Pocket")] {
         let (err, r) = call(&mut s, "add_operation", json!({ "kind": kind, "tool": "EM-1000-4FL", "name": "Op" }));
         assert!(!err, "{kind}: {r}");
         for (role, what) in [("start", "start point"), ("exit", "exit point")] {
@@ -93,6 +101,8 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             OpType::Finish3D => assert_eq!(cap, PickCapability::Raster, "the 3D finish takes a raster corner"),
             // #3329: the Deburr's chain cut first and its chain cut last.
             OpType::Deburr => assert_eq!(cap, PickCapability::Chain, "the deburr takes an edge chain pick"),
+            // #3325: the Trace's loop cut first and its loop cut last.
+            OpType::Trace => assert_eq!(cap, PickCapability::Chain, "the trace takes a pick on one of its loops"),
             // #3329: the 3D Pocket's descent place and the end of its last pass.
             OpType::Pocket3D => assert_eq!(cap, PickCapability::Region, "the 3D pocket takes a region pick"),
             OpType::WireContour => assert_eq!(cap, PickCapability::Threading, "the wire takes its threading point"),
@@ -102,8 +112,13 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             OpType::Face => assert_eq!(cap, PickCapability::Raster, "the face takes a raster pick"),
             // #3328: the first hole and the last hole of the list.
             OpType::Drill | OpType::Bore | OpType::Thread => assert_eq!(cap, PickCapability::HoleOrder, "{}: a hole order pick", k.label),
-            // #3331 slice 1: a point in the lathe (Z, X) plane.
-            OpType::Facing | OpType::ProfileRough | OpType::ProfileFinish => {
+            // #3331 slices 1 and 2: a point in the lathe (Z, X) plane.
+            OpType::Facing
+            | OpType::ProfileRough
+            | OpType::ProfileFinish
+            | OpType::Chamfering
+            | OpType::TaperTurning
+            | OpType::MultiPassTurning => {
                 assert_eq!(cap, PickCapability::Meridian, "{} takes a lathe-plane pick", k.label)
             }
             // #3325: both slot kinds take endpoint picks.
@@ -213,6 +228,10 @@ mod finish3d;
 // #3329: the Deburr takes a start and an exit pick.
 #[path = "start_exit_shared/deburr.rs"]
 mod deburr;
+
+// #3325: the Trace takes a start and an exit pick on its closed loops.
+#[path = "start_exit_shared/trace.rs"]
+mod trace;
 
 // #3329: the 3D Pocket takes a start and an exit pick.
 #[path = "start_exit_shared/pocket3d.rs"]

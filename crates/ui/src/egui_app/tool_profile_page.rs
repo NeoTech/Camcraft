@@ -16,7 +16,6 @@
 use egui::{Align2, Color32, FontId, Pos2, Sense, Shape, Stroke, Ui, Vec2};
 
 use camcraft_app::spun::{SpunPoint, SpunProfile};
-use camcraft_app::tool_body_view;
 use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
 
@@ -195,7 +194,8 @@ fn profile_view(ui: &mut Ui, state: &mut State, u: Unit) {
     points_table(ui, state, u);
     let tool = state.tool_ui.to_tool();
     let points = state.tool_profile_ui.points.clone();
-    let check = if points.is_empty() { Err("No holder: the tool has none.".to_owned()) } else { tool_body_view::spun_preview(&tool, &points) };
+    // #2685: the same memoised check the preview reads - one per changed draft.
+    let check = if points.is_empty() { Err("No holder: the tool has none.".to_owned()) } else { super::tool_preview_inputs::holder_check(&tool, &points) };
     let cutter = camcraft_app::tool_cutter::shown(&tool, state.editor_tool_cutter().as_ref()).map(|c| c.outline()).unwrap_or_default();
     let holder: Vec<(f64, f64)> = check.as_ref().map_or_else(|_| points.iter().map(|p| (p.z, p.r)).collect(), SpunProfile::outline);
     side_view(ui, &tool, (&cutter, true), (&holder, check.is_ok()), u);
@@ -290,12 +290,14 @@ pub(super) fn points_grid(ui: &mut Ui, u: Unit, points: &mut [SpunPoint], editab
 /// A compact unit-lens length cell (the `fields::num` law, narrower).
 /// Inside an open property row the row's label names it (#1119).
 pub(super) fn len_cell(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Response {
-    let w = [54.0, ui.spacing().interact_size.y];
+    use super::fields::numeric::{Field, UNBOUNDED, add};
+    let size = Some(egui::vec2(54.0, ui.spacing().interact_size.y));
+    // #5038: the seam's commit policy - focus without typing writes nothing.
     let r = if u == Unit::Millimeters {
-        ui.add_sized(w, egui::DragValue::new(v).speed(0.1))
+        add(ui, v, UNBOUNDED, Field { size, ..Field::new(0.1) })
     } else {
         let mut d = units::to_display(*v, u);
-        let r = ui.add_sized(w, egui::DragValue::new(&mut d).speed(0.1 / 25.4));
+        let r = add(ui, &mut d, UNBOUNDED, Field { size, ..Field::new(0.1 / 25.4) });
         if r.changed() {
             *v = units::from_display(d, u);
         }

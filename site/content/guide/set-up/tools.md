@@ -66,10 +66,12 @@ the tool in a project and in a library. Import matches tools by name, not
 by part number.
 
 A tap stores its hand. The tap editor has a **Left-hand tap (posting
-unavailable)** checkbox; older tools are right-hand. No built-in post
-writes a left-hand tapping cycle, so CamCraft refuses a left-hand tap at
-posting, before any NC file is written. The message names the operation and
-the tool: `<operation>: left-hand tap <tool> is not supported by posting`.
+unavailable)** checkbox; older tools are right-hand. The Haas post writes
+a left-hand rigid tap as G74 under M04. Each other built-in post writes no
+left-hand tapping cycle, so CamCraft refuses a left-hand tap on it at
+posting, before any NC file is written. The message names the operation:
+`operation <operation>: is a left-hand tap, but this post script does not
+declare leftHandTapping ...`.
 Right-hand output is unchanged. The hand travels with the tool in
 projects, tool libraries and undo.
 
@@ -92,6 +94,24 @@ view appears while a Pick button is armed for a tip or axis pick.
 
 A **Waterjet nozzle** is a tool kind for waterjet machines (see
 [Machine types](@/guide/check-and-post/machines.md)).
+
+**T-slot, keyseat and dovetail cutters** cut an undercut, with a
+[Slot Undercut](@/guide/operations/operations-2d.md#slot-undercut)
+operation. The diameter is the head's, the flute length is the head's
+height, and the shank diameter and length are the neck's. A dovetail also
+has a **Flank angle**, the angle between its bottom face and its flank, and
+a **Corner radius**, the radius of its tip corner. The head is widest at
+that corner's equator, one corner radius above the tip; a corner radius of
+0 is a sharp corner. The undercut geometry, the gouge checks and the stock
+simulation read the corner radius, and the tool editor shows it.
+
+A **Lollipop cutter** has a ball head on a narrower neck. The diameter is
+the ball's. The flute length states where the neck leaves the ball, not the
+ball's height: the ball continues to one diameter above the tip. A 10 mm
+ball with a 4 mm neck accepts a flute length from 5 mm to about 9.583 mm; a
+flute length of 10 mm is refused. The shank diameter and length are the
+neck's, and the stated cutter must contain the whole ball. The gouge checks
+and the stock simulation judge the whole ball.
 
 **Centre cutting (may plunge into solid)** states whether the cutter can
 plunge into material. Set it from the real tool's specification. Turning
@@ -431,7 +451,7 @@ numbers that match the real machine's tool table before posting.
 | `replace would remove tool` | Keep that tool in the library or assign another tool to the named operation. |
 | A retained or imported body does not fit | Correct the tool and body dimensions or placement. The import applies nothing. |
 | A mate is absent or ambiguous | Supply the required frames and select the named target and piece coordinate systems. |
-| `<operation>: left-hand tap <tool> is not supported by posting` | Use a right-hand tap, or thread another way. No post writes a left-hand cycle. |
+| `operation <operation>: is a left-hand tap, but this post script does not declare leftHandTapping ...` | Use the Haas post, which writes a left-hand tap as G74. On each other post, use a right-hand tap or thread another way. |
 | `would both post as T` | Give the two named tools distinct controller numbers. |
 
 These checks do not replace measurement, a correct machine tool table or

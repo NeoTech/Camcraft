@@ -13,7 +13,7 @@ use crate::egui_app::theme::Tokens;
 
 use super::cmd::{Cmd, ribbon_plan, text_of, tip_of};
 use super::gates::{enabled, follow_gate, icon_of, toggled};
-use super::mode_tabs::{machine_drop, ribbon_tabs};
+use super::mode_tabs::ribbon_tabs;
 use super::ribbon_layout::{ribbon_cells, view_rows_of};
 use super::run::{run_cmd, toggle_pin};
 use super::section_drop::section_drop;
@@ -31,7 +31,7 @@ pub fn ribbon(
 ) {
     let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
     painted::strip_bg(ui.painter(), rect, pal);
-    let base = ui.id().with("ribbon");
+    let base = ui.scope_id().with("ribbon");
     // The workspace tabs sit above the cells: the
     // active machine mode is one click away, and the switch is the same
     // undoable `LoadBuiltinMachine` the Machine door queues.
@@ -43,13 +43,14 @@ pub fn ribbon(
     let donate_left = crate::egui_app::donate::draw(ui, state, pal, icons, band);
     let home_left = crate::egui_app::home::button(ui, state, pal, icons, band, donate_left - pal.item_spacing_x);
     let settings_left = crate::egui_app::settings_drop::button(ui, state, pal, band, home_left - pal.item_spacing_x);
+    let help_left = crate::egui_app::tips::help_button(ui, state, pal, band, settings_left - pal.item_spacing_x);
     crate::egui_app::update_notice::draw(
         ui,
         state,
         pal,
         band,
         tabs_right + pal.item_spacing_x,
-        settings_left - pal.item_spacing_x,
+        help_left - pal.item_spacing_x,
     );
     let body = Rect::from_min_max(egui::Pos2::new(rect.left(), band.bottom()), rect.max);
     // The plan is read fresh every frame from the two facts it is a
@@ -74,11 +75,11 @@ pub fn ribbon(
             ui,
             base.with(cell.salt),
             cell.rect,
-            &text_of(c, state),
+            &text_of(c),
             pal,
             enabled(c, state),
             toggled(c, state),
-            icon_of(c, state).and_then(|i| icons.and_then(|s| s.texture(i))),
+            icon_of(c).and_then(|i| icons.and_then(|s| s.texture(i))),
         );
         // The pin gesture lives at the cell, not in a command: the
         // right-click that answers it names itself in every live tip
@@ -113,18 +114,21 @@ pub fn ribbon(
         }
     }
     // Group captions (#948): under each group's cells when they fit the
-    // group's span. A single-door group (Milling 2D, Drilling ...) is one
+    // group's span and its GAP / 2 bleed (ribbon_layout). A single-door group (Milling 2D, Drilling ...) is one
     // narrow cell that already names its section, so its caption is
     // skipped rather than run under the neighbour's.
     let caption_top = body.top() + pal.ribbon_cell_top_gap + pal.cell_h + pal.ribbon_caption_gap;
     for (mid, width, title) in captions {
         painted::caption(ui, mid, width, title, body, pal, caption_top);
     }
+    // The dividers part the cells and stop above the caption row: a
+    // caption may bleed GAP / 2 past its span (ribbon_layout, #659).
+    // `divider` ends its line 4 px above the rect's bottom.
+    let cells_band = Rect::from_min_max(body.min, egui::Pos2::new(body.right(), caption_top + 4.0));
     for dx in dividers {
-        painted::divider(ui.painter(), dx, body, pal);
+        painted::divider(ui.painter(), dx, cells_band, pal);
     }
     section_drop(ui, state, pal, base, &drops, before);
-    machine_drop(ui, state, pal, base, &cells, rect);
     // The View door's dropdown (layout.rs): the panel toggles and the
     // layout reset, same popup law as the doors above.
     if state.ribbon_view_open {
@@ -184,7 +188,7 @@ pub fn ribbon(
             egui::Align2::RIGHT_CENTER,
             top,
             egui::FontId::proportional(pal.font_row),
-            pal.text_faint,
+            pal.text_dim,
         );
         if !bottom.is_empty() {
             painter.text(
@@ -192,7 +196,7 @@ pub fn ribbon(
                 egui::Align2::RIGHT_CENTER,
                 bottom,
                 egui::FontId::proportional(pal.font_row),
-                pal.text_faint,
+                pal.text_dim,
             );
         }
     }
