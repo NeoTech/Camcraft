@@ -356,7 +356,7 @@ fn s_add_op() -> Value {
             "tool": { "type": "string", "description": "A document tool name (add_tool first). Required, except for a kind that mounts no tool (list_operation_types says \"mounts_tool\": false): omit it there; naming one is refused." },
             "name": { "type": "string", "description": "Operation name; defaults to the kind's label plus a number." },
             "source": { "type": "string", "description": "\"stock\" (default), a model name, or a placed DXF profile's name." },
-            "params": { "type": "object", "description": "Fields to change from the kind's defaults." }
+            "params": { "type": "object", "description": "Fields to change from the kind's defaults, plus optional spindle_rpm (positive number or null) to override the tool's spindle speed." }
         }),
         &["kind"],
     )
@@ -378,7 +378,7 @@ fn s_edit_op() -> Value {
     let region: Vec<&str> = crate::operation::KindInfo::ALL.iter().filter(|k| k.pick() == crate::operation::PickCapability::Region).map(|k| k.label).collect();
     let params = format!("{params} Region picks, taken by {}: each level's first pass starts at its point nearest the start pick (a ring is re-seated there, a zigzag row chain starts at its nearer end) and the descent rides the entry rule; the last pass ends at its point nearest the exit pick; the X and Y are read; refused under Adaptive and with Rest roughing.", region.join(", "));
     let params = format!(
-        "{params} Trochoidal Slot picks select the nearest authored end in model X and Y. The start chooses the bore and the exit chooses the opposite cap. An exit pick alone puts the bore at the other end."
+        "{params} Trochoidal Slot picks select the nearest authored end in model X and Y. The start chooses the bore and the exit chooses the opposite cap. An exit pick alone puts the bore at the other end. spindle_rpm (positive number, or null to clear) overrides the tool's spindle speed for this operation."
     );
     obj(
         json!({

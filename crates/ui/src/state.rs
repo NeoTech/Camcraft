@@ -553,6 +553,9 @@ pub enum CommandKind {
     /// The op menu's Suppress / Unsuppress row (#110): left out of the
     /// posted program, toolpath kept - one undo unit.
     SuppressOperation { name: String, suppressed: bool },
+    /// Per-operation spindle speed override on the Feeds tab (#5172):
+    /// `None` clears the override so the operation posts the tool's speed.
+    EditOperationSpindleRpm { name: String, spindle_rpm: Option<f64> },
     /// The operation list's Pause / Home entries (#155): add, change,
     /// suppress - each one undo unit.
     ProgramEntry(EntryVerb),
@@ -4000,6 +4003,19 @@ impl State {
                         };
                     }
                     Err(err) => self.refuse(ErrorScope::Operation, format!("suppression not changed: {err}")),
+                }
+            }
+            CommandKind::EditOperationSpindleRpm { name, spindle_rpm } => {
+                match EditOperationParams::with_spindle_rpm(&self.world, &name, spindle_rpm) {
+                    Ok(command) => {
+                        self.history.execute(&self.world, command);
+                        self.doc_version += 1;
+                        self.status = match spindle_rpm {
+                            Some(rpm) => format!("spindle speed for {name} set to {rpm:.0} rpm"),
+                            None => format!("spindle speed override cleared for {name}"),
+                        };
+                    }
+                    Err(err) => self.refuse(ErrorScope::Operation, format!("spindle speed not changed: {err}")),
                 }
             }
             CommandKind::SetPerOpOutput(per_op) => self.set_per_op_output(per_op),

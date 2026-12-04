@@ -299,6 +299,21 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                 )));
             }
             let params = op.params.to_params();
+            if let Some(rpm) = op.spindle_rpm {
+                if !rpm.is_finite() || rpm <= 0.0 {
+                    return Err(corrupt(format!(
+                        "'{}' has invalid operation spindle speed {rpm}",
+                        dto.name
+                    )));
+                }
+                if !params.kind().info().mounts_tool() {
+                    return Err(corrupt(format!(
+                        "'{}' ({}) cannot carry a spindle speed override",
+                        dto.name,
+                        params.kind()
+                    )));
+                }
+            }
             if let Some(why) = params.named_refusal() {
                 return Err(corrupt(format!("'{}': {why}", dto.name)));
             }
