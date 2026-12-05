@@ -112,6 +112,12 @@ pub struct Approach {
     /// holes themselves ride the generator call, never this flag.
     /// `false` - the default - never reads a hole.
     pub predrilled: bool,
+    /// "Pre-drilled only" (#1449), read with [`Self::predrilled`]: a
+    /// descent into material that no proved hole serves refuses the
+    /// operation by name ([`PREDRILLED_ONLY_REFUSAL`]); it never stands
+    /// down to the helix or ramp. `false` - the default - keeps the asked
+    /// entry there, named.
+    pub predrilled_only: bool,
     /// Height above the material (mm) a plunge rapids down to before it
     /// feeds (held under the retract plane); also where an angle-bounded
     /// ramp starts on the first level. `0` feeds the whole way from the
@@ -227,6 +233,10 @@ pub const AIR_ENTRY_REFUSAL: &str = "entry refused: the start-side pass has no s
 pub const OUTSIDE_AIR_REFUSAL: &str =
     "entry refused: no air room for an Outside entry: set a stock, or choose an Inside start or a Helix, Ramp or Plunge entry";
 
+/// #1449: "pre-drilled only" is on, and a descent into material has no
+/// proved hole to go down.
+pub const PREDRILLED_ONLY_REFUSAL: &str = "entry refused: pre-drilled only is on";
+
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
 pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
@@ -238,6 +248,7 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
                 MICROLIFT_REFUSAL,
                 AIR_ENTRY_REFUSAL,
                 OUTSIDE_AIR_REFUSAL,
+                PREDRILLED_ONLY_REFUSAL,
                 crate::feed_start::FEED_START_REFUSAL,
             ]
             .iter()

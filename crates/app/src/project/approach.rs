@@ -73,6 +73,11 @@ pub struct ApproachDto {
     /// Pre-drilled entry (#1449): written only when on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub predrilled: Option<bool>,
+    /// "Pre-drilled only" (#1449): written only when on. Unlike the other
+    /// keys it steps the file to `PREDRILLED_ONLY_PROJECT_VERSION`: an
+    /// older reader would drop it and lose the refusal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub predrilled_only: Option<bool>,
     /// Cutter compensation in the control (M13.11): written only when
     /// on; absent is in computer, every earlier file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,6 +196,7 @@ pub fn approach_to_dto(a: &Approach) -> Option<ApproachDto> {
         axis_tol: num(a.axis_tol, d.axis_tol),
         arc_xy: flag(a.arc_xy, d.arc_xy),
         predrilled: flag(a.predrilled, d.predrilled),
+        predrilled_only: flag(a.predrilled_only, d.predrilled_only),
         control_comp: (a.compensation == Compensation::Control).then_some(true),
         wear_comp: (a.compensation == Compensation::Wear).then_some(true),
         start_point: None,
@@ -241,6 +247,7 @@ pub fn approach_from_dto(d: Option<&ApproachDto>) -> Approach {
         axis_tol: d.axis_tol.unwrap_or(a.axis_tol),
         arc_xy: d.arc_xy.unwrap_or(a.arc_xy),
         predrilled: d.predrilled.unwrap_or(a.predrilled),
+        predrilled_only: d.predrilled_only.unwrap_or(a.predrilled_only),
         compensation: if d.control_comp == Some(true) {
             Compensation::Control
         } else if d.wear_comp == Some(true) {

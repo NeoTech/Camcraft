@@ -1050,6 +1050,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             } else {
                 (Vec::new(), Vec::new())
             };
+            // #1449: "pre-drilled only" with no proved hole is refused
+            // here, with the reason each hole was left out.
+            if let Some(why) = super::predrilled_entry::only_refusal(&lk.approach, &holes, &hole_notes) {
+                return Err(GenError::Invalid(why));
+            }
             let mut pp = PocketParams {
                     links: lk,
                     tool_diameter: d,

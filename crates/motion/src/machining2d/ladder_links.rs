@@ -76,6 +76,11 @@ pub(super) fn descend(
             let Some(e) = lv.pass.first() else {
                 return Vec::new();
             };
+            if super::predrilled::only(m) {
+                // #1449: nothing certified, so no hole can be proved to
+                // serve this start - "pre-drilled only" refuses it.
+                b.note_once(&super::predrilled::only_restart(*e, lv.z));
+            }
             if !m.links.approach.center_cutting {
                 // Nothing certified, so no helix or ramp can stand in: a
                 // tool that may not plunge into solid refuses the op.
@@ -202,6 +207,15 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     // arc entry enters a solid pass start (a second piece of the area, a
     // ring its neighbours have not cleared) by that entry too; where it
     // cannot, the stand-in is named with the site, the level and why.
+    // #1449: under "pre-drilled only" no descent into material is a
+    // plunge, helix or ramp of the pass link - the operation is refused by
+    // name (`approach::refusal` reads the note), and nothing is posted here.
+    // The proof is the full cutter disc, not the core law: a column whose
+    // core is cleared can still have its rim over stock (#5477 review).
+    if super::predrilled::only(m) && plunge_law::disc_into_solid(b, e, z, mat_top, m.tool_r()) {
+        b.note_once(&super::predrilled::only_restart(e, z));
+        return;
+    }
     let cc = m.links.approach.center_cutting;
     let asked = !cc || (m.solid_restart && m.entry != Entry3D::Plunge);
     if asked

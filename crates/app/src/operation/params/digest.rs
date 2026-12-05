@@ -282,6 +282,11 @@ impl OpParams {
                 if a.predrilled {
                     h.write_u8(0xC7);
                 }
+                // #1449: "pre-drilled only" turns a stand-down into a
+                // refusal - a byte only when on.
+                if a.predrilled_only {
+                    h.write_u8(0xCF);
+                }
                 // #3745: the approach distance outside the stock - bytes
                 // only when it differs from the default, so every earlier
                 // approach keeps its digest.

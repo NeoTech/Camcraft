@@ -302,6 +302,21 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
+/// v92 (#1449), conditional: an operation asks "pre-drilled only"
+/// (`links.approach.predrilled_only`). An older reader accepts v88 to v91
+/// and ignores the unknown key: it would keep the pre-drilled entry, drop
+/// the strict choice, and regenerate a helix, ramp or plunge in material
+/// where the saved operation was refused. It must refuse the file by its
+/// version instead. Files without the choice keep the version they had.
+/// A v92 file has the current PROJECT_VERSION shape plus the key, and may
+/// also hold the v89, v90 and v91 records (`apply.rs`). The step stands
+/// above v91 so that each reader of an earlier step refuses it.
+pub const PREDRILLED_ONLY_PROJECT_VERSION: u32 = 92;
+const _: () = assert!(
+    PREDRILLED_ONLY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION,
+    "the pre-drilled only step of #1449 must stand above every other conditional step"
+);
+
 /// v79 (#3368), a conditional step of the release it shipped in: only
 /// a file that held a flat or ball taper tip said 79, and an older
 /// reader had to refuse such a file rather than read the tip as sharp
@@ -322,7 +337,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary };
     let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
-    if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish }
+    let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
+    if PREDRILLED_ONLY_PROJECT_VERSION > group { PREDRILLED_ONLY_PROJECT_VERSION } else { group }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
