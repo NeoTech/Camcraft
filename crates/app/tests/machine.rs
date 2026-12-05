@@ -73,6 +73,14 @@ mod tilt_replay;
 // VF-2 + HRT210, in this suite's directory (#3187).
 #[path = "machine/haas_wrapped_a.rs"]
 mod haas_wrapped_a;
+// #5330: the Haas post's A B trunnion, indexed 3+2 from each setup's part
+// turn, and the one work offset that setups share on such a trunnion.
+#[path = "machine/haas_trunnion_ab.rs"]
+mod haas_trunnion_ab;
+#[path = "machine/haas_trunnion_ab_app.rs"]
+mod haas_trunnion_ab_app;
+#[path = "machine/trunnion_one_offset.rs"]
+mod trunnion_one_offset;
 
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()
