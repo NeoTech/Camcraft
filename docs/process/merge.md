@@ -139,6 +139,8 @@ skill and this layer disagree, this layer is correct.
   a batch of one. Each merge on `main`, inside a batch and between batches,
   follows the **Post-merge hold**. A **Maintainer bulk merge** line in force
   lifts the cap and the rule for a safety PR, not the rule for a breaking PR.
+  The one other exception to the cap is the merge of a final train
+  (**Merge trains**).
 - **Post-merge hold.** This hold is for `main`. The merger can merge the
   next PR, also the first PR of a new batch, while an earlier post-merge
   run is in progress, when a post-merge runner is free, so the runners
@@ -174,7 +176,9 @@ skill and this layer disagree, this layer is correct.
     select(any(.labels[]; .name == "camcraft-post-merge"))] | length'`. A
     runner is free when the first count is lower than the second. When the
     runner read fails (for example HTTP 403), the count of runners is 1:
-    then the merger merges only when no run is in progress or queued.
+    then the merger merges only when no run is in progress or queued. Each
+    train run that is not completed also adds to the first count (**Train
+    run**).
   - **The head is listed.** The list has a run whose `headSha` is the head
     of `origin/main`. Thus after a merge, the next merge waits until the
     run of that merge commit is listed.
@@ -298,6 +302,194 @@ skill and this layer disagree, this layer is correct.
   issue from `Fixes #N`. A sub-PR of a side branch is the exception
   (**Side branch**). The merge comment has the `Agent:` line and names the
   review that the merge relies on.
+
+### Merge trains
+
+- **Merge trains** (#5720). A train gates several cleared PRs together, off
+  `main`. Then one PR takes them to `main`. The merger of `main` can use a
+  train. A PR can always merge without a train. Each rule of "Merge law"
+  stays, unless this section says otherwise.
+  - Only the merger of `main` builds, runs and merges a train. A worker
+    never does.
+  - A **source PR** is a PR that rides in a train. A **level-1 train** has
+    source PRs. A **final train** has the heads of green level-1 trains.
+  - A level-1 train has at most four source PRs. A final train has at most
+    three level-1 trains. Thus one merge brings at most 12 source PRs to
+    `main`.
+  - When only one level-1 train is ready, it can be the final train. Then
+    each rule of a final train applies to it.
+  - At most one final train is live. A source PR is in at most one live
+    train.
+  - The merger starts no train run and merges no train while an issue
+    `main is red` is open (**Red main hold**).
+  - The merger builds, runs and merges no train while a cut is between its
+    step 1 and its tag (**The cut line**).
+- **Train riders.** A PR rides only when each item below is true. The merger
+  reads each item at GitHub when it builds the train.
+  - The PR passes **Merge loop conditions** 1 to 5 on its exact head. It
+    needs no word of the maintainer to merge.
+  - Its base is `main`. Its head branch is in this repository.
+  - It has no open review thread with a `BLOCKER`.
+  - These PRs never ride, also with a `Maintainer:` line or a
+    **Maintainer bulk merge** line:
+    - a PR under the safety floor, or a PR with a hit in one of the two
+      tests of **A safety PR is read from the diff**;
+    - a `P1` PR;
+    - a breaking PR;
+    - an outside PR;
+    - a PR that changes a process file (**Process files**) or a file in
+      `.github/` or `scripts/`;
+    - a PR that adds a dependency or changes a `build.rs`;
+    - a stacked PR, a side branch PR and the fix of a red main.
+- **Train build.** A train branch has the name `train/<n>`. The merger never
+  uses a number a second time.
+  - The merger makes the branch from the current `origin/main`, in a
+    worktree of its own.
+  - It merges each exact head with `git merge --no-ff <full sha>`. A
+    level-1 train takes source PR heads, in the order of `cargo xtask
+    merge-plan`. A final train takes level-1 train heads.
+  - The branch gets no other commit. The merger resolves no conflict by
+    hand. When a merge conflicts, it stops that merge. The PR, or the
+    level-1 train, does not ride in this train.
+  - The merger pushes the branch one time. A train branch never gets a
+    second push. It is never rebased or force-pushed. A change makes a new
+    train with a new number.
+  - A train branch is not a side branch (**Side branch**). It needs no
+    permission of the maintainer for each train. It takes no sub-PR. Each
+    source PR keeps its base `main` and its `Fixes #N` or `Refs #N`.
+  - Level-1 trains do not stack. Their runs can be in progress at the same
+    time.
+- **Train run.** Each level-1 train and each final train gets its own batch
+  gate run on a post-merge runner.
+  - The merger starts it with `gh workflow run post-merge.yml --ref main -f
+    ref=<full sha of the train head>`. The `ref` input is always the full
+    sha, never a branch name.
+  - It starts one run for a head, and no second run while that run is not
+    completed.
+  - A train run is green only when each item is true: the conclusion of the
+    run is `success`; its step "Batch gate tier" ran and succeeded; its
+    gate summary names the full train head. A run that yields to a cut ends
+    with `success` and tests nothing. It is not green.
+  - A train run is not a post-merge run of `main`. It never makes `main`
+    green, and it opens and closes no `main is red` issue.
+  - A train run uses a post-merge runner. For **A free runner**, the merger
+    adds each train run that is not completed to the first count. It reads
+    them with `gh run list --workflow post-merge.yml --event
+    workflow_dispatch`. When the read fails, no merge.
+  - The rules **Post-merge cancel**, **Runner stops** and **Runner fault
+    re-run** apply to a train run. A local batch gate does not replace a
+    train run.
+  - For each level-1 train, the merger comments on #681 at the start and at
+    the result. The comment has the train name, its head, each source PR
+    with its full head, the run URL and the `Agent:` line.
+- **Red train.** A red train run is not a red main. It starts no **Red main
+  hold**. The train does not reach `main`.
+  - The merger does not re-run a run that has a `FAIL` row to get a green
+    result.
+  - A red level-1 train stays in that train. The other level-1 trains
+    continue.
+  - No source PR of a red train merges, alone or in a train, until the
+    merger names the cause. It can run the failed test by name, or gate
+    smaller trains.
+  - The merger comments the finding, the run URL and the failed step on the
+    culprit PR. That PR does not merge until it has a new head with a
+    counted review, or a comment there shows with evidence that the failure
+    is not its own. The other PRs can then ride in a new train.
+  - A red final train, when each of its level-1 trains was green, shows a
+    conflict between trains. The merger finds the PRs that conflict. It
+    builds a new final train without one of them, and gates it again. A
+    level-1 train that loses a PR is built and gated again.
+- **Final train PR.** The merger opens one draft PR with base `main` and
+  head `train/<n>` for a final train. A level-1 train that is not the final
+  train gets no PR.
+  - The body has: a table of each source PR with its full head, its counted
+    review and its level-1 train; the head and the run URL of each train;
+    one `Fixes #N` line for each issue that a source PR fixes, and one
+    `Refs #N` line for each other issue; `Changelog: none (each source PR
+    has its row)`; the `Agent:` line.
+  - When the train run of the exact head is green and the body is complete,
+    the merger flags the PR ready. That run takes the place of the author's
+    quick gate in the quick pass and in **Merge loop conditions** 4.
+- **Train review.** The final train PR needs one counted review on its exact
+  head, also when each merge was clean. The reviewer is independent of the
+  PR (**Each record names its agent**) and did not build a train of it. The
+  review shows these checks and their results. They take the place of the
+  table of **Review tier**.
+  - Each entry of the table passes **Train membership**.
+  - Each commit that the train adds on top of `main` is a commit of a
+    listed source PR head, or a train merge.
+  - `git show --remerge-diff` is empty for each train merge, at the two
+    levels.
+  - Each source PR passes **Train riders** on the head in the table, and has
+    its counted clean review on that head.
+  - Each level-1 train and the final train have a green **Train run** on the
+    head in the table.
+  - The two tests of **A safety PR is read from the diff** have no hit on
+    the diff of the final train PR.
+  - The body lists each `Fixes #N` and `Refs #N` of the source PRs, and no
+    other.
+- **Train membership.** Each head that the final train PR lists must be in
+  the train. The reviewer and the merger check each entry with `git
+  merge-base --is-ancestor`.
+  - Each source head is an ancestor of the level-1 train head that the table
+    names for it.
+  - Each listed level-1 train head is an ancestor of the final train head.
+  - When a level-1 train is the final train, each source head is an ancestor
+    of that head.
+  - An exit code that is not 0 fails the check. Then the train does not
+    merge.
+- **Final train merge.** Immediately before the merge, the merger reads all
+  of this at GitHub. If one item is not true, the train does not merge.
+  - For the final train PR: the **Merge loop conditions**, with the **Train
+    review** for condition 2 and the **Train run** for condition 4.
+  - For each entry of the table: **Train membership**. The merger runs the
+    check again, also when the review shows it.
+  - For each source PR: the **Merge loop conditions** 1 to 5 and **Train
+    riders**. Each source head is still the head in the table. No
+    source PR has an open review thread with a `BLOCKER`. The merger
+    resolves each other open thread of a source PR, with a reply.
+  - The head of `origin/main` is an ancestor of the final train head. When
+    `main` moved, the merger builds a new final train from the new `main`.
+    It gets a new run, a new PR and a new **Train review**. This holds also
+    for a docs change on `main`.
+  - From the start of the final train run until that train merges or ends,
+    the merger merges no other PR to `main`. The fix of a red main is the
+    exception, and then the merger builds the final train again.
+  - A source PR that fails a check leaves the train. A level-1 train that
+    has it is not used. The merger builds a new final train.
+  - The final train PR merges alone, as a batch of one, through the **Merge
+    queue**, with a merge commit and `--match-head-commit`. A source PR gets
+    no queue entry of its own. The **Post-merge hold** applies to this merge
+    and to the next one.
+  - The merger closes the PR of a train that ends without a merge, with one
+    comment that gives the reason.
+- **After a train merge.** The merger does these steps.
+  - It confirms at GitHub that each source PR shows as merged, and that each
+    issue of a `Fixes #N` line is closed. If an issue is open and the head of
+    its source PR is an ancestor of the merge commit, it closes the issue
+    with a comment that names that commit. If a source PR does not show
+    as merged, it finds the reason and records it on that PR.
+  - It removes `in-review` from each fixed issue. It comments on each source
+    PR: the train PR, the **Train review**, the merge commit and the
+    `Agent:` line.
+  - It deletes the train branches and the branches of the source PRs. It
+    keeps a branch that is the base of an open PR.
+  - The **Review audit** counts one train merge as one merge batch.
+  - A red post-merge run of the train merge commit is a red main (**Red main
+    hold**). The fix can revert the train merge, or the merge of one source
+    PR.
+  - The post-merge run of the train merge runs as for each other merge. This
+    section gives no skip for a tree that a train run passed.
+- **Trains and the other merge rules.**
+  - For **Merge batches are small**: the cap of four stays for a batch
+    without a train and for a level-1 train. The final train is the
+    exception.
+  - A line of **Maintainer bulk merge** lifts no item of this section. It
+    does not let the merger merge another PR during a final train run.
+  - The rules and the gates of **Side branch** do not change.
+  - A **Held PRs** label, a `HOLD` or a `FREEZE` that arrives during a run
+    applies at the **Final train merge**. A `HOLD` or a `FREEZE` also stops
+    a new train run.
 
 ### Conflicts and refresh
 

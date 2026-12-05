@@ -353,6 +353,20 @@ set before merging: the plan changes.
   before each merge. Name the line in each merge comment.
 
 - A batch is at most four PRs on one base branch, in the planned order.
+- A merge train is a different path for cleared PRs. Read AGENTS.md
+  **Merge trains** (`docs/process/merge.md`) before you build one; do not
+  work from a copy here. The commands:
+
+  ```bash
+  git merge --no-ff <full sha>          # in the train worktree, one for each head
+  gh workflow run post-merge.yml --ref main -f ref=<full sha of the train head>
+  gh run list --workflow post-merge.yml --event workflow_dispatch --limit 20 \
+    --json databaseId,displayTitle,status,conclusion,url
+  gh run view <run id> --json jobs      # the step "Batch gate tier" ran
+  git show --remerge-diff <train merge sha>
+  git merge-base --is-ancestor <source head> <level-1 head>   # exit 0
+  git merge-base --is-ancestor <level-1 head> <final head>    # exit 0
+  ```
 - A PR under the safety floor (posted G-code, a collision or gouge check,
   stock simulation, geometry) merges alone, as a batch of one. A breaking
   PR at the cut merges alone too.
