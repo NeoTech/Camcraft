@@ -152,8 +152,8 @@ pub use align_model::AlignModelToZPlane;
 pub use move_model::MoveModel;
 pub use operation::{
     ApplyCutRecipe, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
-    EditOperationParams, GenerateOperation, MarkOperationReviewed, PasteOperation, RegenerateAll,
-    RenameOperation, ReorderOperation, SetOperationDoNotTouch, SetOperationGeometry,
+    EditOperationParams, FinishedRound, GenerateOperation, MarkOperationReviewed, PasteOperation, RegenerateAll,
+    RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation, SetOperationDoNotTouch, SetOperationGeometry,
     StagedGeneration,
 };
 pub use post::SelectPost;

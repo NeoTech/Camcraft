@@ -34,6 +34,8 @@ pub struct GenJobs {
     queue: VecDeque<String>,
     /// Jobs that ended in this batch, for the "2 of 5" count.
     done: usize,
+    /// "Regenerate all stale" on the worker (`crate::gen_batch`).
+    pub(crate) batch: Option<crate::gen_batch::BatchRun>,
 }
 
 /// The job on the worker. The name search scans every named entity, so it
@@ -80,7 +82,7 @@ impl GenJobs {
     /// A generation runs or waits.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.running.is_some() || !self.queue.is_empty()
+        self.running.is_some() || !self.queue.is_empty() || self.batch.is_some()
     }
 
     /// Drop the running job's result and the queue (the document changed
@@ -88,6 +90,7 @@ impl GenJobs {
     /// background and its result is discarded. Returns the operation that
     /// was running.
     pub(crate) fn abandon(&mut self) -> Option<String> {
+        self.batch = None;
         self.rx = None;
         self.queue.clear();
         self.done = 0;
@@ -116,6 +119,9 @@ impl State {
     /// entity, or one not found, shows the operation's name.
     #[must_use]
     pub fn gen_progress(&self) -> Option<GenProgress> {
+        if let Some(progress) = self.batch_progress() {
+            return Some(progress);
+        }
         let running = self.gen_jobs.running.as_ref()?;
         let label = running
             .entity
@@ -155,13 +161,17 @@ impl State {
 
     /// The user's Cancel on the overlay.
     pub(crate) fn cancel_generation(&mut self) {
+        let batch = self.gen_jobs.batch.is_some();
         if let Some(name) = self.gen_jobs.abandon() {
             self.status = format!("generation of {name} cancelled - its old toolpath stays");
+        } else if batch {
+            self.status = "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
         }
     }
 
     /// Once a frame: land a finished job, then start the next one.
     pub(crate) fn poll_generation(&mut self) {
+        self.poll_batch();
         let outcome = match &self.gen_jobs.rx {
             Some(rx) => match rx.try_recv() {
                 Ok(result) => Some(Some(result)),
@@ -187,7 +197,9 @@ impl State {
     }
 
     fn start_next_generation(&mut self) {
-        while self.gen_jobs.running.is_none() {
+        // A single generation waits while a batch runs: its write would
+        // make the batch's next round stale.
+        while self.gen_jobs.running.is_none() && self.gen_jobs.batch.is_none() {
             let Some(name) = self.gen_jobs.queue.pop_front() else { return };
             // The world reads happen here, on this thread; a refusal at
             // this door lands at once.

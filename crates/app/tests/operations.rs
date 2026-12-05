@@ -49,7 +49,7 @@ use flecs_ecs::prelude::World;
 use camcraft_app::commands::{
     AddTool, ChangeTool, CommandError, CreateOperation, DeleteEntity, DeleteOperation,
     EditOperationLinks, EditOperationParams, GenerateOperation, History, ImportModel,
-    RegenerateAll, SetStock, SetWcsOrigin, UpdateModel,
+    RegenerateAll, RegenerateBatch, SetStock, SetWcsOrigin, UpdateModel,
 };
 use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -1549,6 +1549,63 @@ fn threaded_batch_matches_the_serial_loop_bit_for_bit() {
             "{name}: the batch's stamp must be the serial loop's stamp"
         );
     }
+
+    // The UI's road: `RegenerateBatch` round by round, each round
+    // finished on another thread as the interactive app's worker does.
+    // Between the steps the world is as it was, so a frame drawn while a
+    // round runs sees the old paths; the finished command writes the same
+    // bytes as the one-call batch.
+    let (world_c, mut history_c) = build();
+    let before: Vec<_> = stale.iter().map(|n| (cache(&world_c, n), status(&world_c, n))).collect();
+    let mut stepped = RegenerateBatch::new(&world_c);
+    while let Some(round) = stepped.next_round(&world_c) {
+        let after: Vec<_> = stale.iter().map(|n| (cache(&world_c, n), status(&world_c, n))).collect();
+        assert_eq!(after, before, "staging a round leaves the world untouched");
+        let finished = std::thread::spawn(move || round.finish()).join().expect("the round's thread");
+        assert!(stepped.still_current(&world_c, &finished), "nothing changed while the round ran");
+        stepped.land(finished);
+    }
+    assert!(stepped.rounds() >= 1);
+    let stepped = stepped.finish(&world_c);
+    assert!(stepped.skipped().is_empty(), "{:?}", stepped.skipped());
+    assert_eq!(stepped.regenerated(), 3);
+    history_c.execute(&world_c, stepped);
+    for name in &stale {
+        assert_eq!(status(&world_c, name), OpStatus::Ok, "{name}: the stepped batch converges");
+        assert_eq!(cache(&world_c, name), cache(&world_a, name), "{name}: the stepped batch's path bytes");
+        let e_a = model::find_by_name(&world_a, name).expect("op exists");
+        let e_c = model::find_by_name(&world_c, name).expect("op exists");
+        assert_eq!(
+            model::operation_of(&world_c, &e_c),
+            model::operation_of(&world_a, &e_a),
+            "{name}: the stepped batch's stamp"
+        );
+    }
+    // One undo step takes the whole stepped batch back.
+    assert!(history_c.undo(&world_c));
+    for name in &stale {
+        assert_eq!(status(&world_c, name), OpStatus::Stale, "{name}: one undo restores the batch");
+    }
+}
+
+/// #2257: a round that lands after one of its operations was edited is
+/// not current, so the UI writes nothing.
+#[test]
+fn a_regenerate_round_is_not_current_after_an_edit_of_its_operation() {
+    let (world, mut history) = face_world();
+    // A wider stock: the face op read the old one, so it reads Stale.
+    box_stock(&world, &mut history, 64.0, 60.0, 20.0);
+    assert_eq!(status(&world, "Face1"), OpStatus::Stale);
+    let mut batch = RegenerateBatch::new(&world);
+    let round = batch.next_round(&world).expect("one stale op stages");
+    let finished = round.finish();
+    let e = model::find_by_name(&world, "Face1").expect("op");
+    let mut params = model::operation_of(&world, &e).expect("op").params;
+    if let OpParams::Face { stepover, .. } = &mut params {
+        *stepover *= 0.5;
+    }
+    history.execute(&world, EditOperationParams::new(&world, "Face1", params).expect("edit"));
+    assert!(!batch.still_current(&world, &finished), "the edit makes the round stale");
 }
 
 #[test]

@@ -5,12 +5,16 @@
 //! arrives here through a channel the test holds, so no frame races a
 //! real generator.
 //!
-//! Gate map: covers ui::gen_worker, ui::egui_app::gen_overlay, ui::state.
+//! "Regenerate all stale" runs on the same worker, in rounds
+//! (`ui::gen_batch`), so a large job does not freeze the window.
+//!
+//! Gate map: covers ui::gen_worker, ui::gen_batch, ui::egui_app::gen_overlay, ui::state.
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
 use std::sync::mpsc;
 
 use camcraft_app::commands::{CommandError, GenerateOperation};
+use camcraft_app::operation;
 
 use super::super::gen_overlay::CANCEL;
 use super::structural::painted;
@@ -125,6 +129,65 @@ fn background_generation_lands_the_same_toolpath() {
     assert!(!st.gen_jobs.busy(), "settle waits for the worker");
     let e = model::find_by_name(&st.world, "Contour1").expect("op");
     assert!(model::toolpath_of(&st.world, &e).is_some(), "the worker's path landed: {}", st.status);
+}
+
+/// Make the seed's Contour1 Stale: a stepdown edit after its generation.
+fn stale_contour(st: &mut crate::state::State) {
+    let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
+    let mut params = model::operation_of(&st.world, &e).expect("op").params.clone();
+    if let OpParams::Contour { stepdown, .. } = &mut params {
+        *stepdown = 2.5;
+    }
+    st.pending.push_back(CommandKind::EditOperationParams { name: "Contour1".into(), params });
+    st.drain_actions();
+    let e = model::find_by_name(&st.world, "Contour1").expect("op");
+    assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Stale, "the edit makes it stale");
+}
+
+/// The bug: "Regenerate all stale" ran every generator on the UI thread,
+/// so a large job froze the window. In the interactive app it now runs on
+/// the worker; the click returns at once with the batch running, and the
+/// overlay names it.
+#[test]
+fn regenerate_all_runs_on_the_worker_and_the_click_returns_at_once() {
+    let mut h = shell_harness();
+    h.run();
+    let st = &mut h.state_mut().state;
+    stale_contour(st);
+    st.gen_jobs.background = true;
+    let before = st.history.done_len();
+    st.regenerate_all();
+    assert!(st.gen_jobs.busy(), "the batch runs on the worker, not in the click");
+    assert_eq!(st.history.done_len(), before, "nothing is written until the batch lands");
+    let e = model::find_by_name(&st.world, "Contour1").expect("op");
+    assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Stale, "the world is untouched meanwhile");
+    let progress = st.gen_progress().expect("the overlay shows the batch");
+    assert_eq!(overlay_text(&GenProgress { secs: 0.0, ..progress }), "Generating Contour1 - 0 s");
+    st.settle();
+    assert!(!st.gen_jobs.busy(), "settle waits for the batch");
+    assert_eq!(st.history.done_len(), before + 1, "the batch lands as one undo step");
+    assert_eq!(st.status, "regenerated 1 operation(s)");
+    let e = model::find_by_name(&st.world, "Contour1").expect("op");
+    assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Ok);
+}
+
+#[test]
+fn cancel_drops_a_running_regenerate_all() {
+    let mut h = shell_harness();
+    h.run();
+    let st = &mut h.state_mut().state;
+    stale_contour(st);
+    st.gen_jobs.background = true;
+    let before = st.history.done_len();
+    st.regenerate_all();
+    assert!(st.gen_jobs.busy());
+    st.cancel_generation();
+    assert!(!st.gen_jobs.busy(), "Cancel ends the batch");
+    assert!(st.status.contains("regenerate all cancelled"), "{}", st.status);
+    st.settle();
+    assert_eq!(st.history.done_len(), before, "a cancelled batch writes nothing");
+    let e = model::find_by_name(&st.world, "Contour1").expect("op");
+    assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Stale, "the old path stays");
 }
 
 #[test]
