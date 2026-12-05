@@ -235,6 +235,7 @@ pub(super) fn build_3d_world() -> World {
         gap_link: camcraft_app::finishing3d::GapLink::Jump,
         waterlines: true,
         pass_start: camcraft_app::machining2d::PassStart::Auto,
+        holder_tilt: None,
         picks: Default::default(),
     });
     world
