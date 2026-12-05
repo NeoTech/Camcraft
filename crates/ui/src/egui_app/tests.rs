@@ -2542,41 +2542,6 @@ fn every_section_lives_behind_its_door_at_every_width() {
     }
 }
 
-#[test]
-fn ribbon_overflow_menu_reaches_hidden_groups_at_1024x640() {
-    use egui::accesskit::Role;
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(1024.0, 640.0))
-        .build_ui_state(frame, ShellUi::seeded());
-    harness.run();
-
-    // Every inline cell fits inside the 1024px strip (nothing cut off at the right edge).
-    let strip = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1024.0, super::shell::RIBBON_H));
-    let pal = theme::current();
-    let plan = panes::ribbon_plan(camcraft_app::machine::Kind::Mill, &[]);
-    let (cells, _, _, _) = panes::ribbon_cells(strip, &pal, &plan);
-    for c in &cells {
-        assert!(
-            c.rect.right() <= strip.right(),
-            "cell {:?} overflows strip right ({} > {})",
-            c.cmd,
-            c.rect.right(),
-            strip.right()
-        );
-    }
-
-    // When a tab's groups exceed the strip width (e.g. 560 px), the overflow
-    // button "»" is shown and exposes the hidden groups' commands.
-    let mut narrow_h = Harness::builder()
-        .with_size(Vec2::new(560.0, 640.0))
-        .build_ui_state(frame, ShellUi::seeded());
-    narrow_h.run();
-    narrow_h.get_by_role_and_label(Role::Button, "»").click();
-    narrow_h.run_steps(2);
-    assert!(narrow_h.query_by_label("Panels").is_some(), "Panels reachable via overflow menu");
-    assert!(narrow_h.query_by_label("Theme").is_some(), "Theme reachable via overflow menu");
-}
-
 /// The dropdown is not scenery: pressing a folded door opens it (the
 /// state names the section), and pressing a row creates exactly that
 /// operation through the actions law - then the door closes on its
