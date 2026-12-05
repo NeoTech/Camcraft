@@ -17,6 +17,7 @@ mod solve;
 #[cfg(test)]
 mod tests;
 mod travel;
+pub mod turning_chain;
 mod types;
 
 pub use crate::post::g93::{
@@ -30,6 +31,7 @@ pub use position::{head_tip_offset, machine_xyz, part_point, table_point, tip_fr
 pub use math::{forward_machine, forward_part, validate_trunnion};
 pub use path::{solve_path, solve_path_from, solve_toolpath};
 pub use solve::{analytical_branches, AcSolver};
+pub use travel::{linear_breaches, LinearBreach};
 pub use types::{
     AcCandidate, AcTrunnionConfig, KinematicsError, MachinePose, PartPose, PathMove, PathOptions,
     RotaryAxisConfig, RotarySignConvention, SectionBoundary, SolvedMove, ValidatedTrunnion,

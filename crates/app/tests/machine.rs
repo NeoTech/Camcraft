@@ -63,6 +63,20 @@ mod urdf_block;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;
+// #1973: the index-swing clauses on an AC table-table trunnion.
+#[path = "machine/ac_trunnion_swing.rs"]
+mod ac_trunnion_swing;
+#[path = "machine/ac_trunnion_ops.rs"]
+mod ac_trunnion_ops;
+#[path = "machine/ac_trunnion_track.rs"]
+mod ac_trunnion_track;
+#[path = "machine/ac_trunnion_gate.rs"]
+mod ac_trunnion_gate;
+#[path = "machine/ac_trunnion_entry.rs"]
+mod ac_trunnion_entry;
+// #1973 with a setup's trunnion mount (#5007).
+#[path = "machine/ac_trunnion_mount.rs"]
+mod ac_trunnion_mount;
 // #1970: the editor's trunnion fields and sheet rows.
 #[path = "machine/trunnion_fields.rs"]
 mod trunnion_fields;

@@ -60,6 +60,16 @@ pub struct MachineCheck {
     pub notes: Vec<String>,
 }
 
+/// What a caller of [`MachineCheck::check_path_with`] judged on the
+/// posted machine motion itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Judged {
+    /// The linear strokes.
+    pub travel: bool,
+    /// The rotary poses.
+    pub pose: bool,
+}
+
 impl MachineCheck {
     #[must_use]
     pub fn is_ok(&self) -> bool {
@@ -173,6 +183,24 @@ impl MachineCheck {
         flip: [bool; 3],
         check_travel: bool,
     ) {
+        self.check_path_with(machine, source, path, origin, flip, Judged { travel: !check_travel, pose: false });
+    }
+
+    /// [`Self::check_path`] for a path whose caller judged some of it on
+    /// the posted machine motion: `judged.travel` on the posted slides
+    /// (a lathe's stroke, #647, or a trunnion's solved X, Y and Z, #1969),
+    /// `judged.pose` on the posted rotaries (an AC trunnion's solved A
+    /// and C, #1969), never on the tool axis's canonical letters.
+    pub fn check_path_with(
+        &mut self,
+        machine: &Machine,
+        source: Option<SourceLocation<'_>>,
+        path: &Toolpath,
+        origin: [f64; 3],
+        flip: [bool; 3],
+        judged: Judged,
+    ) {
+        let check_travel = !judged.travel;
         let name = source_name(source);
         let lathe = kind(Some(machine)) == Kind::Lathe;
         // #4417: the held angles of this path, as the post keeps them.
@@ -192,6 +220,7 @@ impl MachineCheck {
                     say(self, format!("{name}: {msg}"));
                 }
             } else if let Some(a) = mv.axis
+                && !judged.pose
                 && !crate::cl::is_vertical(&a)
             {
                 // The letters (or, on a 4th-axis table, the angle about
