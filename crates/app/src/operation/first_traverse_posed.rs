@@ -13,6 +13,8 @@
 //! Each line of a work-turning rotary passes through the WCS origin
 //! (the indexed post's setup law, as the index-swing clause reads it).
 //! A stated non-zero `pivot` or `offset` moves it off: refused (#3127).
+//! Nested rotaries (C in A, #1973) are read about the point where their
+//! real lines meet, C's stated offset from A's pivot placing the A line.
 //! Decisions #3084 and #3100 have the premises and the limits.
 
 use crate::cl::{TiltedFrame, Toolpath};
@@ -58,6 +60,12 @@ fn posed_kind(params: &OpParams) -> bool {
     multi_axis(params) || params.tilt().is_some() || matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
 }
 
+/// #1973: whether an operation turns the work (the [`posed_kind`]s): on
+/// nested rotaries its fixed steel is judged through the turning chain.
+pub(crate) fn turns_work(params: &OpParams) -> bool {
+    posed_kind(params)
+}
+
 /// The machine's work-turning rotaries (`turns_part == Some(true)`).
 fn work_turning(rotaries: &[AxisLimits]) -> Vec<&AxisLimits> {
     rotaries.iter().filter(|a| a.rotary && a.turns_part == Some(true)).collect()
@@ -89,6 +97,19 @@ pub(super) fn turn_of(params: &OpParams, mill: bool, rotaries: Option<&[AxisLimi
         )
     };
     if turning.len() >= 2 {
+        // #1973: nested rotaries (C in A) turn the work about the point
+        // where their real lines meet, wherever C's offset puts it.
+        let all: Vec<AxisLimits> = turning.iter().map(|a| (*a).clone()).collect();
+        match crate::fixture_chain::meeting_point(&all, wcs_origin) {
+            Some(Ok(x)) => return Ok(Some(PosedTurn::About { origin: x })),
+            Some(Err(why)) => {
+                return Err(format!(
+                    "{}: {why}, so the first traverse over the work the rotaries turn cannot be judged",
+                    params.kind().info().label
+                ));
+            }
+            None => {}
+        }
         if let Some(a) = turning.iter().find(|a| off_origin(a)) {
             return Err(off(a));
         }

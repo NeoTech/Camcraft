@@ -17,6 +17,7 @@ mod solve;
 #[cfg(test)]
 mod tests;
 mod travel;
+pub mod turning_chain;
 mod types;
 
 pub use crate::post::g93::{
