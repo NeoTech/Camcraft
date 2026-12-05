@@ -21,7 +21,7 @@ refusal means in general, see [Reading a refusal](@/guide/reference/refusals.md)
 >   (Multitasking 5-axis) and the **Mill-turning** tab on the ribbon.
 > - **Turning on a mill**: a mill used as a lathe. The part turns in the
 >   mill spindle, the lathe tools stand on the table, and each tool has
->   its own work offset. CamCraft does not support this yet (#2580).
+>   its own work offset. CamCraft does not support this yet.
 >
 > In this guide, "mill-turn" always means the live-tooling kind.
 

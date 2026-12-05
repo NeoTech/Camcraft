@@ -43,7 +43,7 @@ spindle direction, and how it handles a tool change. Then proceed to
 - **Units.** The Fanuc and Haas posts write G21 (millimetres) in a block of
   its own before any motion. The Carvera firmware is millimetres only, and
   the post raises a warning when the machine file is in inches. Making the program unit a
-  document setting is an open issue (#902), so for an inch control check the
+  document setting is an open issue, so for an inch control check the
   first block of the file. See
   [Units and coordinates](@/guide/reference/units-and-coordinates.md).
 - **Tilted output.** The Fanuc post arms its tool-centre-point mode (G43.4)

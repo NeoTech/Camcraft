@@ -328,7 +328,6 @@ class FirstFourAxisPart(unittest.TestCase):
 
     def test_continuous_work_is_pointed_at_not_walked_through(self):
         text = flat(page())
-        self.assertIn("issues/796", text)
         self.assertIn("is not walked through here", text)
         for section in (text.split("## The part and how it is held")[0],
                         text.split("## What the post refuses")[1]):

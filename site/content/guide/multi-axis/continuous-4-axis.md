@@ -33,7 +33,7 @@ A table the axis goes along X.
 ## Feed on a rotary move
 
 `tormach.cps` uses inverse-time feed (`G93`) for simultaneous A-about-X
-moves (issue #796). Its time is the longer of two: the time for the tool to go
+moves. Its time is the longer of two: the time for the tool to go
 along the posted trajectory at the operation's feed, and the time for A to
 turn at the rate that the machine file states. A move that turns A only
 stays in `G94` with F in degrees per minute. `G94` comes back before each
@@ -42,7 +42,7 @@ state the A rate (`max_normal_speed`), or the post refuses.
 [Your first continuous 4-axis program](@/guide/getting-started/first-continuous-4axis-part.md)
 reads such a program line by line.
 
-`haas.cps` uses the same time law for an A about X (issue #5191), with
+`haas.cps` uses the same time law for an A about X, with
 three differences that come from Haas's manuals. A move that turns A only
 is a `G93` move too: in `G94` the control turns F into an A rate through
 Setting 34 (the part diameter), which the post cannot see. A rapid that turns A is a `G93 G1` at the machine's
@@ -64,7 +64,7 @@ Posts with TCP output write a rotary that changes while cutting:
 changes inside an operation without TCP: it turns each point into the
 table's frame itself, keeps A counting past 360 (PathPilot does not roll A
 over), and writes the moves that turn A in inverse time (`G93`), held to
-the feed and to the machine's stated A rate (issue #796). The others
+the feed and to the machine's stated A rate. The others
 refuse any tilt. See
 [Machines, kinematics and TCP](@/guide/multi-axis/machines-and-tcp.md).
 
@@ -80,8 +80,7 @@ operation is refused. The stock is the setup's stock solid.
 Rotary Parallel finishes the whole model, and that includes its two end
 faces, down to the axis. A bar on a rotary is held at one end. If the
 model ends where the bar goes on into the chuck, a pass on that end face
-is a cut through the bar. Rotary Parallel thus reads the stock (issue
-[#2343](https://github.com/NeoTech/Camcraft/issues/2343)). Where the stock
+is a cut through the bar. Rotary Parallel thus reads the stock. Where the stock
 goes on past an end of the model by more than one tool diameter, the
 centre of the ball does not go past that end: the end face is left, and a
 note on the operation names the end. Where the stock ends with the model,
@@ -92,8 +91,7 @@ this rule.
 
 Rotary Offset takes two turns of the rotary for each level that cuts. The
 shipped microARC 4 file states no A travel limit and permits continuous A
-counts. The former -360..360 travel refusal no longer applies (issue
-[#2344](https://github.com/NeoTech/Camcraft/issues/2344)). A custom machine
+counts. The former -360..360 travel refusal no longer applies. A custom machine
 file can state A travel; the post refuses a count past that limit. This
 does not verify the control settings, cables or fixtures of a real machine.
 

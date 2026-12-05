@@ -98,7 +98,7 @@ maximum. It is held to this way:
   C rate against the limit.
 
 MCP: `set_workholding_max_rpm`. A lathe holder against chuck jaws and
-standing steel (#1061) and the index swing against standing steel (#1133)
+standing steel and the index swing against standing steel
 are in review and not on main yet.
 
 ## Router and plasma

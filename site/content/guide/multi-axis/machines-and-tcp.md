@@ -79,7 +79,7 @@ into a file silently.
 
 If the control has no TCP, use only indexed work (3+1 or 3+2) with a post that
 indexes. Do not post simultaneous work to it, except an A table about X with
-`tormach.cps` or `haas.cps`, which write the compensating moves themselves. Known gap (#950): on the
+`tormach.cps` or `haas.cps`, which write the compensating moves themselves. Known gap: on the
 no-TCP path of `doosan-dnm.cps`, the post assumes A0 at the start of the
 program and after a tool change, so an A0 section writes no A word even
 though the table may stand elsewhere. Until that is fixed, start every program

@@ -101,8 +101,7 @@ Reproduce the problem and close CamCraft. The file is
 `%USERPROFILE%\camcraft-log.txt`, in your Windows user folder. This command
 replaces an existing file of that name. Inspect it for personal information
 before sharing. A whole-PC freeze may prevent the final messages being
-written. Automatic file logging is tracked in
-[#2421](https://github.com/NeoTech/Camcraft/issues/2421); its location will
+written. Automatic file logging is planned; its location will
 need documenting when that feature ships.
 
 Send the report and available log in a

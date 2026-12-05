@@ -34,8 +34,7 @@ document unit does not decide it:
   writes before the program end, so the control is not left in the other
   unit. The default leaves the program's own unit in force.
 
-Making the document unit the unit every post writes is open work (pull
-request #981, not on main when this page was written); until it lands,
+Making the document unit the unit every post writes is planned; until then,
 switching the document to inches does not change what a Fanuc-style post
 writes. Check the `G20`/`G21` line and a few coordinates of your first
 program before you run it.
@@ -178,6 +177,6 @@ A second setup can instead take the material the previous setup leaves.
   `inch`.
 - Reading a lathe X word as a radius.
 - Reading generator refusals in millimetres in an inch document: some
-  refusal messages still print millimetres (tracked as issue #740).
+  refusal messages still print millimetres.
 
 See also [Setups](@/guide/set-up/setups.md) and [Posting](@/guide/check-and-post/posting.md).

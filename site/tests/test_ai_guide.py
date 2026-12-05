@@ -29,8 +29,7 @@ class AiGuide(unittest.TestCase):
                      "camcraft-cli mcp --connect", "--mcp-port",
                      "## 1. Import", "## 2. Pocket", "## 3. Change",
                      "## 4. Verify", "Undo Turn", "Allow", "Deny",
-                     "small context", "connection refused", "401", "403",
-                     "#1944", "#1947"]:
+                     "small context", "connection refused", "401", "403"]:
             with self.subTest(word=word):
                 self.assertIn(word, text)
 

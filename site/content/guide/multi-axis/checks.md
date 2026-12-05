@@ -31,7 +31,7 @@ program, so you can find it in the toolpath.
 The reach laws treat a tool as upright when its tilt off +Z is within 1e-9
 radians (`UPRIGHT_TILT_RAD`), so a move tilted only by float noise (about
 1e-10 degrees, as a rotated setup can produce) is judged as upright and does
-not raise a false holder collision (issue #938). A real tilt larger than that
+not raise a false holder collision. A real tilt larger than that
 takes the tilted-tool path.
 
 ## Shank, holder and fixture collision
@@ -69,7 +69,7 @@ little clearance refuses the post by name.
   (C) keeps every height. A leaning line refuses by name.
 - It does not apply to a rotary that carries the head (a tilt-head).
 
-**Known gap (#1107):** the check judges the tool against the swept work. It
+**Known gap:** the check judges the tool against the swept work. It
 does not judge the swept work against what stands still beneath it: the
 machine table, a fixture plate or a rotary subplate. A long or wide
 workpiece on a low rotary can swing into the table or plate and the program

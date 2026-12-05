@@ -29,7 +29,7 @@ camcraft-cli process examples/first-4axis-part.camproj -o first-4axis-part.nc
 ```
 
 Continuous 4-axis work, where A turns during the cut, is a different job
-and is not walked through here. `tormach.cps` posts it (issue #796). Four
+and is not walked through here. `tormach.cps` posts it. Four
 hand-written motion tests in the PathPilot simulator confirm the control
 behavior. The posted continuous program still needs a simulator run and a
 hardware check. See
@@ -384,7 +384,7 @@ that your table turns. Do these steps in order:
 
 ## What the post refuses
 
-`tormach.cps` indexes A between operations. Since issue #796 it also posts an
+`tormach.cps` indexes A between operations. It also posts an
 operation that turns A while it cuts (continuous 4-axis, for example Rotary
 Parallel): A keeps counting past 360, and the moves that turn A run in `G93`.
 It refuses these cases by name and writes no file:
@@ -397,8 +397,7 @@ It refuses these cases by name and writes no file:
 | An A angle outside the machine file's travel | `is beyond the A axis travel` |
 | An arc in an indexed operation | `arc on an indexed A` ... `the indexed frame posts lines only` |
 
-Continuous 4-axis output for the microARC 4 is new in issue
-[#796](https://github.com/NeoTech/Camcraft/issues/796). Four hand-written
+Continuous 4-axis output for the microARC 4 is new. Four hand-written
 motion tests in the PathPilot simulator confirm the control behavior. The
 posted continuous program still needs a simulator run and a hardware check.
 Air-cut a continuous program slowly before you cut with it.

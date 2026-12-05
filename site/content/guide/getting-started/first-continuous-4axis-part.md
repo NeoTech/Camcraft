@@ -19,12 +19,10 @@ the `G94` return as the post wrote them.
 
 The bar goes on past the model into the jaws of the chuck. Rotary Parallel
 thus leaves the chuck-side end face of the model: a pass down that face
-would be a cut through the bar (issue
-[#2343](https://github.com/NeoTech/Camcraft/issues/2343)). See
+would be a cut through the bar. See
 [The chuck-side end face](#the-chuck-side-end-face).
 
-The continuous output of `tormach.cps` is new (issue
-[#796](https://github.com/NeoTech/Camcraft/issues/796)). It was written
+The continuous output of `tormach.cps` is new. It was written
 from four test moves in the PathPilot simulator. No complete program has
 been run in the simulator or on a machine yet.
 
@@ -168,8 +166,7 @@ These points explain the numbers:
   The tool goes out to this radius before A turns between two passes.
 - **Top and bottom keep the whole bar.** **Bottom Z** is the lowest point
   where the tool touches the bar as it lies. At -0.375 the passes go all
-  the way round the bar (issue
-  [#2970](https://github.com/NeoTech/Camcraft/issues/2970)). A Bottom Z
+  the way round the bar. A Bottom Z
   above the axis keeps the cut to the upper arc of the bar.
 - **The tolerance and the stepover are coarse.** They keep the program
   short (2866 lines) for a first run. They do not give a good surface.
@@ -180,8 +177,7 @@ These points distinguish the other continuous operations:
   refuses a bar that lies along X and points to Rotary Parallel.
 - **Rotary Offset** roughs in rings round the bar. Each level that cuts
   takes two turns of A. The shipped machine file now permits continuous
-  A counts, so the former -360..360 travel refusal no longer applies
-  (issue [#2344](https://github.com/NeoTech/Camcraft/issues/2344)). This
+  A counts, so the former -360..360 travel refusal no longer applies. This
   guide uses Rotary Parallel for its finishing pass. No Rotary Offset
   machine run is established here.
 - No operation wraps a drawing (text or a slot pattern) round a cylinder.
@@ -313,7 +309,7 @@ F word.
 The post uses `G93` because of what the PathPilot simulator did with the
 other mode. In `G94`, `G1 X4 A180 F20` took 12 seconds: the control applied
 F to the X, Y, Z distance only, and A went along in the same time (Hub
-reading 2 on issue #796). A move with a small X, Y, Z distance and a large
+reading 2). A move with a small X, Y, Z distance and a large
 A turn would then run A as fast as the short distance allows. With `G93`
 the post states the time of each move. The simulator accepted `G93` and
 ran `G93 G1 X4 A180 F5` in 12 seconds, which is 1/5 minute (Hub reading
@@ -413,7 +409,7 @@ Run the program in a PathPilot simulator before the machine. Tormach's
 PathPilot HUB has a 770MX simulator.
 
 1. Start a 770MX simulator. In PathPilot's settings, turn the 4th axis on.
-   The test moves of issue #796 were run with PathPilot v2.14.4 and the 4th
+   The test moves were run with PathPilot v2.14.4 and the 4th
    axis type `4" 4th Axis`. Tormach's microARC 4 documents give the steps
    for the machine.
 2. Enter T1 in the tool table, with a length.
@@ -421,8 +417,7 @@ PathPilot HUB has a 770MX simulator.
    tool goes from Z0.875 down to a little below Z0.
 4. Load `first-continuous-4axis-part.nc` and run it.
 
-Check these points, and record the result on issue
-[#1904](https://github.com/NeoTech/Camcraft/issues/1904):
+Check these points yourself:
 
 - The program loads with no error on a `G93` or `G94` line, and runs to
   `M30`.
@@ -462,14 +457,12 @@ above. Then take the bar out, and do these steps in order.
    described, stop: do not put a bar in the chuck for this program.
 
 If each step is as described, your machine reads continuous A, `G93` and
-`G94` as the post writes them. Please record the PathPilot version and the
-result on issue #1904.
+`G94` as the post writes them.
 
 ## Before you cut the bar
 
 The program leaves the chuck-side end face, so it does not cut through the
-bar. That removes the limit that this guide had before (issue
-[#2343](https://github.com/NeoTech/Camcraft/issues/2343)). No complete
+bar. That removes the limit that this guide had before. No complete
 continuous program has been cut on a machine yet. These points stay with
 you:
 

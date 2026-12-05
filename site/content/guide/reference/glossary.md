@@ -149,7 +149,7 @@ operation. **Paths** shows every cached toolpath at once. See [Operations](@/gui
 mill spindle, the lathe tools stand on the table, and each tool has its
 own work offset. Some shops call this "mill-turn" too, but it is not
 CamCraft's Mill-turn kind (live tooling on a lathe). CamCraft does not
-support turning on a mill yet (#2580).
+support turning on a mill yet.
 
 **Verify.** The check on the whole program before it is written: the
 simulated stock has no gouge, no move strikes a fixture, and no move

@@ -21,8 +21,7 @@ setup creation order and stored tool reservations.
 
 Generate each **part-off** operation again before posting an older
 project. The kerf now lies entirely on the bar side of the parting plane;
-an earlier cached path cannot post until it is regenerated
-([#3452](https://github.com/NeoTech/Camcraft/issues/3452)).
+an earlier cached path cannot post until it is regenerated.
 
 For a **STEP** file with no length unit, the desktop app asks whether the
 model was drawn in **millimetres** or **inches**. Choose the intended

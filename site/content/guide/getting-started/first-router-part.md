@@ -149,7 +149,7 @@ Several safety doors protect router jobs before a `.nc` file is written (see
 ## Shop routers with RichAuto DSP A11
 
 CamCraft's dedicated `richauto.cps` post processor and Laguna / Grizzly router
-machine profiles are tracked separately (`#1914`, `#1915`, `#1916`) and are not
+machine profiles are tracked separately and are not
 on `main` yet. Until those ship, follow these controller-preparation practices
 from public RichAuto DSP A11 OEM operator manuals when running shop routers
 equipped with a RichAuto A11 handheld pendant:
@@ -185,9 +185,9 @@ equipped with a RichAuto A11 handheld pendant:
   a quick high **air cut** above the workpiece before lowering Z zero to stock
   top.
 
-## Screenshot checklist (`#1902`)
+## Screenshot checklist
 
-Once headless UI capture (`#1902`) lands on `main`, add renders for:
+In a later release, add renders for:
 
 - Stock box (`200 × 160 × 12 mm`), bracket model, and front-left `G54` origin
 - `2D Pocket1` helical ramp and concentric waterline passes inside the central recess
