@@ -12,7 +12,7 @@
 //! material.
 //!
 //! Gate map (#3100): covers app::posting, post::dialect
-//! (turns_rotaries_first), post::post (tormach.cps).
+//! (turns_rotaries_first), post::post (tormach.cps, haas.cps).
 
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, LoadMachine, SelectPost, SetStock};
 use camcraft_app::geo2d::Point2;
@@ -57,22 +57,32 @@ fn slot(a_deg: f64) -> OpParams {
 }
 
 #[test]
-fn only_the_tormach_post_declares_that_it_turns_the_rotaries_first() {
+fn only_the_tormach_and_haas_posts_declare_that_they_turn_the_rotaries_first() {
     // Each shipped post that declares it needs an order test below.
     let declaring: Vec<&str> = posting::BUILTINS
         .iter()
         .map(|(name, _)| *name)
         .filter(|name| posting::builtin_post_text(name).is_ok_and(|t| turns_rotaries_first(t).unwrap_or(false)))
         .collect();
-    assert_eq!(declaring, ["Tormach PathPilot"]);
+    assert_eq!(declaring, ["Haas", "Tormach PathPilot"]);
 }
 
 #[test]
 fn the_tormach_post_turns_a_at_safe_z_before_each_first_xy_traverse() {
+    turns_a_first("Tormach 770MX + microARC 4", "Tormach PathPilot");
+}
+
+/// #1984: the Haas post on a VF-2 with an HRT210, the same order.
+#[test]
+fn the_haas_post_turns_a_at_safe_z_before_each_first_xy_traverse() {
+    turns_a_first("Haas VF-2 + HRT210", "Haas");
+}
+
+fn turns_a_first(machine: &str, post: &str) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, LoadMachine::builtin(&world, "Tormach 770MX + microARC 4").expect("machine"));
-    h.execute(&world, SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("post"));
+    h.execute(&world, LoadMachine::builtin(&world, machine).expect("machine"));
+    h.execute(&world, SelectPost::new(&world, PostRef::Named(post.into())).expect("post"));
     let at = Location { pos: Point3::new(20.0, 0.0, -25.0), ..Location::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 50.0, dz: 50.0 }, at).expect("stock"));
     let (_, mut t) = catalog().into_iter().next().expect("catalog tool");
@@ -87,7 +97,7 @@ fn the_tormach_post_turns_a_at_safe_z_before_each_first_xy_traverse() {
         h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
     }
     let out = std::env::temp_dir().join(format!("camcraft_3100_{}.nc", std::process::id()));
-    let posted = posting::post_setup(&world, &out).expect("posts on the microARC 4");
+    let posted = posting::post_setup(&world, &out).unwrap_or_else(|e| panic!("posts on the {machine}: {e}"));
     let _ = std::fs::remove_file(&out);
     let sections: Vec<&str> = posted.program.split("(OPERATION: ").skip(1).collect();
     assert_eq!(sections.len(), 3, "{}", posted.program);

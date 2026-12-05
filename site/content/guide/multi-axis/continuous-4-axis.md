@@ -23,7 +23,7 @@ back.
 The fitted axis then has to match a rotary the mounted machine states. If
 the machine file lists rotaries with directions and none lies on that line,
 the operation is refused by name. The letter that posts is the machine's: A
-on the Doosan DNM or the microARC 4 file (A about X), C on `millturn.mch`.
+on the Doosan DNM, the microARC 4 or the HRT210 file (A about X), C on `millturn.mch`.
 If the machine states no rotary directions, nothing is checked at
 generation and the machine check at post catches it.
 
@@ -41,6 +41,15 @@ move that is not a `G93` feed and at the section end. The machine file must
 state the A rate (`max_normal_speed`), or the post refuses.
 [Your first continuous 4-axis program](@/guide/getting-started/first-continuous-4axis-part.md)
 reads such a program line by line.
+
+`haas.cps` uses the same time law for an A about X (issue #5191), with
+three differences that come from Haas's manuals. A move that turns A only
+is a `G93` move too: in `G94` the control turns F into an A rate through
+Setting 34 (the part diameter), which the post cannot see. A rapid that turns A is a `G93 G1` at the machine's
+fastest stated linear feed, not a `G0`: in rapid, the Haas axes arrive at
+different times. The F word is at most 45000, the largest `G93` F that the
+Haas NGC manual allows. With the **Use rotary brake codes** option, M11
+comes before the first `G93` move and M10 after the `G94`.
 
 The other shipped posts write a plain F word without inverse-time or
 degrees-per-minute conversion for a turning move. Where the machine file states a rotary's rate, the machine

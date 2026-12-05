@@ -5,6 +5,7 @@
 //! Shared between machine reachability validation and post processors so
 //! simulated and posted `X/Y/Z/A/C` coordinates agree identically.
 
+mod emit;
 mod math;
 mod path;
 mod solve;
@@ -17,7 +18,7 @@ pub use crate::post::g93::{
     solve_g93_solved_moves, AxisSpeedLimits, G93Decision, G93Error, G93Options, G93Timing,
 };
 pub use math::{forward_machine, forward_part, validate_trunnion};
-pub use path::{solve_path, solve_path_from, solve_toolpath};
+pub use path::{solve_path, solve_path_from, solve_path_platter, solve_path_wound, solve_toolpath};
 pub use solve::{analytical_branches, AcSolver};
 pub use types::{
     AcCandidate, AcTrunnionConfig, KinematicsError, MachinePose, PartPose, PathMove, PathOptions,

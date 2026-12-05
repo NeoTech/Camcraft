@@ -314,7 +314,9 @@ fn post_each(
     };
     report.problems.splice(0..0, unserved);
     for m in &mounts {
-        report.problems.extend(wcs_slot::shared_word_problems_in(world, Some(&m.setups)));
+        // Not read here yet: a mount's post options, so a trunnion that
+        // indexes still refuses a shared offset over several mounts.
+        report.problems.extend(wcs_slot::shared_word_problems_in(world, Some(&m.setups), false));
     }
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
