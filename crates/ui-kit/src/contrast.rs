@@ -21,8 +21,8 @@ use egui::Color32;
 /// Body text - `text`, form ink, the ink of a selected row, the warning
 /// and error text inks - clears 4.5:1 (WCAG 1.4.3 AA).
 pub const BODY: f64 = 4.5;
-/// Dim and secondary labels, icons, bold labels (a button's label on
-/// its fill) and marks clear 3:1.
+/// Dim and secondary labels, icons and marks clear 3:1. A button's
+/// label on its fill is body text (#5546): 4.5:1, not this tier.
 pub const DIM: f64 = 3.0;
 /// The floor for meaningful non-text (WCAG 1.4.11): a mark such as the
 /// selection stroke. The same number as [`DIM`]; the name says the role.
@@ -146,9 +146,10 @@ pub fn follow_states(t: &mut Tokens, base: &Tokens, spelled: &dyn Fn(&str) -> bo
 /// The readability gate, on the two-tier rule ([`BODY`], [`DIM`]): can
 /// this table render the text it will be asked to render? `text` (body)
 /// sits on every ground the shell owns at 4.5:1; the dim tier on the two
-/// strips, the ink of a button label on both accent fills, the ribbon
-/// icons and the selection stroke (a mark) at 3:1. `None` = the table
-/// reads; `Some(sentence)` = the first failure, named with its ratio. The
+/// strips, the ribbon icons and the selection stroke (a mark) at 3:1; the
+/// ink of a button label on both accent fills is body text, so it takes
+/// the 4.5:1 body tier too (#5546). `None` = the table reads;
+/// `Some(sentence)` = the first failure, named with its ratio. The
 /// faint tier is disabled-state ink, which WCAG itself excuses.
 #[must_use]
 pub fn readable(t: &Tokens) -> Option<String> {
@@ -171,7 +172,7 @@ pub fn readable(t: &Tokens) -> Option<String> {
     }
     for (name, fill) in [("accent", t.accent), ("accent_hover", t.accent_hover)] {
         let r = ratio(on_fill(fill), fill);
-        if r < DIM {
+        if r < BODY {
             return Some(format!(
                 "no ink is readable on {name} at {r:.1}:1 - spell a stronger {name}"
             ));
