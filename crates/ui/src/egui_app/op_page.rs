@@ -252,6 +252,8 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
             (format!("Stale \u{b7} {reason} \u{b7} {moves} moves cached{tail}"), Tone::Warn)
         }
     };
+    // #4444: a generation in work says so first; the cached state follows.
+    let line = match state.generation_word(target) { Some(b) => format!("{b} \u{b7} {line}"), None => line };
     (line, tone, details)
 }
 

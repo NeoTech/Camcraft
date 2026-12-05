@@ -29,6 +29,8 @@ pub mod drilling;
 pub mod break_through;
 // #3035: the per-thread cancel point of a generation.
 pub mod cancel;
+// #4444: the per-thread progress of a generation.
+pub mod progress;
 pub mod entry;
 pub mod entry_arc;
 // #4720: where a vertical descent changes from rapid to feed.

@@ -123,6 +123,7 @@ pub(super) fn ladder(
     // #3329: the plane of the last level that cut (the exit's law).
     let mut last_z = None;
     level_seam::say_z(&mut b, picks);
+    crate::progress::expect(zs.len()); // #4444: one progress step per level
     for &z in zs {
         crate::cancel::check()?; // #3035: a cancelled job stops at the next level
         if tr.on() {

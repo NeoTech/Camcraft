@@ -69,6 +69,7 @@ mod harness_check;
 mod geo_row_hover;
 mod selection_frame_cost;
 mod generate_progress;
+mod generate_cancel;
 mod frame_cost_caches;
 mod frame_cost_probe;
 mod display_mode_pick;

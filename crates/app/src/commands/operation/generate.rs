@@ -152,6 +152,23 @@ impl StagedGeneration {
         let _scope = camcraft_motion::cancel::Scope::install(cancel);
         self.0.finish()
     }
+
+    /// #4444: [`finish_cancellable`](Self::finish_cancellable) that also
+    /// counts its steps into `progress`, which another thread reads live.
+    /// Only a result marks the progress complete: a refusal or a cancel
+    /// leaves it below 100 %.
+    pub fn finish_watched(
+        self,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        progress: std::sync::Arc<camcraft_motion::progress::Progress>,
+    ) -> Result<GenerateOperation, CommandError> {
+        let _sink = camcraft_motion::progress::Scope::install(std::sync::Arc::clone(&progress));
+        let result = self.finish_cancellable(cancel);
+        if result.is_ok() {
+            progress.complete();
+        }
+        result
+    }
 }
 
 impl Command for GenerateOperation {
