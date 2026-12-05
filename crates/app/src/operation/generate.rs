@@ -1488,11 +1488,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // on rings started Outside takes the same band: each level's
             // start ring runs in the air past the stock edge and the level
             // is entered there, never by a plunge or ramp into the stock.
-            let rings_air = matches!(strategy, PocketStrategy::OffsetRings | PocketStrategy::Waterline)
+            let rings_out = matches!(strategy, PocketStrategy::OffsetRings | PocketStrategy::Waterline)
                 && *pass_start == machining2d::PassStart::Outside
-                && !tool.center_cutting
                 && !*shell
                 && !*rest_rough;
+            let rings_air = rings_out && !tool.center_cutting;
             let air = (matches!(strategy, PocketStrategy::Adaptive) && !*shell && !*rest_rough && !troch) || rings_air;
             let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, air, *stock_to_leave)?;
             let air_stock = if air && source_built && matches!(src, SrcRef::Entity(_)) { stock_region.as_ref() } else { None };
@@ -1524,6 +1524,24 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 let named: Vec<_> = fixture_names.iter().map(String::as_str).zip(fixtures.iter()).collect();
                 super::open_side::air_band_refusal(&region, st, &named, pp.bottom_z, *stock_to_leave, rings_air)?;
             }
+            // #5445: rings started Outside are told the stock's convex hull
+            // (in the op's own frame, as the pass start reads it): it is
+            // never smaller than the stock at any height, so a ring start
+            // the air reaches is entered from the side, down in the air
+            // beside it. With the air band too (a tool that is not
+            // centre-cutting): the band's outline is the sliced footprint,
+            // which misses what stands between two slices, so each plunge
+            // that skips the plunge law is proved against the hull and the
+            // band only plans. The lead stands inside the level's own
+            // cutter-centre area (`lead_in`), so every wall and keep-out
+            // stands off it as off any pass the plan could make there.
+            let side_stock = (rings_out && matches!(src, SrcRef::Entity(_)))
+                .then(|| super::pass_start_stock::hull(frame.as_ref(), stock_facets.as_deref(), &src, &params, &material))
+                .flatten();
+            let air_stock = match (air_stock, side_stock.as_ref()) {
+                (Some(band), clear) => Some(machining3d::OpenStock { band, clear }),
+                (None, clear) => clear.map(machining3d::OpenStock::prism),
+            };
             // Re-machining (M3.1 D): what the program ahead of this
             // pocket left standing bounds the coarse run, so it cuts
             // the shelves its predecessors already cleared only if the

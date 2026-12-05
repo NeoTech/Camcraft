@@ -200,12 +200,16 @@ fn cut(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64, split: bool) {
 
 /// The link from a dive that just finished at `d` up on plane `z` to
 /// the pass start `e`: feed it when the chord is proven (inside this
-/// level's center, crossing none of the level's planned paths), fly it
-/// over - hop, traverse, dive - when it is not. Shared by every entry
+/// level's center, crossing none of the level's planned paths and none
+/// of its feeds at this depth so far), fly it over - hop, traverse,
+/// dive - when it is not. Shared by every entry
 /// arm so the law reads once (the 3-D seat of the proof; the 2-D
 /// ladder runs the same law in `machining2d::levels`).
 pub(super) fn dive_link(b: &mut PathBuilder, lvl: &LevelCtx, d: Point2, e: Point2) {
-    if chord_clears(lvl.cen, d, e) && !chord_hits_plan(d, e, lvl.passes) {
+    // A restart's link can cross a join this level already fed; a shell
+    // leg hops each crossing chord itself (`feed_leg`).
+    let fed = lvl.field.is_none() && crate::machining2d::seg_crosses_prior(d, e, lvl.z, lvl.z, b.moves());
+    if chord_clears(lvl.cen, d, e) && !chord_hits_plan(d, e, lvl.passes) && !fed {
         feed_leg(b, lvl, e, 0.0);
     } else {
         // M11.3: the second dive is named, never silent.

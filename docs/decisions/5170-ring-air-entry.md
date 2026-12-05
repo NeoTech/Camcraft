@@ -33,10 +33,11 @@ cutter reaches: the planning footprint less the leave. Steel just past the
 cutter's reach does not refuse an op with a leave. The refusal names the plan
 that made the band and a remedy that fits that plan.
 
-**Why.** An indexable face mill is not centre-cutting: it must not plunge,
-and a ramp into the side of the stock is the motion that the shop wants to
-prevent. The rule at the machine is to start each face pass in the air off
-the stock edge and feed in. #1950 already plans this entry. It was not
+**Why.** The shop's order for an indexable face mill's entry (the tool is
+not centre-cutting): 1. start in the air, clear of the part, wherever that
+can be done, then feed in sideways; 2. where it cannot, ramp; 3. never
+plunge into metal, unless the user asks for it on that operation. #1950
+already plans the rule 1 entry. It was not
 available to the one kind of tool that needs it most. With the default
 leave of a rough, it was not available to any tool.
 
@@ -54,3 +55,34 @@ leave of a rough, it was not available to any tool.
 of `generate.rs` (`rings_air`) and one argument of `open_footprint`. To give
 the air band to all Outside rings, remove `!tool.center_cutting` and record
 the moved goldens again.
+
+## Restarts inside a level (rule 1 again)
+
+**Decided.** On a level that is not an HSM plan or a shell, a pass start
+inside the level for a tool that is not centre-cutting first looks for its
+open side (`reentry::open_side`): the nearest end, within one tool diameter,
+of an earlier straight cut of the level, from which a feed at the level
+reaches the pass start inside the cutter-centre area, properly crossing no
+planned path (`chord_hits_plan`) and no earlier cut (`moves_cross_prior`).
+That end's disc is cleared, by the proof `disc_into_solid` already gives a
+plain plunge. The pass plunges there and feeds in sideways. Where none is
+proved, the old law runs unchanged: a clean helix or ramp, else the named
+plunge over a cleared core (#3885).
+
+**Why.** Rule 1: start clear where it can be done. A restart inside a ring
+level nearly always has cut metal one step away. A helix onto the uncut band
+is rule 2, the fallback.
+
+**Considered and dropped.**
+
+- A point inside a cut segment instead of its end. The lead-in would meet
+  the earlier cut at a T, and rounding can make `verify` read that as a
+  crossing. Ends meet exactly.
+- Refusing the last-resort plunge over a cleared core (rule 3). That reverses
+  the #3885 law for every tool that is not centre-cutting, on crossing hops
+  too. Left to the maintainers.
+- The Adaptive's restarts. Its chords at depth are not proved against the
+  stock that the plan has not cleared yet.
+
+**Cost to change later.** Low. It is one call at the top of the
+non-centre-cutting arm of `reenter`, and the reach is one number.
