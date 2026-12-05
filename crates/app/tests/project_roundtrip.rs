@@ -5833,6 +5833,16 @@ fn the_link_style_rides_the_file_only_for_spiral() {
     let saved = project::save_text(&world).expect("save");
     assert!(saved.contains("\"link_style\": \"spiral\""), "{saved}");
     assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::Spiral);
+
+    // Spiral lap (#5584): the lap+link ramp kept selectable rides the
+    // file the same way.
+    let lap = doc(",\n                 \"link_style\": \"spiral_lap\"");
+    assert_eq!(style_of(&lap), camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap);
+    let world = new_world();
+    project::open(&world, &lap).expect("spiral_lap");
+    let saved = project::save_text(&world).expect("save");
+    assert!(saved.contains("\"link_style\": \"spiral_lap\""), "{saved}");
+    assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap);
 }
 
 /// #3368: a flat or ball taper tip rides the project file, and only such a

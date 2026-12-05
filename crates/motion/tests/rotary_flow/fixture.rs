@@ -6,8 +6,8 @@
 
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::axis::Axis;
 use camcraft_motion::multiaxis::RotaryFlowParams;
+use camcraft_motion::multiaxis::axis::Axis;
 use camcraft_motion::tools::{Tool, ToolKind};
 use camcraft_sim::stock_sim::dist_seg_tri;
 
@@ -144,7 +144,9 @@ pub fn prism(n: usize, r: f64, z0: f64, z1: f64) -> Vec<Triangle> {
 /// A closed ring of `n` corners at radius `r` and axial station `v`,
 /// its first point repeated at the end (a picked closed edge loop).
 pub fn ring(n: usize, r: f64, v: f64) -> Vec<Point3> {
-    (0..=n).map(|k| gp(r, TAU * (k % n) as f64 / n as f64, v)).collect()
+    (0..=n)
+        .map(|k| gp(r, TAU * (k % n) as f64 / n as f64, v))
+        .collect()
 }
 
 pub fn ball(d: f64) -> Tool {
@@ -226,70 +228,91 @@ pub fn no_gouge(path: &Toolpath, facets: &[Triangle], r: f64) {
             panic!("a cut move states no pose: {m:?}");
         };
         let d = seg_dist(c, c, facets);
-        assert!(d >= r - 1e-6, "a station's ball at {c:?} stands {:e} inside the part", r - d);
+        assert!(
+            d >= r - 1e-6,
+            "a station's ball at {c:?} stands {:e} inside the part",
+            r - d
+        );
     }
 }
 
 /// The swept pin: EVERY move - cut, plunge, retract, link, exit -
-/// carries the ball center along a segment that keeps the ball radius
-/// off the part, and the controller's blend of the two poses (the tip
-/// and the normalized axis interpolated together) does too.
+/// carries the ball center along its own traversal at the CL's sagitta
+/// law (`Move::segments3`: the move itself for a straight chord, the
+/// arc's chord flattening for an arc), and that traversal keeps the
+/// ball radius off the part; the controller's blend of the two poses
+/// (the tip and the normalized axis interpolated together) does too.
 pub fn no_swept_gouge(path: &Toolpath, facets: &[Triangle], r: f64) {
     let mut prev: Option<[f64; 3]> = None;
     for (i, m) in path.moves.iter().enumerate() {
         let a1 = m.axis.or(prev).unwrap_or([0.0, 0.0, 1.0]);
         let a0 = prev.unwrap_or(a1);
-        let at = |t: f64| {
-            let tip = p3(
-                m.from.x + (m.to.x - m.from.x) * t,
-                m.from.y + (m.to.y - m.from.y) * t,
-                m.from.z + (m.to.z - m.from.z) * t,
+        for (sa, sb) in m.segments3(0.0025) {
+            // The ball centers the segment's ends ride (the pivot law:
+            // the center is the tip backed off `r` along its own pose).
+            let center = |tip: Point3, ax: [f64; 3]| {
+                p3(tip.x + ax[0] * r, tip.y + ax[1] * r, tip.z + ax[2] * r)
+            };
+            let blend = |t: f64| {
+                let tip = p3(
+                    sa.x + (sb.x - sa.x) * t,
+                    sa.y + (sb.y - sa.y) * t,
+                    sa.z + (sb.z - sa.z) * t,
+                );
+                let ax = [
+                    a0[0] + (a1[0] - a0[0]) * t,
+                    a0[1] + (a1[1] - a0[1]) * t,
+                    a0[2] + (a1[2] - a0[2]) * t,
+                ];
+                let l = (ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]).sqrt();
+                center(tip, [ax[0] / l, ax[1] / l, ax[2] / l])
+            };
+            let (c0, c1) = (center(sa, a0), center(sb, a1));
+            // The screen: a facet whose box stands more than two radii off
+            // the move's box cannot come within `r` of any blended center
+            // (the blend drifts less than `r` off the segment).
+            let reach = 2.0 * r + 1e-3;
+            let lo = p3(
+                c0.x.min(c1.x) - reach,
+                c0.y.min(c1.y) - reach,
+                c0.z.min(c1.z) - reach,
             );
-            let ax = [
-                a0[0] + (a1[0] - a0[0]) * t,
-                a0[1] + (a1[1] - a0[1]) * t,
-                a0[2] + (a1[2] - a0[2]) * t,
-            ];
-            let l = (ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]).sqrt();
-            p3(tip.x + ax[0] / l * r, tip.y + ax[1] / l * r, tip.z + ax[2] / l * r)
-        };
-        let (c0, c1) = (at(0.0), at(1.0));
-        // The screen: a facet whose box stands more than two radii off
-        // the move's box cannot come within `r` of any blended center
-        // (the blend drifts less than `r` off the segment).
-        let reach = 2.0 * r + 1e-3;
-        let lo = p3(c0.x.min(c1.x) - reach, c0.y.min(c1.y) - reach, c0.z.min(c1.z) - reach);
-        let hi = p3(c0.x.max(c1.x) + reach, c0.y.max(c1.y) + reach, c0.z.max(c1.z) + reach);
-        let near: Vec<Triangle> = facets
-            .iter()
-            .filter(|f| {
-                let (a, b, c) = (f.a, f.b, f.c);
-                a.x.max(b.x).max(c.x) >= lo.x
-                    && a.x.min(b.x).min(c.x) <= hi.x
-                    && a.y.max(b.y).max(c.y) >= lo.y
-                    && a.y.min(b.y).min(c.y) <= hi.y
-                    && a.z.max(b.z).max(c.z) >= lo.z
-                    && a.z.min(b.z).min(c.z) <= hi.z
-            })
-            .copied()
-            .collect();
-        let facets = &near[..];
-        let d = seg_dist(c0, c1, facets);
-        assert!(
-            d >= r - 1e-6,
-            "move {} ({:?}) sweeps the ball center {c0:?} -> {c1:?} only {d:.9} mm off the part",
-            i + 1,
-            m.kind
-        );
-        for k in 1..8 {
-            let c = at(k as f64 / 8.0);
-            let d = seg_dist(c, c, facets);
+            let hi = p3(
+                c0.x.max(c1.x) + reach,
+                c0.y.max(c1.y) + reach,
+                c0.z.max(c1.z) + reach,
+            );
+            let near: Vec<Triangle> = facets
+                .iter()
+                .filter(|f| {
+                    let (a, b, c) = (f.a, f.b, f.c);
+                    a.x.max(b.x).max(c.x) >= lo.x
+                        && a.x.min(b.x).min(c.x) <= hi.x
+                        && a.y.max(b.y).max(c.y) >= lo.y
+                        && a.y.min(b.y).min(c.y) <= hi.y
+                        && a.z.max(b.z).max(c.z) >= lo.z
+                        && a.z.min(b.z).min(c.z) <= hi.z
+                })
+                .copied()
+                .collect();
+            let facets = &near[..];
+            let d = seg_dist(c0, c1, facets);
             assert!(
                 d >= r - 1e-6,
-                "move {} ({:?}) blends its pose through {c:?}, only {d:.9} mm off the part",
+                "move {} ({:?}) sweeps the ball center {c0:?} -> {c1:?} only {d:.9} mm off the part",
                 i + 1,
                 m.kind
             );
+            for k in 1..8 {
+                let c = blend(k as f64 / 8.0);
+                let d = seg_dist(c, c, facets);
+                assert!(
+                    d >= r - 1e-6,
+                    "move {} ({:?}) blends its pose through {c:?}, only {d:.9} mm off the part",
+                    i + 1,
+                    m.kind
+                );
+            }
         }
         prev = Some(a1);
     }

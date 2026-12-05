@@ -24,13 +24,13 @@
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Point3;
-use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 use super::axis::Axis;
 use super::retip::{radial_at, tip_of};
 use super::rotary_flow_pass::{cyl_of, station};
 use super::rotary_flow_unwrap::{Basis, TAU};
-use super::tilt::{command_axis, AxisControl};
+use super::tilt::{AxisControl, command_axis};
 
 /// Chord cap of one cylinder index (`rotary_links`' own clamp).
 const INDEX_CHORDS: usize = 8192;
@@ -99,13 +99,14 @@ impl<'a> Emitter<'a> {
         if !(l.is_finite() && l > 1e-12) {
             return Ok(n3); // nowhere to lead: hold the radial
         }
-        let a = command_axis(n, Point3::new(t.x / l, t.y / l, t.z / l), self.c).ok_or_else(|| {
-            GenError::invalid_at(
-                "Rotary Flow: the lean law cannot frame a pose at this station - the axis \
+        let a =
+            command_axis(n, Point3::new(t.x / l, t.y / l, t.z / l), self.c).ok_or_else(|| {
+                GenError::invalid_at(
+                    "Rotary Flow: the lean law cannot frame a pose at this station - the axis \
                  control's angles are not usable",
-                w,
-            )
-        })?;
+                    w,
+                )
+            })?;
         Ok([a.x, a.y, a.z])
     }
 
@@ -114,7 +115,9 @@ impl<'a> Emitter<'a> {
     fn air_pose(&mut self, w: Point3) -> Option<[f64; 3]> {
         let p = radial_at(self.ax, w).or(self.held);
         if p.is_none() {
-            tracing::warn!("multiaxis: a Rotary Flow rapid at {w:?} stands on the axis; it holds the last pose");
+            tracing::warn!(
+                "multiaxis: a Rotary Flow rapid at {w:?} stands on the axis; it holds the last pose"
+            );
         }
         p
     }
@@ -176,6 +179,40 @@ impl<'a> Emitter<'a> {
                 b.push(MoveKind::Feed, tip, Some(feed));
             }
             self.held = Some(pose);
+        }
+        Ok(())
+    }
+
+    /// The continuous spiral's cut moves (#5584): the pass's own
+    /// station-to-station emission, with the helix fit's arc runs
+    /// riding G2/G3 in the axis's own plane where the stations allow,
+    /// straight chords everywhere else. Every emitted arc, like every
+    /// chord, is proved by the swept-ball guard.
+    pub(super) fn pass_helix(&mut self, centers: &[Point3], tol: f64) -> Result<(), GenError> {
+        if centers.len() < 2 {
+            return Err(GenError::Invalid(
+                "Rotary Flow: the spiral holds fewer than two stations".into(),
+            ));
+        }
+        let feed = self.feed;
+        let mut prev = centers[0];
+        for step in super::rotary_flow_helix::fit(self.ax, centers, tol, self.r) {
+            let to = centers[step.to];
+            let travel = to - prev;
+            let pose = self.cut_pose(to, travel)?;
+            let tip = tip_of(to, Some(pose), self.r);
+            {
+                let b = self.b()?;
+                b.set_axis(Some(pose));
+                match step.arc {
+                    Some((center, ccw, plane)) => {
+                        b.push_arc_in(MoveKind::Feed, tip, Some(feed), center, ccw, plane)
+                    }
+                    None => b.push(MoveKind::Feed, tip, Some(feed)),
+                }
+            }
+            self.held = Some(pose);
+            prev = to;
         }
         Ok(())
     }
@@ -256,10 +293,9 @@ impl<'a> Emitter<'a> {
     /// The finished program; `notes` ride the path to the status
     /// line, the kernel's own statements of what it did.
     pub(super) fn finish(mut self, notes: Vec<String>) -> Result<Toolpath, GenError> {
-        let b = self
-            .builder
-            .take()
-            .ok_or_else(|| GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into()))?;
+        let b = self.builder.take().ok_or_else(|| {
+            GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into())
+        })?;
         let mut out = b.finish();
         if out.moves.is_empty() {
             return Err(GenError::Empty(

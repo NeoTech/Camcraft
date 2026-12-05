@@ -60,3 +60,4 @@ files. This file, `README.md`, stays.
 | #4081 | Laser Profile on a whole placed DXF profile; picked chains wait for #1870 | [4081-laser-dxf-chain.md](4081-laser-dxf-chain.md) |
 | #5500 | The revD ribbon: workflow tabs, groups with their names under the buttons, one card | [5500-ribbon-tabs.md](5500-ribbon-tabs.md) |
 | #5572 | A planar chord certificate also tries the chord with its ends on the region's micron lattice | [5572-chord-lattice.md](5572-chord-lattice.md) |
+| #5584 | Rotary Flow spiral: one continuous curve between the two edges on a full band; lap+link kept as SpiralLap | [5584-continuous-spiral.md](5584-continuous-spiral.md) |
