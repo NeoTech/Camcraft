@@ -394,6 +394,10 @@ pub enum CommandKind {
     /// gated (separation + readability through the simulated eye)
     /// before it is set, so a failing mode is never worn or stored.
     SelectColorVision(ColorVision),
+    /// #853: the interface language as a BCP 47 tag. Like theme and colour
+    /// vision, a pick is a per-user preference and is never on the undo
+    /// history. An unknown tag is refused by name on the status line.
+    SelectLanguage(String),
     /// The active setup's WCS (#342: one per setup): origin plus full
     /// orientation as yaw-pitch-roll degrees (R = Rz ⊗ Ry ⊗ Rx). The world
     /// stores a unit quaternion; pure-yaw setups use roll = pitch = 0.
@@ -3797,6 +3801,7 @@ impl State {
             }
             CommandKind::SelectTheme(next) => self.select_theme(next),
             CommandKind::SelectColorVision(next) => self.select_color_vision(next),
+            CommandKind::SelectLanguage(tag) => self.select_language(&tag),
             CommandKind::SelectThemeDialog => {
                 if let Some(path) = pick_theme_file() {
                     self.select_theme(ThemeRef::File(path.display().to_string()));
@@ -4836,6 +4841,10 @@ impl State {
             Ok((tokens, notes)) => {
                 theme::set_current(&tokens);
                 theme::apply(ctx);
+                // #853: the face follows the language in force. A pick
+                // installs it at once; this covers startup and theme
+                // changes, where the picked face must survive a re-theme.
+                crate::egui_app::fonts::install(ctx);
                 if !notes.is_empty() {
                     // Reported, never silently dropped (B's law, kept
                     // through C's swap path): the first note rides the

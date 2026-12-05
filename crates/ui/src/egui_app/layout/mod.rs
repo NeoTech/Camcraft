@@ -42,9 +42,9 @@ mod form_seam_ops_tests;
 
 use egui::{Rect, Sense, Ui, Vec2};
 
-use crate::state::{LayoutRequest, Panel, State};
+use crate::state::{CommandKind, LayoutRequest, Panel, State};
 
-use super::theme::Tokens;
+use super::{fonts, theme::Tokens};
 
 // ------------------------------------------------------------ View door
 
@@ -56,28 +56,33 @@ pub(crate) enum ViewRow {
     Panel(Panel),
     /// #2339: open the Panel setups window (save, load, delete).
     Setups,
+    /// #853: cycle the shipped interface languages; the current one is
+    /// named in the row so the door is a picker without a second window.
+    Language,
     Reset,
 }
 
-pub(crate) const ROWS: [ViewRow; 7] = [
+pub(crate) const ROWS: [ViewRow; 8] = [
     ViewRow::Viewport,
     ViewRow::Panel(Panel::Browser),
     ViewRow::Panel(Panel::Properties),
     ViewRow::Panel(Panel::Machines),
     ViewRow::Panel(Panel::AiChat),
     ViewRow::Setups,
+    ViewRow::Language,
     ViewRow::Reset,
 ];
 
-pub(crate) fn row_label(r: ViewRow) -> &'static str {
+pub(crate) fn row_label(r: ViewRow) -> String {
     match r {
-        ViewRow::Viewport => "Viewport",
-        ViewRow::Panel(Panel::Browser) => "Browser",
-        ViewRow::Panel(Panel::Properties) => "Properties",
-        ViewRow::Panel(Panel::Machines) => "Machines",
-        ViewRow::Panel(Panel::AiChat) => "AI Chat",
-        ViewRow::Setups => "Panel setups...",
-        ViewRow::Reset => "Reset layout",
+        ViewRow::Viewport => "Viewport".to_owned(),
+        ViewRow::Panel(Panel::Browser) => "Browser".to_owned(),
+        ViewRow::Panel(Panel::Properties) => "Properties".to_owned(),
+        ViewRow::Panel(Panel::Machines) => "Machines".to_owned(),
+        ViewRow::Panel(Panel::AiChat) => "AI Chat".to_owned(),
+        ViewRow::Setups => "Panel setups...".to_owned(),
+        ViewRow::Language => format!("Language: {}", camcraft_i18n::lang().native_name()),
+        ViewRow::Reset => "Reset layout".to_owned(),
     }
 }
 
@@ -147,9 +152,10 @@ pub(super) fn view_drop(
                 let checked = match row {
                     ViewRow::Viewport => Some(true),
                     ViewRow::Panel(pn) => Some(open.get(*pn)),
-                    ViewRow::Setups | ViewRow::Reset => None,
+                    ViewRow::Setups | ViewRow::Language | ViewRow::Reset => None,
                 };
-                super::painted::menu_item(&resp, row_label(*row), live, checked);
+                let label = row_label(*row);
+                super::painted::menu_item(&resp, label.as_str(), live, checked);
                 if let Some(on) = checked {
                     let b = Rect::from_center_size(
                         r.left_center() + Vec2::new(g.box_center_x, 0.0),
@@ -168,7 +174,7 @@ pub(super) fn view_drop(
                 p.text(
                     r.left_center() + Vec2::new(g.icon_text_x, 0.0),
                     egui::Align2::LEFT_CENTER,
-                    row_label(*row),
+                    label.as_str(),
                     egui::FontId::proportional(pal.font_row),
                     if live { pal.text } else { pal.text_faint },
                 );
@@ -191,6 +197,18 @@ pub(super) fn view_drop(
         }
         Some(ViewRow::Setups) => {
             state.panel_setups_open = true;
+            state.ribbon_view_open = false;
+        }
+        Some(ViewRow::Language) => {
+            let langs = camcraft_i18n::Lang::ALL;
+            let current = camcraft_i18n::lang();
+            let next = langs
+                .iter()
+                .copied()
+                .find(|l| *l > current)
+                .unwrap_or(langs[0]);
+            fonts::install_for(ui.ctx(), next);
+            state.pending.push_back(CommandKind::SelectLanguage(next.tag().to_owned()));
             state.ribbon_view_open = false;
         }
         Some(ViewRow::Reset) => {

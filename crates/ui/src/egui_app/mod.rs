@@ -75,6 +75,8 @@ mod stock_axis_rows;
 // pub: M13.4's ColorVision layer - the viewport, the traced stock and
 // the overlay lines read the palette; `cvd` is its maths.
 pub mod colorvision;
+// #853: the bundled CJK face, installed when the interface is not English.
+pub(crate) mod fonts;
 pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;

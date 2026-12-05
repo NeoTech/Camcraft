@@ -27,6 +27,8 @@ pub(crate) const RESET: &str = "Reset to defaults";
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
+/// #853: the interface language.
+pub(crate) const LANGUAGE: &str = "Language";
 /// #4563: the zoom of the whole UI.
 pub(crate) const UI_SCALE: &str = "UI scale";
 /// The Graphics rows (#2958; they were in the Display menu, #2818).
@@ -208,12 +210,30 @@ fn appearance(ui: &mut Ui, state: &mut State) {
         });
         layout::name_by_row(ui, r.response);
     });
+    let language = camcraft_i18n::lang();
+    let mut chose_language = None;
+    layout::prop_row_hint(ui, LANGUAGE, "The language of the interface.", |ui| {
+        let r = ComboBox::from_id_salt("settings-language")
+            .selected_text(language.native_name())
+            .show_ui(ui, |ui| {
+                for next in camcraft_i18n::Lang::ALL {
+                    if ui.selectable_label(next == language, next.native_name()).clicked() && next != language {
+                        chose_language = Some(next);
+                    }
+                }
+            });
+        layout::name_by_row(ui, r.response);
+    });
     ui_scale_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.pending.push_back(cmd);
     }
     if let Some(cmd) = chose {
         state.pending.push_back(cmd);
+    }
+    if let Some(next) = chose_language {
+        super::fonts::install_for(ui.ctx(), next);
+        state.pending.push_back(CommandKind::SelectLanguage(next.tag().to_owned()));
     }
     if reset_button(ui, "Use the Dark theme, no colour-vision remap and a 100 % UI scale.") {
         let d = camcraft_app::prefs::ViewPrefs::default();

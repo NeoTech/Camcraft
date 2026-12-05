@@ -13,7 +13,8 @@ use crate::state::{CommandKind, LayoutRequest, State};
 
 /// The menu text of a row label: a trailing "..." is the one-character "…"
 /// of the desktop menu convention, which a row that opens a dialog ends with.
-pub(in crate::egui_app) fn dots(label: &str) -> String {
+pub(in crate::egui_app) fn dots(label: impl AsRef<str>) -> String {
+    let label = label.as_ref();
     match label.strip_suffix("...") {
         Some(stem) => format!("{stem}\u{2026}"),
         None => label.to_owned(),
@@ -48,6 +49,9 @@ pub(super) fn panels(ui: &mut Ui, state: &mut State) {
                     state.layout_request = Some(LayoutRequest::Reset);
                 }
             }
+            // #853: the language picker lives on the ribbon's View door,
+            // not in the View > Panels submenu.
+            ViewRow::Language => continue,
         }
     }
 }
