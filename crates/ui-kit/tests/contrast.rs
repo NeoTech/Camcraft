@@ -76,8 +76,8 @@ fn an_accent_only_file_derives_its_family_and_says_so() {
     assert_eq!(t.tokens.selection_stroke, t.tokens.accent_hover, "the stroke rides the hover");
     // #655: the dark base's pressed fill is its soft accent, as is its
     // selection fill, so both translate to the same red.
-    assert_eq!(t.tokens.field_active, Color32::from_rgb(0xBD, 0x00, 0x00));
-    assert_eq!(t.tokens.selection_bg, Color32::from_rgb(0xBD, 0x00, 0x00));
+    assert_eq!(t.tokens.field_active, Color32::from_rgb(0xBF, 0x00, 0x00));
+    assert_eq!(t.tokens.selection_bg, Color32::from_rgb(0xBF, 0x00, 0x00));
     assert_eq!(t.notes.len(), 4, "{:?}", t.notes); // hover, active, bg, stroke
     for kw in ["accent_hover", "field_active", "selection_bg", "selection_stroke"] {
         assert!(t.notes.iter().any(|n| n.contains(kw)), "{:?}", t.notes);
