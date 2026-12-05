@@ -428,8 +428,8 @@ coor queue merge audit --base main --since 24h
 - **Manual hold.** The holder of `coordinator:main`, or an admin, sets the
   hold for the whole channel: `coor queue merge hold --hold true --reason
   <text>`, and clears it with `--hold false --reason <text>`. The merger
-  uses it for a hold that the broker does not show: the post-merge hold of
-  a batch, a cut, a maintainer hold (AGENTS.md **Merge queue**). Clear it
+  uses it for a hold that the broker does not show: the **Post-merge
+  hold**, a cut, a maintainer hold (AGENTS.md **Merge queue**). Clear it
   only after the check that it waited for. The field `hold` of
   `coor queue merge list` shows it.
 - `coor queue merge audit --base main --since 24h` lists the PRs merged

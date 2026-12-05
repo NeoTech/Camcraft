@@ -19,6 +19,15 @@
   - Region: the centre lies inside the region that the pocket cuts.
   - Depth: `bottom_z` is at or below the deepest cut of the generated path.
   - A 3+2 posed pocket refuses the point by name.
+  - "Do not touch": the cutter centre at the point, for each tip height from
+    the pocket bottom to the clearance height, lies outside the keep-out of
+    the protected items (`predrilled_typed::clear_of_avoid`, the same
+    `keepout_region` and `AVOID_PAD` that the pocket planner subtracts).
+    Review of head `e001d2462`. Dropped: let the planner keep the asked
+    entry with its note "no hole ... lies where the cut can leave it". That
+    is safe, but the user typed a hole in a place that the user also marked
+    as protected, and the two words contradict each other. A refusal names
+    the contradiction; a note beside a helix hides it.
 - A hole that passes joins the proved holes of the drills ahead as one
   `PreHole`. The motion crate is not changed: the cutter-centre area, the
   level law and the centre-cutting rule of the pocket decide each plunge.

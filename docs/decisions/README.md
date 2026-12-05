@@ -21,6 +21,9 @@ files. This file, `README.md`, stays.
 
 | Issue | Decision | File |
 |---|---|---|
+| #5639 | The Multi-Axis Deburr names its tilt cap and lean by field and range; list_operation_types states the range | [5639-deburr-tilt-range.md](5639-deburr-tilt-range.md) |
+| #5478 | The post-merge hold is a free-runner check, so runners test in parallel | [5478-post-merge-pipeline.md](5478-post-merge-pipeline.md) |
+| #5488 | One derived operation state: one warning count and one state word on every surface | [5488-operation-state.md](5488-operation-state.md) |
 | #5505 | The move-type key card lists the move kinds of the shown paths and yields to the heights key | [5505-move-type-key.md](5505-move-type-key.md) |
 | #4498 | The menu bar is the revD set (File, Edit, View, Operations, Window, Help) from the command table | [4498-menu-bar.md](4498-menu-bar.md) |
 | #5425 | The view cube in the kit look; face labels printed on their faces as a mapped glyph mesh | [5425-view-cube.md](5425-view-cube.md) |
@@ -41,8 +44,10 @@ files. This file, `README.md`, stays.
 | #4095 | DIN/ISO post: helix as pole + G12/G13 G91 H Z, then G01 G90 | [4095-din-iso-helix.md](4095-din-iso-helix.md) |
 | #4081 | Grbl 1.1 laser-mode post, laser machine template and machine-mode row | [4081-grbl-laser-post.md](4081-grbl-laser-post.md) |
 | #1449 | The setup sheet names the holes of a pre-drilled entry, read from the cached paths | [1449-predrilled-setup-sheet.md](1449-predrilled-setup-sheet.md) |
+| #5499 | Ribbon command search over the tab commands and Fold / Open as view state | [5499-ribbon-search-fold.md](5499-ribbon-search-fold.md) |
 | #5228 | Workspace layout seam; panes draw as cards over the view ground | [5228-floating-frame.md](5228-floating-frame.md) |
 | #5354 | The 3D view renders under the workspace cards through an off-axis lens | [5354-viewport-under-cards.md](5354-viewport-under-cards.md) |
+| #5229 | The workspace runs on SolidCraft's panel host; egui_dock is gone; old setups convert one way | [5229-panel-layout-engine.md](5229-panel-layout-engine.md) |
 | #5258 | Heidenhain posts: a verified manual tool change is machine-file data | [5258-manual-change-verified.md](5258-manual-change-verified.md) |
 | #5198 | Refuse two part-in-spindle setups on one G43 H register with different stick-outs | [5198-shared-g43-h.md](5198-shared-g43-h.md) |
 | #1449 | Slot pre-drilled entry: split the walk at its point nearest a proved hole | [1449-predrilled-slot.md](1449-predrilled-slot.md) |
@@ -50,7 +55,9 @@ files. This file, `README.md`, stays.
 | #5439 | 2D Contour ramps in the lead-in air first and posts arc leads as helical arcs | [5439-contour-arc-lead-ramp.md](5439-contour-arc-lead-ramp.md) |
 | #5441 | A DXF profile in a 3+2 setup lies on the setup's own top plane | [5441-dxf-3plus2-plane.md](5441-dxf-3plus2-plane.md) |
 | #4882 | Path-kernel contributor rules on main | [4882-path-kernel-contributor-rules.md](4882-path-kernel-contributor-rules.md) |
+| #1511 | Stock soft-jaw presets, slice 1: a bundled data file, `JawSpec` on the soft jaw, MCP and script | [1511-soft-jaw-presets.md](1511-soft-jaw-presets.md) |
 | #5497 | The Display pill holds Display and four view buttons and never hides; the other view tools are rows of the Display menu | [5497-display-pill.md](5497-display-pill.md) |
 | #5494 | WCS page turns state why they are off; view cube TOP upright and a caption (#5495) | [5494-wcs-cube-polish.md](5494-wcs-cube-polish.md) |
 | #4081 | Laser Profile on a whole placed DXF profile; picked chains wait for #1870 | [4081-laser-dxf-chain.md](4081-laser-dxf-chain.md) |
 | #5500 | The revD ribbon: workflow tabs, groups with their names under the buttons, one card | [5500-ribbon-tabs.md](5500-ribbon-tabs.md) |
+| #5572 | A planar chord certificate also tries the chord with its ends on the region's micron lattice | [5572-chord-lattice.md](5572-chord-lattice.md) |

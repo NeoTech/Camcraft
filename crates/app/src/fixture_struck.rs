@@ -68,6 +68,9 @@ pub fn op_hits(
     let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
     let geom = crate::undercut::fixture_geom(&tool);
     let mut hits = path_hits(path, (&geom, &holder), &wh, spindle, meshes);
+    for w in operation::picked_tool_steel_hits(world, op, path, &tool, (turning, fixed))? {
+        if !hits.contains(&w) { hits.push(w); }
+    }
     // #1037: a lathe holder body against the same steel - the chuck
     // revolved, the tailstock standing - by generation's own law.
     if let Some(lathe) = crate::tool_body_lathe::clearance_of(world, &tool_entity) {
@@ -148,11 +151,18 @@ pub(crate) fn live_messages(
             }
         }
     });
+    let picks = operation::fixture_pick_links(world, op, path);
     let can_be_joint = replayed > 1 && replayed == turning.len() + fixed.len();
     hits.iter()
         .zip(names.into_iter().zip(saw_move))
         .map(|(hit, (names, saw_move))| match hit {
-            Warning::FixtureHit { .. } => hit_message(hit, &names, can_be_joint, saw_move),
+            Warning::FixtureHit { at, .. } => {
+                let message = hit_message(hit, &names, can_be_joint, saw_move);
+                match picks.as_ref().and_then(|links| links.role(*at)) {
+                    Some(role) => format!("{} {} point: {message}", op.params.kind().info().label, role.word()),
+                    None => message,
+                }
+            }
             _ => hit.to_string(),
         })
         .collect()

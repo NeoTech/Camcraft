@@ -35,6 +35,12 @@ mod slot_round_floor;
 // #1531: 3D Finish Waterline with a flat end mill or bull-nose.
 #[path = "operations/shaped_waterline.rs"]
 mod shaped_waterline;
+#[path = "operations/contour_dive_stock.rs"]
+mod contour_dive_stock;
+#[path = "operations/contour_dive_carried.rs"]
+mod contour_dive_carried;
+#[path = "operations/contour_dive_carry_precision.rs"]
+mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]
 mod contour_arc_lead_ramp;
 // #1449 (third slice): the Slot's pre-drilled entry.

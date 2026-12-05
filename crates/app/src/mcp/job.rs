@@ -298,6 +298,7 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             }
             // #3449: every accepted field, optional ones and enum values too.
             let traced = super::kind_fields::complete(&key, &defaults, &mut fields);
+            super::kind_ranges::annotate(&key, &mut fields); // #5639
             let mut kind = json!({
                 "label": k.label,
                 "key": key,
@@ -320,7 +321,7 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
     let kinds = super::compact::filter_kinds(kinds, a)?;
     Ok(json!({
         "kinds": kinds,
-        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
+        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
     }))
 }
 
@@ -339,14 +340,6 @@ fn start_exit(k: &KindInfo) -> Value {
         _ => out["field"] = json!("picks"),
     }
     out
-}
-
-pub(super) fn list_tool_catalog(_env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    let tools: Vec<Value> = crate::tools::catalog()
-        .iter()
-        .map(|(n, t)| json!({ "name": n, "definition": project::tool_to_json(t) }))
-        .collect();
-    Ok(json!({ "tools": tools }))
 }
 
 /// One verifier warning as data. Exhaustive on purpose: a new warning

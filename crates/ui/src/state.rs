@@ -870,6 +870,8 @@ pub enum CommandKind {
     ImportDxf { source: DxfSource, units: Option<camcraft_app::units::Unit> },
     /// #1863: the units prompt's answer (`None` - Cancel).
     ResolveDxfUnits(Option<camcraft_app::units::Unit>),
+    /// #2679: place typed text on the setup's stock top - one `InsertText`.
+    InsertTextProfile { setup: Option<String>, options: camcraft_app::commands::TextOptions },
     /// #1863: move and turn a DXF profile on its stock top - one `MoveSketch`.
     MoveSketch { name: String, x: f64, y: f64, angle_deg: f64 },
     /// #5049: move chains of a DXF or SVG profile to a layer - one `MoveChainsToLayer`.
@@ -2039,6 +2041,7 @@ pub struct State {
     pub home_page: Option<u64>,
     /// #3030: manual Help window, ephemeral and never saved in a project.
     pub tips_open: bool,
+    pub shortcuts_open: bool,
     /// #3030: per-user start-page tip preference.
     pub show_start_tip: bool,
     /// The open recent-files drop-down (#662) under the Open (projects)
@@ -2088,9 +2091,6 @@ pub struct State {
     pub setup_name_draft: String,
     /// The window's pending dock ask (see [`PanelSetupAsk`]).
     pub panel_setup_ask: Option<PanelSetupAsk>,
-    /// #4483: each folded side pane, its open share and its split width
-    /// (`workspace::fold::PaneFolds`). View state, like the dock it belongs to.
-    pub(crate) pane_folds: Vec<(crate::egui_app::shell::Tab, f32, f32)>,
     /// #5231 on #5230: the bottom edge (screen y) of the lowest fold pill
     /// at the view's left, as the last frame drew it; `None` when no pill
     /// stands there. The heights key card starts below it. View state.
@@ -2583,6 +2583,7 @@ impl State {
             settings_section: crate::egui_app::settings_window::Section::Appearance,
             home_page: None,
             tips_open: false,
+            shortcuts_open: false,
             show_start_tip: true,
             ribbon_recent_open: None,
             recent: camcraft_app::recent::RecentFiles::default(),
@@ -2601,7 +2602,6 @@ impl State {
             panel_setups_open: false,
             setup_name_draft: String::new(),
             panel_setup_ask: None,
-            pane_folds: Vec::new(),
             left_pill_bottom: None,
             tree_menu: None,
             retype_confirm: None,
@@ -3451,9 +3451,12 @@ impl State {
         self.ai_mcp_inbox = Some(inbox);
     }
 
-    fn reset_ai_document(&mut self) {
+    /// Retire pending work and drafts for the document being replaced.
+    fn reset_document_work(&mut self) {
         self.ai_chat.invalidate_document();
         self.reset_ai_inbox();
+        self.abandon_imports();
+        self.sketch_ui.text = None;
     }
 
     fn project_snapshot_json(&mut self) -> serde_json::Value {
@@ -3570,8 +3573,7 @@ impl State {
             CommandKind::ImportFile(path) => self.import_path(path),
             CommandKind::NewDocument => {
                 self.guided_tool = None;
-                self.reset_ai_document();
-                self.abandon_imports();
+                self.reset_document_work();
                 self.setups_ui.guide = None;
                 self.project_path = None;
                 self.project_read_only = false;
@@ -4451,6 +4453,7 @@ impl State {
             CommandKind::AddDxfProfileDialog => self.add_dxf_profile_dialog(),
             CommandKind::ImportDxf { source, units } => self.import_dxf(source, units),
             CommandKind::ResolveDxfUnits(units) => self.resolve_dxf_units(units),
+            CommandKind::InsertTextProfile { setup, options } => self.insert_text_profile(setup.as_deref(), &options),
             CommandKind::MoveSketch { name, x, y, angle_deg } => self.move_sketch(&name, x, y, angle_deg),
             CommandKind::MoveChainsToLayer { name, chains, layer } => self.move_chains_to_layer(&name, &chains, &layer),
             CommandKind::SplitSketch { name } => self.split_sketch(&name),
@@ -4928,8 +4931,7 @@ impl State {
         use camcraft_app::commands::{color_vision_of, color_vision_set, theme_set};
         theme_set(&loaded, &theme_of(&self.world));
         color_vision_set(&loaded, color_vision_of(&self.world));
-        self.reset_ai_document();
-        self.abandon_imports();
+        self.reset_document_work();
         self.setups_ui.guide = None;
         self.project_path = None;
         self.project_read_only = false;
@@ -5057,11 +5059,7 @@ impl State {
             Err(err) => {
                 let reason = err.to_string();
                 self.status = format!("post refused: {reason}");
-                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal {
-                    path,
-                    reason,
-                    doc_version: self.doc_version,
-                });
+                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, path, reason));
             }
         }
     }

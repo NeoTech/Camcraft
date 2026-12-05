@@ -110,6 +110,7 @@ pub fn op_pick_locked(state: &State) -> bool {
         && !crate::model_align_pick::collecting(state)
         && !crate::axis_pick::collecting(state)
         && !crate::start_exit_pick::collecting(state)
+        && !state.text_pick_collecting()
 }
 
 /// A click inside the viewport, routed by the pick mode: models,
@@ -151,6 +152,7 @@ pub(crate) fn feature_routed(state: &State) -> bool {
         || state.boundary_pick.is_some()
         || crate::wcs_pick::collecting(state)
         || crate::start_exit_pick::collecting(state)
+        || state.text_pick_collecting()
 }
 
 /// Raycast at a logical-px point inside the viewport; queues Select

@@ -51,6 +51,7 @@ fn params(climb: bool) -> ContourParams {
         blend_turns: false, blend_radius: None,
         links: Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 

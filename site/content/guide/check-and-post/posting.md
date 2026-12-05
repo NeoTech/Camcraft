@@ -22,7 +22,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Post choice | Script | Control | Supplied machine files |
 |---|---|---|---|
 | Fanuc | `fanuc.cps` | Fanuc milling | No control-specific file; generic `vmc.mch` and `3axis-vmc.mch` templates |
-| Haas | `haas.cps` | Haas milling | `haas-vf2.mch`, `haas-vf2ss.mch`, `haas-vf2ssyt.mch`, `haas-mini-mill.mch`, `haas-dt1.mch`, `haas-dm1.mch`, `haas-vf7-classic.mch` |
+| Haas | `haas.cps` | Haas milling | `haas-vf2.mch`, `haas-vf2-hrt210.mch`, `haas-vf2ss.mch`, `haas-vf2ssyt.mch`, `haas-mini-mill.mch`, `haas-dt1.mch`, `haas-dm1.mch`, `haas-vf7-classic.mch` |
 | Siemens 840D | `sinumerik.cps` | Siemens Sinumerik 840D | None dedicated |
 | Siemens 810M | `sinumerik-810m.cps` | Siemens Sinumerik 810M / WinNC 810M | `emco-vmc-200.mch` (EMCO VMC-200) |
 | Heidenhain | `heidenhain.cps` | Heidenhain TNC DIN/ISO | None dedicated |
@@ -123,7 +123,19 @@ path in the label. Check this path when two scripts have similar names.
 - **Haas:** the safe-start block states G94. The program end restores G90
   before M30. The G53 retract cancels the tool length offset (G49) and
   brings Y home. A reverse spindle starts with M4. Each coolant option
-  stops with its own off code (M89, M84, M74).
+  stops with its own off code (M89, M84, M74). On a machine with an A
+  rotary about X (`haas-vf2-hrt210.mch`), each operation starts with
+  `G53 G0 Z0.`, then `G0 A..` on its own line, and is written in the
+  turned frame (3+1): WCS Y0 Z0 must lie on the A centerline. The lift is
+  G53, never G28, which would cancel the tool length offset. The **Use
+  rotary brake codes** option writes M11 before the turn and M10 after it.
+  An A that changes inside an operation (a wrapped or Rotary Parallel
+  path) is written in G93 inverse time, as on Tormach: each move's time
+  is the longer of the tip's path at the feed and the turn at the A
+  rate the machine file states. A rapid that turns A is a G93 G1 at the
+  machine's linear feed, never a G0. F stays at or under 45000. G94
+  comes back before any other motion. With the brake option, M11 comes
+  before the first G93 move and M10 after the G94.
   **Control generation** defaults to **From machine**. The Haas VF-7
   Classic machine selects Classic automatically. Machines that omit the
   control generation use NGC. An explicit NGC or Classic selection

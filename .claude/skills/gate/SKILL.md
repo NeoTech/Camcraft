@@ -325,8 +325,9 @@ itself for a cut and the cut was abandoned.
 2. Dispatch a gate-runner subagent. It runs `cargo xtask gate batch` on
    `origin/main` in the MAIN checkout and uses the `target/` of that
    checkout. Never use a new worktree for it: its `target/` is about 25 GB.
-3. Do not stop issue work for it. The next merge batch on `main` waits for
-   its result; post the result (merge commit, table) on #681.
+3. Do not stop issue work for it. The merges on `main` wait for its
+   result (AGENTS.md **Post-merge hold**); post the result (merge commit,
+   table) on #681.
 4. The gate runs in the main checkout only when all of these are true:
    - The checkout is on a clean `main` (`git pull --ff-only` first).
    - No `release/*` branch is checked out and no cut is in progress.

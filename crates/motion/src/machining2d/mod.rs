@@ -79,6 +79,7 @@ mod contour_step;
 mod contour_wall_ramp;
 mod contour_whole;
 mod contour_whole_fence;
+mod contour_whole_finish;
 mod contour_whole_reach;
 mod contour_whole_slice;
 mod air_entry;
@@ -198,6 +199,7 @@ pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_
 pub use contour_avoid_open::{contour_along_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid};
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
+pub use contour_whole_finish::contour_finish_whole;
 pub use contour_finish::{
     BandKind, ContourFinish, MAX_CONTOUR_SPRING_PASSES, MAX_FINISH_PASSES, PickedPart, RadialBand, contour_finish_bands, contour_finish_each,
     finish_feed_refusal, finish_schedule,

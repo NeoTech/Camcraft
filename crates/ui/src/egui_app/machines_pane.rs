@@ -83,7 +83,15 @@ pub(crate) fn row_label(e: &MachineEntry) -> String {
         axes.push('?');
     }
     let mark = if e.is_valid() { "" } else { "  [refused]" };
-    format!("{}  ({kind}, {axes}, {}){mark}", e.name, e.units)
+    let session = session_suffix(&e.source);
+    format!("{}  ({kind}, {axes}, {}){session}{mark}", e.name, e.units)
+}
+
+pub(super) fn session_suffix(source: &MachineSource) -> &'static str {
+    match source {
+        MachineSource::File(path) if camcraft_app::session_files::has_machine(path) => " (this session)",
+        _ => "",
+    }
 }
 
 /// The validation heading for an entry.
@@ -168,8 +176,11 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 });
             super::fields::named(cb.response, "Filter machines by kind");
             // A blank file needs a kind: shut under "All", accent-filled
-            // once a kind is picked.
-            if button_enabled_fill(ui, want.is_some(), "New blank", want.is_some().then_some(pal.accent))
+            // once a kind is picked, its label then in the on-accent ink
+            // (#5546: 4.5:1 on the accent fill; disabled stays plain).
+            let label = RichText::new("New blank");
+            let label = if want.is_some() { label.color(super::theme::on_accent(pal)) } else { label };
+            if button_enabled_fill(ui, want.is_some(), label, want.is_some().then_some(pal.accent_fill()))
                 .on_hover_text("A new machine file with the keys its kind requires")
                 .on_disabled_hover_text("Pick a kind first")
                 .clicked()

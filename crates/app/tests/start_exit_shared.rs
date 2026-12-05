@@ -154,7 +154,10 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             | OpType::TaperTurning
             | OpType::MultiPassTurning
             | OpType::GrooveRough
-            | OpType::GrooveFinish => {
+            | OpType::GrooveFinish
+            | OpType::Part
+            | OpType::FormTurning
+            | OpType::BoringTurning => {
                 assert_eq!(cap, PickCapability::Meridian, "{} takes a lathe-plane pick", k.label)
             }
             // #3325: both slot kinds take endpoint picks.
@@ -247,6 +250,14 @@ fn the_mcp_doors_name_the_pick_fields_and_the_kinds_that_take_them() {
     assert!(!err, "{kinds}");
     let text = kinds.to_string();
     assert!(text.contains("start_exit"), "each kind says if it takes a pick: {text:.400}");
+}
+
+#[test]
+fn final_turning_kinds_take_start_and_exit_picks() {
+    for ty in [OpType::Part, OpType::FormTurning, OpType::BoringTurning] {
+        let kind = KindInfo::ALL.iter().find(|k| k.ty == ty).expect("turning kind");
+        assert_eq!(kind.pick(), PickCapability::Meridian, "{}", kind.label);
+    }
 }
 
 // #3330: the 5-Axis Contour takes a start and an exit pick.

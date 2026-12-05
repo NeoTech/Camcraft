@@ -44,9 +44,9 @@ skill and this layer disagree, this layer is correct.
   - The merger duties that the setup record gives to it. Without them it
     merges nothing (**One merger for each base branch**).
   - The oversight tick, at each heartbeat: it lists the open `ASK:`
-    comments (**ASK, one time, without a stop**), reads the post-merge run
-    of the head of `main` and the open `main is red` issues, and finds the
-    idle agents (**Waiting is idle**).
+    comments (**ASK, one time, without a stop**), reads each post-merge run
+    (a run that holds, and whether a runner is free: **Post-merge hold**) and the open `main is red`
+    issues, and finds the idle agents (**Waiting is idle**).
   - The idle reminder: for each idle agent that the coordinator did not
     answer, one message to the coordinator with the agent id. The
     maintainer session picks no task and dispatches no agent (role table:

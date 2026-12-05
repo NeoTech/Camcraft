@@ -55,8 +55,9 @@ pub(in crate::egui_app) fn select(state: &mut State, tab: WorkTab) {
 /// AccessKit `Tab` with its selected state: the kit's tabs are plain
 /// buttons, and the Simulate and Post tabs share their words with ribbon
 /// cells. Returns the right end of the tabs, where the update notice may
-/// start.
-pub(super) fn tab_row(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect) -> f32 {
+/// start. The tabs and their "»" door stop at `right`, left of the
+/// search field and Fold (#5499).
+pub(super) fn tab_row(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect, right: f32) -> f32 {
     let machine = camcraft_app::machine::kind_of(&state.world);
     let mode = mode_button(ui, state, pal, band);
     let tabs = tabs_for(machine);
@@ -74,7 +75,7 @@ pub(super) fn tab_row(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect) 
         .iter()
         .map(|tab| ui.painter().layout_no_wrap(tab.label().to_owned(), face.clone(), kt.text).size().x + 24.0)
         .collect();
-    let shown = tabs_that_fit(&widths, start, band.right());
+    let shown = tabs_that_fit(&widths, start, right);
     let top = band.top() + inset;
     let h = (band.height() - 2.0 * inset).max(0.0);
     let scope = ui.scope_id();
@@ -145,6 +146,20 @@ pub(super) fn tab_row(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect) 
     }
     mode_list(ui, state, pal, mode);
     x
+}
+
+/// A workflow tab or the "»" door has the keyboard focus (a click leaves
+/// the focus on the tab so that the arrow keys go on from it). The focus
+/// is on a button, not in a text field (#5499: `S` still opens the
+/// search then).
+pub(super) fn tab_has_focus(ui: &Ui, state: &State) -> bool {
+    let Some(focused) = ui.memory(|m| m.focused()) else {
+        return false;
+    };
+    let scope = ui.scope_id();
+    let machine = camcraft_app::machine::kind_of(&state.world);
+    focused == scope.with("ribbon-tabs-overflow")
+        || tabs_for(machine).iter().any(|t| focused == scope.with(("ribbon-work-tab", t.id())))
 }
 
 /// The width of the "»" door at the end of the tab row.

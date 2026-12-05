@@ -10,7 +10,7 @@
 //! native window (winit's loop, the surface, GPU bring-up, the per-frame
 //! draw) lives in `shell_window`, built only off wasm32.
 //! Provenance: our own code, graduated from our own spike, specced from the
-//! egui/egui-wgpu/egui_dock docs and vendored sources; no HSMWorks material
+//! egui/egui-wgpu docs and vendored sources; no HSMWorks material
 //! involved.
 
 // The unified-wgpu guarantee from the S0 resolution test: every wgpu type in
@@ -116,7 +116,7 @@ pub(crate) fn shell_layout(
         .show(ui, |ui| panes::app_bar(ui, &mut *state, &pal, icons));
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
-        .exact_size(panes::ribbon_panel_h(&pal, ui.max_rect().height()))
+        .exact_size(panes::ribbon_panel_h_for(&pal, ui.max_rect().height(), state.ribbon_view.folded))
         .show(ui, |ui| {
             let _s = crate::frame_cost::span("ui/ribbon");
             panes::ribbon(ui, &mut *state, &pal, icons);
@@ -130,9 +130,8 @@ pub(crate) fn shell_layout(
             panes::status(ui, &mut *state, &pal, icons);
         });
     // #667: the Setups page pick sweep runs here, once a frame, whatever
-    // the dock shows. Viewport clicks route inside the dock (egui_dock
-    // draws leaves breadth-first, so in the default layout the viewport
-    // draws before the properties leaf), so the sweep brackets it:
+    // the workspace shows. Viewport clicks route inside the workspace (the
+    // view draws before the cards, #5229), so the sweep brackets it:
     // a properties pane that will not draw this frame - closed, or behind
     // another tab in its leaf - disarms every pick BEFORE the dock, and a
     // drawn pane's rows mark their setups during it, the rest disarmed
@@ -140,6 +139,7 @@ pub(crate) fn shell_layout(
     // on screen that frame, and the next frame's click sees the result:
     // no frame where a hidden draft takes a click.
     state.properties_shown = dock.is_shown(&Tab::Properties);
+    state.sweep_text_profile();
     if !state.properties_shown {
         crate::axis_pick::disarm_all(state);
         // #673: the locate draft's form is on that pane too - dropped
@@ -158,8 +158,8 @@ pub(crate) fn shell_layout(
             super::home::page(ui, state, &pal);
             return;
         }
-        // #4483: the fold law holds folded side panes at chip width.
-        if dock.hold_folds(&mut state.pane_folds) {
+        // #4483: the fold law turns folded side cards into pills.
+        if dock.hold_folds() {
             ui.ctx().request_repaint();
         }
         // #5354: the 3D view is the ground under the cards; the target
@@ -178,6 +178,7 @@ pub(crate) fn shell_layout(
     });
     // A locate draft whose form the dock did not draw is dropped (#566).
     crate::locate_pick::sweep(state);
+    state.sweep_text_profile();
     crate::axis_pick::disarm_hidden(state); // #664/#667: undrawn rows' picks stop
     // Last, so it floats over the dock: the #2397 tool shape editor - the
     // body, the profile and the holder in their own window, with the
@@ -1096,7 +1097,7 @@ pub(crate) mod headless {
                 // Same vantage the gpu_render smoke tests use on equivalent parts.
                 let cam = Camera {
                     target: [0.0, 0.0, 20.0],
-                    yaw: 0.9,
+                    yaw: -0.9,
                     pitch: 0.5,
                     dist: 160.0,
                     ..Camera::default()

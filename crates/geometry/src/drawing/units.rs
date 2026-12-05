@@ -8,7 +8,7 @@ pub enum Units {
     Unsupported(i32),
 }
 
-/// DXF drawing units, separate from the application's two display units.
+/// Length units for drawings. The application defines its own display units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
     Inches,

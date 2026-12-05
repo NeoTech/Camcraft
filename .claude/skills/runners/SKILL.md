@@ -107,7 +107,10 @@ Safety:
   wrong-output suite: a golden CL/NC suite or a recorded-post-stream suite,
   named in the anchored `OUTPUT_SUITES` list of the script.
 - The next green run closes the issue. The workflow closes only an issue
-  with `source:agent`.
+  with `source:agent`. The report skips a commit older than the last
+  reported one. A green run of a later commit ends the hold of an older
+  run in any case (AGENTS.md **Post-merge hold**, "Which runs hold"). The
+  merger reads the runs, not only the issue.
 - If the runner is down, use the local batch gate (`gate` skill).
 - Stalls (#3303). The step "Batch gate tier" has `timeout-minutes: 75`; the
   job cap of 90 stays. The xtask watchdog (`gate` skill, "Stall watchdog")

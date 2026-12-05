@@ -71,6 +71,7 @@ fn ramp_params(lead: Lead, side: Side, tool_d: f64, top_z: f64, bottom_z: f64, s
         blend_radius: None,
         links,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 

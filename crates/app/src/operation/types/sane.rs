@@ -113,13 +113,26 @@ impl OpParams {
             // #4583: the path rules' numbers, in the generator's words.
             // #4585: the tabs' numbers, in the generator's words.
             // #4586: the lead plan's numbers, in the generator's words.
+            // #4584: then the corner loops and the overcut, by name.
             OpParams::PlasmaProfile(p) => p
                 .pick_refusal()
                 .or_else(|| p.rules_refusal())
                 .or_else(|| p.tabs_refusal())
-                .or_else(|| p.leads_refusal()),
-            OpParams::WaterjetProfile(p) => p.tabs.as_ref().and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET)),
-            OpParams::LaserProfile(p) => p.tabs.as_ref().and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER)),
+                .or_else(|| p.leads_refusal())
+                .or_else(|| {
+                    let control = p.comp == super::PlasmaComp::Control;
+                    p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
+                }),
+            OpParams::WaterjetProfile(p) => p
+                .tabs
+                .as_ref()
+                .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET))
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}"))),
+            OpParams::LaserProfile(p) => p
+                .tabs
+                .as_ref()
+                .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER))
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}"))),
             // #4587: a band or a dwell the mark cannot mean.
             OpParams::CenterPunch(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }
@@ -148,6 +161,10 @@ impl OpParams {
             OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => finish
                 .and_then(|f| f.refusal(*stock_to_leave))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
+            // #5639: the lean and the tilt cap, by field, range and value.
+            OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
+                crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)
+            }
             _ => None,
         }
     }

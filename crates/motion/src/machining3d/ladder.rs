@@ -229,6 +229,11 @@ pub(super) fn ladder(
             hop_z,
             p: &level_p,
             field: field.as_ref(),
+            // The stock this run starts from, for the plunge law: the rest
+            // leg's post-coarse state, else the program ahead's mask (no
+            // caller hands both), whose lattice holds the whole stock.
+            rest: rest.or(mask),
+            rest_whole: rest.is_none() && mask.is_some(),
             tz: p.clearance_z,
             kept: false,
             settle: std::cell::Cell::new(0.0),
@@ -333,7 +338,13 @@ pub(super) fn ladder(
             let link = if lp.hsm { Link::Retract } else { p.links.pass };
             let plane = match link {
                 Link::KeepDown => {
-                    let proved = chord_clears(&center, p2, next_entry) && !chord_hits_plan(p2, next_entry, passes);
+                    // A plane chord is held to what this level has already
+                    // fed too (a restart's dive link, an earlier join):
+                    // crossing one is the Crossing `verify` reports. A shell
+                    // leg hops each crossing chord itself (`feed_leg`).
+                    let fed = lvl.field.is_none()
+                        && crate::machining2d::seg_crosses_prior(p2, next_entry, lvl.z, lvl.z, b.moves());
+                    let proved = chord_clears(&center, p2, next_entry) && !chord_hits_plan(p2, next_entry, passes) && !fed;
                     if proved && p.links.within_stay_down((next_entry.x - p2.x).hypot(next_entry.y - p2.y)) {
                         None
                     } else {

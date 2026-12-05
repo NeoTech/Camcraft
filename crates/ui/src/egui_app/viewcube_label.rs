@@ -32,7 +32,7 @@ const MAX_LABEL_W: f64 = 1.7;
 /// the eye is at +X +Y +Z, where world +Y points down the screen); BOT
 /// reads with FRONT above it too, the plan view's mirror.
 const READ: [([f64; 3], [f64; 3]); 6] = [
-    ([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]), // TOP
+    ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), // TOP
     ([1.0, 0.0, 0.0], [0.0, -1.0, 0.0]), // BOT
     ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),  // RIGHT
     ([0.0, -1.0, 0.0], [0.0, 0.0, 1.0]), // LEFT

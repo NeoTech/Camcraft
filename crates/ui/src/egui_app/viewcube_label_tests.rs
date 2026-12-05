@@ -238,10 +238,10 @@ fn the_default_view_still_prints_only_its_three_front_faces() {
     // The #5434 law holds: back faces draw no label.
     let cam = Camera::default();
     let h = hud();
-    for face in [TOP, RIGHT, BACK] {
+    for face in [TOP, RIGHT, FRONT] {
         assert!(label_quad(&cam, &h, face, HW, 0.4).is_some(), "face {face} faces the eye");
     }
-    for face in [1, 3, FRONT] {
+    for face in [1, 3, BACK] {
         assert!(label_quad(&cam, &h, face, HW, 0.4).is_none(), "face {face} faces away");
     }
 }

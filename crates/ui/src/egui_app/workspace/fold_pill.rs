@@ -2,19 +2,24 @@
 //! as a pill at its own top corner of the view - the Browser at the left,
 //! Properties at the right, under the view cube. The pill names the pane,
 //! the open operation (Properties shows the operation alone, revD) and the
-//! pane's state as text with a glyph (`fold_state`). A click on it unfolds the pane. The fold stays
+//! pane's state as text with a glyph (`fold_state`). A click on it unfolds the pane (#5229: back into the panel engine at
+//! its open width). The fold stays
 //! view state (#4483): no command, nothing in the history or the project
-//! file. When the view has no room for a pill, the pane keeps its chip.
+//! file. When the view has no room for a pill, the card shows as the
+//! kit's collapsed strip instead.
 //! Provenance: our own code; no HSMWorks material involved.
 
 use camcraft_ui_kit::fold::FoldSide;
 use camcraft_ui_kit::pill::{self, PILL_GAP, PILL_HEIGHT, PILL_INSET, PillText};
-use egui_dock::DockState;
-
-use super::{fold, fold_state};
+use super::engine::Engine;
+use super::fold::{self, PaneFold};
+use super::fold_state;
 use crate::egui_app::shell::Tab;
 use crate::egui_app::theme::Tokens;
 use crate::egui_app::viewcube;
+
+/// The width a pill is probed at, to bring a strip back as a pill.
+const PROBE_WIDTH: f32 = 4.0 * PILL_HEIGHT;
 
 /// The top of the first pill on `side` of the view body `view`: under the
 /// view cube at the right, where the cube stands.
@@ -26,29 +31,35 @@ fn first_top(view: egui::Rect, side: FoldSide) -> f32 {
     cube.map_or(view.top() + PILL_INSET, |c| c.bottom() + PILL_GAP)
 }
 
-/// Draw the pill of each folded side pane after the dock drew, and unfold
-/// the pane whose pill (or fallback chip) the user clicked. Only a folded
-/// pane reads its state, so an open dock pays nothing here.
-/// Returns whether each folded pane got its pill (true when none is
-/// folded): the fold law then lets a folded pane take no room (revD).
-pub(super) fn pills(ui: &mut egui::Ui, dock: &mut DockState<Tab>, state: &mut crate::state::State, pal: &Tokens, tab_bar: f32) -> bool {
-    let folded = fold::folded_side_panes(dock);
+/// Draw the pill of each folded side card after the cards drew, and unfold
+/// the card whose pill the user clicked. Only a folded card reads its
+/// state, so an open workspace pays nothing here.
+/// Returns whether each folded card got its pill (true when none is
+/// folded): the fold law then keeps a folded card out of the cards (revD);
+/// otherwise it shows as the kit's collapsed strip.
+pub(super) fn pills(ui: &mut egui::Ui, engine: &mut Engine, folds: &mut Vec<PaneFold>, state: &mut crate::state::State, pal: &Tokens) -> Result<bool, String> {
     let before = state.left_pill_bottom;
     state.left_pill_bottom = None;
+    // The view body the viewport drew this frame (the view draws first).
+    let ([x0, y0], [x1, y1]) = state.viewport_rect;
+    let body = egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1));
+    let view = body.is_positive().then_some(body);
+    // A card held as the kit's strip comes back as a pill once a pill of
+    // the least width fits the view as it is now - the view only grows
+    // when the strip goes, so the two states never flip back and forth.
+    let mut all_fit = folds.iter().filter(|f| !f.pilled).all(|f| {
+        view.is_some_and(|v| pill::pill_rect(v, f.side, first_top(v, f.side), PROBE_WIDTH).is_some())
+    });
+    let folded: Vec<(Tab, FoldSide)> = folds.iter().filter(|f| f.pilled).map(|f| (f.key.clone(), f.side)).collect();
     if folded.is_empty() {
         if before.is_some() {
             ui.ctx().request_repaint();
         }
-        return true;
+        return Ok(all_fit);
     }
-    let mut all_fit = true;
-    // The view body the viewport drew this frame (the dock drew first).
-    let ([x0, y0], [x1, y1]) = state.viewport_rect;
-    let body = egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1));
-    let view = fold::viewport_leaf(dock).filter(|leaf| leaf.expand(1.0).contains_rect(body) && body.is_positive()).map(|_| body);
     let mut tops = view.map(|v| (first_top(v, FoldSide::Left), first_top(v, FoldSide::Right)));
     let mut ask: Option<Tab> = None;
-    for (tab, pane, side) in folded {
+    for (tab, side) in folded {
         let line = fold_state::of(state, &tab);
         let subject = fold_state::subject(state, &tab);
         let text = PillText { title: tab.title(), subject: subject.as_deref(), state: line.as_ref() };
@@ -68,11 +79,7 @@ pub(super) fn pills(ui: &mut egui::Ui, dock: &mut DockState<Tab>, state: &mut cr
             _ => None,
         };
         all_fit &= drawn.is_some();
-        let clicked = match drawn {
-            Some(clicked) => clicked,
-            None => fold::chip(ui, pane, &tab, line.as_ref(), pal, tab_bar),
-        };
-        if clicked {
+        if drawn == Some(true) {
             ask = Some(tab);
         }
     }
@@ -81,10 +88,10 @@ pub(super) fn pills(ui: &mut egui::Ui, dock: &mut DockState<Tab>, state: &mut cr
         ui.ctx().request_repaint();
     }
     if let Some(tab) = ask {
-        fold::unfold(dock, &mut state.pane_folds, &tab);
+        fold::unfold(engine, folds, &tab)?;
         ui.ctx().request_repaint();
     }
-    all_fit
+    Ok(all_fit)
 }
 
 /// The top of the view's first left-hand overlay (the heights key card,

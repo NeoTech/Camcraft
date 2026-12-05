@@ -243,9 +243,12 @@ impl State {
                 // The feed in the summary reads in the document's unit
                 // (M1.1); the path itself is mm law, always.
                 let unit = self.units();
-                self.status = match cache {
-                    Some(tp) => tp.path.status_summary(name, tp.warnings.len(), unit),
-                    None => format!("generated {name}"),
+                // #5488: the count and the refusal come from the one operation state.
+                let os = model::find_by_name(&self.world, name).map(|e| crate::operation_state::OperationState::of(&self.world, &e));
+                self.status = match (cache, os) {
+                    (Some(tp), Some(o)) => tp.path.status_summary_with(name, &o.status_warnings_text(), unit),
+                    (Some(tp), None) => tp.path.status_summary(name, tp.warnings.len(), unit),
+                    (None, _) => format!("generated {name}"),
                 };
             }
             Err(err) => {

@@ -12,9 +12,11 @@
 
 use std::path::PathBuf;
 
-use egui::{Id, RichText, ScrollArea};
+use egui::{Align2, Id, LayerId, Order, Rect, RichText, ScrollArea, pos2};
 
 use crate::state::State;
+
+mod summary;
 
 /// How tall the reason grows before it scrolls, so a refusal that names
 /// many blocked moves stays a window that fits beside the viewport.
@@ -35,13 +37,28 @@ pub struct PostRefusal {
     /// [`State::doc_version`] when the post was refused. Once the
     /// document moves on, the reason may no longer hold.
     pub doc_version: u64,
+    summary: Option<summary::Summary>,
+    center_on_open: bool,
+}
+
+impl PostRefusal {
+    pub(crate) fn new(state: &State, path: PathBuf, reason: String) -> Self {
+        let summary = summary::from_reason(&state.world, &reason);
+        Self {
+            path,
+            reason,
+            doc_version: state.doc_version,
+            summary,
+            center_on_open: true,
+        }
+    }
 }
 
 /// The "Post refused" window: an in-app `egui::Window` over the dock,
 /// closed by its ✖ like the G-code viewer. Draws nothing while no
 /// refusal stands, so the shell snapshots never see it.
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
-    let Some(refusal) = state.post_refusal.as_ref() else {
+    let Some(refusal) = state.post_refusal.as_mut() else {
         return;
     };
     let error_ink = super::colorvision::palette_of(&state.world)
@@ -53,25 +70,52 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     );
     let changed_since = refusal.doc_version != state.doc_version;
     let mut open = true;
-    super::window_chrome::window(ctx, "Post refused")
-        .id(Id::unique("post-refusal"))
+    let id = Id::unique("post-refusal");
+    let mut window = super::window_chrome::window(ctx, "Post refused")
+        .id(id)
         .open(&mut open)
         .collapsible(false)
         .default_width(WINDOW_WIDTH)
-        .show(ctx, |ui| {
-            ScrollArea::vertical()
-                .max_height(REASON_MAX_HEIGHT)
-                .show(ui, |ui| {
+        .pivot(Align2::CENTER_CENTER);
+    if std::mem::take(&mut refusal.center_on_open) {
+        let ([left, top], [right, bottom]) = state.viewport_rect;
+        let screen = ctx.content_rect();
+        let view = Rect::from_min_max(pos2(left, top), pos2(right, bottom));
+        let visible = view.intersect(screen);
+        let center = if view.is_finite() && visible.is_positive() {
+            visible.center()
+        } else {
+            screen.center()
+        };
+        window = window.current_pos(center);
+        ctx.move_to_top(LayerId::new(Order::Middle, id));
+    }
+    window.show(ctx, |ui| {
+        if let Some(cause) = refusal.summary.as_ref().and_then(|summary| summary.cause.as_deref()) {
+            ui.label(cause);
+            ui.label(RichText::new(summary::FLUTE_FIX).strong());
+            ui.separator();
+        }
+        ScrollArea::vertical().max_height(REASON_MAX_HEIGHT).show(ui, |ui| {
+            if let Some(summary) = &refusal.summary {
+                for finding in &summary.findings {
+                    ui.label(RichText::new(finding).color(error_ink));
+                }
+                ui.collapsing("Details", |ui| {
                     super::error_text::error_text(ui, error_ink, &refusal.reason);
                 });
-            ui.label(format!("Nothing was written to {file}; a program already there is unchanged."));
-            if changed_since {
-                ui.label(
-                    RichText::new("The document has changed since this post was refused - post again to check it.")
-                        .weak(),
-                );
+            } else {
+                super::error_text::error_text(ui, error_ink, &refusal.reason);
             }
         });
+        ui.label(format!("Nothing was written to {file}; a program already there is unchanged."));
+        if changed_since {
+            ui.label(
+                RichText::new("The document has changed since this post was refused - post again to check it.")
+                    .weak(),
+            );
+        }
+    });
     if !open {
         state.post_refusal = None;
     }

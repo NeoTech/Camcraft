@@ -95,6 +95,18 @@ pub struct RibbonView {
     pub followed_op: Option<String>,
     /// The machine-mode list under the mode button is open.
     pub mode_open: bool,
+    /// #5499: the ribbon is folded to its tab row. View state: kept in
+    /// the user's view preferences, not undoable, not saved in the document.
+    pub folded: bool,
+    /// #5499: the command search field's text.
+    pub search: String,
+    /// #5499: the command search field is open (it has, or is about to
+    /// get, the keyboard focus).
+    pub search_open: bool,
+    /// #5499: the search field takes the keyboard focus on its next draw.
+    pub search_focus: bool,
+    /// #5499: the highlighted result row of the search.
+    pub search_sel: usize,
     /// The overflow list (the "»" door) of the tabs that do not fit the
     /// tab row is open.
     pub tabs_open: bool,
@@ -106,6 +118,21 @@ impl RibbonView {
     pub fn active(&self, machine: Kind) -> WorkTab {
         let tabs = tabs_for(machine);
         self.tab.filter(|t| tabs.contains(t)).unwrap_or(WorkTab::Setup)
+    }
+
+    /// #5499: open the command search with the keyboard focus in it.
+    pub fn open_search(&mut self) {
+        self.search_open = true;
+        self.search_focus = true;
+    }
+
+    /// #5499: close the command search and clear its text (Esc, or a
+    /// command ran).
+    pub fn close_search(&mut self) {
+        self.search_open = false;
+        self.search_focus = false;
+        self.search.clear();
+        self.search_sel = 0;
     }
 
     /// Opening an operation selects the tab of its family: when the open

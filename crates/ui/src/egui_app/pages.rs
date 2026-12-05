@@ -110,7 +110,10 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     }
     let is_wcs = matches!(t, UiTarget::Wcs);
     let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
-    let content_height = (ui.available_height() - if has_close { 40.0 } else { 0.0 }).max(80.0);
+    // The Close row (the WCS page's footer) stays fixed under the scroll:
+    // its measured height is kept free (UX review 4 Dec, finding 1).
+    let band = if has_close { super::layout::band_reserve(ui, "properties_close", 40.0) } else { 0.0 };
+    let content_height = (ui.available_height() - band).max(80.0);
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .max_height(content_height)
@@ -175,6 +178,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             }
         });
     if has_close {
+        let top = ui.cursor().min.y;
         ui.separator();
         // #870: the WCS page's footer carries Set origin beside Close.
         let close = if is_wcs {
@@ -182,6 +186,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         } else {
             ui.button("Close").clicked()
         };
+        super::layout::note_band(ui, "properties_close", ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
         if close {
             state.close_property_editor();
         }
@@ -215,7 +220,8 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
     // #2380: the folder as last scanned - a removed file has no entry,
     // an added `.cps` has one (loaded as a file, like "Load post").
     let scan = super::post_pick::scan();
-    ui.horizontal(|ui| {
+    // Keep the actions reachable when a selected file uses most of the row.
+    ui.horizontal_wrapped(|ui| {
         // The registry by name; the combo OFFERS only the dialects
         // that serve the mounted machine's kind (M13.5: a lathe lists
         // its turning post, a mill-turn lists both), while the
@@ -225,7 +231,8 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
         let mut pick: Option<String> = None;
         let mut pick_file: Option<std::path::PathBuf> = None;
         let r = egui::ComboBox::from_id_salt("post_registry")
-            .selected_text(text)
+            .truncate()
+            .selected_text(text.as_str())
             .show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
                     if !posting::post_serves(n, kind) && sel != Some(i) {
@@ -242,7 +249,7 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
                 }
             });
         // #1119: the "Post" caption above names the combo.
-        let _ = super::fields::named(r.response, "Post");
+        let _ = super::fields::named(r.response.on_hover_text(text.as_str()), "Post");
         let refresh = ui.button("Refresh").on_hover_text("Read the post folder again");
         if super::fields::named(refresh, REFRESH_POSTS).clicked() {
             posting::rescan();

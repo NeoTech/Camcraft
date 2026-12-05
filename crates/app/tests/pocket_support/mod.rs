@@ -200,7 +200,8 @@ pub fn round_pocket_block(rp: f64, floor: f64, top: f64) -> Mesh {
 }
 
 /// An axis-aligned height field: cell `(i, j)` spans `xs[i]..xs[i+1]` x
-/// `ys[j]..ys[j+1]` and stands `h(i, j)` tall (> 0). Every vertical wall
+/// `ys[j]..ys[j+1]` and stands `h(i, j)` tall; a cell of height 0 is
+/// empty, a hole through the part (#5182). Every vertical wall
 /// is split at every height in the field so no edge ends mid-edge
 /// (watertight without T-junctions).
 pub fn height_field(xs: &[f64], ys: &[f64], h: impl Fn(usize, usize) -> f64) -> Mesh {
@@ -220,6 +221,9 @@ pub fn height_field(xs: &[f64], ys: &[f64], h: impl Fn(usize, usize) -> f64) -> 
     for i in 0..nx {
         for j in 0..ny {
             let (x0, x1, y0, y1, z) = (xs[i], xs[i + 1], ys[j], ys[j + 1], h(i, j));
+            if z <= 0.0 {
+                continue;
+            }
             quad(&mut f, [p3((x0, y0), z), p3((x1, y0), z), p3((x1, y1), z), p3((x0, y1), z)], [0.0, 0.0, 1.0]);
             quad(&mut f, [p3((x0, y0), 0.0), p3((x1, y0), 0.0), p3((x1, y1), 0.0), p3((x0, y1), 0.0)], [0.0, 0.0, -1.0]);
         }

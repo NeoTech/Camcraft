@@ -67,6 +67,7 @@ fn waterjet_recipe(tabs: Option<JetTabsOp>) -> CutRecipe {
             abrasive_delay: 0.5,
             linearize: None,
             picks: Default::default(),
+            finish: Default::default(),
         }),
     }
 }

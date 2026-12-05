@@ -119,11 +119,13 @@ fn layout_window_tool_shape() {
 fn layout_window_post_refusal() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
-    h.state_mut().state.post_refusal = Some(super::super::post_refusal::PostRefusal {
-        path: std::path::PathBuf::from("program.nc"),
-        reason: "Refused move at X0".to_owned(),
-        doc_version: h.state().state.doc_version.saturating_sub(1),
-    });
+    let st = &mut h.state_mut().state;
+    st.post_refusal = Some(super::super::post_refusal::PostRefusal::new(
+        st,
+        std::path::PathBuf::from("program.nc"),
+        "Refused move at X0".to_owned(),
+    ));
+    st.doc_version += 1;
     h.run_steps(3);
     assert_window_layout(
         &h,
@@ -134,6 +136,9 @@ fn layout_window_post_refusal() {
             "The document has changed since this post was refused - post again to check it.",
         ],
     );
+    let dialog = h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect();
+    let center = vp_center(h.state());
+    assert!(dialog.center().distance(center) <= 2.0, "{dialog:?} must be centred over the view at {center:?}");
 }
 
 #[test]

@@ -55,6 +55,7 @@ fn tree_click(label: &str) -> painted::TreeHit {
         kind: painted::Kind::ModelGroup(false),
         icon: None,
         badge: None,
+        state: None,
         selected: false,
         hidden: false,
         depth: 1,

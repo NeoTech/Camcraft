@@ -85,6 +85,7 @@ fn plasma_op() -> PlasmaOp {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     }
 }
 
@@ -344,4 +345,40 @@ fn tabs_round_trip_the_file_words_and_old_files_read_unchanged() {
     // #5169: no suppressed tab writes no key, so the file words stay.
     let back = params_to_json(&OpParams::PlasmaProfile(PlasmaOp { tabs: Some(first), ..plasma_op() }));
     assert!(back["plasma_profile"]["tabs"].get("suppress").is_none(), "{back}");
+}
+
+/// #4584: the plasma cut takes corner loops and the contour overcut
+/// through the commands, the stale stamp and the project file; under
+/// G41/G42 the command door refuses them by name.
+#[test]
+fn corner_loops_and_the_overcut_edit_generate_and_round_trip() {
+    use camcraft_app::sheet::{ContourFinish, CornerLoops, LoopShape};
+    let (world, mut h) = plasma_doc();
+    cut(&world, &mut h, OpParams::PlasmaProfile(plasma_op()));
+    let finish = ContourFinish { corner_loops: Some(CornerLoops { min_angle: 60.0, size: 3.0, shape: LoopShape::Triangle }), overcut: 2.0 };
+    let p1 = OpParams::PlasmaProfile(PlasmaOp { finish, ..plasma_op() });
+    h.execute(&world, EditOperationParams::new(&world, "Plasma1", p1.clone()).expect("edit"));
+    let e = model::find_by_name(&world, "Plasma1").expect("op");
+    assert!(camcraft_app::operation::stale_reason(&world, &e).is_some(), "the edit makes the cached path stale");
+    let stamp = |finish| {
+        let p = OpParams::PlasmaProfile(PlasmaOp { finish, ..plasma_op() });
+        camcraft_app::operation::current_stamp(&world, TORCH, &SrcRef::Entity("plate".into()), &p, "Plasma1", None).map(|g| g.0).expect("stamp")
+    };
+    assert_ne!(stamp(ContourFinish::default()), stamp(finish), "the stamp digests the loops and the overcut");
+    h.execute(&world, GenerateOperation::new(&world, "Plasma1").expect("generates"));
+    let notes = path(&world).notes;
+    assert!(notes.iter().any(|n| n.contains("takes 4 corner loop(s) in the scrap (triangle, maximum reach 3.000 mm from the offset-edge intersection)")), "{notes:?}");
+    assert!(notes.iter().any(|n| n.contains("is cut on 2.000 mm past its start (overcut)")), "{notes:?}");
+    let file = std::env::temp_dir().join(format!("camcraft_plasma_finish_{}.ccam", std::process::id()));
+    camcraft_app::project::save(&world, &file).expect("save");
+    let first = std::fs::read_to_string(&file).expect("read");
+    let again = new_world();
+    camcraft_app::project::load(&again, &file).expect("load");
+    let _ = std::fs::remove_file(&file);
+    let loaded = model::find_by_name(&again, "Plasma1").and_then(|e| model::operation_of(&again, &e)).map(|o| o.params);
+    assert_eq!(loaded, Some(p1));
+    assert!(first.contains("\"shape\": \"triangle\"") && first.contains("\"overcut\": 2.0"), "the words are written");
+    let op = OpParams::PlasmaProfile(PlasmaOp { comp: PlasmaComp::Control, finish, ..plasma_op() });
+    let why = format!("{:?}", EditOperationParams::new(&world, "Plasma1", op).err().expect("refused"));
+    assert!(why.contains("Plasma Profile: corner loops and the overcut are cut on the computer's kerf offset"), "{why}");
 }

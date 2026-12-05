@@ -26,7 +26,7 @@ pub mod source_names;
 pub mod stock;
 pub mod stock_axis;
 pub mod units;
-
+pub mod stock_cover;
 pub use primitives::{cube, cylinder};
 pub use prism::{closed_vertical_prism, is_closed_convex_prism};
 

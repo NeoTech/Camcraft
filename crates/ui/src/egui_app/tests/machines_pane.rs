@@ -5,7 +5,7 @@
 //! pane is view state) except "Use for this setup" (#384), which queues
 //! the undoable machine assignment and is disabled, with its reason
 //! shown, for a refused machine.
-//! Provenance: our own tests, specced from the issue and the egui_dock /
+//! Provenance: our own tests, specced from the issue and the
 //! egui_kittest vendored sources; no HSMWorks material involved.
 //!
 //! Gate map (M4.4): covers ui::egui_app::machines_pane, ui::egui_app::layout, ui::state, app::machine::library, app::machine::validate, app::commands::load_machine, ui::state_setup_mount.

@@ -115,6 +115,64 @@ fn with_the_choice_the_pocket_plunges_down_the_typed_hole_at_the_plunge_feed() {
 }
 
 #[test]
+fn a_tool_that_cannot_cut_at_its_centre_keeps_the_asked_helix_over_a_typed_hole() {
+    // The same Ø4 end mill, but not centre-cutting: the plunge law reads
+    // only the path's own cuts, so the typed hole is not plunged.
+    let (world, mut h) = world();
+    let mut tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    tool.center_cutting = false;
+    h.execute(&world, AddTool::new(&world, "EM-0400-NC", tool).expect("tool"));
+    create(&world, &mut h, "P1", "EM-0400-NC", typed(hole()));
+    h.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
+    let e = model::find_by_name(&world, "P1").expect("op");
+    let tp = model::toolpath_of(&world, &e).expect("a path");
+    let t = &tp.path;
+    assert!(centre_plunges(t).is_empty(), "no plunge down the typed point: {:?}", t.notes);
+    assert!(![16.0, FLOOR].iter().any(|&z| first_entry_is_plunge(t, z)), "{:?}", t.notes);
+    assert!(helix_moves(t) > 0, "the asked helix stands: {:?}", t.notes);
+    assert!(noted(t, "the tool is not centre-cutting"), "{:?}", t.notes);
+    assert!(noted(t, "the asked entry stands"), "{:?}", t.notes);
+    assert!(!noted(t, "down the pre-drilled hole"), "{:?}", t.notes);
+    assert!(tp.warnings.iter().all(|w| !w.blocks_post()), "{:?}", tp.warnings);
+}
+
+#[test]
+fn a_typed_point_under_do_not_touch_is_refused_by_name() {
+    use camcraft_app::commands::SetOperationDoNotTouch;
+    use camcraft_app::operation::{DoNotTouch, FeatureSel, GeoSel};
+    // A guard block on the pocket floor, over the typed point at the
+    // centre. Its keep-out (the Ø4 tool, 0.5 mm clearance) covers the
+    // plunge column there; it leaves the point at X 7 clear.
+    let protect = |world: &World, h: &mut History| {
+        let guard = cube(Point3::new(-1.5, -1.5, FLOOR), Point3::new(1.5, 1.5, FLOOR + 3.0));
+        h.execute(world, ImportModel::from_mesh("guard", guard));
+        let entity = model::find_by_name(world, "guard").expect("guard model");
+        let picks = model::features_of(world, &entity)
+            .expect("guard faces")
+            .faces
+            .iter()
+            .map(|f| GeoSel { entity: "guard".into(), feature: FeatureSel::Face(f.id) })
+            .collect();
+        let dnt = DoNotTouch { clearance: 0.5, picks };
+        h.execute(world, SetOperationDoNotTouch::new(world, "P1", dnt).expect("protect the guard"));
+    };
+    let (world, mut h) = world();
+    create(&world, &mut h, "P1", "EM-0400-2FL", typed(hole()));
+    protect(&world, &mut h);
+    let why = GenerateOperation::new(&world, "P1").err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(why.contains("the typed entry point at (0.000, 0.000) lies inside the keep-out of 'Do not touch' guard"), "{why}");
+    let e = model::find_by_name(&world, "P1").expect("op");
+    assert!(model::toolpath_of(&world, &e).is_none(), "a refused pocket stores no path");
+    // The check is the keep-out, not the whole pocket: a point clear of it
+    // is taken.
+    let (clear, mut h) = super::world();
+    create(&clear, &mut h, "P1", "EM-0400-2FL", typed(TypedHole { x: 7.0, ..hole() }));
+    protect(&clear, &mut h);
+    let ok = GenerateOperation::new(&clear, "P1");
+    assert!(ok.is_ok(), "{:?}", ok.err().map(|e| e.to_string()));
+}
+
+#[test]
 fn a_typed_hole_too_narrow_too_shallow_or_outside_is_refused_with_the_numbers() {
     // Ø4.1 into a Ø4 end mill: 4.2 needed.
     let why = refused(TypedHole { diameter: 4.1, ..hole() });

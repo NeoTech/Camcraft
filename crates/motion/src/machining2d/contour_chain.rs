@@ -151,10 +151,12 @@ pub fn contour_along_chain(
 /// Feed down at the start of an open run or a protected piece of that run.
 pub(super) fn plunge_open_chain(b: &mut PathBuilder, p: &ContourParams, entry: Point2, z: f64) {
     // The stock beside the run is not proved cleared: the one plunge
-    // law refuses a tool that is not centre-cutting by name.
+    // law refuses a tool that is not centre-cutting by name unless its
+    // dive disc clears the setup's stock (#5438).
     let a = &p.links.approach;
     let mat_top = p.entry_top();
-    plunge_law::guard(b, a.center_cutting, p.tool_diameter * 0.5, entry, z, mat_top, "the dive at the lead-in");
+    let cc = a.center_cutting || !p.over_stock(entry);
+    plunge_law::guard(b, cc, p.tool_diameter * 0.5, entry, z, mat_top, "the dive at the lead-in");
     // Open runs in Auto feed from the lift plane.
     super::axial_entry::plunge_contour(b, p, entry, z, p.plunge_feed);
 }

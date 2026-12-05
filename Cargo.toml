@@ -79,17 +79,14 @@ web-time = "1.1"
 objc2 = "0.5"
 
 # The shell (M1.4.2 graduation; was the M1.4.1 spike, decision in
-# docs/spike-egui-go-no-go.md): egui stack, MIT OR Apache-2.0 (egui_dock: MIT) - notices in
+# docs/spike-egui-go-no-go.md): egui stack, MIT OR Apache-2.0 - notices in
 # assets/ui/LICENSES.md.
-# Keep the shell, dock and dev-only harness on the same patched egui family
+# Keep the shell and dev-only harness on the same patched egui family
 # ([patch.crates-io] below).
 # 0.37 separates the old default symbol fonts from its bundled text fonts.
 egui = { version = "=0.37.0", features = ["default_fonts", "monochrome_emoji_fonts"] }
 egui-winit = "=0.37.0"
 egui-wgpu = "=0.37.0"
-# "serde": the saved panel arrangement (#2339) is the dock's own tree, so an
-# arrangement keeps its splits, tab order, collapsed leaves and float rects.
-egui_dock = { version = "=0.22.0", features = ["serde"] }
 egui_kittest = { version = "=0.37.0", features = ["wgpu", "snapshot"] }
 # wasm32 only (#31): the browser shell. eframe's web runner owns the canvas,
 # the DOM events and the awaited GPU start-up; wasm-bindgen exports the
@@ -131,9 +128,8 @@ truck-meshalgo = { version = "=0.4.0", default-features = false, features = ["te
 # each package by name in that repository. Change the rev in all places at
 # once. egui_kittest is the unchanged crates.io 0.37.0: SolidCraft's
 # egui-wgpu is stock in its test-adapter API again, so kittest builds against
-# it without a patch. egui_dock is the unchanged crates.io 0.22.0: its resize
-# handles have no accessible name, and the test harness skips only those
-# (crates/ui/src/egui_app/test_harness.rs).
+# it without a patch. (#5229: egui_dock is gone; the workspace runs on the
+# SolidCraft kit's panel host.)
 [patch.crates-io]
 # Keep the published wrapper and sys versions; fix its target C character cast (#5510).
 flecs_ecs = { path = "vendor/flecs_ecs" }

@@ -17,6 +17,8 @@ use solidcraft_theme::Tokens as Sc;
 
 use super::Tokens;
 
+mod accent_fill;
+
 /// The warning ink on a light ground (#655, sn3ro's pre-check on #4245):
 /// SolidCraft's light `surface_ink`, the orange family of egui's warning,
 /// 5.4:1 on the light panel (egui's orange read 2.2:1 there).
@@ -132,9 +134,9 @@ impl Tokens {
 }
 
 /// The ink of text on an accent fill (a selected operation tab):
-/// SolidCraft's `on_accent` (white) on the built-in tables. It reads 3:1
-/// there (3.54:1 dark, 4.39:1 light), the bold-label tier, so a label in
-/// this ink is drawn in the semibold face (`op_tabs::accent_label`). A
+/// SolidCraft's `on_accent` (white) on the built-in tables. Painted on
+/// [`Tokens::accent_fill`] it reads the 4.5:1 body tier (#5546; on the
+/// bare accent it would read 3.54:1 dark, 4.39:1 light). A
 /// theme file gets the better of white and black on its own accent
 /// (`contrast::on_fill`), which clears the 4.5:1 body tier on any fill.
 #[must_use]
@@ -296,12 +298,11 @@ mod tests {
 
     #[test]
     fn text_on_the_accent_reads_at_the_tier_of_its_face() {
-        // Built-in: white on the accent is a semibold label, the 3:1 tier
-        // (the face is pinned in `op_tabs::accent_tests`). It stays under
-        // 4.5:1, so a regular face would fail: the face is not optional.
+        // Built-in: white on the accent fill is body text, the 4.5:1 tier
+        // (#5546: the labels are 12.5 to 13 point, not large text).
         for t in [Tokens::DARK, Tokens::LIGHT] {
-            let r = crate::contrast::ratio(on_accent(&t), t.accent);
-            assert!(r >= crate::contrast::DIM, "text on the accent reads {r:.2}:1");
+            let r = crate::contrast::ratio(on_accent(&t), t.accent_fill());
+            assert!(r >= crate::contrast::BODY, "text on the accent fill reads {r:.2}:1");
         }
         // A theme file: the better of white and black, the body tier.
         for base in [Tokens::DARK, Tokens::LIGHT] {

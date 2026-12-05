@@ -125,6 +125,11 @@ pub struct WaterjetDto {
     pub linearize: Option<f64>,
     #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
     pub picks: PathPicksDto,
+    /// #4584: absent = no corner loops, no overcut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_loops: Option<CornerLoopsDto>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub overcut: f64,
 }
 
 impl WaterjetDto {
@@ -153,6 +158,8 @@ impl WaterjetDto {
             abrasive_delay: p.abrasive_delay,
             linearize: p.linearize,
             picks: PathPicksDto::from_picks(&p.picks),
+            corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
+            overcut: p.finish.overcut,
         }
     }
 
@@ -181,6 +188,7 @@ impl WaterjetDto {
             abrasive_delay: self.abrasive_delay,
             linearize: self.linearize,
             picks: self.picks.to_picks(),
+            finish: finish_of(self.corner_loops, self.overcut),
         })
     }
 }

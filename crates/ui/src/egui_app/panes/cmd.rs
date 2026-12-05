@@ -290,7 +290,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::More(s) => format!("The rest of the {} kinds", s.label()),
         Cmd::Undo => with_key("Undo", c),
         Cmd::Redo => with_key("Redo", c),
-        Cmd::Run => "Generate the selected operation".into(),
+        Cmd::Run => with_key("Generate the selected operation", c),
         Cmd::Delete => with_key("Delete the selection", c),
         Cmd::Frame => with_key("Frame all", c),
         Cmd::Paths => if state.show_all_paths {
@@ -298,7 +298,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         } else {
             "Show every cached toolpath".into()
         },
-        Cmd::Simulate => "Simulate tool moves (transport bar)".into(),
+        Cmd::Simulate => with_key("Simulate tool moves (transport bar)", c),
         Cmd::Deviate => {
             "Judge the program's stock against the model (deviation map)".into()
         }

@@ -45,9 +45,12 @@ pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
         group(ui, "Fit to models", None, |ui| fit_fields(ui, state, u));
     }
     actions(ui, state);
-    // #1863: DXF profiles placed on this stock's top, under the stock's
+    // #1863 / #2679: profiles placed on this stock's top, under the stock's
     // own actions (those act on the stock, not on its profiles).
-    group(ui, "DXF profiles", None, |ui| super::stock_profiles::profiles_group(ui, state));
+    let profiles = group(ui, "Profiles", None, |ui| super::stock_profiles::profiles_group(ui, state));
+    if profiles.inner.is_none() && let Some(draft) = &mut state.sketch_ui.text {
+        draft.picking = false;
+    }
     group(ui, super::stock_quick_op::GROUP, None, |ui| super::stock_quick_op::group_body(ui, state));
     // #3196: face this block to height from numbers, one undo step.
     group(ui, super::stock_face_to_size::GROUP, None, |ui| super::stock_face_to_size::group_body(ui, state));

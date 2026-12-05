@@ -37,6 +37,8 @@ mod gates;
 mod menu_bar;
 mod mode_tabs;
 mod ribbon_layout;
+mod ribbon_search;
+mod ribbon_search_ui;
 mod ribbon_strip;
 mod run;
 mod section_drop;
@@ -48,12 +50,18 @@ mod workflow;
 
 pub use app_bar::app_bar;
 pub use menu_bar::menu_bar_h;
-pub use ribbon_strip::{ribbon, ribbon_panel_h};
+pub use ribbon_strip::{ribbon, ribbon_panel_h_for};
+#[cfg(test)]
+pub use ribbon_strip::ribbon_panel_h;
 pub use status_bar::status;
 #[cfg(test)]
 pub(crate) use status_chips::texts as status_chip_texts;
 pub(super) use cmd::Cmd;
 pub(super) use ribbon_layout::{Cell, GAP as RIBBON_GAP};
+#[cfg(test)]
+pub(super) use ribbon_search::{hits as search_hits, run as search_run};
+#[cfg(test)]
+pub(super) use ribbon_search_ui::{FOLD_NAME, OPEN_NAME, SEARCH_NAME, take_key as take_search_key};
 #[cfg(test)]
 pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
 #[cfg(test)]
@@ -66,8 +74,9 @@ pub(super) use app_bar_row::MORE;
 pub(super) use menu_bar::{MENU_GAP, MENU_TYPE, menu_cmds, ribbon_cmds};
 #[cfg(test)]
 pub(super) use view_menus::dots;
+pub(super) use table::TABLE;
 #[cfg(test)]
-pub(super) use table::{Menu, TABLE, id_of, menu_rows};
+pub(super) use table::{Menu, id_of, menu_rows};
 #[cfg(test)]
 pub(super) use gates::{GateRoute, browser_refusal, disabled_reason, enabled, follow_gate, gate_route, icon_of, toggled};
 #[cfg(test)]

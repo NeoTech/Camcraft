@@ -61,7 +61,7 @@ fn a_folded_card_shows_as_a_pill_at_its_corner_of_the_view() {
     assert!(browser.iter().any(|t| t.starts_with('\u{26A0}')), "the counts as text with a glyph: {browser:?}");
     let props = texts_on(&h, p);
     assert!(props.iter().any(|t| t == "Contour1"), "the Properties pill names the operation: {props:?}");
-    assert!(props.iter().any(|t| t == "\u{2714} Up to date"), "and its state: {props:?}");
+    assert!(props.iter().any(|t| t.starts_with("\u{26A0} Post refused")), "and its state (#5488): {props:?}");
 }
 
 #[test]
@@ -150,19 +150,16 @@ fn viewport_bar_drawn(h: &H) -> bool {
     super::structural::painted(h).iter().any(|(t, _)| t == "Viewport")
 }
 
-/// revD slice 4: with both panes folded no empty edge strip is left, the
-/// view takes the room, and the "Viewport" tab bar is gone. Unfolding
-/// brings the bar back.
+/// revD slice 4: with both panes folded no empty edge strip is left and
+/// the view takes the room. #5229 (slice 3b): the view is no card any
+/// more, so it has no "Viewport" tab bar at all - open or folded.
 #[test]
 fn folded_panes_leave_no_edge_strip_and_no_viewport_tab_bar() {
     let mut h = seeded();
-    assert!(viewport_bar_drawn(&h), "open panes: the view has its tab bar");
-    let bar_open = {
-        let d = &h.state().dock;
-        d.body_of(&Tab::Viewport).zip(d.rect_of(&Tab::Viewport)).map(|(b, c)| b.top() - c.top())
-    };
-    let open_view = leaf_rect(&h.state().dock, &Tab::Viewport).expect("the viewport");
-    assert!(bar_open.is_some_and(|d| d > 0.0), "the tab bar takes height while open: {bar_open:?}");
+    assert!(!viewport_bar_drawn(&h), "open panes: the view has no tab bar (revD)");
+    let d = &h.state().dock;
+    let (Some(body), Some(card)) = (d.body_of(&Tab::Viewport), d.rect_of(&Tab::Viewport)) else { panic!("laid out") };
+    assert!((body.top() - card.top()).abs() < 1.0, "open panes: no tab bar height above the view: {body:?} in {card:?}");
     fold_both(&mut h);
     let d = &h.state().dock;
     for tab in [Tab::Browser, Tab::Properties] {
@@ -170,19 +167,17 @@ fn folded_panes_leave_no_edge_strip_and_no_viewport_tab_bar() {
         assert!(w < camcraft_ui_kit::fold::CHIP_WIDTH, "{}: no strip of {w} points at the edge", tab.title());
     }
     let view = leaf_rect(d, &Tab::Viewport).expect("the viewport");
-    // The view takes the room both folded panes held (the layout test
-    // `layout_shell_folded` pins the sizes): wider than with the panes open.
-    assert!(view.width() > open_view.width(), "the view takes the room: {view:?} was {open_view:?}");
-    let (Some(body), Some(card)) = (d.body_of(&Tab::Viewport), d.rect_of(&Tab::Viewport)) else { panic!("laid out") };
-    assert!((body.top() - card.top()).abs() < 1.0, "no tab bar height above the view: {body:?} in {card:?}");
+    // The window is 1366 wide and the workspace starts 16 in from each
+    // edge: nothing else may stand at the edges. (With the panes open the
+    // view starts right of the browser's card and its gap.)
+    assert!(view.left() < 16.0 + 1.0 && view.right() > 1366.0 - 16.0 - 1.0, "the view takes the room: {view:?}");
     assert!(!viewport_bar_drawn(&h), "no \"Viewport\" tab bar while a side pane is folded");
-    // One pane unfolded again: the view has its tab bar back.
-    let mut folds = std::mem::take(&mut h.state_mut().state.pane_folds);
-    h.state_mut().dock.unfold(&mut folds, &Tab::Browser);
-    h.state_mut().dock.unfold(&mut folds, &Tab::Properties);
-    h.state_mut().state.pane_folds = folds;
+    // Unfolded again: still no tab bar over the view.
+    h.state_mut().dock.unfold(&Tab::Browser);
+    h.state_mut().dock.unfold(&Tab::Properties);
     h.run_steps(4);
-    assert!(viewport_bar_drawn(&h), "unfolded: the tab bar is back");
+    assert!(!h.state().dock.is_folded(&Tab::Browser), "unfolded");
+    assert!(!viewport_bar_drawn(&h), "unfolded: no tab bar comes back");
 }
 
 /// revD slice 4: the Properties pill names the open operation, not the
@@ -199,32 +194,39 @@ fn the_properties_pill_shows_the_operation_name_without_the_pane_title() {
     assert!(texts_on(&h, b).iter().any(|t| t == "Browser"), "the Browser pill keeps its title");
 }
 
-/// A tab menu item that would do nothing is not offered: the dock's "Hide
-/// tab bar" is never in the tab menu, with the panes open or folded.
+/// A menu item that would do nothing is not offered: the old dock's "Hide
+/// tab bar" is never in a card's menu, with the panes open or folded.
+/// #5229: the card's menu is the kit's panel actions menu (its "..."
+/// button in the card header).
 #[test]
 fn the_dock_hide_tab_bar_item_is_never_offered() {
     let mut h = seeded();
-    let right_click_properties_tab = |h: &mut H| {
-        let r = leaf_rect(&h.state().dock, &Tab::Properties).expect("docked");
-        let at = r.left_top() + Vec2::new(40.0, 10.0);
+    let open_properties_menu = |h: &mut H| {
+        let r = h.state().dock.chrome(&Tab::Properties, workspace::Chrome::Menu).expect("the card has its menu button");
+        let at = r.center();
         set_pos(h, at);
         h.run_steps(2);
-        button_at(h, egui::PointerButton::Secondary, at, true);
-        button_at(h, egui::PointerButton::Secondary, at, false);
+        button_at(h, egui::PointerButton::Primary, at, true);
+        button_at(h, egui::PointerButton::Primary, at, false);
         h.run_steps(3);
     };
-    right_click_properties_tab(&mut h);
-    assert!(h.query_by_label("Eject").is_some(), "control: with the panes open the tab menu opens");
+    open_properties_menu(&mut h);
+    assert!(h.state().dock.menu_open(), "control: with the panes open the card menu opens");
     assert!(h.query_by_label("Hide tab bar").is_none(), "open panes: no Hide tab bar item");
     let mut h = seeded();
     assert!(h.state_mut().dock.fold(&Tab::Browser));
     h.run_steps(4);
-    right_click_properties_tab(&mut h);
+    open_properties_menu(&mut h);
+    assert!(h.state().dock.menu_open(), "control: a folded pane beside, the menu opens");
     assert!(h.query_by_label("Hide tab bar").is_none(), "a folded pane: no Hide tab bar item");
 }
 
-/// The fallback: a view with no room for a pill keeps the pane's chip in
-/// its strip, so the unfold button never goes.
+/// The fallback: a view with no room for a pill keeps the folded card as
+/// the kit's collapsed strip, so the card never leaves the window's
+/// arrangement unseen. #5229: the strip is the card's header in the
+/// engine (not taken out as for a pill); a click on the View door's entry
+/// unfolds it. (At this 130 pt window the kit lays the strip past the
+/// window edge, so its own expand button is not on screen; the door is.)
 #[test]
 fn a_view_without_room_for_a_pill_keeps_the_chip_in_the_strip() {
     let mut h = Harness::builder()
@@ -233,35 +235,37 @@ fn a_view_without_room_for_a_pill_keeps_the_chip_in_the_strip() {
     h.run_steps(3);
     assert!(h.state_mut().dock.fold(&Tab::Browser));
     h.run_steps(8);
-    let strip = leaf_rect(&h.state().dock, &Tab::Browser).expect("docked");
-    let view = leaf_rect(&h.state().dock, &Tab::Viewport).expect("the viewport");
-    let Some(chip) = pill(&h, "Browser") else { panic!("the unfold button stays") };
-    assert!(strip.width() > 0.0, "the strip stays where no pill fits: {strip:?}");
-    assert!(strip.contains_rect(chip), "the chip {chip:?} is in the strip {strip:?}, not on the view {view:?}");
-    assert!(chip.width() < 2.0 * camcraft_ui_kit::fold::CHIP_WIDTH, "a chip, not a pill: {chip:?}");
+    let d = &h.state().dock;
+    assert!(pill(&h, "Browser").is_none(), "no pill where none fits");
+    assert!(d.is_folded(&Tab::Browser), "still folded");
+    assert!(d.folds().iter().all(|f| !f.pilled), "kept as the strip: {:?}", d.folds());
+    let strip = leaf_rect(d, &Tab::Browser).expect("the folded card stays as its strip");
+    assert!(strip.height() < 40.0, "a header strip, not a card: {strip:?}");
+    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Show(crate::state::Panel::Browser));
+    h.run_steps(3);
+    assert!(!h.state().dock.is_folded(&Tab::Browser), "the View door unfolds it");
 }
 
-/// The view's pane also holds AI Chat. The "Viewport" tab bar stays then
-/// (it is the way back to the other tab), and no pill stands on a view
-/// that is not the active tab: the chip stays in the folded pane.
+/// The view's pane also holds AI Chat (#5230 review): the way back to
+/// each pane stays. #5229: the view is no card and holds no tab, so a tab
+/// can never stand in front of it: AI Chat docks beside Properties, the
+/// view keeps no tab bar, and the Browser's pill stands on the drawn view
+/// and unfolds it.
 #[test]
 fn a_view_pane_with_another_tab_keeps_its_tab_bar_and_the_way_back() {
     let mut h = seeded();
     h.state_mut().dock.add_tab_beside(&Tab::Viewport, Tab::AiChat);
-    h.state_mut().dock.activate(&Tab::AiChat);
     h.run_steps(3);
+    assert!(!h.state().dock.same_pane(&Tab::Viewport, &Tab::AiChat), "no tab joins the view");
+    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Show(crate::state::Panel::AiChat));
+    h.run_steps(3);
+    assert!(h.state().dock.same_pane(&Tab::Properties, &Tab::AiChat), "AI Chat docks beside Properties");
     assert!(h.state_mut().dock.fold(&Tab::Browser));
     h.run_steps(6);
-    assert!(viewport_bar_drawn(&h), "the view's pane keeps its tab bar beside AI Chat");
-    let view = leaf_rect(&h.state().dock, &Tab::Viewport).expect("the view's pane");
-    let Some(back) = pill(&h, "Browser") else { panic!("the way back to the Browser stays") };
-    assert!(!view.intersects(back), "the unfold button {back:?} is not over the chat tab {view:?}");
-    h.state_mut().dock.activate(&Tab::Viewport);
-    h.run_steps(6);
-    assert!(viewport_bar_drawn(&h), "the bar stays with the view active");
-    let Some(pill_rect) = pill(&h, "Browser") else { panic!("the pill") };
+    assert!(!viewport_bar_drawn(&h), "the view has no tab bar");
+    let Some(pill_rect) = pill(&h, "Browser") else { panic!("the way back to the Browser stays") };
     let body = h.state().dock.body_of(&Tab::Viewport).expect("the view body");
-    assert!(body.contains_rect(pill_rect), "with the view active the pill stands on its body {body:?}: {pill_rect:?}");
+    assert!(body.contains_rect(pill_rect), "the pill stands on the view {body:?}: {pill_rect:?}");
     h.get_by_role_and_label(egui::accesskit::Role::Button, &chip_label("Browser")).click();
     h.run_steps(3);
     assert!(!h.state().dock.is_folded(&Tab::Browser), "the way back unfolds the Browser");

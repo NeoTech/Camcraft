@@ -133,6 +133,7 @@ pub use entry::{
 pub use feed::{engagement_on, optimize_feed, FFO_FLOOR};
 pub use open_side::{open_sides, stock_band, ADAPTIVE_BAND_PER_R, OPEN_SLACK};
 pub use hsm::{AIR_ENTRY, NARROW_HELIX, REST_RINGS, SHELL_RINGS};
+pub use reentry::OPEN_SIDE_ENTRY;
 pub use level_side::PASS_START_ADAPTIVE_NOTE;
 pub use level_seam::{LevelSeam, PICK_Z_UNREAD};
 pub use params::{engagement_step, Entry3D, Pocket3DParams};

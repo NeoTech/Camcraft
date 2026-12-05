@@ -232,12 +232,21 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     }
     // Flat Circular uses both the arc-walk and ring-link laws. Keep its
     // axial fallback explicit: another helix in this band can cross the
-    // level's entry (#3109).
+    // level's entry (#3109). #5581: where that plunge enters a column no
+    // cut has cleared, it is a stand-in entry into uncut stock, and the op
+    // warns (`entry_warn::entry_warnings`), not a note only.
     if m.ring_zig && m.ring_links.is_some() && m.entry != Entry3D::Plunge {
+        let solid = plunge_law::into_solid(b, e, z, mat_top, m.tool_r());
         b.note(format!(
-            "entry: lifted Circular ring link at ({:.3}, {:.3}), Z {z:.3} - used Plunge in place of {:?}",
-            e.x, e.y, m.entry,
+            "entry: lifted Circular ring link at ({:.3}, {:.3}), Z {z:.3} - used Plunge in place of {:?}{}",
+            e.x,
+            e.y,
+            m.entry,
+            if solid { " - plunged into material at the plunge feed" } else { "" },
         ));
+        if solid {
+            b.note_once(super::entry_warn::ENTRY_STAND_IN_NOTE);
+        }
     }
     b.push(MoveKind::Rapid, Point3::new(e.x, e.y, plane), None);
     feed_down(b, e, z, mat_top, m, m.plunge_feed);

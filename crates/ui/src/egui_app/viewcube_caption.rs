@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn the_default_view_is_named_by_its_three_sides() {
-        assert_eq!(view_name(&Camera::default()), "Top back right");
+        assert_eq!(view_name(&Camera::default()), "Top front right");
     }
 
     #[test]
@@ -112,7 +112,7 @@ mod tests {
     fn the_caption_names_the_active_wcs_then_the_view() {
         let state = State::new();
         let wcs = camcraft_app::setup::wcs_name(&state.world, None);
-        assert_eq!(caption(&state, &Camera::default()), format!("{wcs} \u{b7} Top back right"));
+        assert_eq!(caption(&state, &Camera::default()), format!("{wcs} \u{b7} Top front right"));
     }
 
     #[test]

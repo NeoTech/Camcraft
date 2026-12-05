@@ -159,6 +159,8 @@ mod cutting_rows_dto;
 pub use cutting_rows_dto::{CuttingRowDto, MaterialWord, StockMaterialWord};
 pub use plasma_dto::*;
 // #1883: the waterjet profile's file mirror.
+mod sheet_finish_dto;
+pub use sheet_finish_dto::*;
 mod waterjet_dto;
 pub use waterjet_dto::*;
 // #4081: the laser profile's file mirror.

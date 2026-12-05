@@ -12,7 +12,8 @@
 //!   wide as the tool plus [`CLEARANCE`] on each side, its centre must
 //!   lie inside the region to cut, and it must be open to the deepest cut
 //!   of the path. Each failure refuses the operation with the numbers; a
-//!   typed point is never left out silently.
+//!   typed point is never left out silently. A point whose plunge column
+//!   enters a "Do not touch" keep-out is refused too ([`clear_of_avoid`]).
 //!
 //! A hole that passes joins the proved holes of the drills ahead, and the
 //! path says by name that it rides the user's word. The verification of
@@ -28,6 +29,7 @@ use crate::geo2d::Region;
 use crate::links::{Approach, HOLE_EXISTS, TypedHole};
 use crate::machining2d::PreHole;
 use crate::operation::OpParams;
+use crate::verify::{AVOID_PAD, AvoidSpec};
 
 use super::predrilled_entry::CLEARANCE;
 
@@ -126,6 +128,27 @@ pub(super) fn deep_enough(a: &Approach, path: &Toolpath) -> Result<(), String> {
         return Ok(());
     }
     hole.depth_refusal(lowest).map_or(Ok(()), Err)
+}
+
+/// The refusal of a typed hole whose plunge column - the cutter centre
+/// at the point, for each tip height in `[z_lo, z_hi]` - enters the
+/// "Do not touch" keep-out of `avoid`. The user's word that a hole
+/// exists never carries the tool into a protected item. `Ok` without a
+/// typed hole or without protection.
+pub(super) fn clear_of_avoid(a: &Approach, avoid: Option<&AvoidSpec>, z_lo: f64, z_hi: f64) -> Result<(), String> {
+    let (Some(hole), Some(spec)) = (typed(a), avoid) else {
+        return Ok(());
+    };
+    let ko = spec.keepout_region(z_lo, z_hi, AVOID_PAD)?;
+    if ko.contains(hole.at()) {
+        return Err(format!(
+            "the typed entry point at ({:.3}, {:.3}) lies inside the keep-out of 'Do not touch' {} - a plunge down it would come nearer than the protected clearance; move the point clear, or remove it",
+            hole.x,
+            hole.y,
+            spec.names_list()
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

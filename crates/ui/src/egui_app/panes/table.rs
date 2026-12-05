@@ -173,10 +173,10 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     // #4498: File groups New, Open… | Save, Save As… | Import model… |
     // Post… | Settings… | Quit.
     row(Cmd::New, "file.new", "New", Some(FILE), Some(Menu::File), ctrl(Key::N, None, "N")),
-    row(Cmd::Model, "file.model", "Model", Some(FILE), Some(Menu::File), ctrl(Key::O, Some(false), "O"))
+    row(Cmd::Model, "file.model", "Model", Some(FILE), Some(Menu::File), ctrl(Key::I, Some(false), "I"))
         .menu_text("Import model…")
         .group(2),
-    row(Cmd::Project, "file.project", "Open", Some(FILE), Some(Menu::File), ctrl(Key::O, Some(true), "Shift+O"))
+    row(Cmd::Project, "file.project", "Open", Some(FILE), Some(Menu::File), ctrl(Key::O, Some(false), "O"))
         .menu_text("Open…"),
     row(Cmd::Save, "file.save", "Save", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(false), "S")).group(1),
     row(Cmd::SaveAs, "file.save_as", "Save As", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(true), "Shift+S"))
@@ -209,7 +209,7 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         Some(Shortcut { key: Key::Y, command: Some(true), shift: None, alt: None, typing: true, text: "Y" }),
     ),
     // #4498: "Generate", the word of the status "Needs regenerate" (#4245).
-    row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), None).group(1),
+    row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), ctrl(Key::G, Some(false), "G")).group(1),
     // #4498: Edit groups Undo, Redo | Copy, Paste, Delete.
     row(Cmd::Copy, "edit.copy", "Copy", None, Some(Menu::Edit), ctrl(Key::C, None, "C")).group(1),
     row(Cmd::Paste, "edit.paste", "Paste", None, Some(Menu::Edit), ctrl(Key::V, None, "V")).group(1),
@@ -225,7 +225,7 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     // #4498: Frame fits the view, so it is a View row (group 1).
     row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::View), bare(Key::F, "F")).group(1),
     row(Cmd::Paths, "inspect.paths", "Paths", Some(INSPECT), Some(Menu::Operation), None).group(2).order(1),
-    row(Cmd::Simulate, "inspect.simulate", "Simulate", Some(INSPECT), Some(Menu::Operation), None).group(2),
+    row(Cmd::Simulate, "inspect.simulate", "Simulate", Some(INSPECT), Some(Menu::Operation), ctrl(Key::M, Some(false), "M")).group(2),
     row(Cmd::Deviate, "inspect.deviate", "Deviate", Some(INSPECT), Some(Menu::Operation), None).group(2).order(2),
     row(Cmd::View, "view.panels", "Panels", Some(VIEW), Some(Menu::View), None),
     row(Cmd::Theme, "view.theme", "Theme", Some(VIEW), Some(Menu::View), None),

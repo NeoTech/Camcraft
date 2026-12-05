@@ -135,6 +135,21 @@ fn lean_all(world: &World, axis: [f64; 3]) {
 }
 
 #[test]
+fn every_move_of_the_generated_indexed_slot_records_its_canonical_pose() {
+    let streams = ok(camcraft_app::posting::op_streams(&build()), "generated operation streams");
+    let [(_, slot)] = streams.as_slice() else { panic!("expected the FLAT UNDER slot") };
+    let records = ok(cnc::parse(&cnc::serialize(slot)), "read the recorded slot");
+    let moves: Vec<_> = records.iter().filter_map(|record| match record {
+        cnc::Record::Move(m) => Some(m),
+        _ => None,
+    }).collect();
+    assert!(!moves.is_empty(), "the slot must generate moves");
+    for m in moves {
+        assert_eq!(m.abc, Some([0.0, 180.0, 0.0]), "{m:?}");
+    }
+}
+
+#[test]
 fn an_a0_b180_slot_posts_as_a180_on_the_microarc4() {
     let world = build();
     let c = ok(check_document(&world, &shipped()), "checks");
