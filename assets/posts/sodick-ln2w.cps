@@ -130,7 +130,9 @@ var skimPending = false;   // a skim's condition arrived; select it at its first
 var refused = {};
 
 // ------------------------------------------------------------ helpers
-function has(v) { return v !== null && v !== undefined && isFinite(v); }
+// #5085 (the #3265 law): a number only - the global isFinite would read ""
+// as 0, true as 1 and "0x1A" as 26.
+function has(v) { return typeof v === "number" && isFinite(v); }
 // A number always carries its decimal point: the control reads a number
 // without one in its smallest unit, so "X5" would be a different place.
 function fu(v) {
@@ -320,7 +322,7 @@ function onParameter(name, value) {
   if (WIRE_NUMBERS.indexOf(name) >= 0 && !has(value)) {
     sectionOk = false;
     notFinite = name;
-    refuse("nf" + name + opName, who() + "PARAM " + name + " is not a finite number (" + (value === null || value === undefined ? "null" : clean(value)) + ") - refused, the Sodick LN2W wire post writes no cut from it");
+    refuse("nf" + name + opName, who() + "PARAM " + name + " is not a finite number (" + (value === null || value === undefined ? "null" : value === "" ? "an empty text" : clean(value)) + ") - refused, the Sodick LN2W wire post writes no cut from it");
     return;
   }
   if (name === "WorkOffset" && value) wcsWord = String(value);
