@@ -184,6 +184,7 @@ mod arc_bulge;
 mod arc_wall;
 mod arc_wall_plane;
 mod c_steel;
+mod chain_steel;
 mod contact;
 mod crossing;
 mod cut_index;
@@ -251,6 +252,7 @@ mod swept;
 mod thread_bore;
 mod turn_cells;
 mod turn_hidden;
+mod turning_chain;
 mod types;
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
@@ -292,6 +294,8 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, RotaryAxis, RotaryLaw};
+pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
+pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
 pub use seat::{seat_skin, undersides, MARK_FLOOR};
 pub use solid::{SolidLaw, solid_hits, solid_hits_relieved, solid_hits_threaded, solid_hits_walled, stack_hits};

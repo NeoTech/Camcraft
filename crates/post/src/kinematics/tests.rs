@@ -180,3 +180,21 @@ fn refuses_non_positive_path_options_and_parallel_spindle() {
     let err = solve_path(&valid, &[], &bad_opts).expect_err("zero chord_tol must fail");
     assert!(err.to_string().contains("chord_tol_mm"));
 }
+
+#[test]
+fn linear_breaches_names_each_linear_axis_outside_its_stated_travel() {
+    let mut machine = crate::machine::parse_mch(crate::post::preview::DEFAULT_VMC_JSON).expect("vmc parses");
+    let pose = |xyz| MachinePose { xyz, a_deg: 0.0, c_deg: 0.0 };
+    assert!(linear_breaches(&machine, &pose([600.0, -500.0, 0.0])).is_empty(), "the ends of the travel are inside");
+    let out = linear_breaches(&machine, &pose([600.1, 0.0, -500.1]));
+    assert_eq!(out.iter().map(|b| (b.axis, b.name)).collect::<Vec<_>>(), [(0, "X"), (2, "Z")]);
+    assert_eq!(
+        out[0].to_string(),
+        "puts X at 600.1000 mm in program coordinates, outside the X travel [-600, 600]"
+    );
+    for a in machine.axes.iter_mut().filter(|a| a.name == "X") {
+        a.travel = None;
+    }
+    let out = linear_breaches(&machine, &pose([1e6, 0.0, 0.0]));
+    assert!(out.is_empty(), "an axis that states no travel is not checked: {out:?}");
+}

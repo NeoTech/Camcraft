@@ -8,6 +8,7 @@
 
 mod chain;
 mod chain_solve;
+mod indexed;
 mod math;
 mod orient;
 mod position;
@@ -17,11 +18,13 @@ mod solve;
 #[cfg(test)]
 mod tests;
 mod travel;
+pub mod turning_chain;
 mod types;
 
 pub use crate::post::g93::{
     solve_g93_solved_moves, AxisSpeedLimits, G93Decision, G93Error, G93Options, G93Timing,
 };
+pub use indexed::indexed_angles;
 pub use chain::{sign_factor, ChainRotary, ChainSpec, LayoutClass, RotaryChain, RotarySpec, Side};
 pub use chain_solve::{ChainPose, ChainSolver};
 pub use orient::{orient_candidates, subproblem1, subproblem2, tool_axis_in_part, OrientCandidate};
@@ -30,6 +33,7 @@ pub use position::{head_tip_offset, machine_xyz, part_point, table_point, tip_fr
 pub use math::{forward_machine, forward_part, validate_trunnion};
 pub use path::{solve_path, solve_path_from, solve_toolpath};
 pub use solve::{analytical_branches, AcSolver};
+pub use travel::{linear_breaches, LinearBreach};
 pub use types::{
     AcCandidate, AcTrunnionConfig, KinematicsError, MachinePose, PartPose, PathMove, PathOptions,
     RotaryAxisConfig, RotarySignConvention, SectionBoundary, SolvedMove, ValidatedTrunnion,
