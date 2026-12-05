@@ -92,7 +92,8 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.field_hover = sc.hover;
     t.field_active = sc.accent_soft;
     t.selection_bg = sc.accent_soft;
-    t.selection_stroke = accent;
+    // A line, not text: SolidCraft's brighter accent keeps its 3:1 on the panel.
+    t.selection_stroke = sc.accent;
     t.viewport = sc.viewport_top;
     t.ribbon_ink = sc.icon;
     // SolidCraft's horizontal egui spacing (its `apply`) and its type sizes
