@@ -20,9 +20,8 @@
 //! frames. Cycles contribute one thing only: their dwell, the
 //! seconds the machine waits at the bottom, which the move chain
 //! cannot express (a zero-length move would poison the distance
-//! laws). Between operations the sim inserts the connector rapid the
-//! machine physically makes, so one document is one continuous
-//! timeline.
+//! laws). The sim joins operations with a replay connector rapid so
+//! one document is one continuous timeline.
 //!
 //! On a tilt-chain machine (#4500) the machine does not turn the
 //! stream's A/B letters themselves but the JOINT ANGLES the post's
@@ -35,9 +34,14 @@
 use crate::cl::{ArcMove, Move, MoveKind, Toolpath};
 use crate::geometry::Point3;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
 /// Operation steps (#2608), so `camcraft_app::sim` re-exports them.
 pub use crate::sim_steps::OpStarts;
+
+#[path = "sim_clearance.rs"]
+mod clearance;
+pub use clearance::ClearanceRapid;
 
 /// Axis traverse rates, mm/min, read off the machine's X/Y/Z rapids.
 /// The default stands in when a machine file names no usable axis:
@@ -320,8 +324,10 @@ pub struct Script {
     pub segs: Vec<Seg>,
     pub cum: Vec<f64>,
     pub total: f64,
-    /// Past [`MAX_SIM_SEGS`] the build stops; the UI must say so.
+    /// The build stopped at the segment limit or an unrepresentable clearance rapid time.
     pub truncated: bool,
+    /// The timed legs of each clearance rapid, keyed by its segment index.
+    pub clearance_rapids: BTreeMap<usize, ClearanceRapid>,
 }
 
 /// The overlay vertex budget's sibling: a pathological cache (millions
@@ -396,7 +402,10 @@ impl Script {
             };
             let g = leg_frac(s.rl, f, s.secs);
             Frame {
-                pos: at_seg(s, leg_frac(s.pl, f, s.secs)),
+                pos: self.clearance_rapids.get(&i).map_or_else(
+                    || at_seg(s, leg_frac(s.pl, f, s.secs)),
+                    |rapid| rapid.at(s, local),
+                ),
                 op: Some(s.op),
                 readout: match s.feed {
                     Some(v) => Readout::Feed(v),
@@ -605,9 +614,20 @@ pub fn script<'a>(
     ops: impl IntoIterator<Item = (&'a str, &'a Toolpath)>,
     tr: &Traverse,
 ) -> Script {
+    replay_script(ops.into_iter().map(|(name, path)| (name, (path, None))), tr)
+}
+
+/// The document replay. Each eligible upright milling path supplies its
+/// setup's rank. Only adjacent paths with the same rank can share a
+/// clearance plane, and their cached opening Z values supply its height.
+#[must_use]
+pub fn replay_script<'a>(
+    ops: impl IntoIterator<Item = (&'a str, (&'a Toolpath, Option<usize>))>,
+    tr: &Traverse,
+) -> Script {
     let mut sc = Script::default();
     let mut cum: f64 = 0.0;
-    let mut last: Option<Point3> = None;
+    let mut last: Option<(Point3, f64, Option<usize>)> = None;
     // The letters the controller is holding when this move's block is
     // read (M5.1 stage G): canonical form, home vertical, stated by
     // each cut move's axis and unchanged through rapids and op
@@ -628,6 +648,7 @@ pub fn script<'a>(
     // the cache never dresses a refused pose in joint words again.
     let mut words_ok = true;
     for (name, t) in ops {
+        let (t, clearance_setup) = t;
         let Some(path_start) = t.start() else {
             continue; // an empty path contributes no time and no name
         };
@@ -642,16 +663,26 @@ pub fn script<'a>(
             break;
         }
         let oi = sc.ops.len();
-        sc.ops.push(name.to_owned());
-        // The connector the machine makes between programs: a rapid
-        // from where the last one ended, attributed to the operation
-        // it arrives for (its tool is in the spindle).
-        if let Some(prev) = last
+        // The connector is attributed to the operation it arrives for.
+        if let Some((prev, previous_start_z, previous_setup)) = last
             && prev != path_start
         {
             // The connector commands no angle: the head holds its
             // pose through the air (the modal law, once more).
-            let secs = tr.rapid_secs(delta(prev, path_start));
+            let secs = if clearance_setup.is_some() && clearance_setup == previous_setup && held == [0.0; 3] {
+                let z = previous_start_z.max(path_start.z).max(prev.z);
+                let rapid = ClearanceRapid::new(prev, path_start, z, tr);
+                let secs = rapid.secs();
+                if !(cum + secs).is_finite() {
+                    tracing::warn!("sim: the clearance rapid into {name} exceeds the timeline range");
+                    sc.truncated = true;
+                    break;
+                }
+                sc.clearance_rapids.insert(sc.segs.len(), rapid);
+                secs
+            } else {
+                tr.rapid_secs(delta(prev, path_start))
+            };
             sc.segs.push(Seg {
                 from: prev,
                 to: path_start,
@@ -669,6 +700,7 @@ pub fn script<'a>(
             cum += secs;
             sc.cum.push(cum);
         }
+        sc.ops.push(name.to_owned());
         // One seg per move, index-aligned with the move list: the
         // dwell pass below addresses segments by move index.
         let seg0 = sc.segs.len();
@@ -821,7 +853,7 @@ pub fn script<'a>(
                 cum += c.dwell;
             }
         }
-        last = Some(here); // the last finite point the timeline saw
+        last = Some((here, path_start.z, clearance_setup));
     }
     sc.total = cum;
     sc
