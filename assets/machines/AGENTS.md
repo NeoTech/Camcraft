@@ -268,7 +268,16 @@ unstated capability into existence.
     output - only a stated `true` lets the Grbl 1.1 post write `M4` for
     a reverse section, and unstated or `false` keeps its refusal by
     name; no shipped file states it); and
-    `tool_station { max_tool_length, max_tool_diameter, coolants }`.
+    `tool_station { max_tool_length, max_tool_diameter, coolants,
+    change_drop, change_reach }`. `change_drop` (optional, a length of 0
+    or more, anything else refuses the file by name) is how far an
+    automatic change pulls a tool's gauge line below the spindle nose at
+    the bottom of its stroke - a side-mount arm pulls the tool down out
+    of the taper before it turns; `change_reach` is how far the
+    changer's own steel stands below the nose there. On a machine with a
+    rotary that turns the work, the program gate judges each change
+    against the swept work like an index (`posting_index_swing`);
+    unstated, changes are not judged.
     Separately from first-match, the checker also COUNTS (M5.3 C):
     `Machine.spindles` is how many head parts anywhere in the tree
     state a spindle — the handoff gate reads it (`PART TRANSFER` to a

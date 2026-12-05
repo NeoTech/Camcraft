@@ -150,6 +150,20 @@ pub struct Machine {
     pub axes: Vec<AxisLimits>,
     pub max_tool_length: Option<f64>,
     pub max_tool_diameter: Option<f64>,
+    /// The changer's drop, `tool_station.change_drop`: how far an
+    /// automatic change pulls a tool's gauge line below the spindle nose
+    /// at the bottom of its stroke, mm (a side-mount arm pulls the tool
+    /// down out of the taper before it turns). With a rotary that turns
+    /// the work, every change happens over the work: the program gate
+    /// judges the dropped tool against it (`posting_index_swing`).
+    /// Unstated: tool changes are not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_drop: Option<f64>,
+    /// `tool_station.change_reach`: how far the changer's own steel (the
+    /// arm and its grippers) stands below the spindle nose at the bottom
+    /// of its stroke, mm. Judged with `change_drop`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_reach: Option<f64>,
     /// The spindle BODY (M3.2 stage B): diameter, and how far the
     /// housing stands proud above the tool holder, mm. Not the speed
     /// range above - the geometry the rotating house occupies, for the

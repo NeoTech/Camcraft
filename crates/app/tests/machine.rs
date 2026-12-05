@@ -60,6 +60,9 @@ mod part_in_spindle;
 // #3638: the optional `kinematics.default.urdf` block.
 #[path = "machine/urdf_block.rs"]
 mod urdf_block;
+// #5329: each tool change judged over a rotary's swept work.
+#[path = "machine/tool_change_clearance.rs"]
+mod tool_change_clearance;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;

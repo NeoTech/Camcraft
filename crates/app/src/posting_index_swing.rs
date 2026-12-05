@@ -50,6 +50,18 @@
 //!   less the setup's own stack. No stack and no stated figure: judged
 //!   as before, word for word.
 //! - **The margin.** [`MARGIN_MM`] between the tip and the swept radius.
+//! - **The tool change** (ours). A machine whose tool station states
+//!   `change_drop` (a side-mount arm pulls the tool down out of the taper
+//!   before it turns) has each change judged too: the table is where the
+//!   last op left it, so the incoming tool's tip, that far below the
+//!   nose - or the changer's own steel, `change_reach` below it, when
+//!   lower - must clear the work by the same margin. Once per change (an
+//!   op whose tool is not the last op's). Where over the work the change
+//!   happens is not known, so the work's highest point is under it; but
+//!   the post indexes at a section's first motion, after the change, so
+//!   the table holds the work as the LAST op's setup turned it: that
+//!   setup's turning bodies, highest above the WCS origin. The first op's
+//!   change finds the table in any pose: the whole sweep.
 //! - **What stands still** (#1107): the same swept work against the
 //!   face the rotary stands on and the fixed fixtures is the sibling
 //!   clause `posting_swing_standing.rs`.
@@ -226,9 +238,9 @@ pub(super) struct Swept {
     pub span: Option<(f64, f64)>,
 }
 
-/// The farthest point of the setup's turning bodies from `line` (or,
-/// None, from `origin`), and their span along it.
-pub(super) fn swept(world: &World, declared: Option<&str>, origin: [f64; 3], line: Option<[f64; 3]>) -> Swept {
+/// The setup's bodies that turn with the work: its stock, the parts and
+/// its tagged fixtures that are not fixed.
+fn turning_bodies(world: &World, declared: Option<&str>) -> Vec<flecs_ecs::prelude::Entity> {
     let mut bodies: Vec<flecs_ecs::prelude::Entity> = Vec::new();
     bodies.extend(setup::stock_entity(world, declared));
     bodies.extend(
@@ -243,8 +255,30 @@ pub(super) fn swept(world: &World, declared: Option<&str>, origin: [f64; 3], lin
             .filter(|(_, e)| !fixture::def_of(world, e).is_some_and(|d| d.fixed))
             .map(|(_, e)| e),
     );
+    bodies
+}
+
+/// The highest point of the setup's turning bodies above `origin`, in
+/// that setup's frame: the work as the table holds it in the setup's pose
+/// (0 with nothing stated, infinite for a vertex nobody can place).
+pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3]) -> f64 {
+    let mut top: f64 = 0.0;
+    for e in turning_bodies(world, declared) {
+        for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
+            for p in [t.a, t.b, t.c] {
+                let h = p.z - origin[2];
+                top = if h.is_finite() { top.max(h) } else { f64::INFINITY };
+            }
+        }
+    }
+    top
+}
+
+/// The farthest point of the setup's turning bodies from `line` (or,
+/// None, from `origin`), and their span along it.
+pub(super) fn swept(world: &World, declared: Option<&str>, origin: [f64; 3], line: Option<[f64; 3]>) -> Swept {
     let mut out = Swept { r: 0.0, span: None };
-    for e in bodies {
+    for e in turning_bodies(world, declared) {
         for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
             for p in [t.a, t.b, t.c] {
                 // A vertex nobody can place sweeps without bound: refused.
@@ -270,8 +304,30 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
         return Vec::new(); // the post refuses the program by name first
     };
     let mut out = Vec::new();
+    let mut last_tool: Option<String> = None;
+    let mut last_setup: Option<Option<String>> = None;
+    // A stop or a trip home between two ops - the op's own, or the
+    // re-clamp stop at a setup change (#1532, the default) - leaves the
+    // table where the operator or a trip home put it. The change after
+    // one finds the table in any pose: the whole sweep, as the first
+    // op's does. Stops that cannot be read count as stops.
+    let afters = crate::program_entry::posted_afters(world, &ops, |e| {
+        model::operation_of(world, e)
+            .is_some_and(|op| crate::setup_post_options::of(world, op.setup.as_deref()).skip_stops)
+    })
+    .and_then(|mut a| super::setup_change::fold(world, &ops, &mut a, false).map(|_| a));
+    let stops_after =
+        |name: &str| afters.as_ref().map_or(true, |a| a.get(name).is_some_and(|x| *x != crate::post::AfterOperation::None));
+    let mut last_name: Option<String> = None;
     for (name, e) in ops {
+        let after_stop = last_name.replace(name.clone()).is_some_and(|p| stops_after(&p));
         let Some(op) = model::operation_of(world, &e) else { continue };
+        // A tool change comes before each op whose tool is not the last op's.
+        let changed = last_tool.as_deref() != Some(op.tool.as_str());
+        last_tool = Some(op.tool.clone());
+        // ...with the table where the last op's setup turned it (None: the first op).
+        let left_in = last_setup.replace(op.setup.clone());
+        let left_in = if after_stop { None } else { left_in };
         let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else { continue };
         let (letter, line, nose, stacked) = match verdict(&m) {
             None => continue,
@@ -390,6 +446,47 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                 op.tool,
                 if stacked { " (from the WCS origin: more than one rotary turns the work)" } else { "" }
             ));
+        }
+        // The changer pulls the tool, and brings its own steel, below the
+        // nose at the change, with the table where the last op left it:
+        // the work as that op's setup holds it, its highest point under the
+        // change; the first op's change, the whole sweep.
+        // ponytail: as if the change were over the work's highest point; a
+        // change position off the work would judge less, once a machine file
+        // can state one.
+        if let (true, Some(drop)) = (changed, m.change_drop) {
+            let reach = m.change_reach.unwrap_or(0.0);
+            let at = nose - (drop + len).max(reach);
+            let (under, work) = match &left_in {
+                Some(prev) => {
+                    let h = highest(world, prev.as_deref(), super::wcs_context(world, prev.as_deref()).1);
+                    let held = prev.as_deref().map_or_else(|| "the setup".to_string(), |s| format!("setup {s}"));
+                    (h, format!("stand {h:.3} mm above it as {held} holds them"))
+                }
+                None => (
+                    swept,
+                    format!(
+                        "sweep {swept:.3} mm{}{}",
+                        if stacked { " (from the WCS origin: more than one rotary turns the work)" } else { "" },
+                        if after_stop { " (after a stop: the table may have moved)" } else { "" }
+                    ),
+                ),
+            };
+            let clearance = at - under;
+            if !(clearance.is_finite() && clearance >= MARGIN_MM) {
+                let what = if reach > drop + len {
+                    format!("the changer's own steel, {reach:.3} mm below the nose,")
+                } else {
+                    format!("its tip ({len:.3} mm long)")
+                };
+                out.push(format!(
+                    "{name}: the tool change to {} pulls it {drop:.3} mm below the spindle nose over the work - \
+                     {what} is then {at:.3} mm above the {letter} centerline, the stock, part and turning fixtures \
+                     {work}, a clearance of {clearance:.3} mm against the {MARGIN_MM:.1} mm needed{from} (a \
+                     shorter tool, or a lower setup)",
+                    op.tool
+                ));
+            }
         }
     }
     out
