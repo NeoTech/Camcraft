@@ -70,6 +70,9 @@ pub struct GenJob {
     /// `contour_sel` / `picked_region` when `src` selects sketch entities).
     pub(super) sketch_contour:
         Option<Result<super::contour_sketch::SketchContourPlan, GenError>>,
+    /// #1870: resolved DXF sketch chains for `PlasmaProfile`.
+    pub(super) sketch_plasma:
+        Option<Result<super::plasma_sketch::SketchPlasmaPlan, GenError>>,
     pub(super) sketch_mark: Option<crate::machining2d::TraceStrokes>,
     pub(super) drive_chains: Option<Result<Vec<Vec<Point3>>, GenError>>,
     /// #1504: a picked Slot's room, read here; the Slot arm confines to it.
@@ -317,7 +320,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         }
     }
     let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params);
-    let picked_region = if sketch_mark.is_some() || sketch_chamfer || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
+    let sketch_plasma_flag = super::plasma_sketch::is_sketch_plasma(world, &op.src, &op.params);
+    let picked_region = if sketch_mark.is_some()
+        || sketch_chamfer
+        || sketch_plasma_flag
+        || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
+    {
         None
     } else if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
         Some(super::area_sketch::resolve_region(world, &op.src, &op.params))
@@ -365,6 +373,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
             .then(|| super::contour_sketch::resolve_plan(world, &op.src, &op.params))
     };
+    let sketch_plasma = sketch_plasma_flag
+        .then(|| super::plasma_sketch::resolve_plan(world, &op.src, &op.params));
     let contour_sel = match (&op.params, &op.src) {
         // The plasma cut and 2D Chamfer read their picks the contour's
         // way (#670, #2988): closed rings AND open runs, each cut as
@@ -378,7 +388,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
                 | OpParams::Chamfer2D { .. },
             SrcRef::Selection(items),
         )
-            if wire_ruled.is_none() && sketch_contour.is_none() && wire_sketch.is_none() =>
+            if wire_ruled.is_none()
+                && sketch_contour.is_none()
+                && sketch_plasma.is_none()
+                && wire_sketch.is_none() =>
         {
             Some(selection_geometry_impl(world, setup, items, &op.params, None))
         }
@@ -589,6 +602,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         picked_region,
         contour_sel,
         sketch_contour,
+        sketch_plasma,
         sketch_mark,
         drive_chains,
         slot_bound,

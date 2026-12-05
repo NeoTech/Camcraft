@@ -209,6 +209,7 @@ impl OpParams {
                     h.write(format!("{:?}", p.leads).as_bytes());
                     h.write_u8(0xfd);
                 }
+                super::write_chain_overrides(h, &p.chain_overrides);
             }
             // The waterjet profile (#1883): every stored number, the
             // optional ones and the tabs with a presence byte.

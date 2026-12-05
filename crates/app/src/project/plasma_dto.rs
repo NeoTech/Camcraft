@@ -77,6 +77,9 @@ pub struct PlasmaDto {
     /// is the automatic inner-first order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_sequence: Vec<u32>,
+    /// #1870: per-chain side and direction overrides for DXF sketch contours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chain_overrides: Vec<super::params::ChainOverrideDto>,
 }
 
 impl PlasmaDto {
@@ -113,6 +116,7 @@ impl PlasmaDto {
             edge_start: p.leads.edge_start,
             contour_leads: p.leads.contours.iter().map(ContourLeadDto::from_lead).collect(),
             cut_sequence: p.leads.order.iter().map(|&n| number(n)).collect(),
+            chain_overrides: p.chain_overrides.iter().map(super::params::ChainOverrideDto::from_op).collect(),
         }
     }
 
@@ -153,6 +157,7 @@ impl PlasmaDto {
                 contours: self.contour_leads.iter().map(ContourLeadDto::to_lead).collect(),
                 order: self.cut_sequence.iter().map(|&n| n as usize).collect(),
             },
+            chain_overrides: self.chain_overrides.iter().map(super::params::ChainOverrideDto::to_op).collect(),
         })
     }
 }

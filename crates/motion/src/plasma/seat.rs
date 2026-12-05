@@ -40,6 +40,7 @@ pub(super) struct Seat<'a> {
     pub ask: Ask,
     pub ground: Ground<'a>,
     pub label: &'a str,
+    pub reverse: bool,
 }
 
 /// A seated cut: the pierce, the lit pieces (the lead-in, the ride, the
@@ -58,8 +59,8 @@ fn invalid(why: String) -> GenError {
 }
 
 impl Seat<'_> {
-    fn ccw(&self) -> bool {
-        (self.c.role == ContourRole::Inner) != self.p.reversed
+    pub(super) fn ccw(&self) -> bool {
+        ((self.c.role == ContourRole::Inner) != self.p.reversed) ^ self.reverse
     }
 
     /// Choose the start and lay the cut. A pick is never moved. A corner

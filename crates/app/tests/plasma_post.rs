@@ -294,6 +294,7 @@ fn a_plasma_document_posts_through_the_app_gate() {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        chain_overrides: Vec::new(),
     };
     let src = SrcRef::Entity("plate".into());
     h.execute(&world, CreateOperation::new(&world, "Plasma1", "PT-KERF-150", src, OpParams::PlasmaProfile(op)).expect("op"));

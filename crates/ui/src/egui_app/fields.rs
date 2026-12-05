@@ -323,6 +323,25 @@ pub(super) fn sketch_chain_overrides_ui(
     src: &SrcRef,
     overrides: &mut Vec<ChainOverride>,
 ) {
+    sketch_chain_overrides_inner(ui, world, src, overrides, true);
+}
+
+pub(super) fn sketch_chain_overrides_closed_ui(
+    ui: &mut Ui,
+    world: &World,
+    src: &SrcRef,
+    overrides: &mut Vec<ChainOverride>,
+) {
+    sketch_chain_overrides_inner(ui, world, src, overrides, false);
+}
+
+fn sketch_chain_overrides_inner(
+    ui: &mut Ui,
+    world: &World,
+    src: &SrcRef,
+    overrides: &mut Vec<ChainOverride>,
+    allow_open_sides: bool,
+) {
     let infos = crate::frame_cost::time("ui/properties.op.fields.sketch_chain_overrides", || {
         operation::sketch_chain_infos(world, src)
     });
@@ -330,7 +349,11 @@ pub(super) fn sketch_chain_overrides_ui(
         return;
     }
     group(ui, "Per-chain overrides", None, |ui| {
-        hint(ui, "Closed: Auto/Inside/Outside. Open: Centerline/Left/Right after Reverse.");
+        if allow_open_sides {
+            hint(ui, "Closed: Auto/Inside/Outside. Open: Centerline/Left/Right after Reverse.");
+        } else {
+            hint(ui, "Closed: Auto/Inside/Outside. Open: Centerline only with optional Reverse.");
+        }
         for (i, info) in infos.iter().enumerate() {
             let existing = overrides
                 .iter()
@@ -352,9 +375,11 @@ pub(super) fn sketch_chain_overrides_ui(
                 let (mut choices, mut names) = if info.closed {
                     (vec![None, Some(ChainSide::Inside), Some(ChainSide::Outside)],
                      vec!["Auto".to_owned(), "Inside".to_owned(), "Outside".to_owned()])
-                } else {
+                } else if allow_open_sides {
                     (vec![None, Some(ChainSide::Left), Some(ChainSide::Right)],
                      vec!["Centerline".to_owned(), "Left".to_owned(), "Right".to_owned()])
+                } else {
+                    (vec![None], vec!["Centerline".to_owned()])
                 };
                 // A bad loaded draft stays visible until the operator changes it.
                 if !choices.contains(&side) {
