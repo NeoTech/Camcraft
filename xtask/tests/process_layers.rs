@@ -76,11 +76,6 @@ fn law_files() -> Vec<(String, String)> {
     out
 }
 
-fn bold_names(text: &str) -> BTreeSet<String> {
-    let bold = regex::Regex::new(r"\*\*([^*]+)\*\*").expect("regex");
-    bold.captures_iter(&norm(text)).map(|c| clean(&c[1])).collect()
-}
-
 fn clean(name: &str) -> String {
     name.trim().trim_end_matches(['.', ':']).trim().to_string()
 }
@@ -121,9 +116,25 @@ fn cited_names(text: &str) -> Vec<String> {
 
 #[test]
 fn each_cited_rule_name_exists_in_the_core_or_a_layer() {
-    let mut defined = BTreeSet::new();
+    // Build defined rule names from definition lines (`^\s*- \*\*name\*\*`)
+    // plus an explicit allow-list for names defined in a table or heading.
+    const TABLE_OR_HEADING_RULES: &[&str] = &[
+        "Process files",
+        "Orders over coor",
+        "Only collaborators' reviews count",
+        "Merge loop conditions",
+        "Side branch",
+        "No self-made rules",
+        "Runner stops",
+    ];
+    let start = regex::Regex::new(r"^\s*- \*\*([^*]+)\*\*").expect("regex");
+    let mut defined: BTreeSet<String> = TABLE_OR_HEADING_RULES.iter().map(|s| (*s).to_owned()).collect();
     for (_, text) in law_files() {
-        defined.extend(bold_names(&text));
+        for line in text.lines() {
+            if let Some(c) = start.captures(line) {
+                defined.insert(clean(&c[1]));
+            }
+        }
     }
     let mut missing = BTreeMap::<String, Vec<String>>::new();
     let mut count = 0;
