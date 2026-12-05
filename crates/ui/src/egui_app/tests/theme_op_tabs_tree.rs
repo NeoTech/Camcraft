@@ -244,9 +244,9 @@ fn ribbon_min_label_floor_comes_from_theme() {
             })
             .expect("cell label text")
     };
-    near(measure(theme::Tokens::DARK), 10.0, "dark min label floor");
-    near(measure(parse_custom()), 14.0, "custom min label floor");
-    near(measure(parse_clamped()), 16.0, "clamped floor capped by start font_label");
+    near(measure(theme::Tokens::DARK), 11.0, "dark uses single font_label size");
+    near(measure(parse_custom()), 16.0, "custom uses single font_label size");
+    near(measure(parse_clamped()), 16.0, "clamped uses single font_label size");
 }
 
 #[test]

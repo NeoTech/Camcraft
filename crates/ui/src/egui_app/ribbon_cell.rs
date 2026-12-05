@@ -111,27 +111,42 @@ pub fn cell(
     resp
 }
 
-/// Lay `label` out on one line at the largest whole size from `start_px`
-/// down to `min_px` whose width fits `max_w`; at the floor it truncates
-/// with an ellipsis (never overflows).
-fn fit_label(ui: &Ui, label: &str, start_px: f32, min_px: f32, max_w: f32, ink: Color32) -> std::sync::Arc<Galley> {
-    let floor_px = min_px.min(start_px);
-    let mut px = start_px.max(floor_px);
-    loop {
-        let floor = px <= floor_px;
-        let mut job = LayoutJob {
-            wrap: if floor {
-                TextWrapping::truncate_at_width(max_w)
-            } else {
-                TextWrapping::no_max_width()
-            },
-            ..LayoutJob::default()
-        };
-        job.append(label, 0.0, TextFormat::simple(FontId::proportional(px), ink));
-        let galley = ui.painter().layout_job(job);
-        if floor || galley.size().x <= max_w {
-            return galley;
-        }
-        px = (px - 1.0).max(floor_px);
+/// Lay `label` out on one line at `start_px` (all ribbon cell labels
+/// share one font size), truncating with an ellipsis if it exceeds `max_w`.
+fn fit_label(ui: &Ui, label: &str, start_px: f32, _min_px: f32, max_w: f32, ink: Color32) -> std::sync::Arc<Galley> {
+    let mut job = LayoutJob {
+        wrap: TextWrapping::truncate_at_width(max_w),
+        ..LayoutJob::default()
+    };
+    job.append(label, 0.0, TextFormat::simple(FontId::proportional(start_px), ink));
+    ui.painter().layout_job(job)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::egui_app::test_harness::Harness;
+
+    #[test]
+    fn ribbon_cell_labels_use_one_font_size_even_at_narrow_width() {
+        let pal = crate::egui_app::theme::current();
+        let start_px = clamp::range(pal.font_label, clamp::FONT);
+        let min_px = clamp::range(pal.font_label_min, clamp::FONT).min(start_px);
+        let narrow_w = (40.0 - 2.0 + CAPTION_BLEED).max(0.0);
+        let mut h = Harness::new_ui(move |ui| {
+            let gen_g = fit_label(ui, "Generate", start_px, min_px, narrow_w, Color32::PLACEHOLDER);
+            let save_g = fit_label(ui, "Save", start_px, min_px, narrow_w, Color32::PLACEHOLDER);
+            let gen_px = gen_g.job.sections[0].format.font_id.size;
+            let save_px = save_g.job.sections[0].format.font_id.size;
+            assert!(
+                (gen_px - save_px).abs() < 1e-4,
+                "Generate ({gen_px}) and Save ({save_px}) must use one font size"
+            );
+            assert!(
+                (gen_px - start_px).abs() < 1e-4,
+                "expected pal.font_label ({start_px}), got {gen_px}"
+            );
+        });
+        h.run();
     }
 }
