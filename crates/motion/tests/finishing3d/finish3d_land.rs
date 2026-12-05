@@ -299,17 +299,61 @@ fn the_note_says_so_when_nothing_was_filled() {
     assert!(n.contains("no closed opening narrower than 3 mm found") && !n.contains("flown over"), "{n}");
 }
 
-/// The land model's churn (#1286 follow-up): its roof is not flat - it
-/// falls a little over every opening - so the closing's lid levels are
-/// not equal across one lid. Emitting each cell its own level tiled
-/// the lid as steps, and a ball crossing a step edge seats on neither
+/// FNV-1a over the moves at a 1e-6 lattice: the program, portable
+/// across platforms' libm (rotary_adaptive's scheme). The #5587 digests
+/// are recorded in the PR body, not pinned here: the smooth lid's
+/// program is a behaviour change by design.
+fn digest(t: &Toolpath) -> (usize, u64) {
+    let q = |v: f64| (v * 1e6).round() as i64;
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for m in &t.moves {
+        let s = format!(
+            "{:?}{:?}{:?}{:?}{:?}",
+            m.kind,
+            [q(m.from.x), q(m.from.y), q(m.from.z)],
+            [q(m.to.x), q(m.to.y), q(m.to.z)],
+            m.feed.map(q),
+            m.arc.is_some()
+        );
+        for b in s.bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    (t.moves.len(), h)
+}
+
+/// The lid's height at `(x, y)`: barycentric over the lid triangle
+/// whose XY shadow holds the point.
+fn lid_z_at(lid: &[Triangle], x: f64, y: f64) -> f64 {
+    for f in lid {
+        let det = (f.b.x - f.a.x) * (f.c.y - f.a.y) - (f.c.x - f.a.x) * (f.b.y - f.a.y);
+        if det.abs() < 1e-12 {
+            continue;
+        }
+        let u = ((f.b.x - x) * (f.c.y - y) - (f.c.x - x) * (f.b.y - y)) / det;
+        let v = ((f.c.x - x) * (f.a.y - y) - (f.a.x - x) * (f.c.y - y)) / det;
+        let w = 1.0 - u - v;
+        if u >= -1e-9 && v >= -1e-9 && w >= -1e-9 {
+            return u * f.a.z + v * f.b.z + w * f.c.z;
+        }
+    }
+    f64::NAN
+}
+
+/// The land model's churn (#1286) and its #5587 answer: the roof is
+/// not flat - it falls 0.01 mm per mm over every opening - so the
+/// closing's lid levels are not equal across one lid. The old answer
+/// flattened the lid to ONE plane (the highest closing), which planes
+/// OFF the roof's own descent; the per-cell levels before it tiled the
+/// lid as steps, and a ball crossing a step edge seats on neither
 /// plane: support goes None there and every step costs a retract and
-/// a plunge (166 feeds near the bolt holes on the report's model,
-/// against 22 with the fill off). The lid of a closed opening must be
-/// ONE plane: here a pocket under a shallow descending roof, whose
-/// lid cells close a hair apart, must come out coplanar.
+/// a plunge. The smooth lid answers the churn with a fit: the lid over
+/// a pocket under the descending roof must RIDE the roof - not one
+/// plane, never below the rim's lowest sampled height, and back on the
+/// sampled surface where the rim is sampled (C0 to the sampling).
 #[test]
-fn a_pocket_under_a_descending_roof_gets_one_flat_lid() {
+fn a_pocket_under_a_descending_roof_gets_a_lid_smooth_with_the_roof() {
     let xs: Vec<f64> = (0..=20).map(|i| 2.0 * i as f64).collect();
     let ys = [0.0, 9.0, 11.0, 20.0];
     let plate = block(&xs, &ys, &|i, j| {
@@ -319,20 +363,136 @@ fn a_pocket_under_a_descending_roof_gets_one_flat_lid() {
             8.0 - 0.01 * 2.0 * i as f64
         })
     });
+    let roof = |x: f64| 8.0 - 0.01 * x;
     let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
     assert_eq!(filled.openings, 1, "the pocket is closed under its roof, stepped or not");
-    let mut zs: Vec<f64> = filled.facets[plate.len()..]
-        .iter()
-        .flat_map(|f| [f.a.z, f.b.z, f.c.z])
-        .collect();
-    zs.sort_by(|a, b| a.total_cmp(b));
-    zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    assert_eq!(zs.len(), 1, "one lid, one plane - the steps at {zs:?} are what churns the ball");
-    assert!(zs[0] > 7.7 && zs[0] < TOP, "the plane rides the lid's highest closing, not below its roof and not above it, at {}", zs[0]);
+    assert_eq!(filled.flat_lids, 0, "the rim's height span fits the smooth lid's reach");
+    let lid = &filled.facets[plate.len()..];
+    let (lo, hi) = lid.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(
+        (f64::INFINITY, f64::NEG_INFINITY),
+        |(lo, hi), z| (lo.min(z), hi.max(z)),
+    );
+    assert!(
+        hi - lo > 0.005,
+        "the lid must ride the roof's descent, not one plane: {lo}..{hi}"
+    );
+    for z in lid.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]) {
+        assert!(
+            z >= 7.88 - 1e-9,
+            "the lid never dips below the rim's lowest sampled height, at {z}"
+        );
+        assert!(z <= 7.93, "the lid must not stand above the rim's surface, at {z}");
+    }
+    // The roof IS the plane 8 - 0.01 x, stepped 0.02 at the model
+    // cells' edges; the fit interpolates the rim samples on it, so the
+    // lid holds the plane (and the rim's sampled heights - C0 to the
+    // sampling) within the step and the rim floor's own reach.
+    for f in lid {
+        for q in [f.a, f.b, f.c] {
+            assert!(
+                (q.z - roof(q.x)).abs() <= 0.03,
+                "the lid departs the roof it continues: at x {} the lid stands {} against {}",
+                q.x,
+                q.z,
+                roof(q.x)
+            );
+        }
+    }
     let land = parallel(&filled.facets, &fp(FinishPattern::Parallel)).expect("land path");
     assert!(
         !tips(&land).into_iter().any(|q| (q.x - 11.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < TOP - 1.0),
         "the land never descends into the pocket"
     );
     assert!(deepest_bite(&land, &plate) <= TOL, "the land verifies on the real roof");
+    // #2431's law, now over a curved lid: no retract or plunge inside
+    // the opening's span.
+    let picks = land
+        .moves
+        .iter()
+        .filter(|m| matches!(m.kind, MoveKind::Rapid | MoveKind::Plunge))
+        .filter(|m| (m.to.x - 11.0).abs() < 1.0 && (m.to.y - 10.0).abs() < 1.0)
+        .count();
+    assert_eq!(picks, 0, "no pick over the pocket's span on the smooth lid");
+    // C0 at the rim: over a sampled rim cell's centre the lid surface
+    // re-reads the sampled height. The samples sit on the roof (the
+    // model cell containing x stands at its height there), so the lid
+    // must come back to them across the mesh.
+    for x in [10.0, 11.0, 12.0] {
+        let z = 8.0 - 0.01 * (x / 2.0_f64).floor() * 2.0;
+        let zl = lid_z_at(lid, x, 10.0);
+        assert!((zl - z).abs() <= 0.03, "C0 at ({x}, 10): lid {zl} against the sampled {z}");
+    }
+    println!("AFTER(5587) parallel-over-smooth-lid digest {:?}", digest(&land));
+}
+
+/// #5587's stated fallback: a rim whose sampled heights span past the
+/// smooth lid's stated reach (2 mm - here a pocket at the foot of a
+/// 3 mm cliff) keeps the flat lid at the opening's highest closed
+/// level, exactly as the fill always lidded, and the note names it.
+#[test]
+fn a_rim_taller_than_the_smooth_lids_reach_keeps_the_flat_lid() {
+    let xs: Vec<f64> = (0..=8).map(|i| 4.0 * i as f64).collect();
+    let ys = [0.0, 9.0, 11.0, 20.0];
+    let plate = block(&xs, &ys, &|i, j| {
+        Some(match (i, j) {
+            (4, 1) => 2.0,
+            _ if i >= 4 => 5.0,
+            _ => 8.0,
+        })
+    });
+    let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
+    assert_eq!(filled.openings, 1, "the pocket at the cliff's foot is a closed opening");
+    assert_eq!(filled.flat_lids, 1, "the rim spans the 3 mm cliff: past the fit's reach");
+    let mut zs: Vec<f64> = filled.facets[plate.len()..]
+        .iter()
+        .flat_map(|f| [f.a.z, f.b.z, f.c.z])
+        .collect();
+    zs.sort_by(|a, b| a.total_cmp(b));
+    zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    assert_eq!(zs.len(), 1, "one lid, one plane - the fallback is the fill's old lid: {zs:?}");
+    assert!((zs[0] - 8.0).abs() < 1e-9, "the plane rides the rim's highest closed level: {}", zs[0]);
+    assert!(filled.note(5.0).contains("kept the flat lid"), "{}", filled.note(5.0));
+    let land = parallel(&filled.facets, &fp(FinishPattern::Parallel)).expect("land path");
+    assert!(
+        !tips(&land).into_iter().any(|q| (q.x - 18.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < 5.0),
+        "the flat fallback still lids the pocket"
+    );
+    assert!(deepest_bite(&land, &plate) <= TOL, "the fallback verifies on the real part");
+}
+
+/// #5587's hard law, pinned mutation-style: pull the smooth lid down
+/// past the rim it must never cross, and the ride across the opening
+/// at the lid's own height becomes a gouge at the edge - the verdict
+/// against the real plate must convict it, never pass it silently.
+/// The planner itself never takes the invite: its own path on the
+/// sunk drive still verifies on the real plate.
+#[test]
+fn a_lid_pulled_below_the_rim_is_convicted() {
+    let plate = pocketed_plate();
+    let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
+    assert_eq!(filled.openings, 1);
+    // The mutation: the lid, 2 mm under the rim.
+    let mut sunk = filled.facets.clone();
+    for f in &mut sunk[plate.len()..] {
+        for q in [&mut f.a, &mut f.b, &mut f.c] {
+            q.z -= 2.0;
+        }
+    }
+    let land = parallel(&sunk, &fp(FinishPattern::Parallel)).expect("path on the sunk lid");
+    assert!(
+        deepest_bite(&land, &plate) <= TOL,
+        "the planner never rides a seat that would bite the real plate"
+    );
+    // A feed planted across the opening at the sunk lid's height - the
+    // move a follower of a below-rim lid would take: a judge reading
+    // the drive surface alone would pass it; the real one convicts.
+    let mut ride = land.clone();
+    ride.moves.push(camcraft_motion::cl::Move::new(
+        MoveKind::Feed,
+        p3(8.0, 10.0, 6.0),
+        p3(12.0, 10.0, 6.0),
+        Some(100.0),
+    ));
+    let bite = deepest_bite(&ride, &plate);
+    assert!(bite > 0.9, "a lid below the rim must be convicted, bite {bite}");
 }
