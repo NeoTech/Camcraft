@@ -26,7 +26,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
 (Cmd+N, Cmd+Shift+O and so on): CamCraft binds them to the command key there.
 
 - **The ribbon** across the top holds the commands, in groups:
-  - **File:** {{ <icon name="file-plus" /> }} **New** (Ctrl+N), {{ <icon name="folder-open" /> }} **Model** (open a mesh model, Ctrl+O), {{ <icon name="file-import" /> }} **Open** (a
+  - **File:** {{ <icon name="file-plus" /> }} **New** (Ctrl+N), {{ <icon name="folder-open" /> }} **Model** (import a model, Ctrl+O), {{ <icon name="file-import" /> }} **Open** (a
     project, Ctrl+Shift+O), {{ <icon name="device-floppy" /> }} **Save** (Ctrl+S), {{ <icon name="device-floppy" /> }} **Save As** (Ctrl+Shift+S) and {{ <icon name="act-post" /> }} **Post**
     (Ctrl+P).
   - **Setup:** {{ <icon name="tree-setup" /> }} **Setups**, {{ <icon name="tree-stock" /> }} **Stock**, {{ <icon name="tree-wcs" /> }} **Origin** (the work offset), {{ <icon name="tools" /> }} **Tools** and the

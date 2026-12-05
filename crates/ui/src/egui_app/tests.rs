@@ -2902,6 +2902,8 @@ fn tips_match_the_imgui_table() {
     // The command keys are the platform's: Cmd on macOS, Ctrl elsewhere.
     use crate::shortcut_keys::chord;
     let new_doc = format!("New document\t{}", chord("N"));
+    let model_open = format!("Import a model\t{}", chord("O"));
+    let project_open = format!("Open a project\t{}", chord("Shift+O"));
     let model_open = format!("Open a mesh model\t{}", chord("I"));
     let project_open = format!("Open a project\t{}", chord("O"));
     let run_tip = format!("Generate the selected operation\t{}", chord("G"));

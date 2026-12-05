@@ -138,7 +138,7 @@ fn open_example_is_hidden_in_browser_and_model_menus() {
     let mut models = State::new();
     models.recent.add(RecentKind::Model, &PathBuf::from("missing.stl"));
     let harness = menu(models, RecentKind::Model);
-    harness.get_by_label(BROWSE);
+    harness.get_by_label(IMPORT);
     assert!(harness.query_by_label("Open example").is_none());
 }
 

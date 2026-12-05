@@ -67,9 +67,10 @@ impl State {
 
     pub(crate) fn persist_prefs(&self) {
         let Some(path) = &self.prefs_store else { return };
-        // #1873, #3812: no control sets the cadmpeg path (#1876) or the external
-        // MCP servers yet, so a save keeps what the file states: the
-        // external MCP servers as its text, refused entries included.
+        // #1873, #3812: the cadmpeg path is kept by its own setter
+        // (`set_cadmpeg_path`, #1876) and no control sets the external MCP
+        // servers yet, so a save keeps what the file states: the external
+        // MCP servers as its text, refused entries included.
         let stated = prefs::load(path).0;
         let now = ViewPrefs {
             theme: theme_of(&self.world),
@@ -176,4 +177,64 @@ pub fn theme_label(world: &World) -> String {
         ThemeRef::Named(name) => titled(&name),
         ThemeRef::File(path) => path,
     }
+}
+
+/// #1876: the cadmpeg program of a native CAD import. The per-user file is
+/// its one record: the converter reads it there (`cadmpeg::Settings::
+/// from_prefs`), so the setter writes it there at once and keeps the
+/// file's other keys. Desktop only: a browser cannot start a program.
+#[cfg(not(target_arch = "wasm32"))]
+impl State {
+    /// The cadmpeg path that the preferences file states, if any.
+    pub(crate) fn cadmpeg_path(&self) -> Option<String> {
+        self.prefs_store.as_deref().and_then(|p| prefs::load(p).0.cadmpeg_path)
+    }
+
+    /// Keep `text` as the cadmpeg path; empty text clears it (an import
+    /// then searches PATH). A path that the converter could not start is
+    /// refused by name and changes nothing. True when the path was kept.
+    pub(crate) fn set_cadmpeg_path(&mut self, text: &str) -> bool {
+        let Some(store) = self.prefs_store.clone() else {
+            self.refuse(ErrorScope::Setup, "cadmpeg path not kept: this session has no preferences file".into());
+            return false;
+        };
+        let path = match checked_cadmpeg_path(text) {
+            Ok(path) => path,
+            Err(why) => {
+                self.refuse(ErrorScope::Setup, format!("cadmpeg path not kept: {why}"));
+                return false;
+            }
+        };
+        let (mut stated, _) = prefs::load(&store);
+        stated.cadmpeg_path.clone_from(&path);
+        if let Err(why) = prefs::save(&store, &stated) {
+            self.refuse(ErrorScope::Setup, format!("cadmpeg path not kept: {why}"));
+            return false;
+        }
+        self.status = match path {
+            Some(p) => format!("cadmpeg path set: {p}"),
+            None => "cadmpeg path cleared: an import searches PATH for cadmpeg".to_owned(),
+        };
+        true
+    }
+}
+
+/// The path that `text` states, checked as the converter checks it
+/// (`cadmpeg::runnable`). The one stricter rule: the path must be absolute,
+/// because the converter would read a relative path against the working
+/// folder of each launch.
+#[cfg(not(target_arch = "wasm32"))]
+fn checked_cadmpeg_path(text: &str) -> Result<Option<String>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let path = Path::new(text);
+    if !path.is_absolute() {
+        return Err(format!("the cadmpeg path must be absolute ({text})"));
+    }
+    if !camcraft_app::geometry::import::cadmpeg::runnable(path) {
+        return Err(format!("{text} is not a program file"));
+    }
+    Ok(Some(text.to_owned()))
 }

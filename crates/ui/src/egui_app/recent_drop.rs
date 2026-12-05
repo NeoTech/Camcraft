@@ -2,7 +2,8 @@
 //! (projects) and Model (models) buttons. With a recent list on hand
 //! the button opens its list - the files newest first by name (full
 //! path on hover; a gone file greyed with "(missing)" and refused by
-//! name), "Clear recent", and "Browse…" for today's file dialog. With
+//! name), "Clear recent", and "Browse…" for today's file dialog ("Import…"
+//! on the Model list, #1876: a model is imported, not opened). With
 //! no recents the button opens the dialog, unless installed examples
 //! provide an "Open example" submenu. A pick queues `OpenRecent` / `ClearRecent`
 //! / the dialog command, so the unsaved-changes prompt and the import
@@ -23,6 +24,8 @@ use crate::state::{CommandKind, State};
 /// The bottom rows' captions (also their AccessKit labels).
 pub(super) const CLEAR: &str = "Clear recent";
 pub(super) const BROWSE: &str = "Browse…";
+/// #1876: the Model list's dialog row.
+pub(super) const IMPORT: &str = "Import…";
 
 /// One row of a recent-files list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +36,8 @@ pub(super) enum RecentRow {
     Clear,
     /// Today's file dialog.
     Browse,
+    /// The Model list's import dialog (#1876).
+    Import,
     /// Installed projects beside the executable.
     Examples,
 }
@@ -45,6 +50,7 @@ impl RecentRow {
             RecentRow::Entry(e) => e.name.clone(),
             RecentRow::Clear => CLEAR.to_owned(),
             RecentRow::Browse => BROWSE.to_owned(),
+            RecentRow::Import => IMPORT.to_owned(),
             RecentRow::Examples => "Open example".to_owned(),
         }
     }
@@ -109,7 +115,10 @@ pub(super) fn rows_of(
 ) -> Vec<(RecentRow, Rect)> {
     let mut rows: Vec<RecentRow> = state.recent_entries(kind).into_iter().map(RecentRow::Entry).collect();
     rows.push(RecentRow::Clear);
-    rows.push(RecentRow::Browse);
+    rows.push(match kind {
+        RecentKind::Project => RecentRow::Browse,
+        RecentKind::Model => RecentRow::Import,
+    });
     if has_examples(state, kind) {
         rows.push(RecentRow::Examples);
     }
@@ -228,7 +237,7 @@ fn show(
                 RecentRow::Entry(e) if e.missing => state.status = e.refusal(kind),
                 RecentRow::Entry(e) => state.pending.push_back(CommandKind::OpenRecent(kind, e.path)),
                 RecentRow::Clear => state.pending.push_back(CommandKind::ClearRecent(kind)),
-                RecentRow::Browse => browse(state, kind),
+                RecentRow::Browse | RecentRow::Import => browse(state, kind),
                 RecentRow::Examples => {},
             }
         }

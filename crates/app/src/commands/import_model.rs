@@ -101,7 +101,8 @@ impl ImportModel {
     /// file-size cap, the STEP budget's bounds, the finite-mesh gate - so
     /// a picked file lands exactly as the same file opened from disk.
     /// A qualified native format (#1873) is refused by name: the external
-    /// converter reads a file on disk, and bytes in hand have none.
+    /// converter reads a file on disk, and bytes in hand have none (in the
+    /// browser, #1876, the refusal names the desktop app as the way out).
     pub fn from_bytes(file_name: &str, data: &[u8], facet_budget: Option<u64>) -> Result<Self, CommandError> {
         Self::from_bytes_in(file_name, data, facet_budget, None)
     }
@@ -193,12 +194,20 @@ fn converted(path: &Path, _budget: usize, _units: Option<Unit>) -> Result<import
     Err(CommandError::Needs(no_converter(path)))
 }
 
-/// The refusal of a qualified native file where no converter can run.
+/// The refusal of a qualified native file where no converter can run:
+/// on the desktop, bytes in hand that are no file on disk.
+#[cfg(not(target_arch = "wasm32"))]
 fn no_converter(path: &Path) -> String {
     format!(
         "importing .{} needs the desktop app with cadmpeg and a file on disk; export the part to STEP first",
         native::extension(path)
     )
+}
+
+/// The refusal of a qualified native file in the browser (#1876).
+#[cfg(target_arch = "wasm32")]
+fn no_converter(path: &Path) -> String {
+    native::browser_refusal_text(&native::extension(path))
 }
 
 /// The facet budget an import runs under, checked before any parsing.
@@ -279,5 +288,21 @@ impl Command for ImportModel {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::remove(world, &entity);
         }
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    /// #1876: on the desktop, bytes in hand of a qualified native file are
+    /// refused with the desktop's own reason; the browser's wording ("in
+    /// the browser") is for the browser build only.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_desktop_refusal_says_a_file_on_disk() {
+        let text = no_converter(Path::new("Bracket.SLDPRT"));
+        assert!(text.contains(".sldprt") && text.contains("a file on disk"), "{text}");
+        assert!(!text.contains("in the browser"), "{text}");
     }
 }

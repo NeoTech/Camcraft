@@ -239,7 +239,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
     }
     match c {
         Cmd::New => with_key("New document", c),
-        Cmd::Model => with_key("Open a mesh model", c),
+        Cmd::Model => with_key("Import a model", c),
         Cmd::Project => with_key("Open a project", c),
         Cmd::Save => with_key("Save the project", c),
         Cmd::SaveAs => with_key("Save the project under a new name", c),
