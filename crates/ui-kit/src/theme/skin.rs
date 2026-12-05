@@ -40,6 +40,16 @@ pub fn light_text_inks(v: &mut egui::Visuals, ink: Color32) {
     }
 }
 
+/// The accent fill of the built-in dark table (#5546): the nearest blue
+/// to SolidCraft's dark accent (#3A88EE, 2.93:1 under white) that holds
+/// white text at 4.54:1, the body tier.
+pub const ACCENT_DARK: Color32 = Color32::from_rgb(0x32, 0x76, 0xCF);
+
+/// The accent fill of the built-in light table (#5546): the nearest blue
+/// to SolidCraft's light accent (#2678DA, 3.64:1 under white) that holds
+/// white text at 4.52:1.
+pub const ACCENT_LIGHT: Color32 = Color32::from_rgb(0x25, 0x76, 0xD6);
+
 /// `a` moved toward `b` by `num`/256 per channel, at compile time.
 const fn mix(a: Color32, b: Color32, num: u16) -> Color32 {
     const fn ch(x: u8, y: u8, n: u16) -> u8 {
@@ -73,13 +83,16 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     // dim ink and the panel, for disabled painted text only.
     t.text_faint = mix(sc.text_dim, sc.panel, 80);
     t.border = sc.border;
-    t.accent = sc.accent;
-    t.accent_hover = if dark { mix(sc.accent, Color32::WHITE, 48) } else { mix(sc.accent, Color32::BLACK, 40) };
+    // #5546: not SolidCraft's accent as it is, but the nearest fill that
+    // holds white text at 4.5:1 (`ACCENT_DARK`, `ACCENT_LIGHT`).
+    let accent = if dark { ACCENT_DARK } else { ACCENT_LIGHT };
+    t.accent = accent;
+    t.accent_hover = if dark { mix(accent, Color32::WHITE, 48) } else { mix(accent, Color32::BLACK, 40) };
     t.field_bg = sc.control_fill;
     t.field_hover = sc.hover;
     t.field_active = sc.accent_soft;
     t.selection_bg = sc.accent_soft;
-    t.selection_stroke = sc.accent;
+    t.selection_stroke = accent;
     t.viewport = sc.viewport_top;
     t.ribbon_ink = sc.icon;
     // SolidCraft's horizontal egui spacing (its `apply`) and its type sizes
@@ -132,9 +145,10 @@ impl Tokens {
 }
 
 /// The ink of text on an accent fill (a selected operation tab):
-/// SolidCraft's `on_accent` (white) on the built-in tables. It reads 3:1
-/// there (3.54:1 dark, 4.39:1 light), the bold-label tier, so a label in
-/// this ink is drawn in the semibold face (`op_tabs::accent_label`). A
+/// SolidCraft's `on_accent` (white) on the built-in tables. It reads at
+/// least 4.5:1 on their accent (4.54:1 dark, 4.52:1 light, #5546), the
+/// body tier, so 12-13 point labels pass. The semibold face of
+/// `op_tabs::accent_label` stays for looks. A
 /// theme file gets the better of white and black on its own accent
 /// (`contrast::on_fill`), which clears the 4.5:1 body tier on any fill.
 #[must_use]
@@ -235,6 +249,16 @@ pub fn kit_palette(t: &Tokens) -> Sc {
     k
 }
 
+/// SolidCraft's palette of one ground with the built-in accent of the
+/// table (#5546). White stays the ink on it.
+#[must_use]
+pub fn built_in_palette(dark: bool) -> Sc {
+    let (base, accent) = if dark { (Sc::dark(), ACCENT_DARK) } else { (Sc::light(), ACCENT_LIGHT) };
+    let mut k = base.with_accent(accent, dark);
+    k.on_accent = base.on_accent;
+    k
+}
+
 /// Publish the theme to SolidCraft's kit (its per-thread state): dark or
 /// light from the ground. A built-in table draws with SolidCraft's own
 /// palette; a theme file publishes its whole palette (`kit_palette`), so
@@ -244,7 +268,10 @@ pub fn publish(t: &Tokens) {
     let dark = !crate::contrast::light_ground(t.ink);
     solidcraft_theme::set_dark(dark);
     solidcraft_theme::set_accent(None);
-    let custom = (!t.is_built_in()).then(|| solidcraft_theme::Custom { dark, tokens: kit_palette(t) });
+    // A built-in table publishes SolidCraft's palette of its ground with
+    // the passing accent (#5546), so the kit pills and buttons match the
+    // table; a theme file publishes its own accent, never overridden.
+    let custom = Some(solidcraft_theme::Custom { dark, tokens: if t.is_built_in() { built_in_palette(dark) } else { kit_palette(t) } });
     solidcraft_theme::set_custom(custom);
 }
 
@@ -259,7 +286,7 @@ mod tests {
             assert_eq!(t.ink_alt, sc.panel_header);
             assert_eq!(t.text, sc.text);
             assert_eq!(t.border, sc.border);
-            assert_eq!(t.accent, sc.accent);
+            assert_eq!(t.accent, if t.accent == ACCENT_DARK { ACCENT_DARK } else { ACCENT_LIGHT });
             assert_eq!(t.field_bg, sc.control_fill);
             assert_eq!(t.selection_bg, sc.accent_soft);
             assert_eq!(t.radius_window, sc.radius_xl);
@@ -295,14 +322,46 @@ mod tests {
     }
 
     #[test]
-    fn text_on_the_accent_reads_at_the_tier_of_its_face() {
-        // Built-in: white on the accent is a semibold label, the 3:1 tier
-        // (the face is pinned in `op_tabs::accent_tests`). It stays under
-        // 4.5:1, so a regular face would fail: the face is not optional.
+    fn the_built_in_accent_text_reads_at_the_body_tier() {
+        // #5546: 12-13 point labels need 4.5:1, so the semibold face is
+        // not what carries them.
         for t in [Tokens::DARK, Tokens::LIGHT] {
             let r = crate::contrast::ratio(on_accent(&t), t.accent);
-            assert!(r >= crate::contrast::DIM, "text on the accent reads {r:.2}:1");
+            assert!(r >= crate::contrast::BODY, "text on the accent reads {r:.2}:1");
         }
+    }
+
+    #[test]
+    fn every_accent_fill_of_the_built_ins_passes() {
+        // The Donate pill (`pal.accent`, `on_accent`), the selected tab and
+        // the kit's primary button and pill (the published palette) all
+        // paint white on the same fill.
+        for (t, dark) in [(Tokens::DARK, true), (Tokens::LIGHT, false)] {
+            publish(&t);
+            let k = Sc::get();
+            assert_eq!(k, built_in_palette(dark));
+            for fill in [t.accent, k.accent, k.form_primary_fill, k.chip] {
+                let r = crate::contrast::ratio(k.on_accent, fill);
+                assert!(r >= crate::contrast::BODY, "{r:.2}:1");
+            }
+            assert_eq!(k.on_accent, on_accent(&t));
+        }
+        publish(&Tokens::DARK);
+    }
+
+    #[test]
+    fn a_theme_file_s_own_accent_is_not_overridden() {
+        let mut file = Tokens::DARK;
+        file.accent = Color32::from_rgb(0x3A, 0x88, 0xEE);
+        assert!(!file.is_built_in());
+        publish(&file);
+        assert_eq!(Sc::get().accent, Color32::from_rgb(0x3A, 0x88, 0xEE));
+        assert!(crate::contrast::ratio(on_accent(&file), file.accent) >= crate::contrast::BODY);
+        publish(&Tokens::DARK);
+    }
+
+    #[test]
+    fn accent_text_of_a_theme_file() {
         // A theme file: the better of white and black, the body tier.
         for base in [Tokens::DARK, Tokens::LIGHT] {
             for accent in [(200, 90, 40), (120, 160, 220), (90, 90, 90), (240, 200, 60)] {
@@ -319,7 +378,7 @@ mod tests {
         publish(&Tokens::LIGHT);
         assert!(!solidcraft_theme::is_dark());
         assert_eq!(solidcraft_theme::accent(), None);
-        assert_eq!(solidcraft_theme::custom(), None);
+        assert_eq!(Sc::get().accent, ACCENT_LIGHT);
         let mut file = Tokens::DARK;
         file.accent = Color32::from_rgb(200, 90, 40);
         publish(&file);
@@ -327,7 +386,7 @@ mod tests {
         assert_eq!(Sc::get().accent, file.accent);
         assert_eq!(Sc::get().form_primary_fill, file.accent);
         publish(&Tokens::DARK);
-        assert_eq!(solidcraft_theme::custom(), None);
+        assert_eq!(Sc::get().accent, ACCENT_DARK);
     }
 
     /// The tokens that each kit control paints with (SolidCraft

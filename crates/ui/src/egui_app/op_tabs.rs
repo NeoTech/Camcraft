@@ -125,8 +125,8 @@ pub(super) fn sec_icon(i: usize) -> crate::egui_app::icons::Icon {
 }
 
 /// The face and ink of a label on the accent fill (#659): `on_accent`
-/// on a built-in table reads 3:1, the bold-label tier, so the label is
-/// semibold. Where the semibold family is not bound (a context without the
+/// on a built-in table reads 4.5:1 (#5546), so the label is semibold for
+/// looks. Where the semibold family is not bound (a context without the
 /// theme's fonts) the label stays regular, and its ink then takes the
 /// 4.5:1 body tier (`contrast::on_fill`). Pinned by `accent_tests`.
 pub(super) fn accent_label(ctx: &egui::Context, pal: &Tokens, size: f32) -> (egui::FontId, egui::Color32) {

@@ -186,6 +186,23 @@ fn colours_override_by_name() {
     assert_eq!(t.tokens.accent, Tokens::DARK.accent, "untouched stays dark");
 }
 
+/// #5546: an old theme file (made before the built-in accent moved) still
+/// loads, keeps the accent it spells, and its text on that accent still
+/// reads at the body tier (`on_accent` is `on_fill` for a file).
+#[test]
+fn an_old_theme_file_keeps_its_accent() {
+    let t = tf::parse_text(
+        r##"{"format":"camcraft-theme/1","descriptor":{"name":"Old"},"base":"dark",
+            "colors":{"accent":"#3A88EE"}}"##,
+        "old",
+    )
+    .expect("an old file must parse");
+    assert_eq!(t.tokens.accent, Color32::from_rgb(0x3A, 0x88, 0xEE));
+    assert!(!t.tokens.is_built_in());
+    let r = camcraft_ui_kit::contrast::ratio(camcraft_ui_kit::theme::on_accent(&t.tokens), t.tokens.accent);
+    assert!(r >= camcraft_ui_kit::contrast::BODY, "{r:.2}:1");
+}
+
 /// Unknown schema keys are reported, unknown TOKENS are refusals -
 /// the roadmap's two sentences, kept distinct.
 #[test]
