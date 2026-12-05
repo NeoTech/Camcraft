@@ -302,3 +302,21 @@ fn ownership_refresh_checks_precede_push_and_preserve_merge_validation() {
     assert!(merge.contains("before the first merge, read them again"));
     assert!(merge.contains("Never refresh a PR that is not next"));
 }
+
+#[test]
+fn loosened_rules_check_is_pinned_across_reviewer_and_merger_skills() {
+    const PR_REVIEWER: &str = include_str!("../../.claude/agents/PR-reviewer.md");
+    let review = words(REVIEW);
+    assert!(review.contains("Loosened rules:"));
+    assert!(review.contains("from the diff"));
+    assert!(review.contains("BLOCKER"));
+
+    let reviewer = words(PR_REVIEWER);
+    assert!(reviewer.contains("Loosened rules:"));
+    assert!(reviewer.contains("make your own list from the diff"));
+    assert!(reviewer.contains("BLOCKER"));
+
+    let merge = words(MERGE);
+    assert!(merge.contains("Loosened rules:"));
+    assert!(merge.contains("Maintainer:"));
+}
