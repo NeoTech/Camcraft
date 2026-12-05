@@ -93,7 +93,8 @@ has the procedure. Its rules:
     the cut's own release gate.
 - From the cut line to the tag, only the items on the cut list merge to
   `main`. From step 1 of the cut to the tag, nothing else merges.
-- The release tier runs on the cut runner (`cut.yml`). The tagged tree is
+- The release tier runs on the self-hosted lanes of `cut.yml`; the verdict
+  job and the tag stage run on the cut runner. The tagged tree is
   exactly the gated tree.
 - **Local full rerun** (#2569). After a red cut gate, the author runs the
   red steps in full, locally, in release mode: `cargo xtask gate release

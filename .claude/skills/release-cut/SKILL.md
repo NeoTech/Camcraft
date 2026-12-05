@@ -123,7 +123,7 @@ Review and merge:
    - A cut without a Windows machine skips the two checks and says so in the
      release PR.
 
-## Step 3 - Release gate on the cut runner, then the release PR
+## Step 3 - Release gate on the cut lanes, then the release PR
 
 1. `git push -u origin release/vX.Y.Z`.
 2. Start the gate: `gh workflow run cut.yml -f version=X.Y.Z -f stage=gate`
@@ -131,13 +131,26 @@ Review and merge:
    - It checks out `release/vX.Y.Z`.
    - It refuses a branch whose `Cargo.toml` or `RELEASE_NOTES.md` does not
      name X.Y.Z, or whose tag exists.
-   - It runs `cargo xtask gate release --no-snapshots`.
-   - It uploads `gate-logs/` as an artifact, green or red.
-   - When green, it records the tested commit.
-   - The `dry_run` input prints the plan only. Use it to try a new runner.
+   - The gate stage is sharded (#5153): one job for each entry of the
+     repository variable `CUT_GATE_RUNNERS`. Each job runs
+     `cargo xtask gate release --no-snapshots --lane k/n` (`gate` skill,
+     "Lanes for separate runners"). With the variable unset it is one lane
+     on the cut runner, as before. The `runners` skill has "The gate lanes".
+   - Each lane uploads its own `cut-lane-k` artifact (its `gate-logs/` and
+     its `gate-output.txt`).
+   - The `verdict` job makes one verdict. It reads the lane records with
+     `cargo xtask gate-verdict`, and it is green only when every lane
+     reports green. It uploads the lane logs as `gate-logs-vX.Y.Z-<n>`.
+   - When green, it records the tested commit in `cut-tip-vX.Y.Z`. Every
+     lane must have tested the same commit.
+   - The `dry_run` input prints the plan of each lane only. Use it to try a
+     new runner.
 3. Red: nothing is tagged. Fix on the release branch, push, and start the
-   gate again. After a limited fix, `--only` / `--failed` (`gate` skill) run
-   only the red steps locally before the next full gate.
+   gate again as a new run (`gh workflow run cut.yml`). Do not use "re-run
+   failed jobs": the lane artifacts of the first attempt stay in the run,
+   and the verdict would then read two records for a lane. After a limited
+   fix, `--only` / `--failed` (`gate` skill) run only the red steps locally
+   before the next full gate.
 4. While the gate runs: `gh pr create --base main --title "chore(release):
    X.Y.Z"`. It is reviewed as each PR is.
    - The body has the cut list and the UTC time of the cut line (step 1).
