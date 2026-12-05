@@ -70,8 +70,8 @@ fn the_shipped_example_parses() {
     // #005200. The exact number IS the law: pinned so a changed
     // arithmetic is a changed test, never a silent restyle. #655: the
     // dark base is SolidCraft's, whose pressed fill is its soft accent,
-    // so the step (and the pin) is #0D2E00.
-    assert_eq!(theme.tokens.field_active, Color32::from_rgb(0x0D, 0x2E, 0x00));
+    // so the step (and the pin) is #0D2E00; #5546 moved the base accent, so it is #205600.
+    assert_eq!(theme.tokens.field_active, Color32::from_rgb(0x20, 0x56, 0x00));
     assert_eq!(theme.tokens.radius_widget, 3);
     assert_eq!(theme.tokens.glyph_px, 22.0);
     // Untouched fields keep the dark column's numbers.
