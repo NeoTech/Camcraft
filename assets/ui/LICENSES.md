@@ -186,6 +186,92 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION
 OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
+## Plugin approval hash (crates/plugin - docs/decisions/plugins-1-types.md)
+
+`sha2` with its RustCrypto internals (`digest`, `block-buffer`,
+`crypto-common`, `hybrid-array`, `const-oid`, `cpufeatures`) and `typenum`
+are crates.io dependencies licensed MIT OR Apache-2.0. They are the same
+crates as in the AI provider transport section above; camcraft-plugin
+uses them on all targets, wasm32 included. Retained as a licence
+condition, same posture as the egui notice.
+
+## WebAssembly plugin host (crates/plugin-wasm - docs/decisions/plugins-2-wasm-host.md; native builds only)
+
+`wasmtime` 48.0.8 with its `wasmtime-internal-*` and `wasmtime-environ`
+crates, the Cranelift code generator (`cranelift-*`), `pulley-interpreter`,
+`pulley-macros`, `regalloc2` and `target-lexicon` - Bytecode Alliance,
+https://github.com/bytecodealliance/wasmtime - are crates.io dependencies
+licensed Apache-2.0 WITH LLVM-exception. The Apache License 2.0 text is
+reproduced in full in the solidcore section below; the LLVM exception
+text follows. `wasmparser`, `wasm-encoder`, `wasm-metadata`, `wasmprinter`,
+`wit-parser` and `wit-component` (Bytecode Alliance wasm-tools) are
+licensed Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; `wat` and
+`wast` are the same, and they are used only by the tests. The other crates
+that wasmtime brings into the tree are licensed MIT OR Apache-2.0
+(`addr2line`, `arbitrary`, `cobs`, `core_detect`, `cpp_demangle`,
+`embedded-io`, `fnv`, `futures`, `gimli`, `id-arena`, `leb128fmt`,
+`memfd`, `multiversion_no_op`, `object`, `postcard`, `rustc-demangle`, and
+the older RustCrypto `sha2` 0.10, `digest`, `block-buffer`,
+`crypto-common` and `cpufeatures`), BSD-2-Clause OR MIT OR Apache-2.0
+(`mach2`), MIT (`generic-array`, Copyright (c) 2015 Bartlomiej Kaminski)
+and (Apache-2.0 OR MIT) AND BSD-3-Clause (`encoding_rs`, copyright Mozilla
+Foundation; it includes data derived from the WHATWG Encoding Standard,
+under the BSD 3-Clause text below). Retained as a licence condition, same
+posture as the egui notice.
+
+`helpers.c` (wasmtime 48.0.8, `src/runtime/vm/helpers.c`, 50 lines) is the
+one C source file in this tree that the wasmtime build compiles: its build
+script builds it with the `cc` crate into the static library
+`wasmtime-helpers` on Linux and macOS (not on Windows). It holds a weak-symbol
+check for libunwind and debug-builtin entry points that this build does not
+turn on. It is part of the wasmtime crate and under the same licence,
+Apache-2.0 WITH LLVM-exception; it carries no separate notice of its own.
+
+--- LLVM Exceptions to the Apache 2.0 License (wasmtime, Cranelift) ----
+
+As an exception, if, as a result of your compiling your source code, portions
+of this Software are embedded into an Object form of such source code, you
+may redistribute such embedded portions in such Object form without complying
+with the conditions of Sections 4(a), 4(b) and 4(d) of the License.
+
+In addition, if you combine or link compiled forms of this Software with
+software that is licensed under the GPLv2 ("Combined Software") and if a
+court of competent jurisdiction determines that the patent provision (Section
+3), the indemnity provision (Section 9) or other Section of the License
+conflicts with the conditions of the GPLv2, you may retroactively and
+prospectively choose to deem waived or otherwise exclude such Section(s) of
+the License, but only in their entirety and only with respect to the Combined
+Software.
+
+BSD 3-Clause License (encoding_rs, data from the WHATWG Encoding Standard)
+
+Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ## truck (reference kernel in crates/kernel: feature `truck` and its tests)
 
 `truck-meshalgo`, `truck-modeling`, `truck-shapeops`, `truck-polymesh`,

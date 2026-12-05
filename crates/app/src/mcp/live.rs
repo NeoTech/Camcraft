@@ -38,9 +38,11 @@ pub enum GateKind {
     /// `set_sheet_job`: its allowance is a floor the post holds the program to; `set_part_in_spindle`,
     /// `set_table_station`: they open a mill setup to turning work).
     LimitEdit,
-    /// File writes (`save_project`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`).
+    /// File writes (`save_project`, `export_tool_library`, `save_post_script`, `remove_plugin`, `export_fixture_dxf`
+    /// with `path`).
     FileWrite,
-    /// File-path reads or arguments (`import_model`, `import_tool_library`, `set_tool_body`,
+    /// File-path reads or arguments (`import_model`, `install_plugin`, `approve_plugin`, `import_with_plugin`,
+    /// `import_tool_library`, `set_tool_body`,
     /// `set_lathe_tool_body`, `attach_tool_body_piece`, `import_dxf_fixture` with `path`,
     /// or any tool call carrying a non-null `path` or `output` argument).
     FilePathAccess,
@@ -78,9 +80,13 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "export_holders"
         | "save_library_component"
         | "delete_library_component"
-        | "save_post_script" => Some(GateKind::FileWrite),
+        | "save_post_script"
+        | "remove_plugin" => Some(GateKind::FileWrite),
         "export_fixture_dxf" if has_non_null_arg(args, "path") => Some(GateKind::FileWrite),
         "import_model"
+        | "install_plugin"
+        | "approve_plugin"
+        | "import_with_plugin"
         | "import_tool_library"
         | "set_tool_body"
         | "set_lathe_tool_body"
@@ -265,6 +271,7 @@ pub fn answer_live_with(
             last_value: Value::Null,
             selection: options.selection.clone(),
             user_posts: None,
+            user_plugins: None,
             // The live gate asks the user before each post file write.
             post_save: true,
         },

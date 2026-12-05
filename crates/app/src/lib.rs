@@ -6,6 +6,7 @@
 
 pub use camcraft_cl::cl;
 pub mod cli;
+pub mod cli_plugin;
 pub mod cli_skill;
 pub mod cli_ui;
 pub mod clock;
@@ -71,6 +72,8 @@ pub mod source_faces;
 pub mod model_vouch;
 pub mod operation;
 pub mod pick;
+// WebAssembly importer plugins (docs/decisions/plugins-3-app.md).
+pub mod plugin;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;

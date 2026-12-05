@@ -1,0 +1,28 @@
+# The example OFF mesh importer plugin for CamCraft (docs/decisions/plugins-3-app.md). A guest crate
+# outside the main workspace: it builds for wasm32-unknown-unknown, and `wasm-tools component new` makes
+# the WebAssembly component. The build commands are in README.md.
+[package]
+name = "camcraft-off-importer"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "An example CamCraft importer plugin: reads OFF mesh text files and gives an ASCII STL model."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Guest bindings of crates/plugin/wit (Bytecode Alliance, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT).
+wit-bindgen = "0.57.1"
+# The options and the loss report are JSON (MIT OR Apache-2.0).
+serde_json = "1"
+
+# Its own workspace: the main workspace does not build this crate.
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

@@ -12,6 +12,7 @@
 //! app::model_group, app::commands::model_group, app::project::model_group_dto,
 //! app::mcp::model_group_tools (#4596),
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
+//! app::plugin, app::mcp::plugin_tools, app::cli_plugin (WebAssembly importer plugins).
 //! app::commands::align_model, app::mcp::model_align_tools (#4565).
 
 mod common;
@@ -86,6 +87,16 @@ mod trochoid_pass_start;
 // #3406: part-in-spindle mode and table stations.
 #[path = "mcp/part_in_spindle.rs"]
 mod part_in_spindle;
+// WebAssembly importer plugins: the MCP tools and the CLI lane (docs/decisions/plugins-3-app.md).
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "mcp/plugin_fixture.rs"]
+mod plugin_fixture;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "mcp/plugins.rs"]
+mod plugins;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "mcp/plugin_cli.rs"]
+mod plugin_cli;
 // #4608: the New setup guide's Finish as one undo step.
 #[path = "mcp/setup_guide.rs"]
 mod setup_guide;

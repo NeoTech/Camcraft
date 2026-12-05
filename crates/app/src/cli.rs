@@ -26,6 +26,7 @@ USAGE:
     camcraft-cli script   <job.js|job.camscript>
     camcraft-cli process  <job.camproj> [-o <out.nc>] [--cps <name|file.cps>]
     camcraft-cli mcp      [--allow-post-save | --connect <host:port>]
+    camcraft-cli plugin   <check|list|install|approve|remove|import> ...
     camcraft-cli help
     camcraft-cli version
     camcraft-cli <command> --help    the flags of one command
@@ -42,6 +43,8 @@ COMMANDS:
               an AI agent drives one headless document through tools;
               with --connect, a stdio bridge to a running app started
               with --mcp-port (the agent drives the open window live)
+    plugin    WebAssembly importer plugins: check, install, approve, list,
+              remove, and import a file with one (desktop only)
 
 LIVE WINDOW:
     --ui      send MCP tool calls to a running CamCraft window, on its
@@ -130,10 +133,11 @@ OPTIONS:
 /// text. The one list `command_usage` reads and the help test walks,
 /// so a lane added here is checked and a lane added elsewhere is
 /// caught by the test's cross-check against the top-level COMMANDS.
-pub const HELP_LANES: [(&str, &str); 6] = [
+pub const HELP_LANES: [(&str, &str); 7] = [
     ("script", SCRIPT_USAGE),
     ("process", PROCESS_USAGE),
     ("mcp", MCP_USAGE),
+    ("plugin", crate::cli_plugin::PLUGIN_USAGE),
     ("export-agie-inspection", AGIE_INSPECTION_USAGE),
     ("--ui", crate::cli_ui::UI_USAGE),
     ("--skill", crate::cli_skill::SKILL_USAGE),
@@ -235,6 +239,7 @@ pub fn run(args: &[String]) -> i32 {
                 "process" => lane_process(&args[1..]),
                 "export-agie-inspection" => lane_agie_inspection(&args[1..]),
                 "mcp" => lane_mcp(&args[1..]),
+                "plugin" => crate::cli_plugin::run(&args[1..]),
                 other => {
                     eprintln!("camcraft-cli: unknown command {other:?} (try help)");
                     2

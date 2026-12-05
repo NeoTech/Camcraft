@@ -1,0 +1,12 @@
+[package]
+name = "camcraft-plugin"
+description = "Plugin package types for CamCraft: the plugin.json manifest and its strict parse, capabilities, run limits, the approval hash and grant record, the error type, the camcraft:plugin WIT file, and the package folder on disk (read, install copy, approval files, install review). No runtime, no document, no camcraft-* dependency."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }

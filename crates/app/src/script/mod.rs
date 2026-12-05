@@ -98,6 +98,9 @@ pub(crate) struct Env {
     /// The user posts folder that the MCP post tools use instead of the
     /// process's (#2074): set only by a test, `None` reads the process's.
     pub user_posts: Option<PathBuf>,
+    /// The user plugins folder that the MCP plugin tools use instead of the process's: set only by a
+    /// test, `None` reads the process's (`plugin::user_dir`).
+    pub user_plugins: Option<PathBuf>,
     /// `save_post_script` may write a post file (#4688): the live app sets
     /// it (it asks the user first), a headless MCP server only when its
     /// person starts it with `--allow-post-save`. Off by default.
@@ -155,6 +158,7 @@ impl Env {
             last_value: Value::Null,
             selection: None,
             user_posts: None,
+            user_plugins: None,
             post_save: false,
         }
     }
