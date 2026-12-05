@@ -107,6 +107,8 @@ pub mod pick_words;
 pub mod axis_pick;
 pub mod cylinder_pick;
 pub mod origin_pick;
+// #5176: the viewport Measure tool's picks and readings.
+pub mod measure_pick;
 pub mod points_pick;
 pub mod start_exit_pick;
 pub mod wire_sync_pick;

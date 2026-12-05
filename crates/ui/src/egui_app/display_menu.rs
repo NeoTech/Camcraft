@@ -37,6 +37,11 @@ pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
 pub(crate) const GROUND_SHADOW: &str = "Ground shadow";
 pub(crate) const AMBIENT_OCCLUSION: &str = "Ambient occlusion";
+/// #5176: the Measure entry (beside "Look at a face").
+pub(crate) const MEASURE: &str = "Measure features";
+
+#[path = "measure_panel.rs"]
+pub(crate) mod measure_panel;
 
 /// The id of the display-mode drop-down, and its least width.
 pub(crate) const MODE_DROPDOWN: &str = "viewport-display-mode";
@@ -49,6 +54,8 @@ const GAP: f32 = 8.0;
 /// the menu stands above it, and a press on the button is the button's own
 /// (it closes the menu there), not a "click elsewhere".
 pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: egui::Rect) {
+    // #5176: the Measure readout floats over the view while the tool is armed.
+    measure_panel::draw(ui, state, pane);
     let compact = super::viewport_bar::is_compact(pane);
     if !state.display_menu_open {
         return;
@@ -116,9 +123,20 @@ fn entries(ui: &mut egui::Ui, state: &mut State, compact: bool) {
     }
     ui.separator();
     ui.strong(GROUP_LOOK_AT);
-    let look = ui
-        .selectable_label(state.look_at_armed, LOOK_AT_FACE)
-        .on_hover_text("Click a face in the view. The view turns to face it.");
+    // #5176: Measure, a click-in-the-view tool too, shares this row: a new
+    // row would make the menu scroll on the smallest screen (1366 x 768).
+    let armed = crate::measure_pick::collecting(state);
+    let (look, measure) = ui
+        .horizontal(|ui| {
+            let look = ui
+                .selectable_label(state.look_at_armed, LOOK_AT_FACE)
+                .on_hover_text("Click a face in the view. The view turns to face it.");
+            let measure = ui.selectable_label(armed, MEASURE).on_hover_text(
+                "Click faces, edges and points in the view and read their sizes and the distance between two. Changes nothing.",
+            );
+            (look, measure)
+        })
+        .inner;
     if look.clicked() {
         crate::look_at::arm(state, !state.look_at_armed);
         // The next click belongs to the view, so the menu moves away.
@@ -130,6 +148,14 @@ fn entries(ui: &mut egui::Ui, state: &mut State, compact: bool) {
     if plane.clicked() {
         crate::look_at_plane::arm(state, !state.look_at_plane_armed);
         state.display_menu_open = !state.look_at_plane_armed;
+    }
+    if measure.clicked() {
+        if armed {
+            crate::measure_pick::disarm(state);
+        } else {
+            crate::measure_pick::arm(state);
+        }
+        state.display_menu_open = !crate::measure_pick::collecting(state);
     }
     ui.separator();
     ui.strong(GROUP_VIEW);

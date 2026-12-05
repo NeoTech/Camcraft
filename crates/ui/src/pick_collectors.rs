@@ -19,6 +19,7 @@ pub(crate) enum Collector {
     WcsAnchor,
     WcsCircle,
     Boundary,
+    Measure,
 }
 
 /// Retire incompatible drafts before an action starts collecting. Keep the
@@ -66,6 +67,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     if next != Collector::Boundary {
         state.boundary_pick = None;
     }
+    if next != Collector::Measure {
+        crate::measure_pick::disarm(state);
+    }
 }
 
 /// Start collecting an operation boundary through the same ownership guard.
@@ -93,6 +97,7 @@ mod tests {
         Collector::WcsAnchor,
         Collector::WcsCircle,
         Collector::Boundary,
+        Collector::Measure,
     ];
 
     fn arm(state: &mut State, collector: Collector) {
@@ -119,6 +124,7 @@ mod tests {
             Collector::WcsAnchor => crate::wcs_circle_pick::arm_anchor(state),
             Collector::WcsCircle => crate::wcs_circle_pick::arm_circle(state),
             Collector::Boundary => arm_boundary(state, crate::state::BoundaryPick::Include),
+            Collector::Measure => crate::measure_pick::arm(state),
         }
     }
 
@@ -141,6 +147,7 @@ mod tests {
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
             Collector::WcsCircle => state.wcs_ui.pick_circle,
             Collector::Boundary => state.boundary_pick.is_some(),
+            Collector::Measure => crate::measure_pick::collecting(state),
         }
     }
 
