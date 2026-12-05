@@ -4,6 +4,8 @@
 mod arc;
 mod block;
 mod block_codes;
+mod comp;
+mod comp_offset;
 mod cycle;
 mod cycle_expand;
 mod dialect;
@@ -23,6 +25,7 @@ mod passive_m;
 pub mod types;
 
 pub use klartext::{parse_klartext, parse_klartext_with, KlartextOptions};
+pub use comp::CutterRadii;
 pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
     ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,
