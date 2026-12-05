@@ -7,6 +7,11 @@
 //! or a cycle on an indexed A, a tilt on a machine with no A about X, and
 //! an index on a machine that states no safe Z. An A that changes inside
 //! an operation (G93) is `machine/haas_wrapped_a.rs`.
+//! #5201: after each tool change (and at program start) the first
+//! traverse lifts to the machine's safe Z, moves X Y, and only then brings
+//! Z down (on the 4th-axis machine every section turns A at that lift,
+//! before X Y); a machine that states no safe Z keeps #1633's
+//! clearance-first order.
 //! Provenance: our own tests over our own machine file and post. The
 //! machine facts: Haas's HRT210/HT Installation Dimensions drawing (Rev 1,
 //! 2019-11-11), Haas's VF-2/VF-2SS/VF-2TR Machine Layout Drawing
@@ -463,4 +468,85 @@ fn an_index_on_a_machine_with_no_safe_z_is_refused() {
     assert_eq!(z.remove("safe_retract"), Some(json!(0.0)));
     let m = machine::mirror(&parse_mch(&v.to_string()).expect("reads without a safe Z"));
     refused(&m, &tilted_stream([90.0, 0.0, 0.0]), "states no safe Z retract");
+}
+
+/// Two operations at tool angle `a`, the second with another tool (T4):
+/// a tool change between them and no A turn.
+fn two_tool_stream(a: f64) -> String {
+    let mut recs = head();
+    face_section(&mut recs, "FIRST", a);
+    face_section(&mut recs, "SECOND", a);
+    let i = recs.iter().rposition(|r| matches!(r, cnc::Record::Tool { .. })).expect("the second operation states its tool");
+    recs[i] = cnc::Record::Tool { number: 4, name: "8MM END MILL".into() };
+    cnc::serialize(&recs)
+}
+
+/// The program's lines, comments left out.
+fn code(program: &str) -> Vec<&str> {
+    program.lines().filter(|l| !l.starts_with('(')).collect()
+}
+
+/// #5201: for each `T.. M6`, the lines that move Z or A between it and its
+/// first `G0 X.. Y..`, that traverse, and the line after it.
+fn first_traverses(program: &str) -> Vec<(Vec<String>, String, String)> {
+    let l = code(program);
+    let mut out = Vec::new();
+    for i in (0..l.len()).filter(|&i| l[i].ends_with(" M6")) {
+        let xy = (i..l.len()).find(|&j| l[j].starts_with("G0 X")).unwrap_or_else(|| panic!("no X Y after {}:\n{program}", l[i]));
+        let on_the_way = l[i..xy].iter().filter(|x| x.split(' ').any(|w| w.starts_with('Z') || w.starts_with('A'))).map(|x| (*x).to_owned()).collect();
+        out.push((on_the_way, l[xy].to_owned(), l.get(xy + 1).map_or_else(String::new, |x| (*x).to_owned())));
+    }
+    out
+}
+
+/// #5201: after each tool change (and at program start) the first traverse
+/// lifts to the machine's safe Z, moves X Y there, and only then brings Z
+/// down. A Z drop first comes down at the X Y where the last operation
+/// ended, over whatever stands there (Haas 96-8000 rev V: the control's
+/// own Second Home move is Z to machine zero, then X and Y, then Z).
+#[test]
+fn after_a_tool_change_x_y_go_first_at_the_safe_z() {
+    let out = run(&mirrored("Haas VF-2"), &two_tool_stream(0.0));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let t = first_traverses(&out.program);
+    assert_eq!(t.len(), 2, "{}", out.program);
+    for (on_the_way, xy, next) in t {
+        assert_eq!(on_the_way, ["G53 G0 Z0."], "only the lift moves before X Y:\n{}", out.program);
+        assert_eq!(xy, "G0 X0. Y-10.", "{}", out.program);
+        assert_eq!(next, "G0 X0. Y-10. Z40.", "then Z, at that X Y:\n{}", out.program);
+    }
+}
+
+/// #5201 on the 4th axis: after every tool change the table turns at the
+/// safe Z before any X Y move, even at an unchanged A (#1984: a section
+/// boundary restates A), so X Y never move with the table still to turn.
+#[test]
+fn on_the_4th_axis_a_turns_at_the_safe_z_before_x_y() {
+    let out = run(&mirrored(HRT), &two_tool_stream(90.0));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let t = first_traverses(&out.program);
+    assert_eq!(t.len(), 2, "{}", out.program);
+    for (on_the_way, xy, next) in &t {
+        assert_eq!(on_the_way, &["G53 G0 Z0.", "G0 A-90."], "lift, A, then X Y:\n{}", out.program);
+        assert_eq!(xy, "G0 X0. Y-10.", "{}", out.program);
+        assert_eq!(next, "G0 X0. Y-10. Z40.", "{}", out.program);
+    }
+}
+
+/// #5201 leaves a machine that states no safe Z with #1633's order: the
+/// post does not guess machine Z0, so Z goes to the clearance first.
+#[test]
+fn a_machine_with_no_safe_z_keeps_the_clearance_first() {
+    let mut m = mirrored("Haas VF-2");
+    m["safeRetractZ"] = Value::Null;
+    let out = run(&m, &two_tool_stream(0.0));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let l = code(&out.program);
+    let changes: Vec<usize> = (0..l.len()).filter(|&i| l[i].ends_with(" M6")).collect();
+    assert_eq!(changes.len(), 2, "{}", out.program);
+    for i in changes {
+        let first = l[i + 1..].iter().find(|x| x.starts_with("G0")).expect("a move after the tool change");
+        assert_eq!(*first, "G0 Z40.", "{}", out.program);
+    }
+    assert!(!out.program.contains("G53"), "{}", out.program);
 }

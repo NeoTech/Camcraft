@@ -1292,9 +1292,23 @@ function xyFirst(x, y, z, descend) {
     }
     return false;
   }
-  block(["G0", wo("Z", tz, orgZ)]);
-  // A rapid already at the clearance is the traverse itself.
-  if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  // #5201: the same order after a tool change and at program start, on a
+  // machine that states its safe Z: lift there, X Y, then Z. A clearance
+  // Z first comes down at an X Y nobody chose, over a vice, a clamp or a
+  // riser the job may not model. Haas 96-8000 rev V: the control's own
+  // Second Home move returns "the Z axis ... to machine zero, then the X
+  // and Y axes are moved, then the Z axis"; Setting 49 skips an M06 for
+  // the tool already in the spindle, so the post states the lift itself.
+  if (typeof machine !== "undefined" && has(machine.safeRetractZ)) {
+    block(["G53", "G0", w("Z", machine.safeRetractZ)]);
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    // A rapid (or a cycle's R) at the clearance is the Z move itself.
+    if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G0", wo("Z", tz, orgZ)]);
+  } else {
+    block(["G0", wo("Z", tz, orgZ)]);
+    // A rapid already at the clearance is the traverse itself.
+    if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  }
   if (descend && has(z) && Number(z) < tz - 1e-9) block(["G0", wo("Z", z, orgZ)]);
   xyUnknown = false;
   return true;

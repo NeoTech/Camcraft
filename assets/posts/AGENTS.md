@@ -249,7 +249,13 @@ write (the gate), so the released program never carries one.
   cannot clear is stopped by the control's Z limit instead of rapiding
   through the part; a stream stating neither plane is refused by name,
   and the refused move (with every later one while X/Y stay unknown) is
-  not written.
+  not written. `haas.cps` (#5201), on a machine that states its safe Z,
+  lifts there with `G53 G0 Z` first, moves X/Y at that height, then
+  writes the plane: a Haas tool change itself ends at machine Z zero at
+  whatever X/Y the last operation left (96-8000 rev V, Tool Functions),
+  so the setup must clear each tool there already, and a Z drop at that
+  unknown X/Y lands on any steel the job does not model. A machine that
+  states no safe Z keeps the order above.
 - **A cycle states its feed; a cut needs a turning spindle (#1357).**
   A canned cycle whose `FeedRate` is missing or not positive is a
   `message()` refusal by name ("canned cycle G73 has no feed rate"),
