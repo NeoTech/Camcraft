@@ -318,4 +318,13 @@ fn sheet_tabs(h: &mut std::hash::DefaultHasher, t: &crate::operation::JetTabsOp)
             auto(h, o.auto);
         }
     }
+    // #5169: the suppressed automatic tabs, only when one is stated.
+    if !t.suppress.is_empty() {
+        h.write(b"suppress");
+        h.write_usize(t.suppress.len());
+        for q in &t.suppress {
+            w(h, q[0]);
+            w(h, q[1]);
+        }
+    }
 }

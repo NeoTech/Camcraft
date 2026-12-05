@@ -78,6 +78,11 @@ pub const WIRE_POSTS: &[&str] =
 /// cutting or wire post serves one.
 pub const SINKER_POSTS: &[&str] = &["Sinker EDM (ISO)"];
 
+/// The registry entries that speak LASER (#4081): the S word as the beam
+/// power, M3 / M4 as beam on. They serve laser cutters only, and no
+/// cutting post serves one (its S is an rpm, its M3 a spindle).
+pub const LASER_POSTS: &[&str] = &["Grbl 1.1 Laser"];
+
 /// Whether a registry entry can post programs for a machine of this
 /// kind: a lathe post serves lathes and mill-turns, a mill post serves
 /// mills and mill-turns. The picker's listing law, and since #1232 the
@@ -93,10 +98,11 @@ pub fn post_serves(name: &str, kind: crate::machine::Kind) -> bool {
     let plasma_post = PLASMA_POSTS.contains(&name);
     let wire_post = WIRE_POSTS.contains(&name);
     let sinker_post = SINKER_POSTS.contains(&name);
+    let laser_post = LASER_POSTS.contains(&name);
     match kind {
-        Kind::Mill => !lathe_post && !plasma_post && !wire_post && !sinker_post,
+        Kind::Mill => !lathe_post && !plasma_post && !wire_post && !sinker_post && !laser_post,
         Kind::Lathe => lathe_post,
-        Kind::MillTurn => !plasma_post && !wire_post && !sinker_post,
+        Kind::MillTurn => !plasma_post && !wire_post && !sinker_post && !laser_post,
         // #669: a cutting post would write spindle words a torch has not.
         Kind::Plasma => plasma_post,
         // #533: the wire post serves wire EDMs; #542: the sinker post
@@ -106,8 +112,9 @@ pub fn post_serves(name: &str, kind: crate::machine::Kind) -> bool {
         Kind::SinkerEdm => sinker_post,
         // No waterjet post ships in this data-model slice.
         Kind::Waterjet => false,
-        // #4081: no laser post ships in the kind slice; the laser post slice adds it.
-        Kind::Laser => false,
+        // #4081: the laser post serves laser cutters; a cutting post would
+        // write an rpm where the control reads the beam power.
+        Kind::Laser => laser_post,
     }
 }
 
@@ -134,8 +141,11 @@ pub fn default_post_for(kind: crate::machine::Kind) -> PostRef {
         crate::machine::Kind::SinkerEdm => SINKER_POSTS
             .first()
             .map_or(PostRef::Builtin, |n| PostRef::Named((*n).to_owned())),
-        crate::machine::Kind::Mill | crate::machine::Kind::MillTurn | crate::machine::Kind::Waterjet
-        | crate::machine::Kind::Laser => PostRef::Builtin,
+        // #4081: the Grbl laser-mode post serves laser cutters.
+        crate::machine::Kind::Laser => LASER_POSTS
+            .first()
+            .map_or(PostRef::Builtin, |n| PostRef::Named((*n).to_owned())),
+        crate::machine::Kind::Mill | crate::machine::Kind::MillTurn | crate::machine::Kind::Waterjet => PostRef::Builtin,
     }
 }
 
@@ -540,6 +550,8 @@ pub fn parse_cli_post_options(
 mod serves;
 #[path = "posting_edm.rs"]
 mod edm_params;
+#[path = "posting_laser.rs"]
+mod laser_params;
 #[path = "posting_stock_shape.rs"]
 mod stock_shape;
 #[path = "posting_nose.rs"]
@@ -1353,6 +1365,8 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
         let mut records = post::dump(&posted, &d);
         // #542: a sinker burn's condition and pickup ride the section.
         edm_params::insert(&op.params, &tool, &mut records);
+        // #4081: a laser cut's power and pierce time ride the section.
+        laser_params::insert(&op.params, &mut records);
         // #2769: what the stock box bounds, for a post's blank definition.
         stock_shape::insert(world, setup, &mut records);
         // #3592: the setup's trunnion pivot and work datum ride the

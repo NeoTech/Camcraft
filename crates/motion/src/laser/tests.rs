@@ -48,7 +48,7 @@ fn the_laser_cuts_what_the_waterjet_cuts_and_speaks_as_the_laser() {
     assert!(path.notes.iter().all(|n| n.starts_with("laser: ")), "{:?}", path.notes);
     assert!(!path.notes.iter().any(|n| n.contains("abrasive") || n.contains("jet ")), "{:?}", path.notes);
     assert!(path.notes.iter().any(|n| n.contains("2 contour(s) cut inner first (1 hole(s), 0 tab(s)), 2 pierce(s), kerf 0.200 mm")), "{:?}", path.notes);
-    assert!(path.notes.iter().any(|n| n.contains("pierce time 0.30 s at each pierce; beam and dwell records")), "{:?}", path.notes);
+    assert!(path.notes.iter().any(|n| n.ends_with("requested pierce time 0.30 s at each pierce")), "{:?}", path.notes);
     assert!(path.notes.iter().any(|n| n.contains("requested power 80.0 %")), "{:?}", path.notes);
 }
 

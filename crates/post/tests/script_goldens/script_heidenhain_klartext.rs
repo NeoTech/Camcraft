@@ -186,7 +186,7 @@ fn an_unknown_software_or_unconfirmed_change_mode_cannot_inherit_the_profile() {
     // #5258: the machine model is no longer a condition; an unverified
     // manual change (one flag false) is.
     for (field, value) in [
-        ("/controller/identity/nc_software", Value::from("340490-04")),
+        ("/controller/identity/nc_software", Value::from("340420-03")),
         ("/controller/identity/model", Value::from("TNC 640")),
         ("/tooling/manual_change_verified/halts_on_m0", Value::from(false)),
         ("/tooling/tool_change", Value::from("automatic")),
@@ -249,7 +249,7 @@ fn an_unconfirmed_release_preserves_an_existing_cli_output() {
         std::process::id()
     ));
     std::fs::write(&nc, "old program").unwrap();
-    std::fs::write(&mch, MCH.replace("340490-03", "340490-04")).unwrap();
+    std::fs::write(&mch, MCH.replace("340490-03", "340420-03")).unwrap();
     let run = std::process::Command::new(env!("CARGO_BIN_EXE_post"))
         .arg("--machine")
         .arg(&mch)
@@ -431,3 +431,6 @@ mod manual_change_tests;
 
 #[path = "../klartext/smoothing_tests.rs"]
 mod smoothing_tests;
+
+#[path = "../klartext/tnc640_tests.rs"]
+mod tnc640_tests;

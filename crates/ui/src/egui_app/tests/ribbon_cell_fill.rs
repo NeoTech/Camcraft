@@ -102,8 +102,11 @@ fn the_cell_box_stops_clear_of_the_caption_row() {
         let label_bottom = pal.glyph_px + 2.0 + line_h(pal.font_label);
         let bx = cell_box(cell, label_bottom, &pal);
         assert!(bx.bottom() >= cell.bottom(), "{name}: the box is never shorter than the cell");
-        assert!(bx.bottom() >= label_bottom.min(cell.bottom() + pal.ribbon_caption_gap - 2.0), "{name}: label cut");
+        // #5500: the revD rows put the caption row right under the cell
+        // (gap 0), so the box may reach the cell's bottom and no further.
+        let floor = cell.bottom() + (pal.ribbon_caption_gap - 2.0).max(0.0);
+        assert!(bx.bottom() >= label_bottom.min(floor), "{name}: label cut");
         let huge = cell_box(cell, 1000.0, &pal);
-        assert!(huge.bottom() <= cell.bottom() + pal.ribbon_caption_gap - 2.0 + 0.01, "{name}: box enters the caption row");
+        assert!(huge.bottom() <= floor + 0.01, "{name}: box enters the caption row");
     }
 }

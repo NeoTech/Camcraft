@@ -21,6 +21,8 @@ mod hole_over_opening;
 mod coaxial_hole;
 #[path = "operations/chord_tolerance.rs"]
 mod chord_tolerance;
+#[path = "operations/flecs_module.rs"]
+mod flecs_module;
 #[path = "operations/rotary_contact.rs"]
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]
@@ -33,6 +35,11 @@ mod slot_round_floor;
 // #1531: 3D Finish Waterline with a flat end mill or bull-nose.
 #[path = "operations/shaped_waterline.rs"]
 mod shaped_waterline;
+#[path = "operations/contour_arc_lead_ramp.rs"]
+mod contour_arc_lead_ramp;
+// #1449 (third slice): the Slot's pre-drilled entry.
+#[path = "operations/predrilled_slot.rs"]
+mod predrilled_slot;
 
 use flecs_ecs::prelude::World;
 

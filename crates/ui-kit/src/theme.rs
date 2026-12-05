@@ -28,7 +28,9 @@ mod dropdown;
 mod legal;
 mod skin;
 mod tables;
-pub use skin::{LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, from_solidcraft, kit_palette, on_accent, publish};
+pub use skin::{
+    AppBar, LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, REVD_CELL_H, REVD_CELL_W, REVD_TAB_ROW, app_bar, from_solidcraft, kit_palette, on_accent, publish,
+};
 pub use dropdown::DropGeom;
 
 /// One theme's whole truth: colours, then geometry.
@@ -271,11 +273,18 @@ impl Tokens {
             tree_suffix_gap: _, tree_header_boost: _, highlight_stroke_px: _,
             menu_width: _, recent_width: _, menu_gap: _, menu_pad_x: _,
         } = *self;
-        // #655: the SolidCraft skinning model - header fills one step up,
-        // hover and pressed fills that keep the ink.
+        // #655: the SolidCraft skinning model - windows on the panel ground with a hairline, header
+        // fills one step up, hover and pressed fills that keep the ink.
         let mut v = Visuals::dark();
         v.panel_fill = ink;
-        v.window_fill = ink_alt;
+        v.window_fill = ink;
+        v.window_stroke = Stroke::new(1.0, border);
+        // #655: SolidCraft's window chrome on its own tables: the dialog
+        // hairline, its window shadow and its menu shadow.
+        if let Some(chrome) = skin::window_chrome(self) {
+            v.window_stroke = chrome.stroke;
+            (v.window_shadow, v.popup_shadow) = (chrome.window_shadow, chrome.popup_shadow);
+        }
         v.faint_bg_color = ink_alt;
         v.extreme_bg_color = well;
         v.code_bg_color = well;

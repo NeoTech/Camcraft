@@ -30,7 +30,7 @@
 //! #4389: holder files, their import command and MCP tools (`holder_files`).
 //! Gate map (M4.4): covers app::tool_library, app::commands (tool_import, tool_assembly),
 //! app::mcp (import_tool_library), app::script (importTools), app::tool_body, app::tool_assembly,
-//! app::project (component_wire, assembly_wire), app::component_library, app::commands (component_sync),
+//! app::project (component_wire, assembly_wire, content_hash), app::component_library, app::commands (component_sync),
 //! app::mcp (component_tools, assembly_tools, component_library_tools),
 //! app::commands (tool_duplicate), app::mcp (tool_duplicate),
 //! app::commands (tool_rename), app::mcp (tool_rename),
@@ -83,6 +83,8 @@ mod multi_seat;
 mod lathe_stack;
 #[path = "tool_library_holders/lathe_stack_pad.rs"]
 mod lathe_stack_pad;
+#[path = "tool_library_holders/lathe_stack_sleeve.rs"]
+mod lathe_stack_sleeve;
 #[path = "tool_library_holders/builtin_shrink.rs"]
 mod builtin_shrink;
 #[path = "tool_library_holders/duplicate_tool.rs"]

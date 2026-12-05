@@ -5,9 +5,11 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod arc_pieces;
 mod arc_turn_kinds;
 mod arcs;
 mod climb_direction;
+mod contour_arc_lead_ramp;
 mod contour_auto_side;
 mod contour_finish_bands;
 mod contour_finish_each;

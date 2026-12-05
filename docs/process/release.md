@@ -50,10 +50,23 @@ The step "Batch gate tier" stops at 75 minutes. Such a run opens no
 - A second `STALL` of the same step at the same commit is a red main, not
   a runner stop: a commit that deadlocks a test stalls on each run. File it
   as a red main. Do not re-run it again.
-- A gate job with no output at 50 minutes is a runner stop: cancel only
-  that run and log it on #3303.
+- A gate job with no output at 50 minutes is a runner stop: log it on
+  #3303. For a post-merge run, **Post-merge cancel** applies: ask the
+  maintainer. For each other run, cancel only that run.
 - A run that fails with no `FAIL` row and no `STALL` row is re-run one
   time.
+- **Runner fault re-run** (#5369). A runner fault is proven when the log
+  of the run shows a fault of the runner and no `FAIL` row of a test. The
+  examples are a relative `CARGO_HOME`, a missing `cargo clippy` or
+  `rustfmt`, and a git dependency that does not resolve.
+  - Then the one re-run of the rules above runs on a different runner
+    that passed the runner check (`runners` skill). The `runners` skill
+    has the steps. The faulty runner gets the label `camcraft-post-merge`
+    again only after it passes the check.
+  - The re-run does not lift the **Red main hold**. A `main is red` issue
+    that the run opened stays open, and the hold stays, until a post-merge
+    run of that commit or of a later head of `main` is green.
+  - Log the fault and the re-run on #3303 (run, commit, runner, fault).
 
 **A cut goes PR review -> merge to main -> tag.** The `release-cut` skill
 has the procedure. Its rules:

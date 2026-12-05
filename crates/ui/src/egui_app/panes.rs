@@ -29,6 +29,9 @@ use egui::Ui;
 
 use crate::state::State;
 
+mod app_bar;
+mod app_bar_doc;
+mod app_bar_row;
 mod cmd;
 mod gates;
 mod menu_bar;
@@ -38,25 +41,49 @@ mod ribbon_strip;
 mod run;
 mod section_drop;
 mod status_bar;
+pub(crate) mod status_chips;
 mod table;
+mod view_menus;
+mod workflow;
 
-pub use menu_bar::{menu_bar, menu_bar_h};
-pub use ribbon_strip::ribbon;
+pub use app_bar::app_bar;
+pub use menu_bar::menu_bar_h;
+pub use ribbon_strip::{ribbon, ribbon_panel_h};
 pub use status_bar::status;
+#[cfg(test)]
+pub(crate) use status_chips::texts as status_chip_texts;
 pub(super) use cmd::Cmd;
 pub(super) use ribbon_layout::{Cell, GAP as RIBBON_GAP};
 #[cfg(test)]
 pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
 #[cfg(test)]
-pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
+pub(super) use app_bar::{FEEDBACK, FILE_MENU, HELP, HELP_URL, HIDE_DONATE, NAME};
+#[cfg(test)]
+pub(super) use app_bar_doc::{CLOSE_TAB, QUICK, document_name, tab_fill};
+#[cfg(test)]
+pub(super) use app_bar_row::MORE;
+#[cfg(test)]
+pub(super) use menu_bar::{MENU_GAP, MENU_TYPE, menu_cmds, ribbon_cmds};
+#[cfg(test)]
+pub(super) use view_menus::dots;
 #[cfg(test)]
 pub(super) use table::{Menu, TABLE, id_of, menu_rows};
 #[cfg(test)]
 pub(super) use gates::{GateRoute, browser_refusal, disabled_reason, enabled, follow_gate, gate_route, icon_of, toggled};
 #[cfg(test)]
-pub(super) use ribbon_layout::{Drop, ribbon_cells, view_rows_of};
+pub(super) use ribbon_layout::{ribbon_cells, view_rows_of};
 #[cfg(test)]
 pub(super) use run::toggle_pin;
+#[cfg(test)]
+pub(super) use workflow::tab_plan;
+#[cfg(test)]
+pub(super) use mode_tabs::{MODE_NAME, OVERFLOW_NAME, select as select_tab};
+#[cfg(test)]
+pub(super) use ribbon_layout::BUTTON_MIN_W;
+#[cfg(test)]
+pub(super) use ribbon_strip::{RIBBON_GAP_Y, card_rect};
+#[cfg(test)]
+pub(super) use cmd::MORE_DOOR;
 
 /// The operation kinds in panel order - the app's kind registry labels
 /// (M5.0.2), one list for the whole surface. Shared with pages.rs: the

@@ -24,11 +24,22 @@ kerf width. The starter catalog has `LZ-KERF-020` (0.2 mm kerf). Another
 tool kind is refused ("a laser profile mounts a laser head, not a ... -
 its diameter is the kerf width").
 
-**No laser post yet.** CamCraft generates and checks a Laser Profile, but
-it does not post one in this release. The verification report names each
-laser operation: "laser posting is unavailable: beam on/off records, power
-records and pierce dwell records are not implemented". The stock
-simulation does not judge laser removal either.
+**The Grbl 1.1 Laser post.** The shipped machine template
+`Grbl laser cutter (template)` (the **Laser cutting** machine mode) names
+the post `Grbl 1.1 Laser`, and it is the one post that a laser cutter gets.
+For each cut it writes a rapid to the pierce point, a pierce at constant
+power (`M3` with a `G4` dwell of the pierce time, none when the pierce
+time is 0), then the cut at dynamic power (`M4`), and `M5` before the next
+rapid. The S word is the power: full power is S1000 unless you change the
+post option `maxPower`. The program header tells you to set `$32=1`
+(laser mode) and `$30` to that value on the control before the run.
+
+The post refuses, by name, a section that has no laser power (a milling,
+plasma or waterjet path), a machine that is not a laser cutter, a spindle
+speed, coolant, **In control** compensation (G41/G42), a cut that changes
+Z, a canned cycle and a cut outside the stated travel. A different post on
+a laser cutter is refused by name. The stock simulation does not judge
+laser removal.
 
 ## Laser Profile
 

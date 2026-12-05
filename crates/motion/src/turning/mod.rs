@@ -46,6 +46,7 @@ pub mod prof;
 pub mod profile;
 pub mod revolve;
 pub mod start_exit;
+pub mod start_exit_blade;
 pub mod stock;
 pub mod thread;
 mod thread_cycle;
@@ -75,6 +76,7 @@ pub use parting_law::{
 };
 pub use revolve::{gouge_tol_on, BandMove, Floor};
 pub use start_exit::{with_picks, PickLaw};
+pub use start_exit_blade::{with_blade_picks, BladePickLaw};
 pub use stock::StockEnv;
 pub use infeed::{DepthSchedule, InfeedMethod, ThreadInfeed};
 pub use thread_dips::{ThreadDips, MIN_DIP_HEIGHT};

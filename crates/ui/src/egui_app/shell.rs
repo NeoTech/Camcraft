@@ -22,7 +22,7 @@ use crate::interact;
 use crate::state::{DragMode, State};
 
 use super::icons;
-use super::workspace::{PaneBody, Workspace};
+use super::workspace::{self, PaneBody, Workspace};
 use super::machine_editor;
 use super::machines_pane;
 use super::unsaved_prompt;
@@ -108,14 +108,15 @@ pub(crate) fn shell_layout(
     // The View door's checkmarks read the dock as it stands; a toggle the
     // door files lands right after the ribbon, before the dock lays out.
     dock.settle(state);
-    // #4484: the menu bar over the ribbon, read from the same command table.
+    // #4484: the menus over the ribbon, read from the same command table;
+    // #5232: in the kit's application bar.
     egui::Panel::top("menu_bar")
         .frame(egui::Frame::NONE)
         .exact_size(panes::menu_bar_h(&pal))
-        .show(ui, |ui| panes::menu_bar(ui, &mut *state, &pal));
+        .show(ui, |ui| panes::app_bar(ui, &mut *state, &pal, icons));
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
-        .exact_size(theme::ribbon_h(&pal))
+        .exact_size(panes::ribbon_panel_h(&pal, ui.max_rect().height()))
         .show(ui, |ui| {
             let _s = crate::frame_cost::span("ui/ribbon");
             panes::ribbon(ui, &mut *state, &pal, icons);
@@ -146,7 +147,12 @@ pub(crate) fn shell_layout(
         crate::locate_pick::disarm(state);
     }
     state.locate_form_drawn = false;
-    egui::CentralPanel::default().show(ui, |ui| {
+    // #5232: the application bar is 36 points tall, the old menu bar was 24.
+    // The cards give the 12 points back at the panel's margin: none above
+    // them (the ribbon's own bottom gap stays) and 4 below, so no page loses
+    // a row. The sides keep their 8.
+    let central = egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 4 });
+    egui::CentralPanel::default().frame(central).show(ui, |ui| {
         // #2384: the start page stands in for the dock while it is up.
         if super::home::is_open(state) {
             super::home::page(ui, state, &pal);
@@ -156,6 +162,10 @@ pub(crate) fn shell_layout(
         if dock.hold_folds(&mut state.pane_folds) {
             ui.ctx().request_repaint();
         }
+        // #5354: the 3D view is the ground under the cards; the target
+        // covers it, and the visible view keeps its own lens (`view_lens`).
+        let ground = workspace::ground_of(ui);
+        state.ground_rect = (parr(ground.min), parr(ground.max));
         // #5228: the panes draw as cards over the view, through the seam.
         dock.show(ui, &pal, &mut ShellTabs {
             state: &mut *state,
@@ -244,6 +254,10 @@ struct ShellTabs<'a> {
 /// The pane bodies, as the workspace seam draws them (#5228). The seam
 /// owns the permanence law (the viewport never closes or floats).
 impl PaneBody for ShellTabs<'_> {
+    fn ground(&self) -> Option<egui::TextureId> {
+        Some(self.tex)
+    }
+
     fn draw(&mut self, ui: &mut egui::Ui, tab: &Tab) {
         match tab {
             Tab::Viewport => {
@@ -433,8 +447,17 @@ fn viewport_panel(
         // set below - no separate size channel since M-g.
         *viewport_points = [avail.x.max(1.0), avail.y.max(1.0)];
     }
-    let resp = ui.add(
+    // #5354: the target covers the ground under the cards; this image is
+    // the visible view's part of it, and the one widget that takes the
+    // view's pointer (a card over the ground takes its own).
+    let at = egui::Rect::from_min_size(ui.cursor().min, avail);
+    // The crop is the frame's one lens decision (`State::view_cut`), the
+    // same one the 3D pass draws by: the part shown is the part drawn.
+    let uv = super::view_lens::crop_of(state);
+    let resp = ui.put(
+        at,
         egui::Image::from_texture(egui::load::SizedTexture::new(tex, avail))
+            .uv(uv)
             .max_size(avail)
             .sense(egui::Sense::click_and_drag()),
     );
@@ -903,25 +926,23 @@ fn viewport_panel(
                 super::theme::current().empty_hint,
             );
         }
-        // Corner hint: the control legend, or the live mode while dragging.
-        let hint = match state.drag {
-            Some(DragMode::Orbit) => "orbit",
-            Some(DragMode::Pan) => "pan",
-            Some(DragMode::Zoom) => "zoom",
-            None => super::viewport_layout::LEGEND,
-        };
-        if (hot || state.drag.is_some())
-            && let Some(r) = furn.placed.legend
-        {
-            let g = if state.drag.is_none() {
-                furn.legend_text.clone()
-            } else {
-                super::viewport_layout::galley(ui.ctx(), hint, font.clone(), f32::INFINITY)
-            };
-            let at = egui::pos2(r.max.x - g.size().x, r.max.y - g.size().y);
-            ui.painter()
-                .galley_with_override_text_color(at, g, super::ground_ink::cube().hint);
-        }
+        // #5231: the hint line under the Display pill (or the live mode
+        // while dragging), and the heights key card at the top-left.
+        super::viewport_hint::paint(ui, &furn, state, &font);
+        let cube = hud.as_ref().map(|h| h.cube);
+        let key = crate::frame_cost::time("ui/viewport.heights_key", || {
+            super::heights_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
+        });
+        crate::frame_cost::time("ui/viewport.height_labels", || {
+            let labels = interact::height_plane_labels(state, aspect)
+                .into_iter()
+                .map(|(uv, rgb, name)| (to_px(uv), rgb8(rgb), name));
+            paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);
+        });
+        // #5505: the move-type key takes the same place; it draws only when the heights key does not.
+        crate::frame_cost::time("ui/viewport.move_key", || {
+            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.cube), furn.placed.bar, &font);
+        });
         // The corner furniture paints last of all: opaque over the scene,
         // and it lights the feature a click would command.
         if let Some(h) = &hud {
@@ -947,6 +968,92 @@ mod simulation;
 pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_readout};
 #[cfg(test)]
 pub(crate) use simulation::sim_script;
+
+fn paint_height_labels(
+    painter: &egui::Painter,
+    pane: egui::Rect,
+    font: &egui::FontId,
+    furniture: [Option<egui::Rect>; 2],
+    labels: impl Iterator<Item = (egui::Pos2, egui::Color32, &'static str)>,
+) {
+    const MARGIN: f32 = 4.0;
+    const GAP: f32 = 2.0;
+    let mut labels: Vec<_> = labels
+        .map(|(at, color, name)| {
+            let galley = painter.layout_no_wrap(name.to_owned(), font.clone(), color);
+            (at, color, galley)
+        })
+        .collect();
+    labels.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+
+    let line_height = labels
+        .iter()
+        .map(|(_, _, galley)| galley.size().y)
+        .fold(0.0, f32::max);
+    let row_step = line_height + GAP;
+    let mut first_y = pane.top() + MARGIN;
+    let last_start = pane.bottom() - MARGIN - line_height
+        - row_step * labels.len().saturating_sub(1) as f32;
+    if first_y > last_start {
+        return;
+    }
+    for (index, (at, color, galley)) in labels.into_iter().enumerate() {
+        let size = galley.size();
+        // Use the same range for all rows before adding their spacing.
+        let offset = row_step * index as f32;
+        first_y = (at.y - size.y * 0.5 - offset).clamp(first_y, last_start);
+        let y = first_y + offset;
+        let right = (pane.right() - MARGIN - size.x).max(pane.left());
+        let x = (at.x + MARGIN).clamp(pane.left(), right);
+        let clear = |x| {
+            let bounds = egui::Rect::from_min_size(egui::pos2(x, y), size);
+            (pane.left()..=right).contains(&x)
+                && furniture.iter().flatten().all(|rect| !rect.intersects(bounds))
+        };
+        let beside_furniture = furniture.iter().flatten().flat_map(|rect| {
+            [rect.left() - MARGIN - size.x, rect.right() + MARGIN]
+        });
+        let Some(x) = std::iter::once(x)
+            .chain(beside_furniture)
+            .filter(|x| clear(*x))
+            .min_by(|a, b| (*a - x).abs().total_cmp(&(*b - x).abs()))
+        else {
+            continue;
+        };
+        painter.galley(egui::pos2(x, y), galley, color);
+    }
+}
+
+#[test]
+fn height_labels_fit_near_the_bottom_at_fractional_scale() {
+    use egui::{FontId, Rect, Shape, pos2};
+
+    let ctx = egui::Context::default();
+    ctx.set_pixels_per_point(1.25);
+    let pane = Rect::from_min_max(pos2(0.0, 0.0), pos2(500.0, 500.0));
+    let blocker = Rect::from_min_max(pos2(10.0, 400.0), pos2(150.0, 500.0));
+    let names = ["Clearance", "Retract", "Top", "Bottom"];
+    let input = egui::RawInput { screen_rect: Some(pane), ..Default::default() };
+    let mut output = ctx.run_ui(input, |ui| {
+        let text_color = ui.visuals().text_color();
+        let labels = names.into_iter().map(|name| (pos2(25.0, 500.0), text_color, name));
+        let painter = ui.ctx().layer_painter(egui::LayerId::background());
+        paint_height_labels(&painter, pane, &FontId::proportional(11.25), [Some(blocker), None], labels);
+    });
+    output.textures_delta.clear();
+    let bounds: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
+        Shape::Text(text) if names.contains(&text.galley.text()) => {
+            Some(Rect::from_min_size(text.pos, text.galley.size()))
+        }
+        _ => None,
+    }).collect();
+    assert_eq!(bounds.len(), names.len());
+    for bounds in &bounds {
+        assert!(pane.contains_rect(*bounds));
+        assert!(!blocker.intersects(*bounds));
+    }
+    assert!(bounds.windows(2).all(|pair| pair[0].bottom() < pair[1].top()));
+}
 
 /// egui Pos2 -> the `[f32; 2]` convention interact.rs speaks (0.36 has no
 /// `to_array` on Pos2).

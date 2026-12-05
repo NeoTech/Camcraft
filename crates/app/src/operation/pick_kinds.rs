@@ -103,6 +103,8 @@ impl KindInfo {
             OpType::Facing | OpType::ProfileRough | OpType::ProfileFinish => PickCapability::Meridian,
             // #3331 slice 2: the nose-insert rides of the outer diameter.
             OpType::Chamfering | OpType::TaperTurning | OpType::MultiPassTurning => PickCapability::Meridian,
+            // #3331 slice 3: the blade kinds, under the blade law.
+            OpType::GrooveRough | OpType::GrooveFinish => PickCapability::Meridian,
             OpType::Threading => PickCapability::NotTaken(PICK_THREAD_LAW),
             // #3325: the end where the pass starts, and where it stops.
             OpType::Slot | OpType::TrochoidalSlot => PickCapability::Ends,
@@ -114,17 +116,15 @@ impl KindInfo {
             OpType::Finish3D => PickCapability::Raster,
             // #3329 slice 1: the chain cut first and the chain cut last.
             OpType::Deburr => PickCapability::Chain,
-            // #3325: the traced loop cut first and the loop cut last, each
-            // from its point nearest the pick.
-            OpType::Trace => PickCapability::Chain,
+            // #3325: the closed loop cut first or last, each at the place
+            // nearest the pick. Picked 2D Chamfer is a closed-ring seam.
+            OpType::Trace | OpType::Engrave | OpType::Chamfer2D => PickCapability::Chain,
             // #3329 slice 3: the descent place of each level's first
             // pass, and the end of the last pass.
             OpType::Pocket3D => PickCapability::Region,
             OpType::Pocket
             | OpType::Adaptive2D
             | OpType::Offset2D
-            | OpType::Engrave
-            | OpType::Chamfer2D
             | OpType::Circular
             | OpType::MultiAxisDeburr
             | OpType::Swarf
@@ -135,8 +135,6 @@ impl KindInfo {
             | OpType::MultiAxisRough
             | OpType::Flow5D
             | OpType::MultiAxisContour
-            | OpType::GrooveRough
-            | OpType::GrooveFinish
             | OpType::Part
             | OpType::FormTurning
             | OpType::BoringTurning
@@ -295,20 +293,23 @@ impl OpParams {
                 continue;
             }
             let what = role.word();
-            if matches!(self, OpParams::Contour { tilt: Some(_), .. }) {
-                return Some(format!("a {what} point is not taken on a tilted (3+2) contour yet - clear it or the tilt"));
+            // #3325/#3326: a pick is a model-frame point; tilted (3+2) ops are not.
+            let tilted_what = match self {
+                OpParams::Contour { tilt: Some(_), .. } => Some("contour"),
+                OpParams::Face { tilt: Some(_), .. } => Some("face"),
+                OpParams::Slot { tilt: Some(_), .. } => Some("slot"),
+                OpParams::Trace { tilt: Some(_), .. } => Some("trace"),
+                OpParams::Engrave { tilt: Some(_), .. } => Some("engrave"),
+                OpParams::Chamfer2D { tilt: Some(_), .. } => Some("2D Chamfer"),
+                _ => None,
+            };
+            if let Some(kind_word) = tilted_what {
+                return Some(format!("a {what} point is not taken on a tilted (3+2) {kind_word} yet - clear it or the tilt"));
             }
-            // #3326: the Face reads a pick in the setup's XY only.
-            if matches!(self, OpParams::Face { tilt: Some(_), .. }) {
-                return Some(format!("a {what} point is not taken on a tilted (3+2) face yet - clear it or the tilt"));
-            }
-            // #3325: a pick is a model-frame point; the tilted slot's ends are not.
-            if matches!(self, OpParams::Slot { tilt: Some(_), .. }) {
-                return Some(format!("a {what} point is not taken on a tilted (3+2) slot yet - clear it or the tilt"));
-            }
-            // #3325: the tilted trace's loops are not model-frame points either.
-            if matches!(self, OpParams::Trace { tilt: Some(_), .. }) {
-                return Some(format!("a {what} point is not taken on a tilted (3+2) trace yet - clear it or the tilt"));
+            if matches!(self, OpParams::Chamfer2D { minimum_cone_radius, .. } if *minimum_cone_radius != 0.0) {
+                return Some(format!(
+                    "2D Chamfer: a {what} point requires a zero tip offset - clear it or set the tip offset to zero"
+                ));
             }
             if !cap.takes(role) {
                 let why = match cap {

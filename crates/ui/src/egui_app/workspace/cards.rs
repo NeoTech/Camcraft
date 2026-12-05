@@ -1,7 +1,8 @@
 //! The workspace frame (#5228, UI revD slice 3): the panes draw as cards
 //! with rounded corners, a thin edge and a soft shadow, a small gap apart
-//! and a small gap from the window edge. The ground between them is the
-//! viewport's own colour, so the cards read as raised over the view.
+//! and a small gap from the window edge. The ground under them is the 3D
+//! view itself (#5354), over the viewport's own colour, so the cards read
+//! as raised over the view.
 //! The cards behave like docked panes (the UI owners' decision on #5228):
 //! open, close, fold, resize and the saved setups are the dock's, as
 //! before. Only the look changes here: the dock's style and one shadow
@@ -10,14 +11,14 @@
 //! and epaint's `Shadow`; no HSMWorks material involved.
 
 use egui::{Color32, CornerRadius, Rect, Stroke};
-use egui_dock::{DockArea, DockState, Style as DockStyle, TabViewer};
+use egui_dock::{DockArea, DockState, Style as DockStyle, TabStyle, TabViewer};
 
 use super::{dock, PaneBody};
 use crate::egui_app::shell::Tab;
 use crate::egui_app::theme::Tokens;
 
 /// The gap between two cards. The gap to the window edge, the ribbon and
-/// the status strip is the central panel's own margin (8 pt), so the cards
+/// the status strip is the central panel's own margin (8 pt at the sides, 0 above and 4 below since #5232), so the cards
 /// take no height and no outer width from the panes.
 pub(crate) const CARD_GAP: f32 = 6.0;
 /// The shadow under a side card: its blur width and how far it drops.
@@ -38,6 +39,14 @@ pub(super) fn card_style(base: &egui::Style, pal: &Tokens) -> DockStyle {
     s.tab_bar.corner_radius = CornerRadius { nw: r, ne: r, sw: 0, se: 0 };
     s.tab.tab_body.corner_radius = CornerRadius { nw: 0, ne: 0, sw: r, se: r };
     s.tab.tab_body.stroke = Stroke::new(1.0, pal.border);
+    // revD: a pane whose tab bar is hidden (the view while a side pane is
+    // folded, `fold::settle`) shows no bar, no drag strip and no "show tab
+    // bar" triangle: the dock's button is sized to nothing.
+    s.buttons.show_tab_bar_size = 0.0;
+    s.buttons.show_tab_bar_hover_expand = 0.0;
+    s.buttons.show_tab_bar_color = Color32::TRANSPARENT;
+    s.buttons.show_tab_bar_active_color = Color32::TRANSPARENT;
+    s.tab.tab_body.hidden_tab_bar_drag_height = Some(0.0);
     s
 }
 
@@ -45,9 +54,9 @@ pub(super) fn card_style(base: &egui::Style, pal: &Tokens) -> DockStyle {
 /// for a sharp edge under a handle, a card's blur wants less of it.
 const SHADOW_SHARE: f32 = 0.35;
 
-/// The shadow under one card. The colour is the theme's handle shade,
+/// The shadow under one card (the side cards and the ribbon card, #5500). The colour is the theme's handle shade,
 /// the one shadow ink that each theme table already holds.
-fn shadow(pal: &Tokens) -> egui::epaint::Shadow {
+pub(crate) fn shadow(pal: &Tokens) -> egui::epaint::Shadow {
     egui::epaint::Shadow {
         offset: [0, SHADOW_DROP],
         blur: SHADOW_BLUR,
@@ -99,9 +108,31 @@ impl<B: PaneBody + ?Sized> TabViewer for Viewer<'_, B> {
         dock::closeable(tab)
     }
 
+    /// The viewport's body is the ground showing through (#5354): it has no
+    /// fill and no edge of its own, so no card-coloured strip or line sits
+    /// between the gap and the view. The gap and the strip are the same
+    /// ground, picture and grid unbroken.
+    fn tab_style_override(&self, tab: &Self::Tab, global: &TabStyle) -> Option<TabStyle> {
+        matches!(tab, Tab::Viewport).then(|| {
+            let mut s = global.clone();
+            s.tab_body.stroke = Stroke::NONE;
+            s.tab_body.bg_fill = Color32::TRANSPARENT;
+            s
+        })
+    }
+
+    fn clear_background(&self, tab: &Self::Tab) -> bool {
+        !matches!(tab, Tab::Viewport)
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
         self.body.draw(ui, tab);
     }
+}
+
+/// The ground of the workspace in `ui`: the whole central panel.
+pub(super) fn ground_of(ui: &egui::Ui) -> Rect {
+    ui.clip_rect()
 }
 
 /// Draw the whole workspace into `ui`: the ground, the shadow layer, then
@@ -110,11 +141,28 @@ impl<B: PaneBody + ?Sized> TabViewer for Viewer<'_, B> {
 /// sit under the cards and never lag a resize.
 pub(super) fn show<B: PaneBody + ?Sized>(ui: &mut egui::Ui, dock: &mut DockState<Tab>, pal: &Tokens, body: &mut B) {
     let style = card_style(ui.style().as_ref(), pal);
-    // The ground fills the whole central panel, its margin included.
-    ui.painter().rect_filled(ui.clip_rect(), CornerRadius::ZERO, pal.viewport);
+    let view_bar_hidden = super::fold::side_folded(dock);
+    // The ground fills the whole central panel, its margin included: the
+    // viewport colour, then the 3D view over it (#5354). Painted only, so
+    // it takes no pointer: the cards and the viewport pane's own image
+    // share the pointer, each in its own rect.
+    let ground = ground_of(ui);
+    ui.painter().rect_filled(ground, CornerRadius::ZERO, pal.viewport);
+    if let Some(tex) = body.ground() {
+        egui::Image::from_texture(egui::load::SizedTexture::new(tex, ground.size())).paint_at(ui, ground);
+    }
     let slot = ui.painter().add(egui::Shape::Noop);
     DockArea::new(&mut *dock)
         .style(style)
+        // revD: the fold law hides the view's tab bar while a side pane is
+        // folded (`fold::settle` sets and clears the flag each frame). The
+        // dock only honours the flag, and only then offers its "Hide tab
+        // bar" item; so the item cannot be offered with a bar that no
+        // code of ours would show again: while a side pane is folded the
+        // tab menu is off as a whole (the tab's own X and a drag still
+        // close and move it), and with the panes open the flag is off.
+        .hidable_tab_bars(view_bar_hidden)
+        .tab_context_menus(!view_bar_hidden)
         // No per-area close-all: it is the X that took whole panes away
         // by accident. Tabs keep their own X where closable.
         .show_leaf_close_all_buttons(false)
@@ -147,6 +195,8 @@ mod tests {
         assert_eq!(s.separator.color_idle, Color32::TRANSPARENT, "the ground shows in the gap");
         assert_eq!(s.main_surface_border_stroke, Stroke::NONE, "no frame round the whole area");
         let r = pal.radius_window;
+        assert_eq!(s.buttons.show_tab_bar_size, 0.0, "no triangle for a hidden tab bar");
+        assert_eq!(s.tab.tab_body.hidden_tab_bar_drag_height, Some(0.0), "no strip for a hidden tab bar");
         assert_eq!(s.tab_bar.corner_radius, CornerRadius { nw: r, ne: r, sw: 0, se: 0 });
         assert_eq!(s.tab.tab_body.corner_radius, CornerRadius { nw: 0, ne: 0, sw: r, se: r });
         let shade = shadow(&pal).color.a();

@@ -89,7 +89,8 @@ example `STATUS: limit reached` (`self-assess-compute` skill).
 - An order **never** does one of these:
   - approve a merge or a review, or set `merge-ready`;
   - approve a merge that waits for the maintainer: a safety, `P1`,
-    breaking, outside or `.github/` PR;
+    breaking, high-risk or `.github/` PR, or an outside PR that is not
+    ordinary;
   - lift or weaken a rule of `AGENTS.md`, or permit a merge that waits for
     the maintainer;
   - claim an issue for a different agent;

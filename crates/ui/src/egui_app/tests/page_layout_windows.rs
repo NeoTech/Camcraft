@@ -320,37 +320,38 @@ fn display_menu_at(size: Vec2) -> (H, egui::Rect, egui::Rect) {
 #[test]
 fn layout_window_display_menu() {
     // The plan's smallest screen (#4245, 1366 x 768).
-    let (h, pane, button) = display_menu_at(Vec2::new(1366.0, 768.0));
-    assert_stack_in(
-        &h,
-        pane,
-        "Display menu",
-        &[
-            "Display mode",
-            "Shaded, with edges",
-            "Shaded",
-            "Wireframe",
-            "Wireframe, see-through",
-            "Shaded, with hidden edges",
-            "Look at",
-            "Look at a face",
-            "Look at a work plane",
-            "View options",
-            "Grid",
-            "Origin axes",
-            "Perspective view",
-            "Orthographic view",
-            "Performance",
-            "Quality",
-            "Ground shadow",
-            "Ambient occlusion",
-        ],
-    );
+    let (mut h, pane, button) = display_menu_at(Vec2::new(1366.0, 768.0));
+    // #5497: the Tools group is first, Move and Rotate on top.
+    let tools = crate::egui_app::viewport_bar::MENU_TOOLS.map(crate::egui_app::viewport_bar::label);
+    let mut anchors: Vec<&str> = tools.to_vec();
+    anchors.extend([
+        "Display mode",
+        "Look at",
+        "Look at a face",
+        "Look at a work plane",
+        "View options",
+        "Grid",
+        "Origin axes",
+        "Perspective view",
+        "Orthographic view",
+    ]);
+    assert_stack_in(&h, pane, "Display menu", &anchors);
+    // #5497: the mode is one drop-down, to save rows. About 65 px (three
+    // rows) still scroll at 1366 x 768, below the Tools, mode and Look at rows.
+    // The rows below the Tools group scroll into view.
+    for _ in 0..4 {
+        h.get_by_label("Grid").scroll_down();
+        h.run_steps(2);
+    }
+    assert_stack_in(&h, pane, "Display menu, bottom", &["Performance", "Quality", "Ground shadow", "Ambient occlusion"]);
     let last = h.get_by_label("Ambient occlusion").rect();
     assert!(last.bottom() <= button.top(), "the menu stands above the Display button");
     // #4491: a low window. The first group shows from the top of the menu.
     let (h, pane, _) = display_menu_at(Vec2::new(1280.0, 720.0));
-    assert_stack_in(&h, pane, "Display menu at 720 px", &["Display mode", "Shaded, with edges", "Shaded"]);
+    assert_stack_in(&h, pane, "Display menu at 720 px", &[
+        crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[0]),
+        crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[1]),
+    ]);
 }
 
 /// #4493: the Settings window at the plan's smallest screen (1366 x 768).
@@ -368,7 +369,7 @@ fn layout_window_settings() {
     assert_window_layout(
         &h,
         title,
-        &["Appearance", "Graphics", "Graphics device", "Tools and import", "AI", "Updates"],
+        &["Appearance", "Graphics", "Graphics device", "Tools and import", "AI", "Updates", "About"],
     );
     assert_window_layout(&h, title, &["Colour theme", "Colour vision", "Reset to defaults"]);
     h.get_by_label("Graphics").click();
@@ -386,4 +387,7 @@ fn layout_window_settings() {
     h.get_by_label("Updates").click();
     h.run_steps(2);
     assert_window_layout(&h, title, &["Check for updates", "Reset to defaults"]);
+    h.get_by_label("About").click();
+    h.run_steps(2);
+    assert_window_layout(&h, title, &["Source commit", crate::build_info::SOURCE_SHA]);
 }

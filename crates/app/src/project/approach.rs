@@ -91,6 +91,25 @@ pub struct ApproachDto {
     /// absent is the remainder ladder, every earlier file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equal_steps: Option<bool>,
+    /// A typed pre-drilled entry point (#1449): written only when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub predrilled_point: Option<TypedHoleDto>,
+}
+
+/// A typed pre-drilled entry point (#1449): the hole centre, its diameter
+/// and the Z it is open to at full diameter (mm, world coordinates; the
+/// WCS origin does not shift them), and
+/// the explicit choice "the hole exists". `hole_exists` is always
+/// written, so an MCP patch of `false` reads back.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct TypedHoleDto {
+    pub x: f64,
+    pub y: f64,
+    pub diameter: f64,
+    pub bottom_z: f64,
+    #[serde(default)]
+    pub hole_exists: bool,
 }
 
 /// A stated feed-start height (#4720):
@@ -177,6 +196,13 @@ pub fn approach_to_dto(a: &Approach) -> Option<ApproachDto> {
         start_point: None,
         exit_point: None,
         equal_steps: flag(a.equal_steps, d.equal_steps),
+        predrilled_point: a.typed_hole.map(|h| TypedHoleDto {
+            x: h.x,
+            y: h.y,
+            diameter: h.diameter,
+            bottom_z: h.bottom_z,
+            hole_exists: h.exists,
+        }),
     };
     (dto != ApproachDto::default()).then_some(dto)
 }
@@ -223,6 +249,13 @@ pub fn approach_from_dto(d: Option<&ApproachDto>) -> Approach {
             Compensation::Computer
         },
         equal_steps: d.equal_steps.unwrap_or(a.equal_steps),
+        typed_hole: d.predrilled_point.map(|h| crate::links::TypedHole {
+            x: h.x,
+            y: h.y,
+            diameter: h.diameter,
+            bottom_z: h.bottom_z,
+            exists: h.hole_exists,
+        }),
         center_cutting: true,
         // #4739: runtime only - the generation lays the tool's corner over it.
         tool_corner: 0.0,

@@ -24,6 +24,7 @@ mod arc_biarc;
 mod arc_cross;
 mod arc_proof;
 mod arc_side;
+mod arc_sweep;
 mod arc_touch;
 mod arc_leads;
 mod arcs;
@@ -121,6 +122,7 @@ mod pocket_troch;
 mod predrilled;
 mod adaptive;
 mod adaptive_method;
+mod adaptive_predrilled;
 mod adaptive_troch;
 mod adaptive_avoid;
 mod adaptive_troch_check;
@@ -147,6 +149,7 @@ mod slot_ends;
 mod slot_lap;
 mod slot_picks;
 mod slot_room;
+mod slot_predrilled;
 mod slot_round;
 mod slot_turns;
 mod undercut;
@@ -185,7 +188,7 @@ pub use bore_helix::{
     MAX_HELIX_ANGLE_DEG,
 };
 pub use bore_core::{bore_core_gap, bore_floor_reach, bore_leaves_core, cutting_radius_at, max_bore_diameter};
-pub use chamfer::{chamfer, chamfer_with_tolerance, ChamferParams};
+pub use chamfer::{chamfer, chamfer_picked, chamfer_with_tolerance, ChamferParams};
 pub use chamfer_body::ChamferBody;
 pub use chamfer_open::{chamfer_open_runs, chamfer_open_runs_with_body};
 pub use chamfer_ride::{ride_loops as chamfer_ride_loops, wall_lean as chamfer_wall_lean};
@@ -239,6 +242,7 @@ pub use pocket_avoid::{
     pocket_avoid_started_on, pocket_avoid_with_relief,
 };
 pub use predrilled::PreHole;
+pub(crate) use predrilled::reseat as reseat_on_hole;
 pub use rest2d::{
     rest_plan, rest_pocket, rest_pocket_avoid_with_relief, rest_pocket_with_relief, rest_strategy, RestParams,
     RestPlan, RestSource, REST_FILM, REST_MARGIN, REST_NEEDS_STOCK, REST_REACH,
@@ -252,7 +256,8 @@ pub use ring::{on_boundary, ring_is_circular};
 pub use sketch_trace::TraceStrokes;
 pub use slot_band::slot_centre_band;
 pub use pocket_plan::pocket_tool_fits;
-pub use slots::{chord_clears, slot, trace, SlotParams, TraceParams};
+pub use slot_predrilled::slot;
+pub use slots::{chord_clears, slot_drilled, trace, SlotParams, TraceParams};
 pub use trace_avoid::trace_avoid;
 pub use trace_picks::trace_picked;
 pub use slot_ends::extended_ends as slot_extended_ends;

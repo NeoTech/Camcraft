@@ -41,7 +41,7 @@ fn library_with_a_tool(test: &str) -> H {
     let Ok(component) = ToolComponent::new(MINE, MINE, kind) else {
         panic!("a solid tool component");
     };
-    if let Err(e) = store::put(&store::library_path(&dir), LibraryComponent { component, geometry: ComponentGeometry::default() }) {
+    if let Err(e) = store::put(&store::library_path(&dir), LibraryComponent::new(component, ComponentGeometry::default())) {
         panic!("library file: {e}");
     }
     shell(&dir)

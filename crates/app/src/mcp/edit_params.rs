@@ -13,6 +13,21 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
             "side": row.side.map(ChainSide::word), "reverse": row.reverse,
         })).collect::<Vec<_>>()));
     }
+    // #5169: an empty `tabs.suppress` / `tabs.overrides` is skipped on save,
+    // so a patch that clears the list with `[]` stays a known field.
+    let tabs = match next {
+        OpParams::PlasmaProfile(op) => op.tabs.as_ref(),
+        OpParams::WaterjetProfile(op) => op.tabs.as_ref(),
+        OpParams::LaserProfile(op) => op.tabs.as_ref(),
+        _ => None,
+    };
+    if let (Some(t), Some(Value::Object(bt))) = (tabs, back.get_mut("tabs")) {
+        for (k, empty) in [("suppress", t.suppress.is_empty()), ("overrides", t.overrides.is_empty())] {
+            if empty && !bt.contains_key(k) {
+                bt.insert(k.into(), json!([]));
+            }
+        }
+    }
 }
 
 /// Context for a failed enum parse: merge patch can retain a former tag.

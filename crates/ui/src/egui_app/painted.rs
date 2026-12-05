@@ -372,14 +372,3 @@ pub fn tree(
     }
     hit
 }
-
-/// Ground and hairline under a painted strip (ribbon rows, the status
-/// line): the caller sizes the panel, this makes it read as chrome.
-pub fn strip_bg(painter: &egui::Painter, rect: Rect, pal: &Tokens) {
-    painter.rect_filled(rect, 0.0, pal.strip_fill());
-    let y = rect.bottom() - 0.5;
-    painter.line_segment(
-        [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
-        Stroke::new(1.0, pal.border),
-    );
-}

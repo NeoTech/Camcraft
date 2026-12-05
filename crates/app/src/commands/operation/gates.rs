@@ -16,15 +16,38 @@ pub(super) fn valid_src(world: &World, setup: Option<&str>, src: &SrcRef, params
     sketch_gate(world, setup, src, params)
 }
 
+/// Boundary features are a separate selection, never the cutting source.
+pub(super) fn valid_boundary_src(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+    src_exists(world, setup, src)?;
+    profile_gate(world, setup, src, params)
+}
+
 /// The profile law (#1862, `crate::sketch_model`): a DXF profile is a
 /// source for the 2D cut kinds of its own setup only, and a 3D kind
 /// refuses a setup whose model is virtual. For the doors that change the
 /// kind or the setup without a new source.
 pub(in crate::commands) fn sketch_gate(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+    profile_gate(world, setup, src, params)?;
+    chamfer_pick_source_gate(world, src, params)
+}
+
+fn profile_gate(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
     match crate::sketch_model::source_problem(world, setup, src, params) {
         Some(why) => Err(CommandError::Invalid(why)),
         None => Ok(()),
     }
+}
+
+pub(super) fn chamfer_pick_source_gate(world: &World, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+    if let OpParams::Chamfer2D { picks, .. } = params
+        && !picks.is_empty()
+        && operation::is_sketch_chamfer(world, src, params)
+    {
+        return Err(CommandError::Invalid(
+            "2D Chamfer: start and exit points require closed model boundaries; clear them to cut a sketch".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn src_exists(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<(), CommandError> {

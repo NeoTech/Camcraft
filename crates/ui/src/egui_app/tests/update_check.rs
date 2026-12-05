@@ -100,20 +100,24 @@ fn title_bar_shows_update_notice_when_newer_release_is_injected_and_opens_notes_
     // The ribbon's top band, under the menu bar (#4484).
     let bar = super::panes::menu_bar_h(&super::theme::current());
     assert!(
-        notice_rect.top() >= bar && notice_rect.bottom() <= 31.0 + bar,
+        // #5500: the tab row of the ribbon card, a card gap under the bar.
+        notice_rect.top() >= bar
+            && notice_rect.bottom() <= bar + 8.0 + super::panes::RIBBON_GAP_Y + super::theme::current().ribbon_tab_h,
         "notice sits in top band: {notice_rect:?}"
     );
     assert!(
         notice_rect.left() > h.ctx.content_rect().center().x,
         "notice sits on right side of top bar: {notice_rect:?}"
     );
+    // #5232: Settings, Home and Donate are in the application bar over the
+    // band; the notice keeps the band's right end.
+    for (name, r) in [("Settings", settings), ("Home", home), ("Donate", donate)] {
+        assert!(r.bottom() <= notice_rect.top() + 1.0, "{name} {r:?} sits in the bar over the notice {notice_rect:?}");
+    }
     assert!(
-        notice_rect.right() <= settings.left()
-            && settings.right() <= home.left()
-            && home.right() <= donate.left(),
-        "top-right order is notice <= Settings <= Home <= Donate: {notice_rect:?} {settings:?} {home:?} {donate:?}"
+        home.right() <= settings.left() && settings.left() > h.ctx.content_rect().center().x,
+        "Home sits left in the bar and Settings right: {home:?} {settings:?}"
     );
-    assert!((notice_rect.center().y - donate.center().y).abs() < 1.0);
 
     let painted = super::structural::painted(&h);
     assert!(

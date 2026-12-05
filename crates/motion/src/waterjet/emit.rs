@@ -150,10 +150,8 @@ fn head(cs: &[Contour], order: &[usize], gaps: &[Vec<Gap>], pierces: usize, p: &
             p.voice.short, p.pierce_time, p.abrasive_delay
         )
     } else {
-        format!(
-            "{}: requested pierce time {:.2} s at each pierce; {} and dwell records are not implemented",
-            p.voice.short, p.pierce_time, p.voice.tool
-        )
+        // #4081: the laser's power and pierce time ride the section to its post.
+        format!("{}: requested pierce time {:.2} s at each pierce", p.voice.short, p.pierce_time)
     });
     if p.lead_in == 0.0 {
         out.push(format!("{}: zero lead-in can place a pierce on the kerf ring at the part edge", p.voice.short));

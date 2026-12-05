@@ -66,24 +66,32 @@ pub fn overlay(o: Overlay) -> [f32; 3] {
     overlay_ink(o, light_ground(theme::current().viewport))
 }
 
-/// The viewport furniture's greys: the view cube, its nav buttons, the
-/// corner hint and the playback tool marker. On the dark ground they
-/// are the values the cube always drew; on a light ground the faces are
-/// a grey a step darker than the viewport, the edges darker still, and
-/// the labels and button glyphs dark ink.
+/// The viewport furniture's inks: the view cube, its nav buttons, the
+/// corner hint and the playback tool marker. The surfaces wear the UI
+/// kit's tokens (#5425): the cube sits on a panel-ink disc like the
+/// kit's navigation card, its faces shade between the panel header and
+/// the border ink, a hovered face takes the selection ink, and the nav
+/// buttons are kit control fills. Edge, label, glyph, hint and marker
+/// inks stay the theme keys that name them (#1120).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CubeInk {
-    /// Face grey at the darkest head-light angle, and its span.
-    pub face_base: f32,
-    pub face_span: f32,
-    /// Added to a hovered face (or button) grey.
-    pub hover_lift: u8,
-    /// Face and button outline.
+    /// The disc behind the cube, and its rim (also the bar's outline).
+    pub disc: Color32,
+    pub rim: Color32,
+    /// Face fill at the darkest head-light angle, and at the brightest.
+    pub face_shade: Color32,
+    pub face_lit: Color32,
+    /// A hovered face's fill.
+    pub face_hover: Color32,
+    /// Face outline.
     pub edge: Color32,
     /// Face label.
     pub label: Color32,
-    /// Button fill, and whether the button wears the edge outline.
-    pub button: u8,
+    /// The ribbon's ground, a button's fill, its hovered fill, and
+    /// whether the button wears the rim outline.
+    pub bar: Color32,
+    pub button: Color32,
+    pub button_hover: Color32,
     pub outline_buttons: bool,
     /// Button glyph when its toggle is on, and when off.
     pub glyph_on: Color32,
@@ -103,20 +111,24 @@ pub fn cube_ink(light: bool) -> CubeInk {
     cube_ink_on(if light { &theme::Tokens::LIGHT } else { &theme::Tokens::DARK }, light)
 }
 
-/// The cube greys for a ground, with the inks of a token table (#1120).
-/// The face and button greys are numbers the shader-like shading spans,
-/// not inks a theme names, so they stay with the ground.
+/// The cube inks for a ground, from a token table (#1120, #5425): the
+/// kit's panel, header, border, selection and control tokens for the
+/// surfaces, the cube keys for the inks. The brighter of header and
+/// border is the lit face on either ground.
 #[must_use]
 pub fn cube_ink_on(t: &theme::Tokens, light: bool) -> CubeInk {
-    let (face_base, face_span, hover_lift, button) =
-        if light { (165.0, 40.0, 30, 185) } else { (46.0, 46.0, 52, 46) };
+    let (face_shade, face_lit) = if light { (t.border, t.ink_alt) } else { (t.ink_alt, t.border) };
     CubeInk {
-        face_base,
-        face_span,
-        hover_lift,
+        disc: t.ink,
+        rim: if light { t.border } else { theme::with_alpha(t.border, DARK_RIM_ALPHA) },
+        face_shade,
+        face_lit,
+        face_hover: t.selection_bg,
         edge: t.cube_edge,
         label: t.cube_label,
-        button,
+        bar: theme::with_alpha(t.ink, BAR_ALPHA),
+        button: t.field_bg,
+        button_hover: t.field_hover,
         outline_buttons: light,
         glyph_on: t.cube_glyph_on,
         glyph_off: t.cube_glyph_off,
@@ -126,11 +138,40 @@ pub fn cube_ink_on(t: &theme::Tokens, light: bool) -> CubeInk {
     }
 }
 
+/// The dark rim's alpha: a quiet line, not a bright ring (revD).
+pub(crate) const DARK_RIM_ALPHA: u8 = 150;
+
+/// The opacity of the nav ribbon's panel ground over the 3D view.
+const BAR_ALPHA: u8 = 235;
+
 /// The cube greys and inks for the live theme's viewport ground.
 #[must_use]
 pub fn cube() -> CubeInk {
     let t = theme::current();
     cube_ink_on(&t, light_ground(t.viewport))
+}
+
+/// The ink of the viewport's hint line (#5231): chosen against the
+/// viewport ground that the line sits on, never against the panels. The
+/// table's hint ink, laid over the ground, when it reads at the body tier
+/// (`contrast::BODY`, 4.5:1); else the more readable of white and black on
+/// that ground. A theme whose viewport differs from its panels so keeps a
+/// readable hint.
+#[must_use]
+pub fn hint_ink(t: &theme::Tokens) -> Color32 {
+    let ground = t.viewport;
+    let ink = over(t.viewport_hint, ground);
+    if super::contrast::ratio(ink, ground) >= super::contrast::BODY { ink } else { super::contrast::on_fill(ground) }
+}
+
+/// `ink` (premultiplied, maybe translucent) laid over the opaque `ground`.
+fn over(ink: Color32, ground: Color32) -> Color32 {
+    let keep = 255 - u16::from(ink.a());
+    let ch = |i: u8, g: u8| {
+        let v = u16::from(i) + (u16::from(g) * keep + 127) / 255;
+        u8::try_from(v.min(255)).unwrap_or(u8::MAX)
+    };
+    Color32::from_rgb(ch(ink.r(), ground.r()), ch(ink.g(), ground.g()), ch(ink.b(), ground.b()))
 }
 
 /// The alpha of the veil over a hovered facet of the machined part.

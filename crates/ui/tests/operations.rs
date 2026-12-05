@@ -870,7 +870,7 @@ fn stitched_rows_say_which_ring() {
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 2, "one row per pick, annotated or not");
     for c in &chips {
-        assert!(c.label.ends_with(" · → ring 1"), "stitched row: {}", c.label);
+        assert!(c.label.ends_with(" · -> ring 1"), "stitched row: {}", c.label);
     }
 
     // Take one away and the note follows the truth: alone, the run

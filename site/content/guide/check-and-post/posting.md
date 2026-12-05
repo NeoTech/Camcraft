@@ -38,7 +38,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Mach4 | `mach4.cps` | Mach4 Mill | None dedicated |
 | RichAuto DSP A11 | `richauto.cps` | RichAuto DSP A11 router | None dedicated |
 | Mach3 | `mach3.cps` | Mach3 Mill | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch`; select the post manually and check the installed control |
-| Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, NC software 340490-03 | `fehlmann-picomax55.mch` |
+| Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
 | Tormach PathPilot Lathe | `tormach-lathe.cps` | PathPilot turning | `tormach-8l.mch`, `tormach-15l-slant-pro.mch`, `tormach-15lx-slant-pro.mch` |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
@@ -262,8 +262,19 @@ The DIN/ISO post:
   retracts with M92, writes M6 and stops with M0 at each tool change.
 
 The Klartext post writes drilling (cycle 200), rigid tapping (cycle
-207), floating tapping (cycle 206) and the dwell (cycle 9) for the iTNC
-530 NC 340490-03. Peck and deep holes post as explicit moves. An arc
+207), floating tapping (cycle 206) and the dwell (cycle 9) for each iTNC
+530 release from NC 340422. On NC 60642x-04, cycle 200 also gets
+`Q395=+0` (depth to the tool tip). The post refuses NC 340420 (cycle 247
+sets a datum there) and a release that the dialect table does not know.
+It also writes these cycles for a TNC 640 on a machine with the manual
+quill change. Cycle 200 gets `Q395=+0` from NC 34059x-04. Cycle 247 is
+`247 PRESETTING` from 34059x-08 (`247 DATUM SETTING` before). Cycles 206
+and 207 are `206 TAPPING` and `207 RIGID TAPPING` from 34059x-11
+(`.. NEW` before). On 34059x-09 and -10 the post refuses a tapping
+cycle, because the manuals of these releases show two name forms. The
+post refuses the TNC 320, the TNC 620 and the TNC7, and a TNC 640 with
+an automatic tool changer.
+Peck and deep holes post as explicit moves. An arc
 whose radii differ inside the arc tolerance of machine parameter MP 7431
 is accepted. Both posts refuse a tool number above the
 `tooling.max_tool_number` of the machine (254 on the Fehlmann Picomax 55).

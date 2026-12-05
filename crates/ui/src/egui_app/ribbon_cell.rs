@@ -60,7 +60,12 @@ pub fn cell(
     let start_px = clamp::range(pal.font_label, clamp::FONT);
     let min_px = clamp::range(pal.font_label_min, clamp::FONT).min(start_px);
     let galley = fit_label(ui, label, start_px, min_px, max_w, Color32::PLACEHOLDER);
-    let label_top = rect.top() + pal.glyph_px + 2.0;
+    // #5500: the glyph and its label stand in the cell box with a third of
+    // its spare height above them (the revD button), two thirds kept clear
+    // over the group name; a box shorter than both keeps them at its top.
+    let lift = ((rect.height() - pal.glyph_px - 2.0 - galley.size().y) / 3.0).floor().max(0.0);
+    let glyph_top = rect.top() + lift;
+    let label_top = glyph_top + pal.glyph_px + 2.0;
     let bx = cell_box(rect, label_top + galley.size().y, pal);
     let resp = ui.interact(bx, id, Sense::click_and_drag());
     let bg = if !enabled {
@@ -78,12 +83,16 @@ pub fn cell(
     if let Some(bg) = bg {
         painter.add(Shape::rect_filled(bx, pal.radius_widget, bg));
     }
+    // #5500, revD: a toggled cell wears the accent rim on its tint.
+    if enabled && toggled && bg == Some(pal.selection_bg) {
+        painter.rect_stroke(bx, pal.radius_widget, egui::Stroke::new(1.0, pal.selection_stroke), egui::StrokeKind::Inside);
+    }
     if let Some(tex) = icon {
         // The line art rides the theme's on-fill ink, not a hand-typed
         // white (M6.1 D). The enabled/disabled rule rides the alpha
         // (imgui's x1.0 / x0.45), on the chosen hue.
         let r = Rect::from_min_size(
-            Pos2::new(rect.left() + (rect.width() - pal.glyph_px) * 0.5, rect.top()),
+            Pos2::new(rect.left() + (rect.width() - pal.glyph_px) * 0.5, glyph_top),
             Vec2::splat(pal.glyph_px),
         );
         // A filled cell wears the on-fill ink; a plain glyph wears the

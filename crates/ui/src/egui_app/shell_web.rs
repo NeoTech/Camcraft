@@ -224,7 +224,9 @@ impl eframe::App for WebShell {
 
         // Size the 3D target from last frame's layout, like the native shell.
         let scale = f64::from(ui.ctx().pixels_per_point()).clamp(0.1, 8.0);
-        let want = view_pass::target_extent(self.viewport_points, scale);
+        // #5354: the ground under the cards when the view lies in it.
+        let points = super::view_lens::target_points(self.state.viewport_rect, self.state.ground_rect, self.viewport_points);
+        let want = view_pass::target_extent(points, scale);
         if view_pass::fit_target(&mut self.view, device, want) {
             // Rebind the SAME egui texture id to the recreated view.
             rs.renderer.write().update_egui_texture_from_wgpu_texture(
@@ -234,6 +236,8 @@ impl eframe::App for WebShell {
                 self.view_tex,
             );
         }
+        // #5354 review: the frame's ONE lens decision, for the target as sized.
+        super::view_lens::settle(&mut self.state, self.view.extent());
         if self.icons.is_none() {
             self.icons = Some(icons::IconSet::load(ui.ctx()));
         }

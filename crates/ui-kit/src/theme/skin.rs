@@ -3,7 +3,7 @@
 //! dark and light palettes (`solidcraft_theme::Tokens`), mapped onto this
 //! table's names at compile time. One place maps the chrome: grounds, text,
 //! hairlines, accent, field fills, selection, the viewport ground and the
-//! widget corner radius. The CAM-only groups (viewport furniture, overlays, tool
+//! corner radii. The CAM-only groups (viewport furniture, overlays, tool
 //! drawings with their refusal and warning inks, mount marks, the window
 //! close button) and the
 //! dense geometry (row and control heights, ribbon metrics, spacing) stay
@@ -50,6 +50,14 @@ const fn mix(a: Color32, b: Color32, num: u16) -> Color32 {
     Color32::from_rgb(ch(a.r(), b.r(), num), ch(a.g(), b.g(), num), ch(a.b(), b.b(), num))
 }
 
+/// The revD ribbon geometry of the built-in tables (#5500): the kit
+/// ribbon's tab row height, and the revD button's height and width cap
+/// (a 64-point pitch with the ribbon's 4-point gap, inside the kit's
+/// 54..76 button widths).
+pub const REVD_TAB_ROW: f32 = 30.0;
+pub const REVD_CELL_H: f32 = 40.0;
+pub const REVD_CELL_W: f32 = 60.0;
+
 /// Map SolidCraft palette `sc` onto CamCraft's token names. `base` is the
 /// classic table of the same ground: it gives every CAM-only colour and
 /// all geometry except the corner radii.
@@ -89,6 +97,22 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.font_caption = sc.font_panel;
     t.font_op_tab = sc.font_body;
     t.radius_widget = sc.radius_sm / 2;
+    // SolidCraft's window surface (`Container`, `Surface::Window`).
+    t.radius_window = sc.radius_xl;
+    // #5500, revD: the ribbon card. The tab row is the kit ribbon's
+    // (`TAB_ROW_HEIGHT`, 30), the button is the revD one (40 tall, a 20
+    // point line glyph over its label, 60 wide at most: revD's pitch),
+    // the group names stand in their own 18-point row under the buttons.
+    // The card is 88 points tall; crates/ui pins these against the kit.
+    t.ribbon_tab_h = REVD_TAB_ROW;
+    t.ribbon_cell_top_gap = 0.0;
+    t.cell_h = REVD_CELL_H;
+    t.cell_w = REVD_CELL_W;
+    t.glyph_px = 20.0;
+    t.ribbon_caption_gap = 0.0;
+    t.ribbon_caption_row_h = 18.0;
+    t.ribbon_bottom_gap = 0.0;
+    t.radius_menu = sc.radius_md;
     t
 }
 
@@ -120,6 +144,56 @@ pub fn on_accent(t: &Tokens) -> Color32 {
         sc.on_accent
     } else {
         crate::contrast::on_fill(t.accent)
+    }
+}
+
+/// SolidCraft's window chrome (its `Surface::Window` frame): the dialog
+/// hairline, the window shadow (`shell_shadow`) and the menu shadow (its
+/// `Container::menu_frame`). The fill is the panel ground and the corner
+/// radius is `radius_window` (both in the table).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowChrome {
+    pub stroke: egui::Stroke,
+    pub window_shadow: egui::Shadow,
+    pub popup_shadow: egui::Shadow,
+}
+
+/// [`WindowChrome`] for the two built-in tables; `None` for a theme file,
+/// which keeps egui's own shadows and the table's border.
+#[must_use]
+pub fn window_chrome(t: &Tokens) -> Option<WindowChrome> {
+    if !t.is_built_in() {
+        return None;
+    }
+    let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
+    let menu = egui::Shadow {
+        offset: [0, sc.space_14 as i8],
+        blur: (sc.space_24 + sc.space_12) as u8,
+        spread: 0,
+        color: sc.app_bar.gamma_multiply(0.18),
+    };
+    Some(WindowChrome { stroke: sc.primary_border(sc.dialog_border), window_shadow: sc.shell_shadow(), popup_shadow: menu })
+}
+
+/// The application bar's inks (SolidCraft's dark top bar, in both themes).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AppBar {
+    pub fill: Color32,
+    pub text: Color32,
+    pub hover: Color32,
+    pub open: Color32,
+}
+
+/// The menu bar's inks for table `t`: SolidCraft's app bar for the two
+/// built-in tables; a theme file keeps the strip ground and its own text,
+/// as before the skin (the file format has no app bar keys).
+#[must_use]
+pub fn app_bar(t: &Tokens) -> AppBar {
+    if t.is_built_in() {
+        let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
+        AppBar { fill: sc.app_bar, text: sc.app_bar_text, hover: sc.app_bar_hover, open: sc.app_bar_tab_active }
+    } else {
+        AppBar { fill: t.strip_fill(), text: t.text, hover: t.field_hover, open: t.field_active }
     }
 }
 
@@ -188,6 +262,7 @@ mod tests {
             assert_eq!(t.accent, sc.accent);
             assert_eq!(t.field_bg, sc.control_fill);
             assert_eq!(t.selection_bg, sc.accent_soft);
+            assert_eq!(t.radius_window, sc.radius_xl);
         }
     }
 
@@ -199,7 +274,23 @@ mod tests {
             assert_eq!(t.overlay_panel, c.overlay_panel);
             assert_eq!(t.control_height, c.control_height);
             assert_eq!(t.row_height, c.row_height);
-            assert_eq!(t.cell_h, c.cell_h);
+            // #5500: the ribbon card is revD's, 88 points tall.
+            assert_eq!(t.cell_h, REVD_CELL_H);
+            assert!((crate::theme::ribbon_h(&t) - 88.0).abs() < f32::EPSILON);
+        }
+    }
+
+    #[test]
+    fn the_app_bar_is_solidcraft_s_on_the_built_ins_only() {
+        assert_eq!(app_bar(&Tokens::DARK).fill, Sc::dark().app_bar);
+        assert_eq!(app_bar(&Tokens::LIGHT).fill, Sc::light().app_bar);
+        let mut file = Tokens::LIGHT;
+        file.ink_alt = Color32::from_rgb(240, 240, 240);
+        assert_eq!(app_bar(&file).fill, file.ink_alt);
+        // Its text reads on its fill in both themes.
+        for t in [Tokens::DARK, Tokens::LIGHT] {
+            let bar = app_bar(&t);
+            assert!(crate::contrast::ratio(bar.text, bar.fill) >= 4.5);
         }
     }
 

@@ -143,7 +143,7 @@ fn changing_controller_or_tool_procedure_keeps_the_previous_nc_file() {
 
     let source = include_str!("../../../assets/machines/fehlmann-picomax55.mch");
     for (from, to, diagnostic) in [
-        ("340490-03", "340490-04", "controller profile"),
+        ("340490-03", "340420-03", "controller profile"),
         ("manual-retract-top", "manual", "manual-retract-top"),
         ("manual-retract-top", "changer", "manual-retract-top"),
     ] {

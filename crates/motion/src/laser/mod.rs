@@ -107,7 +107,7 @@ pub fn laser_profile(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &
     p.door()?;
     let mut path = waterjet_profile(loops, chains, part, &p.as_sheet())?;
     path.notes.push(format!(
-        "laser: requested power {:.1} % of the source's maximum at {:.0} mm/min; no power record is posted yet",
+        "laser: requested power {:.1} % of the source's maximum at {:.0} mm/min",
         p.power, p.feed
     ));
     Ok(path)

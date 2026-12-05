@@ -65,8 +65,9 @@ part number, vendor, coating, helix angle and notes. These facts travel with
 the tool in a project and in a library. Import matches tools by name, not
 by part number.
 
-A tap stores its hand. The tap editor has a **Left-hand tap (posting
-unavailable)** checkbox; older tools are right-hand. The Haas post writes
+A tap stores its hand. The tap editor has a **Left-hand tap** checkbox.
+The row hint says that a post that does not declare `leftHandTapping`
+refuses this tap at posting. Older tools are right-hand. The Haas post writes
 a left-hand rigid tap as G74 under M04. Each other built-in post writes no
 left-hand tapping cycle, so CamCraft refuses a left-hand tap on it at
 posting, before any NC file is written. The message names the operation:

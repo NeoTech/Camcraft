@@ -27,12 +27,14 @@ pub(crate) use controls::*;
 pub(crate) use form::*;
 pub(crate) use status::*;
 pub(crate) use row_name::*;
-pub(crate) use scroll_gutter::keep_scroll_gutter;
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
+pub(crate) use scroll_gutter::keep_scroll_gutter;
 pub(crate) use solidcraft::{kit_bevel, kit_button, kit_checkbox, kit_dropdown, kit_frame_start, kit_number_field_preserving, kit_primary, solidcraft_check_row};
 #[cfg(test)]
 mod banner_tests;
+#[cfg(test)]
+mod form_seam_families;
 #[cfg(test)]
 mod form_seam_tests;
 #[cfg(test)]
@@ -57,7 +59,7 @@ pub(crate) enum ViewRow {
     Reset,
 }
 
-const ROWS: [ViewRow; 7] = [
+pub(crate) const ROWS: [ViewRow; 7] = [
     ViewRow::Viewport,
     ViewRow::Panel(Panel::Browser),
     ViewRow::Panel(Panel::Properties),
@@ -67,7 +69,7 @@ const ROWS: [ViewRow; 7] = [
     ViewRow::Reset,
 ];
 
-fn row_label(r: ViewRow) -> &'static str {
+pub(crate) fn row_label(r: ViewRow) -> &'static str {
     match r {
         ViewRow::Viewport => "Viewport",
         ViewRow::Panel(Panel::Browser) => "Browser",

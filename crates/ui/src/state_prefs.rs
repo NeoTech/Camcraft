@@ -38,6 +38,8 @@ impl State {
         self.prefs_store = Some(path);
         self.import_tool_holders = !stored.skip_tool_holders;
         self.ai_chat.offline_only = stored.ai_offline_only;
+        self.component_lib.custom = stored.component_library_dir.map(PathBuf::from);
+        self.reload_component_library();
         self.check_for_updates = stored.check_for_updates;
         self.show_start_tip = stored.show_start_tip;
         self.last_update_check_utc = stored.last_update_check_utc;
@@ -75,6 +77,7 @@ impl State {
             skip_tool_holders: !self.import_tool_holders,
             ai_offline_only: self.ai_chat.offline_only,
             cadmpeg_path: stated.cadmpeg_path,
+            component_library_dir: self.component_lib.custom.as_ref().map(|p| p.to_string_lossy().into_owned()),
             check_for_updates: self.check_for_updates,
             show_start_tip: self.show_start_tip,
             last_update_check_utc: self.last_update_check_utc,

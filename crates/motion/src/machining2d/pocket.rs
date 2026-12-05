@@ -16,7 +16,6 @@ use super::fillet_tally::corner_arc_radius;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide};
 use super::pocket_emit::{PocketWalks, emit_pocket_passes};
-use super::pocket_hsm_start::adaptive_passes_from;
 use super::pocket_zigzag::rest_passes;
 pub(crate) use super::pocket_plan::plan_passes;
 pub(super) use super::pocket_plan::non_sliver_center;
@@ -305,10 +304,14 @@ pub(super) fn pocket_over_with_relief(
     // set here, so the rings, the links and the entry read one side.
     let asked = side.start;
     let side = &super::ring_side::resolve(center, strategy, p.tool_diameter * 0.5, side)?;
-    // The HSM plan may choose where its entry stands (`pocket_hsm`).
+    // The HSM plan may choose where its entry stands (`pocket_hsm`); a
+    // proved hole seats it, or no hole is handed on (`adaptive_predrilled`).
+    let mut holes = holes;
     let (mut passes, strategy, room, joins) = match strategy {
         PocketStrategy::Adaptive => {
-            let (passes, notes, s, room, joins) = adaptive_passes_from(region, center, p, "this pocket", side)?;
+            let ((passes, notes, s, room, joins), served) =
+                super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes)?;
+            holes = served;
             notes.into_iter().for_each(|n| b.note(n));
             (passes, s, room, joins)
         }

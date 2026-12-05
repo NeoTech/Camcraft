@@ -210,6 +210,9 @@ pub use json::*;
 // #3645: the component table and the tool stacks on file.
 mod component_wire;
 pub use component_wire::*;
+mod content_hash;
+pub use content_hash::content_hash;
+pub(crate) use content_hash::content_hash_with_facts;
 mod assembly_wire;
 pub use assembly_wire::{assembly_from_dto, assembly_to_dto, stack_from_dto, LinkDto, MountDto};
 mod apply;

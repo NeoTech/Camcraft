@@ -5,16 +5,27 @@
 //! buttons under a divider. The per-side margins are shown only when
 //! "Per side" is ticked, and the source rows only for stock from a model.
 //! #2015: a Material group states the stock's workpiece material.
-//! Every change is a command: `SetStock` (Apply), `SetStockMaterial`, `StockFit` /
+//! Every change is a command: `SetStockPose` (Apply), `SetStockMaterial`, `StockFit` /
 //! `StockFitSides` (Fit to Models) and `DeleteByName` - the page only
-//! drafts and queues.
+//! drafts and queues. #5271: Fit to Models first queues the drafted
+//! `SetStockPose` (the one Apply builds), so a fit along a drafted-but-
+//! unapplied axis runs along that axis; undo walks both commands back.
+//! #5284 review: the page validates the WHOLE draft through the queued
+//! commands' own construction before it queues anything, so a refused
+//! draft queues nothing - the queue runs each command alone, with no
+//! stop after a refusal and no rollback.
 //!
 //! Provenance: behaviour specced from published CAM stock-setup practice;
 //! the layout is our own over the `layout` form helpers; no vendor material.
 
 use egui::{RichText, Ui, Vec2};
 
+use camcraft_app::commands::SetStock;
+use camcraft_app::geometry::Point3;
 use camcraft_app::model;
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
+use camcraft_app::stock_fit::{self, FitKind as StockFitKind};
 
 use crate::state::{CommandKind, ErrorScope, State};
 
@@ -186,22 +197,74 @@ fn actions(ui: &mut Ui, state: &mut State) {
 }
 
 fn apply(state: &mut State) {
-    let s = &state.stock_ui;
-    // #2576: the whole turn from the axis choice, never only a yaw.
-    let Some(rot) = s.draft_rot() else {
+    if let Some((shape, pos, rot)) = drafted(state) {
+        state.pending.push_back(CommandKind::SetStockPose { shape, pos, rot });
+    }
+}
+
+/// The draft as the one `SetStockPose` Apply and Fit send (#2576): the
+/// shape, its place and the whole turn from the axis choice. `None` -
+/// with a refusal shown - when the draft cannot land: a Custom angle
+/// that is not a number, or the `SetStock` construction refusing the
+/// shape, its place or the turn. The check IS the queued command's own
+/// construction, so the page cannot drift from what the dispatch will
+/// refuse, and a refused draft queues nothing.
+fn drafted(state: &mut State) -> Option<(StockShape, [f64; 3], [f64; 4])> {
+    let Some(rot) = state.stock_ui.draft_rot() else {
         state.refuse(ErrorScope::Setup, String::from("stock not set: a turn angle is not a number"));
-        return;
+        return None;
     };
-    let cmd = CommandKind::SetStockPose { shape: s.draft_shape(), pos: [s.x, s.y, s.z], rot };
-    state.pending.push_back(cmd);
+    let (shape, pos) = {
+        let s = &state.stock_ui;
+        (s.draft_shape(), [s.x, s.y, s.z])
+    };
+    let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
+    if let Err(err) = SetStock::new(&state.world, shape.clone(), location) {
+        state.refuse(ErrorScope::Setup, format!("stock not set: {err}"));
+        return None;
+    }
+    Some((shape, pos, rot))
 }
 
 fn fit(state: &mut State) {
-    let s = &state.stock_ui;
-    let cmd = if per_side(state) {
-        CommandKind::StockFitSides { sides: s.fit_sides }
-    } else {
-        CommandKind::StockFit { margin: s.fit_margin, shape: s.shape }
+    // #5271: the fit runs against the world's applied stock, so a drafted-
+    // but-unapplied axis (or shape, place or turn) must land first. Queue
+    // the same pose Apply sends, then the fit; the round-trip re-mirrors
+    // the applied pose, so the draft survives, and undo walks both back.
+    // #5284 review: the whole draft is validated BEFORE anything queues -
+    // the pose through its own `SetStock` construction (in `drafted`),
+    // the fit through `fit_command_turned` against the DRAFTED turn, the
+    // turn the pose lands before the fit runs. A refused draft queues
+    // nothing: no fit on an old pose, no stock change left behind.
+    let Some((shape, pos, rot)) = drafted(state) else { return };
+    let (radio, margin, sides, per) = {
+        let s = &state.stock_ui;
+        (s.shape, s.fit_margin, s.fit_sides, per_side(state))
     };
-    state.pending.push_back(cmd);
+    // From-model stock cannot be fitted (the dispatch refuses it by
+    // name; the fit group hides for it, the guard keeps the page's
+    // check equal to the dispatch's).
+    let kind = if radio == 2 {
+        state.refuse(
+            ErrorScope::Setup,
+            String::from("from-model stock follows its source: choose Box or Cylinder to fit"),
+        );
+        return;
+    } else if per {
+        StockFitKind::Sides(sides)
+    } else if radio == 1 {
+        StockFitKind::Cylinder(margin)
+    } else {
+        StockFitKind::Box(margin)
+    };
+    if let Err(why) = stock_fit::fit_command_turned(&state.world, kind, rot) {
+        state.refuse(ErrorScope::Setup, why);
+        return;
+    }
+    state.pending.push_back(CommandKind::SetStockPose { shape, pos, rot });
+    state.pending.push_back(if per {
+        CommandKind::StockFitSides { sides }
+    } else {
+        CommandKind::StockFit { margin, shape: radio }
+    });
 }

@@ -8,11 +8,12 @@
 //! Provenance: our own UI state over this repo's #1862 commands
 //! (`ImportDxf`, `MoveSketch`); no vendor material consulted.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use camcraft_app::commands::{AddQuickOp, CommandError, DxfOptions, EditSketchRecipe, ImportDxf, MoveSketch, RecipePlacement};
+use camcraft_app::commands::{AddQuickOp, CommandError, DxfOptions, EditSketchRecipe, ImportDxf, MoveChainsToLayer, MoveSketch, RecipePlacement, SplitSketch};
+use camcraft_app::geometry::sketch_chains::ChainId;
 use camcraft_app::operation::{Height, HeightReference, OpParams, OpType, seed_params};
 use camcraft_app::sketch_data::SketchData;
 use camcraft_app::sketch_recipe::SketchRecipe;
@@ -57,6 +58,10 @@ pub struct DxfUnitsPrompt {
 #[derive(Clone, Debug, Default)]
 pub struct SketchUi {
     pub drafts: BTreeMap<String, [f64; 3]>,
+    /// #5049: the chains ticked on each profile's row, for "Move chains to layer".
+    pub chain_picks: BTreeMap<String, BTreeSet<ChainId>>,
+    /// #5049: the target layer typed on each profile's row.
+    pub layer_drafts: BTreeMap<String, String>,
 }
 
 impl State {
@@ -119,6 +124,41 @@ impl State {
                 self.status = format!("placed {name} at X {x}, Y {y}, {angle_deg} deg on the stock top");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile not moved: {err}")),
+        }
+    }
+
+    /// Move `chains` of profile `name` to `layer` (made when new): one
+    /// `MoveChainsToLayer` (#5049). A refusal shows as its own text.
+    pub fn move_chains_to_layer(&mut self, name: &str, chains: &[ChainId], layer: &str) {
+        if chains.is_empty() {
+            self.refuse(ErrorScope::Setup, format!("DXF profile chains not moved: no chain of {name} is ticked"));
+            return;
+        }
+        match MoveChainsToLayer::new(&self.world, name, chains, layer) {
+            Ok(cmd) => {
+                let count = cmd.moved().len();
+                self.history.execute(&self.world, cmd);
+                self.doc_version += 1;
+                self.sketch_ui.chain_picks.remove(name);
+                self.status = format!("moved {count} chain(s) of {name} to layer {layer}");
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile chains not moved: {err}")),
+        }
+    }
+
+    /// Split profile `name` into one profile for each part: one
+    /// `SplitSketch` (#5049). A refusal shows as its own text.
+    pub fn split_sketch(&mut self, name: &str) {
+        match SplitSketch::new(&self.world, name) {
+            Ok(cmd) => {
+                let parts: Vec<String> = cmd.parts().map(str::to_owned).collect();
+                self.history.execute(&self.world, cmd);
+                self.doc_version += 1;
+                self.sketch_ui.chain_picks.remove(name);
+                self.sketch_ui.drafts.remove(name);
+                self.status = format!("split {name} into {}", parts.join(", "));
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile not split: {err}")),
         }
     }
 
