@@ -70,8 +70,8 @@ fn the_shipped_example_parses() {
     // #005200. The exact number IS the law: pinned so a changed
     // arithmetic is a changed test, never a silent restyle. #655: the
     // dark base is SolidCraft's, whose pressed fill is its soft accent,
-    // so the step (and the pin) is #0D2E00.
-    assert_eq!(theme.tokens.field_active, Color32::from_rgb(0x0D, 0x2E, 0x00));
+    // so the step (and the pin) is #0D2E00; #5546 moved the base accent, so it is #205600.
+    assert_eq!(theme.tokens.field_active, Color32::from_rgb(0x20, 0x56, 0x00));
     assert_eq!(theme.tokens.radius_widget, 3);
     assert_eq!(theme.tokens.glyph_px, 22.0);
     // Untouched fields keep the dark column's numbers.
@@ -184,6 +184,23 @@ fn colours_override_by_name() {
     assert_eq!(t.tokens.well, Color32::from_rgba_unmultiplied(0x0A, 0x0B, 0x0C, 0xFF));
     assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xAA, 0xBB, 0xCC));
     assert_eq!(t.tokens.accent, Tokens::DARK.accent, "untouched stays dark");
+}
+
+/// #5546: an old theme file (made before the built-in accent moved) still
+/// loads, keeps the accent it spells, and its text on that accent still
+/// reads at the body tier (`on_accent` is `on_fill` for a file).
+#[test]
+fn an_old_theme_file_keeps_its_accent() {
+    let t = tf::parse_text(
+        r##"{"format":"camcraft-theme/1","descriptor":{"name":"Old"},"base":"dark",
+            "colors":{"accent":"#3A88EE"}}"##,
+        "old",
+    )
+    .expect("an old file must parse");
+    assert_eq!(t.tokens.accent, Color32::from_rgb(0x3A, 0x88, 0xEE));
+    assert!(!t.tokens.is_built_in());
+    let r = camcraft_ui::egui_app::contrast::ratio(camcraft_ui::egui_app::theme::on_accent(&t.tokens), t.tokens.accent);
+    assert!(r >= camcraft_ui::egui_app::contrast::BODY, "{r:.2}:1");
 }
 
 /// Unknown schema keys are reported, unknown TOKENS are refusals -

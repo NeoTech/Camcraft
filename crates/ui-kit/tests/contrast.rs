@@ -25,11 +25,13 @@ fn both_builtin_columns_clear_their_own_gate() {
     assert_eq!(contrast::readable(&Tokens::LIGHT), None, "light must read");
     assert!((contrast::ratio(Color32::BLACK, Color32::WHITE) - 21.0).abs() < 0.01, "the formula's ceiling");
     assert!((contrast::ratio(Color32::WHITE, Color32::WHITE) - 1.0).abs() < 0.001, "and its floor");
-    // #655: SolidCraft's dark accent is light enough that black reads
-    // better on it (5.9:1 against white's 3.5:1).
-    assert_eq!(contrast::on_fill(Tokens::DARK.accent), Color32::BLACK);
-    // and on its light accent too (4.8:1 against 4.4:1).
-    assert_eq!(contrast::on_fill(Tokens::LIGHT.accent), Color32::BLACK);
+    // #5546: the built-in accents hold white text at 4.5:1 (4.54:1 dark,
+    // 4.52:1 light); `on_fill` picks the better of the two inks, which
+    // is black by a hair on both (4.6:1), and either one passes.
+    for t in [Tokens::DARK, Tokens::LIGHT] {
+        assert!(contrast::ratio(Color32::WHITE, t.accent) >= contrast::BODY);
+        assert!(contrast::ratio(contrast::on_fill(t.accent), t.accent) >= contrast::BODY);
+    }
     // On the hover accent (one step lighter) white never read 4.5:1 -
     // 3.8 dark, 4.3 light - while black clears both. Since #4655 the
     // pressed fill is no longer the hover accent (see the strong-text
@@ -54,7 +56,7 @@ fn the_follow_law_round_trips_and_translates() {
     let rust = Color32::from_rgb(0xC0, 0x50, 0x4D);
     let hover = contrast::follow(rust, &Tokens::DARK, Tokens::DARK.accent_hover);
     // #655: the dark base is SolidCraft's palette, so its hover step is.
-    assert_eq!(hover, Color32::from_rgb(0xCB, 0x74, 0x59));
+    assert_eq!(hover, Color32::from_rgb(0xCA, 0x74, 0x67));
     assert!(contrast::luma(hover) > contrast::luma(rust), "hover lifts");
 }
 
@@ -70,12 +72,12 @@ fn an_accent_only_file_derives_its_family_and_says_so() {
         "rust",
     )
     .expect("a red accent is legal - the derivation carries the family with it");
-    assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xCB, 0x74, 0x59)); // lifts (#655 dark base)
+    assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xCA, 0x74, 0x67)); // lifts (#655 dark base)
     assert_eq!(t.tokens.selection_stroke, t.tokens.accent_hover, "the stroke rides the hover");
     // #655: the dark base's pressed fill is its soft accent, as is its
     // selection fill, so both translate to the same red.
-    assert_eq!(t.tokens.field_active, Color32::from_rgb(0xBD, 0x00, 0x00));
-    assert_eq!(t.tokens.selection_bg, Color32::from_rgb(0xBD, 0x00, 0x00));
+    assert_eq!(t.tokens.field_active, Color32::from_rgb(0xBF, 0x00, 0x00));
+    assert_eq!(t.tokens.selection_bg, Color32::from_rgb(0xBF, 0x00, 0x00));
     assert_eq!(t.notes.len(), 4, "{:?}", t.notes); // hover, active, bg, stroke
     for kw in ["accent_hover", "field_active", "selection_bg", "selection_stroke"] {
         assert!(t.notes.iter().any(|n| n.contains(kw)), "{:?}", t.notes);

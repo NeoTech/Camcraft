@@ -30,9 +30,9 @@ fn the_accent_label_is_semibold_where_its_ink_takes_the_bold_tier() {
         assert_eq!(font.family, semibold, "the accent label is drawn semibold");
         let r = contrast::ratio(ink, t.accent);
         assert!(r >= tier(&font.family), "{r:.2}:1 for {:?}", font.family);
-        // White on the built-in accent is under the body tier: the
-        // semibold face is what makes it pass.
-        assert!(r < contrast::BODY, "{r:.2}:1 now clears 4.5:1; the face rule may relax");
+        // #5546: white on the built-in accent clears the body tier, so
+        // the semibold face is looks only, not what makes it pass.
+        assert!(r >= contrast::BODY, "{r:.2}:1 on the built-in accent");
     }
 }
 
