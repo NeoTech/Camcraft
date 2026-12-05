@@ -1,5 +1,5 @@
-# Cut (#1413): the release gate tier of a cut, run on a self-hosted Linux
-# runner instead of the maintainer's checkout, then the tag and the release
+# Cut (#1413): the release gate tier of a cut, run on self-hosted Linux
+# runners instead of the maintainer's checkout, then the tag and the release
 # build. Two manual starts per cut (AGENTS.md "A cut goes PR review -> merge
 # to main -> tag"):
 #   stage=gate  before the release PR merges: checks out release/vX.Y.0 and
@@ -23,6 +23,16 @@
 # jobs run exactly as on a pushed tag. release.yml is unchanged.
 # The UI pixel-snapshot lanes are left out (goldens made on Windows) and stay
 # a local step at the cut, as do the Windows arms of per-OS pinned readings.
+# Sharded (#5153): the gate stage runs one job for each entry of the repository
+# variable CUT_GATE_RUNNERS, a JSON list of runner label lists, and each job
+# runs `cargo xtask gate release --lane k/n`: every step of the release plan is
+# in exactly one lane. The verdict job needs a green lane record from every
+# lane, and records the tested tip only then. With the variable unset the list
+# is the cut runner alone: one lane, as before. A lane may name
+# camcraft-post-merge, whose post-merge gate yields while a cut is queued or
+# running; only the maintainer sets a repository variable.
+# The guard job refuses a list with any other runner class, or more than 16
+# lanes, before a lane starts (cargo xtask cut-runners, #5153).
 # Provenance: our own release law (AGENTS.md "Commits and Releases"); GitHub's
 # public Actions documentation for the workflow syntax.
 name: Cut
@@ -60,9 +70,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  gate:
+  guard:
+    # #5153: a lane may name camcraft-post-merge (the looser #3253 rule), and
+    # nothing else. This job refuses a list with another runner class, or more
+    # lanes than the plan can use, before any lane starts. The gate waits for
+    # it, and the verdict job names a refused list.
     if: ${{ inputs.stage == 'gate' }}
     runs-on: [self-hosted, camcraft-cut]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: The runner list is allowed
+        shell: bash
+        env:
+          LANES: ${{ vars.CUT_GATE_RUNNERS }}
+        run: |
+          set -o pipefail
+          printf '%s' "$LANES" | cargo xtask cut-runners --max 16
+
+  gate:
+    if: ${{ inputs.stage == 'gate' }}
+    needs: guard
+    # One job for each entry of CUT_GATE_RUNNERS (see the header). The gate
+    # commands are byte-identical to a single run: `--lane k/n` deals the same
+    # release plan, and a lane that fails does not stop the other lanes, so
+    # the verdict has a record from each one.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(vars.CUT_GATE_RUNNERS || '[["self-hosted","camcraft-cut"]]') }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     permissions:
       contents: read
@@ -93,7 +135,9 @@ jobs:
             echo "::error::tag v$VERSION already exists"; exit 1
           fi
           echo "tip=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-          echo "release/v$VERSION at $(git rev-parse HEAD), version $ver"
+          # The verdict job needs the same tested tip from every lane.
+          git rev-parse HEAD > lane-tip.txt
+          echo "release/v$VERSION at $(git rev-parse HEAD), version $ver, lane ${{ strategy.job-index + 1 }}/${{ strategy.job-total }}"
       - name: Release gate tier (no pixel snapshots)
         shell: bash
         # The UI suites open windows: under a runner service with no display
@@ -101,7 +145,7 @@ jobs:
         # requirements). sccache comes from the runner's own environment.
         run: |
           set -o pipefail
-          args=(xtask gate release --no-snapshots)
+          args=(xtask gate release --no-snapshots --lane "${{ strategy.job-index + 1 }}/${{ strategy.job-total }}")
           if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
           wrap=()
           if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
@@ -116,27 +160,83 @@ jobs:
           note=""
           if [ "$DRY_RUN" = true ]; then note=" (dry run: plan only)"; fi
           {
-            echo "### Release gate v$VERSION at ${tip:-unknown}$note"
+            echo "### Release gate v$VERSION at ${tip:-unknown}, lane ${{ strategy.job-index + 1 }}/${{ strategy.job-total }}$note"
             echo '```'
             sed -n '/^== gate summary/,$p' gate-output.txt 2>/dev/null || echo "no gate output"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Gate logs
+      - name: Lane logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gate-logs-v${{ inputs.version }}-${{ github.run_attempt }}
+          name: cut-lane-${{ strategy.job-index + 1 }}
           path: |
             gate-logs/
             gate-output.txt
+            lane-tip.txt
           if-no-files-found: warn
-      - name: Record the tested tip for the tag stage
+
+  verdict:
+    # One verdict from the lane records (#2908): green only when every lane
+    # reports green, and the tagged tree is the tree that every lane tested.
+    # It runs after a failed lane too, so its summary names that lane.
+    if: ${{ always() && inputs.stage == 'gate' }}
+    needs: gate
+    runs-on: [self-hosted, camcraft-cut]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read   # download the lane artifacts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Lane records
+        if: ${{ !inputs.dry_run }}
+        uses: actions/download-artifact@v4
+        with:
+          path: lanes
+      - name: One verdict from the lanes
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        run: |
+          set -o pipefail
+          set +e
+          cargo xtask gate-verdict lanes 2>&1 | tee verdict.txt
+          code=${PIPESTATUS[0]}
+          {
+            echo "### Release gate v$VERSION: one verdict from the lanes"
+            echo '```'
+            cat verdict.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: 'Dry run: the lanes printed their plans'
+        if: ${{ inputs.dry_run }}
+        shell: bash
+        run: |
+          echo "Dry run: each lane printed its plan; no lane record is written and nothing is tagged." >> "$GITHUB_STEP_SUMMARY"
+      - name: One tested tip from every lane
         if: ${{ success() && !inputs.dry_run }}
         shell: bash
         run: |
-          printf '%s\n' "$tip" > cut-tip.txt
+          set -euo pipefail
+          shopt -s nullglob
+          files=(lanes/cut-lane-*/lane-tip.txt)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::no lane artifact was downloaded: the gate did not reach its last step, or the runner guard refused the list"; exit 1
+          fi
+          tips=$(for f in "${files[@]}"; do tr -d '[:space:]' < "$f"; echo; done | sort -u)
+          if [ "$(printf '%s\n' "$tips" | grep -c . || true)" -ne 1 ]; then
+            echo "::error::the lanes tested different commits:"; printf '%s\n' "$tips"; exit 1
+          fi
+          if ! printf '%s' "$tips" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::a lane recorded no commit ('$tips')"; exit 1
+          fi
+          printf '%s\n' "$tips" > cut-tip.txt
           {
-            echo "Green. Tested tip: \`$tip\`."
+            echo "Green. All ${#files[@]} lanes tested \`$tips\`."
             echo "Next: open and merge the release PR without pushing again, then start this workflow with stage=tag, version $VERSION."
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -145,6 +245,13 @@ jobs:
           name: cut-tip-v${{ inputs.version }}
           path: cut-tip.txt
           if-no-files-found: error
+      - name: Lane logs, as one set
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-logs-v${{ inputs.version }}-${{ github.run_attempt }}
+          path: lanes/
+          if-no-files-found: warn
 
   tag:
     if: ${{ inputs.stage == 'tag' }}

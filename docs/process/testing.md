@@ -167,7 +167,16 @@ tests are in `crates/ui/tests/`; they start the real app through
 - **The cut runner**, **The post-merge gate** and **The PR test runner**
   are self-hosted. The `runners` skill has their installation, labels and
   safety rules.
-  - `cut.yml` runs the release tier of a cut on `[self-hosted, camcraft-cut]`: only a runner given that label takes it, never a post-merge or PR-test runner (#3253).
+  - `cut.yml` runs the release tier of a cut in lanes. Each lane names its
+    runner class in the repository variable `CUT_GATE_RUNNERS`, a JSON list
+    of label lists (default: `[["self-hosted","camcraft-cut"]]`). A lane may
+    name `camcraft-cut` or `camcraft-post-merge`, never `camcraft-pr-test`
+    and never a GitHub-hosted runner (#3253). A guard job refuses any other
+    entry and more than 16 lanes before a lane starts (`cargo xtask
+    cut-runners`, #5153). The post-merge gate yields
+    while a cut is queued or running. The verdict job and the tag stage stay
+    on `camcraft-cut`, so a cut needs a cut runner. Only the maintainer sets
+    the variable.
   - `post-merge.yml` runs the batch tier on each push to `main`, on the
     runner label `camcraft-post-merge`.
   - `pr-test.yml` (`workflow_dispatch` only) builds and tests a PR for a
