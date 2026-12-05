@@ -18,7 +18,7 @@ use super::layout::leaf_rect;
 use super::*;
 use crate::state::{LayoutRequest, PanelSetupAsk};
 
-type H = Harness<'static, ShellUi>;
+pub(super) type H = Harness<'static, ShellUi>;
 
 /// The plan's target screen (#4245): 1366 x 768.
 fn harness() -> H {
@@ -226,7 +226,7 @@ fn an_older_setup_loads_with_every_pane_unfolded() {
 // ------------------------------------------------ the state on the chips
 
 /// The seeded shell (Contour1, generated) at the plan's screen size.
-fn seeded() -> H {
+pub(super) fn seeded() -> H {
     let mut h = Harness::builder()
         .with_size(Vec2::new(1366.0, 768.0))
         .build_ui_state(frame, ShellUi::seeded());
@@ -269,7 +269,7 @@ fn seed_warnings(h: &H) -> usize {
 }
 
 /// The texts painted on the pill of the folded pane `tab` (#5230).
-fn chip_texts(h: &H, tab: &Tab) -> Vec<String> {
+pub(super) fn chip_texts(h: &H, tab: &Tab) -> Vec<String> {
     let Some(pill) = chip(h, tab.title()) else { panic!("{} is folded to a pill", tab.title()) };
     super::structural::painted(h).into_iter().filter(|(_, p)| pill.expand(1.0).contains(*p)).map(|(t, _)| t).collect()
 }
@@ -282,7 +282,7 @@ fn a_stale_operation_shows_on_the_folded_browser_chip() {
     let texts = chip_texts(&h, &Tab::Browser);
     // The seed's toolpath has warnings, which the chip counts (#4503), so
     // it is not "Up to date" and it is not stale either.
-    let want = format!("\u{26A0} {} warnings", seed_warnings(&h));
+    let want = format!("\u{26A0} 1 post refused \u{b7} {} warnings", seed_warnings(&h));
     assert!(texts.contains(&want), "a current job: {texts:?}");
     make_stale(&mut h);
     let texts = chip_texts(&h, &Tab::Browser);
@@ -298,7 +298,8 @@ fn the_folded_properties_chip_names_the_operation_state() {
     assert!(h.state_mut().dock.fold(&Tab::Properties));
     h.run_steps(3);
     let texts = chip_texts(&h, &Tab::Properties);
-    assert!(texts.iter().any(|t| t == "\u{2714} Up to date"), "the open operation is current: {texts:?}");
+    // The seed's current toolpath is refused by the post (#5488).
+    assert!(texts.iter().any(|t| t.starts_with("\u{26A0} Post refused")), "the open operation is refused: {texts:?}");
     make_stale(&mut h);
     let texts = chip_texts(&h, &Tab::Properties);
     assert!(texts.iter().any(|t| t == "\u{26A0} Needs regenerate"), "the open operation needs work: {texts:?}");
@@ -355,7 +356,7 @@ fn a_never_generated_operation_shows_on_both_folded_chips() {
     }
     h.run_steps(3);
     let browser = chip_texts(&h, &Tab::Browser);
-    let want = format!("\u{26A0} 1 not generated \u{b7} {} warnings", seed_warnings(&h));
+    let want = format!("\u{26A0} 1 post refused \u{b7} 1 not generated \u{b7} {} warnings", seed_warnings(&h));
     assert!(browser.contains(&want), "Browser: {browser:?}");
     let props = chip_texts(&h, &Tab::Properties);
     assert!(props.iter().any(|t| t == "\u{26A0} Not generated"), "Properties: {props:?}");

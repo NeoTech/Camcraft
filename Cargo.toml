@@ -135,6 +135,8 @@ truck-meshalgo = { version = "=0.4.0", default-features = false, features = ["te
 # handles have no accessible name, and the test harness skips only those
 # (crates/ui/src/egui_app/test_harness.rs).
 [patch.crates-io]
+# Keep the published wrapper and sys versions; fix its target C character cast (#5510).
+flecs_ecs = { path = "vendor/flecs_ecs" }
 ecolor = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
 eframe = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
 egui = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }

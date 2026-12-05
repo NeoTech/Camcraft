@@ -212,6 +212,24 @@ fn rule_text(rel: &str, name: &str) -> String {
 }
 
 #[test]
+fn path_kernel_on_main_states_the_d2_switch_points() {
+    // Decision D2 of #4882, restored by #5468. The two cases stay distinct.
+    let rule = rule_text("docs/process/issues.md", "Path kernel on main");
+    assert!(
+        rule.contains("The switch is a runtime setting, not a build option."),
+        "the switch must be a runtime setting, not a build option"
+    );
+    assert!(
+        rule.contains("An unknown setting name gives a warning, and the old planner runs."),
+        "an unknown setting name must warn and use the old planner"
+    );
+    assert!(
+        rule.contains("refused by name"),
+        "a named operation that the kernel cannot plan stays refused by name"
+    );
+}
+
+#[test]
 fn the_rules_of_5369_keep_their_safeguards() {
     // Each rule of #5369 is in its layer, with the safeguard that keeps it from loosening more.
     let pins: &[(&str, &str, &[&str])] = &[

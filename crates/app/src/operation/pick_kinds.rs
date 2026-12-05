@@ -116,16 +116,15 @@ impl KindInfo {
             OpType::Finish3D => PickCapability::Raster,
             // #3329 slice 1: the chain cut first and the chain cut last.
             OpType::Deburr => PickCapability::Chain,
-            // #3325: the traced/engraved loop cut first and the loop cut last,
-            // each from its point nearest the pick.
-            OpType::Trace | OpType::Engrave => PickCapability::Chain,
+            // #3325: the closed loop cut first or last, each at the place
+            // nearest the pick. Picked 2D Chamfer is a closed-ring seam.
+            OpType::Trace | OpType::Engrave | OpType::Chamfer2D => PickCapability::Chain,
             // #3329 slice 3: the descent place of each level's first
             // pass, and the end of the last pass.
             OpType::Pocket3D => PickCapability::Region,
             OpType::Pocket
             | OpType::Adaptive2D
             | OpType::Offset2D
-            | OpType::Chamfer2D
             | OpType::Circular
             | OpType::MultiAxisDeburr
             | OpType::Swarf
@@ -301,10 +300,16 @@ impl OpParams {
                 OpParams::Slot { tilt: Some(_), .. } => Some("slot"),
                 OpParams::Trace { tilt: Some(_), .. } => Some("trace"),
                 OpParams::Engrave { tilt: Some(_), .. } => Some("engrave"),
+                OpParams::Chamfer2D { tilt: Some(_), .. } => Some("2D Chamfer"),
                 _ => None,
             };
             if let Some(kind_word) = tilted_what {
                 return Some(format!("a {what} point is not taken on a tilted (3+2) {kind_word} yet - clear it or the tilt"));
+            }
+            if matches!(self, OpParams::Chamfer2D { minimum_cone_radius, .. } if *minimum_cone_radius != 0.0) {
+                return Some(format!(
+                    "2D Chamfer: a {what} point requires a zero tip offset - clear it or set the tip offset to zero"
+                ));
             }
             if !cap.takes(role) {
                 let why = match cap {

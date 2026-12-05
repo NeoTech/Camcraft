@@ -19,6 +19,9 @@
 use crate::machining2d::Lead;
 
 mod params;
+mod typed_hole;
+
+pub use typed_hole::{HOLE_EXISTS, TypedHole};
 
 /// Where the cutter radius is taken off the contour (M13.11). In the
 /// computer, the generator walks the cutter-centre path and the control
@@ -139,6 +142,12 @@ pub struct Approach {
     /// the default, every earlier file - steps by the full stepdown and
     /// keeps the remainder in the last step.
     pub equal_steps: bool,
+    /// A typed pre-drilled entry point (#1449, the 2-D pocket only, read
+    /// with [`Self::predrilled`]): a hole that no drilling operation of
+    /// the program proves, taken on the user's explicit choice
+    /// [`TypedHole::exists`] only. `None` - the default - is no typed
+    /// point.
+    pub typed_hole: Option<TypedHole>,
     // --- D: feeds and engagement at entry ---
     /// Feed of ramp, helix and arc descents (mm/min); `0` is the cutting
     /// feed.

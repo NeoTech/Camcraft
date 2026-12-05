@@ -32,6 +32,7 @@ pub mod rules;
 pub mod rules_apply;
 pub mod tabs;
 pub mod tabs_auto;
+mod tabs_suppress;
 
 use crate::cl::ContourRole;
 use crate::machining2d::GenError;

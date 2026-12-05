@@ -158,7 +158,7 @@ fn check_op_tabs(tag: &str, pal: theme::Tokens, exp: OpTabExpect) {
     let sel = shapes
         .iter()
         .find_map(|s| match s {
-            egui::Shape::Rect(r) if r.fill == pal.accent => Some(r.clone()),
+            egui::Shape::Rect(r) if r.fill == pal.accent_fill() => Some(r.clone()),
             _ => None,
         })
         .unwrap_or_else(|| panic!("{tag} selected tab fill"));

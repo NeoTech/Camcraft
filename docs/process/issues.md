@@ -162,12 +162,14 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
 - **Path kernel on main** (#4882, `RECOMMENDED.md` `## #4882`). Path-kernel
   work lands on `main` through ordinary PRs (`issue/N-<slug>` off
   `origin/main`). **Side branch** does not apply to path-kernel work.
-  - Each operation uses its own runtime setting name (off by default). A
-    named operation that the kernel cannot plan is refused by name (no
-    silent fallback to the old planner). Each path planned behind the setting
-    is marked `"experimental"` in the status line and operation list; it can
-    be shown and simulated, while posting is refused on app, script, CLI and
-    MCP with the operation and setting named until its switch PR.
+  - Each operation uses its own runtime setting name (off by default). The
+    switch is a runtime setting, not a build option. An unknown setting name
+    gives a warning, and the old planner runs. A named operation that the
+    kernel cannot plan is refused by name (no silent fallback to the old
+    planner). Each path planned behind the setting is marked `"experimental"`
+    in the status line and operation list; it can be shown and simulated,
+    while posting is refused on app, script, CLI and MCP with the operation
+    and setting named until its switch PR.
   - Each operation keeps its own recipe file, test module, baseline files and
     known-fail markers. Shared lists (setting names, law registry) add one
     line per operation so PRs merge without conflicts.

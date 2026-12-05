@@ -108,7 +108,9 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
             hide_tip: "Hide the Donate link until the next start",
             name: donate::DONATE,
             hide_name: HIDE_DONATE,
-            fill: pal.accent,
+            // #5546: the kit paints the label in its app bar text, not in
+            // `ink`; this fill carries that text at 4.5:1, hovered too.
+            fill: pal.accent_fill(),
             ink: theme::on_accent(pal),
         });
     }

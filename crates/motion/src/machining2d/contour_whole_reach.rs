@@ -185,6 +185,7 @@ mod tests {
             blend_radius: None,
             links: crate::links::Links::PLANAR,
             picks: Default::default(),
+            stock_footprint: None,
         };
         let outer = rect_region(-20.0, -20.0, 20.0, 20.0);
         let band = prepare_band(&outer, &p).expect("band");

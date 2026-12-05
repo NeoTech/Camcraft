@@ -4,10 +4,11 @@
 
 use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 
-use super::descent::{self, Ask, descend};
+use super::descent::{self, Ask};
 use super::hsm;
 use super::level_ctx::{LevelCtx, feed_leg, walk_pass};
 use super::params::{Entry3D, Pocket3DParams};
+use super::predrilled;
 use super::reentry;
 use super::level_seam::{self, LevelSeam};
 use super::rest::{level_target, mask_center};
@@ -21,7 +22,7 @@ use crate::entry::chord_hits_plan;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::links::{Link, LinkTally, NOT_PROVED, TOO_LONG};
-use crate::machining2d::{chord_clears, AdaptiveMethod, GenError};
+use crate::machining2d::{chord_clears, AdaptiveMethod, GenError, PreHole};
 use crate::stock_sim::Columns;
 
 /// One ladder run: the level loop shared by both entry points. `zs` is
@@ -66,7 +67,7 @@ use crate::stock_sim::Columns;
 /// they cut nothing. See `machining3d::entry::pocket3d_offset`.
 // One slot per law the run threads: the model, the plan, the planes, the
 // rest mask, the program mask, the tip source (M2.5 F's `shell`), the
-// start - flat reads for one walk, like the march kernel's ten.
+// start, the proved holes (#1449) - flat reads for one walk.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ladder(
     facets: &[Triangle],
@@ -83,6 +84,7 @@ pub(super) fn ladder(
     method: AdaptiveMethod,
     axial_leave: f64,
     picks: Option<&LevelSeam>,
+    holes: &[PreHole],
 ) -> Result<Toolpath, GenError> {
     let r = p.tool_diameter * 0.5;
     let hop_z = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
@@ -172,9 +174,10 @@ pub(super) fn ladder(
                 c
             }
         };
-        let center = match mask {
-            None => center,
-            Some(dex) => mask_center(center, dex, z, r)?,
+        // #1449: `open` keeps the unmasked area - a proved hole is air the mask drops.
+        let (open, center) = match mask {
+            None => (None, center),
+            Some(dex) => ((!holes.is_empty()).then(|| center.clone()), mask_center(center, dex, z, r)?),
         };
         if center.is_empty() {
             masked_empty = true;
@@ -190,14 +193,11 @@ pub(super) fn ladder(
             .map_err(|e| e.with_ghost_moves(b.moves()))?;
         // #3329: the picks seat the plan's own passes (`level_seam`).
         let moved = picks.map_or(Ok(Vec::new()), |sm| level_seam::seat_plan(sm, &mut lp, p, z))?;
+        let hole = predrilled::seat(&mut b, &mut lp, holes, open.as_ref().unwrap_or(&center), p, z); // #1449: the plan seated on a proved hole
         let passes = &lp.passes;
         let level_p = lp.params(p);
-        let Some(first_pass) = passes.first() else {
-            continue;
-        };
-        let Some(&entry) = first_pass.first() else {
-            continue;
-        };
+        let Some(first_pass) = passes.first() else { continue };
+        let Some(&entry) = first_pass.first() else { continue };
         // The plane an entry descends from: the previous cutting level's
         // own, or - nothing has cut below the surface yet - the safe
         // plane. The superset law makes both honest: room at the
@@ -263,7 +263,7 @@ pub(super) fn ladder(
                 // stands within the disc there), crossing none of the
                 // previous level's paths (cut at that plane), within the
                 // stay-down limit; else lift to the retract plane, named.
-                let s = descent::start(&lvl, &ask, leg);
+                let s = hole.unwrap_or_else(|| descent::start(&lvl, &ask, leg));
                 let proof = if !p.links.within_stay_down((s.x - leg.x).hypot(s.y - leg.y)) {
                     Err(TOO_LONG)
                 } else if (s.x == leg.x && s.y == leg.y)
@@ -296,7 +296,7 @@ pub(super) fn ladder(
         if p.links.approach.engagement_scale() < 1.0 {
             lvl.settle.set(p.tool_diameter);
         }
-        let dove = descend(&mut b, &lvl, &ask);
+        let dove = predrilled::descend(&mut b, &lvl, &ask, hole);
         if let Some(sm) = picks {
             sm.descent(dove, z, p.tool_diameter)?;
             level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets)?;

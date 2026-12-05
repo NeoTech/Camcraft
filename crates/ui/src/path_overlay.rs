@@ -13,6 +13,7 @@
 
 use std::sync::{Arc, Mutex, Weak};
 
+use camcraft_app::cl::MoveKind;
 use camcraft_app::geometry::Triangle;
 use camcraft_app::model;
 use camcraft_app::schema::Toolpath;
@@ -200,6 +201,42 @@ impl PathLineCache {
     }
 }
 
+/// Does the viewport draw this operation's path now? Not when its browser
+/// eye hides it; the selected path always, the others under "Show all
+/// toolpaths". One predicate for the lines and for the move-type key
+/// (#5505), so the key never lists a kind that is not drawn.
+fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
+    !(state.hidden_paths.iter().any(|h| h == name) || state.op_hidden_by_setup(name))
+        && (state.show_all_paths || model::is_selected(&state.world, entity))
+}
+
+/// The move kinds of the paths the viewport draws now, in the key's order
+/// (Feed, Plunge, Rapid); a kind with no move in a shown path is not in
+/// the list (#5505).
+#[must_use]
+pub(crate) fn shown_move_kinds(state: &State) -> Vec<MoveKind> {
+    let mut seen = [false; 3];
+    for (name, entity) in camcraft_app::setup::operation_order(&state.world) {
+        if !path_shown(state, &name, &entity) {
+            continue;
+        }
+        model::with_toolpath(&state.world, &entity, |tp: &Toolpath| {
+            for m in &tp.path.moves {
+                seen[kind_slot(m.kind)] = true;
+            }
+        });
+    }
+    KEY_ORDER.into_iter().filter(|k| seen[kind_slot(*k)]).collect()
+}
+
+/// The move kinds in the key's order: the cutting kinds first, then the
+/// rapid, as revD.
+pub(crate) const KEY_ORDER: [MoveKind; 3] = [MoveKind::Feed, MoveKind::Plunge, MoveKind::Rapid];
+
+fn kind_slot(k: MoveKind) -> usize {
+    KEY_ORDER.iter().position(|o| *o == k).unwrap_or(0)
+}
+
 /// The cached CL paths as overlay segments: straight moves as one line in
 /// their kind colour, arc moves as their chord runs. The direction
 /// arrows and the warning marks are not in this list:
@@ -240,13 +277,10 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
     for (name, entity) in camcraft_app::setup::operation_order(&state.world) {
         // Browser-eye hidden: the cache still exists and still posts, it
         // just does not draw (display state, never a geometry change).
-        if state.hidden_paths.contains(&name) || state.op_hidden_by_setup(&name) {
+        if !path_shown(state, &name, &entity) {
             continue;
         }
         let selected = model::is_selected(&state.world, &entity);
-        if !selected && !state.show_all_paths {
-            continue;
-        }
         let dim: f32 = if selected { 1.0 } else { OTHERS_DIM };
         let look = Look { pal: *pal, ground, dim: dim.to_bits(), arm: arm.to_bits() };
         let Some(built) = cache.lines_of(&state.world, entity, look) else {

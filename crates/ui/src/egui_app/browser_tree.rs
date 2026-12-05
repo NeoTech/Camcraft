@@ -218,11 +218,11 @@ fn setup_children(
     let stock_hidden = state.hidden_stocks.contains(&setup::stock_entity_name(w, ctx));
     let stock_text = if model::stock_world_aabb_for(w, ctx).is_some() { String::new() } else { "not set".to_owned() };
     push_row(rows, leaves, "Stock".to_owned(), stock_text, painted::Kind::Stock, Some(Icon::Stock), is_active && matches!(t, UiTarget::Stock), stock_hidden, depth, Leaf::Stock(name.to_owned()));
-    // #1863: the DXF profiles placed on this stock's top.
+    // Profiles placed on this stock's top.
     for profile in camcraft_app::sketch::placed_in(w, ctx) {
         let hidden = state.hidden_models.contains(&profile);
         let selected = model::find_by_name(w, &profile).is_some_and(|e| model::is_selected(w, &e));
-        let suffix = if hidden { "DXF profile (hidden)" } else { "DXF profile" }.to_owned();
+        let suffix = if hidden { "Profile (hidden)" } else { "Profile" }.to_owned();
         push_row(rows, leaves, profile.clone(), suffix, painted::Kind::Model, Some(Icon::Contour), selected, hidden, depth + 1, Leaf::Sketch(name.to_owned(), profile));
     }
     let ops = setup_ops(state, ctx);
@@ -298,6 +298,21 @@ fn distinct_tools(state: &State, ops: &[(String, flecs_ecs::prelude::Entity)]) -
     seen.len()
 }
 
+/// The state word of the Browser row, read from the one `OperationState`
+/// word (#5488): no second rule for what a row says. A blocked row shows its
+/// own BLOCKED text with the reason, so its tag is unused.
+pub(crate) fn row_tag(word: crate::operation_state::Word) -> &'static str {
+    use crate::operation_state::Word;
+    match word {
+        Word::Never => "never",
+        Word::Stale => "STALE",
+        Word::PostRefused => "POST REFUSED",
+        Word::Review => "Review",
+        Word::UpToDate => "ok",
+        Word::Blocked => "BLOCKED",
+    }
+}
+
 /// One operation row: kind, generation tag, warnings, flow marks, and a
 /// BLOCKED reason when the tool law refuses it.
 fn op_row(
@@ -316,17 +331,14 @@ fn op_row(
             (k.to_string(), op_icon(k))
         })
         .unwrap_or_else(|| (String::new(), Icon::Generate));
+    // The one operation state (#5488): the same count and word as the band.
+    let op_state = crate::operation_state::OperationState::of(w, entity);
     let status = operation::status_of(w, entity);
-    let tag = match status {
-        operation::OpStatus::Never => "never",
-        operation::OpStatus::Ok => "ok",
-        operation::OpStatus::Stale => "STALE",
-    };
-    let warns = model::with_toolpath(w, entity, |tp| tp.warnings.len()).unwrap_or(0);
-    let warn_text = match warns {
-        0 => String::new(),
-        1 => "  1 warning".to_owned(),
-        n => format!("  {n} warnings"),
+    let tag = row_tag(op_state.word);
+    let warns = op_state.warnings;
+    let warn_text = match op_state.warning_count_text() {
+        t if t.is_empty() => t,
+        t => format!("  {t}"),
     };
     // #110: a suppressed op and a stop / home after it say so on the row.
     let flow = model::operation_of(w, entity).map_or_else(String::new, |op| {
@@ -343,7 +355,7 @@ fn op_row(
     let meta = model::operation_meta_of(w, entity);
     let review = if meta.needs_review.is_empty() { "" } else { "  needs review" };
     let problem = operation::tool_gate::tool_problem_of(w, entity);
-    let badge = status_badge(status, problem.is_some() || !review.is_empty(), warns);
+    let badge = status_badge(status, problem.is_some() || !review.is_empty() || op_state.word == crate::operation_state::Word::PostRefused, warns);
     let suffix = match problem {
         Some(why) => format!("{kind}{review}  BLOCKED{warn_text}{flow}  {why}"),
         None => format!("{kind}{review}  {tag}{warn_text}{flow}"),

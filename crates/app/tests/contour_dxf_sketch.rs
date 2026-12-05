@@ -24,6 +24,9 @@ mod sketch_edit;
 
 #[path = "contour_dxf_sketch/closed_chamfer.rs"]
 mod closed_chamfer;
+// #5441: a profile in a 3+2 setup lies on the setup top plane.
+#[path = "contour_dxf_sketch/sketch_3plus2.rs"]
+mod sketch_3plus2;
 
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};

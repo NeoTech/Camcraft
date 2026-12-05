@@ -112,7 +112,8 @@ pub(in crate::egui_app) struct Row {
     #[cfg_attr(not(test), allow(dead_code))]
     pub id: &'static str,
     pub label: &'static str,
-    /// The ribbon anchor group that shows the command, if any.
+    /// The anchor group of the old one-row ribbon (#5500: the tests' catalogue).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub ribbon: Option<&'static str>,
     /// The menu that lists the command, if any.
     pub menu: Option<Menu>,
@@ -238,6 +239,7 @@ pub(in crate::egui_app) fn row_of(c: Cmd) -> Option<&'static Row> {
 }
 
 /// The commands of one ribbon anchor group, in table order.
+#[cfg(test)]
 pub(in crate::egui_app) fn ribbon_group(title: &str) -> Vec<Cmd> {
     TABLE.iter().filter(|r| r.ribbon == Some(title)).map(|r| r.cmd).collect()
 }

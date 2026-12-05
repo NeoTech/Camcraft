@@ -221,8 +221,7 @@ impl State {
         if ta::component(&self.world, id).is_some() {
             return Err(format!("the document holds the tool component '{id}' already - use Sync from library"));
         }
-        let add = UpsertDocumentComponent::new(&self.world, entry.component.clone(), entry.geometry.clone())
-            .map_err(|e| e.to_string())?;
+        let add = UpsertDocumentComponent::with_row(&self.world, entry.into_row()).map_err(|e| e.to_string())?;
         self.history.begin_group(format!("Add tool component {id}"));
         self.history.execute(&self.world, add);
         let lib = self.component_library();
@@ -253,15 +252,11 @@ impl State {
     }
 
     /// A document row copies whole - its cutter facts and running data
-    /// too - under the new id, with no library link; a library entry has
-    /// no such facts.
+    /// too - under the new id, with no library link.
     fn copy_as_user(&mut self, id: &str) -> Result<String, String> {
         let row = match ta::component(&self.world, id) {
             Some(row) => row,
-            None => {
-                let e = self.library_copy(id)?;
-                DocumentComponent::new(e.component, e.geometry)
-            }
+            None => self.library_copy(id)?.into_row(),
         };
         let kind = kind_word(&row.component);
         let new_id = self.free_user_id(row.component.name(), kind);

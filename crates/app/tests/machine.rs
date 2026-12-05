@@ -51,6 +51,9 @@ mod laser_profile;
 // #4081: the Laser Profile through the Grbl laser post.
 #[path = "machine/laser_post.rs"]
 mod laser_post;
+// #4081: the Laser Profile on a placed DXF sketch.
+#[path = "machine/laser_dxf.rs"]
+mod laser_dxf;
 // #3406: part-in-spindle mode and table tool stations on a mill.
 #[path = "machine/part_in_spindle.rs"]
 mod part_in_spindle;

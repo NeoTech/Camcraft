@@ -28,6 +28,7 @@ mod catalog_tests;
 mod checkout;
 #[cfg(test)]
 mod checkout_tests;
+mod contributors;
 mod decisions;
 mod direct;
 #[cfg(test)]
@@ -168,6 +169,7 @@ usage:
                                                    them against their masters, or draw a 16 px contact sheet
   cargo xtask logo [--check]                       generate assets/logo/icons/ (PNG sizes, camcraft.ico) from the logotype (#1459)
   cargo xtask decisions --version X.Y.Z            gather docs/decisions/*.md into RECOMMENDED.md
+  cargo xtask contributors                        refresh the offline contributor manifest from public GitHub logins
   cargo xtask release --version X.Y.Z --no-tag [--title T] [--skip-gate] [--skip-build] [--installer] [--dry-run]
                                                    the release cut on release/vX.Y.Z (scripts/release.ps1's phases)
   cargo xtask merge-plan <PR>... | --label <name> [--json] [--check] | --delta <PR> --reviewed <sha>
@@ -215,6 +217,7 @@ fn run(args: &[String]) -> Result<i32, String> {
             println!("{}", decisions::collect(&root(), &version)?);
             Ok(0)
         }
+        Some("contributors") => contributors::run(&root(), &args[1..]),
         Some("icons") => icons::run(&root(), &args[1..]),
         Some("logo") => logo::run(&root(), &args[1..]),
         Some("docs-images") => docs_images::run(&root(), &args[1..]),

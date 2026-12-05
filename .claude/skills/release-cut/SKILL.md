@@ -102,14 +102,16 @@ Review and merge:
    marked `Unreleased`. Fix PRs merge between cuts, thus include them. The
    row format:
    `| <short merge commit> | <YYYY-MM-DD> | <change, one line> (#N, PR #M) | X.Y.Z |`.
-5. Commit items 2-4 together: `docs: X.Y.Z release notes; changelog`.
-6. Run `cargo xtask release --version X.Y.Z --no-tag --skip-gate`. It
+5. Run `cargo xtask contributors` with `gh` available to refresh
+   `assets/ui/contributors.json` from public GitHub logins.
+6. Commit items 2-5 together: `docs: X.Y.Z release notes; changelog`.
+7. Run `cargo xtask release --version X.Y.Z --no-tag --skip-gate`. It
    commits the version bump and makes no tag. It refuses `--no-tag` on main.
    - Its local zip (and, on Windows with `--installer`, the installer) is a
      hand-test build only. `release.yml` builds the published zip, installer
      and packages from the tag.
    - A packaging failure after its phase 4 does not undo the bump commit.
-7. Two checks stay local, on Windows, before the push:
+8. Two checks stay local, on Windows, before the push:
    - The pixel-snapshot lanes, working directory `crates/ui`:
      `cargo test -p camcraft-ui --lib -- --ignored snapshot` and
      `cargo test -p camcraft-ui --test gpu_render -- --ignored snapshot`.

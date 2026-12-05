@@ -71,6 +71,10 @@ pub struct JetTabsDto {
     pub auto: Option<TabAutoDto>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overrides: Vec<TabOverrideDto>,
+    /// The suppressed automatic tabs (#5169), one world X, Y each.
+    /// Additive: absent is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suppress: Vec<[f64; 2]>,
 }
 
 impl JetTabsDto {
@@ -81,6 +85,7 @@ impl JetTabsDto {
             at: t.at.clone(),
             auto: t.auto.map(TabAutoDto::from_auto),
             overrides: t.overrides.iter().map(|o| TabOverrideDto { near: o.near, auto: o.auto.map(TabAutoDto::from_auto) }).collect(),
+            suppress: t.suppress.clone(),
         }
     }
 
@@ -91,6 +96,7 @@ impl JetTabsDto {
             at: self.at.clone(),
             auto: self.auto.map(TabAutoDto::to_auto),
             overrides: self.overrides.iter().map(|o| TabOverrideOp { near: o.near, auto: o.auto.map(TabAutoDto::to_auto) }).collect(),
+            suppress: self.suppress.clone(),
         }
     }
 }

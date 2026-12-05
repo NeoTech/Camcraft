@@ -69,20 +69,24 @@ fn assert_whole(h: &H, want: &str, what: &str) {
 #[test]
 fn layout_shell_ribbon_captions_at_1366() {
     let _g = snapshot_guard();
-    let h = laptop();
-    for caption in ["FILE", "SETUP", "DRILLING", "MODIFY", "INSPECT", "VIEW"] {
+    let mut h = laptop();
+    // #5500: the 2D tab's groups, their names whole under the buttons.
+    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
+    h.run_steps(2);
+    for caption in ["CREATE", "TOOLPATH", "INSPECT", "OUTPUT"] {
         assert_whole(&h, caption, "ribbon at 1366x768");
     }
-    // The caption names its group: it stands under the Drill cell.
-    let drill = h.get_by_role_and_label(Role::Button, "Drill").rect();
+    // The caption names its group: CREATE stands under the kinds.
+    let face = h.get_by_role_and_label(Role::Button, "Face").rect();
+    let pocket = h.get_by_role_and_label(Role::Button, "Pocket").rect();
     let all = texts(&h);
     let (_, cap, ..) = all
         .iter()
-        .find(|(t, ..)| t == "DRILLING")
-        .expect("DRILLING painted");
+        .find(|(t, ..)| t == "CREATE")
+        .expect("CREATE painted");
     assert!(
-        cap.top() >= drill.top() && drill.x_range().contains(cap.center().x),
-        "DRILLING {cap:?} stands under the Drill cell {drill:?}"
+        cap.top() >= face.bottom() - 1.0 && cap.center().x > face.left() && cap.center().x > pocket.left(),
+        "CREATE {cap:?} stands under the kinds from {face:?}"
     );
 }
 

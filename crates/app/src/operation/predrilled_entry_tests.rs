@@ -3,7 +3,7 @@
 //! its depth is the deeper of the grid's reading and the drill point's
 //! cone at the tool's disc. Our own fixtures.
 
-use super::predrilled_entry::{CLEARANCE, proved_holes};
+use super::predrilled_entry::{CLEARANCE, proved_holes, rough3d};
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
 use crate::rest::DrillAhead;
@@ -94,6 +94,50 @@ fn a_posed_pocket_and_no_drill_are_named() {
     assert!(holes.is_empty() && notes.iter().any(|n| n.contains("3+2")), "{notes:?}");
     let (holes, notes) = proved_holes(&[], 2.0, Some(&g), false);
     assert!(holes.is_empty() && notes.iter().any(|n| n.contains("no drilling operation ahead")), "{notes:?}");
+}
+
+/// #1449, fifth slice: the 3D Pocket reads the same proof on its plain
+/// ladder. Off reads nothing and says nothing; a ladder that does not
+/// read holes yet gets no hole and its name; else the proof stands.
+#[test]
+fn the_3d_pocket_takes_the_proof_on_its_plain_ladder_only() {
+    let g = grid(Some((3.0, 5.0)));
+    let drills = [drill(3.0, 5.0)];
+    let plain = [(false, "the offset shells"), (false, "rest roughing")];
+    let (holes, notes) = rough3d(false, &plain, &drills, 2.0, || Some(&g), false);
+    assert!(holes.is_empty() && notes.is_empty(), "off: {notes:?}");
+    let (holes, notes) = rough3d(true, &plain, &drills, 2.0, || Some(&g), false);
+    assert_eq!((holes, notes), proved_holes(&drills, 2.0, Some(&g), false));
+    let (holes, _) = rough3d(true, &plain, &drills, 2.0, || Some(&g), false);
+    assert_eq!(holes.len(), 1);
+    let shell = [(true, "the offset shells"), (true, "rest roughing")];
+    let (holes, notes) = rough3d(true, &shell, &drills, 2.0, || Some(&g), false);
+    assert!(holes.is_empty(), "a ladder that does not read holes gets none");
+    assert_eq!(notes, vec!["entry: pre-drilled entry is not read with the offset shells on the 3D Pocket yet - the asked entry stands".to_string()]);
+    let (holes, notes) = rough3d(true, &plain, &drills, 2.0, || None, false);
+    assert!(holes.is_empty() && notes.iter().any(|n| n.contains("cannot be proved open")), "{notes:?}");
+}
+
+/// #1449 review (PR #5458): the stock the program ahead leaves is a
+/// replay of that program. A flag-off 3D Pocket, or one on a ladder that
+/// does not read holes, never asks for it; the proof asks exactly once.
+#[test]
+fn the_3d_pocket_reads_the_stock_ahead_only_for_the_proof() {
+    let g = grid(Some((3.0, 5.0)));
+    let drills = [drill(3.0, 5.0)];
+    let plain = [(false, "the offset shells")];
+    let shell = [(true, "the offset shells")];
+    let reads = std::cell::Cell::new(0_u32);
+    let prior = || {
+        reads.set(reads.get() + 1);
+        Some(&g)
+    };
+    let _ = rough3d(false, &plain, &drills, 2.0, prior, false);
+    assert_eq!(reads.get(), 0, "flag off: the program ahead is not replayed");
+    let _ = rough3d(true, &shell, &drills, 2.0, prior, false);
+    assert_eq!(reads.get(), 0, "an unread ladder: the program ahead is not replayed");
+    let (holes, _) = rough3d(true, &plain, &drills, 2.0, prior, false);
+    assert_eq!((reads.get(), holes.len()), (1, 1), "the proof reads the stock once");
 }
 
 #[test]

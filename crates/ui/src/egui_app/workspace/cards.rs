@@ -54,9 +54,9 @@ pub(super) fn card_style(base: &egui::Style, pal: &Tokens) -> DockStyle {
 /// for a sharp edge under a handle, a card's blur wants less of it.
 const SHADOW_SHARE: f32 = 0.35;
 
-/// The shadow under one card. The colour is the theme's handle shade,
+/// The shadow under one card (the side cards and the ribbon card, #5500). The colour is the theme's handle shade,
 /// the one shadow ink that each theme table already holds.
-fn shadow(pal: &Tokens) -> egui::epaint::Shadow {
+pub(crate) fn shadow(pal: &Tokens) -> egui::epaint::Shadow {
     egui::epaint::Shadow {
         offset: [0, SHADOW_DROP],
         blur: SHADOW_BLUR,

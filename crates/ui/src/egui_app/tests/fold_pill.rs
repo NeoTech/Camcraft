@@ -61,7 +61,7 @@ fn a_folded_card_shows_as_a_pill_at_its_corner_of_the_view() {
     assert!(browser.iter().any(|t| t.starts_with('\u{26A0}')), "the counts as text with a glyph: {browser:?}");
     let props = texts_on(&h, p);
     assert!(props.iter().any(|t| t == "Contour1"), "the Properties pill names the operation: {props:?}");
-    assert!(props.iter().any(|t| t == "\u{2714} Up to date"), "and its state: {props:?}");
+    assert!(props.iter().any(|t| t.starts_with("\u{26A0} Post refused")), "and its state (#5488): {props:?}");
 }
 
 #[test]

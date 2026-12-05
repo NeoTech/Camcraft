@@ -24,6 +24,7 @@ pub(crate) use test_hooks::{PaneSnapshot, Side};
 
 #[cfg(test)]
 pub(crate) use cards::CARD_GAP;
+pub(crate) use cards::shadow as card_shadow;
 #[cfg(test)]
 pub(crate) use dock::closeable;
 

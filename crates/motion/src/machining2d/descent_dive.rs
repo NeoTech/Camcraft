@@ -26,13 +26,31 @@ use super::levels::{Cert, Motion};
 /// under the retract plane, then the feed. A zero plunge height feeds
 /// the whole way, as every pre-M11.3 path did.
 pub(super) fn feed_down(b: &mut PathBuilder, xy: Point2, z: f64, mat_top: f64, m: &Motion, feed: f64) {
+    feed_down_over(b, xy, z, mat_top, m, feed, true);
+}
+
+/// [`feed_down`] with an explicit `over_stock` signal (#5438): callers that
+/// proved the dive's tool disc clears the setup's stock pass `false`, so a
+/// non-centre-cutting plunge into air is allowed while an overlap still hits
+/// `plunge_law::guard`.
+pub(super) fn feed_down_over(
+    b: &mut PathBuilder,
+    xy: Point2,
+    z: f64,
+    mat_top: f64,
+    m: &Motion,
+    feed: f64,
+    over_stock: bool,
+) {
     // #4720: the feed-start choice; under the material it refuses the op.
     let a = &m.links.approach;
     rapid_to_feed_start(b, xy, z, a.feed_start.rapid_stop(a.plunge_height, mat_top, m.hop_z));
     // The centre-cutting law's backstop (`plunge_law`): every planar
     // plunge asks it; a site that can stand a helix or ramp in asked
     // first.
-    plunge_law::guard(b, m.links.approach.center_cutting, m.tool_r(), xy, z, mat_top, "a plunge");
+    if over_stock {
+        plunge_law::guard(b, m.links.approach.center_cutting, m.tool_r(), xy, z, mat_top, "a plunge");
+    }
     b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z), Some(feed));
 }
 

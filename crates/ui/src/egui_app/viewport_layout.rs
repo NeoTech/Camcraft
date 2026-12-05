@@ -238,7 +238,11 @@ mod tests {
                 let r = f.placed.legend;
                 assert!(r.is_some(), "the hint line is drawn on a {w} x {h} pane");
                 if let Some(r) = r {
-                    assert!(r.min.y >= f.placed.bar.max.y, "the hint line {r:?} is under the pill");
+                    // A pane narrower than the hint line wraps it, and it
+                    // then lifts above the pill (no overlap is tested above).
+                    if w >= 600.0 {
+                        assert!(r.min.y >= f.placed.bar.max.y, "the hint line {r:?} is under the pill");
+                    }
                     assert!(
                         (r.center().x - f.placed.bar.center().x).abs() < 1e-3,
                         "the hint line is centred on the pill"

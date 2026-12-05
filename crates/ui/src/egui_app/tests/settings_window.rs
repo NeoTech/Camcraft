@@ -5,7 +5,7 @@
 //! #4494: the moved rows - "Show origin names", "Import tool holders" and
 //! "Offline only" - work the same way from their new sections.
 //! Gate map: covers ui::egui_app::settings_window, ui::egui_app::settings_drop,
-//! ui::egui_app::settings_moved, ui::state_prefs, ui::state_view.
+//! ui::egui_app::settings_moved, ui::egui_app::settings_about, ui::state_prefs, ui::state_view.
 //! Provenance: our own tests over our own window; no vendor material.
 
 use std::path::PathBuf;
@@ -108,6 +108,45 @@ fn the_menu_bar_settings_row_opens_the_window() {
     h.run_steps(2);
     assert!(h.state().state.settings_open);
     assert!(window_open(&h), "File > Settings… opens the window");
+}
+
+#[test]
+fn layout_window_about() {
+    let mut h = shell_harness();
+    h.run();
+    h.get_by_role_and_label(Role::Button, SETTINGS).click();
+    h.run_steps(4);
+    h.get_by_label("About").click();
+    h.run_steps(3);
+    assert!(window_open(&h));
+    assert_eq!(h.state().state.settings_section, Section::About);
+    h.get_by_label("Maintainer / Creator");
+    h.get_by_label("CamCraft turns 3D models and 2D sketches into G-code for CNC mills.");
+    h.get_by_label("CamCraft is independent of Autodesk, which owns the HSMWorks trademark.");
+    for value in [crate::build_info::VERSION, crate::build_info::BUILT_UTC, crate::build_info::SOURCE_SHA] {
+        h.get_by_label(value);
+    }
+
+    let first_contributor = h.query_all_by_role(Role::Link)
+        .filter_map(|node| node.accesskit_node().label())
+        .find(|label| label.starts_with('@') && label != "@NeoTech")
+        .expect("the embedded list has a contributor link");
+    let contributor_url = format!("https://github.com/{}", first_contributor.trim_start_matches('@'));
+    for (label, url) in [
+        ("@NeoTech", "https://github.com/NeoTech"),
+        ("CamCraft on GitHub", "https://github.com/NeoTech/Camcraft"),
+        ("Third-party notices", "https://github.com/NeoTech/Camcraft/blob/main/assets/ui/LICENSES.md"),
+        ("CamCraft licence", "https://github.com/NeoTech/Camcraft/blob/main/LICENSE"),
+        (first_contributor.as_str(), contributor_url.as_str()),
+    ] {
+        let link = h.get_by_role_and_label(Role::Link, label);
+        assert!(!link.accesskit_node().is_disabled(), "{label} is enabled");
+        link.click_accesskit();
+        h.step();
+        assert!(h.output().platform_output.commands.iter().any(|command| {
+            matches!(command, egui::OutputCommand::OpenUrl(link) if link.url == url)
+        }), "{label} opens {url}");
+    }
 }
 
 #[test]

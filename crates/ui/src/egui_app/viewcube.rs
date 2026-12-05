@@ -97,7 +97,7 @@ const FACE_QUADS: [[usize; 4]; 6] = [
 /// the ribbon, plus the margin on each side.
 #[must_use]
 pub(crate) fn min_width() -> f32 {
-    CUBE_PX.max(viewport_bar::BAR_W) + 2.0 * MARGIN
+    CUBE_PX.max(viewport_bar::COMPACT_W) + 2.0 * MARGIN
 }
 
 pub(crate) struct Hud {
@@ -351,6 +351,22 @@ pub(crate) fn draw(
             .circle_filled(point_screen(cam, h, q), 3.0, super::theme::current().viewport_hover);
     }
 
+    // #5495: the caption under the disc names the WCS and the view.
+    // Centred on the disc, so it may span twice the room to the pane's
+    // right edge; a longer one is cut.
+    let ink_caption = super::ground_ink::hint_ink(&super::theme::current());
+    let max_w = 2.0 * (DISC_MARGIN_RIGHT + DISC_PX * 0.5);
+    let text = caption::caption_fit(state, cam, max_w, |t| {
+        ui.painter().layout_no_wrap(t.to_owned(), font.clone(), ink_caption).size().x
+    });
+    ui.painter().text(
+        egui::pos2(h.disc.center().x, h.disc.max.y + 2.0),
+        egui::Align2::CENTER_TOP,
+        text,
+        font.clone(),
+        ink_caption,
+    );
+
     viewport_bar::draw(ui, h.bar, &h.nav, state, hover);
 }
 
@@ -363,3 +379,6 @@ fn label_font(ui: &egui::Ui, font: egui::FontId) -> egui::FontId {
 
 #[path = "viewcube_label.rs"]
 pub(crate) mod label;
+
+#[path = "viewcube_caption.rs"]
+pub(crate) mod caption;
