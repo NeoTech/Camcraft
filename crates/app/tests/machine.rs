@@ -69,6 +69,10 @@ mod trunnion_fields;
 // #4500: the tilt-head replay turns the chain's joint angles.
 #[path = "machine/tilt_replay.rs"]
 mod tilt_replay;
+// #5191: the Haas post's A that turns inside an operation (G93) on the
+// VF-2 + HRT210, in this suite's directory (#3187).
+#[path = "machine/haas_wrapped_a.rs"]
+mod haas_wrapped_a;
 
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()

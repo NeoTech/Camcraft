@@ -34,25 +34,36 @@ set a different tilt on each operation. Changing the tilt is an ordinary
 undoable parameter edit.
 
 **3+1** is a tilt with A set and B at zero on a machine with one A table
-(`doosan-dnm.mch`, `tormach-770mx-microarc4.mch`). **3+2** sets both A and B
+(`doosan-dnm.mch`, `haas-vf2-hrt210.mch`, `tormach-770mx-microarc4.mch`). **3+2** sets both A and B
 on a machine with two rotaries (`tilthead.mch`).
 
 ## The work offset at each index
 
 On a machine with a table rotary, the work offset is placed in the
 setup frame, and the indexed post turns the table about the rotary's
-centreline. `tormach.cps` writes its tilted path in the indexed frame, so the
-work offset's Y0 and Z0 must lie on the A centreline; it says so in a note
-at the first index. The index swing check makes the same assumption: the
+centreline. `tormach.cps` and `haas.cps` write their tilted path in the
+indexed frame, so the work offset's Y0 and Z0 must lie on the A centreline;
+each says so in a note at the first index. The index swing check makes the same assumption: the
 WCS origin sits on the rotary's line.
 
 How an index posts depends on the post:
 
 - `tormach.cps` writes A alone, as `G0 A..` after a retract to the machine's
-  safe Z, at the start of a section. It writes no A word on a cutting move. It
-  refuses a B or C tilt, an A past the stated travel, an A that changes
-  inside an operation, an arc under a tilt (a tilted path is chords) and
-  a tilt on a machine with no A about X.
+  safe Z, at the start of a section. On an indexed face it writes no A word
+  on a cutting move. It refuses a B or C tilt, an A past the stated travel,
+  an arc under a tilt (a tilted path is chords), a move other than a
+  straight `G0` / `G1` that turns A, and a tilt on a machine with no A about
+  X. An A that turns inside an operation is written in `G93` (see
+  [Continuous 4-axis](@/guide/multi-axis/continuous-4-axis.md)).
+- `haas.cps` writes A the same way, as `G53 G0 Z` to the machine's safe Z
+  and then `G0 A..` alone, at the start of a section, with `M11` before it
+  and `M10` after it when the **Use rotary brake codes** option is on. It
+  turns A back to 0 at the end of the program. It refuses a B or C tilt, an
+  A past the stated travel, an arc, a canned cycle or a probe move on an
+  indexed A or one that turns A, an A that turns inside an operation on a
+  machine that states no A rate, and a tilt on a machine with no A about X.
+  An A that turns inside an operation is written in `G93` (see
+  [Continuous 4-axis](@/guide/multi-axis/continuous-4-axis.md)).
 - `fanuc.cps` and `doosan-dnm.cps` with `machine.rtcp` true arm `G43.4` and
   write the angles (see [Machines, kinematics and TCP](@/guide/multi-axis/machines-and-tcp.md)).
 - Other posts refuse the tilt.
