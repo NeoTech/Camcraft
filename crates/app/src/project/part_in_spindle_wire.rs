@@ -32,7 +32,11 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let finished = if holds_contour_finish { mounted.max(super::file::CONTOUR_FINISH_PROJECT_VERSION) } else { mounted };
     // #4596: a persistent model group steps above every other step.
     let holds_model_group = entities.iter().any(|entity| matches!(entity.kind, Some(EntityKind::ModelGroup)));
-    if holds_model_group { finished.max(super::file::MODEL_GROUP_PROJECT_VERSION) } else { finished }
+    let grouped = if holds_model_group { finished.max(super::file::MODEL_GROUP_PROJECT_VERSION) } else { finished };
+    // #5455: a setup that states its WCS origin from its rotary pivot.
+    let holds_wcs_from_pivot =
+        entities.iter().filter_map(|entity| entity.setup.as_ref()).any(|setup| setup.wcs_from_pivot.is_some());
+    if holds_wcs_from_pivot { grouped.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { grouped }
 }
 
 pub(super) fn check(file: &ProjectFile) -> Result<(), ProjectError> {

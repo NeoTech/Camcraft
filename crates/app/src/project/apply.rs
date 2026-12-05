@@ -7,6 +7,13 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
+    // #5455: the WCS-from-pivot step adds one setup key to the current
+    // project shape; read it natively.
+    if file.version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
+        && super::file::WCS_FROM_PIVOT_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     // #4596: the model group step adds group rows to the current project
     // shape; read them natively.
     if file.version == super::file::MODEL_GROUP_PROJECT_VERSION
@@ -1061,6 +1068,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(why) = crate::setup_trunnion::invalid(sdto.trunnion_pivot, sdto.work_datum) {
                     return Err(corrupt(format!("setup '{}': {why}", dto.name)));
                 }
+                // #5455: likewise a WCS-from-pivot figure that is not finite.
+                if let Some(why) = crate::posting::swing_pivot::invalid(sdto.wcs_from_pivot) {
+                    return Err(corrupt(format!("setup '{}': {why}", dto.name)));
+                }
                 entity.entity_view(world).set(SetupDef {
                     stock: sdto.stock,
                     // `wcs_one` left exactly one name on every setup.
@@ -1087,6 +1098,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     // #3592: absent in every earlier file - states none.
                     trunnion_pivot: sdto.trunnion_pivot,
                     work_datum: sdto.work_datum,
+                    // #5455: absent in every earlier file - states none.
+                    wcs_from_pivot: sdto.wcs_from_pivot,
                     // #3447: absent in every earlier file - name order.
                     order: sdto.order,
                 });

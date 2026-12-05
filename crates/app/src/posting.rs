@@ -560,6 +560,9 @@ pub mod nose;
 pub mod index_swing;
 #[path = "posting_swing_standing.rs"]
 pub mod swing_standing;
+// #5455: where the swing clauses measure from.
+#[path = "posting_swing_pivot.rs"]
+pub mod swing_pivot;
 #[path = "posting_section_mode.rs"]
 mod section_mode;
 pub(crate) use wcs_rotation::{offset_frame, OffsetFrame};
@@ -1021,6 +1024,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     let not_judged = match (not_judged, swing) {
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
+    };
+    // #5455: a swing judged about a WCS origin nobody placed on the pivot.
+    let not_judged = match (not_judged, swing_pivot::not_stated(world)) {
+        (Some(s), Some(p)) => Some(format!("{s}; {p}")),
+        (s, p) => s.or(p),
     };
     let not_judged = match (not_judged, pattern::not_judged(world)) {
         (Some(s), Some(p)) => Some(format!("{s}; {p}")),
