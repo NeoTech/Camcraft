@@ -122,7 +122,11 @@ path in the label. Check this path when two scripts have similar names.
   before G5.1 Q0.
 - **Haas:** the safe-start block states G94. The program end restores G90
   before M30. The G53 retract cancels the tool length offset (G49) and
-  brings Y home. A reverse spindle starts with M4. Each coolant option
+  brings Y home. After each tool change, and at the start of the program,
+  a machine file that states its safe Z (every Haas file does) lifts there
+  first: `G53 G0 Z0.`, then X and Y at that height, then Z down to the
+  clearance height. A file without one goes to the clearance height first.
+  A reverse spindle starts with M4. Each coolant option
   stops with its own off code (M89, M84, M74). On a machine with an A
   rotary about X (`haas-vf2-hrt210.mch`), each operation starts with
   `G53 G0 Z0.`, then `G0 A..` on its own line, and is written in the
@@ -135,7 +139,11 @@ path in the label. Check this path when two scripts have similar names.
   rate the machine file states. A rapid that turns A is a G93 G1 at the
   machine's linear feed, never a G0. F stays at or under 45000. G94
   comes back before any other motion. With the brake option, M11 comes
-  before the first G93 move and M10 after the G94.
+  before the first G93 move and M10 after the G94. The **Air test,
+  spindle empty** option posts a program for a run with nothing in the
+  spindle: no tool change and no G43, M5 before the first move, no
+  coolant, and feeds with the spindle stopped are allowed. A stream that
+  changes tools or starts the spindle is refused by name.
   **Control generation** defaults to **From machine**. The Haas VF-7
   Classic machine selects Classic automatically. Machines that omit the
   control generation use NGC. An explicit NGC or Classic selection

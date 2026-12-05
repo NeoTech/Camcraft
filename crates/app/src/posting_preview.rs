@@ -8,10 +8,12 @@
 //! inspected.
 
 use super::{join_streams, mounts, op_streams_by, serves, verification_report_by, wcs_rotation, wcs_slot};
-use crate::post::{self, cnc};
+use crate::post::{self, cnc, options::OptionValue};
+use crate::schema::PostRef;
 use crate::setup_mount::Mount;
 use flecs_ecs::prelude::World;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// What passes the gate: the program's one mount, its joined records,
 /// and the setup whose options the script reads (the mount's first).
@@ -26,7 +28,16 @@ pub(super) struct Gated {
 /// names a script that is not a shipped one). A program that the gate
 /// blocks is an `Err` that starts "post blocked - "; a program over two
 /// mounts, or a stream that does not build, is the post's own refusal.
-pub(super) fn gate(world: &World, cps: &str, label: Option<&str>) -> Result<Gated, String> {
+/// `post` and `extra` are the options the post runs with (the mount's
+/// post's stored ones when `post` is None): they say whether it indexes
+/// a trunnion (the one-file offset clause, [`wcs_slot`]).
+pub(super) fn gate(
+    world: &World,
+    cps: &str,
+    label: Option<&str>,
+    post: Option<&PostRef>,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+) -> Result<Gated, String> {
     // #388: the program's one machine (a program over several refuses).
     let mount = mounts::single(world, false)?;
     let streams = op_streams_by(world, false)?;
@@ -53,11 +64,14 @@ pub(super) fn gate(world: &World, cps: &str, label: Option<&str>) -> Result<Gate
     }
     // One file, one register per word (#196): two setups posting the same
     // word from different placements refuse here - per-op files are exempt.
-    report.problems.extend(wcs_slot::shared_word_problems(world));
+    // An options error is the post's to name; here it reads as not indexed.
+    let setup = mount.setups.first().cloned().or_else(|| crate::setup::active(world));
+    let indexed = super::program_options_for_script(world, cps, Some(post.unwrap_or(&mount.post)), setup.as_deref(), extra)
+        .is_ok_and(|o| o.get("trunnionSetups").and_then(Value::as_str) == Some("index"));
+    report.problems.extend(wcs_slot::shared_word_problems(world, indexed));
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
     }
-    let setup = mount.setups.first().cloned().or_else(|| crate::setup::active(world));
     Ok(Gated { mount, records, not_judged: report.not_judged, setup })
 }
 
@@ -69,7 +83,7 @@ pub(super) fn gate(world: &World, cps: &str, label: Option<&str>) -> Result<Gate
 /// setup owns no operation.
 pub fn program_context(world: &World, cps: &str, label: Option<&str>) -> Result<(Vec<cnc::Record>, Value, Option<String>), String> {
     mounts::refuse_per_op(world, "one combined stream")?;
-    let gated = gate(world, cps, label)?;
+    let gated = gate(world, cps, label, None, None)?;
     // #2319: no mounted machine and a bad default file refuses by name.
     Ok((gated.records, mounts::posted_machine_for(&gated.mount.machine)?, gated.setup))
 }
