@@ -1118,6 +1118,16 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 None
             };
             let ahead_cols = ahead.as_ref().and_then(|p| p.grid.as_ref()).map(crate::stock_sim::Columns::of_grid);
+            // #5608: Auto reads the stock footprint, so that rings round an
+            // island whose outer loop lies in open air start at that loop
+            // (`ring_side::resolve`). A side the user chose is as before.
+            let started = machining2d::StartSide {
+                start: *pass_start,
+                stock: (*pass_start == machining2d::PassStart::Auto)
+                    .then(|| super::pass_start_stock::footprint(stock_region.as_ref(), frame.as_ref(), stock_facets.as_deref(), &src, &params, &material))
+                    .flatten(),
+                around_part: false,
+            };
             let pocket = |pp: &PocketParams| match (rest, &avoid_spec) {
                 (Some(r), Some(spec)) if from_ops => machining2d::rest_pocket_previous_avoid_with_relief(
                     &region,
@@ -1135,7 +1145,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     machining2d::rest_pocket_previous_with_relief(&region, pp, r, ahead_cols.as_ref(), corner_relief)
                 }
                 (Some(r), None) => machining2d::rest_pocket_with_relief(&region, pp, r, corner_relief),
-                (None, None) => machining2d::pocket_started(&region, pp, &holes, corner_relief, *pass_start),
+                (None, None) => machining2d::pocket_started_on(&region, pp, &holes, corner_relief, &started),
             };
             let mut path = pocket(&pp)?;
             if let Some(m) = carry_need!(&relieved_region, &path) {

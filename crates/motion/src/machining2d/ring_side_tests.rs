@@ -118,7 +118,9 @@ fn side(start: PassStart, stock: Option<Region>, around_part: bool) -> StartSide
 /// #3744 pin: Auto round a part takes one of the two sides of the one
 /// ring set: Outside when the stock box leaves the outer edge in air,
 /// Inside when the stock is unknown or the outer edge stands in the
-/// stock. A chosen side, a pocket and a row strategy stay as they are.
+/// stock. A chosen side and a row strategy stay as they are. #5608: a
+/// pocket (not round a part) round an island takes Outside when its
+/// outer edge is in air, and keeps Auto, with no footprint, otherwise.
 #[test]
 fn auto_picks_one_side_of_the_one_ring_set() {
     let (stock, _, center) = dog_bone();
@@ -128,7 +130,10 @@ fn auto_picks_one_side_of_the_one_ring_set() {
     assert_eq!(pick(&side(PassStart::Auto, None, true), w), PassStart::Inside);
     let big = region(vec![rect(-60.0, -45.0, 60.0, 45.0)]);
     assert_eq!(pick(&side(PassStart::Auto, Some(big.clone()), true), w), PassStart::Inside, "the outer edge stands in the stock");
-    assert_eq!(pick(&side(PassStart::Auto, Some(stock.clone()), false), w), PassStart::Auto, "a pocket keeps Auto");
+    assert_eq!(pick(&side(PassStart::Auto, Some(stock.clone()), false), w), PassStart::Outside, "#5608: a pocket edge in air");
+    let kept = resolve(&center, w, R, &side(PassStart::Auto, Some(big.clone()), false)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!((kept.start, kept.stock.is_none()), (PassStart::Auto, true), "#5608: a pocket edge on stock keeps Auto");
+    assert_eq!(pick(&side(PassStart::Auto, Some(stock.clone()), false), PocketStrategy::Zigzag), PassStart::Auto, "rows keep Auto");
     assert_eq!(pick(&side(PassStart::Auto, Some(stock.clone()), true), PocketStrategy::Zigzag), PassStart::Auto);
     assert_eq!(pick(&side(PassStart::Inside, Some(stock), true), w), PassStart::Inside);
     assert!(resolve(&center, w, f64::NAN, &side(PassStart::Auto, Some(big), true)).is_err(), "NaN is refused");

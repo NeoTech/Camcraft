@@ -60,3 +60,4 @@ files. This file, `README.md`, stays.
 | #4081 | Laser Profile on a whole placed DXF profile; picked chains wait for #1870 | [4081-laser-dxf-chain.md](4081-laser-dxf-chain.md) |
 | #5500 | The revD ribbon: workflow tabs, groups with their names under the buttons, one card | [5500-ribbon-tabs.md](5500-ribbon-tabs.md) |
 | #5572 | A planar chord certificate also tries the chord with its ends on the region's micron lattice | [5572-chord-lattice.md](5572-chord-lattice.md) |
+| #5608 | 2D Pocket Auto starts at an outer loop that lies in open air (round an island) | [5608-pocket-auto-outer-loop-in-air.md](5608-pocket-auto-outer-loop-in-air.md) |
