@@ -141,6 +141,7 @@ Review and merge:
 4. While the gate runs: `gh pr create --base main --title "chore(release):
    X.Y.Z"`. It is reviewed as each PR is.
    - The body has the cut list and the UTC time of the cut line (step 1).
+   - The body has the step table of the cut: `cargo xtask cut-times table`.
    - A comment names each open `P1` / `P2` that is not on the cut list, as
      "Known issues".
 5. When the gate is green and the PR is reviewed: clear the hold
@@ -181,6 +182,18 @@ Review and merge:
 
 Never move an existing tag and never push it again. Never force-push. A fix
 after a cut merges to `main` and ships in the next minor.
+
+## The time of each step of a cut (#5347)
+
+1. Start and end each step with the record command, on the machine that runs the step:
+   `cargo xtask cut-times start "<step>"`, then `cargo xtask cut-times end "<step>"`.
+   The default record file is `gate-logs/cut-times.tsv`; `--file PATH` moves it.
+2. Before the release PR is written, print the table: `cargo xtask cut-times table`.
+   The release PR body has that table, with the step, its start, its end and its
+   duration, and the total.
+3. When the total is over the three-hour limit, print the report:
+   `cargo xtask cut-times report --threshold 3h`. The release PR body has the
+   report and the named slowest steps.
 
 ## Step 5 - Check the documentation site (#688)
 

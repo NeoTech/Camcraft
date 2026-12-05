@@ -25,6 +25,9 @@ mod catalog_media;
 mod catalog_pdf;
 #[cfg(test)]
 mod catalog_tests;
+mod cut_times;
+#[cfg(test)]
+mod cut_times_tests;
 mod checkout;
 #[cfg(test)]
 mod checkout_tests;
@@ -175,6 +178,10 @@ usage:
   cargo xtask merge-plan <PR>... | --label <name> [--json] [--check] | --delta <PR> --reviewed <sha>
                                                    the merge order of open PRs (waves, refresh only at merge time)
                                                    or the delta class of a PR since a reviewed head (#1221)
+  cargo xtask cut-times [--file PATH] [--threshold 3h] start|end <step> | table | report
+                                                    the time of each cut step: record start and end,
+                                                    print the table for the release PR body, name the
+                                                    slow steps when the cut passes the threshold (#5347)
   cargo xtask process-bump                         PROCESS_VERSION + 1, the one writer of that file (#1153)
   cargo xtask package [--version X.Y.Z] [--out dist] [--bin-dir target/release] [--dry-run]
                                                    stage the Windows portable tree and write camcraft-<ver>-win-x64.zip
@@ -222,6 +229,7 @@ fn run(args: &[String]) -> Result<i32, String> {
         Some("logo") => logo::run(&root(), &args[1..]),
         Some("docs-images") => docs_images::run(&root(), &args[1..]),
         Some("catalog") => catalog::run(&root(), &args[1..]),
+        Some("cut-times") => cut_times::run(&root(), &args[1..]),
         Some("gate-verdict") => verdict::run(&args[1..]),
         Some("merge-plan") => merge_plan_git::run(&root(), &args[1..]),
         Some("process-bump") => process_bump::run(&root(), &args[1..]),
