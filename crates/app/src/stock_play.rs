@@ -5,8 +5,13 @@
 //! keep their paths. Provenance: our own playback design; nothing from
 //! vendor binaries.
 
+use flecs_ecs::prelude::World;
+
+use crate::machine::{self, Kind};
+use crate::operation::{OpParams, Section};
 use crate::stock_sim::Planned;
 use crate::stock_view::display_inputs_of;
+use crate::{model, posting, setup, sim};
 
 pub use camcraft_sim::play::{
     progress, settle_frac, Clock, FieldPlay, Keyframes, PlayIndex, PlayInputs, PlayOpPlan, Precalc, Progress,
@@ -15,6 +20,37 @@ pub use camcraft_sim::play::{
 
 #[path = "stock_play_nc.rs"] // #2218: a seed over an external NC program's plan
 mod nc;
+
+/// Build the document playback timeline from program order and cached paths.
+/// Hidden paths play, and operations without a path have no timeline stop.
+#[must_use]
+pub fn replay_script(world: &World) -> sim::Script {
+    let tr = sim::Traverse::from_machine(&posting::machine_value(world));
+    let setups = setup::names(world);
+    let paths: Vec<_> = setup::operation_order(world)
+        .into_iter()
+        .filter_map(|(name, e)| {
+            let path = model::toolpath_of(world, &e)?.path;
+            let clearance_setup = model::operation_of(world, &e).and_then(|op| {
+                let params = &op.params;
+                let declared = op.setup.as_deref();
+                let rank = setup::rank(&setups, declared);
+                let known_setup = declared.is_none_or(|name| setups.get(rank).is_some_and(|s| s == name));
+                // Only upright milling and drilling use the cached opening Z
+                // as a world-Z clearance. Cross drilling uses a radial frame.
+                (known_setup
+                    && matches!(params.kind().info().section, Section::Mill2D | Section::Mill3D | Section::Drilling)
+                    && matches!(machine::kind_of_setup(world, declared), Kind::Mill | Kind::MillTurn)
+                    && !matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
+                    && params.tilt().is_none()
+                    && path.is_prismatic())
+                    .then_some(rank)
+            });
+            Some((name, path, clearance_setup))
+        })
+        .collect();
+    sim::replay_script(paths.iter().map(|(name, path, rank)| (name.as_str(), (path, *rank))), &tr)
+}
 
 /// Everything playback reads from the world, gathered on the world's
 /// thread: plain data (`PlayInputs`), so the fields can be built (and

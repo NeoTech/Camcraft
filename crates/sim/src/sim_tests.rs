@@ -49,6 +49,34 @@ fn posed_feed(a: f64, b: f64) -> Toolpath {
 }
 
 #[test]
+fn clearance_replay_skips_empty_paths_and_preserves_other_connectors() {
+    let tr = Traverse::from_machine(&aouter_mirror());
+    let a = Toolpath {
+        moves: vec![Move::new(MoveKind::Rapid, p(0.0, 0.0, 30.0), p(0.0, 0.0, 20.0), None)],
+        ..Default::default()
+    };
+    let b = Toolpath {
+        moves: vec![Move::new(MoveKind::Rapid, p(50.0, 10.0, 25.0), p(50.0, 10.0, 20.0), None)],
+        ..Default::default()
+    };
+    let legacy = script([("A", &a), ("B", &b)], &tr);
+    let empty = Toolpath::default();
+    let replay = replay_script([("A", (&a, Some(0))), ("Empty", (&empty, None)), ("B", (&b, Some(0)))], &tr);
+    assert_eq!(replay.ops, ["A", "B"]);
+    assert_eq!(replay.segs.len(), 3);
+    assert!(replay.segs[1].secs > legacy.segs[1].secs);
+
+    assert_eq!(replay_script([("A", (&a, Some(0))), ("B", (&b, Some(1)))], &tr), legacy, "different setups");
+    assert_eq!(replay_script([("A", (&a, None)), ("B", (&b, Some(0)))], &tr), legacy, "one path lacks a shared clearance");
+
+    let posed = posed_feed(10.0, 20.0);
+    let posed_legacy = script([("A", &posed), ("B", &b)], &tr);
+    assert_ne!(posed_legacy.segs[1].abc.0, [0.0; 3], "the connector holds an off-home posture");
+    let posed_replay = replay_script([("A", (&posed, Some(0))), ("B", (&b, Some(0)))], &tr);
+    assert_eq!(posed_replay, posed_legacy, "a held off-home posture keeps the straight rapid and rotary words");
+}
+
+#[test]
 fn a_tilthead_chain_turns_the_joint_angles() {
     // #4500, the Done means: on the A-outer head chain the machine
     // rotates the JOINT angles the post's chainAngles solves from

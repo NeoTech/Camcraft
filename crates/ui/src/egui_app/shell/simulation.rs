@@ -80,13 +80,8 @@ pub(crate) fn sim_marker_pose(sc: &camcraft_app::sim::Script, t: f64) -> Option<
 /// display, not suppression; the law stands on `State::has_toolpaths`),
 /// so the transport clock and the posted program count the same moves.
 pub(crate) fn sim_script(state: &State) -> camcraft_app::sim::Script {
-    use camcraft_app::{model, posting, setup, sim};
-    let tr = sim::Traverse::from_machine(&posting::machine_value(&state.world));
-    let paths: Vec<(String, camcraft_app::cl::Toolpath)> = setup::operation_order(&state.world)
-        .into_iter()
-        .filter_map(|(n, e)| model::toolpath_of(&state.world, &e).map(|tp| (n, tp.path)))
-        .collect();
-    let mut sc = sim::script(paths.iter().map(|(n, t)| (n.as_str(), t)), &tr);
+    use camcraft_app::{sim, stock_play};
+    let mut sc = stock_play::replay_script(&state.world);
     // #4266, display only: each op's work-turn line, when its machine
     // turns the work about one the gate would judge. `None` elsewhere.
     let turns: Vec<Option<sim::WorkTurn>> = sc.ops.iter().map(|name| work_turn_of(state, name)).collect();
