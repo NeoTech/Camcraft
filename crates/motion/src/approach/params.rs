@@ -30,6 +30,7 @@ impl Approach {
         typed_hole: None,
         ramp_feed: 0.0,
         plunge_feed: 0.0,
+        retract_feed: None,
         lead_feed_pct: 100.0,
         max_engagement: 0.0,
         lead_out: None,
@@ -112,6 +113,9 @@ impl Approach {
         }
         if !feed(self.ramp_feed) || !feed(self.plunge_feed) {
             return Err("the entry feeds must be zero (the op's feed) or positive");
+        }
+        if let Some(why) = crate::fed_retract::retract_feed_refusal(self.retract_feed) {
+            return Err(why);
         }
         if !(self.lead_feed_pct.is_finite() && self.lead_feed_pct > 0.0 && self.lead_feed_pct <= 100.0) {
             return Err("the lead-in feed must be above 0 and at most 100 percent");

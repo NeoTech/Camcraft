@@ -91,7 +91,7 @@ pub(super) fn leads_tab_with_retract(
     if matches!(tag, "c" | "p") {
         feed_start_group(ui, u, tag, &mut links.approach);
     }
-    feeds_group(ui, u, &mut links.approach);
+    feeds_group(ui, u, &mut links.approach, tag == "p");
     engagement_group(ui, &mut links.approach);
 }
 

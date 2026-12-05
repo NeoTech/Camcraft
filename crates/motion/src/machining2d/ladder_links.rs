@@ -28,6 +28,8 @@ pub(super) struct LevelWalk<'a> {
     pub prev_z: f64,
     /// The material's top at this level (M11.3 B's plunge height).
     pub mat_top: f64,
+    /// Material top of the level being left when lifting out of a cut (#4719).
+    pub lift_mat_top: f64,
     /// Previous level's cutter-center region when per-level keep-outs vary
     /// with height (#2055); `None` shares `cert`.
     pub prev_center: Option<&'a Region>,
@@ -68,7 +70,7 @@ pub(super) fn descend(
     let leg = Point2::new(cur.x, cur.y);
     match cert {
         Some(cen) => {
-            let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top };
+            let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top, lift_mat_top: lv.lift_mat_top };
             let d = plan(arm, zig, &l, leg, lv.z, lv.prev_z, m);
             push(b, &d, &l, lv.z, tz, m)
         }
@@ -103,7 +105,9 @@ pub(super) fn level_link(
 ) {
     let cur = b.at();
     let at = Point2::new(cur.x, cur.y);
-    let lift = |b: &mut PathBuilder, to: f64| b.push(MoveKind::Rapid, Point3::new(at.x, at.y, to), None);
+    let lift = |b: &mut PathBuilder, to: f64| {
+        crate::fed_retract::lift_approach(b, to, lv.lift_mat_top, m.hop_z, &m.links.approach);
+    };
     let dove = match (m.links.level, cert) {
         (Link::Clearance, _) => {
             lift(b, m.clearance_z);
@@ -118,7 +122,7 @@ pub(super) fn level_link(
             // at that plane by a feed proved like every planar link -
             // inside the certified area (one region at every plane),
             // crossing none of that level's cuts, within the limit.
-            let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top };
+            let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top, lift_mat_top: lv.lift_mat_top };
             let d = plan(arm, zig, &l, at, lv.z, lv.prev_z, m);
             let s = start(&d, &l, at, m);
             match link_proof(cen, &[lv.passes, &st.level], at, s, &m.links)
@@ -193,7 +197,7 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     };
     // The climb-and-dive every planar ladder has posted between passes:
     // the floor its neighbours already cleared, crossed in air.
-    b.push(MoveKind::Rapid, Point3::new(at.x, at.y, plane), None);
+    crate::fed_retract::lift_approach(b, plane, lv.lift_mat_top, m.hop_z, &m.links.approach);
     // M11.3 (the centre-cutting law between passes): a tool that may not
     // plunge into solid enters a pass start its neighbours have not
     // cleared like a level - the helix onto it, else the ramp along the
@@ -208,7 +212,7 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
         && plunge_law::into_solid(b, e, z, mat_top, m.tool_r())
         && let Some(cen) = cert
     {
-        let l = Lvl { cen, passes, pass: lv.pass, walk: lv.walk, mat_top };
+        let l = Lvl { cen, passes, pass: lv.pass, walk: lv.walk, mat_top, lift_mat_top: lv.lift_mat_top };
         let from = (mat_top + m.links.approach.plunge_height).min(plane);
         let d = if cc { entry_restart(b, &l, at, z, from, plane, m) } else { restart(b, &l, at, z, from, plane, m) };
         st.level.extend(push(b, &d, &l, z, plane, m));

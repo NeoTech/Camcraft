@@ -82,7 +82,7 @@ pub(super) fn bore_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lead: 
     // on the cut's own line (M11.3 owed: one descent per level, never the
     // floor's room and a second dive while the ring has room).
     let path = flatten(e2, &[lead, walk].concat());
-    let lvl = Lvl { cen: cert, passes: plan, pass: &path, walk: None, mat_top };
+    let lvl = Lvl { cen: cert, passes: plan, pass: &path, walk: None, mat_top, lift_mat_top: mat_top };
     let fd = a.descent_feed(p.feed);
     let pf = a.plunge(p.plunge_feed);
     let cur = b.at();

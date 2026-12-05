@@ -91,6 +91,7 @@ pub(super) struct Lvl<'a> {
     pub pass: &'a [Point2],
     pub walk: Option<&'a [Seg]>,
     pub mat_top: f64,
+    pub lift_mat_top: f64,
 }
 
 /// The plane a descent starts from (M11.3): on the first level the top
@@ -346,7 +347,7 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
                 // chord's own start, so air by the same superset law).
                 b.push(MoveKind::Rapid, Point3::new(s.x, s.y, cur.z), None);
             }
-            b.push(MoveKind::Rapid, Point3::new(s.x, s.y, *zf), None);
+            crate::fed_retract::lift_approach(b, *zf, l.lift_mat_top, m.hop_z, a);
             b.push(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(fd));
             Vec::new()
         }
@@ -355,7 +356,7 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
             if cur.x != e.x || cur.y != e.y {
                 b.push(MoveKind::Rapid, Point3::new(e.x, e.y, tz), None);
             }
-            b.push(MoveKind::Rapid, Point3::new(e.x, e.y, *zf), None);
+            crate::fed_retract::lift_approach(b, *zf, l.lift_mat_top, m.hop_z, a);
             // #1558: a ring's ramp rides the ring's own arcs.
             match l.walk.and_then(<[Seg]>::first) {
                 Some(Seg::Arc { center, ccw, .. }) if m.ring_zig => push_zig_ring(b, pre, *center, *ccw, *n, *zf, z, fd),
@@ -378,7 +379,7 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
             let cur = b.at();
             if cur.x != start.x || cur.y != start.y {
                 let hop = if tz < m.hop_z - 1e-9 {
-                    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, m.hop_z), None);
+                    crate::fed_retract::lift_approach(b, m.hop_z, l.lift_mat_top, m.hop_z, a);
                     m.hop_z
                 } else {
                     tz
@@ -391,7 +392,7 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
                     r
                 ));
             }
-            b.push(MoveKind::Rapid, Point3::new(start.x, start.y, h.from), None);
+            crate::fed_retract::lift_approach(b, h.from, l.lift_mat_top, m.hop_z, a);
             helix_about(b, start, center, h.from, z, turns, fd, !a.helix_cw);
             link(dive_link(b, l, start, e, z, m))
         }

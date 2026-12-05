@@ -21,6 +21,13 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     {
         file.version = PROJECT_VERSION;
     }
+    // #4719: the retract-feed step adds one optional key to the current
+    // project shape, which the DTOs read natively.
+    if file.version == super::file::RETRACT_FEED_PROJECT_VERSION
+        && super::file::RETRACT_FEED_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     // #3406: v86 adds spindle mode to the v85 shape; read the mode
     // natively while retaining the existing migrations for older files.
     if file.version == super::file::PART_IN_SPINDLE_PROJECT_VERSION

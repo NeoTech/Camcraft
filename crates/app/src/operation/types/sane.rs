@@ -9,6 +9,10 @@ use crate::operation::types::sel::{lead_sane, FeatureSel};
 pub const PREDRILLED_POCKET_ONLY: &str =
     "pre-drilled entry is read by the 2D Pocket, the 2D Adaptive, the 3D Pocket and the Slot only so far - turn it off for this operation kind";
 
+/// The refusal of an explicit vertical retract feed on a kind other than 2D Pocket (#4719).
+pub const RETRACT_FEED_POCKET_ONLY: &str =
+    "retract feed is read by the 2D Pocket only so far - clear it for this operation kind";
+
 /// The refusal of the Adaptive strategy on 2D Pocket (#1517): Adaptive
 /// clearing lives in the 2D Adaptive operation only.
 pub const POCKET_ADAPTIVE_RETIRED: &str =
@@ -54,6 +58,12 @@ impl OpParams {
             && self.links().is_some_and(|l| l.approach.predrilled)
     }
 
+    /// Explicit vertical retract feed asked on a kind other than the 2-D Pocket (#4719).
+    fn retract_feed_elsewhere(&self) -> bool {
+        !matches!(self, OpParams::Pocket { .. })
+            && self.links().is_some_and(|l| l.approach.retract_feed.is_some())
+    }
+
     /// A Bore's entry word: plunge, ramp or helix, by name otherwise.
     #[must_use]
     pub fn bore_entry_refusal(entry: crate::machining3d::Entry3D) -> Option<String> {
@@ -81,6 +91,9 @@ impl OpParams {
         if self.predrilled_elsewhere() {
             return Some(PREDRILLED_POCKET_ONLY.into());
         }
+        if self.retract_feed_elsewhere() {
+            return Some(RETRACT_FEED_POCKET_ONLY.into());
+        }
         if let Some(why) = self.arc_turn_refusal() {
             return Some(why.into());
         }
@@ -98,8 +111,13 @@ impl OpParams {
         if let Some(why) = self.pick_refusal() {
             return Some(why);
         }
-        // #3745 / #4720 / #5098: the approach distance and the plunge's feed-start height, by name.
-        if let Some(why) = self.approach_or_feed_start_refusal() {
+        // #3745 / #4720 / #5098 / #4719: the approach distance, the plunge's
+        // feed-start height and the vertical retract feed, by name.
+        if let Some(why) = self.approach_or_feed_start_refusal().or_else(|| {
+            self.links()
+                .and_then(|l| camcraft_motion::fed_retract::retract_feed_refusal(l.approach.retract_feed))
+                .map(str::to_owned)
+        }) {
             return Some(why);
         }
         match self {
@@ -194,8 +212,9 @@ impl OpParams {
         // pitch and a stay-down limit that are zero or positive.
         let links_ok = self.links_sane();
         // #1449: pre-drilled entry is read by the 2-D Pocket and the 3D Pocket
-        // only - set on another kind it would be a silently dropped choice.
-        let links_ok = links_ok && !self.predrilled_elsewhere();
+        // only; #4719: the retract feed by the 2-D Pocket only - set on another
+        // kind either would be a silently dropped choice.
+        let links_ok = links_ok && !self.predrilled_elsewhere() && !self.retract_feed_elsewhere();
         // #1733: the corner-arc radius and the method that refuses it.
         let links_ok = links_ok && self.arc_turn_refusal().is_none();
         // #1489: a rest group the generator would refuse.

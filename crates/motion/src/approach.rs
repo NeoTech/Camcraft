@@ -154,6 +154,10 @@ pub struct Approach {
     pub ramp_feed: f64,
     /// Feed of the entry's plunges (mm/min); `0` is the op's plunge feed.
     pub plunge_feed: f64,
+    /// Optional feed rate (mm/min) for vertical retracts out of a cut level
+    /// up to that level's rapid-to-feed switch height (#4719, 2D Pocket only).
+    /// `None` (default) keeps rapid vertical retracts unchanged.
+    pub retract_feed: Option<f64>,
     /// Lead-in feed as a percentage of the cutting feed (the contour's
     /// lead-in, a ladder's dive link onto the first cut); `100` is today.
     pub lead_feed_pct: f64,

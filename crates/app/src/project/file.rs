@@ -302,6 +302,29 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
+/// v93 (#4719), conditional: a 2D Pocket states an explicit vertical retract
+/// feed. An older reader must refuse the file rather than silently dropping
+/// the retract feed and posting rapid vertical retracts. Unset (`None`) keeps
+/// the version the file has without it. A retract-feed file has the current
+/// PROJECT_VERSION shape plus the key, and may also hold #3592's trunnion
+/// keys, #4303's finish records and #4596's group rows (`apply.rs`). The
+/// step stands above v91 so that a v89, v90 or v91 reader refuses a
+/// retract-feed file. It skips v92, which open PRs already use.
+pub const RETRACT_FEED_PROJECT_VERSION: u32 = 93;
+const _: () = assert!(
+    RETRACT_FEED_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && RETRACT_FEED_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && RETRACT_FEED_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the retract-feed step of #4719 must stand above every other conditional step"
+);
+// v93 is not the next ladder number. If PROJECT_VERSION moves, a v93 file
+// (the v88 shape plus the key) would read as the new version and skip its
+// migrations. Stop the build so that a person maps v93 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v93 (#4719) reads as the v88 shape: map the retract-feed step again when PROJECT_VERSION moves"
+);
+
 /// v79 (#3368), a conditional step of the release it shipped in: only
 /// a file that held a flat or ball taper tip said 79, and an older
 /// reader had to refuse such a file rather than read the tip as sharp
@@ -322,7 +345,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary };
     let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
-    if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish }
+    let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
+    if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
