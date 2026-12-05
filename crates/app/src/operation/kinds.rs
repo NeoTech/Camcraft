@@ -1218,6 +1218,9 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         gap_link: crate::finishing3d::GapLink::Jump,
         // Steep flanks ride the waterline ring pass by default (#2811).
         waterlines: true,
+        // #1531: a ball's levels follow the scallop law; only a flat or
+        // bull-nose Waterline reads a stated stepdown.
+        stepdown: None,
         // #3362: the outside-in order every earlier finish cut.
         pass_start: crate::machining2d::PassStart::Auto,
         picks: crate::path_picks::PathPicks::default(),
@@ -2217,11 +2220,13 @@ impl KindInfo {
             tag: 14,
             // The waterline's verdict is measured, not deduced from
             // tangency: law (f) of `verify` scans the swept ball against
-            // the mesh (the `finish_tol` field carries the budget).
+            // the mesh (the `finish_tol` field carries the budget). A
+            // flat or bull-nose Waterline (#1531) is judged with the
+            // cutter's own solid sweep instead.
             mode: Mode::Envelope,
             section: Section::Mill3D,
             seed: seed_finish3d,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::FINISH_3D,
         },
         KindInfo {
             ty: OpType::Deburr,

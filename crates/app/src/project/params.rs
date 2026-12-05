@@ -698,9 +698,11 @@ pub enum ParamsDto {
     /// Declared at v15 with the waterline. The rename states the tag
     /// for the same reason `pocket3d` does - the automatic snake_case
     /// of `Finish3D` would be `finish3_d`, and a file contract
-    /// deserves the cleaner word. No stepdown key: the scallop law
-    /// derives it from tolerance and tool, so storing one could only
-    /// disagree with the two numbers that author it. v16 added the
+    /// deserves the cleaner word. A ball's stepdown is no key: the
+    /// scallop law derives it from tolerance and tool, so storing one
+    /// could only disagree with the two numbers that author it (#1531's
+    /// `stepdown` is a flat or bull-nose Waterline's, which no law
+    /// derives). v16 added the
     /// pattern (absent means `waterline`, what every v15 file ran)
     /// and the raster stepover - the one number the law does not
     /// author, because a stored override states a machinist's
@@ -781,6 +783,11 @@ pub enum ParamsDto {
         /// what every older file ran (#2811). Written always, like `ramp`.
         #[serde(default = "default_true")]
         waterlines: bool,
+        /// #1531: the stepdown of a flat or bull-nose Waterline. Absent
+        /// spells None exactly like `stepover`: every older file, and
+        /// every ball finish.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stepdown: Option<f64>,
         /// #3362 where the nested offset loops start: absent is
         /// `auto`, the order every earlier file cut - no version step.
         #[serde(default, skip_serializing_if = "PassStartDto::is_auto")]
