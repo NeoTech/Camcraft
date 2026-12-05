@@ -211,7 +211,10 @@ shorter or slimmer tool assembly. Then regenerate.
 **Means.** After a tool change the machine does not know where the tool
 stands across the table. It first goes up or down to the clearance height,
 and then moves across to the start of the operation at that height. That
-move can pass over any part of the stock or any fixture. Here the clearance
+move can pass over any part of the stock or any fixture. (The Haas post
+goes up to the machine's safe height instead when the machine file states
+one, and comes down at the start of the operation. The check is the same.)
+Here the clearance
 height `Z<h>` is lower than the top of the stock or of a fixture (`Z<t>`),
 so the move could run into it. The check reads the whole stock as it was
 at the start and every fixture in the setup, wherever they stand, because

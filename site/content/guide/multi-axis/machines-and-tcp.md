@@ -56,7 +56,8 @@ Why it matters:
 TCP (also called RTCP or TCPM) is the control's mode where the programmed
 point is the tool tip, and the control moves the linear axes to keep the tip
 on the path while the rotaries turn. Without it, the program has to contain
-the compensating linear moves, and CamCraft's posts do not compute those.
+the compensating linear moves. Of CamCraft's posts, only `tormach.cps` and
+`haas.cps` compute those, for an A table about X.
 
 The post reads `machine.rtcp` from the machine file (true when a rotary
 states a direction off Z) and does the following:
@@ -65,8 +66,9 @@ states a direction off Z) and does the following:
 |---|---|
 | `fanuc.cps` | With `machine.rtcp` true, arms `G43.4 H<tool>` once per tool and writes the rotary words, modally. Refuses (counted warning, post blocked) a tilt on a machine with no tilting rotary, a letter the machine states no rotary for, a tilt inside a canned-cycle group, and a lone rotary stated along -X. |
 | `doosan-dnm.cps` | The same `G43.4` path when `machine.rtcp` is true. When it is false, a no-TCP path indexes an A table only: it needs rotary clamp and unclamp codes declared by the machine or post options, and refuses B or C words. |
-| `tormach.cps` | No TCP. A table about X is indexed between operations and A never changes inside one. See [Indexed work](@/guide/multi-axis/indexed.md). |
-| `haas.cps`, `heidenhain.cps`, `mazak.cps`, `sinumerik.cps` | Refuse every tilted move: these posts have no RTCP output. |
+| `tormach.cps` | No TCP. A table about X is indexed between operations; an A that turns inside an operation is written in `G93` with the X Y Z moves that the post computes. See [Indexed work](@/guide/multi-axis/indexed.md) and [Continuous 4-axis](@/guide/multi-axis/continuous-4-axis.md). |
+| `haas.cps` | No TCP. An A table about X is indexed between operations; an A that turns inside an operation is written in `G93` with the X Y Z moves that the post computes; any other tilt is refused. See [Indexed work](@/guide/multi-axis/indexed.md) and [Continuous 4-axis](@/guide/multi-axis/continuous-4-axis.md). |
+| `heidenhain.cps`, `mazak.cps`, `sinumerik.cps` | Refuse every tilted move: these posts have no RTCP output. |
 | `carvera.cps` | Refuses every tilted move: the post is 3-axis. |
 | `fanuc-lathe.cps`, `tormach-lathe.cps` | Lathe posts; `fanuc-lathe.cps` handles C-axis live-tool sections, and refuses A/B words. |
 
@@ -76,7 +78,8 @@ into a file silently.
 ### When your control has no TCP
 
 If the control has no TCP, use only indexed work (3+1 or 3+2) with a post that
-indexes. Do not post simultaneous work to it. Known gap (#950): on the
+indexes. Do not post simultaneous work to it, except an A table about X with
+`tormach.cps` or `haas.cps`, which write the compensating moves themselves. Known gap (#950): on the
 no-TCP path of `doosan-dnm.cps`, the post assumes A0 at the start of the
 program and after a tool change, so an A0 section writes no A word even
 though the table may stand elsewhere. Until that is fixed, start every program

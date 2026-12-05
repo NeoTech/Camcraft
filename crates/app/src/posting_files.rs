@@ -178,6 +178,8 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     ("Doosan DNM 5700 + rotary table", AssetFile("doosan-dnm.mch")),
     // #1976: public Haas specifications; configurations and sources in docs/decisions/1976-haas-machines.md.
     ("Haas VF-2", AssetFile("haas-vf2.mch")),
+    // #1984: the VF-2 with an HRT210 4th axis (A about X); sources in the file's description.
+    ("Haas VF-2 + HRT210", AssetFile("haas-vf2-hrt210.mch")),
     ("Haas VF-2SS", AssetFile("haas-vf2ss.mch")),
     // #3682: extended Y-axis VF-2SS YT (508 mm Y travel); sources in docs/decisions/3682-haas-vf2ss-yt.md.
     ("Haas VF-2SS YT", AssetFile("haas-vf2ssyt.mch")),
@@ -466,6 +468,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "doosan-dnm-3axis.mch") => Some(include_str!("../../../assets/machines/doosan-dnm-3axis.mch")),
         ("machines", "doosan-dnm.mch") => Some(include_str!("../../../assets/machines/doosan-dnm.mch")),
         ("machines", "haas-vf2.mch") => Some(include_str!("../../../assets/machines/haas-vf2.mch")),
+        ("machines", "haas-vf2-hrt210.mch") => Some(include_str!("../../../assets/machines/haas-vf2-hrt210.mch")),
         ("machines", "haas-vf2ss.mch") => Some(include_str!("../../../assets/machines/haas-vf2ss.mch")),
         ("machines", "haas-vf2ssyt.mch") => Some(include_str!("../../../assets/machines/haas-vf2ssyt.mch")),
         ("machines", "haas-mini-mill.mch") => Some(include_str!("../../../assets/machines/haas-mini-mill.mch")),
