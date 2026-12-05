@@ -357,6 +357,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::PlungeIntoStock { .. } => (229, false),
             // #3849: trochoidal clean-up engagement above limit - advisory.
             Warning::EngagementExceeded { .. } => (230, false),
+            // #5447: a feed down steeper than the tool's ramp limit -
+            // a tool note, its own line (advisory).
+            Warning::RampTooSteep { .. } => (231, false),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -387,6 +390,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::StrategyFallback { at, .. }
             | Warning::FluteShort { at, .. }
             | Warning::PlungeTooDeep { at, .. }
+            | Warning::RampTooSteep { at, .. }
             | Warning::EntryNotRecommended { at, .. }
             | Warning::EntryStandIn { at, .. }
             | Warning::PlungeIntoStock { at }

@@ -206,6 +206,13 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The tool's maximum ramp angle in degrees (#5447), the steepest a
+    /// feed may go down into stock: the ramp law (d4) judges every
+    /// descending feed against it. `None` - a tool that states no
+    /// limit, and every context that reads none - keeps the law silent
+    /// and every stored verdict byte-identical, the same discipline as
+    /// `plunge_stepdown`.
+    pub max_ramp_deg: Option<f64>,
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -248,6 +255,7 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            max_ramp_deg: None,
         }
     }
 }
@@ -450,6 +458,14 @@ pub enum Warning {
     /// is shown and named everywhere a warning is and the post is not
     /// held.
     PlungeTooDeep { at: usize, mm: f64, limit_mm: f64 },
+    /// #5447: the feed move `at` goes down at `deg` degrees, steeper
+    /// than the tool's maximum ramp angle `limit_deg`, while stock
+    /// stands `mm` above the cutter's flat - a ramp, a helix or a
+    /// plunge into stock past what the tool is made for. Always
+    /// advisory (the #3525 pattern): nothing gouges and nothing
+    /// collides, the risk is the tool, so the finding is shown and
+    /// named everywhere a warning is and the post is not held.
+    RampTooSteep { at: usize, deg: f64, limit_deg: f64, mm: f64 },
     /// #3748: a start-side pass ("Pass starts at" Inside, or Outside when
     /// `inside` is false) round a part that the user set to the `entry`
     /// lead-in, where Arc from the air is the recommended one. The entry
@@ -477,7 +493,8 @@ impl Warning {
     /// Whether this warning holds the post: every kind but the advisory
     /// readings - the scallop (M13.9), the probe search, the sinker
     /// order, the undersize drill, the strategy fallback, the flute
-    /// reach (#3525) and the plunge depth (#3679) - which name a risk
+    /// reach (#3525), the plunge depth (#3679) and the ramp limit
+    /// (#5447) - which name a risk
     /// the collision laws alone decide.
     #[must_use]
     pub fn blocks_post(&self) -> bool {
@@ -488,6 +505,7 @@ impl Warning {
                 | Warning::StrategyFallback { .. }
                 | Warning::FluteShort { .. }
                 | Warning::PlungeTooDeep { .. }
+                | Warning::RampTooSteep { .. }
                 | Warning::EntryNotRecommended { .. }
                 | Warning::EntryStandIn { .. }
                 | Warning::PlungeIntoStock { .. }
@@ -650,6 +668,12 @@ impl core::fmt::Display for Warning {
                 "feed plunge at move {at} reaches {mm:.3} mm below the floor that no level above cut, deeper than one \
                  stepdown ({limit_mm:.3} mm) - cut the levels above first, or plunge in pecks of one stepdown (the post is \
                  not held: the risk is the tool load)"
+            ),
+            Warning::RampTooSteep { at, deg, limit_deg, mm } => write!(
+                f,
+                "feed move {at} goes down at {deg:.1} deg into stock, {mm:.3} mm under the cutter's flat, steeper than the \
+                 tool's maximum ramp angle ({limit_deg:.1} deg) - set the entry's ramp or helix angle to the tool's limit or \
+                 less, or clear the stock under the entry first (the post is not held: the risk is the tool)"
             ),
             Warning::EntryNotRecommended { at, entry, inside } => write!(
                 f,

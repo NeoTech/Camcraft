@@ -46,6 +46,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #3679: the feed plunge deeper than one stepdown below the
         // uncut floor.
         | Warning::PlungeTooDeep { at, .. } => [Some(*at), None],
+        // #5447: the feed that goes down steeper than the tool's ramp limit.
+        | Warning::RampTooSteep { at, .. } => [Some(*at), None],
         // #3748: the first cut of the selected entry.
         | Warning::EntryNotRecommended { at, .. }
         // #3884: the plunge is the user's entry; its first cut.

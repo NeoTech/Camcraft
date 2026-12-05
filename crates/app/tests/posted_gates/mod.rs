@@ -104,6 +104,8 @@ fn region_law(t: &Toolpath, region: &Region, tool: &ToolGeom, mode: Mode, top: f
             // #3679: this fixture states no stepdown, so the plunge
             // law stays silent.
             plunge_stepdown: None,
+            // #5447: nor a ramp limit, so the ramp law stays silent.
+            max_ramp_deg: None,
         },
     )
 }

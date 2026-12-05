@@ -30,6 +30,9 @@ mod rotary_flow_spiral;
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
+// #5447: a tool's maximum ramp angle names the steeper entries into stock.
+#[path = "operations/ramp_limit.rs"]
+mod ramp_limit;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 #[path = "operations/contour_arc_lead_ramp.rs"]

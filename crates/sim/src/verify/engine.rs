@@ -124,6 +124,11 @@ pub fn verify_bodies(
     // disc, at the op's stated stepdown. Advisory by the #3525 pattern.
     super::plunge_depth::plunge_depth(path, cx, &rest, &cutter, &mut warns);
 
+    // (d4) The ramp limit (#5447) - [`ramp_limit`]: a feed that goes
+    // down steeper than the tool's maximum ramp angle while stock
+    // stands under its flat. Advisory by the #3525 pattern.
+    super::ramp_limit::ramp_limit(path, cx, &rest, &cutter, &mut warns);
+
     // (e) Cycle reach - [`reach::cycle_reach`].
     reach::cycle_reach(path, cx, &mut warns);
 

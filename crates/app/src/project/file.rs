@@ -680,7 +680,8 @@ pub struct ToolDto {
     /// written only when stated, so a tool without them saves byte for
     /// byte as before, and an older build reads a file that has them by
     /// skipping the keys (it keeps no unknown-key refusal on a tool).
-    /// Display data: nothing a generator or law reads.
+    /// Display data: nothing a generator reads, and no law but the
+    /// advisory ramp law (#5447), which reads `max_ramp_deg`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -689,6 +690,8 @@ pub struct ToolDto {
     pub coating: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub helix_deg: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_ramp_deg: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
     /// #890 cutting data per workpiece material, additive (no version
@@ -889,6 +892,7 @@ impl ToolDto {
             vendor: t.catalog.vendor.clone(),
             coating: t.catalog.coating.clone(),
             helix_deg: t.catalog.helix_deg,
+            max_ramp_deg: t.catalog.max_ramp_deg,
             notes: t.catalog.notes.clone(),
             cutting_data: super::cutting_rows_dto::rows_to_write(&t.cutting, t.rpm, t.feed),
             turning: t.turning,
@@ -977,6 +981,7 @@ impl ToolDto {
                 vendor: self.vendor.clone(),
                 coating: self.coating.clone(),
                 helix_deg: self.helix_deg,
+                max_ramp_deg: self.max_ramp_deg,
                 notes: self.notes.clone(),
             }
             .normalized(),

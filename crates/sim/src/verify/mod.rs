@@ -122,6 +122,15 @@
 //!   finding names the dive and the post is not held.
 //!   [`VerifyContext::plunge_stepdown`] gates it: `None` keeps every
 //!   kind that cuts no levels silent.
+//! - [`Warning::RampTooSteep`] - a feed move (d4, #5447) that goes down
+//!   steeper than the tool's maximum ramp angle (a catalogue's RMPX)
+//!   while stock stands under the cutter's flat: a ramp, a helix or a
+//!   plunge into stock past what the tool is made for. A helix reads
+//!   its exact pitch angle, the stock is the rest model's surface
+//!   before the move, capped at its start, and the program ahead's own
+//!   surface acquits it ([`acquit_ramp_by_prior`]). Advisory by the
+//!   #3525 pattern, and [`VerifyContext::max_ramp_deg`] gates it:
+//!   `None`, a tool that states no limit, keeps it silent.
 //! - [`Warning::Envelope`] - the measured verdict of a 3-D finish
 //!   (`Mode::Envelope`, law (f) below): the swept ball envelope cuts
 //!   below, or leaves above, the model surface by more than
@@ -256,6 +265,8 @@ mod types;
 mod undercut;
 // #3679: the feed plunge depth law (d3).
 mod plunge_depth;
+// #5447: the ramp limit law (d4).
+mod ramp_limit;
 mod upright;
 mod workholding;
 mod corner_relief;
@@ -277,6 +288,7 @@ pub use flute_reach::{flute_note, flute_reach};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
 pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_surface};
+pub use ramp_limit::acquit_ramp_by_prior;
 pub use undercut::acquit_undercut_by_prior;
 pub use prior_traverse::{acquit_traverses_by_prior, Traverse};
 pub use traverse_solids::acquit_traverses_by_solids;

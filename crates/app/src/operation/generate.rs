@@ -4441,6 +4441,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // stepdown; None keeps the kinds that cut no levels
                 // silent.
                 plunge_stepdown: crate::cutting_rows::plunge_stepdown(&params),
+                // #5447: the ramp law reads the tool's own maximum ramp
+                // angle; a tool that states none keeps it silent.
+                max_ramp_deg: tool.catalog.max_ramp_deg,
             };
             // The picks' touching bodies, read as their union
             // (M13.11); empty for one body.
@@ -4450,16 +4453,18 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // The program ahead cut too (#96 review): a dive the column
             // convicted against the raw block, and a feed plunge the
             // depth law convicted against this op's own floor (#3679),
-            // are re-read against what the setup's earlier operations
-            // left standing. Cut only when one of the two laws
-            // convicted: the simulation is the costly half, and a
-            // clean path needs no second word.
-            if warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::PlungeTooDeep { .. }))
+            // and a steep entry the ramp law convicted (#5447), are
+            // re-read against what the setup's earlier operations left
+            // standing. Cut only when one of those laws convicted: the
+            // simulation is the costly half, and a clean path needs no
+            // second word.
+            if warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::PlungeTooDeep { .. } | Warning::RampTooSteep { .. }))
                 && let Some(dex) = verify_prior.get()
             {
                 let prior = crate::stock_sim::Columns::of_grid(dex);
                 verify::acquit_by_prior(&path, &prior, geom.radius, Z_TOL, &mut warns);
                 verify::acquit_plunge_by_prior(&path, &prior, geom.radius, Z_TOL, &mut warns);
+                verify::acquit_ramp_by_prior(&path, &ctx, &prior, &mut warns);
             }
             // #1444: an undercut answers to the part's solid with the
             // cutter's real head and neck (a stock source: the kept
@@ -4865,6 +4870,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // law, not to the column - so the law stays silent
                     // here.
                     plunge_stepdown: None,
+                    // #5447: the ramp law reads world-Z descents too, so
+                    // it stays silent here for the plunge law's reason.
+                    max_ramp_deg: None,
                 },
                 &m_gen.bodies,
             );
