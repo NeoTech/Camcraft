@@ -302,6 +302,16 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
+/// v92 (#5172), conditional: an operation states a per-operation spindle
+/// speed override (`spindle_rpm`). Older readers must refuse these files
+/// rather than drop the override and post the tool's speed (wrong S word).
+/// Files without any override keep the version they had.
+pub const OP_SPINDLE_RPM_PROJECT_VERSION: u32 = 92;
+const _: () = assert!(
+    OP_SPINDLE_RPM_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION,
+    "the per-operation spindle speed step of #5172 must stand above every other conditional step"
+);
+
 /// v79 (#3368), a conditional step of the release it shipped in: only
 /// a file that held a flat or ball taper tip said 79, and an older
 /// reader had to refuse such a file rather than read the tip as sharp
@@ -322,7 +332,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary };
     let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
-    if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish }
+    let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
+    if OP_SPINDLE_RPM_PROJECT_VERSION > group { OP_SPINDLE_RPM_PROJECT_VERSION } else { group }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

@@ -484,6 +484,10 @@ pub struct OperationDto {
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// Optional per-operation spindle speed override in rpm (#5172);
+    /// absent uses the tool's rpm (byte-identical to earlier saves).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spindle_rpm: Option<f64>,
 }
 
 impl MoveDto {

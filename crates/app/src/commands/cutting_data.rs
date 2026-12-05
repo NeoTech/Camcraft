@@ -114,8 +114,13 @@ impl ApplyCuttingData {
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
         let mut params = op.params.clone();
-        let mut next = crate::tools::Tool { rpm: s.rpm, ..tool.clone() };
-        let edit = if let Some(plan) = s.turning {
+        let mut next = tool.clone();
+        let override_rpm = op.spindle_rpm.is_some();
+        let rpm_now = op.spindle_rpm.unwrap_or(tool.rpm);
+        if !override_rpm {
+            next.rpm = s.rpm;
+        }
+        let edit_params = if let Some(plan) = s.turning {
             // #891: a turning op takes the feed AND the plunge at the
             // suggested rpm, and the tool keeps the Vc and feed per rev
             // it now runs (its own max-rpm clamp stays as stated).
@@ -135,7 +140,17 @@ impl ApplyCuttingData {
             *feed = s.feed;
             moved.then_some(params)
         };
-        let edit = edit.map(|p| EditOperationParams::new(world, name, p)).transpose()?;
+        let next_override = if override_rpm && (rpm_now - s.rpm).abs() >= 1e-9 {
+            Some(Some(s.rpm))
+        } else {
+            None
+        };
+        let edit = match (edit_params, next_override) {
+            (Some(p), Some(r)) => Some(EditOperationParams::with_params_and_spindle_rpm(world, name, p, r, false)?),
+            (Some(p), None) => Some(EditOperationParams::new(world, name, p)?),
+            (None, Some(r)) => Some(EditOperationParams::with_spindle_rpm(world, name, r)?),
+            (None, None) => None,
+        };
         let change = if next == tool { None } else { Some(ChangeTool::new(world, &op.tool, next)?) };
         if edit.is_none() && change.is_none() {
             let u = crate::units::of(world);

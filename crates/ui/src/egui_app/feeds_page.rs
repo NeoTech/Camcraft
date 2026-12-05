@@ -85,6 +85,10 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             // (Skipped on a frame that already queued a tool change, so
             // two ChangeTools never race on one tool.)
             super::spindle_row::row(ui, state, &tool_name, &tool);
+            super::spindle_row::op_row(ui, state, name, op, &tool);
+            for note in cutting::spindle_override_notes(&state.world, op, &tool) {
+                hint(ui, &note);
+            }
         }
     }
 
@@ -123,7 +127,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 })
                 .unwrap_or(0.0);
             let tool_now = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t));
-            let rpm_now = tool_now.as_ref().map_or(0.0, |t| t.rpm);
+            let rpm_now = op.spindle_rpm.unwrap_or_else(|| tool_now.as_ref().map_or(0.0, |t| t.rpm));
             // A turning tool that already states this Vc and f/rev.
             let data_same = s.turning.is_none()
                 || tool_now.and_then(|t| t.turning).is_some_and(|d| d.vc == s.vc && d.feed_per_rev == s.fz);

@@ -7,6 +7,13 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
+    // #5172: the operation spindle override step adds `spindle_rpm` to
+    // the current project shape; read it natively.
+    if file.version == super::file::OP_SPINDLE_RPM_PROJECT_VERSION
+        && super::file::OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     // #4596: the model group step adds group rows to the current project
     // shape; read them natively.
     if file.version == super::file::MODEL_GROUP_PROJECT_VERSION
@@ -981,6 +988,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     coolant: odto.coolant,
                     after: odto.after,
                     suppressed: odto.suppressed,
+                    spindle_rpm: odto.spindle_rpm,
                 });
                 if odto.label.is_some() || odto.order.is_some() || !odto.needs_review.is_empty() {
                     entity.entity_view(world).set(OperationMeta {
