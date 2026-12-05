@@ -378,7 +378,7 @@ fn viewport_panel(
                 ui.label(sim_readout(&sc, t, unit));
             } else {
                 ui.label(if sc.truncated {
-                    "timeline truncated - too many moves to time"
+                    "timeline truncated - too many moves or too long to time"
                 } else {
                     "nothing to run"
                 });

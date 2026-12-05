@@ -58,3 +58,4 @@ files. This file, `README.md`, stays.
 | #5494 | WCS page turns state why they are off; view cube TOP upright and a caption (#5495) | [5494-wcs-cube-polish.md](5494-wcs-cube-polish.md) |
 | #4081 | Laser Profile on a whole placed DXF profile; picked chains wait for #1870 | [4081-laser-dxf-chain.md](4081-laser-dxf-chain.md) |
 | #5500 | The revD ribbon: workflow tabs, groups with their names under the buttons, one card | [5500-ribbon-tabs.md](5500-ribbon-tabs.md) |
+| #5675 | The replay timeline keeps its finite prefix and says truncated when the time sum would overflow | [5675-finite-timeline.md](5675-finite-timeline.md) |
