@@ -199,8 +199,8 @@ fn an_old_theme_file_keeps_its_accent() {
     .expect("an old file must parse");
     assert_eq!(t.tokens.accent, Color32::from_rgb(0x3A, 0x88, 0xEE));
     assert!(!t.tokens.is_built_in());
-    let r = camcraft_ui_kit::contrast::ratio(camcraft_ui_kit::theme::on_accent(&t.tokens), t.tokens.accent);
-    assert!(r >= camcraft_ui_kit::contrast::BODY, "{r:.2}:1");
+    let r = camcraft_ui::egui_app::contrast::ratio(camcraft_ui::egui_app::theme::on_accent(&t.tokens), t.tokens.accent);
+    assert!(r >= camcraft_ui::egui_app::contrast::BODY, "{r:.2}:1");
 }
 
 /// Unknown schema keys are reported, unknown TOKENS are refusals -
