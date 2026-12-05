@@ -77,6 +77,30 @@ fn clearance_replay_skips_empty_paths_and_preserves_other_connectors() {
 }
 
 #[test]
+fn clearance_replay_stops_before_an_unrepresentable_rapid() {
+    let tr = Traverse { xy: 1.0, z: 1.0, ..Traverse::default() };
+    let end = p(2e306, 0.0, 0.0);
+    let b = Toolpath::new(vec![Move::new(MoveKind::Rapid, end, end, None)]);
+    // First overflow the sum of the rapid's finite legs, then overflow
+    // only when a finite clearance rapid is added to the prior time.
+    for (start_x, z) in [(0.0, 1e306), (-8e305, 5e305)] {
+        let a = Toolpath::new(vec![Move::new(
+            MoveKind::Rapid,
+            p(start_x, 0.0, z),
+            p(0.0, 0.0, z),
+            None,
+        )]);
+        let legacy = script([("A", &a), ("B", &b)], &tr);
+        assert!(legacy.total.is_finite());
+
+        let prefix = script([("A", &a)], &tr);
+        let replay = replay_script([("A", (&a, Some(0))), ("B", (&b, Some(0)))], &tr);
+        assert!(replay.total.is_finite(), "start_x = {start_x}, z = {z}");
+        assert_eq!(replay, Script { truncated: true, ..prefix });
+    }
+}
+
+#[test]
 fn a_tilthead_chain_turns_the_joint_angles() {
     // #4500, the Done means: on the A-outer head chain the machine
     // rotates the JOINT angles the post's chainAngles solves from

@@ -324,7 +324,7 @@ pub struct Script {
     pub segs: Vec<Seg>,
     pub cum: Vec<f64>,
     pub total: f64,
-    /// Past [`MAX_SIM_SEGS`] the build stops; the UI must say so.
+    /// The build stopped at the segment limit or an unrepresentable clearance rapid time.
     pub truncated: bool,
     /// The timed legs of each clearance rapid, keyed by its segment index.
     pub clearance_rapids: BTreeMap<usize, ClearanceRapid>,
@@ -658,7 +658,6 @@ pub fn replay_script<'a>(
             break;
         }
         let oi = sc.ops.len();
-        sc.ops.push(name.to_owned());
         // The connector is attributed to the operation it arrives for.
         if let Some((prev, previous_start_z, previous_setup)) = last
             && prev != path_start
@@ -669,6 +668,11 @@ pub fn replay_script<'a>(
                 let z = previous_start_z.max(path_start.z).max(prev.z);
                 let rapid = ClearanceRapid::new(prev, path_start, z, tr);
                 let secs = rapid.secs();
+                if !(cum + secs).is_finite() {
+                    tracing::warn!("sim: the clearance rapid into {name} exceeds the timeline range");
+                    sc.truncated = true;
+                    break;
+                }
                 sc.clearance_rapids.insert(sc.segs.len(), rapid);
                 secs
             } else {
@@ -691,6 +695,7 @@ pub fn replay_script<'a>(
             cum += secs;
             sc.cum.push(cum);
         }
+        sc.ops.push(name.to_owned());
         // One seg per move, index-aligned with the move list: the
         // dwell pass below addresses segments by move index.
         let seg0 = sc.segs.len();

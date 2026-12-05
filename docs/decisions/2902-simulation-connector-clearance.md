@@ -15,3 +15,15 @@ not identify the setup or machine family. Keep their straight connector, which
 also remains the fallback for setup changes and non-upright paths. Extending
 clearance routing to different setup frames or to posed motion would require a
 frame and motion rule for those cases.
+
+Stop replay construction with the existing incomplete diagnostic if the
+clearance connector duration cannot be represented, or if adding that duration
+to the elapsed timeline overflows. Keep the already built finite prefix. This
+prevents replay from substituting a diagonal fallback that can cut through
+stock. Keep clearance routing for valid inputs. Wider checks for accumulated
+durations remain in #5675; this fix does not expand into generic accumulation.
+
+The alternative was to skip the invalid connector and continue with the old
+fallback. Drop it because it can send the replay through stock. Extending the
+guard to every replay duration would widen this review fix; that work can be
+changed later in #5675 without changing the connector safety rule.

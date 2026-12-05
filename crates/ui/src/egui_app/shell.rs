@@ -375,11 +375,14 @@ fn viewport_panel(
                 // Readout AFTER the widgets: the scrub sets t this frame.
                 let t = sim.t;
                 ui.label(sim_readout(&sc, t, unit));
-            } else {
-                ui.label(if sc.truncated {
+            } else if !sc.truncated {
+                ui.label("nothing to run");
+            }
+            if sc.truncated {
+                ui.label(if sc.segs.len() >= camcraft_app::sim::MAX_SIM_SEGS {
                     "timeline truncated - too many moves to time"
                 } else {
-                    "nothing to run"
+                    "timeline incomplete - cannot time the clearance rapid"
                 });
             }
         });
