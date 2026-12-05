@@ -20,6 +20,7 @@ mod engine;
 mod fold;
 pub(crate) mod fold_pill;
 mod fold_state;
+mod issues_fold;
 mod measure;
 mod places;
 mod setups;
@@ -267,13 +268,17 @@ impl Workspace {
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn unfold(&mut self, tab: &Tab) {
         let Some(engine) = self.engine.as_mut() else { return };
-        let result = fold::unfold(engine, &mut self.folds, tab);
+        // #5503: the folded Issues card is out of the engine: show it.
+        let result = if *tab == Tab::Issues { places::show(engine, tab) } else { fold::unfold(engine, &mut self.folds, tab) };
         self.note(result);
     }
 
     /// Whether the card that holds `tab` is folded.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn is_folded(&self, tab: &Tab) -> bool {
+        if *tab == Tab::Issues {
+            return self.engine.as_ref().is_some_and(issues_fold::is_pilled);
+        }
         self.layout().is_some_and(|l| fold::is_folded(l, &self.folds, tab))
     }
 
@@ -287,7 +292,7 @@ impl Workspace {
     /// Returns whether the shell must ask for one more frame.
     pub(crate) fn hold_folds(&mut self) -> bool {
         let Some(engine) = self.engine.as_mut() else { return false };
-        match fold::settle(engine, &mut self.folds, self.pills_fit) {
+        match fold::settle(engine, &mut self.folds, self.pills_fit).and_then(|m| Ok(issues_fold::settle(engine)? || m)) {
             Ok(moved) => moved,
             Err(why) => {
                 self.note(Err(why));
@@ -334,6 +339,12 @@ impl Workspace {
     pub(crate) fn chips(&mut self, ui: &mut egui::Ui, state: &mut State, pal: &Tokens) {
         if let Some(why) = self.tell.take() {
             state.status = format!("panel layout: {why}");
+        }
+        let Some(engine) = self.engine.as_mut() else { return };
+        // #5503: the Issues pill at the lower left, while its card is folded.
+        if let Err(why) = issues_fold::pill(ui, engine, state, pal) {
+            self.note(Err(why));
+            return;
         }
         let Some(engine) = self.engine.as_mut() else { return };
         match fold_pill::pills(ui, engine, &mut self.folds, state, pal) {

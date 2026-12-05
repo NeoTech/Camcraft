@@ -125,6 +125,7 @@ pub(super) fn assert_shell_layout(h: &H) {
     // #5233: the units chip is on the strip, right of the status line.
     let units = at(&texts, h.state().state.units().suffix());
     assert!(units.y >= props.bottom() - 1.0 && units.x > s.x, "shell: the units chip {units:?} is right of the status line {s:?}");
+    super::issues_card::assert_issues_pill_layout(h);
 }
 
 #[test]

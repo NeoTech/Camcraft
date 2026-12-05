@@ -263,7 +263,7 @@ pub(super) fn seeded() -> H {
 
 /// Make the seed's Contour1 stale through the command queue (an edit
 /// that changes what generation read).
-fn make_stale(h: &mut H) {
+pub(super) fn make_stale(h: &mut H) {
     let edited = {
         let st = &h.state().state;
         let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");

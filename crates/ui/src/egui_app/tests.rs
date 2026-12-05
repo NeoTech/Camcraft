@@ -94,6 +94,7 @@ mod layout;
 mod pane_fold;
 mod operation_state;
 mod fold_pill;
+mod issues_card;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;

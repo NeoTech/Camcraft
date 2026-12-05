@@ -84,85 +84,20 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
                 }
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                // #5503: the full text of a long message is in the Issues
+                // card (a refusal, a failed or stale operation); the strip
+                // keeps one line, its hover and "Copy message" (the #5491
+                // click-to-open stop-gap is gone).
                 let resp = ui.add(Label::new(line).selectable(true).truncate());
-                let set = resp.clicked().then_some(egui::SetOpenCommand::Toggle);
-                let popup_id = ui.scope_id().with("status-message-full");
-                if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
-                    resp.clone().on_hover_text(text.as_str());
-                }
+                let resp = resp.on_hover_text(text.as_str());
                 resp.context_menu(|ui| {
                     if ui.button("Copy message").clicked() {
                         ui.ctx().copy_text(text.clone());
                         ui.close();
                     }
                 });
-                egui::Popup::new(popup_id, ui.ctx().clone(), resp.rect, ui.layer_id())
-                    .kind(egui::PopupKind::Popup)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .open_memory(set)
-                    .show(|ui| {
-                        ui.set_max_width(480.0);
-                        egui::ScrollArea::vertical()
-                            .max_height(240.0)
-                            .show(ui, |ui| {
-                                ui.add(Label::new(text.as_str()).wrap().selectable(true));
-                            });
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            if ui.button("Copy message").clicked() {
-                                ui.ctx().copy_text(text.clone());
-                                ui.close();
-                            }
-                            if ui.button("Close").clicked() {
-                                ui.close();
-                            }
-                        });
-                    });
             });
         });
     });
     ui.allocate_rect(rect, Sense::hover());
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::egui_app::test_harness::Harness;
-    use egui_kittest::kittest::Queryable;
-
-    #[test]
-    fn clicking_wide_status_message_opens_full_message_and_offers_copy() {
-        let long_msg = "Generated with 93 warnings: flute length is shorter than cut depth on pocket wall; top of stock sits below clearance plane; verify tool reach before running";
-        let mut state = State::default();
-        state.status = long_msg.to_owned();
-        let pal = crate::egui_app::theme::current();
-
-        let mut h = Harness::builder()
-            .with_size(egui::vec2(360.0, 260.0))
-            .build_ui(move |ui| {
-                egui::Panel::bottom("status_test").show(ui, |ui| {
-                    status(ui, &mut state, &pal, None);
-                });
-            });
-        h.run();
-
-        // Click the status label in the narrow strip.
-        h.get_by_label(long_msg).click();
-        h.run();
-
-        // The popup shows the full message (not truncated) and a Copy message button.
-        let labels: Vec<_> = h.query_all_by_label(long_msg).collect();
-        assert!(
-            labels.len() >= 2,
-            "expected full message popup in addition to strip label, got {}",
-            labels.len()
-        );
-        let copy_btn = h.get_by_label("Copy message");
-        copy_btn.click();
-        h.run();
-
-        // Clicking Copy message closes the popup.
-        let labels_after: Vec<_> = h.query_all_by_label(long_msg).collect();
-        assert_eq!(labels_after.len(), 1, "popup should close after Copy message");
-    }
 }

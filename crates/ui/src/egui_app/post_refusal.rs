@@ -52,6 +52,12 @@ impl PostRefusal {
             center_on_open: true,
         }
     }
+
+    /// Bring the window back to the front, centred on the view, as when it
+    /// opened (the Issues card's "Show", #5503).
+    pub(crate) fn recall(&mut self) {
+        self.center_on_open = true;
+    }
 }
 
 /// The "Post refused" window: an in-app `egui::Window` over the dock,

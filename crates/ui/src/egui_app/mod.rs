@@ -104,6 +104,8 @@ mod machine_edm_editor;
 mod machine_grid;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
+// #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
+pub(crate) mod issues_card;
 // #867: the one copyable error widget.
 pub(crate) mod error_text;
 // pub(crate) for the same reason: `State::machines_pane` (#287).
