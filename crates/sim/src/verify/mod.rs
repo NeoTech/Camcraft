@@ -249,6 +249,7 @@ mod tilt_span;
 mod traverse_solids;
 mod swept;
 mod thread_bore;
+mod thread_opening;
 mod turn_cells;
 mod turn_hidden;
 mod types;
