@@ -1,7 +1,8 @@
 //! #5488: one operation, one state. The Properties band and pill, the
 //! Browser pill and row, and the status line read the same count and the
 //! same word, and an operation that the post refuses never reads "OK" or
-//! "Up to date".
+//! "Up to date". #4480: a refused generation reads "Failed" with its
+//! reason on each of them, through undo and redo, until a success.
 //! Gate map: covers ui::operation_state, ui::egui_app::op_page
 //! (status_text), workspace::fold_state and browser_tree.
 //! Provenance: our own tests; no HSMWorks material involved.
@@ -92,6 +93,164 @@ fn an_operation_the_post_refuses_shows_the_refused_state_in_band_pill_and_row() 
     fold_both(&mut h);
     let props = chip_texts(&h, &Tab::Properties);
     assert!(props.iter().any(|t| t.starts_with("\u{26A0} Post refused")), "{props:?}");
+}
+
+/// #4480: the generator refuses Contour1 (the worker's result is sent
+/// through a channel the test holds, so no frame races a real generator).
+fn refuse_contour(h: &mut pane_fold::H) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    let err = camcraft_app::commands::CommandError::Machining("Contour1: the test refuses it".into());
+    assert!(tx.send(Err(err)).is_ok());
+    h.run_steps(3);
+}
+
+#[test]
+fn a_refused_generate_shows_failed_with_the_reason_on_every_surface() {
+    let mut h = seeded();
+    let before = contour_state(&h);
+    refuse_contour(&mut h);
+    let os = contour_state(&h);
+    assert_eq!(os.word, Word::Failed, "{os:?}");
+    assert_eq!(os.failure.as_deref(), Some("Contour1: the test refuses it"));
+    assert_eq!(os.moves, before.moves, "the old path stays for reference");
+
+    // The Properties band: the reason, and the old path is not current.
+    let (line, tone, _) = op_page::status_text(&h.state().state, "Contour1");
+    assert!(line.starts_with(&format!("Failed {BULLET} Contour1: the test refuses it")), "{line}");
+    assert!(line.contains("from an earlier run, not current"), "{line}");
+    assert!(!line.contains("OK") && !line.contains("Post refused"), "{line}");
+    assert_eq!(tone, Tone::Error);
+
+    // The Browser row.
+    let suffix = browser_row_suffix(&h);
+    assert!(suffix.contains("failed") && suffix.contains("the test refuses it"), "{suffix}");
+
+    // The status line keeps the refusal.
+    assert!(h.state().state.status.starts_with("generate failed:"), "{}", h.state().state.status);
+
+    // Both pills.
+    fold_both(&mut h);
+    let browser = chip_texts(&h, &Tab::Browser);
+    assert!(browser.iter().any(|t| t.starts_with("\u{26A0} 1 failed")), "the Browser pill: {browser:?}");
+    let props = chip_texts(&h, &Tab::Properties);
+    assert!(props.iter().any(|t| t == "\u{26A0} Failed"), "the Properties pill: {props:?}");
+}
+
+/// A staged run of Contour1 that fails with `err` after `edit` ran.
+fn refuse_staged_run_after(h: &mut pane_fold::H, edit: impl FnOnce(&mut pane_fold::H)) {
+    let read = camcraft_app::commands::StagedGeneration::new(&h.state().state.world, "Contour1")
+        .expect("the seed stages")
+        .inputs_stamp();
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with_read("Contour1", rx, read);
+    h.run_steps(1);
+    edit(h);
+    let err = camcraft_app::commands::CommandError::Machining("Contour1: refused on the old inputs".into());
+    assert!(tx.send(Err(err)).is_ok());
+    h.run_steps(3);
+}
+
+#[test]
+fn a_failure_on_old_inputs_is_not_recorded_for_edited_inputs() {
+    // Control: no edit while it runs, so the failure is recorded.
+    let mut h = seeded();
+    refuse_staged_run_after(&mut h, |_| {});
+    assert_eq!(contour_state(&h).word, Word::Failed, "the inputs are those the run read");
+
+    // The edit lands while the failing run is out: the new inputs were
+    // never tried, so they must not read Failed.
+    let mut h = seeded();
+    refuse_staged_run_after(&mut h, |h| {
+        let st = &h.state().state;
+        let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
+        let mut p = model::operation_of(&st.world, &e).expect("op").params;
+        if let OpParams::Contour { bottom_z, .. } = &mut p {
+            use camcraft_app::operation::{Height, HeightReference::TopOfStock};
+            *bottom_z = Height::of(TopOfStock, -3.0);
+        }
+        h.state_mut().state.pending.push_back(CommandKind::EditOperationParams { name: "Contour1".into(), params: p });
+        h.run_steps(2);
+    });
+    let os = contour_state(&h);
+    assert_ne!(os.word, Word::Failed, "{os:?}");
+    assert_eq!(os.failure, None, "no failure record for the new inputs");
+    let w = &h.state().state.world;
+    let e = model::find_by_name(w, "Contour1").expect("op");
+    assert!(camcraft_app::operation::failure_of(w, &e).is_none());
+    // The refusal is still shown (visible), only not stored.
+    assert!(h.state().state.status.starts_with("generate failed:"), "{}", h.state().state.status);
+}
+
+#[test]
+fn undo_of_a_refused_generate_gives_the_old_state_and_redo_the_failed_one() {
+    let mut h = seeded();
+    refuse_contour(&mut h);
+    assert_eq!(contour_state(&h).word, Word::Failed);
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(2);
+    assert_eq!(contour_state(&h).word, Word::PostRefused, "one undo step");
+    h.state_mut().state.pending.push_back(CommandKind::Redo);
+    h.run_steps(2);
+    assert_eq!(contour_state(&h).word, Word::Failed);
+}
+
+#[test]
+fn a_successful_generate_clears_the_failed_state() {
+    let mut h = seeded();
+    refuse_contour(&mut h);
+    h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
+    h.run_steps(4);
+    let os = contour_state(&h);
+    assert_eq!((os.word, os.failure), (Word::PostRefused, None), "the seed's own state again");
+}
+
+/// #4480 review B1: the Browser selects an operation, so Del runs the
+/// generic delete; its undo brings the operation back Failed, with the
+/// reason (not with its old cache current).
+#[test]
+fn browser_select_delete_and_undo_keep_the_failed_state() {
+    let mut h = seeded();
+    refuse_contour(&mut h);
+    let q = &mut h.state_mut().state.pending;
+    q.push_back(CommandKind::Select(Some("Contour1".into())));
+    q.push_back(CommandKind::DeleteSelected);
+    h.run_steps(3);
+    assert!(model::find_by_name(&h.state().state.world, "Contour1").is_none(), "deleted");
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(2);
+    let os = contour_state(&h);
+    assert_eq!(os.word, Word::Failed, "{os:?}");
+    assert_eq!(os.failure.as_deref(), Some("Contour1: the test refuses it"));
+}
+
+/// #4480 review B3: the refusal is undone, a generation is staged, and the
+/// refusal is redone while the run is out. The success that lands is not
+/// current: it is discarded, the operation stays Failed, and one undo gives
+/// the state before the redone refusal.
+#[test]
+fn a_success_that_lands_after_a_redo_of_the_refusal_is_discarded() {
+    let mut h = seeded();
+    refuse_contour(&mut h);
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(2);
+    assert_eq!(contour_state(&h).word, Word::PostRefused);
+    let staged = camcraft_app::commands::StagedGeneration::new(&h.state().state.world, "Contour1").expect("stages");
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    h.state_mut().state.pending.push_back(CommandKind::Redo);
+    h.run_steps(2);
+    assert_eq!(contour_state(&h).word, Word::Failed);
+    assert!(tx.send(staged.finish()).is_ok());
+    h.run_steps(3);
+    let os = contour_state(&h);
+    assert_eq!(os.word, Word::Failed, "the late success is not written: {os:?}");
+    assert_eq!(os.failure.as_deref(), Some("Contour1: the test refuses it"));
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(2);
+    assert_eq!(contour_state(&h).word, Word::PostRefused, "the undo of the redone refusal");
 }
 
 /// Edit the seed's Contour1 to a shallow cut that raises no collision

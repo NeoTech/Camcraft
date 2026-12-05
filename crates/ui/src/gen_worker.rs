@@ -12,14 +12,24 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 
 use camcraft_app::clock::Instant;
-use camcraft_app::commands::{CommandError, GenerateOperation, StagedGeneration};
+use camcraft_app::commands::{CommandError, GenerateOperation, RecordGenerationFailure, StagedGeneration};
 use camcraft_app::model;
+use camcraft_app::operation::GenStamp;
 use flecs_ecs::prelude::Entity;
 
 use crate::state::{ErrorScope, State};
 
 
 type Outcome = Result<GenerateOperation, CommandError>;
+
+/// Which inputs a finished run read, for the failure record (#4480).
+#[derive(Clone, Copy, Debug)]
+enum Read {
+    /// The run was here and now: the operation's live inputs.
+    Now,
+    /// A staged run: the stamp taken when it staged, before the worker.
+    At(Option<GenStamp>),
+}
 
 /// The background generation queue. Ephemeral UI state: never a command,
 /// never in the undo history.
@@ -47,11 +57,13 @@ struct Running {
     entity: Option<Entity>,
     /// The search ran.
     searched: bool,
+    /// The inputs that the run read (taken at stage time).
+    read: Read,
 }
 
 impl Running {
     fn new(name: String) -> Self {
-        Self { name, started: Instant::now(), entity: None, searched: false }
+        Self { name, started: Instant::now(), entity: None, searched: false, read: Read::Now }
     }
 }
 
@@ -101,6 +113,16 @@ impl GenJobs {
         self.rx = Some(rx);
         self.running = Some(Running::new(name.to_owned()));
     }
+
+    /// For tests: as [`run_with`](Self::run_with), for a run that staged
+    /// with the inputs stamp `read`.
+    #[cfg(test)]
+    pub(crate) fn run_with_read(&mut self, name: &str, rx: Receiver<Outcome>, read: Option<GenStamp>) {
+        self.run_with(name, rx);
+        if let Some(r) = self.running.as_mut() {
+            r.read = Read::At(read);
+        }
+    }
 }
 
 /// The one line the overlay paints.
@@ -149,7 +171,7 @@ impl State {
             self.start_next_generation();
         } else {
             let result = GenerateOperation::new(&self.world, &name);
-            self.land_generation(&name, result, false);
+            self.land_generation(&name, result, false, Read::Now);
         }
     }
 
@@ -172,10 +194,10 @@ impl State {
         };
         if let Some(outcome) = outcome {
             self.gen_jobs.rx = None;
-            let name = self.gen_jobs.running.take().map(|r| r.name).unwrap_or_default();
+            let (name, read) = self.gen_jobs.running.take().map_or((String::new(), Read::Now), |r| (r.name, r.read));
             self.gen_jobs.done += 1;
             match outcome {
-                Some(result) => self.land_generation(&name, result, true),
+                Some(result) => self.land_generation(&name, result, true, read),
                 None => self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker stopped without a result")),
             }
         }
@@ -195,10 +217,11 @@ impl State {
                 Ok(s) => s,
                 Err(e) => {
                     self.gen_jobs.done += 1;
-                    self.land_generation(&name, Err(e), true);
+                    self.land_generation(&name, Err(e), true, Read::Now);
                     continue;
                 }
             };
+            let read = Read::At(staged.inputs_stamp());
             let (tx, rx) = mpsc::channel();
             // The slot lets a failed spawn (no threads, as in the browser)
             // take the job back and run it here.
@@ -212,13 +235,13 @@ impl State {
             });
             if spawned.is_ok() {
                 self.gen_jobs.rx = Some(rx);
-                self.gen_jobs.running = Some(Running::new(name));
+                self.gen_jobs.running = Some(Running { read, ..Running::new(name) });
                 self.find_gen_entity();
             } else {
                 let job = slot.lock().ok().and_then(|mut s| s.take());
                 self.gen_jobs.done += 1;
                 match job {
-                    Some(job) => self.land_generation(&name, job.finish(), false),
+                    Some(job) => self.land_generation(&name, job.finish(), false, Read::Now),
                     None => self.refuse(ErrorScope::Operation, format!("generate failed: {name}: the worker could not start")),
                 }
             }
@@ -228,7 +251,7 @@ impl State {
     /// Write a finished generation through the history, or show its
     /// refusal. A background result whose operation changed since it was
     /// staged is discarded, named.
-    fn land_generation(&mut self, name: &str, result: Result<GenerateOperation, CommandError>, background: bool) {
+    fn land_generation(&mut self, name: &str, result: Result<GenerateOperation, CommandError>, background: bool, read: Read) {
         match result {
             Ok(command) if background && !command.still_current(&self.world) => {
                 self.refuse(
@@ -252,6 +275,23 @@ impl State {
                 };
             }
             Err(err) => {
+                // #4480: the failure goes on the operation, as one undo
+                // step, so every surface reads Failed until an input
+                // changes or a generation succeeds. No record when the
+                // operation is gone or already records this failure.
+                // First, so that the refusal below is taken against the
+                // document with the record (it would retire otherwise).
+                // A staged run records only against the inputs it read: an
+                // edit while it ran leaves the new inputs untried (the
+                // success path discards a stale result the same way).
+                let record = match read {
+                    Read::Now => RecordGenerationFailure::new(&self.world, name, &err),
+                    Read::At(stamp) => RecordGenerationFailure::for_inputs(&self.world, name, &err, stamp),
+                };
+                if let Ok(record) = record {
+                    self.history.execute(&self.world, record);
+                    self.doc_version += 1;
+                }
                 self.refuse(ErrorScope::Operation, format!("generate failed: {err}"));
                 // #261 part 2: where the generator refused, if it said.
                 self.feedback_at = err.location().map(|p| [p.x, p.y, p.z]);

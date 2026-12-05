@@ -992,6 +992,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(cache) = &odto.cache {
                     entity.entity_view(world).set(cache.to_cache());
                 }
+                // #4480: the record of a failed generation.
+                if let Some(f) = &odto.failure {
+                    entity.entity_view(world).set(f.to_failure(&dto.name)?);
+                }
             }
             EntityKind::Setup => {
                 // validate_kind already refused a missing one.

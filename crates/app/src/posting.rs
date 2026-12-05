@@ -835,7 +835,8 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
     // silent wrong answer this file exists to prevent).
     // #2280: the playback ends before the first op with no toolpath -
     // nothing at or after it is cut, so their gates are not read.
-    let rest = match ops.iter().position(|(_, e)| operation::status_of(world, e) == OpStatus::Never) {
+    // #4480: a failed op with no cache has no toolpath either.
+    let rest = match ops.iter().position(|(_, e)| !crate::model::toolpath_nonempty(world, e)) {
         Some(i) if stop_at_ungenerated => ops.split_off(i),
         _ => Vec::new(),
     };
@@ -867,6 +868,11 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
                 return Err(format!(
                     "{name}: inputs moved since generation - regenerate before posting"
                 ))
+            }
+            // #4480: the old cache of a failed op never posts.
+            OpStatus::Failed => {
+                let why = operation::failure_of(world, e).map(|f| f.message).unwrap_or_default();
+                return Err(format!("{name}: its last generation failed ({why}) - fix the cause and generate it again"));
             }
             OpStatus::Ok => {}
         }

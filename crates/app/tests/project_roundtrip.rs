@@ -14,6 +14,9 @@ mod row_checks;
 // #4303: the 2D Contour finish records and their conditional version step.
 #[path = "project_roundtrip/contour_finish.rs"]
 mod contour_finish;
+// #4480: the stored record of a failed generation.
+#[path = "project_roundtrip/gen_failure.rs"]
+mod gen_failure;
 
 use std::path::PathBuf;
 

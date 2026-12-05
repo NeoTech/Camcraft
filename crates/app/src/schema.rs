@@ -1139,6 +1139,7 @@ pub fn register_schema(world: &World) {
     world.component::<PatternDef>();
     world.component::<ModelGroupDef>();
     world.component::<Toolpath>();
+    world.component::<crate::operation::GenFailure>();
     world.component::<Units>();
     world.component::<MachineDef>();
     world.component::<PostRef>();

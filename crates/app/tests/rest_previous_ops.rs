@@ -7,6 +7,9 @@
 //! earlier operation with no current toolpath or suppressed, a tilted
 //! plane) is refused by name. An earlier change makes the rest pass stale.
 //! The mode is an undoable edit, a project-file key and an MCP parameter.
+//! #4480 (review F2): a rest pass refused because the roughing pass ahead
+//! failed reads Failed only until that pass is repaired, also when the
+//! repair gives the same path.
 //!
 //! Gate map (#2033): covers app::operation (rest_op, the Pocket arm of
 //! generate, job's previous-operations stock, params' 0xD8 stamp byte),
@@ -21,8 +24,8 @@ mod pocket_support;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{
-    AddTool, ChangeTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, RegenerateAll,
-    ReorderOperation, SetStock,
+    AddTool, ChangeTool, CommandError, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
+    RecordGenerationFailure, RegenerateAll, ReorderOperation, SetStock,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::links::Links;
@@ -242,6 +245,38 @@ fn a_stock_that_cannot_be_established_is_refused_by_name() {
     // The path on record was generated against the suppressed cut: the post refuses it.
     let gate = posting::verification_gate(&world).join("\n");
     assert!(gate.contains("P2 was generated against the cut of suppressed R1"), "{gate}");
+}
+
+#[test]
+fn a_rest_refusal_over_a_failed_pass_ahead_ends_when_that_pass_is_repaired() {
+    let (world, mut h, _) = job(FLOOR);
+    let before = generate(&world, &mut h, "R1");
+    generate(&world, &mut h, "P2");
+    // The roughing pass fails (the record clears its success stamp).
+    let err = CommandError::Machining("R1: the test refuses it".into());
+    h.execute(&world, RecordGenerationFailure::new(&world, "R1", &err).expect("record R1"));
+    assert_eq!(status(&world, "R1"), OpStatus::Failed);
+    // The rest pass is refused for it, and records that.
+    let p2 = match GenerateOperation::new(&world, "P2") {
+        Err(e) => e,
+        Ok(_) => panic!("P2 generated over a failed R1"),
+    };
+    assert!(p2.to_string().contains("operation 'R1' ahead failed"), "{p2}");
+    h.execute(&world, RecordGenerationFailure::new(&world, "P2", &p2).expect("record P2"));
+    assert_eq!(status(&world, "P2"), OpStatus::Failed);
+    // The text survives a save and a load.
+    let loaded = new_world();
+    project::open(&loaded, &project::save_text(&world).expect("save")).expect("load");
+    assert_eq!(status(&loaded, "P2"), OpStatus::Failed);
+    // R1 is generated again and gives the same path: P2's record is over.
+    let again = generate(&world, &mut h, "R1");
+    assert_eq!(again.moves.len(), before.moves.len(), "the same path");
+    assert_eq!(status(&world, "R1"), OpStatus::Ok);
+    assert_eq!(status(&world, "P2"), OpStatus::Stale, "its old cache is not current, and not Failed");
+    assert!(GenerateOperation::new(&world, "P2").is_ok(), "a fresh P2 generation succeeds");
+    // Undo of the repair: R1 failed again, so P2's record applies again.
+    assert!(h.undo(&world));
+    assert_eq!(status(&world, "P2"), OpStatus::Failed);
 }
 
 #[test]

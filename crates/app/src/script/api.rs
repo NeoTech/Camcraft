@@ -558,7 +558,20 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     if let Some(notes) = tp.filter(|t| !t.path.notes.is_empty()).map(|t| t.path.notes) {
         row["notes"] = json!(notes);
     }
+    if let Some(f) = failure_view(&env.world, entity, status) {
+        row["failure"] = f;
+    }
     row
+}
+
+/// #4480: why a failed operation failed (`message`, and the spot `at` or
+/// null), for every operation row of MCP and the scripts; `None` unless
+/// the status is Failed, so the key is absent otherwise.
+pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus) -> Option<Value> {
+    if status != OpStatus::Failed {
+        return None;
+    }
+    crate::operation::failure_of(world, entity).map(|f| json!({ "message": f.message, "at": f.at }))
 }
 
 pub(crate) fn st_str(s: OpStatus) -> &'static str {
@@ -566,6 +579,7 @@ pub(crate) fn st_str(s: OpStatus) -> &'static str {
         OpStatus::Ok => "ok",
         OpStatus::Stale => "stale",
         OpStatus::Never => "never",
+        OpStatus::Failed => "failed",
     }
 }
 

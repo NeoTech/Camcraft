@@ -440,10 +440,18 @@ pub fn status_of(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus
     let Some(op) = model::operation_of(world, entity) else {
         return OpStatus::Never;
     };
+    let name = model::name_of(world, entity).unwrap_or_default();
+    // #4480: a failure record for the inputs as they are now comes first.
+    // A record about the program ahead applies while it is still not ready.
+    if super::failure_of(world, entity).is_some_and(|f| {
+        Some(f.stamp) == op_stamp(world, &op, &name)
+            && (!f.ahead || super::rest_op::ahead_not_ready(world, &name, &op))
+    }) {
+        return OpStatus::Failed;
+    }
     if !model::toolpath_nonempty(world, entity) {
         return OpStatus::Never; // no cache or a cache with no moves is no cache
     }
-    let name = model::name_of(world, entity).unwrap_or_default();
     match (op.stamp, op_stamp(world, &op, &name)) {
         (Some(stored), Some(now)) if stored == now => OpStatus::Ok,
         _ => OpStatus::Stale,

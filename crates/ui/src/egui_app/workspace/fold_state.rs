@@ -26,6 +26,7 @@ fn chip(tone: ChipTone, text: impl Into<String>, detail: impl Into<String>) -> C
 pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
     let w = &state.world;
     let (mut blocked, mut refused, mut stale, mut never, mut review) = (0_usize, 0_usize, 0_usize, 0_usize, 0_usize);
+    let mut failed = 0_usize;
     let (mut warned, mut total) = (0_usize, 0_usize);
     for (_, e) in model::named_entities(w) {
         if !model::is_operation(w, &e) {
@@ -38,6 +39,7 @@ pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
         warned += st.warnings;
         match st.word {
             Word::Blocked => blocked += 1,
+            Word::Failed => failed += 1,
             Word::PostRefused => refused += 1,
             Word::Stale => stale += 1,
             Word::Never => never += 1,
@@ -51,7 +53,7 @@ pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
         return None;
     }
     let warn_word = if warned == 1 { "warning" } else { "warnings" };
-    let parts: Vec<String> = [(blocked, "blocked"), (refused, "post refused"), (stale, "stale"), (never, "not generated"), (review, "to review"), (warned, warn_word)]
+    let parts: Vec<String> = [(blocked, "blocked"), (failed, "failed"), (refused, "post refused"), (stale, "stale"), (never, "not generated"), (review, "to review"), (warned, warn_word)]
         .iter()
         .filter(|(n, _)| *n > 0)
         .map(|(n, word)| format!("{n} {word}"))
@@ -73,6 +75,8 @@ pub(crate) fn properties_state(state: &State) -> Option<ChipState> {
     let count = st.warning_count_text();
     Some(match st.word {
         Word::Blocked => chip(ChipTone::Attention, "Blocked", st.blocked.clone().unwrap_or_default()),
+        // #4480: the reason rides the tooltip, as the blocked reason does.
+        Word::Failed => chip(ChipTone::Attention, "Failed", st.failure.clone().unwrap_or_default()),
         Word::UpToDate => chip(ChipTone::Ok, "Up to date", ""),
         Word::PostRefused => chip(ChipTone::Attention, format!("Post refused \u{b7} {count}"), st.refusal_line().unwrap_or_default()),
         Word::Review => chip(

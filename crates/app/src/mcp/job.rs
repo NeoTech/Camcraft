@@ -92,7 +92,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     let op = model::operation_of(w, e);
     let warnings = model::toolpath_of(w, e).map_or(0, |t| t.warnings.len());
     let needs_review = model::operation_meta_of(w, e).needs_review;
-    json!({
+    let mut v = json!({
         "name": model::operation_label(w, key, e),
         "key": key,
         "kind": op.as_ref().map(|o| o.params.kind().info().label),
@@ -106,7 +106,12 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "params": op.as_ref().map(|o| project::params_to_json(&o.params)),
         // #1862: an operation on a DXF profile says what it is checked against.
         "checks_against": op.as_ref().and_then(|o| crate::sketch_model::checked_against(w, o)),
-    })
+    });
+    // #4480: why a failed operation failed; the key is absent otherwise.
+    if let Some(f) = api::failure_view(w, e, status) {
+        v["failure"] = f;
+    }
+    v
 }
 
 /// #1162: the document's mounted machine, its whole definition, so an

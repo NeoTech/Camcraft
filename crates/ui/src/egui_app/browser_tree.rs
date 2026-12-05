@@ -365,7 +365,13 @@ fn op_row(
     // The kind word left the row (#5498): it rides the hover text, the icon
     // says it too. The state is the fixed column, not part of the suffix.
     let suffix = format!("{review}{warn_text}{flow}").trim_start().to_owned();
-    let state_col = row_state(op_state.word, &kind, problem.as_deref());
+    let mut state_col = row_state(op_state.word, &kind, problem.as_deref());
+    // #4480: a failed op names its reason on the hover text, as a blocked one does.
+    if problem.is_none()
+        && let Some(why) = &op_state.failure
+    {
+        state_col.hover = format!("{kind}: failed - {why}");
+    }
     let hidden = state.hidden_paths.iter().any(|p| p == name);
     let selected = matches!(t, UiTarget::Operation(n) if n == name);
     let label = model::operation_label(w, name, entity);

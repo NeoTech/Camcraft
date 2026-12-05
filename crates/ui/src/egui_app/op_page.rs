@@ -235,6 +235,12 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
     let (line, tone) = match os.as_ref().map(|o| (o.word, o.blocked.clone())) {
         Some((Word::Blocked, why)) => (format!("Blocked \u{b7} {} \u{b7} {moves} moves cached", why.unwrap_or_default()), Tone::Error),
         None | Some((Word::Never, _)) => ("Status: never generated".to_owned(), Tone::Quiet),
+        // #4480: the reason, and that an old path is kept but not current.
+        Some((Word::Failed, _)) => {
+            let why = os.as_ref().and_then(|o| o.failure.clone()).unwrap_or_default();
+            let kept = if moves > 0 { format!(" \u{b7} {moves} moves from an earlier run, not current") } else { String::new() };
+            (format!("Failed \u{b7} {why}{kept}"), Tone::Error)
+        }
         Some((Word::PostRefused, _)) => (format!("Post refused \u{b7} {moves} moves{tail}"), Tone::Error),
         Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),
         Some((Word::UpToDate, _)) => (format!("OK \u{b7} {moves} moves{tail}"), Tone::Ok),
