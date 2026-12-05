@@ -52,12 +52,11 @@ plans compare those.
 
 ## 0. Preconditions - stop and say why if any fails
 
-- **No release cut in progress.** An open PR from a `release/*` branch
-  (`gh pr list --state open --search "head:release/"`) means that only the items of the cut list, the fix of a red main and
-  the fix of a red cut gate merge until the tag (AGENTS.md **The cut line**, "A cut goes PR review -> merge to main -> tag").
-- **No cut line set.** When the maintainer has set a cut list (AGENTS.md
-  "The cut list", "The cut line"), offer only the PRs on that list. Each
-  other PR waits for the tag, `merge-ready` or not. Do not ask to add one.
+- **A cut holds nothing** (`docs/process/release.md` **No cut freeze**).
+  Merge as usual while a cut runs. Two limits: the release PR (a head
+  `release/v*`) does not merge and is not refreshed before its tag exists
+  (`git ls-remote --tags origin refs/tags/vX.Y.0`; **The release PR**), and
+  a breaking PR merges only before the split of a cut that lists it.
 - **No red main.** Read the open issues yourself: `gh issue list --state
   open --search "main is red in:title"`. While one is open, only the fix of
   it merges to `main`: the PR that the claimant of that issue names in a
@@ -299,7 +298,7 @@ merge the others without a wait:
 | is a safety PR (stock simulation, a collision or gouge check, posted G-code): its diff has a hit in one of the two tests of condition 5 in step 4, the paths `crates/motion`, `crates/pathkernel`, `crates/sim`, `crates/post`, `crates/gcode`, `crates/cl`, `assets/posts/`, then the check identifiers in each other crate (`P1` or not; run the two tests yourself; the PR body and a label do not decide it; in doubt it is a safety PR) | merges only with the maintainer's word for that PR: a `Maintainer: #<PR> · <full head sha> · <decision> · "<his words>" · <UTC date>` line of the account `NeoTech` on the PR, for the exact head. Its review shows the safety floor evidence first. Without the line: one ASK, no merge. The fix of a red main is the one exception (step 0) |
 | is a `P1` PR (GitHub links it to a `P1` issue, or its body or commits have `Fixes #N` or `Refs #N` of an issue that has `P1` or had it when the PR opened; read the issue and its label events at GitHub) | the same: it merges only with that `Maintainer:` line. The fix of a red main is the one exception |
 | is a process PR with a `Loosened rules:` list, or that the review found to loosen a rule | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge |
-| is breaking (title with `!`, a `BREAKING CHANGE:` footer, a project-file version that older builds refuse) | does not merge here. It merges at the minor/major cut, when it is on the cut list (`release-cut` skill). Report it |
+| is breaking (title with `!`, a `BREAKING CHANGE:` footer, a project-file version that older builds refuse) | does not merge here. It merges at the minor/major cut, before the split point, when it is on the cut list (`release-cut` skill). Report it |
 | is an ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`, and it is not a safety pull request, a `P1`, a breaking change, a new dependency, a `build.rs` or scripts change, a change in `.github/`, or a process change that loosens a rule) | never merges it. `mkinney` or `qsmits` merge it themselves, each by their own decision and by their own press of the merge button; their agents do not decide or merge it. Report it as "reviewed, waits for `mkinney` or `qsmits`" |
 | is any other outside PR (its author is not a collaborator, and the PR is not of an ordinary type) | never merges it. The maintainer approves and merges it by hand. Report it as "reviewed, waits for the maintainer" |
 | changes a file in `.github/` | never merges it: that merge is the maintainer's. One ASK |

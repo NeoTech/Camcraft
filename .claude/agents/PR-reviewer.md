@@ -163,9 +163,12 @@ role. A review counts by its evidence and by the independence of its agent
      `gh api repos/NeoTech/Camcraft/actions/runners --jq '[.runners[] | select(.status=="online") | select([.labels[].name|ascii_downcase] | index("self-hosted") and index("camcraft-pr-test"))] | length'`
      prints more than 0 (an error - a 403 for a token without admin read -
      counts as none online);
-   - no cut is running on it: `gh run list --workflow cut.yml --json status
-     --jq '[.[] | select(.status!="completed")] | length'` prints 0 (an
-     error, e.g. no such workflow yet, counts as 0).
+   - one of those runners runs no cut job. While `gh run list --workflow
+     cut.yml --status in_progress --json databaseId` shows a run, read its
+     runner (`gh run view <id> --json jobs`, or `gh api
+     repos/NeoTech/Camcraft/actions/runs/<id>/jobs --jq '.jobs[] |
+     select(.status=="in_progress") | .runner_name'`) and leave that name out
+     of the count above. A cut does not stop a run on a different runner.
 
    Runner path:
    1. Start the run for the head you read, never another:

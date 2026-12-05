@@ -27,7 +27,6 @@ order of the steps. Load the `gh-issues` skill for the `gh` mechanics.
   - it has no effort label: set one from the AGENTS.md table (respecting
     the safety floor) with a one-line comment why, and stop if it is
     above your effort.
-- A release cut in progress (an open `release/*` PR): stop.
 - **Own blocked PRs first** (AGENTS.md): run
   `gh pr list --state open --author @me --label conflicts` and
   `gh pr list --state open --author @me --label needs-rework`. Skip a PR

@@ -21,12 +21,13 @@ skill and this layer disagree, this layer is correct.
     changes a file in `.github/` waits for the maintainer.
   - A `feat` PR merges when it is reviewed, as a `fix`. It does not wait
     for the cut. A PR that the maintainer must decide waits for his word.
-  - A breaking PR merges at the minor/major cut.
+  - A breaking PR merges at the minor/major cut: before the split point of
+    a cut that lists it (**Split point**).
   - A PR that changes stock simulation, a collision or gouge check, or
     posted G-code merges only with the maintainer's word. A `P1` PR also
     waits for his word (merge loop condition 5).
-  - While a cut is between its step 1 and its tag, only what "Commits and
-    Releases" permits merges (**The cut line**).
+  - A cut holds no merge to `main` (**No cut freeze**). The release PR
+    merges only after its tag (**The release PR**).
 - **One merger for each base branch.** The merger is the agent that holds
   the merge lease of that branch (**Merge queue**). Each other agent enters
   its PRs and does not merge. A worker never merges. Where no broker runs,
@@ -127,6 +128,8 @@ skill and this layer disagree, this layer is correct.
     also when the issue is a `P1` (the one exception to the two reviews of
     condition 4) and when the fix is under the safety floor. It does not wait for the maintainer's word. The merger tells the
     maintainer in one line.
+  - This hold is for `main` only. It does not hold the gate or the tag of a
+    cut, and a red cut gate does not hold `main` (**No cut freeze**).
   - A red run names the commit of that run (`headSha`), not the newest
     head of `main`. It ends when a post-merge run of that commit or of a
     later commit of `main` is green (**Post-merge hold**, "Which runs
@@ -172,7 +175,13 @@ skill and this layer disagree, this layer is correct.
     `camcraft-post-merge`: `gh api repos/NeoTech/Camcraft/actions/runners
     --paginate --jq '[.runners[] | select(.status == "online") |
     select(any(.labels[]; .name == "camcraft-post-merge"))] | length'`. A
-    runner is free when the first count is lower than the second. When the
+    runner is free when the first count is lower than the second. A runner
+    that runs a job of `cut.yml` at that time does not count: while `gh run
+    list --workflow cut.yml --status in_progress` shows a run, read its
+    runner (`gh run view <id> --json jobs`, or `gh api
+    repos/NeoTech/Camcraft/actions/runs/<id>/jobs --jq
+    '.jobs[] | select(.status == "in_progress") | .runner_name'`) and leave
+    that name out of the second count. When the
     runner read fails (for example HTTP 403), the count of runners is 1:
     then the merger merges only when no run is in progress or queued.
   - **The head is listed.** The list has a run whose `headSha` is the head
@@ -251,7 +260,8 @@ skill and this layer disagree, this layer is correct.
     conditions 1 to 5, the **Red main hold**, a counted review on the exact
     head, the **Review audit** of a safety PR before its merge, the
     `Maintainer:` line of each PR that waits for his word, no hold label, a
-    `MERGEABLE` head, the **Merge queue** and **The cut line**. An ordinary
+    `MERGEABLE` head, the **Merge queue** and **Split point** (a breaking
+    PR). An ordinary
     outside PR merges by `mkinney` or `qsmits` themselves, each by their
     own decision and by their own press of the merge button; it is not
     part of the bulk. Each other outside pull request stays with the

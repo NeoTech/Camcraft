@@ -54,7 +54,9 @@ maintainer subscribes to it.
 ## 3. Code, at each cut tag
 
 1. Find the newest cut tag:
-   `git tag -l 'v*.*.0' --sort=-v:refname | head -1`.
+   `git tag -l 'v*.*.0' --sort=-v:refname | head -1`. The tag is on the
+   release branch of its cut (AGENTS.md **Tested branch tip**). Upstream's
+   `main` gets it at the merge back. A `split/*` tag is not a cut tag.
 2. Check if the fork's `main` contains it:
    `git merge-base --is-ancestor <tag> main`.
 3. If it does not: `git switch main && git merge --ff-only <tag>`. Use `git
