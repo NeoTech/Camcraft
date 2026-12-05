@@ -34,6 +34,8 @@ mod plane;
 mod pose;
 mod rotary;
 mod rotary_unwind;
+pub mod sheet_report;
+pub mod sheet_report_write;
 pub mod text;
 pub mod transform;
 mod thread;
