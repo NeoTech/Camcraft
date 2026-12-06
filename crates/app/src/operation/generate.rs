@@ -1496,6 +1496,16 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let air = (matches!(strategy, PocketStrategy::Adaptive) && !*shell && !*rest_rough && !troch) || rings_air;
             let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, air, *stock_to_leave)?;
             let air_stock = if air && source_built && matches!(src, SrcRef::Entity(_)) { stock_region.as_ref() } else { None };
+            // #5681: the air plan and its entry read the stock's whole
+            // silhouette: the sliced footprint misses a thin flange or
+            // skirt between two slices, and an entry proved against it
+            // alone went down through that metal with no plunge law. A
+            // footprint that misses nothing (a prism stock) stays as is.
+            let air_whole = air_stock.filter(|_| !super::air_stock::footprint_only()).and_then(|fp| {
+                let whole = super::air_stock::silhouette(super::material_source::judged_stock(stock_facets.as_deref(), &src, &params, &material), Some(fp))?;
+                super::air_stock::missed(Some(&whole), Some(fp)).map(|_| whole)
+            });
+            let air_stock = air_whole.as_ref().or(air_stock);
             // #4739: each level's fit is judged by the tip the verify trusts.
             // #4976: and by its flute length, where the tip's arc ends.
             let judged = verify::Cutter::judged(&geom, Some(cutter));
@@ -4372,6 +4382,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     });
     // #1057: the containment kinds' declared rims, read untightened.
     let rims = if depth_law == DepthLaw::Contain { super::material_source::rims_of(&params) } else { Vec::new() };
+    // #5681: the thin stock (a flange, a skirt) the 3D Pocket's sliced
+    // stock footprint misses, read by the post gate's law (d4).
+    let thin_missed = match (&params, stock_region.as_ref()) {
+        (OpParams::Pocket3D { .. }, Some(fp)) => {
+            super::air_stock::missed(super::air_stock::silhouette(judged_stock, Some(fp)).as_ref(), Some(fp))
+        }
+        _ => None,
+    };
     match &frame {
         None => {
             let ctx = VerifyContext {
@@ -4485,6 +4503,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // stepdown; None keeps the kinds that cut no levels
                 // silent.
                 plunge_stepdown: crate::cutting_rows::plunge_stepdown(&params),
+                // #5681: law (d4) reads the 3D Pocket's real stock where
+                // the sliced footprint misses it.
+                thin_stock: judged_stock.zip(thin_missed.as_ref()).map(|(facets, missed)| verify::ThinStock {
+                    facets,
+                    missed,
+                    center_cutting: tool.center_cutting,
+                }),
             };
             // The picks' touching bodies, read as their union
             // (M13.11); empty for one body.
@@ -4924,6 +4949,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // law, not to the column - so the law stays silent
                     // here.
                     plunge_stepdown: None,
+                    thin_stock: None,
                 },
                 &m_gen.bodies,
             );

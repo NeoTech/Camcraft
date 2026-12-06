@@ -39,6 +39,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         Warning::ShankHit { at, .. } | Warning::HolderHit { at, .. } | Warning::SweepHit { at, .. } => (K::Body, *at),
         Warning::FixtureHit { at, .. } | Warning::FirstTraverseUnderTable { at, .. } => (K::Fixture, *at),
         Warning::RapidInStock { at }
+        | Warning::CenterCutPlunge { at }
         | Warning::FirstTraverseLow { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::NonFinite { at }

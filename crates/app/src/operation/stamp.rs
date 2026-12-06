@@ -54,6 +54,23 @@ fn stamp_at(
     setup: Option<&str>,
     generator_version: u64,
 ) -> Option<GenStamp> {
+    stamp_salted(world, tool_name, src, params, op_name, setup, generator_version, true)
+}
+
+/// [`stamp_at`] with the #5681 thin-stock salt on or off - the test seam
+/// for that salt: `false` is the stamp a document saved before #5681
+/// carries.
+#[allow(clippy::too_many_arguments)] // stamp_at's inputs and the one salt seam
+fn stamp_salted(
+    world: &World,
+    tool_name: &str,
+    src: &SrcRef,
+    params: &OpParams,
+    op_name: &str,
+    setup: Option<&str>,
+    generator_version: u64,
+    thin_stock_5681: bool,
+) -> Option<GenStamp> {
     let mut h = std::hash::DefaultHasher::new();
     // v2: heights became From+Offset expressions and their resolved
     // sources feed the digest - every op cached under v1 reads Stale
@@ -207,6 +224,14 @@ fn stamp_at(
         && matches!(params, OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. })
     {
         h.write(b"rotary-picked-faces-v1");
+    }
+    // #5681: a 3D Pocket on a stock read from a model proves its air
+    // entry against the stock's whole silhouette now, and its post gate
+    // reads law (d4) there. A cache made before can hold a plunge through
+    // a thin flange with no verdict on it: it reads Stale once. A box or
+    // cylinder stock keeps its stamp.
+    if thin_stock_5681 && matches!(params, OpParams::Pocket3D { .. }) && super::stamp_stock::stock_from_model(world, setup) {
+        h.write(b"thin-stock-air-5681");
     }
     // #3452: a part-off cached before the kerf moved to the chuck side of
     // the end face cut half a blade into the part. Such a path is stale
@@ -612,3 +637,7 @@ fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::Defaul
 #[cfg(test)]
 #[path = "stamp_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stamp_5681_tests.rs"]
+mod thin_stock_tests;
