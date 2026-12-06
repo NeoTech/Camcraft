@@ -55,6 +55,11 @@ pub struct ViewPrefs {
     /// #1873: where the `cadmpeg` program is, when it is not on `PATH`.
     /// `None` searches `PATH`.
     pub cadmpeg_path: Option<String>,
+    /// #853: the interface language as a BCP 47 tag (`en`, `zh-CN`); `None`
+    /// follows the system locale. Kept as text on purpose: the surface owns
+    /// which languages exist, and an unknown tag here is a status note, not
+    /// an unreadable file.
+    pub language: Option<String>,
     /// #5396: the folder that holds the tool library's My library file.
     /// `None` is the default folder of this system.
     pub component_library_dir: Option<String>,
@@ -81,6 +86,7 @@ impl Default for ViewPrefs {
             skip_tool_holders: false,
             ai_offline_only: false,
             cadmpeg_path: None,
+            language: None,
             component_library_dir: None,
             check_for_updates: true,
             show_start_tip: true,
@@ -119,6 +125,10 @@ struct OnDisk {
     /// #1873: written only when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cadmpeg_path: Option<String>,
+    /// #853: written only when the person pinned a language (absent = follow
+    /// the system locale).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
     /// #5396: written only when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     component_library_dir: Option<String>,
@@ -159,6 +169,7 @@ impl ViewPrefs {
         let import_tool_holders = skip_tool_holders.then_some(false);
         let ai_offline_only = self.ai_offline_only.then_some(true);
         let cadmpeg_path = self.cadmpeg_path.clone();
+        let language = self.language.clone();
         let check_for_updates = (!self.check_for_updates).then_some(false);
         let last_update_check_utc = self.last_update_check_utc.map(serde_json::Value::from);
         let disk = OnDisk {
@@ -168,6 +179,7 @@ impl ViewPrefs {
             import_tool_holders,
             ai_offline_only,
             cadmpeg_path,
+            language,
             component_library_dir: self.component_library_dir.clone(),
             check_for_updates,
             show_start_tip: (!self.show_start_tip).then_some(false),
@@ -218,6 +230,14 @@ impl ViewPrefs {
         let ai_offline_only = disk.ai_offline_only == Some(true);
         // #1873: a blank path is "not set", never a program named "".
         let cadmpeg_path = disk.cadmpeg_path.filter(|p| !p.trim().is_empty());
+        let language = match disk.language {
+            None => None,
+            Some(t) if valid_language_tag(&t) => Some(t.trim().to_owned()),
+            Some(t) => {
+                notes.push(format!("language '{t}' is not a language tag - following the system locale"));
+                None
+            }
+        };
         let component_library_dir = disk.component_library_dir.filter(|p| !p.trim().is_empty());
         // #5396: a relative folder would resolve against the working directory.
         let component_library_dir = match component_library_dir {
@@ -247,6 +267,7 @@ impl ViewPrefs {
                 skip_tool_holders,
                 ai_offline_only,
                 cadmpeg_path,
+                language,
                 component_library_dir,
                 check_for_updates,
                 show_start_tip: disk.show_start_tip != Some(false),
@@ -257,6 +278,18 @@ impl ViewPrefs {
             notes,
         ))
     }
+}
+
+/// A loose BCP 47 shape check (`zh-CN`, `en`, `zh_Hans`): the surface decides
+/// which languages exist; this only refuses text that cannot be a tag, so a
+/// corrupt value never reaches the lookup.
+fn valid_language_tag(tag: &str) -> bool {
+    let t = tag.trim();
+    !t.is_empty()
+        && t.len() <= 35
+        && t.split(['-', '_']).all(|part| {
+            !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric())
+        })
 }
 
 /// This process's preferences file, if a config folder resolves.

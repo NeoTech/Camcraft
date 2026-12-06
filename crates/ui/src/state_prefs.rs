@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use camcraft_app::commands::{check_theme, color_vision_of, color_vision_set, theme_of, theme_set};
 use camcraft_app::prefs::{self, ViewPrefs};
 use camcraft_app::schema::{ColorVision, ThemeRef};
+use camcraft_i18n::Lang;
 
 use super::{ErrorScope, State, titled};
 use crate::egui_app::{colorvision, theme, theme_files};
@@ -50,6 +51,20 @@ impl State {
         let tokens = theme_files::resolve(&mut self.theme_cache, &stored.theme)
             .map_or_else(|_| theme::current(), |(t, _)| t);
         let mut notes: Vec<String> = note.into_iter().collect();
+        // #853: CAMCRAFT_LANG wins for one run (set at shell startup).
+        // Otherwise a stored tag wins; no stored tag leaves the language
+        // that startup chose from the system locale. An unknown stored tag
+        // stays a status note, never an unreadable preferences file.
+        if !camcraft_i18n::env_override()
+            && let Some(tag) = &stored.language
+        {
+            match Lang::from_tag(tag) {
+                Some(lang) => {
+                    camcraft_i18n::set_lang(lang);
+                }
+                None => notes.push(format!("language '{tag}' is not shipped - using the system locale")),
+            }
+        }
         match colorvision::gate(stored.color_vision, &tokens) {
             Some(why) => notes.push(format!("colour vision {} not restored: {why}", stored.color_vision.label())),
             None => color_vision_set(&self.world, stored.color_vision),
@@ -77,6 +92,16 @@ impl State {
             skip_tool_holders: !self.import_tool_holders,
             ai_offline_only: self.ai_chat.offline_only,
             cadmpeg_path: stated.cadmpeg_path,
+            // #853 / #4259: keep what the file states unless a pick in this
+            // session actually changed the pinned language. An environment
+            // override is for one run only and never writes back; a save
+            // triggered by theme/colour-vision/update must not erase a stored
+            // tag, nor silently pin "en" for someone who follows the locale.
+            language: if camcraft_i18n::env_override() || !self.language_pinned {
+                stated.language
+            } else {
+                Some(camcraft_i18n::lang().tag().to_owned())
+            },
             component_library_dir: self.component_lib.custom.as_ref().map(|p| p.to_string_lossy().into_owned()),
             check_for_updates: self.check_for_updates,
             show_start_tip: self.show_start_tip,
@@ -126,6 +151,30 @@ impl State {
             self.persist_prefs();
         }
         self.status = format!("colour vision: {}", next.label());
+    }
+
+    /// #853: choose the interface language. The tag is parsed here and an
+    /// unknown tag is refused by name; a known tag is set for this run and
+    /// written to the preferences file. An environment override stays in
+    /// force and is never replaced by a pick.
+    pub(super) fn select_language(&mut self, tag: &str) {
+        if camcraft_i18n::env_override() {
+            self.status = "language is set by CAMCRAFT_LANG for this run".to_owned();
+            return;
+        }
+        let Some(next) = Lang::from_tag(tag) else {
+            self.refuse(ErrorScope::Setup, format!("language '{tag}' is not shipped"));
+            return;
+        };
+        // A deliberate pick pins the language even if it was already in
+        // force (e.g. the system locale chose it): the person asked for it,
+        // so a later unrelated save must keep it.
+        self.language_pinned = true;
+        if camcraft_i18n::lang() != next {
+            camcraft_i18n::set_lang(next);
+        }
+        self.persist_prefs();
+        self.status = format!("language: {}", next.native_name());
     }
 
     /// #2428: spawn the once-per-day GitHub release check on native desktop startup.
