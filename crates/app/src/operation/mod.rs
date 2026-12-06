@@ -311,6 +311,7 @@ pub(crate) mod fidelity_law;
 mod clearance_stock;
 mod first_traverse;
 mod first_traverse_posed;
+pub(crate) use first_traverse_posed::turns_work;
 mod first_traverse_table;
 mod top_stock;
 mod stock_top_law;

@@ -180,3 +180,40 @@ fn refuses_non_positive_path_options_and_parallel_spindle() {
     let err = solve_path(&valid, &[], &bad_opts).expect_err("zero chord_tol must fail");
     assert!(err.to_string().contains("chord_tol_mm"));
 }
+
+#[test]
+fn linear_breaches_names_each_linear_axis_outside_its_stated_travel() {
+    let mut machine = crate::machine::parse_mch(crate::post::preview::DEFAULT_VMC_JSON).expect("vmc parses");
+    let pose = |xyz| MachinePose { xyz, a_deg: 0.0, c_deg: 0.0 };
+    assert!(linear_breaches(&machine, &pose([600.0, -500.0, 0.0])).is_empty(), "the ends of the travel are inside");
+    let out = linear_breaches(&machine, &pose([600.1, 0.0, -500.1]));
+    assert_eq!(out.iter().map(|b| (b.axis, b.name)).collect::<Vec<_>>(), [(0, "X"), (2, "Z")]);
+    assert_eq!(
+        out[0].to_string(),
+        "puts X at 600.1000 mm in program coordinates, outside the X travel [-600, 600]"
+    );
+    for a in machine.axes.iter_mut().filter(|a| a.name == "X") {
+        a.travel = None;
+    }
+    let out = linear_breaches(&machine, &pose([1e6, 0.0, 0.0]));
+    assert!(out.is_empty(), "an axis that states no travel is not checked: {out:?}");
+}
+
+/// Review of #5219: a linear `travel` is the machine's own stroke and an
+/// inverted axis is judged as `-v` against it (`assets/machines/AGENTS.md`,
+/// #373: `AxisLimits::program_travel`).
+#[test]
+fn linear_breaches_reads_an_inverted_axis_against_its_machine_stroke() {
+    let mut machine = crate::machine::parse_mch(crate::post::preview::DEFAULT_VMC_JSON).expect("vmc parses");
+    for a in machine.axes.iter_mut().filter(|a| a.name == "X") {
+        a.travel = Some((-600.0, 100.0));
+        a.direction = crate::machine::AxisDirection::Inverted;
+    }
+    let pose = |x| MachinePose { xyz: [x, 0.0, 0.0], a_deg: 0.0, c_deg: 0.0 };
+    // Program X -300 puts the slide at +300, past its 100 end.
+    let out = linear_breaches(&machine, &pose(-300.0));
+    assert_eq!(out.iter().map(|b| b.name).collect::<Vec<_>>(), ["X"], "{out:?}");
+    assert_eq!(out[0].to_string(), "puts X at -300.0000 mm in program coordinates, outside the X travel [-100, 600]");
+    // Program X +300 puts the slide at -300, inside.
+    assert!(linear_breaches(&machine, &pose(300.0)).is_empty());
+}
