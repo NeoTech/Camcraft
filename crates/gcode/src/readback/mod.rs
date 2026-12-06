@@ -1,0 +1,20 @@
+//! Read-back of a posted program: the expected plan of the CL path, and the rules that hold the program to it.
+//! Provenance: clean-room, from RS-274/NGC (NISTIR 6556) and ISO 6983 program semantics and machine-tool handbook practice for clearance planes and rapid traverse; CamCraft's own CL contract (crates/cl).
+
+mod check;
+mod coverage;
+mod flatten;
+mod matcher;
+mod matcher_holes;
+mod plan;
+mod report;
+mod space;
+mod trace;
+
+pub use check::{check, Cancelled, CheckInput, Limits, OpContext, StockBox};
+pub use flatten::{match_tol, unit_word, Unit, CHORD_TOL_MM, MATCH_TOL_MM_INCH, MATCH_TOL_MM_METRIC, WINDOW, Z_EPS};
+pub use plan::{
+    plan_op, Envelope, ExpectedPlan, OpFacts, OpPlan, PlanCycle, PlanError, PlanFrame, PlanKind, PlanMove,
+};
+pub use report::{Check, Finding, Report, RuleId, Status, REPORT_CAP};
+pub use trace::machine_frame_words;
