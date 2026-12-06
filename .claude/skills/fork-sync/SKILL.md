@@ -25,7 +25,11 @@ a cut tag".
 1. `git fetch upstream --tags`.
 2. Compare `git show upstream/main:.claude/PROCESS_VERSION` with the local
    `.claude/PROCESS_VERSION`.
-3. If upstream's number is higher, pull only the process files:
+3. If upstream's number is higher, never run `checkout`, `switch`, or `merge`
+   in the main checkout (the worktree guard in `AGENTS.md` /
+   `docs/process/issues.md`). Create a dedicated worktree from `main` instead:
+   `git worktree add -b process-sync <worktree-dir> main`.
+4. Inside `<worktree-dir>`, pull only the process files:
 
    ```
    git checkout upstream/main -- AGENTS.md docs/process .claude/agents .claude/skills \
@@ -34,11 +38,11 @@ a cut tag".
      scripts/collect-decisions.sh crates/ui/AGENTS.md
    ```
 
-4. Commit on a `process-sync` branch: `chore(process): sync process files
-   to upstream PROCESS_VERSION <n>`.
-5. Merge the branch into the fork's `main`. If the fork protects `main`,
-   open a PR there.
-6. Read AGENTS.md and the layers in `docs/process/` again before you continue.
+5. Commit in `<worktree-dir>`: `chore(process): sync process files to
+   upstream PROCESS_VERSION <n>`.
+6. Push `process-sync` to the fork and open a PR into the fork's `main` (or
+   let the fork's main session merge it), then remove `<worktree-dir>`.
+7. Read AGENTS.md and the layers in `docs/process/` again before you continue.
 
 If the fork's cut tag is older than `xtask/` (the first cut after #748), add
 `"xtask"` to the `members` of the root `Cargo.toml` in the same commit, and
