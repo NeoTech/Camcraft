@@ -27,6 +27,7 @@ files. This file, `README.md`, stays.
 | #4480 | A stored Failed state: a refused generation is a record on its operation, kept through undo, redo, save and load | [4480-failed-state.md](4480-failed-state.md) |
 | #5478 | The post-merge hold is a free-runner check, so runners test in parallel | [5478-post-merge-pipeline.md](5478-post-merge-pipeline.md) |
 | #5488 | One derived operation state: one warning count and one state word on every surface | [5488-operation-state.md](5488-operation-state.md) |
+| #5420 | Proposed admin UPDATE exception, shared by both startup skills | [5420-coor-update-order.md](5420-coor-update-order.md) |
 | #5505 | The move-type key card lists the move kinds of the shown paths and yields to the heights key | [5505-move-type-key.md](5505-move-type-key.md) |
 | #4498 | The menu bar is the revD set (File, Edit, View, Operations, Window, Help) from the command table | [4498-menu-bar.md](4498-menu-bar.md) |
 | #5425 | The view cube in the kit look; face labels printed on their faces as a mapped glyph mesh | [5425-view-cube.md](5425-view-cube.md) |
