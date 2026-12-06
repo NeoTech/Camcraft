@@ -6,6 +6,7 @@
 #[path = "../recorded/mod.rs"]
 mod recorded;
 
+mod atomic_write_cli;
 mod declared_options;
 mod explain;
 mod explain_fanuc_family;

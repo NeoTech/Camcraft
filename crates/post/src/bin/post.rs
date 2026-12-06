@@ -207,7 +207,7 @@ fn run(args: RunArgs<'_>) -> ExitCode {
             if let Some(warning) = out.warnings.iter().find(|text| post::cnc::is_unknown_arc_start_warning(text)) {
                 return die(format!("output not written: {warning}"));
             }
-            if let Err(e) = std::fs::write(Path::new(output), &out.program) {
+            if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(output), out.program.as_bytes()) {
                 return die(format!("cannot write {output}: {e}"));
             }
             let lines = out.program.matches('\n').count();
@@ -219,7 +219,7 @@ fn run(args: RunArgs<'_>) -> ExitCode {
                     .collect();
                 match log {
                     Some(path) => {
-                        if let Err(e) = std::fs::write(Path::new(path), &text) {
+                        if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), text.as_bytes()) {
                             return die(format!("cannot write {path}: {e}"));
                         }
                         eprintln!("post: {} warning(s) logged to {path}", out.warnings.len());
@@ -249,7 +249,7 @@ fn run(args: RunArgs<'_>) -> ExitCode {
                         t.push_str(&format!("{:>5}  {ln}\n", n + 1));
                     }
                 }
-                if let Err(e) = std::fs::write(Path::new(path), &t) {
+                if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), t.as_bytes()) {
                     return die(format!("cannot write {path}: {e}"));
                 }
             }
