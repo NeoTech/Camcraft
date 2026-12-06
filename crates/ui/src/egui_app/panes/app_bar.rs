@@ -84,6 +84,28 @@ const fn button<'a>(id: &'a str, icon: &'a str, tip: &'a str) -> BarButton<'a> {
     BarButton { id, icon, tip, enabled: true, narrow: false, wide_only: false }
 }
 
+/// The Donate link pill (#5547): a normal control, not a primary. It wears
+/// the bar's own raised control shade (`AppBar::open`) with the bar's text,
+/// the pair the kit paints (it paints the label in the bar text, not in
+/// `ink`; the pale `field_bg` of the light theme read 1.21:1 under it). The
+/// accent fill stays with the one primary action of a surface (Generate on
+/// the operation page).
+fn donate_pill(pal: &Tokens, labelled: bool) -> Pill<'static> {
+    Pill {
+        id: DONATE_ID,
+        icon: "heart",
+        label: donate::DONATE,
+        // The pill's label is in the kit's semibold face too.
+        labelled,
+        tip: donate::TIP,
+        hide_tip: "Hide the Donate link until the next start",
+        name: donate::DONATE,
+        hide_name: HIDE_DONATE,
+        fill: theme::app_bar(pal).open,
+        ink: theme::app_bar(pal).text,
+    }
+}
+
 /// The application bar over the ribbon.
 pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     crate::egui_app::layout::ensure_kit_icons();
@@ -98,21 +120,7 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     let mut pills = Vec::new();
     let has_font = has_name_font(ui.ctx());
     if !donate_hidden(ui.ctx()) {
-        pills.push(Pill {
-            id: DONATE_ID,
-            icon: "heart",
-            label: donate::DONATE,
-            // The pill's label is in the kit's semibold face too.
-            labelled: has_font,
-            tip: donate::TIP,
-            hide_tip: "Hide the Donate link until the next start",
-            name: donate::DONATE,
-            hide_name: HIDE_DONATE,
-            // #5546: the kit paints the label in its app bar text, not in
-            // `ink`; this fill carries that text at 4.5:1, hovered too.
-            fill: pal.accent_fill(),
-            ink: theme::on_accent(pal),
-        });
+        pills.push(donate_pill(pal, has_font));
     }
     let file_id = file_popup_id(ui);
     let layout = kit_layout();
@@ -289,6 +297,30 @@ fn paint_mark(p: &egui::Painter, at: Pos2, logo: Option<&egui::TextureHandle>, a
         }
         None => {
             p.circle_filled(at, 8.0, accent);
+        }
+    }
+}
+
+#[cfg(test)]
+mod donate_pill_tests {
+    use super::{Tokens, donate_pill};
+    use crate::egui_app::{contrast, theme};
+
+    /// #5547: the Donate pill is not a second primary. It never wears the
+    /// accent fill, and its label reads at the 4.5:1 body floor in both
+    /// built-in themes (the accent fill read 3.64:1 light, 2.93:1 dark).
+    #[test]
+    fn the_donate_pill_is_a_normal_control_that_reads_at_the_body_floor() {
+        for t in [Tokens::DARK, Tokens::LIGHT] {
+            let pill = donate_pill(&t, true);
+            assert_ne!(pill.fill, t.accent, "Donate must not wear the primary's accent fill");
+            assert_eq!(pill.fill, theme::app_bar(&t).open, "Donate wears the bar's raised control shade");
+            let r = contrast::ratio(pill.ink, pill.fill);
+            assert!(r >= contrast::BODY, "the Donate label reads {r:.2}:1, under {}:1", contrast::BODY);
+            // The kit paints the pill label in the app bar text, not in `ink`
+            // (#5546), so the painted pair is pinned too.
+            let painted = contrast::ratio(theme::app_bar(&t).text, pill.fill);
+            assert!(painted >= contrast::BODY, "the painted Donate label reads {painted:.2}:1");
         }
     }
 }
