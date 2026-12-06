@@ -268,7 +268,7 @@ fn a_success_that_lands_after_a_redo_of_the_refusal_is_discarded() {
 
 /// Edit the seed's Contour1 to a shallow cut that raises no collision
 /// warning, and generate it.
-fn generate_shallow(h: &mut pane_fold::H) {
+pub(super) fn generate_shallow(h: &mut pane_fold::H) {
     let shallow = {
         let st = &h.state().state;
         let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
