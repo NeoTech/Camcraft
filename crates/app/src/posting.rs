@@ -709,7 +709,7 @@ fn post_script_body_with(
 ) -> Result<Posted, String> {
     // The one mount, its records and the blocking checks (#2074: shared
     // with the MCP document preview, so the two cannot disagree).
-    let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label)?;
+    let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label, post, extra)?;
     let machine = mount.machine;
     let stream = cnc::serialize(&records);
     let id = document_program_id(world, 1)?;
@@ -1352,6 +1352,7 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
             origin,
             wcs_yaw: wcs_yaw(world, setup),
             wcs_flip: crate::setup_wcs_flip::of_setup(world, setup),
+            part_turn: part_turn(world, setup),
             wcs_rotation_control: wcs_yaw(world, setup).is_some()
                 && crate::setup_post_options::of(world, op.setup.as_deref()).wcs_rotation
                     == crate::schema::WcsRotationOutput::Control,
@@ -1420,6 +1421,20 @@ pub fn wcs_context(world: &World, setup: Option<&str>) -> (u32, [f64; 3]) {
         .and_then(|e| model::transform_of(world, &e))
         .map_or([0.0; 3], |t| [t.pos.x, t.pos.y, t.pos.z]);
     (index, origin)
+}
+
+/// The setup's part turn (#326) for the stream: the rotation row by row,
+/// then the translation, document frame to setup frame. `None` as
+/// modelled, so an unturned setup's stream is unchanged.
+pub(crate) fn part_turn(world: &World, setup: Option<&str>) -> Option<[f64; 12]> {
+    use crate::geometry::{Point3, quat_rotate_point};
+    let a = crate::setup_align::alignment(world, setup)?;
+    let (x, y, z) = (
+        quat_rotate_point(a.rot, Point3::new(1.0, 0.0, 0.0)),
+        quat_rotate_point(a.rot, Point3::new(0.0, 1.0, 0.0)),
+        quat_rotate_point(a.rot, Point3::new(0.0, 0.0, 1.0)),
+    );
+    Some([x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z, a.pos.x, a.pos.y, a.pos.z])
 }
 
 /// #760: signed Z-axis rotation in degrees (`yaw_deg`) for a setup's

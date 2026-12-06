@@ -5,6 +5,9 @@
 #[path = "../ac_trunnion_support/mod.rs"]
 mod ac_trunnion_support;
 
+mod ab_trunnion_frame; // a turned or shifted setup's section through that pass
+mod ab_trunnion_pass; // a Haas TR's A carrying B, through the AC trunnion pass and haas.cps
+mod ab_trunnion_sections; // a solved section after another section, and a platter turned at the pole
 mod ac_trunnion_ik;
 mod ac_trunnion_pass;
 mod ac_trunnion_pass_entry;
