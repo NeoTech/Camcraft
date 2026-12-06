@@ -141,7 +141,7 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
     assert!(theme_rows.iter().all(|(_, r)| r.width() <= narrow.width() && r.right() <= narrow.right()));
     assert!(theme_rows[0].1.width() >= 80.0);
 
-    let plan = panes::ribbon_plan(MachineKind::Mill, &[]);
+    let plan = panes::tab_plan(crate::ribbon_tabs::WorkTab::Ops(Section::Mill2D), MachineKind::Mill, &[]);
     let (_, _, _, drops) = panes::ribbon_cells(narrow, &pal, &plan);
     assert!(!drops.is_empty(), "section drops exist on the narrow ribbon");
     for d in drops {
@@ -194,18 +194,23 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     let custom_pal = parsed.tokens;
     let path = custom_theme_file("all_drawers", json);
 
-    let mut h = shell_harness();
+    // #5500: a 900-point window, so that the 2D tab folds behind its door.
+    const NARROW: f32 = 900.0;
+    let mut h = Harness::builder().with_size(Vec2::new(NARROW, 720.0)).build_ui_state(frame, ShellUi::seeded());
     theme_set(&h.state_mut().state.world, &ThemeRef::File(path.to_string_lossy().into_owned()));
     h.run_steps(2);
     let pal = theme::current();
     assert_eq!(pal, custom_pal, "custom dropdown theme is active");
 
     // `Harness::build_ui_state` wraps the frame in an 8 px CentralPanel
-    // margin, and the menu bar (#4484) stands over the ribbon.
+    // margin, and the menu bar (#4484) stands over the ribbon card.
     let top = 8.0 + panes::menu_bar_h(&pal);
-    let strip = Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(1280.0 - 16.0, theme::ribbon_h(&pal)));
-    let plan = panes::ribbon_plan(MachineKind::Mill, &[]);
-    let (cells, _, _, drops) = panes::ribbon_cells(strip, &pal, &plan);
+    let panel = Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(NARROW - 16.0, panes::ribbon_panel_h(&pal, 720.0)));
+    let strip = panes::card_rect(panel);
+    use crate::ribbon_tabs::WorkTab;
+    let (cells, _, _, _) = panes::ribbon_cells(strip, &pal, &panes::tab_plan(WorkTab::Setup, MachineKind::Mill, &[]));
+    let (_, _, _, drops) =
+        panes::ribbon_cells(strip, &pal, &panes::tab_plan(WorkTab::Ops(Section::Mill2D), MachineKind::Mill, &[]));
     let btn = |cmd: Cmd| cells.iter().find(|c| c.cmd == cmd).expect("ribbon button").rect;
 
     // 1. panes section dropdown

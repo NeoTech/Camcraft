@@ -206,6 +206,25 @@ fn kernel_route_refuses_what_the_recipe_does_not_plan() {
     assert_eq!(check_engine(OpType::Pocket, PlannerEngine::New), Ok(()), "the 2D Pocket passes under new");
 }
 
+/// #1449 / #5702: a typed pre-drilled hole that ends above the deepest cut
+/// is refused with the numbers on both planner routes. The kernel route
+/// once skipped the depth check and returned a path.
+#[test]
+fn kernel_route_refuses_a_typed_hole_above_the_deepest_cut() {
+    let (world, mut h) = block_world();
+    block_op(&world, &mut h, "T1", Entry3D::Helix, PocketStrategy::Waterline);
+    let mut op = op_of(&world, "T1");
+    if let Some(l) = op.params.links_mut() {
+        l.approach.predrilled = true;
+        // Open to Z 17 only; the pocket floor is at Z 10.
+        l.approach.typed_hole = Some(camcraft_app::links::TypedHole { x: 0.0, y: 0.0, diameter: 10.0, bottom_z: 17.0, exists: true });
+    }
+    for engine in [PlannerEngine::Old, PlannerEngine::New] {
+        let e = generate_on(&world, &op, "T1", engine).expect_err("a typed hole above the deepest cut is refused");
+        assert!(e.to_string().contains("is open only to Z 17.000 - above the deepest cut at Z 10.000"), "{engine:?}: {e}");
+    }
+}
+
 /// #3753 (slice 2): under "new" the path kernel plans rest machining of the
 /// 2D Pocket from the entered previous tool. The path cuts only the rest
 /// area, the status line names the kernel and the trusted previous tool,

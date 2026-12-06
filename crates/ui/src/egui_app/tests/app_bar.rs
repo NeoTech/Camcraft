@@ -119,7 +119,7 @@ fn layout_window_app_bar() {
         assert!(shown >= r.height().min(bar.height()) - 0.5, "{r:?} shows only {shown} of its height in the bar {bar:?}");
         assert!(r.right() <= width, "{r:?} leaves the window");
     }
-    for cell in ["New", "Save", "Undo", "Simulate"] {
+    for cell in ["New", "Save", "Undo", "Tools"] {
         let r = rect(&h, Role::Button, cell);
         assert!(r.top() >= bar_bottom - 1.0, "ribbon cell {cell} {r:?} must sit under the bar");
     }
@@ -386,9 +386,10 @@ fn layout_window_app_bar_height_and_boundary_row() {
 /// pane, inside the page body that scrolls above the footer.
 fn boundary_row_shows(h: &H) {
     let bar_bottom = 8.0 + panes::menu_bar_h(&theme::current());
-    for cell in ["New", "Simulate"] {
-        let r = h.get_by_role_and_label(Role::Button, cell).rect();
-        assert!(r.top() >= bar_bottom - 1.0, "ribbon cell {cell} {r:?} sits under the bar");
+    // #5500: the workflow tabs sit under the bar.
+    for tab in ["Setup", "Simulate"] {
+        let r = h.get_by_role_and_label(Role::Tab, tab).rect();
+        assert!(r.top() >= bar_bottom - 1.0, "ribbon tab {tab} {r:?} sits under the bar");
     }
     let props = super::layout::leaf_rect(&h.state().dock, &Tab::Properties).expect("the Properties pane");
     let footer = h

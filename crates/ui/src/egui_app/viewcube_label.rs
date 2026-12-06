@@ -27,10 +27,12 @@ const MAX_LABEL_W: f64 = 1.7;
 /// The reading frame of each face, one row per `FACES` entry: the cube
 /// direction a label reads along (right) and its up. right x up is the
 /// face's outward normal, so the print is never mirrored seen from
-/// outside. The four side faces read upright with Z up; TOP reads with
-/// BACK above it and BOT with FRONT above it, as a drawing's plan views.
+/// outside. The four side faces read upright with Z up. TOP reads with
+/// FRONT above it, so it reads upright from the default view (#5495:
+/// the eye is at +X +Y +Z, where world +Y points down the screen); BOT
+/// reads with FRONT above it too, the plan view's mirror.
 const READ: [([f64; 3], [f64; 3]); 6] = [
-    ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),  // TOP
+    ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), // TOP
     ([1.0, 0.0, 0.0], [0.0, -1.0, 0.0]), // BOT
     ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),  // RIGHT
     ([0.0, -1.0, 0.0], [0.0, 0.0, 1.0]), // LEFT

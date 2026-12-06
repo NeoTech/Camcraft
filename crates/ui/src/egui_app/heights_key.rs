@@ -8,8 +8,8 @@
 //! vendor material consulted.
 //!
 //! View state only: it reads `interact::height_planes` (the draft heights
-//! that the scene draws) and writes nothing. The in-scene corner tags stay:
-//! they say where each plane is, the card says what each colour means.
+//! that the scene draws) and writes nothing. The viewport tags show where
+//! each plane is. This card shows the operation name and the plane values.
 
 use crate::interact;
 use crate::state::State;
@@ -20,21 +20,21 @@ pub(crate) const KEY_LABEL: &str = "Heights key";
 /// it in capitals, as revD.
 pub(crate) const KEY_TITLE: &str = "Heights";
 /// The card's inset from the view's left edge.
-const INSET: f32 = 10.0;
+pub(crate) const INSET: f32 = 10.0;
 /// The card's distance from the view's top edge (revD: about 20 px) when
 /// no fold pill stands at the left. With the Browser folded to its pill
 /// (#5230) the card starts `PILL_GAP` below that pill instead
 /// (`fold_pill::below_left_pill`, decision file 5231).
 pub(crate) const TOP_INSET: f32 = 20.0;
-const PAD: f32 = 8.0;
+pub(crate) const PAD: f32 = 8.0;
 /// The line sample's length and its gap to the row's text.
-const SWATCH: f32 = 18.0;
-const SWATCH_GAP: f32 = 6.0;
-const ROW_GAP: f32 = 3.0;
+pub(crate) const SWATCH: f32 = 18.0;
+pub(crate) const SWATCH_GAP: f32 = 6.0;
+pub(crate) const ROW_GAP: f32 = 3.0;
 /// The gap between the name column and the value column.
 const COL_GAP: f32 = 16.0;
 /// The clear space to the view cube and the pill.
-const GAP: f32 = 8.0;
+pub(crate) const GAP: f32 = 8.0;
 
 /// One row of the key: the plane's line colour, its name and its value
 /// with the document unit ("10.000 mm" style).
@@ -111,7 +111,7 @@ pub(crate) fn card_rect(
     (inside && cube.is_none_or(clear) && clear(pill)).then_some(r)
 }
 
-fn rgb8(rgb: [f32; 3]) -> egui::Color32 {
+pub(crate) fn rgb8(rgb: [f32; 3]) -> egui::Color32 {
     let c = |v: f32| (v * 255.0).clamp(0.0, 255.0) as u8;
     egui::Color32::from_rgb(c(rgb[0]), c(rgb[1]), c(rgb[2]))
 }

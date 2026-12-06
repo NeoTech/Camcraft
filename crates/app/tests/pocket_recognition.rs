@@ -11,6 +11,9 @@
 //! app::commands (CreateOperation, GenerateOperation).
 
 mod pocket_support;
+// #5181: an open U notch a little wider than the tool.
+#[path = "pocket_recognition/open_notch.rs"]
+mod open_notch;
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};

@@ -186,6 +186,10 @@ Outside contributors follow the same flow. The full rules live in
 version. To find work that fits your AI subscription, read
 [How you can help, by AI budget](#how-you-can-help-by-ai-budget).
 
+CamCraft releases list public GitHub logins in Settings > About. If you
+prefer to leave your login out of future releases, ask the maintainer to add
+it to [the contributor exclude list](assets/contributors-exclude.txt).
+
 ### Tools
 
 - **`git`** for branches and commits. Never force-push `main` or a branch

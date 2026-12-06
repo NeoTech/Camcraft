@@ -93,6 +93,7 @@ fn cp(blend: bool) -> ContourParams {
         blend_turns: blend, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 

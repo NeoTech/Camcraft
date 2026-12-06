@@ -10,7 +10,7 @@
 //! native window (winit's loop, the surface, GPU bring-up, the per-frame
 //! draw) lives in `shell_window`, built only off wasm32.
 //! Provenance: our own code, graduated from our own spike, specced from the
-//! egui/egui-wgpu/egui_dock docs and vendored sources; no HSMWorks material
+//! egui/egui-wgpu docs and vendored sources; no HSMWorks material
 //! involved.
 
 // The unified-wgpu guarantee from the S0 resolution test: every wgpu type in
@@ -116,7 +116,7 @@ pub(crate) fn shell_layout(
         .show(ui, |ui| panes::app_bar(ui, &mut *state, &pal, icons));
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
-        .exact_size(theme::ribbon_h(&pal))
+        .exact_size(panes::ribbon_panel_h_for(&pal, ui.max_rect().height(), state.ribbon_view.folded))
         .show(ui, |ui| {
             let _s = crate::frame_cost::span("ui/ribbon");
             panes::ribbon(ui, &mut *state, &pal, icons);
@@ -130,9 +130,8 @@ pub(crate) fn shell_layout(
             panes::status(ui, &mut *state, &pal, icons);
         });
     // #667: the Setups page pick sweep runs here, once a frame, whatever
-    // the dock shows. Viewport clicks route inside the dock (egui_dock
-    // draws leaves breadth-first, so in the default layout the viewport
-    // draws before the properties leaf), so the sweep brackets it:
+    // the workspace shows. Viewport clicks route inside the workspace (the
+    // view draws before the cards, #5229), so the sweep brackets it:
     // a properties pane that will not draw this frame - closed, or behind
     // another tab in its leaf - disarms every pick BEFORE the dock, and a
     // drawn pane's rows mark their setups during it, the rest disarmed
@@ -140,6 +139,7 @@ pub(crate) fn shell_layout(
     // on screen that frame, and the next frame's click sees the result:
     // no frame where a hidden draft takes a click.
     state.properties_shown = dock.is_shown(&Tab::Properties);
+    state.sweep_text_profile();
     if !state.properties_shown {
         crate::axis_pick::disarm_all(state);
         // #673: the locate draft's form is on that pane too - dropped
@@ -158,8 +158,8 @@ pub(crate) fn shell_layout(
             super::home::page(ui, state, &pal);
             return;
         }
-        // #4483: the fold law holds folded side panes at chip width.
-        if dock.hold_folds(&mut state.pane_folds) {
+        // #4483: the fold law turns folded side cards into pills.
+        if dock.hold_folds() {
             ui.ctx().request_repaint();
         }
         // #5354: the 3D view is the ground under the cards; the target
@@ -178,6 +178,7 @@ pub(crate) fn shell_layout(
     });
     // A locate draft whose form the dock did not draw is dropped (#566).
     crate::locate_pick::sweep(state);
+    state.sweep_text_profile();
     crate::axis_pick::disarm_hidden(state); // #664/#667: undrawn rows' picks stop
     // Last, so it floats over the dock: the #2397 tool shape editor - the
     // body, the profile and the holder in their own window, with the
@@ -929,8 +930,19 @@ fn viewport_panel(
         // #5231: the hint line under the Display pill (or the live mode
         // while dragging), and the heights key card at the top-left.
         super::viewport_hint::paint(ui, &furn, state, &font);
-        crate::frame_cost::time("ui/viewport.heights_key", || {
-            super::heights_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.cube), furn.placed.bar, &font);
+        let cube = hud.as_ref().map(|h| h.cube);
+        let key = crate::frame_cost::time("ui/viewport.heights_key", || {
+            super::heights_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
+        });
+        crate::frame_cost::time("ui/viewport.height_labels", || {
+            let labels = interact::height_plane_labels(state, aspect)
+                .into_iter()
+                .map(|(uv, rgb, name)| (to_px(uv), rgb8(rgb), name));
+            paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);
+        });
+        // #5505: the move-type key takes the same place; it draws only when the heights key does not.
+        crate::frame_cost::time("ui/viewport.move_key", || {
+            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.cube), furn.placed.bar, &font);
         });
         // The corner furniture paints last of all: opaque over the scene,
         // and it lights the feature a click would command.
@@ -957,6 +969,92 @@ mod simulation;
 pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_readout};
 #[cfg(test)]
 pub(crate) use simulation::sim_script;
+
+fn paint_height_labels(
+    painter: &egui::Painter,
+    pane: egui::Rect,
+    font: &egui::FontId,
+    furniture: [Option<egui::Rect>; 2],
+    labels: impl Iterator<Item = (egui::Pos2, egui::Color32, &'static str)>,
+) {
+    const MARGIN: f32 = 4.0;
+    const GAP: f32 = 2.0;
+    let mut labels: Vec<_> = labels
+        .map(|(at, color, name)| {
+            let galley = painter.layout_no_wrap(name.to_owned(), font.clone(), color);
+            (at, color, galley)
+        })
+        .collect();
+    labels.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+
+    let line_height = labels
+        .iter()
+        .map(|(_, _, galley)| galley.size().y)
+        .fold(0.0, f32::max);
+    let row_step = line_height + GAP;
+    let mut first_y = pane.top() + MARGIN;
+    let last_start = pane.bottom() - MARGIN - line_height
+        - row_step * labels.len().saturating_sub(1) as f32;
+    if first_y > last_start {
+        return;
+    }
+    for (index, (at, color, galley)) in labels.into_iter().enumerate() {
+        let size = galley.size();
+        // Use the same range for all rows before adding their spacing.
+        let offset = row_step * index as f32;
+        first_y = (at.y - size.y * 0.5 - offset).clamp(first_y, last_start);
+        let y = first_y + offset;
+        let right = (pane.right() - MARGIN - size.x).max(pane.left());
+        let x = (at.x + MARGIN).clamp(pane.left(), right);
+        let clear = |x| {
+            let bounds = egui::Rect::from_min_size(egui::pos2(x, y), size);
+            (pane.left()..=right).contains(&x)
+                && furniture.iter().flatten().all(|rect| !rect.intersects(bounds))
+        };
+        let beside_furniture = furniture.iter().flatten().flat_map(|rect| {
+            [rect.left() - MARGIN - size.x, rect.right() + MARGIN]
+        });
+        let Some(x) = std::iter::once(x)
+            .chain(beside_furniture)
+            .filter(|x| clear(*x))
+            .min_by(|a, b| (*a - x).abs().total_cmp(&(*b - x).abs()))
+        else {
+            continue;
+        };
+        painter.galley(egui::pos2(x, y), galley, color);
+    }
+}
+
+#[test]
+fn height_labels_fit_near_the_bottom_at_fractional_scale() {
+    use egui::{FontId, Rect, Shape, pos2};
+
+    let ctx = egui::Context::default();
+    ctx.set_pixels_per_point(1.25);
+    let pane = Rect::from_min_max(pos2(0.0, 0.0), pos2(500.0, 500.0));
+    let blocker = Rect::from_min_max(pos2(10.0, 400.0), pos2(150.0, 500.0));
+    let names = ["Clearance", "Retract", "Top", "Bottom"];
+    let input = egui::RawInput { screen_rect: Some(pane), ..Default::default() };
+    let mut output = ctx.run_ui(input, |ui| {
+        let text_color = ui.visuals().text_color();
+        let labels = names.into_iter().map(|name| (pos2(25.0, 500.0), text_color, name));
+        let painter = ui.ctx().layer_painter(egui::LayerId::background());
+        paint_height_labels(&painter, pane, &FontId::proportional(11.25), [Some(blocker), None], labels);
+    });
+    output.textures_delta.clear();
+    let bounds: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
+        Shape::Text(text) if names.contains(&text.galley.text()) => {
+            Some(Rect::from_min_size(text.pos, text.galley.size()))
+        }
+        _ => None,
+    }).collect();
+    assert_eq!(bounds.len(), names.len());
+    for bounds in &bounds {
+        assert!(pane.contains_rect(*bounds));
+        assert!(!blocker.intersects(*bounds));
+    }
+    assert!(bounds.windows(2).all(|pair| pair[0].bottom() < pair[1].top()));
+}
 
 /// egui Pos2 -> the `[f32; 2]` convention interact.rs speaks (0.36 has no
 /// `to_array` on Pos2).
@@ -999,7 +1097,7 @@ pub(crate) mod headless {
                 // Same vantage the gpu_render smoke tests use on equivalent parts.
                 let cam = Camera {
                     target: [0.0, 0.0, 20.0],
-                    yaw: 0.9,
+                    yaw: -0.9,
                     pitch: 0.5,
                     dist: 160.0,
                     ..Camera::default()

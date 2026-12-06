@@ -33,6 +33,7 @@ fn params() -> LaserParams {
         clearance_z: 5.0,
         cut_z: 0.0,
         model_excess: 0.0,
+        finish: Default::default(),
     }
 }
 

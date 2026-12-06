@@ -13,6 +13,7 @@ mod center_cut_posed;
 mod circular_arcs;
 mod circular_helix_rings;
 mod circular_ramp_angle;
+mod circular_ring_grid;
 mod circular_ring_links;
 mod cross_invariance;
 mod helix_radius_law;

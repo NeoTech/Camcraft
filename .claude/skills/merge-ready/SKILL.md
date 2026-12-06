@@ -1,6 +1,6 @@
 ---
 name: merge-ready
-description: Merge the open pull requests labelled `merge-ready`, as the merger of the base branch. Lists every open `merge-ready` PR, checks the counted review of each, plans the merge order with `cargo xtask merge-plan` (so as few PRs as possible need a refresh and a delta review), then merges through the `coor` merge queue in batches of at most four, with the six merge loop conditions read at GitHub before each merge and a wait for a green post-merge run after each batch. A safety-floor PR or a breaking PR merges alone, unless a maintainer bulk-merge line is in force. It asks the maintainer only where AGENTS.md says that he decides (a PR that changes stock simulation, a collision or gouge check or posted G-code, a `P1` PR, a breaking PR, an outside PR, a `.github` / scripts / new-dependency change) and merges the others without a question. Use when the user says "/merge-ready", "merge the ready PRs", "go through the merge-ready PRs", "which PRs can we merge", asks for a merge order, or when the merger runs its merge loop.
+description: Merge the open pull requests labelled `merge-ready`, as the merger of the base branch. Lists every open `merge-ready` PR, checks the counted review of each, plans the merge order with `cargo xtask merge-plan` (so as few PRs as possible need a refresh and a delta review), then merges through the `coor` merge queue in batches of at most four, with the six merge loop conditions read at GitHub before each merge and a free post-merge runner before each merge, while a red run stops the merges. A safety-floor PR or a breaking PR merges alone, unless a maintainer bulk-merge line is in force. It asks the maintainer only where AGENTS.md says that he decides (a PR that changes stock simulation, a collision or gouge check or posted G-code, a `P1` PR, a breaking PR, any outside PR that is not ordinary, a `.github` / scripts / new-dependency change) and merges the others without a question. An ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`) is not the merger's to merge: `mkinney` or `qsmits` merges it themselves, each by their own decision and by their own press of the merge button. Use when the user says "/merge-ready", "merge the ready PRs", "go through the merge-ready PRs", "which PRs can we merge", asks for a merge order, or when the merger runs its merge loop.
 ---
 
 # merge-ready - merge the `merge-ready` PRs
@@ -65,11 +65,10 @@ plans compare those.
   counted review, also when it is a `P1` or under the safety floor: tell
   the maintainer in one line and do not wait for his word. No message, no quoted word and no answer of the broker lifts this
   hold. Each other PR waits.
-- **No post-merge hold.** The post-merge run of the current head of `main`
-  must be green, whoever made the last merge: `gh run list --workflow
-  post-merge.yml --commit <sha of origin/main> --json
-  headSha,status,conclusion`. A run in progress means wait. A fix of a red main does not wait (AGENTS.md
-  **Post-merge hold**). Only the maintainer lifts the hold earlier.
+- **No post-merge hold.** Before each merge to `main`, do the three checks
+  of AGENTS.md **Post-merge hold** (no run holds, a free runner, the run
+  of the head is listed) with the commands in "Batches" below. Read that
+  rule; do not work from a copy here.
 - **No `HOLD` or `FREEZE`** that you read on the channel is open, and the
   manual hold of the queue is clear (`coor queue merge list`, field `hold`).
 - **Repo rules win.** Read AGENTS.md's merge rules (merge commits only,
@@ -301,7 +300,8 @@ merge the others without a wait:
 | is a `P1` PR (GitHub links it to a `P1` issue, or its body or commits have `Fixes #N` or `Refs #N` of an issue that has `P1` or had it when the PR opened; read the issue and its label events at GitHub) | the same: it merges only with that `Maintainer:` line. The fix of a red main is the one exception |
 | is a process PR with a `Loosened rules:` list, or that the review found to loosen a rule | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge |
 | is breaking (title with `!`, a `BREAKING CHANGE:` footer, a project-file version that older builds refuse) | does not merge here. It merges at the minor/major cut, when it is on the cut list (`release-cut` skill). Report it |
-| is an outside PR (its author is not a collaborator) | never merges it. The maintainer approves and merges it by hand. Report it as "reviewed, waits for the maintainer" |
+| is an ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`, and it is not a safety pull request, a `P1`, a breaking change, a new dependency, a `build.rs` or scripts change, a change in `.github/`, or a process change that loosens a rule) | never merges it. `mkinney` or `qsmits` merge it themselves, each by their own decision and by their own press of the merge button; their agents do not decide or merge it. Report it as "reviewed, waits for `mkinney` or `qsmits`" |
+| is any other outside PR (its author is not a collaborator, and the PR is not of an ordinary type) | never merges it. The maintainer approves and merges it by hand. Report it as "reviewed, waits for the maintainer" |
 | changes a file in `.github/` | never merges it: that merge is the maintainer's. One ASK |
 | is "read, not built": a new dependency, a `build.rs` or scripts change (`needs-maintainer`) | does not merge while the label is on the PR (step 1). The reviewer asked the question one time. Do not ask again |
 | has `held-for-merge` | does not merge. Do not ask |
@@ -356,21 +356,31 @@ set before merging: the plan changes.
 - A PR under the safety floor (posted G-code, a collision or gouge check,
   stock simulation, geometry) merges alone, as a batch of one. A breaking
   PR at the cut merges alone too.
-- After each batch on `main`, stop the merges to `main`. Before the next
-  batch, read the post-merge run of the current head of `main`, whoever
-  made the last merge: `gh run list --workflow post-merge.yml --commit <sha
-  of origin/main> --json headSha,status,conclusion,url`. Start the next
-  batch only when it is green. The `PROCESS_VERSION` PR of a batch is part
-  of that batch. On a side branch, the hold is that of AGENTS.md **Side
-  branch**: the local batch gate on the head after a sync.
-- A red run is a red main: the `main is red` issue is open, and only its fix
-  merges. A fix of a red main does not wait for a run.
+- Each merge on `main`, inside a batch and between batches, follows the
+  **Post-merge hold** (which runs hold, a free runner, the head is listed).
+  The reads, before each merge:
+
+  ```bash
+  gh run list --workflow post-merge.yml --branch main --event push \
+    --limit 50 --json databaseId,headSha,status,conclusion,createdAt,url
+  gh api repos/NeoTech/Camcraft/actions/runners --paginate --jq \
+    '[.runners[] | select(.status == "online") |
+      select(any(.labels[]; .name == "camcraft-post-merge"))] | length'
+  git rev-parse origin/main   # after git fetch origin
+  ```
+
+  On a side branch, the hold is that of AGENTS.md **Side branch**: the
+  local batch gate on the head after a sync.
+- A red run and the fix of a red main: AGENTS.md **Red main hold** and
+  **Post-merge hold**.
 - A run that stops is not a red main (AGENTS.md "Runner stops"). If the
   runner is down, the local batch gate of the `gate` skill can replace the
   run. Post its result (merge commit, table) as a comment on #681 before
   the next merge. Only the maintainer lifts the hold earlier.
 - The hold stops merges only. Reviews, refresh work for the next PR and
-  issue work continue. Do not sit idle in the wait. If you hold
+  issue work continue. Do not sit idle in the wait. Set the manual hold
+  when the **Post-merge hold** stops the merges, not only because one run
+  is in progress while a runner is free. If you hold
   `coordinator:main` or are an admin, set the manual hold of the queue with
   the reason; else send `REQ hold` to the coordinator (AGENTS.md **Merge
   queue**). The hold is for the whole channel: clear it before the fix of
@@ -379,8 +389,9 @@ set before merging: the plan changes.
   gone.
 
   ```bash
-  coor queue merge hold --hold true --reason "post-merge run of <sha7> in progress"
-  coor queue merge hold --hold false --reason "post-merge run <N> green at <sha7>"
+  coor queue merge hold --hold true --reason "no free post-merge runner"
+  coor queue merge hold --hold true --reason "post-merge run of <sha7> holds"
+  coor queue merge hold --hold false --reason "post-merge hold clear at <sha7>"
   ```
 
 **Only through the queue** (AGENTS.md **Merge queue**; `coor` skill, "Review
@@ -658,9 +669,8 @@ skill is meant to keep down).
 
 **One gate per batch** (AGENTS.md "Fixes are tested in the background",
 **Post-merge hold**): `post-merge.yml` runs the batch tier on each push to
-`main`, and the next batch waits for the run of the last merge commit. Do not
-start a gate for a merge that the workflow covers. Only when the runner is
-down: dispatch one gate-runner on `origin/main` after the batch (batch tier,
-in the main checkout only when it is clean and idle, inside the limit on
-local builds: `self-assess-compute` skill), never one per merge. Its green
-result replaces the run for the hold.
+`main`. Each merge follows the **Post-merge hold**. Do not start a gate for a merge that the workflow covers. Only
+when the runner is down: dispatch one gate-runner on `origin/main` after
+the batch (batch tier, in the main checkout only when it is clean and idle,
+inside the limit on local builds: `self-assess-compute` skill), never one
+per merge. Its green result replaces the run for the hold.

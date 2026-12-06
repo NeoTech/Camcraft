@@ -6,14 +6,15 @@
 //! `page_layout::layout_page_viewport` runs (#1953).
 //! Provenance: our own tests over our own overlays; no vendor material.
 //! Gate map: covers ui::egui_app::viewport_bar, ui::egui_app::viewport_hint,
-//! ui::egui_app::viewport_layout, ui::egui_app::heights_key.
+//! ui::egui_app::viewport_layout, ui::egui_app::heights_key,
+//! ui::egui_app::move_key.
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use super::structural::painted;
 use super::*;
-use crate::egui_app::{heights_key, viewport_bar, viewport_hint, viewport_layout};
+use crate::egui_app::{heights_key, move_key, viewport_bar, viewport_hint, viewport_layout};
 
 /// The coarse layout of the overlays in the live shell: the pill and the
 /// hint line in the viewport, the hint line under the pill, neither on the
@@ -96,4 +97,38 @@ fn the_key_card_starts_below_the_browser_pill_when_the_browser_is_folded() {
     assert!(key.top() >= pill.bottom(), "the card {key:?} starts below the Browser pill {pill:?}");
     assert!(!key.intersects(pill), "the card {key:?} does not meet the pill {pill:?}");
     assert!(key.top() > view.top() + heights_key::TOP_INSET, "lower than the 20 px of the open layout");
+}
+
+/// #5505: the move-type key and the heights key never stand together: with
+/// an operation open the heights key is there and the move key is not, also
+/// under Show all toolpaths.
+#[test]
+fn the_move_key_yields_to_the_heights_key_in_the_shell() {
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(3);
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Operation("Contour1".into()));
+    h.state_mut().state.show_all_paths = true;
+    h.run_steps(3);
+    assert!(h.query_by_label(heights_key::KEY_LABEL).is_some(), "the heights key of the open operation");
+    assert!(h.query_by_label(move_key::KEY_LABEL).is_none(), "the move key yields while the Heights group is open");
+}
+
+/// #5505: with no operation open and paths shown (Show all toolpaths) the
+/// move key draws in the shell and the heights key does not.
+#[test]
+fn the_move_key_draws_in_the_shell_when_paths_show_and_no_operation_is_open() {
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(3);
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::None);
+    // The draft of the seeded shell's open operation outlives the target: clear it.
+    h.state_mut().state.op_ui = Default::default();
+    h.state_mut().state.show_all_paths = true;
+    h.run_steps(3);
+    assert!(h.state().state.op_ui.name.is_empty(), "no operation is open");
+    assert!(h.query_by_label(heights_key::KEY_LABEL).is_none(), "no heights key without an open operation");
+    assert!(h.query_by_label(move_key::KEY_LABEL).is_some(), "the move key draws for the shown paths");
+    assert!(
+        painted(&h).iter().any(|(t, _)| *t == move_key::title_text()),
+        "the card paints its capital title"
+    );
 }

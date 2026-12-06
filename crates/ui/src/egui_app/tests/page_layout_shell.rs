@@ -2,7 +2,9 @@
 //! as cards a gap apart and a gap from the window edge, in the order
 //! Browser | Viewport | Properties, at the plan's 1366 x 768 and at
 //! 1280 x 720. And the seam holds: no UI source file outside
-//! `egui_app/workspace/` names the dock engine.
+//! `egui_app/workspace/` names the panel engine. #5229: the old dock
+//! crate is gone from the build; only the converter of old saved
+//! setups names it.
 //! Gate map: covers ui::egui_app::workspace (cards, the seam).
 //! Provenance: our own tests over the egui_kittest harness; no HSMWorks
 //! material involved.
@@ -36,7 +38,8 @@ fn assert_cards(w: f32, h_px: f32) {
     let props = &cards[2].body;
     assert!(props.width() > 200.0, "{w}x{h_px}: Properties keeps a usable width: {props:?}");
     assert!(cards[1].card.width() > props.width(), "{w}x{h_px}: the view is the widest card");
-    // The cards are still docked panes: the dock's splitters stay.
+    // The cards are still docked panes: their resize handles stay (#5229:
+    // the kit's, one at the inner edge of each side column).
     let splitters = h.query_all_by_role(egui::accesskit::Role::Splitter).count();
     assert!(splitters >= 2, "{w}x{h_px}: the cards resize at their gaps ({splitters} splitters)");
 }
@@ -47,23 +50,18 @@ fn layout_shell_cards() {
     assert_cards(1280.0, 720.0);
 }
 
-/// The seam (#5228 done-means): only `egui_app/workspace/` names the dock
-/// engine in code. A comment may name it; a `use` or a path may not.
-#[test]
-fn only_the_workspace_seam_names_the_dock_engine() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let seam = src.join("egui_app").join("workspace");
-    let mut stack = vec![src];
-    let mut hits = Vec::new();
+/// Each line of each `.rs` file under `dir` (recursive, skipping `skip`)
+/// that holds `needle`, with whether the hit is in code (not a comment).
+fn hits(dir: &std::path::Path, skip: Option<&std::path::Path>, needle: &str) -> (usize, Vec<(String, bool)>) {
+    let mut stack = vec![dir.to_path_buf()];
+    let mut out = Vec::new();
     let mut read = 0_usize;
-    // Spelled in two parts, so this file does not find itself.
-    let engine = concat!("egui", "_dock");
     while let Some(dir) = stack.pop() {
         let entries = std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{dir:?}: {e}"));
         for entry in entries {
             let path = entry.unwrap_or_else(|e| panic!("{dir:?}: {e}")).path();
             if path.is_dir() {
-                if path != seam {
+                if Some(path.as_path()) != skip {
                     stack.push(path);
                 }
                 continue;
@@ -74,15 +72,63 @@ fn only_the_workspace_seam_names_the_dock_engine() {
             read += 1;
             let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
             for (n, line) in text.lines().enumerate() {
-                let code = line.split("//").next().unwrap_or("");
-                if code.contains(engine) {
-                    hits.push(format!("{}:{}: {}", path.display(), n + 1, line.trim()));
+                if line.contains(needle) {
+                    let code = line.split("//").next().unwrap_or("").contains(needle);
+                    out.push((format!("{}:{}: {}", path.display(), n + 1, line.trim()), code));
                 }
             }
         }
     }
+    (read, out)
+}
+
+/// The seam (#5228 done-means): only `egui_app/workspace/` names the
+/// panel engine in code. A comment may name it; a `use` or a path may not.
+#[test]
+fn only_the_workspace_seam_names_the_dock_engine() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let seam = src.join("egui_app").join("workspace");
+    // Spelled in parts, so this file does not find itself.
+    for engine in [concat!("solidcraft", "_panel_layout"), concat!("panel", "_runtime"), concat!("egui", "_dock")] {
+        let (read, found) = hits(&src, Some(&seam), engine);
+        assert!(read > 100, "the walk read the UI sources ({read} files)");
+        let code: Vec<String> = found.into_iter().filter(|(_, code)| *code).map(|(l, _)| l).collect();
+        assert!(code.is_empty(), "{engine} outside the workspace seam:\n{}", code.join("\n"));
+    }
+}
+
+/// #5229 done-means: the old dock engine is gone. No manifest names it,
+/// the lock holds no such package, and in the UI sources only the
+/// converter of old saved setups (and its test hooks) names it - in code
+/// or in a comment.
+#[test]
+fn the_old_dock_engine_is_gone_from_the_build() {
+    let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = ui.join("..").join("..");
+    let old = concat!("egui", "_dock");
+    let mut manifests = vec![root.join("Cargo.toml"), root.join("Cargo.lock")];
+    for entry in std::fs::read_dir(root.join("crates")).expect("the crates folder") {
+        let toml = entry.expect("a crate").path().join("Cargo.toml");
+        if toml.is_file() {
+            manifests.push(toml);
+        }
+    }
+    for m in &manifests {
+        let text = std::fs::read_to_string(m).unwrap_or_else(|e| panic!("{m:?}: {e}"));
+        let deps: Vec<&str> = text.lines().filter(|l| l.contains(old) && !l.trim_start().starts_with('#')).collect();
+        assert!(deps.is_empty(), "{m:?} still names the old dock: {deps:?}");
+    }
+    assert!(manifests.len() > 10, "the walk read the manifests: {manifests:?}");
+    let seam = ui.join("src").join("egui_app").join("workspace");
+    let allowed = ["convert.rs", "convert_tests.rs", "setups.rs", "mod.rs", "test_hooks.rs"].map(|f| seam.join(f));
+    let (read, found) = hits(&ui.join("src"), None, old);
     assert!(read > 100, "the walk read the UI sources ({read} files)");
-    assert!(hits.is_empty(), "the dock engine outside the workspace seam:\n{}", hits.join("\n"));
+    let stray: Vec<String> = found
+        .into_iter()
+        .map(|(l, _)| l)
+        .filter(|l| !allowed.iter().any(|a| l.starts_with(&a.display().to_string())))
+        .collect();
+    assert!(stray.is_empty(), "the old dock is named outside the converter:\n{}", stray.join("\n"));
 }
 
 /// #4483: at the plan's 1366 x 768, both side panes folded: each shows as
@@ -97,20 +143,21 @@ fn layout_shell_folded() {
         assert!(h.state_mut().dock.fold(&tab));
     }
     h.run_steps(4);
-    let leaf = |t: &Tab| super::layout::leaf_rect(&h.state().dock, t).expect("docked");
-    let (b, v, p) = (leaf(&Tab::Browser), leaf(&Tab::Viewport), leaf(&Tab::Properties));
-    assert!(b.right() <= v.left() + 1.0 && v.right() <= p.left() + 1.0, "Browser | Viewport | Properties");
+    // #5229: a card folded to its pill is out of the workspace: no rect.
+    let d = &h.state().dock;
+    let v = super::layout::leaf_rect(d, &Tab::Viewport).expect("the view");
+    let width = |t: &Tab| super::layout::leaf_rect(d, t).map_or(0.0, |r| r.width());
+    let (bw, pw) = (width(&Tab::Browser), width(&Tab::Properties));
     let chip = camcraft_ui_kit::fold::CHIP_WIDTH;
     assert!(v.width() > 1366.0 - 4.0 * chip, "the viewport takes the room: {v:?}");
-    // The window is 1366 wide; the dock area starts 16 in from each edge
-    // and the card gap takes half of 6 on each side: nothing else stands
-    // at the edges.
-    assert!(v.left() < 16.0 + 3.0 + 1.0 && v.right() > 1366.0 - 16.0 - 3.0 - 1.0, "the view takes the room: {v:?}");
-    // revD: the "Viewport" tab bar is gone while a side pane is folded.
+    // The window is 1366 wide and the workspace starts 16 in from each
+    // edge: nothing else stands at the edges.
+    assert!(v.left() < 16.0 + 1.0 && v.right() > 1366.0 - 16.0 - 1.0, "the view takes the room: {v:?}");
+    // revD: no "Viewport" tab bar (#5229: the view never has one).
     let (body, card) = (h.state().dock.body_of(&Tab::Viewport), h.state().dock.rect_of(&Tab::Viewport));
     let (Some(body), Some(card)) = (body, card) else { panic!("laid out") };
     assert!((body.top() - card.top()).abs() < 1.0, "no tab bar height above the view: {body:?} in {card:?}");
-    assert!(b.width() < 2.0 && p.width() < 2.0, "no strip is left at either edge (revD): {b:?} {p:?}");
+    assert!(bw < 2.0 && pw < 2.0, "no strip is left at either edge (revD): {bw} {pw}");
     // #5230: each folded pane is a pill at its own top corner of the view,
     // the Properties pill under the view cube.
     let cube = hud(h.state()).cube;

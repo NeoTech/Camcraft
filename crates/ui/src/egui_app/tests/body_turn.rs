@@ -40,8 +40,7 @@ fn press_escape(h: &mut Harness<'static, ShellUi>) {
 pub(super) fn turning_block() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     h.run();
-    let nav = hud(h.state()).nav_rect(viewcube::Nav::Move).center();
-    click_viewport(&mut h, nav);
+    press_nav(&mut h, viewcube::Nav::Move);
     assert!(h.state().state.rotate_handles && h.state().state.move_handles, "Move shows rings and arrows together");
     assert!(h.state().state.pending.is_empty(), "a mode toggle is view state, not a command");
     let c = vp_center(h.state());
@@ -87,8 +86,7 @@ fn rings_show_only_in_rotate_mode_at_a_constant_size() {
     let c = vp_center(h.state());
     click_viewport(&mut h, c);
     assert!(turn_drag::rings_px(&h.state().state).is_empty(), "Rotate off: no rings");
-    let nav = hud(h.state()).nav_rect(viewcube::Nav::Rotate).center();
-    click_viewport(&mut h, nav);
+    press_nav(&mut h, viewcube::Nav::Rotate);
     let rings = turn_drag::rings_px(&h.state().state);
     assert_eq!(rings.iter().map(|r| r.0).collect::<Vec<_>>(), vec![0, 1, 2], "a ring per axis");
     assert!(move_drag::arms_px(&h.state().state).is_empty(), "no move balls in Rotate mode");
@@ -104,7 +102,7 @@ fn rings_show_only_in_rotate_mode_at_a_constant_size() {
     h.run();
     let far = span(&turn_drag::rings_px(&h.state().state));
     assert!((far - near).abs() < 4.0, "constant size: {far} vs {near}");
-    click_viewport(&mut h, nav);
+    press_nav(&mut h, viewcube::Nav::Rotate);
     assert!(turn_drag::rings_px(&h.state().state).is_empty(), "Rotate off again: gone");
 }
 

@@ -100,6 +100,12 @@ fn stamp_at(
     if sketch_chamfer {
         h.write(b"closed-sketch-chamfer-selection-4649-v2");
     }
+    // #5609: a pocket on a picked layer could cache a path made without a
+    // loop that the chainer rejected. Those caches read Stale; a layer that
+    // chains whole keeps its stamp.
+    if super::area_sketch::lost_picked_geometry(world, src, params) {
+        h.write(b"picked-layer-lost-loop-5609");
+    }
     // #2965: the multi-axis, rotary and cross-drill kinds answer to the
     // first-traverse law now. Only their caches read Stale once; the
     // salt above stays, so no other kind's stamp moves.

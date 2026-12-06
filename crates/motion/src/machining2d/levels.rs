@@ -13,7 +13,7 @@ use crate::links::Links;
 use super::GenError;
 use super::arcs::{Seg, fit_arcs, push_segs};
 use super::ladder_links::{LevelWalk, LinkState, descend, level_link, pass_link};
-use super::slots::chord_clears;
+use super::chord_clear::chord_clears_on_lattice;
 
 /// The certified legal-center area a descent is proved against (M8.2
 /// C). Usually a real [`Region`]; for the slot the closed-form
@@ -50,7 +50,7 @@ impl Cert<'_> {
     /// that could matter.
     pub(super) fn chord_ok(&self, p: Point2, q: Point2) -> bool {
         match self {
-            Cert::Region(r) => chord_clears(r, p, q),
+            Cert::Region(r) => chord_clears_on_lattice(r, p, q),
             Cert::RingDisk { center, radius, .. } => {
                 [p, q].iter().all(|v| (v.x - center.x).hypot(v.y - center.y) <= radius + 1e-7)
             }

@@ -16,6 +16,10 @@ mod sketch_area;
 mod sketch_area_rules;
 #[path = "contour_dxf_sketch/sketch_area_kept.rs"]
 mod sketch_area_kept;
+#[path = "contour_dxf_sketch/sketch_area_lost_loop.rs"]
+mod sketch_area_lost_loop;
+#[path = "contour_dxf_sketch/sketch_area_lost_loop_cache.rs"]
+mod sketch_area_lost_loop_cache;
 #[path = "contour_dxf_sketch/sketch_area_mcp.rs"]
 mod sketch_area_mcp;
 // #4581: move sketch chains between layers, split a multi-part profile.

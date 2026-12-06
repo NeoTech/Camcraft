@@ -7,7 +7,7 @@ use crate::operation::types::sel::{lead_sane, FeatureSel};
 
 /// The refusal of pre-drilled entry on a kind that does not read it (#1449).
 pub const PREDRILLED_POCKET_ONLY: &str =
-    "pre-drilled entry is read by the 2D Pocket and the 2D Adaptive only so far - turn it off for this operation kind";
+    "pre-drilled entry is read by the 2D Pocket, the 2D Adaptive, the 3D Pocket and the Slot only so far - turn it off for this operation kind";
 
 /// The refusal of the Adaptive strategy on 2D Pocket (#1517): Adaptive
 /// clearing lives in the 2D Adaptive operation only.
@@ -44,10 +44,14 @@ impl OpParams {
         (on && trochoidal).then_some(ARC_TURNS_TROCHOIDAL)
     }
 
-    /// Pre-drilled entry asked on a kind other than the 2-D Pocket and the
-    /// 2-D Adaptive (#1449, fourth slice).
+    /// Pre-drilled entry asked on a kind other than the 2-D Pocket, the
+    /// 2-D Adaptive (#1449, fourth slice), the Slot (third slice) and the 3D Pocket.
     fn predrilled_elsewhere(&self) -> bool {
-        !matches!(self, OpParams::Pocket { .. } | OpParams::Adaptive2D { .. }) && self.links().is_some_and(|l| l.approach.predrilled)
+        !matches!(
+            self,
+            OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Slot { .. } | OpParams::Pocket3D { .. }
+        )
+            && self.links().is_some_and(|l| l.approach.predrilled)
     }
 
     /// A Bore's entry word: plunge, ramp or helix, by name otherwise.
@@ -84,6 +88,10 @@ impl OpParams {
         if let Some(why) = crate::operation::rest_op::rest_refusal(self) {
             return Some(why);
         }
+        // #1449: a typed pre-drilled entry point, in its own words.
+        if let Some(why) = self.typed_hole_refusal() {
+            return Some(why);
+        }
         // #1448 / #3324: a start or exit pick on a kind whose capability
         // does not take it is refused here, by the kind's name, rather
         // than ignored (`operation::pick_kinds`).
@@ -105,13 +113,26 @@ impl OpParams {
             // #4583: the path rules' numbers, in the generator's words.
             // #4585: the tabs' numbers, in the generator's words.
             // #4586: the lead plan's numbers, in the generator's words.
+            // #4584: then the corner loops and the overcut, by name.
             OpParams::PlasmaProfile(p) => p
                 .pick_refusal()
                 .or_else(|| p.rules_refusal())
                 .or_else(|| p.tabs_refusal())
-                .or_else(|| p.leads_refusal()),
-            OpParams::WaterjetProfile(p) => p.tabs.as_ref().and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET)),
-            OpParams::LaserProfile(p) => p.tabs.as_ref().and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER)),
+                .or_else(|| p.leads_refusal())
+                .or_else(|| {
+                    let control = p.comp == super::PlasmaComp::Control;
+                    p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
+                }),
+            OpParams::WaterjetProfile(p) => p
+                .tabs
+                .as_ref()
+                .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET))
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}"))),
+            OpParams::LaserProfile(p) => p
+                .tabs
+                .as_ref()
+                .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER))
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}"))),
             // #4587: a band or a dwell the mark cannot mean.
             OpParams::CenterPunch(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }
@@ -140,6 +161,10 @@ impl OpParams {
             OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => finish
                 .and_then(|f| f.refusal(*stock_to_leave))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
+            // #5639: the lean and the tilt cap, by field, range and value.
+            OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
+                crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)
+            }
             _ => None,
         }
     }
@@ -168,13 +193,15 @@ impl OpParams {
         // every ladder kind at once: the ramp angle where it is read, a
         // pitch and a stay-down limit that are zero or positive.
         let links_ok = self.links_sane();
-        // #1449: pre-drilled entry is read by the 2-D Pocket only - set
-        // on another kind it would be a silently dropped choice.
+        // #1449: pre-drilled entry is read by the 2-D Pocket and the 3D Pocket
+        // only - set on another kind it would be a silently dropped choice.
         let links_ok = links_ok && !self.predrilled_elsewhere();
         // #1733: the corner-arc radius and the method that refuses it.
         let links_ok = links_ok && self.arc_turn_refusal().is_none();
         // #1489: a rest group the generator would refuse.
         let links_ok = links_ok && crate::operation::rest_op::rest_refusal(self).is_none();
+        // #1449: a typed pre-drilled entry point the door refuses.
+        let links_ok = links_ok && self.typed_hole_refusal().is_none();
         // #1448 / #3339: every pick coordinate finite, in bounds, and within the cap.
         let links_ok = links_ok && self.path_picks().refusal().is_none();
         tilt_ok

@@ -43,6 +43,7 @@ fn entry(ui: &mut Ui, state: &State, tip: &Tip) {
 
 /// A user-requested, closable window; never a modal or an automatic popup.
 pub(super) fn window(ctx: &egui::Context, state: &mut State) {
+    shortcuts_window(ctx, state);
     if !state.tips_open {
         return;
     }
@@ -71,6 +72,31 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
             preference(ui, state);
         });
     state.tips_open = open;
+}
+
+fn shortcuts_window(ctx: &egui::Context, state: &mut State) {
+    if !state.shortcuts_open {
+        return;
+    }
+    let mut open = state.shortcuts_open;
+    super::window_chrome::window(ctx, "Keyboard shortcuts")
+        .open(&mut open)
+        .default_width(380.0)
+        .vscroll(true)
+        .show(ctx, |ui| {
+            for row in super::panes::TABLE {
+                if let Some(key) = row.key {
+                    let name = row.menu_label.unwrap_or(row.label);
+                    ui.horizontal(|ui| {
+                        ui.label(name);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(key.hint());
+                        });
+                    });
+                }
+            }
+        });
+    state.shortcuts_open = open;
 }
 
 fn preference(ui: &mut Ui, state: &mut State) {

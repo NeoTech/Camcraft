@@ -127,16 +127,15 @@ pub(crate) fn columns(avail: f32) -> (f32, f32) {
 }
 /// The gap between the window and the screen's edge.
 const MARGIN: f32 = 8.0;
-/// The share of the screen's width left of the Properties pane (the dock's
-/// default split: `layout::BROWSER_FRAC` and `VIEWPORT_FRAC`).
-const BESIDE_PROPS: f32 = 0.77;
 
 /// #3897: the window's width and left edge on a `screen`: [`WIDE_W`] when
 /// it fits left of the Properties pane, else as wide as that space
 /// permits. The window then covers the browser, never Properties.
 #[must_use]
 pub(crate) fn width(screen: egui::Rect) -> (f32, f32) {
-    let right = screen.left() + screen.width() * BESIDE_PROPS - MARGIN;
+    // #5229: the default Properties card has a width in points, at the
+    // right edge of the window.
+    let right = screen.right() - super::workspace::PROPERTIES_ROOM - MARGIN;
     let room = (right - screen.left() - MARGIN).max(320.0);
     let w = WIDE_W.min(room);
     (w, (right - w).max(screen.left() + MARGIN))

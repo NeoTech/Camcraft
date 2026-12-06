@@ -323,6 +323,48 @@ fn call(s: &mut Server, id: i64, name: &str, args: Value) -> (bool, Value) {
     (err, if err { r["content"][0]["text"].clone() } else { r["structuredContent"].clone() })
 }
 
+/// #5642: `list_operation_types` gives the rest group's `source` as
+/// `entered_tool|previous_operations`. The file skips the key at
+/// `entered_tool`, its default, and the patch check read that absence as
+/// "a pocket operation has no field rest.source". The listed word is
+/// taken, by `add_operation` and by `edit_operation`.
+#[test]
+fn mcp_takes_the_listed_word_for_the_entered_tool() {
+    let dir = std::env::temp_dir();
+    let stl = dir.join(format!("camcraft-5642-{}.stl", std::process::id()));
+    write_stl(&part(), &stl);
+    let mut s = Server::new();
+    let entered = json!({ "source": "entered_tool", "previous_tool_diameter": 12.0, "previous_corner_radius": 0.0, "previous_stock_to_leave": 0.3, "allowance": 0.0 });
+    for (i, (name, args)) in [
+        ("import_model", json!({ "path": stl.to_string_lossy(), "name": "part" })),
+        ("add_tool", json!({ "catalog": SMALL })),
+        ("add_operation", json!({ "kind": "pocket", "tool": SMALL, "source": "part", "name": "P", "params": { "rest": entered } })),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (err, body) = call(&mut s, i as i64 + 1, name, args);
+        assert!(!err, "{name}: {body}");
+    }
+    let _ = std::fs::remove_file(&stl);
+    let rest = |s: &mut Server| call(s, 20, "get_job", json!({})).1["operations"][0]["params"]["pocket"]["rest"].clone();
+    // The file's spelling of the entered tool: its numbers, and no `source` key.
+    assert_eq!(rest(&mut s)["previous_tool_diameter"], json!(12.0), "add_operation took the group");
+    assert!(rest(&mut s).get("source").is_none(), "the entered tool states no key: {}", rest(&mut s));
+    // From the other mode back to the entered tool, by its listed word.
+    let (err, body) = call(&mut s, 10, "edit_operation", json!({ "name": "P", "params": { "rest": { "source": "previous_operations" } } }));
+    assert!(!err, "{body}");
+    let (err, body) = call(&mut s, 11, "edit_operation", json!({ "name": "P", "params": { "rest": entered } }));
+    assert!(!err, "the listed word is a known field: {body}");
+    assert!(rest(&mut s).get("source").is_none(), "back on the entered tool: {}", rest(&mut s));
+    // A key the group does not have is still refused by name, beside the listed word.
+    let (err, body) = call(&mut s, 12, "edit_operation", json!({ "name": "P", "params": { "rest": { "source": "entered_tool", "previous_tool": 12.0 } } }));
+    assert!(err && body.to_string().contains("unknown field rest.previous_tool"), "{body}");
+    // And a word that is not a mode is still refused.
+    let (err, body) = call(&mut s, 13, "edit_operation", json!({ "name": "P", "params": { "rest": { "source": "guess" } } }));
+    assert!(err, "{body}");
+}
+
 #[test]
 fn mcp_sets_the_mode_undoes_it_and_the_project_keeps_it() {
     let dir = std::env::temp_dir();

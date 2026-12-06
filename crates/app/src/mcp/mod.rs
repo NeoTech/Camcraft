@@ -54,6 +54,7 @@ mod holders;
 mod holder_dxf_tools;
 mod job;
 mod kind_fields;
+mod kind_ranges;
 mod listen;
 pub mod link;
 mod link_client;
@@ -128,6 +129,8 @@ mod thread_infeed_tools;
 mod workholding_tools;
 // #3070: the guided sheet job.
 mod sheet_job_tools;
+// #3543: list_tool_catalog with a kind, diameter and text filter.
+mod tool_catalog_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
 // #3406: part-in-spindle mode and table tool stations.

@@ -211,7 +211,7 @@ fn too_much(levels: usize, bands: u64) -> String {
 }
 
 /// The refusal of band `k` of `count`, said with its place and allowance.
-fn in_band(e: GenError, k: usize, count: usize, band: &RadialBand) -> GenError {
+pub(super) fn in_band(e: GenError, k: usize, count: usize, band: &RadialBand) -> GenError {
     let what = match band.kind {
         BandKind::Rough => "rough band",
         BandKind::Finish => "finishing band",
@@ -229,7 +229,7 @@ fn in_band(e: GenError, k: usize, count: usize, band: &RadialBand) -> GenError {
 
 /// Join bands at clearance before following the next band's entry moves.
 /// Notes are said once; compensation spans are rebased onto the joined moves.
-fn append_band(path: &mut Toolpath, mut next: Toolpath, clearance_z: f64) {
+pub(super) fn append_band(path: &mut Toolpath, mut next: Toolpath, clearance_z: f64) {
     if let Some(last) = path.moves.last().map(|m| m.to)
         && last.z != clearance_z
     {

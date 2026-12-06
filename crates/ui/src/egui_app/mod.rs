@@ -55,6 +55,7 @@ mod donate;
 pub(crate) mod home;
 mod tips;
 // #2428: top-band Settings dropdown and startup update-available notice.
+mod settings_about;
 mod settings_drop;
 pub(crate) mod settings_moved;
 pub(crate) mod settings_window;
@@ -65,6 +66,7 @@ mod machine_page;
 mod tool_list_page;
 mod stock_page;
 mod stock_profiles;
+mod stock_text;
 mod stock_quick_op;
 mod dxf_units_dialog;
 mod dxf_drop;
@@ -113,7 +115,7 @@ pub(crate) mod machine_axis_chain;
 pub(crate) mod machine_file_editor;
 mod feeds_page;
 mod spindle_row;
-mod approach_page;
+pub(crate) mod approach_page;
 mod lead_page;
 mod start_exit_rows;
 mod turning_start_exit_rows;
@@ -123,6 +125,7 @@ mod painted;
 mod sim_steps;
 mod ribbon_cell;
 mod tree_badges;
+pub(crate) mod tree_state;
 mod tree_glyphs;
 mod pages;
 // #739: the WCS page, split out of pages.rs.
@@ -332,6 +335,8 @@ pub(crate) mod viewport_layout;
 // heights key card at the view's top-left.
 pub(crate) mod viewport_hint;
 pub(crate) mod heights_key;
+// #5505 (revD slice 11): the move-type key card, same place as the heights key.
+pub(crate) mod move_key;
 pub(crate) mod world;
 mod world_verts;
 

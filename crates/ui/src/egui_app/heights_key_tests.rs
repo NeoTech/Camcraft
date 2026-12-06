@@ -32,7 +32,7 @@ fn the_card_sits_top_left_and_clears_the_cube_and_the_pill() {
 
 #[test]
 fn the_card_is_dropped_when_it_would_reach_the_pill() {
-    let p = pane(600.0, 200.0);
+    let p = pane(260.0, 200.0);
     let pill = viewport_bar::bar_rect(p);
     let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)); 8];
     assert_eq!(card_rect(p, p.top() + TOP_INSET, egui::vec2(110.0, 13.0), &rows, None, pill), None);

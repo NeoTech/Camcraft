@@ -44,7 +44,7 @@ impl Default for Camera {
     fn default() -> Self {
         Camera {
             target: [0.0, 0.0, 0.0],
-            yaw: 0.9,
+            yaw: -0.9,
             pitch: 0.5,
             dist: 80.0,
             projection: ProjectionMode::default(),
@@ -94,7 +94,7 @@ impl Camera {
     pub fn frame(center: [f64; 3], radius: f64) -> Camera {
         Camera {
             target: center,
-            yaw: 0.9,
+            yaw: -0.9,
             pitch: 0.5,
             dist: (radius * 3.2).clamp(1.0, 50_000.0),
             projection: ProjectionMode::default(),

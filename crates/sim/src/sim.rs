@@ -622,6 +622,11 @@ pub fn script<'a>(
     // A machine without the chain never solves: the words are the
     // letters, and the timeline is the letter law bit for bit.
     let mut words = [0.0f64; 3];
+    // The words carry their solve status with them: a pose the solve
+    // refused stays refused wherever the timeline carries the words
+    // (a repeat at the held letters, a rapid, the op connector), so
+    // the cache never dresses a refused pose in joint words again.
+    let mut words_ok = true;
     for (name, t) in ops {
         let Some(path_start) = t.start() else {
             continue; // an empty path contributes no time and no name
@@ -658,7 +663,7 @@ pub fn script<'a>(
                 abc: (held, held),
                 pl: secs,
                 rl: 0.0,
-                rot: tr.chain.has_pair().then_some((words, words)),
+                rot: (tr.chain.has_pair() && words_ok).then_some((words, words)),
                 work: None,
             });
             cum += secs;
@@ -671,6 +676,7 @@ pub fn script<'a>(
         // engine resets it at each SECTION): each lean solves from the
         // last leaning pose of this program alone (#4500).
         let mut chain_held: Option<[f64; 2]> = None;
+        let mut warned_refusal = false;
         let mut here = path_start;
         for m in &t.moves {
             if sc.segs.len() >= MAX_SIM_SEGS {
@@ -709,22 +715,40 @@ pub fn script<'a>(
             // check run over the commanded letters. A machine without a
             // tilt chain never solves, and a pose the solve refuses
             // (the post refuses the whole program there) falls back to
-            // the letters - the display invents no word and no wait.
-            // A rapid or a corrupt move commands no angle: the words
-            // hold, as the letters do.
-            let (jnext, words1) = if !m.is_finite() || m.kind == MoveKind::Rapid {
-                (tr.chain.has_pair().then_some(words), words)
+            // the letters for the leg's time, but stays REFUSED in the
+            // cache: the words carry their solve status with them, so a
+            // repeat of the refused pose never dresses it in joint
+            // words again. A rapid or a corrupt move commands no angle:
+            // the words hold, as the letters do.
+            let (jnext, words1, words1_ok) = if !m.is_finite() || m.kind == MoveKind::Rapid {
+                ((tr.chain.has_pair() && words_ok).then_some(words), words, words_ok)
             } else if m.rotary.is_some() || !tr.chain.has_pair() {
-                (None, next)
+                (None, next, words_ok)
+            } else if next == held {
+                // The words follow the letters' own modal law: a move
+                // whose letters hold holds its words too - and their
+                // solve status - so no move charges a rotary leg for a
+                // turn that no word commands (the round-5 probe: op 2's
+                // first move at the last program's lean charged 0.59049
+                // s where the letters held [10, 20]).
+                (words_ok.then_some(words), words, words_ok)
             } else {
                 match tr.chain.solve(next, chain_held, true) {
                     Ok(s) => {
                         chain_held = s.held;
-                        (Some(s.joints), s.joints)
+                        (Some(s.joints), s.joints, true)
                     }
                     Err(why) => {
-                        tracing::warn!("sim: {name}: the pose's joint angles are unsolved: {why}");
-                        (None, next)
+                        if !warned_refusal {
+                            // One line per path: a refused nest refuses
+                            // every two-turn move of it, and one move's
+                            // line says as much as each one's would.
+                            tracing::warn!(
+                                "sim: {name}: the pose's joint angles are unsolved (further refusals of this path stay silent): {why}"
+                            );
+                            warned_refusal = true;
+                        }
+                        (None, next, false)
                     }
                 }
             };
@@ -735,6 +759,11 @@ pub fn script<'a>(
                 (0.0, 0.0)
             };
             let secs = pl.max(rl);
+            // The seg turns from the held words to the reached ones:
+            // both ends are machine states only when the held ones were
+            // solved, so a turn out of a refused pose carries no words
+            // either.
+            let rot = if words_ok { jnext.map(|j| (words, j)) } else { None };
             sc.segs.push(Seg {
                 from,
                 to,
@@ -750,11 +779,12 @@ pub fn script<'a>(
                 abc: (held, next),
                 pl,
                 rl,
-                rot: jnext.map(|j| (words, j)),
+                rot,
                 work: None,
             });
             held = next;
             words = words1;
+            words_ok = words1_ok;
             cum += secs;
             sc.cum.push(cum);
         }

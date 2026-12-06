@@ -140,6 +140,12 @@ pub struct ContourParams {
     pub links: Links,
     /// The user's start and exit picks (#1448, #3339).
     pub picks: PathPicks,
+    /// Optional 2D stock footprint for entry-plunge clearance (#5438).
+    /// When `Some` and non-empty, a plunge whose entire tool disc
+    /// (`tool_diameter * 0.5`) stays clear of the footprint falls
+    /// through air even if the tool is not centre-cutting. When `None`
+    /// or empty, every plunge treats the space as solid.
+    pub stock_footprint: Option<crate::geo2d::Region>,
 }
 
 impl ContourParams {
@@ -225,10 +231,29 @@ impl ContourParams {
         self.links.approach.lead_out.unwrap_or(self.lead)
     }
 
+    /// Attach an optional 2D stock footprint for entry-plunge checks.
+    pub fn with_stock_footprint(mut self, footprint: Option<crate::geo2d::Region>) -> Self {
+        self.stock_footprint = footprint;
+        self
+    }
+
     /// The material's top over the first level (#1559): the top of the
     /// cut, or the stock the application says is carried above it.
     pub(super) fn entry_top(&self) -> f64 {
         self.links.approach.entry_top(self.top_z)
+    }
+
+    /// True if the tool disc centred at `xy` overlaps known stock, or if
+    /// no stock footprint was provided ("unseen stock is solid").
+    pub(super) fn over_stock(&self, xy: crate::geo2d::Point2) -> bool {
+        if !xy.x.is_finite() || !xy.y.is_finite() {
+            return true;
+        }
+        crate::plunge_law::Solid {
+            top: self.entry_top(),
+            footprint: self.stock_footprint.as_ref().filter(|r| !r.is_empty()),
+        }
+        .under(xy, self.tool_diameter * 0.5)
     }
 
     /// Cut levels from `top_z` down to `bottom_z`, always ending exactly

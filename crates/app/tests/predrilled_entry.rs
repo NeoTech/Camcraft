@@ -10,6 +10,9 @@
 //! Gate map (#1449): covers app::operation (predrilled_entry, the Pocket
 //! arm of generate, job's drills ahead, the stamp's 0xC7 byte, sane's
 //! pocket-only refusal), app::project (approach DTO), app::mcp (edit).
+//! Fifth slice (`rough3d`): the 3D Pocket's plain ladder reads the same
+//! proof; covers app::operation (predrilled_entry::rough3d, the Pocket3D
+//! arm of generate) and camcraft_motion::machining3d (predrilled).
 //! Provenance: our own fixtures; no vendor material consulted.
 
 use flecs_ecs::prelude::World;
@@ -197,6 +200,10 @@ fn noted(t: &Toolpath, s: &str) -> bool {
     t.notes.iter().any(|n| n.contains(s))
 }
 
+/// #1449: the typed entry point and its choice "the hole exists".
+#[path = "predrilled_entry/typed.rs"]
+mod typed;
+
 #[test]
 fn a_drilled_hole_ahead_is_plunged_to_full_depth_and_posted() {
     // DR-0600 to Z 5: its point is full Ø6 by Z 6.8, far under the floor.
@@ -300,8 +307,11 @@ fn the_flag_is_an_undoable_edit_and_refused_off_the_pocket() {
         .err()
         .map(|e| e.to_string())
         .unwrap_or_default();
-    assert!(err.contains("pre-drilled entry is read by the 2D Pocket"), "{err}");
+    assert!(err.contains("pre-drilled entry is read by the 2D Pocket, the 2D Adaptive, the 3D Pocket and the Slot only"), "{err}");
 }
+
+#[path = "predrilled_entry/rough3d.rs"]
+mod rough3d;
 
 /// #1449, fourth slice: the 2D Adaptive twin of this file's tests.
 #[path = "predrilled_entry/adaptive.rs"]

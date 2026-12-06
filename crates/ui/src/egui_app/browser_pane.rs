@@ -120,6 +120,14 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     super::tree_menu::tree_menu(ui, state, pal, rect, &leaves);
     super::model_group_menu::tree_picker(ui, state, pal, rect, &leaves);
     ui.allocate_rect(rect, Sense::hover());
+    if super::browser_tree::setup_hint_shown(state) {
+        ui.add_space(8.0);
+        // Wrap inside the clamped card width, not the scroll area's virtual width.
+        ui.scope(|ui| {
+            ui.set_max_width(rect.width());
+            ui.add(egui::Label::new(egui::RichText::new(super::browser_tree::SETUP_HINT).color(pal.text_dim)).wrap());
+        });
+    }
 }
 
 /// Make `setup` the active setup (one undoable `ActivateSetup`) unless it

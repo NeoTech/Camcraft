@@ -68,7 +68,7 @@ fn helix_laps(dz: f64, pitch: f64) -> Option<usize> {
 /// The one plunge law (`plunge_law`) at a contour plunge onto `(xy, z)`
 /// under the material top `mat_top`.
 pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, mat_top: f64, site: &str) {
-    let cc = p.links.approach.center_cutting;
+    let cc = p.links.approach.center_cutting || !p.over_stock(xy);
     crate::plunge_law::guard(b, cc, p.tool_diameter * 0.5, xy, z, mat_top, site);
 }
 

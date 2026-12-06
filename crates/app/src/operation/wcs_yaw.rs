@@ -206,6 +206,12 @@ impl WcsYaw {
         Some(Self { origin: [origin[0], origin[1]], yaw_rad: deg.to_radians() })
     }
 
+    /// Facets carried into `W_gen` the way [`Self::enter`] carries the stock
+    /// (#5438: the carried dive cover, which rides beside `stock_facets`).
+    pub(super) fn enter_facets(self, facets: &[Triangle]) -> Vec<Triangle> {
+        Rot2::new(self.origin, -self.yaw_rad).facets(facets)
+    }
+
     /// Transform generation inputs into `W_gen` (`-yaw` about `origin`) and
     /// return the unmodified `S` copies for post-generation checks.
     #[allow(clippy::too_many_arguments)]

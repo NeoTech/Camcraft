@@ -89,7 +89,8 @@ example `STATUS: limit reached` (`self-assess-compute` skill).
 - An order **never** does one of these:
   - approve a merge or a review, or set `merge-ready`;
   - approve a merge that waits for the maintainer: a safety, `P1`,
-    breaking, outside or `.github/` PR;
+    breaking, high-risk or `.github/` PR, or an outside PR that is not
+    ordinary;
   - lift or weaken a rule of `AGENTS.md`, or permit a merge that waits for
     the maintainer;
   - claim an issue for a different agent;
@@ -427,8 +428,8 @@ coor queue merge audit --base main --since 24h
 - **Manual hold.** The holder of `coordinator:main`, or an admin, sets the
   hold for the whole channel: `coor queue merge hold --hold true --reason
   <text>`, and clears it with `--hold false --reason <text>`. The merger
-  uses it for a hold that the broker does not show: the post-merge hold of
-  a batch, a cut, a maintainer hold (AGENTS.md **Merge queue**). Clear it
+  uses it for a hold that the broker does not show: the **Post-merge
+  hold**, a cut, a maintainer hold (AGENTS.md **Merge queue**). Clear it
   only after the check that it waited for. The field `hold` of
   `coor queue merge list` shows it.
 - `coor queue merge audit --base main --since 24h` lists the PRs merged

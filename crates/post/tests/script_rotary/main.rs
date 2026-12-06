@@ -14,6 +14,7 @@ mod doosan_lone_x_sign;
 mod g93_feed;
 mod mach4_trunnion;
 mod opening_rotary_pose;
+mod rotary_chain;
 mod rotary_sign;
 mod setup_trunnion_mount;
 mod tilt_chain_held;

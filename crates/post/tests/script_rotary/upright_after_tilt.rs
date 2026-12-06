@@ -14,7 +14,7 @@
 //! a user's own script state the return.
 //!
 //! Gate map: covers assets/posts/fanuc.cps, assets/posts/doosan-dnm.cps,
-//! assets/posts/tormach.cps, assets/posts/mach4.cps (the section opening
+//! assets/posts/tormach.cps, assets/posts/mach4.cps, assets/posts/haas.cps (the section opening
 //! after a tilted section), post::dump, post::upright_after_tilt.
 
 use crate::ac_trunnion_support;
@@ -240,9 +240,29 @@ fn tormach_states_upright_after_an_indexed_section() {
     );
     for tool in [1, 2] {
         let mut r = dump_of(&tilted, "Lean1", 1);
-        r.extend(dump_of(&upright_path(), "Flat2", tool));
+        let mut flat = dump_of(&upright_path(), "Flat2", tool);
+        post::set_section_mode(&mut flat, post::SectionMode::ThreeAxis);
+        r.extend(flat);
         let out = engine::run(&read("assets/posts/tormach.cps"), &m, &cnc::serialize(&r)).expect("tormach posts");
         assert_returns("tormach", &out, 'A', &format!("tool {tool}"));
+    }
+}
+
+/// #1984: Haas indexes an A about X (3+1) the same way: `G53 G0 Z`, then
+/// `G0 A0` at the next upright section.
+#[test]
+fn haas_states_upright_after_an_indexed_section() {
+    let (s, c) = (30f64.to_radians().sin(), 30f64.to_radians().cos());
+    let lean = [0.0, -s, c];
+    let tilted = Toolpath::new(upright_path().moves.iter().map(|m| m.with_axis(lean)).collect());
+    let m = post::machine::mirror(
+        &camcraft_post::machine::parse_mch(&read("assets/machines/haas-vf2-hrt210.mch")).expect("VF-2 + HRT210"),
+    );
+    for tool in [1, 2] {
+        let mut r = dump_of(&tilted, "Lean1", 1);
+        r.extend(dump_of(&upright_path(), "Flat2", tool));
+        let out = engine::run(&read("assets/posts/haas.cps"), &m, &cnc::serialize(&r)).expect("haas posts");
+        assert_returns("haas", &out, 'A', &format!("tool {tool}"));
     }
 }
 
@@ -278,7 +298,7 @@ fn mach4_states_upright_after_an_indexed_section() {
 /// Each shipped post that writes tilted moves declares the return.
 #[test]
 fn each_shipped_rotary_post_declares_upright_after_tilt() {
-    for stem in ["fanuc", "doosan-dnm", "mach4", "tormach"] {
+    for stem in ["fanuc", "doosan-dnm", "haas", "mach4", "tormach"] {
         let cps = read(&format!("assets/posts/{stem}.cps"));
         assert!(
             cps.lines().any(|l| l.trim_start().starts_with("uprightReturn = true;")),

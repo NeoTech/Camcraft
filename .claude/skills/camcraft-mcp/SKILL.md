@@ -300,6 +300,22 @@ compensation; `false` uses computer compensation. `reversed` reverses the cut.
 Lengths and the optional `linearize` tolerance are in mm; `feed` is in mm/min.
 `linearize: null` keeps arcs.
 
+Corner loops and overcut (#4584): Plasma Profile, Waterjet Profile and Laser
+Profile take two optional `params` keys. `corner_loops` is
+`{ "min_angle": degrees, "size": mm, "shape": "triangle" | "arc" }`: each
+outside corner that turns the cut by `min_angle` or more gets a loop in the
+scrap. `size` is the straight run from the offset-edge intersection. A
+triangle reaches `size` mm from that point. An arc reaches
+`sqrt(size² + radius²) + radius`, where `radius = size / tan(turn / 2)`
+and `turn` is the corner turn in radians. Thus an arc at a 90 degree turn
+with `size: 5` reaches 12.071 mm; shallower turns reach farther. The path
+note gives the maximum reach of the loops actually laid, after shortening.
+Check this reach against sheet edges and clamps. `corner_loops: null` removes it.
+`overcut` (mm, default 0) cuts each closed contour on past its start. A loop
+with no room is shortened (see the path notes) or refused by name. Both keys
+are refused with `control_comp: true` (plasma: `comp: "control"`). A tabbed
+contour and a plasma small hole do not take them; a small hole keeps `overburn`.
+
 `pierce_time` and `abrasive_delay` are in seconds. They appear in path notes
 only until #1882 adds post support. Inspect the notes returned by `generate`.
 No post serves a waterjet yet. Do not use a milling or plasma post for this path.

@@ -170,6 +170,10 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
                 return Ok(());
             }
             Ok(None) => {}
+            // Past the exact read's budgets (a whole-model rough leaves thousands of sweeps) the columns
+            // take the cut, as `Body::carry_side` takes the column hull at the turn: refused, the app
+            // judged every later op against the uncut block. The history keeps its cuts, unread.
+            Err(e) if e == super::carry_exact::READ_BUDGET || e == super::carry_history::RAY_SPENT => h.active = false,
             Err(e) => {
                 h.cuts.truncate(n);
                 dex.history = history;

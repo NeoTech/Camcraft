@@ -415,12 +415,12 @@ fn the_push_out_march_refuses_a_radius_that_cannot_advance() {
     let x = 1e16;
     let facets = vec![Triangle::new(p3(x, -1.0, 0.0), p3(x, 1.0, 0.0), p3(x, 0.0, 1.0))];
     let boxes = boxes_of(&facets);
-    let got = ball_center(&ax, &b, &facets, &boxes, 0.0, 0.3, x, 1.0, 0.01);
+    let got = ball_center(&ax, &b, &facets, &boxes, 0.0, 0.3, x, 1.0, 0.01, None);
     assert_eq!(got, Err(PushFail::Precision));
     // A station at a sane radius still marches and clears.
     let near = vec![Triangle::new(p3(20.0, -1.0, 0.0), p3(20.0, 1.0, 0.0), p3(20.0, 0.0, 1.0))];
     let nb = boxes_of(&near);
-    let c = ball_center(&ax, &b, &near, &nb, -std::f64::consts::FRAC_PI_2, 0.3, 20.0, 1.0, 0.01).unwrap();
+    let c = ball_center(&ax, &b, &near, &nb, -std::f64::consts::FRAC_PI_2, 0.3, 20.0, 1.0, 0.01, None).unwrap();
     assert!(c.x > 21.0 && c.x < 21.1, "{c:?}");
 }
 
@@ -555,6 +555,7 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     // takes the hop and the notes say so.
     use super::super::rotary_flow_ramp::flow_ramp;
     use super::super::rotary_flow_unwrap::basis;
+    use super::super::radial_drop::RadialDrop;
     let ax = Axis {
         origin: Point3::ZERO,
         dir: p3(0.0, 0.0, 1.0),
@@ -583,7 +584,8 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     };
     let facets = slab(0.3);
     let boxes = boxes_of(&facets);
-    let e = flow_ramp(&ax, &b, &facets, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001)
+    let drop = RadialDrop::new(&facets, &ax, 0.1).expect("a valid kernel");
+    let e = flow_ramp(&ax, &b, &facets, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop)
         .err()
         .expect("the blocked seam is refused by name");
     let msg = format!("{e}");
@@ -592,7 +594,8 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     // The same seam over a slab the whole corridor clears certifies.
     let open = slab(2.0);
     let boxes = boxes_of(&open);
-    let got = flow_ramp(&ax, &b, &open, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001).unwrap();
+    let drop = RadialDrop::new(&open, &ax, 0.1).expect("a valid kernel");
+    let got = flow_ramp(&ax, &b, &open, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop).unwrap();
     assert!(got.centers.len() >= 2, "the clear seam held {} stations", got.centers.len());
 }
 

@@ -125,16 +125,16 @@ pub(super) fn sec_icon(i: usize) -> crate::egui_app::icons::Icon {
 }
 
 /// The face and ink of a label on the accent fill (#659): `on_accent`
-/// on a built-in table reads 3:1, the bold-label tier, so the label is
-/// semibold. Where the semibold family is not bound (a context without the
-/// theme's fonts) the label stays regular, and its ink then takes the
-/// 4.5:1 body tier (`contrast::on_fill`). Pinned by `accent_tests`.
+/// in the kit's semibold label face. On `Tokens::accent_fill` it reads the
+/// 4.5:1 body tier (#5546). Where the semibold family is not bound (a
+/// context without the theme's fonts) the label stays regular, and its ink
+/// is `contrast::on_fill` of that fill. Pinned by `accent_tests`.
 pub(super) fn accent_label(ctx: &egui::Context, pal: &Tokens, size: f32) -> (egui::FontId, egui::Color32) {
     let semibold = egui::FontFamily::Name(solidcraft_ui_kit::type_face::SEMIBOLD_FAMILY.into());
     if ctx.fonts(|f| f.definitions().families.contains_key(&semibold)) {
         (egui::FontId::new(size, semibold), super::theme::on_accent(pal))
     } else {
-        (egui::FontId::proportional(size), super::contrast::on_fill(pal.accent))
+        (egui::FontId::proportional(size), super::contrast::on_fill(pal.accent_fill()))
     }
 }
 
@@ -168,7 +168,7 @@ pub(super) fn tab_bar(ui: &mut Ui, kind: OpType, open: &mut usize, pal: &Tokens)
             let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
             let painter = ui.painter();
             if sel {
-                painter.rect_filled(rect, radius, pal.accent);
+                painter.rect_filled(rect, radius, pal.accent_fill());
                 painter.rect_stroke(
                     rect,
                     radius,
