@@ -5025,6 +5025,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 path_world.notes.extend(av_notes);
                 warns.extend(av_warns);
             }
+            // #3035 / #3380: Adaptive areas cut by Offset rings warn in a
+            // tilted setup too, from the same helper as the untilted arm.
+            // Read on the world path: tilting chords the arcs, so its move
+            // index is the one the returned path carries.
+            warns.extend(strategy_fallback(&path_world));
             Ok((path_world, warns))
         }
     }
