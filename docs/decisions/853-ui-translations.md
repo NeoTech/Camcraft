@@ -1,11 +1,20 @@
 ## #853 - Interface languages: English-keyed catalogues, a bundled CJK face, and the seams a translation rides
 
+**Scope of this entry (Part 1, #4255).** This PR lands the language core and
+its zh-CN data only. The bundled font, the View-door picker, the `prefs.json`
+`language` key and the translated seams/snapshot described below belong to
+Part 2 (#4256 / PR #4259) and Part 3 (planned); they are recorded here as the
+shape of the whole pilot, not as files this PR adds.
+
 **What was decided.** A pilot of the multi-language direction, one complete
 language (Simplified Chinese) end to end:
 
 - A new dependency-free crate, `camcraft-i18n`, holds `Lang`, the catalogue
   reader and the lookup (`tr`, `tr_in`, `count`, `set_lang`,
-  `init_from_env`, `missing`, `report`). `ui -> app -> i18n` stays acyclic.
+  `init_from_env`, `missing`, `report`). The crate has no runtime dependency:
+  it is a leaf, and no other crate in this PR depends on it. Part 2 will make
+  `camcraft-ui` depend on `camcraft-i18n` **directly** (`ui -> i18n`);
+  `camcraft-app` does not depend on `camcraft-i18n`. The graph stays acyclic.
 - **English is the key.** A catalogue line is `"English source" = "translation"`,
   so a miss shows the English string (never a key, never a blank), and a
   rewording in the source degrades to English until a translator follows it.
