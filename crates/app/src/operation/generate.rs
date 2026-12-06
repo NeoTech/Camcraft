@@ -1078,8 +1078,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             pp.validate()?;
             // #1449: a typed entry point joins the proved holes on the
             // user's choice "the hole exists", or refuses by name.
+            // #5781: the point is in Setup S; under WCS yaw it enters W_gen there.
+            let yaw_now = yaw_ctx.as_ref().map(|(yw, _)| *yw);
             let (holes, hole_notes) =
-                super::predrilled_typed::with_typed(holes, hole_notes, &pp.links.approach, d, &region, frame.is_some())
+                super::predrilled_typed::with_typed(holes, hole_notes, &pp.links.approach, d, &region, frame.is_some(), yaw_now)
                     .map_err(GenError::Invalid)?;
             super::predrilled_typed::clear_of_avoid(&pp.links.approach, avoid_spec.as_ref(), pp.bottom_z, pp.clearance_z.max(pp.top_z))
                 .map_err(GenError::Invalid)?;

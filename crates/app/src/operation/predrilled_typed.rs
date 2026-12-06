@@ -73,6 +73,11 @@ fn typed(a: &Approach) -> Option<TypedHole> {
 /// The holes and notes of the drills ahead with the typed hole of `a`
 /// added, for a tool of diameter `tool_d` in `region`. `Err` is the
 /// refusal of the operation, with the numbers.
+///
+/// The typed point is stated in Setup `S` (world) coordinates; `region`
+/// and the returned holes are in the generation frame. Under a pure WCS
+/// yaw (`yaw`) the point is carried into that frame here, its one
+/// geometric reader (#5781). The messages keep the user's own numbers.
 pub(super) fn with_typed(
     mut holes: Vec<PreHole>,
     mut notes: Vec<String>,
@@ -80,6 +85,7 @@ pub(super) fn with_typed(
     tool_d: f64,
     region: &Region,
     posed: bool,
+    yaw: Option<super::wcs_yaw::WcsYaw>,
 ) -> Result<(Vec<PreHole>, Vec<String>), String> {
     let Some(hole) = typed(a) else {
         return Ok((holes, notes));
@@ -92,7 +98,8 @@ pub(super) fn with_typed(
     if posed {
         return Err(TYPED_HOLE_POSED.into());
     }
-    if !region.contains(hole.at()) {
+    let at = yaw.map_or(hole.at(), |yw| yw.enter_xy(hole.at()));
+    if !region.contains(at) {
         return Err(format!(
             "the typed entry point at ({:.3}, {:.3}) lies outside the region this pocket cuts - move the point inside the pocket, or remove it",
             hole.x, hole.y
@@ -107,7 +114,7 @@ pub(super) fn with_typed(
         hole.bottom_z,
         HOLE_EXISTS
     ));
-    holes.push(PreHole { at: hole.at(), floor: hole.bottom_z });
+    holes.push(PreHole { at, floor: hole.bottom_z });
     Ok((holes, notes))
 }
 
