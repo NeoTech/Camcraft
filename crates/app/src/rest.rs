@@ -181,6 +181,18 @@ pub struct PriorPlan {
 }
 
 impl PriorPlan {
+    /// #5680: the largest stock to leave of the operations ahead that cut
+    /// - the skin they may have left on a wall, too thin for the grid.
+    #[must_use]
+    pub fn leave(&self) -> f64 {
+        self.ahead
+            .iter()
+            .chain(self.carried.iter().flat_map(|(_, ops)| ops.iter()))
+            .filter(|a| a.cut)
+            .map(|a| a.leave)
+            .fold(0.0, f64::max)
+    }
+
     /// The grid the plan's operations leave standing; a refusal (a
     /// posed predecessor the column grid cannot cut) is the caller's
     /// "prior unknown" - the raw stock, never an acquittal.
