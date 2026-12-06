@@ -1,0 +1,29 @@
+{
+  "id": "off-importer",
+  "name": "OFF mesh importer",
+  "version": "0.1.0",
+  "description": "Reads Object File Format (.off) mesh text files. Example plugin.",
+  "capabilities": ["formats@0.1"],
+  "runtime": {
+    "module": "off_importer.wasm",
+    "entries": [
+      {
+        "name": "off",
+        "kind": "importer",
+        "label": "OFF mesh",
+        "extensions": ["off"],
+        "formats": ["stl"],
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "scale": { "type": "number", "minimum": 0.000001, "default": 1, "description": "Multiply each coordinate by this number." }
+          }
+        },
+        "file_first": true,
+        "slots": [{ "kind": "menu", "name": "File" }]
+      }
+    ],
+    "limits": { "fuel": 10000000000, "deadline_ms": 60000, "memory_mib": 256, "host_calls": 4096 },
+    "permissions": { "net": false, "input_folder": false }
+  }
+}

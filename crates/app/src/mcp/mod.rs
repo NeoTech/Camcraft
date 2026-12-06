@@ -80,6 +80,7 @@ mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
 mod hole_pattern_tools;
 mod pick;
+mod plugin_tools;
 // #979: the box pick, the viewport's Ctrl+drag box select headless.
 mod box_pick;
 mod pockets;
@@ -215,6 +216,13 @@ impl Server {
     #[doc(hidden)]
     pub fn set_user_posts_dir(&mut self, dir: std::path::PathBuf) {
         self.env.user_posts = Some(dir);
+    }
+
+    /// Test hook: the plugin tools read and write the installed plugins in `dir` instead of the
+    /// process's user plugins folder.
+    #[doc(hidden)]
+    pub fn set_user_plugins_dir(&mut self, dir: std::path::PathBuf) {
+        self.env.user_plugins = Some(dir);
     }
 
     /// #4688: let `save_post_script` write post files. The person who

@@ -16,17 +16,22 @@ pub const SLOW_BINARIES: &[&str] = &[
 ];
 /// Crate dirs in dependency order. kernel builds a C chain (truck dev-dep) and its debug suites take
 /// about 3 min: batch runs them since #1702, so the post-merge gate finds a kernel failure before a cut.
+/// `plugin` and `plugin-wasm` (the WebAssembly plugin types and host, docs/decisions/4831-plugins-2-wasm-host.md)
+/// depend on no other crate of ours, and app depends on both (docs/decisions/4831-plugins-3-app.md), so they go
+/// before app.
 pub const BATCH_CRATES: &[&str] = &[
-    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
+    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "plugin",
+    "plugin-wasm", "app", "gpu", "ui-kit",
 ];
 pub const ALL_CRATES: &[&str] = &[
-    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
-    "ui",
+    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "plugin",
+    "plugin-wasm", "app", "gpu", "ui-kit", "ui",
 ];
 /// A touch to a shared crate (or the workspace manifest) makes quick a batch.
 pub const SHARED: &[&str] = &["geometry", "cl"];
 pub const CLIPPY: &[&str] = &[
-    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "ui",
+    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "plugin", "plugin-wasm", "app",
+    "gpu", "ui-kit", "ui",
 ];
 pub const J: &str = "6";
 pub const T: &str = "--test-threads=6";
