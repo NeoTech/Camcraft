@@ -34,7 +34,7 @@
         },
         "params": {
           "adaptive2_d": {
-            "stepover": 1.0,
+            "stepover": 3.0,
             "stock_to_leave": 0.5,
             "clearance_z": {
               "reference": "fixed",
@@ -60,7 +60,7 @@
             "return": "auto"
           }
         },
-        "stamp": 8068804250825836686,
+        "stamp": 7682381602897016618,
         "cache": {
           "moves": [
             {
@@ -210779,7 +210779,7 @@
         },
         "params": {
           "pocket": {
-            "stepover": 2.0,
+            "stepover": 3.0,
             "stock_to_leave": 0.0,
             "clearance_z": {
               "reference": "fixed",
@@ -210803,7 +210803,7 @@
             "optimal_load": 0.1464466094067262
           }
         },
-        "stamp": 15155758712525517278,
+        "stamp": 3129419306068868917,
         "cache": {
           "moves": [
             {
