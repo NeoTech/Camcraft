@@ -7,6 +7,8 @@
 
 #[path = "geo2d/hole_pattern.rs"]
 mod hole_pattern;
+#[path = "geo2d/stock_cover.rs"]
+mod stock_cover;
 
 use camcraft_geometry::geo2d::{GeoError, Loop, Point2, Region};
 

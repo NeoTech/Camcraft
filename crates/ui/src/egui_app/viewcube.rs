@@ -40,6 +40,17 @@ use crate::viewport::Camera;
 pub(crate) const CUBE_PX: f32 = 108.0;
 const MARGIN: f32 = 10.0;
 
+/// The navigation disc the cube sits on, drawn inside the pick footprint
+/// (`CUBE_PX`): about 92 px across, 24 px from the pane's right edge and
+/// 16 px from its top (#5425, the revD widget). The margins are the
+/// disc's own; `MARGIN` stays the ribbon's.
+pub(crate) const DISC_PX: f32 = 92.0;
+const DISC_MARGIN_RIGHT: f32 = 24.0;
+const DISC_MARGIN_TOP: f32 = 16.0;
+/// The cube's circumscribed circle as a share of the disc's radius: a
+/// corner never reaches the rim, whatever the view.
+const CUBE_FILL: f32 = 0.8;
+
 /// How close (in cube half-units - the cube spans [-1,1]^3) a ray's
 /// entry coordinate must come to a face to count as riding that
 /// feature: a ~12 px-wide edge band on the default cube, wide enough to
@@ -86,11 +97,14 @@ const FACE_QUADS: [[usize; 4]; 6] = [
 /// the ribbon, plus the margin on each side.
 #[must_use]
 pub(crate) fn min_width() -> f32 {
-    CUBE_PX.max(viewport_bar::BAR_W) + 2.0 * MARGIN
+    CUBE_PX.max(viewport_bar::COMPACT_W) + 2.0 * MARGIN
 }
 
 pub(crate) struct Hud {
+    /// The pick footprint: a click outside it never reaches the cube.
     pub cube: egui::Rect,
+    /// The painted disc's box, inside `cube`; the cube is centred on it.
+    pub disc: egui::Rect,
     /// The bottom control ribbon (`viewport_bar`), grey background.
     pub bar: egui::Rect,
     nav: Vec<(Nav, egui::Rect)>,
@@ -119,11 +133,15 @@ impl Hud {
             egui::pos2(pane.max.x - MARGIN - CUBE_PX, pane.min.y + MARGIN),
             egui::vec2(CUBE_PX, CUBE_PX),
         );
+        let disc = egui::Rect::from_min_size(
+            egui::pos2(pane.max.x - DISC_MARGIN_RIGHT - DISC_PX, pane.min.y + DISC_MARGIN_TOP),
+            egui::vec2(DISC_PX, DISC_PX),
+        );
         let base = viewport_bar::bar_rect(pane);
         let bar = viewport_bar::panel_rect(pane, expanded);
         let nav = viewport_bar::buttons(base);
         let controls = expanded.then(|| viewport_bar::controls_rect(bar));
-        Some(Hud { cube, bar, nav, controls })
+        Some(Hud { cube, disc, bar, nav, controls })
     }
 
     #[must_use]
@@ -150,12 +168,13 @@ impl Hud {
 
     /// Cube center and px-per-cube-unit scale, shared by painter and
     /// pick: a cube-unit point q projects to
-    /// `center + vec2(dot(q, right), -dot(q, up)) * scale`. A corner
-    /// (|q| = 3 coordinates at 1) then spans the rect edge to corner -
-    /// the sqrt(3) is exactly that fit.
+    /// `center + vec2(dot(q, right), -dot(q, up)) * scale`. A corner is
+    /// at most sqrt(3) units from the centre in any view, so the fit
+    /// puts the cube's circumscribed circle at `CUBE_FILL` of the
+    /// disc's radius.
     #[must_use]
     fn frame(&self) -> (egui::Pos2, f32) {
-        (self.cube.center(), self.cube.width() * 0.5 / 3.0f32.sqrt())
+        (self.disc.center(), self.disc.width() * 0.5 * CUBE_FILL / 3.0f32.sqrt())
     }
 }
 
@@ -268,6 +287,8 @@ pub(crate) fn draw(
     hover: Option<egui::Pos2>,
     font: egui::FontId,
 ) {
+    #[cfg(test)]
+    label::forget(ui.ctx());
     let (_, _, (fx, fy, fz)) = cam.view_basis();
     let hover_dir = hover
         .filter(|p| h.cube.contains(*p))
@@ -288,41 +309,38 @@ pub(crate) fn draw(
     order.sort_by(|a, b| b.1.total_cmp(&a.1));
     let ink = super::ground_ink::cube();
     let stroke = egui::Stroke::new(1.0, ink.edge);
+    // The kit's navigation card: a panel disc the cube's silhouette never
+    // touches (its circumscribed circle is `CUBE_FILL` of the radius).
+    ui.painter().circle(
+        h.disc.center(),
+        h.disc.width() * 0.5,
+        ink.disc,
+        egui::Stroke::new(1.0, ink.rim),
+    );
+    let font = label_font(ui, font);
     for &(i, depth) in &order {
         if depth >= 0.0 {
             continue; // back face
         }
-        let (n, label) = FACES[i];
+        let (n, text) = FACES[i];
         // A fixed head-light bias gives the three axis pairs three
-        // readable grays, so the cube's faces stay identifiable by
+        // readable tones, so the cube's faces stay identifiable by
         // tone alone once the camera tumbles.
         let t = 0.5 + 0.5 * (n[2] * 0.82 + n[0] * 0.33 - n[1] * 0.46);
-        let mut g = (ink.face_base + ink.face_span * t.clamp(0.0, 1.0) as f32) as u8;
         let lit = hover_dir.is_some_and(|d| {
             d[0] * n[0] + d[1] * n[1] + d[2] * n[2] > 0.999
                 && (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - 1.0).abs() < 0.01
         });
-        if lit {
-            g = g.saturating_add(ink.hover_lift);
-        }
+        let fill = if lit {
+            ink.face_hover
+        } else {
+            ink.face_shade.lerp_to_gamma(ink.face_lit, t.clamp(0.0, 1.0) as f32)
+        };
         let quad = FACE_QUADS[i];
         let pts: Vec<egui::Pos2> = quad.iter().map(|&k| point_screen(cam, h, CORNERS[k])).collect();
-        ui.painter()
-            .add(egui::Shape::convex_polygon(pts, egui::Color32::from_gray(g), stroke));
-        if -depth > 0.15 {
-            // A near-edge-on face carries no readable label.
-            ui.painter().text(
-                point_screen(
-                    cam,
-                    h,
-                    [n[0] * 0.62, n[1] * 0.62, n[2] * 0.62],
-                ),
-                egui::Align2::CENTER_CENTER,
-                label,
-                font.clone(),
-                ink.label,
-            );
-        }
+        ui.painter().add(egui::Shape::convex_polygon(pts, fill, stroke));
+        // Printed on the face: it turns and foreshortens with it.
+        label::draw(ui, h, cam, i, text, font.clone(), ink.label);
     }
     if let Some(d) = hover_dir {
         // Push the unit direction out to the surface it names: face
@@ -333,5 +351,34 @@ pub(crate) fn draw(
             .circle_filled(point_screen(cam, h, q), 3.0, super::theme::current().viewport_hover);
     }
 
+    // #5495: the caption under the disc names the WCS and the view.
+    // Centred on the disc, so it may span twice the room to the pane's
+    // right edge; a longer one is cut.
+    let ink_caption = super::ground_ink::hint_ink(&super::theme::current());
+    let max_w = 2.0 * (DISC_MARGIN_RIGHT + DISC_PX * 0.5);
+    let text = caption::caption_fit(state, cam, max_w, |t| {
+        ui.painter().layout_no_wrap(t.to_owned(), font.clone(), ink_caption).size().x
+    });
+    ui.painter().text(
+        egui::pos2(h.disc.center().x, h.disc.max.y + 2.0),
+        egui::Align2::CENTER_TOP,
+        text,
+        font.clone(),
+        ink_caption,
+    );
+
     viewport_bar::draw(ui, h.bar, &h.nav, state, hover);
 }
+
+/// The kit's semibold face at the viewport's small size, when the kit's
+/// weight families are installed; the plain viewport font otherwise.
+fn label_font(ui: &egui::Ui, font: egui::FontId) -> egui::FontId {
+    let kit = solidcraft_ui_kit::type_face::semibold(font.size);
+    if ui.ctx().fonts(|f| f.families().contains(&kit.family)) { kit } else { font }
+}
+
+#[path = "viewcube_label.rs"]
+pub(crate) mod label;
+
+#[path = "viewcube_caption.rs"]
+pub(crate) mod caption;

@@ -195,7 +195,7 @@ fn bullnose_gouge(
             return Err(at);
         }
         let frame = Frame::new(m.from, None);
-        if model.hits(&frame, frame.local(m.to), &atoms, allow, 0.0, &[], &[], &[]) {
+        if model.hits(&frame, frame.local(m.to), &atoms, allow, 0.0, &[], &[], false, &[]) {
             return Ok(Some(at));
         }
     }

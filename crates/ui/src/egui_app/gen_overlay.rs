@@ -1,8 +1,11 @@
 //! #2257: the progress overlay over the viewport while a toolpath
 //! generates - the operation's name, its place in the batch, the elapsed
-//! time, an activity bar (the generators report no fraction) and a Cancel
-//! button. View state only: it reads `State::gen_progress` and starts no
-//! work; the shell repaints on a timer only while a job runs.
+//! time, a progress bar and a Cancel button. #4444: the bar fills to the
+//! job's percentage when its generator announced a step count; else it is
+//! an activity sweep and the text says the step count (or nothing, for a
+//! generator without steps). View state only: it reads
+//! `State::gen_progress` and starts no work; the shell repaints on a
+//! timer only while a job runs.
 //! Provenance: our own code over egui's painter; no HSMWorks material.
 
 use egui::{Align2, FontId, Rect, Stroke, Ui, Vec2};
@@ -40,13 +43,19 @@ pub(super) fn paint(ui: &mut Ui, rect: Rect, state: &mut State, pal: &super::the
     painter.rect_stroke(panel, radius, Stroke::new(1.0, pal.overlay_edge), egui::StrokeKind::Inside);
     let row = Rect::from_min_size(egui::pos2(panel.min.x + pad, panel.min.y + pad), Vec2::new(width - 2.0 * pad, row_h));
     painter.text(row.left_center(), Align2::LEFT_CENTER, text, font, pal.overlay_text);
-    // The activity bar: a segment that sweeps the track once each 1.6 s.
     let track = Rect::from_min_size(egui::pos2(row.min.x, row.max.y + pad * 0.5), Vec2::new(row.width(), bar_h));
     painter.rect_filled(track, bar_h * 0.5, pal.overlay_track);
-    let seg = track.width() * 0.25;
-    let phase = (progress.secs / 1.6).fract() as f32;
-    let x0 = track.min.x + phase * (track.width() + seg) - seg;
-    let bar = Rect::from_min_max(egui::pos2(x0.max(track.min.x), track.min.y), egui::pos2((x0 + seg).min(track.max.x), track.max.y));
+    let bar = match progress.percent {
+        // #4444: the fill to the job's percentage.
+        Some(p) => Rect::from_min_size(track.min, Vec2::new(track.width() * f32::from(p.min(100)) / 100.0, bar_h)),
+        None => {
+            // The activity bar: a segment that sweeps the track once each 1.6 s.
+            let seg = track.width() * 0.25;
+            let phase = (progress.secs / 1.6).fract() as f32;
+            let x0 = track.min.x + phase * (track.width() + seg) - seg;
+            Rect::from_min_max(egui::pos2(x0.max(track.min.x), track.min.y), egui::pos2((x0 + seg).min(track.max.x), track.max.y))
+        }
+    };
     if bar.width() > 0.0 {
         painter.rect_filled(bar, bar_h * 0.5, pal.accent);
     }

@@ -127,7 +127,8 @@ fn nav_buttons_attach_tooltips_on_hover() {
     }
 
     // Verify hover tooltip is displayed when hovering over a button
-    h.hover_at(all_buttons[0].1.center());
+    let frame = all_buttons.iter().find(|(k, _)| *k == Nav::Frame).map(|(_, r)| *r).unwrap_or(egui::Rect::ZERO);
+    h.hover_at(frame.center());
     h.run_steps(2);
 
     let mut painted = Vec::new();

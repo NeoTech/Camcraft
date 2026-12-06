@@ -488,6 +488,10 @@ pub struct OperationDto {
     /// absent uses the tool's rpm (byte-identical to earlier saves).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spindle_rpm: Option<f64>,
+    /// Why the last generation failed (#4480); absent - no record, so no
+    /// version bump (the `area` precedent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<super::FailureDto>,
 }
 
 impl MoveDto {

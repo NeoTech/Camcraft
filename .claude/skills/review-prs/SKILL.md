@@ -9,8 +9,11 @@ Read first: `docs/process/review.md`, `docs/process/pull-requests.md` (AGENTS.md
 
 The `PR-reviewer` agent (`.claude/agents/PR-reviewer.md`) does the review of
 one PR. This skill decides which PRs need it and dispatches it. Nothing here
-approves, merges or pushes: the merger merges under AGENTS.md "Merge law",
-and the maintainer merges an outside PR by hand.
+approves, merges or pushes: the merger merges under AGENTS.md "Merge law";
+an ordinary outside pull request and not high risk (a `fix`, `perf`,
+`refactor`, `feat` or `docs`; its author is not a collaborator) waits for
+`mkinney` or `qsmits`, who merge it themselves, and any other outside pull
+request waits for the maintainer, who merges it by hand.
 
 A review counts by its evidence and by the independence of its agent
 (AGENTS.md **Review tier**, **Each record names its agent**). The model and

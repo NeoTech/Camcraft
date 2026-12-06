@@ -294,9 +294,20 @@ function centerWords(p) {
 // printable ASCII only, capped at 40 characters (a bounded line buffer).
 var setupName = "", setupSaid = "", opName = "", opKind = "";
 var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+// Grbl takes `?` (status report), `!` (feed hold), `~` (cycle start) and
+// each byte from 0x80 up (the extended real-time commands) out of the
+// serial stream at any position, also inside a comment (Grbl v1.1 wiki,
+// "Grbl v1.1 Commands", section "Real-time commands",
+// https://github.com/gnea/grbl/wiki/Grbl-v1.1-Commands). So text that a
+// comment writes loses `?`, `!` and `~` (each becomes a space), and each
+// character outside printable ASCII becomes `_`, never `?` (#5444).
+function rtFree(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/[?!~\s]/g, " ").replace(/[^\x20-\x7E]/g, "_");
+}
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
-  t = t.replace(/[()%;!~]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
+  t = rtFree(t).replace(/[()%;]/g, " ").replace(/\s+/g, " ").trim();
   return t.length > 40 ? t.substring(0, 40).trim() : t;
 }
 function joinDash(parts) {  // the non-empty parts, " - " between
@@ -308,9 +319,9 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // senders and forks read more comment words as commands. A comment whose
 // text would open with one is led by "- ", so user text stays inert.
 var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
-function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
+function note(s) { s = rtFree(s); block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
-function onComment(s) { note(commentText(s)); }
+function onComment(s) { note(commentText(rtFree(s))); }
 function commentParam(name, value) {
   if (name === "SetupName") setupName = clean(value);
   else if (name === "OperationName") opName = clean(value);

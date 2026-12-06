@@ -302,14 +302,82 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
-/// v92 (#5172), conditional: an operation states a per-operation spindle
-/// speed override (`spindle_rpm`). Older readers must refuse these files
-/// rather than drop the override and post the tool's speed (wrong S word).
-/// Files without any override keep the version they had.
-pub const OP_SPINDLE_RPM_PROJECT_VERSION: u32 = 92;
+/// v93 (#4719), conditional: a 2D Pocket states an explicit vertical retract
+/// feed. An older reader must refuse the file rather than silently dropping
+/// the retract feed and posting rapid vertical retracts. Unset (`None`) keeps
+/// the version the file has without it. A retract-feed file has the current
+/// PROJECT_VERSION shape plus the key, and may also hold #3592's trunnion
+/// keys, #4303's finish records and #4596's group rows (`apply.rs`). The
+/// step stands above v91 so that a v89, v90 or v91 reader refuses a
+/// retract-feed file. It skips v92, which open PRs already use.
+pub const RETRACT_FEED_PROJECT_VERSION: u32 = 93;
 const _: () = assert!(
-    OP_SPINDLE_RPM_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION,
+    RETRACT_FEED_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && RETRACT_FEED_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && RETRACT_FEED_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the retract-feed step of #4719 must stand above every other conditional step"
+);
+// v93 is not the next ladder number. If PROJECT_VERSION moves, a v93 file
+// (the v88 shape plus the key) would read as the new version and skip its
+// migrations. Stop the build so that a person maps v93 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v93 (#4719) reads as the v88 shape: map the retract-feed step again when PROJECT_VERSION moves"
+);
+
+/// v94 (#1449), conditional: an operation asks "pre-drilled only"
+/// (`links.approach.predrilled_only`). An older reader accepts v88 to v91
+/// and v93, and ignores the unknown key: it would keep the pre-drilled
+/// entry, drop the strict choice, and regenerate a helix, ramp or plunge in
+/// material where the saved operation was refused. It must refuse the file
+/// by its version instead. Files without the choice keep the version they
+/// had. A v94 file has the current PROJECT_VERSION shape plus the key, and
+/// may also hold the v89, v90, v91 and v93 records (`apply.rs`). The step
+/// stands above v93 so that each reader of an earlier step, the retract-feed
+/// reader included, refuses it. v92 is not a version of this build: no
+/// release wrote it, and a v92 file is refused.
+pub const PREDRILLED_ONLY_PROJECT_VERSION: u32 = 94;
+const _: () = assert!(
+    PREDRILLED_ONLY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && PREDRILLED_ONLY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && PREDRILLED_ONLY_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && PREDRILLED_ONLY_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the pre-drilled only step of #1449 must stand above every other conditional step"
+);
+// v94 is not the next ladder number either. If PROJECT_VERSION moves, a v94
+// file (the v88 shape plus the key) would read as the new version and skip
+// its migrations. Stop the build so that a person maps v94 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v94 (#1449) reads as the v88 shape: map the pre-drilled only step again when PROJECT_VERSION moves"
+);
+
+/// v95 (#5172), conditional: an operation states a per-operation spindle
+/// speed override (`spindle_rpm`). An older reader accepts v88 to v91, v93
+/// and v94, and ignores the unknown key: it would drop the override and
+/// post the tool's speed (a wrong S word). It must refuse the file by its
+/// version instead. Files without an override keep the version they had.
+/// A v95 file has the current PROJECT_VERSION shape plus the key, and may
+/// also hold the v89, v90, v91, v93 and v94 records (`apply.rs`). The step
+/// stands above v94 so that each reader of an earlier step, the retract-feed
+/// and the pre-drilled only readers included, refuses it. The step was v92
+/// on the unmerged heads of its PR; v92 stays a number that this build does
+/// not read.
+pub const OP_SPINDLE_RPM_PROJECT_VERSION: u32 = 95;
+const _: () = assert!(
+    OP_SPINDLE_RPM_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+        && OP_SPINDLE_RPM_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && OP_SPINDLE_RPM_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && OP_SPINDLE_RPM_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && OP_SPINDLE_RPM_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
     "the per-operation spindle speed step of #5172 must stand above every other conditional step"
+);
+// v95 is not the next ladder number either. If PROJECT_VERSION moves, a v95
+// file (the v88 shape plus the key) would read as the new version and skip
+// its migrations. Stop the build so that a person maps v95 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v95 (#5172) reads as the v88 shape: map the per-operation spindle speed step again when PROJECT_VERSION moves"
 );
 
 /// v79 (#3368), a conditional step of the release it shipped in: only
@@ -333,7 +401,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
     let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
-    if OP_SPINDLE_RPM_PROJECT_VERSION > group { OP_SPINDLE_RPM_PROJECT_VERSION } else { group }
+    let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
+    let strict = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
+    if OP_SPINDLE_RPM_PROJECT_VERSION > strict { OP_SPINDLE_RPM_PROJECT_VERSION } else { strict }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

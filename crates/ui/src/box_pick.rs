@@ -37,6 +37,7 @@ pub(crate) fn armed(state: &State, mods: Mods) -> bool {
         && !crate::plane_pick::collecting(state)
         && !crate::model_align_pick::collecting(state)
         && !crate::axis_pick::collecting(state)
+        && !state.text_pick_collecting()
 }
 
 /// Window or crossing, by the drag's direction.

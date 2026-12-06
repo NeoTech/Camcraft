@@ -7,7 +7,7 @@ aliases = ["guide/operations-2d/"]
 
 This page is the reference for the kinds in the **Milling 2D** and
 **Drilling** groups of the [operations](@/guide/operations/_index.md) ribbon
-(Probe has a page of its own to come). For
+(see [Probing](@/guide/operations/operations-probing.md) for Probe). For
 the tabs themselves and what a click picks, see that page; for what a
 refusal means in general, see [Reading a refusal](@/guide/reference/refusals.md).
 
@@ -93,6 +93,10 @@ not a guarantee that every true touch or nested curve will generate.
 {{ <icon name="op-face" /> }} ![Top view of parallel facing passes across the stock top.](../../../operation-paths.svg#Face)
 
 **For:** skimming the top of the stock flat, usually the first operation.
+On the **Geometry** tab the Start point and the Exit point groups each have a
+**Pick** button: a click on the part or the stock writes the point, and the
+generator snaps it to a corner of the face. The pick is armed on that tab
+only.
 Choose it over a pocket when the area to clear is the whole stock top, not
 a region inside the part.
 
@@ -145,6 +149,16 @@ bosses and bores. Choose it over a pocket when only the wall needs cutting.
 
 **Picks:** faces or closed edge chains for the wall; an open chain can be
 added as an open boundary.
+
+**Finish in this operation** (Passes tab) cuts a finish sequence after the
+rough pass. Off, the operation has no finish record. On, it starts from a
+**Finish allowance** of 0.25 mm (the material the finishing passes remove
+on top of stock to leave), **Finishing passes** 1 (1 to 64) and **Spring
+passes** 0 (0 to 4). **Override finish feed** (Feeds tab) copies the
+current Feed into **Finish feed**, which then does not follow later Feed
+edits; clearing it makes the finishing passes use Feed again. The override
+stays in the operation while the sequence is off. Apply sends the values
+through the same undoable edit as MCP, and a bad value is refused by name.
 
 For a placed DXF profile, each open sketch chain has a **Centerline**,
 **Left** or **Right** choice under **Per-chain overrides**. Left and Right
@@ -281,6 +295,12 @@ the ramp angle, the path instead uses a grazing dive at the lead-in and
 names the reason. Inspect these notes and the generated descent. This does
 not promise a ramp between every ring at the same depth.
 
+A ramp over a curved or arc lead-in stays inside the lead-in air when the
+drop fits there, and runs on the ring only when the lead-in is empty or too
+short. Arc legs of the ramp are written as helical arcs at the operation
+tolerance, not as many short straight chords; the ramp angle holds on
+both. This replaces the earlier ramp that ran on to the wall.
+
 With control or wear compensation (**In control (G41/G42)** or
 **Wear (G41/G42)** under **Lead in / Lead out > Cutter compensation >
 Compensation**), Ramp and Helix entries (**Entry > Type**) or level
@@ -310,6 +330,56 @@ an open chain"; "<control|wear> compensation does not ride a <Ramp|Helix> <entry
 2D Contour takes **Do not touch** faces and edges (Geometry tab,
 **Boundaries**). The full tool stays clear of them on cuts, leads, links
 and plunges. A cut that cannot stay clear is refused by name.
+
+**Finish sequence.** With **Finish in this operation** on (Passes tab) the
+Contour cuts a finish sequence on picked closed rings, on picked open runs
+and on whole-model and stock sources. The rough band cuts at stock to
+leave plus the **Finish allowance**. The finishing passes then step down
+in equal parts to stock to leave, and each spring pass cuts at stock to
+leave. The floor stays at stock to leave in every band. The rough band
+cuts at **Feed**; the finishing and spring bands cut at **Finish feed**,
+or at Feed when no override is set, and the lead feeds follow the feed of
+their band. Each band is planned afresh with its own leads and depth
+levels, and the tool rises to the clearance plane between bands. One
+radial band is cut completely, with every ring, run and depth level of it,
+before the next band starts. A band that cannot be cut refuses the
+operation by name, with the band and its distance from the wall, for
+example `rough band 1 of 2 at 6.0000 mm from the wall`.
+
+A finish sequence on closed rings together with open runs in one pick list
+is refused by name: use one kind of pick for each operation. Tabs, **Do not
+touch** items, Control or Wear compensation, a 3+2 tilt and a DXF sketch
+source are refused with the sequence, by name, and not cut as a single
+pass.
+
+**Start point on an open run.** A start point that you pick on an open run
+of the part or of the stock is taken at the end of the run where the cut
+starts. The point is a point of the run, not of the tool path. A pick on
+the other end, along the run, or on a start that two ends could own is
+refused by name, and the refusal names the end to pick.
+
+**Unreadable parts refuse.** A Contour no longer reports a cut, or "the
+part is solid below it", when a depth section of the part cannot be read.
+Whole-model, part, avoid and picked paths refuse by name that the section
+cannot be read (for example an open or non-manifold shell). An exterior
+outline that normalises to nothing is no longer read as clear. Repair or
+re-import the model, then generate again.
+
+**Non-centre-cutting tools.** A tool that is not centre-cutting dives at a
+lead-in, or from level to level, only where its whole disc is clear of the
+declared setup stock. CamCraft proves this against a conservative cover of
+the stock, grown by the stock mesh error (a round bar includes the true
+round between the mesh chords). Without declared stock, or where the
+disc overlaps the cover, the dive is refused by name, and so is a stock
+whose mesh fidelity is unknown.
+
+**Feed start height.** The **Feed start** group on the Lead in / Lead out
+tab, where a plunge changes from rapid to feed, is read by 2D Contour and
+2D Pocket only. Any other operation kind refuses a stated height by name
+(`only 2D Contour and 2D Pocket read the feed-start height - set it to
+Auto for this operation`). **Auto** stays accepted on every kind. A project
+saved by an earlier release with a stated height on another kind opens
+with the height read as Auto and a load note that names the operation.
 
 ## 2D Pocket
 
@@ -341,10 +411,10 @@ the heights from the stock, because a DXF profile has no model heights.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Passes | Strategy | Auto (Zigzag, Waterline, Adaptive, Offset rings); Auto takes Waterline for a round outline, Zigzag otherwise |
+| Passes | Strategy | Auto (Zigzag, Waterline, Offset rings); Auto takes Waterline for a round outline, Zigzag otherwise |
 | Passes | Stepover | 3 |
 | Passes | Stock to leave | 0 |
-| Passes | Optimal load (% of D) | about 14.6 (used by Adaptive and Offset rings) |
+| Passes | Optimal load (% of D) | about 14.6 (used by Offset rings) |
 | Passes | Pass starts at | Auto (Inside, Outside); used by Waterline and Offset rings |
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Helix, radius 1 (Plunge, Ramp, Arc) |
@@ -408,6 +478,11 @@ Each missed corner is named once, even across several levels. The
 material remains at that corner. Inspect the path and change the tool,
 boundary or relief choice as needed; regenerate and verify before posting.
 
+**Entry positions (pre-drilled)** (Lead in / Lead out tab): the switch's
+hover text says that the tool plunges straight down a pre-drilled hole
+from an earlier drilling operation in this setup when the hole clears the
+tool to that level; other levels keep the Entry method above it.
+
 **Edit-time tool fit warning:** when a 2D Pocket's tool has no position
 inside the exact region that Generate will cut (after subtracting tool
 radius and **Stock to leave**), CamCraft warns at edit time instead of
@@ -469,6 +544,76 @@ Previous-operations rest is refused on a tilted Pocket; clear the tilt or
 use Entered tool. Pre-drilled entry and rest cannot be combined; turn
 off one of them.
 
+**A hole through the floor is not an island.** A hole that opens through
+the picked floor of a pocket is cut over, not left standing as an island:
+a counterbore over a through hole is pocketed with a tool that fits the
+counterbore, and a slot with holes through its floor has no ribs left
+across it. **Detect pockets / slots** (and the MCP tool `detect_pockets`)
+count only the inner rings with material standing above the floor as
+islands, and list the others as `holes`.
+
+**An open pocket is cut past its open edge.** A 2D Pocket on a picked
+floor passes each open edge, where no part material stands beyond it: the
+tool centre goes past the edge by half a tool radius, so the cutter passes
+it by one and a half radii and leaves no skin along the edge or material
+in the corners where a wall meets it. **Stock to leave** applies to the
+walls only, not to the open edge. A closed pocket is unchanged, and so is
+an area that you drew yourself with **Boundaries**. An open notch that is a
+little wider than the tool is cut; a notch narrower than the tool is
+refused by name (so is an open picked floor with a sharp inside corner of
+under about 84 degrees). 3D Pocket reads the same law on its picked faces.
+
+### Pre-drilled entry
+
+With **Entry positions (pre-drilled)** on, the 2D Pocket, 2D Adaptive,
+3D Pocket and Slot plunge straight down a hole that a Drill operation
+ahead of them in the same setup made. Any other kind refuses the switch by
+name. The hole is used only when it is proved:
+
+- the drilled hole is at least the tool diameter plus 0.1 mm on each side;
+- the stock left by the program ahead is open under the tool disc, down to
+  the level that is entered;
+- the cone of the drill point counts only where it is wider than the disc.
+
+An unproved hole is never read as air. Where no hole is proved (no Drill
+ahead, a drill too narrow, a hole that stops above the level, a tool that
+is not centre-cutting, a 3+2 pose), the Entry method that you chose
+stands, and a note on the path says why.
+
+- **2D Pocket:** the proved hole that the cut can leave is used; each level
+  plunges down it.
+- **Slot:** the walk is split at its point nearest the hole: the tail is
+  cut forward, then the head is cut in reverse after a new entry down the
+  hole. A round-floor slot (a **Floor radius** above 0) does not read the
+  holes yet and says so by name.
+- **2D Adaptive:** the Spiral plan grows from the hole, with the tool disc
+  as its bore, and each level plunges down it with no helix and no ramp.
+  This needs a hole proved open to the last cut level, a centre at least
+  0.05 mm inside the cutter-centre area, a centre-cutting tool and **Pass
+  starts at** Auto. Rest machining, the Trochoidal method and **Do not
+  touch** items do not read holes yet, and each says so in a note.
+- **3D Pocket:** on the plain ladder each level plunges down a hole that is
+  open to the plane of the level, whose centre lies inside the cutter-centre
+  area of the level, and from which one chord inside that area reaches the
+  plan without crossing a planned pass. **Pass starts at** Inside or
+  Outside, and the levels that an HSM plan serves, keep their own entry.
+
+**A typed entry point (2D Pocket).** A hole that no Drill made can be
+stated by hand, through MCP `edit_operation` with
+`links.approach.predrilled_point` (`x`, `y`, `diameter`, `bottom_z` and
+`hole_exists`). The point is accepted only with the explicit choice
+`hole_exists: true`, which says that the hole is really there, and only on
+a 2D Pocket with pre-drilled entry on. Without that choice, on another
+kind, or with a number that is not usable, it is refused by name. At
+generate, the point is refused with the numbers when the diameter is below
+the tool diameter plus 0.1 mm on each side, when its centre lies outside
+the region that the pocket cuts, when `bottom_z` is above the deepest cut,
+when the pocket is 3+2 posed, or when its plunge column enters a **Do not
+touch** keep-out. A point that passes joins the holes of the Drills ahead;
+the path has one note that names the point and says that it rides your
+choice, because no operation proves it. Editing the point makes the path
+stale.
+
 ## 2D Adaptive
 
 <!-- catalog:examples:start -->
@@ -498,6 +643,10 @@ The Trochoidal clean-up passes of 2D and 3D Adaptive are checked against
 the engagement limit. If a clean-up pass takes more than the limit, the
 pass steps down by itself and the toolpath shows a named advisory
 warning.
+
+With **Entry positions (pre-drilled)** on, the Spiral plan can start at a
+proved drilled hole of an earlier Drill operation in the setup; see
+[Pre-drilled entry](#pre-drilled-entry).
 
 **Method** chooses Spiral or Trochoidal. Trochoidal follows the pocket's
 medial lanes, including parallel branches around islands, then cleans up
@@ -794,6 +943,11 @@ uncut), a flat end mill or bull-nose on a round floor, a floor radius
 smaller than the ball radius, a floor radius smaller than half the slot
 width, and a slot too shallow for its round floor.
 
+With **Entry positions (pre-drilled)** on, a Slot plunges down a hole that
+a Drill ahead of it in the same setup proves open; otherwise the Entry
+method that you asked for stands, and a note says why. See
+[Pre-drilled entry](#pre-drilled-entry).
+
 **Extend past A** and **Extend past B** run the pass beyond each end,
 along the slot's length. Values must be finite and non-negative.
 Extensions still pass through the part checks. An extension into kept
@@ -934,6 +1088,17 @@ checks entries, lifts and rapid links against the full tool assembly.
 **Clearance** adds standoff; a completely blocked cut is refused by name.
 Do not put the same item in the machining and protected selections.
 
+Trace takes a **Start point** and an **Exit point**, typed in model X and
+Y (the same rows as 2D Contour) or set through MCP `edit_operation`. The
+loop nearest the start point is traced first, from the point where the
+point meets it; the loop nearest the exit point is traced last, and
+stops where the exit point meets it. A pick only moves the starting
+points of closed loops and the order of the loops, so the cut is the same
+as without picks. A pick is refused by name when it is out of reach
+(more than 1.5 tool diameters from a loop), when it is the same distance
+from two places, when one closed loop cannot hold both the start and the
+exit, and on a tilted Trace or one picked from a sketch.
+
 ## Engrave
 
 <!-- catalog:examples:start -->
@@ -955,6 +1120,13 @@ to Engrave. Pick protected model faces or edge chains and set **Clearance**
 as on Trace. The path leaves gaps around them and keeps the flutes,
 shank and holder clear, including on entries, lifts and rapid links.
 A cut with no safe room is refused. Choose **Apply** to commit the picks.
+
+Engrave takes the **Start point** and **Exit point** of Trace, with the
+same reach of 1.5 tool diameters and the same refusals: the loop nearest
+the start point is cut first, from where the point meets it, and the loop
+nearest the exit point is cut last. A pick together with **Do not touch**
+items, on a sketch-stroke Engrave or on a tilted (3+2) Engrave is refused
+by name, not dropped. Without a pick the path is unchanged.
 
 ## V-Carve
 
@@ -1022,6 +1194,14 @@ stated width on 2D edges.
 
 **Picks:** the edges or faces whose top edge gets the chamfer. Needs a
 taper (chamfer) tool whose cone matches the angle.
+
+An upright 2D Chamfer on closed loops with a tip offset of zero takes a
+**Start point** and an **Exit point**, on the operation page and through
+MCP. Each loop is still cut in a full circuit in its own direction, entered
+and left at the picked seam. When the two picks land on different loops,
+the start loop is cut first and the exit loop last. Two separate seats on
+one loop, open or mixed runs, sketch input, a tilted tool and a tip offset
+are refused by name.
 
 On an upright setup with stock, a placed DXF profile or selected closed
 sketch chains can drive the operation without a part model. **Auto** reads
@@ -1156,13 +1336,29 @@ when the circle is a dimension, not a model face.
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Plunge, helix radius 1 |
 
-Between its rings, Circular climbs vertically to the **Clearance** plane
-set on **Heights**, crosses there, and enters the next ring. It does not
-make a diagonal link through the uncut core. This applies to flat and
-**Vault** floors. For example, with Top Z 0 and Clearance Z 10 mm, the
-transfer between rings crosses at Z 10 even when the rings cut below
-Z 0. A "clearance plane below the first cut level" is refused; raise
-Clearance before generating.
+A flat Circular cuts all the rings of one level in one walk at depth, with
+one entry for each level, on the first ring of the **Pass starts at**
+order. The link from a ring to the next is a radial feed in the cut plane,
+proved clear by the ring law, so the tool does not climb and enter again at
+each ring. A link that cannot be proved lifts instead, and a note on the
+path names the reason. The ring radii and the arcs of each ring do not
+change.
+
+A lifted link comes back down by the Ramp or Helix that you chose. Where
+that is not possible the tool plunges instead. If that plunge enters a
+column that no earlier cut has cleared, the path warns with
+`EntryStandIn` (counting each such plunge), and the note says "plunged into
+material at the plunge feed". The warning is advisory: the post is not
+held. A tool that is not centre-cutting never gets that plunge; its lifted
+links come back down by a helix. A centre that is off the micron grid by a
+fraction of a micron links its rings in the plane like any other.
+
+A **Vault** floor keeps the ring-by-ring order: each ring has its own
+depth ladder, and Circular climbs vertically to the **Clearance** plane set
+on **Heights**, crosses there, and enters the next ring. For example,
+with Top Z 0 and Clearance Z 10 mm, the transfer between vault rings
+crosses at Z 10 even when the rings cut below Z 0. A "clearance plane
+below the first cut level" is refused; raise Clearance before generating.
 
 **Common refusals:** "circle radius must be positive"; "stepover must stay
 within the cutter radius - the last ring could leave an uncut core".
@@ -1227,6 +1423,11 @@ Drill cycle (`G81`) to one diameter of material, the chip-break Peck
 Choose **Deep peck (full retract)** to get `G83` on any hole, for example
 in a gummy material that packs chips.
 
+Drilling refuses a non-finite hop height, bottom, peck or resolved bottom
+by name, before it plans the pecks. A Cross Drill also checks each rapid
+that enters the feed against the stock radius, and refuses a rapid that
+crosses the spindle or puts the drill edge inside the stock radius.
+
 A cross drill can use a reduced-fidelity model when its mesh error leaves
 a positive verification tolerance. CamCraft increases the required
 stand-off, entry, reach and holder clearance to account for that error.
@@ -1240,9 +1441,36 @@ spindle stop before rapid retract - expanded boring is not supported by
 this post; refused, not posted". Ordinary drilling stays available on
 those posts. Choose another post, or another cycle.
 
+Hole detection keeps coaxial holes in separate plates apart. Two bores
+that line up across an enclosed cavity (a wall wider than the walls on each
+side of it, so no straight tool reaches it from either end) are two holes,
+each blind at the cavity, and not one stepped through hole across the air.
+
+On Drill, Bore and Thread, each Start point and Exit point group has a
+**Pick** button: a click on a hole writes the centre of that hole. A click
+on no hole writes nothing, and the status line says so.
+A Drill that taps (**Tap (rigid)**, **Tap (floating holder)**, or Auto
+with a tap) refuses a hole that nothing has drilled. CamCraft reads the raw
+stock inside the thread's minor circle from the top down to the tap's
+lowest point, and the stock that the earlier operations of the setup leave
+where the raw stock is in the way. A hole that is still closed is refused
+by name, with its position, the height that stands in the way and the minor
+diameter to drill: "add a drilling operation of at least the ... mm minor
+diameter, deeper than the tap, before the tap". Nothing cut ahead, or a
+program ahead that cannot be read, counts as not open. A setup with no
+stock is never air, so only the program ahead can open the hole there.
+Moving the Drill after the tap marks the tap out of date.
+
+Drill, Bore and Thread no longer report a gouge at every move when a
+blind hole has a thin floor that stands over a lower opening and the tool
+fits the hole. The thin floor no longer shows the opening below as a
+wall of the hole. A wall that stands in the hole, such as the flat of a
+D-bore, or a model hole narrower than the declared one, still holds the
+post.
+
 **Common refusals:** "no holes to drill"; "the tip meets steel ... past the
 mouth, short of the ... mm asked - ... match the depth and size to the
-model"; "tap leaves no thread core".
+model"; "tap leaves no thread core"; a tap into a hole that is not drilled.
 
 ## Bore
 

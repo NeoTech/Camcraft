@@ -7,10 +7,20 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
-    // #5172: the operation spindle override step adds `spindle_rpm` to
-    // the current project shape; read it natively.
+    // #5172: the operation spindle override step (v95) adds `spindle_rpm`
+    // to the current project shape; read it natively. Such a file may also
+    // hold the v93 retract-feed key and the v94 pre-drilled only key, which
+    // the DTOs read natively too.
     if file.version == super::file::OP_SPINDLE_RPM_PROJECT_VERSION
         && super::file::OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #1449: the pre-drilled only step (v94) adds one approach key to the
+    // current project shape; read it natively. Such a file may also hold
+    // the v93 retract-feed key, which the DTOs read natively too.
+    if file.version == super::file::PREDRILLED_ONLY_PROJECT_VERSION
+        && super::file::PREDRILLED_ONLY_PROJECT_VERSION > PROJECT_VERSION
     {
         file.version = PROJECT_VERSION;
     }
@@ -25,6 +35,13 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // Read them natively, without sending the file through older migrations.
     if file.version == super::file::CONTOUR_FINISH_PROJECT_VERSION
         && super::file::CONTOUR_FINISH_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #4719: the retract-feed step adds one optional key to the current
+    // project shape, which the DTOs read natively.
+    if file.version == super::file::RETRACT_FEED_PROJECT_VERSION
+        && super::file::RETRACT_FEED_PROJECT_VERSION > PROJECT_VERSION
     {
         file.version = PROJECT_VERSION;
     }
@@ -999,6 +1016,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 }
                 if let Some(cache) = &odto.cache {
                     entity.entity_view(world).set(cache.to_cache());
+                }
+                // #4480: the record of a failed generation.
+                if let Some(f) = &odto.failure {
+                    entity.entity_view(world).set(f.to_failure(&dto.name)?);
                 }
             }
             EntityKind::Setup => {

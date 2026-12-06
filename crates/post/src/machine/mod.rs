@@ -24,12 +24,14 @@ pub use installation::{
 };
 mod no_spindle;
 mod parse;
+mod parse_parts;
 mod plasma;
 mod post_name;
 mod waterjet;
 pub use waterjet::waterjet_refusals;
 mod laser;
 pub use laser::laser_refusals;
+mod limits;
 mod rows;
 mod stated_travel;
 mod swing;

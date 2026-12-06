@@ -29,7 +29,7 @@ mod legal;
 mod skin;
 mod tables;
 pub use skin::{
-    AppBar, LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, app_bar, from_solidcraft, kit_palette, on_accent, publish,
+    AppBar, LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, REVD_CELL_H, REVD_CELL_W, REVD_TAB_ROW, app_bar, from_solidcraft, kit_palette, on_accent, publish,
 };
 pub use dropdown::DropGeom;
 

@@ -136,9 +136,18 @@ pub(super) enum PushFail {
 /// The ball center at station `(th, v, rho)` pushed out along its
 /// radial until every facet keeps `r + margin` around it (the margin
 /// is the chord allowance that the swept segments between stations
-/// may spend). An error when no radius within [`PUSH_CAP`] radii of
-/// the blended one clears, or when the radius cannot advance - the
-/// caller refuses by name at the station's own spot.
+/// may spend). `contact` is the radial drop's own touch at this
+/// station's own `(v, th)` (`RadialDrop::centre_radius`, #2772), when
+/// one exists. The seed is the carried radius `rho` - the chains'
+/// blend, as always - EXCEPT where the true contact stands below it by
+/// more than the boundary: a lobe valley the blend bridges over, where
+/// the carried ball would float and leave rest material, the seed
+/// descends to the true touch and the push-out rises from it. Every
+/// other station seeds from the carried radius exactly as before, so a
+/// revolution's band keeps its program bit for bit (the revolve goldens
+/// pin it). An error when no radius within [`PUSH_CAP`] radii of the
+/// seed clears, or when the radius cannot advance - the caller refuses
+/// by name at the station's own spot.
 #[allow(clippy::too_many_arguments)] // one push-out's flat read
 pub(super) fn ball_center(
     ax: &Axis,
@@ -150,15 +159,27 @@ pub(super) fn ball_center(
     rho: f64,
     r: f64,
     margin: f64,
+    contact: Option<f64>,
 ) -> Result<Point3, PushFail> {
     let need = r + margin;
+    // The seed: the chains' carried radius, descended to the radial
+    // drop's own touch when that touch stands below it by more than
+    // the push-out's boundary (`contact + margin < rho` - the ball at
+    // the carried radius would rest a whole gap above the true
+    // surface). A touch that is not a positive finite radius is no
+    // touch; `None` (the ray meets nothing within the ball radius -
+    // air, or past the part's end) keeps the carried seed too.
+    let seed = match contact {
+        Some(c) if c.is_finite() && c > 0.0 && c + margin < rho => c,
+        _ => rho,
+    };
     // The march: quarter-radius steps to the cap, a fixed count. Each
     // step must move the radius, or the march stops by name - a step
     // lost in the float spacing would repeat forever.
     const STEPS: usize = (PUSH_CAP * 4.0) as usize;
     let step = 0.25 * r;
-    let cap = rho + PUSH_CAP * r;
-    if !(cap.is_finite() && cap > rho && rho + step > rho) {
+    let cap = seed + PUSH_CAP * r;
+    if !(cap.is_finite() && cap > seed && seed + step > seed) {
         return Err(PushFail::Precision);
     }
     // The screen is the ball's whole push corridor: any facet that
@@ -166,7 +187,7 @@ pub(super) fn ball_center(
     // `need` of the corridor's bounds.
     let idx = near(
         boxes,
-        station(ax, b, th, v, rho),
+        station(ax, b, th, v, seed),
         station(ax, b, th, v, cap),
         need + 1e-6,
     );
@@ -174,12 +195,12 @@ pub(super) fn ball_center(
         let q = station(ax, b, th, v, rr);
         mesh_dist(q, facets, &idx) >= need - TOUCH
     };
-    if clear(rho) {
-        return Ok(station(ax, b, th, v, rho));
+    if clear(seed) {
+        return Ok(station(ax, b, th, v, seed));
     }
     // The FIRST clear radius wins, then the bisection refines inside
     // its step.
-    let mut lo = rho;
+    let mut lo = seed;
     let mut hi = None;
     for _ in 0..STEPS {
         let x = (lo + step).min(cap);
@@ -228,9 +249,12 @@ pub(super) fn blend_track(a: &Unwrapped, b: &Unwrapped, t: f64, x: f64) -> (f64,
 /// out until the oracle clears, chorded so consecutive centers stay
 /// within `tol` of the curve between them. The union of the two
 /// chains' arc-length knots seeds the walk, so every blend kink is a
-/// chord endpoint. Refuses, by name and at the station's own spot, a
-/// station the push-out cannot clear, and a curve that outruns the
-/// chord cap.
+/// chord endpoint. `drop` is the radial drop over the same mesh, axis
+/// and ball (#2772): each station's push-out seeds from the drop's own
+/// touch at the station's `(v, th)` when the blend's carried radius
+/// floats above it (the lobe-valley fix). Refuses, by name and at the
+/// station's own spot, a station the push-out cannot clear, and a
+/// curve that outruns the chord cap.
 #[allow(clippy::too_many_arguments)] // one pass's flat read
 pub(super) fn flow_pass(
     ax: &Axis,
@@ -242,10 +266,12 @@ pub(super) fn flow_pass(
     t: f64,
     r: f64,
     tol: f64,
+    drop: &super::radial_drop::RadialDrop,
 ) -> Result<PassOut, GenError> {
     let at = |x: f64| -> Result<Point3, GenError> {
         let (th, v, rho) = blend_track(a, b, t, x);
-        ball_center(ax, basis, facets, boxes, th, v, rho, r, tol).map_err(|why| {
+        let contact = drop.centre_radius(v, th);
+        ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
             let msg = match why {
                 PushFail::Blocked => format!(
                     "Rotary Flow: the ball cannot clear the part within {PUSH_CAP} radii of the \

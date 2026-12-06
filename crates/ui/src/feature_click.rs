@@ -104,6 +104,7 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
     } else if crate::plane_pick::collecting(state)
         || crate::cylinder_pick::collecting(state)
         || crate::model_align_pick::collecting(state)
+        || state.text_pick_collecting()
     {
         PickKinds::FACES
     } else if crate::origin_pick::collecting(state) {
@@ -160,8 +161,12 @@ pub(crate) fn feature_at(state: &State, p: [f32; 2], ask: Ask) -> Option<(Featur
     // stock the parts inside it are passed over - else no stock face
     // round a part could ever be picked.
     let past_parts = state.locate_pick.as_ref().is_some_and(|d| d.body == camcraft_app::fixture_locate::LocateBody::Stock);
+    // The text form picks the stock even when a model overlaps it on screen.
+    let text_stock = state.sketch_ui.text.as_ref().filter(|draft| draft.picking)
+        .map(|draft| camcraft_app::setup::stock_entity_name(&state.world, draft.setup.as_deref()));
     pick::pick_selection(&state.world, &q, ask.unit, |name| {
         state.hidden_in_view(name)
+            || text_stock.as_deref().is_some_and(|stock| stock != name)
             || (past_parts
                 && camcraft_app::model::find_by_name(&state.world, name)
                     .is_some_and(|e| camcraft_app::setup_align::is_part(&state.world, &e)))
@@ -192,11 +197,19 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     let ask = ask(state, mods);
     let Some((found, sel)) = feature_at(state, p, ask) else {
         state.hover = None;
-        state.status = format!("no {} under the cursor", ask.noun());
+        state.status = if state.text_pick_collecting() {
+            "Click the top face of the stock".into()
+        } else {
+            format!("no {} under the cursor", ask.noun())
+        };
         return;
     };
     // Mirror the pick in the hover so highlight and click agree.
     state.hover = Some(hover_of(&found, sel.clone()));
+    if state.text_pick_collecting() {
+        state.take_text_pick(found.at);
+        return;
+    }
     if crate::start_exit_pick::collecting(state) {
         crate::start_exit_pick::take(state, &found);
         return;

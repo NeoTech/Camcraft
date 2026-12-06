@@ -64,16 +64,44 @@ fn an_operation_without_spindle_rpm_keeps_its_version_and_keys() {
 
 #[test]
 fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
+    // The step stands above each version that a reader without the key
+    // accepts: the unconditional version, the v89, v90 and v91 steps, the
+    // v93 retract-feed step of #4719 and the v94 step of #1449. Such a
+    // reader would ignore `spindle_rpm` and post the tool's speed.
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::TRUNNION_MOUNT_PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::CONTOUR_FINISH_PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::MODEL_GROUP_PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::RETRACT_FEED_PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::PREDRILLED_ONLY_PROJECT_VERSION) };
     const { assert!(project::NEWEST_PROJECT_VERSION >= OP_SPINDLE_RPM_PROJECT_VERSION) };
+    // The number on disk: 95, the step above #1449's 94.
+    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 95);
     let world = with_face(Some(4200.0));
     let text = project::save_text(&world).expect("save");
+    assert_eq!(version(&text), 95, "a file with an override never says a version that an older reader accepts");
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
     let future = project::NEWEST_PROJECT_VERSION + 1;
     doc["version"] = future.into();
     match project::open(&new_world(), &doc.to_string()) {
         Err(project::ProjectError::UnsupportedVersion(v)) if v == future => {}
         other => panic!("expected UnsupportedVersion({future}), got {other:?}"),
+    }
+}
+
+/// v92 was the number of this step before #4719 took v93 and #1449 took
+/// v94. No release wrote it, and this build does not read it: a v92 file
+/// is refused by its version, with the override or without.
+#[test]
+fn a_v92_file_is_refused_by_its_version_with_or_without_the_override() {
+    for rpm in [Some(4200.0), None] {
+        let text = project::save_text(&with_face(rpm)).expect("save");
+        let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+        doc["version"] = 92.into();
+        match project::open(&new_world(), &doc.to_string()) {
+            Err(project::ProjectError::UnsupportedVersion(92)) => {}
+            other => panic!("expected UnsupportedVersion(92), got {other:?}"),
+        }
     }
 }
 

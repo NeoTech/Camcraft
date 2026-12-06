@@ -171,6 +171,12 @@ pub(crate) fn num_plain(ui: &mut Ui, v: &mut f64) {
     plain_drag(ui, v);
 }
 
+/// Like `num_plain`, with the field's text validity for explicit submit buttons.
+pub(super) fn num_plain_valid(ui: &mut Ui, v: &mut f64) -> bool {
+    let response = plain_drag(ui, v);
+    !numeric::refused(ui, response.id)
+}
+
 /// [`num`] with an accessible name (#1119), for inline fields without a
 /// dedicated row label.
 pub(crate) fn num_named(ui: &mut Ui, u: Unit, v: &mut f64, name: &str) {

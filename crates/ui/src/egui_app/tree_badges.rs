@@ -19,6 +19,8 @@ pub(crate) fn status_badge(status: OpStatus, refused: bool, warnings: usize) -> 
         _ if refused => Icon::BadgeWarning,
         OpStatus::Never => Icon::BadgeNever,
         OpStatus::Stale => Icon::BadgeStale,
+        // #4480: a failed generation is a refusal ("failed" in the row state column).
+        OpStatus::Failed => Icon::BadgeWarning,
         OpStatus::Ok if warnings > 0 => Icon::BadgeWarning,
         OpStatus::Ok => Icon::BadgeOk,
     }

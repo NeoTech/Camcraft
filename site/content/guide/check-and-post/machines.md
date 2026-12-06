@@ -22,7 +22,7 @@ both sit between CAD and the machine, see
 | Mill | Milling 2D, Milling 3D, Drilling, Multi-axis | every milling post | VMC 3-axis, Tilt-head 5-axis, Tormach, Carvera |
 | Router | the same operations as Mill, with router options | every milling post | Tormach 24R, xsTECH, Sienci AltMill |
 | Lathe | Turning, plus the axial Drill | Fanuc Lathe, Tormach PathPilot Lathe | Turning center 2-axis, Tormach 8L, 15L, 15LX |
-| Mill-turn (live tooling) | milling and turning | every post except plasma | Multitasking 5-axis |
+| Mill-turn (live tooling) | milling and turning | every milling and lathe post, except Heidenhain Klartext | Multitasking 5-axis |
 | Plasma | Plasma Profile only | Tormach PathPilot Plasma | Tormach 1300PL |
 | Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions); supply a sinker machine file |
 
@@ -34,8 +34,10 @@ material and thickness: cut feed, kerf, pierce time, abrasive delay,
 re-pierce time and pierce method. The machine check judges X/Y travel and
 feed limits, including arc extremes, and says which Z and spindle checks do
 not apply. The [Waterjet Profile](@/guide/operations/operations-waterjet.md)
-operation cuts on it, and the generic ISO abrasive waterjet post
-(`waterjet-iso.cps`) posts it.
+operation cuts on it. CamCraft does not post it yet: the post gate refuses
+a waterjet operation by name, and no built-in post serves a waterjet
+machine. The supplied `waterjet-iso.cps` runs only through the standalone
+post tool, which runs no checks.
 
 A **laser** machine file has the same rules as a waterjet file: linear X
 and Y axes, an optional Z (the focus height), and no spindle, live
@@ -43,8 +45,9 @@ tooling, rotary axis or coolant. Its tool is a **Laser head**: no spindle
 (rpm zero), a positive kerf, and no cut recipes (the operation states the
 power and the feed). The machine check judges the same X/Y travel and
 feed limits. The [Laser Profile](@/guide/operations/operations-laser.md)
-operation cuts on it. No built-in post serves a laser cutter yet, so a
-laser program is not posted.
+operation cuts on it, and the built-in **Grbl 1.1 Laser** post
+(`grbl-laser.cps`, not verified on a control) posts it. The stock
+simulation does not judge laser removal, and the post gate says so.
 
 The picker lists posts for the setup's machine kind. A loaded post also
 refuses by name any operation or move that it cannot express.
@@ -188,8 +191,17 @@ operation, posting and safety rules, using its stated travel, spindle
 range and tool table. The Tormach 24R, xsTECH, Sienci AltMill, Shapeoko, X-Carve and Genmitsu
 3030-PROVer Ultra files declare this kind.
 
-Router options stay on the **Milling** tab; there is no separate Router
-tab. On the Setups page, **Sheet job** groups the sheet size, thickness,
+The library also has the **Maxicam S0609** (`maxicam-s0609.mch`), a
+router with strokes of 600 mm in X, 900 mm in Y and 100 mm in Z from the work
+origin, a 6000 mm/min rapid in X and Y, a 1.5 kW spindle, one manual tool
+position and no rigid tapping. The file states no Z rapid, spindle speed,
+feed, coolant, tool mount or safe retract, so set those on the setup where
+the job needs them. Its description records a Weihong NK105 G2 control,
+without a software version, and the file names no post: choose the post in
+the setup.
+
+Router options stay in the **Milling** workspace; there is no separate
+Router tab. On the Setups page, **Sheet job** groups the sheet size, thickness,
 Z zero, spoilboard allowance and clamp clearance. The 2D clearing pages
 offer **Corner relief** for dogbone and T-bone reliefs. These controls are
 also offered when no machine is mounted. A plain mill does not offer a
@@ -253,16 +265,22 @@ on a lathe setup).
 >   centre, that also mills with driven tools in its turret, usually with
 >   a C axis and sometimes a Y axis. This is the machine kind that
 >   CamCraft calls **Mill-turn**: the built-in `millturn.mch`
->   (Multitasking 5-axis) and the **Mill-turning** tab on the ribbon.
+>   (Multitasking 5-axis) and the **Mill-turning** workspace.
 > - **Turning on a mill**: a mill used as a lathe. The part turns in the
 >   mill spindle, the lathe tools stand on the table, and each tool has
->   its own work offset. CamCraft does not support this yet (#2580).
+>   its own work offset. A setup on a mill states this as part-in-spindle
+>   mode, over MCP only (`set_part_in_spindle`, `set_table_station`). It
+>   admits turning and an axial Drill, needs the collet's maximum rpm, and
+>   posts through the Tormach PathPilot milling post. **The collet nose and
+>   the neighbouring table tools are not checked for collisions yet**
+>   ([issue #3408](https://github.com/NeoTech/Camcraft/issues/3408)): check
+>   those clearances yourself before you run the program.
 >
 > In this guide, "mill-turn" always means the live-tooling kind.
 
 Both families are admitted: turning on the work spindle and milling with
-live tooling on the tool spindle (the C axis). Its posts are every post
-except plasma. For a live-tool move the machine's C rate is what is judged,
+live tooling on the tool spindle (the C axis). Its posts are every milling
+and lathe post except Heidenhain Klartext. For a live-tool move the machine's C rate is what is judged,
 and the work's chuck rpm limit applies to sections that run on the work
 spindle. Each shipped post script declares its dialect in
 `capabilities` (1 = milling, 2 = turning).
@@ -308,8 +326,11 @@ rotary axis`.
 ## Laser
 
 A machine file can declare the `laser` kind, and a tool can be a laser
-head. There is no laser operation yet, so you cannot cut on a laser
-machine in this release.
+head. The [Laser Profile](@/guide/operations/operations-laser.md)
+operation cuts on it. The **Grbl 1.1 Laser** post, the default for a laser
+machine, is the only post that serves it. The 3D stock simulation does not
+judge laser removal, and the post gate says so. Machine file:
+`grbl-laser.mch`.
 
 ## Wire and sinker EDM
 

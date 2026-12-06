@@ -77,6 +77,11 @@ pub struct PlasmaDto {
     /// is the automatic inner-first order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_sequence: Vec<u32>,
+    /// #4584: absent = no corner loops, no overcut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_loops: Option<CornerLoopsDto>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub overcut: f64,
 }
 
 impl PlasmaDto {
@@ -113,6 +118,8 @@ impl PlasmaDto {
             edge_start: p.leads.edge_start,
             contour_leads: p.leads.contours.iter().map(ContourLeadDto::from_lead).collect(),
             cut_sequence: p.leads.order.iter().map(|&n| number(n)).collect(),
+            corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
+            overcut: p.finish.overcut,
         }
     }
 
@@ -153,6 +160,7 @@ impl PlasmaDto {
                 contours: self.contour_leads.iter().map(ContourLeadDto::to_lead).collect(),
                 order: self.cut_sequence.iter().map(|&n| n as usize).collect(),
             },
+            finish: finish_of(self.corner_loops, self.overcut),
         })
     }
 }

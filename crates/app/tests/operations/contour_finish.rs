@@ -199,12 +199,7 @@ fn forms_outside_this_slice_are_refused_by_name() {
     let f = Some(ContourFinish::DEFAULT);
     let err = generate(&world, hole(&world), contour(f, None, 2)).expect_err("tabs");
     assert!(err.contains("finish sequence") && err.contains("tabs"), "{err}");
-    let mut whole = contour(f, None, 0);
-    if let OpParams::Contour { side, .. } = &mut whole {
-        *side = Side::Auto;
-    }
-    let err = generate(&world, SrcRef::Entity("part".into()), whole).expect_err("whole model");
-    assert!(err.contains("finish sequence") && err.contains("whole-model source"), "{err}");
+    // #4308: a whole-model source takes the bands (contour_finish/whole_model.rs).
     // A rough band that the bore cannot hold refuses the operation.
     let f = ContourFinish { allowance: 6.0, passes: 1, spring_passes: 0 };
     let err = generate(&world, hole(&world), contour(Some(f), None, 0)).expect_err("rough band collapses");
@@ -247,3 +242,5 @@ fn the_command_door_refuses_bad_values_and_the_digest_moves() {
 mod review_pins;
 #[path = "contour_finish/open_runs.rs"]
 mod open_runs;
+#[path = "contour_finish/whole_model.rs"]
+mod whole_model;

@@ -12,6 +12,8 @@ mod common;
 // #4735: an open run that ends at a wall is refused by name.
 #[path = "chamfer_open_edges/wall.rs"]
 mod wall;
+#[path = "chamfer_open_edges/picks.rs"]
+mod picks;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;

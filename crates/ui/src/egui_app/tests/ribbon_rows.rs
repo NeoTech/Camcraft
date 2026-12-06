@@ -31,10 +31,11 @@ pub(super) fn each_theme() -> [(&'static str, Tokens); 2] {
 fn each_theme_has_the_ribbon_rows_of_the_table_or_larger() {
     for (name, t) in each_theme() {
         assert!(t.ribbon_tab_h >= 24.0, "{name}: tab row {}", t.ribbon_tab_h);
-        assert!(t.ribbon_cell_top_gap >= 4.0, "{name}: cell top gap");
-        assert!(t.ribbon_caption_gap >= 8.0, "{name}: caption gap");
+        // #5500: the revD rows of the built-in table (0 / 0 around the cells).
+        assert!(t.ribbon_cell_top_gap >= 0.0, "{name}: cell top gap");
+        assert!(t.ribbon_caption_gap >= 0.0, "{name}: caption gap");
         assert!(t.ribbon_caption_row_h >= 18.0, "{name}: caption row");
-        assert!(t.ribbon_bottom_gap >= 4.0, "{name}: bottom gap");
+        assert!(t.ribbon_bottom_gap >= 0.0, "{name}: bottom gap");
         assert!(ribbon_h(&t) >= 88.0, "{name}: ribbon {} px", ribbon_h(&t));
     }
 }
@@ -77,12 +78,13 @@ fn a_theme_with_unreadable_ribbon_ink_is_refused() {
 
 #[test]
 fn ribbon_text_rows_stack_top_to_bottom() {
-    let mut h = shell_harness();
+    // #5500: the group names stand in their row from a 768-point window.
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
     let texts = painted(&h);
     let find = |want: &str| texts.iter().find(|(t, _)| t == want).map(|(_, p)| *p);
-    let tab_caption = crate::machine_modes::MACHINE_MODES[0].1.to_uppercase();
-    let tab = find(&tab_caption).expect("the first machine tab paints its caption");
+    // #5500: the tab row holds the machine-mode button and the workflow tabs.
+    let tab = find(crate::machine_modes::MACHINE_MODES[0].1).expect("the machine-mode button paints its mode");
     let new = find("New").expect("the New cell paints its label");
     let caption = find("FILE").expect("the FILE caption paints");
     let pal = theme::current();
@@ -148,28 +150,12 @@ mod issue_2064_pins {
             .x
     }
 
-    fn walk_accent_lines(shape: &egui::Shape, accent: egui::Color32, out: &mut Vec<f32>) {
-        match shape {
-            egui::Shape::LineSegment { points, stroke }
-                if stroke.color == accent && points[0].y < 60.0 && (points[0].y - points[1].y).abs() < 1.0 =>
-            {
-                out.push(stroke.width);
-            }
-            egui::Shape::Vec(v) => {
-                for s in v {
-                    walk_accent_lines(s, accent, out);
-                }
-            }
-            _ => {}
-        }
-    }
-
     fn walk_status_rects(
         shape: &egui::Shape,
         center_y: f32,
         width: f32,
         strip_fill: egui::Color32,
-        out: &mut Vec<f32>,
+        out: &mut Vec<(f32, f32)>,
     ) {
         match shape {
             egui::Shape::Rect(r)
@@ -179,7 +165,7 @@ mod issue_2064_pins {
                     && r.rect.height() >= 8.0
                     && r.rect.height() <= 120.0 =>
             {
-                out.push(r.rect.height());
+                out.push((r.rect.top(), r.rect.height()));
             }
             egui::Shape::Vec(v) => {
                 for s in v {
@@ -192,12 +178,13 @@ mod issue_2064_pins {
 
     fn bottom_strip_height(h: &crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>) -> f32 {
         let cr = h.ctx.content_rect();
-        let strip_fill: egui::Color32 = super::super::theme::current().strip_fill();
+        // #5233: the status strip is on the panel ground (`ink`), as in revD.
+        let strip_fill: egui::Color32 = super::super::theme::current().ink;
         let mut heights = Vec::new();
         for c in &h.output().shapes {
             walk_status_rects(&c.shape, cr.center().y, cr.width(), strip_fill, &mut heights);
         }
-        heights.into_iter().next().expect("status strip background rect must paint")
+        heights.into_iter().max_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, h)| h).expect("status strip background rect must paint")
     }
 
     #[test]
@@ -224,8 +211,8 @@ mod issue_2064_pins {
         let _t3 = apply_geom(&mut h, "status_h_direct", r#""status_h": 42.0"#);
         let explicit_strip = bottom_strip_height(&h);
         assert!(
-            (explicit_strip - base_strip - 20.0).abs() <= 1.5,
-            "status_h=42 should grow status bar by 20px from 22 (delta = {})",
+            (explicit_strip - base_strip - 18.0).abs() <= 1.5,
+            "status_h=42 should grow status bar by 18px from 24 (delta = {})",
             explicit_strip - base_strip
         );
 
@@ -234,52 +221,32 @@ mod issue_2064_pins {
     }
 
     #[test]
-    fn ribbon_tabs_follow_theme_spacing_pad_gap_and_stroke() {
+    fn ribbon_tabs_follow_theme_pad_and_gap() {
+        // #5500: the tab row is the machine-mode button, then the workflow
+        // tabs. The button's padding is `ribbon_tab_pad_x` (half on each
+        // side of its text, half again after its mark), and
+        // `ribbon_tab_gap` stands between the button and the first tab.
         let _g = super::super::snapshot_guard();
         let mut h = super::super::shell_harness();
         h.run_steps(3);
-        let base_milling = find_text_x(&h, "MILLING");
-        let base_turning = find_text_x(&h, "TURNING");
-
-        let _t1 = apply_geom(&mut h, "tab_inset", r#""item_spacing_x": 20.0"#);
-        let inset_milling = find_text_x(&h, "MILLING");
-        // #655: the built-in spacing is SolidCraft's, so the shift is 20
-        // minus that, not minus the classic 8.
-        let want = 20.0 - crate::egui_app::theme::Tokens::DARK.item_spacing_x;
+        let base_mode = find_text_x(&h, "Milling");
+        let base_setup = find_text_x(&h, "Setup");
+        let _t2 = apply_geom(&mut h, "tab_metrics", r#""ribbon_tab_pad_x": 22.0, "ribbon_tab_gap": 10.0"#);
+        let pad_mode = find_text_x(&h, "Milling");
+        let pad_setup = find_text_x(&h, "Setup");
+        let dt = crate::egui_app::theme::Tokens::DARK;
+        let want_mode = (22.0 - dt.ribbon_tab_pad_x) * 0.5;
         assert!(
-            (inset_milling - base_milling - want).abs() <= 1.5,
-            "increasing item_spacing_x to 20 must shift first tab right by {want}px (got {})",
-            inset_milling - base_milling
+            (pad_mode - base_mode - want_mode).abs() <= 1.5,
+            "ribbon_tab_pad_x 22 must shift the mode text right by {want_mode}px (got {})",
+            pad_mode - base_mode
         );
-
-        let _t2 = apply_geom(
-            &mut h,
-            "tab_metrics",
-            r#""ribbon_tab_pad_x": 22.0, "ribbon_tab_gap": 10.0, "ribbon_tab_stroke": 5.0"#,
-        );
-        let pad_milling = find_text_x(&h, "MILLING");
-        let pad_turning = find_text_x(&h, "TURNING");
-        let pitch_delta = (pad_turning - pad_milling) - (base_turning - base_milling);
+        let want_setup = (22.0 - dt.ribbon_tab_pad_x) * 1.5 + (10.0 - dt.ribbon_tab_gap);
         assert!(
-            (pad_milling - base_milling - 10.0).abs() <= 1.5,
-            "increasing ribbon_tab_pad_x from 12 to 22 must shift centered MILLING right by 10px (got {})",
-            pad_milling - base_milling
+            (pad_setup - base_setup - want_setup).abs() <= 1.5,
+            "pad_x and gap must shift the first workflow tab right by {want_setup}px (got {})",
+            pad_setup - base_setup
         );
-        assert!(
-            (pitch_delta - 28.0).abs() <= 1.5,
-            "pad_x +10/side and gap +8 must widen tab pitch by 28px (got {pitch_delta})"
-        );
-
-        let accent = super::super::theme::Tokens::DARK.accent;
-        let mut widths = Vec::new();
-        for c in &h.output().shapes {
-            walk_accent_lines(&c.shape, accent, &mut widths);
-        }
-        assert!(
-            widths.iter().any(|w| (*w - 5.0).abs() <= 0.1),
-            "active tab underline stroke must read ribbon_tab_stroke=5.0, got {widths:?}"
-        );
-
         theme_set(&h.state_mut().state.world, &ThemeRef::Dark);
         h.run_steps(2);
     }

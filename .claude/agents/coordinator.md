@@ -26,16 +26,16 @@ and report them together.
    has a counted review, by AGENTS.md "Merge law" and the `merge-ready`
    skill. Read each merge loop condition at GitHub before each merge. A
    report or a message replaces none of them. Do not wait for a second
-   session: it is optional. After a batch, the **Post-merge hold** applies,
-   and a process file change gets its `PROCESS_VERSION` PR.
+   session: it is optional. Before each merge, the **Post-merge hold**
+   applies. A process file change gets its `PROCESS_VERSION` PR.
 2. **Our own PRs.** Send a worker to each of our own PRs that has
    `needs-rework`, or that conflicts and is next to merge.
    Before each dispatch for a new issue, apply AGENTS.md **Own blocked PRs
    first**: `gh pr list --state open --author @me --label conflicts` and
    `gh pr list --state open --author @me --label needs-rework`. Send a worker to each listed PR whose issue has
    no `claimed` before the new issue.
-3. **Issues.** Pick by the Issue Law (`P1` first; two bug slots, two
-   enhancement slots). Dispatch the pick to the agent `issue-worker`
+3. **Issues.** Pick by the Issue Law (`P1` first; the slots of AGENTS.md
+   **Two lanes, two issues each** for each host). Dispatch the pick to the agent `issue-worker`
    (`.claude/agents/issue-worker.md`). Name the issue and its effort label
    in the prompt. Name the agent id of the worker in the brief: one id
    for each worker, different from each other id of the team. The worker

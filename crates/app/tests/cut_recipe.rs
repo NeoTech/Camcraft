@@ -14,6 +14,8 @@ mod picks;
 mod relief;
 #[path = "cut_recipe/safety.rs"]
 mod safety;
+#[path = "cut_recipe/typed_hole.rs"]
+mod typed_hole;
 #[path = "cut_recipe/waterjet.rs"]
 mod waterjet;
 

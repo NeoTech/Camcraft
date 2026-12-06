@@ -146,8 +146,12 @@ pub fn action_bar(ui: &mut Ui, actions: &[Action<'_>], inks: &BarInks) -> Option
     // #4835: with no destructive action there is no right-hand row. An
     // empty right-to-left row still takes space, and in an auto-sized
     // window (the guides) it moved the content between frames.
+    // The row is one button high: a right-to-left layout over the whole
+    // remaining height centred the button in it, so the bar took all of
+    // the room under it and could not be measured (UX review 4 Dec).
     if actions.iter().any(|a| a.kind == ActionKind::Destructive) {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let row = Vec2::new(ui.available_width(), ui.spacing().interact_size.y.max(24.0));
+        ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
             for (i, a) in actions.iter().enumerate().filter(|(_, a)| a.kind == ActionKind::Destructive) {
                 draw(ui, i, a, &mut clicked);
             }

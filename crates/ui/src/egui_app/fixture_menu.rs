@@ -49,6 +49,14 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
                 ("Delete".to_owned(), Some(CommandKind::DeleteByName(name.clone()))),
             ];
             if !model::is_fixture(w, &e) {
+                rows.insert(0, ("Model".to_owned(), None));
+                rows.insert(
+                    1,
+                    (
+                        "Duplicate model".to_owned(),
+                        Some(CommandKind::DuplicateModel(name.clone())),
+                    ),
+                );
                 rows.push(("Group".to_owned(), None));
                 if let Some((key, def)) = model_group::group_of_model(w, name) {
                     rows.push((

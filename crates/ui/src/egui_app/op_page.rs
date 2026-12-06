@@ -14,9 +14,10 @@
 use egui::{RichText, ScrollArea, Ui};
 
 use camcraft_app::model;
-use camcraft_app::operation::{self, OpStatus};
+use camcraft_app::operation;
 use camcraft_app::schema::Operation;
 use camcraft_app::verify::Warning;
+use crate::operation_state::{OperationState, Word};
 
 use crate::operations::{fold_warnings, unresolved_note};
 use crate::start_exit_pick::{self, StartExitAct, act_id, armed_id};
@@ -33,8 +34,11 @@ use super::theme::Tokens;
 /// the structural test finds the link by it.
 pub(crate) const REFUSAL_LINK_HINT: &str = "show where the operation was refused in the viewport";
 
-/// Room the action bar (and the line above it) keeps under the scroll.
-const BAR_RESERVE: f32 = 120.0;
+/// Room the action bar (and the line above it) keeps under the scroll on
+/// the first frame; then the bar's measured height (`layout::band_reserve`).
+const BAR_RESERVE: f32 = 112.0;
+/// The key of the action bar's measured height.
+const BAND: &str = "op_page";
 
 /// The empty state of the properties pane when nothing is targeted and
 /// nothing is selected (M9.1): the kind comes from the button you
@@ -71,7 +75,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
     // Everything but the action bar scrolls; the scroll's own viewport is
     // also what bounds the page's width (the dock body may scroll
     // sideways), so the bar takes the same width under it.
-    let max_h = (ui.available_height() - BAR_RESERVE).max(80.0);
+    let max_h = (ui.available_height() - super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(80.0);
     let out = ScrollArea::vertical().id_salt("op_page_scroll").max_height(max_h).auto_shrink([false, false]).show(ui, |ui| {
         // egui draws the vertical scrollbar over the viewport's right
         // edge. A control flush right in the control column - the box of
@@ -117,7 +121,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         // (`State::op_tab`), never a command, never saved.
         let kind = state.op_ui.params.kind();
         let tab = super::op_tabs::tab_bar(ui, kind, &mut state.op_tab, pal);
-        if tab != SEC_LEADS {
+        if start_exit_pick::pick_tab(&state.op_ui.params) != Some(tab) {
             start_exit_pick::disarm(state);
         }
         if tab == SEC_GEO
@@ -157,17 +161,6 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
             }
             None => super::params_page::params_fields(ui, state, tab),
         }
-        if let Some(act) = ui.ctx().data(|d| d.get_temp::<Option<StartExitAct>>(act_id())).flatten() {
-            match act {
-                StartExitAct::Toggle(role) => start_exit_pick::toggle(state, role),
-                StartExitAct::ClearIf(role) => {
-                    if state.op_ui.start_exit_pick == Some(role) {
-                        start_exit_pick::disarm(state);
-                    }
-                }
-            }
-            ui.ctx().request_repaint();
-        }
         drop(fields);
         // #3324: a kind that does not take a start or exit pick says so
         // by name, on the tab where the contour's rows sit (else Geometry).
@@ -178,11 +171,24 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
             super::sinker_pick_rows::sinker_pick_groups(ui, u, &mut state.op_ui.params);
             // #3328: the hole kinds type their first and last hole here.
             super::start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
-            // #3325: the Trace types the loop cut first and the loop cut last.
-            super::start_exit_rows::trace_groups(ui, u, &mut state.op_ui.params);
+            // #3325: the closed-loop kinds type the loop cut first and last.
+            super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
             super::start_exit_rows::not_taken_groups(ui, kind);
             // #3331: a turning kind's picks, typed in the lathe (Z, X) plane.
             super::turning_start_exit_rows::meridian_groups(ui, state.units(), &mut state.op_ui.params);
+        }
+        // #4674: the Pick buttons of the Face and the hole groups sit in
+        // the groups above, so the act is read after them.
+        if let Some(act) = ui.ctx().data(|d| d.get_temp::<Option<StartExitAct>>(act_id())).flatten() {
+            match act {
+                StartExitAct::Toggle(role) => start_exit_pick::toggle(state, role),
+                StartExitAct::ClearIf(role) => {
+                    if state.op_ui.start_exit_pick == Some(role) {
+                        start_exit_pick::disarm(state);
+                    }
+                }
+            }
+            ui.ctx().request_repaint();
         }
         if tab == SEC_FEEDS {
             // M13.2: material, edge, flutes and the suggestion.
@@ -200,7 +206,9 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         }
     });
     ui.set_max_width((out.inner_rect.width() - 12.0).max(120.0));
+    let top = ui.cursor().min.y;
     crate::frame_cost::time("ui/properties.op.actions", || actions(ui, state, &target, live.as_ref(), exists, pal));
+    super::layout::note_band(ui, BAND, ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
 }
 
 /// The status banner's line and details, from the world (pure; the
@@ -208,37 +216,50 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
 pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout::Tone, Vec<String>) {
     use super::layout::Tone;
     let ent = model::find_by_name(&state.world, target);
-    let (moves, warnings, notes): (usize, Vec<Warning>, Vec<String>) = ent
+    let (warnings, notes): (Vec<Warning>, Vec<String>) = ent
         .as_ref()
         // #2201: read in place - a clone of the whole path each frame.
-        .and_then(|e| model::with_toolpath(&state.world, e, |tp| (tp.path.len(), tp.warnings.clone(), tp.path.notes.clone())))
-        .unwrap_or((0, Vec::new(), Vec::new()));
-    let blocked = ent.as_ref().and_then(|e| operation::tool_gate::tool_problem_of(&state.world, e));
-    let st = ent.as_ref().map(|e| operation::status_of(&state.world, e));
+        .and_then(|e| model::with_toolpath(&state.world, e, |tp| (tp.warnings.clone(), tp.path.notes.clone())))
+        .unwrap_or_default();
+    // #5488: the one operation state; the count and the word are shared
+    // with the pills, the Browser row and the status line.
+    let os = ent.as_ref().map(|e| OperationState::of(&state.world, e));
+    let moves = os.as_ref().map_or(0, |o| o.moves);
     let mut details: Vec<String> = fold_warnings(&warnings);
     details.extend(super::approach_page::entry_status_lines(&notes));
     // #339 slice 4: who the fixture warnings strike, or that no single
     // fixture reproduces them - said, never guessed.
     details.extend(state.struck_lines(target));
-    let n = details.len();
-    let tail = match n {
-        0 => String::new(),
-        1 => " · 1 warning".to_owned(),
-        n => format!(" · {n} warnings"),
-    };
-    let (line, tone) = match (blocked, st) {
-        (Some(why), _) => (format!("Blocked · {why} · {moves} moves cached"), Tone::Error),
-        (None, Some(OpStatus::Never) | None) => ("Status: never generated".to_owned(), Tone::Quiet),
-        (None, Some(OpStatus::Ok)) => (format!("OK · {moves} moves{tail}"), if n > 0 { Tone::Warn } else { Tone::Ok }),
-        (None, Some(OpStatus::Stale)) => {
+    // Last, so that the lines before it stay aligned with `warning_focus`.
+    details.extend(os.as_ref().and_then(OperationState::refusal_line));
+    let tail = os
+        .as_ref()
+        .map(OperationState::warning_count_text)
+        .filter(|t| !t.is_empty())
+        .map_or_else(String::new, |t| format!(" \u{b7} {t}"));
+    let (line, tone) = match os.as_ref().map(|o| (o.word, o.blocked.clone())) {
+        Some((Word::Blocked, why)) => (format!("Blocked \u{b7} {} \u{b7} {moves} moves cached", why.unwrap_or_default()), Tone::Error),
+        None | Some((Word::Never, _)) => ("Status: never generated".to_owned(), Tone::Quiet),
+        // #4480: the reason, and that an old path is kept but not current.
+        Some((Word::Failed, _)) => {
+            let why = os.as_ref().and_then(|o| o.failure.clone()).unwrap_or_default();
+            let kept = if moves > 0 { format!(" \u{b7} {moves} moves from an earlier run, not current") } else { String::new() };
+            (format!("Failed \u{b7} {why}{kept}"), Tone::Error)
+        }
+        Some((Word::PostRefused, _)) => (format!("Post refused \u{b7} {moves} moves{tail}"), Tone::Error),
+        Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),
+        Some((Word::UpToDate, _)) => (format!("OK \u{b7} {moves} moves{tail}"), Tone::Ok),
+        Some((Word::Stale, _)) => {
             // M3.1 C: say which input moved, not just that one did.
             let reason = ent
                 .as_ref()
                 .and_then(|e| operation::stale_reason(&state.world, e))
                 .unwrap_or_else(|| "inputs moved since generation".to_owned());
-            (format!("Stale · {reason} · {moves} moves cached{tail}"), Tone::Warn)
+            (format!("Stale \u{b7} {reason} \u{b7} {moves} moves cached{tail}"), Tone::Warn)
         }
     };
+    // #4444: a generation in work says so first; the cached state follows.
+    let line = match state.generation_word(target) { Some(b) => format!("{b} \u{b7} {line}"), None => line };
     (line, tone, details)
 }
 

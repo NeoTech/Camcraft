@@ -37,7 +37,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         feed,
         pierce_height,
         cut_height,
-        pierce_delay, picks: _, rules: _, tabs, leads: _,
+        pierce_delay, picks: _, rules, tabs, leads: _,
+        finish: _,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Torch", kerf, "the torch's diameter", 1.5, |ui, v| num(ui, u, v));
@@ -70,11 +71,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Overburn", |ui| num(ui, u, overburn));
         hint(ui, "holes under this diameter (or 1.5x the plate) lead in from the centre, take no lead-out and cut at this share of the feed");
         super::sheet_tabs_page::tab_fields(ui, u, tabs);
+        super::plasma_rules_page::pass_rows(ui, u, rules);
     }
     if tab == SEC_LEADS {
         prop_row(ui, "Lead-in length", |ui| num(ui, u, lead_in));
         prop_row(ui, "Lead-out length", |ui| num(ui, u, lead_out));
         hint(ui, "arcs on the scrap side; under G41/G42 straight leads, each longer than half the kerf");
+        super::plasma_rules_page::lead_rows(ui, rules);
     }
     if tab == SEC_FEEDS {
         auto_opt(ui, "Cut feed", "AutoFS", feed, "the material table's", 2500.0, |ui, v| num_feed(ui, u, v));

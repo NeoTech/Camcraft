@@ -53,15 +53,6 @@ pub(crate) fn resolve(src: &ModelSource, project: Option<&Path>) -> PathBuf {
     camcraft_app::model_source::resolve(src, project)
 }
 
-/// The model linked to the file at `path`, if one is, and the link it
-/// records: a re-import of that file lands on it, whatever the file's name
-/// says, and keeps the link as it was written (text and folder).
-pub(crate) fn linked_to(world: &World, path: &Path, project: Option<&Path>) -> Option<(String, ModelSource)> {
-    linked(world)
-        .into_iter()
-        .find(|(_, s)| s.path.as_str() == path.to_string_lossy() || resolve(s, project) == path)
-}
-
 /// True when the frame timer must come back for the next check.
 pub(crate) fn wants_ticks(state: &State) -> bool {
     !linked(&state.world).is_empty()
@@ -86,7 +77,28 @@ pub(crate) fn check(state: &mut State, now: Instant) {
                 if digest == link.sha256 || state.link_watch.acted.get(&name) == Some(&digest) {
                     continue;
                 }
-                state.link_watch.acted.insert(name.clone(), digest);
+                let linked = match camcraft_app::model_source::linked_models_at(
+                    &state.world,
+                    &path,
+                    project.as_deref(),
+                ) {
+                    Ok(linked) => linked,
+                    Err(error) => {
+                        if state.link_watch.said.insert(name.clone()) {
+                            state.refuse_drop(format!(
+                                "{name} kept as it is: cannot resolve its linked path {} ({error})",
+                                path.display()
+                            ));
+                        }
+                        continue;
+                    }
+                };
+                for (linked_name, _) in linked {
+                    state
+                        .link_watch
+                        .acted
+                        .insert(linked_name, digest.clone());
+                }
                 state.status = format!("{name}: its file changed - importing it again");
                 state.pending.push_back(CommandKind::ImportFile(path));
                 return;

@@ -62,6 +62,7 @@ fn finish_setup_guide(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     let draft = SetupGuideDraft {
         name: opt_str(a, "name")?.map(str::to_owned),
         machine: machine_source(a)?,
+        post: None,
         block: block(a)?,
         origin: opt_nums::<3>(a, "origin")?.map(point),
         confirm_unassigned_operations: confirm,

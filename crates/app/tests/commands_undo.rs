@@ -6,6 +6,8 @@
 
 #[path = "commands_undo/model_groups.rs"]
 mod model_groups;
+#[path = "commands_undo/model_duplicate.rs"]
+mod model_duplicate;
 
 // #4565: one model's picked face onto the setup Z plane - the solve.
 #[path = "commands_undo/model_z_solve.rs"]

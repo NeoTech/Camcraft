@@ -7,6 +7,7 @@
 
 use egui_kittest::kittest::{NodeT, Queryable};
 
+use super::display_mode_pick::{mode_combo, pick_mode};
 use super::*;
 use crate::egui_app::display_menu as menu;
 use crate::state::DisplayMode;
@@ -35,9 +36,8 @@ fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
     for group in [menu::GROUP_MODE, menu::GROUP_LOOK_AT, menu::GROUP_VIEW] {
         assert!(h.query_by_label(group).is_some(), "group title {group:?}");
     }
-    for label in ["Shaded, with edges", "Shaded", "Wireframe", "Wireframe, see-through", "Shaded, with hidden edges"] {
-        assert!(h.query_by_label(label).is_some(), "display mode {label:?}");
-    }
+    // The five modes are the entries of one drop-down, closed in the menu.
+    assert!(h.query_by_label_contains(DisplayMode::ALL[0].label()).is_some(), "the drop-down shows the current mode");
     for label in [menu::LOOK_AT_FACE, menu::SHOW_GRID, menu::SHOW_AXES, menu::PERSPECTIVE, menu::ORTHOGRAPHIC] {
         assert!(h.query_by_label(label).is_some(), "entry {label:?}");
     }
@@ -53,21 +53,29 @@ fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
     assert!(h.state().state.pending.is_empty(), "the menu is view state, never a command");
 }
 
+/// #5497: the Tools group is the first group of the menu, and Move and Rotate
+/// are its first rows, so they are one menu-open away without a scroll. A
+/// press on Move closes the menu: the controls panel stands above the pill,
+/// where the open menu would cover it.
 #[test]
-fn each_display_mode_entry_sets_the_mode_and_shows_the_check() {
+fn move_and_rotate_head_the_menu_and_a_press_closes_it() {
+    use crate::egui_app::viewport_bar::{label, MENU_TOOLS};
+    assert_eq!(&MENU_TOOLS[..2], &[viewcube::Nav::Move, viewcube::Nav::Rotate]);
     let mut h = open_menu();
-    assert_eq!(checked(&h, "Shaded, with edges"), Some(Toggled::True), "the default mode is checked");
-    for mode in [DisplayMode::Shaded, DisplayMode::Wireframe, DisplayMode::ShadedHiddenEdges, DisplayMode::ShadedEdges] {
-        h.get_by_label(mode.label()).click();
-        h.run_steps(2);
-        assert_eq!(h.state().state.display, mode, "{:?} sets its mode", mode.label());
-        for other in DisplayMode::ALL {
-            let want = if other == mode { Toggled::True } else { Toggled::False };
-            assert_eq!(checked(&h, other.label()), Some(want), "check of {:?} in {mode:?}", other.label());
-        }
-        assert!(h.state().state.display_menu_open, "a choice keeps the menu open");
+    let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().min.y;
+    let mut prev = f32::MIN;
+    for kind in MENU_TOOLS {
+        let y = top(&h, label(kind));
+        assert!(y > prev, "{kind:?} follows the one before it");
+        prev = y;
     }
-    assert!(h.state().state.pending.is_empty(), "a display mode is view state, never a command");
+    for group in [menu::GROUP_MODE, menu::GROUP_LOOK_AT, menu::GROUP_VIEW] {
+        assert!(top(&h, group) > prev, "{group:?} comes after the Tools rows");
+    }
+    h.get_by_label(label(viewcube::Nav::Move)).click();
+    h.run();
+    assert!(h.state().state.move_handles, "the Move row has the button's effect");
+    assert!(!h.state().state.display_menu_open, "the menu closes, the controls panel is free");
 }
 
 #[test]
@@ -86,6 +94,11 @@ fn the_graphics_entries_set_their_fields() {
     h.get_by_label(menu::SHOW_GRID).click();
     h.run_steps(2);
     assert!(grid_lines(&h) > 0, "and the grid comes back");
+    // The Tools group stands first (#5497), so the rows below it scroll.
+    for _ in 0..3 {
+        h.get_by_label(menu::SHOW_GRID).scroll_down();
+        h.run_steps(2);
+    }
     h.get_by_label(menu::SHOW_AXES).click();
     h.run_steps(2);
     assert!(!h.state().state.show_world_axes);
@@ -114,8 +127,7 @@ fn the_viewport_axes_button_leaves_the_ground_grid_visible() {
     assert!(h.state().state.show_world_axes && h.state().state.show_grid);
     assert!(!crate::interact::ground_grid_lines(&h.state().state).is_empty());
 
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Axes).center();
-    click_viewport(&mut h, p);
+    press_nav(&mut h, viewcube::Nav::Axes);
 
     let st = &h.state().state;
     assert!(!st.show_world_axes, "the viewport button hides the axes");
@@ -237,8 +249,7 @@ fn the_display_mode_and_the_grid_are_kept_in_the_view_file() {
     h.run();
     let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
     click_viewport(&mut h, p);
-    h.get_by_label("Shaded, with hidden edges").click();
-    h.run_steps(2);
+    pick_mode(&mut h, DisplayMode::ShadedHiddenEdges);
     h.get_by_label(menu::SHOW_GRID).click();
     h.run_steps(2);
     let (prefs, note) = view::load(&file);
@@ -263,4 +274,33 @@ fn the_display_mode_and_the_grid_are_kept_in_the_view_file() {
     old.load_view_from(&file);
     assert_eq!(old.display, DisplayMode::ShadedEdges);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Display mode group is ONE kit drop-down: it shows the current mode
+/// (the default is checked at the start), and a pick of each mode from its
+/// list sets `state.display`, keeps the menu open and queues no command.
+#[test]
+fn the_display_mode_drop_down_sets_each_mode() {
+    let mut h = open_menu();
+    assert_eq!(mode_combo(&h).value().as_deref(), Some("Shaded, with edges"), "the default mode shows");
+    for mode in [DisplayMode::Shaded, DisplayMode::Wireframe, DisplayMode::ShadedHiddenEdges, DisplayMode::WireframeSeeThrough, DisplayMode::ShadedEdges] {
+        pick_mode(&mut h, mode);
+        assert_eq!(h.state().state.display, mode, "{:?} sets its mode", mode.label());
+        assert_eq!(mode_combo(&h).value().as_deref(), Some(mode.label()), "the drop-down shows {:?}", mode.label());
+        assert!(h.state().state.display_menu_open, "a pick keeps the menu open");
+    }
+    assert!(h.state().state.pending.is_empty(), "a display mode is view state, never a command");
+}
+
+/// The drop-down is reachable from the keyboard: it takes focus, and Enter
+/// opens its list.
+#[test]
+fn the_display_mode_drop_down_is_keyboard_reachable() {
+    let mut h = open_menu();
+    mode_combo(&h).focus();
+    h.run_steps(2);
+    assert!(mode_combo(&h).is_focused(), "the drop-down can hold focus");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!(h.query_all_by_label(DisplayMode::Shaded.label()).next().is_some(), "Enter opens the list");
 }

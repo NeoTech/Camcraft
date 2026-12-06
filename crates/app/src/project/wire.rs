@@ -142,6 +142,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 suppressed: op.suppressed,
                 spindle_rpm: op.spindle_rpm,
                 setup: op.setup,
+                failure: crate::operation::failure_of(world, &entity).as_ref().map(super::FailureDto::from_failure),
             });
             // Parametric stock regenerates its facets on load; offsets, tools,
             // operations and setups never have geometry, so none writes a

@@ -19,6 +19,9 @@
 use crate::machining2d::Lead;
 
 mod params;
+mod typed_hole;
+
+pub use typed_hole::{HOLE_EXISTS, TypedHole};
 
 /// Where the cutter radius is taken off the contour (M13.11). In the
 /// computer, the generator walks the cutter-centre path and the control
@@ -109,6 +112,12 @@ pub struct Approach {
     /// holes themselves ride the generator call, never this flag.
     /// `false` - the default - never reads a hole.
     pub predrilled: bool,
+    /// "Pre-drilled only" (#1449), read with [`Self::predrilled`]: a
+    /// descent into material that no proved hole serves refuses the
+    /// operation by name ([`PREDRILLED_ONLY_REFUSAL`]); it never stands
+    /// down to the helix or ramp. `false` - the default - keeps the asked
+    /// entry there, named.
+    pub predrilled_only: bool,
     /// Height above the material (mm) a plunge rapids down to before it
     /// feeds (held under the retract plane); also where an angle-bounded
     /// ramp starts on the first level. `0` feeds the whole way from the
@@ -139,12 +148,22 @@ pub struct Approach {
     /// the default, every earlier file - steps by the full stepdown and
     /// keeps the remainder in the last step.
     pub equal_steps: bool,
+    /// A typed pre-drilled entry point (#1449, the 2-D pocket only, read
+    /// with [`Self::predrilled`]): a hole that no drilling operation of
+    /// the program proves, taken on the user's explicit choice
+    /// [`TypedHole::exists`] only. `None` - the default - is no typed
+    /// point.
+    pub typed_hole: Option<TypedHole>,
     // --- D: feeds and engagement at entry ---
     /// Feed of ramp, helix and arc descents (mm/min); `0` is the cutting
     /// feed.
     pub ramp_feed: f64,
     /// Feed of the entry's plunges (mm/min); `0` is the op's plunge feed.
     pub plunge_feed: f64,
+    /// Optional feed rate (mm/min) for vertical retracts out of a cut level
+    /// up to that level's rapid-to-feed switch height (#4719, 2D Pocket only).
+    /// `None` (default) keeps rapid vertical retracts unchanged.
+    pub retract_feed: Option<f64>,
     /// Lead-in feed as a percentage of the cutting feed (the contour's
     /// lead-in, a ladder's dive link onto the first cut); `100` is today.
     pub lead_feed_pct: f64,
@@ -218,6 +237,10 @@ pub const AIR_ENTRY_REFUSAL: &str = "entry refused: the start-side pass has no s
 pub const OUTSIDE_AIR_REFUSAL: &str =
     "entry refused: no air room for an Outside entry: set a stock, or choose an Inside start or a Helix, Ramp or Plunge entry";
 
+/// #1449: "pre-drilled only" is on, and a descent into material has no
+/// proved hole to go down.
+pub const PREDRILLED_ONLY_REFUSAL: &str = "entry refused: pre-drilled only is on";
+
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
 pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
@@ -229,6 +252,7 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
                 MICROLIFT_REFUSAL,
                 AIR_ENTRY_REFUSAL,
                 OUTSIDE_AIR_REFUSAL,
+                PREDRILLED_ONLY_REFUSAL,
                 crate::feed_start::FEED_START_REFUSAL,
             ]
             .iter()

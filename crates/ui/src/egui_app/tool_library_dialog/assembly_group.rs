@@ -165,7 +165,7 @@ pub(crate) fn clamp_text(clamp: Clamp, shank_d: f64, u: Unit) -> String {
             u.suffix(),
             er.name
         ),
-        Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } => {
+        Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => {
             format!("{FITS} the shank Ø{s} takes the Ø{} {} bore of the holder.", short(bore, u), u.suffix())
         }
     }

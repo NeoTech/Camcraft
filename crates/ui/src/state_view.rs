@@ -8,6 +8,7 @@
 //! #2958: the line width and the anti-aliasing are kept the same way;
 //! every write takes all the view settings, so one never resets another.
 //! #4563: the UI scale is kept the same way.
+//! #5499: so is the ribbon's fold state.
 //! Provenance: our own wiring over our own app::view; no HSMWorks material.
 
 use std::path::Path;
@@ -40,6 +41,7 @@ impl State {
         self.line_width = prefs.line_width;
         self.antialias = prefs.antialias;
         self.ui_scale = prefs.ui_scale;
+        self.ribbon_view.folded = prefs.ribbon_folded;
         self.view_store = Some(path.to_path_buf());
         if let Some(why) = note {
             self.status = why;
@@ -71,6 +73,7 @@ impl State {
             line_width: self.line_width,
             antialias: self.antialias,
             ui_scale: self.ui_scale,
+            ribbon_folded: self.ribbon_view.folded,
         };
         let _ = view::save(path, &prefs);
     }
@@ -95,6 +98,12 @@ impl State {
         self.ui_scale = next;
         self.persist_view();
         self.status = format!("UI scale: {}", next.word());
+    }
+
+    /// #5499: fold the ribbon to its tab row, or open it; kept at once.
+    pub(crate) fn set_ribbon_folded(&mut self, folded: bool) {
+        self.ribbon_view.folded = folded;
+        self.persist_view();
     }
 
     /// #2958: choose the anti-aliasing. A sample count that this graphics

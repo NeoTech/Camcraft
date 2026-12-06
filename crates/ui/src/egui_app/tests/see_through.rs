@@ -13,8 +13,7 @@
 //! Gate map: covers ui::display_mode, ui::egui_app::display_menu,
 //! ui::feature_click, ui::state_view.
 
-use egui_kittest::kittest::{NodeT, Queryable};
-
+use super::display_mode_pick::{mode_combo, pick_mode};
 use super::one_pick_rule::{op_click, over_a_hidden_edge};
 use super::*;
 use crate::state::DisplayMode;
@@ -34,18 +33,13 @@ fn open_menu() -> Harness<'static, ShellUi> {
 #[test]
 fn the_see_through_entry_exists_sets_its_mode_and_shows_the_check() {
     let mut h = open_menu();
-    assert!(h.query_by_label(LABEL).is_some(), "the entry {LABEL:?} exists");
-    h.get_by_label(LABEL).click();
-    h.run_steps(2);
+    pick_mode(&mut h, DisplayMode::WireframeSeeThrough);
     let mode = h.state().state.display;
     assert_eq!(mode, DisplayMode::WireframeSeeThrough, "the entry sets its mode");
     assert_eq!(mode.key(), KEY);
     assert_eq!(mode.label(), LABEL);
     assert!(!mode.tooltip().is_empty(), "the entry has a tooltip");
-    for other in DisplayMode::ALL {
-        let want = if other == mode { egui::accesskit::Toggled::True } else { egui::accesskit::Toggled::False };
-        assert_eq!(h.get_by_label(other.label()).accesskit_node().toggled(), Some(want), "{:?}", other.label());
-    }
+    assert_eq!(mode_combo(&h).value().as_deref(), Some(LABEL), "the drop-down shows the mode");
     assert_ne!(mode, DisplayMode::Wireframe, "the hidden-line wireframe stays its own mode");
     assert!(h.state().state.pending.is_empty(), "a display mode is view state, never a command");
 }

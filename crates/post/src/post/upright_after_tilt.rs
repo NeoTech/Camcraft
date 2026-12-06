@@ -96,7 +96,7 @@ fn is_live_tool(chunk: &[Record]) -> bool {
 
 fn text(op: &str, prev: &str) -> String {
     format!(
-        "operation {op:?} follows the tilted operation {prev:?} and states no rotary angles - the post script does not declare uprightReturn = true, so nothing returns the rotaries to zero at a safe height and the cut would run at the old tilt; post with a script that declares uprightReturn (fanuc, doosan-dnm, mach4, tormach) or add the return to the script and declare it"
+        "operation {op:?} follows the tilted operation {prev:?} and states no rotary angles - the post script does not declare uprightReturn = true, so nothing returns the rotaries to zero at a safe height and the cut would run at the old tilt; post with a script that declares uprightReturn (fanuc, doosan-dnm, haas, mach4, tormach) or add the return to the script and declare it"
     )
 }
 

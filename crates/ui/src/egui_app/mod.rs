@@ -55,7 +55,9 @@ mod donate;
 pub(crate) mod home;
 mod tips;
 // #2428: top-band Settings dropdown and startup update-available notice.
+mod settings_about;
 mod settings_drop;
+pub(crate) mod settings_graphics;
 pub(crate) mod settings_moved;
 pub(crate) mod settings_window;
 // #4563: the UI scale (egui zoom) and its keys.
@@ -65,6 +67,7 @@ mod machine_page;
 mod tool_list_page;
 mod stock_page;
 mod stock_profiles;
+mod stock_text;
 mod stock_quick_op;
 mod dxf_units_dialog;
 mod dxf_drop;
@@ -102,6 +105,8 @@ mod machine_edm_editor;
 mod machine_grid;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
+// #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
+pub(crate) mod issues_card;
 // #867: the one copyable error widget.
 pub(crate) mod error_text;
 // pub(crate) for the same reason: `State::machines_pane` (#287).
@@ -113,7 +118,7 @@ pub(crate) mod machine_axis_chain;
 pub(crate) mod machine_file_editor;
 mod feeds_page;
 mod spindle_row;
-mod approach_page;
+pub(crate) mod approach_page;
 mod lead_page;
 mod start_exit_rows;
 mod turning_start_exit_rows;
@@ -123,6 +128,7 @@ mod painted;
 mod sim_steps;
 mod ribbon_cell;
 mod tree_badges;
+pub(crate) mod tree_state;
 mod tree_glyphs;
 mod pages;
 // #739: the WCS page, split out of pages.rs.
@@ -229,6 +235,7 @@ pub(crate) use pockets_page::row_text as pockets_row_text;
 mod probe_page;
 // #670: the Plasma Profile's page.
 mod plasma_page;
+mod plasma_rules_page;
 mod waterjet_page;
 mod sheet_tabs_page;
 // #4081: the Laser Profile's page.
@@ -308,6 +315,8 @@ pub(crate) mod shell_window;
 pub(crate) mod shell_web;
 // #31: the 3D pass and repaint law both shells share.
 pub(crate) mod view_pass;
+// #5354: the view under the cards - the visible view's lens in the ground.
+pub(crate) mod view_lens;
 // pub past egui_app from M6.1 C: the switcher's resolution seam
 // (state.rs) installs the live table, the format tests read the
 // columns beside their parser, and every draw site already read
@@ -325,6 +334,12 @@ pub(crate) mod display_menu;
 pub(crate) mod move_handles;
 pub(crate) mod turn_handles;
 pub(crate) mod viewport_layout;
+// #5231 (revD slice 5): the hint line under the Display pill and the
+// heights key card at the view's top-left.
+pub(crate) mod viewport_hint;
+pub(crate) mod heights_key;
+// #5505 (revD slice 11): the move-type key card, same place as the heights key.
+pub(crate) mod move_key;
 pub(crate) mod world;
 mod world_verts;
 
@@ -406,6 +421,8 @@ mod plasma_ribbon_tests;
 mod waterjet_ribbon_tests;
 #[cfg(test)]
 mod sheet_tabs_page_tests;
+#[cfg(test)]
+mod plasma_rules_page_tests;
 #[cfg(test)]
 mod machine_mode_tests;
 #[cfg(test)]

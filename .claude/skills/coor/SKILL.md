@@ -43,7 +43,7 @@ with a verb word. Send it as a direct message (`--to <agent id>`), not to
 | `ORDER <task> [#N] [<full sha>] [until <condition>]` | work inside the rules: take this PR, start the monitor again, release a slot, do this before that | does it, or refuses and names the rule |
 | `HOLD <scope>: <reason>` | stop an action. The scope is `merges`, `#N` or `all`; without a scope it stops merges only. `STOP` at the start of a line is read as `HOLD` | stops at once, then checks GitHub. The `HOLD` ends after 4 hours unless its sender sends it again |
 | `GO [<what>]` | end a `HOLD` | continues, if the sender of the `HOLD` or the maintainer session sent it. The maintainer session can end each `HOLD` |
-| `FREEZE <version>` | a cut is in progress | merges nothing to `main` except the listed items |
+| `FREEZE <what>` | stop the merges until `UNFREEZE`. A cut sends none (AGENTS.md **No cut freeze**) | merges nothing to `main` |
 | `UNFREEZE` | end a `FREEZE` | continues, if the sender of the `FREEZE` or the maintainer session sent it |
 | `STATUS` | report the state of your tasks | answers `STATUS: <one line>` |
 | `ASK: <question> \| recommend: <option> \| why` | a question for the maintainer session, one time | does not wait: it continues with other work |
@@ -89,7 +89,8 @@ example `STATUS: limit reached` (`self-assess-compute` skill).
 - An order **never** does one of these:
   - approve a merge or a review, or set `merge-ready`;
   - approve a merge that waits for the maintainer: a safety, `P1`,
-    breaking, outside or `.github/` PR;
+    breaking, high-risk or `.github/` PR, or an outside PR that is not
+    ordinary;
   - lift or weaken a rule of `AGENTS.md`, or permit a merge that waits for
     the maintainer;
   - claim an issue for a different agent;
@@ -427,8 +428,8 @@ coor queue merge audit --base main --since 24h
 - **Manual hold.** The holder of `coordinator:main`, or an admin, sets the
   hold for the whole channel: `coor queue merge hold --hold true --reason
   <text>`, and clears it with `--hold false --reason <text>`. The merger
-  uses it for a hold that the broker does not show: the post-merge hold of
-  a batch, a cut, a maintainer hold (AGENTS.md **Merge queue**). Clear it
+  uses it for a hold that the broker does not show: the **Post-merge
+  hold**, a maintainer hold (AGENTS.md **Merge queue**). Clear it
   only after the check that it waited for. The field `hold` of
   `coor queue merge list` shows it.
 - `coor queue merge audit --base main --since 24h` lists the PRs merged

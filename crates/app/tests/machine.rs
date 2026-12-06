@@ -51,12 +51,18 @@ mod laser_profile;
 // #4081: the Laser Profile through the Grbl laser post.
 #[path = "machine/laser_post.rs"]
 mod laser_post;
+// #4081: the Laser Profile on a placed DXF sketch.
+#[path = "machine/laser_dxf.rs"]
+mod laser_dxf;
 // #3406: part-in-spindle mode and table tool stations on a mill.
 #[path = "machine/part_in_spindle.rs"]
 mod part_in_spindle;
 // #3638: the optional `kinematics.default.urdf` block.
 #[path = "machine/urdf_block.rs"]
 mod urdf_block;
+// #5329: each tool change judged over a rotary's swept work.
+#[path = "machine/tool_change_clearance.rs"]
+mod tool_change_clearance;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;
@@ -66,6 +72,10 @@ mod trunnion_fields;
 // #4500: the tilt-head replay turns the chain's joint angles.
 #[path = "machine/tilt_replay.rs"]
 mod tilt_replay;
+// #5191: the Haas post's A that turns inside an operation (G93) on the
+// VF-2 + HRT210, in this suite's directory (#3187).
+#[path = "machine/haas_wrapped_a.rs"]
+mod haas_wrapped_a;
 
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()
