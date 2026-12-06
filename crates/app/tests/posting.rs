@@ -14,8 +14,9 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-    SelectPost, SetSetupWorkOffset, SetStock, SetWcsOrigin,
+    AddTool, ApplyCuttingData, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation,
+    History, ImportModel, LoadMachine, SelectPost, SetSetupWorkOffset, SetSetupWorkholdingRpm,
+    SetStock, SetWcsOrigin, SetWorkMaterial,
 };
 use camcraft_app::drilling::CycleChoice;
 use camcraft_app::geo2d::Point2;
@@ -1029,4 +1030,122 @@ fn an_arc_lead_at_a_hole_corner_neither_gouges_nor_blocks_the_post() {
         posted.as_ref().err()
     );
     posted.expect("a clean contour posts");
+}
+
+#[test]
+fn operation_spindle_rpm_override_posts_checks_limits_and_setup_sheet() {
+    let world = new_world();
+    let mut history = History::default();
+    box_stock(&world, &mut history, 60.0, 60.0, 20.0);
+    add_tool(&world, &mut history, "EM-0400-2FL"); // catalog 12000 rpm
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    history.execute(
+        &world,
+        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params())
+            .expect("create Face1"),
+    );
+    history.execute(
+        &world,
+        CreateOperation::with_spindle_rpm(
+            &world,
+            "Face2",
+            "EM-0400-2FL",
+            SrcRef::Stock,
+            face_params(),
+            Some(4500.0),
+            false,
+        )
+        .expect("create Face2"),
+    );
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("gen1"));
+    history.execute(&world, GenerateOperation::new(&world, "Face2").expect("gen2"));
+
+    // Both operations share EM-0400-2FL: Face1 posts 12000, Face2 posts 4500.
+    let path = tmp_nc("op_spindle_override");
+    posting::post_setup(&world, &path).expect("posts with no machine limit");
+    let nc = std::fs::read_to_string(&path).expect("nc");
+    let _ = std::fs::remove_file(&path);
+    assert!(nc.contains("S12000"), "blank op uses tool rpm:\n{nc}");
+    assert!(nc.contains("S4500"), "override op uses its own rpm:\n{nc}");
+
+    // Setup sheet prints each operation's effective speed.
+    let sheet = camcraft_app::setup_sheet::render(&world, None).expect("sheet");
+    let face1_line = sheet.lines().find(|l| l.contains("Face1")).expect("Face1 row");
+    let face2_line = sheet.lines().find(|l| l.contains("Face2")).expect("Face2 row");
+    assert!(face1_line.contains("12000"), "{face1_line}");
+    assert!(face2_line.contains("4500"), "{face2_line}");
+
+    // Machine limits judge each operation by its effective speed (Face1 12000 fails 10000 max; Face2 4500 passes).
+    let tight = camcraft_app::machine::Machine {
+        model: "TestMill 1".into(),
+        vendor: "CamCraft Testbench".into(),
+        spindle_min: Some(2000.0),
+        spindle_max: Some(10000.0),
+        ..Default::default()
+    };
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "tight.mch".into(), Some(tight.clone())).expect("sane"),
+    );
+    let check = camcraft_app::machine::check_document(&world, &tight).expect("check");
+    assert!(check.problems.iter().any(|p| p.starts_with("Face1:") && p.contains("above the machine's 10000")), "{:?}", check.problems);
+    assert!(!check.problems.iter().any(|p| p.starts_with("Face2:")), "Face2 4500 is inside 2000..10000: {:?}", check.problems);
+
+    // Lowering Face2 below machine minimum refuses Face2 by name, and cutting-data notes flag it.
+    history.execute(&world, EditOperationParams::with_spindle_rpm(&world, "Face2", Some(1500.0)).expect("low override"));
+    let check_low = camcraft_app::machine::check_document(&world, &tight).expect("check low");
+    assert!(check_low.problems.iter().any(|p| p.starts_with("Face2:") && p.contains("below the machine's 2000")), "{:?}", check_low.problems);
+    let f2_entity = model::find_by_name(&world, "Face2").expect("Face2");
+    let f2_op = model::operation_of(&world, &f2_entity).expect("op");
+    let tool = model::tool_of(&world, &model::find_by_name(&world, "EM-0400-2FL").expect("t")).expect("tool");
+    let notes = camcraft_app::cutting::spindle_override_notes(&world, &f2_op, &tool);
+    assert!(notes.iter().any(|n| n.contains("below TestMill 1's minimum 2000")), "{notes:?}");
+
+    // ApplyCuttingData updates Face2's override without mutating EM-0400-2FL for Face1.
+    history.execute(&world, LoadMachine::new(&world, String::new(), None).expect("clear machine"));
+    history.execute(&world, SetWorkMaterial::new(&world, Some(camcraft_app::tools::WorkMaterial::Aluminium6061)).expect("mat"));
+    history.execute(&world, ApplyCuttingData::new(&world, "Face2").expect("apply"));
+    let tool_after = model::tool_of(&world, &model::find_by_name(&world, "EM-0400-2FL").expect("t")).expect("tool");
+    assert_eq!(tool_after.rpm, 12000.0, "shared tool rpm stays untouched");
+    let f2_after = model::operation_of(&world, &f2_entity).expect("op");
+    assert!(f2_after.spindle_rpm.is_some_and(|r| (r - 1500.0).abs() > 1.0), "override updated to suggestion: {:?}", f2_after.spindle_rpm);
+
+    // Workholding rpm limit (#1031) judges turning G97 override too.
+    let mill_turn = camcraft_app::machine::Machine {
+        model: "TestTurn 1".into(),
+        vendor: "CamCraft Testbench".into(),
+        kind: Some("mill-turn".into()),
+        ..Default::default()
+    };
+    history.execute(&world, LoadMachine::new(&world, "millturn.mch".into(), Some(mill_turn)).expect("mill-turn"));
+    let (turn_name, mut turn_tool) = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(_, t)| t.kind == camcraft_app::tools::ToolKind::Turning)
+        .expect("turning tool in catalog");
+    turn_tool.rpm = 1800.0;
+    history.execute(&world, AddTool::new(&world, turn_name, turn_tool.clone()).expect("turn tool"));
+    let turn_params = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::ProfileRough.ordinal());
+    history.execute(
+        &world,
+        CreateOperation::with_spindle_rpm(&world, "Turn1", turn_name, SrcRef::Stock, turn_params, Some(3500.0), false)
+            .expect("create turn"),
+    );
+    model::find_by_name(&world, "Turn1")
+        .expect("Turn1")
+        .entity_view(&world)
+        .set(camcraft_app::schema::Toolpath::new(Default::default(), Vec::new()));
+    history.execute(&world, SetSetupWorkholdingRpm::new(&world, "Setup1", Some(2500.0)).expect("wh"));
+    let wh_probs = camcraft_app::setup_workholding::program_problems(&world);
+    assert!(wh_probs.iter().any(|p| p.contains("Turn1") && p.contains("3500") && p.contains("2500")), "{wh_probs:?}");
+    history.execute(&world, EditOperationParams::with_spindle_rpm(&world, "Turn1", Some(2200.0)).expect("lower turn"));
+    assert!(camcraft_app::setup_workholding::program_problems(&world).is_empty());
+
+    // Turning tool max_rpm refusal on override.
+    let mut capped = turn_tool;
+    capped.turning = Some(camcraft_app::tools::TurningData { vc: 180.0, feed_per_rev: 0.2, max_rpm: Some(3000.0) });
+    history.execute(&world, camcraft_app::commands::ChangeTool::new(&world, turn_name, capped).expect("cap tool"));
+    let err = EditOperationParams::with_spindle_rpm(&world, "Turn1", Some(3200.0))
+        .err()
+        .expect("above tool max_rpm must refuse");
+    assert!(err.to_string().contains("turning max rpm 3000"), "{err}");
 }

@@ -631,6 +631,10 @@ pub struct Operation {
     /// the post (and the program sim that judges it) skip it; it still
     /// generates, and un-suppressing restores it as it was.
     pub suppressed: bool,
+    /// Optional per-operation spindle speed override in rpm (#5172).
+    /// `None` uses the mounted tool's `Tool::rpm` (byte-identical to
+    /// existing documents).
+    pub spindle_rpm: Option<f64>,
 }
 
 /// Why the last generation of an operation failed (#4480). Written only by

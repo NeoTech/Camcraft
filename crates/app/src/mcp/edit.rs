@@ -250,6 +250,26 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     }))
 }
 
+/// Extract an optional `spindle_rpm` override from a JSON `params` patch (#5172),
+/// returning `(Some(Option<f64>) if present, remaining patch without `spindle_rpm`)`.
+fn split_spindle_rpm(patch: &Value) -> Result<(Option<Option<f64>>, Value), String> {
+    let Value::Object(map) = patch else {
+        return Err("\"params\" must be an object of fields".into());
+    };
+    let mut rest = map.clone();
+    let rpm = match rest.remove("spindle_rpm") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(v) => {
+            let r = v.as_f64().ok_or_else(|| {
+                "bad params patch: spindle_rpm must be a positive number or null".to_owned()
+            })?;
+            Some(Some(r))
+        }
+    };
+    Ok((rpm, Value::Object(rest)))
+}
+
 pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let kind = kind_index(req_str(a, "kind")?)?;
     // A kind that mounts no library tool (the Wire Contour, #1108) takes
@@ -279,13 +299,22 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         // an explicit params patch below still wins.
         crate::cutting_rows::seed_feed_for_tool(&env.world, &mut params, &t);
     }
-    let named_entry = a.get("params").and_then(Value::as_object).is_some_and(|p| p.contains_key("entry"));
+    let mut spindle_rpm = None;
+    let mut named_entry = false;
     if let Some(patch) = a.get("params") {
-        params = patched(&params, patch)?;
+        let (rpm, rest) = split_spindle_rpm(patch)?;
+        spindle_rpm = rpm.flatten();
+        named_entry = rest.as_object().is_some_and(|p| p.contains_key("entry"));
+        if !rest.as_object().is_some_and(|m| m.is_empty()) {
+            params = patched(&params, &rest)?;
+        }
     }
-    let cmd = CreateOperation::with_named_entry(&env.world, &name, tool, src, params, named_entry).map_err(cmd_err)?;
+    let cmd = CreateOperation::with_spindle_rpm(&env.world, &name, tool, src, params, spindle_rpm, named_entry).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
+    if let Some(rpm) = spindle_rpm {
+        out["spindle_rpm"] = json!(rpm);
+    }
     clearance_warning(env, &name, &mut out);
     Ok(out)
 }
@@ -296,26 +325,44 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     let patch = a.get("params").ok_or("\"params\" is required")?;
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
-    let named_entry = patch.as_object().is_some_and(|p| p.contains_key("entry"));
-    let next = patched(&op.params, patch).map_err(|error| {
-        // #3476: suggest only a lossless, matching-kind patch that the edit door accepts.
-        // Constructing the command validates it; only history.execute changes the job.
-        let tagged = project::params_to_json(&op.params);
-        let Some(fields) = tagged.as_object().and_then(|t| t.keys().next())
-            .and_then(|kind| patch.as_object().filter(|p| p.len() == 1)?.get(kind))
-            .filter(|fields| fields.is_object()) else { return error; };
-        let Ok(next) = patched(&op.params, fields) else { return error; };
-        let explicit_entry = fields.as_object().is_some_and(|p| p.contains_key("entry"));
-        if EditOperationParams::with_named_entry(&env.world, &key, next, explicit_entry).is_err() {
-            return error;
+    let (spindle_rpm, rest) = split_spindle_rpm(patch)?;
+    let rest_empty = rest.as_object().is_some_and(|m| m.is_empty());
+    let named_entry = rest.as_object().is_some_and(|p| p.contains_key("entry"));
+    if rest_empty && let Some(next_rpm) = spindle_rpm {
+        let cmd = EditOperationParams::with_spindle_rpm(&env.world, &key, next_rpm).map_err(cmd_err)?;
+        env.history.execute(&env.world, cmd);
+    } else {
+        let next = patched(&op.params, &rest).map_err(|error| {
+            // #3476: suggest only a lossless, matching-kind patch that the edit door accepts.
+            // Constructing the command validates it; only history.execute changes the job.
+            let tagged = project::params_to_json(&op.params);
+            let Some(fields) = tagged.as_object().and_then(|t| t.keys().next())
+                .and_then(|kind| rest.as_object().filter(|p| p.len() == 1)?.get(kind))
+                .filter(|fields| fields.is_object()) else { return error; };
+            let Ok(next) = patched(&op.params, fields) else { return error; };
+            let explicit_entry = fields.as_object().is_some_and(|p| p.contains_key("entry"));
+            if EditOperationParams::with_named_entry(&env.world, &key, next, explicit_entry).is_err() {
+                return error;
+            }
+            let call = json!({ "name": name, "params": fields });
+            format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
+        })?;
+        let cmd = match spindle_rpm {
+            Some(next_rpm) => EditOperationParams::with_params_and_spindle_rpm(&env.world, &key, next, next_rpm, named_entry),
+            None => EditOperationParams::with_named_entry(&env.world, &key, next, named_entry),
         }
-        let call = json!({ "name": name, "params": fields });
-        format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
-    })?;
-    let cmd = EditOperationParams::with_named_entry(&env.world, &key, next, named_entry).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let params = model::operation_of(&env.world, &e).map(|o| project::params_to_json(&o.params));
-    let mut out = json!({ "operation": key, "status": "stale", "params": params });
+        .map_err(cmd_err)?;
+        env.history.execute(&env.world, cmd);
+    }
+    let live_op = model::operation_of(&env.world, &e);
+    let params = live_op.as_ref().map(|o| project::params_to_json(&o.params));
+    let status = crate::operation::status_of(&env.world, &e);
+    let mut out = json!({
+        "operation": key,
+        "status": crate::script::api::st_str(status),
+        "spindle_rpm": live_op.and_then(|o| o.spindle_rpm),
+        "params": params,
+    });
     clearance_warning(env, &key, &mut out);
     Ok(out)
 }

@@ -536,6 +536,9 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
         "setup": op.as_ref().and_then(|o| o.setup.clone()),
         "status": st_str(status),
     });
+    if let Some(rpm) = op.as_ref().and_then(|o| o.spindle_rpm) {
+        row["spindle_rpm"] = json!(rpm);
+    }
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
         let warns: Vec<String> = tp

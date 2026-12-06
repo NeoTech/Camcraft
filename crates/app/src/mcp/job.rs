@@ -100,6 +100,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "tool": op.as_ref().map(|o| o.tool.clone()),
         "source": op.as_ref().map(|o| src_view(&o.src)),
         "coolant": op.as_ref().and_then(|o| serde_json::to_value(o.coolant).ok()),
+        "spindle_rpm": op.as_ref().and_then(|o| o.spindle_rpm),
         "status": api::st_str(status),
         "warnings": warnings,
         "needs_review": needs_review,
@@ -300,6 +301,9 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
                     "default": 0.0
                 }));
                 fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+            }
+            if k.mounts_tool() && k.tool_kinds.iter().any(|t| crate::posting::spins_spindle(*t)) {
+                push_missing_fields(&mut fields, &[("spindle_rpm", "number", Value::Null)]);
             }
             // #3449: every accepted field, optional ones and enum values too.
             let traced = super::kind_fields::complete(&key, &defaults, &mut fields);

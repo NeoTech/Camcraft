@@ -16,6 +16,9 @@ mod row_checks;
 // #4303: the 2D Contour finish records and their conditional version step.
 #[path = "project_roundtrip/contour_finish.rs"]
 mod contour_finish;
+// #5172: per-operation spindle speed override and its conditional version step.
+#[path = "project_roundtrip/op_spindle_rpm.rs"]
+mod op_spindle_rpm;
 // #4480: the stored record of a failed generation.
 #[path = "project_roundtrip/gen_failure.rs"]
 mod gen_failure;

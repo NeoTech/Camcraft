@@ -209,6 +209,32 @@ pub fn posted_rpm(tool: &crate::tools::Tool) -> f64 {
     if matches!(tool.kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire) { 0.0 } else { tool.rpm }
 }
 
+/// Whether `kind` turns a spindle that an operation can override (#5172).
+#[must_use]
+pub const fn spins_spindle(kind: crate::tools::ToolKind) -> bool {
+    !matches!(
+        kind,
+        crate::tools::ToolKind::Probe
+            | crate::tools::ToolKind::Torch
+            | crate::tools::ToolKind::Electrode
+            | crate::tools::ToolKind::Waterjet
+            | crate::tools::ToolKind::Laser
+            | crate::tools::ToolKind::Wire
+    )
+}
+
+/// The spindle speed a program commands for `op` with `tool`, rpm (#5172):
+/// takes `op.spindle_rpm` when set (on a tool that turns a spindle), else
+/// [`posted_rpm`].
+#[must_use]
+pub fn posted_rpm_for(op: &crate::schema::Operation, tool: &crate::tools::Tool) -> f64 {
+    if !spins_spindle(tool.kind) {
+        0.0
+    } else {
+        op.spindle_rpm.unwrap_or(tool.rpm)
+    }
+}
+
 /// Write the singleton. For the `SelectPost` command and the project
 /// reader only.
 pub fn post_set(world: &World, next: &PostRef) {
@@ -1299,7 +1325,7 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
             }),
             _ => None,
         };
-        let rpm = posted_rpm(&tool);
+        let rpm = posted_rpm_for(&op, &tool);
         // Commentary for the program (#257): kinds by their panel
         // labels, the setup by the resolution law (implicit members
         // name the first setup, as the setup sheet does).

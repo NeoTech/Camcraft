@@ -45,13 +45,20 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
             )
         });
     let fed = if holds_retract_feed { grouped.max(RETRACT_FEED_PROJECT_VERSION) } else { grouped };
-    // #1449: "pre-drilled only" on any operation steps above every other
-    // step, the retract feed included: a file with both keys is v94.
+    // #1449: "pre-drilled only" on any operation steps above the retract
+    // feed: a file with both keys is v94.
     let holds_predrilled_only = entities
         .iter()
         .filter_map(|entity| entity.operation.as_ref())
         .any(|op| asks_predrilled_only(&op.params));
-    if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed }
+    let strict = if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed };
+    // #5172: a per-operation spindle speed override steps above every other
+    // step: a file with it is v95, whatever other keys it holds.
+    let holds_op_spindle_rpm = entities
+        .iter()
+        .filter_map(|entity| entity.operation.as_ref())
+        .any(|op| op.spindle_rpm.is_some());
+    if holds_op_spindle_rpm { strict.max(super::file::OP_SPINDLE_RPM_PROJECT_VERSION) } else { strict }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

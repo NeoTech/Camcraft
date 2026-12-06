@@ -36,7 +36,18 @@ impl EditOperationParams {
         params: OpParams,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
-        Self::edit(world, name, params, None, named_entry)
+        Self::edit(world, name, params, None, None, named_entry)
+    }
+
+    /// Edit both parameters and the per-operation spindle speed override in one undo step (#5172).
+    pub fn with_params_and_spindle_rpm(
+        world: &World,
+        name: &str,
+        params: OpParams,
+        spindle_rpm: Option<f64>,
+        named_entry: bool,
+    ) -> Result<Self, CommandError> {
+        Self::edit(world, name, params, None, Some(spindle_rpm), named_entry)
     }
 
     /// The same edit carrying the area controls too (M11.5): one undo
@@ -47,7 +58,23 @@ impl EditOperationParams {
         params: OpParams,
         area: operation::AreaControls,
     ) -> Result<Self, CommandError> {
-        Self::edit(world, name, params, Some(area), false)
+        Self::edit(world, name, params, Some(area), None, false)
+    }
+
+    /// Change only the per-operation spindle speed override (#5172): one
+    /// undo unit. Changing RPM shapes the post's S word and machine/power
+    /// checks without changing the cut geometry, so the stamp survives.
+    pub fn with_spindle_rpm(
+        world: &World,
+        name: &str,
+        spindle_rpm: Option<f64>,
+    ) -> Result<Self, CommandError> {
+        let prev = Self::current(world, name)?;
+        if let Some(rpm) = spindle_rpm {
+            validate_spindle_rpm(world, &prev.tool, &prev.params, rpm)?;
+        }
+        let next = Operation { spindle_rpm, ..prev.clone() };
+        Ok(EditOperationParams { name: name.to_string(), prev, next })
     }
 
     /// Change only the coolant (#112): one undo unit, the parameters and
@@ -103,6 +130,7 @@ impl EditOperationParams {
         name: &str,
         params: OpParams,
         area: Option<operation::AreaControls>,
+        spindle_rpm: Option<Option<f64>>,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
@@ -195,14 +223,62 @@ impl EditOperationParams {
         {
             return Err(CommandError::Invalid(msg));
         }
+        let spindle_rpm = match spindle_rpm {
+            Some(next_rpm) => {
+                if let Some(rpm) = next_rpm {
+                    validate_spindle_rpm(world, &prev.tool, &params, rpm)?;
+                }
+                next_rpm
+            }
+            None => prev.spindle_rpm,
+        };
         let next = Operation {
             params,
             stamp: None,
             area,
+            spindle_rpm,
             ..prev.clone()
         };
         Ok(EditOperationParams { name: name.to_string(), prev, next })
     }
+}
+
+/// Validate a per-operation spindle speed override (#5172): finite, > 0,
+/// on a spindle-turning operation/tool, and within the tool's stated
+/// turning max_rpm when present.
+pub(super) fn validate_spindle_rpm(
+    world: &World,
+    tool_name: &str,
+    params: &OpParams,
+    rpm: f64,
+) -> Result<(), CommandError> {
+    if !(rpm.is_finite() && rpm > 0.0) {
+        return Err(CommandError::Invalid(format!(
+            "spindle speed {rpm} rpm must be finite and over 0"
+        )));
+    }
+    if !params.kind().info().mounts_tool() {
+        return Err(CommandError::Invalid(format!(
+            "a {} operation mounts no spindle tool and cannot override spindle speed",
+            params.kind()
+        )));
+    }
+    if let Some(tool) = model::find_by_name(world, tool_name).and_then(|e| model::tool_of(world, &e)) {
+        if !crate::posting::spins_spindle(tool.kind) {
+            return Err(CommandError::Invalid(format!(
+                "tool '{tool_name}' ({}) turns no spindle and cannot take a spindle speed override",
+                tool.kind
+            )));
+        }
+        if let Some(max_rpm) = tool.turning.and_then(|t| t.max_rpm)
+            && rpm > max_rpm
+        {
+            return Err(CommandError::Invalid(format!(
+                "spindle speed {rpm} rpm is over tool '{tool_name}'s turning max rpm {max_rpm}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 impl Command for EditOperationParams {
@@ -343,15 +419,20 @@ impl EditOperationLinks {
                 // #890: the new tool's row for the document material
                 // seeds the op's milling feed; #2598: a Drill or Thread
                 // op takes the new tool's stated feed (same undo step).
-                if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))
-                    && let Some(p) = crate::cutting_rows::retargeted_params(
+                if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
+                    if !crate::posting::spins_spindle(t.kind) {
+                        next.spindle_rpm = None;
+                    } else if let Some(rpm) = next.spindle_rpm {
+                        validate_spindle_rpm(world, tool, &next.params, rpm)?;
+                    }
+                    if let Some(p) = crate::cutting_rows::retargeted_params(
                         &next.params,
                         &t,
                         crate::stock_material::in_force(world, prev.setup.as_deref()),
                         crate::cutting::material_of(world),
-                    )
-                {
-                    next.params = p;
+                    ) {
+                        next.params = p;
+                    }
                 }
             }
             next.tool = tool.to_string();

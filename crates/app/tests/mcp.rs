@@ -116,6 +116,9 @@ mod multiaxis_deburr_range;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;
+// #5172: per-operation spindle speed override.
+#[path = "mcp/op_spindle_rpm.rs"]
+mod op_spindle_rpm;
 
 use camcraft_app::mcp::{self, Server};
 
