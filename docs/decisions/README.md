@@ -21,6 +21,7 @@ files. This file, `README.md`, stays.
 
 | Issue | Decision | File |
 |---|---|---|
+| #5640 | An include boundary that adds no area to a pocket refuses by name; boundaries edge-on to the tool axis refuse at the door | [5640-tilted-pocket-boundary.md](5640-tilted-pocket-boundary.md) |
 | #5659 | The set-up docs check corrects a stale safety statement that #5697 also edits, and files the two missing guides | [5659-docs-check-set-up.md](5659-docs-check-set-up.md) |
 | #5684 | A cut starts at a split point; main keeps merging; the tag is on the gated release tip | [5684-split-point-cut.md](5684-split-point-cut.md) |
 | #5639 | The Multi-Axis Deburr names its tilt cap and lean by field and range; list_operation_types states the range | [5639-deburr-tilt-range.md](5639-deburr-tilt-range.md) |

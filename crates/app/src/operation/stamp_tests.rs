@@ -219,3 +219,67 @@ fn closed_chamfer_fixture_stamps_separate_sketch_law_at_version_two() {
         }
     }
 }
+
+/// #5640: a pocket whose include lies inside the area it machines now
+/// refuses (`INCLUDE_ADDS_NOTHING`); the old law cut the whole area. A
+/// cache the old law left - the include on the op, the path over the whole
+/// area, the stamp of the version before the bump - reads Stale after a
+/// save and load, never posts, and generated again it refuses by name.
+#[test]
+fn a_redundant_include_cache_saved_before_the_5640_bump_reads_stale_and_does_not_post() {
+    use crate::commands::{CreateOperation, ImportModel};
+    use crate::geometry::{Point3, cube};
+    use crate::operation::{AreaControls, BoundaryMode, BoundaryShape, ExtraBoundary, FeatureSel, GeoSel, Height};
+    const TOOL: &str = "EM-1000-4FL";
+    let world = crate::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(60.0, 40.0, 10.0))));
+    h.execute(&world, ImportModel::from_mesh("mark", cube(Point3::new(10.0, 10.0, -31.0), Point3::new(30.0, 30.0, -30.0))));
+    h.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
+    let mut params = crate::operation::seed_params(crate::operation::OpType::Pocket.ordinal());
+    if let OpParams::Pocket { top_z, bottom_z, clearance_z, retract_z, stepdown, .. } = &mut params {
+        *top_z = Height::fixed(10.0);
+        *bottom_z = Height::fixed(5.0);
+        *clearance_z = Height::fixed(40.0);
+        *retract_z = None;
+        *stepdown = 5.0;
+    }
+    h.execute(&world, CreateOperation::new(&world, "P", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "P").expect("generate"));
+    let e = crate::model::find_by_name(&world, "P").expect("the op");
+    assert_eq!(status_of(&world, &e), OpStatus::Ok, "the whole-area path is current");
+
+    let mark = crate::model::find_by_name(&world, "mark").expect("mark");
+    let features = crate::model::features_of(&world, &mark).expect("features");
+    let face = features.faces.iter().find(|f| f.normal[2].abs() > 0.99).map(|f| f.id).expect("a flat face");
+    let mut op = crate::model::operation_of(&world, &e).expect("op");
+    op.area = AreaControls {
+        extra: vec![ExtraBoundary {
+            mode: BoundaryMode::Include,
+            shape: BoundaryShape::Picks(vec![GeoSel { entity: "mark".into(), feature: FeatureSel::Face(face) }]),
+        }],
+        ..Default::default()
+    };
+    // The cache the old law left carries the stamp of version 3; the
+    // #5640 bump must stand above it.
+    const { assert!(GENERATOR_OUTPUT_VERSION >= 4, "#5640 bumped the generator-output version to 4") };
+    op.stamp = op_stamp_at(&world, &op, "P", 3);
+    assert!(op.stamp.is_some(), "the old version digests");
+    assert_ne!(op.stamp, op_stamp(&world, &op, "P"), "the bump separates the old cache from a fresh one");
+    e.entity_view(&world).set(op);
+
+    let path = std::env::temp_dir().join(format!("camcraft-5640-pre-bump-{}.camproj", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    crate::project::save(&world, &path).expect("save");
+    let back = crate::world::new_world();
+    crate::project::load(&back, &path).expect("load the pre-bump file");
+    let _ = std::fs::remove_file(&path);
+    let e = crate::model::find_by_name(&back, "P").expect("the op loads");
+    assert!(crate::model::toolpath_nonempty(&back, &e), "the old whole-area path came back with the file");
+    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache saved before the bump reads stale");
+    let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache never posts");
+    assert!(err.contains("P: inputs moved since generation"), "{err}");
+    let op = crate::model::operation_of(&back, &e).expect("op");
+    let err = crate::operation::generate(&back, &op, "P").map(|_| ()).expect_err("generated again it refuses");
+    assert!(err.to_string().contains(crate::operation::INCLUDE_ADDS_NOTHING), "{err}");
+}

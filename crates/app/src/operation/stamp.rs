@@ -23,7 +23,10 @@ use super::*;
 /// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and
 /// a radial through hole stopped without the drill point; a cache with the
 /// old pecks or the old depth reads Stale.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 3;
+/// 4 (#5640): a pocket-family include that adds no area refuses by name
+/// (`INCLUDE_ADDS_NOTHING`) instead of cutting the whole area; a cache
+/// generated under the old law reads Stale and the post refuses it.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 4;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
@@ -45,7 +48,7 @@ pub fn current_stamp(
 /// The digest at an explicit generator-output version - the test seam for
 /// the #3704 rule: version - 1 is the stamp a document saved before a bump
 /// carries.
-fn stamp_at(
+pub(super) fn stamp_at(
     world: &World,
     tool_name: &str,
     src: &SrcRef,
