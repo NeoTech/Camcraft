@@ -314,3 +314,35 @@ fn caption_clamps_out_of_range_font_caption() {
     assert_eq!(painted_caption_size(100.0), hi);
     assert_eq!(painted_caption_size(f32::NAN), lo);
 }
+
+#[test]
+fn ribbon_overflow_menu_reaches_hidden_groups_at_1024x640() {
+    use egui::accesskit::Role;
+    let mut harness = Harness::builder()
+        .with_size(Vec2::new(1024.0, 640.0))
+        .build_ui_state(frame, ShellUi::seeded());
+    harness.run();
+
+    let strip = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1024.0, super::super::shell::RIBBON_H));
+    let pal = theme::current();
+    let plan = panes::ribbon_plan(camcraft_app::machine::Kind::Mill, &[]);
+    let (cells, _, _, _) = panes::ribbon_cells(strip, &pal, &plan);
+    for c in &cells {
+        assert!(
+            c.rect.right() <= strip.right(),
+            "cell {:?} overflows strip right ({} > {})",
+            c.cmd,
+            c.rect.right(),
+            strip.right()
+        );
+    }
+
+    let mut narrow_h = Harness::builder()
+        .with_size(Vec2::new(560.0, 640.0))
+        .build_ui_state(frame, ShellUi::seeded());
+    narrow_h.run();
+    narrow_h.get_by_role_and_label(Role::Button, "»").click();
+    narrow_h.run_steps(2);
+    assert!(narrow_h.query_by_label("Panels").is_some(), "Panels reachable via overflow menu");
+    assert!(narrow_h.query_by_label("Theme").is_some(), "Theme reachable via overflow menu");
+}

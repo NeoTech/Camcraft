@@ -63,21 +63,51 @@ pub(in crate::egui_app) type RibbonGeom = (Vec<Cell>, Vec<(f32, f32, &'static st
 /// (`BUTTON_MIN_W`). Only when the row does not fit at that width does the
 /// tail of a section fold behind its labeled door ("More"), whose
 /// dropdown lists every kind behind it; fixed commands never fold. If the
-/// fixed commands and the doors still do not fit, the cells shrink to
-/// FLOOR_W and the row overflows on purpose rather than hide a command.
+/// fixed commands and the doors still do not fit, trailing groups fold
+/// into the `"»"` overflow menu.
+#[cfg(test)]
 pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group]) -> RibbonGeom {
+    ribbon_layout_with_overflow(strip, pal, plan).0
+}
+
+pub(in crate::egui_app) fn ribbon_layout_with_overflow(
+    strip: Rect,
+    pal: &Tokens,
+    plan: &[Group],
+) -> (RibbonGeom, Option<(Rect, Vec<Group>)>) {
     const FLOOR_W: f32 = 40.0;
     const BUILD_BADGE_W: f32 = 310.0;
-    let n_groups = plan.len();
-    let fixed: usize = plan.iter().filter(|g| g.section.is_none()).map(|g| g.cells.len()).sum();
-    let kinds: usize = plan.iter().filter(|g| g.section.is_some()).map(|g| g.cells.len()).sum();
+    let group_slots = |g: &Group| -> usize {
+        if g.section.is_some() {
+            usize::from(!g.cells.is_empty())
+        } else {
+            g.cells.len()
+        }
+    };
+    let fit_count = (1..=plan.len())
+        .rev()
+        .find(|&k| {
+            let has_overflow = k < plan.len();
+            let tg = k + usize::from(has_overflow);
+            let tc: usize = plan[..k].iter().map(group_slots).sum::<usize>() + usize::from(has_overflow);
+            let ov = 2.0 * PAD_H + (tc.saturating_sub(tg)) as f32 * GAP + (tg.saturating_sub(1)) as f32 * (GAP + 2.0);
+            ov + tc as f32 * FLOOR_W <= strip.width()
+        })
+        .unwrap_or(1.min(plan.len()));
+    let fitted = &plan[..fit_count];
+    let overflow_groups: Vec<Group> = plan[fit_count..].to_vec();
+    let has_overflow = !overflow_groups.is_empty();
+    let n_groups = fitted.len() + usize::from(has_overflow);
+    let fixed: usize = fitted.iter().filter(|g| g.section.is_none()).map(|g| g.cells.len()).sum();
+    let kinds: usize = fitted.iter().filter(|g| g.section.is_some()).map(|g| g.cells.len()).sum();
+    let extra = usize::from(has_overflow);
     let overhead = |n_cells: usize| {
         2.0 * PAD_H
             + n_cells.saturating_sub(n_groups) as f32 * GAP
             + n_groups.saturating_sub(1) as f32 * (GAP + 2.0)
     };
     let need = |n_cells: usize, w: f32| overhead(n_cells) + n_cells as f32 * w;
-    let all = fixed + kinds;
+    let all = fixed + kinds + extra;
     // The build label takes the largest of its three sizes that leaves
     // every cell at full width, else none: the buttons come first.
     let badge_w = [BUILD_BADGE_W, 165.0, 75.0]
@@ -87,17 +117,17 @@ pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group
     let room = strip.width() - badge_w;
     // How many kinds stand inline: every one when the row fits at the
     // narrowest button, else as many as fit beside one door per section.
-    let doors = plan.iter().filter(|g| g.section.is_some() && !g.cells.is_empty()).count();
+    let doors = fitted.iter().filter(|g| g.section.is_some() && !g.cells.is_empty()).count();
     let mut inline = kinds;
     if room < need(all, BUTTON_MIN_W) {
-        while inline > 0 && room < need(fixed + inline + doors, BUTTON_MIN_W) {
+        while inline > 0 && room < need(fixed + inline + doors + extra, BUTTON_MIN_W) {
             inline -= 1;
         }
     }
     // Each section group keeps its head inline, in plan order, until the
     // inline budget is spent; the rest is its folded tail.
     let mut budget = inline;
-    let groups: Vec<(&Group, Vec<Cmd>, Vec<Cmd>)> = plan
+    let groups: Vec<(&Group, Vec<Cmd>, Vec<Cmd>)> = fitted
         .iter()
         .map(|g| match g.section {
             Some(_) => {
@@ -111,8 +141,11 @@ pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group
     let n_cells: usize = groups
         .iter()
         .map(|(_, shown, hidden)| shown.len() + usize::from(!hidden.is_empty()))
-        .sum();
-    let cell_w = ((room - overhead(n_cells)) / n_cells.max(1) as f32).clamp(FLOOR_W, pal.cell_w.max(FLOOR_W));
+        .sum::<usize>()
+        + extra;
+    let overhead = overhead(n_cells);
+    let cell_w = ((strip.width() - overhead - badge_w) / n_cells.max(1) as f32)
+        .clamp(FLOOR_W, pal.cell_w);
     // The cells start below the tab row and its gap, both theme tokens.
     let cell_top = strip.top() + pal.ribbon_tab_h + pal.ribbon_cell_top_gap;
     let mut cells = Vec::new();
@@ -197,7 +230,13 @@ pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group
             dividers.push(x - (GAP + 2.0) / 2.0 - 1.0);
         }
     }
-    (cells, captions, dividers, drops)
+    let overflow = if has_overflow {
+        let rect = Rect::from_min_size(egui::Pos2::new(x, cell_top), Vec2::new(cell_w, pal.cell_h));
+        Some((rect, overflow_groups))
+    } else {
+        None
+    };
+    ((cells, captions, dividers, drops), overflow)
 }
 
 /// The View door's rows under `button` in `strip` - the one geometry the
