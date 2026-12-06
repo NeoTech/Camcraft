@@ -102,9 +102,7 @@ fn the_fixtures_page_is_laid_out_in_groups_like_the_wcs_page() {
     let pane = h
         .state()
         .dock
-        .iter_leaves()
-        .find(|(_, l)| l.tabs.contains(&Tab::Properties))
-        .map(|(_, l)| l.viewport)
+        .body_of(&Tab::Properties)
         .expect("the properties leaf");
     for l in ["cube", "Place…", "Locate part…", "Unmark", "Delete", "Place on plate…"] {
         let n: Vec<egui::Rect> = h.query_all_by_label(l).map(|n| n.rect()).filter(|r| pane.contains(r.center())).collect();

@@ -82,6 +82,11 @@ impl SetStock {
         shape: StockShape,
         location: Location,
     ) -> Result<Self, CommandError> {
+        if model::find_by_name(world, &stock_name).is_none()
+            && !model::name_is_free(world, &stock_name)
+        {
+            return Err(CommandError::NameConflict(stock_name));
+        }
         if !shape.is_sane() {
             return Err(CommandError::Invalid(format!(
                 "stock parameters must be finite and positive: {shape:?}"

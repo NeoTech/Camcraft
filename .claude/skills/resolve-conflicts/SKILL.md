@@ -5,6 +5,8 @@ description: Re-check open pull requests that conflict with main and get them me
 
 # resolve-conflicts - get conflicting PRs mergeable again
 
+Read first: `docs/process/merge.md` (AGENTS.md **Process layers**).
+
 Part of AGENTS.md's Autonomous Work Law ("Conflicted PRs are re-merged by
 their author; the maintainer re-checks"). Merging other PRs moves `main`,
 and a reviewed PR that merged cleanly yesterday can conflict today. Most
@@ -33,8 +35,9 @@ fork, `upstream` is NeoTech/Camcraft and `origin` is the fork).
 
 ## 0. Preconditions
 
-- Never during a release cut (an open PR from a `release/*` branch): stop
-  and say so.
+- Skip a release PR (a head `release/v*`). It is not refreshed before its
+  tag, and its merge back is a step of the `release-cut` skill (AGENTS.md
+  **The release PR**). A cut stops no other refresh.
 - Never force-push and never rebase. Always `git merge` (merge commits keep
   the hashes reviews and comments refer to).
 - Never build in the main checkout. Work in a worktree under

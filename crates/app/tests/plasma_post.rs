@@ -96,6 +96,7 @@ pub fn plate(control: bool) -> Toolpath {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     };
     plasma_profile(&loops, &[], &part, &p).unwrap()
 }
@@ -294,6 +295,7 @@ fn a_plasma_document_posts_through_the_app_gate() {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     };
     let src = SrcRef::Entity("plate".into());
     h.execute(&world, CreateOperation::new(&world, "Plasma1", "PT-KERF-150", src, OpParams::PlasmaProfile(op)).expect("op"));

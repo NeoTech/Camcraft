@@ -123,6 +123,24 @@ pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> 
             push(&mut out, s.index, line, c);
         }
     }
+    // #5767: the span of each set-up (one frame) against each stated slide
+    // length, named at the first line of its first section.
+    let mut frames: Vec<(&Resolved<'_>, camcraft_post::machine::Extent)> = Vec::new();
+    for s in sections {
+        let at = frames.iter().position(|(f, _)| f.origin == s.origin && f.flip == s.flip);
+        let at = at.unwrap_or_else(|| {
+            frames.push((s, camcraft_post::machine::Extent::new()));
+            frames.len() - 1
+        });
+        frames[at].1.add_path(&s.path);
+    }
+    for (s, extent) in &frames {
+        let line = s.lines.first().copied().unwrap_or(0);
+        let mut c = MachineCheck::default();
+        c.check_span(machine, &format!("line {line}"), extent);
+        program.notes.append(&mut c.notes);
+        push(&mut out, s.index, line, c);
+    }
     let mut notes = program.problems;
     notes.extend(program.notes);
     (out, notes)

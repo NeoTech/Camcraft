@@ -306,7 +306,7 @@ pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
 /// View: the house isometric (yaw 0.9, pitch 0.5) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(0.9, 0.5);
+    state.cam = state.cam.oriented(-0.9, 0.5);
 }
 
 /// View: flip perspective and orthographic (parallel) projection
@@ -343,6 +343,9 @@ pub(crate) fn target(state: &mut State, t: UiTarget) {
         if state.tool_shape_editor.is_some() {
             state.close_tool_shape_editor();
         }
+        state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
+    }
+    if matches!(&t, UiTarget::ModelGroup(_)) {
         state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
     }
     state.ui_target = t;
@@ -403,7 +406,7 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     let mut n = 1;
     let name = loop {
         let candidate = format!("{label}{n}");
-        if camcraft_app::model::find_by_name(&state.world, &candidate).is_none() {
+        if camcraft_app::model::name_is_free(&state.world, &candidate) {
             break candidate;
         }
         n += 1;

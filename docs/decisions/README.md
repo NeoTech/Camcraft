@@ -16,13 +16,3 @@ At a minor or major cut, `cargo xtask decisions --version X.Y.Z` (or its
 wrappers `scripts/collect-decisions.ps1` / `.sh`) appends every file here, in issue-number
 order, to `RECOMMENDED.md` under a `## vX.Y.Z` heading, then deletes those
 files. This file, `README.md`, stays.
-
-## Decision index
-
-| Issue | Decision | File |
-|---|---|---|
-| #5344 | The `cut-list` label names the next cut | [5344-cut-list-label.md](5344-cut-list-label.md) |
-| #4095 | Klartext post: helix as CC + CP IPA IZ DR | [4095-klartext-helix.md](4095-klartext-helix.md) |
-| #5184 | 3D Pocket keeps to its picked faces; a pick that cannot limit it is refused | [5184-pocket3d-picked-faces.md](5184-pocket3d-picked-faces.md) |
-| #4627 | Separate chord tolerance from cusp height | [4627-chord-tolerance.md](4627-chord-tolerance.md) |
-| #4095 | DIN/ISO post: helix as pole + G12/G13 G91 H Z, then G01 G90 | [4095-din-iso-helix.md](4095-din-iso-helix.md) |

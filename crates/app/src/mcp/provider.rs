@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 pub use super::fallback::{
     FallbackMode, PendingCall, is_read_only_tool, parse_prompt, prompt_context, qa_context,
 };
+pub use super::native_system::{CHAT_RULES, NATIVE_SYSTEM_CAP, document_line, native_context, native_system};
 pub use super::provider_calls::{ToolCall, parse_calls, tool_result};
 
 /// Select the wire format by endpoint, including Responses-only models.

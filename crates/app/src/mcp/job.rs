@@ -92,7 +92,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     let op = model::operation_of(w, e);
     let warnings = model::toolpath_of(w, e).map_or(0, |t| t.warnings.len());
     let needs_review = model::operation_meta_of(w, e).needs_review;
-    json!({
+    let mut v = json!({
         "name": model::operation_label(w, key, e),
         "key": key,
         "kind": op.as_ref().map(|o| o.params.kind().info().label),
@@ -106,7 +106,12 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "params": op.as_ref().map(|o| project::params_to_json(&o.params)),
         // #1862: an operation on a DXF profile says what it is checked against.
         "checks_against": op.as_ref().and_then(|o| crate::sketch_model::checked_against(w, o)),
-    })
+    });
+    // #4480: why a failed operation failed; the key is absent otherwise.
+    if let Some(f) = api::failure_view(w, e, status) {
+        v["failure"] = f;
+    }
+    v
 }
 
 /// #1162: the document's mounted machine, its whole definition, so an
@@ -174,6 +179,7 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         "work_material": super::cutting_tools::material_view(env),
         "setups": setups_view(env),
         "models": models,
+        "model_groups": super::model_group_tools::groups_view(env),
         // #1862: DXF profiles placed on a setup's stock - not models.
         "profiles": super::sketch_tools::profiles_view(env),
         "tools": tools,
@@ -297,6 +303,7 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             }
             // #3449: every accepted field, optional ones and enum values too.
             let traced = super::kind_fields::complete(&key, &defaults, &mut fields);
+            super::kind_ranges::annotate(&key, &mut fields); // #5639
             let mut kind = json!({
                 "label": k.label,
                 "key": key,
@@ -319,7 +326,7 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
     let kinds = super::compact::filter_kinds(kinds, a)?;
     Ok(json!({
         "kinds": kinds,
-        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
+        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
     }))
 }
 
@@ -338,14 +345,6 @@ fn start_exit(k: &KindInfo) -> Value {
         _ => out["field"] = json!("picks"),
     }
     out
-}
-
-pub(super) fn list_tool_catalog(_env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    let tools: Vec<Value> = crate::tools::catalog()
-        .iter()
-        .map(|(n, t)| json!({ "name": n, "definition": project::tool_to_json(t) }))
-        .collect();
-    Ok(json!({ "tools": tools }))
 }
 
 /// One verifier warning as data. Exhaustive on purpose: a new warning

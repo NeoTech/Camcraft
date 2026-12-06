@@ -6,9 +6,8 @@
 //! (`post_crossing_free`), and approach refusal checks. Clean-room, no vendor
 //! material consulted.
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath};
+use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
-use crate::geometry::Point3;
 
 use super::adaptive::Return;
 use super::arc_cross::post_crossing_free;
@@ -101,7 +100,7 @@ pub(super) fn emit_pocket_passes(
     let motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
         .with_entry(p.entry, helix_r)
         .with_arc_radius(p.tool_diameter)
-        .with_links_and_feed_start(p.links, helix_r)
+        .with_pocket_links(p.links, helix_r)
         .with_top(p.links.approach.entry_top(p.top_z))
         .with_xy_arc(p.links.approach.arc_xy)
         .with_microlift(joins)
@@ -129,7 +128,7 @@ pub(super) fn emit_pocket_passes(
     // misses go through a RefCell and are de-duplicated by corner.
     let relief_misses = std::cell::RefCell::new(Vec::<Point2>::new());
     let post = |b: &mut PathBuilder, runs: Option<&[Vec<Seg>]>| {
-        if corner_reliefs.is_empty() {
+        let last_mat_top = if corner_reliefs.is_empty() {
             run_level_walks(
                 b,
                 &passes,
@@ -138,7 +137,7 @@ pub(super) fn emit_pocket_passes(
                 runs,
                 Some(&cert),
                 Some(&Cert::Region(links_center)),
-            );
+            )
         } else {
             let mut passes_r = passes.clone();
             let mut runs_r = runs.map(<[Vec<Seg>]>::to_vec);
@@ -151,10 +150,9 @@ pub(super) fn emit_pocket_passes(
                 runs_r.as_deref(),
                 Some(&cert),
                 Some(&Cert::Region(links_center)),
-            );
-        }
-        let cur = b.at();
-        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+            )
+        };
+        crate::fed_retract::lift_approach(b, p.clearance_z, last_mat_top, motion.hop_z, &p.links.approach);
     };
     // #2240: enforce the crossing law on every arc-fitted pocket pass,
     // including Offset rings (used directly or as Adaptive's fallback) and
@@ -227,6 +225,7 @@ mod tests {
     use super::*;
     use crate::entry::Entry3D;
     use crate::geo2d::Loop;
+    use crate::geometry::Point3;
     use crate::links::Links;
 
     #[test]

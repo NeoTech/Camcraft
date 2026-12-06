@@ -45,6 +45,7 @@ fn params(bottom_z: f64, stepdown: f64, tab_height: f64) -> ContourParams {
         blend_turns: false, blend_radius: None,
         links: Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 

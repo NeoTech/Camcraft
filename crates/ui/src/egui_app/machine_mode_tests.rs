@@ -51,6 +51,22 @@ fn the_sinker_template_has_its_own_mode_row() {
 }
 
 #[test]
+fn laser_cutting_mode_mounts_the_laser_template_and_shows_the_laser_profile() {
+    // #4081: the row, its shipped machine, and the ribbon section it opens.
+    assert!(MACHINE_MODES.contains(&(Kind::Laser, "Laser cutting", "Grbl laser cutter (template)")));
+    let laser = OpType::LaserProfile.ordinal();
+    let mut state = State::new();
+    assert!(!panes::enabled(Cmd::Create(laser), &state), "no laser cell on a mill");
+    machine_modes::set_machine_mode(&mut state, Kind::Laser);
+    state.drain_actions();
+    assert_eq!(machine::kind_of(&state.world), Kind::Laser);
+    let sections: Vec<Section> = ribbon_plan(Kind::Laser, &[]).into_iter().filter_map(|g| g.section).collect();
+    assert_eq!(sections, vec![Section::Laser], "the laser section shows");
+    run(&mut state, CommandKind::Undo);
+    assert_eq!(machine::kind_of(&state.world), Kind::Mill, "one undo: back to the mill");
+}
+
+#[test]
 fn plasma_cutting_mode_shows_the_plasma_profile_and_switching_back_restores_the_mill() {
     let plasma = OpType::PlasmaProfile.ordinal();
     let mut state = State::new();

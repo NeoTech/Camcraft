@@ -48,6 +48,14 @@ fn open_with_other_face() -> (Harness<'static, ShellUi>, egui::Pos2, GeoSel) {
     panic!("no visible face other than Contour1's picks: {held:?}");
 }
 
+/// #5502: open only the section `sec` (the Contour page folds the rest).
+fn show_only(h: &mut Harness<'static, ShellUi>, sec: usize) {
+    let st = &mut h.state_mut().state;
+    let kind = st.op_ui.params.kind();
+    st.op_groups.show_only(kind, sec);
+    st.op_tab = sec;
+}
+
 fn painted_has(h: &Harness<'static, ShellUi>, want: &str) -> bool {
     h.query_all_by_label(want).next().is_some()
 }
@@ -56,7 +64,7 @@ fn painted_has(h: &Harness<'static, ShellUi>, want: &str) -> bool {
 fn a_viewport_click_on_another_tab_leaves_the_selection_and_the_dialog_alone() {
     let (mut h, p, _) = open_with_other_face();
     let before = picks(&h);
-    h.state_mut().state.op_tab = 1; // Heights
+    show_only(&mut h, 1); // Heights
     h.run_steps(2);
     assert!(interact::op_pick_locked(&h.state().state), "Heights locks the selection");
     click_viewport(&mut h, p);
@@ -88,7 +96,7 @@ fn the_same_click_on_the_geometry_tab_changes_the_picks_and_undo_restores_them()
 #[test]
 fn an_armed_boundary_row_unlocks_picking_off_the_geometry_tab() {
     let (mut h, _, _) = open_with_other_face();
-    h.state_mut().state.op_tab = 1;
+    show_only(&mut h, 1);
     h.run_steps(2);
     assert!(interact::op_pick_locked(&h.state().state));
     h.state_mut().state.boundary_pick = Some(crate::state::BoundaryPick::Open);
@@ -99,7 +107,7 @@ fn an_armed_boundary_row_unlocks_picking_off_the_geometry_tab() {
 /// after arming a setup draft: hidden setup rows correctly pause it.
 fn locked_harness() -> Harness<'static, ShellUi> {
     let (mut h, _, _) = open_with_other_face();
-    h.state_mut().state.op_tab = 1; // Heights, not Geometry
+    show_only(&mut h, 1); // Heights, not Geometry
     h.run_steps(2);
     assert!(interact::op_pick_locked(&h.state().state));
     h
@@ -172,6 +180,8 @@ fn a_collecting_axis_draft_unlocks_picking_off_the_geometry_tab() {
 fn an_armed_start_exit_pick_unlocks_picking_off_the_geometry_tab() {
     let mut h = locked_harness();
     let st = &mut h.state_mut().state;
+    let kind = st.op_ui.params.kind();
+    st.op_groups.show_only(kind, super::super::op_tabs::SEC_LEADS); // #5502
     st.op_tab = super::super::op_tabs::SEC_LEADS;
     assert!(interact::op_pick_locked(st));
     crate::start_exit_pick::arm(st, crate::start_exit_pick::StartExitRole::Start);
@@ -214,7 +224,7 @@ fn a_modified_box_drag_is_disarmed_while_picking_is_locked() {
             assert_eq!(h.state().state.op_ui.name, "Contour1", "the dialog stays open");
             assert!(h.state().state.pending.is_empty(), "the drag leaves no selection command");
             // Positive control: the same mode and modifier arm on Geometry.
-            h.state_mut().state.op_tab = 0;
+            show_only(&mut h, 0);
             assert!(crate::box_pick::armed(&h.state().state, mods.into()));
         }
     }
@@ -225,7 +235,7 @@ fn the_dialog_says_whether_picking_is_on_or_off() {
     let (mut h, _, _) = open_with_other_face();
     assert!(painted_has(&h, ON), "Geometry tab: picking on");
     assert!(!painted_has(&h, OFF));
-    h.state_mut().state.op_tab = 1;
+    show_only(&mut h, 1);
     h.run_steps(2);
     assert!(painted_has(&h, OFF), "Heights: picking off");
     assert!(!painted_has(&h, ON));

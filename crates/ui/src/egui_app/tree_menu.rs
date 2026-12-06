@@ -57,7 +57,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
         return;
     };
     // Models, tools and a setup's Fixtures node share the command menu.
-    if matches!(target, TreeMenuTarget::Model { .. } | TreeMenuTarget::Tool { .. } | TreeMenuTarget::Fixtures(_)) {
+    if matches!(target, TreeMenuTarget::Model { .. } | TreeMenuTarget::ModelGroup { .. } | TreeMenuTarget::Tool { .. } | TreeMenuTarget::Fixtures(_)) {
         super::fixture_menu::fixture_menu(ui, state, pal, rect, leaves, &target);
         return;
     }
@@ -75,6 +75,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
         TreeMenuTarget::Operation(_)
         | TreeMenuTarget::Entry(_)
         | TreeMenuTarget::Model { .. }
+        | TreeMenuTarget::ModelGroup { .. }
         | TreeMenuTarget::Tool { .. }
         | TreeMenuTarget::Fixtures(_) => None,
     });
@@ -112,6 +113,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
         TreeMenuTarget::Operations
         | TreeMenuTarget::Entry(_)
         | TreeMenuTarget::Model { .. }
+        | TreeMenuTarget::ModelGroup { .. }
         | TreeMenuTarget::Tool { .. }
         | TreeMenuTarget::Fixtures(_) => None,
     };

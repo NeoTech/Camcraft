@@ -5,6 +5,10 @@
 use super::*;
 use egui::accesskit::Role;
 
+fn screen_os_name(os: egui::os::OperatingSystem) -> &'static str {
+    if os.is_mac() { "macos" } else { "linux" }
+}
+
 #[test]
 fn tips_use_the_screens_os_for_shortcuts() {
     for os in [
@@ -16,8 +20,7 @@ fn tips_use_the_screens_os_for_shortcuts() {
         h.ctx.set_os(os);
         h.state_mut().state.tips_open = true;
         h.run_steps(3);
-        let name = if os.is_mac() { "macos" } else { "linux" };
-        let tip = camcraft_app::mcp::tips::all().unwrap()[1].for_os(name);
+        let tip = camcraft_app::mcp::tips::all().unwrap()[1].for_os(screen_os_name(os));
         assert!(
             h.query_by_label(&tip.text).is_some(),
             "{os:?} uses its own shortcut"
@@ -120,7 +123,10 @@ fn start_tip_is_hidden_during_generation_and_returns_afterwards() {
     h.run_steps(3);
     assert!(h.query_by_label("Tip of the day").is_some());
     let (tx, rx) = std::sync::mpsc::channel();
-    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    // #4480: a refusal of an operation in the document is recorded on it,
+    // a document change that closes the start page (as a success does).
+    // A job whose operation is gone records nothing, so the page returns.
+    h.state_mut().state.gen_jobs.run_with("Gone1", rx);
     h.run_steps(3);
     assert!(h.query_by_label("Tip of the day").is_none());
     assert!(
@@ -136,18 +142,33 @@ fn start_tip_is_hidden_during_generation_and_returns_afterwards() {
 }
 
 #[test]
-fn help_opens_the_tips_window_without_changing_the_document() {
+fn a_refusal_of_an_existing_operation_closes_the_start_page() {
     let mut h = shell_harness();
-    h.run();
-    let version = h.state().state.doc_version;
-    let history = h.state().state.history.done_len();
-    h.get_by_role_and_label(Role::Button, "Help").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tips").click();
+    super::super::super::home::at_start(&mut h.state_mut().state, &[]);
     h.run_steps(3);
-    assert!(h.query_by_role_and_label(Role::Window, "Tips").is_some());
+    assert!(h.query_by_label("Tip of the day").is_some());
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(3);
+    assert!(h.query_by_label("Tip of the day").is_none(), "hidden while it generates");
+    tx.send(Err(camcraft_app::commands::CommandError::Machining(
+        "test refusal".into(),
+    )))
+    .unwrap();
+    h.run_steps(3);
+    // #4480: the refusal is recorded on the operation, a document change,
+    // so the start page stays closed (as it does after a success).
+    assert!(h.query_by_label("Tip of the day").is_none());
+    let w = &h.state().state.world;
+    let e = camcraft_app::model::find_by_name(w, "Contour1").expect("the shell's operation");
+    assert!(camcraft_app::operation::failure_of(w, &e).is_some(), "the refusal is recorded");
+}
+
+fn assert_tips_window_contents(h: &Harness<'static, ShellUi>) {
+    // egui_kittest defaults HarnessBuilder::os to OperatingSystem::Nix on every host (#5307).
+    let os = screen_os_name(h.ctx.os());
     for tip in camcraft_app::mcp::tips::all().unwrap() {
-        let tip = tip.for_os(if h.ctx.os().is_mac() { "macos" } else { "linux" });
+        let tip = tip.for_os(os);
         assert!(
             h.query_by_label(&tip.title).is_some(),
             "missing title {}",
@@ -165,6 +186,48 @@ fn help_opens_the_tips_window_without_changing_the_document() {
             tip.id
         );
     }
+}
+
+#[test]
+fn help_opens_the_tips_window_without_changing_the_document() {
+    let mut h = shell_harness();
+    h.run();
+    let version = h.state().state.doc_version;
+    let history = h.state().state.history.done_len();
+    h.get_by_role_and_label(Role::Button, "Help").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Tips").click();
+    h.run_steps(3);
+    assert!(h.query_by_role_and_label(Role::Window, "Tips").is_some());
+    assert_tips_window_contents(&h);
     assert_eq!(h.state().state.doc_version, version);
     assert_eq!(h.state().state.history.done_len(), history);
+}
+
+#[test]
+fn help_tips_window_matches_the_screens_os() {
+    for os in [
+        egui::os::OperatingSystem::Mac,
+        egui::os::OperatingSystem::Windows,
+        egui::os::OperatingSystem::Nix,
+    ] {
+        let mut h = shell_harness();
+        h.ctx.set_os(os);
+        h.run();
+        h.get_by_role_and_label(Role::Button, "Help").click();
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, "Tips").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_role_and_label(Role::Window, "Tips").is_some(),
+            "{os:?} opens Tips window"
+        );
+        assert_tips_window_contents(&h);
+        let undo = &camcraft_app::mcp::tips::all().unwrap()[1];
+        let other = if os.is_mac() { "linux" } else { "macos" };
+        assert!(
+            h.query_by_label(&undo.for_os(other).text).is_none(),
+            "{os:?} must not render the other platform's undo shortcut"
+        );
+    }
 }

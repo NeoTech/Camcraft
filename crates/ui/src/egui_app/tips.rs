@@ -2,44 +2,12 @@
 //! Provenance: our own UI over the shared MCP tips and per-user prefs.
 
 use camcraft_app::mcp::tips::{self, Tip};
-use egui::{Button, Rect, RichText, Ui};
+use egui::Ui;
 
-use super::{browser_open, layout, theme::Tokens};
+use super::{browser_open, layout};
 use crate::state::State;
 
-/// The top-band Help door. Popup state belongs to egui, not the document.
-pub(super) fn help_button(
-    ui: &mut Ui,
-    state: &mut State,
-    pal: &Tokens,
-    band: Rect,
-    right: f32,
-) -> f32 {
-    let text = RichText::new("Help").size(pal.font_label).color(pal.text);
-    let width = ui
-        .painter()
-        .layout_no_wrap(
-            "Help".into(),
-            egui::FontId::proportional(pal.font_label),
-            pal.text,
-        )
-        .size()
-        .x
-        + 2.0 * pal.button_padding_x
-        + 8.0;
-    let rect = Rect::from_min_max(
-        egui::pos2(right - width, band.top() + 2.0),
-        egui::pos2(right, band.bottom() - 2.0),
-    );
-    let response = ui.put(rect, Button::new(text));
-    egui::Popup::menu(&response).show(|ui| {
-        if layout::button(ui, "Tips").clicked() {
-            state.tips_open = true;
-            ui.close();
-        }
-    });
-    rect.left()
-}
+// #5232: the Help door is the application bar's Help menu (panes/app_bar.rs).
 
 fn entry(ui: &mut Ui, state: &State, tip: &Tip) {
     let os = if ui.ctx().os().is_mac() {
@@ -75,6 +43,7 @@ fn entry(ui: &mut Ui, state: &State, tip: &Tip) {
 
 /// A user-requested, closable window; never a modal or an automatic popup.
 pub(super) fn window(ctx: &egui::Context, state: &mut State) {
+    shortcuts_window(ctx, state);
     if !state.tips_open {
         return;
     }
@@ -103,6 +72,31 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
             preference(ui, state);
         });
     state.tips_open = open;
+}
+
+fn shortcuts_window(ctx: &egui::Context, state: &mut State) {
+    if !state.shortcuts_open {
+        return;
+    }
+    let mut open = state.shortcuts_open;
+    super::window_chrome::window(ctx, "Keyboard shortcuts")
+        .open(&mut open)
+        .default_width(380.0)
+        .vscroll(true)
+        .show(ctx, |ui| {
+            for row in super::panes::TABLE {
+                if let Some(key) = row.key {
+                    let name = row.menu_label.unwrap_or(row.label);
+                    ui.horizontal(|ui| {
+                        ui.label(name);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(key.hint());
+                        });
+                    });
+                }
+            }
+        });
+    state.shortcuts_open = open;
 }
 
 fn preference(ui: &mut Ui, state: &mut State) {

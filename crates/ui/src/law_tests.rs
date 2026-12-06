@@ -15,9 +15,9 @@ use camcraft_app::{model, operation};
 use crate::egui_app::world;
 use crate::interact::{
     CLEARANCE_RGB, CUT_RGB, FEED_RGB, PLUNGE_RGB, RAPID_RGB,
-    REGION_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference, chevrons,
+    REGION_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference,
     collect_overlay, ftoz, ground_grid_lines, height_plane_lines, height_planes,
-    gizmo_segments, hover_features, is_axis_label, row_hover_segments, overlay_labels, plane_corner, plane_rect, project_uv, queue_feature_pick,
+    gizmo_segments, hover_features, is_axis_label, row_hover_segments, height_plane_labels, overlay_labels, project_uv, queue_feature_pick,
     region_lines, selection_feature_lines, shown_regions, toolpath_lines,
 };
 use crate::state::{CommandKind, HoverHit, State};
@@ -125,7 +125,7 @@ mod gizmo_tests {
         assert!(blue[2] >= 0.75, "Z is a readable blue on the dark ground: {blue:?}");
         state.show_world_axes = false;
         assert!(gizmo_segments(&state, 1.0).is_empty(), "hidden axes stroke nothing");
-        assert!(is_axis_label("Z") && !is_axis_label("Operation1 · Top 30.00"));
+        assert!(is_axis_label("Z") && !is_axis_label("Top"));
     }
 
     #[test]
@@ -472,7 +472,7 @@ mod anchor_tests {
 #[cfg(test)]
 mod path_tests {
     //! The display half of M1.3: a generated path shows as colored lines
-    //! with direction chevrons, and the toggle says how much of that is on
+    //! with direction arrows, and the toggle says how much of that is on
     //! screen. The tool/operation commands run straight off the history -
     //! their ribbon buttons (M1.4) are elsewhere; the producer feeding
     //! the overlay buffer is what these pin down.
@@ -554,10 +554,13 @@ mod path_tests {
         let cache = model::find_by_name(&state.world, "Face1")
             .and_then(|e| model::toolpath_of(&state.world, &e))
             .expect("cache");
-        assert!(
-            lines.len() > cache.path.moves.len() * 2,
-            "chevrons ride on top of the move lines"
-        );
+        assert!(lines.len() >= cache.path.moves.len() * 2, "every move draws its own line");
+        // #2261: the direction marks are filled arrows in their own
+        // colour, in their own list - none rides on the path lines.
+        let arrows = crate::path_overlay::toolpath_overlay(&state).arrows.flat();
+        assert!(!arrows.is_empty(), "the feeds show their direction");
+        let ink = crate::egui_app::colorvision::palette_of(&state.world).arrow;
+        assert!(arrows.iter().all(|v| v[3..6] == ink), "every arrow wears the arrow colour");
         // One vertex pair per move minimum: every move's own segment made it.
         assert!(lines.iter().all(|v| v[3] <= 1.0 && v[4] <= 1.0 && v[5] <= 1.0));
         let green = lines.iter().any(|v| v[3..6] == FEED_RGB);
@@ -721,27 +724,13 @@ mod path_tests {
         let lines = toolpath_lines(&state);
         // At the display chord tolerance a half-circle arc fans into a
         // couple dozen chords; a straight-chord draw would emit exactly
-        // one line (two vertices) per arc move, and arcs carry no
-        // chevrons to pad the count with.
+        // one line (two vertices) per arc move.
         let arcs = cache.path.arc_count().max(1);
         let feed = lines.iter().filter(|v| v[3..6] == FEED_RGB).count();
         assert!(
             feed > 8 * 2 * arcs,
             "{feed} feed vertices for {arcs} arc moves: arcs must draw as chord runs"
         );
-    }
-
-    #[test]
-    fn degenerate_feeds_get_no_chevrons() {
-        // A zero-length feed is the pathological cache entry; it must draw
-        // its (zero-length) segment and nothing else - no NaN marker.
-        let mut out = Vec::new();
-        let p = Point3::new(1.0, 2.0, 3.0);
-        chevrons(&mut out, p, p, FEED_RGB, 2.0);
-        assert!(out.is_empty());
-        let mut out = Vec::new();
-        chevrons(&mut out, p, Point3::new(1.0, 2.0, 3.5), FEED_RGB, 2.0);
-        assert!(out.is_empty(), "a feed shorter than two chevron arms stays plain");
     }
 
     #[test]
@@ -1545,13 +1534,10 @@ mod height_plane_tests {
         assert_eq!(count_at(&plines, 15.0, RETRACT_RGB), 0, "no retract level exists");
         assert_eq!(count_at(&plines, 2.0, CUT_RGB), 8);
 
-        // Every drawn plane carries its corner label - the outline-borne
-        // Top included, which is exactly the one with no rectangle.
-        let texts: Vec<String> =
-            overlay_labels(&state, 800.0 / 600.0).into_iter().map(|(_, _, t)| t).collect();
-        for want in ["C1 · Clearance 25.00", "C1 · Retract 15.00", "C1 · Top 10.00", "C1 · Bottom 2.00"] {
-            assert!(texts.iter().any(|t| t == want), "{want} among {texts:?}");
-        }
+        // The Top outline carries a label even without a rectangle.
+        let names: Vec<_> = height_plane_labels(&state, 4.0 / 3.0)
+            .into_iter().map(|(_, _, name)| name).collect();
+        assert_eq!(names, ["Clearance", "Retract", "Top", "Bottom"]);
     }
 
     /// The Face that stages: outline at its Top, the finished Cut below.
@@ -1644,50 +1630,49 @@ mod height_plane_tests {
     }
 
     #[test]
-    fn plane_labels_stay_inside_the_viewport() {
+    fn plane_labels_anchor_at_the_screen_right_edge() {
         let mut state = state_with("C1", contour(Height::fixed(25.0)));
-        // Zoom so tight the padded rectangle's corners project far off
-        // frame: their labels must ride the margin, not vanish with the
-        // corner. (project_uv itself is untouched - picking needs true
-        // positions; only the label placement clamps.)
-        state.cam.dist = 6.0;
-        let labels = overlay_labels(&state, 800.0 / 600.0);
-        let planes: Vec<&([f32; 2], [f32; 3], String)> =
-            labels.iter().filter(|(_, _, t)| t.contains(" · ")).collect();
-        assert!(!planes.is_empty(), "the open operation's planes still label");
-        for (uv, _, t) in &planes {
-            assert!(
-                (0.0..=1.0).contains(&uv[0]) && (0.0..=1.0).contains(&uv[1]),
-                "label {t} at {uv:?} left the viewport"
-            );
+        let regions = region_lines(&state);
+        let rectangles = height_plane_lines(&state);
+        let builds = || (crate::frame_memo::region_builds(), crate::frame_memo::chain_builds());
+        let before = builds();
+        let aspect = 4.0 / 3.0;
+        for direction in [[1.0, -1.0, 1.0], [-1.0, 1.0, 1.0]] {
+            state.cam = crate::viewport::Camera::frame([20.0, 20.0, 12.0], 60.0).toward(direction);
+            let mvp = state.cam.mvp(aspect);
+            let labels = height_plane_labels(&state, aspect);
+            let planes = height_planes(&state);
+            assert_eq!(labels.len(), planes.len());
+            assert!(planes.iter().any(|plane| plane.name == "Top" && plane.skip_rect));
+            for ((uv, _, name), plane) in labels.into_iter().zip(planes) {
+                let vertices = if plane.skip_rect { &regions } else { &rectangles };
+                let expected_x = vertices.iter()
+                    .filter(|v| f64::from(v[2]) == plane.z)
+                    .filter_map(|v| project_uv(&mvp, [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])]))
+                    .map(|uv| uv[0])
+                    .fold(f32::NEG_INFINITY, f32::max);
+                assert!((0.0..1.0).contains(&expected_x), "{name} should fit in the framed viewport");
+                assert!((uv[0] - expected_x).abs() < 1e-5, "{name}: {uv:?} vs {expected_x}");
+            }
         }
-        // And the clamp earned its keep: raw, some corner did project out.
-        let rect = plane_rect(&state).expect("stock gives an extent");
-        let mvp = state.cam.mvp(800.0 / 600.0);
-        let pushed_out = height_planes(&state).iter().any(|p| {
-            let (cx, cy) = plane_corner(rect, p.corner);
-            project_uv(&mvp, [cx, cy, p.z])
-                .is_some_and(|uv| !(0.0..=1.0).contains(&uv[0]) || !(0.0..=1.0).contains(&uv[1]))
-        });
-        assert!(pushed_out, "a camera that fits everything proves nothing");
+        assert_eq!(builds(), before, "camera changes must reuse the cached outline");
     }
 
     #[test]
-    fn plane_labels_name_their_operation() {
-        let state = state_with("Operation1", contour(Height::fixed(25.0)));
-        let texts: Vec<String> = overlay_labels(&state, 800.0 / 600.0)
-            .into_iter()
-            .map(|(_, _, t)| t)
-            .collect();
+    fn plane_labels_clamp_after_panning_past_the_viewport() {
+        let mut state = state_with("C1", contour(Height::fixed(25.0)));
+        state.cam.pan(1_000.0, 0.0);
+        let labels = height_plane_labels(&state, 4.0 / 3.0);
+        assert!(!labels.is_empty(), "the open operation's planes still label");
+        for (uv, _, name) in &labels {
+            assert!(
+                uv.iter().all(|coordinate| (0.0..=1.0).contains(coordinate)),
+                "label {name} at {uv:?} left the viewport"
+            );
+        }
         assert!(
-            texts.iter().any(|t| t.starts_with("Operation1 · Clearance")),
-            "the label says whose plane it is: {texts:?}"
-        );
-        assert!(
-            texts
-                .iter()
-                .all(|t| !t.contains(" · ") || t.starts_with("Operation1 ·")),
-            "no plane labels anonymously: {texts:?}"
+            labels.iter().any(|(uv, _, _)| uv.iter().any(|coordinate| *coordinate == 0.0 || *coordinate == 1.0)),
+            "at least one anchor reaches the viewport boundary after panning"
         );
     }
 
@@ -1700,12 +1685,7 @@ mod height_plane_tests {
         typed.op_ui.name = "Ghost".into();
         assert!(height_planes(&typed).is_empty());
         assert!(height_plane_lines(&typed).is_empty());
-        let texts: Vec<String> =
-            overlay_labels(&typed, 800.0 / 600.0).into_iter().map(|(_, _, t)| t).collect();
-        assert!(
-            !texts.iter().any(|t| t.contains("Clearance")),
-            "nothing open labels nothing: {texts:?}"
-        );
+        assert!(height_plane_labels(&typed, 4.0 / 3.0).is_empty());
     }
 
     #[test]
@@ -1719,8 +1699,7 @@ mod height_plane_tests {
         assert!(height_plane_lines(&state).is_empty());
         assert!(region_lines(&state).is_empty());
         assert!(shown_regions(&state).is_empty());
-        let labels = overlay_labels(&state, 800.0 / 600.0);
-        assert!(!labels.iter().any(|(_, _, text)| text.starts_with("C1 · ")));
+        assert!(height_plane_labels(&state, 4.0 / 3.0).is_empty());
         assert!(model::find_by_name(&state.world, "C1").is_some());
 
         State::toggle_visibility(&mut state.hidden_paths, "C1");
@@ -1778,11 +1757,9 @@ mod height_plane_tests {
     }
 
     #[test]
-    fn a_referenced_plane_says_so_in_its_chip() {
-        // The parenthetical is the From + Offset that produced the number:
-        // what the corner label rides on, not an accident of the last
-        // resolve. Fixed planes stay bare - their number is the whole
-        // story - and moving the source walks the chip with it.
+    fn the_heights_key_values_follow_referenced_planes() {
+        // The key shows resolved heights, and the value follows a change
+        // to the reference without requiring an edit to the operation.
         let params = OpParams::Contour { tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::of(HeightReference::TopOfStock, 5.0),
@@ -1817,19 +1794,11 @@ mod height_plane_tests {
             yaw_deg: 0.0,
         });
         state.drain_actions();
-        let texts: Vec<String> = overlay_labels(&state, 800.0 / 600.0)
-            .into_iter()
-            .map(|(_, _, t)| t)
-            .collect();
-        for want in [
-            "C1 · Clearance 25.00 (stock top +5.00)",
-            "C1 · Bottom 2.00 (WCS G54 -1.00)",
-            "C1 · Top 10.00",
-        ] {
-            assert!(texts.iter().any(|t| t == want), "{want} among {texts:?}");
+        let rows = crate::egui_app::heights_key::rows(&state);
+        for (name, value) in [("Clearance", "25.00 mm"), ("Bottom", "2.00 mm"), ("Top", "10.00 mm")] {
+            assert!(rows.iter().any(|row| row.name == name && row.value == value), "{name} {value}: {rows:?}");
         }
-        // Slide G54 up: the plane, and the number on it, track the source
-        // with no edit to the operation.
+        // Slide G54 up. The Bottom plane and its value follow the source.
         state.pending.push_back(CommandKind::SetWcs {
             pos: [0.0, 0.0, 6.0],
             roll_deg: 0.0,
@@ -1837,14 +1806,8 @@ mod height_plane_tests {
             yaw_deg: 0.0,
         });
         state.drain_actions();
-        let texts: Vec<String> = overlay_labels(&state, 800.0 / 600.0)
-            .into_iter()
-            .map(|(_, _, t)| t)
-            .collect();
-        assert!(
-            texts.iter().any(|t| t == "C1 · Bottom 5.00 (WCS G54 -1.00)"),
-            "the chip tracks its source: {texts:?}"
-        );
+        let rows = crate::egui_app::heights_key::rows(&state);
+        assert!(rows.iter().any(|row| row.name == "Bottom" && row.value == "5.00 mm"), "{rows:?}");
     }
 
     #[test]
@@ -1882,15 +1845,9 @@ mod height_plane_tests {
             height_planes(&state).iter().all(|p| p.name != "Bottom"),
             "an unplaced G54 draws no bottom plane",
         );
-        let texts: Vec<String> = overlay_labels(&state, 800.0 / 600.0)
-            .into_iter()
-            .map(|(_, _, t)| t)
-            .collect();
-        assert!(texts.iter().all(|t| !t.contains(" · Bottom")), "{texts:?}");
-        assert!(
-            texts.iter().any(|t| t.starts_with("C1 · Clearance")),
-            "the resolved planes still label: {texts:?}"
-        );
+        let names: Vec<_> = height_plane_labels(&state, 4.0 / 3.0)
+            .into_iter().map(|(_, _, name)| name).collect();
+        assert_eq!(names, ["Clearance", "Retract", "Top"]);
         let cut_zs: Vec<f32> = height_plane_lines(&state)
             .iter()
             .filter(|l| {
@@ -2135,9 +2092,11 @@ mod view_cube_tests {
         assert!((h.cube.min.y - 110.0).abs() < 1e-6, "the cube hugs the top");
         let bar = crate::egui_app::viewport_bar::bar_rect(pane);
         assert!((bar.center().x - pane.center().x).abs() < 1e-3, "the ribbon is centred");
-        assert!((bar.max.y - (700.0 - 10.0)).abs() < 1e-3, "the ribbon rests on the bottom edge");
+        // #5231: the pill rests on the hint line's row at the bottom edge.
+        let rest = 700.0 - 6.0 - crate::egui_app::viewport_bar::HINT_ROW;
+        assert!((bar.max.y - rest).abs() < 1e-3, "the ribbon rests on the hint row at the bottom edge");
         assert!(!h.cube.intersects(bar), "the cube and the ribbon never overlap");
-        for kind in crate::egui_app::viewport_bar::NAVS {
+        for kind in crate::egui_app::viewport_bar::PILL_NAVS {
             let r = h.nav_rect(kind);
             assert!(bar.contains(r.min) && bar.contains(r.max), "{kind:?} sits in the ribbon");
         }

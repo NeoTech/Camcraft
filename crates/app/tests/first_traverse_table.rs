@@ -94,6 +94,12 @@ fn generate(rig: Rig, b_deg: f64, clear: f64) -> (World, OpStatus, Vec<Warning>,
 
 /// [`generate`] on a machine with X travel +-`x_half` mm.
 fn generate_on(rig: Rig, x_half: f64, b_deg: f64, clear: f64) -> (World, OpStatus, Vec<Warning>, Vec<String>) {
+    generate_on_at(rig, x_half, b_deg, 0.0, clear)
+}
+
+/// [`generate_on`] with the block shifted by `stock_z` in world Z.
+fn generate_on_at(rig: Rig, x_half: f64, b_deg: f64, stock_z: f64, clear: f64) -> (World, OpStatus, Vec<Warning>, Vec<String>) {
+    let origin_z = stock_z + ORIGIN_Z;
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     let m = parse_mch(&machine_text(rig, x_half)).unwrap_or_else(|e| panic!("test machine: {e}"));
@@ -102,17 +108,22 @@ fn generate_on(rig: Rig, x_half: f64, b_deg: f64, clear: f64) -> (World, OpStatu
         // #3100: the posed law reads the work about the WCS origin.
         h.execute(&world, SetWcsOrigin::new(&world, Location { pos: Point3::ZERO, rot: IDENTITY_Q }).expect("G54 on the lines"));
     }
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    let at = Location { pos: Point3::new(0.0, 0.0, stock_z), rot: IDENTITY_Q };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at).expect("stock"));
+    let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    if stock_z > 0.0 {
+        // Long-flute cutter clears the tilted corner so only first-traverse verdicts fire.
+        t.flute_len = 80.0;
+    }
     h.execute(&world, AddTool::new(&world, "EM-0400-2FL", t).expect("tool"));
     let p = OpParams::Face {
         holes: Default::default(),
-        tilt: Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg, origin: [0.0, 0.0, ORIGIN_Z] }),
+        tilt: Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg, origin: [0.0, 0.0, origin_z] }),
         blend_radius: None,
         blend_turns: false,
         stepover: 3.0,
         clearance_z: Height::fixed(clear),
-        cut_z: Height::fixed(19.5),
+        cut_z: Height::fixed(stock_z + 19.5),
         top_z: None,
         stepdown: None,
         feed: 1200.0,
@@ -245,8 +256,12 @@ fn under(warns: &[Warning]) -> Option<(f64, f64)> {
 /// 280 cos B, and the move from it drops (h - that) * -cos B. B 120 on
 /// the wide machine: -486.41 + 300 / 0.5 = 113.59.
 fn table_limit(x_half: f64, b_deg: f64) -> f64 {
+    table_limit_at(x_half, b_deg, ORIGIN_Z)
+}
+
+fn table_limit_at(x_half: f64, b_deg: f64, origin_z: f64) -> f64 {
     let b = b_deg.to_radians();
-    -x_half * b.sin() + (300.0 - ORIGIN_Z) * b.cos() + 300.0 / -b.cos()
+    -x_half * b.sin() + (300.0 - origin_z) * b.cos() + 300.0 / -b.cos()
 }
 
 #[test]
@@ -262,9 +277,8 @@ fn a_head_tilt_past_90_under_the_table_is_refused_with_lower() {
     let (world, _, warns, notes) = generate_on(Rig::Head, WIDE, 120.0, ORIGIN_Z + 150.0);
     assert_eq!(low(&warns), None, "{warns:?}");
     let (h_mm, limit_mm) = under(&warns).unwrap_or_else(|| panic!("no table verdict past 90 deg: {warns:?}"));
-    // #3148: the heights in the user's frame (local + origin Z 20): the
-    // plane the user set (170) and the limit 133.590, not the local 150
-    // and 113.590.
+    // #3138, #3148: the heights in the user's frame (local + origin Z 20):
+    // the plane the user set (170) and the limit 133.590, not 150 and 113.590.
     let user_limit = want + ORIGIN_Z;
     assert!((h_mm - (ORIGIN_Z + 150.0)).abs() < 1e-6, "the clearance the user set: {h_mm}");
     assert!((limit_mm - user_limit).abs() < 1e-6, "the plane to lower to: {limit_mm}, want {user_limit}");
@@ -285,10 +299,65 @@ fn a_head_tilt_past_90_under_the_table_is_refused_with_lower() {
         assert!(text.contains(want_text), "{want_text}: {text}");
     }
     assert!(!text.contains("raise"), "a down-pointing axis must not say raise: {text}");
-    assert!(!text.contains(" Z1"), "a height along a tilted axis is no Z value: {text}");
+    assert!(!text.contains(" Z"), "a height along a tilted axis is no Z value: {text}");
     // This rig's B 120 face also cuts under the Z stroke, so the machine
-    // limit law refuses the post first; the post must not pass either way.
+    // limit law refuses the post first; the test below isolates the verdict.
     posting::post_setup_unwritten(&world).expect_err("the program must not post");
+}
+
+#[test]
+fn first_traverse_under_table_alone_blocks_the_post_inside_z_stroke() {
+    // #3094 (1): stock at Z 240..260 (origin Z 260) on X +-520 keeps the
+    // B 120 path, clearance plane, and holder inside Z 0..300 over the table.
+    let origin_z = 240.0 + ORIGIN_Z;
+    let user_limit = table_limit_at(520.0, 120.0, origin_z) + origin_z;
+    assert!((user_limit - 389.667).abs() < 1e-3, "{user_limit}");
+
+    // Above 389.667: only FirstTraverseUnderTable fires; post error names it.
+    let (world, status, warns, _) = generate_on_at(Rig::Head, 520.0, 120.0, 240.0, origin_z + 140.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert_eq!(warns.len(), 1, "{warns:?}");
+    let (h_mm, limit_mm) = under(&warns).unwrap_or_else(|| panic!("no table verdict: {warns:?}"));
+    assert!((h_mm - 400.0).abs() < 1e-6 && (limit_mm - user_limit).abs() < 1e-6);
+    let err = posting::post_setup_unwritten(&world).expect_err("the table verdict must block the post");
+    assert!(err.contains("1 warning(s)") && !err.contains("stroke"), "{err}");
+    for want_text in ["Face1", "points down toward the machine table", "clearance plane at 400.000 mm", "lower the clearance plane to 389.667 mm or under it", "measured along the tilted tool axis"] {
+        assert!(err.contains(want_text), "{want_text}: {err}");
+    }
+    assert!(!err.contains(" Z"), "tilted verdict must not name Z: {err}");
+
+    // Lowering under 389.667 clears the verdict and posts cleanly.
+    let (world, status, warns, _) = generate_on_at(Rig::Head, 520.0, 120.0, 240.0, origin_z + 125.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert!(warns.is_empty(), "{warns:?}");
+    posting::post_setup_unwritten(&world).expect("inside Z stroke and under the table limit must post");
+}
+
+#[test]
+fn a_head_tilt_past_90_when_no_plane_is_clear_refuses_every_plane() {
+    // #3094 (2): on X +-620 at origin Z 200, limit (213.064) < stock top
+    // (235.981), so no clearance plane is clear and every plane refuses.
+    let origin_z = 180.0 + ORIGIN_Z;
+    let user_limit = table_limit_at(620.0, 120.0, origin_z) + origin_z;
+    assert!((user_limit - 213.064).abs() < 1e-3, "{user_limit}");
+
+    let (w_hi, _, warns_hi, _) = generate_on_at(Rig::Head, 620.0, 120.0, 180.0, origin_z + 40.0);
+    assert_eq!(warns_hi.len(), 1, "{warns_hi:?}");
+    assert!(under(&warns_hi).is_some(), "{warns_hi:?}");
+    let err_hi = posting::post_setup_unwritten(&w_hi).expect_err("must block above stock top");
+    assert!(err_hi.contains("1 warning(s)") && err_hi.contains("lower the clearance plane"), "{err_hi}");
+
+    let (w_mid, _, warns_mid, _) = generate_on_at(Rig::Head, 620.0, 120.0, 180.0, origin_z + 20.0);
+    assert_eq!(warns_mid.len(), 2, "{warns_mid:?}");
+    assert!(low(&warns_mid).is_some() && under(&warns_mid).is_some(), "{warns_mid:?}");
+    let err_mid = posting::post_setup_unwritten(&w_mid).expect_err("must block between limit and top");
+    assert!(err_mid.contains("2 warning(s)") && err_mid.contains("lower the clearance plane") && err_mid.contains("raise the clearance height"), "{err_mid}");
+
+    let (w_lo, _, warns_lo, _) = generate_on_at(Rig::Head, 620.0, 120.0, 180.0, origin_z + 10.0);
+    assert_eq!(warns_lo.len(), 1, "{warns_lo:?}");
+    assert!(low(&warns_lo).is_some(), "{warns_lo:?}");
+    let err_lo = posting::post_setup_unwritten(&w_lo).expect_err("must block under limit");
+    assert!(err_lo.contains("1 warning(s)") && err_lo.contains("raise the clearance height"), "{err_lo}");
 }
 
 #[test]

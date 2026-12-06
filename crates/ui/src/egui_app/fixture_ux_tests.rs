@@ -8,7 +8,8 @@
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, ImportModel, MoveFixture, SetStock, TagFixture,
+    AddTool, CreateModelGroup, CreateOperation, GenerateOperation, ImportModel, MoveFixture,
+    SetStock, TagFixture,
 };
 use camcraft_app::fixture;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -63,9 +64,20 @@ fn a_model_row_menu_marks_and_unmarks_through_undoable_commands() {
     import(&mut state, "Vise", cube(p(0.0, 0.0, 0.0), p(5.0, 5.0, 5.0)));
     let target = TreeMenuTarget::Model { name: "Vise".into(), row: 0 };
     let rows = menu_rows(&state, &target);
-    assert_eq!(labels(&rows), ["Fixture", "Use as fixture", "Delete"]);
+    assert_eq!(
+        labels(&rows),
+        [
+            "Model",
+            "Duplicate model",
+            "Fixture",
+            "Use as fixture",
+            "Delete",
+            "Group",
+            "Add to group…"
+        ]
+    );
     assert!(rows[0].1.is_none(), "the header is no verb");
-    let Some((_, Some(cmd))) = rows.into_iter().nth(1) else { panic!("a verb") };
+    let Some((_, Some(cmd))) = rows.into_iter().nth(3) else { panic!("a verb") };
     assert!(matches!(&cmd, CommandKind::TagFixture { name, setup: None } if name == "Vise"), "{cmd:?}");
     state.pending.push_back(cmd);
     state.drain_actions();
@@ -94,8 +106,19 @@ fn use_as_fixture_binds_to_the_active_setup_and_fixtures_offers_import() {
     state.drain_actions();
     import(&mut state, "Vise", cube(p(0.0, 0.0, 0.0), p(5.0, 5.0, 5.0)));
     let rows = menu_rows(&state, &TreeMenuTarget::Model { name: "Vise".into(), row: 0 });
-    assert_eq!(labels(&rows), ["Fixture", "Use as fixture (Setup1)", "Delete"]);
-    assert!(matches!(&rows[1].1, Some(CommandKind::TagFixture { setup: Some(s), .. }) if s == "Setup1"));
+    assert_eq!(
+        labels(&rows),
+        [
+            "Model",
+            "Duplicate model",
+            "Fixture",
+            "Use as fixture (Setup1)",
+            "Delete",
+            "Group",
+            "Add to group…"
+        ]
+    );
+    assert!(matches!(&rows[3].1, Some(CommandKind::TagFixture { setup: Some(s), .. }) if s == "Setup1"));
 
     let rows = menu_rows(&state, &TreeMenuTarget::Fixtures("Setup1".into()));
     assert_eq!(
@@ -108,6 +131,74 @@ fn use_as_fixture_binds_to_the_active_setup_and_fixtures_offers_import() {
     assert!(leaves.contains(&Leaf::Page("Setup1".into(), SetupPage::Fixtures)));
     // A row whose model is gone offers nothing (the menu closes).
     assert!(menu_rows(&state, &TreeMenuTarget::Model { name: "Gone".into(), row: 0 }).is_empty());
+}
+
+#[test]
+fn duplicate_model_menu_selects_a_visible_ungrouped_copy_and_undo_removes_it() {
+    let mut state = State::new();
+    import(
+        &mut state,
+        "Part",
+        cube(p(0.0, 0.0, 0.0), p(4.0, 4.0, 4.0)),
+    );
+    state.history.execute(
+        &state.world,
+        CreateModelGroup::new(
+            &state.world,
+            Some("Assembly"),
+            &["Part".to_string()],
+        )
+        .expect("group"),
+    );
+    state.hidden_models.push("Part".to_string());
+    state.hidden_models.push("Part (2)".to_string());
+    let target = TreeMenuTarget::Model {
+        name: "Part".into(),
+        row: 2,
+    };
+    let rows = menu_rows(&state, &target);
+    let duplicate = rows
+        .into_iter()
+        .find(|(label, _)| label == "Duplicate model")
+        .and_then(|(_, command)| command)
+        .expect("duplicate row");
+    state.pending.push_back(duplicate);
+    state.drain_actions();
+
+    assert_eq!(state.status, "duplicated model Part as Part (2)");
+    assert_eq!(model::selected_names(&state.world), vec!["Part (2)".to_string()]);
+    assert!(matches!(
+        state.pane_target(),
+        crate::state::UiTarget::Model(name) if name == "Part (2)"
+    ));
+    assert!(
+        !state.model_hidden_in_view("Part (2)"),
+        "the copy starts visible"
+    );
+    assert!(
+        !state.hidden_models.contains(&"Part (2)".to_string()),
+        "the allocated name drops stale visibility"
+    );
+    assert!(
+        camcraft_app::model_group::group_of_model(&state.world, "Part (2)").is_none(),
+        "the copy is not a member"
+    );
+    let (rows, leaves) = browser_rows(&state);
+    let index = leaves
+        .iter()
+        .position(|leaf| leaf == &Leaf::Model("Part (2)".into()))
+        .expect("copy row");
+    assert_eq!(rows[index].label, "Part (2)");
+    assert_eq!(rows[index].depth, 1, "the copy is ungrouped");
+
+    state.pending.push_back(CommandKind::Undo);
+    state.drain_actions();
+    assert!(model::find_by_name(&state.world, "Part (2)").is_none());
+    let (_, leaves) = browser_rows(&state);
+    assert!(
+        !leaves.contains(&Leaf::Model("Part (2)".into())),
+        "one undo removes the Browser row"
+    );
 }
 
 #[test]

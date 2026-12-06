@@ -17,6 +17,7 @@ mod g73_g85_dwell_linuxcnc;
 mod g83_dwell;
 mod g83_dwell_linuxcnc;
 mod haas_dwell_cycles;
+mod haas_left_hand_tap;
 mod heidenhain_cycles;
 mod linuxcnc_tap_dwell;
 mod negative_dwell_refusal;

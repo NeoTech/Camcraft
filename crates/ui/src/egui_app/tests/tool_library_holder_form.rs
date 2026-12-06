@@ -27,6 +27,10 @@ use super::*;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, frame, holder_drawing, holder_form, holders};
 use crate::state::{ComponentDraft, ErrorScope, State};
 
+// #4390: Edit outline… and Import model (STEP)… of the holder form.
+#[path = "tool_library_holder_outline.rs"]
+mod outline;
+
 const ID: &str = "user:holder:Shrink 20";
 pub(super) const OTHER_ID: &str = "user:holder:Second holder";
 pub(super) const BUILTIN_ROW: &str = "BT40 ER32 (built-in)";

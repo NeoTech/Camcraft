@@ -69,7 +69,7 @@ use crate::verify::{self, VerifyContext, Warning};
 mod heights;
 pub use heights::*;
 mod radial_heights;
-pub use radial_heights::{RadialContext, ResolvedRadial, radial_context, radial_context_about, radial_fields, radial_gate, resolve_one, resolve_radial};
+pub use radial_heights::{RadialContext, ResolvedRadial, radial_context, radial_context_about, radial_context_about_scoped, radial_fields, radial_gate, resolve_one, resolve_radial};
 mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
@@ -82,10 +82,13 @@ pub mod tool_law;
 pub mod tool_gate;
 mod params;
 mod hole_digest;
+mod hole_openings;
 mod slot_fit;
 pub mod slot_floor;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
+mod failure;
+pub use failure::{GenFailure, failure_of};
 mod stamp;
 mod stamp_tool;
 pub use stamp::*;
@@ -127,11 +130,14 @@ pub mod plasma_op;
 pub mod waterjet_op;
 // #4081: the laser profile's seed and generation glue.
 pub mod laser_op;
+// #4081: the laser profile's contours from a whole placed DXF profile.
+mod laser_sketch;
 // #4587: the center punch's seed and generation glue.
 pub mod punch_op;
 // #894: the thread-milling operation's door, kernel plan and its two verdict readings.
 pub mod thread_op;
 mod thread_entry;
+mod tap_entry;
 mod thread_r_plane;
 // #985: external threads - the boss door, the crest region, the neighbour law.
 mod thread_boss;
@@ -184,6 +190,7 @@ use stitch::*;
 mod stitch_cross;
 use stitch_cross::*;
 mod open_band;
+mod open_edge;
 mod run_out;
 use run_out::*;
 mod area;
@@ -247,6 +254,7 @@ mod wcs_yaw;
 pub(crate) mod corner_relief;
 mod pass_start_stock;
 mod corner_relief_sim;
+mod contour_stock;
 mod job;
 pub use job::*;
 mod generate;
@@ -269,9 +277,12 @@ mod carried_stock;
 pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, carried_problems};
 pub(crate) use drill_prior::reads_prior;
 mod plunge_solid;
+mod predrilled_typed;
+pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
 mod predrilled_entry;
 pub mod rest_op;
 pub use rest_op::REST_PREDRILLED;
+pub use predrilled_entry::{PREDRILLED_ONLY_NEEDS_ENTRY, PREDRILLED_ONLY_POCKET_ONLY};
 #[cfg(test)]
 mod rest_op_tests;
 #[cfg(test)]
@@ -323,6 +334,10 @@ pub use turning_holder_steel::STEEL_UNREAD_NOTE;
 pub(crate) use turning_holder_steel::lathe_steel_hits;
 mod turning_outline;
 mod turning_rapids;
+mod turning_pick_verdict;
+pub(crate) use turning_pick_verdict::fixture_pick_links;
+mod turning_pick_steel;
+pub(crate) use turning_pick_steel::picked_tool_steel_hits;
 mod turning_stock;
 pub use air_law::AIR_NOTE;
 pub use generate::*;

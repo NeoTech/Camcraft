@@ -16,8 +16,8 @@ is in [Not bound yet](#not-bound-yet).
 | Action | Windows/Linux | macOS |
 |---|---|---|
 | New document | Ctrl+N | Cmd+N |
-| Open a model | Ctrl+O | Cmd+O |
-| Open a project | Ctrl+Shift+O | Cmd+Shift+O |
+| Open a model | Ctrl+I | Cmd+I |
+| Open a project | Ctrl+O | Cmd+O |
 | Save | Ctrl+S | Cmd+S |
 | Save As | Ctrl+Shift+S | Cmd+Shift+S |
 | Post the program | Ctrl+P | Cmd+P |
@@ -33,12 +33,23 @@ New, open, save, post, quit, copy, paste and delete do nothing while a text
 field has the keyboard, so a typed letter never opens a dialog. Undo and redo
 work everywhere.
 
+## Operations
+
+| Action | Windows/Linux | macOS |
+|---|---|---|
+| Generate the selected operation | Ctrl+G | Cmd+G |
+| Simulate | Ctrl+M | Cmd+M |
+| Search commands (outside a text field) | S | S |
+
 ## View
 
 | Action | Windows/Linux | macOS |
 |---|---|---|
 | Frame the whole scene | F | F |
 | Switch perspective and orthographic | P | P |
+| Increase interface scale | Ctrl+Plus or Ctrl+Equals | Cmd+Plus or Cmd+Equals |
+| Decrease interface scale | Ctrl+Minus | Cmd+Minus |
+| Reset interface scale | Ctrl+0 | Cmd+0 |
 
 ## Viewport mouse
 
@@ -92,6 +103,16 @@ only edges toggle out.
 On macOS the picking modifier is Cmd (the platform command key), so Control
 stays free for its secondary-click meaning.
 
+## Select faces or edges with a box
+
+Open an operation and choose Face or Edge selection mode. Hold Ctrl or Shift
+(Cmd or Shift on macOS) and drag with the left button to add features to its
+geometry. This gesture is unavailable while another geometry picker is active.
+
+Drag to the right to select features wholly inside the box. Drag to the left
+to select features inside or touching it. Hidden features are excluded unless
+**Pick through** is on. The selection adds one undo step.
+
 ## Right-click menus
 
 | Action | Windows/Linux | macOS |
@@ -118,9 +139,7 @@ list stay in reach.
 
 These have no keyboard or mouse binding in the app today:
 
-- Box-select (drag a rectangle to pick several features).
-- A shortcut to run the selected operation (Run is on the ribbon only).
-- A shortcut for the ribbon's Paths, Simulate and Deviate, or for the Setup
+- A shortcut for the ribbon's Paths and Deviate, or for the Setup
   groups (Setups, Stock, Origin, Tools).
 - Select all (Cmd+A or Ctrl+A) outside a text field.
 - Pinch to zoom in the viewport (the wheel and two-finger scroll zoom).

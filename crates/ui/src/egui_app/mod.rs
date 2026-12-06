@@ -55,7 +55,9 @@ mod donate;
 pub(crate) mod home;
 mod tips;
 // #2428: top-band Settings dropdown and startup update-available notice.
+mod settings_about;
 mod settings_drop;
+pub(crate) mod settings_graphics;
 pub(crate) mod settings_moved;
 pub(crate) mod settings_window;
 // #4563: the UI scale (egui zoom) and its keys.
@@ -65,6 +67,7 @@ mod machine_page;
 mod tool_list_page;
 mod stock_page;
 mod stock_profiles;
+mod stock_text;
 mod stock_quick_op;
 mod dxf_units_dialog;
 mod dxf_drop;
@@ -87,6 +90,8 @@ mod icons;
 mod op_icons;
 mod tool_icons;
 mod layout;
+// #5228: the workspace layout seam - the only home of the dock engine.
+pub(crate) mod workspace;
 mod load_field;
 mod pass_start_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
@@ -100,6 +105,8 @@ mod machine_edm_editor;
 mod machine_grid;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
+// #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
+pub(crate) mod issues_card;
 // #867: the one copyable error widget.
 pub(crate) mod error_text;
 // pub(crate) for the same reason: `State::machines_pane` (#287).
@@ -111,7 +118,7 @@ pub(crate) mod machine_axis_chain;
 pub(crate) mod machine_file_editor;
 mod feeds_page;
 mod spindle_row;
-mod approach_page;
+pub(crate) mod approach_page;
 mod lead_page;
 mod start_exit_rows;
 mod turning_start_exit_rows;
@@ -121,6 +128,7 @@ mod painted;
 mod sim_steps;
 mod ribbon_cell;
 mod tree_badges;
+pub(crate) mod tree_state;
 mod tree_glyphs;
 mod pages;
 // #739: the WCS page, split out of pages.rs.
@@ -213,12 +221,14 @@ mod setup_sheet_job_row;
 // (user review 2026-11-06): the frame, the Geometry pick block, the
 // params dispatcher and its kind-family pages, the shared widgets.
 mod fields;
+mod fields_search;
 mod geo_page;
 #[cfg(test)]
 pub(crate) use boundary::hints as boundary_hints;
 #[cfg(test)]
 pub(crate) use geo_page::{click_selects_hint, edge_hint};
 mod heights_page;
+mod heights_row;
 mod holes_page;
 mod pockets_page;
 #[cfg(test)]
@@ -226,6 +236,7 @@ pub(crate) use pockets_page::row_text as pockets_row_text;
 mod probe_page;
 // #670: the Plasma Profile's page.
 mod plasma_page;
+mod plasma_rules_page;
 mod waterjet_page;
 mod sheet_tabs_page;
 // #4081: the Laser Profile's page.
@@ -245,6 +256,7 @@ mod deburr_page;
 mod mill2d_more_page;
 mod vcarve_page;
 mod mill2d_page;
+mod contour_finish_rows;
 // #1815: 2D Pocket's "Rest machining" group on the Passes tab.
 mod rest_pocket_page;
 mod mill3d_page;
@@ -274,12 +286,16 @@ mod file_drop;
 mod setup_file_drop;
 mod gen_overlay;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
-mod browser_tree;
+pub(crate) mod browser_tree;
 // #155: Pause / Home entry rows and their menu.
+mod browser_models;
 mod tree_entry;
 mod browser_pane;
 mod tree_menu;
 pub(crate) mod fixture_menu;
+mod model_group_menu;
+mod model_group_page;
+mod tree_disclosure;
 // #339 slice 6: the fixture library's Save / Insert dialogs.
 pub(crate) mod fixture_library_dialog;
 pub(crate) mod fixture_vise_dialog;
@@ -300,6 +316,8 @@ pub(crate) mod shell_window;
 pub(crate) mod shell_web;
 // #31: the 3D pass and repaint law both shells share.
 pub(crate) mod view_pass;
+// #5354: the view under the cards - the visible view's lens in the ground.
+pub(crate) mod view_lens;
 // pub past egui_app from M6.1 C: the switcher's resolution seam
 // (state.rs) installs the live table, the format tests read the
 // columns beside their parser, and every draw site already read
@@ -317,6 +335,12 @@ pub(crate) mod display_menu;
 pub(crate) mod move_handles;
 pub(crate) mod turn_handles;
 pub(crate) mod viewport_layout;
+// #5231 (revD slice 5): the hint line under the Display pill and the
+// heights key card at the view's top-left.
+pub(crate) mod viewport_hint;
+pub(crate) mod heights_key;
+// #5505 (revD slice 11): the move-type key card, same place as the heights key.
+pub(crate) mod move_key;
 pub(crate) mod world;
 mod world_verts;
 
@@ -379,6 +403,8 @@ mod program_info_tests;
 #[cfg(test)]
 mod post_dialog_tests;
 #[cfg(test)]
+mod post_dialog_overflow_tests;
+#[cfg(test)]
 mod setup_post_gap_tests;
 #[cfg(test)]
 mod colorvision_tests;
@@ -396,6 +422,8 @@ mod plasma_ribbon_tests;
 mod waterjet_ribbon_tests;
 #[cfg(test)]
 mod sheet_tabs_page_tests;
+#[cfg(test)]
+mod plasma_rules_page_tests;
 #[cfg(test)]
 mod machine_mode_tests;
 #[cfg(test)]

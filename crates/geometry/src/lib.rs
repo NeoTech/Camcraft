@@ -23,6 +23,7 @@ pub mod geo2d;
 pub mod hole_pattern;
 
 pub mod boundary_chains;
+pub mod drawing;
 pub mod dxf;
 pub mod dxf_profile;
 mod dxf_profile_units;

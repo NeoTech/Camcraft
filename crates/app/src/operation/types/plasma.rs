@@ -76,6 +76,9 @@ pub struct PlasmaOp {
     /// of single contours and the manual cut sequence (#4586). The
     /// default is the arc leads, the automatic start and order.
     pub leads: LeadPlan,
+    /// Corner loops at the sharp outside corners, and the overcut past
+    /// the start of each closed contour, mm (#4584).
+    pub finish: crate::sheet::ContourFinish,
 }
 
 impl PlasmaOp {
@@ -119,6 +122,7 @@ impl PlasmaOp {
             && opt(self.cut_height)
             && opt(self.pierce_delay)
             && self.picks.refusal().is_none()
+            && self.finish.refusal().is_none()
             && self.rules_refusal().is_none()
             && self.tabs_refusal().is_none()
             && self.leads_refusal().is_none()

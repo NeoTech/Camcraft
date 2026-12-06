@@ -73,15 +73,16 @@ fn tool_context_delete_preserves_existing_missing_tool_block_and_undo() {
     assert!(exists(&harness, "Contour1"));
     let (rows, _) = panes::browser_rows(&harness.state().state);
     let row = rows.iter().find(|row| row.label == "Contour1").expect("operation row remains");
-    assert!(row.suffix.contains("BLOCKED"), "{}", row.suffix);
-    assert!(row.suffix.contains("EM-0600-4FL"), "{}", row.suffix);
+    let st = row.state.as_ref().expect("state column");
+    assert_eq!(st.word, "blocked");
+    assert!(st.hover.contains("EM-0600-4FL"), "{}", st.hover);
 
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run_steps(2);
     assert!(exists(&harness, "EM-0600-4FL"));
     let (rows, _) = panes::browser_rows(&harness.state().state);
     let row = rows.iter().find(|row| row.label == "Contour1").expect("operation row remains");
-    assert!(!row.suffix.contains("BLOCKED"), "{}", row.suffix);
+    assert_ne!(row.state.as_ref().map(|st| st.word), Some("blocked"));
 }
 
 #[test]

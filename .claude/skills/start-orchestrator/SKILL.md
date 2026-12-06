@@ -5,6 +5,8 @@ description: Start the CamCraft agent team from a clean session, as a short chec
 
 # start-orchestrator - start the agent team
 
+Read first: `docs/process/roles.md` (AGENTS.md **Process layers**).
+
 The rules are in AGENTS.md: "Autonomous Work Law", "Agent roles", "Who
 acts", "Issue Law", "Pull Request Law". If this skill and AGENTS.md
 disagree, AGENTS.md is correct. This skill is only the start checklist. Run

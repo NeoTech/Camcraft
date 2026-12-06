@@ -46,13 +46,13 @@ fn holder(id: &str, code: &str, crp: [f64; 3]) -> LibraryComponent {
     let kind = ComponentKind::ToolItem { mcs, seats: vec![InsertSeat { port: "CSW1".into(), spec: h.seat }] };
     let f = Frame::new(crp, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]).expect("seat frame");
     let geometry = ComponentGeometry::new(vec![("CSW1".into(), f)], None, None).expect("geometry");
-    LibraryComponent { component: ToolComponent::new(id, code, kind).expect("holder"), geometry }
+    LibraryComponent::new(ToolComponent::new(id, code, kind).expect("holder"), geometry)
 }
 
 fn insert(id: &str, code: &str) -> LibraryComponent {
     let spec = InsertSpec::parse(code).expect("insert code");
     let component = ToolComponent::new(id, code, ComponentKind::CuttingItem(CuttingItem::Insert(spec))).expect("insert");
-    LibraryComponent { component, geometry: ComponentGeometry::default() }
+    LibraryComponent::new(component, ComponentGeometry::default())
 }
 
 /// A shell whose user library holds the two lathe holders and the insert,

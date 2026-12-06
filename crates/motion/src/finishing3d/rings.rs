@@ -268,6 +268,7 @@ pub(super) fn emit_rings_seamed(
     let band = matches!(p.pattern, FinishPattern::Blend);
     let mut any = false;
     let mut refused = 0usize;
+    crate::progress::expect(zs.len()); // #4444: one progress step per level
     for &z_tip in zs {
         crate::cancel::check()?; // #3035: a cancelled job stops at the next level
         let region = level_region(facets, r, z_tip + r, ds)?;

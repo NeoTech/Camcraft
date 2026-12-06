@@ -175,6 +175,15 @@ unstated capability into existence.
     `-L..L` - the FULL stroke each way, never the machine-frame band
     (`-500..0` for a 500 mm column refuses every retract above the
     work origin, #457; the Tormach files follow the same rule).
+  - linear only: `stroke` (#5767) - a number above zero, mm
+    (unit-scaled): the physical length of the slide. `travel` judges each
+    position; `stroke` judges the SPAN of every position that a program
+    reaches in one set-up (one work origin), so X-300 to X+300 is refused
+    on a 500 mm slide although both ends are inside `-500..500`. Leave it
+    out where the length has no public source; no span is judged then. A
+    zero, a negative or a non-number refuses the file, naming the axis.
+    Where `stroke` is stated, a program that fits still gets a note: the
+    file does not say where the preset stands on the slide.
   - linear only: `direction` `1` | `-1` (#373) - which way the slide
     moves for a + command; absent or null is `1`, and anything else
     refuses the file NAMING the axis. The program frame stays standard
@@ -268,7 +277,16 @@ unstated capability into existence.
     output - only a stated `true` lets the Grbl 1.1 post write `M4` for
     a reverse section, and unstated or `false` keeps its refusal by
     name; no shipped file states it); and
-    `tool_station { max_tool_length, max_tool_diameter, coolants }`.
+    `tool_station { max_tool_length, max_tool_diameter, coolants,
+    change_drop, change_reach }`. `change_drop` (optional, a length of 0
+    or more, anything else refuses the file by name) is how far an
+    automatic change pulls a tool's gauge line below the spindle nose at
+    the bottom of its stroke - a side-mount arm pulls the tool down out
+    of the taper before it turns; `change_reach` is how far the
+    changer's own steel stands below the nose there. On a machine with a
+    rotary that turns the work, the program gate judges each change
+    against the swept work like an index (`posting_index_swing`);
+    unstated, changes are not judged.
     Separately from first-match, the checker also COUNTS (M5.3 C):
     `Machine.spindles` is how many head parts anywhere in the tree
     state a spindle — the handoff gate reads it (`PART TRANSFER` to a
@@ -369,6 +387,16 @@ unstated capability into existence.
   `manual-retract-top`, or `changer`. The middle value requires the
   physical upper change position before manual tool release. A post
   must verify whether its proposed procedure serves the installation.
+- `tooling.manual_change_verified` (#5258, optional object) states the two
+  installation facts that a `manual-retract-top` sequence depends on:
+  `{ "m92_is_change_position": true, "halts_on_m0": true }`. The first says
+  that the M92 Z datum is the physical upper change position. The second
+  says that the control halts the program on M0. The machine owner states
+  each one after a check at the machine. Both keys are required and both
+  are booleans; another key, a missing key or another type refuses the
+  file by name. Both Heidenhain posts refuse `manual-retract-top` unless
+  both are true, and name each missing flag. The Fehlmann Picomax 55 file
+  states both.
 - `tooling.d_number` (#4143, optional string) is `first-edge` or
   `tool-number`. It tells a post that writes a D word in the tool call
   (the Siemens 840D post) which offset data block to select. Unstated
@@ -448,6 +476,8 @@ ceiling), `spindleMax` rpm, `coolants[]`, `rotaries[]
 - `linearAxes` lists the linear axis letters when the machine states a
   controller identity. It includes additional linear axes, such as W.
 - `toolChangeMode`, when stated, is `manual`, `manual-retract-top` or `changer`.
+- `manualChangeVerified`, when stated, is the `tooling.manual_change_verified`
+  object with its two booleans (`m92_is_change_position`, `halts_on_m0`).
 
 `rtcp` defaults to GEOMETRIC derivation: true iff some rotary states a
 direction that is not the Z column (z² < 0.99·(x²+y²+z²)) AND

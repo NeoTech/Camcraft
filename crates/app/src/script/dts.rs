@@ -20,7 +20,7 @@ pub(super) const DTS_TYPES: &str = r#"// CamCraft job-script API - the `cam` glo
 // effect is a cam verb, so every world write rides the command
 // history and nothing happens the batch report cannot show.
 
-type OpStatus = "ok" | "stale" | "never";
+type OpStatus = "ok" | "stale" | "never" | "failed";
 
 interface OperationInfo {
   name: string;
@@ -30,6 +30,8 @@ interface OperationInfo {
   status: OpStatus;
   /** Generation warnings carried by the cached path, if any. */
   warnings?: string[];
+  /** Why the last generation failed; present only when status is "failed". */
+  failure?: { message: string; at: [number, number, number] | null };
 }
 
 /** A DXF profile placed on the stock of a setup (not a model). */

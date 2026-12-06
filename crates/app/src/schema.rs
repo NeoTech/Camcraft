@@ -633,6 +633,26 @@ pub struct Operation {
     pub suppressed: bool,
 }
 
+/// Why the last generation of an operation failed (#4480). Written only by
+/// the `RecordGenerationFailure` command; a successful `GenerateOperation`
+/// removes it. The old cache (if any) stays for reference, but the post
+/// refuses the operation while the record applies. The record applies only
+/// while the live inputs still have its stamp (see `operation::failure`).
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct GenFailure {
+    /// The stamp of the inputs that the failed run read. Inputs that
+    /// cannot be stamped (the stock or the source is gone) get no record.
+    pub stamp: GenStamp,
+    /// The refusal, in the generator's words.
+    pub message: String,
+    /// The spot that the refusal names, world coordinates, if any.
+    pub at: Option<[f64; 3]>,
+    /// The program ahead was not ready (previous-operations rest mode):
+    /// the record then applies only while that stays true, so a repair of
+    /// the operation ahead ends it, also when it gives the same path.
+    pub ahead: bool,
+}
+
 /// User-facing operation label, explicit position within its setup, and
 /// un-carriable migration notes requiring review (#1517).
 /// The entity's `Name` remains a stable key for commands and undo history.
@@ -695,6 +715,19 @@ pub struct PatternDef {
     pub members: Vec<String>,
     /// 1-based copy numbers left out of the program.
     pub disabled_instances: Vec<u32>,
+}
+
+/// Persistent organisation for ordinary part models. The entity's [`Name`]
+/// is the stable key; the label and member list are document data, not CAM
+/// geometry. A group has one membership owner and no transform of its own.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct ModelGroupDef {
+    /// User-facing Browser label.
+    pub label: String,
+    /// Stable display position among model groups.
+    pub order: u32,
+    /// Member model keys, in Browser order.
+    pub members: Vec<String>,
 }
 
 /// The cached result of generating an operation: the path plus the
@@ -1124,7 +1157,9 @@ pub fn register_schema(world: &World) {
     world.component::<OperationMeta>();
     world.component::<ProgramEntry>();
     world.component::<PatternDef>();
+    world.component::<ModelGroupDef>();
     world.component::<Toolpath>();
+    world.component::<GenFailure>();
     world.component::<Units>();
     world.component::<MachineDef>();
     world.component::<PostRef>();

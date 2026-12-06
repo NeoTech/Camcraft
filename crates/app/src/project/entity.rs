@@ -484,6 +484,10 @@ pub struct OperationDto {
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// Why the last generation failed (#4480); absent - no record, so no
+    /// version bump (the `area` precedent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<super::FailureDto>,
 }
 
 impl MoveDto {
@@ -731,6 +735,10 @@ pub struct EntityDto {
     /// `kind == Some(Pattern)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<super::pattern_dto::PatternDto>,
+    /// A persistent model group (#4596); present exactly when
+    /// `kind == Some(ModelGroup)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_group: Option<super::model_group_dto::ModelGroupDto>,
     /// A DXF profile's drawing (#1862); present exactly when
     /// `kind == Some(Sketch)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

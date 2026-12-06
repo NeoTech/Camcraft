@@ -28,7 +28,7 @@ pub(crate) use worker::WakeFn;
 #[cfg(test)]
 pub(crate) use {
     camcraft_app::mcp::provider::FallbackMode,
-    transport::{ChatTransport, TransportOutput, TransportRequest},
+    transport::{ChatTransport, TransportOutput, TransportRequest, extract_assistant_text},
     turn::TurnStatus,
     worker::ToolCardStatus,
 };

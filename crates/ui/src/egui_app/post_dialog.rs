@@ -163,6 +163,11 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             let max_h = (ctx.content_rect().height() * 0.78).max(240.0);
             ScrollArea::vertical()
                 .max_height(max_h)
+                // A resizable window grows to fit its content each frame. Sized
+                // only by the space left, the list would take that growth and
+                // push the action bar down again, one bar height per frame, so
+                // Apply moved away from the pointer. Size it by its own content.
+                .min_scrolled_height(max_h)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     // #3384: the floating scroll bar lies over the right edge of

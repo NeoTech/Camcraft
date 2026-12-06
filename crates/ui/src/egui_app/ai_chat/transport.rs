@@ -11,7 +11,7 @@ use camcraft_app::mcp::provider::{
     CORE_TOOLS, FallbackMode, Provider, ToolSet, is_read_only_tool, prompt_context, qa_context, tools_in,
 };
 use camcraft_app::mcp::requires_approval;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 /// Whether a preset targets a remote cloud API or a local/loopback model runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,7 +217,8 @@ pub(crate) fn requires_confirmation(
 #[must_use]
 pub(crate) fn build_tools_payload(provider: Provider, mode: FallbackMode, set: ToolSet, project: &Value) -> Value {
     match mode {
-        FallbackMode::Native => json!({ "tools": tools_in(provider, set) }),
+        // #3425: a Native turn carries the rules and the document names too.
+        FallbackMode::Native => camcraft_app::mcp::provider::native_context(project, tools_in(provider, set)),
         FallbackMode::PromptJson => {
             let mut context = prompt_context(project);
             if set == ToolSet::Core && let Some(tools) = context["tools"].as_array_mut() {
@@ -337,6 +338,7 @@ pub(crate) fn encode_base64(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn native_confirmation_covers_every_published_delete_tool() {
@@ -351,6 +353,20 @@ mod tests {
             assert!(!requires_confirmation(name, &json!({}), FallbackMode::Native),
                 "ordinary {name} must retain its native policy");
         }
+    }
+
+    /// #3425: a Native turn sends the system prompt next to the tools; the
+    /// wire split hands it to the provider request.
+    #[test]
+    fn a_native_payload_carries_the_system_prompt_with_the_tools() {
+        let job = json!({ "units": "mm", "models": [{ "name": "plate" }], "operations": [{ "name": "Face1", "kind": "Face" }] });
+        let payload = build_tools_payload(Provider::OpenAiChat, FallbackMode::Native, ToolSet::Core, &job);
+        assert!(!payload["tools"].as_array().expect("tools").is_empty());
+        let (tools, system) = camcraft_app::ai::wire::split_payload(&payload);
+        assert!(!tools.is_empty());
+        let system = system.expect("a Native turn has a system prompt");
+        assert!(system.contains("models: plate") && system.contains("Face1 (Face)"), "{system}");
+        assert!(system.contains("edit_operation"), "{system}");
     }
 
     #[test]

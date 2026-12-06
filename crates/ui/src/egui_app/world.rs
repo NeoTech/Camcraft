@@ -45,6 +45,11 @@ pub struct Scene {
     /// The cached shade data of the parts (#2834), for `View3D::set_shade`.
     pub shade: crate::shade_pass::Shade,
     pub overlay: crate::overlay_parts::Overlay,
+    /// The paths' direction arrows (#2261), for `View3D::set_arrows`.
+    pub arrows: crate::overlay_parts::Overlay,
+    /// The paths' warning marks (#261), for `View3D::set_marks`: drawn
+    /// over the arrows.
+    pub marks: crate::overlay_parts::Overlay,
 }
 
 impl Scene {
@@ -80,6 +85,13 @@ impl Scene {
         eat(self.overlay.len() as u64);
         for e in self.overlay.slices().flatten() {
             for f in e {
+                eat(u64::from(f.to_bits()));
+            }
+        }
+        // #2261: the arrows and the marks upload with the overlay.
+        for list in [&self.arrows, &self.marks] {
+            eat(list.len() as u64);
+            for f in list.slices().flatten().flatten() {
                 eat(u64::from(f.to_bits()));
             }
         }
@@ -193,7 +205,10 @@ pub fn collect(state: &State) -> Scene {
     crate::frame_memo::scene_scope(|| {
         let (parts, bodies) = crate::frame_cost::time("scene/parts", || collect_parts(state));
         let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
-        Scene { parts, shade, overlay: crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state)) }
+        let (mut arrows, mut marks) = Default::default();
+        let overlay =
+            crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks));
+        Scene { parts, shade, overlay, arrows, marks }
     })
 }
 
@@ -219,7 +234,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>) {
     let mut bodies = Vec::new();
     let mut parts: Vec<GpuPart> = model::model_entities(&state.world)
         .into_iter()
-        .filter(|(name, _)| !state.hidden_models.iter().any(|h| h == name) && !state.fixture_hidden_by_setup(name))
+        .filter(|(name, _)| !state.hidden_in_view(name))
         .map(|(name, entity)| {
             let by = crate::move_drag::preview_offset(state, &name).unwrap_or([0.0; 3]);
             let src = model_src(state, &entity, by);

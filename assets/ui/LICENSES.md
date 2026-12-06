@@ -34,7 +34,7 @@ source-form distributions.
     OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
     USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-## Original artwork (assets/ui/svg/*.svg except heart.svg, home.svg and act-report.svg (the Tabler `banner` glyph, in the Tabler section below), and the PNG rasterised from each: the op-*, tool-*, tree-*, badge-* and act-* glyphs)
+## Original artwork (assets/ui/svg/*.svg except act-report.svg (the Tabler `banner` glyph, in the Tabler section below), and the PNG rasterised from each: the op-*, tool-*, tree-*, badge-* and act-* glyphs)
 
 These glyphs are our own drawings. Each has an SVG master in
 assets/ui/svg/, rasterised to its 32 px PNG by `cargo xtask icons`, drawn
@@ -57,20 +57,10 @@ Rotary Flow glyph (`op-rotary-flow`, #2827) joins the same set: drawn
 original for #2826's flow band, on the same 24-unit grid, no vendor
 material.
 
-## Tabler Icons (file-plus, folder-open, file-import, device-floppy, arrow-back-up, arrow-forward-up, trash, tools, heart, home PNGs and assets/ui/svg/heart.svg, assets/ui/svg/home.svg, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs; the chevron-down and chevron-right geometry, as SVG source in crates/ui/src/egui_app/layout/kit_icons.rs)
+## Tabler Icons (file-plus, folder-open, file-import, device-floppy, arrow-back-up, arrow-forward-up, trash, tools PNGs, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs; the chevron-down and chevron-right geometry, as SVG source in crates/ui/src/egui_app/layout/kit_icons.rs)
 
 Outline glyphs from Tabler Icons (https://tabler-icons.io), version 3.49.0,
 MIT (below): recolored to white at load; shapes otherwise unmodified.
-
-The heart outline master comes from the Tabler Icons source at
-https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/heart.svg.
-Its PNG is rasterised from that master. The existing MIT notice below
-also covers this icon.
-
-The home outline master (#2384) comes from the Tabler Icons source at
-https://raw.githubusercontent.com/tabler/tabler-icons/v3.49.0/icons/outline/home.svg.
-Its PNG is rasterised from that master. The existing MIT notice below
-also covers this icon.
 
 `assets/ui/svg/act-report.svg` and its PNG are Tabler's too: the `banner`
 glyph, used for the Report door (#1696). Its SVG master sits in
@@ -103,16 +93,11 @@ SOFTWARE.
 
 `egui`, `egui-winit`, `egui-wgpu` (and their `epaint`/`efonts` internals)
 are licensed MIT OR Apache-2.0; we accept the MIT option, text below.
-`egui_dock` is MIT with its own copyright line, also below. Retained as a
-license condition, same posture as the clipper2-rust notice.
+Retained as a license condition, same posture as the clipper2-rust notice.
 
 MIT License (egui core)
 
 Copyright (c) 2018-2021 Emil Ernerfeldt <emil.ernerfeldt@gmail.com>
-
-MIT License (egui_dock)
-
-Copyright (c) 2022 Adam Gąsior
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -149,7 +134,6 @@ The patched egui crates keep egui's licence: MIT OR Apache-2.0, and the egui
 notice above applies. The dev-only `egui_kittest` is the unchanged
 crates.io 0.37.0 (MIT OR Apache-2.0); it is not in the shipped binary. The patched winit is Apache-2.0, copyright the winit
 contributors; the Apache License 2.0 text is in the solidcore section below.
-`egui_dock` stays the unchanged crates.io 0.22.0 (MIT, notice above).
 
 ## tracing stack (terminal diagnostics, crates/app/src/logging.rs - #163)
 
@@ -478,10 +462,10 @@ LICENSE (verbatim):
        See the License for the specific language governing permissions and
        limitations under the License.
 
-## SolidCraft UI kit (crates/ui - #655)
+## SolidCraft UI kit (crates/ui, crates/ui-kit - #655)
 
-`solidcraft-ui-kit` and `solidcraft-theme` come from SolidCraft
-(https://github.com/tangency-labs/solidcraft), rev
+`solidcraft-ui-kit`, `solidcraft-theme` and `solidcraft-look` come from
+SolidCraft (https://github.com/tangency-labs/solidcraft), rev
 93b055fe32389f43c3dcffe5593ed1097a174eed, unchanged, as a git dependency
 (the same rev as the egui family above, #658). No source is copied into this
 repository. Decision: `docs/decisions/655-solidcraft-ui-kit.md`.
@@ -517,6 +501,8 @@ each `Cargo.toml` states at the locked version:
 | `schemars` / `schemars_derive` 1.2.3 | crates.io | MIT (copyright (c) 2019 Graham Esau) |
 | `zbus-lockstep` / `zbus-lockstep-macros` 0.5.2, `zbus_xml` 5.2.1 | crates.io | MIT |
 | `tiny-skia` / `tiny-skia-path` 0.12.0 | crates.io | BSD-3-Clause (text below) |
+| `solidcraft-look` 0.53.0 (the IBM Plex faces) | SolidCraft git, rev 93b055fe | (MIT OR Apache-2.0) AND LicenseRef-SolidCraft-Brand AND OFL-1.1 (text below) |
+| `toml_writer` 1.1.3 (through `solidcraft-look`) | crates.io | MIT OR Apache-2.0 |
 
 The same rev supplies the patched egui 0.37.0 family, `egui_kittest` and
 winit 0.30.13 that the kit builds on: see "Patched egui 0.37 family and
@@ -559,6 +545,111 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+`solidcraft-look` (same rev; its `Cargo.toml` states
+`(MIT OR Apache-2.0) AND LicenseRef-SolidCraft-Brand AND OFL-1.1`, with the
+recorded permission above) gives CamCraft its interface faces (#655, decision
+`docs/decisions/659-solidcraft-look.md`): CamCraft calls only its font
+definitions, not its icons or built-in themes. It embeds IBM Plex Sans
+(variable) and IBM Plex Mono Regular, under the SIL Open Font License 1.1.
+The fonts are not sold by themselves; the licence text follows, as the font
+folders of that crate carry it.
+
+```
+Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+
+This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+```
 
 ## CamCraft logotype (assets/logo/)
 

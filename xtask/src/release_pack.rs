@@ -55,7 +55,7 @@ pub const EXES: &[&str] = &["camcraft-ui", "camcraft-cli", "post"];
 /// The packages the release build compiles - the product only, as release.yml does. Never `xtask`:
 /// on Windows the running xtask.exe is locked, and rebuilding it mid-cut fails the build.
 pub const PRODUCT: &[&str] = &["camcraft-ui", "camcraft-app", "camcraft-post"];
-/// Asset dirs copied beside the executables, whole.
+/// Asset dirs copied beside the executables, whole. This includes the UI's contributor manifest.
 pub const ASSET_DIRS: &[&str] = &["assets/posts", "assets/machines", "assets/ui", "assets/scripts", "assets/themes"];
 /// The example projects and models, copied whole beside `assets/` (#2042). The example `.camproj` files
 /// embed their model, so no path inside them depends on this layout.
@@ -126,6 +126,10 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
 /// Every file of the staged tree: (source, path inside the stage). The executables come from `bin`
 /// (they need not exist yet: a dry run lists them all the same); the assets and docs from `root`.
 pub fn stage_list(root: &Path, bin: &Path, os: Os) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+    let manifest = crate::contributors::MANIFEST;
+    if !root.join(manifest).is_file() {
+        return Err(format!("{manifest} missing: the packages must ship the contributor manifest"));
+    }
     let mut list = Vec::new();
     for e in EXES {
         let name = format!("{e}{}", os.exe());

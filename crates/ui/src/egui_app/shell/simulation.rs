@@ -28,16 +28,22 @@ pub(crate) fn sim_readout(
         .op
         .and_then(|i| sc.ops.get(i))
         .map_or("(none)", |s| s.as_str());
-    // The head's letters (M5.1 stage G), stated only while it is off
-    // home: a prismatic program's readout is the exact string it
-    // always was (the transport-law tests pin it), and the moment
-    // the timeline carries a tilt, the numbers the post wrote and
-    // the mid-turn law judged become readable mid-swing.
+    // The head's words, stated only while it is off home: a prismatic
+    // program's readout is the exact string it always was. On a tilt
+    // chain (#4500) the words are the machine's JOINT angles - the
+    // solve the post's `chainAngles` runs, carried by the frame's
+    // `rot` - and on every other machine the pose's own letters, the
+    // mid-turn law's reading, exactly as the stage-G bar stated them.
     let pose = if camcraft_app::cl::is_vertical(&f.axis) {
         String::new()
     } else {
-        let [a, b, c] = camcraft_app::cl::axis_to_angles(f.axis);
-        format!(" · A{a:.0} B{b:.0} C{c:.0}")
+        match f.rot {
+            Some(w) => format!(" · A{:.0} B{:.0} C{:.0}", w[0], w[1], w[2]),
+            None => {
+                let [a, b, c] = camcraft_app::cl::axis_to_angles(f.axis);
+                format!(" · A{a:.0} B{b:.0} C{c:.0}")
+            }
+        }
     };
     format!("{op} · {verb}{pose} · {t:.1}/{:.1} s", sc.total.max(0.0))
 }

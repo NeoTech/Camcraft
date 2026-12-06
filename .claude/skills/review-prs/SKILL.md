@@ -5,10 +5,15 @@ description: Find open pull requests on NeoTech/Camcraft that need a review (thi
 
 # Review open pull requests
 
+Read first: `docs/process/review.md`, `docs/process/pull-requests.md` (AGENTS.md **Process layers**).
+
 The `PR-reviewer` agent (`.claude/agents/PR-reviewer.md`) does the review of
 one PR. This skill decides which PRs need it and dispatches it. Nothing here
-approves, merges or pushes: the merger merges under AGENTS.md "Merge law",
-and the maintainer merges an outside PR by hand.
+approves, merges or pushes: the merger merges under AGENTS.md "Merge law";
+an ordinary outside pull request and not high risk (a `fix`, `perf`,
+`refactor`, `feat` or `docs`; its author is not a collaborator) waits for
+`mkinney` or `qsmits`, who merge it themselves, and any other outside pull
+request waits for the maintainer, who merges it by hand.
 
 A review counts by its evidence and by the independence of its agent
 (AGENTS.md **Review tier**, **Each record names its agent**). The model and
@@ -383,16 +388,19 @@ number once per merge batch (`cargo xtask process-bump`)
 and comments on the pinned issue #681 (Process changes):
 `PROCESS_VERSION <n>` · PR #M · what changed · what a fork must do (usually
 "pull the process files", the command in the issue body) · reload: each
-running session reloads `AGENTS.md`, `.claude/agents/` and
+running session reloads `AGENTS.md`, `docs/process/`, `.claude/agents/` and
 `.claude/skills/`, and a fork runs `fork-sync`. That comment is
 how fork maintainers subscribed to #681 hear about it.
 
 ## 2e. Targeted tests at review, no heavy lanes for each PR (#3556)
 
 AGENTS.md "Heavy lanes at review". A review runs small targeted tests:
-the pinning tests, the touched test binaries (the quick plan), the example
-catalog suites by name where a post or a toolpath changed, and the light
-lane. The `PR-reviewer` agent does this in steps 4 and 5.
+the pinning tests, clippy on the touched crates, and the example catalog
+suites by name where a post or a toolpath changed. Under the safety floor
+it also runs the light lane. AGENTS.md **A review runs each test one
+time** says when it reads the author's quick gate record and when it runs
+the quick plan. A train PR gets the train check, not this review (AGENTS.md
+**Train check**). The `PR-reviewer` agent does this in steps 2a, 4 and 5.
 
 - No PR gets the full heavy lanes. They run at the cut, in the cut gate on
   the cut runner.
@@ -426,7 +434,8 @@ pre-check: it sets no label and permits no merge.
 | Evidence | Normal | Safety floor (posted G-code, a collision or gouge check, stock simulation, geometry; and each `P1` PR) |
 |---|---|---|
 | The marker with the full head, and the `Agent:` line | yes | yes |
-| A table of the commands that ran, each with its result | the pinning tests; the touched test binaries (the quick plan); the light lane; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
+| A table of the commands that ran, each with its result | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
+| The author's quick gate record of the head (AGENTS.md **A review runs each test one time**) | read and named; the quick plan runs only where no record that counts is on the head (each outside PR) | the same |
 | What the reviewer read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
 | A named mutation or probe | not necessary | one or more: the reviewer breaks the changed safety logic, or gives it a bad input, and shows that a named test goes red or that the code refuses. The review names the mutation and removes it |
 | The targeted heavy step | not necessary | green on the head, for a `P1` PR (step 2e) |

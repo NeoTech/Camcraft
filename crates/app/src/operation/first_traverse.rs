@@ -233,8 +233,10 @@ pub(super) fn judge(path: &Toolpath, params: &OpParams, mill: bool, frame: Optio
         }
         None => verify::first_traverse_low(path, over.stock_top, over.fixtures, |p| p.z, Z_TOL),
     };
-    // #3081: the table verdict of a down-pointing axis stands beside the
-    // stock and fixture verdict; their repairs differ (lower, raise).
+    // #3081, #3094: the table verdict of a down-pointing axis stands beside
+    // the stock and fixture verdict when the plane lies between the limit
+    // and the top; above the top only "lower" fires, and lowering to or
+    // under the limit reveals "raise", so every plane refuses the post.
     for w in [w, under].into_iter().flatten() {
         if !warns.contains(&w) {
             warns.push(w);

@@ -2,12 +2,15 @@
 //! Provenance: public provider API formats and the issue #1943 contract.
 //! Gate map: covers app::mcp::provider, app::mcp::provider_calls,
 //! app::mcp::fallback, app::mcp::schema_validation, app::mcp::tools,
-//! app::mcp::external_tools, app::mcp::external_client, app::mcp::external_child (#3812).
+//! app::mcp::external_tools, app::mcp::external_client, app::mcp::external_child (#3812),
+//! app::mcp::native_system and app::ai::wire (split_payload, build) (#3425).
 
 #[path = "mcp_provider/external_client.rs"]
 mod external_client;
 #[path = "mcp_provider/external_tools.rs"]
 mod external_tools;
+#[path = "mcp_provider/native_system.rs"]
+mod native_system;
 
 use camcraft_app::mcp::Server;
 use camcraft_app::mcp::provider::{

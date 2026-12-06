@@ -19,6 +19,9 @@ use super::cmd::{Cmd, Group};
 // (`ribbon_cell::CAPTION_BLEED`).
 pub(in crate::egui_app) const GAP: f32 = 4.0;
 const PAD_H: f32 = 8.0;
+/// The narrowest button before a section folds: the kit ribbon's own
+/// (`solidcraft_ui_kit::ribbon::BUTTON_MIN_WIDTH`, #5500).
+pub(in crate::egui_app) const BUTTON_MIN_W: f32 = solidcraft_ui_kit::ribbon::BUTTON_MIN_WIDTH;
 
 /// One laid-out ribbon cell: which command, where, and its id salt.
 /// A flat index salt (was `(group, index)`) - the value only has to be
@@ -48,53 +51,68 @@ pub(in crate::egui_app) struct Drop {
 /// title), divider x's, and the doors with their dropdown rows.
 pub(in crate::egui_app) type RibbonGeom = (Vec<Cell>, Vec<(f32, f32, &'static str)>, Vec<f32>, Vec<Drop>);
 
-/// The ribbon's layout math, pure: a plan (ribbon_plan's groups) and the
-/// strip give back cell rects, group captions (centre x, title), the
-/// divider x's between groups, and one `Drop` per folded section.
-/// `ribbon` draws exactly this, and the tests click through it - one
-/// source of truth for where each command lives. FLOOR_W/GAP/PAD_H are
-/// ribbon.rs's; the cell box is the theme's (Tokens::cell_w/cell_h).
+/// The ribbon's layout math, pure: a plan (one workflow tab's groups,
+/// `workflow::tab_plan`) and the card give back cell rects, group captions
+/// (centre x, width, title), the divider x's between groups, and one
+/// `Drop` per folded section. `ribbon` draws exactly this, and the tests
+/// click through it - one source of truth for where each command lives.
 ///
-/// The fold law (the ribbon law, retired M6.2's width law): a
-/// section's kinds live behind their labeled door AT EVERY WIDTH -
-/// the bar's inline op cells are exactly the pinned ones, at most
-/// MAX_PINS of them. A crowd that only folds when squeezed is still a
-/// crowd, and the user asked for this one directly. Cells share the
-/// strip's width - a flow, not imgui's fixed pitch - and anchors
-/// never fold; if the anchors and doors cannot fit, the row overflows
-/// on purpose (clamped at FLOOR_W) rather than rendering a narrower
-/// lie. Every section's door owns its full list; the layout draws
-/// the door where the run of cells would have stood.
+/// The fit law (#5500, revD): each tab shows its own groups, so a
+/// section's kinds stand inline on their tab. The cells share the card's
+/// width, from the theme's `cell_w` down to the kit's narrowest button
+/// (`BUTTON_MIN_W`). Only when the row does not fit at that width does the
+/// tail of a section fold behind its labeled door ("More"), whose
+/// dropdown lists every kind behind it; fixed commands never fold. If the
+/// fixed commands and the doors still do not fit, the cells shrink to
+/// FLOOR_W and the row overflows on purpose rather than hide a command.
 pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group]) -> RibbonGeom {
     const FLOOR_W: f32 = 40.0;
     const BUILD_BADGE_W: f32 = 310.0;
-    // Each group's inline run and folded tail: sections start fully
-    // folded, anchors fully inline - the split IS the law, no loop
-    // decides it.
+    let n_groups = plan.len();
+    let fixed: usize = plan.iter().filter(|g| g.section.is_none()).map(|g| g.cells.len()).sum();
+    let kinds: usize = plan.iter().filter(|g| g.section.is_some()).map(|g| g.cells.len()).sum();
+    let overhead = |n_cells: usize| {
+        2.0 * PAD_H
+            + n_cells.saturating_sub(n_groups) as f32 * GAP
+            + n_groups.saturating_sub(1) as f32 * (GAP + 2.0)
+    };
+    let need = |n_cells: usize, w: f32| overhead(n_cells) + n_cells as f32 * w;
+    let all = fixed + kinds;
+    // The build label takes the largest of its three sizes that leaves
+    // every cell at full width, else none: the buttons come first.
+    let badge_w = [BUILD_BADGE_W, 165.0, 75.0]
+        .into_iter()
+        .find(|w| strip.width() >= need(all, pal.cell_w) + *w)
+        .unwrap_or(0.0);
+    let room = strip.width() - badge_w;
+    // How many kinds stand inline: every one when the row fits at the
+    // narrowest button, else as many as fit beside one door per section.
+    let doors = plan.iter().filter(|g| g.section.is_some() && !g.cells.is_empty()).count();
+    let mut inline = kinds;
+    if room < need(all, BUTTON_MIN_W) {
+        while inline > 0 && room < need(fixed + inline + doors, BUTTON_MIN_W) {
+            inline -= 1;
+        }
+    }
+    // Each section group keeps its head inline, in plan order, until the
+    // inline budget is spent; the rest is its folded tail.
+    let mut budget = inline;
     let groups: Vec<(&Group, Vec<Cmd>, Vec<Cmd>)> = plan
         .iter()
         .map(|g| match g.section {
-            Some(_) => (g, Vec::new(), g.cells.clone()),
+            Some(_) => {
+                let k = budget.min(g.cells.len());
+                budget -= k;
+                (g, g.cells[..k].to_vec(), g.cells[k..].to_vec())
+            }
             None => (g, g.cells.clone(), Vec::new()),
         })
         .collect();
-    let n_groups = groups.len();
     let n_cells: usize = groups
         .iter()
         .map(|(_, shown, hidden)| shown.len() + usize::from(!hidden.is_empty()))
         .sum();
-    let overhead = 2.0 * PAD_H
-        + (n_cells - n_groups) as f32 * GAP
-        + (n_groups - 1) as f32 * (GAP + 2.0);
-    // Reserve the largest build label that fits after the minimum cell row.
-    // The three sizes carry full details, version plus source, or version.
-    let minimum = overhead + n_cells as f32 * FLOOR_W;
-    let badge_w = [BUILD_BADGE_W, 165.0, 75.0]
-        .into_iter()
-        .find(|w| strip.width() >= minimum + *w)
-        .unwrap_or(0.0);
-    let cell_w = ((strip.width() - overhead - badge_w) / n_cells.max(1) as f32)
-        .clamp(FLOOR_W, pal.cell_w);
+    let cell_w = ((room - overhead(n_cells)) / n_cells.max(1) as f32).clamp(FLOOR_W, pal.cell_w.max(FLOOR_W));
     // The cells start below the tab row and its gap, both theme tokens.
     let cell_top = strip.top() + pal.ribbon_tab_h + pal.ribbon_cell_top_gap;
     let mut cells = Vec::new();
@@ -122,9 +140,8 @@ pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group
         for c in shown {
             draw(*c, &mut x, &mut cells);
         }
-        // Only section groups ever carry a hidden tail (the fold law
-        // starts them folded and folds nothing else), so the `section`
-        // test is a type guard, not a second opinion.
+        // Only section groups ever carry a hidden tail (the fit law
+        // folds nothing else), so the `section` test is a type guard.
         if let (Some(section), true) = (group.section, !hidden.is_empty()) {
             // The section's door stands at the end of its inline run,
             // and owns the dropdown of everything behind it.
@@ -168,7 +185,13 @@ pub(in crate::egui_app) fn ribbon_cells(strip: Rect, pal: &Tokens, plan: &[Group
             x += cell_w + GAP;
         }
         x -= GAP;
-        captions.push(((start + x) * 0.5, (x - start).max(0.0), group.title));
+        // The caption owns its group's span and GAP / 2 of each divider gap
+        // (the gap is GAP + 2, so two neighbours keep 2 px apart). The
+        // dividers stop above the caption row (ribbon_strip), so the bleed
+        // meets no hairline. With the SolidCraft caption face, DRILLING
+        // needs that bleed under its one cell at 1366 px (#659, PR 4); the
+        // cell labels bleed the same way (`ribbon_cell::CAPTION_BLEED`).
+        captions.push(((start + x) * 0.5, (x - start).max(0.0) + GAP, group.title));
         if gi + 1 < n_groups {
             x += GAP + 2.0;
             dividers.push(x - (GAP + 2.0) / 2.0 - 1.0);

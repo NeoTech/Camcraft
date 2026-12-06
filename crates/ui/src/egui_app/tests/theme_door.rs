@@ -18,9 +18,7 @@ fn the_stock_page_has_no_machine_post_or_theme_controls() {
     let pane = harness
         .state()
         .dock
-        .iter_leaves()
-        .find(|(_, l)| l.tabs.contains(&Tab::Properties))
-        .map(|(_, l)| l.viewport)
+        .body_of(&Tab::Properties)
         .expect("the properties leaf");
     for gone in ["Library", "Colour vision", "Theme", post.as_str()] {
         assert!(

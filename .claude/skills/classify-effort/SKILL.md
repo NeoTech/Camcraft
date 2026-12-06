@@ -5,6 +5,8 @@ description: Set or check the `effort:low|medium|high|max` label on NeoTech/Camc
 
 # classify-effort - one effort label per issue, by the table
 
+Read first: `docs/process/issues.md` (AGENTS.md **Process layers**).
+
 The effort label says how hard the **work** is. It gives the worker agent
 (`.claude/agents/issue-worker.md`) its effort and its cost hint, and so the
 token spend; `P*` still decides which issue is worked next. AGENTS.md ("Every

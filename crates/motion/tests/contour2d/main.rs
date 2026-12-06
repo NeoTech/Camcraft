@@ -5,11 +5,16 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod arc_pieces;
 mod arc_turn_kinds;
 mod arcs;
 mod climb_direction;
+mod contour_arc_lead_ramp;
 mod contour_auto_side;
+mod contour_dive_stock;
 mod contour_finish_bands;
+mod contour_finish_each;
+mod contour_finish_whole;
 mod contour_inside_ramp;
 mod contour_outside_floor;
 mod contour_start;
@@ -20,6 +25,7 @@ mod contour_tab_height;
 mod contour_tab_lead;
 mod contour_tab_necks;
 mod contour_tabs;
+mod contour_unreadable_section;
 mod contour_whole;
 mod contour_whole_new_outline;
 mod contour_whole_no_floor;

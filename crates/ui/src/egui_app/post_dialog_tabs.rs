@@ -217,6 +217,7 @@ pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
                         operation::OpStatus::Ok => "Ready",
                         operation::OpStatus::Stale => "Stale",
                         operation::OpStatus::Never => "Ungenerated",
+                        operation::OpStatus::Failed => "Failed",
                     }
                 };
                 ui.label(setup_name);

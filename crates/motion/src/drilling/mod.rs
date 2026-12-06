@@ -39,6 +39,7 @@ mod cross_travel;
 mod cycle;
 mod fine_bore;
 mod hole;
+mod chain;
 mod merge;
 mod mouth;
 // #3328: the hole order under the start and exit picks.
@@ -77,6 +78,8 @@ pub use hole::{
 pub use order::{hole_order, in_order, HOLE_PICK_TOL};
 pub use recognize::{recognize, recognize_cross};
 
+#[cfg(test)]
+mod tests_cavity;
 #[cfg(test)]
 mod tests_opposite;
 #[cfg(test)]

@@ -24,6 +24,13 @@ way back, the name of the page, and the **Cutting tools** and **Holders**
 tabs. The footer shows a hint and the page buttons: **Close** on a list,
 or **Duplicate**, **Cancel** and **Apply** on an editor.
 
+**Duplicate** is disabled while the editor holds a draft that you have not
+applied: the tool fields, a holder pick or a Custom holder outline, an
+imported or re-placed body, or a component stack that differs from the
+stored one. The hover text names each draft with unapplied changes and the
+Apply button that lands it. A click on the disabled button does nothing and
+keeps the draft. After you apply the draft, Duplicate works again.
+
 The tool list has one header row with one search box, **Search tools**.
 The search reads the name, type, diameter, holder, tool number, part
 number and vendor. The header shows "N of M tools". The rail on the left
@@ -32,8 +39,8 @@ shows each tool category. The list has a **Recipes** column and an
 
 To change a document tool in this window, choose **Edit** in the Document
 list. The list becomes a rail of tools; **All tools** returns to the list.
-The **Tool** tab edits the type and geometry. The **Details** tab edits
-the material group, catalog facts and tool number. Change the fields and
+The **Tool** tab edits the type, geometry and tool number. The **Details** tab edits
+the material group and the catalog facts. Change the fields and
 choose **Apply**. A geometry and catalog edit is one undo step. The window
 keeps its own draft; typing there does not overwrite a separate Properties
 draft. Selecting a tool in the window does not retarget Properties.
@@ -60,16 +67,20 @@ posting.
 
 The **Catalog** source in the Tool library window offers built-in tools. Choose
 **Add** beside an available entry to copy it into the document. The copy
-can then be edited. On the **Details** tab, **Tool information** stores
-part number, vendor, coating, helix angle and notes. These facts travel with
+can then be edited. The **Details** tab of the editor stores the material group,
+part number, vendor, coating and notes; the helix angle is on the **Tool**
+tab. In Properties these facts are in the **Catalog** group. They travel with
 the tool in a project and in a library. Import matches tools by name, not
 by part number.
 
-A tap stores its hand. The tap editor has a **Left-hand tap (posting
-unavailable)** checkbox; older tools are right-hand. No built-in post
-writes a left-hand tapping cycle, so CamCraft refuses a left-hand tap at
-posting, before any NC file is written. The message names the operation and
-the tool: `<operation>: left-hand tap <tool> is not supported by posting`.
+A tap stores its hand. The tap editor has a **Left-hand tap** checkbox.
+The row hint says that a post that does not declare `leftHandTapping`
+refuses this tap at posting. Older tools are right-hand. The Haas post writes
+a left-hand rigid tap as G74 under M04. Each other built-in post writes no
+left-hand tapping cycle, so CamCraft refuses a left-hand tap on it at
+posting, before any NC file is written. The message names the operation:
+`operation <operation>: is a left-hand tap, but this post script does not
+declare leftHandTapping ...`.
 Right-hand output is unchanged. The hand travels with the tool in
 projects, tool libraries and undo.
 
@@ -93,10 +104,36 @@ view appears while a Pick button is armed for a tip or axis pick.
 A **Waterjet nozzle** is a tool kind for waterjet machines (see
 [Machine types](@/guide/check-and-post/machines.md)).
 
+**T-slot, keyseat and dovetail cutters** cut an undercut, with a
+[Slot Undercut](@/guide/operations/operations-2d.md#slot-undercut)
+operation. The diameter is the head's, the flute length is the head's
+height, and the shank diameter and length are the neck's. A dovetail also
+has a **Flank angle**, the angle between its bottom face and its flank, and
+a **Corner radius**, the radius of its tip corner. The head is widest at
+that corner's equator, one corner radius above the tip; a corner radius of
+0 is a sharp corner. The undercut geometry, the gouge checks and the stock
+simulation read the corner radius, and the tool editor shows it.
+
+A **Lollipop cutter** has a ball head on a narrower neck. The diameter is
+the ball's. The flute length states where the neck leaves the ball, not the
+ball's height: the ball continues to one diameter above the tip. A 10 mm
+ball with a 4 mm neck accepts a flute length from 5 mm to about 9.583 mm; a
+flute length of 10 mm is refused. The shank diameter and length are the
+neck's, and the stated cutter must contain the whole ball. The gouge checks
+and the stock simulation judge the whole ball.
+
 **Centre cutting (may plunge into solid)** states whether the cutter can
 plunge into material. Set it from the real tool's specification. Turning
 tools also have orientation or touched-off corner settings. These describe
 the point touched off on the machine; see [Turning](@/guide/operations/operations-turning.md).
+
+### Lathe catalog tools
+
+The five lathe tools of the built-in catalog (`TN-1600-0R8`, `GT-0200`,
+`GT-0300`, `TD-0866-60` and `TD-1732-60`) state carbide as their tool
+material, so cutting-data suggestions answer for them. `TN-1600-0R8`
+starts at 2500 rpm, which is inside the spindle limit of the Tormach 15L
+Slant-PRO, so a first Facing operation on that machine posts.
 
 ## Cutting data for wood and plastics
 
@@ -174,13 +211,20 @@ neither is silently converted into a library reference.
 
 The holder library now has more tapers and holders:
 
-- HSK-A63, HSK-F63, HSK-E40, HSK-E32, SK30, SK40 and router ISO30 holders,
-  each with ER collet chucks and Weldon side-lock holders.
+- HSK-A63, HSK-F63, HSK-E40, HSK-E32, HSK-A100, HSK-A80, HSK-A125,
+  HSK-A50, HSK-A40, HSK-E25, SK30, SK40 and router ISO30 holders, each
+  with ER collet chucks and Weldon side-lock holders. Each HSK taper is
+  also a spindle mount that a machine file can name.
 - BT50 and CAT50 holders with ER and Weldon noses.
 - SK50 holders (ER16 to ER50, Weldon), and ER50 collet chucks on the
   BT40, CAT40, SK40, BT50, CAT50 and SK50 tapers.
-- DIN 69882-8 shrink-fit chucks on each taper except TTS. The picker
-  groups them as one "<taper> Shrink" entry.
+- DIN 69882-8 shrink-fit chucks on each taper except TTS, HSK-A125 and
+  HSK-E25. The picker groups them as one "<taper> Shrink" entry, for
+  example "HSK-A100 Shrink".
+- Hydraulic expansion chucks on HSK-A63, for bores of 6 to 32 mm. The
+  picker shows one row, "HSK-A63 Hydraulic". The body is drawn as one
+  straight cylinder wider than the real chuck, so the check errs on the
+  safe side.
 - Built-in ER collets from ER11 to ER40. A built-in ER chuck, a collet
   and a built-in solid tool make a tool stack.
 
@@ -193,6 +237,18 @@ in a form: taper, clamp, clamping range, gauge length and diameters. A
 drawing shows the spindle nose and the shank range. **Apply** updates
 each tool that uses the holder in one undo step. CamCraft refuses an edit
 that breaks the fit of a tool, and names the tool.
+
+A user holder form can also edit the outline point by point. **Edit
+outline…** opens a table of heights and radii with **Add point** and
+**Remove point**; **Apply outline** is one undo step and updates each tool
+that uses the holder. **Import model (STEP)…** takes the outline from a
+`.step` or `.stp` file. For a holder that clamps (an ER collet, a Weldon
+bore or a shrink-fit bore), the outline must cover the holder from the
+nose face up to the gauge line, and over that span its radius must be
+larger than the radius of the largest shank the holder clamps. An outline
+or STEP body that lies inside the bore it clamps is refused by name, with
+the height and the radius, and nothing is applied. Both buttons are disabled
+while the fields have unapplied changes.
 
 Check the dimensions against the real assembly. A library entry does not
 measure the holder installed on your machine.
@@ -263,6 +319,15 @@ from the document's components: flutes, flute length, centre cutting,
 tool material and cutting rows. One edit of the shared insert updates
 each such tool.
 
+A boring bar in a VDI sleeve with a round or Weldon bore also builds a
+turning tool. The stack sits on the axial station, the orientation is
+derived from the hand of the seat and the insert, and the bar rests on the
+bore stop that the sleeve states. The clearance bands are read on the
+bodies of the whole stack, sleeve and bar together. A bore that does not
+run along the sleeve's axis, a VDI block, and a stack in which one
+component has a lathe body and another has none are refused by name; see
+[Reading a refusal](@/guide/reference/refusals.md).
+
 A turning tool can be built from a lathe holder or boring bar and an
 insert. The **Component stack** offers the lathe holders and the inserts
 that fit them. It shows the nose radius, the orientation and the
@@ -277,6 +342,35 @@ holders and starter tools. **Save to My library** adds a component to it.
 A change in the library goes into a project only when you choose **Sync
 from library**, which is one undo step. Opening a project never applies a
 library change by itself.
+
+The component library also keeps the milling cutter facts of a component
+and the running data of an insert, as optional entries. **Sync from
+library** copies the values that the library entry states into the
+document, through the same component edit and in one undo step with the
+tools that depend on it. An older library entry that omits a field keeps
+the value of the document. The library still refuses a lathe body and a
+mesh record.
+
+**My library** says "My library is empty" and names the path where the
+first save will create the file, until that file exists. **Change
+location…** on that line opens a folder picker and moves **My library** to
+a folder you choose; **Default location** goes back. The choice is kept
+after a restart. CamCraft checks the new folder first: a relative path, a
+missing folder or a library file there that does not read is refused with
+"My library location not changed: ..." and the old place stays. A new
+folder without a library file gets a copy of your own entries; the old file
+is not touched.
+
+**Body from file…** in the component editor sets the body of a component
+from a STEP, STL or OBJ file, as one undo step in which each tool built
+from the component derives again. Choose the body judge, Spindle or
+Lathe. A STEP file brings its own ISO 13399 frames; for an STL or OBJ file
+the **Mesh body** group takes a name, an origin, a Z axis and an X axis for
+each frame (**Add frame**, **Remove frame**). The group shows the stored
+file name and frames as read-only text. A refusal shows on the error line
+of the editor with the prefix "mesh body not set:". An edit of the body by
+hand drops the record of the file. In the browser build the button is
+disabled, as **Attach piece…** is.
 
 Agents use the same commands through `list_tool_components` and the other
 tools of [MCP](@/guide/automate/mcp.md).
@@ -431,7 +525,7 @@ numbers that match the real machine's tool table before posting.
 | `replace would remove tool` | Keep that tool in the library or assign another tool to the named operation. |
 | A retained or imported body does not fit | Correct the tool and body dimensions or placement. The import applies nothing. |
 | A mate is absent or ambiguous | Supply the required frames and select the named target and piece coordinate systems. |
-| `<operation>: left-hand tap <tool> is not supported by posting` | Use a right-hand tap, or thread another way. No post writes a left-hand cycle. |
+| `operation <operation>: is a left-hand tap, but this post script does not declare leftHandTapping ...` | Use the Haas post, which writes a left-hand tap as G74. On each other post, use a right-hand tap or thread another way. |
 | `would both post as T` | Give the two named tools distinct controller numbers. |
 
 These checks do not replace measurement, a correct machine tool table or

@@ -442,23 +442,30 @@ function manualChange() {
   installedTool = tNo;
 }
 
-// #4114: the sequence above is safe only where the M92 Z datum is the
-// upper change position and the control halts as stated. Those are
-// machine parameters of one installation, so the post refuses each
-// "manual-retract-top" machine that is not that installation: the same
-// controller identity and machine check as the Klartext post. A script
-// error stops the post, and nothing is written.
-var MANUAL_VERIFIED = { machine: "Fehlmann Picomax 55 (iTNC 530)", model: "iTNC 530", nc: "340490-03" };
+// #4114, #5258: the sequence above is safe only where the M92 Z datum is
+// the upper change position and the control halts on M0. Those are
+// machine parameters of one installation, not of the control dialect, so
+// the machine file states them (tooling.manual_change_verified, the
+// owners' decision on #4095 of 2026-12-02). The post refuses each
+// "manual-retract-top" machine that does not state both as true, and
+// names each missing flag. A script error stops the post, and nothing is
+// written. The same check is in the Klartext post. A project saved before
+// #5258 keeps a copy of the machine without the field: it is refused too
+// (no flag is assumed), and the message says how to load the machine again.
+var MANUAL_FLAGS = ["m92_is_change_position", "halts_on_m0"];
 function manualInstallation() {
   if (typeof machine === "undefined" || !machine || machine.toolChangeMode !== "manual-retract-top") return;
-  var id = machine.controllerIdentity;
-  var v = MANUAL_VERIFIED;
-  if (!id || id.model !== v.model || id.nc_software !== v.nc || machine.model !== v.machine) {
-    var seen = id ? String(id.model) + " NC " + String(id.nc_software) : "no controller identity";
+  var stated = machine.manualChangeVerified;
+  var missing = [];
+  for (var i = 0; i < MANUAL_FLAGS.length; i++) {
+    if (!stated || stated[MANUAL_FLAGS[i]] !== true) missing.push("tooling.manual_change_verified." + MANUAL_FLAGS[i]);
+  }
+  if (missing.length) {
     throw new Error("Heidenhain TNC: the manual-retract-top tool change (M92 retract, M6, M0 stop)" +
-      " is verified only on the " + v.machine + " with " + v.model + " NC " + v.nc +
-      "; the machine " + String(machine.model || machine.name || "") + " states " + seen +
-      " - choose a post that is verified for this installation");
+      " needs the machine file to state " + missing.join(" and ") + " as true; the machine " +
+      String(machine.model || machine.name || "") + " does not. If its machine file states them, the project" +
+      " holds an older copy of the machine: load the machine again from the machine library or its .mch file." +
+      " Else verify the installation, or choose a post that is verified for it");
   }
 }
 

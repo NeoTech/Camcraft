@@ -285,7 +285,8 @@ fn source_region(
             let mut loops: Vec<Loop> = base
                 .loops()
                 .iter()
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h)))
+                // #5189: nor is an opening under a hole a wall of it.
+                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
                 .cloned()
                 .collect();
             for hole in holes {
@@ -305,7 +306,8 @@ fn source_region(
             let mut loops: Vec<Loop> = base
                 .loops()
                 .iter()
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h)))
+                // #5189: nor is an opening under a hole a wall of it.
+                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
                 .cloned()
                 .collect();
             for hole in holes {

@@ -171,6 +171,7 @@ pub(crate) fn clamp_text(e: &HolderEntry) -> String {
         Clamp::Er(er) => format!("{} collet", er.name),
         Clamp::Weldon { .. } => "Weldon side lock".to_owned(),
         Clamp::Shrink { .. } => "shrink fit".to_owned(),
+        Clamp::Hydraulic { .. } => "hydraulic expansion".to_owned(),
     }
 }
 
@@ -178,7 +179,7 @@ pub(crate) fn clamp_text(e: &HolderEntry) -> String {
 pub(crate) fn range_text(e: &HolderEntry, u: Unit) -> String {
     match e.clamp {
         Clamp::Er(er) => format!("{} – {}", units::len(er.min_bore, u, 2), units::len(er.max_bore, u, 2)),
-        Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } => units::len(bore, u, 3),
+        Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => units::len(bore, u, 3),
     }
 }
 

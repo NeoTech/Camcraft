@@ -242,8 +242,9 @@ fn an_owed_heavy_result_is_allowed_for_p3_and_lower_only() {
         assert!(!common.contains(retired), "the retired owed rule must not return: {retired}");
     }
 
-    let law = include_str!("../../AGENTS.md");
-    let rule = law.split("**Owed heavy result** (#3467)").nth(1).expect("AGENTS.md retirement");
+    // The testing rules moved to their layer (AGENTS.md **Process layers**, #5359).
+    let law = include_str!("../../docs/process/testing.md");
+    let rule = law.split("**Owed heavy result** (#3467)").nth(1).expect("docs/process/testing.md retirement");
     let rule = rule.split("\n- **").next().expect("rule end");
     for required in [
         "is retired (#3556)",

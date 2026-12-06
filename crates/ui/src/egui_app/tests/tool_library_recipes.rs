@@ -98,7 +98,8 @@ fn suggest_fills_the_draft_and_apply_is_one_undo_step() {
     let machine = camcraft_app::machine::of_setup(&st.world, None).1;
     let want = camcraft_app::cutting::compute(
         &name, &before, 3, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, machine.as_ref(),
-    );
+    )
+    .expect("valid tool");
     let Some(row) = row_of(&draft(&mut h).cutting, WorkMaterial::Aluminium6061) else {
         panic!("Suggest adds the document material's row: {}", h.state().state.status);
     };

@@ -1,0 +1,233 @@
+//! The rows of the Issues card (#5503, revD slice 10): one row for each
+//! open issue of the document, each with its level, its cause in one
+//! sentence and one fix. The operation rows read the one derived operation
+//! state (#5488, `OperationState`), the same source as the Browser rows,
+//! the Browser pill and the Properties band, so no two surfaces disagree.
+//! A row only reports: the post gate decides alone, and a row that says
+//! "failed" stays until the gate passes.
+//! Provenance: our own code; no HSMWorks material involved.
+
+use camcraft_app::{model, operation, program_entry, setup, setup_mount};
+use camcraft_ui_kit::fold::{ChipState, ChipTone};
+
+use crate::operation_state::{OperationState, Word};
+use crate::state::State;
+
+/// How much a row asks of the user, in the order the card lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Level {
+    /// The post refuses, or the tool law blocks the operation.
+    Failed,
+    /// The toolpath is older than its inputs.
+    Stale,
+    /// Current, with warnings to read before the post.
+    Review,
+    /// Information: a check that cannot run, an entry note.
+    Note,
+}
+
+impl Level {
+    /// The word beside the glyph: the level never shows as a colour alone.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Level::Failed => "failed",
+            Level::Stale => "stale",
+            Level::Review => "review",
+            Level::Note => "note",
+        }
+    }
+
+    /// The glyph in front of the word.
+    pub(crate) fn glyph(self) -> &'static str {
+        match self {
+            Level::Failed => "\u{2716}",
+            Level::Stale => "\u{1F553}",
+            Level::Review => "\u{26A0}",
+            Level::Note => "\u{2139}",
+        }
+    }
+}
+
+/// The one fix of a row: an existing command or the page that fixes the
+/// cause. The card adds no command of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Fix {
+    /// Generate the operation again (`CommandKind::GenerateOperation`).
+    Regenerate(String),
+    /// Open the operation's page, where its Tool row is.
+    ChooseTool(String),
+    /// Open the operation's page, where its warnings are.
+    Open(String),
+    /// Open the setup's Machine page (`""`: the implicit setup).
+    ChooseMachine(String),
+    /// Bring the "Post refused" window to the front.
+    ShowRefusal,
+}
+
+impl Fix {
+    /// The button's words.
+    pub(crate) fn label(&self) -> &'static str {
+        match self {
+            Fix::Regenerate(_) => "Regenerate",
+            Fix::ChooseTool(_) => "Choose tool",
+            Fix::Open(_) => "Show warnings",
+            Fix::ChooseMachine(_) => "Choose machine",
+            Fix::ShowRefusal => "Show refusal",
+        }
+    }
+}
+
+/// One open issue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct IssueRow {
+    pub(crate) level: Level,
+    /// The cause in one sentence.
+    pub(crate) cause: String,
+    pub(crate) fix: Fix,
+}
+
+fn row(level: Level, cause: String, fix: Fix) -> IssueRow {
+    IssueRow { level, cause, fix }
+}
+
+/// The row of one operation, `None` when it needs nothing. A never
+/// generated operation is no issue: generating it is the next step of the
+/// work, and the Browser row says "never".
+fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> Option<IssueRow> {
+    let w = &state.world;
+    let st = OperationState::of(w, e);
+    let name = name.to_owned();
+    Some(match st.word {
+        Word::Blocked => {
+            let why = st.blocked.unwrap_or_else(|| "the tool law refuses it".to_owned());
+            row(Level::Failed, format!("{name} failed: {why}"), Fix::ChooseTool(name))
+        }
+        Word::PostRefused => {
+            let line = st.refusal_line().unwrap_or_default();
+            row(Level::Failed, format!("{name}: the post refuses it - {line}."), Fix::Open(name))
+        }
+        // #4480: a refused generation stands as a failure of the operation,
+        // with the generator's own reason; generating again is the fix.
+        Word::Failed => {
+            let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
+            row(Level::Failed, format!("{name} failed: {why}"), Fix::Regenerate(name))
+        }
+        Word::Stale => {
+            let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
+            row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current."), Fix::Regenerate(name))
+        }
+        Word::Review if st.warnings > 0 => {
+            row(Level::Review, format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
+        }
+        Word::Review => row(Level::Note, format!("{name} has entry notes to review."), Fix::Open(name)),
+        Word::Never | Word::UpToDate => return None,
+    })
+}
+
+/// The rows of the setups: a setup without a machine.
+fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
+    let w = &state.world;
+    let names = setup::names(w);
+    let contexts: Vec<Option<&str>> =
+        if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
+    let many = contexts.len() > 1;
+    for ctx in contexts {
+        let (path, machine) = setup_mount::machine_of(w, ctx);
+        if machine.is_some() || !path.is_empty() {
+            continue;
+        }
+        let which = match ctx {
+            Some(n) if many => format!(" for {n}"),
+            _ => String::new(),
+        };
+        let cause = format!("No machine{which}: travel and fixture checks did not run. They are not passed.");
+        out.push(row(Level::Note, cause, Fix::ChooseMachine(ctx.unwrap_or_default().to_owned())));
+    }
+}
+
+/// The row of a refused post, while its window stands.
+fn refusal_row(state: &State) -> Option<IssueRow> {
+    let r = state.post_refusal.as_ref()?;
+    // The whole reason, its lines joined: a refusal is never cut to its
+    // first line. A closing full stop goes, as the sentence adds its own.
+    let whole = r.reason.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+    let whole = whole.trim_end_matches('.');
+    let since = if r.doc_version == state.doc_version { "" } else { " The document has changed since." };
+    Some(row(Level::Failed, format!("Post refused: {whole}. Nothing was written.{since}"), Fix::ShowRefusal))
+}
+
+/// Every open issue of the document, the most urgent first (program order
+/// within one level).
+pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
+    let w = &state.world;
+    let mut out = Vec::new();
+    out.extend(refusal_row(state));
+    for (name, e) in program_entry::sequence(w) {
+        if model::is_operation(w, &e) && !program_entry::is_entry(w, &e) {
+            out.extend(operation_row(state, &name, &e));
+        }
+    }
+    setup_rows(state, &mut out);
+    out.sort_by_key(|r| r.level);
+    out
+}
+
+/// The counts of each level: the pill's text and the tab's number.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Counts {
+    /// Failed operations: blocked, post refused, or Failed (a stored
+    /// generation failure, #4480). The Browser chip shows the first two as
+    /// blocked and post refused, and Failed as its own "N failed" part.
+    pub(crate) failed: usize,
+    /// A standing "Post refused" window, its own item: it is not one more
+    /// failed operation, and it is never left out of the pill.
+    pub(crate) refused: usize,
+    pub(crate) stale: usize,
+    pub(crate) review: usize,
+    pub(crate) notes: usize,
+}
+
+impl Counts {
+    pub(crate) fn from_rows(rows: &[IssueRow]) -> Self {
+        let mut c = Self::default();
+        for r in rows {
+            match r.level {
+                Level::Failed if r.fix == Fix::ShowRefusal => c.refused += 1,
+                Level::Failed => c.failed += 1,
+                Level::Stale => c.stale += 1,
+                Level::Review => c.review += 1,
+                Level::Note => c.notes += 1,
+            }
+        }
+        c
+    }
+
+    pub(crate) fn of(state: &State) -> Self {
+        Self::from_rows(&collect(state))
+    }
+
+    pub(crate) fn total(self) -> usize {
+        self.failed + self.refused + self.stale + self.review + self.notes
+    }
+
+    /// "1 failed · 1 refused · 1 stale · 1 note", or empty with no issue.
+    pub(crate) fn text(self) -> String {
+        let note = if self.notes == 1 { "note" } else { "notes" };
+        [(self.failed, "failed"), (self.refused, "refused"), (self.stale, "stale"), (self.review, "to review"), (self.notes, note)]
+            .iter()
+            .filter(|(n, _)| *n > 0)
+            .map(|(n, word)| format!("{n} {word}"))
+            .collect::<Vec<_>>()
+            .join(" \u{b7} ")
+    }
+
+    /// The pill's state line: the counts with the attention glyph, or "No
+    /// issues" with the check mark.
+    pub(crate) fn chip(self) -> ChipState {
+        if self.total() == 0 {
+            ChipState { tone: ChipTone::Ok, text: "No issues".to_owned(), detail: String::new() }
+        } else {
+            ChipState { tone: ChipTone::Attention, text: self.text(), detail: String::new() }
+        }
+    }
+}

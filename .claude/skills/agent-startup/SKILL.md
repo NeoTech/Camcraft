@@ -5,6 +5,8 @@ description: Start any agent of the swarm, or start one again - a main session, 
 
 # agent-startup - what each agent does first
 
+Read first: `docs/process/roles.md` (AGENTS.md **Process layers**).
+
 The rules are in AGENTS.md. This skill is only their order at a start: each
 step names its rule or its skill. If this skill and AGENTS.md disagree,
 AGENTS.md is correct. This skill gives no permission (**No self-made

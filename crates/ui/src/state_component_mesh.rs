@@ -4,7 +4,8 @@
 //! handler. The body lands only as one undoable `SetComponentMesh`, which
 //! derives each tool built from the component again in the same undo
 //! step; each refusal (of the file, of a frame, of the command) lands on
-//! the Tool pane by name.
+//! the Tool pane by name. #4390: the holder form's "Import model (STEP)…"
+//! is the same command with a STEP file and the spindle judge.
 //! Provenance: our own view state over our own component command; no
 //! HSMWorks material involved.
 
@@ -120,6 +121,29 @@ impl State {
         if let Some(path) = pick.pick_file() {
             self.set_component_mesh_from(&path);
         }
+    }
+
+    /// #4390: "Import model (STEP)…" of the holder form - pick a STEP file
+    /// for holder `row`.
+    pub(crate) fn holder_step_dialog(&mut self, row: &DocumentComponent) {
+        if self.refuse_in_browser(crate::browser_files::NEEDS_PICKER) {
+            return;
+        }
+        if let Some(path) = crate::file_dialog::FileDialog::new().add_filter("STEP", &["step", "stp"]).pick_file() {
+            self.holder_step_from(row, &path);
+        }
+    }
+
+    /// Queue the STEP model `path` as holder `row`'s body: its revolved
+    /// outline, placed by the file's own ISO 13399 frames (one undoable
+    /// `SetComponentMesh`). A file that is no STEP file is refused by name.
+    pub(crate) fn holder_step_from(&mut self, row: &DocumentComponent, path: &Path) {
+        if !is_step(path) {
+            self.refuse(ErrorScope::Tool, format!("holder not changed: '{}' is not a STEP file", path.display()));
+            return;
+        }
+        self.set_mesh_draft(MeshDraft { judge: MeshJudge::Spindle, ..MeshDraft::of(row) });
+        self.set_component_mesh_from(path);
     }
 
     /// Queue the body of `path` with the draft's judge and frames (a STEP

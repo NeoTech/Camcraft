@@ -9,12 +9,20 @@
 //! app::cli, app::tool_library, app::commands (tool_import),
 //! app::operation (detect_holes, #312), app::mcp::pockets (detect_pockets, #35),
 //! app::pattern_folder, app::commands::pattern_folder, app::mcp::pattern_tools (#3012),
+//! app::model_group, app::commands::model_group, app::project::model_group_dto,
+//! app::mcp::model_group_tools (#4596),
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
-//! app::commands::align_model, app::mcp::model_align_tools (#4565).
+//! app::commands::align_model, app::mcp::model_align_tools (#4565),
+//! app::mcp::tool_catalog_tools (#3543).
+//! #5127 adds app::commands::duplicate_model and linked batch import through
+//! app::commands::linked_model_update and app::mcp::model_tools.
 
 mod common;
 #[path = "mcp/tips.rs"]
 mod tips;
+// #1511: stock soft-jaw presets, by command, MCP and script.
+#[path = "mcp/soft_jaw_presets.rs"]
+mod soft_jaw_presets;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
 #[path = "mcp/background_generate.rs"]
@@ -48,6 +56,10 @@ mod op_type_fields;
 #[path = "mcp/laser_profile.rs"]
 mod laser_profile;
 // #3012: pattern folders - commands, project file, MCP and the post.
+#[path = "mcp/model_groups.rs"]
+mod model_groups;
+#[path = "mcp/model_duplicate.rs"]
+mod model_duplicate;
 #[path = "mcp/pattern_folder.rs"]
 mod pattern_folder;
 #[path = "mcp/pattern_folder_law.rs"]
@@ -60,6 +72,11 @@ mod post_tools;
 // #3631: a 2D Pocket tool that no position fits, warned at edit time.
 #[path = "mcp/pocket_tool_fit.rs"]
 mod pocket_tool_fit;
+// #5182: an opening through a pocket floor is not an island.
+#[path = "mcp/pocket_floor_holes.rs"]
+mod pocket_floor_holes;
+#[path = "pocket_support/mod.rs"]
+mod pocket_support;
 // #3915: import_model's `changes` when it updates a model.
 #[path = "mcp/reimport_changes.rs"]
 mod reimport_changes;
@@ -77,6 +94,8 @@ mod source_names;
 mod sketch_recipe;
 #[path = "mcp/svg.rs"]
 mod svg;
+#[path = "mcp/tool_catalog.rs"]
+mod tool_catalog;
 #[path = "mcp/trochoid_pass_start.rs"]
 mod trochoid_pass_start;
 // #3406: part-in-spindle mode and table stations.
@@ -91,6 +110,9 @@ mod contour_finish;
 // #3568: the Multi-Axis Deburr's Axis4 reads the machine's tilting rotary.
 #[path = "mcp/multiaxis_deburr_rotary.rs"]
 mod multiaxis_deburr_rotary;
+// #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
+#[path = "mcp/multiaxis_deburr_range.rs"]
+mod multiaxis_deburr_range;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;

@@ -4,11 +4,23 @@
 use std::sync::Arc;
 
 use super::carry::{Body, LatticeTurn};
-use super::carry_history::{History, Span};
+use super::carry_history::{Cut, History, Span};
 use super::carry_side::SideTurn;
 use super::dexel::Dexel;
 use super::kernel::{cells_across, MAX_CELLS_PER_AXIS};
 use crate::geometry::Point3;
+
+/// The exact read's refusal past its whole-lattice budget: the side-on
+/// carry falls back to the column hull on it ([`Body::carry_side`]).
+pub(super) const READ_BUDGET: &str =
+    "exact side-on carry exceeds its read budget - use a coarser stock grid";
+
+/// The whole-lattice budget: (column, cut) pairs the read may test.
+const READ_PAIRS: usize = 10_000_000;
+
+/// The broad phase's tile, in columns a side: each cut is listed in the
+/// tiles its reach touches, and a column tests only its tile's cuts.
+const TILE: usize = 8;
 
 /// A signed permutation and translation, from an object's frame to the reader.
 #[derive(Clone, Copy, Debug)]
@@ -121,24 +133,53 @@ impl History {
         };
         let (nx, ny) = (count(hi.x - lo.x)?, count(hi.y - lo.y)?);
         let n = nx.checked_mul(ny).ok_or("exact side-on carry lattice is too large")?;
-        if n.saturating_mul(self.cuts.len().saturating_add(self.clips.len()).saturating_add(1)) > 10_000_000 {
-            return Err("exact side-on carry exceeds its read budget - use a coarser stock grid".into());
-        }
         let (x0, y0) = (
             lo.x - (nx as f64 * self.cell - (hi.x - lo.x)) * 0.5,
             lo.y - (ny as f64 * self.cell - (hi.y - lo.y)) * 0.5,
         );
+        // The broad phase: a cut is tested only on the columns of the tiles
+        // its reach touches, and the budget counts those pairs, never more
+        // than every column against every cut.
+        let reach: Vec<[f64; 4]> = self.cuts.iter().map(Cut::reach).collect();
+        let cell = self.cell;
+        let tiles_over = |a: f64, b: f64, o: f64, n: usize| {
+            let first = ((a - o) / cell - 0.5).ceil().max(0.0);
+            let last = ((b - o) / cell - 0.5).floor().min(n as f64 - 1.0);
+            (first <= last).then_some((first as usize / TILE, last as usize / TILE))
+        };
+        let tx = nx.div_ceil(TILE);
+        let mut pairs = n.saturating_mul(self.clips.len().saturating_add(1));
+        let mut tiles: Vec<Vec<usize>> = vec![Vec::new(); tx * ny.div_ceil(TILE)];
+        for (i, b) in reach.iter().enumerate() {
+            let Some(((t0, t1), (s0, s1))) = tiles_over(b[0], b[1], x0, nx).zip(tiles_over(b[2], b[3], y0, ny)) else {
+                continue;
+            };
+            let cols = ((t1 + 1) * TILE).min(nx) - t0 * TILE;
+            let rows = ((s1 + 1) * TILE).min(ny) - s0 * TILE;
+            pairs = pairs.saturating_add(cols * rows);
+            if pairs > READ_PAIRS {
+                return Err(READ_BUDGET.into());
+            }
+            for row in tiles.chunks_mut(tx).take(s1 + 1).skip(s0) {
+                for tile in &mut row[t0..=t1] {
+                    tile.push(i);
+                }
+            }
+        }
         let mut tops = Vec::with_capacity(n);
         let mut floors = Vec::with_capacity(n);
         for iy in 0..ny {
             for ix in 0..nx {
                 let (x, y) = (x0 + (ix as f64 + 0.5) * self.cell, y0 + (iy as f64 + 0.5) * self.cell);
-                let spans = self.spans(x, y)?;
+                let ids = &tiles[(iy / TILE) * tx + ix / TILE];
+                let spans = self.spans_among(x, y, Some((ids, &reach)))?;
                 let entry = if spans.is_empty() {
+                    // Cuts are only ever appended, so the entry's cuts are
+                    // this history's first ones: its tile list is a prefix.
                     self.entry
                         .as_ref()
                         .filter(|h| h.cuts.len() != self.cuts.len() || h.clips.len() != self.clips.len())
-                        .map(|h| h.spans(x, y))
+                        .map(|h| h.spans_among(x, y, Some((&ids[..ids.partition_point(|&i| i < h.cuts.len())], &reach))))
                         .transpose()?
                         .unwrap_or_default()
                 } else {
@@ -168,6 +209,18 @@ impl Body {
             h.entry = None;
             h.entry = Some(Arc::new(h.clone()));
             h.read(false)
+        })
+    }
+
+    /// The retained cuts seen through a side-on turn, unread: the column
+    /// hull keeps them ([`Body::carry_side`]), so the next turn reads them
+    /// again and a cavity the hull filled comes back.
+    pub(super) fn history_through(&self, turn: &SideTurn) -> Option<Arc<History>> {
+        self.dex.history.as_ref().map(|h| {
+            let mut h = h.turned(Frame::side(turn));
+            h.active = false;
+            h.entry = None;
+            Arc::new(h)
         })
     }
 

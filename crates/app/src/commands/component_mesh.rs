@@ -6,8 +6,9 @@
 //! facets) or as a lathe body (the facets), through
 //! `EditDocumentComponent`: every tool built from the component is
 //! derived again in the same undo step, and an edit that one of them
-//! cannot take is refused whole. Our own command over our own mesh
-//! reader; no vendor file was read or consulted.
+//! cannot take is refused whole. A holder's spindle body is never
+//! smaller than the steel it clamps (#4390, `holder_steel`). Our own
+//! command over our own mesh reader; no vendor file was read or consulted.
 //!
 //! The law: the file is read and judged when the command is made. Each
 //! refusal names the component and the reason (an empty, corrupt,
@@ -19,6 +20,7 @@ use std::path::Path;
 
 use flecs_ecs::prelude::World;
 
+use camcraft_tools::component::ADAPTIVE_PORT;
 use camcraft_tools::component_geometry::ComponentGeometry;
 use camcraft_tools::frame::Frame;
 use camcraft_tools::lathe_assembly::LatheBody;
@@ -116,7 +118,13 @@ impl SetComponentMesh {
             body = body.with_frames(stored.clone()).map_err(|e| refused(e.to_string()))?;
         }
         let (mut geometry, lathe_body) = match judge {
-            MeshJudge::Spindle => (body.spindle_geometry().map_err(|e| refused(e.to_string()))?, None),
+            MeshJudge::Spindle => {
+                let g = body.spindle_geometry().map_err(|e| refused(e.to_string()))?;
+                // #4390: a holder's body is never smaller than the steel it
+                // clamps, from its nose face to its gauge line.
+                g.holder_steel(held.component.kind(), ADAPTIVE_PORT).map_err(|e| refused(e.to_string()))?;
+                (g, None)
+            }
             MeshJudge::Lathe => {
                 let (g, b) = body.lathe_geometry().map_err(|e| refused(e.to_string()))?;
                 (g, Some(b))

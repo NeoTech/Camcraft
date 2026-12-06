@@ -166,12 +166,52 @@ pub fn contour_finish_bands(
     Ok(path)
 }
 
+/// Cut a set of open runs once for each radial band of `finish` (#4308).
+/// `cut_band` cuts every run of the set at the allowance and feed of the
+/// band that it gets, so all runs and levels of one band are cut before
+/// the next band starts. The floor allowance stays at `p.stock_to_leave`:
+/// a run reads `stock_to_leave` only as its radial offset. Between bands
+/// the tool rises to the clearance plane. A band that cannot be cut
+/// refuses the operation, by band, after the moves of the bands before it.
+pub fn contour_finish_each(
+    p: &ContourParams,
+    finish: &ContourFinish,
+    finish_feed: Option<f64>,
+    mut cut_band: impl FnMut(&ContourParams) -> Result<Toolpath, GenError>,
+) -> Result<Toolpath, GenError> {
+    p.validate()?;
+    if let Some(why) = finish_feed_refusal(finish_feed) {
+        return Err(GenError::Invalid(why));
+    }
+    let bands = finish_schedule(p.stock_to_leave, finish)?;
+    let levels = p.levels()?.len();
+    if let Some(why) = finish.work_refusal(levels) {
+        return Err(GenError::Invalid(why));
+    }
+    let count = bands.len();
+    let mut path = Toolpath::new(Vec::new());
+    for (k, band) in bands.iter().enumerate() {
+        let mut bp = p.clone();
+        bp.stock_to_leave = band.leave;
+        if band.kind != BandKind::Rough {
+            bp.feed = finish_feed.unwrap_or(p.feed);
+        }
+        let next = cut_band(&bp).map_err(|e| in_band(e, k + 1, count, band).after_moves(&path.moves))?;
+        if !next.moves.iter().any(|m| m.kind == MoveKind::Feed) {
+            let why = GenError::Invalid("the band has no cutting move".into());
+            return Err(in_band(why, k + 1, count, band));
+        }
+        append_band(&mut path, next, p.clearance_z);
+    }
+    Ok(path)
+}
+
 fn too_much(levels: usize, bands: u64) -> String {
     format!("the finish sequence asks for {bands} radial bands of {levels} levels each, over the {MAX_PASSES} pass bound")
 }
 
 /// The refusal of band `k` of `count`, said with its place and allowance.
-fn in_band(e: GenError, k: usize, count: usize, band: &RadialBand) -> GenError {
+pub(super) fn in_band(e: GenError, k: usize, count: usize, band: &RadialBand) -> GenError {
     let what = match band.kind {
         BandKind::Rough => "rough band",
         BandKind::Finish => "finishing band",
@@ -189,7 +229,7 @@ fn in_band(e: GenError, k: usize, count: usize, band: &RadialBand) -> GenError {
 
 /// Join bands at clearance before following the next band's entry moves.
 /// Notes are said once; compensation spans are rebased onto the joined moves.
-fn append_band(path: &mut Toolpath, mut next: Toolpath, clearance_z: f64) {
+pub(super) fn append_band(path: &mut Toolpath, mut next: Toolpath, clearance_z: f64) {
     if let Some(last) = path.moves.last().map(|m| m.to)
         && last.z != clearance_z
     {

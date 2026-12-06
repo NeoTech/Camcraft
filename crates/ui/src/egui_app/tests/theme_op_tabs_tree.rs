@@ -158,7 +158,7 @@ fn check_op_tabs(tag: &str, pal: theme::Tokens, exp: OpTabExpect) {
     let sel = shapes
         .iter()
         .find_map(|s| match s {
-            egui::Shape::Rect(r) if r.fill == pal.accent => Some(r.clone()),
+            egui::Shape::Rect(r) if r.fill == pal.accent_fill() => Some(r.clone()),
             _ => None,
         })
         .unwrap_or_else(|| panic!("{tag} selected tab fill"));
@@ -257,6 +257,7 @@ fn browser_tree_and_pane_follow_theme_tokens() {
         kind,
         icon,
         badge: None,
+        state: None,
         selected: false,
         hidden: false,
         depth,
@@ -322,7 +323,9 @@ fn browser_tree_and_pane_follow_theme_tokens() {
         near(img.width(), glyph, &format!("{tag} tree glyph edge"));
     };
 
-    check_tree("dark", theme::Tokens::DARK, 12.0, 16.0, 16.0, 18.0, 14.0, 6.0, 6.0, 24.0);
+    // #655: the dark header font is SolidCraft's row size plus the boost.
+    let dark_hdr = theme::Tokens::DARK.font_row + theme::Tokens::DARK.tree_header_boost;
+    check_tree("dark", theme::Tokens::DARK, 12.0, 16.0, 16.0, 18.0, dark_hdr, 6.0, 6.0, 24.0);
     let custom = parse_custom();
     check_tree("custom", custom, 18.0, 26.0, 22.0, 26.0, 17.0, 11.0, 10.0, 36.0);
 

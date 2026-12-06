@@ -32,8 +32,9 @@ fn models_dir() -> PathBuf {
 }
 
 /// The subdirectories of testdata/models whose STEP files this bench reads
-/// (#4065 review: the EDM test parts), named by their path in ROWS.
-const BENCH_DIRS: &[&str] = &["edm"];
+/// (#4065 review: the EDM test parts; #5189: the two blocks of
+/// `hole_over_opening`), named by their path in ROWS.
+const BENCH_DIRS: &[&str] = &["edm", "hole_over_opening"];
 /// The subdirectories whose STEP files another bench pins: edge_gap is
 /// `step_edge_gap`'s (its files are made to stress one tolerance law).
 const OTHER_BENCH_DIRS: &[&str] = &["edge_gap"];
@@ -207,6 +208,8 @@ per_file! {
     step_fillet_corner => "fillet_corner.step",
     step_filleted_block => "filleted_block.step",
     step_hole_on_pocket_wall => "hole_on_pocket_wall.step",
+    step_hole_over_opening_blind_over_lower_hole => "hole_over_opening/blind_over_lower_hole.step",
+    step_hole_over_opening_d_bore_through => "hole_over_opening/d_bore_through.step",
     step_lathe_holder_offset => "lathe_holder_offset.step",
     step_modular_clamp_unit => "modular_clamp_unit.step",
     step_modular_lathe_head => "modular_lathe_head.step",

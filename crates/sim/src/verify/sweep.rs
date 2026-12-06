@@ -94,13 +94,7 @@ pub(super) fn mid_turn_sweeps(
     // connector rapids between operations command no angle anyway.
     let mut held = [0.0f64; 3];
     for (i, m) in path.moves.iter().enumerate() {
-        let next = if m.kind == MoveKind::Rapid || !(m.from.is_finite() && m.to.is_finite()) {
-            held
-        } else {
-            m.axis
-                .and_then(normalize_axis)
-                .map_or([0.0; 3], axis_to_angles)
-        };
+        let next = held_after(m, held);
         if m.kind != MoveKind::Rapid
             && held != next
             && !shanked.contains(&i)
@@ -113,6 +107,35 @@ pub(super) fn mid_turn_sweeps(
         held = next;
     }
     warns
+}
+
+/// The held letters after move `m`, by the modal law of
+/// [`mid_turn_sweeps`]: a rapid or an unreadable move holds, an
+/// unposed cut is home.
+fn held_after(m: &Move, held: [f64; 3]) -> [f64; 3] {
+    if m.kind == MoveKind::Rapid || !(m.from.is_finite() && m.to.is_finite()) {
+        held
+    } else {
+        m.axis.and_then(normalize_axis).map_or([0.0; 3], axis_to_angles)
+    }
+}
+
+/// For each move of `path`: whether it is a cut that CHANGES the held
+/// pose - the moves [`mid_turn_sweeps`] sweeps unless law (c) already
+/// convicted them. A reader that removes a law-(c) conviction later
+/// must keep it on such a move: the conviction stood in for the sweep
+/// that was never asked (#5381 review).
+pub(super) fn turning_moves(path: &Toolpath) -> Vec<bool> {
+    let mut held = [0.0f64; 3];
+    path.moves
+        .iter()
+        .map(|m| {
+            let next = held_after(m, held);
+            let turns = m.kind != MoveKind::Rapid && held != next;
+            held = next;
+            turns
+        })
+        .collect()
 }
 
 /// Does the swing's reachable set meet steel? `Some(true)`: part

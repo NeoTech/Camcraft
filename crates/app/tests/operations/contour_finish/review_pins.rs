@@ -85,7 +85,7 @@ fn expect_finish_refusal(world: &World, operation: Operation, form: &str) {
     let err = operation::generate(world, &operation, "").expect_err("unsupported finish form");
     let message = err.to_string();
     assert!(
-        message.contains("the finish sequence cuts picked closed rings only"),
+        message.contains("the finish sequence cuts picked closed rings, picked open runs or a whole-model source, not"),
         "{message}"
     );
     assert!(message.contains(form), "expected {form}: {message}");
@@ -181,31 +181,6 @@ fn finish_sequences_refuse_open_boundaries_by_name() {
         side: operation::ChainSide::Inside,
     });
     expect_finish_refusal(&world, operation, "open boundary");
-}
-
-#[test]
-fn finish_sequences_refuse_open_runs_by_name() {
-    let (world, _history) = world();
-    let entity = model::find_by_name(&world, "part").expect("part");
-    let features = model::features_of(&world, &entity).expect("features");
-    let chain = feature::chains(&features)
-        .into_iter()
-        .find(|chain| {
-            !chain.closed
-                && feature::chain_points(&features, chain)
-                    .iter()
-                    .all(|point| (point[2] - 20.0).abs() < 1e-6)
-        })
-        .expect("open top edge");
-    let src = SrcRef::Selection(vec![GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Chain(chain.id),
-    }]);
-    expect_finish_refusal(
-        &world,
-        op(src, contour(Some(ContourFinish::DEFAULT), None, 0)),
-        "open runs",
-    );
 }
 
 #[test]

@@ -6,7 +6,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::contour::{ContourParams, emit_band, finish_contour, prepare_band};
 use super::contour_comp;
-use super::contour_depth::{Ladder, ladder, ladder_picked, picked_law};
+use super::contour_depth::{Ladder, check_band_unread, ladder, ladder_picked, picked_law};
 use super::contour_start;
 use super::contour_step::Said;
 use super::contour_whole_fence::Planned;
@@ -131,9 +131,12 @@ pub(super) fn plan_ring_band(
     };
     // A picked ring on the wrong side is refused by its own name first
     // (#1927), also when it was the only ring (#2004: with no air level
-    // at Top Z, such a ring walks no level at all).
-    if let Some((f, _, true)) = part {
-        picked_law(&band.plan, f, &flat, &lad, d, p.side)?;
+    // at Top Z, such a ring walks no level at all). Non-picked part bands
+    // refuse unreadable sections before checking for empty levels (#3518).
+    match part {
+        Some((f, _, true)) => picked_law(&band.plan, f, &flat, &lad, d, p.side)?,
+        Some((_, _, false)) => check_band_unread(&band.plan, &flat, &lad, p.bottom_z)?,
+        None => {}
     }
     if lad.zs.is_empty() {
         // Every ring stands in the part at its first level: nothing is

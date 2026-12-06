@@ -59,9 +59,24 @@ fn prism(n: usize, r: f64, z0: f64, z1: f64) -> Vec<Tri> {
 }
 
 fn file(tag: &str, ext: &str, text: &str) -> String {
-    let p = std::env::temp_dir().join(format!("camcraft-component-mesh-{}-{tag}.{ext}", std::process::id()));
+    static NEXT_FILE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let serial = NEXT_FILE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let p = std::env::temp_dir().join(format!("camcraft-component-mesh-{}-{serial}-{tag}.{ext}", std::process::id()));
     std::fs::write(&p, text).expect("write the mesh file");
     p.display().to_string()
+}
+
+#[test]
+fn repeated_mesh_tags_keep_independent_files() {
+    let first = file("isolation", "stl", "first fixture");
+    let second = file("isolation", "stl", "second fixture");
+
+    assert_ne!(first, second, "each mesh fixture needs its own path");
+    assert_eq!(std::fs::read_to_string(&first).expect("read first fixture"), "first fixture");
+    assert_eq!(std::fs::read_to_string(&second).expect("read second fixture"), "second fixture");
+
+    std::fs::remove_file(first).expect("remove first fixture");
+    std::fs::remove_file(second).expect("remove second fixture");
 }
 
 fn read(path: &str) -> ComponentMeshFile {
@@ -242,4 +257,74 @@ fn the_mcp_tool_sets_the_mesh_in_one_undo_step_and_refuses_by_name() {
     let rows = m.ok("list_tool_components", json!({ "scope": "document" }));
     let held = rows["components"].as_array().and_then(|r| r.iter().find(|c| c["component"]["id"] == HOLDER)).cloned();
     assert!(held.is_some_and(|r| r["component"].get("mesh").is_none()), "undo removed the record");
+}
+
+/// #4390: our STEP box (20 x 20 mm, 40 mm tall) with its MCS on the top
+/// face and its one port, `CSW`, on the axis at the bottom face - the
+/// fixture of `camcraft_tools::mesh_body`'s own tests. Its revolved
+/// envelope has a radius of 14.14 mm.
+pub(super) fn step_holder_text() -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/tool_csys_box_iso13399.step");
+    let s = std::fs::read_to_string(path).expect("the STEP fixture").replace("\r\n", "\n");
+    let swap = |s: String, a: &str, b: &str| {
+        assert!(s.contains(a), "the fixture has {a}");
+        s.replacen(a, b, 1)
+    };
+    let s = swap(s, "#211 = CARTESIAN_POINT('', (0.0, 0.0, -40.0));", "#211 = CARTESIAN_POINT('', (0.0, 0.0, 0.0));");
+    let s = swap(s, "AXIS2_PLACEMENT_3D('CSW1_2',", "AXIS2_PLACEMENT_3D('CSW',");
+    swap(s, "#231 = CARTESIAN_POINT('', (10.0, 0.0, -20.0));", "#231 = CARTESIAN_POINT('', (0.0, 0.0, -40.0));")
+}
+
+/// #4390: a spindle body inside the bore that the holder clamps (an r 8
+/// prism on a Ø20 shrink-fit bore) is refused by name: the outline is
+/// never smaller than the steel. Nothing changes.
+#[test]
+fn a_spindle_body_inside_the_holder_bore_is_refused_by_name() {
+    let (w, h) = spindle::shop();
+    let (before, n0) = (spindle::snapshot(&w), h.done_len());
+    let f = read(&file("narrow", "stl", &ascii_stl(&prism(24, 8.0, -50.0, 0.0))));
+    let e = SetComponentMesh::new(&w, HOLDER, &f, vec![mcs(), csw(&w)], MeshJudge::Spindle)
+        .err()
+        .expect("a body inside the Ø20 bore is refused")
+        .to_string();
+    assert!(e.contains(HOLDER) && e.contains("Ø20") && e.contains("bore"), "{e}");
+    assert_eq!(spindle::snapshot(&w), before, "nothing changed");
+    assert_eq!(h.done_len(), n0);
+}
+
+/// #4390: the holder form's "Import model (STEP)…" path - a STEP holder
+/// lands on the holder in one undo step, and undo is exact; the same
+/// model on a holder that clamps Ø32 is inside that bore and is refused
+/// by name.
+#[test]
+fn a_step_holder_body_lands_in_one_step_and_one_inside_the_bore_is_refused() {
+    use camcraft_app::commands::UpsertDocumentComponent;
+    use camcraft_tools::component::{ComponentKind, ToolComponent};
+
+    let (w, mut h) = spindle::shop();
+    let before = spindle::snapshot(&w);
+    let f = read(&file("box", "step", &step_holder_text()));
+    let cmd = SetComponentMesh::new(&w, HOLDER, &f, Vec::new(), MeshJudge::Spindle).expect("the STEP body lands");
+    assert_eq!(cmd.updated_tools(), vec![A.to_owned(), B.to_owned()]);
+    let n0 = h.done_len();
+    h.execute(&w, cmd);
+    assert_eq!(h.done_len(), n0 + 1, "one undo step");
+    let row = component(&w, HOLDER).expect("holder");
+    assert!(row.mesh.as_ref().is_some_and(|m| m.source.ends_with("box.step")), "{:?}", row.mesh);
+    assert!(h.undo(&w));
+    assert_eq!(spindle::snapshot(&w), before, "undo is exact");
+
+    let (_, g) = spindle::holder();
+    let kind = ComponentKind::AdaptiveItem { mcs: spindle::code("BT40"), csw: spindle::code("CYL 32") };
+    let wide = ToolComponent::new("bt40-cyl32", "BT40 CYL 32", kind).expect("holder");
+    let up = UpsertDocumentComponent::new(&w, wide, g).expect("upsert");
+    h.execute(&w, up);
+    let (held, n1) = (component(&w, "bt40-cyl32"), h.done_len());
+    let e = SetComponentMesh::new(&w, "bt40-cyl32", &f, Vec::new(), MeshJudge::Spindle)
+        .err()
+        .expect("the Ø28.3 box is inside the Ø32 bore")
+        .to_string();
+    assert!(e.contains("bt40-cyl32") && e.contains("Ø32") && e.contains("bore"), "{e}");
+    assert_eq!(component(&w, "bt40-cyl32"), held, "nothing changed");
+    assert_eq!(h.done_len(), n1);
 }

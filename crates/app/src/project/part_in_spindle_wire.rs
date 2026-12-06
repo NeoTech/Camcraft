@@ -25,11 +25,44 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         .filter_map(|entity| entity.setup.as_ref())
         .any(|setup| setup.trunnion_pivot.is_some() || setup.work_datum.is_some());
     let mounted = if holds_trunnion_mount { spindle.max(TRUNNION_MOUNT_PROJECT_VERSION) } else { spindle };
-    // #4303: a Contour finish sequence or finish feed steps above every other step.
+    // #4303: a Contour finish sequence or finish feed steps above the mount.
     let holds_contour_finish = entities.iter().filter_map(|entity| entity.operation.as_ref()).any(|op| {
         matches!(&op.params, ParamsDto::Contour { finish, finish_feed, .. } if finish.is_some() || finish_feed.is_some())
     });
-    if holds_contour_finish { mounted.max(super::file::CONTOUR_FINISH_PROJECT_VERSION) } else { mounted }
+    let finished = if holds_contour_finish { mounted.max(super::file::CONTOUR_FINISH_PROJECT_VERSION) } else { mounted };
+    // #4596: a persistent model group steps above the finish step.
+    let holds_model_group = entities.iter().any(|entity| matches!(entity.kind, Some(EntityKind::ModelGroup)));
+    let grouped = if holds_model_group { finished.max(super::file::MODEL_GROUP_PROJECT_VERSION) } else { finished };
+    // #4719: a 2D Pocket's explicit retract feed steps above the group step.
+    let holds_retract_feed = entities
+        .iter()
+        .filter_map(|entity| entity.operation.as_ref())
+        .any(|op| {
+            matches!(
+                &op.params,
+                ParamsDto::Pocket { links: Some(l), .. }
+                    if l.approach.as_ref().is_some_and(|a| a.retract_feed.is_some())
+            )
+        });
+    let fed = if holds_retract_feed { grouped.max(RETRACT_FEED_PROJECT_VERSION) } else { grouped };
+    // #1449: "pre-drilled only" on any operation steps above every other
+    // step, the retract feed included: a file with both keys is v94.
+    let holds_predrilled_only = entities
+        .iter()
+        .filter_map(|entity| entity.operation.as_ref())
+        .any(|op| asks_predrilled_only(&op.params));
+    if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed }
+}
+
+/// #1449: the operation's saved approach says "pre-drilled only", on any
+/// kind. A params record that does not serialize steps the file too: an
+/// old reader refuses a file it might misread.
+fn asks_predrilled_only(params: &ParamsDto) -> bool {
+    let Ok(value) = serde_json::to_value(params) else {
+        return true;
+    };
+    let on = |v: &serde_json::Value| v.pointer("/links/approach/predrilled_only") == Some(&serde_json::Value::Bool(true));
+    on(&value) || value.as_object().is_some_and(|kinds| kinds.values().any(on))
 }
 
 pub(super) fn check(file: &ProjectFile) -> Result<(), ProjectError> {

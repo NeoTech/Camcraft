@@ -6,7 +6,7 @@ use flecs_ecs::prelude::World;
 use crate::commands::{Command, CommandError};
 use crate::geometry::Triangle;
 use crate::model;
-use crate::schema::{FixtureDef, Location, Operation, OperationMeta, ProgramEntry, StockDef, Toolpath, Wcs};
+use crate::schema::{FixtureDef, Location, ModelGroupDef, Operation, OperationMeta, ProgramEntry, StockDef, Toolpath, Wcs};
 use crate::stock::StockShape;
 use super::tool::ToolRecords;
 
@@ -56,6 +56,10 @@ pub struct DeleteEntity {
     pattern: Option<crate::schema::PatternDef>,
     /// #3012: a deleted member leaves its folder; undo puts it back.
     member_drop: Option<super::pattern_folder::MemberDrop>,
+    /// #4596: groups are entities; deleting one restores only its container.
+    model_group: Option<ModelGroupDef>,
+    /// #4596: deleting a model also removes its membership in the same step.
+    model_group_member_drop: Option<super::model_group::MemberDrop>,
     /// A model deleted from the tree keeps its fixture marker (M3.2
     /// stage B) through undo too - the marker is part of the entity's
     /// identity, and an undo that quietly demoted a vise to a raw
@@ -65,6 +69,9 @@ pub struct DeleteEntity {
     /// they belong to (AGENTS.md: deleting frees, undoing must restore
     /// ALL associated resources - in both directions).
     path: Option<Toolpath>,
+    /// #4480: the failure record of an operation, restored with it, so an
+    /// undo of the delete never makes a refused old cache current.
+    failure: Option<crate::operation::GenFailure>,
     /// #819: a plate deleted from the tree lets go of its riders, the
     /// way `DeleteFixture` does.
     riders: crate::plate::mount::Unmounts,
@@ -106,7 +113,10 @@ impl DeleteEntity {
             entry: crate::program_entry::entry_of(world, &entity),
             pattern: crate::pattern_folder::pattern_of(world, &entity),
             member_drop: super::pattern_folder::MemberDrop::of(world, name),
+            model_group: crate::model_group::definition_of(world, &entity),
+            model_group_member_drop: super::model_group::MemberDrop::of(world, name),
             path: model::toolpath_of(world, &entity),
+            failure: crate::operation::failure_of(world, &entity),
             fixture: crate::fixture::def_of(world, &entity),
             riders: crate::plate::mount::Unmounts::of(world, name),
             marks: super::stock_source_only::MarkDrops::of(world, name),
@@ -124,11 +134,17 @@ impl Command for DeleteEntity {
         if let Some(drop) = &self.member_drop {
             drop.write(world, true);
         }
+        if let Some(drop) = &self.model_group_member_drop {
+            drop.write(world, true);
+        }
     }
 
     fn invert(&self, world: &World) {
         self.riders.write(world, false);
         if let Some(drop) = &self.member_drop {
+            drop.write(world, false);
+        }
+        if let Some(drop) = &self.model_group_member_drop {
             drop.write(world, false);
         }
         if model::find_by_name(world, &self.name).is_some() {
@@ -173,11 +189,17 @@ impl Command for DeleteEntity {
         if let Some(pattern) = &self.pattern {
             entity.entity_view(world).set(pattern.clone());
         }
+        if let Some(group) = &self.model_group {
+            entity.entity_view(world).set(group.clone());
+        }
         if let Some(meta) = &self.operation_meta {
             entity.entity_view(world).set(meta.clone());
         }
         if let Some(path) = &self.path {
             entity.entity_view(world).set(path.clone());
+        }
+        if let Some(failure) = &self.failure {
+            entity.entity_view(world).set(failure.clone());
         }
         if let Some(fixture) = &self.fixture {
             entity.entity_view(world).set(fixture.clone());

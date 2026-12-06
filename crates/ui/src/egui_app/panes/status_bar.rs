@@ -9,7 +9,6 @@ use camcraft_app::operation;
 use crate::state::{CommandKind, State};
 
 use crate::egui_app::icons::IconSet;
-use crate::egui_app::painted;
 use crate::egui_app::theme::Tokens;
 
 /// The status strip (bottom panel): the shell's one-line feedback, dimmer,
@@ -20,7 +19,10 @@ use crate::egui_app::theme::Tokens;
 /// plain empty document; an untouched status reads "ready".
 pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
-    painted::strip_bg(ui.painter(), rect, pal);
+    // #5233: the strip sits on the panel ground (revD), with a hairline at
+    // its top edge, not on the lighter header ground of the ribbon.
+    ui.painter().rect_filled(rect, 0.0, pal.ink);
+    ui.painter().hline(rect.x_range(), rect.top() + 0.5, egui::Stroke::new(1.0, pal.border));
     // Owned so the button below can reborrow `state` mutably while the
     // label still shows the text (disjoint fields - cheap either way).
     let text = if state.status.is_empty() {
@@ -37,10 +39,6 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
             model::is_operation(&state.world, e)
                 && operation::status_of(&state.world, e) == operation::OpStatus::Stale
         })
-        .count();
-    let ops_n = model::named_entities(&state.world)
-        .into_iter()
-        .filter(|(_, e)| model::is_operation(&state.world, e))
         .count();
     // #192: a refusal on the status line must not read like any other
     // status - error ink, bold, a "!" marker, on an error-tinted band.
@@ -73,9 +71,11 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
             if crate::egui_app::report::button(ui, icons).clicked() {
                 state.report_open = !state.report_open;
             }
+            // #5233: units, work offset and post, left of the doors.
+            super::status_chips::show(ui, state, pal);
             // #183: the live MCP server says it is listening.
             if let Some(note) = crate::mcp_host::badge(state) {
-                ui.label(RichText::new(note).color(pal.text_faint).small());
+                ui.label(RichText::new(note).color(pal.text_dim).small());
             }
             if stale > 0 {
                 let button = ui.button(format!("Regenerate all stale ({stale})"));
@@ -83,20 +83,19 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
                     state.pending.push_back(CommandKind::RegenerateAll);
                 }
             }
-            // #2262: placed before the status line, which fills what is
-            // left; behind it the label ran past the line onto the door.
-            if ops_n > 0 {
-                ui.label(RichText::new(crate::egui_app::browser_tree::count(ops_n, "Operation")).color(pal.text_faint).small());
-            }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(Label::new(line).selectable(true).truncate())
-                    .on_hover_text(text.as_str())
-                    .context_menu(|ui| {
-                        if ui.button("Copy message").clicked() {
-                            ui.ctx().copy_text(text.clone());
-                            ui.close();
-                        }
-                    });
+                // #5503: the full text of a long message is in the Issues
+                // card (a refusal, a failed or stale operation); the strip
+                // keeps one line, its hover and "Copy message" (the #5491
+                // click-to-open stop-gap is gone).
+                let resp = ui.add(Label::new(line).selectable(true).truncate());
+                let resp = resp.on_hover_text(text.as_str());
+                resp.context_menu(|ui| {
+                    if ui.button("Copy message").clicked() {
+                        ui.ctx().copy_text(text.clone());
+                        ui.close();
+                    }
+                });
             });
         });
     });

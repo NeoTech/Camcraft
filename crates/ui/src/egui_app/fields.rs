@@ -33,7 +33,7 @@ pub(super) use super::layout::{
     hint, list_row, list_row_truncated, prop_row, radio_pair, small_button, small_button_enabled, text_row,
 };
 pub(super) use super::lead_page;
-pub(super) use super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
+pub(super) use super::op_tabs::{SEC_ACCURACY, SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
 pub(super) use super::params_page::Cx;
 
 /// Lead in/out combo items - the whole `Lead` vocabulary, index order
@@ -171,6 +171,12 @@ pub(crate) fn num_plain(ui: &mut Ui, v: &mut f64) {
     plain_drag(ui, v);
 }
 
+/// Like `num_plain`, with the field's text validity for explicit submit buttons.
+pub(super) fn num_plain_valid(ui: &mut Ui, v: &mut f64) -> bool {
+    let response = plain_drag(ui, v);
+    !numeric::refused(ui, response.id)
+}
+
 /// [`num`] with an accessible name (#1119), for inline fields without a
 /// dedicated row label.
 pub(crate) fn num_named(ui: &mut Ui, u: Unit, v: &mut f64, name: &str) {
@@ -301,6 +307,8 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
     }
     super::layout::name_by_row(ui, r)
 }
+
+pub(crate) use super::fields_search::{search_combo, search_combo_owned};
 
 /// Same, for owned name lists (tool/source lists built per frame).
 pub(crate) fn combo_owned(ui: &mut Ui, id: &str, idx: &mut usize, names: &[String]) -> egui::Response {

@@ -6,7 +6,7 @@
 //! below it moves until the View door opens it.
 //!
 //! The dock belongs to the shell, so this window never reads or swaps it:
-//! Save, Load and Delete file one `PanelSetupAsk`, and `layout::setups`
+//! Save, Load and Delete file one `PanelSetupAsk`, and `workspace::setups`
 //! answers it on the same frame. Only the name field, the auto-load
 //! toggle and "Reset to default" act here, and the reset rides the View
 //! door's own `LayoutRequest`.

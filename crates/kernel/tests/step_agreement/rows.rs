@@ -255,6 +255,23 @@ pub const ROWS: &[Row] = &[
         import: "no truck reading; unit agrees",
         mesh: "off: area",
     },
+    // #5189: two made-up blocks, a blind hole over a hole from the other
+    // side and a D-bore right through. `hole_over_opening` (crates/app)
+    // pins what Drill and Bore make of them.
+    Row {
+        file: "hole_over_opening/blind_over_lower_hole.step",
+        mm_per_unit: 1.0,
+        truck: Truck::NotRecorded,
+        import: "no truck reading; unit agrees",
+        mesh: "watertight, within tolerance",
+    },
+    Row {
+        file: "hole_over_opening/d_bore_through.step",
+        mm_per_unit: 1.0,
+        truck: Truck::NotRecorded,
+        import: "no truck reading; unit agrees",
+        mesh: "watertight, within tolerance",
+    },
     Row {
         file: "lathe_holder_offset.step",
         mm_per_unit: 1.0,

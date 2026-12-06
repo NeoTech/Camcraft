@@ -22,9 +22,8 @@
 
 use camcraft_app::geometry::feature;
 use camcraft_app::geometry::{Aabb, Point3, transform_point};
-use camcraft_app::geo2d::Region;
-use camcraft_app::operation::{FeatureSel, GeoSel, Height};
-use camcraft_app::units;
+use camcraft_app::geo2d::{Point2, Region};
+use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::{model, operation, pick};
 use winit::keyboard::ModifiersState;
 
@@ -101,7 +100,7 @@ pub(crate) fn ray_at(state: &State, p: [f32; 2]) -> Option<([f64; 3], [f64; 3])>
 /// command (selection changes stay undoable commands).
 pub fn op_pick_locked(state: &State) -> bool {
     !state.op_ui.name.is_empty()
-        && state.op_tab != 0
+        && !state.section_shown(0)
         && state.boundary_pick.is_none()
         && state.locate_pick.is_none()
         && state.points_pick.is_none()
@@ -111,6 +110,7 @@ pub fn op_pick_locked(state: &State) -> bool {
         && !crate::model_align_pick::collecting(state)
         && !crate::axis_pick::collecting(state)
         && !crate::start_exit_pick::collecting(state)
+        && !state.text_pick_collecting()
 }
 
 /// A click inside the viewport, routed by the pick mode: models,
@@ -152,6 +152,7 @@ pub(crate) fn feature_routed(state: &State) -> bool {
         || state.boundary_pick.is_some()
         || crate::wcs_pick::collecting(state)
         || crate::start_exit_pick::collecting(state)
+        || state.text_pick_collecting()
 }
 
 /// Raycast at a logical-px point inside the viewport; queues Select
@@ -682,58 +683,6 @@ pub(crate) fn overlay_labels(state: &State, aspect: f64) -> Vec<([f32; 2], [f32;
     let len = gizmo_len(state);
     let mvp = state.cam.mvp(aspect);
     let mut out = Vec::new();
-    // Corner tags for the height planes - "Operation1 · Clearance 25.00"
-    // - one per plane, including the region plane when the orange outline
-    // carries it. The operation's name rides along: with two ops open in
-    // one session the plane set must say whose heights these are. Screen
-    // space like the axis letters, so they track the camera for free and
-    // never rebuild the 3D buffer. A corner that projects outside the
-    // frame (a tight zoom leaves the padded rectangle's far corners)
-    // clamps to a margin instead of dragging its label off-screen: the
-    // plane's level and value stay readable, and `project_uv` itself is
-    // untouched - picking shares it and must keep true positions.
-    let planes = height_planes(state);
-    if !planes.is_empty()
-        && let Some(rect) = plane_rect(state)
-    {
-        for p in &planes {
-            let (cx, cy) = plane_corner(rect, p.corner);
-            let at = crate::height_display::point(state, cx, cy, p.z);
-            if let Some(uv) = project_uv(&mvp, [at.x, at.y, at.z]) {
-                const M: f32 = 0.02; // uv margin: pixels, whichever way the viewport measures
-                let uv = [uv[0].clamp(M, 1.0 - M), uv[1].clamp(M, 1.0 - M)];
-                // A reference plane names its source so the number on
-                // screen says what it rides on: "Operation1 · Bottom
-                // 22.00 (G54 +0.00)". Fixed heights are their own
-                // number and carry no parenthetical.
-                let u = state.units();
-                let value = crate::height_display::value(state, p.z);
-                let chip = if p.src.is_fixed() {
-                    format!("{} · {} {}", state.op_ui.name, p.name, value)
-                } else {
-                    // A work-offset plane names the setup's WCS and its
-                    // word (#329, #342) - the setup context
-                    // `height_planes` resolved it in.
-                    let source = match p.src.reference {
-                        camcraft_app::operation::HeightReference::WorkOffset => format!(
-                            "WCS {}",
-                            camcraft_app::setup::wcs_name(&state.world, shown_setup(state).as_deref())
-                        ),
-                        r => r.to_string(),
-                    };
-                    format!(
-                        "{} · {} {} ({} {})",
-                        state.op_ui.name,
-                        p.name,
-                        value,
-                        source,
-                        units::len_signed(p.src.offset, u, 2),
-                    )
-                };
-                out.push((uv, p.rgb, chip));
-            }
-        }
-    }
     // #375: an inverted machine axis is noted once, on the first triad
     // (the setup's own offset before the world axes) - the arrow is the
     // program frame and is never flipped.
@@ -950,11 +899,21 @@ pub(crate) fn is_axis_label(text: &str) -> bool {
 
 // ---------------------------------------------------- overlay builders
 
-pub(crate) fn overlay_parts(state: &State) -> crate::overlay_parts::Overlay {
+/// The overlay lines; the paths' direction arrows go into `arrows` and
+/// their warning marks into `marks` (#2261: the viewport draws them over
+/// the lines, in that order).
+pub(crate) fn overlay_parts(
+    state: &State,
+    arrows: &mut crate::overlay_parts::Overlay,
+    marks: &mut crate::overlay_parts::Overlay,
+) -> crate::overlay_parts::Overlay {
     use crate::frame_cost::time;
     let mut out = crate::overlay_parts::Overlay::default();
     out.own(crate::overlay_parts::furniture_lines(state));
-    out.append(time("scene/overlay.toolpaths", || crate::path_overlay::toolpath_parts(state)));
+    let paths = time("scene/overlay.toolpaths", || crate::path_overlay::toolpath_overlay(state));
+    out.append(paths.lines);
+    *arrows = paths.arrows;
+    *marks = paths.marks;
     out.own(time("scene/overlay.regions", || region_lines(state)));
     out.own(time("scene/overlay.height_planes", || height_plane_lines(state)));
     // #1863: the active setup's DXF profiles on its stock top.
@@ -971,8 +930,6 @@ pub(crate) fn overlay_parts(state: &State) -> crate::overlay_parts::Overlay {
 pub(crate) const FEED_RGB: [f32; 3] = [0.20, 0.85, 0.35];
 pub(crate) const RAPID_RGB: [f32; 3] = [0.30, 0.50, 0.95];
 pub(crate) const PLUNGE_RGB: [f32; 3] = [0.92, 0.30, 0.25];
-/// One direction chevron per this much feed travel.
-const CHEVRON_SPACING: f64 = 10.0;
 /// Vertex budget for the overlay buffer (24 bytes each, ~25 MB). Past it
 /// the line list is truncated with a logged diagnostic - never silently,
 /// and never by refusing to draw at all.
@@ -993,7 +950,7 @@ pub(crate) fn ftoz(v: f64) -> f32 {
 }
 
 /// #2201: the path lines moved to their cached home.
-pub use crate::path_overlay::toolpath_lines;
+pub use crate::path_overlay::{PathOverlay, toolpath_lines, toolpath_overlay};
 #[cfg(test)]
 pub(crate) use crate::overlay_parts::collect_overlay;
 
@@ -1007,52 +964,6 @@ pub(crate) fn arc_segments(m: &camcraft_app::cl::Move) -> Vec<(Point3, Point3)> 
     m.segments3(DISPLAY_CHORD_TOL)
 }
 
-/// Two trailing wings at each mark: the apex sits on the path and the
-/// wings sweep backwards, so the pair reads as motion, not a diamond.
-/// A feed too short to hold legible wings gets no chevrons at all.
-pub(crate) fn chevrons(out: &mut Vec<[f32; 6]>, from: Point3, to: Point3, c: [f32; 3], arm: f64) {
-    let d = to - from;
-    let len2 = d.dot(d);
-    let min2 = (2.0 * arm) * (2.0 * arm);
-    if !len2.is_finite() || len2 <= min2 {
-        return;
-    }
-    let len = len2.sqrt();
-    let dir = Point3::new(d.x / len, d.y / len, d.z / len);
-    // Any perpendicular works for the wing spread; a steep feed can't use
-    // Z as the helper, so it takes X.
-    let refv = if dir.z.abs() > 0.99 {
-        Point3::new(1.0, 0.0, 0.0)
-    } else {
-        Point3::new(0.0, 0.0, 1.0)
-    };
-    let n0 = refv.cross(dir);
-    let n2 = n0.dot(n0);
-    if !n2.is_finite() || n2 <= f64::EPSILON {
-        return;
-    }
-    let nl = n2.sqrt();
-    let n = Point3::new(n0.x / nl, n0.y / nl, n0.z / nl);
-    let count = ((len / CHEVRON_SPACING).floor().max(1.0) as usize).min(10_000);
-    let (back, spread) = (arm * 0.8, arm * 0.45);
-    for i in 0..count {
-        let t = len * (i as f64 + 0.5) / count as f64;
-        let q = Point3::new(
-            from.x + dir.x * t,
-            from.y + dir.y * t,
-            from.z + dir.z * t,
-        );
-        for s in [-1.0, 1.0] {
-            let tip = Point3::new(
-                q.x - dir.x * back + n.x * spread * s,
-                q.y - dir.y * back + n.y * spread * s,
-                q.z - dir.z * back + n.z * spread * s,
-            );
-            push_line(out, q, tip, c);
-        }
-    }
-}
-
 /// The selected operation's cutting region, in warning orange (our own
 /// display choice): "what gets cut", outlined even before the operation
 /// has ever been generated. The loops come straight from
@@ -1063,6 +974,24 @@ pub(crate) fn chevrons(out: &mut Vec<[f32; 6]>, from: Point3, to: Point3, c: [f3
 /// outline.
 pub(crate) fn region_lines(state: &State) -> Vec<[f32; 6]> {
     let mut out = Vec::new();
+    let color = overlay(Overlay::Region);
+    visit_region_outlines(state, |_| true, |z, points, closed| {
+        let point = |p: Point2| Point3::new(p.x, p.y, z);
+        for pair in points.windows(2) {
+            push_line(&mut out, point(pair[0]), point(pair[1]), color);
+        }
+        if closed {
+            push_line(&mut out, point(points[points.len() - 1]), point(points[0]), color);
+        }
+    });
+    out
+}
+
+fn visit_region_outlines(
+    state: &State,
+    includes_level: impl Fn(f64) -> bool,
+    mut visit: impl FnMut(f64, &[Point2], bool),
+) {
     for (name, entity) in model::named_entities(&state.world) {
         if state.hidden_paths.contains(&name)
             || !model::is_operation(&state.world, &entity)
@@ -1077,30 +1006,24 @@ pub(crate) fn region_lines(state: &State) -> Vec<[f32; 6]> {
             continue; // the region plane's source is gone - draw nothing
                       // rather than an outline at a guessed level
         };
+        if !includes_level(z) {
+            continue;
+        }
         if let Some(region) = crate::frame_memo::region_of(&state.world, &name, &op) {
-            for l in region.loops() {
-                let pts = l.points();
-                if pts.len() < 3 {
-                    continue; // a closed ring needs three corners; never mod 0
-                }
-                for i in 0..pts.len() {
-                    let a = Point3::new(pts[i].x, pts[i].y, z);
-                    let q = pts[(i + 1) % pts.len()];
-                    push_line(&mut out, a, Point3::new(q.x, q.y, z), overlay(Overlay::Region));
+            for shape in region.loops() {
+                let points = shape.points();
+                if points.len() >= 3 {
+                    visit(z, points, true);
                 }
             }
         }
-        // Centerline runs: open polylines, no closing chord - the run's
-        // ends are where the path stops, and the outline says so.
+        // Open runs have no closing chord.
         for run in crate::frame_memo::chains_of(&state.world, &name, &op) {
-            for w in run.windows(2) {
-                let a = Point3::new(w[0].x, w[0].y, z);
-                let b = Point3::new(w[1].x, w[1].y, z);
-                push_line(&mut out, a, b, overlay(Overlay::Region));
+            if run.len() >= 2 {
+                visit(z, &run, false);
             }
         }
     }
-    out
 }
 
 /// The region outline's orange, shared by `region_lines` and the height
@@ -1156,20 +1079,12 @@ pub(crate) const RETRACT_RGB: [f32; 3] = [0.40, 0.70, 0.95];
 /// The depth the stock is cut to: red, unmistakably the low water mark.
 pub(crate) const CUT_RGB: [f32; 3] = [0.90, 0.35, 0.30];
 
-/// One level of the open operation's DRAFT parameters: a plane
-/// to mark in the viewport, with the corner label it carries.
+/// One level of the open operation's draft parameters to mark in the viewport.
 pub(crate) struct HeightPlane {
     /// The generation fold coordinate; subtract origin.z before to_world.
     pub z: f64,
-    /// The draft height this plane resolved from - the chip suffix names
-    /// its source, but only when it is one (`Fixed` planes are their own
-    /// number and get no parenthetical).
-    pub src: Height,
     pub rgb: [f32; 3],
     pub name: &'static str,
-    /// Which rectangle corner carries the label - 0 NE, 1 NW, 2 SE, 3 SW,
-    /// distinct per kind so simultaneous labels never stack.
-    pub corner: usize,
     /// The region plane's rectangle is dropped where `region_lines`
     /// already outlines the region at the same level: the outline IS the
     /// plane, and a coincident double would only thicken one line.
@@ -1233,10 +1148,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
     if let Some(z) = resolve(clr) {
         out.push(HeightPlane {
             z,
-            src: clr,
             rgb: CLEARANCE_RGB,
             name: "Clearance",
-            corner: 0,
             skip_rect: false,
         });
     }
@@ -1348,10 +1261,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
     {
         out.push(HeightPlane {
             z: r.min(c),
-            src: hop,
             rgb: overlay(Overlay::Retract),
             name: "Retract",
-            corner: 1,
             skip_rect: false,
         });
     }
@@ -1368,20 +1279,16 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
             {
                 out.push(HeightPlane {
                     z: tz,
-                    src: t,
                     rgb: overlay(Overlay::Region),
                     name: "Top",
-                    corner: 1,
                     skip_rect: stands(tz),
                 });
             }
             if let Some(z) = cut {
                 out.push(HeightPlane {
                     z,
-                    src: *cut_z,
                     rgb: overlay(Overlay::Cut),
                     name: "Cut",
-                    corner: 2,
                     // Stands only where no outline is painted AT the cut
                     // level: a staged Face's outline sits up at its Top,
                     // so the finished Cut keeps its own rectangle - the
@@ -1491,20 +1398,16 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
             if let Some(z) = resolve(*top_z) {
                 out.push(HeightPlane {
                     z,
-                    src: *top_z,
                     rgb: overlay(Overlay::Region),
                     name: "Top",
-                    corner: 2,
                     skip_rect: stands(z),
                 });
             }
             if let Some(z) = resolve(*bottom_z) {
                 out.push(HeightPlane {
                     z,
-                    src: *bottom_z,
                     rgb: overlay(Overlay::Cut),
                     name: "Bottom",
-                    corner: 3,
                     skip_rect: false,
                 });
             }
@@ -1518,10 +1421,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
             if let Some(z) = resolve(*top_z) {
                 out.push(HeightPlane {
                     z,
-                    src: *top_z,
                     rgb: overlay(Overlay::Region),
                     name: "Top",
-                    corner: 2,
                     skip_rect: stands(z),
                 });
             }
@@ -1535,10 +1436,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
             if let Some(z) = resolve(*bottom_z) {
                 out.push(HeightPlane {
                     z,
-                    src: *bottom_z,
                     rgb: overlay(Overlay::Cut),
                     name: "Parting",
-                    corner: 3,
                     skip_rect: false,
                 });
             }
@@ -1555,10 +1454,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
             if let Some(z) = resolve(*top_z) {
                 out.push(HeightPlane {
                     z,
-                    src: *top_z,
                     rgb: overlay(Overlay::Region),
                     name: "Top",
-                    corner: 2,
                     skip_rect: stands(z),
                 });
             }
@@ -1575,10 +1472,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
             if let Some(z) = resolve(*top_z) {
                 out.push(HeightPlane {
                     z,
-                    src: *top_z,
                     rgb: overlay(Overlay::Region),
                     name: "R plane",
-                    corner: 2,
                     skip_rect: stands(z),
                 });
             }
@@ -1587,10 +1482,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
             {
                 out.push(HeightPlane {
                     z,
-                    src: *b,
                     rgb: overlay(Overlay::Cut),
                     name: "Depth",
-                    corner: 3,
                     skip_rect: false,
                 });
             }
@@ -1609,7 +1502,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
 /// stock), padded outward past the tool so a rectangle always sits clear
 /// of the material. Nothing resolvable, or a non-finite pad, leaves the
 /// planes unplaced - never a rectangle of nonsense extent.
-pub(crate) fn plane_rect(state: &State) -> Option<[f64; 4]> {
+fn plane_rect(state: &State) -> Option<[f64; 4]> {
     let b = crate::height_display::bounds(state)?;
     let pad = model::find_by_name(&state.world, &state.op_ui.tool)
         .and_then(|e| model::tool_of(&state.world, &e))
@@ -1622,14 +1515,57 @@ pub(crate) fn plane_rect(state: &State) -> Option<[f64; 4]> {
         .then_some(rect)
 }
 
-pub(crate) fn plane_corner(rect: [f64; 4], corner: usize) -> (f64, f64) {
-    let [x0, y0, x1, y1] = rect;
-    match corner {
-        0 => (x1, y1),
-        1 => (x0, y1),
-        2 => (x1, y0),
-        _ => (x0, y0),
-    }
+/// Short tags at the screen-right edge of each plane. The Heights key
+/// carries the operation name and values. Project the corners per frame so
+/// the tags follow the camera without rebuilding the scene.
+pub(crate) fn height_plane_labels(state: &State, aspect: f64) -> Vec<([f32; 2], [f32; 3], &'static str)> {
+    crate::frame_memo::scene_scope(|| {
+        let planes = height_planes(state);
+        if planes.is_empty() {
+            return Vec::new();
+        }
+        let mvp = state.cam.mvp(aspect);
+        let frame = crate::height_display::frame(state).ok().flatten();
+        let rect = plane_rect(state);
+        let mut outline_anchors = vec![None::<[f32; 2]>; planes.len()];
+        if planes.iter().any(|plane| plane.skip_rect) {
+            operation::display_heights(|| visit_region_outlines(
+                state,
+                |z| planes.iter().any(|plane| plane.skip_rect && plane.z == z),
+                |z, points, _| {
+                    let right = points.iter()
+                        .filter_map(|p| project_uv(&mvp, [p.x, p.y, z]))
+                        .max_by(|a, b| a[0].total_cmp(&b[0]));
+                    if let Some(right) = right {
+                        for (plane, anchor) in planes.iter().zip(&mut outline_anchors) {
+                            if plane.skip_rect && plane.z == z && anchor.is_none_or(|uv| uv[0] < right[0]) {
+                                *anchor = Some(right);
+                            }
+                        }
+                    }
+                },
+            ));
+        }
+        planes
+            .into_iter()
+            .zip(outline_anchors)
+            .filter_map(|(plane, outline)| {
+                let right = if plane.skip_rect {
+                    outline
+                } else {
+                    let [x0, y0, x1, y1] = rect?;
+                    [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                        .into_iter()
+                        .filter_map(|(x, y)| {
+                            let p = crate::height_display::point(frame.as_ref(), x, y, plane.z);
+                            project_uv(&mvp, [p.x, p.y, p.z])
+                        })
+                        .max_by(|a, b| a[0].total_cmp(&b[0]))
+                }?;
+                Some((right.map(|coord| coord.clamp(0.0, 1.0)), plane.rgb, plane.name))
+            })
+            .collect()
+    })
 }
 
 /// The height planes as overlay geometry: one rectangle each, at the
@@ -1647,14 +1583,15 @@ pub(crate) fn height_plane_lines(state: &State) -> Vec<[f32; 6]> {
     let [x0, y0, x1, y1] = rect;
     let ring = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
     let mut out = Vec::new();
+    let frame = crate::height_display::frame(state).ok().flatten();
     for p in planes.iter().filter(|p| !p.skip_rect) {
         for i in 0..4 {
             let a = ring[i];
             let b = ring[(i + 1) % 4];
             push_line(
                 &mut out,
-                crate::height_display::point(state, a[0], a[1], p.z),
-                crate::height_display::point(state, b[0], b[1], p.z),
+                crate::height_display::point(frame.as_ref(), a[0], a[1], p.z),
+                crate::height_display::point(frame.as_ref(), b[0], b[1], p.z),
                 p.rgb,
             );
         }

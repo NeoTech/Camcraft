@@ -387,7 +387,7 @@ pub(super) fn pick_side_left(base: &Region, left: &Region, right: &Region) -> Re
 
 /// The pieces of `all` that overlap `seed` - extension never jumps to a
 /// pocket of reach the original area does not touch.
-fn connected_to(all: &Region, seed: &Region) -> Result<Region, GenError> {
+pub(super) fn connected_to(all: &Region, seed: &Region) -> Result<Region, GenError> {
     let outers: Vec<&Loop> = all.loops().iter().filter(|l| l.is_ccw()).collect();
     let mut kept: Vec<Loop> = Vec::new();
     for o in outers {

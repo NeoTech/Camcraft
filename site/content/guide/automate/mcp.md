@@ -275,7 +275,7 @@ time. The current, authoritative tool list is whatever the client's
 |---|---|
 | Document and history | `open_project`, `save_project`, `get_job`, `get_selection`, `set_units`, `undo`, `redo` |
 | Help | `list_tips` |
-| Models | `import_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `delete_model`, `set_model_link`, `vouch_model_fidelity` |
+| Models and model groups | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group` |
 | DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile` |
 | Engraving text | `insert_text` |
 | Quick ops (shapes by dimensions) | `add_sketch_recipe`, `edit_sketch_recipe`, `add_quick_op` |
@@ -293,9 +293,49 @@ time. The current, authoritative tool list is whatever the client's
 | Generate, verify, post | `generate`, `verify`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
 
+`list_tips` returns the Help tips as data. It is read-only and changes
+neither the document nor the undo history. The same four tips are in
+**Help > Tips** in the window, and the start page can show one tip below the
+normal actions. The start-page tip is hidden while a generation, an import,
+AI work or a stock precalculation runs. **Don't show again** is kept in the
+per-user preferences, and **Help > Tips** stays available and can restore
+the start-page tip. **Show me** opens the guide page of a tip.
+
 `list_operation_types` returns each operation kind's parameters, their
 types and defaults; `list_tool_catalog` and `list_holder_library` return the
 built-in tools and holders an agent can add.
+`list_tool_catalog` takes a filter: `kind` (for example `"drill"`), a
+`min_diameter` / `max_diameter` range in mm, `query` (text in the name) and
+`compact: true` for short rows. The whole catalog is too long for the reply
+cap of the AI chat panel.
+
+`import_model` answers with `source`, the `path` and the `sha256` of the
+file that the model is linked to, on a first import and on an update. It
+accepts SolidCraft `.sc` and `.solidcraft` files. An update also gives
+`changes`, makes the operations of the model stale, and does not generate
+or post. `set_model_link` belongs to the core tool set that the AI Chat
+panel sends to a local model.
+
+`turn_part` turns a setup's parts as the turn rows of the Setups page do.
+`deg` is three angles about X, Y and Z: the parts turn **to** those angles
+from as modelled, or, with `by: true`, **by** them from where they sit
+now. `pivot` keeps the part's point on the WCS origin (`wcs_origin`, the
+default) or keeps the centre of the parts' bounds in place (`part_centre`).
+`setup` names the setup; without it the active setup is used. A call is
+one undo step. It is refused by name for an unknown setup, a `deg` that is
+not three numbers, another pivot, a setup with no part, and a turn that
+changes nothing.
+
+`add_operation` and `edit_operation` take `rest.source` with either word
+that `list_operation_types` lists, `entered_tool` or
+`previous_operations`. A key that the rest group does not have, such as
+`rest.previous_tool`, is still refused by name.
+
+`add_accessory` takes `preset` for a soft jaw, one of the nine stock sizes
+(see [Workholding](@/guide/set-up/workholding.md)). `add_accessory` and
+`set_accessory` take `bolt_centres`, `screw` and `material` for a soft jaw;
+`null` clears the bolt centres or the screw. An unknown preset, a `preset`
+on another accessory kind and an unknown material are refused by name.
 
 ### Tool reference and local-model prompt
 
@@ -403,6 +443,48 @@ library copy of a component into the document.
 component library file. They are file edits and have no undo. Built-in
 components are read only.
 
+### Background generation and cancellation
+
+In **Headless** mode (`camcraft-cli mcp`), `generate` runs on a background
+worker thread (one operation at a time in program order for unnamed
+`generate {}`, skipping operations that are already current or were removed
+before their turn). Attached mode (`--connect`) remains synchronous.
+
+While a headless `generate` worker runs:
+
+- Other calls answer immediately on the session thread, so JSON-RPC replies
+  can arrive out of request order (matched by `id`).
+- `get_job` reads the live document immediately and reports the operation's
+  current status (`"never"` or `"stale"`) until the worker finishes and
+  lands the path (`"ok"`).
+- `save_project` answers immediately and writes the document as it currently
+  stands without the unlanded toolpath (normal read-only and stale-file
+  `overwrite` rules still apply).
+- A second `generate` is refused while a worker is active, including while a
+  cancelled worker is still stopping
+  (`generate: another generate is running (<name>) - wait for its worker to finish`).
+- `open_project` is refused while a worker runs
+  (`open_project: refused while generate runs (<name>) - wait for its worker to finish`).
+- Editing or undoing the target operation while its worker runs is allowed,
+  but when the worker finishes CamCraft checks that the operation and cached
+  path still match what was staged; if they changed, the result is discarded
+  and `generate` answers with an error
+  (`generate: <name> - discarded: the operation changed while it generated - generate it again`).
+- Sending the JSON-RPC notification `notifications/cancelled` with
+  `{ "requestId": <id> }` cancels a matching headless `generate`: remaining
+  queued operations are cleared, no response is sent for the notification or
+  the cancelled request id, and any in-flight result is dropped without
+  touching the document or undo history. Supported generators check
+  cancellation cooperatively to stop early and free the worker slot: the
+  3D Pocket ladder and the waterline rings at each Z level, the raster
+  family (Parallel, Scallop, Blend and Swarf) at its next line, the Morph
+  loft at its next level, the Pencil and Corner passes at their next edge
+  or run, and the start and post-rest boundaries of a generation job. A
+  cancelled generator returns no toolpath. Other passes finish their
+  current step before releasing the slot, so a second `generate` can be
+  refused for a while. On standard input EOF, the server waits for a
+  non-cancelled active worker to finish and write its reply before exiting.
+
 ## Example session
 
 Each call is a `tools/call`; the answers below are shortened.
@@ -443,9 +525,13 @@ What the pane offers:
   viewport screenshot capture is unavailable.
 - A **Prompt** box with **Send** and **Cancel**. Each tool the model calls
   shows as a card with its status.
-- A model with tools runs them directly, but asks first for **post**,
-  **open_project**, **save_project**, **import_model**,
-  **import_tool_library** and **export_tool_library**. A local model without
+- A model with tools runs most of them directly, but asks first for a tool
+  that posts, deletes something (each `delete_` tool), replaces the
+  document, reads or writes a file (any call with a `path` or `output`), or
+  changes the machine, the post, the trunnion, the sheet job, part-in-spindle
+  mode or the workholding rating. Examples: **post**, **open_project**,
+  **save_project**, **import_model**, **import_tool_library**,
+  **export_tool_library** and **load_machine**. A local model without
   tools, and **Local Prompt-JSON**, ask before every tool that changes the
   document. **Local Q&A (Read-Only)** runs no tools and shows a banner. A
   prompt shows **Confirmation required**, the tool and its arguments, with
@@ -454,9 +540,9 @@ What the pane offers:
   is disabled, and refuses, once you have made a later edit by hand.
 
 The native desktop pane connects to the cloud providers and local Ollama.
-Keys come from environment variables or the OS keychain; there is no key
-entry form. All local panel presets use Ollama, and the panel has no
-endpoint field. See [Use AI with CamCraft](@/guide/automate/ai.md) for
+Keys come from environment variables first, or from the OS keychain through
+**Set API key...** in the panel. All local panel presets use Ollama, and the
+panel has no endpoint field. See [Use AI with CamCraft](@/guide/automate/ai.md) for
 provider setup, external clients, current limits and four worked CAM tasks.
 
 ## Undo and redo
@@ -481,6 +567,16 @@ CamCraft window, a `git pull` or a colleague in a shared folder wrote it.
 The error names the file. Save to a different path, or call the tool again
 with `overwrite: true` to replace the file. In the window, Save shows a
 prompt for the same case.
+
+Some edits succeed with a top-level `warning` field rather than a refusal.
+For a **2D Pocket**, `add_operation`, `edit_operation`, `set_tool` and
+`set_operation_area` include `"warning"` when the tool has no position
+inside the exact region that `generate` will cut (after subtracting tool
+radius and `stock_to_leave`), warning that `generate` will refuse it as
+narrower than the tool. By contrast, a **Slot** `edit_operation` that
+changes `width`, `stock_to_leave` or `floor_radius` so the tool is wider
+than `width - 2 * stock_to_leave` is refused outright and leaves the
+document unchanged.
 
 ## Safety
 

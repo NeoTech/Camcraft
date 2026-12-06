@@ -14,7 +14,7 @@ use crate::egui_app::test_harness::Harness;
 
 use crate::state::{CommandKind, State};
 
-fn frame(ui: &mut egui::Ui, st: &mut State) {
+pub(super) fn frame(ui: &mut egui::Ui, st: &mut State) {
     super::panes::shortcuts(ui, st);
     st.drain_actions();
     super::post_dialog::window(ui.ctx(), st);
@@ -150,7 +150,7 @@ fn setup_post_page_also_renders_declared_script_options() {
 }
 
 /// A small legal skim gives the UI tests real files without the demo's deep wall cut.
-fn postable_face() -> State {
+pub(super) fn postable_face() -> State {
     use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, SetStock};
     use camcraft_app::operation::{Height, OpParams, SrcRef};
     use camcraft_app::stock::StockShape;
