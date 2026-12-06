@@ -62,29 +62,13 @@ draft (or not open), say "PR #N is a draft - not reviewed until it is marked
 ready (`gh pr ready N`)" in one line and stop. Otherwise take just that one
 and go to step 2.
 
-Otherwise list open PRs that are ready for review (non-draft) with their head SHA and reviews:
+Otherwise list open PRs that are ready for review (non-draft) with their head SHA and counted reviews using `cargo xtask merge-plan --reviewed-heads`:
 
 ```bash
-export COLLABS=$(gh api repos/NeoTech/Camcraft/collaborators --jq '.[] | select(.permissions.push) | .login' | tr '\n' ' ')
-export P1=$(gh issue list --repo NeoTech/Camcraft --label P1 --state open --limit 200 --json number --jq '.[].number' | tr '\n' ' ')
-export RULE_FROM=$(gh pr view 5253 --repo NeoTech/Camcraft --json mergedAt --jq '.mergedAt // "9999"')
-gh pr list --repo NeoTech/Camcraft --state open --limit 100 \
-  --json number,isDraft,author,headRefOid,body,reviews,comments \
-  --jq 'def agent: [scan("(?m)^Agent: *([^·\n]*[^ ·\n])") | .[0]] | first // "";
-        (env.COLLABS | split(" ")) as $c | (env.P1 | split(" ")) as $p1
-        | .[] | select(.isDraft|not)
-        | .headRefOid as $s | (.body // "" | agent) as $author
-        | [.body // "" | scan("(?:Fixes|Refs) #([0-9]+)") | .[0]] as $iss
-        | (if any($iss[]; . as $i | $p1 | index($i)) then 2 else 1 end) as $need
-        | ([(.reviews + .comments)[] | select(.author.login as $a | $c | index($a))
-            | select(.body | startswith("<!-- pr-reviewer: " + $s + " -->"))
-            | (.body | agent) as $g
-            | if $g != "" and $g != $author then $g
-              elif $g == "" and (.submittedAt // .createdAt) < env.RULE_FROM then "old:" + .author.login
-              else empty end] | unique | length) as $have
-        | select($have < $need)
-        | "\(.number) \(.author.login) \($s) \($have)/\($need)"'
+cargo xtask merge-plan --reviewed-heads --repo NeoTech/Camcraft
 ```
+
+Each line prints `<number> <author> <headRefOid> <have>/<need> <agents_csv>`. Take PRs where `<have> < <need>`.
 
 If the command prints an error or exits with a code that is not 0, this is
 not "no PRs need review": stop and report the error. Each `--json` field of

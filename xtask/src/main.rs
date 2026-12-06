@@ -96,6 +96,9 @@ mod path_mods;
 mod plan;
 mod process_bump;
 mod queue;
+mod reviewed_heads;
+#[cfg(test)]
+mod reviewed_heads_tests;
 #[cfg(test)]
 mod process_bump_tests;
 mod quick;
