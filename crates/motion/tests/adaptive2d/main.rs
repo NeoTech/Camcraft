@@ -16,6 +16,7 @@ mod adaptive_troch_island;
 mod adaptive_troch_neck;
 mod adaptive_troch_parallel;
 mod avoid_adaptive;
+mod benchmark_5568;
 mod avoid_contour;
 mod avoid_engrave;
 mod avoid_pocket;
