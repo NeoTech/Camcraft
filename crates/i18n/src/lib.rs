@@ -364,6 +364,7 @@ pub fn init_from_env() -> Lang {
 /// A pure seam for hosts and tests that need to pose `CAMCRAFT_LANG` without
 /// touching the process environment. Restores nothing - the caller owns both
 /// thread-local globals (see `state_for_test` / `restore_for_test`).
+#[doc(hidden)]
 pub fn init_from_reader(get: impl Fn(&str) -> Option<String>) -> Lang {
     init_from(get)
 }
