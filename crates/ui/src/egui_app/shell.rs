@@ -712,9 +712,9 @@ fn viewport_panel(
             if interact::is_axis_label(&text) {
                 // Bigger, with a shadow, so a letter reads on any ground.
                 ui.painter().text(at + egui::vec2(1.0, 1.0), egui::Align2::LEFT_TOP, &text, axis_font.clone(), shade);
-                ui.painter().text(at, egui::Align2::LEFT_TOP, text, axis_font.clone(), rgb8(rgb));
+                ui.painter().text(at, egui::Align2::LEFT_TOP, text, axis_font.clone(), super::ground_ink::text_ink(rgb));
             } else {
-                ui.painter().text(at, egui::Align2::LEFT_TOP, text, font.clone(), rgb8(rgb));
+                ui.painter().text(at, egui::Align2::LEFT_TOP, text, font.clone(), super::ground_ink::text_ink(rgb));
             }
         }
         // #738: the alignment draft's picks - filled faces, bold edges, discs.
@@ -946,7 +946,7 @@ fn viewport_panel(
         crate::frame_cost::time("ui/viewport.height_labels", || {
             let labels = interact::height_plane_labels(state, aspect)
                 .into_iter()
-                .map(|(uv, rgb, name)| (to_px(uv), rgb8(rgb), name));
+                .map(|(uv, rgb, name)| (to_px(uv), super::ground_ink::text_ink(rgb), name));
             paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);
         });
         // #5505: the move-type key takes the same place; it draws only when the heights key does not.

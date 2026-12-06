@@ -21,6 +21,7 @@ files. This file, `README.md`, stays.
 
 | Issue | Decision | File |
 |---|---|---|
+| #5545 | Text on the 3D view takes one ground-aware ink set; the headless harness wears the theme's view ground | [5545-viewport-text-ink.md](5545-viewport-text-ink.md) |
 | #5502 | Operation page plan B: the Contour page is one column of fold groups under a fixed status band | [5502-operation-page-plan-b.md](5502-operation-page-plan-b.md) |
 | #5035 | Selected segments meet by their true distance, not by coordinate bounds (port of #5093 to main) | [5035-fig8-auto-pocket.md](5035-fig8-auto-pocket.md) |
 | #5659 | The set-up docs check corrects a stale safety statement that #5697 also edits, and files the two missing guides | [5659-docs-check-set-up.md](5659-docs-check-set-up.md) |
