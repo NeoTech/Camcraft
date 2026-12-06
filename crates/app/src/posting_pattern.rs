@@ -195,10 +195,10 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                     check.check_path(machine, source, &path, origin, [false; 3], true);
                     out.extend(check.problems);
                 }
-                match crate::fixture_struck::op_hits(world, &op, &path, &turning, &fixed, &meshes) {
+                match crate::fixture_struck::op_hits_at(world, Some(&e), &op, &path, &turning, &fixed, &meshes) {
                     Ok(hits) if !hits.is_empty() => {
                         let messages = crate::fixture_struck::live_messages(
-                            world, &op, &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
+                            world, (Some(&e), &op), &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
                         );
                         out.extend(messages.into_iter().map(|message| format!("{at}: {message}")));
                     }
@@ -209,6 +209,18 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
         }
     }
     out
+}
+
+/// The posted members of each folder that makes copies past copy 1, by
+/// key: each is posted again at a shift, so the section that follows it
+/// starts from where its last copy left the machine, not from its own end
+/// (fourth review of #5105).
+pub(crate) fn copied_members(world: &World, ops: &[(String, Entity)]) -> HashSet<String> {
+    active(world, ops)
+        .into_iter()
+        .filter(|(_, def, _)| enabled_offsets(def).iter().any(|(_, o)| *o != [0.0; 3]))
+        .flat_map(|(_, _, posted)| posted)
+        .collect()
 }
 
 /// The not-judged line for copies: the stock sim walks each member once,

@@ -4326,7 +4326,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         // The re-judge is the post gate's own per-op law over the same
         // per-setup inputs (#482's `fixture_struck`), so a routed link
         // posts exactly when the gate would pass it.
-        let wh = verify::Workholding { turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis };
+        let wh = verify::Workholding { turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis, chain: None };
         super::fixture_route::plan_links(path, &steel, |p| {
             !crate::fixture_struck::path_hits(p, (&steel_geom, &holder), &wh, spindle, mesh_steel).is_empty()
         })?
@@ -5016,7 +5016,7 @@ fn workholding_warnings(
     if all.is_empty() {
         return Vec::new();
     }
-    let wh = verify::Workholding { turning, fixed, axis };
+    let wh = verify::Workholding { turning, fixed, axis, chain: None };
     // The post gate's own per-op law (#339 slice 5): one law, one verdict.
     let warns = crate::fixture_struck::path_hits(path, (geom, holder), &wh, spindle, meshes);
     crate::fixture::log_mesh_refusals(meshes);
