@@ -55,6 +55,8 @@ if [ -f "$lock" ]; then cat "$lock"; find "$lock" -mmin +90; fi
 2026-11-08: "Update the review-prs skill to only review PRs that is ready
 to review"; AGENTS.md "Every PR opens as a draft"). A draft is still being
 worked on and may take more pushes; reviewing it wastes a full build.
+A draft older than 24 h with no live writer gets a quick pass; then run
+`gh pr ready <M>` if it passes, or post one comment naming what is missing.
 
 If the user named a PR (`/review-prs 58`), check it first:
 `gh pr view <N> --json isDraft,state --jq '.isDraft, .state'`. If it is a
