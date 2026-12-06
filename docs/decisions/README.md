@@ -66,6 +66,7 @@ files. This file, `README.md`, stays.
 | #5609 | A layer picked for a pocket refuses by name when the chainer rejected geometry on it; a repeat is let through | [5609-picked-layer-lost-loop.md](5609-picked-layer-lost-loop.md) |
 | #5572 | A planar chord certificate also tries the chord with its ends on the region's micron lattice | [5572-chord-lattice.md](5572-chord-lattice.md) |
 | #5675 | The replay timeline keeps its finite prefix and says truncated when the time sum would overflow | [5675-finite-timeline.md](5675-finite-timeline.md) |
+| #5584 | Rotary Flow spiral: one continuous curve between the two edges on a full band; lap+link kept as SpiralLap | [5584-continuous-spiral.md](5584-continuous-spiral.md) |
 | #5703 | The v0.30.0 guide refresh: batches, items left out, statements checked against the code | [5703-v030-guide.md](5703-v030-guide.md) |
 | #5665 | The developer pages docs check corrects the stale process statements and adds the light lane | [5665-docs-check-developers.md](5665-docs-check-developers.md) |
 | #5756 | The fig8 2D Contour pin takes the arc ramp of #5439, after an independent check of the moves | [5756-fig8-contour-entry-pin.md](5756-fig8-contour-entry-pin.md) |
