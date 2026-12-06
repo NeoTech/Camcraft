@@ -126,6 +126,8 @@ mod predrilled_page;
 pub(crate) mod op_tabs;
 mod painted;
 mod sim_steps;
+// #5506: the Simulate playback card at the bottom of the view.
+mod playback_card;
 mod ribbon_cell;
 mod tree_badges;
 pub(crate) mod tree_state;

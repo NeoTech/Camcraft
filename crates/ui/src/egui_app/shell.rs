@@ -326,85 +326,30 @@ fn viewport_panel(
     // shows its spindle axis across the screen.
     crate::view_frame::sync(state);
     // M1.7c move simulation: the timeline is rebuilt from the world on
-    // every document change (`cached_script` below, keyed on
-    // `doc_version`), which is why a document switch needs no reset -
-    // the playhead simply indexes the new program. The transport
-    // bar takes its strip BEFORE the image so `avail` measures what the 3D
-    // view actually gets. Like the view cube and the hover hint, all of it
-    // draws only while the ribbon cell is armed: a snapshot with no
-    // simulation running sees zero churn. The playhead is immediate-mode
-    // view state (AGENTS.md's explicit exemption), never a command.
+    // every document change (`cached_script`, keyed on `doc_version`),
+    // which is why a document switch needs no reset - the playhead simply
+    // indexes the new program. #5506: the transport is the playback card
+    // at the bottom of the view (`playback_card`); the lines about the
+    // run (a hidden stock, an early stop, the calculation before
+    // playback) keep their strip at the top, BEFORE the image, so they
+    // are never under a card. All of it draws only while the ribbon cell
+    // is armed: a snapshot with no simulation running sees zero churn.
+    // The playhead is immediate-mode view state (AGENTS.md's explicit
+    // exemption), never a command.
     let mut sim_marker: Option<([f64; 3], [f64; 3])> = None;
+    // The frame's script: one `cached_script` call serves the clock, the card and the marker.
+    let mut sim_script = None;
     if state.sim.is_some() {
         let sc = crate::frame_cost::time("ui/viewport.sim_script", || cached_script(state));
-        let total = sc.total.max(0.0);
-        let unit = camcraft_app::units::of(&state.world);
+        sim_script = Some(std::sync::Arc::clone(&sc));
         // Clamp a stalled frame's dt: a hiccup never teleports the tool
         // through material. Held while the stock removal is calculated.
-        crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), total);
-        let held = crate::play_precalc::holds_playhead(state);
-        let starts = super::sim_steps::cached_op_starts(state);
-        let mut stop = false;
-        ui.horizontal(|ui| {
-            let Some(sim) = state.sim.as_mut() else {
-                return;
-            };
-            let at_end = total > 0.0 && !sim.playing && sim.t >= total;
-            let label = if sim.playing { "Pause" } else { "Play" };
-            if ui
-                .button(label)
-                .on_hover_text("Start or stop the tool at the playhead")
-                .clicked()
-            {
-                if at_end {
-                    // Pressing Play on a finished run rewinds; the
-                    // transport has no separate back-to-start button.
-                    sim.t = 0.0;
-                    sim.playing = true;
-                } else {
-                    sim.playing = !sim.playing;
-                }
-            }
-            if ui.button("Stop").on_hover_text("Leave simulation").clicked() {
-                stop = true;
-            }
-            if total > 0.0 {
-                // #2608: step to an operation's start (sim_steps).
-                super::sim_steps::op_step_buttons(ui, sim, &sc, &starts, held);
-                // #1119: the scrub and the speed have no label beside them.
-                let scrub = ui.add_enabled(!held, egui::Slider::new(&mut sim.t, 0.0..=total).show_value(false));
-                let _ = super::fields::named(scrub, "Simulation time");
-                let speed = egui::ComboBox::from_id_salt("sim_speed")
-                    .selected_text(format!("{:.0}x", sim.speed))
-                    .show_ui(ui, |ui| {
-                        for sp in [1.0, 2.0, 4.0, 8.0] {
-                            ui.selectable_value(&mut sim.speed, sp, format!("{sp:.0}x"));
-                        }
-                    });
-                let _ = super::fields::named(speed.response, "Playback speed");
-                // Readout AFTER the widgets: the scrub sets t this frame.
-                let t = sim.t;
-                ui.label(sim_readout(&sc, t, unit));
-            } else {
-                ui.label(if sc.truncated {
-                    "timeline truncated - too many moves or too long to time"
-                } else {
-                    "nothing to run"
-                });
-            }
-        });
+        crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), sc.total.max(0.0));
+        let top = ui.cursor().min.y;
         crate::play_precalc::transport_row(ui, state);
-        if stop {
-            state.sim = None;
-        } else if !sc.is_empty()
-            && let Some(sim) = &state.sim
-        {
-            // #4266: ONE display frame - the marker sits on the carried
-            // tip, the same pose the tool body draws from
-            // (`world::sim_tool_tris`), not the original program point.
-            sim_marker = sim_marker_pose(&sc, sim.t);
+        if ui.cursor().min.y > top {
+            ui.separator();
         }
-        ui.separator();
     }
     // M2.3 stage B: the Deviate verdict bar, parallel to the transport -
     // it takes its strip before the image, and draws only while the
@@ -450,7 +395,15 @@ fn viewport_panel(
         }
         ui.separator();
     }
-    let avail = ui.available_size();
+    let mut avail = ui.available_size();
+    // #5506: the playback card takes the bottom of the view's room, below
+    // the strips above. A room too short for it gives the card up, never a strip.
+    let mut card = None;
+    if state.sim.is_some() {
+        let (view, c) = super::playback_card::split(ui, egui::Rect::from_min_size(ui.cursor().min, avail));
+        avail = view.size();
+        card = c;
+    }
     if avail.x > 1.0 && avail.y > 1.0 {
         // The 3D extent deferral (last frame's layout sizes next frame's
         // target); `interact` hit-tests pointers against viewport_rect,
@@ -475,6 +428,19 @@ fn viewport_panel(
     // global pointer coords imgui's viewport_rect fed the raw-event path.
     let ([rx0, ry0], [rx1, ry1]) = (parr(resp.rect.min), parr(resp.rect.max));
     state.viewport_rect = ([rx0, ry0], [rx1, ry1]);
+    if let (Some(card), Some(sc)) = (card, &sim_script)
+        && super::playback_card::draw(ui, state, card, sc)
+    {
+        state.sim = None;
+    }
+    if let (Some(sim), Some(sc)) = (state.sim, &sim_script)
+        && !sc.is_empty()
+    {
+        // #4266: ONE display frame - the marker sits on the carried
+        // tip, the same pose the tool body draws from
+        // (`world::sim_tool_tris`), not the original program point.
+        sim_marker = sim_marker_pose(sc, sim.t);
+    }
     let pal = theme::current();
     super::file_drop::paint_hint(ui, resp.rect, &pal);
     // #2257: the progress overlay while a toolpath generates.
@@ -975,7 +941,7 @@ fn viewport_panel(
 }
 
 mod simulation;
-pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_readout};
+pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_place};
 #[cfg(test)]
 pub(crate) use simulation::sim_script;
 
