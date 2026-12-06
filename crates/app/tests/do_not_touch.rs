@@ -9,6 +9,8 @@ mod do_not_touch_support;
 mod contour;
 #[path = "do_not_touch/trace.rs"]
 mod trace;
+#[path = "do_not_touch/approach.rs"]
+mod approach;
 
 use camcraft_app::commands::SetOperationDoNotTouch;
 use camcraft_app::verify::{FixturePart, Warning};

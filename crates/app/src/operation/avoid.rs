@@ -357,6 +357,26 @@ pub fn live_avoid_problems(world: &World) -> Vec<String> {
         let cutter = Cutter::of(&tool).with_body(&geom, &holder);
         let spec = spec_of(items, op.area.do_not_touch.clearance, &op.params, cutter);
         problems.extend(clearance_problems(&cache.path, &spec).into_iter().map(|why| format!("{name}: {why}")));
+        problems.extend(approach_problems(&cache.path, &spec).into_iter().map(|why| format!("{name}: {why}")));
     }
     problems
+}
+
+/// #5747: the opening traverse from the tool-change position (Z, then X/Y
+/// from an X/Y the control does not know) against each protected item. The
+/// cached path starts over its entry, so `clearance_problems` never sees it.
+fn approach_problems(path: &Toolpath, spec: &AvoidSpec) -> Vec<String> {
+    match verify::avoid_approach_low(path, spec, AVOID_VERIFY_TOL) {
+        Ok(low) => low
+            .into_iter()
+            .map(|l| {
+                let along = if l.tilted { " (heights along the tool axis)" } else { "" };
+                format!(
+                    "the opening traverse from the tool-change position runs at Z {:.3}{along} over an unknown X/Y and can pass within {:.2} mm of 'Do not touch' {} (top Z {:.3}): raise the clearance height to at least Z {:.3}",
+                    l.height_mm, spec.clearance, l.label, l.top_mm, l.need_mm
+                )
+            })
+            .collect(),
+        Err(e) => vec![format!("cannot judge the opening traverse against 'Do not touch' {}: {e}", spec.names_list())],
+    }
 }
