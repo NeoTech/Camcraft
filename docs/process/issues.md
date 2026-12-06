@@ -8,8 +8,9 @@ skill and this layer disagree, this layer is correct.
 ## Issue Law - work is tracked as GitHub issues
 
 The work list is the open GitHub issues of the repository, read and written
-with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
-(`git show v0.14.0:ROADMAP.md`, `git show v0.8.1:DONE.md`). Decisions go to
+with `gh`. The old `ROADMAP.md` and `DONE.md` at the repository root are retired; read them only for history
+(`git show v0.14.0:ROADMAP.md`, `git show v0.8.1:DONE.md`). The roadmap of
+areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
 `docs/decisions/`. Shipped changes go to `CHANGELOG.md` at the cut.
 
 - **Use the gh-issues skill.** Load it before any work that reads or changes
@@ -18,8 +19,12 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
   `needs-research` and `P?`:
   `gh issue list --state open --search "-label:claimed -label:blocked -label:in-review -label:needs-research -label:\"P?\""`.
   Remove each issue that has a live claim comment (**A claim comment is a
-  claim**). Take the lowest priority number first, then the oldest. At the
-  same number, a bug that a user reported comes before owed work.
+  claim**). Then sort the rest in this order:
+  1. Any open `P1` or `P2` issue, of any area. Safety defects and a broken main come first.
+  2. The issues of the active roadmap area, in milestone order, then in list order of `docs/roadmap/roadmap.toml`.
+  3. An issue that is not on the roadmap yet: lowest priority number first, then the oldest. At the same number, a bug that a user reported comes before owed work. It comes after the active area.
+
+  A worker with no free issue in the active area takes an in-review merge or the fix of a blocked PR of any area. Then it takes milestone 1 of the next area. The next area starts only when `docs/roadmap/roadmap.toml` shows it as `active` (the 80 percent rule).
 - **Priorities: `P1`..`P9`, lower is picked first.**
 
   | Label | Means |
@@ -51,9 +56,26 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
   - An agent that files an issue sets exactly one of `P1`..`P9`.
   - An issue without a priority is not triaged. It is not the lowest. The
     first agent that reads it for a pick sets its priority and its effort
-    label before the sort.
+    label before the sort. An issue without a roadmap place is not fully triaged either (**Roadmap place**).
   - If an issue has two priority labels, report it to the maintainer. Read
     it by the lower number until he decides.
+- **Roadmap place.** Each issue gets a roadmap place when it is triaged.
+  - The triager sets the `area:*` label. The label decides the roadmap area:
+    - An `area:2d` issue about sheet, nesting or EDM goes to `sheet-edm`. Any other `area:2d` issue goes to `pathkernel-2d`.
+    - An `area:post` issue for a control that has no post yet goes to `machine-breadth`. Any other `area:post` issue goes to `post-core`.
+    - `area:ui` and `area:geometry` issues go to `workflow-ui`.
+    - `area:3d` goes to `3d-milling`, `area:sim` to `sim-verify`, `area:mcp` to `mcp-agents`, `area:build` to `release-process`. `area:turning` goes to `turning` and `area:multiaxis` to `multiaxis`. The `labels` key of each area in `docs/roadmap/roadmap.toml` is the list.
+  - The triager adds the issue number to one milestone of that area, or to its parked list, in `docs/roadmap/roadmap.toml`. Each area has milestones in the order of its work. Choose the one that fits the issue:
+    - `S` (unsafe or wrong output): the milestone for safety defects.
+    - User-blocking: the milestone for defects that stop a normal job.
+    - Quality: the milestone for quality and convenience.
+    - Path-kernel work: the kernel milestone of the area.
+  - No new label is needed. The roadmap file carries the milestone.
+  - The triager opens a `docs:` pull request that touches only `docs/roadmap/`. Any agent can open it. One counted review merges it. One pull request can place a batch of new issues.
+  - Until that pull request merges, the issue is not on the roadmap. It keeps its priority label and is picked as an issue that is not on the roadmap.
+  - The coordinator keeps the file current. It records status changes, closes and moves.
+  - A move of an issue between areas, a change of the area order or a change of the 80 percent rule is the maintainer's decision. An agent sends one `ASK:` to the maintainer session (**ASK, one time, without a stop**).
+  - An issue that is not on the roadmap is "not triaged", like an issue without a priority.
 - **`P?` is paused, not prioritised.** The maintainer holds a `P?` issue. No
   agent picks it, claims it, researches it, files sub-issues for it, or
   changes its labels. Agents can read it, link it, and comment facts on it.
