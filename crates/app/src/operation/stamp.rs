@@ -581,7 +581,7 @@ pub fn stale_reason(
     Some("the geometry or tool inputs changed since it was generated".into())
 }
 
-fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::DefaultHasher) {
+pub(super) fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::DefaultHasher) {
     h.write(b"sketch-data");
     if let Some(s) = &sketch.setup {
         h.write_u8(1);

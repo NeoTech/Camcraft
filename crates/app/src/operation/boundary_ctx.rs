@@ -301,6 +301,9 @@ pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp
             h.write_usize(g.entity.len());
             h.write(g.entity.as_bytes());
             let e = model::find_by_name(world, &g.entity)?;
+            if super::boundary_sketch::stamp_pick(world, &e, h)? {
+                continue;
+            }
             let loc = model::transform_of(world, &e).unwrap_or_default();
             for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
                 h.write(&v.to_bits().to_le_bytes());
