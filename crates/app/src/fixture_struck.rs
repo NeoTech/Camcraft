@@ -20,6 +20,7 @@ use flecs_ecs::prelude::World;
 
 use crate::cl::Toolpath as ClPath;
 use crate::fixture::{self, FixtureBox, MeshedFixture, MACHINE_TABLE};
+use crate::geometry::Point3;
 use crate::model;
 use crate::operation;
 use crate::schema::Operation;
@@ -61,6 +62,19 @@ pub fn op_hits(
         .1
         .and_then(|m| m.spindle_d.zip(m.spindle_len))
         .map(|(d, l)| (d * 0.5, l));
+    // #5773: the control may leave the path by the smoothing deviation, so
+    // steel inside that band is not proved clear. Each box grows by it. A
+    // mesh refines a box hit against the nominal path only, so with a
+    // deviation the boxes judge alone: the stricter, never the looser.
+    let swell = crate::smoothing::deviation_of(world, op);
+    let (grown_turning, grown_fixed);
+    let (turning, fixed, meshes) = if swell > 0.0 {
+        grown_turning = turning.iter().map(|b| grown(b, swell)).collect::<Vec<_>>();
+        grown_fixed = fixed.iter().map(|b| grown(b, swell)).collect::<Vec<_>>();
+        (&grown_turning[..], &grown_fixed[..], &[][..])
+    } else {
+        (turning, fixed, meshes)
+    };
     let wh = crate::verify::Workholding { turning, fixed, axis: fixture::rotary_axis_of(world, op) };
     // The holder stands where the real tool puts it; the steel laws
     // sweep the head's whole envelope (#1444: a lollipop's ball runs on
@@ -81,6 +95,12 @@ pub fn op_hits(
         }
     }
     Ok(hits)
+}
+
+/// The box with each face moved out by `d` (#5773).
+fn grown(b: &FixtureBox, d: f64) -> FixtureBox {
+    let out = |p: Point3, k: f64| Point3::new(p.x + k, p.y + k, p.z + k);
+    FixtureBox { min: out(b.min, -d), max: out(b.max, d) }
 }
 
 fn single_fixture_hits(
