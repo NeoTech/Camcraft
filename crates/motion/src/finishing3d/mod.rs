@@ -95,6 +95,9 @@ mod drape;
 mod edge;
 mod fill;
 mod flat;
+// #5587: the smooth lid - the thin-plate fit, the rim floor and the
+// lid mesh behind fill.rs's opening walk.
+mod lid;
 mod gaplink;
 mod grid;
 #[cfg(test)]

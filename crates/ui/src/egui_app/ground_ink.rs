@@ -164,6 +164,42 @@ pub fn hint_ink(t: &theme::Tokens) -> Color32 {
     if super::contrast::ratio(ink, ground) >= super::contrast::BODY { ink } else { super::contrast::on_fill(ground) }
 }
 
+/// Text drawn on the 3D view (#5545) takes its ink from the line or mark
+/// it labels, then clears the body tier (`contrast::BODY`, 4.5:1) against
+/// the viewport ground, where the line itself only needs 3:1 (WCAG 1.4.11).
+/// `text_ink` is the one door for the plane labels and the axis letters;
+/// the corner hint has its own (`hint_ink`).
+/// A line ink as text on `ground`: unchanged when it already reads at the
+/// body tier, else blended toward the better pole (white or black) in
+/// small steps until it does. Pure and finite: at the pole it stops.
+#[must_use]
+pub fn text_ink_on(ink: [f32; 3], ground: Color32) -> Color32 {
+    let to8 = |v: f32| (v * 255.0).clamp(0.0, 255.0) as u8;
+    let base = Color32::from_rgb(to8(ink[0]), to8(ink[1]), to8(ink[2]));
+    if super::contrast::ratio(base, ground) >= super::contrast::BODY {
+        return base;
+    }
+    let pole = super::contrast::on_fill(ground);
+    let mix = |a: u8, b: u8, k: u16| {
+        let v = (u16::from(a) * (64 - k) + u16::from(b) * k + 32) / 64;
+        u8::try_from(v.min(255)).unwrap_or(u8::MAX)
+    };
+    let mut best = base;
+    for k in 1..=64u16 {
+        best = Color32::from_rgb(mix(base.r(), pole.r(), k), mix(base.g(), pole.g(), k), mix(base.b(), pole.b(), k));
+        if super::contrast::ratio(best, ground) >= super::contrast::BODY {
+            break;
+        }
+    }
+    best
+}
+
+/// A line ink as text on the live theme's viewport ground.
+#[must_use]
+pub fn text_ink(ink: [f32; 3]) -> Color32 {
+    text_ink_on(ink, theme::current().viewport)
+}
+
 /// `ink` (premultiplied, maybe translucent) laid over the opaque `ground`.
 fn over(ink: Color32, ground: Color32) -> Color32 {
     let keep = 255 - u16::from(ink.a());

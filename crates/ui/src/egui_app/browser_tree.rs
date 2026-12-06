@@ -372,6 +372,11 @@ fn op_row(
     {
         state_col.hover = format!("{kind}: failed - {why}");
     }
+    // #5887: the failed word wears the refusal ink, as the Issues card's.
+    if op_state.word == crate::operation_state::Word::Failed {
+        let ink = super::colorvision::palette_of(w).text_on(super::theme::current().ink).error;
+        state_col.tone = Tone::Error(ink);
+    }
     let hidden = state.hidden_paths.iter().any(|p| p == name);
     let selected = matches!(t, UiTarget::Operation(n) if n == name);
     let label = model::operation_label(w, name, entity);

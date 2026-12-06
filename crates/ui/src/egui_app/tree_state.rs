@@ -15,6 +15,10 @@ use super::theme::Tokens;
 pub enum Tone {
     Quiet,
     Warn,
+    /// The error ink (#5887): a failed generation, which a click on the word
+    /// opens in the Issues card. The ink comes with it, from the refusal ink
+    /// of the live palette (`colorvision`), as the card's own "failed".
+    Error(Color32),
 }
 
 /// The state column of one row.
@@ -44,7 +48,31 @@ impl RowState {
         match self.tone {
             Tone::Quiet => pal.text_dim,
             Tone::Warn => pal.warn_ink,
+            Tone::Error(ink) => ink,
         }
+    }
+
+    /// The ink of the glyph. On a selected row the word keeps the body ink
+    /// (the error ink on the selection band is under 4.5:1 in the dark
+    /// theme), but a failed row's glyph keeps the error ink: a mark needs
+    /// 3:1, and the band gives it (3.10 dark, 5.44 light).
+    pub(super) fn glyph_ink(&self, pal: &Tokens, selected: bool) -> Color32 {
+        match self.tone {
+            Tone::Error(ink) => ink,
+            _ => self.ink(pal, selected),
+        }
+    }
+
+    /// Whether a click on the word opens the Issues card at this row.
+    pub(super) fn opens_issues(&self) -> bool {
+        matches!(self.tone, Tone::Error(_))
+    }
+
+    /// The word and glyph column: its rectangle, with its right edge at
+    /// `right`, the row's top and bottom.
+    pub(super) fn column(&self, painter: &Painter, ink: Color32, row: Rect, right: f32, font: f32, glyph_px: f32) -> Rect {
+        let w = self.width(painter, ink, font, glyph_px);
+        Rect::from_min_max(Pos2::new(right - w, row.top()), Pos2::new(right, row.bottom()))
     }
 
     /// Width of the column: word, gap, glyph. Never zero for a real state.
@@ -54,13 +82,15 @@ impl RowState {
     }
 
     /// Paint the column with its right edge at `right`, centred on `y`.
-    pub(super) fn paint(&self, painter: &Painter, ink: Color32, icons: Option<&IconSet>, at: Pos2, font: f32, glyph_px: f32) {
+    pub(super) fn paint(&self, painter: &Painter, inks: (Color32, Color32), icons: Option<&IconSet>, at: Pos2, font: f32, glyph_px: f32) {
+        // The word ink and the glyph ink (a failed row keeps its glyph red on the selection band).
+        let (ink, glyph_ink) = inks;
         // `at`: the right edge and the vertical centre of the column.
         let (right, y) = (at.x, at.y);
         let g = glyph_px * GLYPH_SHARE;
         if let Some(tex) = icons.and_then(|s| s.texture(self.glyph)) {
             let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-            painter.image(tex.id(), Rect::from_center_size(Pos2::new(right - g * 0.5, y), Vec2::splat(g)), uv, ink);
+            painter.image(tex.id(), Rect::from_center_size(Pos2::new(right - g * 0.5, y), Vec2::splat(g)), uv, glyph_ink);
         }
         painter.text(Pos2::new(right - g - GAP, y), Align2::RIGHT_CENTER, self.word, FontId::proportional(font), ink);
     }

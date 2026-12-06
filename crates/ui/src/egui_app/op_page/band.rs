@@ -51,8 +51,8 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         }
         Word::PostRefused => format!("{moves} moves \u{b7} {}", os.refusal_line().unwrap_or_default()),
         Word::Failed => {
-            let why = os.failure.clone().unwrap_or_default();
-            if moves > 0 { format!("{why} \u{b7} {moves} moves from an earlier run, not current") } else { why }
+            // #5887: the reason is in the Issues card, once.
+            if moves > 0 { format!("See Issues \u{b7} {moves} moves from an earlier run, not current") } else { "See Issues".to_owned() }
         }
         Word::Blocked => {
             let why = os.blocked.clone().unwrap_or_default();

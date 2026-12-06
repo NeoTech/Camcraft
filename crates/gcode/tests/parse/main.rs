@@ -5,6 +5,10 @@
 // #5091: an indexed A axis.
 mod a_index;
 mod codes_and_dwell;
+mod cutter_comp;
+mod cutter_comp_held;
+mod cutter_comp_refusals;
+mod cutter_comp_tangent;
 mod cycle_bounds;
 mod cycle_rules;
 mod degenerate_input;

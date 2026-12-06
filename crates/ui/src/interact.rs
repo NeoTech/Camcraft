@@ -422,13 +422,13 @@ pub(crate) const AXES_LIGHT: [([f32; 3], [f64; 3]); 3] = [
     ([0.10, 0.35, 0.85], [0.0, 0.0, 1.0]),
 ];
 
-/// The axis set the live viewport ground reads (see [`AXES`], [`AXES_LIGHT`]).
+/// The axis set the live viewport ground reads (see [`AXES_DARK`], [`AXES_LIGHT`]).
 pub(crate) fn axes() -> [([f32; 3], [f64; 3]); 3] {
-    if light_ground(crate::egui_app::theme::current().viewport) { AXES_LIGHT } else { AXES }
+    if light_ground(crate::egui_app::theme::current().viewport) { AXES_LIGHT } else { AXES_DARK }
 }
 
 /// Axis colors and tip offsets shared by the line overlay and the labels.
-const AXES: [([f32; 3], [f64; 3]); 3] = [
+pub(crate) const AXES_DARK: [([f32; 3], [f64; 3]); 3] = [
     ([0.90, 0.25, 0.20], [1.0, 0.0, 0.0]),
     ([0.25, 0.82, 0.35], [0.0, 1.0, 0.0]),
     // #195: the old 0.28/0.48/0.95 blue all but vanished on the dark

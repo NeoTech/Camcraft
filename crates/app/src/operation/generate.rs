@@ -98,6 +98,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut section_z,
         mut picked_region,
         mut contour_sel,
+        chamfer_edge_z,
         mut sketch_contour,
         mut sketch_mark,
         mut drive_chains,
@@ -3235,8 +3236,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         let section_at = |z: f64| cut(&m_gen.facets, &m_gen.bodies, z);
                         // #4735: the tool's body above the top plane must
                         // clear the model - a run into a wall is refused.
-                        let body = machining2d::ChamferBody::over(&m_gen.facets, cp.top_z, tool.diameter * 0.5);
-                        let mut next = machining2d::chamfer_open_runs_with_body(&runs, &cp, &section_at, &body)
+                        // #5621: Top Z above a picked edge reads the wall under that edge.
+                        let mut next = machining2d::chamfer_open_runs_on_edges(&runs, &chamfer_edge_z, &cp, &section_at, &m_gen.facets, tool.diameter * 0.5)
                             .map_err(|e| e.after_moves(&path.moves))?;
                         let notes = std::mem::take(&mut next.notes);
                         let breaks = std::mem::take(&mut next.breaks);

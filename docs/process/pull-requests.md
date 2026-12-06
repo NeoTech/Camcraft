@@ -57,6 +57,8 @@ skill and this layer disagree, this layer is correct.
     merge loop conditions, with one PR comment that names the class and the
     review that it relies on. Nothing is pushed after that flag.
   - A PR with an orange `conflicts` verdict is a draft.
+  - A train PR opens ready (**Train build**). It holds only reviewed heads,
+    and it gets the **Train check**, not a review of its riders.
 
 ### Labels
 

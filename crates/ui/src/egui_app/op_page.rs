@@ -249,9 +249,9 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         None | Some((Word::Never, _)) => ("Status: never generated".to_owned(), Tone::Quiet),
         // #4480: the reason, and that an old path is kept but not current.
         Some((Word::Failed, _)) => {
-            let why = os.as_ref().and_then(|o| o.failure.clone()).unwrap_or_default();
+            // #5887: the reason is in the Issues card, once.
             let kept = if moves > 0 { format!(" \u{b7} {moves} moves from an earlier run, not current") } else { String::new() };
-            (format!("Failed \u{b7} {why}{kept}"), Tone::Error)
+            (format!("Failed \u{b7} see Issues{kept}"), Tone::Error)
         }
         Some((Word::PostRefused, _)) => (format!("Post refused \u{b7} {moves} moves{tail}"), Tone::Error),
         Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),

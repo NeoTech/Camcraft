@@ -228,3 +228,42 @@ fn nc_legacy_stock_with_a_missing_source_refuses_simulation_and_playback() {
     let opts = NcSimOptions { target: Some(Vec::new()), fixtures: Some(Vec::new()), tol: Some(10.0), ..known_opts() };
     assert_fidelity_refusal(&world, &opts, "stock");
 }
+
+/// #5775: a mill stating its spindle housing `d` across and 200 mm long,
+/// or no housing at all.
+fn housing_mill(d: Option<f64>) -> Machine {
+    Machine { model: "NC housing mill".into(), spindle_d: d, spindle_len: d.map(|_| 200.0), ..Default::default() }
+}
+
+/// A plunge to Z22 at the origin beside `fixtures`.
+fn housing_run(machine: Machine, fixtures: Vec<FixtureBox>) -> camcraft_app::nc_sim::NcSimReport {
+    let world = world();
+    let text = "G21 G90 G54\nT1 M6\nG0 X0 Y0 Z40\nG0 Z22\nG0 Z40\nM30";
+    let opts = NcSimOptions { fixtures: Some(fixtures), machine: Some(machine), ..Default::default() };
+    run(&world, text, &opts).expect("simulates")
+}
+
+/// A tall clamp 60 mm off the plunge: only a 300 mm housing (150 mm
+/// radius) reaches it, never the 4 mm cutter or its holder.
+fn tall_clamp() -> FixtureBox {
+    FixtureBox { min: Point3::new(60.0, -200.0, -5.0), max: Point3::new(80.0, 200.0, 400.0) }
+}
+
+#[test]
+fn nc_unknown_spindle_housing_beside_workholding_is_said() {
+    // The diameter is stated, the length is not.
+    let r = housing_run(Machine { spindle_len: None, ..housing_mill(Some(300.0)) }, vec![tall_clamp()]);
+    assert!(r.findings.iter().all(|f| f.kind != NcFindingKind::Fixture), "nothing is guessed: {:?}", r.findings);
+    assert!(r.notes.iter().any(|n| n.contains("spindle housing")), "the gap in coverage is named: {:?}", r.notes);
+    // No workholding: nothing to say about the housing.
+    let r = housing_run(housing_mill(None), Vec::new());
+    assert!(!r.notes.iter().any(|n| n.contains("spindle housing")), "{:?}", r.notes);
+}
+
+#[test]
+fn nc_supplied_spindle_housing_still_strikes_the_clamp() {
+    let r = housing_run(housing_mill(Some(300.0)), vec![tall_clamp()]);
+    assert!(r.findings.iter().any(|f| f.kind == NcFindingKind::Fixture), "the housing strike stands: {:?}", r.findings);
+    assert!(!r.notes.iter().any(|n| n.contains("spindle housing")), "{:?}", r.notes);
+    assert!(!r.is_clean());
+}
