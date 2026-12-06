@@ -28,6 +28,7 @@ mod grbl_reverse_spindle;
 mod haas_classic_control;
 mod haas_feed_decimal_point;
 mod haas_feed_refusal;
+mod haas_source_header; // the program names its source project, its sha256 and the post
 mod heidenhain_arc_centre;
 mod heidenhain_block_form;
 mod heidenhain_helix;
