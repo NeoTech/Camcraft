@@ -80,6 +80,7 @@ pub fn contour_auto_side(
 ) -> Option<bool> {
     if !super::contour_sketch::is_sketch_contour(world, src, params)
         && !super::chamfer_sketch::is_sketch_chamfer(world, src, params)
+        && !super::plasma_sketch::is_sketch_plasma(world, src, params)
         && matches!(src, SrcRef::Stock | SrcRef::Entity(_))
     {
         return Some(false);

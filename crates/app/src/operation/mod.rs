@@ -231,6 +231,7 @@ mod contour_chain_rows;
 pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_pick_sane};
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
+mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
 mod finish_picks;
