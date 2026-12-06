@@ -85,6 +85,7 @@ mod contour_whole_slice;
 mod air_entry;
 mod descent;
 mod descent_dive;
+mod descent_helix;
 mod descent_xy;
 mod entry_warn;
 mod equal_steps;
