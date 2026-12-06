@@ -112,7 +112,7 @@ impl OpParams {
                 fill_openings,
                 gap_link,
                 waterlines,
-                chord_tolerance, pass_start, picks: _
+                chord_tolerance, pass_start, holder_tilt, picks: _
             } => {
                 // v16: the pattern chooses a different kinematic (and
                 // the raster fields only answer to Parallel), so they
@@ -225,6 +225,13 @@ impl OpParams {
                 if let Some(c) = chord_tolerance {
                     h.write_u8(0x51);
                     w(h, *c);
+                }
+                // The holder tilt leans the moves: only a stated cap
+                // digests (a tag byte, then the number), so every op
+                // without one keeps the stamp it had.
+                if let Some(t) = holder_tilt {
+                    h.write_u8(0x52);
+                    w(h, *t);
                 }
             }
             // The deburr ride digests the one authored number, the
