@@ -33,7 +33,8 @@ pub fn refusal(action: &CommandKind, per_op: bool) -> Option<&'static str> {
         CommandKind::ImportInspectionDrawing | CommandKind::ImportFixtureDialog | CommandKind::SelectThemeDialog => Some(NEEDS_PICKER),
         CommandKind::OpenRecent(..) => Some(NO_RECENT),
         CommandKind::FixtureLibrarySaveDialog(_) | CommandKind::FixtureLibraryInsertDialog(_) => Some(NO_LIBRARY),
-        CommandKind::ExportAgieInspection(_) | CommandKind::SetupSheetDialog | CommandKind::ExportStockDialog | CommandKind::ToolListExportDialog(_) => {
+        CommandKind::ExportAgieInspection(_) | CommandKind::SetupSheetDialog | CommandKind::ExportStockDialog | CommandKind::ToolListExportDialog(_)
+        | CommandKind::SheetReportExport { path: None, .. } => {
             Some(NO_EXPORT)
         }
         CommandKind::PostProgramDialog if per_op => Some(NO_FOLDER),
@@ -207,6 +208,7 @@ mod tests {
             (CommandKind::SetupSheetDialog, NO_EXPORT),
             (CommandKind::ExportStockDialog, NO_EXPORT),
             (CommandKind::ToolListExportDialog(None), NO_EXPORT),
+            (CommandKind::SheetReportExport { setup: None, path: None }, NO_EXPORT),
         ] {
             assert_eq!(refusal(&action, false), Some(why), "{action:?}");
         }

@@ -16,6 +16,7 @@
 //! app::mcp::tool_catalog_tools (#3543).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
+//! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
 
 mod common;
 #[path = "mcp/tips.rs"]
@@ -104,6 +105,8 @@ mod part_in_spindle;
 // #4608: the New setup guide's Finish as one undo step.
 #[path = "mcp/setup_guide.rs"]
 mod setup_guide;
+#[path = "mcp/sheet_report.rs"]
+mod sheet_report;
 // #4303: the 2D Contour finish sequence and finish feed.
 #[path = "mcp/contour_finish.rs"]
 mod contour_finish;

@@ -131,6 +131,8 @@ mod workholding_tools;
 mod sheet_job_tools;
 // #3543: list_tool_catalog with a kind, diameter and text filter.
 mod tool_catalog_tools;
+// #4590: the sheet job report.
+mod sheet_report_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
 // #3406: part-in-spindle mode and table tool stations.

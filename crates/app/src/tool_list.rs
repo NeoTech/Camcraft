@@ -194,7 +194,7 @@ where
 /// mm, and the move/cycle time in seconds. Non-finite move lengths
 /// contribute nothing (a corrupt cache reads as a shorter estimate
 /// plus a listed op, never as NaN).
-fn tally(moves: &[Move], cycles: &[Cycle]) -> (f64, f64, f64) {
+pub(crate) fn tally(moves: &[Move], cycles: &[Cycle]) -> (f64, f64, f64) {
     let mut cut = 0.0f64;
     let mut rap = 0.0f64;
     let mut secs = 0.0f64;
