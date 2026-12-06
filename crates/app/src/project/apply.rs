@@ -979,6 +979,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 let odto = dto
                     .operation
                     .ok_or_else(|| corrupt("operation entity without a definition"))?;
+                let decoded_cache = super::cache_codec::decode_cache(&odto, &dto.name)?;
                 let src = match &odto.src {
                     SrcDto::Stock => SrcRef::Stock,
                     SrcDto::Entity { name } => SrcRef::Entity(name.clone()),
@@ -1004,7 +1005,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                         needs_review: odto.needs_review,
                     });
                 }
-                if let Some(cache) = &odto.cache {
+                if let Some(cache) = decoded_cache {
                     entity.entity_view(world).set(cache.to_cache());
                 }
                 // #4480: the record of a failed generation.
