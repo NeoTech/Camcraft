@@ -22,6 +22,7 @@ files. This file, `README.md`, stays.
 | Issue | Decision | File |
 |---|---|---|
 | #5035 | Selected segments meet by their true distance, not by coordinate bounds (port of #5093 to main) | [5035-fig8-auto-pocket.md](5035-fig8-auto-pocket.md) |
+| #5741 | The timeline names its connectors; a truncated replay says so on its own line | [5741-truncated-play-index.md](5741-truncated-play-index.md) |
 | #5659 | The set-up docs check corrects a stale safety statement that #5697 also edits, and files the two missing guides | [5659-docs-check-set-up.md](5659-docs-check-set-up.md) |
 | #5684 | A cut starts at a split point; main keeps merging; the tag is on the gated release tip | [5684-split-point-cut.md](5684-split-point-cut.md) |
 | #5639 | The Multi-Axis Deburr names its tilt cap and lean by field and range; list_operation_types states the range | [5639-deburr-tilt-range.md](5639-deburr-tilt-range.md) |

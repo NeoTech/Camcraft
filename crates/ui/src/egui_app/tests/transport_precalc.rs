@@ -4,7 +4,8 @@
 //! works while the calculation runs, the "incomplete" text without
 //! Cancel after it stopped, and no row when it is done or not asked.
 //! The shell case draws the row from a live playback worker. #3315: a
-//! hidden Stock row is said under the transport.
+//! hidden Stock row is said under the transport. #5741: a truncated
+//! replay timeline is said under it too.
 //! Provenance: our own tests over our own transport row; no HSMWorks
 //! material involved.
 
@@ -133,4 +134,49 @@ fn a_hidden_stock_is_said_under_the_transport() {
     h.state_mut().state.sim = None;
     h.run_steps(2);
     assert!(h.query_by_label(STOCK_HIDDEN_NOTE).is_none(), "no note outside the simulation");
+}
+
+/// A one-move timeline of positive length (#5741), truncated or not.
+fn one_move_script(truncated: bool) -> camcraft_app::sim::Script {
+    use camcraft_app::cl::{Move, MoveKind, Toolpath};
+    use camcraft_app::geometry::Point3;
+    let mut tp = Toolpath::default();
+    tp.moves.push(Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 5.0), Point3::new(30.0, 0.0, 5.0), Some(500.0)));
+    let mut sc = camcraft_app::sim::script([("Face1", &tp)], &camcraft_app::sim::Traverse::default());
+    sc.truncated = truncated;
+    sc
+}
+
+/// #5741: a truncated timeline that still plays (not empty, positive
+/// length) says that the replay is cut short; an intact one does not.
+#[test]
+fn a_truncated_timeline_says_the_replay_is_incomplete() {
+    use crate::play_precalc::{truncated_note, truncated_row, TRUNCATED_NOTE};
+    for truncated in [true, false] {
+        let sc = one_move_script(truncated);
+        assert!(!sc.is_empty() && sc.total > 0.0, "a playable timeline");
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(900.0, 60.0))
+            .build_ui_state(|ui, sc: &mut camcraft_app::sim::Script| truncated_row(ui, sc), sc);
+        h.run();
+        let shown = h.query_by_label(TRUNCATED_NOTE).is_some();
+        assert_eq!(shown, truncated, "the note shows exactly on a truncated timeline");
+        assert_eq!(truncated_note(h.state()).is_some(), truncated);
+    }
+    // Empty and truncated (nothing fitted) says it too.
+    let empty = camcraft_app::sim::Script { truncated: true, ..Default::default() };
+    assert_eq!(truncated_note(&empty), Some(TRUNCATED_NOTE));
+    assert!(TRUNCATED_NOTE.contains("incomplete"), "{TRUNCATED_NOTE:?}");
+}
+
+/// #5741: the shell's transport carries no truncation note over an
+/// intact timeline.
+#[test]
+fn the_shell_transport_has_no_truncation_note_on_an_intact_timeline() {
+    use crate::play_precalc::TRUNCATED_NOTE;
+    let mut h = shell_harness();
+    h.run_steps(2);
+    h.state_mut().state.sim = Some(Sim { t: 0.0, playing: false, speed: 1.0 });
+    h.run_steps(2);
+    assert!(h.query_by_label(TRUNCATED_NOTE).is_none(), "an intact timeline is not called incomplete");
 }

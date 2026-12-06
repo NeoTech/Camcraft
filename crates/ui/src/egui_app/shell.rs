@@ -385,15 +385,12 @@ fn viewport_panel(
                 // Readout AFTER the widgets: the scrub sets t this frame.
                 let t = sim.t;
                 ui.label(sim_readout(&sc, t, unit));
-            } else {
-                ui.label(if sc.truncated {
-                    "timeline truncated - too many moves or too long to time"
-                } else {
-                    "nothing to run"
-                });
+            } else if !sc.truncated {
+                // A truncated timeline says so on its own line below.
+                ui.label("nothing to run");
             }
         });
-        crate::play_precalc::transport_row(ui, state);
+        crate::play_precalc::transport_row(ui, state, &sc);
         if stop {
             state.sim = None;
         } else if !sc.is_empty()
