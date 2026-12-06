@@ -60,15 +60,27 @@ fn a_pick_survives_new_open_and_a_restart() {
     assert_eq!(color_vision_of(&restarted.world), ColorVision::Deutan, "so does the colour-vision mode");
 }
 
-/// The language lives in a thread-local, so serialize this test with the
-/// others that read it and restore the language on the way out - neither a
-/// concurrent test nor a later one may inherit `ZhCn` from here.
+/// The language lives in a thread-local, so keep these tests on one thread
+/// and restore both `CURRENT` and `FROM_ENV` on the way out - neither a later
+/// test nor a failed assertion may leave `ZhCn` or an override behind.
 static LANG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+struct LangGuard((camcraft_i18n::Lang, bool));
+impl LangGuard {
+    fn new() -> Self {
+        Self(camcraft_i18n::state_for_test())
+    }
+}
+impl Drop for LangGuard {
+    fn drop(&mut self) {
+        camcraft_i18n::restore_for_test(self.0);
+    }
+}
 
 #[test]
 fn a_language_pick_is_written_and_survives_a_restart() {
-    let _guard = LANG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let before = camcraft_i18n::lang();
+    let _serial = LANG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _lang = LangGuard::new();
     let store = temp_dir("language-ui").join(FILE_NAME);
     let mut state = State::new();
     state.load_prefs_from(store.clone());
@@ -84,8 +96,6 @@ fn a_language_pick_is_written_and_survives_a_restart() {
     let mut restarted = State::new();
     restarted.load_prefs_from(store);
     assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn, "the tag survives a restart");
-
-    camcraft_i18n::set_lang(before);
 }
 
 /// #4259: an unrelated save (theme, colour vision, update poll) must not
@@ -93,8 +103,8 @@ fn a_language_pick_is_written_and_survives_a_restart() {
 /// never picked a language.
 #[test]
 fn an_unrelated_save_keeps_the_stored_language() {
-    let _guard = LANG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let before = camcraft_i18n::lang();
+    let _serial = LANG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _lang = LangGuard::new();
     let store = temp_dir("keep-language").join(FILE_NAME);
     let stated = prefs::ViewPrefs {
         language: Some("zh-CN".into()),
@@ -107,33 +117,29 @@ fn an_unrelated_save_keeps_the_stored_language() {
     run(&mut state, CommandKind::SelectTheme(light()));
     let (saved, _) = prefs::load(&store);
     assert_eq!(saved.language.as_deref(), Some("zh-CN"), "an unrelated save keeps the language");
-    camcraft_i18n::set_lang(before);
 }
 
 /// #4259: a CAMCRAFT_LANG override is for one run only. A save while it is
 /// in force must not erase a previously stored language.
 #[test]
 fn an_environment_override_does_not_erase_a_stored_language() {
-    let _guard = LANG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let before = camcraft_i18n::lang();
+    let _serial = LANG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _lang = LangGuard::new();
     let store = temp_dir("env-language").join(FILE_NAME);
     let stated = prefs::ViewPrefs {
         language: Some("zh-CN".into()),
         ..prefs::ViewPrefs::default()
     };
     prefs::save(&store, &stated).expect("a file with a language");
-    // SAFETY: the LANG_LOCK serializes the tests that read the language, and
-    // the variable is restored before this test returns.
-    unsafe { std::env::set_var("CAMCRAFT_LANG", "zh-CN") };
-    camcraft_i18n::init_from_env();
+    // Pose the override through the pure seam: no process environment is
+    // touched, and LangGuard restores both CURRENT and FROM_ENV on exit.
+    camcraft_i18n::init_from_reader(|k| (k == "CAMCRAFT_LANG").then(|| "zh-CN".to_owned()));
     assert!(camcraft_i18n::env_override(), "the override is in force");
     let mut state = State::new();
     state.load_prefs_from(store.clone());
     run(&mut state, CommandKind::SelectTheme(light()));
     let (saved, _) = prefs::load(&store);
     assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the override does not erase the stored tag");
-    unsafe { std::env::remove_var("CAMCRAFT_LANG") };
-    camcraft_i18n::set_lang(before);
 }
 
 #[test]

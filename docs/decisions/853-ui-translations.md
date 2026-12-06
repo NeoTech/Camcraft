@@ -25,7 +25,7 @@ language in force, read by the font seam and the frame edge), `set_lang`
 back). They cannot be passed in from the caller: the language is a singleton
 seam - shell, ribbon, settings and the font installer must all see the same
 value - and a CLI/env read happens inside startup, before the surface exists
-to hand it in. A process-wide (thread-local) current language is the smallest
+to hand it in. A thread-local current language (one per window thread) is the smallest
 shape that gives every seam one truth without threading a parameter through
 every draw call. The dependency edge is `ui -> i18n` only: `camcraft-app`
 stores the `language` tag as text and never links the crate. A change in

@@ -232,7 +232,7 @@ impl ViewPrefs {
         let cadmpeg_path = disk.cadmpeg_path.filter(|p| !p.trim().is_empty());
         let language = match disk.language {
             None => None,
-            Some(t) if valid_language_tag(&t) => Some(t),
+            Some(t) if valid_language_tag(&t) => Some(t.trim().to_owned()),
             Some(t) => {
                 notes.push(format!("language '{t}' is not a language tag - following the system locale"));
                 None

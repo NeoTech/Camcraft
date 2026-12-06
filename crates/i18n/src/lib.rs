@@ -335,18 +335,50 @@ fn system_lang_from(get: impl Fn(&str) -> Option<String>) -> Lang {
     Lang::En
 }
 
-/// Read `CAMCRAFT_LANG` (a BCP 47 tag; `zh`, `zh-CN`, `zh_Hans` ...) and set
-/// the language, or follow the system locale when it is absent. An unreadable
-/// or unknown value is logged by the caller and the system locale applies.
-pub fn init_from_env() -> Lang {
-    let wanted = std::env::var("CAMCRAFT_LANG").ok();
+/// Set the language from a `CAMCRAFT_LANG` reader, mirroring
+/// [`system_lang_from`] so a test can pose the override without touching the
+/// process environment. A named, shipped language sets `FROM_ENV = true` (a
+/// stored preference must not win this run); an absent or unknown value
+/// clears it and follows the system locale.
+fn init_from(get: impl Fn(&str) -> Option<String>) -> Lang {
+    let wanted = get("CAMCRAFT_LANG");
     match wanted.as_deref().and_then(Lang::from_tag) {
         Some(l) => {
             FROM_ENV.with(|c| c.set(true));
             set_lang(l)
         }
-        None => set_lang(system_lang()),
+        None => {
+            FROM_ENV.with(|c| c.set(false));
+            set_lang(system_lang_from(get))
+        }
     }
+}
+
+/// Read `CAMCRAFT_LANG` (a BCP 47 tag; `zh`, `zh-CN`, `zh_Hans` ...) and set
+/// the language, or follow the system locale when it is absent. An unreadable
+/// or unknown value is logged by the caller and the system locale applies.
+pub fn init_from_env() -> Lang {
+    init_from(|k| std::env::var(k).ok())
+}
+
+/// A pure seam for hosts and tests that need to pose `CAMCRAFT_LANG` without
+/// touching the process environment. Restores nothing - the caller owns both
+/// thread-local globals (see `state_for_test` / `restore_for_test`).
+pub fn init_from_reader(get: impl Fn(&str) -> Option<String>) -> Lang {
+    init_from(get)
+}
+
+/// Snapshot of the thread-local language state, for a `Drop` guard that
+/// leaves neither `CURRENT` nor `FROM_ENV` dirty for the next test.
+#[must_use]
+pub fn state_for_test() -> (Lang, bool) {
+    (lang(), env_override())
+}
+
+/// Restore the thread-local language state captured by [`state_for_test`].
+pub fn restore_for_test(state: (Lang, bool)) {
+    FROM_ENV.with(|c| c.set(state.1));
+    CURRENT.with(|c| c.set(state.0));
 }
 
 /// Translate an English source string in the language in force.

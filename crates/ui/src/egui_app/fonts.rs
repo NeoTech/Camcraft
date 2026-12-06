@@ -60,10 +60,43 @@ fn base_definitions() -> FontDefinitions {
     solidcraft_look::fonts::definitions()
 }
 
+/// The definitions for a translated language: the base faces plus the bundled
+/// CJK face first in `Proportional` and last in `Monospace`. Pure, so a test
+/// can prove the face is really added on top of the kit definitions.
+fn definitions_for() -> FontDefinitions {
+    let mut defs = base_definitions();
+    defs.font_data
+        .insert(SC.to_owned(), Arc::new(FontData::from_static(SC_BYTES)));
+    // Proportional: first, so a label mixes no two faces.
+    defs.families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .insert(0, SC.to_owned());
+    // Monospace: last, so the code-font columns keep Hack's metrics and a
+    // hanzi that reaches them still has a glyph instead of a box.
+    defs.families
+        .entry(FontFamily::Monospace)
+        .or_default()
+        .push(SC.to_owned());
+    defs
+}
+
 #[cfg(test)]
 #[must_use]
 pub fn test_base_definitions() -> FontDefinitions {
     base_definitions()
+}
+
+#[cfg(test)]
+#[must_use]
+pub fn test_definitions_for() -> FontDefinitions {
+    definitions_for()
+}
+
+#[cfg(test)]
+#[must_use]
+pub fn installed_for_test(ctx: &Context) -> Option<(camcraft_i18n::Lang, bool)> {
+    ctx.data(|d| d.get_temp::<Installed>(id())).map(|s| (s.lang, s.custom))
 }
 
 /// Install the fonts of the language in force, once per context. Kept for the
@@ -91,34 +124,33 @@ pub fn sync(ctx: &Context) {
     install_for(ctx, lang);
 }
 
-/// Install the fonts of `lang`: nothing for the source language (the shell's
-/// `theme::apply` already bound its faces - re-setting defaults here would
-/// strip the weight families), the bundled face for a translation that ships
-/// one. The picked face is added on top of the kit's definitions so the
-/// medium/semibold/bold families keep pointing at real faces.
+/// Re-read the live language after `theme::apply` replaced the context's
+/// fonts (and so removed the CJK face). The theme just installed the base
+/// definitions: English is already correct and stays a no-op; Chinese
+/// re-applies `noto-sans-sc`. Called from `State::sync_theme`.
+pub fn reapply(ctx: &Context) {
+    ctx.data_mut(|d| d.remove::<Installed>(id()));
+    sync(ctx);
+}
+
+/// Install the fonts of `lang`: restore the shell's base faces for the source
+/// language, the bundled face for a translation that ships one. The picked
+/// face is added on top of the kit's definitions so the medium/semibold/bold
+/// families keep pointing at real faces.
 pub fn install_for(ctx: &Context, lang: camcraft_i18n::Lang) {
     if lang.is_source() {
-        // Do not call set_fonts: theme::apply owns the English face set, and
-        // replacing it with defaults here would blank the kit's weighted text
-        // until the next frame rebinds it.
+        // Only skip set_fonts when no custom face was installed: theme::apply
+        // already bound the base faces on a fresh English context. After a
+        // ZhCn -> En switch the CJK face is still first in Proportional, so it
+        // must be removed by reinstalling the base definitions.
+        let was_custom = ctx.data(|d| d.get_temp::<Installed>(id())).is_some_and(|s| s.custom);
+        if was_custom {
+            ctx.set_fonts(base_definitions());
+        }
         ctx.data_mut(|d| d.insert_temp(id(), Installed { lang, custom: false }));
         return;
     }
-    let mut defs = base_definitions();
-    defs.font_data
-        .insert(SC.to_owned(), Arc::new(FontData::from_static(SC_BYTES)));
-    // Proportional: first, so a label mixes no two faces.
-    defs.families
-        .entry(FontFamily::Proportional)
-        .or_default()
-        .insert(0, SC.to_owned());
-    // Monospace: last, so the code-font columns keep Hack's metrics and a
-    // hanzi that reaches them still has a glyph instead of a box.
-    defs.families
-        .entry(FontFamily::Monospace)
-        .or_default()
-        .push(SC.to_owned());
-    ctx.set_fonts(defs);
+    ctx.set_fonts(definitions_for());
     ctx.data_mut(|d| d.insert_temp(id(), Installed { lang, custom: true }));
 }
 

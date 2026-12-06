@@ -3,7 +3,7 @@
 //! face ships as data, so a missing glyph is a shipped-data defect that
 //! must be caught without a font parser in the product.
 
-use super::{SC, install_for, test_base_definitions};
+use super::{SC, install_for, installed_for_test, reapply, test_base_definitions, test_definitions_for};
 use camcraft_i18n::Lang;
 use egui::{Context, FontFamily};
 
@@ -117,4 +117,46 @@ fn the_font_base_keeps_the_kit_weight_families() {
         assert!(defs.families.contains_key(&FontFamily::Name(name.into())), "weight family {name} is unbound");
     }
     assert!(defs.font_data.contains_key("plex-sans"), "the Plex face is missing");
+}
+
+/// #4259: the CJK face is added on top of the base definitions, never in
+/// place of them - the weight families and Plex stay bound.
+#[test]
+fn the_translated_face_is_added_on_top_of_the_base() {
+    let base = test_base_definitions();
+    let zh = test_definitions_for();
+    assert!(!base.font_data.contains_key(SC), "English installs no CJK face");
+    assert!(zh.font_data.contains_key(SC), "Chinese installs the CJK face");
+    for name in ["ui-medium", "ui-semibold", "ui-bold"] {
+        assert!(zh.families.contains_key(&FontFamily::Name(name.into())), "weight family {name} lost");
+    }
+}
+
+/// #4259: both broken transitions must be pinned. Switching ZhCn -> En must
+/// drop the custom face, and re-applying after a theme change (which replaces
+/// the context's fonts) must restore it for a still-Chinese language.
+#[test]
+fn the_face_follows_the_language_and_survives_a_theme_swap() {
+    let before = camcraft_i18n::state_for_test();
+    let ctx = Context::default();
+    camcraft_i18n::set_lang(Lang::ZhCn);
+    install_for(&ctx, Lang::ZhCn);
+    assert_eq!(installed_for_test(&ctx), Some((Lang::ZhCn, true)), "Chinese installed the CJK face");
+
+    // ZhCn -> En: the base definitions are restored (no SC) instead of
+    // leaving the CJK face first in Proportional/Monospace.
+    camcraft_i18n::set_lang(Lang::En);
+    install_for(&ctx, Lang::En);
+    assert_eq!(installed_for_test(&ctx), Some((Lang::En, false)), "English removed the CJK face");
+
+    // A theme change installs the base faces and removes the CJK face while
+    // the language is still Chinese; `reapply` must put it back by reading
+    // the live language, not the picked row.
+    camcraft_i18n::set_lang(Lang::ZhCn);
+    install_for(&ctx, Lang::ZhCn);
+    ctx.data_mut(|d| d.remove::<super::Installed>(super::id()));
+    assert!(installed_for_test(&ctx).is_none(), "the theme swap forgot our state");
+    reapply(&ctx);
+    assert_eq!(installed_for_test(&ctx), Some((Lang::ZhCn, true)), "the CJK face survives a re-theme");
+    camcraft_i18n::restore_for_test(before);
 }

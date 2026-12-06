@@ -4841,10 +4841,11 @@ impl State {
             Ok((tokens, notes)) => {
                 theme::set_current(&tokens);
                 theme::apply(ctx);
-                // #853: the face follows the language in force. A pick
-                // installs it at once; this covers startup and theme
-                // changes, where the picked face must survive a re-theme.
-                crate::egui_app::fonts::install(ctx);
+                // #853 / #4259: theme::apply re-installed the base faces,
+                // dropping a bundled CJK face. Re-apply the language in force
+                // so NotoSansSC survives a re-theme while English stays a
+                // no-op.
+                crate::egui_app::fonts::reapply(ctx);
                 if !notes.is_empty() {
                     // Reported, never silently dropped (B's law, kept
                     // through C's swap path): the first note rides the
