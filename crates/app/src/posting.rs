@@ -396,6 +396,7 @@ mod mounts;
 mod setup_change;
 #[path = "posting_pattern.rs"]
 mod pattern;
+pub(crate) use pattern::copied_members as pattern_copied_members;
 #[path = "posting_program.rs"]
 mod program;
 pub use program::{
@@ -560,8 +561,12 @@ pub mod nose;
 pub mod index_swing;
 #[path = "posting_swing_standing.rs"]
 pub mod swing_standing;
+#[path = "posting_swing_chain.rs"]
+mod swing_chain;
 #[path = "posting_section_mode.rs"]
 mod section_mode;
+// #1973: the fixture track reads how the post runs an op's section.
+pub(crate) use section_mode::classify as section_mode_of;
 pub(crate) use wcs_rotation::{offset_frame, OffsetFrame};
 pub use mounts::{
     machine_checks, machine_value_for, machine_value_of, post_mounts,
@@ -1043,8 +1048,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
 /// metal; the gate's job is the steel, not the bookkeeping.
 fn fixture_problems(world: &World) -> Vec<String> {
     let mut collisions = Vec::new();
-    let Ok(mut problems) = walk_fixtures(world, |name, op, path, boxes, meshes, hits| {
-        let messages = crate::fixture_struck::live_messages(world, op, path, op.setup.as_deref(), boxes, meshes, &hits);
+    let Ok(mut problems) = walk_fixtures(world, |name, e, op, path, boxes, meshes, hits| {
+        let messages = crate::fixture_struck::live_messages(world, (Some(e), op), path, op.setup.as_deref(), boxes, meshes, &hits);
         collisions.extend(messages.into_iter().map(|message| format!("{name}: {message}")));
     }) else {
         return Vec::new();
@@ -1091,7 +1096,7 @@ pub struct FixtureFindings {
 /// op): no verdict, never "clear".
 pub fn fixture_findings(world: &World) -> Result<FixtureFindings, String> {
     let mut hits = Vec::new();
-    let unjudged = walk_fixtures(world, |name, _, _, _, _, warnings| {
+    let unjudged = walk_fixtures(world, |name, _, _, _, _, _, warnings| {
         hits.extend(warnings.into_iter().map(|hit| (name.to_owned(), hit)));
     })?;
     Ok(FixtureFindings { hits, unjudged })
@@ -1099,7 +1104,7 @@ pub fn fixture_findings(world: &World) -> Result<FixtureFindings, String> {
 
 fn walk_fixtures(
     world: &World,
-    mut record_hits: impl FnMut(&str, &Operation, &ClPath, (&[FixtureBox], &[FixtureBox]), &[MeshedFixture], Vec<Warning>),
+    mut record_hits: impl FnMut(&str, &Entity, &Operation, &ClPath, (&[FixtureBox], &[FixtureBox]), &[MeshedFixture], Vec<Warning>),
 ) -> Result<Vec<String>, String> {
     let mut unjudged = Vec::new();
     let ops = program_ops(world)?;
@@ -1124,8 +1129,8 @@ fn walk_fixtures(
         // view (#339 slice 4) so the two can never disagree. Its `Err`
         // is #368's tool body that no longer fits its tool: unjudged,
         // by name, never read as clear.
-        match crate::fixture_struck::op_hits(world, &op, &cache.path, &turning, &fixed, meshes) {
-            Ok(hits) if !hits.is_empty() => record_hits(&name, &op, &cache.path, (&turning, &fixed), meshes, hits),
+        match crate::fixture_struck::op_hits_at(world, Some(&e), &op, &cache.path, &turning, &fixed, meshes) {
+            Ok(hits) if !hits.is_empty() => record_hits(&name, &e, &op, &cache.path, (&turning, &fixed), meshes, hits),
             Ok(_) => {}
             Err(why) => unjudged.push(format!("{name}: {why}")),
         }

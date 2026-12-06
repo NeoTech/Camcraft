@@ -12,6 +12,7 @@ mod ac_trunnion_pass_gates;
 mod ac_trunnion_path_safety;
 mod doosan_lone_x_sign;
 mod g93_feed;
+mod mach4_indexed;
 mod mach4_trunnion;
 mod opening_rotary_pose;
 mod rotary_chain;

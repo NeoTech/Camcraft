@@ -16,6 +16,7 @@ workOffsetIndex = true;
 workOffsetMax = 254;
 millSpindleReverse = true;
 trunnionDatum = true; // #3592: reads the setup's trunnion pivot and work datum (PARAM TrunnionAPivot / TrunnionWcsOffset / TrunnionWorkDatum); pinned by setup_trunnion_mount.rs
+trunnionIndexedAngles = true; // #5312: each 3+2 section is indexed at the A and C of kinematics::indexed_angles (preparePose / solveAcPose below); pinned by mach4_indexed.rs
 uprightReturn = true; // #3477: a section after a tilted section retracts and indexes A/C to zero before its first X/Y traverse; pinned by upright_after_tilt.rs
 
 declaredOptions = {

@@ -64,6 +64,6 @@ pub use urdf::{urdf_refusals, urdf_text_refusals, UrdfJointMap, UrdfRootFrame, U
 
 mod check;
 mod judge;
-pub use check::{spindle_range_warning, MachineCheck, SourceLocation, REPORT_CAP, SPINDLE_FIX};
+pub use check::{spindle_range_warning, Judged, MachineCheck, SourceLocation, REPORT_CAP, SPINDLE_FIX};
 // Shared with the app-specific plasma, waterjet, EDM and posted-lathe checks.
 pub use judge::{fine_bore_gate, move_extremes, say, slowest_axis, tap_gate};

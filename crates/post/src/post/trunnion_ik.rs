@@ -52,6 +52,17 @@ pub const MANIFEST: &str = "trunnionInverseKinematics";
 /// Extra script properties for each returned record (same index).
 pub type Extra = Vec<Option<BTreeMap<String, Value>>>;
 
+/// Whether `script` declares the pass (`trunnionInverseKinematics =
+/// true`): the script's condition of [`apply`], the one the checks read
+/// too (`dialect::runs_trunnion_pass`), so they never disagree with it.
+///
+/// # Errors
+/// A script that cannot evaluate its manifest.
+pub(crate) fn declared(script: &mut Script) -> Result<bool, PostError> {
+    let src = format!("typeof {MANIFEST} !== 'undefined' && {MANIFEST} === true");
+    Ok(is_true(&script.eval_src(&src)?))
+}
+
 /// Run the pass. Returns the records and their extra properties; the
 /// extras are empty when the pass does not run.
 pub fn apply(records: Vec<Record>, mch: &Value, script: &mut Script) -> Result<(Vec<Record>, Extra), PostError> {
@@ -67,8 +78,7 @@ pub fn apply(records: Vec<Record>, mch: &Value, script: &mut Script) -> Result<(
     if !simultaneous.iter().any(|s| *s) {
         return Ok((records, Vec::new()));
     }
-    let src = format!("typeof {MANIFEST} !== 'undefined' && {MANIFEST} === true");
-    if !is_true(&script.eval_src(&src)?) {
+    if !declared(script)? {
         return Ok((records, Vec::new()));
     }
     let machine = machine_of(mch).map_err(PostError::Refused)?;
@@ -89,6 +99,13 @@ pub fn apply(records: Vec<Record>, mch: &Value, script: &mut Script) -> Result<(
         start = end.or(start);
     }
     Ok((out, extra))
+}
+
+/// The solver options of the pass. A rapid that turns A or C is
+/// subdivided as a feed is: else the tip leaves the stated line during
+/// the block. The fixture track solves with them too (`kinematics::turning_chain`).
+pub(crate) fn pass_options() -> PathOptions {
+    PathOptions { subdivide_rapids: true, ..PathOptions::default() }
 }
 
 /// Where the machine is when a section starts.
@@ -139,31 +156,27 @@ pub fn extend(p: &mut BTreeMap<String, Value>, extra: &Extra, i: usize) {
     }
 }
 
-/// Each solved pose must be inside the stated linear travel. A linear
-/// `travel` is a stroke in program coordinates (`assets/machines/AGENTS.md`,
-/// #457), so the check reads the posted XYZ. A straight machine move between
-/// two poses in the travel box stays in that box, so the end points are
-/// sufficient. An axis that states no travel is not checked.
+/// Each solved pose must be inside the stated linear travel
+/// (`kinematics::linear_breaches`). A straight machine move between two
+/// poses in the travel box stays in that box, so the end points are
+/// sufficient.
 fn within_travel(machine: &Machine, solved: &[SolvedMove]) -> Result<(), String> {
-    const TOL: f64 = 1e-6;
-    let travel = ["X", "Y", "Z"].map(|n| machine.axes.iter().find(|a| !a.rotary && a.name == n).and_then(|a| a.travel));
     let poses = solved.first().map(|s| &s.from).into_iter().chain(solved.iter().map(|s| &s.to));
     for (n, pose) in poses.enumerate() {
-        for (k, name) in ["X", "Y", "Z"].iter().enumerate() {
-            let Some((lo, hi)) = travel[k] else { continue };
-            let at = pose.xyz[k];
-            if !(at >= lo - TOL && at <= hi + TOL) {
-                return Err(format!(
-                    "solved pose {n} (X {:.4} Y {:.4} Z {:.4} A {:.4} C {:.4}) puts {name} at {at:.4} mm in program coordinates, outside the {name} travel [{lo}, {hi}] - the part does not fit this trunnion at this datum",
-                    pose.xyz[0], pose.xyz[1], pose.xyz[2], pose.a_deg, pose.c_deg
-                ));
-            }
+        if let Some(b) = crate::kinematics::linear_breaches(machine, pose).first() {
+            return Err(format!(
+                "solved pose {n} (X {:.4} Y {:.4} Z {:.4} A {:.4} C {:.4}) {b} - the part does not fit this trunnion at this datum",
+                pose.xyz[0], pose.xyz[1], pose.xyz[2], pose.a_deg, pose.c_deg
+            ));
         }
     }
     Ok(())
 }
 
-fn same(a:([f64; 3], [f64; 3]), b: ([f64; 3], [f64; 3])) -> bool {
+/// Whether two part poses (tip, unit axis) are one for the pass: a move
+/// from one to the other is not posted. The fixture track reads it too
+/// (`kinematics::turning_chain`).
+pub(crate) fn same_pose(a: ([f64; 3], [f64; 3]), b: ([f64; 3], [f64; 3])) -> bool {
     let near = |p: [f64; 3], q: [f64; 3], tol: f64| p.iter().zip(q).all(|(x, y)| (x - y).abs() <= tol);
     near(a.0, b.0, 1e-9) && near(a.1, b.1, 1e-12)
 }
@@ -257,7 +270,7 @@ fn section(
         let now = ([m.x, m.y, m.z], axis);
         let from = match prev {
             // The first move is kept: it positions the machine for the section.
-            Some(p) if same(p, now) && !path.is_empty() => continue,
+            Some(p) if same_pose(p, now) && !path.is_empty() => continue,
             Some(p) => p,
             None => now,
         };
@@ -275,10 +288,7 @@ fn section(
         });
         prev = Some(now);
     }
-    // A rapid that turns A or C is subdivided as a feed is: else the tip
-    // leaves the stated line during the block.
-    let opts = PathOptions { subdivide_rapids: true, ..PathOptions::default() };
-    let solved = solve_path_from(&cfg, seed, &path, &opts).map_err(|e| refuse(e.to_string()))?;
+    let solved = solve_path_from(&cfg, seed, &path, &pass_options()).map_err(|e| refuse(e.to_string()))?;
     within_travel(machine, &solved).map_err(refuse)?;
     let feeds = solve_g93_solved_moves(&solved, &limits, &G93Options::default()).map_err(|e| refuse(e.to_string()))?;
     let mut segs = solved.iter().zip(feeds).peekable();

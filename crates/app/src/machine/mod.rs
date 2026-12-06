@@ -74,6 +74,8 @@ pub mod order;
 pub mod store;
 // #647: a lathe's slides judged on the posted meridian radius.
 mod lathe_stroke;
+mod trunnion_index;
+mod trunnion_stroke;
 // #1567: the envelope the viewport draws.
 mod work_envelope;
 pub use work_envelope::work_envelope;
@@ -249,9 +251,13 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // meridian radius (`lathe_stroke`), not on the cache's world X.
         let lathe_judged = lathe_stroke::judge(&mut out, name, &op.params, &op.tool, &tool, &cache.path, machine, origin);
 
-        out.check_path(
+        // #1969: on an AC trunnion with no RTCP the rotaries and (for a
+        // simultaneous section) the slides are judged on the post's own
+        // solution of the path, not on the tool axis's letters.
+        let trunnion = trunnion_stroke::judge(&mut out, world, name, e, &op, &cache.path, machine, origin);
+        out.check_path_with(
             machine, Some(SourceLocation::Operation(name)), &cache.path,
-            origin, flip, !lathe_judged,
+            origin, flip, Judged { travel: lathe_judged || trunnion.travel, pose: trunnion.pose },
         );
     }
     Ok(out)

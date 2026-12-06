@@ -68,6 +68,9 @@ use crate::geometry::Point3;
 use crate::schema::FixtureDef;
 use crate::{machine, model, setup};
 
+// #1973: the turning chain of an operation lives in `fixture_turning`.
+pub use crate::fixture_turning::{chain_links, chain_turning, chain_turning_of, off_origin, turning_chain_at, turning_chain_of};
+
 /// The marker component of a fixture entity, if it wears one.
 #[must_use]
 pub fn def_of(world: &World, entity: &Entity) -> Option<FixtureDef> {
@@ -306,6 +309,7 @@ pub fn rotary_axis_of(
     let ax = resolved.line;
     Some(camcraft_sim::verify::RotaryAxis { origin: ax.origin, dir: [ax.dir.x, ax.dir.y, ax.dir.z] })
 }
+
 
 /// Every name that occupies the context: the tagged models, then the
 /// table's virtual name when the machine states one. The fixtures page

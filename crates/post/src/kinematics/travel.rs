@@ -6,7 +6,8 @@ use std::f64::consts::PI;
 
 use crate::cl::unwrap_near;
 
-use super::types::{KinematicsError, RotaryAxisConfig};
+use super::types::{KinematicsError, MachinePose, RotaryAxisConfig};
+use crate::machine::Machine;
 
 const TRAVEL_EPS_DEG: f64 = 1e-9;
 
@@ -103,6 +104,49 @@ pub(crate) fn travel_err_c(
         max_deg,
         hint: hint.to_string(),
     }
+}
+
+/// A linear axis that a solved pose puts outside its stated travel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LinearBreach {
+    /// `0`, `1` or `2` for X, Y or Z.
+    pub axis: usize,
+    /// The axis name: `"X"`, `"Y"` or `"Z"`.
+    pub name: &'static str,
+    /// Where the pose puts the axis (mm, program coordinates).
+    pub at: f64,
+    /// The stated travel `(lo, hi)` (mm).
+    pub travel: (f64, f64),
+}
+
+impl std::fmt::Display for LinearBreach {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (n, (lo, hi)) = (self.name, self.travel);
+        write!(f, "puts {n} at {:.4} mm in program coordinates, outside the {n} travel [{lo}, {hi}]", self.at)
+    }
+}
+
+/// The linear axes that `pose` puts outside their stated travel, X first.
+/// A linear `travel` is a stroke in program coordinates
+/// (`assets/machines/AGENTS.md`, #457), the machine's own (an inverted
+/// axis is judged as `-v`, #373), so the check reads the posted XYZ
+/// (the machine's less the work datum). An axis that states no travel is
+/// not checked. The trunnion pass refuses on the first breach; the machine
+/// gate (`trunnion_stroke`) names each axis once.
+pub fn linear_breaches(machine: &Machine, pose: &MachinePose) -> Vec<LinearBreach> {
+    const TOL: f64 = 1e-6;
+    let mut out = Vec::new();
+    for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
+        // The stated stroke is the machine's own: an inverted axis reaches
+        // program `v` at `-v` (#373), so it is read in the program frame.
+        let travel = machine.axes.iter().find(|a| !a.rotary && a.name == name).and_then(|a| a.program_travel());
+        let Some((lo, hi)) = travel else { continue };
+        let at = pose.xyz[axis];
+        if !(at >= lo - TOL && at <= hi + TOL) {
+            out.push(LinearBreach { axis, name, at, travel: (lo, hi) });
+        }
+    }
+    out
 }
 
 /// Normalizes an angle in radians into `(-PI, PI]`.
