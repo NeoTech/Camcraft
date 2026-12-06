@@ -168,7 +168,7 @@ pub use crate::verify::MARK_FLOOR;
 pub use cut_twin::{cell_cut, from_ordered_bits, ordered_bits, TileChord, TwinChord, TwinTool, TWIN_ULPS};
 pub use cut_twin_work::{
     run_twin, run_twin_items_onto, twin_cut, twin_items, twin_refusal, twin_work, TwinItem, TwinWork, WorkItem,
-    TWIN_MAX_CELLS_PER_CHORD,
+    ARC_TWIN_SAG_CELLS, TWIN_MAX_CELLS_PER_CHORD,
 };
 pub use layer_play::{
     cpu_layer_cutter, layer_tool, merge_max, LayerCutter, LayerKey, LayerPlay, LayerSpan, LAYER_KEYS, LAYER_KEY_BUDGET,
