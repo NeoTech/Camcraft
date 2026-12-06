@@ -1,5 +1,5 @@
 {
-  "version": 85,
+  "version": 88,
   "machine": {
     "path": "built-in: Sienci AltMill 4x4",
     "machine": {
@@ -2700,7 +2700,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 2467385829258379914,
+        "stamp": 6391919064620789943,
         "cache": {
           "moves": [
             {

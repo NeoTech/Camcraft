@@ -42,6 +42,22 @@ pub fn current_stamp(
     stamp_at(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test seam (#5766): digest as a document saved before the salt did.
+    static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_r_plane_salt() -> bool {
+    SKIP_R_PLANE_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_r_plane_salt() -> bool {
+    false
+}
+
 /// The digest at an explicit generator-output version - the test seam for
 /// the #3704 rule: version - 1 is the stamp a document saved before a bump
 /// carries.
@@ -111,6 +127,11 @@ fn stamp_at(
     // salt above stays, so no other kind's stamp moves.
     if super::first_traverse::newly_judged(params) {
         h.write(b"first-traverse-2965");
+    }
+    // #5766: an upright drill's hole-to-hole rapid at its R plane is
+    // re-read against the program ahead now; only drill caches read Stale.
+    if super::clearance_stock::reread_under_plane(params) && !skip_r_plane_salt() {
+        h.write(b"drill-r-plane-prior-5766");
     }
     // #3077: the cross drill's first rapid from the turret's index
     // position is judged now; only its caches read Stale once.

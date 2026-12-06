@@ -194,6 +194,81 @@ fn a_drill_cache_saved_before_the_2443_bump_reads_stale_and_does_not_post() {
     assert!(!posted.program.contains("G83"), "no full-retract peck from the old Auto law");
 }
 
+/// The stamp of `params` as a document saved before the #5766 salt wrote it.
+fn stamp_before_5766(world: &World, tool: &str, params: &OpParams) -> GenStamp {
+    SKIP_R_PLANE_SALT.with(|c| c.set(true));
+    let old = current_stamp(world, tool, &SrcRef::Stock, params, "Op", None);
+    SKIP_R_PLANE_SALT.with(|c| c.set(false));
+    old.expect("digest")
+}
+
+/// #5766: only an upright drill's stamp carries the R-plane salt; a cross
+/// drill and a Face keep theirs.
+#[test]
+fn the_5766_salt_moves_an_upright_drill_stamp_only() {
+    use crate::commands::AddTool;
+    use crate::drilling::{CrossHole, CycleChoice};
+    use crate::geometry::Point3;
+    use crate::operation::Height;
+    let world = crate::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 35.0 }, Default::default()).expect("stock"));
+    for name in ["EM-0600-4FL", "DR-0600"] {
+        h.execute(&world, AddTool::new(&world, name, catalog_tool(name)).expect("tool"));
+    }
+    let drill = |cross: Vec<CrossHole>| OpParams::Drill {
+        clearance_z: Height::fixed(60.0), retract_z: None, top_z: Height::fixed(30.0), bottom_z: None,
+        cycle: CycleChoice::Drill, peck: 0.0, dwell: 0.0, feed: 300.0, plunge_feed: 90.0,
+        holes: vec![], cross, break_through: None, break_through_from: Default::default(), picks: Default::default(),
+    };
+    let cross = vec![CrossHole { origin: Point3::new(10.0, 0.0, 0.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -6.0, through: false }];
+    let face = OpParams::Face {
+        holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 4.0,
+        clearance_z: Height::fixed(60.0), cut_z: Height::fixed(32.0), top_z: None, stepdown: None,
+        feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
+    };
+    let now = |tool: &str, p: &OpParams| current_stamp(&world, tool, &SrcRef::Stock, p, "Op", None).expect("digest");
+    let upright = drill(vec![]);
+    assert_ne!(now("DR-0600", &upright), stamp_before_5766(&world, "DR-0600", &upright), "an upright drill cache saved before reads Stale");
+    let x = drill(cross);
+    assert_eq!(now("DR-0600", &x), stamp_before_5766(&world, "DR-0600", &x), "a cross drill keeps its stamp");
+    assert_eq!(now("EM-0600-4FL", &face), stamp_before_5766(&world, "EM-0600-4FL", &face), "a Face keeps its stamp");
+}
+
+/// #5766: a Drill cache saved before the salt reads Stale and does not post.
+#[test]
+fn a_drill_cache_saved_before_the_5766_salt_reads_stale_and_does_not_post() {
+    let world = crate::world::new_world();
+    let proj = repo("examples/catalog/2d/first-part/first-part.camproj");
+    crate::project::load_noted(&world, &proj).unwrap_or_else(|e| panic!("load {}: {e}", proj.display()));
+    let mut h = History::default();
+    for (op, _) in crate::setup::operation_order(&world) {
+        h.execute(&world, GenerateOperation::new(&world, &op).expect("generate"));
+    }
+    let e = crate::model::find_by_name(&world, "Drill1").expect("the drill op loads");
+    let op = crate::model::operation_of(&world, &e).expect("op");
+    let current = op.stamp.expect("cached").0;
+    SKIP_R_PLANE_SALT.with(|c| c.set(true));
+    let old = current_stamp(&world, &op.tool, &op.src, &op.params, "Drill1", op.setup.as_deref()).expect("digest").0;
+    SKIP_R_PLANE_SALT.with(|c| c.set(false));
+    assert_ne!(current, old, "the salt separates a saved cache from a fresh one");
+
+    let path = std::env::temp_dir().join(format!("camcraft-5766-pre-salt-{}.camproj", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    crate::project::save(&world, &path).expect("save");
+    let text = std::fs::read_to_string(&path).expect("read");
+    let from = format!("\"stamp\": {current}");
+    assert_eq!(text.matches(&from).count(), 1, "one stamp on the drill op");
+    std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite");
+    let back = crate::world::new_world();
+    crate::project::load(&back, &path).expect("load the pre-salt file");
+    let _ = std::fs::remove_file(&path);
+    let e = crate::model::find_by_name(&back, "Drill1").expect("the drill op loads");
+    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache saved before the salt reads stale");
+    let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache never posts");
+    assert!(err.contains("Drill1: inputs moved since generation"), "{err}");
+}
+
 /// The published synthetic caches were written with generator version 2.
 /// Fix that version explicitly to isolate the sketch law from a later
 /// global output-version bump; never rewrite the recorded fixtures.
