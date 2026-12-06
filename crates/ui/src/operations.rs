@@ -543,18 +543,18 @@ mod height_row_tests {
 
     #[test]
     fn a_fresh_drill_starts_empty_auto_and_floorless() {
-        // The drill's own contract (M1.6): the shared law covers it - R
-        // plane at the model top, rapids above the stock - but its
-        // bottom is deliberately None: a drilled hole's floor is the
-        // hole's own, recorded by recognition, not a work-offset
-        // plane. Creation with no holes is legal (the generator
-        // refuses to run one, by name), and the cycle rides Auto.
+        // The drill's own contract (M1.6, #5613): R plane sits a clear
+        // approach gap (2 mm) above the model top, rapids above the stock,
+        // and its bottom is deliberately None: a drilled hole's floor is the
+        // hole's own, recorded by recognition, not a work-offset plane.
+        // Creation with no holes is legal (the generator refuses to run one,
+        // by name), and the cycle rides Auto.
         let OpParams::Drill { top_z, bottom_z, clearance_z, cycle, holes, peck, dwell, retract_z, .. } =
             quick_params(camcraft_app::operation::OpType::Drill.ordinal())
         else {
             panic!("the Drill row is a Drill");
         };
-        assert_eq!(top_z.reference, HeightReference::TopOfModel);
+        assert_eq!(top_z, Height::of(HeightReference::TopOfModel, camcraft_app::drilling::DEFAULT_R_CLEARANCE));
         assert!(bottom_z.is_none(), "hole floors ride the holes, not G54");
         assert_eq!(clearance_z.reference, HeightReference::TopOfStock);
         assert!(retract_z.is_none(), "None hops to clearance, like the pocket family");
