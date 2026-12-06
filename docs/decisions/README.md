@@ -30,6 +30,7 @@ files. This file, `README.md`, stays.
 | #5478 | The post-merge hold is a free-runner check, so runners test in parallel | [5478-post-merge-pipeline.md](5478-post-merge-pipeline.md) |
 | #5488 | One derived operation state: one warning count and one state word on every surface | [5488-operation-state.md](5488-operation-state.md) |
 | #5505 | The move-type key card lists the move kinds of the shown paths and yields to the heights key | [5505-move-type-key.md](5505-move-type-key.md) |
+| #5455 | A setup states its WCS origin from the rotary pivot; the swing clauses measure from that pivot | [5455-index-swing-pivot.md](5455-index-swing-pivot.md) |
 | #4498 | The menu bar is the revD set (File, Edit, View, Operations, Window, Help) from the command table | [4498-menu-bar.md](4498-menu-bar.md) |
 | #5425 | The view cube in the kit look; face labels printed on their faces as a mapped glyph mesh | [5425-view-cube.md](5425-view-cube.md) |
 | #5468 | Path kernel rule states the two missing points of decision D2 | [5468-path-kernel-d2-points.md](5468-path-kernel-d2-points.md) |

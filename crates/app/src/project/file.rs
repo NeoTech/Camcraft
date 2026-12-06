@@ -302,6 +302,32 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
+/// v95 (#5455), conditional: a setup states its WCS origin from its
+/// rotary pivot (`wcs_from_pivot`). Older readers must refuse these files
+/// rather than discard the figure and judge the index swing about the
+/// WCS origin, which can pass a turn that strikes the tool. Files without
+/// the figure keep the version they had. A v95 file has the current
+/// PROJECT_VERSION shape plus the key, and may also hold the v89, v90,
+/// v91, v93 and v94 records (`apply.rs`). The step stands above v94 so
+/// that each reader of an earlier step, the pre-drilled only reader
+/// included, refuses it.
+pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 95;
+const _: () = assert!(
+    WCS_FROM_PIVOT_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the WCS-from-pivot step of #5455 must stand above every other conditional step"
+);
+// v95 is not the next ladder number either. If PROJECT_VERSION moves, a v95
+// file (the v88 shape plus the key) would read as the new version and skip
+// its migrations. Stop the build so that a person maps v95 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v95 (#5455) reads as the v88 shape: map the WCS-from-pivot step again when PROJECT_VERSION moves"
+);
+
 /// v93 (#4719), conditional: a 2D Pocket states an explicit vertical retract
 /// feed. An older reader must refuse the file rather than silently dropping
 /// the retract feed and posting rapid vertical retracts. Unset (`None`) keeps
@@ -309,7 +335,7 @@ const _: () = assert!(
 /// PROJECT_VERSION shape plus the key, and may also hold #3592's trunnion
 /// keys, #4303's finish records and #4596's group rows (`apply.rs`). The
 /// step stands above v91 so that a v89, v90 or v91 reader refuses a
-/// retract-feed file. It skips v92, which open PRs already use.
+/// retract-feed file. It skips v92, which no release wrote.
 pub const RETRACT_FEED_PROJECT_VERSION: u32 = 93;
 const _: () = assert!(
     RETRACT_FEED_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
@@ -374,7 +400,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
     let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
     let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
-    if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract }
+    let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
+    if WCS_FROM_PIVOT_PROJECT_VERSION > predrilled { WCS_FROM_PIVOT_PROJECT_VERSION } else { predrilled }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

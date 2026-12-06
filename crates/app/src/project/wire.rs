@@ -100,6 +100,7 @@ pub fn collect(world: &World) -> ProjectFile {
                         part_in_spindle: d.part_in_spindle.clone(),
                         trunnion_pivot: d.trunnion_pivot,
                         work_datum: d.work_datum,
+                        wcs_from_pivot: d.wcs_from_pivot,
                         order: d.order,
                     })
             } else {

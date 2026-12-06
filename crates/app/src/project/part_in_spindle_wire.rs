@@ -45,13 +45,22 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
             )
         });
     let fed = if holds_retract_feed { grouped.max(RETRACT_FEED_PROJECT_VERSION) } else { grouped };
-    // #1449: "pre-drilled only" on any operation steps above every other
-    // step, the retract feed included: a file with both keys is v94.
+    // #1449: "pre-drilled only" on any operation steps above v93.
     let holds_predrilled_only = entities
         .iter()
         .filter_map(|entity| entity.operation.as_ref())
         .any(|op| asks_predrilled_only(&op.params));
-    if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed }
+    let predrilled = if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed };
+    // #5455: a setup that states its WCS origin from its rotary pivot steps
+    // above every other step, the retract feed and pre-drilled only included:
+    // a file with all of them is v95.
+    let holds_wcs_from_pivot =
+        entities.iter().filter_map(|entity| entity.setup.as_ref()).any(|setup| setup.wcs_from_pivot.is_some());
+    if holds_wcs_from_pivot {
+        predrilled.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION)
+    } else {
+        predrilled
+    }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any
