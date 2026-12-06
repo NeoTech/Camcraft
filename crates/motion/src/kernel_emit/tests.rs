@@ -264,3 +264,33 @@ fn a_circle_cut_with_no_chord_above_the_tolerance_is_refused_as_empty() {
     let out = run(vec![entry_at(r, 0.0, 3.0), ring(r, 8, true), exit()]).map(|_| ()).unwrap_err();
     assert_eq!(out.reason(), ARC_EMPTY);
 }
+
+/// #4559: a plane turned, tilted or moved by less than the plane check
+/// (1e-5) passed it, and its points were copied as setup XY without the
+/// turn: 9e-6 rad at local X 1000 put the tool 0.009 mm off in Y. Each
+/// point whose copy is off its true place by more than the kernel
+/// tolerance (1e-6) is now refused by name; a point near the origin of the
+/// same plane, whose copy is within that tolerance, is emitted.
+#[test]
+fn a_plane_turned_by_a_hair_is_refused_where_the_copy_is_off() {
+    let (s, c) = 9e-6_f64.sin_cos();
+    let emit = |plane: WorkPlane, to: f64| {
+        let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (to, 0.0)), exit()]).unwrap();
+        emit_plan(&plan, plane, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap())
+    };
+    let reason = |r: Result<Emitted, EmitRefusal>| r.map(|_| ()).unwrap_err().reason();
+    let turned = WorkPlane::planar([0.0, 0.0, LEVEL], [0.0, 0.0, 1.0], [c, s, 0.0]).unwrap();
+    assert_eq!(reason(emit(turned, 1000.0)), NOT_SETUP_XY, "turned: 0.009 mm off in Y at X 1000");
+    let tilted = WorkPlane::planar([0.0, 0.0, LEVEL], [s, 0.0, c], [c, 0.0, -s]).unwrap();
+    assert_eq!(reason(emit(tilted, 1000.0)), NOT_SETUP_XY, "tilted: 0.009 mm off in Z at X 1000");
+    let moved = WorkPlane::planar([9e-6, 0.0, LEVEL], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]).unwrap();
+    assert_eq!(reason(emit(moved, 10.0)), NOT_SETUP_XY, "moved: each point 9e-6 off in X");
+    // Near the origin the turn is below the tolerance: the copy is emitted,
+    // within 1e-6 of the true place.
+    let out = emit(turned, 0.1).unwrap();
+    let end = out.path.moves.iter().rfind(|m| m.kind == MoveKind::Feed).unwrap().to;
+    assert!((end.x - 0.1 * c).abs() <= 1e-6 && (end.y - 0.1 * s).abs() <= 1e-6, "{end:?}");
+    // The setup plane itself still emits a cut at X 1000 unchanged.
+    let out = emit(WorkPlane::setup_xy(LEVEL).unwrap(), 1000.0).unwrap();
+    assert!(out.path.moves.iter().any(|m| m.to == Point3::new(1000.0, 0.0, LEVEL)));
+}
