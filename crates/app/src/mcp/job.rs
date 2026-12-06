@@ -63,6 +63,8 @@ fn setups_view(env: &Env) -> Vec<Value> {
                 "name": s,
                 "stock": stock.as_ref().map(project::stock_to_json),
                 "stock_bounds": model::stock_world_aabb_for(w, d).as_ref().map(aabb),
+                "stock_source": d.and_then(|n| crate::setup_stock::effective(w, n)).map(|src| src.word()),
+                "stock_source_description": d.and_then(|n| crate::setup_stock::describe(w, n)),
                 "wcs": wcs,
                 // #1233: the setup's own post (null: follows the document's) and what it posts with.
                 "post": crate::setup_mount::own_post(w, d).as_ref().map(crate::posting::post_ref_label),
