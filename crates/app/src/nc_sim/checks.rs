@@ -13,9 +13,17 @@ use camcraft_tools::holder_profile::HolderStack;
 use super::tools::NcTool;
 use super::{NcFinding, NcFindingKind};
 
+/// Move-position tolerance for rapid-vs-stock probing, mm.
+pub(super) const Z_TOL: f64 = 1e-6;
+
 /// Sample spacing of the solid law along a vertical-plane arc, mm (the
 /// value the operation solid laws use).
 const SOLID_STEP: f64 = 0.25;
+
+/// Judged cutter assembly matching the solid law's tool stack.
+pub(super) fn judged_cutter(tool: &NcTool) -> Cutter {
+    Cutter::judged(&tool.tool.geom(), Some(Cutter::of(&tool.tool)))
+}
 
 /// One section, resolved: its world path, its tool, its frame and its NC lines.
 pub(super) struct Resolved<'a> {
@@ -38,8 +46,8 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         Warning::RapidInPart { at } => (K::RapidInPart, *at),
         Warning::ShankHit { at, .. } | Warning::HolderHit { at, .. } | Warning::SweepHit { at, .. } => (K::Body, *at),
         Warning::FixtureHit { at, .. } | Warning::FirstTraverseUnderTable { at, .. } => (K::Fixture, *at),
-        Warning::RapidInStock { at }
-        | Warning::FirstTraverseLow { at, .. }
+        Warning::RapidInStock { at } => (K::RapidInStock, *at),
+        Warning::FirstTraverseLow { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
@@ -65,6 +73,13 @@ fn line_of(s: &Resolved<'_>, at: usize) -> usize {
     s.lines.get(at).copied().unwrap_or(0)
 }
 
+pub(super) fn push_warnings(s: &Resolved<'_>, warns: Vec<Warning>, out: &mut Vec<NcFinding>) {
+    for w in warns {
+        let (kind, at) = kind_at(&w);
+        out.push(NcFinding { line: line_of(s, at), section: s.index, kind, message: w.to_string() });
+    }
+}
+
 /// The solid law against the target and the two fixture laws, per section.
 pub(super) fn verify_sections(
     sections: &[Resolved<'_>],
@@ -78,7 +93,7 @@ pub(super) fn verify_sections(
         let geom = s.tool.tool.geom();
         let mut warns = Vec::new();
         if !target.is_empty() {
-            let cutter = Cutter::judged(&geom, Some(Cutter::of(&s.tool.tool)));
+            let cutter = judged_cutter(s.tool);
             let law = SolidLaw { step: SOLID_STEP, allow: tol, hole_walls: false };
             warns.extend(verify::solid_hits(&s.path, target, &cutter, &law));
         }
@@ -90,10 +105,7 @@ pub(super) fn verify_sections(
             warns.extend(verify::bands_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, tol));
             warns.extend(verify::rapids_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle));
         }
-        for w in warns {
-            let (kind, at) = kind_at(&w);
-            out.push(NcFinding { line: line_of(s, at), section: s.index, kind, message: w.to_string() });
-        }
+        push_warnings(s, warns, &mut out);
     }
     out.sort_by_key(|f| (f.line, f.section));
     out
