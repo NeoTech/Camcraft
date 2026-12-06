@@ -95,6 +95,7 @@ pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
         .chain(super::part_in_spindle_tools::TOOLS)
         .chain(super::face_to_size_tools::TOOLS)
         .chain(super::order_tools::TOOLS)
+        .chain(super::program_entry_tools::TOOLS)
         .chain(super::pattern_tools::TOOLS)
         .chain(super::hole_pattern_tools::TOOLS)
         .chain(super::sinker_tools::TOOLS)
@@ -356,7 +357,8 @@ fn s_add_op() -> Value {
             "tool": { "type": "string", "description": "A document tool name (add_tool first). Required, except for a kind that mounts no tool (list_operation_types says \"mounts_tool\": false): omit it there; naming one is refused." },
             "name": { "type": "string", "description": "Operation name; defaults to the kind's label plus a number." },
             "source": { "type": "string", "description": "\"stock\" (default), a model name, or a placed DXF profile's name." },
-            "params": { "type": "object", "description": "Fields to change from the kind's defaults." }
+            "params": { "type": "object", "description": "Fields to change from the kind's defaults." },
+            "after": { "type": "string", "enum": ["none", "optional-stop", "program-stop", "go-home"], "description": "Optional post-operation stop or home action." }
         }),
         &["kind"],
     )
@@ -388,9 +390,10 @@ fn s_edit_op() -> Value {
     obj(
         json!({
             "name": { "type": "string", "description": "Operation name (key or label)." },
-            "params": { "type": "object", "description": params }
+            "params": { "type": "object", "description": params },
+            "after": { "type": "string", "enum": ["none", "optional-stop", "program-stop", "go-home"], "description": "Optional post-operation stop or home action." }
         }),
-        &["name", "params"],
+        &["name"],
     )
 }
 

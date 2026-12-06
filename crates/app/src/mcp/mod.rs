@@ -75,6 +75,7 @@ mod outline_text_tools;
 // #45: an operation's display name and its place in its setup.
 mod machine_tools;
 mod order_tools;
+mod program_entry_tools;
 // #3012: pattern folders (linear and grid copies at the post).
 mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).

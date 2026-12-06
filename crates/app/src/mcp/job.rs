@@ -100,6 +100,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "tool": op.as_ref().map(|o| o.tool.clone()),
         "source": op.as_ref().map(|o| src_view(&o.src)),
         "coolant": op.as_ref().and_then(|o| serde_json::to_value(o.coolant).ok()),
+        "after": op.as_ref().map(|o| o.after),
         "status": api::st_str(status),
         "warnings": warnings,
         "needs_review": needs_review,
@@ -171,6 +172,20 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         }))
         .collect();
     let ops: Vec<Value> = inventory(env).iter().map(|(k, e, s)| op_full(env, k, e, *s)).collect();
+    let program_entries: Vec<Value> = crate::program_entry::sequence(w)
+        .into_iter()
+        .filter_map(|(k, e)| {
+            crate::program_entry::entry_of(w, &e).map(|pe| {
+                json!({
+                    "key": k,
+                    "action": pe.action,
+                    "setup": pe.setup,
+                    "suppressed": pe.suppressed,
+                    "order": model::operation_meta_of(w, &e).order,
+                })
+            })
+        })
+        .collect();
     let mut job = json!({
         "document": env.doc_path.as_ref().map(|p| p.display().to_string()),
         // #902: the document's unit - display and posted program.
@@ -184,6 +199,7 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         "profiles": super::sketch_tools::profiles_view(env),
         "tools": tools,
         "operations": ops,
+        "program_entries": program_entries,
         "machine": machine_view(w),
         "can_undo": env.history.can_undo(),
         "can_redo": env.history.can_redo(),
