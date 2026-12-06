@@ -98,11 +98,32 @@ pub struct FeatureNamesMemo {
 /// saved before v59 with no recorded chord carries the sentinel
 /// `model_fidelity::UNKNOWN_MM` (#1056: fidelity unknown, refused). Written by the import, update and
 /// stock commands and the project loader, through `model_fidelity::set`.
+/// Why a STEP import kept a coarser mesh than `step::CHORD_CAP` (#4670).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoarseCause {
+    /// Budget-limited or file tolerance; advising a larger STEP facet budget can help.
+    #[default]
+    General,
+    /// A face hit the refinement evaluation cap (#1592); a larger facet budget does not help.
+    EvalCap,
+    /// A curved face could not be measured (#2733); a larger facet budget does not help.
+    Unmeasured,
+}
+
+impl CoarseCause {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        matches!(self, Self::General)
+    }
+}
+
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct ReducedFidelity {
     pub chord_mm: f64,
     /// File tolerance alone caused this chord; false keeps the strict law.
     pub file_tolerance: bool,
+    pub cause: CoarseCause,
 }
 
 /// A person vouched for this model's mesh while it was of unknown fidelity
