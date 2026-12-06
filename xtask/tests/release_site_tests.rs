@@ -1,4 +1,4 @@
-// Provenance: issues #1832 and #3276 and the repository's release workflow contract.
+// Provenance: issues #1832, #3276 and #5833 and the repository's release workflow contract.
 use std::{fs, path::Path};
 
 fn workflow() -> String {
@@ -59,14 +59,23 @@ fn site_only_dispatch_runs_only_site_and_pages() {
     assert!(on.contains("      site_only:\n"), "workflow_dispatch has the site_only input:\n{on}");
     assert!(on.contains("        type: boolean\n        default: false"), "site_only is a boolean, off by default:\n{on}");
 
-    // Every build job is skipped on a site_only run; aur, snap and flatpak follow linux.
-    for name in ["linux", "macos", "windows", "wasm"] {
+    // Every platform build job is skipped on a site_only run; aur, snap and flatpak follow linux.
+    for name in ["linux", "macos", "windows"] {
         assert_eq!(condition(name).as_deref(), Some("${{ !inputs.site_only }}"), "{name} skips on site_only");
     }
     for name in ["aur", "snap", "flatpak"] {
         assert!(job(name).contains("    needs: linux"), "{name} follows linux");
         assert_eq!(condition(name), None, "{name} has no condition of its own");
     }
+
+    // #5833: wasm runs after publish (succeeded, failed or skipped on a branch
+    // dispatch) and still skips on site_only.
+    assert!(job("wasm").contains("    needs: publish"), "wasm waits for publish (#5833)");
+    assert_eq!(
+        condition("wasm").as_deref(),
+        Some("${{ !cancelled() && !inputs.site_only }}"),
+        "wasm runs after publish when not cancelled and skips on site_only (#5833)"
+    );
 
     // publish stays tag-only and never runs on site_only; the site still
     // builds without the wasm job.
@@ -158,4 +167,30 @@ fn site_only_dispatch_can_take_the_app_of_an_earlier_run() {
             assert!(!script.contains("${{ inputs."), "an input is interpolated in a script:\n{step}");
         }
     }
+}
+
+#[test]
+fn release_graph_runs_wasm_after_publish_then_site_then_pages() {
+    // #5833: platform builds -> publish -> wasm -> site -> pages.
+    let publish = job("publish");
+    assert!(
+        publish.contains("    needs: [windows, linux, macos, aur, snap, flatpak]"),
+        "publish waits only for platform builds:\n{publish}"
+    );
+    assert!(!publish.contains("wasm"), "publish never waits on wasm:\n{publish}");
+
+    let wasm = job("wasm");
+    assert!(wasm.contains("    needs: publish"), "wasm follows publish:\n{wasm}");
+    assert_eq!(
+        condition("wasm").as_deref(),
+        Some("${{ !cancelled() && !inputs.site_only }}"),
+        "wasm runs after publish even if publish failed or was skipped, and skips on site_only"
+    );
+
+    let site = job("site");
+    assert!(site.contains("    needs: [wasm]"), "site keeps needs: [wasm]:\n{site}");
+    assert_eq!(condition("site").as_deref(), Some("${{ !cancelled() }}"));
+
+    let pages = job("pages");
+    assert!(pages.contains("    needs: [site, publish]"), "pages keeps needs: [site, publish]:\n{pages}");
 }
