@@ -21,6 +21,8 @@ files. This file, `README.md`, stays.
 
 | Issue | Decision | File |
 |---|---|---|
+| #5763 | Read-back B2a and B2b: the report, the ordered matcher and all seven rules (readable, rapid-in-stock, clearance, travel-limits, plan-match, coverage, path-tolerance); reader and input limits are not checked, never passed | [5763-read-back-rules.md](5763-read-back-rules.md) |
+| #5762 | Read-back B1: the expected plan is built from the CL toolpath in camcraft-gcode, plain data, with named errors | [5762-read-back-plan.md](5762-read-back-plan.md) |
 | #5659 | The set-up docs check corrects a stale safety statement that #5697 also edits, and files the two missing guides | [5659-docs-check-set-up.md](5659-docs-check-set-up.md) |
 | #5684 | A cut starts at a split point; main keeps merging; the tag is on the gated release tip | [5684-split-point-cut.md](5684-split-point-cut.md) |
 | #5639 | The Multi-Axis Deburr names its tilt cap and lean by field and range; list_operation_types states the range | [5639-deburr-tilt-range.md](5639-deburr-tilt-range.md) |
