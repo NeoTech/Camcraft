@@ -120,6 +120,8 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
 
     if let Some(parts) = kine {
         super::parse_parts::read(&v, parts, f, &mut m)?;
+        let kind = super::kind::kind(Some(&m));
+        m.work_spindles = super::work_spindle::parse_work_spindles(parts, kind, &m.axes)?; // #4599
     }
     Ok(m)
 }

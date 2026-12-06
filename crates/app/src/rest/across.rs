@@ -48,6 +48,9 @@ pub(super) struct Segment {
 /// The program ahead of one operation as its rest reads it.
 pub(super) struct Chain {
     pub(super) segments: Vec<Segment>,
+    /// The digest of the transfer hand-over the chain starts from (#4599 part c): the stock of
+    /// the first segment is the kept piece, not a column body, so the chain ends there.
+    pub(super) transfer: Option<u64>,
 }
 
 impl Chain {
@@ -109,10 +112,15 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
     // Back from the consumer: every carried boundary extends the chain,
     // the first clip or new block (#320, "Its own stock") ends it.
     let mut start = segments.len() - 1;
+    let mut transfer = None;
     while start > 0 {
         let (from, to) = (segments[start - 1].setup.as_deref(), segments[start].setup.as_deref());
         match carry::entry(world, from, to) {
             Ok(Entry::Clip | Entry::NewBlock) => break,
+            Ok(Entry::Transfer(d)) => {
+                transfer = Some(d);
+                break;
+            }
             Ok(Entry::Carry(t)) => {
                 segments[start].turn = Some(t);
                 start -= 1;
@@ -121,7 +129,7 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
         }
     }
     let segments = segments.split_off(start);
-    Ok(Chain { segments })
+    Ok(Chain { segments, transfer })
 }
 
 /// The body the crossing chain leaves standing, in the consumer's frame:
@@ -315,7 +323,7 @@ pub fn entered_body(
 #[must_use]
 pub fn carried_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u64> {
     match chain_of(world, name, setup, false) {
-        Ok(c) if !c.crosses() => None,
+        Ok(c) if !c.crosses() && c.transfer.is_none() => None,
         _ => super::prior_digest(world, name, setup),
     }
 }

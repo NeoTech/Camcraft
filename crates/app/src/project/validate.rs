@@ -318,7 +318,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
             }
             if let Some(cache) = &op.cache {
                 let path = cl_path(&cache.moves, &cache.cycles);
-                if path.is_empty() {
+                if path.is_empty() && !crate::operation::transfer::cuts_nothing(&params) {
                     return Err(corrupt(format!(
                         "'{}' carries a cached path with no moves",
                         dto.name

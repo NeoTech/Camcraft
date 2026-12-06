@@ -52,6 +52,10 @@ use crate::stock_sim::{Body, CarryTurn, Deviation, Planned, SimOp, stock_grid};
 /// is never handed across a machine change on a guess.
 pub const CARRY_MACHINE_CHANGE_REFUSAL: &str = "the setups are on different machines - the program sim carries the stock only between setups on one machine; simulate each machine's setups on their own";
 
+/// The program walk's refusal of a transfer hand-over (#4599 part c): the kept piece is a field,
+/// not a column body, so the column verdict does not judge across it.
+pub const TRANSFER_WALK_REFUSAL: &str = "the part goes to the second spindle through a transfer - the column verdict does not judge across that hand-over";
+
 /// The refusal for a carry on a machine that is not a mill (#321 decided:
 /// the part flip / sub-spindle hand-off is not implemented - the column
 /// lattice carries milled bodies only, and a turned body lives in the
@@ -96,10 +100,13 @@ pub(crate) enum Entry {
     Carry(CarryTurn),
     /// Its own stock in a different hold (#320): a new block.
     NewBlock,
+    /// A transfer hands the kept piece over (#4599 part c, `transfer_carry`): no column body
+    /// crosses. The value is the hand-over's digest.
+    Transfer(u64),
 }
 
 /// The rotation matrix of a unit quaternion, row-major (`p' = r p`).
-fn matrix_of(rot: [f64; 4]) -> [[f64; 3]; 3] {
+pub(crate) fn matrix_of(rot: [f64; 4]) -> [[f64; 3]; 3] {
     use crate::geometry::{Point3, transform_point};
     let col = |e: Point3| transform_point(e, Point3::ZERO, rot);
     let (x, y, z) = (col(Point3::new(1.0, 0.0, 0.0)), col(Point3::new(0.0, 1.0, 0.0)), col(Point3::new(0.0, 0.0, 1.0)));
@@ -174,7 +181,11 @@ pub(crate) fn entry(world: &flecs_ecs::prelude::World, from: Option<&str>, to: O
     use crate::setup_stock::{self, StockSource};
     let (Some(from), Some(to)) = (from, to) else { return Ok(Entry::Clip) };
     match setup_stock::between(world, from, to) {
-        StockSource::FromPrevious => carry_turn(world, from, to).map(Entry::Carry),
+        // #4599 part c: a transfer replaces the #321 refusal, only when its carry works.
+        StockSource::FromPrevious => match crate::transfer_carry::grab(world, from, to) {
+            Some(g) => g.map(|g| Entry::Transfer(g.digest())),
+            None => carry_turn(world, from, to).map(Entry::Carry),
+        },
         StockSource::Own if setup_stock::same_hold(world, from, to) => Ok(Entry::Clip),
         StockSource::Own => Ok(Entry::NewBlock),
     }
@@ -287,6 +298,9 @@ pub(crate) fn walk(
                         keep_gouges(&mut left, judge(world, &held, &frame, cut)?);
                     }
                     held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_through(&turn)?);
+                }
+                Entry::Transfer(_) => {
+                    return Err(format!("{}: {TRANSFER_WALK_REFUSAL}", carry_head(frame.as_deref().unwrap_or(""), eff.as_deref().unwrap_or(""))));
                 }
                 Entry::NewBlock => {
                     keep_gouges(&mut left, judge(world, &held, &frame, cut)?);

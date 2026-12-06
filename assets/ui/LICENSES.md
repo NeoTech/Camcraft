@@ -55,7 +55,8 @@ the Tabler set below. (The exclusion lists here are the only record of
 which pixels are ours, so both headings name the same files.) The
 Rotary Flow glyph (`op-rotary-flow`, #2827) joins the same set: drawn
 original for #2826's flow band, on the same 24-unit grid, no vendor
-material.
+material. The Transfer glyph (`op-transfer`, #4599) joins it the
+same way: drawn original for the sub-spindle hand-off.
 
 ## Tabler Icons (file-plus, folder-open, file-import, device-floppy, arrow-back-up, arrow-forward-up, trash, tools PNGs, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs; the chevron-down and chevron-right geometry, as SVG source in crates/ui/src/egui_app/layout/kit_icons.rs)
 

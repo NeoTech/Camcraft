@@ -602,3 +602,54 @@ fn a_negative_probe_budget_is_refused_at_the_door() {
     };
     assert!(format!("{err:?}").contains("not usable"), "the door must speak: {err:?}");
 }
+
+/// #4599: when the machine states work spindles, the handoff counts them, not heads. A
+/// mill-turn with a milling head and one work spindle states two spindle heads, but only one
+/// turns the part: the transfer is refused and names the work spindle. Two work spindles pass.
+#[test]
+fn a_handoff_counts_work_spindles_not_heads() {
+    use camcraft_post::machine::WorkSpindle;
+    let (world, mut history) = blade_world();
+    let mut p = part_params(-10.0);
+    if let OpParams::Part { bar_transfer, .. } = &mut p {
+        *bar_transfer = true;
+    }
+    create(&world, &mut history, "P1", "GT-0300", p);
+    let ws = |id: &str| WorkSpindle { id: id.to_owned(), ..WorkSpindle::default() };
+    let with = |list: Vec<WorkSpindle>| {
+        let m = Machine { spindles: Some(2), work_spindles: list, ..machine("lathe") };
+        camcraft_app::machine::check_document(&world, &m)
+            .expect("a fresh program checks")
+            .problems
+    };
+    let one = with(vec![ws("main")]);
+    assert!(
+        one.iter().any(|x| x.starts_with("P1:") && x.contains("second spindle") && x.contains("1 work spindle (main)")),
+        "the refusal counts work spindles: {one:?}"
+    );
+    assert!(
+        with(vec![ws("main"), ws("sub")]).iter().all(|x| !x.contains("second spindle")),
+        "a main and a sub-spindle: no complaint"
+    );
+}
+
+/// #4599 b1: the program gate refuses an operation whose setup runs on a work spindle that the
+/// checked machine does not state (a machine changed after the spindle was chosen).
+#[test]
+fn the_gate_refuses_a_setup_on_a_spindle_the_machine_lacks() {
+    use camcraft_app::commands::{CreateSetup, SetSetupSpindle};
+    use camcraft_post::machine::WorkSpindle;
+    let (world, mut history) = blade_world();
+    create(&world, &mut history, "P1", "GT-0300", part_params(-10.0));
+    let ws = |id: &str| WorkSpindle { id: id.to_owned(), ..WorkSpindle::default() };
+    let two = Machine { work_spindles: vec![ws("main"), ws("sub")], ..machine("lathe") };
+    history.execute(&world, LoadMachine::new(&world, "two.mch".into(), Some(two.clone())).expect("machine"));
+    history.execute(&world, CreateSetup::new(&world, Some("Main"), None).expect("setup"));
+    history.execute(&world, SetSetupSpindle::new(&world, "Main", Some("sub".into())).expect("spindle"));
+    let problems = |m: &Machine| camcraft_app::machine::check_document(&world, m).expect("checks").problems;
+    assert!(problems(&two).iter().all(|x| !x.contains("spindle its machine lacks")), "{:?}", problems(&two));
+    let one = Machine { work_spindles: vec![ws("main")], ..machine("lathe") };
+    let got = problems(&one);
+    assert_eq!(got.iter().filter(|x| x.contains("spindle its machine lacks")).count(), 1, "one line per setup: {got:?}");
+}
+

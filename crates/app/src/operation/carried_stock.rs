@@ -107,6 +107,13 @@ fn holds(outer: (Point3, Point3), inner: (Point3, Point3)) -> bool {
 /// the stock this setup starts from is unknown, so nothing judges it.
 pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: f64) -> Result<Judged, GenError> {
     let named = |e: String| GenError::Invalid(format!("{op_name}: {e}"));
+    // #4599 part c: a setup a transfer hands the part to reads the kept piece's envelope.
+    // #5438: the kept piece is known by the stage-1 stock's mesh, so the dive cover holds its box
+    // and keeps that stock's mesh error, as on every carried path.
+    if let Some((stock, from)) = crate::transfer_carry::job_stock(world, setup).map_err(named)? {
+        let incoming = Incoming { origin: Some(from), block: stock.1 };
+        return Ok(Judged { stock: Some(stock), incoming: Some(incoming), overhang: None, distrust_prior: true });
+    }
     let Some((origin, block)) = crate::rest::carried_stock_block(world, op_name, setup).map_err(named)? else {
         return Ok(Judged::default());
     };

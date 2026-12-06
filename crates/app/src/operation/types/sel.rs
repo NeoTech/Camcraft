@@ -371,6 +371,8 @@ pub enum OpType {
     /// family (see [`crate::center_punch`]). Appended: stored kind ids
     /// never move.
     CenterPunch,
+    /// Transfer (#4599 b2): the part handed to another work spindle (see [`super::TransferOp`]).
+    Transfer,
 }
 
 impl core::fmt::Display for OpType {

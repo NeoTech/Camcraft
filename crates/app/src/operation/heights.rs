@@ -181,6 +181,8 @@ pub fn region_z(
         // The flow band has no section plane (#2826): the picks bound
         // its extent, so the shadow draws at no one level.
         OpParams::RotaryFlow { .. } => None,
+        // #4599 b2: a transfer cuts no section; b3: one with a cut reads as its Part.
+        OpParams::Transfer(t) => t.part_params().and_then(|p| region_z(world, setup, src, &p)),
         // The probe's station is its expected contact (#108).
         OpParams::Probe { target, .. } => Some(target[2]),
         // The plasma cut rides the plate's top (#670).
@@ -487,6 +489,11 @@ pub fn resolve_params_with(
             None,
             opt("Retract Z", *retract_z)?,
         ),
+        // #4599 b3: a transfer with a cut resolves the heights of its Part.
+        OpParams::Transfer(t) => match t.part_params() {
+            Some(p) => return resolve_params_with(world, setup, src, &p, resolve),
+            None => (req("Clearance Z", crate::operation::TransferOp::clearance())?, None, None, None, None),
+        },
     };
     Ok(ResolvedHeights { clearance, top, bottom, face_top, retract })
 }

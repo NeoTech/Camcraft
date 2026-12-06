@@ -69,7 +69,8 @@ const RETRACT_FEED: f64 = 2540.0;
 fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() {
     assert_eq!(project::RETRACT_FEED_PROJECT_VERSION, 93);
     assert_eq!(project::PREDRILLED_ONLY_PROJECT_VERSION, 94);
-    assert_eq!(project::NEWEST_PROJECT_VERSION, 94);
+    // #4599's sub-spindle step stands above both and is the newest this build reads.
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::SUB_SPINDLE_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);

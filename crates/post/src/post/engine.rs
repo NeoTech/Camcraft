@@ -132,6 +132,10 @@ pub fn run_program_with(
     if let Some(why) = super::manual_change::refusal(&mut s, mch)? {
         return Err(PostError::Refused(why));
     }
+    // #4599 d: a hand-off on a script that keeps the comment default.
+    if let Some(why) = super::transfer_hook::refusal(&mut s, &records)? {
+        return Err(PostError::Refused(why));
+    }
     // #4088: a work offset past the machine's last preset row, by setup name.
     if let Some(why) = super::work_offset::machine_refusal(&records, mch).map_err(PostError::Refused)? {
         return Err(PostError::Refused(why));
@@ -146,6 +150,8 @@ pub fn run_program_with(
     // #1649 / #2476: mirror each flipped WCS section and express its yaw
     // in that frame. The rotation below then gives R(-yaw') F = F R(-yaw).
     let records = super::wcs_flip::apply(records, &s)?;
+    // #4599 d: a setup on a sub-spindle whose Z the post mirrors.
+    let records = super::sub_spindle_z::apply(records, mch, &mut s)?;
     // #760: a Z-rotated work offset transforms coordinates into WCS XY
     // (before machine axis inversion so Bake mirrors in WCS slides), and
     // checks Control mode declarations (`coordinateRotation`, `wcsRotation`).
@@ -516,7 +522,7 @@ pub fn run_program_with(
                 s.set_properties(&merged(&base, &p, pos))?;
                 s.call(if *loading { "onPartLoading" } else { "onPartUnloading" }, "")?;
             }
-            Record::Transfer { from, to } => {
+            Record::Transfer { from, to, hand } => {
                 // The handoff step (M5.3 C): same lifecycle law as
                 // the feeder records - no motion, so `onCommand`
                 // never sees it, and the script's onPartTransfer is
@@ -527,8 +533,18 @@ pub fn run_program_with(
                 p.insert("command".into(), json!("PartTransfer"));
                 p.insert("From".into(), json!(from));
                 p.insert("To".into(), json!(to));
+                if let Some(h) = hand {
+                    h.props(&mut p); // #4599 d: steps 1-4 of the pick-off
+                }
                 s.set_properties(&merged(&base, &p, pos))?;
                 s.call("onPartTransfer", "")?;
+            }
+            Record::Release(rel) => {
+                // #4599 d: steps 6-8, after the cut; `transfer_hook` refused a script without it.
+                let mut p = BTreeMap::new();
+                rel.props(&mut p);
+                s.set_properties(&merged(&base, &p, pos))?;
+                s.call("onPartRelease", "")?;
             }
             Record::Comp { side, radius_mm, wear } => {
                 // Cutter compensation (M13.11): a lifecycle record like

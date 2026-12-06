@@ -241,6 +241,7 @@ pub fn mirror(m: &crate::machine::Machine) -> Value {
     if let Some(o) = out.as_object_mut() {
         super::machine_rotary::mirror_controller(m, o);
         super::machine_installation::mirror(m, o);
+        super::machine_spindles::mirror(m, o); // #4599
     }
     out
 }
@@ -396,6 +397,7 @@ pub(super) fn flatten(m: &Value) -> Value {
         "markingHead": get(m, &["markingHead"]).filter(|h| h.is_object()).cloned().unwrap_or(Value::Null),
     });
     super::machine_installation::script_props(m, &mut props);
+    super::machine_spindles::script_props(m, &mut props); // #4599
     props
 }
 

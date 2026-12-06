@@ -160,6 +160,9 @@ icon_table! {
     GrooveRough => "op-groove-rough", "icon-groove-rough";
     GrooveFinish => "op-groove-finish", "icon-groove-finish";
     PartOff => "op-part-off", "icon-part-off";
+    /// The Transfer (#4599 b2): the bar between the main chuck and the sub-spindle chuck, the
+    /// arrow the hand-off runs along.
+    Transfer => "op-transfer", "icon-transfer";
     Threading => "op-threading", "icon-threading";
     Chamfering => "op-chamfering", "icon-chamfering";
     TaperTurning => "op-taper-turning", "icon-taper-turning";

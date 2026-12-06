@@ -106,7 +106,7 @@ The table describes events, rather than a requirement to call every row.
 | Warning | `onComment(text)`. It remains a counted warning even if the hook emits nothing. |
 | Compensation | `onRadiusCompensation(side)` where side is `left`, `right`, or `off`. |
 | Thread cycle boundaries | `onThreadCycle()` and `onThreadCycleEnd()`. Explicit motion passes still follow; a native-cycle post must filter those passes itself. |
-| Part handling | `onPartLoading()`, `onPartUnloading()`, `onPartTransfer()`. |
+| Part handling | `onPartLoading()`, `onPartUnloading()`, `onPartTransfer()`, `onPartRelease()`. A sub-spindle hand-off is refused when the script keeps the default `onPartTransfer()` or has no `onPartRelease()`. |
 | Measurement request | `onProbe()`. This is separate from probing motion. |
 | Probing motion and result | `onProbeMove()`, `onProbeRetreat()`, `onProbeGuard()`, `onProbeResult()`. |
 | Plasma header and torch | `onPlasma()`, `onTorchOn()`, `onTorchOff()`. |
@@ -147,7 +147,7 @@ assigning record indices for the trace.
 | `CYCLE TYPE X… Y… Z… R… ENTRY… Q… P… F… AT…` | Canned cycle. R is retract height, ENTRY entry height, Q peck, P dwell in milliseconds, AT the chain anchor. |
 | `COMP LEFT radius [WEAR]`, `COMP RIGHT radius [WEAR]`, `COMP OFF` | Engage or cancel compensation on the next move. Without WEAR the following path is the part contour; with WEAR it is the cutter-centre path. |
 | `THREAD …` / `THREAD END` | Native threading-cycle description around explicit passes. Required words are listed below. |
-| `PART LOAD [ADVANCE i]`, `PART UNLOAD`, `PART TRANSFER from to` | Part handling; transfer stations are 1-based. |
+| `PART LOAD [ADVANCE i]`, `PART UNLOAD`, `PART TRANSFER from to [SYNC… PHASE… PICKOFF i GRIP i SEAT 1]`, `PART RELEASE from to WITHDRAW i [SEVER 1] [UNLOAD 1]` | Part handling; transfer stations are 1-based. The hand-off words are the pick-off numbers of a Transfer operation. |
 | `PROBE i` | Measurement tolerance request. |
 | `GUARD x y z F feed` | Stop-on-contact protected probe positioning. |
 | `TOUCH x y z EXPECT x y z F feed M index` | Probe target, expected trip point, feed, and measurement index. Use `-` for no measurement. |

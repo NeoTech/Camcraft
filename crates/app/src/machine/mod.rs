@@ -163,6 +163,20 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         .collect();
     out.check_tool_count(machine, &names.iter().map(String::as_str).collect::<Vec<_>>());
 
+    // #4599: each setup the program runs, once: a stated work spindle the machine lacks.
+    let mut setups_seen: Vec<String> = Vec::new();
+    for (_, e) in &ops {
+        let declared = model::operation_of(world, e).and_then(|op| op.setup);
+        if let Some(setup) = crate::setup::effective(world, declared.as_deref())
+            && !setups_seen.contains(&setup)
+        {
+            for why in crate::setup_spindle::problems(world, &setup, machine) {
+                say(&mut out, why);
+            }
+            setups_seen.push(setup);
+        }
+    }
+
     for (name, e) in &ops {
         let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
         let tool_entity = model::find_by_name(world, &op.tool)
@@ -227,19 +241,40 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // nothing - the same floor the tilt refusal stands on, and
         // the number a `PART TRANSFER 1 2` comment would have the
         // operator reach for a hand that isn't there.
-        if let crate::operation::OpParams::Part { bar_transfer: true, .. } = &op.params
-            && let Some(n) = machine.spindles
-            && n < 2
-        {
-            say(
-                &mut out,
-                format!(
-                    "{name}: parting hands the part to a second spindle; {} states {n} spindle(s)",
-                    machine.model
-                ),
-            );
+        // #4599: when the machine states (or a lathe implies) work spindles, the handoff counts
+        // those - a milling head is not a hand that takes the part. A machine with none keeps
+        // the old law on its heads.
+        if let crate::operation::OpParams::Part { bar_transfer: true, .. } = &op.params {
+            let ws = &machine.work_spindles;
+            if !ws.is_empty() && ws.len() < 2 {
+                let ids: Vec<&str> = ws.iter().map(|w| w.id.as_str()).collect();
+                say(
+                    &mut out,
+                    format!(
+                        "{name}: parting hands the part to a second spindle; {} states {} work spindle ({})",
+                        machine.model,
+                        ws.len(),
+                        ids.join(", ")
+                    ),
+                );
+            } else if ws.is_empty()
+                && let Some(n) = machine.spindles
+                && n < 2
+            {
+                say(
+                    &mut out,
+                    format!(
+                        "{name}: parting hands the part to a second spindle; {} states {n} spindle(s)",
+                        machine.model
+                    ),
+                );
+            }
         }
 
+        // #4599 b2: a transfer on the checked machine - its spindles, speeds and travel.
+        for why in crate::operation::transfer::problems(world, name, op.setup.as_deref(), &op.params, Some(machine)) {
+            say(&mut out, why);
+        }
         // #786: a tap cycle on a machine that says it cannot rigid-tap.
         tap_gate(&mut out, machine, name, &cache.path);
         // #1445: a fine bore on a machine that says it cannot stop oriented.

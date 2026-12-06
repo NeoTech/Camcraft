@@ -100,7 +100,9 @@ fn want(ty: OpType) -> Want {
         | OpType::TaperTurning
         | OpType::MultiPassTurning
         | OpType::FormTurning
-        | OpType::BoringTurning => Want::Turns,
+        | OpType::BoringTurning
+        // #4599 b2: the hand-off runs on the work spindle at the sync speed.
+        | OpType::Transfer => Want::Turns,
         OpType::Drill => Want::OnCentreHole,
         OpType::Face
         | OpType::Contour
@@ -191,7 +193,7 @@ fn every_kind_is_work_spindle_live_tool_or_refused_by_name() {
         // The post's own order: a path stating C is live-tool work.
         assert_eq!(voice(&params, &stating_c(meridian()), ORIGIN), LatheVoice::LiveTool, "{}", info.label);
     }
-    assert_eq!((turns, holes, refused), (12, 1, 38), "the table covers every kind");
+    assert_eq!((turns, holes, refused), (13, 1, 38), "the table covers every kind");
     assert_eq!(turns + holes + refused, KindInfo::ALL.len());
 }
 

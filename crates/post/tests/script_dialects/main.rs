@@ -33,6 +33,8 @@ mod heidenhain_block_form;
 mod heidenhain_helix;
 mod lathe_live_feed_cap;
 mod lathe_post_refusals;
+mod lathe_sub_mirror;
+mod lathe_sub_spindle;
 mod linuxcnc_post;
 mod mach3_post;
 mod mach4_feed_decimals;
