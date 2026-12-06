@@ -5,6 +5,7 @@ use camcraft_geometry::geometry::Point3;
 use camcraft_geometry::geometry::units::{from_display, Unit, MM_PER_INCH};
 
 use crate::block::{decode_block, DecodedBlock, PathControlG, StopOrEnd};
+use crate::comp::CompState;
 use crate::cycle::ActiveCycle;
 use crate::domain::{check_feed, check_len, check_options};
 use crate::lexer::tokenize;
@@ -34,6 +35,7 @@ pub(crate) struct Interpreter<'a> {
     pub(crate) passive_m: Vec<crate::types::PassiveMEvent>,
     ended: Option<ProgramEnd>,
     pub(crate) tools: Vec<u32>,
+    pub(crate) comp: CompState,
 }
 
 impl<'a> Interpreter<'a> {
@@ -60,6 +62,7 @@ impl<'a> Interpreter<'a> {
             passive_m: Vec::new(),
             ended: None,
             tools: Vec::new(),
+            comp: CompState::default(),
         }
     }
 
@@ -89,18 +92,21 @@ impl<'a> Interpreter<'a> {
 
         self.apply_modal_setup(b)?;
         self.apply_tool_and_aux(b)?;
-        self.sync_section();
+        self.comp_block(b)?;
+        if !self.comp_holds_moves() {
+            self.sync_section();
+        }
         self.execute_motion(b)?;
+        self.refuse_frame_change_while_held(line)?;
+        self.refuse_comp_at_a_index(line)?;
 
         if let Some(se) = b.stop_or_end {
             let after_move = self.current.builder.moves_len().checked_sub(1);
             match se {
-                StopOrEnd::Stop(kind) => self.stops.push(StopEvent {
-                    line,
-                    kind,
-                    section: self.current.index,
-                    after_move,
-                }),
+                StopOrEnd::Stop(kind) => {
+                    self.refuse_while_held(line, "a program stop (M0/M1)")?;
+                    self.stops.push(StopEvent { line, kind, section: self.current.index, after_move });
+                }
                 StopOrEnd::EndM2 => {
                     self.active_cycle = None;
                     self.modal.motion = MotionMode::None;
@@ -113,7 +119,7 @@ impl<'a> Interpreter<'a> {
                 }
             }
         }
-        self.record_passive_m(b);
+        self.record_passive_m(b)?;
         Ok(())
     }
 
@@ -261,5 +267,6 @@ pub fn interpret(program: &str, options: &ParseOptions) -> Result<ParsedProgram,
         let block = decode_block(parsed, options)?;
         interp.step_block(&block)?;
     }
+    interp.comp_end(lines.last().map_or(0, |l| l.line))?;
     Ok(interp.finish())
 }
