@@ -144,8 +144,9 @@ pub(in crate::egui_app) fn ribbon_layout_with_overflow(
         .sum::<usize>()
         + extra;
     let overhead = overhead(n_cells);
+    let hi = pal.cell_w.max(FLOOR_W);
     let cell_w = ((strip.width() - overhead - badge_w) / n_cells.max(1) as f32)
-        .clamp(FLOOR_W, pal.cell_w);
+        .clamp(FLOOR_W, hi);
     // The cells start below the tab row and its gap, both theme tokens.
     let cell_top = strip.top() + pal.ribbon_tab_h + pal.ribbon_cell_top_gap;
     let mut cells = Vec::new();

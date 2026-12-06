@@ -346,3 +346,16 @@ fn ribbon_overflow_menu_reaches_hidden_groups_at_1024x640() {
     assert!(narrow_h.query_by_label("Panels").is_some(), "Panels reachable via overflow menu");
     assert!(narrow_h.query_by_label("Theme").is_some(), "Theme reachable via overflow menu");
 }
+
+#[test]
+fn ribbon_layout_does_not_panic_when_theme_cell_w_is_below_floor() {
+    let strip = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1024.0, super::super::shell::RIBBON_H));
+    let mut pal = theme::current();
+    pal.cell_w = 24.0;
+    let plan = panes::ribbon_plan(camcraft_app::machine::Kind::Mill, &[]);
+    let (cells, _, _, _) = panes::ribbon_cells(strip, &pal, &plan);
+    assert!(!cells.is_empty());
+    for c in &cells {
+        assert!(c.rect.width() >= 40.0, "cell {:?} narrower than FLOOR_W: {}", c.cmd, c.rect.width());
+    }
+}
