@@ -17,7 +17,7 @@
 //! app::posting, sim::verify (first_traverse), sim::sim.
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, SetStock, TagFixture};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, MoveFixture, SetStock, TagFixture};
 use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::schema::Location;
@@ -175,4 +175,75 @@ fn the_simulation_opens_over_the_entry_on_the_clearance_plane() {
     let at = sc.at(0.0).pos;
     assert!((at.x - entry.x).abs() < 1e-9 && (at.y - entry.y).abs() < 1e-9 && (at.z - CLEAR).abs() < 1e-9, "the sim opens at {at:?}, entry {entry:?}");
     assert!(at.x.abs() > 1.0 || at.y.abs() > 1.0, "the sim opens at the frame zero: {at:?}");
+}
+
+/// #5769: adding or raising a tagged fixture after generation keeps the
+/// operation's stamp current, so the post gate must recheck the first XY
+/// traverse clearance against the live workholding without regeneration;
+/// moving the fixture clear in Z allows the post again.
+#[test]
+fn a_far_clamp_raised_after_generation_blocks_post_without_regeneration() {
+    let (world, mut h) = world();
+    far_clamp(&world, &mut h, 20.0);
+    let (status, _, warns) = generate(&world, &mut h, face(25.0, None, 9.0));
+    assert_eq!(status, OpStatus::Ok);
+    assert!(warns.is_empty(), "{warns:?}");
+    let bare = post(&world, "recheck_clear_initial").expect("clear clamp posts");
+
+    // Raise Clamp1 to Z30 without regenerating: the op stays OpStatus::Ok
+    // and the recorded toolpath never comes near X=150..160, Y=150..160,
+    // yet the unknown-start XY traverse at Z25 crosses Z30.
+    let raised = Location { pos: Point3::new(0.0, 0.0, 10.0), rot: IDENTITY_Q };
+    h.execute(&world, MoveFixture::new(&world, "Clamp1", raised).expect("raise clamp"));
+    let op_entity = model::find_by_name(&world, "Face1").expect("op");
+    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
+
+    let err = posting::post_setup_unwritten(&world).expect_err("raised clamp must block post without regeneration");
+    for text in ["Face1", "clearance height Z25.000", "under the fixture top at Z30.000", "raise the clearance height above Z30.000"] {
+        assert!(err.contains(text), "{text}: {err}");
+    }
+    assert!(post(&world, "recheck_raised").is_err());
+
+    // Move Clamp1 clear in Z without regenerating: posting succeeds again.
+    h.execute(&world, MoveFixture::new(&world, "Clamp1", Location::default()).expect("lower clamp"));
+    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
+    let cleared = post(&world, "recheck_lowered").expect("moving fixture clear in Z allows post");
+    assert_eq!(cleared, bare);
+}
+
+/// #5769: if a fixture was already over the clearance plane when the
+/// operation generated, lowering it clear in Z without regeneration
+/// must also unblock the post (no stale cached FirstTraverseLow).
+#[test]
+fn lowering_a_clamp_that_warned_at_generation_allows_post_without_regeneration() {
+    let (world, mut h) = world();
+    far_clamp(&world, &mut h, 30.0);
+    let (status, _, warns) = generate(&world, &mut h, face(25.0, None, 9.0));
+    assert_eq!(status, OpStatus::Ok);
+    assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{warns:?}");
+    assert!(posting::post_setup_unwritten(&world).is_err());
+
+    let lowered = Location { pos: Point3::new(0.0, 0.0, -10.0), rot: IDENTITY_Q };
+    h.execute(&world, MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"));
+    let op_entity = model::find_by_name(&world, "Face1").expect("op");
+    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
+    post(&world, "recheck_from_warned").expect("lowering the clamp clear in Z allows post without regeneration");
+}
+
+/// #5769: if a fixture masked an even-still-violated stock top at
+/// generation (`fixture: true` cached), lowering the fixture must still
+/// refuse the post on the exposed stock-top violation without regeneration.
+#[test]
+fn lowering_a_clamp_over_low_stock_clearance_still_blocks_on_stock() {
+    let (world, mut h) = world();
+    // Stock top is Z10; clamp top is Z30; clearance Z8 is under both.
+    far_clamp(&world, &mut h, 30.0);
+    let (status, _, warns) = generate(&world, &mut h, face(8.0, None, 9.0));
+    assert_eq!(status, OpStatus::Ok);
+    assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{warns:?}");
+
+    let lowered = Location { pos: Point3::new(0.0, 0.0, -25.0), rot: IDENTITY_Q };
+    h.execute(&world, MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"));
+    let err = posting::post_setup_unwritten(&world).expect_err("stock top at Z10 still blocks clearance Z8");
+    assert!(err.contains("Face1") && err.contains("under the stock top at Z10.000"), "{err}");
 }

@@ -310,6 +310,10 @@ pub mod kept_rejudge;
 pub(crate) mod fidelity_law;
 mod clearance_stock;
 mod first_traverse;
+pub(crate) use first_traverse::{
+    effective_warnings as first_traverse_effective_warnings,
+    entity_warnings as first_traverse_entity_warnings,
+};
 mod first_traverse_posed;
 mod first_traverse_table;
 mod top_stock;

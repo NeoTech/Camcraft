@@ -1362,10 +1362,12 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
             // The scallop reading (M13.9) is a quality note: shown on
             // the op, never a WARN record - a WARN record holds the
             // post, and a scallop is neither a gouge nor a collision.
-            warnings: cache
-                .warnings
-                .iter()
-                .filter(|w| w.blocks_post())
+            // #5769: merge live first-traverse clearance verdicts against
+            // current workholding so fixture moves update post readiness
+            // without regenerating the toolpath.
+            warnings: crate::operation::first_traverse_effective_warnings(world, &op, &cache.path, &cache.warnings)
+                .into_iter()
+                .filter(crate::verify::Warning::blocks_post)
                 .map(|w| format!("{name}: {w}"))
                 .collect(),
         };

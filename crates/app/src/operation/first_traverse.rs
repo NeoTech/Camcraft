@@ -1,14 +1,17 @@
 //! #2901, #2965: generate's seam to the first-traverse laws (`verify::first_traverse_low`, `verify::first_traverse_low_swept`): which operations answer to them and which steel they read; our own reading of the shop rule "never traverse through uncut stock or steel", no vendor material consulted.
 
+use flecs_ecs::prelude::World;
+
 use crate::cl::{TiltedFrame, Toolpath};
 use crate::fixture::{FixtureBox, MACHINE_TABLE};
-use crate::geometry::Point3;
+use crate::geometry::{Point3, Triangle};
 use crate::machine::AxisLimits;
+use crate::model;
 use crate::verify::{self, Warning};
 
-use super::OpParams;
 use super::kinds::Section;
 use super::material::Z_TOL;
+use super::{OpFrame, OpParams, Operation, SrcRef};
 
 /// What the first traverse must ride over: the start stock's top in the
 /// path's frame, and the setup's steel in the world (`fixture::
@@ -264,6 +267,189 @@ pub(super) fn in_user_frame(w: Warning, f: &TiltedFrame) -> Warning {
         },
         other => other,
     }
+}
+
+/// Top of the start stock and part geometry in a tilted frame `f`'s local
+/// height scale (#2991, #5769).
+pub(super) fn tilted_stock_top(
+    f: &TiltedFrame,
+    stock_aabb: Option<(Point3, Point3)>,
+    part_facets: &[Triangle],
+) -> f64 {
+    let mut top = stock_aabb
+        .map_or(f64::NEG_INFINITY, |(min, max)| verify::box_top(&FixtureBox { min, max }, |p| f.z_local(p)));
+    if let Some((min, max)) = facet_bounds(part_facets) {
+        top = top.max(verify::box_top(&FixtureBox { min, max }, |p| f.z_local(p)));
+    }
+    top
+}
+
+fn facet_bounds(facets: &[Triangle]) -> Option<(Point3, Point3)> {
+    let first = facets.first()?.a;
+    let (mut lo, mut hi) = (first, first);
+    for t in facets {
+        for p in [t.a, t.b, t.c] {
+            lo = Point3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+            hi = Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+        }
+    }
+    Some((lo, hi))
+}
+
+fn local_start_path(path: &Toolpath, f: &TiltedFrame) -> Toolpath {
+    let Some(mut m) = path.moves.first().copied() else {
+        return Toolpath::new(Vec::new());
+    };
+    m.from = f.to_local(m.from);
+    m.to = f.to_local(m.to);
+    Toolpath::new(vec![m])
+}
+
+/// Live first-traverse clearance verdicts for one generated operation
+/// against the setup's current workholding and geometry (#5769).
+fn live_warnings(world: &World, op: &Operation, path: &Toolpath) -> Vec<Warning> {
+    if path.moves.is_empty() {
+        return Vec::new();
+    }
+    let lathe_tool = model::find_by_name(world, &op.tool)
+        .and_then(|t| model::tool_of(world, &t))
+        .is_some_and(|t| {
+            matches!(
+                t.kind,
+                crate::tools::ToolKind::Turning
+                    | crate::tools::ToolKind::Groove
+                    | crate::tools::ToolKind::Thread
+                    | crate::tools::ToolKind::Form
+            )
+        });
+    let setup = op.setup.as_deref();
+    let machine_kind = crate::part_in_spindle::work_kind(world, setup);
+    let mill_order = mill_order(machine_kind, lathe_tool, &op.params)
+        || super::rotary_traverse::mill_post_rotary(machine_kind, lathe_tool, &op.params, path);
+    let mill_post_cross = machine_kind == crate::machine::Kind::MillTurn
+        && !lathe_tool
+        && matches!(&op.params, OpParams::Drill { cross, .. } if !cross.is_empty());
+    let opframe = OpFrame::of(op);
+    let Ok(frame) = opframe.checked_frame() else {
+        return Vec::new();
+    };
+    let mill = if frame.is_some() { mill_order } else { mill_order || mill_post_cross };
+    if !answers(&op.params, mill) {
+        return Vec::new();
+    }
+    let Ok(hs) = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, frame.as_ref()) else {
+        return Vec::new();
+    };
+    let clearance = hs.clearance - frame.as_ref().map_or(0.0, |f| f.origin.z);
+    let Ok(material) = opframe.material_of(world, &op.src) else {
+        return Vec::new();
+    };
+    let stock_aabb = model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max));
+    let stock_top = match frame.as_ref() {
+        Some(f) => tilted_stock_top(f, stock_aabb, &material.facets),
+        None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
+    };
+    let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =
+        crate::fixture::named_boxes_for(world, setup).into_iter().unzip();
+    let workholding = crate::fixture::workholding_for(world, setup);
+    let rotary_axis = crate::fixture::rotary_axis_of(world, op);
+    let mounted = crate::machine::of_setup(world, setup).1;
+    let machine_rotaries = mounted.as_ref().map(|m| {
+        let rot: Vec<_> = m.axes.iter().filter(|a| a.rotary).cloned().collect();
+        (m.model.clone(), rot)
+    });
+    let z_stroke = mounted
+        .as_ref()
+        .and_then(|m| m.axis(2))
+        .and_then(AxisLimits::program_travel)
+        .map(|(lo, hi)| (hi - lo).abs())
+        .filter(|s| s.is_finite());
+    let (_, wcs_origin) = crate::posting::wcs_context(world, setup);
+    let turned_axis = turned_axis(&op.params, mill_order, rotary_axis, &material.facets).ok().flatten();
+    let post_order = super::first_traverse_posed::post_order(world, setup, &op.params);
+    let rots = rotaries_of(machine_rotaries.as_ref());
+    let posed_turn = if post_order.first {
+        None
+    } else {
+        super::first_traverse_posed::turn_of(&op.params, mill_order, rots, wcs_origin).ok().flatten()
+    };
+    let rides = if turned_axis.is_some() || posed_turn.is_some() {
+        let stock_facets = (!matches!(op.src, SrcRef::Stock))
+            .then(|| {
+                let name = crate::setup::stock_entity_name(world, setup);
+                model::find_by_name(world, &name).and_then(|e| model::world_facets(world, &e))
+            })
+            .flatten();
+        rides_of(stock_facets.as_deref(), stock_aabb, &material.facets)
+    } else {
+        Vec::new()
+    };
+    let turned = turned_axis.map(|axis| Turned { axis, rides: &rides, turning: &workholding.0, fixed: &workholding.1 });
+    let local;
+    let judged_path = match frame.as_ref() {
+        Some(f) => {
+            local = local_start_path(path, f);
+            &local
+        }
+        None => path,
+    };
+    let over = Over { stock_top, fixtures: &fixtures, names: &names, rotaries: rots, turned, clearance, z_stroke };
+    let mut warns = Vec::new();
+    judge(judged_path, &op.params, mill, frame.as_ref(), &over, &mut warns);
+    let posed = super::first_traverse_posed::Posed {
+        turn: posed_turn,
+        rides: &rides,
+        fixtures: &fixtures,
+        names: &names,
+        clearance,
+        rotaries: rots,
+    };
+    super::first_traverse_posed::judge(judged_path, &op.params, frame.as_ref(), &posed, &mut warns);
+    warns
+}
+
+/// Cache-backed operation warnings updated with live first-traverse
+/// clearance verdicts against current workholding (#5769).
+///
+/// Drops any cached fixture verdict (and any cached first-traverse verdict
+/// superseded by a live verdict) and merges in [`live_warnings`] without
+/// duplicating unchanged cached entries such as `FirstTraverseUnderTable`.
+#[must_use]
+pub(crate) fn effective_warnings(
+    world: &World,
+    op: &Operation,
+    path: &Toolpath,
+    cached: &[Warning],
+) -> Vec<Warning> {
+    let live = live_warnings(world, op, path);
+    let has_live_low = live.iter().any(|w| matches!(w, Warning::FirstTraverseLow { .. }));
+    let mut out: Vec<Warning> = cached
+        .iter()
+        .filter(|w| match w {
+            Warning::FirstTraverseLow { fixture: true, .. } => false,
+            Warning::FirstTraverseLow { .. } => !has_live_low,
+            _ => true,
+        })
+        .cloned()
+        .collect();
+    for w in live {
+        if !out.contains(&w) {
+            out.push(w);
+        }
+    }
+    out
+}
+
+/// [`effective_warnings`] for an operation entity in `world` (#5769).
+#[must_use]
+pub(crate) fn entity_warnings(world: &World, entity: &flecs_ecs::prelude::Entity) -> Vec<Warning> {
+    let Some(cache) = model::toolpath_of(world, entity) else {
+        return Vec::new();
+    };
+    let Some(op) = model::operation_of(world, entity) else {
+        return cache.warnings;
+    };
+    effective_warnings(world, &op, &cache.path, &cache.warnings)
 }
 
 #[cfg(test)]

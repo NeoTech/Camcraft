@@ -313,7 +313,9 @@ fn holds_post(env: &Env, entity: &Entity) -> bool {
     let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
     !suppressed
         && (needs_review
-            || model::toolpath_of(&env.world, entity).is_some_and(|t| t.warnings.iter().any(|w| w.blocks_post())))
+            || crate::operation::first_traverse_entity_warnings(&env.world, entity)
+                .iter()
+                .any(crate::verify::Warning::blocks_post))
 }
 
 /// `cam.verify(...names)` - what the post would say, without writing:
@@ -538,10 +540,10 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     });
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
-        let warns: Vec<String> = tp
-            .as_ref()
-            .map(|t| t.warnings.iter().map(|w| w.to_string()).collect())
-            .unwrap_or_default();
+        let warns: Vec<String> = crate::operation::first_traverse_entity_warnings(&env.world, entity)
+            .into_iter()
+            .map(|w| w.to_string())
+            .collect();
         row["warnings"] = json!(warns);
         let review = model::operation_meta_of(&env.world, entity).needs_review;
         if !review.is_empty() {

@@ -399,9 +399,11 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     for key in &scope {
         let Some(e) = model::find_by_name(&env.world, key) else { continue };
         let label = model::operation_label(&env.world, key, &e);
-        if let Some(t) = model::toolpath_of(&env.world, &e) {
-            findings.extend(t.warnings.iter().map(|w| finding(&label, w)));
-        }
+        findings.extend(
+            operation::first_traverse_entity_warnings(&env.world, &e)
+                .iter()
+                .map(|w| finding(&label, w)),
+        );
     }
     // #3456: a program law's warning (a plasma tip-up, a kerf crossing)
     // names its op but no move; the law decides it holds nothing.
