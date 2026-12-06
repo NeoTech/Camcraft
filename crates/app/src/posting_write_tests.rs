@@ -1,0 +1,235 @@
+//! Tests of the NC file writers (#5852): a failed publication keeps the
+//! previous output set byte for byte, and a good one writes every file.
+
+use super::{write_all, write_all_with, write_one, write_one_with};
+use std::path::{Path, PathBuf};
+
+fn folder() -> tempfile::TempDir {
+    tempfile::tempdir().expect("temp folder")
+}
+
+/// Every entry of `dir`, sorted, hidden temp files included.
+fn listing(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .expect("read folder")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).expect("read file")
+}
+
+/// A destination that no file can be renamed onto: a folder with a marker inside.
+fn blocked(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::create_dir(&path).expect("blocking folder");
+    std::fs::write(path.join("marker"), "keep").expect("marker");
+    path
+}
+
+fn assert_blocked_untouched(path: &Path) {
+    assert!(path.is_dir(), "{} is still a folder", path.display());
+    assert_eq!(read(&path.join("marker")), "keep", "the folder's content is untouched");
+}
+
+fn set_read_only(path: &Path, on: bool) {
+    let mut perms = std::fs::metadata(path).expect("meta").permissions();
+    perms.set_readonly(on);
+    std::fs::set_permissions(path, perms).expect("set read-only");
+}
+
+#[test]
+fn two_replacements_succeed() {
+    let tmp = folder();
+    let dir = tmp.path();
+    let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
+    std::fs::write(&a, "OLD A").expect("old a");
+    std::fs::write(&b, "OLD B").expect("old b");
+    write_all(&[(&a, "NEW A"), (&b, "NEW B")]).expect("both written");
+    assert_eq!((read(&a), read(&b)), ("NEW A".to_string(), "NEW B".to_string()));
+    assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"], "no temp or backup left");
+}
+
+#[test]
+fn a_failure_at_the_second_destination_keeps_the_first_program() {
+    let tmp = folder();
+    let dir = tmp.path();
+    let a = dir.join("job_1.nc");
+    std::fs::write(&a, "OLD A\nG0 X0\n").expect("old a");
+    let b = blocked(dir, "job_2.nc");
+    let err = write_all(&[(&a, "NEW A"), (&b, "NEW B")]).expect_err("the second rename fails");
+    assert!(err.contains("job_2.nc"), "the failing file is named: {err}");
+    assert_eq!(read(&a), "OLD A\nG0 X0\n", "the first program keeps its original bytes");
+    assert_blocked_untouched(&b);
+    assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"], "no temp or backup left");
+}
+
+#[test]
+fn a_mixed_set_of_new_and_existing_files_rolls_back_exactly() {
+    let tmp = folder();
+    let dir = tmp.path();
+    let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
+    std::fs::write(&a, "OLD A").expect("old a");
+    let c = blocked(dir, "job_3.nc");
+    let err = write_all(&[(&a, "NEW A"), (&b, "NEW B"), (&c, "NEW C")]).expect_err("the third fails");
+    assert!(err.contains("job_3.nc"), "named: {err}");
+    assert_eq!(read(&a), "OLD A", "the existing file is restored");
+    assert!(!b.exists(), "the new file is removed again");
+    assert_blocked_untouched(&c);
+    assert_eq!(listing(dir), ["job_1.nc", "job_3.nc"], "the previous set, nothing else");
+
+    // The same mix without the blocker writes both.
+    write_all(&[(&a, "NEW A"), (&b, "NEW B")]).expect("written");
+    assert_eq!((read(&a), read(&b)), ("NEW A".to_string(), "NEW B".to_string()));
+    assert_eq!(listing(dir), ["job_1.nc", "job_2.nc", "job_3.nc"]);
+}
+
+#[test]
+fn a_failure_at_the_first_destination_touches_nothing() {
+    let tmp = folder();
+    let dir = tmp.path();
+    let a = blocked(dir, "job_1.nc");
+    let b = dir.join("job_2.nc");
+    std::fs::write(&b, "OLD B").expect("old b");
+    write_all(&[(&a, "NEW A"), (&b, "NEW B")]).expect_err("the first fails");
+    assert_blocked_untouched(&a);
+    assert_eq!(read(&b), "OLD B");
+    assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"]);
+}
+
+#[test]
+fn a_failed_placement_over_an_existing_file_keeps_both_previous_files() {
+    // Slot 2 has a previous file and its own placement fails: both
+    // previous programs come back byte for byte, nothing else is left.
+    let tmp = folder();
+    let dir = tmp.path();
+    let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
+    std::fs::write(&a, "OLD A\n").expect("old a");
+    std::fs::write(&b, "OLD B\n").expect("old b");
+    let mut calls = 0;
+    let err = write_all_with(&[(&a, "NEW A"), (&b, "NEW B")], |new, target| {
+        calls += 1;
+        if calls == 2 {
+            return Err(std::io::Error::other("share dropped"));
+        }
+        std::fs::rename(new, target)
+    })
+    .expect_err("the second placement fails");
+    assert!(err.contains("job_2.nc") && err.contains("share dropped"), "named: {err}");
+    assert_eq!((read(&a), read(&b)), ("OLD A\n".to_string(), "OLD B\n".to_string()));
+    assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"], "no temp or backup left");
+}
+
+#[test]
+fn a_read_only_destination_is_refused_by_both_writers() {
+    let tmp = folder();
+    let dir = tmp.path();
+    let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
+    std::fs::write(&a, "OLD A").expect("old a");
+    std::fs::write(&b, "OLD B").expect("old b");
+    set_read_only(&b, true);
+    let err = write_all(&[(&a, "NEW A"), (&b, "NEW B")]).expect_err("read-only refuses");
+    assert!(err.contains("job_2.nc") && err.contains("read-only"), "named: {err}");
+    let err = write_one(&b, "NEW B").expect_err("read-only refuses");
+    assert!(err.contains("job_2.nc") && err.contains("read-only"), "named: {err}");
+    assert_eq!((read(&a), read(&b)), ("OLD A".to_string(), "OLD B".to_string()));
+    assert!(std::fs::metadata(&b).expect("meta").permissions().readonly(), "still read-only");
+    assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"]);
+    set_read_only(&b, false); // so the temp folder can be removed on every OS
+}
+
+#[test]
+fn a_single_program_replaces_the_old_one() {
+    let tmp = folder();
+    let dir = tmp.path();
+    let a = dir.join("job.nc");
+    std::fs::write(&a, "OLD").expect("old");
+    write_one(&a, "NEW").expect("written");
+    assert_eq!(read(&a), "NEW");
+    write_one(&dir.join("fresh.nc"), "FRESH").expect("a new file");
+    assert_eq!(listing(dir), ["fresh.nc", "job.nc"], "no temp file left");
+}
+
+#[test]
+fn a_failed_single_write_keeps_the_old_program() {
+    let tmp = folder();
+    let dir = tmp.path();
+    let a = dir.join("job.nc");
+    std::fs::write(&a, "OLD\nG0 X0\n").expect("old");
+    let err = write_one_with(&a, "NEW", |_, _| Err(std::io::Error::other("disk full"))).expect_err("refused");
+    assert!(err.contains("job.nc") && err.contains("disk full"), "named: {err}");
+    assert_eq!(read(&a), "OLD\nG0 X0\n", "the old program keeps its bytes");
+    assert_eq!(listing(dir), ["job.nc"], "the temp file is removed");
+
+    // A folder at the destination refuses and stays as it was.
+    let b = blocked(dir, "folder.nc");
+    write_one(&b, "NEW").expect_err("a folder is no program");
+    assert_blocked_untouched(&b);
+    assert_eq!(listing(dir), ["folder.nc", "job.nc"]);
+}
+
+#[cfg(unix)]
+mod unix {
+    use super::{folder, listing, read};
+    use crate::posting::write::{write_all, write_one};
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn a_linked_destination_gets_the_program_at_its_target() {
+        let tmp = folder();
+        let (dir, share) = (tmp.path().join("out"), tmp.path().join("share"));
+        std::fs::create_dir(&dir).expect("out");
+        std::fs::create_dir(&share).expect("share");
+        let (one, set) = (dir.join("prog.nc"), dir.join("job_1.nc"));
+        std::fs::write(share.join("share_prog.nc"), "OLD").expect("old");
+        std::fs::write(share.join("share_job.nc"), "OLD").expect("old");
+        symlink(share.join("share_prog.nc"), &one).expect("link");
+        symlink(share.join("share_job.nc"), &set).expect("link");
+        write_one(&one, "NEW ONE").expect("written through the link");
+        write_all(&[(&set, "NEW SET")]).expect("written through the link");
+        assert_eq!(read(&share.join("share_prog.nc")), "NEW ONE");
+        assert_eq!(read(&share.join("share_job.nc")), "NEW SET");
+        for link in [&one, &set] {
+            assert!(std::fs::symlink_metadata(link).expect("meta").file_type().is_symlink(), "still a link");
+        }
+        assert_eq!(listing(&share), ["share_job.nc", "share_prog.nc"], "no temp left at the target");
+
+        // A dangling link is refused by name and left alone.
+        let dangling = dir.join("gone.nc");
+        symlink(share.join("missing.nc"), &dangling).expect("link");
+        let err = write_one(&dangling, "NEW").expect_err("no target");
+        assert!(err.contains("gone.nc") && err.contains("link"), "named: {err}");
+        let err = write_all(&[(&dangling, "NEW")]).expect_err("no target");
+        assert!(err.contains("gone.nc"), "named: {err}");
+        assert!(!share.join("missing.nc").exists());
+    }
+
+    #[test]
+    fn the_previous_file_mode_is_kept() {
+        let tmp = folder();
+        let dir = tmp.path();
+        let (a, b) = (dir.join("job.nc"), dir.join("job_1.nc"));
+        for path in [&a, &b] {
+            std::fs::write(path, "OLD").expect("old");
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o640)).expect("mode");
+        }
+        write_one(&a, "NEW").expect("written");
+        write_all(&[(&b, "NEW")]).expect("written");
+        for path in [&a, &b] {
+            let mode = std::fs::metadata(path).expect("meta").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o640, "{} keeps 0640", path.display());
+        }
+    }
+
+    #[test]
+    fn a_long_program_name_still_writes() {
+        let tmp = folder();
+        let path = tmp.path().join(format!("{}.nc", "p".repeat(240)));
+        std::fs::write(&path, "OLD").expect("old");
+        write_one(&path, "NEW").expect("the temp name stays short");
+        assert_eq!(read(&path), "NEW");
+    }
+}

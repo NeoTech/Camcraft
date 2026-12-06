@@ -20,7 +20,8 @@
 //!   and each file adds its own one-register clause. Every file is judged
 //!   before any is written; a refusal anywhere writes nothing.
 
-use super::per_op::{sanitise, write_all};
+use super::per_op::sanitise;
+use super::write::write_all;
 use super::{
     file_stem, join_streams, script_of, verification_report, viewer_map,
     wcs_slot, Posted,
@@ -375,6 +376,6 @@ fn post_each(
         });
     }
     let texts: Vec<(&Path, &str)> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
-    write_all(dir, program, &texts)?;
+    write_all(&texts)?;
     Ok(files)
 }
