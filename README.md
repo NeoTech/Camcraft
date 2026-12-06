@@ -68,7 +68,7 @@ text, assets or post processors were used.
 
 ## Download
 
-Windows x64, Linux x86_64, and universal macOS builds are attached to
+Windows x64, Linux x86_64, and macOS (Apple Silicon) builds are attached to
 [GitHub releases](https://github.com/NeoTech/Camcraft/releases). On Windows,
 unzip the portable archive and run `camcraft-ui.exe`, or use the installer.
 On Linux, install the DEB or RPM and launch **CamCraft** from the application

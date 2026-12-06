@@ -28,8 +28,11 @@ cut takes the highest bump of the commits of its range (**Cut range**).
 merges to `main` when it is reviewed and gated, and ships in the next minor
 or major release (a cut fix also ships in the cut that copies it, **Cut
 fix**). Cut when merged `feat` work or gated breaking PRs wait to
-ship, not on a calendar. `release.yml` builds and publishes on `vX.Y.0`
-tags only.
+ship, not on a calendar. `release.yml` orchestrates the `build-*.yml` artifact workflows
+(`build-linux.yml`, `build-macos.yml`, `build-windows.yml`, `build-aur.yml`,
+`build-snap.yml`, `build-flatpak.yml`, `build-wasm.yml`, `build-site.yml`)
+and publishes on `vX.Y.0` tags only. Each `build-*.yml` workflow can also
+run alone by `workflow_dispatch` with `ref` and `runner` inputs.
 
 **Fixes are tested in the background.** `post-merge.yml` runs the batch
 tier on each push to `main`. A red run opens or updates the issue `main is
@@ -163,8 +166,9 @@ in time: `main` continues while the cut runs on its own branch. The
 - Cuts and tags stay with the maintainer.
 
 **Every cut tag is published.** A cut is not complete until its tag is on
-GitHub, `release.yml` has attached the artifact to a GitHub release, and the
-release branch is back on `main` (**Merge back**). A tag that is only local
+GitHub, `release.yml` (through its `build-*.yml` workflows) has attached the
+artifacts to a GitHub release, and the release branch is back on `main`
+(**Merge back**). A tag that is only local
 is an incomplete cut. Never move or push again an existing tag. A fix after
 the tag merges to `main` and ships in the next minor. At the cut, comment
 `shipped in vX.Y.Z` on each issue that a PR of the cut range closed.
