@@ -20,9 +20,13 @@ language (Simplified Chinese) end to end:
 adds `camcraft-i18n = { workspace = true }`. The exact imported items are
 `Lang` (the descriptor and `Lang::ALL` for the picker rows), `lang` (the
 language in force, read by the font seam and the frame edge), `set_lang`
-(a live pick), `init_from_env` (startup's `CAMCRAFT_LANG` / locale read) and
+(a live pick), `init_from_env` (startup's `CAMCRAFT_LANG` / locale read),
 `env_override` (a one-run override must refuse a pick and must not be written
-back). They cannot be passed in from the caller: the language is a singleton
+back), and the `#[doc(hidden)]` test seams `init_from_reader` (pose an
+override without touching the process environment), `state_for_test` and
+`restore_for_test` (a `Drop` guard that leaves neither thread-local global
+dirty for the next test). All are re-exported from the one dependency-free
+crate; none drags in a new edge. They cannot be passed in from the caller: the language is a singleton
 seam - shell, ribbon, settings and the font installer must all see the same
 value - and a CLI/env read happens inside startup, before the surface exists
 to hand it in. A thread-local current language (one per window thread) is the smallest

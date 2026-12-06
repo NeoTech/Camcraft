@@ -370,12 +370,14 @@ pub fn init_from_reader(get: impl Fn(&str) -> Option<String>) -> Lang {
 
 /// Snapshot of the thread-local language state, for a `Drop` guard that
 /// leaves neither `CURRENT` nor `FROM_ENV` dirty for the next test.
+#[doc(hidden)]
 #[must_use]
 pub fn state_for_test() -> (Lang, bool) {
     (lang(), env_override())
 }
 
 /// Restore the thread-local language state captured by [`state_for_test`].
+#[doc(hidden)]
 pub fn restore_for_test(state: (Lang, bool)) {
     FROM_ENV.with(|c| c.set(state.1));
     CURRENT.with(|c| c.set(state.0));

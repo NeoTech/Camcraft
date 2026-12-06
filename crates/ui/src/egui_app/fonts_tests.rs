@@ -132,31 +132,56 @@ fn the_translated_face_is_added_on_top_of_the_base() {
     }
 }
 
-/// #4259: both broken transitions must be pinned. Switching ZhCn -> En must
-/// drop the custom face, and re-applying after a theme change (which replaces
-/// the context's fonts) must restore it for a still-Chinese language.
+/// Run one egui pass so a `set_fonts` from the last step is applied, then
+/// read the context's *live* definitions - pinning the real fonts, not just
+/// our own `Installed` bookkeeping.
+fn one_pass(ctx: &Context) {
+    ctx.run_ui(egui::RawInput::default(), |_| {}).drop_without_applying_deltas();
+}
+
+fn live_has_sc(ctx: &Context) -> bool {
+    one_pass(ctx);
+    ctx.fonts(|f| f.definitions().font_data.contains_key(SC))
+}
+
+struct LangGuard((camcraft_i18n::Lang, bool));
+impl Drop for LangGuard {
+    fn drop(&mut self) {
+        camcraft_i18n::restore_for_test(self.0);
+    }
+}
+
+/// #4259: both broken transitions are pinned against egui's LIVE fonts, not
+/// just our bookkeeping. ZhCn -> En must actually drop the bundled face from
+/// the context's definitions, and a theme change (which replaces egui's
+/// fonts while `Installed` still says ZhCn) must be repaired by `reapply`.
 #[test]
 fn the_face_follows_the_language_and_survives_a_theme_swap() {
-    let before = camcraft_i18n::state_for_test();
+    let _lang = LangGuard(camcraft_i18n::state_for_test());
     let ctx = Context::default();
+
     camcraft_i18n::set_lang(Lang::ZhCn);
     install_for(&ctx, Lang::ZhCn);
-    assert_eq!(installed_for_test(&ctx), Some((Lang::ZhCn, true)), "Chinese installed the CJK face");
+    assert_eq!(installed_for_test(&ctx), Some((Lang::ZhCn, true)));
+    assert!(live_has_sc(&ctx), "Chinese installs the CJK face in the live fonts");
 
-    // ZhCn -> En: the base definitions are restored (no SC) instead of
-    // leaving the CJK face first in Proportional/Monospace.
+    // ZhCn -> En: the base definitions must be reinstalled, removing SC from
+    // the context's fonts (not only flipping our `Installed` flag).
     camcraft_i18n::set_lang(Lang::En);
     install_for(&ctx, Lang::En);
-    assert_eq!(installed_for_test(&ctx), Some((Lang::En, false)), "English removed the CJK face");
+    assert_eq!(installed_for_test(&ctx), Some((Lang::En, false)));
+    assert!(!live_has_sc(&ctx), "English removes the CJK face from the live fonts");
 
-    // A theme change installs the base faces and removes the CJK face while
-    // the language is still Chinese; `reapply` must put it back by reading
-    // the live language, not the picked row.
+    // A theme change installs the base faces and removes SC while the live
+    // language is still Chinese; `Installed` is untouched, so only `reapply`
+    // can bring the face back by reading the language in force.
     camcraft_i18n::set_lang(Lang::ZhCn);
     install_for(&ctx, Lang::ZhCn);
-    ctx.data_mut(|d| d.remove::<super::Installed>(super::id()));
-    assert!(installed_for_test(&ctx).is_none(), "the theme swap forgot our state");
+    assert!(live_has_sc(&ctx), "CJK face back before the theme swap");
+    crate::egui_app::theme::apply(&ctx);
+    assert_eq!(installed_for_test(&ctx), Some((Lang::ZhCn, true)), "theme swap leaves our bookkeeping intact");
+    assert!(!live_has_sc(&ctx), "theme::apply dropped SC from the live fonts");
     reapply(&ctx);
-    assert_eq!(installed_for_test(&ctx), Some((Lang::ZhCn, true)), "the CJK face survives a re-theme");
-    camcraft_i18n::restore_for_test(before);
+    assert_eq!(installed_for_test(&ctx), Some((Lang::ZhCn, true)));
+    assert!(live_has_sc(&ctx), "reapply restores SC after a re-theme");
 }
