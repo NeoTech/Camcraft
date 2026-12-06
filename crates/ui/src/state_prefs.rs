@@ -92,10 +92,13 @@ impl State {
             skip_tool_holders: !self.import_tool_holders,
             ai_offline_only: self.ai_chat.offline_only,
             cadmpeg_path: stated.cadmpeg_path,
-            // #853: an environment override is for one run only and is
-            // never written back to the person's preferences file.
-            language: if camcraft_i18n::env_override() {
-                None
+            // #853 / #4259: keep what the file states unless a pick in this
+            // session actually changed the pinned language. An environment
+            // override is for one run only and never writes back; a save
+            // triggered by theme/colour-vision/update must not erase a stored
+            // tag, nor silently pin "en" for someone who follows the locale.
+            language: if camcraft_i18n::env_override() || !self.language_pinned {
+                stated.language
             } else {
                 Some(camcraft_i18n::lang().tag().to_owned())
             },
@@ -163,10 +166,14 @@ impl State {
             self.refuse(ErrorScope::Setup, format!("language '{tag}' is not shipped"));
             return;
         };
+        // A deliberate pick pins the language even if it was already in
+        // force (e.g. the system locale chose it): the person asked for it,
+        // so a later unrelated save must keep it.
+        self.language_pinned = true;
         if camcraft_i18n::lang() != next {
             camcraft_i18n::set_lang(next);
-            self.persist_prefs();
         }
+        self.persist_prefs();
         self.status = format!("language: {}", next.native_name());
     }
 

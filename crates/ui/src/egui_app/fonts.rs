@@ -12,6 +12,16 @@
 //! first in `Proportional`, so Latin, digits and hanzi inside one label share
 //! one face and one line height - the mixed-face baseline jump is the one
 //! thing that would look like "the layout broke".
+//!
+//! Two more laws from the #4259 quick pass:
+//! - **The font follows the language in force, never the picked row.** A
+//!   `CAMCRAFT_LANG` override refuses a pick, so painting the picked face would
+//!   drop the CJK font while the override still asks for Chinese. [`sync`]
+//!   reads `camcraft_i18n::lang()` - the one truth - on the frame edge.
+//! - **Keep the kit's weight families.** Definitions are built from
+//!   `solidcraft_look::fonts::definitions()`, which binds the four Plex weight
+//!   families and the symbol fallback. A bare `FontDefinitions::default()`
+//!   would strip them and force `Engine::paint` to skip a frame re-binding.
 
 use egui::{Context, FontData, FontDefinitions, FontFamily};
 use std::sync::Arc;
@@ -30,24 +40,71 @@ pub fn sc_bytes() -> &'static [u8] {
     SC_BYTES
 }
 
-/// Install the fonts of the language in force, once per context.
-pub fn install(ctx: &Context) {
-    let id = egui::Id::new("camcraft.fonts.installed");
-    if ctx.data(|d| d.get_temp::<bool>(id)) == Some(true) {
-        return;
-    }
-    ctx.data_mut(|d| d.insert_temp(id, true));
-    install_for(ctx, camcraft_i18n::lang());
+/// The context's installed font state: the language whose face is bound and
+/// whether a custom face is currently installed. A per-context `Id` avoids a
+/// process global (each window owns its `Context`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Installed {
+    lang: camcraft_i18n::Lang,
+    custom: bool,
 }
 
-/// Install the fonts of `lang`: nothing for the source language, the bundled
-/// face for a translation that ships one.
-pub fn install_for(ctx: &Context, lang: camcraft_i18n::Lang) {
-    let mut defs = FontDefinitions::default();
-    if lang.is_source() {
-        ctx.set_fonts(defs);
+fn id() -> egui::Id {
+    egui::Id::unique("camcraft.fonts.installed")
+}
+
+/// The definitions a host with our faces starts from: SolidCraft's Plex
+/// weights + symbol fallback, not egui's bare defaults. Kept in one place so
+/// `install_for` and the tests agree on what "keep the weight families" means.
+fn base_definitions() -> FontDefinitions {
+    solidcraft_look::fonts::definitions()
+}
+
+#[cfg(test)]
+#[must_use]
+pub fn test_base_definitions() -> FontDefinitions {
+    base_definitions()
+}
+
+/// Install the fonts of the language in force, once per context. Kept for the
+/// shell startup path; [`sync`] is the frame-edge entry that also follows a
+/// language pick.
+pub fn install(ctx: &Context) {
+    if ctx.data(|d| d.get_temp::<Installed>(id())).is_none() {
+        sync(ctx);
+    }
+}
+
+/// Bring the context's fonts in line with `camcraft_i18n::lang()` - the single
+/// truth after a startup read, a live pick or a refused `CAMCRAFT_LANG` pick.
+/// A no-op while the language is unchanged, so the four weight families bound
+/// by `theme::apply` stay bound across ordinary frames.
+pub fn sync(ctx: &Context) {
+    let lang = camcraft_i18n::lang();
+    let want_custom = !lang.is_source();
+    if let Some(state) = ctx.data(|d| d.get_temp::<Installed>(id()))
+        && state.lang == lang
+        && state.custom == want_custom
+    {
         return;
     }
+    install_for(ctx, lang);
+}
+
+/// Install the fonts of `lang`: nothing for the source language (the shell's
+/// `theme::apply` already bound its faces - re-setting defaults here would
+/// strip the weight families), the bundled face for a translation that ships
+/// one. The picked face is added on top of the kit's definitions so the
+/// medium/semibold/bold families keep pointing at real faces.
+pub fn install_for(ctx: &Context, lang: camcraft_i18n::Lang) {
+    if lang.is_source() {
+        // Do not call set_fonts: theme::apply owns the English face set, and
+        // replacing it with defaults here would blank the kit's weighted text
+        // until the next frame rebinds it.
+        ctx.data_mut(|d| d.insert_temp(id(), Installed { lang, custom: false }));
+        return;
+    }
+    let mut defs = base_definitions();
     defs.font_data
         .insert(SC.to_owned(), Arc::new(FontData::from_static(SC_BYTES)));
     // Proportional: first, so a label mixes no two faces.
@@ -62,6 +119,7 @@ pub fn install_for(ctx: &Context, lang: camcraft_i18n::Lang) {
         .or_default()
         .push(SC.to_owned());
     ctx.set_fonts(defs);
+    ctx.data_mut(|d| d.insert_temp(id(), Installed { lang, custom: true }));
 }
 
 #[cfg(test)]

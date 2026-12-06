@@ -3,9 +3,9 @@
 //! face ships as data, so a missing glyph is a shipped-data defect that
 //! must be caught without a font parser in the product.
 
-use super::{SC, install_for};
+use super::{SC, install_for, test_base_definitions};
 use camcraft_i18n::Lang;
-use egui::Context;
+use egui::{Context, FontFamily};
 
 const CATALOGUE: &str = include_str!("../../../../assets/i18n/zh-CN.toml");
 
@@ -105,4 +105,16 @@ fn install_for_accepts_both_shipped_languages() {
     install_for(&ctx, Lang::En);
     install_for(&ctx, Lang::ZhCn);
     assert_eq!(SC, "noto-sans-sc");
+}
+
+/// #4259: the CJK face is added on top of the kit's definitions, so the
+/// medium/semibold/bold families stay bound. A bare `FontDefinitions::default()`
+/// here would strip them and make the kit skip a frame rebinding them.
+#[test]
+fn the_font_base_keeps_the_kit_weight_families() {
+    let defs = test_base_definitions();
+    for name in ["ui-medium", "ui-semibold", "ui-bold"] {
+        assert!(defs.families.contains_key(&FontFamily::Name(name.into())), "weight family {name} is unbound");
+    }
+    assert!(defs.font_data.contains_key("plex-sans"), "the Plex face is missing");
 }

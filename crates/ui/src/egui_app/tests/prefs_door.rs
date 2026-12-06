@@ -60,8 +60,15 @@ fn a_pick_survives_new_open_and_a_restart() {
     assert_eq!(color_vision_of(&restarted.world), ColorVision::Deutan, "so does the colour-vision mode");
 }
 
+/// The language lives in a thread-local, so serialize this test with the
+/// others that read it and restore the language on the way out - neither a
+/// concurrent test nor a later one may inherit `ZhCn` from here.
+static LANG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn a_language_pick_is_written_and_survives_a_restart() {
+    let _guard = LANG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let before = camcraft_i18n::lang();
     let store = temp_dir("language-ui").join(FILE_NAME);
     let mut state = State::new();
     state.load_prefs_from(store.clone());
@@ -71,9 +78,62 @@ fn a_language_pick_is_written_and_survives_a_restart() {
     assert_eq!(note, None);
     assert_eq!(saved.language.as_deref(), Some("zh-CN"), "written at the pick");
 
+    // Prove the restart really reads the stored tag: reset the language
+    // first, or the assertion would pass on the language left by the pick.
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
     let mut restarted = State::new();
     restarted.load_prefs_from(store);
     assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn, "the tag survives a restart");
+
+    camcraft_i18n::set_lang(before);
+}
+
+/// #4259: an unrelated save (theme, colour vision, update poll) must not
+/// erase a stored language tag, nor pin the current one when the person
+/// never picked a language.
+#[test]
+fn an_unrelated_save_keeps_the_stored_language() {
+    let _guard = LANG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let before = camcraft_i18n::lang();
+    let store = temp_dir("keep-language").join(FILE_NAME);
+    let stated = prefs::ViewPrefs {
+        language: Some("zh-CN".into()),
+        ..prefs::ViewPrefs::default()
+    };
+    prefs::save(&store, &stated).expect("a file with a language");
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    // No language pick in this session: a theme save keeps the stored tag.
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "an unrelated save keeps the language");
+    camcraft_i18n::set_lang(before);
+}
+
+/// #4259: a CAMCRAFT_LANG override is for one run only. A save while it is
+/// in force must not erase a previously stored language.
+#[test]
+fn an_environment_override_does_not_erase_a_stored_language() {
+    let _guard = LANG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let before = camcraft_i18n::lang();
+    let store = temp_dir("env-language").join(FILE_NAME);
+    let stated = prefs::ViewPrefs {
+        language: Some("zh-CN".into()),
+        ..prefs::ViewPrefs::default()
+    };
+    prefs::save(&store, &stated).expect("a file with a language");
+    // SAFETY: the LANG_LOCK serializes the tests that read the language, and
+    // the variable is restored before this test returns.
+    unsafe { std::env::set_var("CAMCRAFT_LANG", "zh-CN") };
+    camcraft_i18n::init_from_env();
+    assert!(camcraft_i18n::env_override(), "the override is in force");
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the override does not erase the stored tag");
+    unsafe { std::env::remove_var("CAMCRAFT_LANG") };
+    camcraft_i18n::set_lang(before);
 }
 
 #[test]

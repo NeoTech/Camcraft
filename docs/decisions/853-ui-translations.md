@@ -12,9 +12,28 @@ language (Simplified Chinese) end to end:
 - A new dependency-free crate, `camcraft-i18n`, holds `Lang`, the catalogue
   reader and the lookup (`tr`, `tr_in`, `count`, `set_lang`,
   `init_from_env`, `missing`, `report`). The crate has no runtime dependency:
-  it is a leaf, and no other crate in this PR depends on it. Part 2 will make
+  it is a leaf, and no other crate in this PR depends on it. Part 2 makes
   `camcraft-ui` depend on `camcraft-i18n` **directly** (`ui -> i18n`);
   `camcraft-app` does not depend on `camcraft-i18n`. The graph stays acyclic.
+
+**Part 2 inter-crate dependency decision (#4259).** `crates/ui/Cargo.toml`
+adds `camcraft-i18n = { workspace = true }`. The exact imported items are
+`Lang` (the descriptor and `Lang::ALL` for the picker rows), `lang` (the
+language in force, read by the font seam and the frame edge), `set_lang`
+(a live pick), `init_from_env` (startup's `CAMCRAFT_LANG` / locale read) and
+`env_override` (a one-run override must refuse a pick and must not be written
+back). They cannot be passed in from the caller: the language is a singleton
+seam - shell, ribbon, settings and the font installer must all see the same
+value - and a CLI/env read happens inside startup, before the surface exists
+to hand it in. A process-wide (thread-local) current language is the smallest
+shape that gives every seam one truth without threading a parameter through
+every draw call. The dependency edge is `ui -> i18n` only: `camcraft-app`
+stores the `language` tag as text and never links the crate. A change in
+`camcraft-i18n` therefore rebuilds `camcraft-ui` only (it has no other
+dependents in the workspace); a change in `camcraft-ui` rebuilds nothing in
+`i18n`. The alternative - a `tr` callback passed into the UI from the app -
+was dropped: it would put the catalogue behind the app and make the font seam
+reach across two crates for a value it needs every frame.
 - **English is the key.** A catalogue line is `"English source" = "translation"`,
   so a miss shows the English string (never a key, never a blank), and a
   rewording in the source degrades to English until a translator follows it.
@@ -22,11 +41,13 @@ language (Simplified Chinese) end to end:
 - The catalogue is `assets/i18n/zh-CN.toml` (3 638 pairs), checked without a
   build by `scripts/i18n/check.py`, with a translator's guide beside it.
 - The language follows the system locale on first start (`LC_ALL`, then
-  `LC_MESSAGES`, then `LANG`). The View door carries a **Language** list -
-  *Follow system*, English, 简体中文 - which switches at once and writes the
-  pin to `prefs.json` beside the theme (`language`, absent = follow the
-  system). `CAMCRAFT_LANG` (BCP 47: `zh`, `zh-CN`, `zh_Hans`) overrides both
-  for that run. The picker adds rows to an existing painted door rather than a
+  `LC_MESSAGES`, then `LANG`). The View door's **Language** list and the
+  Settings > Appearance picker are generated from `Lang::ALL` (English and
+  简体中文); "follow the system" is the *absent-key default*, not a picker row
+  - a pick writes a BCP 47 tag to `prefs.json`'s `language` beside the theme,
+  and no tag means the system locale decides again on the next start.
+  `CAMCRAFT_LANG` (BCP 47: `zh`, `zh-CN`, `zh_Hans`) overrides both for that
+  run and is never written back. The picker adds rows to an existing painted door rather than a
   new ribbon cell, so the English window's pixels do not move. English
   installs no font and translates no string, so it is byte-identical to
   before.

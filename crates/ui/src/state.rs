@@ -2062,6 +2062,11 @@ pub struct State {
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
     pub import_tool_holders: bool,
+    /// #853 / #4259: true once the person picked a language in this session.
+    /// An absent `language` key means "follow the system locale", so a save
+    /// triggered by some unrelated preference must not pin the current tag
+    /// unless a pick actually did.
+    pub language_pinned: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
@@ -2591,6 +2596,7 @@ impl State {
             view_store: None,
             prefs_store: None,
             import_tool_holders: true,
+            language_pinned: false,
             check_for_updates: true,
             last_update_check_utc: None,
             update_available: None,

@@ -44,7 +44,7 @@ use egui::{Rect, Sense, Ui, Vec2};
 
 use crate::state::{CommandKind, LayoutRequest, Panel, State};
 
-use super::{fonts, theme::Tokens};
+use super::theme::Tokens;
 
 // ------------------------------------------------------------ View door
 
@@ -207,7 +207,10 @@ pub(super) fn view_drop(
                 .copied()
                 .find(|l| *l > current)
                 .unwrap_or(langs[0]);
-            fonts::install_for(ui.ctx(), next);
+            // The face follows the command's result on the frame edge
+            // (`fonts::sync`), not the picked row: CAMCRAFT_LANG refuses the
+            // pick, and painting `next` here would drop the CJK face while
+            // the override still asks for it.
             state.pending.push_back(CommandKind::SelectLanguage(next.tag().to_owned()));
             state.ribbon_view_open = false;
         }

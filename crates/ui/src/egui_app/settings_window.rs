@@ -227,7 +227,9 @@ fn appearance(ui: &mut Ui, state: &mut State) {
         state.pending.push_back(cmd);
     }
     if let Some(next) = chose_language {
-        super::fonts::install_for(ui.ctx(), next);
+        // The face follows the command's result on the frame edge
+        // (`fonts::sync`), so a CAMCRAFT_LANG override cannot be undone by a
+        // font swap that paints the picked row instead of the language in force.
         state.pending.push_back(CommandKind::SelectLanguage(next.tag().to_owned()));
     }
     if reset_button(ui, "Use the Dark theme, no colour-vision remap and a 100 % UI scale.") {

@@ -370,7 +370,7 @@ fn layout_window_settings() {
         title,
         &["Appearance", "Graphics", "Graphics device", "Tools and import", "AI", "Updates"],
     );
-    assert_window_layout(&h, title, &["Colour theme", "Colour vision", "Reset to defaults"]);
+    assert_window_layout(&h, title, &["Colour theme", "Colour vision", "Language", "Reset to defaults"]);
     h.get_by_label("Graphics").click();
     h.run_steps(2);
     assert_window_layout(&h, title, &["Line width", "Anti-aliasing", "Show origin names", "Reset to defaults"]);

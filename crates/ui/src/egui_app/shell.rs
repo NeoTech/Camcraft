@@ -87,6 +87,12 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
+    // #853 / #4259: the interface face follows the language in force on the
+    // frame edge, after the queued SelectLanguage command has run. Reading the
+    // truth here (not the picked row) keeps the font in step when CAMCRAFT_LANG
+    // refuses a pick; a no-op while the language is unchanged leaves the kit's
+    // weight families bound.
+    super::fonts::sync(ui.ctx());
     // #5268: the kit's widget registry holds one frame (no growth).
     super::layout::kit_frame_start();
     // Ephemeral hover clears every frame before anything recomputes it (the
