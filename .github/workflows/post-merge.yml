@@ -21,6 +21,7 @@
 # opens no issue: the report writes one warning with the step and the runner.
 # Only the report job holds issues: write; the gate job's token is read-only
 # and is never left on disk while the tests run (persist-credentials: false).
+# The `wasm` job (#5836) builds the browser shell in the same runs.
 # Provenance: our own AGENTS.md; GitHub's public Actions documentation.
 name: Post-merge gate
 run-name: post-merge gate ${{ inputs.ref || github.sha }}
@@ -137,6 +138,73 @@ jobs:
             gate-logs/
             gate-output.txt
           if-no-files-found: warn
+
+  wasm:
+    # #5836: the browser shell build (web/build-app-wasm.sh, debug) outside
+    # release.yml, so a wasm break (#5510 broke it on 2026-12-04 and only the
+    # v0.30.0 tag run showed it) goes red on main before the next cut. Same
+    # triggers as the gate (push to main, dispatch), self-hosted only, no
+    # secrets, read-only token. Independent of `gate` and `report`: it does
+    # not touch the rolling issue; a red run shows in the Actions list.
+    # A push runs it only when it changes a path the shell is built from; a
+    # dispatch always runs. It yields to a cut like the gate does.
+    # The runner needs: rustup, clang-18 and llvm-ar-18, curl, tar, sha256sum
+    # (the apt packages of the `wasm` job in release.yml). The wasm32 Rust
+    # target is added by rustup, as in release.yml.
+    runs-on: [self-hosted, camcraft-post-merge]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Decide (paths, cut)
+        id: decide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          run=true
+          if [ "$EVENT_NAME" = push ]; then
+            files=$(git diff --name-only --no-renames HEAD^ HEAD 2>/dev/null || echo web/)
+            if ! printf '%s\n' "$files" | grep -qE '^(web/|vendor/|crates/ui/|crates/app/|Cargo\.lock$|Cargo\.toml$|\.github/workflows/(post-merge|release)\.yml$)'; then
+              run=false
+              echo "::notice title=wasm build skipped::no wasm-shell path changed"
+            fi
+          fi
+          if [ "$run" = true ] && reason=$(bash .github/scripts/post-merge-skip.sh); then
+            run=false
+            echo "::notice title=wasm build skipped::skipped: $reason"
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Install the wasm32 Rust target
+        if: ${{ steps.decide.outputs.run == 'true' }}
+        shell: bash
+        run: |
+          rustup target add wasm32-unknown-unknown
+          command -v clang-18 >/dev/null || { echo "::error::clang-18 missing on the runner"; exit 1; }
+          command -v llvm-ar-18 >/dev/null || { echo "::error::llvm-ar-18 missing on the runner"; exit 1; }
+          echo "CC_wasm32_unknown_unknown=clang-18" >> "$GITHUB_ENV"
+          echo "AR_wasm32_unknown_unknown=llvm-ar-18" >> "$GITHUB_ENV"
+      - name: Build the browser shell (debug)
+        if: ${{ steps.decide.outputs.run == 'true' }}
+        shell: bash
+        run: bash web/build-app-wasm.sh
+      - name: Check the page folder
+        if: ${{ steps.decide.outputs.run == 'true' }}
+        shell: bash
+        run: bash web/check-app-page.sh target/web
+      - name: Cargo.lock untouched
+        if: ${{ always() && steps.decide.outputs.run == 'true' }}
+        shell: bash
+        run: git diff --quiet -- Cargo.lock || echo "::warning::web/build-app-wasm.sh left Cargo.lock modified (#949)"
 
   report:
     # Red or green only: a cancelled run or a skipped one says nothing.
