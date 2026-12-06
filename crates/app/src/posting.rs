@@ -1028,8 +1028,13 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
-    // #3012 pattern copies, and #5722 the part-in-spindle contacts.
-    let not_judged = [pattern::not_judged(world), crate::part_in_spindle::not_judged(world)]
+    // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
+    // a spindle housing the fixture check could not judge.
+    let not_judged = [
+        pattern::not_judged(world),
+        crate::part_in_spindle::not_judged(world),
+        crate::fixture_struck::housing_not_judged(world),
+    ]
         .into_iter()
         .flatten()
         .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
