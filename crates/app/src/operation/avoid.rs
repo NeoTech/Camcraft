@@ -289,8 +289,9 @@ pub(super) fn protect_path(
         let notes = route_links(path, spec, z_ceiling);
         path.notes.extend(notes);
     }
-    if let Some(problem) = clearance_problems(path, spec).first() {
-        return Err(GenError::Invalid(format!("{kind}: {problem}")));
+    let problems = clearance_problems(path, spec);
+    if !problems.is_empty() {
+        return Err(GenError::Invalid(format!("{kind}: {}", problems.join("; "))));
     }
     Ok(())
 }
