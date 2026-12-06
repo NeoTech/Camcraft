@@ -21,6 +21,7 @@ files. This file, `README.md`, stays.
 
 | Issue | Decision | File |
 |---|---|---|
+| #5762 | Read-back B1: the expected plan is built from the CL toolpath in camcraft-gcode, plain data, with named errors | [5762-read-back-plan.md](5762-read-back-plan.md) |
 | #5035 | Selected segments meet by their true distance, not by coordinate bounds (port of #5093 to main) | [5035-fig8-auto-pocket.md](5035-fig8-auto-pocket.md) |
 | #5659 | The set-up docs check corrects a stale safety statement that #5697 also edits, and files the two missing guides | [5659-docs-check-set-up.md](5659-docs-check-set-up.md) |
 | #5684 | A cut starts at a split point; main keeps merging; the tag is on the gated release tip | [5684-split-point-cut.md](5684-split-point-cut.md) |
