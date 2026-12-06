@@ -62,6 +62,7 @@ files. This file, `README.md`, stays.
 | #5494 | WCS page turns state why they are off; view cube TOP upright and a caption (#5495) | [5494-wcs-cube-polish.md](5494-wcs-cube-polish.md) |
 | #4081 | Laser Profile on a whole placed DXF profile; picked chains wait for #1870 | [4081-laser-dxf-chain.md](4081-laser-dxf-chain.md) |
 | #5500 | The revD ribbon: workflow tabs, groups with their names under the buttons, one card | [5500-ribbon-tabs.md](5500-ribbon-tabs.md) |
+| #5320 | Haas air test: every canned cycle is refused; a refused program number is never replaced | [5320-air-test-refusals.md](5320-air-test-refusals.md) |
 | #5503 | The Issues card under the view: rows from the one operation state, fix buttons on existing commands, folds to the Issues pill | [5503-issues-card.md](5503-issues-card.md) |
 | #5609 | A layer picked for a pocket refuses by name when the chainer rejected geometry on it; a repeat is let through | [5609-picked-layer-lost-loop.md](5609-picked-layer-lost-loop.md) |
 | #5572 | A planar chord certificate also tries the chord with its ends on the region's micron lattice | [5572-chord-lattice.md](5572-chord-lattice.md) |

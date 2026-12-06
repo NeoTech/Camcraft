@@ -6,7 +6,9 @@
 //! cannot state: a tilt the A axis cannot reach, an A past travel, an arc
 //! or a cycle on an indexed A, a tilt on a machine with no A about X, and
 //! an index on a machine that states no safe Z. An A that changes inside
-//! an operation (G93) is `machine/haas_wrapped_a.rs`.
+//! an operation (G93) is `haas_wrapped_a.rs`. The refusals are in
+//! `haas_fourth_axis_refusals.rs`, the streams and readers in
+//! `haas_fourth_axis_support.rs`.
 //! #5201: after each tool change (and at program start) the first
 //! traverse lifts to the machine's safe Z, moves X Y, and only then brings
 //! Z down (on the 4th-axis machine every section turns A at that lift,
@@ -20,164 +22,16 @@
 //! 96-8000 rev V (January 2009), M10/M11 and G28.
 //!
 //! Regenerate the golden after an intentional change:
-//! `WRITE_GOLDEN=1 cargo test -p camcraft-app --test haas_fourth_axis`
+//! `WRITE_GOLDEN=1 cargo test -p camcraft-app --test machine haas_fourth_axis`
 //!
 //! Gate map (M4.4): covers post::post (haas.cps), post::machine (rotary
 //! mirror), app::posting (MACHINES registry, post_setup).
 
+use super::haas_fourth_axis_support::*;
 use camcraft_app::cl::MoveKind;
-use camcraft_app::machine::{Kind, Machine, kind, parse_mch};
-use camcraft_app::post::{cnc, engine, machine};
+use camcraft_app::machine::{Kind, kind};
+use camcraft_app::post::{cnc, machine};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
-
-const HRT: &str = "Haas VF-2 + HRT210";
-const GOLDEN: &str = "crates/app/tests/haas_fourth_axis/index_4face_hrt210.nc";
-
-fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
-}
-
-fn read(rel: &str) -> String {
-    std::fs::read_to_string(repo(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
-}
-
-fn shipped_text(name: &str) -> &'static str {
-    camcraft_app::posting::builtin_machine_text(name).unwrap_or_else(|why| panic!("{name} is not a shipped machine: {why}"))
-}
-
-fn shipped(name: &str) -> Machine {
-    parse_mch(shipped_text(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
-}
-
-fn mirrored(name: &str) -> Value {
-    machine::mirror(&shipped(name))
-}
-
-fn run_with(mch: &Value, stream: &str, opts: &Value) -> engine::PostOutput {
-    engine::run_with(&read("assets/posts/haas.cps"), mch, stream, opts).unwrap_or_else(|e| panic!("the engine runs: {e}"))
-}
-
-fn run_opts(mch: &Value, stream: &str, brake: bool) -> engine::PostOutput {
-    run_with(mch, stream, &json!({ "Units": "mm", "rotaryBrake": brake }))
-}
-
-fn run(mch: &Value, stream: &str) -> engine::PostOutput {
-    run_opts(mch, stream, true)
-}
-
-fn mv(kind: MoveKind, p: [f64; 3], feed: Option<f64>, abc: Option<[f64; 3]>) -> cnc::Record {
-    cnc::Record::Move(cnc::MoveRec {
-        kind,
-        x: p[0],
-        y: p[1],
-        z: p[2],
-        feed,
-        center: None,
-        ccw: false,
-        plane: Default::default(),
-        abc,
-    })
-}
-
-const ORIGIN: [f64; 3] = [5.0, 0.0, 0.0];
-
-/// A point stated in the INDEXED frame (relative to the work offset, the
-/// tool standing up Z), carried to the world the stream speaks: the part
-/// turned by +a about X, `Rx(a)`, plus the offset - so the tool axis is
-/// (0, -sin a, cos a), the pose law's A. Written here by hand, so the post
-/// is checked against an independent rotation, not against itself.
-fn world(a: f64, l: [f64; 3]) -> [f64; 3] {
-    let (s, c) = a.to_radians().sin_cos();
-    [l[0] + ORIGIN[0], l[1] * c - l[2] * s + ORIGIN[1], l[1] * s + l[2] * c + ORIGIN[2]]
-}
-
-/// One face's square contour 22 mm from the A centerline, in the indexed
-/// frame: approach, plunge, the square, retract.
-fn face_local() -> Vec<(MoveKind, [f64; 3], Option<f64>)> {
-    vec![
-        (MoveKind::Rapid, [0.0, -10.0, 40.0], None),
-        (MoveKind::Rapid, [0.0, -10.0, 27.0], None),
-        (MoveKind::Plunge, [0.0, -10.0, 22.0], Some(200.0)),
-        (MoveKind::Feed, [30.0, -10.0, 22.0], Some(600.0)),
-        (MoveKind::Feed, [30.0, 10.0, 22.0], Some(600.0)),
-        (MoveKind::Feed, [0.0, 10.0, 22.0], Some(600.0)),
-        (MoveKind::Feed, [0.0, -10.0, 22.0], Some(600.0)),
-        (MoveKind::Rapid, [0.0, -10.0, 40.0], None),
-    ]
-}
-
-/// The stream's opening: spindle, offset and its origin.
-fn head() -> Vec<cnc::Record> {
-    vec![
-        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) },
-        cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) },
-        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
-        cnc::Record::Param { name: "OriginX".into(), value: json!(ORIGIN[0]) },
-        cnc::Record::Param { name: "OriginY".into(), value: json!(ORIGIN[1]) },
-        cnc::Record::Param { name: "OriginZ".into(), value: json!(ORIGIN[2]) },
-    ]
-}
-
-/// An operation's header as `post::dump` writes it: its parameters, then
-/// its tool (every operation states its tool), then the section.
-fn open_section(recs: &mut Vec<cnc::Record>, name: &str) {
-    recs.push(cnc::Record::Param { name: "OperationName".into(), value: json!(name) });
-    recs.push(cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) });
-    recs.push(cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) });
-    recs.push(cnc::Record::Tool { number: 3, name: "6MM END MILL".into() });
-    recs.push(cnc::Record::Section { begin: true });
-}
-
-/// One operation at tool angle `a` (0 = upright: no A words at all, the
-/// way every prismatic dump reads).
-fn face_section(recs: &mut Vec<cnc::Record>, name: &str, a: f64) {
-    open_section(recs, name);
-    for (k, l, f) in face_local() {
-        let abc = (a != 0.0).then_some([a, 0.0, 0.0]);
-        recs.push(mv(k, world(a, l), f, abc));
-    }
-    recs.push(cnc::Record::Section { begin: false });
-}
-
-/// The 4-face job: the same square on the faces at A 0, 90, 180 and -90.
-const FACES: [(&str, f64); 4] = [("TOP", 0.0), ("FACE 90", 90.0), ("FACE 180", 180.0), ("FACE M90", -90.0)];
-
-fn four_face_stream() -> String {
-    let mut recs = head();
-    for (n, a) in FACES {
-        face_section(&mut recs, n, a);
-    }
-    cnc::serialize(&recs)
-}
-
-/// A one-operation stream whose every move is at `abc`.
-fn tilted_stream(abc: [f64; 3]) -> String {
-    let mut recs = head();
-    open_section(&mut recs, "TILTED");
-    for (k, l, f) in face_local() {
-        recs.push(mv(k, world(abc[0], l), f, Some(abc)));
-    }
-    recs.push(cnc::Record::Section { begin: false });
-    cnc::serialize(&recs)
-}
-
-fn word(t: &str) -> Option<(char, f64)> {
-    let mut c = t.chars();
-    let l = c.next()?;
-    let n: f64 = c.as_str().parse().ok()?;
-    Some((l, n))
-}
-
-/// A line that writes an A word (comments and the program header aside).
-fn has_a(l: &str) -> bool {
-    !l.contains('(') && l.split(' ').any(|t| matches!(word(t), Some(('A', _))))
-}
-
-fn refused(mch: &Value, stream: &str, why: &str) {
-    let out = run(mch, stream);
-    assert!(out.warnings.iter().any(|w| w.contains(why)), "must refuse by name ({why}), got {:?}\n{}", out.warnings, out.program);
-}
 
 #[test]
 fn the_hrt210_machine_states_an_a_about_x() {
@@ -401,73 +255,6 @@ fn the_table_turns_the_short_way_between_faces() {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let turns: Vec<&str> = out.program.lines().filter(|l| has_a(l)).collect();
     assert_eq!(turns, ["G0 A151.05", "G0 A-151.05", "G0 A151.05", "G0 A0."], "{}", out.program);
-}
-
-#[test]
-fn a_tilt_the_a_axis_cannot_reach_is_refused() {
-    refused(&mirrored(HRT), &tilted_stream([30.0, 15.0, 0.0]), "the A axis about X cannot reach it");
-    refused(&mirrored(HRT), &tilted_stream([0.0, 0.0, 45.0]), "the A axis about X cannot reach it");
-}
-
-#[test]
-fn an_a_past_travel_is_refused() {
-    let mut m = mirrored(HRT);
-    m["kinematics"]["static"]["rotaries"][0]["travel"] = json!([-100.0, 100.0]);
-    refused(&m, &tilted_stream([180.0, 0.0, 0.0]), "A-180. in operation TILTED is beyond the A axis travel -100 to 100 degrees");
-    let ok = run(&m, &tilted_stream([90.0, 0.0, 0.0]));
-    assert!(ok.warnings.is_empty(), "A-90 is inside: {:?}", ok.warnings);
-}
-
-/// #2473: a move with no A word inside an operation indexed away from A0
-/// states no turn; it is refused, never posted as A0 under the part.
-#[test]
-fn a_move_with_no_a_inside_an_indexed_operation_is_refused() {
-    let mut recs = head();
-    open_section(&mut recs, "MIXED");
-    recs.push(mv(MoveKind::Rapid, world(90.0, [0.0, 0.0, 40.0]), None, Some([90.0, 0.0, 0.0])));
-    recs.push(mv(MoveKind::Feed, [10.0, 0.0, 22.0], Some(500.0), None));
-    recs.push(cnc::Record::Section { begin: false });
-    refused(&mirrored(HRT), &cnc::serialize(&recs), "states no A angle while the operation holds A-90.");
-}
-
-#[test]
-fn an_arc_on_an_indexed_a_is_refused() {
-    let mut recs = head();
-    open_section(&mut recs, "ARC");
-    // A true half circle: R5 about (10, -40), both ends on it.
-    recs.push(mv(MoveKind::Rapid, [5.0, -40.0, 0.0], None, Some([90.0, 0.0, 0.0])));
-    recs.push(cnc::Record::Move(cnc::MoveRec {
-        kind: MoveKind::Feed,
-        x: 15.0,
-        y: -40.0,
-        z: 0.0,
-        feed: Some(500.0),
-        center: Some((10.0, -40.0)),
-        ccw: true,
-        plane: Default::default(),
-        abc: Some([90.0, 0.0, 0.0]),
-    }));
-    recs.push(cnc::Record::Section { begin: false });
-    refused(&mirrored(HRT), &cnc::serialize(&recs), "arc move on an indexed A in operation ARC");
-}
-
-#[test]
-fn a_tilt_on_a_machine_with_no_a_about_x_is_refused() {
-    refused(&mirrored("Haas VF-2"), &tilted_stream([90.0, 0.0, 0.0]), "states no A rotary about X");
-    let mut m = mirrored(HRT);
-    m["kinematics"]["static"]["rotaries"][0]["direction"] = json!([0.0, 1.0, 0.0]);
-    refused(&m, &tilted_stream([90.0, 0.0, 0.0]), "states no A rotary about X");
-}
-
-/// The lift is G53 to the machine's stated safe Z; a machine that states
-/// none is refused by name, never guessed at Z0.
-#[test]
-fn an_index_on_a_machine_with_no_safe_z_is_refused() {
-    let mut v: Value = serde_json::from_str(shipped_text(HRT)).expect("the HRT210 file is JSON");
-    let z = v.pointer_mut("/kinematics/default/parts/0/parts/0").and_then(Value::as_object_mut).expect("the Z part");
-    assert_eq!(z.remove("safe_retract"), Some(json!(0.0)));
-    let m = machine::mirror(&parse_mch(&v.to_string()).expect("reads without a safe Z"));
-    refused(&m, &tilted_stream([90.0, 0.0, 0.0]), "states no safe Z retract");
 }
 
 /// Two operations at tool angle `a`, the second with another tool (T4):

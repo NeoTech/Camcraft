@@ -74,8 +74,22 @@ mod trunnion_fields;
 mod tilt_replay;
 // #5191: the Haas post's A that turns inside an operation (G93) on the
 // VF-2 + HRT210, in this suite's directory (#3187).
+#[path = "machine/haas_wrapped_a_support.rs"]
+mod haas_wrapped_a_support;
 #[path = "machine/haas_wrapped_a.rs"]
 mod haas_wrapped_a;
+#[path = "machine/haas_wrapped_a_refusals.rs"]
+mod haas_wrapped_a_refusals;
+#[path = "machine/haas_wrapped_a_limits.rs"]
+mod haas_wrapped_a_limits;
+// #1984: the Haas post's A indexed between operations (3+1) on the
+// VF-2 + HRT210, in this suite's directory (#3187).
+#[path = "machine/haas_fourth_axis_support.rs"]
+mod haas_fourth_axis_support;
+#[path = "machine/haas_fourth_axis.rs"]
+mod haas_fourth_axis;
+#[path = "machine/haas_fourth_axis_refusals.rs"]
+mod haas_fourth_axis_refusals;
 
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()
