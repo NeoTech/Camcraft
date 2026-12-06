@@ -279,8 +279,8 @@ role. A review counts by its evidence and by the independence of its agent
      breaking change (`!` or `BREAKING CHANGE:`).
    - Clean-room: no HSMWorks/Fusion/Autodesk material, post text or assets;
      icons from allowed licenses with `assets/ui/LICENSES.md`.
-   - Provenance line on new modules; ~400-line files (flag growth of files
-     already over, not blocking).
+   - Provenance line on new modules; **400-line files** (AGENTS.md **400-line
+     files**: file growth past about 400 lines is a blocker).
    - Process files: a PR that changes `AGENTS.md`, `.claude/agents/`,
      `.claude/skills/`, `xtask/`, `.cargo/config.toml` or `scripts/gate.*`
      must say `Process change: yes` in its body and must NOT edit
