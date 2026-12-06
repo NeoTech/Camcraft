@@ -312,3 +312,26 @@ fn the_gate_summary_runs_the_sweep() {
     let body = src.split("pub fn summary(").nth(1).unwrap_or_default();
     assert!(body.contains("crate::unit_sweep::after_run(&self.root"), "the summary must run the sweep (#3169)");
 }
+
+#[test]
+fn a_clippy_check_unit_never_removes_a_test_unit_with_the_same_fingerprint() {
+    let root = tmp("check-vs-test");
+    let start = SystemTime::now();
+    let old = start - Duration::from_secs(3600);
+    let new = start + Duration::from_secs(5);
+    let test_unit = unit(&root, "debug", "camcraft-app", "aaaa", T, old);
+    let check_old = unit(&root, "debug", "camcraft-app", "bbbb", T, old);
+    assert!(fs::remove_file(check_old.join("out/t.exe")).is_ok());
+    assert!(fs::write(check_old.join("out/libops-bbbb.rmeta"), b"rmeta").is_ok());
+    let check_new = unit(&root, "debug", "camcraft-app", "cccc", T, new);
+    assert!(fs::remove_file(check_new.join("out/t.exe")).is_ok());
+    assert!(fs::write(check_new.join("out/libops-cccc.rmeta"), b"rmeta").is_ok());
+
+    let r = sweep(&root, start, none);
+    assert_eq!(r.skipped, None);
+    assert_eq!(r.removed, 1, "only the older check unit is superseded: {r:?}");
+    assert!(test_unit.exists(), "a clippy check unit must never remove a test unit (#5655)");
+    assert!(!check_old.exists(), "an older check unit is superseded by the newer check unit");
+    assert!(check_new.exists(), "the newer check unit survives");
+    let _ = fs::remove_dir_all(&root);
+}

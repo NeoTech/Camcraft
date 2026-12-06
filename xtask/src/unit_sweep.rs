@@ -24,12 +24,20 @@ const HARNESS: [&str; 3] = ["test-lib-", "test-integration-test-", "test-bin-"];
 /// The cargo profile directories that the gate builds into.
 const PROFILES: [&str; 2] = ["debug", "release"];
 
-/// One test-harness unit directory: its target key (profile, package, fingerprint file) and the
-/// time cargo last wrote its fingerprint.
+/// Whether a unit directory holds a linked test binary (`Test`) or a metadata-only
+/// check/clippy artifact (`Check`, `.rmeta` in `out/`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum UnitKind {
+    Test,
+    Check,
+}
+
+/// One test-harness unit directory: its target key (profile, package, fingerprint file, kind) and
+/// the time cargo last wrote its fingerprint.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unit {
     pub dir: PathBuf,
-    pub key: (String, String, String),
+    pub key: (String, String, String, UnitKind),
     pub written: SystemTime,
 }
 
@@ -81,6 +89,19 @@ fn plain_children(dir: &Path) -> Vec<PathBuf> {
     fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok).map(|e| e.path()).filter(|p| plain_dir(p)).collect()
 }
 
+fn unit_kind(dir: &Path) -> UnitKind {
+    let out = dir.join("out");
+    if !plain_dir(&out) {
+        return UnitKind::Test;
+    }
+    let has_rmeta = fs::read_dir(&out)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .any(|e| e.path().extension().is_some_and(|ext| ext == "rmeta"));
+    if has_rmeta { UnitKind::Check } else { UnitKind::Test }
+}
+
 /// The test-harness units under `target/<profile>/build/<package>/<hash>/` of `target`. Each level
 /// (`target`, the profile, `build`, the package, the unit, `fingerprint`) must be a plain directory.
 pub fn scan(target: &Path) -> Vec<Unit> {
@@ -100,7 +121,8 @@ pub fn scan(target: &Path) -> Vec<Unit> {
                     continue;
                 }
                 if let Some((json, written)) = harness_json(&dir.join("fingerprint")) {
-                    out.push(Unit { dir, key: (profile.into(), pkg.clone(), json), written });
+                    let kind = unit_kind(&dir);
+                    out.push(Unit { dir, key: (profile.into(), pkg.clone(), json, kind), written });
                 }
             }
         }
@@ -111,7 +133,7 @@ pub fn scan(target: &Path) -> Vec<Unit> {
 /// The units to remove: of each target that has a variant written at or after `start`, every variant
 /// written before `start`. The newest variant of a target is never in the list.
 pub fn superseded(units: &[Unit], start: SystemTime) -> Vec<&Unit> {
-    let mut groups: BTreeMap<&(String, String, String), Vec<&Unit>> = BTreeMap::new();
+    let mut groups: BTreeMap<&(String, String, String, UnitKind), Vec<&Unit>> = BTreeMap::new();
     for u in units {
         groups.entry(&u.key).or_default().push(u);
     }
