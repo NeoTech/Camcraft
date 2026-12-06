@@ -17,7 +17,7 @@ mod fidelity;
 mod tools;
 
 pub use frame::{frame_for, NcFrame};
-pub use tools::{map_tools, NcTool, NcToolMap, NcToolSource};
+pub use tools::{map_tools, Installed, NcTool, NcToolMap, NcToolSource};
 
 use flecs_ecs::prelude::World;
 

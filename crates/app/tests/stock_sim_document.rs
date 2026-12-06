@@ -34,6 +34,10 @@ use camcraft_app::world::new_world;
 #[path = "stock_sim_document/nc_program.rs"]
 mod nc_program;
 
+// #5854: the NC simulation judges the installed holder body and neck.
+#[path = "stock_sim_document/nc_holder_body.rs"]
+mod nc_holder_body;
+
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()
         .into_iter()
