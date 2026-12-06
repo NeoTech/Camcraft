@@ -123,6 +123,7 @@ mod pocket_troch;
 mod predrilled;
 mod adaptive;
 mod adaptive_method;
+mod adaptive_helix_pitch;
 mod adaptive_predrilled;
 mod adaptive_troch;
 mod adaptive_avoid;
