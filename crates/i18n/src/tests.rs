@@ -68,7 +68,12 @@ fn a_system_locale_names_its_language() {
     for t in ["zh", "zh-CN", "zh_CN", "zh-Hans", "zh-Hans-CN", " ZH_cn "] {
         assert_eq!(Lang::from_tag(t), Some(Lang::ZhCn), "{t}");
     }
-    for t in ["en", "en-US", "en_GB"] {
+    // POSIX codeset / modifier suffixes are dropped before exact and primary
+    // matching, so a locale string still names the right row.
+    for t in ["zh.UTF-8", "zh_CN.UTF-8", "zh-CN@collation"] {
+        assert_eq!(Lang::from_tag(t), Some(Lang::ZhCn), "{t}");
+    }
+    for t in ["en", "en-US", "en_GB", "en_US.UTF-8"] {
         assert_eq!(Lang::from_tag(t), Some(Lang::En), "{t}");
     }
     for t in ["", "fr", "de-DE", "zz"] {

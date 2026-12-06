@@ -107,9 +107,15 @@ impl Lang {
     /// row does not steal `zh-CN`'s locale.
     #[must_use]
     pub fn from_tag(tag: &str) -> Option<Lang> {
-        let wanted = tag.trim();
+        let mut wanted = tag.trim();
         if wanted.is_empty() {
             return None;
+        }
+        // A locale often carries a codeset or modifier (`zh.UTF-8`,
+        // `zh_TW.UTF-8`, `de@collation`): drop those before matching, so an
+        // exact row still wins over a bare-primary fallback.
+        if let Some(i) = wanted.find(['.', '@']) {
+            wanted = &wanted[..i];
         }
         let normalise = |s: &str| s.replace('_', "-").to_ascii_lowercase();
         let wanted_norm = normalise(wanted);
@@ -237,9 +243,11 @@ fn catalog(lang: Lang) -> Result<&'static Catalog, &'static [String]> {
             })
             .collect()
     });
-    match &slots[lang.slot()] {
-        Ok(c) => Ok(c),
-        Err(why) => Err(why.as_slice()),
+    // `get` keeps an out-of-order registry `id` from panicking at startup.
+    match slots.get(lang.slot()) {
+        Some(Ok(c)) => Ok(c),
+        Some(Err(why)) => Err(why.as_slice()),
+        None => Err(&[]),
     }
 }
 
@@ -379,12 +387,14 @@ pub fn tr_owned(source: &str) -> String {
 
 /// Translate a `format!`-style template, then substitute its arguments.
 ///
-/// The **template** is the catalogue key, so wording (and argument order) can
-/// differ by language: `"Cut {} passes"` becomes `"切削 {} 刀"`. `{}` and
-/// `{name}` placeholders are filled in encounter order from `args`; `{{` /
-/// `}}` are literal braces. A missing key falls back to the English template,
-/// so this never shows a key or a blank. Arguments are already rendered
-/// strings, which keeps the call sites free of runtime format-string parsing.
+/// The **template** is the catalogue key, so wording can differ by language:
+/// `"Cut {} passes"` becomes `"切削 {} 刀"`. `{}` and `{name}` placeholders are
+/// filled in **encounter order** from `args` - names are labels for the
+/// reader, not a lookup - so a translation must keep the arguments in the
+/// same order as the English key (do not swap `{a}` and `{b}`). `{{` / `}}` are
+/// literal braces. A missing key falls back to the English template, so this
+/// never shows a key or a blank. Arguments are already rendered strings, which
+/// keeps the call sites free of runtime format-string parsing.
 ///
 /// # Examples
 /// ```
@@ -423,7 +433,9 @@ pub fn tf(template: &str, args: &[String]) -> String {
             i += 2;
             continue;
         }
-        let ch = rendered[i..].chars().next().expect("index is a char boundary");
+        // `i` advances by whole UTF-8 characters only, so this always has one;
+        // a malformed template must never take the window down (Prime Directive).
+        let Some(ch) = rendered[i..].chars().next() else { break; };
         out.push(ch);
         i += ch.len_utf8();
     }
