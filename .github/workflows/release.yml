@@ -17,18 +17,23 @@
 # unless `app_run_id` names an earlier run (the tag run of that release):
 # then `site` downloads that run's wasm-app artifact and serves it at app/
 # (docs/decisions/3276-site-app-artifact.md).
-# Graph (#125): windows, linux and macos start at once; AUR, snap
-# and flatpak follow Linux; publish waits for all six with !cancelled(),
-# puts every asset that was built on the release page and names any
-# platform whose build failed, so one broken package never withholds the rest.
-# Docs site (#688): `site` builds the Zola site in site/ from the same tree
-# alongside the platform builds; `pages` deploys it to GitHub Pages only on
-# a tag run and only once `publish` has put the release page up, so the
-# site's download links never point at a release that is not there.
-# Browser build (#1103): `wasm` builds the shell for wasm32 from the same
-# tree and hands the page folder to `site`, which serves it at app/. A
-# failed wasm build leaves app/ as the site's own "not part of this copy"
-# page and a warning in the run; the docs and the release go out anyway.
+# Graph (#125, #5833): platform builds -> publish -> wasm -> site -> pages.
+# `windows`, `linux` and `macos` start at once; `aur`, `snap` and `flatpak`
+# follow `linux`; `publish` waits for all six with !cancelled(), puts every
+# asset that was built on the release page and names any platform whose build
+# failed, so one broken package never withholds the rest.
+# Browser build (#1103, #5833): `wasm` waits for `publish` (whatever its
+# result, including skipped on a branch dispatch) so a failed browser build
+# never delays or marks red the run before packages are published. It builds
+# the shell for wasm32 from the same tree and hands the page folder to `site`,
+# which serves it at app/. A failed wasm build leaves app/ as the site's own
+# "not part of this copy" page and a warning in the run; the docs and the
+# release go out anyway.
+# Docs site (#688): `site` waits for `wasm` with !cancelled() and builds the
+# Zola site in site/ from the same tree; `pages` deploys it to GitHub Pages
+# only on a tag run after `publish` and `site` succeed (or on a `site_only`
+# dispatch from `site/*`), so the site's download links never point at a
+# release that is not there.
 name: Release
 on:
   push:
@@ -466,7 +471,10 @@ jobs:
     # rewrites for its flecs patch (#949) never reaches another job: only
     # target/web/ leaves it, as the wasm-app artifact. No rust-cache: tags
     # come weeks apart and an unused cache is evicted after 7 days.
-    if: ${{ !inputs.site_only }}
+    # #5833: runs after `publish` completes (succeeded, failed or skipped on a
+    # branch dispatch), and still skips on `site_only`.
+    needs: publish
+    if: ${{ !cancelled() && !inputs.site_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
