@@ -158,9 +158,15 @@ fn stock_hidden_in_a_cavity_above_the_asks_lowest_plane_is_convicted() {
 }
 
 #[test]
-fn the_same_walk_past_a_block_with_no_cavity_is_clean() {
+fn the_same_walk_past_a_block_with_no_cavity_hits_only_the_visible_stock() {
     // The floor filled up to the ledge: nothing hidden at any height
     // (under the part's own bottom apart, which the holder never nears).
+    // #4695: the walk descends, so the rest model also reads its start
+    // plane, Z 0, and law (c3) samples the block's walls there. Beside
+    // the block the stock stands uncut to Z 120, and the holder's
+    // bottom passes at Z 69..90: a stock hit that the plane law sees,
+    // with no hidden stock. Before #4695 no sample stood in that swing,
+    // so the verdict was clean. It is never a part hit.
     let w = walk_past(100.0);
-    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(w, vec![Warning::SweepHit { at: 0, part: false }], "{w:?}");
 }

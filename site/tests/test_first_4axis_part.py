@@ -98,7 +98,7 @@ UI_STRINGS = {
 NOT_UI = {
     "Tormach 770MX", "microARC 4", "Mount the machine.", "Pick the post.",
     "Set the unit.", "Import the model.", "Fit the stock.",
-    "Check the work offset.", "The heights are the same on each face.",
+    "Check the work offset.", "The stock top is the same on each face.",
     "The slot ends are typed in the tilted plane.",
     "The face opposite the top is A 0, B 180.", "The machine check.",
     "The index swing.", "Shank and holder.", "The index.", "The two notes",

@@ -54,3 +54,15 @@ pub(crate) fn value(state: &State, z: f64) -> String {
     };
     format!("{}{suffix}", camcraft_app::units::len(z, state.units(), 2))
 }
+
+/// The same text with the document unit after the number, for the heights
+/// key card's value column ("10.00 mm"); a tilted frame keeps its suffix
+/// after the unit.
+pub(crate) fn value_with_unit(state: &State, z: f64) -> String {
+    let (z, suffix) = match frame(state).ok().flatten().filter(|f| !f.is_upright()) {
+        Some(f) => (z - f.origin.z, " along tool axis"),
+        None => (z, ""),
+    };
+    let unit = state.units();
+    format!("{} {}{suffix}", camcraft_app::units::len(z, unit, 2), unit.suffix())
+}

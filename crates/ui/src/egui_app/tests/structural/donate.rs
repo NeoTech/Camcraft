@@ -115,10 +115,10 @@ fn layout_donate_top_right() {
             rect.left() > width * 0.75,
             "Donate stays in the right quarter at {width}"
         );
-        // The ribbon's top row, under the menu bar (#4484).
+        // #5232: a pill in the application bar, the window's top row.
         let bar = panes::menu_bar_h(&theme::current());
         assert!(
-            rect.top() >= bar && rect.bottom() <= 40.0 + bar,
+            rect.top() >= 0.0 && rect.bottom() <= 8.0 + bar + 1.0,
             "Donate stays in the top row at {width}: {rect:?}"
         );
         assert!(

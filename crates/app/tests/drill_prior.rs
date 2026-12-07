@@ -19,6 +19,12 @@ mod common;
 // ahead leaves.
 #[path = "drill_prior/auto_material.rs"]
 mod auto_material;
+#[path = "drill_prior/reamer_counterbore_ops.rs"]
+mod reamer_counterbore_ops;
+// #5180: a tap into a hole the program ahead has not drilled is refused.
+#[path = "drill_prior/tap_entry.rs"]
+mod tap_entry;
+mod thread_support;
 
 use flecs_ecs::prelude::World;
 

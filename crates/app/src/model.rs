@@ -19,10 +19,12 @@ mod chain_memo;
 mod patch_memo;
 mod geometry;
 mod toolpath;
+mod tool_attachment;
 
 pub use chain_memo::{chain_walks, resolve_chain};
 pub use patch_memo::{patch_builds, patch_rings, patches};
 pub use toolpath::toolpath_nonempty;
+pub use tool_attachment::{ToolAttachment, tool_attachment_of};
 pub use geometry::{feature_digests, features_of, features_of_local, features_of_shared, geometry_signature};
 use crate::tools::Tool;
 
@@ -113,6 +115,18 @@ pub fn find_by_name(world: &World, name: &str) -> Option<Entity> {
     found
 }
 
+/// A fresh stable entity key must not shadow an existing entity or a
+/// model-group display label. Load and undo restore names through
+/// [`spawn`], while every fresh-name constructor must use this door;
+/// otherwise a later project save refuses the duplicate name.
+#[must_use]
+pub fn name_is_free(world: &World, name: &str) -> bool {
+    find_by_name(world, name).is_none()
+        && !crate::model_group::groups(world)
+            .iter()
+            .any(|(_, group)| group.label == name)
+}
+
 /// Optional presentation data; old documents and test worlds use defaults.
 #[must_use]
 pub fn operation_meta_of(world: &World, entity: &Entity) -> OperationMeta {
@@ -169,6 +183,7 @@ pub fn is_model(world: &World, entity: &Entity) -> bool {
         && !crate::program_entry::is_entry(world, entity) // #155
         && !crate::sketch::is_sketch(world, entity) // #1862: a DXF profile is not a model
         && !crate::pattern_folder::is_pattern(world, entity) // #3012: a folder is a list row
+        && !crate::model_group::is_group(world, entity) // #4596: a browser group is not a body
 }
 
 /// The model's geometry revision counter (M3.1): `0` for an entity that

@@ -158,6 +158,10 @@ fn kind_slot(kind: ToolKind) -> usize {
         // with); `form_mill_tests` pins it, so it stays out of KINDS.
         ToolKind::Laser => 22,
         ToolKind::FormMill => 23,
+        // #3573: the reamer's and counterbore's laws are new too;
+        // `hole_kinds_tests` pins them.
+        ToolKind::Reamer => 24,
+        ToolKind::Counterbore => 25,
     }
 }
 
@@ -184,7 +188,9 @@ fn the_named_law_gives_the_old_verdict_everywhere() {
     let mut n = 0usize;
     // #3368: a flat or ball tip is new; `taper_tests` pins its rules.
     // #3369: a form mill is new too; `form_mill_tests` pins its rules.
-    for (name, base) in catalog().into_iter().filter(|(_, t)| t.tip_form.is_sharp() && t.form.is_none()) {
+    // #3573: a reamer and a counterbore are new too; `hole_kinds_tests` pins their rules.
+    let old = |t: &Tool| t.tip_form.is_sharp() && t.form.is_none() && !crate::hole_kinds::reads_tip_diameter(t.kind);
+    for (name, base) in catalog().into_iter().filter(|(_, t)| old(t)) {
         for kind in KINDS {
             let tool = Tool { kind, ..base.clone() };
             agree(&tool, name);

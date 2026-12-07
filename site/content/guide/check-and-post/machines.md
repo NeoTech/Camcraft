@@ -85,10 +85,30 @@ refusal only under the two speed fields, not under the spindle power field.
 The Machines file editor adds, moves and removes the axes of a machine.
 It also reverses a linear axis and sets the direction of a rotary axis.
 
-A machine file can state more limits of the control. The post reads them:
+For a trunnion or a tilting head, the **Rotaries and limits** group has the
+fields of each rotary: **pivot** and **offset** (three numbers, for example
+`0, 0, -80`), **zero offset** in degrees, and **rollover** (true or false).
+**Offset** is measured from the rotary that carries it, so only a rotary
+that a rotary carries has it. A machine with a rotary also has **Tool-tip
+control (RTCP)**: true when the control keeps the tool tip in place as the
+rotaries turn. An empty field means not stated.
 
+The post reads these control and tooling settings from the machine file.
+
+- `controller.haas_control` selects `classic` or `ngc` for the Haas post
+  when **Control generation** is set to **From machine**. The Haas VF-7
+  Classic template selects `classic`. If the field is absent, the post
+  uses NGC.
 - `controller.work_offset_max` is the last preset row of the control. The
   post refuses a higher work offset and names the setup.
+- `tooling.marking_head` states the marking head of a plasma, waterjet or
+  laser machine: `{ "dx": 2.0, "dy": -1.0, "on_code": 110, "off_code": 111 }`.
+  `dx` and `dy` are the position of the marking head from the cutting head,
+  in the length unit of the file. `on_code` and `off_code` are M code
+  numbers from 1 to 999. A code that the control already uses (M0-M9, M30,
+  M60, M200-M213) is refused by name, and so are two equal codes, an
+  offset of zero, and a marking head on a different machine kind. A Center
+  Punch that marks with the marking head needs this block.
 - `tooling.max_tool_number` is the highest tool number of the tool table.
   Both Heidenhain posts refuse a higher tool number by name.
 - `tooling.d_number: "tool-number"` makes the Siemens 840D post write a
@@ -98,9 +118,20 @@ A machine file can state more limits of the control. The post reads them:
 - `tooling.tool_change` can state a manual tool change: `manual` or
   `manual-retract-top`. A post that does not write that manual tool change
   refuses such a machine by name.
+- `tooling.manual_change_verified` states that a `manual-retract-top`
+  machine is checked for that procedure:
+  `{ "m92_is_change_position": true, "halts_on_m0": true }`. The first flag
+  says that the M92 Z datum is the upper tool change position. The second
+  flag says that the control stops the program at M0. Set each flag only
+  after you check it at the machine. The two Heidenhain posts refuse a
+  `manual-retract-top` machine unless both flags are true, and the message
+  names each missing flag. A project saved before this field keeps an older
+  copy of the machine without it, and the posts refuse that copy too. Load
+  the machine again from the machine library or its `.mch` file, then post.
 
 The **Fehlmann Picomax 55** file states its travel limits, rigid tapping,
-5 preset rows and tool numbers up to 254. The library also has the
+5 preset rows, tool numbers up to 254 and the two flags of its manual tool
+change. The library also has the
 **Haas VF-2SS YT** (`haas-vf2ssyt.mch`), with -508 to 508 mm of Y travel.
 
 In the browser's View controls, select **Show work envelope** to draw the
@@ -140,12 +171,22 @@ Rigid tapping uses G33.1 and requires stated rigid-tapping support and a
 spindle encoder. The generic file makes no such claim. Floating-holder
 tapping uses G84.
 
+The library also includes **Mikron WF3 DCM (LinuxCNC)**
+(`mikron-wf3-dcm-linuxcnc.mch`), a Mikron WF3 DCM retrofitted with
+LinuxCNC and EtherCAT servos, on the same **LinuxCNC** post. It states
+program-coordinate travel X and Y ±500 mm and Z ±350 mm, X and Z at
+3000 mm/min, Y at 2100 mm/min, a 3000 rpm ISO 40 spindle and flood coolant
+(M8). The tool change is manual. It states no rigid tapping: tap with a
+floating holder (G84) or thread mill, or state rigid tapping after you
+connect the spindle index. It states no safe retract, so the retract choice
+above applies to it too.
+
 ## Router
 
 A router declares `router` in its machine file. It follows the mill's
 operation, posting and safety rules, using its stated travel, spindle
-range and tool table. The Tormach 24R, xsTECH, Sienci AltMill, Shapeoko and X-Carve files
-declare this kind.
+range and tool table. The Tormach 24R, xsTECH, Sienci AltMill, Shapeoko, X-Carve and Genmitsu
+3030-PROVer Ultra files declare this kind.
 
 Router options stay on the **Milling** tab; there is no separate Router
 tab. On the Setups page, **Sheet job** groups the sheet size, thickness,
@@ -164,10 +205,12 @@ an out-of-travel move or excessive spindle rpm is refused by name.
 The library also supplies **Sienci AltMill 2x4**, **4x4** and **4x8**
 machines, paired with the **grblHAL** post. For hobby frames it supplies
 **Carbide 3D Shapeoko 5 Pro** (4x4, 4x2 and 2x2), **Inventables X-Carve
-2021 1000 mm** and **Inventables X-Carve Pro** (4x4 and 4x2), paired with
-the **Grbl 1.1** post. These files state only the travel and the spindle
-that the makers publish. They state no axis rates and no machine-Z retract,
-so the Z lift stays in the work offset, and each tool change is an M0 stop.
+2021 1000 mm**, **Inventables X-Carve Pro** (4x4 and 4x2) and **SainSmart
+Genmitsu 3030-PROVer Ultra**, paired with the **Grbl 1.1** post. These
+files state only the travel and the spindle that the makers publish (the
+3030-PROVer Ultra also states its 2,000 mm/min axis rate). They state no
+machine-Z retract, so the Z lift stays in the work offset, and each tool
+change is an M0 stop.
 **grblHAL 3-axis** and
 **TinyG 3-axis** are generic controller examples. Check their travel,
 spindle and retract settings against your actual machine before use. For a

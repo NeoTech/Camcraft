@@ -59,6 +59,7 @@ pub mod mcp;
 // #1945: AI provider endpoints, wire formats, keys and the HTTP client.
 pub mod ai;
 pub mod model;
+pub mod model_group;
 // #864: models imported coarser than the importer promises.
 pub mod model_fidelity;
 // #2996: what a model checked at reduced accuracy says.
@@ -91,6 +92,8 @@ pub use camcraft_motion::plasma;
 pub use camcraft_motion::{sheet, waterjet};
 // #4081: the laser profile generator (the waterjet's laws, its own voice).
 pub use camcraft_motion::laser;
+// #4587: the center punch generator (marks at circle centres).
+pub use camcraft_motion::sheet::punch as center_punch;
 pub use camcraft_motion::wire_edm;
 pub use camcraft_motion::probing;
 // #541: sinker EDM burn to depth.
@@ -115,12 +118,16 @@ pub mod raster;
 // #877: the theme and colour-vision mode, kept per user (not per project).
 pub mod prefs;
 mod prefs_setups;
+// #3812: the external MCP servers of prefs.json.
+mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
 pub mod update_check;
 pub mod recent;
 pub mod rest;
 pub mod ribbon;
 pub mod rotary_stack;
+// #3592: a setup's trunnion pivot and work datum.
+pub mod setup_trunnion;
 // #2772 parts 1-2: the stated rotation-axis resolver (the op's own
 // direction, else the machine's stated rotary line, through the WCS).
 pub mod rotary_stated;
@@ -128,6 +135,10 @@ pub mod schema;
 pub mod script;
 // #1862: DXF profiles placed on a setup's stock, and the virtual model reference.
 pub use camcraft_geometry::sketch_data;
+// #4581: layer moves and part splits of a sketch.
+pub use camcraft_geometry::sketch_edit;
+// #3194: shapes stated by their dimensions, compiled to sketch outlines.
+pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
@@ -153,6 +164,8 @@ pub mod setup_post_options;
 pub mod setup_workholding;
 // #3070: the guided sheet job - stock, Z zero, allowance, clamp plane.
 pub mod sheet_job;
+// #3406: part-in-spindle mode on a mill - lathe tools on the table.
+pub mod part_in_spindle;
 pub mod setup_sheet;
 // #320: a setup's stock source - its own, or what the setup before leaves.
 pub mod setup_stock;
@@ -182,6 +195,7 @@ pub mod stock_play_worker;
 pub mod stock_turn;
 pub mod stock_view;
 pub mod tool_library;
+pub mod tool_picker_inputs;
 pub mod tool_table;
 pub mod tool_list;
 pub mod tool_list_export;
@@ -197,6 +211,7 @@ pub use camcraft_tools::undercut;
 pub use camcraft_tools::orientation;
 pub use camcraft_tools::catalog_fields;
 pub use camcraft_tools::cutting_rows as tool_cutting_rows;
+pub use camcraft_tools::turning_data;
 pub use camcraft_tools::waterjet as waterjet_tools;
 // #4081: the laser head's constructor and door.
 pub use camcraft_tools::laser as laser_tools;

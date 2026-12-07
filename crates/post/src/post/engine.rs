@@ -140,6 +140,9 @@ pub fn run_program_with(
     // #1386: Explain G-code on a script that states no comment form is
     // refused by name here, before any hook runs.
     let explain_form = super::explain::form(&mut s, options)?;
+    // #4486: a part-in-spindle section is checked, and a +X table
+    // station mirrored in X, before any other frame pass reads it.
+    let records = super::table_station::apply(records, &mut s)?;
     // #1649 / #2476: mirror each flipped WCS section and express its yaw
     // in that frame. The rotation below then gives R(-yaw') F = F R(-yaw).
     let records = super::wcs_flip::apply(records, &s)?;
@@ -150,9 +153,13 @@ pub fn run_program_with(
     // #374: an inverted machine axis - the one place the stream is
     // mirrored into the controller's frame, or refused by name.
     let records = super::invert::apply(records, mch, &s)?;
+    let (records, trunnion) = super::trunnion_ik::apply(records, mch, &mut s)?; // #3590 non-RTCP AC
     // #3477: a section that opens upright after a tilted section, on a
     // script that does not declare the return - refused by name below.
     let upright = super::upright_after_tilt::refusal(&mut s, &records)?;
+    // #3592: a setup's trunnion pivot or work datum on a script that does
+    // not read it would post on the machine file's datum - refused by name.
+    let mount = super::trunnion_mount::refusal(&mut s, mch, &records)?;
     s.set_machine(&machine::flatten(mch))?;
     // #1882: the cut XY box, published before `onOpen`.
     s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)))?;
@@ -186,6 +193,8 @@ pub fn run_program_with(
     let mut warnings = Vec::new();
     let mut base: BTreeMap<String, Value> = BTreeMap::new();
     let mut pos = (0.0f64, 0.0f64, 0.0f64);
+    // #4680: `pos` falls back to nominal points; this tracks what is known.
+    let mut known = super::arc_start::ArcStart::default();
     let mut line_map: Vec<LineInfo> = Vec::new();
     let mut blocks: Vec<TraceBlock> = Vec::new();
     if head > 0 {
@@ -223,6 +232,7 @@ pub fn run_program_with(
                     value
                 };
                 base.insert(name.clone(), value.clone());
+                known.param(name, value.as_f64());
                 match name.as_str() {
                     "StartX" => pos.0 = value.as_f64().unwrap_or(0.0),
                     "StartY" => pos.1 = value.as_f64().unwrap_or(0.0),
@@ -316,6 +326,11 @@ pub fn run_program_with(
                         "{who}runs a left-hand-cut mill that needs the spindle reversed (M04), but this post script does not declare millSpindleReverse - it would turn the cutter backwards"
                     ));
                 }
+                // #5137: a left-hand tap through a script that cannot
+                // write a left-hand cycle would tap right-hand (G84).
+                if name == super::tap_hand::PARAM && super::tap_hand::asks_left(value) && !s.voices_left_hand_tapping() {
+                    warnings.push(super::tap_hand::unvoiced(base.get("OperationName").and_then(Value::as_str).unwrap_or("")));
+                }
                 s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
                 s.call("onParameter", &format!("{}, {}", json!(name), value))?;
                 if name == "SpindleSpeed" {
@@ -347,6 +362,9 @@ pub fn run_program_with(
                 // last record's (a header the previous ENDSECTION cleared).
                 if *begin {
                     s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
+                    // #4417: nothing is held at a section's start, as the
+                    // machine check starts each toolpath (`JointTrack`).
+                    s.eval_src("_tiltHeld = null;")?;
                 }
                 s.call(if *begin { "onSection" } else { "onSectionEnd" }, "")?;
                 if !*begin {
@@ -371,22 +389,42 @@ pub fn run_program_with(
                     super::cnc_torch::fire(&mut s, t)?;
                 }
             }
+            Record::Mark => {
+                // #4587: a mark at the point the last motion ended at.
+                if torch.mark(&s, &base, &mut warnings) {
+                    s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
+                    s.set_current(pos.0, pos.1, pos.2)?;
+                    s.call("onMark", "")?;
+                }
+            }
+            Record::Signal(g) => {
+                // #4583: a THC lock or a named signal inside a lit span.
+                if torch.signal(g, &s, &base, &mut warnings) {
+                    s.set_properties(&merged(&base, &g.props(), pos))?;
+                    s.set_current(pos.0, pos.1, pos.2)?;
+                    super::cnc_signal::fire_signal(&mut s, g)?;
+                }
+            }
+            // #4680: a saved stream can hold an arc that the writer
+            // refuses. Its start is a nominal point at best, so a short
+            // arc could post as a full circle. Refuse it, never guess.
+            Record::Move(m) if m.center.is_some() && known.start().is_none() => {
+                warnings.push(super::arc_start::warning(i + 1));
+                swallow = true;
+            }
             Record::Move(m) => {
                 if m.kind == MoveKind::Rapid {
                     torch.rapid(&base, &mut warnings);
                     jet.rapid(&base, &mut warnings);
                 }
-                // #1882: under `linearizeArcs` an arc posts as its chords.
-                let pieces = match (chord_tol, m.center) {
-                    (Some(t), Some(_)) => super::program_bounds::arc_pieces(pos, m, t)?,
-                    _ => vec![m.clone()],
-                };
+                let pieces = super::program_bounds::pieces(pos, m, chord_tol)?; // #1882
                 let mut at = pos;
                 for (k, piece) in pieces.iter().enumerate() {
                     let mut p = piece.props();
                     // A chord must retain the complete move's Z change for
                     // posts that refuse a non-planar cut before writing XY.
                     p.insert("OriginalZChange".into(), json!(m.z - pos.2));
+                    super::trunnion_ik::extend(&mut p, &trunnion, i);
                     s.set_properties(&merged(&base, &p, at))?;
                     s.set_current(at.0, at.1, at.2)?;
                     let cmd = p.get("command").cloned().unwrap_or(Value::Null);
@@ -408,6 +446,7 @@ pub fn run_program_with(
                     at = (piece.x, piece.y, piece.z);
                 }
                 pos = (m.x, m.y, m.z);
+                known.reach([m.x, m.y, m.z]);
             }
             Record::Waterjet(w) => {
                 jet.header(&s, &base, &mut warnings);
@@ -457,6 +496,7 @@ pub fn run_program_with(
                 // The canned cycle retracts to its R plane; the chain
                 // continues from there.
                 pos = (c.x, c.y, c.r_z);
+                known.reach([c.x, c.y, c.r_z]);
             }
             Record::Part { loading, advance } => {
                 // A lifecycle event, like SECTION: it commands no
@@ -540,6 +580,7 @@ pub fn run_program_with(
                 // The machine stops where the stylus trips: nominally
                 // the expected point the chain continues from.
                 pos = (t.expect[0], t.expect[1], t.expect[2]);
+                known.probe();
             }
             Record::Retreat(r) => {
                 if !s.hook_exists("onProbeRetreat") {
@@ -553,6 +594,7 @@ pub fn run_program_with(
                     s.call("onProbeRetreat", "")?;
                 }
                 pos = (r.expect[0], r.expect[1], r.expect[2]);
+                known.probe();
             }
             Record::Guard(g) => {
                 // A protected positioning move (#174): no PRELUDE
@@ -573,6 +615,7 @@ pub fn run_program_with(
                     }
                 }
                 pos = (g.to[0], g.to[1], g.to[2]);
+                known.probe();
             }
             Record::Found(f) => {
                 if !s.hook_exists("onProbeResult") {
@@ -648,6 +691,7 @@ pub fn run_program_with(
     let (out, msgs) = s.drain()?;
     warnings.extend(msgs);
     warnings.extend(upright);
+    warnings.extend(mount);
     if fail_on_warning && !warnings.is_empty() {
         return Err(PostError::Refused(warnings.join("; ")));
     }

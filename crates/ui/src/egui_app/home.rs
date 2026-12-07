@@ -1,4 +1,4 @@
-//! The start page (#2384): a Home button in the top band, beside Donate,
+//! The start page (#2384): a Home button in the application bar (#5232),
 //! and a page over the dock that lists the recent projects. A click on a
 //! project opens it through Open's own command (`OpenRecent`, so the
 //! unsaved-changes prompt is Open's); a gone file is greyed and names
@@ -7,21 +7,18 @@
 //! any command), so a refused open or a cancelled prompt keeps it up.
 //! The page and its door are view state: no command, no undo. The list
 //! is the user's recent list (#662, user settings), never the project.
-//! Provenance: our own page over our own recent list; the glyph is
-//! Tabler's home outline (MIT, assets/ui/LICENSES.md). No HSMWorks or
+//! Provenance: our own page over our own recent list. No HSMWorks or
 //! SolidCraft material.
 
 use camcraft_app::recent::{RecentEntry, RecentKind};
-use egui::{Button, Image, Rect, RichText, Ui, Vec2};
+use egui::{Button, RichText, Ui};
 
-use super::contrast;
-use super::icons::{Icon, IconSet};
 use super::layout::{Action, ActionKind, BarInks, action_bar};
 use super::theme::Tokens;
 use crate::actions;
 use crate::state::{CommandKind, State};
 
-/// The top-band button (and its AccessKit label).
+/// The application bar's button (and its AccessKit label).
 pub(crate) const HOME: &str = "Home";
 /// The page's heading.
 pub(crate) const TITLE: &str = "Recent projects";
@@ -82,27 +79,10 @@ pub(crate) fn shown_path(path: &std::path::Path) -> String {
     }
 }
 
-/// The Home button, right-aligned so that its right edge is `right`, in
-/// the top band. Returns its left edge. A click shows or hides the page.
-pub(super) fn button(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>, band: Rect, right: f32) -> f32 {
-    let label = RichText::new(HOME).size(pal.font_label).color(pal.text);
-    let button = match icons.and_then(|set| set.texture(Icon::Home)) {
-        Some(texture) => Button::image_and_text(Image::new(texture).fit_to_exact_size(Vec2::splat(16.0)).tint(pal.text), label),
-        None => Button::new(label),
-    };
-    let up = is_open(state);
-    let text_w = ui
-        .painter()
-        .layout_no_wrap(HOME.into(), egui::FontId::proportional(pal.font_label), pal.text)
-        .size()
-        .x;
-    let width = text_w + 24.0 + 2.0 * pal.button_padding_x;
-    let rect = Rect::from_min_max(egui::pos2(right - width, band.top() + 2.0), egui::pos2(right, band.bottom() - 2.0));
-    let tip = if up { "Back to the project" } else { "Recent projects and the start page" };
-    if ui.put(rect, button.selected(up)).on_hover_text(tip).clicked() {
-        if up { close(state) } else { open(state) }
-    }
-    rect.left()
+/// The Home button of the application bar (#5232): a click shows or
+/// hides the page. View state only.
+pub(super) fn toggle(state: &mut State) {
+    if is_open(state) { close(state) } else { open(state) }
 }
 
 /// What a click on the page asks for.
@@ -122,7 +102,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         ui.label(RichText::new(TITLE).size(pal.font_label * 1.4).strong().color(pal.text));
         ui.add_space(pal.item_spacing_y * 2.0);
         if entries.is_empty() {
-            ui.label(RichText::new(NO_RECENT).color(pal.text_faint));
+            ui.label(RichText::new(NO_RECENT).color(pal.text_dim));
         }
         for e in &entries {
             ui.horizontal(|ui| {
@@ -131,14 +111,14 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 let path = shown_path(&e.path);
                 let clicked = resp.clicked();
                 resp.on_hover_text(&path).on_disabled_hover_text(e.refusal(RecentKind::Project));
-                ui.label(RichText::new(path).size(pal.font_row).color(pal.text_faint));
+                ui.label(RichText::new(path).size(pal.font_row).color(pal.text_dim));
                 if clicked {
                     pick = Some(Pick::Recent(e.path.clone()));
                 }
             });
         }
         ui.add_space(pal.item_spacing_y * 2.0);
-        let inks = BarInks { accent: pal.accent, on_accent: contrast::on_fill(pal.accent), danger: pal.text };
+        let inks = BarInks { danger: pal.text };
         let bar = [
             Action { label: OPEN, kind: ActionKind::Primary, enabled: true, hint: Some("Choose a project file"), why_not: None },
             Action { label: NEW, kind: ActionKind::Secondary, enabled: true, hint: Some("Start an empty project"), why_not: None },
@@ -150,6 +130,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             Some(2) => Some(Pick::Back),
             _ => None,
         });
+        super::tips::start_tip(ui, state);
     });
     match pick {
         // The page stays up until the document changes: a refused open

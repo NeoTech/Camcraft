@@ -44,15 +44,15 @@ fn expected(file: &str, n: u32) -> String {
     match file {
         "heidenhain.cps" => format!("Q339={n}"),
         "sinumerik.cps" if n > 4 => format!("G{}", 500 + n),
-        "tormach.cps" if n > 9 => format!("G54.1 P{n}"),
-        "tormach.cps" | "tormach-lathe.cps" if n > 6 => format!("G59.{}", n - 6),
+        "tormach.cps" | "tormach-plasma.cps" if n > 9 => format!("G54.1 P{n}"),
+        "tormach.cps" | "tormach-lathe.cps" | "tormach-plasma.cps" if n > 6 => format!("G59.{}", n - 6),
         _ => format!("G{}", 53 + n),
     }
 }
 
 fn max_of(file: &str) -> u32 {
     match file {
-        "tormach.cps" => 500,
+        "tormach.cps" | "tormach-plasma.cps" => 500,
         "tormach-lathe.cps" => 9,
         _ => 6,
     }
@@ -99,6 +99,8 @@ fn run(file: &str, cps: &str, wcs: Value) -> engine::PostOutput {
             pierce_delay: None,
             auto_feed: true,
             reversed: false,
+            edge_start: false,
+            mark: None,
         });
         engine::run(cps, &mch, &section(wcs.clone(), Some(header)))
     } else {

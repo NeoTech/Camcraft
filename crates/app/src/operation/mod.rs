@@ -68,6 +68,8 @@ use crate::verify::{self, VerifyContext, Warning};
 
 mod heights;
 pub use heights::*;
+mod radial_heights;
+pub use radial_heights::{RadialContext, ResolvedRadial, radial_context, radial_context_about, radial_fields, radial_gate, resolve_one, resolve_radial};
 mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
@@ -80,7 +82,9 @@ pub mod tool_law;
 pub mod tool_gate;
 mod params;
 mod hole_digest;
+mod hole_openings;
 mod slot_fit;
+pub mod slot_floor;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod stamp;
@@ -124,9 +128,14 @@ pub mod plasma_op;
 pub mod waterjet_op;
 // #4081: the laser profile's seed and generation glue.
 pub mod laser_op;
+// #4081: the laser profile's contours from a whole placed DXF profile.
+mod laser_sketch;
+// #4587: the center punch's seed and generation glue.
+pub mod punch_op;
 // #894: the thread-milling operation's door, kernel plan and its two verdict readings.
 pub mod thread_op;
 mod thread_entry;
+mod tap_entry;
 mod thread_r_plane;
 // #985: external threads - the boss door, the crest region, the neighbour law.
 mod thread_boss;
@@ -183,6 +192,7 @@ use stitch::*;
 mod stitch_cross;
 use stitch_cross::*;
 mod open_band;
+mod open_edge;
 mod run_out;
 use run_out::*;
 mod area;
@@ -218,7 +228,14 @@ pub use sketch_memo::{
     display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds, sketch_z_fresh_reads,
 };
 mod contour_sketch;
+mod contour_sketch_open;
+mod contour_chain_rows;
+pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_pick_sane};
+mod chamfer_sketch;
+pub(crate) use chamfer_sketch::is_sketch_chamfer;
+pub(crate) mod area_sketch;
 mod finish_clip;
+mod finish_picks;
 mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;
@@ -271,6 +288,7 @@ mod predrilled_entry_tests;
 #[cfg(test)]
 mod authored_law_tests;
 mod rotary_law;
+mod rotary_window;
 pub(crate) mod spindle_law;
 pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
 mod rotary_gate;

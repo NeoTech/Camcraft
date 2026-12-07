@@ -13,8 +13,10 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{CycleKind, MoveKind, Toolpath};
 use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
 };
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -71,6 +73,10 @@ fn fresh_tap_world() -> (World, History) {
         .expect("catalog TAP-M4");
     history.execute(&world, AddTool::new(&world, TOOL, tap).expect("tap tool"));
     history.execute(&world, ImportModel::from_mesh("block", block_with_hole(3.0)));
+    // #5180 (by design): the stock is the block itself, so its hole is
+    // open to the tap; a setup with no stock is never air to a tap.
+    let stock = SetStock::new(&world, StockShape::FromModel { source: "block".into() }, Location::default());
+    history.execute(&world, stock.expect("stock from the block"));
     (world, history)
 }
 

@@ -1,5 +1,5 @@
 {
-  "version": 84,
+  "version": 85,
   "entities": [
     {
       "name": "2D Pocket1",
@@ -49,7 +49,7 @@
             "optimal_load": 0.1464466094067262
           }
         },
-        "stamp": 3916924057323362150,
+        "stamp": 17438926463839137704,
         "cache": {
           "moves": [
             {
@@ -6445,7 +6445,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 8251202700253100815,
+        "stamp": 2788241192961892055,
         "cache": {
           "moves": [
             {
@@ -6864,7 +6864,7 @@
             }
           ],
           "notes": [
-            "through holes run 2.803 mm past the part bottom (Break-through), the deepest to Z-2.803",
+            "through holes run 2.803 mm past the part bottom (Break-through 1.000 mm from the full diameter, plus the 1.803 mm drill point), the deepest to Z-2.803",
             "Break-through below stock: the through hole at (38.000, 23.000) runs to Z-2.803, 2.803 mm under the stock bottom Z0.000 - whatever the stock sits on is cut there; model the parallels, spoil board or fixture under it so the fixture laws judge it, or lower the Break-through"
           ]
         }
@@ -6974,7 +6974,7 @@
             "climb": true
           }
         },
-        "stamp": 12214707189889349724,
+        "stamp": 7242940572757418409,
         "cache": {
           "moves": [
             {

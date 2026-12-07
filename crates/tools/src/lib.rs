@@ -62,6 +62,8 @@ pub mod tools;
 pub mod taper;
 // #3369: a form mill's outline, pilot bearing and router bit presets.
 pub mod form_mill;
+// #3573: the reamer and counterbore kinds.
+pub mod hole_kinds;
 // #1186: the tool sanity law, said by name.
 pub mod tool_sanity;
 // #2566: machine controller tool tables (Tormach PathPilot CSV, Hurco WinMax TCM).
@@ -71,6 +73,14 @@ mod tool_table_hurco_export;
 mod tool_table_pathpilot;
 mod tool_table_pathpilot_desc;
 mod tool_table_xml;
+#[cfg(test)]
+mod tool_table_xml_tests;
+/// The small W3C XML 1.0 tree reader of the controller tool tables (no
+/// DTD, no entity declarations, nesting limit), shared with the URDF
+/// machine-model reader of `camcraft-sim` (#3640).
+pub mod xml {
+    pub use crate::tool_table_xml::{parse_xml, XmlNode, MAX_XML_DEPTH};
+}
 // #891: turning surface speed, feed per rev and the max-rpm clamp.
 pub mod turning_data;
 
@@ -99,6 +109,12 @@ mod tool_assembly_tests;
 pub mod lathe_assembly;
 #[cfg(test)]
 mod lathe_assembly_tests;
+#[cfg(test)]
+mod lathe_assembly_sleeve_tests;
+#[cfg(test)]
+mod lathe_assembly_chain_tests;
+#[cfg(test)]
+mod lathe_assembly_side_tests;
 // #3643: a component body from a STEP, STL or OBJ file, placed by its
 // own mounting frame (MCS or MCS_INSERT), never smaller than the steel.
 pub mod mesh_body;

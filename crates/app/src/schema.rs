@@ -139,6 +139,13 @@ pub struct StepSource(pub String);
 pub struct ModelSource {
     pub path: String,
     pub sha256: String,
+    /// #3691: the folder that a relative `path` is read against. `None`
+    /// is the folder of the open project file (#3686), which is what each
+    /// loaded or new link means. A save into another folder writes the
+    /// text again and records the folder here, so an undo, a redo or a
+    /// save from another door (live MCP) reads the same file. Never saved:
+    /// the project file holds the text, read against its own folder.
+    pub base: Option<std::path::PathBuf>,
 }
 
 /// The hole of a model imported from a STEP closed shell that meshes open
@@ -205,6 +212,9 @@ pub struct StockDef {
 pub struct StockSourceOnly {
     pub source: String,
     pub print: GeomPrint,
+    /// Per-session acknowledgement to report unchanged deficits in
+    /// this incoming stock separately. Opening a project clears it.
+    pub incoming_stock_print: Option<GeomPrint>,
 }
 
 /// #2015: the workpiece material a setup's stock states. Rides the stock
@@ -247,11 +257,16 @@ pub struct GeomPrintMemo {
 /// source units, the join tolerance, the chains and the import summary;
 /// it is shared (`Arc`) and freed when the last holder goes. Written only
 /// by `ImportDxf`, `InsertText` (#2679: typed text as engraving strokes),
-/// `MoveSketch`, `DeleteEntity` and the project loader.
+/// `MoveSketch`, `CreateSketchRecipe` and `EditSketchRecipe` (#3194),
+/// `MoveChainsToLayer` and `SplitSketch` (#4581), `DeleteEntity` and the
+/// project loader. `recipe` is the shape a
+/// recipe profile was made from; `data` is always that recipe's outline.
+/// A drawing or a text has no recipe.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct Sketch {
     pub setup: Option<String>,
     pub data: std::sync::Arc<crate::sketch_data::SketchData>,
+    pub recipe: Option<crate::sketch_recipe::SketchRecipe>,
 }
 
 /// Unit tag marking an entity as a work coordinate system origin: a
@@ -282,6 +297,14 @@ pub struct ToolDef {
     /// import to the lowest unused number in `1-99999` and frozen at legacy
     /// list position on pre-#2442 load; changed only through `SetToolNumber`.
     pub number: Option<u32>,
+}
+
+/// Signals writes to the tool picker inputs. The observers start on first
+/// use; neither the counters nor the observers are saved.
+#[derive(Component, Clone, Default)]
+pub struct ToolPickerRevisions {
+    pub(crate) tools: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub(crate) machines: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// A tool's modelled body (#368): a holder or assembly mesh (a vendor
@@ -370,18 +393,31 @@ pub struct DocumentComponent {
     /// frame) for a turning stack. A spindle stack refuses a row that
     /// has one by name; it is never dropped in silence.
     pub lathe_body: Option<camcraft_tools::lathe_assembly::LatheBody>,
+    /// #3643: the mesh file the row's body was read from. The body itself
+    /// is in `geometry` (spindle) or `lathe_body` (lathe); this record
+    /// only says where it came from, and holds while those are unchanged.
+    pub mesh: Option<ComponentMesh>,
 }
 
 impl DocumentComponent {
-    /// A row with no library link, no cutter facts, no running data and
-    /// no lathe body.
+    /// A row with no library link, no cutter facts, no running data, no
+    /// lathe body and no mesh record.
     #[must_use]
     pub fn new(
         component: camcraft_tools::component::ToolComponent,
         geometry: camcraft_tools::component_geometry::ComponentGeometry,
     ) -> Self {
-        Self { component, geometry, library_ref: None, milling: None, running: None, lathe_body: None }
+        Self { component, geometry, library_ref: None, milling: None, running: None, lathe_body: None, mesh: None }
     }
+}
+
+/// #3643: where a component's body came from: the mesh file's name (for
+/// display only; the file is not read again) and the frames the user
+/// stored for an STL or OBJ (none for a STEP, which states its own).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ComponentMesh {
+    pub source: String,
+    pub frames: Vec<(String, camcraft_tools::frame::Frame)>,
 }
 
 /// #3645: a document component's link to the user component library:
@@ -482,6 +518,19 @@ pub struct ToolAssembly(pub Vec<AssemblyLink>);
 /// through-cut allowance, XY zero, clamp clearance); `None`, the default
 /// and every earlier file, states none. Read through [`crate::sheet_job`];
 /// written only by `SetSheetJob` and the project loader.
+/// `part_in_spindle` (#3406) is a mill setup's part-in-spindle mode: the
+/// mill spindle holds the stock, and lathe tools stand on the table at
+/// their own work offsets. `None`, the default and every earlier file,
+/// states none. Read through [`crate::part_in_spindle`]; written only by
+/// `SetPartInSpindle`, `SetTableStation` and the project loader.
+/// `trunnion_pivot` and `work_datum` (#3592) are the setup's trunnion
+/// mount: where the AC trunnion's `A` pivot stands on the table for this
+/// setup (machine coordinates, mm; it wins over the machine file's
+/// `A.pivot`), and the point the work offset is set on. `None`, the
+/// default and every earlier file, states none: the machine file's pivot,
+/// the datum on the `C` platter centre. Read through
+/// [`crate::setup_trunnion`]; written only by `SetSetupTrunnion`, the
+/// datum transfer and the project loader.
 /// `order` (#3447) is the setup's place in the program: `CreateSetup`
 /// writes the next number, so a setup added later posts later whatever
 /// its name. `None`, every earlier file, sorts first and by name
@@ -503,6 +552,9 @@ pub struct SetupDef {
     pub nose_to_axis: Option<f64>,
     pub workholding_max_rpm: Option<f64>,
     pub sheet_job: Option<crate::sheet_job::SheetJob>,
+    pub part_in_spindle: Option<crate::part_in_spindle::PartInSpindle>,
+    pub trunnion_pivot: Option<[f64; 3]>,
+    pub work_datum: Option<crate::setup_trunnion::WorkDatum>,
     pub order: Option<u32>,
 }
 
@@ -643,6 +695,19 @@ pub struct PatternDef {
     pub members: Vec<String>,
     /// 1-based copy numbers left out of the program.
     pub disabled_instances: Vec<u32>,
+}
+
+/// Persistent organisation for ordinary part models. The entity's [`Name`]
+/// is the stable key; the label and member list are document data, not CAM
+/// geometry. A group has one membership owner and no transform of its own.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct ModelGroupDef {
+    /// User-facing Browser label.
+    pub label: String,
+    /// Stable display position among model groups.
+    pub order: u32,
+    /// Member model keys, in Browser order.
+    pub members: Vec<String>,
 }
 
 /// The cached result of generating an operation: the path plus the
@@ -1063,6 +1128,7 @@ pub fn register_schema(world: &World) {
     world.component::<Sketch>();
     world.component::<WcsFlip>();
     world.component::<ToolDef>();
+    world.component::<ToolPickerRevisions>();
     world.component::<ToolBody>();
     world.component::<ToolCutter>();
     world.component::<DocumentComponents>();
@@ -1071,6 +1137,7 @@ pub fn register_schema(world: &World) {
     world.component::<OperationMeta>();
     world.component::<ProgramEntry>();
     world.component::<PatternDef>();
+    world.component::<ModelGroupDef>();
     world.component::<Toolpath>();
     world.component::<Units>();
     world.component::<MachineDef>();

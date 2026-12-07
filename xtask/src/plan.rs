@@ -16,13 +16,18 @@ pub const SLOW_BINARIES: &[&str] = &[
 ];
 /// Crate dirs in dependency order. kernel builds a C chain (truck dev-dep) and its debug suites take
 /// about 3 min: batch runs them since #1702, so the post-merge gate finds a kernel failure before a cut.
-pub const BATCH_CRATES: &[&str] = &["geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "motion", "app", "gpu", "ui-kit"];
+pub const BATCH_CRATES: &[&str] = &[
+    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
+];
 pub const ALL_CRATES: &[&str] = &[
-    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "motion", "app", "gpu", "ui-kit", "ui",
+    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
+    "ui",
 ];
 /// A touch to a shared crate (or the workspace manifest) makes quick a batch.
 pub const SHARED: &[&str] = &["geometry", "cl"];
-pub const CLIPPY: &[&str] = &["geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "motion", "app", "gpu", "ui-kit", "ui"];
+pub const CLIPPY: &[&str] = &[
+    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "ui",
+];
 pub const J: &str = "6";
 pub const T: &str = "--test-threads=6";
 
@@ -192,7 +197,7 @@ pub fn batch(root: &Path) -> Plan {
 }
 
 /// Crate dirs whose `#[ignore]`d tests run in release (the heavy lanes).
-pub const HEAVY_CRATES: &[&str] = &["kernel", "motion", "app"];
+pub const HEAVY_CRATES: &[&str] = &["kernel", "geometry", "motion", "app"];
 
 /// True when the integration binary `b` can hold an `#[ignore]`d test. The entry file and each module
 /// file it declares are read (`suites::sources`), for a flat suite (`tests/<b>.rs`) and a directory suite

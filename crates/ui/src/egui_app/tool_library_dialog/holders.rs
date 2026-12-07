@@ -26,7 +26,7 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use egui::{Key, RichText, Ui, WidgetInfo, WidgetType};
+use egui::{Key, RichText, Ui, WidgetInfo, Role};
 
 use camcraft_app::component::ComponentKind;
 use camcraft_app::component_library::BUILTIN_PREFIX;
@@ -61,7 +61,8 @@ pub(crate) const IMPORT_HINT: &str =
 pub(crate) const EXPORT_HINT: &str = "write the user holders of this document to a holder file (.camcomponents)";
 /// The column heads.
 pub(crate) const HEADS: [&str; 7] = ["Name", "Taper", "Clamp", "Clamps Ø", "Gauge length", "Largest Ø", "Used by"];
-const TAPER_W: f32 = 170.0;
+/// #4456: narrow enough that the Used by column stays in the window.
+const TAPER_W: f32 = 140.0;
 
 /// One library holder as the list shows it.
 #[derive(Clone, Debug)]
@@ -170,6 +171,7 @@ pub(crate) fn clamp_text(e: &HolderEntry) -> String {
         Clamp::Er(er) => format!("{} collet", er.name),
         Clamp::Weldon { .. } => "Weldon side lock".to_owned(),
         Clamp::Shrink { .. } => "shrink fit".to_owned(),
+        Clamp::Hydraulic { .. } => "hydraulic expansion".to_owned(),
     }
 }
 
@@ -177,7 +179,7 @@ pub(crate) fn clamp_text(e: &HolderEntry) -> String {
 pub(crate) fn range_text(e: &HolderEntry, u: Unit) -> String {
     match e.clamp {
         Clamp::Er(er) => format!("{} – {}", units::len(er.min_bore, u, 2), units::len(er.max_bore, u, 2)),
-        Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } => units::len(bore, u, 3),
+        Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => units::len(bore, u, 3),
     }
 }
 
@@ -271,7 +273,7 @@ fn header_row(ui: &mut Ui, filter: &mut String, hits: &HolderHits) -> Clicks {
     ui.horizontal(|ui| {
         let w = (ui.available_width() - 420.0).max(140.0);
         let r = ui.add(egui::TextEdit::singleline(filter).hint_text(SEARCH_HINT).desired_width(w));
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, SEARCH));
+        r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, SEARCH));
         let r = r.on_hover_text("each word must match: the taper, the clamp, a bore or collet size, the name (\"BT40 ER32\", \"shrink 12\"); Esc clears");
         if (r.has_focus() || r.lost_focus()) && ui.input(|i| i.key_pressed(Key::Escape)) {
             filter.clear();
@@ -352,7 +354,7 @@ fn taper_column(ui: &mut Ui, rows: &[Row], machine: Option<&str>, picked: Option
 /// user opened.
 fn table(ui: &mut Ui, rows: &[Row], users: &HashMap<String, Vec<String>>, machine: Option<&str>, hits: &HolderHits, u: Unit) -> Option<String> {
     let mut open = None;
-    egui::Grid::new("tool_library_holder_rows").striped(true).show(ui, |ui| {
+    egui::Grid::new("tool_library_holder_rows").striped(true).spacing([6.0, 4.0]).show(ui, |ui| {
         for h in HEADS {
             ui.label(RichText::new(h).strong());
         }

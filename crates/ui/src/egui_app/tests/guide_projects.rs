@@ -194,7 +194,7 @@ pub(super) fn build_workholding_world() -> World {
         stepdown: 2.0, feed: 1200.0, plunge_feed: 300.0, climb: true, side: Side::Outside,
         lead: Lead::Arc { radius: 4.0 }, tolerance: 0.01, tab_count: 0, tab_width: 8.0,
         tab_height: 3.0, entry: Entry3D::Plunge, helix_radius: 1.0, blend_turns: false, blend_radius: None,
-        links: Links::PLANAR, tilt: None, chain_overrides: Vec::new(),
+        links: Links::PLANAR, tilt: None, chain_overrides: Vec::new(), finish: None, finish_feed: None,
         picks: Default::default(),
     });
     world
@@ -223,6 +223,7 @@ pub(super) fn build_3d_world() -> World {
     });
     create_and_gen(&world, &mut h, "3D Finish1", "BN-0600", SrcRef::Entity("Mold".into()), OpParams::Finish3D {
         pattern: FinishPattern::Parallel, direction_angle: 0.0, stepover: Some(2.0), tolerance: 0.08,
+        chord_tolerance: None,
         clearance_z: top_clr, retract_z: Some(ret_z),
         top_z: Height::of(HeightReference::TopOfModel, 0.0),
         bottom_z: Height::of(HeightReference::BottomOfModel, 0.0),
@@ -249,7 +250,7 @@ pub(super) fn build_multiaxis_world() -> World {
 
     add_catalog_tools(&world, &mut h, &["BN-0600", "EM-0600-4FL"]);
     create_and_gen(&world, &mut h, "Swarf1", "BN-0600", SrcRef::Entity("Blade".into()), OpParams::Swarf {
-        tolerance: 0.1, stepover: Some(2.0), clearance_z: Height::fixed(24.0), retract_z: None,
+        tolerance: 0.1, chord_tolerance: None, stepover: Some(2.0), clearance_z: Height::fixed(24.0), retract_z: None,
         top_z: Height::fixed(12.0), bottom_z: Height::fixed(3.0), feed: 500.0, plunge_feed: 120.0,
         climb: true, lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: 60.0,
         picks: Default::default(),

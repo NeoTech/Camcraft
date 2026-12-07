@@ -55,12 +55,14 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("Sienci AltMill 4x4", Kind::Mill),
         ("Sienci AltMill 4x8", Kind::Mill),
         ("Ooznest WorkBee 1000x1500 (Estlcam)", Kind::Mill),
+        ("Maxicam S0609", Kind::Mill),
         ("Carbide 3D Shapeoko 5 Pro 4x4", Kind::Mill),
         ("Carbide 3D Shapeoko 5 Pro 4x2", Kind::Mill),
         ("Carbide 3D Shapeoko 5 Pro 2x2", Kind::Mill),
         ("Inventables X-Carve 2021 1000 mm", Kind::Mill),
         ("Inventables X-Carve Pro 4x4", Kind::Mill),
         ("Inventables X-Carve Pro 4x2", Kind::Mill),
+        ("SainSmart Genmitsu 3030-PROVer Ultra", Kind::Mill),
         ("Doosan DNM 5700", Kind::Mill),
         ("Doosan DNM 5700 + rotary table", Kind::Mill),
         ("Haas VF-2", Kind::Mill),
@@ -69,12 +71,17 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("Haas Mini Mill", Kind::Mill),
         ("Haas DT-1", Kind::Mill),
         ("Haas DM-1", Kind::Mill),
+        ("Haas VF-7 Classic", Kind::Mill),
         ("EMCO VMC-200", Kind::Mill),
         ("Sinker EDM 3-axis (template)", Kind::SinkerEdm),
         ("Sodick ALC400G", Kind::WireEdm),
         ("Sodick AQ600L", Kind::WireEdm),
         ("AGIECUT Classic 2S (template)", Kind::WireEdm),
         ("G-EDM Wire EDM (template)", Kind::WireEdm),
+        // #1970: the example XYZAC trunnion - A and C tilt and turn the work: a mill.
+        ("AC trunnion 5-axis (Mach4, example)", Kind::Mill),
+        // #4081: the Grbl laser template - X and Y only, declared laser.
+        ("Grbl laser cutter (template)", Kind::Laser),
     ];
     assert_eq!(camcraft_app::posting::shipped_machines().expect("the shipped machines read").len(), expectations.len(), "the pane offers what the tests pin");
     for ((name, text), (want_name, want_kind)) in camcraft_app::posting::shipped_machines().expect("the shipped machines read").iter().zip(expectations) {
@@ -86,8 +93,9 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         inferred.kind = None;
         // #669: plasma is declared, never inferred - its X/Y/Z reads mill.
         // #1135: so is a sinker EDM (#530: no axis inventory infers an EDM); #1501: so is a wire EDM.
+        // #4081: so is a laser cutter.
         let axes_say =
-            if matches!(want_kind, Kind::Plasma | Kind::SinkerEdm | Kind::WireEdm) { Kind::Mill } else { want_kind };
+            if matches!(want_kind, Kind::Plasma | Kind::SinkerEdm | Kind::WireEdm | Kind::Laser) { Kind::Mill } else { want_kind };
         assert_eq!(kind(Some(&inferred)), axes_say, "{name}'s axes agree with its word");
     }
 }

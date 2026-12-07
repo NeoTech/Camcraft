@@ -24,8 +24,8 @@ pub(super) struct Tool {
 const TOOLS: &[Tool] = &[
     Tool { name: "open_project", description: "Open a .camproj project file, replacing the current document and clearing undo history. With read_only: true, save_project does not write over this file; give it a different path to write a copy, which also ends read-only.", schema: s_open_project, run: open_project },
     Tool { name: "save_project", description: "Save the document as a .camproj file. Without a path, saves over the file last opened or saved. If that file on disk changed after this session opened or saved it, the save is refused by name; overwrite: true replaces the file. Refused for the file of a project open read-only: give a different path.", schema: s_save, run: save_project },
-    Tool { name: "import_model", description: "Import a mesh model (STL, STEP or OBJ) through the app's importers. A name already used by a model updates that model. A STEP model too large to import at full detail, or one whose file's edges lie off their surfaces, answers with reduced_fidelity: how closely its surfaces are approximated, in mm - gouge checks against it are stricter, and its operations are refused at the post when it is too coarse to check; import it again with a larger facet_budget, or export the file again with a tighter tolerance, to clear that. A STEP closed shell that meshes open imports incomplete: reduced_fidelity then says incomplete and names the hole, and every operation on the model is refused at the post. notes lists what the importer changed, e.g. a STEP face wound against its neighbours that was flipped, by name, or a closed STEP solid wound inward that was turned outward; for a STEP file it also states the length unit the model was read in. A STEP file that states no length unit is refused until units gives one.", schema: s_import, run: import_model },
-    Tool { name: "get_job", description: "The whole document as JSON: setups (each with model_reference: a solid part, or the virtual reference of its placed DXF profiles), stock, work offsets, models (one imported at reduced fidelity carries reduced_fidelity), DXF profiles, tools, and operations with their parameters and status (one on a DXF profile says what it checks against). With summary, a short form for a small context window: no machine definition, and each operation lists only the fields changed from its defaults.", schema: super::compact::s_get_job, run: job::get_job },
+    Tool { name: "import_model", description: "Import a model (STL, STEP, OBJ, or a SolidCraft .sc/.solidcraft design) through the app's importers. The answer's source is the file the model is now linked to, with its SHA-256. A name already used by a model updates that model: changes then counts the faces, patches and chains it carried, added and lost, its operations go stale, and nothing is generated or posted by itself. A STEP model too large to import at full detail, or one whose file's edges lie off their surfaces, answers with reduced_fidelity: how closely its surfaces are approximated, in mm - gouge checks against it are stricter, and its operations are refused at the post when it is too coarse to check; import it again with a larger facet_budget, or export the file again with a tighter tolerance, to clear that. A STEP closed shell that meshes open imports incomplete: reduced_fidelity then says incomplete and names the hole, and every operation on the model is refused at the post. notes lists what the importer changed, e.g. a STEP face wound against its neighbours that was flipped, by name, or a closed STEP solid wound inward that was turned outward; for a STEP file it also states the length unit the model was read in. A STEP file that states no length unit is refused until units gives one.", schema: s_import, run: import_model },
+    Tool { name: "get_job", description: "The whole document as JSON: setups (each with model_reference: a solid part, or the virtual reference of its placed DXF profiles), stock, work offsets, models (one imported at reduced fidelity carries reduced_fidelity), persistent model_groups, DXF profiles, tools, and operations with their parameters and status (one on a DXF profile says what it checks against). With summary, a short form for a small context window: no machine definition, and each operation lists only the fields changed from its defaults.", schema: super::compact::s_get_job, run: job::get_job },
     Tool { name: "get_selection", description: "Read currently selected entities, active setup, active operation, viewport pick mode (model, face, edge, vertex), and active geometry picks.", schema: s_empty, run: super::selection::get_selection },
     Tool { name: "list_operation_types", description: "Every operation kind with its parameter fields, JSON types and default values, and the tool kinds it accepts. kind or section lists only those kinds.", schema: super::compact::s_list_operation_types, run: job::list_operation_types },
     Tool { name: "list_tool_catalog", description: "The built-in tool catalog: names and definitions add_tool can copy into the document.", schema: s_empty, run: job::list_tool_catalog },
@@ -43,9 +43,9 @@ const TOOLS: &[Tool] = &[
     Tool { name: "detect_pockets", description: "A model's recognised pockets and slots (closed or open pockets, straight slots with open, round or square ends): boundary, floor and top Z, depth, tightest inside corner, slot width and open sides. With create, adds the operation that machines one of them (a Pocket over its floor, or a Slot along its centreline). One undo step.", schema: pockets::s_detect_pockets, run: pockets::detect_pockets },
     Tool { name: "delete_operation", description: "Delete an operation and its cached toolpath.", schema: s_name, run: edit::delete_operation },
     Tool { name: "set_tool", description: "Assign a document tool to an operation (the tool must suit the operation's kind).", schema: s_set_tool, run: edit::set_tool },
-    Tool { name: "list_features", description: "A model's, fixture's, or DXF profile's pickable features with stable ids: faces, edge chains, welded smooth faces and vertices on models, or sketch chains and layers on DXF profiles, in world coordinates.", schema: pick::s_list_features, run: features::list_features },
+    Tool { name: "list_features", description: "List pickable model, fixture or DXF features in world coordinates; open-chain Left/Right looks from drawn_start to drawn_end, flipped by Reverse; start/end stay canonical.", schema: pick::s_list_features, run: features::list_features },
     Tool { name: "get_operation_geometry", description: "What an operation machines: its source (stock, a model, a DXF profile, or picked features), per-chain overrides, its area controls, and what the picks resolve to.", schema: pick::s_op, run: pick::get_operation_geometry },
-    Tool { name: "set_operation_geometry", description: "Set the features an operation machines (faces, edge chains, loops, or DXF sketch chains and layers with optional per-chain side and direction overrides) by list_features ids. One undo step; undo restores the previous source.", schema: pick::s_set_geometry, run: pick::set_operation_geometry },
+    Tool { name: "set_operation_geometry", description: "Set picks by list_features ids, with per-chain overrides; open Left/Right looks from drawn_start to drawn_end, flipped by Reverse. Undo restores the previous source.", schema: pick::s_set_geometry, run: pick::set_operation_geometry },
     Tool { name: "set_operation_area", description: "Replace an operation's area controls (containment, offset, outer_offset, corner, extension, extra include/exclude boundaries, open boundary). One undo step.", schema: area::s_set_area, run: area::set_operation_area },
     Tool { name: "get_operation_do_not_touch", description: "Read an operation's 'Do not touch' protected faces/edges and standoff clearance (mm).", schema: pick::s_op, run: do_not_touch::get_operation_do_not_touch },
     Tool { name: "set_operation_do_not_touch", description: "Set protected faces or edge chains (plus standoff clearance, mm) that 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish and Engrave paths must stay clear of across flutes, shank, and holder. Refuses unsupported operation kinds, vertex picks, and overlap with the machining selection. One undo step.", schema: do_not_touch::s_set_do_not_touch, run: do_not_touch::set_operation_do_not_touch },
@@ -53,7 +53,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "redo", description: "Redo the last undone change.", schema: s_empty, run: edit::redo },
     Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. A refusal stops the call and names the operation.", schema: s_opt_name, run: generate },
     Tool { name: "verify", description: "Verify the job without posting: per-operation status and findings (op, move index, kind, message, whether it blocks the post) plus the program-level post gate. \"ok\" is true only when the post would write: every operation fresh, the gate passed, and no operation's own warning blocking the post (those operations are listed under \"held_by\").", schema: s_opt_name, run: job::verify },
-    Tool { name: "post", description: "Post the program to an NC file through a post processor (a built-in name or a .cps path; default the document's own). Returns the written files, or refuses with the reasons. between_setups chooses what the program does at a setup change (pause by default).", schema: s_post, run: post },
+    Tool { name: "post", description: "Post the program to an NC file through a post processor (a built-in name or a .cps path; default the document's own). Returns the written files, or refuses with the reasons. between_setups chooses what the program does at a setup change (pause by default).", schema: s_post, run: super::post_tools::post },
     Tool { name: "render_stock", description: "Render the program's simulated stock as a PNG (an image content block), painted by deviation class (clean, rest, gouge, unjudged), optionally with the toolpath over it; plus rest and gouge volume and the bounds of the stock and the rest. Generate first.", schema: render::schema, run: render::render_stock },
 ];
 
@@ -72,6 +72,8 @@ pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
         .chain(super::wcs_tools::TOOLS)
         .chain(super::wcs_flip_tools::TOOLS)
         .chain(super::model_tools::TOOLS)
+        .chain(super::model_group_tools::TOOLS)
+        .chain(super::model_align_tools::TOOLS)
         .chain(super::model_link_tools::TOOLS)
         .chain(super::vouch_tools::TOOLS)
         .chain(super::vise_tools::TOOLS)
@@ -85,9 +87,13 @@ pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
         .chain(super::stock_fit_tools::TOOLS)
         .chain(super::box_pick::TOOLS)
         .chain(super::rotary_tools::TOOLS)
+        .chain(super::trunnion_tools::TOOLS)
         .chain(super::thread_infeed_tools::TOOLS)
         .chain(super::workholding_tools::TOOLS)
         .chain(super::sheet_job_tools::TOOLS)
+        .chain(super::setup_guide_tools::TOOLS)
+        .chain(super::part_in_spindle_tools::TOOLS)
+        .chain(super::face_to_size_tools::TOOLS)
         .chain(super::order_tools::TOOLS)
         .chain(super::pattern_tools::TOOLS)
         .chain(super::hole_pattern_tools::TOOLS)
@@ -97,20 +103,20 @@ pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
         .chain(super::tool_duplicate::TOOLS)
         .chain(super::tool_rename::TOOLS)
         .chain(super::agie_inspection::TOOLS)
-        .chain(super::post_options_tools::TOOLS)
+        .chain(super::post_tools::all())
         .chain(super::sketch_tools::TOOLS)
+        .chain(super::sketch_recipe_tools::TOOLS)
         .chain(super::svg_tools::TOOLS)
         .chain(super::outline_text_tools::TOOLS)
         .chain(super::holder_dxf_tools::TOOLS)
         .chain(super::recipe_tools::TOOLS)
         .chain(super::component_tools::all())
+        .chain(super::tips::TOOLS)
 }
 
-/// The `tools/list` rows.
+/// The `tools/list` rows (#4445: with the `outputSchema` of a fixed answer).
 pub(super) fn list() -> Vec<Value> {
-    all()
-        .map(|t| json!({ "name": t.name, "description": t.description, "inputSchema": (t.schema)() }))
-        .collect()
+    all().map(super::output_schemas::row).collect()
 }
 
 /// Run one tool by name. An unknown name is a refusal like any other.
@@ -129,6 +135,10 @@ pub(crate) fn call(env: &mut Env, name: &str, args: &Value) -> Result<Value, Str
         if known.is_none_or(|k| !k.contains_key(key)) {
             return Err(format!("{name}: unknown argument \"{key}\""));
         }
+    }
+    // #4783: the same law for the nested objects whose keys the schema lists.
+    if let Some(why) = super::nested_keys::unlisted(&schema, args, "") {
+        return Err(format!("{name}: {why}"));
     }
     (tool.run)(env, map).map_err(|e| format!("{name}: {e}"))
 }
@@ -224,55 +234,6 @@ fn generate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let args = opt_str(a, "name")?.map(|n| vec![json!(n)]).unwrap_or_default();
     let ops = api::v_generate(env, args)?;
     Ok(json!({ "generated": ops }))
-}
-
-fn post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let to = req_str(a, "output")?;
-    // #1532: the between-setups choice, set first as its own undo step.
-    if let Some(word) = opt_str(a, "between_setups")? {
-        set_between_setups(env, word)?;
-    }
-    let mut opts = json!({ "to": to });
-    if let Some(p) = opt_str(a, "post")? {
-        opts["cps"] = json!(p);
-    }
-    let mut out = api::v_post(env, vec![opts])?;
-    // #388: a program over several mounts names its files itself;
-    // otherwise what v_post itself reports as written, not the path asked for.
-    if out.get("files").is_none() {
-        out["files"] = json!([out.get("path").cloned().unwrap_or_else(|| json!(to))]);
-    }
-    Ok(out)
-}
-
-/// Set the program's between-setups choice (#1532) where the program
-/// reads it: the active setup's own post options when it owns them, else
-/// the document's - through the undoable command, one undo step; the
-/// current choice again changes nothing.
-fn set_between_setups(env: &mut Env, word: &str) -> Result<(), String> {
-    use crate::schema::{BetweenSetups, PostOptions};
-    let want = BetweenSetups::from_word(word).ok_or_else(|| {
-        let words: Vec<&str> = BetweenSetups::ALL.iter().map(|b| b.word()).collect();
-        format!("unknown between_setups '{word}' - one of: {}", words.join(", "))
-    })?;
-    let active = crate::setup::active(&env.world);
-    if let Some(name) = active.as_deref()
-        && let Some(own) = crate::setup_post_options::own(&env.world, Some(name))
-    {
-        if own.between_setups != want {
-            let next = PostOptions { between_setups: want, ..own };
-            let cmd = crate::commands::SetSetupPostOptions::new(&env.world, name, Some(next)).map_err(|e| e.to_string())?;
-            env.history.execute(&env.world, cmd);
-        }
-        return Ok(());
-    }
-    let doc = crate::setup_post_options::document(&env.world);
-    if doc.between_setups != want {
-        let next = PostOptions { between_setups: want, ..doc };
-        let cmd = crate::commands::SetPostOptions::new(&env.world, next).map_err(|e| e.to_string())?;
-        env.history.execute(&env.world, cmd);
-    }
-    Ok(())
 }
 
 // ---- input schemas ----------------------------------------------------
@@ -410,11 +371,19 @@ fn s_edit_op() -> Value {
     // #3329: the 3D Finish says its limits beside its name.
     let raster: Vec<&str> = crate::operation::KindInfo::ALL.iter().filter(|k| k.pick() == crate::operation::PickCapability::Raster).map(|k| if k.ty == crate::operation::OpType::Finish3D { "3D Finish (the Parallel pattern only; an exit point is refused when the waterline rings cut after the raster, and a pick is refused when the area controls clip its corner)" } else { k.label }).collect();
     // #3329: the chain kinds, whose pick chooses the edge chain cut first and last.
-    let chain: Vec<&str> = crate::operation::KindInfo::ALL.iter().filter(|k| k.pick() == crate::operation::PickCapability::Chain).map(|k| k.label).collect();
+    // #3325: Trace and Engrave say their limits beside their names.
+    let chain: Vec<&str> = crate::operation::KindInfo::ALL.iter().filter(|k| k.pick() == crate::operation::PickCapability::Chain).map(|k| match k.ty {
+        crate::operation::OpType::Trace => "Trace (its chains are closed loops, read in X and Y; a start and an exit on one loop are refused unless they meet it at one place; refused on a sketch pick and on a tilt)",
+        crate::operation::OpType::Engrave => "Engrave (its chains are closed loops, read in X and Y; a start and an exit on one loop are refused unless they meet it at one place; refused on a sketch pick, on a tilt, and with 'Do not touch')",
+        _ => k.label,
+    }).collect();
     let params = format!("Fields to change (see get_job for the current ones). Start / exit picks: picks {{ start: [[x, y, z?], ...], exit: [...] }} in model mm, null or {{}} clears; taken by {} (Wire Contour: start is the threading point; exit ends an open run at its nearest end, or leaves a closed profile there; Face: the start is the corner of the first raster row, the exit is the side where the last row ends, refused when the row count cannot reach it; Sinker Burn: the angles round the burn position at which its orbit starts and ends; Sinker Side Burn: the end of its side move, the burn position or the wall end, at which the move starts and ends; Drill, Bore and Thread: a point on a hole of the list makes it the first or the last hole) and by {} (a point in the lathe (Z, X) plane: z is required); and by {} (a raster corner: the cut starts at the end of the first or the last pass nearest the start pick, and the exit pick chooses where the last pass ends); and by {} (an edge chain: the chain nearest the start pick is cut first from its end nearest it, a closed chain from its point nearest it; the chain nearest the exit pick is cut last to its end nearest it; a pick with z is measured in 3D). Each kind's start_exit in list_operation_types says if it takes a pick.", ring.join(", "), lathe.join(", "), raster.join(", "), chain.join(", "));
     // #3329: the region kinds, whose start is the descent place of each level.
     let region: Vec<&str> = crate::operation::KindInfo::ALL.iter().filter(|k| k.pick() == crate::operation::PickCapability::Region).map(|k| k.label).collect();
     let params = format!("{params} Region picks, taken by {}: each level's first pass starts at its point nearest the start pick (a ring is re-seated there, a zigzag row chain starts at its nearer end) and the descent rides the entry rule; the last pass ends at its point nearest the exit pick; the X and Y are read; refused under Adaptive and with Rest roughing.", region.join(", "));
+    let params = format!(
+        "{params} Trochoidal Slot picks select the nearest authored end in model X and Y. The start chooses the bore and the exit chooses the opposite cap. An exit pick alone puts the bore at the other end."
+    );
     obj(
         json!({
             "name": { "type": "string", "description": "Operation name (key or label)." },

@@ -35,7 +35,7 @@ pub(crate) const IN_DOCUMENT: &str = "in document";
 /// The button of a Catalog row that the document does not have.
 pub(crate) const ADD: &str = "Add";
 /// The width of the category column.
-const CATEGORY_W: f32 = 170.0;
+const CATEGORY_W: f32 = 140.0;
 
 /// The Gauge column's head in the document's unit.
 #[must_use]
@@ -151,7 +151,7 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
     let u = state.units();
     let mut edit: Option<String> = None;
     let mut add: Option<(String, Tool)> = None;
-    egui::Grid::new("tool_library_rows").spacing([14.0, 6.0]).show(ui, |ui| {
+    egui::Grid::new("tool_library_rows").spacing([8.0, 6.0]).show(ui, |ui| {
         for h in heads(u) {
             ui.label(RichText::new(h).weak());
         }
@@ -159,7 +159,7 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
         for r in rows {
             let t = &r.tool;
             if source == ToolSource::Document {
-                super::thumbs::draw(ui, &r.name, t);
+                super::thumbs::draw(ui, &r.name, t, r.holder.is_some());
             } else {
                 ui.label("");
             }
@@ -179,7 +179,12 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
             ui.label(compact(t.diameter, u));
             ui.label(compact(t.flute_len, u));
             ui.label(t.flutes.map_or_else(|| "-".to_owned(), |z| z.to_string()));
-            ui.label(r.holder.as_deref().unwrap_or("-"));
+            // #4456: "BT40 ER32 x 70", as the mock-up shows the holder.
+            ui.label(match (r.holder.as_deref(), r.gauge) {
+                (Some(h), Some(g)) => format!("{h} x {}", compact(g, u)),
+                (Some(h), None) => h.to_owned(),
+                (None, _) => "-".to_owned(),
+            });
             ui.label(r.gauge.map_or_else(|| "-".to_owned(), |g| compact(g, u)))
                 .on_hover_text("the holder's gauge length plus the stick-out (a tool in a library holder only)");
             ui.label(t.cutting.len().to_string()).on_hover_text("the cutting data rows: one for each workpiece material");

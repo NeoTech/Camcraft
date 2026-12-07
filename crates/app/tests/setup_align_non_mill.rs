@@ -109,6 +109,9 @@ fn plasma_params() -> OpParams {
         small_hole_dia: 32.0, small_hole_feed: 0.65, overburn: 1.0, feed: Some(2500.0),
         pierce_height: None, cut_height: None, pierce_delay: None,
         picks: Default::default(),
+        rules: Default::default(),
+        tabs: None,
+        leads: Default::default(),
     })
 }
 

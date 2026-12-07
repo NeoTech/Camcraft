@@ -87,6 +87,7 @@ fn flow(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
+        link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,

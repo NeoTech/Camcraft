@@ -49,6 +49,7 @@ fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
         stepover: None,
         tool_diameter: 2.0 * R,
         tolerance: TOL,
+        chord_tolerance: None,
         clearance_z: 20.0,
         retract_z: None,
         top_z,
@@ -192,7 +193,11 @@ fn rapids_hold_the_pose_they_inherit() {
     let got = contour5d(&facets, &finish(12.0, 9.8), &control(30.0, 0.0, None), None).unwrap();
     let leans = got.moves.iter().any(|m| m.axis.is_some_and(|a| !camcraft_motion::cl::is_vertical(&a)));
     assert!(leans, "the dome ladder must lean for this law to bite");
-    assert_eq!(got.moves[0].axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
+    let opening = got.moves.first().expect("the leaning path must have an opening move");
+    assert_eq!(opening.kind, MoveKind::Rapid, "the opening pose must be a rapid");
+    assert_eq!(opening.from.z, 20.0, "the opening rapid must start at clearance");
+    assert_eq!(opening.to.z, 20.0, "the opening rapid must end at clearance");
+    assert_eq!(opening.axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
     let mut held: Option<[f64; 3]> = Some([0.0, 0.0, 1.0]);
     for m in &got.moves {
         if m.kind == MoveKind::Rapid && m.from != m.to {

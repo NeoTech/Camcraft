@@ -75,10 +75,21 @@ function refuse(key, s) {
 }
 function who() { return opName ? "operation " + opName + ": " : ""; }
 // Grbl ends a comment at the first `)` and has no nesting; `;` starts a
-// line comment and `%` is a parser error. A name is cut to 48 characters.
-function plain(s) {
+// line comment, `%` is a parser error, and `!` / `~` are Grbl real-time
+// commands (feed hold / cycle start). A name is cut to 48 characters.
+// Grbl takes `?` (status report), `!` (feed hold), `~` (cycle start) and
+// each byte from 0x80 up (the extended real-time commands) out of the
+// serial stream at any position, also inside a comment (Grbl v1.1 wiki,
+// "Grbl v1.1 Commands", section "Real-time commands",
+// https://github.com/gnea/grbl/wiki/Grbl-v1.1-Commands). So text that a
+// comment writes loses `?`, `!` and `~` (each becomes a space), and each
+// character outside printable ASCII becomes `_`, never `?` (#5444).
+function rtFree(s) {
   return String(s === null || s === undefined ? "" : s)
-    .replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
+    .replace(/[?!~\s]/g, " ").replace(/[^\x20-\x7E]/g, "_");
+}
+function plain(s) {
+  return rtFree(s).replace(/[()%;]/g, " ").replace(/\s+/g, " ").trim();
 }
 function clean(s) {
   var t = plain(s);
@@ -86,7 +97,7 @@ function clean(s) {
 }
 function note(s) { block(["(" + plain(s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
-function onComment(s) { note(commentText(s)); }
+function onComment(s) { note(commentText(rtFree(s))); }
 
 // ------------------------------------------------------------- machine
 function machineName() {

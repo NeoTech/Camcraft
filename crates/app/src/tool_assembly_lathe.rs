@@ -10,16 +10,18 @@
 //!   refused by name: the resolver states no blade or thread values yet.
 //! - **The station comes from the root.** A rectangular shank sits
 //!   across the spindle (an OD holder), a round or Weldon shank along it
-//!   (a boring bar). Any other root coupling (a VDI sleeve) is refused by
-//!   name: its station is not stated in the document yet.
+//!   (a boring bar), and so does a VDI sleeve with a round bore along
+//!   its axis (a boring bar in a sleeve, its MCS on the sleeve's stated
+//!   bore stop; with no stated stop it is refused by name). Any
+//!   other root coupling (a VDI block) and a sleeve bore off the sleeve's
+//!   axis are refused by name: their station is not stated yet.
 //! - **The geometry states the orientation.** The resolver derives it
 //!   from the shank, the seat's hand and the insert. The record keeps the
 //!   kind's default as `None`, so a tool that a user types and the same
 //!   tool assembled are one record.
 //! - **Every resolver refusal is a refusal by name**, with the tool.
 
-use camcraft_tools::connection_code::ConnectionCode;
-use camcraft_tools::lathe_assembly::{LatheNode, LatheStation, resolve_lathe};
+use camcraft_tools::lathe_assembly::{LatheAssemblyError, LatheNode, LatheStation, resolve_lathe, shank_of};
 use camcraft_tools::orientation;
 use camcraft_tools::tool_assembly::AssemblyNode;
 
@@ -74,21 +76,17 @@ pub(super) fn derive(
     Ok(Derived { tool, body, gauge_len: 0.0 })
 }
 
-/// Where the root sits on the lathe, by its coupling. No root: the
-/// resolver names that refusal.
+/// Where the root sits on the lathe, by the stack's shank
+/// ([`shank_of`]). No root: the resolver names that refusal.
 fn station(name: &str, nodes: &[AssemblyNode]) -> Result<LatheStation, String> {
-    let Some(root) = nodes.iter().find(|n| n.mount.is_none()) else {
+    if !nodes.iter().any(|n| n.mount.is_none()) {
         return Ok(LatheStation::RADIAL_SHANK);
-    };
-    match root.component.mcs() {
-        Some(ConnectionCode::RectShank { .. }) => Ok(LatheStation::RADIAL_SHANK),
-        Some(ConnectionCode::Cylindrical { .. } | ConnectionCode::Weldon { .. }) => Ok(LatheStation::AXIAL_SHANK),
-        other => {
-            let coupling = other.map_or_else(|| "no".to_owned(), ToString::to_string);
-            Err(format!(
-                "tool '{name}': the root component '{}' has a {coupling} coupling - a turning stack starts at a rectangular shank or a round boring-bar shank (#3643)",
-                root.component.name()
-            ))
-        }
+    }
+    match shank_of(nodes) {
+        Ok(s) => Ok(s.station),
+        Err(LatheAssemblyError::NeedOrientation { name: root, coupling }) => Err(format!(
+            "tool '{name}': the root component '{root}' has the coupling {coupling} - a turning stack starts at a rectangular shank, a round boring-bar shank or a VDI sleeve with a round bore (#3643)"
+        )),
+        Err(e) => Err(format!("tool '{name}': lathe assembly: {e}")),
     }
 }

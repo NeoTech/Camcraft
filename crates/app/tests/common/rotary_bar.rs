@@ -94,10 +94,15 @@ pub fn params(kind: Kind) -> OpParams {
     match kind {
         Kind::Contour => OpParams::RotaryContour {
             tolerance: 0.1,
+            chord_tolerance: None,
             clearance_z: Height::fixed(25.0),
             retract_z: None,
             top_z: Height::fixed(16.0),
             bottom_z: Height::fixed(-14.0),
+            clearance_r: None,
+            retract_r: None,
+            top_r: None,
+            bottom_r: None,
             feed: 500.0,
             plunge_feed: 100.0,
             climb: true,
@@ -109,11 +114,16 @@ pub fn params(kind: Kind) -> OpParams {
         },
         Kind::Parallel => OpParams::RotaryParallel {
             tolerance: 0.1,
+            chord_tolerance: None,
             stepover: Some(2.0),
             clearance_z: Height::fixed(25.0),
             retract_z: None,
             top_z: Height::fixed(6.0),
             bottom_z: Height::fixed(1.0),
+            clearance_r: None,
+            retract_r: None,
+            top_r: None,
+            bottom_r: None,
             feed: 500.0,
             plunge_feed: 100.0,
             climb: true,
@@ -131,6 +141,8 @@ pub fn params(kind: Kind) -> OpParams {
             clearance_z: Height::fixed(25.0),
             top_z: Height::fixed(16.0),
             bottom_z: Height::fixed(-14.0),
+            clearance_r: None,
+            top_r: None,
             stepdown: 0.5,
             feed: 500.0,
             plunge_feed: 100.0,
@@ -153,6 +165,7 @@ pub fn params(kind: Kind) -> OpParams {
             feed: 500.0,
             plunge_feed: 100.0,
             climb: true,
+            link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
             lead_deg: 0.0,
             lag_deg: 0.0,
             max_tilt_deg: 60.0,
@@ -166,7 +179,7 @@ pub fn params(kind: Kind) -> OpParams {
 /// two edge rings (x 2 and x 16 on the laid bar) - the pair that
 /// advances about the axis in the same sense, the picks the flow
 /// kernel machines between.
-fn band_picks(world: &World) -> SrcRef {
+pub fn band_picks(world: &World) -> SrcRef {
     let e = model::find_by_name(world, "bar").expect("bar");
     let f = model::features_of(world, &e).expect("features");
     let mut items: Vec<([f64; 3], GeoSel)> = feature::chains(&f)

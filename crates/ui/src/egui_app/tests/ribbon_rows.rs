@@ -131,7 +131,7 @@ mod issue_2064_pins {
         }
     }
 
-    fn apply_geom(h: &mut egui_kittest::Harness<'static, super::super::ShellUi>, tag: &str, geom: &str) -> TempTheme {
+    fn apply_geom(h: &mut crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>, tag: &str, geom: &str) -> TempTheme {
         let f = TempTheme::write(tag, geom);
         let p = f.0.to_string_lossy().into_owned();
         theme_set(&h.state_mut().state.world, &ThemeRef::File(p));
@@ -139,7 +139,7 @@ mod issue_2064_pins {
         f
     }
 
-    fn find_text_x(h: &egui_kittest::Harness<'static, super::super::ShellUi>, needle: &str) -> f32 {
+    fn find_text_x(h: &crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>, needle: &str) -> f32 {
         super::super::structural::painted(h)
             .into_iter()
             .find(|(text, _)| text == needle)
@@ -151,7 +151,7 @@ mod issue_2064_pins {
     fn walk_accent_lines(shape: &egui::Shape, accent: egui::Color32, out: &mut Vec<f32>) {
         match shape {
             egui::Shape::LineSegment { points, stroke }
-                if stroke.color == accent && points[0].y < 60.0 && (points[0].y - points[1].y).abs() < 1.0 =>
+                if stroke.color == accent && points[0].y < crate::egui_app::panes::menu_bar_h(&crate::egui_app::theme::Tokens::DARK) + 36.0 && (points[0].y - points[1].y).abs() < 1.0 =>
             {
                 out.push(stroke.width);
             }
@@ -169,7 +169,7 @@ mod issue_2064_pins {
         center_y: f32,
         width: f32,
         strip_fill: egui::Color32,
-        out: &mut Vec<f32>,
+        out: &mut Vec<(f32, f32)>,
     ) {
         match shape {
             egui::Shape::Rect(r)
@@ -179,7 +179,7 @@ mod issue_2064_pins {
                     && r.rect.height() >= 8.0
                     && r.rect.height() <= 120.0 =>
             {
-                out.push(r.rect.height());
+                out.push((r.rect.top(), r.rect.height()));
             }
             egui::Shape::Vec(v) => {
                 for s in v {
@@ -190,14 +190,15 @@ mod issue_2064_pins {
         }
     }
 
-    fn bottom_strip_height(h: &egui_kittest::Harness<'static, super::super::ShellUi>) -> f32 {
+    fn bottom_strip_height(h: &crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>) -> f32 {
         let cr = h.ctx.content_rect();
-        let strip_fill: egui::Color32 = super::super::theme::current().strip_fill();
+        // #5233: the status strip is on the panel ground (`ink`), as in revD.
+        let strip_fill: egui::Color32 = super::super::theme::current().ink;
         let mut heights = Vec::new();
         for c in &h.output().shapes {
             walk_status_rects(&c.shape, cr.center().y, cr.width(), strip_fill, &mut heights);
         }
-        heights.into_iter().next().expect("status strip background rect must paint")
+        heights.into_iter().max_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, h)| h).expect("status strip background rect must paint")
     }
 
     #[test]
@@ -224,8 +225,8 @@ mod issue_2064_pins {
         let _t3 = apply_geom(&mut h, "status_h_direct", r#""status_h": 42.0"#);
         let explicit_strip = bottom_strip_height(&h);
         assert!(
-            (explicit_strip - base_strip - 20.0).abs() <= 1.5,
-            "status_h=42 should grow status bar by 20px from 22 (delta = {})",
+            (explicit_strip - base_strip - 18.0).abs() <= 1.5,
+            "status_h=42 should grow status bar by 18px from 24 (delta = {})",
             explicit_strip - base_strip
         );
 
@@ -243,9 +244,12 @@ mod issue_2064_pins {
 
         let _t1 = apply_geom(&mut h, "tab_inset", r#""item_spacing_x": 20.0"#);
         let inset_milling = find_text_x(&h, "MILLING");
+        // #655: the built-in spacing is SolidCraft's, so the shift is 20
+        // minus that, not minus the classic 8.
+        let want = 20.0 - crate::egui_app::theme::Tokens::DARK.item_spacing_x;
         assert!(
-            (inset_milling - base_milling - 12.0).abs() <= 1.5,
-            "increasing item_spacing_x from 8 to 20 must shift first tab right by 12px (got {})",
+            (inset_milling - base_milling - want).abs() <= 1.5,
+            "increasing item_spacing_x to 20 must shift first tab right by {want}px (got {})",
             inset_milling - base_milling
         );
 

@@ -78,6 +78,7 @@ fn params(bottom_z: f64) -> Finish3DParams {
         stepover: Some(2.0),
         tool_diameter: 6.0,
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: CLEARANCE,
         retract_z: None,
         top_z: 11.0,

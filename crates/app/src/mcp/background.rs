@@ -11,13 +11,15 @@
 //! The world stays on the session's thread. A worker gets only the staged
 //! job, which reads no world. Its result lands through the History, as
 //! the synchronous tool does, only if the operation and its cached path
-//! are still what they were when the job was staged. A generator has no
-//! cancel point: a cancelled worker runs to its end, and its result is
-//! dropped.
+//! are still what they were when the job was staged. A cancel sets the
+//! worker's flag: the job stops at its next cancel point (a Z level of
+//! the 3D Pocket ladder or the waterline rings, the start and end of its
+//! rest simulation; `camcraft_motion::cancel`), and its result is dropped.
 
 use std::collections::VecDeque;
 use std::io::{BufRead, Read, Write};
 use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
@@ -59,6 +61,8 @@ struct Running {
     unnamed: bool,
     done: Vec<Value>,
     cancelled: bool,
+    /// The worker's cancel flag (#3035): set by a cancel.
+    stop: Arc<AtomicBool>,
 }
 
 impl Server {
@@ -106,6 +110,7 @@ impl Server {
         let Some(bg) = self.bg.as_mut() else { return };
         if let Some(run) = bg.running.as_mut().filter(|r| r.id == *id) {
             run.cancelled = true;
+            run.stop.store(true, Ordering::Relaxed);
             run.queue.clear();
             tracing::info!(op = %run.current, "mcp: generate cancelled by the client; its result will be dropped");
         }
@@ -121,7 +126,7 @@ impl Server {
             Err(e) => return Some(answer(&id, tool_err(&format!("generate: {e}")))),
         };
         let unnamed = names.is_empty();
-        self.advance(Running { id, ticket: 0, current: String::new(), queue, unnamed, done: Vec::new(), cancelled: false })
+        self.advance(Running { id, ticket: 0, current: String::new(), queue, unnamed, done: Vec::new(), cancelled: false, stop: Arc::new(AtomicBool::new(false)) })
     }
 
     /// Stage the next operation and hand it to a worker; `None` while a
@@ -149,7 +154,7 @@ impl Server {
             };
             bg.next_ticket = bg.next_ticket.wrapping_add(1);
             let ticket = bg.next_ticket;
-            match spawn(staged, ticket, bg.events.clone(), self.gate.clone()) {
+            match spawn(staged, ticket, Arc::clone(&run.stop), bg.events.clone(), self.gate.clone()) {
                 Ok(()) => {
                     run.ticket = ticket;
                     bg.running = Some(run);
@@ -213,7 +218,7 @@ fn answer(id: &Value, result: Value) -> Value {
 }
 
 /// Run `staged` on a worker thread; hand the job back if no thread starts.
-fn spawn(staged: StagedGeneration, ticket: u64, events: SyncSender<Event>, gate: Option<Gate>) -> Result<(), Option<Box<StagedGeneration>>> {
+fn spawn(staged: StagedGeneration, ticket: u64, stop: Arc<AtomicBool>, events: SyncSender<Event>, gate: Option<Gate>) -> Result<(), Option<Box<StagedGeneration>>> {
     let slot = Arc::new(Mutex::new(Some(staged)));
     let worker_slot = Arc::clone(&slot);
     let started = std::thread::Builder::new().name("mcp-generate".into()).spawn(move || {
@@ -224,7 +229,7 @@ fn spawn(staged: StagedGeneration, ticket: u64, events: SyncSender<Event>, gate:
             let _ = rx.recv();
         }
         let name = job.name().to_owned();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.finish())).unwrap_or_else(|_| {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.finish_cancellable(stop))).unwrap_or_else(|_| {
             Err(CommandError::Machining(format!(
                 "{name}: internal error - the generator stopped unexpectedly (a bug; please report it)"
             )))
@@ -330,5 +335,34 @@ fn read_lines(mut input: impl BufRead, tx: &SyncSender<Event>) {
         if tx.send(ev).is_err() || last {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #3035: a cancel sets the running worker's flag, the one that its
+    /// job reads at each cancel point. Another id leaves it clear.
+    #[test]
+    fn a_cancel_sets_the_running_workers_flag() {
+        let (events, _rx) = mpsc::sync_channel(1);
+        let stop = Arc::new(AtomicBool::new(false));
+        let run = Running {
+            id: json!(10),
+            ticket: 1,
+            current: "First".into(),
+            queue: VecDeque::new(),
+            unnamed: false,
+            done: Vec::new(),
+            cancelled: false,
+            stop: Arc::clone(&stop),
+        };
+        let mut server = Server::new();
+        server.bg = Some(Background { events, running: Some(run), next_ticket: 1 });
+        server.cancel(&json!(11));
+        assert!(!stop.load(Ordering::Relaxed), "another request's cancel");
+        server.cancel(&json!(10));
+        assert!(stop.load(Ordering::Relaxed), "the running request's cancel");
     }
 }

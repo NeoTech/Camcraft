@@ -38,9 +38,11 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) -> bool {
     name_row(ui, state);
     grid::type_row(ui, state);
     grid::number_row(ui, state);
-    section(ui, CUTTER);
+    section(ui, CUTTER, "the diameter, the flute length and the corner radius shape the cut; the flute count and the tool material feed the recipes");
+    super::help::show(ui, super::help::CUTTER_HELP);
     cutter(ui, state);
-    section(ui, SHANK);
+    section(ui, SHANK, "the shank is the part that the holder clamps");
+    super::help::show(ui, super::help::SHANK_HELP);
     grid::shank_rows(ui, state);
     super::assembly_group::draw(ui, state);
     ui.add_space(6.0);
@@ -77,8 +79,8 @@ fn cutter(ui: &mut Ui, state: &mut State) {
 }
 
 /// A group heading: small capitals in the dimmed ink over a hairline.
-fn section(ui: &mut Ui, title: &str) {
+fn section(ui: &mut Ui, title: &str, detail: &str) {
     ui.add_space(8.0);
-    ui.label(RichText::new(title).small().weak());
+    ui.label(RichText::new(title).small().weak()).on_hover_text(detail);
     ui.separator();
 }

@@ -309,4 +309,5 @@ fn invalid_spindle_and_tilt_and_unknown_feed_start_are_refused() {
     refused(&program("Feed X 10000 Y 0 Z 0 F 300000\n"), &["start", "rapid", "position"]);
 }
 
+mod richauto_modes;
 mod richauto_safety;

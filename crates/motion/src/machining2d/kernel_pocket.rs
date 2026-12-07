@@ -23,7 +23,7 @@
 
 use crate::cl::Toolpath;
 use crate::entry::Entry3D;
-use crate::geo2d::{Loop, Point2, Region};
+use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels_fitted};
 use crate::links::Link;
@@ -31,14 +31,14 @@ use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryStage, 
 use camcraft_pathkernel::guide::{GuideChoice, RingRef, RingsChoice};
 use camcraft_pathkernel::link::LinkPolicy;
 use camcraft_pathkernel::plan::{Plan, Step};
-use camcraft_pathkernel::load::{LoadControl, LoadStage, Reach, StockRead};
+use camcraft_pathkernel::load::{LoadControl, LoadStage, Reach};
 use camcraft_pathkernel::order::{Direction, OrderChoice, StartSide as KernelSide};
 use camcraft_pathkernel::{AxisControl, Recipe, Refusal, ToolShape, WorkPlane};
 
 use super::arcs::ARC_FIT_TOL;
 use super::equal_steps::cut_levels_for;
 use super::face::GenError;
-use super::kernel_level::{LevelStages, PlannedLevel, plan_level};
+use super::kernel_level::{AreaStock, LevelStages, PlannedLevel, plan_level};
 use super::kernel_region::{bounds_of, pocket_region};
 use super::pass_start::{PassStart, StartSide};
 use super::pocket::{PocketParams, PocketStrategy};
@@ -68,20 +68,6 @@ pub const KERNEL_RETRACT_AT_CLEARANCE: &str =
 const ENTRY_CHORD_TOL: f64 = 0.01;
 /// The height (mm) above the material where a descent starts, when the op sets none.
 const DEFAULT_CLEAR: f64 = 1.0;
-
-/// The stock that stands at the depth of a level: the pocket area. A 2D
-/// pocket has vertical walls, so each level reads the same area; the cut
-/// of the level above stops at its own depth and clears nothing below it.
-struct AreaStock<'a>(&'a Region);
-
-impl StockRead for AreaStock<'_> {
-    fn material_at(&self, p: Point2) -> Option<bool> {
-        Some(self.0.contains(p))
-    }
-    fn boundary(&self) -> Vec<&Loop> {
-        self.0.loops().iter().collect()
-    }
-}
 
 fn refusal(e: &Refusal, z: f64) -> GenError {
     let msg = format!("2D Pocket on the path kernel: {e}");
@@ -283,7 +269,11 @@ pub struct KernelPocketPlan {
 /// and the holes that the caller proved open (`holes`, read only when the
 /// op asks for pre-drilled entries).
 pub fn pocket_on_kernel(region: &Region, p: &PocketParams, holes: &[PreHole], side: &StartSide) -> Result<Toolpath, GenError> {
-    let plan = pocket_kernel_plans(region, p, holes, side)?;
+    emit_kernel_plan(pocket_kernel_plans(region, p, holes, side)?)
+}
+
+/// The toolpath of the plans `plan`, with their notes (the converter).
+pub(super) fn emit_kernel_plan(plan: KernelPocketPlan) -> Result<Toolpath, GenError> {
     let levels: Vec<LevelPlan<'_>> = plan.levels.iter().map(|(l, plane, top_z)| LevelPlan { plan: &l.plan, plane: *plane, top_z: *top_z }).collect();
     // #4648: the rings get the arcs of the old planner (`pocket_emit`): a
     // fit within `ARC_FIT_TOL` for Waterline and OffsetRings.
@@ -301,6 +291,15 @@ pub fn pocket_on_kernel(region: &Region, p: &PocketParams, holes: &[PreHole], si
 
 /// The plans of [`pocket_on_kernel`], level by level, before the converter.
 pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole], side: &StartSide) -> Result<KernelPocketPlan, GenError> {
+    // A 2D pocket has vertical walls: the stock stands in the pocket area
+    // at each level, and no column is cleared down to a lower level.
+    kernel_plans_in(region, region, &Region::empty(), p, holes, side)
+}
+
+/// The plans of the cut area `region` where the stock stands in `stands`
+/// and no stock stands in `cleared`, at each level (the rest pocket gives
+/// its own areas, `kernel_rest`, #3753).
+pub(super) fn kernel_plans_in(region: &Region, stands: &Region, cleared: &Region, p: &PocketParams, holes: &[PreHole], side: &StartSide) -> Result<KernelPocketPlan, GenError> {
     p.validate()?;
     if region.is_empty() {
         return Err(GenError::Empty("empty pocket region".into()));
@@ -323,8 +322,7 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
     // retract under the material top is refused by the heights.
     let retract = p.retract_z.filter(|&rz| rz >= p.clearance_z).unwrap_or(p.clearance_z);
     let retract_note = p.retract_z.is_some_and(|rz| rz < p.clearance_z);
-    let stock = AreaStock(region);
-    let cleared = Region::empty();
+    let stock = AreaStock(stands);
     let zs = cut_levels_for(p.top_z, a, p.bottom_z, p.stepdown)?;
     // The air round the stock (no stock within one tool radius), when the
     // stock is known round a part.
@@ -344,7 +342,7 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
         let plan_at = |material_top: f64| -> Result<PlannedLevel, GenError> {
             let heights = Heights::new(material_top - z, clear, retract - z).map_err(kz)?;
             let es = EntryStage::new(heights, arc, ENTRY_CHORD_TOL).map_err(kz)?;
-            plan_level(&kr, &recipe, &LevelStages { entry: &es, load: &stage_load, stock: &stock, cleared: &cleared }).map_err(kz)
+            plan_level(&kr, &recipe, &LevelStages { entry: &es, load: &stage_load, stock: &stock, cleared }).map_err(kz)
         };
         // A lower level enters over the floor of the level above where that
         // level cut the column of each entry; else from over the stock top.

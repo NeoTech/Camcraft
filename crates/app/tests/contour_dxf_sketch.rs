@@ -8,9 +8,25 @@
 //! processor; DXF geometry uses public Autodesk ASCII DXF group codes.
 
 use std::path::{Path, PathBuf};
-
 #[path = "contour_dxf_sketch/start_point.rs"]
 mod start_point;
+#[path = "contour_dxf_sketch/sketch_area.rs"]
+mod sketch_area;
+#[path = "contour_dxf_sketch/sketch_area_rules.rs"]
+mod sketch_area_rules;
+#[path = "contour_dxf_sketch/sketch_area_kept.rs"]
+mod sketch_area_kept;
+#[path = "contour_dxf_sketch/sketch_area_mcp.rs"]
+mod sketch_area_mcp;
+// #4581: move sketch chains between layers, split a multi-part profile.
+#[path = "contour_dxf_sketch/sketch_edit.rs"]
+mod sketch_edit;
+
+#[path = "contour_dxf_sketch/closed_chamfer.rs"]
+mod closed_chamfer;
+// #5441: a profile in a 3+2 setup lies on the setup top plane.
+#[path = "contour_dxf_sketch/sketch_3plus2.rs"]
+mod sketch_3plus2;
 
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
@@ -344,10 +360,10 @@ fn open_chain_safety_refuses_side_compensation_and_g41_by_name() {
             reverse: false,
         }];
     }
-    run(&world, &mut history, CreateOperation::new(&world, "OpOv", TOOL, SrcRef::Selection(open_pick.clone()), p_ov), "create");
-    let err = GenerateOperation::new(&world, "OpOv").err().expect("per-chain side must refuse on open chain");
+    let err = CreateOperation::new(&world, "OpOv", TOOL, SrcRef::Selection(open_pick.clone()), p_ov)
+        .err().expect("material side must refuse at the open-chain command door");
     let msg = err.to_string();
-    assert!(msg.contains("open sketch chain") && msg.contains("Outside"), "{msg}");
+    assert!(msg.contains("open sketch chain") && msg.contains("outside") && msg.contains("plate"), "{msg}");
 
     for comp in [Compensation::Control, Compensation::Wear] {
         let mut p_comp = stock_contour_params();
@@ -384,3 +400,8 @@ fn open_chain_safety_refuses_side_compensation_and_g41_by_name() {
     let (r0, r1) = first_feed_x(r_moves);
     assert!((f0 - r1).abs() < 0.01 && (f1 - r0).abs() < 0.01, "reverse should swap open cut endpoints: ({f0}->{f1}) vs ({r0}->{r1})");
 }
+
+#[path = "contour_dxf_sketch/open_chain_side.rs"]
+mod open_chain_side;
+#[path = "contour_dxf_sketch/open_side_json_contract.rs"]
+mod open_side_json_contract;

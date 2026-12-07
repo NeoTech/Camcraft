@@ -7,6 +7,34 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
+    // #4596: the model group step adds group rows to the current project
+    // shape; read them natively.
+    if file.version == super::file::MODEL_GROUP_PROJECT_VERSION
+        && super::file::MODEL_GROUP_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #4303: the finish step adds records to the current project shape.
+    // Read them natively, without sending the file through older migrations.
+    if file.version == super::file::CONTOUR_FINISH_PROJECT_VERSION
+        && super::file::CONTOUR_FINISH_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #3406: v86 adds spindle mode to the v85 shape; read the mode
+    // natively while retaining the existing migrations for older files.
+    if file.version == super::file::PART_IN_SPINDLE_PROJECT_VERSION
+        && super::file::PART_IN_SPINDLE_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #3592: v89 adds the setup's trunnion mount to the v88 shape; the keys
+    // are read natively.
+    if file.version == super::file::TRUNNION_MOUNT_PROJECT_VERSION
+        && super::file::TRUNNION_MOUNT_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only
@@ -569,6 +597,23 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
         // v83 -> v84 (#3645): the tool component table and the tool
         // stacks arrive; no v83 file holds them, so nothing moves - pure
         // step-up.
+        // v84 -> v85 (#3194): a profile may hold its recipe; no v84
+        // file holds one, so nothing moves - pure step-up.
+        // v85 -> v87 (#3490): the radial height fields move to their own
+        // rung above main's v85 (#3194's recipe) and main's conditional
+        // v86 (#3406's part-in-spindle sub-format). No v85 file states
+        // them - a v85 reader writes only the Z-plane fields - so
+        // nothing moves: pure step-up. An old reader must refuse v87
+        // rather than drop the stated radii on resave; main's v86 door
+        // would silently read the fields away, so the rung stands on 87.
+        // v87 -> v88 (#4627): the 3D and rotary finish kinds may state
+        // their chord tolerance (`chord_tolerance`); absent stays absent
+        // and rides the cusp height's quarter split, byte for byte, as
+        // every v84 file fit its lines and arcs. No rung between v87 and
+        // v88 rewrites an entity, so the step-up is the stamp itself.
+        // The rung stands above #4379's v87 (radial heights), whose
+        // fields an old reader would drop the same way; #3406's
+        // conditional v86 door below would read them away silently.
         notes = super::wcs_one::settle(&mut file, from)?;
         notes.extend(super::fidelity_migrate::settle(&mut file.entities, from));
         if from < 68 {
@@ -651,28 +696,37 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
         Some("in") => Unit::Inches,
         Some(other) => return Err(corrupt(format!("unknown units {other:?}"))),
     };
+    notes.extend(super::feed_start_settle::settle(&mut file.entities)); // #5098, any version
     // Whole-file validation BEFORE any world write: a corrupt entity deeper
     // in the list must not leave a half-loaded document behind.
+    let mut held_tools = std::collections::HashSet::new();
     for dto in &file.entities {
-        validate_kind(dto, dto.kind.unwrap_or(EntityKind::Model))?;
+        if let Some(why) = validate_kind(dto, dto.kind.unwrap_or(EntityKind::Model))? {
+            held_tools.insert(dto.name.clone());
+            notes.push(format!("Tool '{}' is held because {why}. Correct it before generating or posting.", dto.name));
+        }
     }
     super::pattern_dto::validate_members(&file.entities)?; // #3012
+    super::model_group_dto::validate_members(&file.entities)?; // #4596
     // #3645: the component table and every tool's stack, read whole.
     let (components, mut assemblies) = super::assembly_wire::read_all(&file).map_err(corrupt)?;
     freeze_legacy_tool_numbers(&mut file.entities);
     for dto in &mut file.entities {
-        if let Some(op) = &mut dto.operation
-            && op.tool.is_empty()
-            && matches!(op.params.to_params(), OpParams::WireContour(_))
-        {
-            // Never trust a pre-tool generation stamp or cached path. Keep the
-            // machine's condition (including its wire diameter) unchanged.
-            op.stamp = None;
-            op.cache = None;
-            notes.push(format!("operation '{}': legacy Wire Contour has no wire tool; assign a wire tool before generating or posting", dto.name));
+        if let Some(op) = &mut dto.operation {
+            let legacy_wire = op.tool.is_empty() && matches!(op.params.to_params(), OpParams::WireContour(_));
+            // Neither a held dovetail's cached cut nor a pre-tool wire
+            // path can stand for material removed by a usable tool.
+            if held_tools.contains(&op.tool) || legacy_wire {
+                op.stamp = None;
+                op.cache = None;
+            }
+            if legacy_wire {
+                notes.push(format!("operation '{}': legacy Wire Contour has no wire tool; assign a wire tool before generating or posting", dto.name));
+            }
         }
     }
     super::setup_links::check(&file)?;
+    super::part_in_spindle_wire::check(&file)?;
     // #1862: every DXF profile is read and chained before any world write.
     let mut sketches = super::sketch_dto::read_all(&file.entities)?;
     let keys: std::collections::HashSet<&str> = file.entities.iter()
@@ -687,6 +741,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             }
         }
     }
+    // #4779: after the kind-specific name checks, so theirs speak first.
+    super::row_checks::check(&file.entities)?;
     // #813: a machine embedded before #804 may hold a table A the
     // index-swing clause cannot judge; say so by name.
     notes.extend(super::swing_note::notes(&file));
@@ -849,7 +905,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     let print = dto.raw_stock_print.as_deref().and_then(crate::stock_print::from_text);
                     match print {
                         Some(print) if model_names.contains(source) => {
-                            entity.entity_view(world).set(crate::schema::StockSourceOnly { source: source.clone(), print });
+                            entity.entity_view(world).set(crate::schema::StockSourceOnly { source: source.clone(), print, incoming_stock_print: None });
                         }
                         Some(_) => notes.push(format!("'{}' was marked raw stock only, but its source model '{source}' is not in the file - read as unmarked", dto.name)),
                         None => notes.push(format!("'{}' was marked raw stock only without the fingerprint of '{source}' it was set on - read as unmarked; tick \"{}\" again if it is raw stock", dto.name, crate::stock_source::RAW_STOCK_ONLY)),
@@ -865,6 +921,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             }
             EntityKind::Entry => super::program_entry_dto::apply(world, &entity, dto.entry)?,
             EntityKind::Pattern => super::pattern_dto::apply(world, &entity, dto.pattern)?,
+            EntityKind::ModelGroup => {
+                super::model_group_dto::apply(world, &entity, dto.model_group)?
+            }
             EntityKind::Sketch => match sketches.remove(&dto.name) {
                 Some(sketch) => {
                     entity.entity_view(world).set(sketch);
@@ -872,7 +931,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 None => return Err(corrupt(format!("'{}' is a DXF profile without its drawing", dto.name))),
             },
             EntityKind::Tool => {
-                // validate_kind already refused a missing or insane one.
+                // The definition and any legacy hold were checked before world writes.
                 let tdto = dto
                     .tool
                     .ok_or_else(|| corrupt("tool entity without a definition"))?;
@@ -994,6 +1053,14 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(why) = sdto.sheet_job.as_ref().and_then(crate::sheet_job::invalid) {
                     return Err(corrupt(format!("setup '{}': {why}", dto.name)));
                 }
+                // #3406: likewise a part-in-spindle record.
+                if let Some(why) = sdto.part_in_spindle.as_ref().and_then(crate::part_in_spindle::invalid) {
+                    return Err(corrupt(format!("setup '{}': {why}", dto.name)));
+                }
+                // #3592: likewise a trunnion mount that is not finite.
+                if let Some(why) = crate::setup_trunnion::invalid(sdto.trunnion_pivot, sdto.work_datum) {
+                    return Err(corrupt(format!("setup '{}': {why}", dto.name)));
+                }
                 entity.entity_view(world).set(SetupDef {
                     stock: sdto.stock,
                     // `wcs_one` left exactly one name on every setup.
@@ -1016,6 +1083,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     nose_to_axis: sdto.nose_to_axis,
                     workholding_max_rpm: sdto.workholding_max_rpm,
                     sheet_job: sdto.sheet_job,
+                    part_in_spindle: sdto.part_in_spindle,
+                    // #3592: absent in every earlier file - states none.
+                    trunnion_pivot: sdto.trunnion_pivot,
+                    work_datum: sdto.work_datum,
                     // #3447: absent in every earlier file - name order.
                     order: sdto.order,
                 });

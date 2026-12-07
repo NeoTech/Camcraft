@@ -199,9 +199,9 @@ fn a_copy_that_strikes_a_fixture_blocks_the_post_until_it_is_off() {
     h.execute(&world, TagFixture::new(&world, "Block", None).expect("tag"));
     let problems = copy_problems(&world);
     assert!(!problems.is_empty(), "copy 2 runs into the block: {:?}", posting::verification_gate(&world));
-    assert!(problems.iter().all(|p| p.starts_with("Face1 copy 2 (Pattern1):") && p.contains("strikes a fixture")), "{problems:?}");
+    assert!(problems.iter().all(|p| p.starts_with("Face1 copy 2 (Pattern1):") && p.contains("strikes a fixture (Block)")), "{problems:?}");
     let err = post_refusal(&world, "pattern-fixture");
-    assert!(err.contains("Face1 copy 2 (Pattern1)") && err.contains("strikes a fixture"), "{err}");
+    assert!(err.contains("Face1 copy 2 (Pattern1)") && err.contains("strikes a fixture (Block)"), "{err}");
     h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 2, false).expect("copy 2 off"));
     let gate = posting::verification_gate(&world);
     assert!(gate.is_empty(), "copy 2 is off: the block is not cut: {gate:?}");

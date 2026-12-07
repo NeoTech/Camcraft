@@ -69,6 +69,8 @@ mod convert_outline;
 mod component_sync;
 #[path = "tool_library_holders/component_mcp.rs"]
 mod component_mcp;
+#[path = "tool_library_holders/component_mesh.rs"]
+mod component_mesh;
 #[path = "tool_library_holders/holder_shape_mcp.rs"]
 mod holder_shape_mcp;
 #[path = "tool_library_holders/builtin_collets.rs"]
@@ -81,6 +83,8 @@ mod multi_seat;
 mod lathe_stack;
 #[path = "tool_library_holders/lathe_stack_pad.rs"]
 mod lathe_stack_pad;
+#[path = "tool_library_holders/lathe_stack_sleeve.rs"]
+mod lathe_stack_sleeve;
 #[path = "tool_library_holders/builtin_shrink.rs"]
 mod builtin_shrink;
 #[path = "tool_library_holders/duplicate_tool.rs"]

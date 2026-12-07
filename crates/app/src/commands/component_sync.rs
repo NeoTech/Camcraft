@@ -49,6 +49,9 @@ impl SyncDocumentComponent {
             milling: row.milling,
             running: row.running.clone(),
             lathe_body: row.lathe_body.clone(),
+            // #3643: the mesh record holds only while the body it names
+            // is the row's body.
+            mesh: crate::commands::component_mesh::kept(&row, &entry.geometry, row.lathe_body.as_ref()),
         };
         if next == row {
             return Err(CommandError::Invalid(format!("the tool component '{id}' is already up to date with the library")));

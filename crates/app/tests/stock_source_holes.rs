@@ -51,8 +51,11 @@ fn a_hole_kind_off_the_stock_into_the_part_gouges_and_never_posts() {
     for (label, kind, model, cut) in &cases {
         for rotated in [false, true] {
             let (world, mut h) = job(*model, HALF, rotated);
-            if rotated && matches!(kind, Kind::Thread) {
-                let e = thread_refused_on_a_turned_stock(&world, &mut h, *cut);
+            if rotated && matches!(kind, Kind::Thread | Kind::Tap) {
+                let e = match kind {
+                    Kind::Tap => tap_refused_on_a_turned_stock(&world, &mut h, *cut),
+                    _ => thread_refused_on_a_turned_stock(&world, &mut h, *cut),
+                };
                 assert!(e.contains("is not drilled yet"), "{label}: refused by name: {e}");
                 assert_not_posted(&world, &format!("{label}-{rotated}"), "S1: no toolpath yet");
                 continue;
@@ -79,10 +82,10 @@ fn a_hole_kind_in_the_parts_own_hole_or_in_stock_only_material_posts() {
     ];
     for (label, kind, model, cut) in &cases {
         for rotated in [false, true] {
-            // A Thread off a turned stock never generates (#992's way-in
-            // law cannot read the program ahead there): the refusal case
-            // above pins it.
-            if rotated && matches!(kind, Kind::Thread) {
+            // A Thread or a Tap off a turned stock never generates (the
+            // way-in laws of #992 and #5180 cannot read the program ahead
+            // there): the refusal case above pins it.
+            if rotated && matches!(kind, Kind::Thread | Kind::Tap) {
                 continue;
             }
             let (world, mut h) = job(*model, HALF, rotated);
@@ -123,10 +126,14 @@ fn a_tap_through_a_neighbouring_part_is_not_acquitted_at_its_core() {
     // acquitted unread: an M6 tap fed through a lid that models no hole,
     // on its way into the tap-drill hole of the part under it, carried
     // no gouge on the op. The core now answers to every part law.
-    for rotated in [false, true] {
-        let warns = tap_through_a_lid(rotated);
-        assert!(gouges(&warns) > 0, "rotated {rotated}: the lid is convicted: {warns:?}");
-    }
+    // #5180 (by design): a tap drill goes ahead. This tap is part-source:
+    // on the turned stock its way-in law cannot read the program ahead
+    // (the column sim cuts only a stock square to the machine axes), so
+    // it is refused by name there.
+    let warns = tap_through_a_lid(false).unwrap_or_else(|e| panic!("the tap generates after its drill: {e}"));
+    assert!(gouges(&warns) > 0, "the lid is convicted: {warns:?}");
+    let e = tap_through_a_lid(true).expect_err("refused off a turned stock");
+    assert!(e.contains("is not drilled yet"), "{e}");
 }
 
 #[test]
@@ -258,6 +265,14 @@ fn framed_stock_chamfer_live_refusal_keeps_hint_without_local_move_number() {
     // right. At Z10 the plane and the corner plane Z9 cut only the walls.
     const MID: f64 = 10.0;
     let (world, mut h) = job_without_part(HALF);
+    // #4793: the catalog CM-0600-90 has its Ø8 shank 10 mm over the tip.
+    // At the tip's Z9 that shank stands up to 6.8 mm inside the stock wall
+    // above the cutting plane. Law (c) reads the whole straight move since
+    // #4696 and refuses it by name. The same cone with 25 mm of flute keeps
+    // the shank (Z34 along the axis) over the block's high corner (25.77).
+    const LONG: &str = "CM-0600-90-L25";
+    let cone = catalog().into_iter().find(|(n, _)| *n == CHAMFER).map(|(_, t)| t).expect("catalog chamfer");
+    h.execute(&world, AddTool::new(&world, LONG, Tool { flute_len: 25.0, ..cone }).expect("tool"));
     let mut params = chamfer(1.0);
     if let OpParams::Chamfer2D { tilt, top_z, clearance_z, .. } = &mut params {
         *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0; 3] });
@@ -266,7 +281,7 @@ fn framed_stock_chamfer_live_refusal_keeps_hint_without_local_move_number() {
         // 25.77; the first traverse needs a clearance plane over it.
         *clearance_z = Height::fixed(30.0);
     }
-    let warns = generated(&world, &mut h, CHAMFER, params);
+    let warns = generated(&world, &mut h, LONG, params);
     assert!(warns.iter().all(|w| !w.blocks_post()), "previously clear chamfer: {warns:?}");
     let e = model::find_by_name(&world, "S1").expect("op");
     let op = model::operation_of(&world, &e).expect("operation");

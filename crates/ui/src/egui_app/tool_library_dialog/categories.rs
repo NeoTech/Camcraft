@@ -25,7 +25,10 @@ pub(crate) const GROUPS: [(&str, &[ToolCategory]); 4] = [
             ToolCategory::ThreadSlotForm,
         ],
     ),
-    ("Hole making", &[ToolCategory::Drills, ToolCategory::Taps, ToolCategory::BoringBars]),
+    (
+        "Hole making",
+        &[ToolCategory::Drills, ToolCategory::Taps, ToolCategory::BoringBars, ToolCategory::ReamersCounterbores],
+    ),
     ("Turning", &[ToolCategory::Turning]),
     ("Other", &[ToolCategory::Probes, ToolCategory::BeamAndWire]),
 ];
@@ -52,6 +55,8 @@ pub(crate) fn category_of(kind: ToolKind) -> ToolCategory {
         ToolKind::Drill => ToolCategory::Drills,
         ToolKind::Tap => ToolCategory::Taps,
         ToolKind::Bore => ToolCategory::BoringBars,
+        // #3573: the hole finishing cutters.
+        ToolKind::Reamer | ToolKind::Counterbore => ToolCategory::ReamersCounterbores,
         ToolKind::Turning | ToolKind::Groove | ToolKind::Thread | ToolKind::Form => ToolCategory::Turning,
         ToolKind::Probe => ToolCategory::Probes,
         ToolKind::Torch | ToolKind::Waterjet | ToolKind::Laser | ToolKind::Electrode | ToolKind::Wire => ToolCategory::BeamAndWire,
@@ -70,6 +75,7 @@ pub(crate) fn label(c: ToolCategory) -> &'static str {
         ToolCategory::Drills => "Drills",
         ToolCategory::Taps => "Taps",
         ToolCategory::BoringBars => "Boring bars",
+        ToolCategory::ReamersCounterbores => "Reamers, counterbores",
         ToolCategory::Turning => "Inserts and blades",
         ToolCategory::Probes => "Touch probes",
         ToolCategory::BeamAndWire => "Wire, electrode, torch, jet",

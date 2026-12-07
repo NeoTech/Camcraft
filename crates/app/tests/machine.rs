@@ -39,15 +39,36 @@ mod axis_rows;
 // #3071: the hobby router frames on the Grbl 1.1 post.
 #[path = "machine/hobby_routers.rs"]
 mod hobby_routers;
+// The SainSmart Genmitsu 3030-PROVer Ultra on the Grbl 1.1 post.
+#[path = "machine/genmitsu_3030_ultra.rs"]
+mod genmitsu_3030_ultra;
 // #4081: the laser machine kind and the laser head at the app doors.
 #[path = "machine/laser_kind.rs"]
 mod laser_kind;
 // #4081: the Laser Profile operation.
 #[path = "machine/laser_profile.rs"]
 mod laser_profile;
+// #4081: the Laser Profile through the Grbl laser post.
+#[path = "machine/laser_post.rs"]
+mod laser_post;
+// #4081: the Laser Profile on a placed DXF sketch.
+#[path = "machine/laser_dxf.rs"]
+mod laser_dxf;
+// #3406: part-in-spindle mode and table tool stations on a mill.
+#[path = "machine/part_in_spindle.rs"]
+mod part_in_spindle;
+// #3638: the optional `kinematics.default.urdf` block.
+#[path = "machine/urdf_block.rs"]
+mod urdf_block;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;
+// #1970: the editor's trunnion fields and sheet rows.
+#[path = "machine/trunnion_fields.rs"]
+mod trunnion_fields;
+// #4500: the tilt-head replay turns the chain's joint angles.
+#[path = "machine/tilt_replay.rs"]
+mod tilt_replay;
 
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()

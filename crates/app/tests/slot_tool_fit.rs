@@ -16,7 +16,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, ChangeOperationKind, ChangeTool, CommandError, CreateOperation, EditOperationLinks, History, SetStock,
+    AddTool, ChangeOperationKind, ChangeTool, CommandError, CreateOperation, EditOperationLinks, History, PasteOperation, SetStock,
 };
 use camcraft_app::model;
 use camcraft_app::operation::{self, tool_gate, Height, HeightReference, OpParams, OpType, SrcRef};
@@ -104,6 +104,19 @@ fn a_wide_tool_on_a_slot_is_refused_at_create() {
     let msg = refused(CreateOperation::new(&world, "S1", WIDE, SrcRef::Stock, slot(0.0)), "create with a 10 mm tool");
     assert_eq!(msg, SLOT_TEXT);
     assert!(model::find_by_name(&world, "S1").is_none());
+}
+
+#[test]
+fn a_wide_tool_on_a_slot_is_refused_at_paste() {
+    let (world, mut h) = world();
+    h.execute(&world, CreateOperation::new(&world, "S1", SMALL, SrcRef::Stock, slot(0.0)).expect("create"));
+    let entity = model::find_by_name(&world, "S1").expect("source operation");
+    let mut copied = model::operation_of(&world, &entity).expect("operation data");
+    copied.tool = WIDE.into();
+
+    let msg = refused(PasteOperation::new(&world, "S2", copied, Vec::new()), "paste with a 10 mm tool");
+    assert_eq!(msg, SLOT_TEXT);
+    assert!(model::find_by_name(&world, "S2").is_none());
 }
 
 #[test]

@@ -65,7 +65,7 @@ pub(super) fn settle(entities: &mut [EntityDto], from: u32) -> Vec<String> {
         {
             if a.predrilled == Some(true) {
                 dropped.push(
-                    "pre-drilled entry (2D Adaptive does not support pre-drilled entry yet)"
+                    "pre-drilled entry (not carried over - set it again on the 2D Adaptive)"
                         .to_owned(),
                 );
             }

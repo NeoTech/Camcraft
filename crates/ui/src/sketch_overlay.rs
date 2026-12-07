@@ -23,6 +23,7 @@ use camcraft_app::sketch_data::SketchData;
 use camcraft_app::{setup, sketch};
 
 use crate::interact::push_line;
+use crate::overlay_parts::Overlay;
 use crate::state::State;
 
 /// Profile curves: a pale cyan, apart from the toolpath palette.
@@ -86,10 +87,24 @@ impl SketchLineCache {
     pub(crate) fn builds(&self) -> u64 {
         self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).builds
     }
+
+    /// The cached lines of the first drawn profile (the sharing pin).
+    #[cfg(test)]
+    pub(crate) fn first_lines(&self) -> Option<Arc<Vec<[f32; 6]>>> {
+        let inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        inner.entries.first().map(|e| Arc::clone(&e.lines))
+    }
 }
 
-/// Every line of the active setup's visible profiles.
+/// [`sketch_parts`] as one list, as the tests read it.
+#[cfg(test)]
 pub(crate) fn sketch_lines(state: &State) -> Vec<[f32; 6]> {
+    sketch_parts(state).flat()
+}
+
+/// Every line of the active setup's visible profiles, as shared parts:
+/// no cached line is copied (#2653).
+pub(crate) fn sketch_parts(state: &State) -> Overlay {
     let world = &state.world;
     let active = setup::active(world);
     let mut profiles = Vec::new();
@@ -103,9 +118,10 @@ pub(crate) fn sketch_lines(state: &State) -> Vec<[f32; 6]> {
     }
     let cache = &state.frame_cache.sketches;
     cache.retain_visible(&profiles);
-    let mut out = Vec::new();
+    let mut out = Overlay::default();
     for (data, pose) in profiles {
-        out.extend_from_slice(&cache.lines(&data, &pose));
+        let lines = cache.lines(&data, &pose);
+        out.share(&lines, lines.len());
     }
     out
 }

@@ -58,6 +58,7 @@
 
 
 
+mod arc_true;
 mod backend;
 mod backend_build;
 mod backend_edit;
@@ -102,17 +103,22 @@ mod field;
 mod field_arc;
 mod field_batch;
 mod field_box;
+mod field_prism;
 mod field_carry;
 mod field_carry_cut;
 mod field_body;
 mod field_floor;
 mod field_blade;
 mod field_bull;
+mod field_dove;
 mod field_cut;
 mod field_gen;
 mod field_lathe;
 mod field_ray;
 mod field_rotary;
+// #2268: the eye's rotary slice and the lathe plan, which playback reads.
+mod lathe_plan;
+mod rotary_slice;
 mod field_shell;
 mod field_solid;
 mod field_sweep;
@@ -175,6 +181,8 @@ pub use field_batch::CutStats;
 pub use field_blade::{LatheProfile, CROWN_SAG_TOL};
 pub use field_cut::SdfTool;
 pub use field_lathe::{LatheAxis, MERIDIAN_TOL};
+pub use lathe_plan::LathePlan;
+pub use rotary_slice::{rotary_pose_tol, simulate_rotary_slice};
 pub use field_rotary::{rotary_chords, rotary_chords_law, ChordLaw, RotaryChordStats, MAX_SUBCHORDS, ROTARY_COLUMN_REFUSAL};
 pub use gouge::dist_seg_tri;
 pub use kernel::{cells_across, measure, part_surface, StockError, StockReport};

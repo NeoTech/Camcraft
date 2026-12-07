@@ -22,6 +22,7 @@ with a tool.
 
 Every kind checks its tool. Face, Contour, Pocket, Adaptive, Offset, Slot,
 Trochoidal slot, Circular and Bore cut with a flat end mill or bull-nose;
+a Slot with a **Floor radius** (a round-bottom slot) cuts with a ball end mill;
 Trace and Engrave take any mill or a taper tool; V-Carve takes a chamfer
 mill (V-bit) only; Slot Undercut takes a
 T-slot, keyseat, dovetail or lollipop cutter only. A wrong tool is refused by
@@ -52,10 +53,33 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 
 A DXF profile belongs to a setup's stock; it is not a solid model. See
 [Place a DXF profile](@/guide/set-up/setups.md#place-a-dxf-profile).
-A 2D operation can name the profile as its source, but **generation from
-its chains is not available yet**. Generate refuses by name and leaves no
-toolpath. Import a solid model for a job you need to machine now. A
-profile has no model top or bottom: use stock or fixed height references.
+A 2D operation can name the profile as its source. **2D Contour, 2D
+Chamfer, Trace, Engrave, Slot, Trochoidal slot, 2D Pocket, 2D Adaptive
+and 2D Offset generate from picked chains or layers.** Other 2D kinds,
+including Face, refuse by name and leave no toolpath.
+2D Contour, 2D Chamfer, Trace and Engrave also generate from a whole
+profile. Chamfer requires closed chains; Contour, Trace and Engrave also
+support open chains with their own restrictions.
+A whole profile is refused as the source of 2D Pocket, Adaptive and
+Offset. Pick the intended closed chains or a layer instead.
+Slot and Trochoidal slot require one picked slot outline or centerline,
+not the whole profile. Wire Contour, outside the milling group, supports
+one picked closed chain subject to its wire and stock checks.
+A profile has no model top or bottom: use stock or fixed height
+references. Tilted 3+2 operations on profiles are refused.
+
+For [2D Chamfer](#2d-chamfer), a drawn chain gives no permission to bevel
+a kept part. The selection-wide overlap check uses the sampled regions,
+with the curve and grid allowance described below. It is not an exact
+intersection test for the original curves. Identical chains and nested
+chains sharing a boundary are also refused. These checks apply before
+generation at every tip offset and material side, including Auto.
+Separate, strictly nested, edge-touching and point-touching sampled
+regions remain eligible, subject to the side, tool and offset-clearance
+checks below. Analytically nested curves closer than their sampling error
+can have crossing sampled boundaries and be refused. Tiny grid aliases
+can also turn a real touch into a coincident-boundary refusal; this is
+not a guarantee that every true touch or nested curve will generate.
 
 ## Face
 
@@ -92,13 +116,19 @@ arcs with a straight move outside the facing area.
 **Do not touch** is on **Geometry > Boundary > Boundaries**. Choose
 **Pick protected**, pick model faces or edge chains, then choose **Done**
 and **Apply**. **Clearance** adds space around the full tool assembly
-(flutes, shank and holder). Facing rows stop short of protected items;
-the material there stays unfaced. CamCraft refuses a cut with no safe
-facing room. Protected items stay highlighted while the operation is selected.
+(flutes, shank and holder). Facing rows stop short of protected items when
+every level keeps safe room; the material there stays unfaced. When a
+protected item blocks one or more lower facing levels so the face would stop
+above **Cut Z**, CamCraft refuses the operation by name
+(`cannot face down to Cut Z <floor> clear of protected 'Do not touch' <names>: <n> lower facing level(s) have no safe room, so the face would stop at Z <reached> - set Cut Z to <reached>, use a smaller clearance, or remove the item`)
+instead of stopping short with a note alone. When no level has safe facing
+room, CamCraft refuses with
+`cannot face clear of protected 'Do not touch' <names>: no safe facing room remains`.
+Protected items stay highlighted while the operation is selected.
 
 **Common refusals:** "staged facing needs a positive stepdown";
 "staged top below the finished height"; "clearance plane not above the
-first cut level".
+first cut level"; "cannot face down to Cut Z ... clear of protected 'Do not touch' ...".
 
 ## 2D Contour
 
@@ -115,6 +145,84 @@ bosses and bores. Choose it over a pocket when only the wall needs cutting.
 
 **Picks:** faces or closed edge chains for the wall; an open chain can be
 added as an open boundary.
+
+For a placed DXF profile, each open sketch chain has a **Centerline**,
+**Left** or **Right** choice under **Per-chain overrides**. Left and Right
+put the tool center one cutter radius plus **Stock to leave** from the
+chain. The first primitive in import order belonging to the chain defines
+its direction. Direct entities precede expanded INSERTs; a block's own
+items precede nested INSERTs. Mirroring is applied before this choice.
+Mixed primitive directions have no single drawn direction, so check the
+reported endpoints and preview. Left and Right use that direction after **Reverse**;
+changing the operation's climb setting changes cutting direction, not the
+chosen physical side. Centerline keeps the existing ride on the chain.
+An explicit Left/Right choice takes precedence over the operation Side
+setting for that chain. Closed sketch chains keep their Auto, Inside and
+Outside choices.
+
+Re-picking geometry or changing the source removes inherited Left/Right
+choices for chains no longer selected; Undo restores the source and its
+choices together. Old inactive Inside/Outside or Reverse rows have no
+effect. An explicitly supplied Left/Right row must name a selected open
+chain; otherwise it is refused by name, including after opening a project.
+If the selected profile cannot be read, CamCraft keeps its choices and
+reports the read error rather than silently clearing them.
+
+MCP uses the same setting in `set_operation_geometry`: a `sketch_chain`
+pick may carry `"side":"left"` or `"side":"right"`, with optional
+`"reverse":true`. Omit `side`, or give `null`, for an open centerline.
+For an open sketch chain, `list_features` returns `drawn_start` and
+`drawn_end` in world coordinates. Choose Left/Right looking from
+`drawn_start` toward `drawn_end`, then apply Reverse. Both fields are null
+for a closed chain. The older `start` and `end` fields keep their canonical
+order for existing clients and unchanged unset centerline travel; they do
+not identify the drawing direction.
+Inside/Outside on an open chain and Left/Right on a closed chain are
+refused by chain name. These per-chain choices do not change the
+**Boundaries** material-side controls or apply to 2D Chamfer.
+
+A sided sketch chain that self-touches, retraces or has a folded offset
+is refused by chain name. Its main ride, plunge, leads and lead extensions
+must clear the selected closed walls and sided open walls at cutting depth
+by cutter radius plus **Stock to leave**. The grazing allowance is the
+smaller of 0.01 mm and half that offset; actual contact still refuses.
+A lead that crosses another leg of that wall is refused even on stock-only
+jobs. Closed-chain paths are checked against the sided open walls too,
+including their source-top height when carried into the cut. A refusal
+names the wall and the chain being cut, or says it is a group when several
+closed loops are cut in one pass. Unset open centerlines are not walls
+and keep their requested motion, but their final cuts must also clear a
+sided wall in the same operation. Use a separate centerline operation for
+an intentional crossing. With no sided open chain, existing behavior is
+unchanged.
+Unset centerlines also retain their existing refusal messages.
+Tabs and source start/exit picks are also refused for that ride. Existing
+open-chain control/wear compensation checks still apply; leads, depth
+levels, entries and links keep their existing behavior. Inspect the
+preview and generated path before posting.
+
+These added wall checks use chord approximations, not exact curve distance.
+CL arcs request 0.001 mm chord sagitta; DXF chain samples request
+0.0001-0.0005 mm, depending on operation tolerance. Each sampler caps an
+arc at 1024 segments. When those requested errors are achieved, actual
+clearance can be about 0.0015 mm less than the sampled result, beyond the
+grazing allowance. On a very large arc the sampler's limits can make its
+chords less accurate. The check then requires more clearance, so this
+limit still holds. A vertical (XZ or YZ) entry arc can be refused just
+above the material, within twice its own chord error. If the chords of a
+sided open chain are too far off to check its own ride, the chain is
+refused by name. Split that curve into shorter arcs. A closed chain is not
+refused for this alone, only when a sided cut comes near it.
+
+Changing the imported geometry, layers or drawing order in a source
+drawing makes an operation with a Left/Right chain out of date. This
+includes chains you did not select, and changes that keep every chain ID.
+Generate it again.
+
+With **Do not touch**, the preview still shows the nominal ride. It reads
+the protected items to match generation's decision; Generate checks the
+cutting path that remains after protected areas clip it. In a setup with a
+tilted work offset, the preview can show a ride that Generate refuses.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -173,9 +281,16 @@ the ramp angle, the path instead uses a grazing dive at the lead-in and
 names the reason. Inspect these notes and the generated descent. This does
 not promise a ramp between every ring at the same depth.
 
-With control or wear compensation, Ramp and Helix entries or level
-transitions are refused. Use a supported entry and transition instead;
-do not remove the compensation check to obtain a path.
+With control or wear compensation (**In control (G41/G42)** or
+**Wear (G41/G42)** under **Lead in / Lead out > Cutter compensation >
+Compensation**), Ramp and Helix entries (**Entry > Type**) or level
+transitions (**Linking > Level to level**) are refused by name
+(`<control|wear> compensation does not ride a <Ramp|Helix> <entry|level transition> - its descent runs on the lead-in and the ring before G41/G42 engages, so the register does not apply to it; pick the Plunge or Arc <entry|level transition>, or Computer compensation`).
+Because the ramp descends along the lead-in and the ring before G41/G42
+engages, the control's cutter-radius or wear register does not apply to that
+descent and could cut into the finished wall. Use a **Plunge** or **Arc**
+entry and transition, or switch to **In computer** compensation; do not
+remove the compensation check to obtain a path.
 
 <div class="guide-pair">
 
@@ -190,7 +305,7 @@ do not remove the compensation check to obtain a path.
 **Common refusals:** "the bore is narrower than the tool - switch Side to
 Outside or pick a smaller tool"; "cannot cut the gap at (x, y): it is
 narrower than the tool's ... diameter"; "a Contour's open boundary must be
-an open chain".
+an open chain"; "<control|wear> compensation does not ride a <Ramp|Helix> <entry|level transition>".
 
 2D Contour takes **Do not touch** faces and edges (Geometry tab,
 **Boundaries**). The full tool stays clear of them on cuts, leads, links
@@ -214,6 +329,15 @@ and creates one per row.
 
 **Picks:** a floor face or a closed edge chain; an open chain is refused
 for an include or exclude boundary.
+
+On a DXF profile, pick closed chains or a layer of the profile. A chain
+inside another picked chain of the same profile is an island. Chains of
+different profiles never make islands in each other. A picked loop of one
+profile that lies around an island of another profile clears that island
+too. Open chains and partly overlapping chains are refused by name when
+you pick them. A pocket on DXF chains takes no tilt. Clear the tilt. Set
+the heights from the stock, because a DXF profile has no model heights.
+2D Adaptive and 2D Offset take the same picks.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -256,9 +380,17 @@ It is the same option as on 2D Offset:
   Outside containment, the outer edge is the stock edge.
 - **Inside** starts at the island or part wall and works out.
 
-Only the ring strategies (Waterline, Offset rings) have a ring order.
-Zigzag rows and rest machining keep their own order. When you set Inside
-or Outside on them, the path notes say that the option is not used.
+Only the ring strategies (Waterline, Offset rings) have a ring order. For
+ring passes around a part, a ring link that cannot stay at depth lifts to
+the **Between passes** plane (**Lead in / Lead out > Linking > Between
+passes**): **Clearance plane** lifts to the clearance height, and **Retract
+plane** or **Keep down** lifts to the retract plane, with the plane named in
+the grouped lift note. Selecting **Helix**, **Ramp** or **Plunge** with
+**Inside** or **Outside** on Waterline or Offset rings keeps that entry and
+raises one advisory warning (`entry_not_recommended`) recommending **Arc**.
+Zigzag rows and rest machining keep their own order and their earlier links.
+When you set Inside or Outside on them, the path notes say that the option
+is not used.
 
 **Do not touch** also applies to 2D Pocket, including rest machining.
 On **Geometry > Boundary > Boundaries**, choose **Pick protected** and
@@ -276,9 +408,25 @@ Each missed corner is named once, even across several levels. The
 material remains at that corner. Inspect the path and change the tool,
 boundary or relief choice as needed; regenerate and verify before posting.
 
-**Common refusals:** "pocket is narrower than the tool"; "stepover leaves
-bands the tool cannot reach"; a pick that "projects to a line from above
-and bounds no area".
+**Edit-time tool fit warning:** when a 2D Pocket's tool has no position
+inside the exact region that Generate will cut (after subtracting tool
+radius and **Stock to leave**), CamCraft warns at edit time instead of
+waiting for a generation refusal. The same advice appears on the operation's
+**Geometry** tab in the app and as a top-level `warning` field on MCP
+`add_operation`, `edit_operation`, `set_tool` and `set_operation_area`
+replies (`<op>: the tool '<tool>' is <d> wide and has no position inside the pocket[ with <leave> left on each wall]; Generate will refuse it as narrower than the tool - choose a smaller tool or less stock to leave`).
+The edit still succeeds and stays undoable. No warning is raised when the
+tool fits (for example with **Outside** containment that cuts from air),
+when rest machining is on, or when the generator region cannot be built at
+edit time (such as a tilted 3+2 frame, a rotated WCS or a sketch contour),
+so a legal pocket is never warned by a rough estimate.
+
+**Common refusals:** "pocket is narrower than the tool" (for a stock-source
+band around a part, the refusal names the stock band, tool diameter, stock
+to leave per wall and, on a rectangular band, the minimum side width, and
+suggests a smaller tool, a wider stock margin or a 2D Contour); "stepover
+leaves bands the tool cannot reach"; a pick that "projects to a line from
+above and bounds no area".
 
 Pocket, 2D Adaptive and 2D Offset can also use two open part edges as the
 walls of a band. The stock outline closes its ends. Both walls must be
@@ -336,7 +484,8 @@ run deeper and faster than a fixed stepover allows. Choose it over Pocket
 for hard materials or deep roughing; it is Pocket's machinery with the
 spacing set by the load.
 
-**Picks:** as Pocket.
+**Picks:** as Pocket. On a DXF profile, the picks and refusals of 2D
+Pocket apply.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -412,6 +561,8 @@ wanted rather than a constant load.
 **Picks:** as Pocket. **Settings:** Stepover 3, Stepdown 5, Stock to leave
 0, Entry Helix radius 1.
 
+On a DXF profile, 2D Offset takes the same picks as 2D Pocket.
+
 **Known issue in 0.26.0:** **Inside** and **Outside** on 2D Offset can
 produce ramped linear cuts and lifts instead of the intended level rings.
 Inspect these paths before posting; use **Auto** if this affects the job.
@@ -425,11 +576,12 @@ This release note applies until a build with the fixes ships.
 
 **Pass starts at** (Passes tab) sets where each level starts:
 
-- **Auto** cuts the rings from the middle of the area outward. This is
-  the order that 2D Offset always cut.
+- **Auto** cuts the rings of a closed pocket from the middle of the area
+  outward. This is the order that 2D Offset always cut. Round a part,
+  **Auto** selects Inside or Outside (see below).
 - **Outside** starts at the outer edge of the area and works in. Each
-  ring follows the outer edge, one stepover in from the ring before, and
-  ends where it meets the part. The part wall comes last. With an
+  ring is one stepover in from the ring before. The part wall comes
+  last. With an
   Outside containment, the outer edge is the stock edge: each level
   starts outside the stock and ends on the part wall. Use it to stop
   full-width slots in the stock.
@@ -453,6 +605,94 @@ This release note applies until a build with the fixes ships.
 - If the rings from the start side would leave material standing, that
   area is cut in the **Auto** order instead, and a **Pass start** warning
   says how much area the rings would have left.
+
+Where the area goes round a part (an Outside containment), Auto, Inside
+and Outside cut the same rings. The rings are offsets of the part,
+clipped to the area that the tool centre can reach. Where the rings from
+two sides of the part merge, fill rings at a smaller step cut the band
+between them. The choice changes only the start side and the ring order:
+
+- **Inside** cuts the part wall first and works out.
+- **Outside** cuts the same rings in the opposite order. The outer edge
+  is first and the part wall is last. No ring stops on the part wall.
+- **Auto** selects Outside when the stock is known and the outer edge of
+  the area is in air all round. In each other case it selects Inside.
+
+Each cut of the full tool width is named on the path. Read these notes
+before you post.
+
+**Approach distance** (**Lead in / Lead out** tab, group **Approach**)
+applies when **Pass starts at** is **Inside** or **Outside**. It is the
+distance outside the stock edge at which the tool goes down to the cut
+depth, in air, before it moves in to the first cut. The default is 2 mm,
+and zero is permitted. The row is hidden for Auto. 2D Pocket and 2D
+Adaptive have the same row. An edit is one undo step, and the project
+file keeps the value. Agents set it as
+`links.approach.approach_distance` with `edit_operation` or
+`add_operation`. A negative value is refused by name: "the approach
+distance outside the stock must be zero or a positive length in mm".
+
+**In-plane ring links and named lifts:** for Waterline and Offset rings
+passes around a part (on 2D Offset, 2D Pocket and 2D Adaptive ring
+fallback) with **Pass starts at** set to **Inside**, **Outside** or
+**Auto**, rings stay at depth and link in the cut plane. On **Inside** and
+**Outside**, where the stock edge sits near a curved part wall, CamCraft
+reads the part wall as one wall (using a 10 um boundary tolerance that
+covers arc-flattening differences on both sides) instead of splitting off
+tiny wall stretches; this avoids lifting across the part to tiny stretches
+and plunging into material there. CamCraft proves either a straight feed
+chord through air or already-cut material, or a walk along the edge of the
+area within **Max stay-down distance** that does not cut the full tool
+width. The tool lifts only when no in-plane link can be proved, following
+**Lead in / Lead out > Linking > Between passes**: it lifts to the
+clearance height when **Between passes** is **Clearance plane**, or to the
+retract plane when **Between passes** is **Retract plane** or **Keep down**.
+Lifts are grouped by reason and plane. Each group adds one note that names
+the plane (`the tool lifted to the clearance height` or
+`the tool lifted to the retract plane`), lift count, first lift position and
+the reason (leaving the clear area, hitting a Do not touch fixture, crossing
+a planned cut, cutting uncut stock at full tool width, exceeding the maximum
+stay-down distance, or no certified area). Closed pockets, Zigzag rows and
+Adaptive spirals keep their earlier links.
+
+**Arc entry in air:** on ring passes around a part with **Pass starts at**
+set to **Inside** or **Outside** (or **Auto** once resolved), choosing
+**Entry > Type = Arc** gives an **Arc** entry that plunges in air outside
+the stock box by tool radius plus **Approach distance**, feeds down to cut
+depth, and moves in the cut plane onto the first ring with a tangent G17
+arc. **Arc radius** defaults to the tool diameter (`Auto`) and **Arc
+sweep** defaults to 90 degrees (`Auto`, up to 90 degrees); if the nominal
+radius does not fit, CamCraft tries up to four successive halvings and
+adds a note when it uses a smaller radius. The nominal radius and these
+four smaller radii give at most five trials. When no air entry fits on
+**Outside** with **Arc**, generation refuses by name
+(`entry refused: no air room for an Outside entry...`) instead of falling
+back to a helix or ramp; on a re-entry after a lift onto material, it tries
+an air lead first, then plunging onto the floor already cut at that depth,
+and refuses by name if neither fits. On **Inside** with **Arc**, when no air
+entry fits, CamCraft uses a named Helix or Ramp stand-in (advisory warning
+`entry_stand_in`) or refuses by name if neither fits.
+
+**Automatic switch to Arc on 2D Offset:** changing **Pass starts at** from
+**Auto** to **Inside** or **Outside** while **Entry > Type** is still the
+default **Helix** switches **Entry** to **Arc** automatically when you
+choose **Apply** or **Generate** (one Undo step restores both **Auto** and
+**Helix**). The same switch applies on MCP `add_operation` and
+`edit_operation` when `"entry"` is omitted. CamCraft keeps your chosen entry
+when `"entry"` is set explicitly in the same MCP call, when a cut recipe is
+applied, when **Plunge** or **Ramp** was already chosen, when you switch
+back to **Auto**, or when you select **Helix** again after moving to
+**Inside** or **Outside**.
+
+**Explicit Helix, Ramp or Plunge entry:** all four entry types (**Plunge**,
+**Ramp**, **Helix** and **Arc**) stay selectable on **Lead in / Lead out >
+Entry > Type**. When **Pass starts at** is **Inside** or **Outside** and you
+keep **Helix**, **Ramp** or **Plunge**, CamCraft runs the selected entry as
+chosen (there is no automatic dead-end ramp fallback), shows the Arc
+recommendation directly below **Type** on the **Lead in / Lead out** page of
+**2D Offset**, and raises one non-blocking advisory warning at generation
+(`entry_not_recommended`: `Pass starts at <Inside|Outside>: the <Plunge|Ramp|Helix> entry is used as selected, but Arc is recommended, because an Arc entry starts in the air outside the stock where it fits and never plunges into the material`).
+The post is not held for this advisory warning once the cut is verified.
 
 **Do not touch** (Geometry tab, **Boundaries**): pick faces or edge chains
 to protect from every cut, plunge, ramp, helix, keep-down and rapid link
@@ -490,6 +730,7 @@ typed in or seeded from suitable picked slot geometry;
 | Geometry | A X, A Y / B X, B Y | (-20, 0) / (20, 0) |
 | Geometry | Slot width | 4 |
 | Geometry | Extend past A / Extend past B | 0 / 0 |
+| Geometry | Floor radius | 0 (flat floor) |
 | Passes | Stepover / Stock to leave | 3 / 0 |
 | Passes | Pass starts at | Auto (fixed) |
 | Heights | Stepdown | 5 |
@@ -515,8 +756,43 @@ the viewport marks A and B with crosses and draws the line between them.
 The marks follow each edit before you choose Apply. They are display only;
 the committed edit is the undoable parameter change.
 
+**Edit-time width and allowance check:** changing **Slot width**, **Stock to
+leave** or **Floor radius** checks tool fit when you commit the edit (in the
+app on **Apply** and through MCP `edit_operation`), leaving the document
+unchanged if the tool cannot fit. The available room is
+`width - 2 * stock_to_leave`; a full-width centreline cut where the tool
+diameter equals that room is allowed, and any wider tool is refused by name
+(`the tool '<tool>' is <d> wide and the slot is <w> wide[ with <leave> left on each wall]: choose a tool of <room> or less`,
+or `no tool fits - make the stock to leave smaller` when
+`width - 2 * stock_to_leave <= 0`). Editing unrelated fields such as feeds
+or heights on an existing narrow slot still succeeds so older operations
+stay editable.
+
 **Common refusals:** "slot is narrower than the tool"; "slot width must be
-positive".
+positive"; "the tool '...' is ... wide and the slot is ... wide: choose a
+tool of ... or less".
+
+**Floor radius** makes a round-bottom slot (a radius groove), cut with a
+ball end mill. Zero is a flat floor. Bottom Z is the lowest point of the
+round floor: the ball tip reaches it on the centreline, and the ball
+centre is one ball radius above it. A floor radius equal to the ball
+radius gives one pass along the centreline at each depth. A larger floor
+radius gives rows no more than the **Stepover** apart. One row is always
+on the centreline, and the rows on the two sides mirror it. Each row is
+cut to the depth where the ball touches the floor, and the tool lifts to
+the clearance height between rows. A smaller stepover leaves lower cusps
+on the floor. **Stock to leave** stays on the walls and on the round
+floor, measured normal to the floor.
+
+At the two ends, each row runs at its full depth to the round end wall.
+The round cross-section therefore continues to the end wall: the end of
+the floor is not a revolved (spherical) shape. Use a 3D operation if the
+part needs a spherical end.
+
+Refused by name: a ball end mill on a flat floor (the floor corners stay
+uncut), a flat end mill or bull-nose on a round floor, a floor radius
+smaller than the ball radius, a floor radius smaller than half the slot
+width, and a slot too shallow for its round floor.
 
 **Extend past A** and **Extend past B** run the pass beyond each end,
 along the slot's length. Values must be finite and non-negative.
@@ -747,8 +1023,94 @@ stated width on 2D edges.
 **Picks:** the edges or faces whose top edge gets the chamfer. Needs a
 taper (chamfer) tool whose cone matches the angle.
 
-To chamfer only part of an edge loop, pick one or more open chains.
-Connected picks make one run. Separate chains get separate runs.
+On an upright setup with stock, a placed DXF profile or selected closed
+sketch chains can drive the operation without a part model. **Auto** reads
+nesting within each profile: outer loops are boss edges and holes are bore
+edges. **Inside** and **Outside** use the specified material side.
+Every selected chain must be closed and retain a nonempty region on the
+0.000001 mm grid. An open or grid-collapsed chain refuses the entire
+selection by name rather than silently disappearing beside another chain.
+
+A sketch grants no permission to cut a kept part. The existing cone,
+reach, tip-offset, clearance and post checks apply. Circular sketch chains
+use tolerance-bounded XY arc fitting and can post G2/G3; straight sides
+stay linear. Before generating any path, every selected pair is checked
+at all tip offsets and material sides. Coincident chains, conflicting
+sampled boundaries and contained chains sharing an edge refuse by both
+names. Choosing another side does not bypass the check.
+
+The check uses the sampled, grid-rounded outlines, not exact relations
+between the original curves. A connected boundary that is strictly outside
+another region somewhere and farther than the pair allowance inside it
+elsewhere refuses, even if Boolean cleanup loses its thin clipped area.
+The existing intersection-depth and inward-penetration checks also apply.
+Invalid or overflowing checked grid arithmetic refuses by name.
+
+The pair allowance adds both chains' actual chord errors, placement
+arithmetic pads and 0.000016 mm for grid effects. The requested chord
+error is 0.0001 to 0.0005 mm, but the 1,024-step cap can make a large arc's
+actual error greater. At tolerance 0.01, equal R4 circles have an allowance
+of about 0.001012884 mm; equal R200 circles about 0.001898476 mm.
+Some sub-allowance crossings remain accepted; every overlap is not found.
+
+Touching and strict nesting are not universally accepted. In particular:
+
+- R4 circles overlapping by 0.0001 mm can have separate samples and post.
+- A shape drawn inside another, touching it or with a tiny gap, can
+  refuse when sampling any supported curve type into straight segments
+  makes the outlines cross before grid rounding. At tolerance 0.01 mm,
+  R4 at `(0,0)` and R2 at `(1.19994,1.59992)` have a drawn 0.0001 mm gap,
+  yet their sampled outlines cross and refuse. There is no promised
+  largest gap or guarantee that every larger gap works; large curves at
+  the 1,024-step cap can have larger sampling errors.
+- Tiny real straight-edge touches can round to coincident grid boundaries
+  and refuse.
+- A straight-sided shape **as drawn** can touch another from inside or
+  have a positive gap smaller than the grid, then round partly outside.
+  If that same connected outline reaches farther than the allowance
+  inside, it refuses. A small drawn gap can be lost; no exact largest
+  lost gap or guarantee for every touch or nested shape is given. This
+  concerns grid rounding, separately from curve sampling. Outside-only
+  touches and a sampled shape that stays inside after rounding are not
+  newly refused by this rounding limit.
+
+The straight-wall, stay-in slanted-edge, separate and nested grid controls
+can generate and post. The arc/slanted-wall controls also post at default
+and 0.00001 mm join tolerance. An internal axis-touch circle control
+generates but the existing "cross in XY at shared depth" finding blocks
+its post. An off-grid inside slant and a nonsampled-direction internal
+circle touch refuse. These are specific controls, not a promise for every
+drawing with the same broad description. Review the named refusal and
+generated motion; generation alone does not guarantee permission to post.
+
+At a nonzero tip offset, an offset ride that overlaps a neighboring
+selected ride is also refused by chain name; the existing clearance
+check is not relaxed by the sampling allowance.
+The existing offset-band test also has a grid limit: a sub-grid band
+overlap or gap can round away. For walls at X=0 and X=2 and minimum cone
+radius 1.0000002 mm, an ideal 0.0000004 mm band overlap is below that grid.
+The new selection check does not change this existing limit.
+Keep **Boundary**
+settings at their defaults: a chamfer's cone lies on the picked wall, so
+its ride cannot be offset or clipped. This existing refusal applies to
+model and sketch sources alike; select other chains instead.
+
+Through MCP, name the profile as the `add_operation` source, or use
+`list_features` and `set_operation_geometry` to select its chain or layer
+IDs. Side and direction remain operation parameters. Generate and verify
+before posting. Save and reopen preserve the selected chains and path.
+The new sketch-Chamfer-only stamp term makes paths saved by earlier PR
+builds stale, so an old overlapping path cannot post merely because its
+inputs are unchanged. Regenerate it under the new selection checks.
+Sketch Chamfer also fingerprints each used drawing's exact primitive
+geometry once. Replacing a drawing under the same name can no longer
+leave the old path current just because its chain IDs are unchanged.
+Editing any other part of that same drawing can also make the operation
+stale; regenerate it. Chain IDs used for selection stay stable.
+Model Chamfer, Deburr and other operation stamps are unchanged.
+
+To chamfer only part of a solid model's edge loop, pick one or more open
+chains. Connected picks make one run. Separate chains get separate runs.
 The cutter enters and leaves each run on the air side. Each run needs
 a model wall at the chamfer depth. Leave area-shaping **Boundary**
 settings off for open chains.
@@ -893,17 +1255,21 @@ model"; "tap leaves no thread core".
 {{ <icon name="op-bore" /> }} ![View of circular interpolation inside a hole.](../../../operation-paths.svg#Bore)
 
 **For:** clearing and finishing a hole with an end mill smaller than the
-hole. Wide holes use concentric rings at each level; radial sweeps open
-each ring band and the last ring finishes the wall. Choose it over a
-Drill boring cycle when there is no boring bar of the right size.
+hole. The **Rings** strategy cuts wide holes in concentric rings, level
+by level: at each level the tool dives at the centre, radial sweeps open
+each ring band, and the last ring finishes the wall. The **Helical** strategy cuts a counterbore or a hole
+up to twice the tool diameter without a plunge (see below). Choose Bore
+over a Drill boring cycle when there is no boring bar of the right size.
 
 **Picks:** holes, found with **Detect holes**.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Heights | Stepdown | 5 |
+| Heights | Stepdown (Helix pitch for Helical) | 5 |
 | Heights | Bottom Z | each hole's own floor |
-| Passes | Pass starts at | Auto |
+| Passes | Strategy | Rings (level by level) |
+| Passes | Spring pass (Helical only) | off |
+| Passes | Pass starts at (Rings only) | Auto |
 | Passes | Stock to leave | 0 |
 | Passes | Tolerance | 0.01 |
 
@@ -931,3 +1297,54 @@ entry angle means 3 degrees. A separate link angle does not steepen it.
 If the sweep is too short, the path states that it substitutes a plunge
 at the plunge feed; the return descent to a ring is also named in the
 entry notes.
+
+### Helical strategy
+
+Set **Strategy** to **Helical** on the Passes tab. For each hole, the
+tool moves over the hole at the clearance height and goes down to the
+plunge height above the material. Then it cuts one continuous helix with
+the cutter's edge on the finished wall, from there to the hole floor.
+At the floor it runs one full flat circle to remove the ramp step. Then
+it moves off the wall to the centre and retracts. **Spring pass** adds
+a second floor circle with no extra depth. A through hole's helix
+continues past the floor by the break-through.
+
+The Heights tab calls the stepdown **Helix pitch**: the drop for each
+turn of the helix. **Climb milling** on the Feeds tab sets the
+direction (climb is counter-clockwise, G3). The helix uses the ramp feed
+of the Lead-in tab when you set one, or else the cutting feed. When the
+**Engagement** limit of the Lead-in tab is on, the helix feed and the
+feed of the first floor circle are scaled to the limit, and the path
+notes say so. The spring pass keeps the cutting feed. The level links of
+the Lead-in tab do not apply, because the helix has no levels.
+
+One helix clears the floor only when the inner edge of the cutter
+reaches the centre. With a flat end mill, the largest hole is twice the
+tool diameter (plus twice the stock to leave): a Ø6 end mill cuts holes
+up to Ø12. **Detect holes** skips a wider hole and names it. Use the
+Rings strategy or a larger tool for that hole.
+
+A cutter that is not centre-cutting has an uncut core at its axis
+(a quarter of its diameter, the same rule as for a plunge). The helix
+cuts the hole's axis only when the wall circle stays at least that far
+from it, so the smallest hole for such a cutter is its diameter plus half
+its diameter (plus twice the stock to leave): Ø9 with a Ø6 end mill.
+A centre-cutting tool has no such limit.
+
+**Pass starts at** does not apply to the Helical strategy, because one
+helix per hole has no ring order. Keep it at **Auto**.
+
+Example: an M6 counterbore, Ø11 x 7 deep, with a Ø6 flat end mill and a
+helix pitch of 1 mm. The tool starts the helix 2 mm above the material
+(the default plunge height) and makes nine turns to the floor. Then it
+cuts one floor circle.
+
+**Helical refusals:** "the ... mm hole at (...) is too wide for one
+helix with a ... mm cutter: the helix leaves a ... mm core at the floor";
+"the helix in the ... mm hole at (...) descends at ... deg, steeper than
+15 deg: set the stepdown (the helix pitch) to ... mm or less" (the value
+is rounded down, so you can type it as shown). A helix
+steeper than 15 degrees is close to a plunge. It occurs in a hole only a
+little wider than the tool. "the ... mm hole at (...) is too small for a helix
+with a ... mm cutter that is not centre-cutting"; "Pass starts at ... is
+not available with the Helical strategy".

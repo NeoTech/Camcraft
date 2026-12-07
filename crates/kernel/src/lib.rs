@@ -41,6 +41,7 @@ mod mesh_distance;
 mod mesh_pole;
 pub mod mesh_redivide;
 mod mesh_redivide_fill;
+mod mesh_sweep;
 pub mod mesh_weld;
 mod solidcore_blend;
 pub mod solidcore_impl;
@@ -55,6 +56,7 @@ pub mod step_edge_gap;
 mod step_length_units;
 mod step_face_winding;
 mod step_units_guard;
+pub mod step_vertex_gap;
 #[cfg(feature = "truck")]
 pub mod truck_impl;
 

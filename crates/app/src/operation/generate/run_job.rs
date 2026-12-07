@@ -25,8 +25,12 @@ pub fn job_engine(job: &GenJob) -> PlannerEngine {
 /// directly; [`run_job`] passes the engine that the process setting
 /// selects for the job's kind).
 pub fn run_job_on(mut job: GenJob, engine: PlannerEngine) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    // #3035: a job cancelled before it starts, or during its rest
+    // simulation, builds no path (`camcraft_motion::cancel`).
+    camcraft_motion::cancel::check()?;
     // #3035: the rest grid's stock simulation, on this (the job's) thread.
     job.settle_prior();
+    camcraft_motion::cancel::check()?;
     // The spindle law's set-aside note (issue #71 review) rides the
     // path whichever arm cut it: a note, never a warning - the post
     // is not held for features the op honestly leaves standing.

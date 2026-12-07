@@ -5,6 +5,8 @@ description: Run and select the CamCraft test gates with `cargo xtask gate` - th
 
 # gate - run the correct tests, and no more
 
+Read first: `docs/process/testing.md` (AGENTS.md **Process layers**).
+
 The rules are in AGENTS.md: "Three gate tiers", "Test the change, not
 everything", "Pixel snapshots are release-lane", "Fixes are tested in the
 background". This skill has the mechanics. If the two disagree, AGENTS.md is
@@ -286,6 +288,11 @@ those compilations cache hits.
   PATH. Cargo fails if the wrapper is missing.
 - Never export `CARGO_TARGET_DIR`. sccache hashes the `CARGO_*` variables,
   thus that variable makes each worktree miss the cache.
+- To measure sccache across two empty worktree targets, set
+  `CAMCRAFT_NO_SEED=1`. This prevents the gate from copying build artifacts
+  from another worktree before the test.
+- The Flecs C build can use the same wrapper. On macOS arm64, the locked
+  `cc` crate picked up `RUSTC_WRAPPER=sccache` with `CC` unset (#915).
 - Release packaging never uses the cache. `cargo xtask release` clears the
   wrapper for the packaging build.
 - The cache is in the sccache default directory: Windows
@@ -318,7 +325,8 @@ itself for a cut and the cut was abandoned.
 2. Dispatch a gate-runner subagent. It runs `cargo xtask gate batch` on
    `origin/main` in the MAIN checkout and uses the `target/` of that
    checkout. Never use a new worktree for it: its `target/` is about 25 GB.
-3. Do not wait for it. Claim the next issue and work in a worktree.
+3. Do not stop issue work for it. The next merge batch on `main` waits for
+   its result; post the result (merge commit, table) on #681.
 4. The gate runs in the main checkout only when all of these are true:
    - The checkout is on a clean `main` (`git pull --ff-only` first).
    - No `release/*` branch is checked out and no cut is in progress.

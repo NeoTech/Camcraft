@@ -14,8 +14,8 @@ use camcraft_app::{model, setup, sketch};
 
 use crate::state::{CommandKind, State};
 
-use super::fields::{num, num_plain};
-use super::layout::prop_grid;
+use super::fields::{num, num_plain, numeric};
+use super::layout::{named_by, prop_grid};
 
 /// The door's label (also what the structural tests read).
 pub(crate) const ADD_LABEL: &str = "Add DXF profile…";
@@ -42,22 +42,27 @@ pub(super) fn profiles_group(ui: &mut Ui, state: &mut State) {
 
 fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
     let u = state.units();
-    let placed = sketch::find(&state.world, name)
-        .and_then(|(e, _)| model::transform_of(&state.world, &e))
+    let Some((entity, profile)) = sketch::find(&state.world, name) else {
+        return;
+    };
+    let placed = model::transform_of(&state.world, &entity)
         .and_then(sketch::face_placement)
         .map_or([0.0; 3], |(x, y, a)| [x, y, a]);
     let mut draft = state.sketch_ui.drafts.get(name).copied().unwrap_or(placed);
     ui.separator();
     ui.label(RichText::new(name).strong());
+    if let Some(recipe) = profile.recipe {
+        super::stock_quick_op::recipe_fields(ui, state, name, entity.0, recipe);
+    }
     prop_grid(ui, &format!("stock_profile_grid_{name}"), |ui| {
-        ui.label("Profile X");
-        num(ui, u, &mut draft[0]);
+        let x = ui.label("Profile X");
+        named_by(ui, x.id, |ui| num(ui, u, &mut draft[0]));
         ui.end_row();
-        ui.label("Profile Y");
-        num(ui, u, &mut draft[1]);
+        let y = ui.label("Profile Y");
+        named_by(ui, y.id, |ui| num(ui, u, &mut draft[1]));
         ui.end_row();
-        ui.label("Profile angle (deg)");
-        num_plain(ui, &mut draft[2]);
+        let a = ui.label("Profile angle (deg)");
+        named_by(ui, a.id, |ui| num_plain(ui, &mut draft[2]));
         ui.end_row();
     });
     if draft == placed {
@@ -67,7 +72,7 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
     }
     let hidden = state.hidden_models.iter().any(|n| n == name);
     ui.horizontal(|ui| {
-        if ui.add_enabled(draft != placed, egui::Button::new("Place profile")).clicked() {
+        if ui.add_enabled(draft != placed || numeric::editing(ui), egui::Button::new("Place profile")).clicked() {
             let [x, y, angle_deg] = draft;
             state.pending.push_back(CommandKind::MoveSketch { name: name.to_owned(), x, y, angle_deg });
         }
@@ -76,6 +81,55 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
         }
         if ui.button("Delete profile").clicked() {
             state.pending.push_back(CommandKind::DeleteByName(name.to_owned()));
+        }
+    });
+    chain_edit(ui, state, name, &profile);
+}
+
+/// The most chain rows one profile row lists (a big drawing stays usable).
+const MAX_CHAIN_ROWS: usize = 100;
+
+/// #5049: tick chains, name a layer and "Move chains to layer", or
+/// "Split into parts": each button queues one undoable command; a
+/// refusal shows as the page's setup error.
+fn chain_edit(ui: &mut Ui, state: &mut State, name: &str, profile: &camcraft_app::schema::Sketch) {
+    let chains = profile.data.chains();
+    let rows: Vec<_> = chains.all().take(MAX_CHAIN_ROWS).map(|c| (c.id(), c.is_closed(), c.layer().to_owned())).collect();
+    let total = chains.closed.len() + chains.open.len();
+    if total > rows.len() {
+        ui.label(RichText::new(format!("{name}: first {} of {total} chains listed", rows.len())).weak());
+    }
+    let mut picks = state.sketch_ui.chain_picks.get(name).cloned().unwrap_or_default();
+    for (i, (id, closed, layer)) in rows.iter().enumerate() {
+        let mut on = picks.contains(id);
+        let label = format!("{name} chain {} · {} · {layer}", i + 1, if *closed { "closed" } else { "open" });
+        if ui.checkbox(&mut on, label).changed() {
+            if on {
+                picks.insert(*id);
+            } else {
+                picks.remove(id);
+            }
+        }
+    }
+    if picks.is_empty() {
+        state.sketch_ui.chain_picks.remove(name);
+    } else {
+        state.sketch_ui.chain_picks.insert(name.to_owned(), picks.clone());
+    }
+    let mut layer = state.sketch_ui.layer_drafts.get(name).cloned().unwrap_or_default();
+    prop_grid(ui, &format!("stock_profile_layer_grid_{name}"), |ui| {
+        let l = ui.label("Target layer");
+        ui.add(egui::TextEdit::singleline(&mut layer)).labelled_by(l.id);
+        ui.end_row();
+    });
+    state.sketch_ui.layer_drafts.insert(name.to_owned(), layer.clone());
+    ui.horizontal(|ui| {
+        if ui.button("Move chains to layer").clicked() {
+            let chains = picks.iter().copied().collect();
+            state.pending.push_back(CommandKind::MoveChainsToLayer { name: name.to_owned(), chains, layer: layer.clone() });
+        }
+        if ui.button("Split into parts").clicked() {
+            state.pending.push_back(CommandKind::SplitSketch { name: name.to_owned() });
         }
     });
 }

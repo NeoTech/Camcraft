@@ -179,6 +179,8 @@ fn kernel_route_refuses_what_the_recipe_does_not_plan() {
     }
     let e = generate_on(&world, &op, "Plunge", PlannerEngine::New).expect_err("refused by name");
     assert!(e.to_string().contains("Adaptive"), "{e}");
+    // A world of its own: no operation is ahead of the rest pocket.
+    let (world, mut h) = block_world();
     block_op(&world, &mut h, "Rest", Entry3D::Helix, PocketStrategy::Waterline);
     let mut op = op_of(&world, "Rest");
     if let OpParams::Pocket { rest, .. } = &mut op.params {
@@ -190,13 +192,54 @@ fn kernel_route_refuses_what_the_recipe_does_not_plan() {
             allowance: 0.0,
         });
     }
+    // #3753: the kernel plans the entered previous tool; the rest stock of
+    // the previous operations is still refused by name.
+    if let OpParams::Pocket { rest: Some(r), .. } = &mut op.params {
+        r.source = RestSource::PreviousOperations;
+    }
     let e = generate_on(&world, &op, "Rest", PlannerEngine::New).expect_err("refused by name");
-    assert!(e.to_string().contains("rest machining") && e.to_string().contains("#3753"), "{e}");
+    assert!(e.to_string().contains("rest machining") && e.to_string().contains("previous operations") && e.to_string().contains("#3753"), "{e}");
     for kind in PHASE1_KINDS.into_iter().filter(|k| !KERNEL_KINDS.contains(k)) {
         let e = check_engine(kind, PlannerEngine::New).expect_err("still refused under new");
         assert!(e.to_string().contains("does not plan"), "{kind}: {e}");
     }
     assert_eq!(check_engine(OpType::Pocket, PlannerEngine::New), Ok(()), "the 2D Pocket passes under new");
+}
+
+/// #3753 (slice 2): under "new" the path kernel plans rest machining of the
+/// 2D Pocket from the entered previous tool. The path cuts only the rest
+/// area, the status line names the kernel and the trusted previous tool,
+/// and the verifier finds nothing that blocks the post but the
+/// experimental mark. The old planner's rest pocket does not change.
+#[test]
+fn kernel_route_plans_rest_machining_of_the_entered_tool() {
+    let (world, mut h) = block_world();
+    block_op(&world, &mut h, "Plain", Entry3D::Helix, PocketStrategy::Waterline);
+    block_op(&world, &mut h, "Rest", Entry3D::Plunge, PocketStrategy::Waterline);
+    let mut op = op_of(&world, "Rest");
+    if let OpParams::Pocket { rest, .. } = &mut op.params {
+        *rest = Some(RestParams {
+            source: RestSource::EnteredTool,
+            previous_tool_diameter: 16.0,
+            previous_corner_radius: 0.0,
+            previous_stock_to_leave: 0.0,
+            allowance: 0.0,
+        });
+    }
+    let (old, _) = generate_on(&world, &op, "Rest", PlannerEngine::Old).expect("the old planner plans the rest pocket");
+    let (path, warns) = generate_on(&world, &op, "Rest", PlannerEngine::New).expect("the kernel plans the rest pocket");
+    eprintln!("kernel rest: {} moves, notes {:?}, warnings {warns:?}", path.moves.len(), path.notes);
+    assert!(path.notes.iter().any(|n| n == KERNEL_POCKET_NOTE), "the status line names the kernel: {:?}", path.notes);
+    assert!(path.notes.iter().any(|n| n.contains("rest machining trusts the entered previous tool (16 mm")), "the status line names the trusted tool: {:?}", path.notes);
+    assert!(!old.notes.iter().any(|n| n == KERNEL_POCKET_NOTE), "the default is the old planner");
+    only_the_experimental_hold(&warns);
+    // The rest pass cuts less than the plain pocket on the kernel.
+    let feed_len = |t: &Toolpath| -> f64 {
+        t.moves.windows(2).filter(|w| w[1].kind != camcraft_app::cl::MoveKind::Rapid).map(|w| (w[1].to.x - w[0].to.x).hypot(w[1].to.y - w[0].to.y)).sum()
+    };
+    let (plain, _) = generate_on(&world, &op_of(&world, "Plain"), "Plain", PlannerEngine::New).expect("the kernel plans the plain pocket");
+    eprintln!("feed length: rest {:.1} plain {:.1} old rest {:.1}", feed_len(&path), feed_len(&plain), feed_len(&old));
+    assert!(feed_len(&path) > 0.0 && feed_len(&path) < feed_len(&plain), "the rest pass cuts only the rest area");
 }
 
 /// The law readings (#4154) of the fig8 pocket, Waterline with a helix,

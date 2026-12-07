@@ -40,7 +40,7 @@ pub(crate) fn adaptive_passes_from(
     side: &StartSide,
 ) -> Result<Planned, GenError> {
     match side.start {
-        PassStart::Auto => adaptive_ordered(None, center, p, what, true, None, side.start, side.around_part),
+        PassStart::Auto => adaptive_ordered(None, center, p, what, true, None, side.start, side.around_part, None),
         PassStart::Outside => match side.stock.as_ref().filter(|s| !s.is_empty()) {
             Some(st) => adaptive_ordered(
                 Some(region),
@@ -51,6 +51,7 @@ pub(crate) fn adaptive_passes_from(
                 Some(st),
                 side.start,
                 side.around_part,
+                None,
             ),
             None => rings(region, center, p, what, side, "has no stock outline to start from in the air"),
         },
@@ -58,7 +59,7 @@ pub(crate) fn adaptive_passes_from(
             rings(region, center, p, what, side, "cannot start on a hole wall without a full-width slot")
         }
         PassStart::Inside => {
-            adaptive_ordered(Some(region), center, p, what, false, None, side.start, side.around_part)
+            adaptive_ordered(Some(region), center, p, what, false, None, side.start, side.around_part, None)
         }
     }
 }

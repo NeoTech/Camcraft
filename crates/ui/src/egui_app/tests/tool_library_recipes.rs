@@ -68,7 +68,7 @@ fn other_mill(h: &mut H, rows: Vec<CuttingRow>) -> String {
     n.to_owned()
 }
 
-fn set_material(h: &mut H, m: Option<WorkMaterial>) {
+pub(super) fn set_material(h: &mut H, m: Option<WorkMaterial>) {
     h.state_mut().state.pending.push_back(CommandKind::SetWorkMaterial(m));
     h.run_steps(3);
 }
@@ -98,7 +98,8 @@ fn suggest_fills_the_draft_and_apply_is_one_undo_step() {
     let machine = camcraft_app::machine::of_setup(&st.world, None).1;
     let want = camcraft_app::cutting::compute(
         &name, &before, 3, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, machine.as_ref(),
-    );
+    )
+    .expect("valid tool");
     let Some(row) = row_of(&draft(&mut h).cutting, WorkMaterial::Aluminium6061) else {
         panic!("Suggest adds the document material's row: {}", h.state().state.status);
     };
@@ -214,8 +215,12 @@ fn feed_fields(h: &H) -> Vec<egui::Rect> {
 /// shows the derived default row first when the draft stores none.
 fn drawn(h: &mut H) -> Vec<Option<WorkMaterial>> {
     let rows = draft(h).cutting.clone();
+    let st = &h.state().state;
+    let stock = camcraft_app::stock_material::in_force(&st.world, camcraft_app::setup::active(&st.world).as_deref());
+    // #4456: the Unknown row is not drawn while the stock material has its own row.
+    let named = stock.is_some_and(|m| rows.iter().any(|r| !r.is_recipe() && r.material == Some(m)));
     let lead = (!rows.iter().any(CuttingRow::is_unknown)).then_some(None);
-    lead.into_iter().chain(rows.iter().filter(|r| !r.is_recipe()).map(|r| r.material)).collect()
+    lead.into_iter().chain(rows.iter().filter(|r| !r.is_recipe()).map(|r| r.material)).filter(|m| !(named && m.is_none())).collect()
 }
 
 /// #4337: the star stands on the row of the stock material in force - the

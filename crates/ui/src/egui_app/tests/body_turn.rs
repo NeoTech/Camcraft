@@ -37,7 +37,7 @@ fn press_escape(h: &mut Harness<'static, ShellUi>) {
 }
 
 /// The combined Move gizmo on, the Block selected by a viewport click.
-fn turning_block() -> Harness<'static, ShellUi> {
+pub(super) fn turning_block() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     h.run();
     let nav = hud(h.state()).nav_rect(viewcube::Nav::Move).center();

@@ -5,6 +5,8 @@ description: The self-hosted GitHub Actions runners and workflows of NeoTech/Cam
 
 # runners - self-hosted runners and the workflows on them
 
+Read first: `docs/process/testing.md` (AGENTS.md **Process layers**).
+
 The rules are in AGENTS.md: "GitHub Actions minutes are budgeted", "The cut
 runner", "The post-merge gate", "The PR test runner". This skill has the
 details. If the two disagree, AGENTS.md is correct.
@@ -89,7 +91,12 @@ Safety:
 - Its jobs use the runner label `camcraft-post-merge` (the Linux runner
   `uma`). That runner does not have `camcraft-pr-test`, thus a PR test never
   waits for a gate.
-- A group of merges tests only the newest head (`cancel-in-progress`).
+- Each push to `main` has a separate run, and runs do not cancel one another.
+  No agent cancels one on its own decision (AGENTS.md **Post-merge cancel**).
+  With the maintainer's line for the runs: `gh run cancel <run id>`, then the
+  log line on #3303.
+- Changes under `site/` keep the post-merge gate because the site test step
+  reads those paths (`site_step::INPUTS`).
 - It gives way to the cut. It skips itself (green, with a notice) while a
   `cut.yml` run is queued or in progress, or while an open `release/vX.Y.Z`
   PR from this repository exists (`.github/scripts/post-merge-skip.sh`).
@@ -113,6 +120,33 @@ Safety:
   has a `STALL` row or the timeout line. A red run with no summary and no timeout line (xtask did not build)
   is a red main too.
 - AGENTS.md **Runner stops** says what the coordinator does with a stall.
+
+### Runner check before the label `camcraft-post-merge` (#5369)
+
+Run these on the runner host, as the runner's user, in the runner's
+environment, before the runner gets the label `camcraft-post-merge`. Each
+must pass. The rule is AGENTS.md **Runner fault re-run**.
+
+```bash
+case "$CARGO_HOME" in /*) echo "CARGO_HOME ok: $CARGO_HOME";; *) echo "FAIL: CARGO_HOME is not absolute: '$CARGO_HOME'"; exit 1;; esac
+cargo clippy --version && rustfmt --version          # both present
+git clone --depth 1 https://github.com/NeoTech/Camcraft /tmp/runner-check && \
+  (cd /tmp/runner-check && cargo fetch --locked)      # git dependencies resolve
+rm -rf /tmp/runner-check
+```
+
+Re-run on a different runner after a proven runner fault:
+
+1. Remove the label `camcraft-post-merge` from the faulty runner
+   (repository Settings, Actions, Runners), so that it takes no job.
+2. Confirm that a different runner with the label is online and passed
+   the check above.
+3. `gh run rerun <run id>`. A re-run keeps the push event, so its report
+   updates the `main is red` issue. A `workflow_dispatch` with `ref`
+   reports nothing to that issue.
+4. Log the fault and the re-run on #3303. The `main is red` issue stays
+   open until a run is green.
+5. Give the label back to the faulty runner only after it passes the check.
 
 ## The PR test runner (#1420)
 

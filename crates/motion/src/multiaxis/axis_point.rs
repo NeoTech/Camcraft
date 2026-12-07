@@ -87,7 +87,7 @@ const FOLD_SHARE: f64 = 0.02;
 
 /// A facet counts as square to the axis when its normal's axial
 /// component stays under this (#246).
-const FLAT_SQUARE: f64 = 0.05;
+pub(super) const FLAT_SQUARE: f64 = 0.05;
 
 /// Does `d` face the axis squarely - a flat (a D-flat, a square plate's
 /// side) whose plane the axis's foot falls on (#246)? Its centroid's
@@ -184,7 +184,7 @@ fn bearing(n: Point3, u: Point3, e1: Point3, e2: Point3) -> Option<f64> {
 }
 
 /// A frame perpendicular to `u`.
-fn frame(u: Point3) -> Option<(Point3, Point3)> {
+pub(super) fn frame(u: Point3) -> Option<(Point3, Point3)> {
     let any = if u.z.abs() < 0.9 { Point3::new(0.0, 0.0, 1.0) } else { Point3::new(1.0, 0.0, 0.0) };
     let e1 = unit(u.cross(any))?;
     Some((e1, u.cross(e1)))

@@ -345,6 +345,9 @@ pub(crate) fn target(state: &mut State, t: UiTarget) {
         }
         state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
     }
+    if matches!(&t, UiTarget::ModelGroup(_)) {
+        state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
+    }
     state.ui_target = t;
 }
 
@@ -403,7 +406,7 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     let mut n = 1;
     let name = loop {
         let candidate = format!("{label}{n}");
-        if camcraft_app::model::find_by_name(&state.world, &candidate).is_none() {
+        if camcraft_app::model::name_is_free(&state.world, &candidate) {
             break candidate;
         }
         n += 1;
@@ -451,6 +454,6 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
 /// so a visible dirty draft is applied before generating from here too.
 pub(crate) fn generate_selected(state: &mut State) {
     if let Some(name) = state.selected_operation() {
-        state.generate_operation(&name);
+        state.pending.push_back(CommandKind::GenerateOperationDraft(name));
     }
 }

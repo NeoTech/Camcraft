@@ -172,6 +172,13 @@ pub const HOOKS: &[&str] = &[
     "onPlasma",
     "onTorchOn",
     "onTorchOff",
+    // #4587: a mark at a hole centre.
+    "onMark",
+    // #4583: the THC lock and the named signals.
+    "onThcOff",
+    "onThcOn",
+    "onSignalOn",
+    "onSignalOff",
     // #1882: the waterjet jet spans.
     "onJetOn",
     "onJetOff",

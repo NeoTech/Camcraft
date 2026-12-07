@@ -12,7 +12,7 @@
 //! ("Data flow", "Common result types") and the stage order of the law kit
 //! (`crates/pathkernel/tests/laws/kit.rs`).
 
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::{Loop, Point2, Region};
 use camcraft_pathkernel::entry::{EntryPlanner, EntryStage, lead_path};
 use camcraft_pathkernel::guide::{GuidePlanner, Guides};
 use camcraft_pathkernel::link::{Hop, Level, LinkProof, LinkStage, LinkTally};
@@ -36,6 +36,21 @@ pub struct LevelStages<'a> {
     pub load: &'a LoadStage,
     pub stock: &'a dyn StockRead,
     pub cleared: &'a Region,
+}
+
+/// The stock that stands at the depth of a level, as an area. A 2D pocket
+/// has vertical walls, so each level reads the same area; the cut of the
+/// level above stops at its own depth and clears nothing below it. A rest
+/// pocket gives its rest area (#3753).
+pub(super) struct AreaStock<'a>(pub(super) &'a Region);
+
+impl StockRead for AreaStock<'_> {
+    fn material_at(&self, p: Point2) -> Option<bool> {
+        Some(self.0.contains(p))
+    }
+    fn boundary(&self) -> Vec<&Loop> {
+        self.0.loops().iter().collect()
+    }
 }
 
 /// The plan of one level, the status line texts of its stage verdicts and

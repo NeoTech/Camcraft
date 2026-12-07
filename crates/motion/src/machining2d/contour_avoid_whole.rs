@@ -32,7 +32,7 @@ fn flush_avoid(
     avoid: &AvoidSpec,
     sink: &mut AvoidSink,
 ) -> Result<(), GenError> {
-    let rooms = (0..planned.len()).map(|i| room(planned, i)).collect::<Result<Vec<_>, _>>()?;
+    let rooms = (0..planned.len()).map(|i| room(planned, i, false)).collect::<Result<Vec<_>, _>>()?;
     for (mut pl, rm) in planned.drain(..).zip(rooms) {
         pl.band.room = rm;
         emit_band_avoid(b, &pl.band, p, &pl.lad, pl.pick, pl.exit, avoid, sink)?;

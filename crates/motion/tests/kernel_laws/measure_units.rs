@@ -2,7 +2,7 @@
 //! The stock is a box 40 x 20 from Z -5 to Z 0, the tool radius is 2, and
 //! the cut level is Z -1. Each case reads one law and nothing else.
 
-use super::common::law_measure::engage::{LIMIT_TOL_DEG, angle, is_over};
+use super::common::law_measure::engage::{LIMIT_TOL_DEG, angle, is_over, is_over_raw};
 use super::common::law_measure::{EntryKind, EntryStart, Spec, is_fallback, measure};
 use camcraft_motion::cl::{ArcMove, ArcPlane, Move, MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -304,4 +304,51 @@ fn the_over_count_is_the_same_when_the_load_moves_by_a_few_ulps() {
     }
     // The perturbations reach the cap: without the snap the count moves.
     assert!(raw_flips > 0, "the perturbations do not reach the cap");
+}
+
+#[test]
+fn the_walk_decides_over_on_the_snapped_angle() {
+    // #4606, review of PR #5252: the walk reads the raw worst angle of a
+    // feed and must snap it before the over compare. A raw angle a few ulps
+    // under the step 75 snaps to 75 and is over a limit whose cap is just
+    // under 75. The raw compare reads it as not over.
+    let limit = 72.499_998_999_999_99;
+    for k in 1..=4 {
+        let raw = ulps(75.0, -k);
+        assert!(!is_over(raw, limit), "k {k}: the case must split raw from snapped");
+        assert!(is_over_raw(raw, limit), "k {k}: raw {raw} snaps to 75, over {limit}");
+    }
+    // Far from the cap the snap still decides: 74 snaps to 75, 73.6 to 72.5.
+    assert!(is_over_raw(74.0, 72.0) && !is_over(74.0, 72.0));
+    assert!(!is_over_raw(73.6, 70.5) && is_over(73.6, 70.5));
+    // The walk uses the same decision on its own worst angle. Side cuts
+    // with the centre from 8 to 12 mm off the axis read the steps from 155
+    // down to 25 degrees. Many raw angles are a few ulps off the step (on
+    // m3 and on Linux, for example 75 at Y 10.55). For each such cut, the
+    // limits put the cap a few ulps around the snapped angle, so that some
+    // of them fall between the raw and the snapped angle.
+    let mut splits = 0;
+    for i in 0..=80 {
+        let y = 8.0 + f64::from(i) * 0.05;
+        let p = Path::at(-30.0, y).plunge().feed(30.0, y, Z).path;
+        let worst = measure(&p, &spec()).expect("measure").worst_deg;
+        let snapped = (worst / 2.5).round() * 2.5;
+        if worst == snapped {
+            continue;
+        }
+        for k in -8..=8 {
+            let limit = ulps(snapped - 2.5 - LIMIT_TOL_DEG, k);
+            let mut s = spec();
+            s.limit_deg = limit;
+            let r = measure(&p, &s).expect("measure");
+            let want = is_over_raw(worst, limit);
+            assert_eq!(r.over.len(), usize::from(want), "y {y}: worst {worst} limit {limit}");
+            if want != is_over(worst, limit) {
+                splits += 1;
+            }
+        }
+    }
+    // Some caps fall between the raw and the snapped angle: a walk that
+    // compares the raw angle reads a different over count there.
+    assert!(splits > 0, "no cap falls between a raw and a snapped angle");
 }

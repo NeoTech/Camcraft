@@ -11,5 +11,6 @@
 pub mod contrast;
 pub mod fold;
 pub mod gallery;
+pub mod pill;
 pub mod theme;
 pub mod theme_files;

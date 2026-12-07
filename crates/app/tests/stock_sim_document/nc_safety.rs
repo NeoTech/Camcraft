@@ -90,6 +90,43 @@ fn nc_flat_and_ball_taper_tips_are_refused_from_every_tool_source() {
     }
 }
 
+/// #4824: no NC verify path reaches the fixture laws with an electrode.
+/// The tool map refuses the kind by name, from each tool source.
+#[test]
+fn nc_electrode_is_refused_from_every_tool_source() {
+    for source in [NcToolSource::Explicit, NcToolSource::Document, NcToolSource::Library] {
+        let world = world();
+        let electrode = camcraft_tools::electrode::electrode_tool(10.0, 30.0, 30.0, 15.0);
+        assert!(electrode.is_sane(), "the electrode must be valid geometry");
+        let mut opts = known_opts();
+        let number = match source {
+            NcToolSource::Document => {
+                History::default().execute(&world, AddTool::new(&world, "E-10x30", electrode).expect("sane electrode"));
+                camcraft_app::tool_numbers::number_of(&world, "E-10x30").expect("numbered document tool")
+            }
+            NcToolSource::Explicit | NcToolSource::Library => {
+                let mut row = LibraryTool::bare("E-10x30", electrode);
+                if source == NcToolSource::Explicit {
+                    opts.tool_map.push((9, "E-10x30".into()));
+                } else {
+                    row.number = Some(9);
+                }
+                opts.library.push(row);
+                9
+            }
+        };
+        let clamp = FixtureBox { min: Point3::new(-2.0, 9.0, 20.0), max: Point3::new(2.0, 13.0, 24.0) };
+        opts.fixtures = Some(vec![clamp]);
+        let text = format!("G21 G90 G54\nT{number} M6\nG1 X0 Y0 Z22 F50\nM30");
+        let parsed = parse_with(&text, &known_parse()).expect("parses");
+        let map = unmapped_tools(&world, &parsed, &opts).expect("tool map");
+        assert_eq!(map.unmapped, vec![number], "{source:?}");
+        assert!(map.reasons.iter().any(|why| why.contains("electrode") && why.contains(&format!("T{number}"))), "{:?}", map.reasons);
+        assert!(matches!(simulate_nc(&world, &parsed, &opts), Err(NcSimError::UnmappedTools { .. })));
+        assert!(matches!(play_seed(&world, &parsed, &opts, 2_000.0), Err(NcSimError::UnmappedTools { .. })));
+    }
+}
+
 fn set_fidelity(world: &World, name: &str, chord: f64) {
     let entity = model::find_by_name(world, name).expect("named mesh");
     model_fidelity::set(world, &entity, Some(chord));

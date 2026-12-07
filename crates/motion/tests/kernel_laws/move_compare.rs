@@ -16,6 +16,7 @@ use camcraft_motion::pathkernel::guide::{Circle, Curve, Family};
 use camcraft_motion::pathkernel::{PlanePoint, Point2};
 
 use super::kit_geo::{curve_gap, dist, form_gap};
+use super::place_gap::{Elem, island_auto, place_gap};
 
 /// The place gap that the old and the new ring can have.
 pub const TOL: f64 = 0.01;
@@ -28,6 +29,8 @@ const NEAR: f64 = 1e-3;
 /// A ring or an open piece of a toolpath, read back from its moves.
 pub struct Piece {
     pub curve: Curve,
+    /// Its moves as lines and exact arcs, for the place gap.
+    pub elems: Vec<Elem>,
     /// The count of arc moves in the piece.
     pub arcs: usize,
     /// The index range of its moves in the toolpath.
@@ -46,26 +49,19 @@ fn to_xy(m: &Move) -> Point2 {
     Point2::new(m.to.x, m.to.y)
 }
 
-/// The points inside the arc move `m` about `c`, one at each 10 degrees
-/// at most, so that the place gap reads the arc and not its chord.
-fn arc_points(m: &Move, c: Point2) -> Vec<Point2> {
-    let (f, t) = (from_xy(m), to_xy(m));
-    let (a0, a1) = ((f.y - c.y).atan2(f.x - c.x), (t.y - c.y).atan2(t.x - c.x));
-    let ccw = m.arc.is_some_and(|a| a.ccw);
-    let mut sweep = a1 - a0;
-    if ccw && sweep <= 0.0 {
-        sweep += std::f64::consts::TAU;
-    } else if !ccw && sweep >= 0.0 {
-        sweep -= std::f64::consts::TAU;
-    }
-    let r = dist(f, c);
-    let n = (sweep.abs() / 10f64.to_radians()).ceil().max(2.0) as u32;
-    (1..n)
-        .map(|k| {
-            let a = a0 + sweep * f64::from(k) / f64::from(n);
-            Point2::new(c.x + r * a.cos(), c.y + r * a.sin())
-        })
-        .collect()
+/// The sagitta (mm) of the chords that read an arc move: a tenth of `TOL`.
+/// A fixed angle step reads its own chord as a gap: 10 degrees at radius
+/// 12 mm is a sagitta of 0.046 mm, over `TOL` against an old ring of fine
+/// chords on the same circle (#4648).
+const ARC_SAG: f64 = TOL / 10.0;
+
+/// The points inside the arc move `e`, so close that each chord is within
+/// [`ARC_SAG`] of the arc: the polyline reads the arc and not its chord.
+fn arc_points(e: &Elem) -> Vec<Point2> {
+    let Elem::Arc { r, sweep, .. } = *e else { return Vec::new() };
+    let step = if r > ARC_SAG { 2.0 * (1.0 - ARC_SAG / r).acos() } else { std::f64::consts::PI };
+    let n = (sweep.abs() / step).ceil().max(2.0) as u32;
+    (1..n).map(|k| e.at(f64::from(k) / f64::from(n))).collect()
 }
 
 /// The piece of the moves `run` of `path`: their points (an arc gives its
@@ -74,11 +70,10 @@ fn piece(path: &Toolpath, run: std::ops::Range<usize>, closed: bool) -> Option<P
     let ms = &path.moves[run.clone()];
     let first = ms.first()?;
     let z = first.from.z;
+    let elems: Vec<Elem> = ms.iter().map(Elem::of).collect();
     let mut pts = vec![from_xy(first)];
-    for m in ms {
-        if let Some(a) = m.arc {
-            pts.extend(arc_points(m, a.center));
-        }
+    for (m, e) in ms.iter().zip(&elems) {
+        pts.extend(arc_points(e));
         pts.push(to_xy(m));
     }
     if closed {
@@ -92,7 +87,7 @@ fn piece(path: &Toolpath, run: std::ops::Range<usize>, closed: bool) -> Option<P
     });
     let pts: Vec<PlanePoint> = pts.into_iter().map(|p| PlanePoint::new(p, z)).collect::<Result<_, _>>().ok()?;
     let curve = Curve::new(pts, circle, closed, 0, Family::Ring).ok()?;
-    Some(Piece { curve, arcs, moves: run })
+    Some(Piece { curve, elems, arcs, moves: run })
 }
 
 /// The rings (closed) and the open pieces of `path`. A run is a chain of
@@ -181,12 +176,15 @@ pub fn breaches(old: &Toolpath, new: &Toolpath) -> Vec<(f64, String)> {
             .filter(|(j, b)| !used[*j] && (depth(&b.curve) - depth(&a.curve)).abs() <= NEAR)
             .map(|(j, b)| (curve_gap(&a.curve, &b.curve), j))
             .min_by(|x, y| x.0.total_cmp(&y.0));
-        let Some((g, j)) = near else {
+        let Some((_, j)) = near else {
             bad(f64::INFINITY, format!("{at}: the kernel cuts no ring there"));
             continue;
         };
         used[j] = true;
         let b = cand[j];
+        // The pair is chosen by the polylines; its place gap is the bound of
+        // the true gap of the moves (`place_gap.rs`, PR #5237 review).
+        let g = place_gap(&a.elems, &b.elems);
         match form_gap(&a.curve, &b.curve) {
             Err(what) => bad(f64::INFINITY, format!("{at}: {what}")),
             Ok(arc) => bad(g.max(arc), format!("{at}: the place")),
@@ -227,7 +225,7 @@ pub struct Case {
 /// the kernel Waterline at the ring step of OffsetRings. The load stage
 /// (the spiral, the inserted rings) is the named difference, pinned by its
 /// own laws (`k3_*`, `crates/pathkernel/tests/laws`).
-fn cases(keep: impl Fn(&str) -> bool) -> Vec<(String, Toolpath, Toolpath)> {
+pub fn cases(keep: impl Fn(&str) -> bool) -> Vec<(String, Toolpath, Toolpath)> {
     built(keep, true, true).into_iter().map(|c| (c.name, c.old, c.new)).collect()
 }
 
@@ -299,7 +297,7 @@ fn holds(n: &str) -> bool {
 
 /// The gaps over `TOL` of each case, one line for each case: its worst gap
 /// and the count of its breaches by kind.
-fn read(cases: Vec<(String, Toolpath, Toolpath)>) -> Vec<String> {
+pub fn read(cases: Vec<(String, Toolpath, Toolpath)>) -> Vec<String> {
     let kinds = ["closed flag", "exact circle", "direction", "chords", "no ring", "ring(s) that", "the place"];
     let mut bad = Vec::new();
     for (n, old, new) in cases {
@@ -321,12 +319,13 @@ fn read(cases: Vec<(String, Toolpath, Toolpath)>) -> Vec<String> {
 }
 
 #[test]
-fn the_move_gap_of_an_old_pocket_with_itself_is_zero() {
+fn the_move_gap_of_an_old_pocket_with_itself_is_near_zero() {
     let old = old_of("pocket with an island Waterline Inside");
     let (rings, _) = pieces(&old);
     assert!(rings.len() > 2, "the old pocket cuts rings: {}", rings.len());
     assert!(rings.iter().any(|r| r.arcs > 0), "the old pocket cuts arcs round the island");
-    assert_eq!(move_gap(&old, &old).0, 0.0);
+    let g = move_gap(&old, &old).0;
+    assert!(g <= super::place_gap::EPS, "the read error only: {g}");
 }
 
 #[test]
@@ -385,15 +384,13 @@ fn the_kernel_pocket_cuts_the_arcs_of_the_old_planner() {
 /// set of a closed pocket with an island is the old one for Inside and
 /// Outside (pinned by `ring_set.rs`; their moves differ only by the named
 /// link order, `docs/decisions/4648-island-rings.md`, so they are not
-/// read here). Open:
-/// - round a part: the kernel rings stop at the stock edge, the old rings
-///   run on into the air round the stock as whole rings;
-/// - the same ring, but other chord points or another start point: the
-///   place gap is the sagitta of the chords (up to 0.08 mm), over `TOL`.
+/// read here). The island pocket with Auto holds (`island_auto`). Open:
+/// round a part, the kernel rings stop at the stock edge, and the old
+/// rings run on into the air round the stock as whole rings.
 #[test]
 #[ignore = "known-fail #4648 | kernel_laws | move_compare::the_kernel_pocket_cuts_the_moves_of_the_old_planner | the kernel's moves differ from the old planner's:"]
 fn the_kernel_pocket_cuts_the_moves_of_the_old_planner() {
-    let bad = read(cases(|n| !holds(n) && !super::ring_set::rings_of_the_old_set(n)));
+    let bad = read(cases(|n| !holds(n) && !island_auto(n) && !super::ring_set::rings_of_the_old_set(n)));
     // known-fail-assert
     assert!(bad.is_empty(), "the kernel's moves differ from the old planner's:\n{}", bad.join("\n"));
 }

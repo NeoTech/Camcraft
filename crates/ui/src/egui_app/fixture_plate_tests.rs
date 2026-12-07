@@ -9,7 +9,7 @@
 //! Provenance: our own tests over our own shell.
 
 use egui::Vec2;
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::fixture;
@@ -164,7 +164,7 @@ pub(super) fn unnamed_inputs<S>(h: &Harness<'static, S>) -> (Vec<String>, usize)
     let (mut bad, mut seen) = (Vec::new(), 0);
     for n in h.root().children_recursive() {
         let node = n.accesskit_node();
-        if !matches!(node.role(), Role::SpinButton | Role::TextInput | Role::MultilineTextInput | Role::ComboBox | Role::Slider) {
+        if !matches!(node.role(), Role::SpinButton | Role::TextInput | Role::MultilineTextInput | Role::ComboBox | Role::Slider | Role::CheckBox) {
             continue;
         }
         seen += 1;

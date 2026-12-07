@@ -2,16 +2,18 @@
 //! that the first kernel recipe does not plan yet are refused by name
 //! before the kernel runs, never dropped and never handed to the old
 //! planner. The recipe itself is in `camcraft-motion`
-//! (`machining2d::pocket_on_kernel`).
+//! (`machining2d::pocket_on_kernel`). Rest machining from the entered
+//! previous tool is planned (#3753, `machining2d::rest_pocket_on_kernel`).
 //! Provenance: our own design record `docs/decisions/4024-path-kernel-design.md`
 //! ("The one switch": a kind that the new engine does not plan is refused
 //! by name) and `docs/decisions/3752-kernel-pocket-recipe.md`.
 
 use super::GenError;
-use crate::machining2d::{CornerRelief, PocketStrategy, RestParams};
+use crate::machining2d::{CornerRelief, PocketStrategy, RestParams, RestSource};
 
-/// Refusal: rest machining of the 2D Pocket under the new planner.
-pub const KERNEL_REST_NOT_YET: &str = "the new path planner does not plan rest machining of the 2D Pocket yet (#3753) - turn rest machining off, or unset CAMCRAFT_PLANNER";
+/// Refusal: rest machining from the previous operations under the new
+/// planner. It never falls back to the entered previous tool (#2033).
+pub const KERNEL_REST_PREVIOUS_NOT_YET: &str = "the new path planner does not plan rest machining of the 2D Pocket from the previous operations yet (#3753) - enter the previous tool, turn rest machining off, or unset CAMCRAFT_PLANNER";
 /// Refusal: the "do not touch" areas under the new planner.
 pub const KERNEL_AVOID_NOT_YET: &str =
     "the new path planner does not plan the 2D Pocket round \"do not touch\" areas yet (#3754) - clear them, or unset CAMCRAFT_PLANNER";
@@ -29,8 +31,8 @@ pub(super) fn out_of_scope(
 ) -> Result<(), GenError> {
     let why = if strategy == PocketStrategy::Adaptive {
         Some(KERNEL_ADAPTIVE)
-    } else if rest.is_some() {
-        Some(KERNEL_REST_NOT_YET)
+    } else if rest.is_some_and(|r| r.source == RestSource::PreviousOperations) {
+        Some(KERNEL_REST_PREVIOUS_NOT_YET)
     } else if avoids {
         Some(KERNEL_AVOID_NOT_YET)
     } else if !relief.is_off() {

@@ -44,13 +44,21 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
     if !state.display_menu_open {
         return;
     }
-    let area = egui::Area::new(egui::Id::new("viewport-display-menu"))
+    // #4491: the menu never grows past the room above the button. On a
+    // low window (1280 x 720 under the menu bar) the rows scroll, so the
+    // pane's clamp never pushes the menu down over the Display button.
+    let frame = egui::Frame::popup(ui.style());
+    let chrome = frame.total_margin().sum().y;
+    let room = max_rows_height(button, pane, chrome);
+    let area = egui::Area::new(egui::Id::unique("viewport-display-menu"))
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::CENTER_BOTTOM)
         .fixed_pos(egui::pos2(button.center().x, button.min.y - GAP))
         .constrain_to(pane)
         .show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| entries(ui, state));
+            frame.show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(room).show(ui, |ui| entries(ui, state));
+            });
         });
     let on_button = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| button.contains(p));
     let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -58,6 +66,15 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
         state.display_menu_open = false;
     }
 }
+
+/// The height that the menu's rows can use: the pane's room above the
+/// button, less the gap and the frame (`chrome`). Never below one row.
+fn max_rows_height(button: egui::Rect, pane: egui::Rect, chrome: f32) -> f32 {
+    (button.min.y - GAP - pane.min.y - chrome).max(MIN_ROWS)
+}
+
+/// The least height of the rows: about one row.
+const MIN_ROWS: f32 = 24.0;
 
 /// The three groups. Radios and check boxes carry the check mark of the
 /// active entry and its AccessKit checked state.

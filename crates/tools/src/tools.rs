@@ -134,10 +134,12 @@ pub enum ToolKind {
     /// Keyseat (Woodruff) cutter (#1444): the same disc-on-a-neck solid
     /// as the T-slot cutter, thinner, read the same way.
     Keyseat,
-    /// Dovetail cutter (#1444): a head widest at the tip that narrows
-    /// upward. `tip_angle` is the angle between the bottom face and the
-    /// flank in degrees (60 for a 60 degree dovetail), `diameter` the
-    /// head's at the tip, `flute_len` the head's height.
+    /// Dovetail cutter (#1444): a head widest at its corner radius
+    /// equator (at the tip when `corner_r` is 0) that narrows upward.
+    /// `tip_angle` is the angle between the bottom face and the flank
+    /// in degrees (60 for a 60 degree dovetail), `diameter` the widest
+    /// head diameter, `corner_r` the bottom corner radius, and
+    /// `flute_len` the head's height.
     Dovetail,
     /// Lollipop (undercut ball) cutter (#1444): a ball of `diameter` on
     /// a narrower neck. `flute_len` is the height above the tip where
@@ -148,6 +150,19 @@ pub enum ToolKind {
     /// bearing at the tip. `diameter` and `flute_len` are the outline's
     /// widest cut and its top. No operation cuts with it yet.
     FormMill,
+    /// Reamer (#3573, [`crate::hole_kinds`]): a multi-flute finishing
+    /// cylinder for a hole that is already drilled. `tip_angle` is the
+    /// lead chamfer's INCLUDED angle (90 for a 45 degree lead) and
+    /// `tip_diameter` the front diameter the chamfer starts at; both 0
+    /// for a square front. The hole cycles ream with it (feed in, feed
+    /// out).
+    Reamer,
+    /// Counterbore (#3573, [`crate::hole_kinds`]): a flat-bottomed
+    /// cutter that opens the mouth of a drilled hole. `tip_diameter` is
+    /// the pilot's diameter (0 for none) and `width` the pilot's length
+    /// below the cutting face. `flute_len` is measured from the tool's
+    /// tip, so it includes the pilot.
+    Counterbore,
 }
 
 impl core::fmt::Display for ToolKind {
@@ -177,6 +192,8 @@ impl core::fmt::Display for ToolKind {
             ToolKind::Dovetail => "dovetail cutter",
             ToolKind::Lollipop => "lollipop cutter",
             ToolKind::FormMill => "form mill",
+            ToolKind::Reamer => "reamer",
+            ToolKind::Counterbore => "counterbore",
         };
         f.write_str(s)
     }
@@ -469,6 +486,13 @@ impl Tool {
             // #3369: a form mill draws its outline, arcs flattened outside.
             ToolKind::FormMill => {
                 if !crate::form_mill::outline(self, &mut p) {
+                    add_pt(&mut p, 0.0, r);
+                }
+            }
+            // #3573: a reamer draws its lead chamfer and a counterbore
+            // its pilot; a square front draws the flat rim.
+            ToolKind::Reamer | ToolKind::Counterbore => {
+                if !crate::hole_kinds::outline(self, &mut p) {
                     add_pt(&mut p, 0.0, r);
                 }
             }

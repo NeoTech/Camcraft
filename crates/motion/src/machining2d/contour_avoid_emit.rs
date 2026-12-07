@@ -44,7 +44,7 @@ pub(super) fn emit_band_avoid(
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
         .with_entry(p.entry, p.helix_radius)
         .with_arc_radius(p.tool_diameter)
-        .with_links(p.links, p.helix_radius);
+        .with_links_and_feed_start(p.links, p.helix_radius);
     let base_legal = band.room.as_ref().unwrap_or(&band.center);
     let prog = &band.prog;
     let hop = p.retract_z.min(p.clearance_z);
@@ -272,7 +272,7 @@ pub(super) fn emit_band_avoid(
                 if k == 0 {
                     let prev_z = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
                     let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
-                    let opened = rzi >= 2 || (rzi == 1 && arm == p.entry);
+                    let opened = super::contour_step::column_opened(rzi, arm, p.entry);
                     let use_inside = inside && center_avoid.contains(e2);
                     let step = Step {
                         arm,

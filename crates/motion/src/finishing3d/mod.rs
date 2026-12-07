@@ -105,6 +105,8 @@ mod hop_tests;
 #[cfg(test)]
 mod ring_seam_tests;
 mod ladder;
+// #4753: the link law of Pencil, Corner and Geodesic.
+mod link;
 mod morph;
 mod pencil;
 mod flow;
@@ -122,13 +124,14 @@ mod rim;
 mod rings;
 mod ring_seam;
 mod scan;
+mod seg_dist;
 mod shadow;
 mod support;
 mod swarf;
 mod validate;
 
 pub use params::{
-    scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
+    chord_budget, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
     WATERLINES_OFF_NOTE,
 };
 pub use center_cut::guard as center_cut_guard;
@@ -146,6 +149,7 @@ pub use flow::flow;
 // The 5-axis stamp's contact question (M5.1 C): the same Voronoi
 // closest-point law the raster clearance uses, crate-visible.
 pub(crate) use support::closest_pt_tri;
+pub(crate) use seg_dist::seg_tri;
 pub use polar::{morphed_spiral, radial, spiral};
 pub use raster::{blend, parallel, parallel_angle_refusal, parallel_with_angle};
 pub use raster_seam::{parallel_seamed, RasterEnds, RasterSeam};

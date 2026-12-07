@@ -73,6 +73,8 @@ fn setups_view(env: &Env) -> Vec<Value> {
                 "workholding_max_rpm": s.as_deref().and_then(|n| crate::setup_workholding::of(w, Some(n))).map(fnum),
                 // #3070: the guided sheet job (allowance always shown).
                 "sheet_job": s.as_deref().and_then(|n| crate::sheet_job::of(w, n)).as_ref().map(super::sheet_job_tools::job_view),
+                // #3406: the part-in-spindle mode and its table stations.
+                "part_in_spindle": s.as_deref().map_or(serde_json::Value::Null, |n| super::part_in_spindle_tools::view(w, Some(n))),
                 // #2410: the router options the setup's machine offers (the UI reads the same list).
                 "router_options": crate::router_offer::router_options(w, d).iter().map(|o| o.word()).collect::<Vec<_>>(),
                 // #1862: what stands for the setup's model - a part, or the
@@ -172,6 +174,7 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         "work_material": super::cutting_tools::material_view(env),
         "setups": setups_view(env),
         "models": models,
+        "model_groups": super::model_group_tools::groups_view(env),
         // #1862: DXF profiles placed on a setup's stock - not models.
         "profiles": super::sketch_tools::profiles_view(env),
         "tools": tools,
@@ -267,6 +270,17 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             }
             if matches!(key.as_str(), "sinker_burn" | "sinker_side_burn") {
                 fields.push(json!({ "name": "cavity_outline", "type": "array", "default": Value::Null }));
+                fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+            }
+            // #2830: the Bore strategy flags are skipped when false, so
+            // list them here: `helical` turns the helix on, `spring_pass`
+            // adds the second floor circle.
+            if key == "bore" {
+                for name in ["helical", "spring_pass"] {
+                    if !fields.iter().any(|f| f["name"] == name) {
+                        fields.push(json!({ "name": name, "type": "boolean", "default": false }));
+                    }
+                }
                 fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
             }
             // The zero default is omitted by ParamsDto to preserve old

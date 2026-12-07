@@ -220,10 +220,11 @@ pub fn check_on_machine(script: &str, case: &str, machine: &Path) -> String {
 /// waterjet, and a lathe that refuses the off-axis hole). Each other
 /// post records the cycle's depth in an NC golden, plain or
 /// `_on_machine`.
-pub const NO_MILL_DRILL_CYCLE: [&str; 10] = [
+pub const NO_MILL_DRILL_CYCLE: [&str; 11] = [
     "agie-native",
     "fanuc-lathe",
     "g-edm",
+    "grbl-laser",
     "sinker-iso",
     "sodick-ln2w",
     "sodick-wire",
@@ -232,14 +233,6 @@ pub const NO_MILL_DRILL_CYCLE: [&str; 10] = [
     "waterjet-iso",
     "wire-iso",
 ];
-
-/// #2528: posts with a drilling cycle that cannot post the recorded
-/// `drill_full_diameter` stream on any machine, with the reason. Each
-/// entry is a coverage gap that the guard names, not a pass.
-pub const DRILL_DEPTH_GAP: [(&str, &str); 1] = [(
-    "heidenhain-klartext",
-    "the post refuses a tool with no stated kind, and the recorded stream states none",
-)];
 
 /// Compare one verdict with its golden under `recorded/golden/<post>/`
 /// (or, with WRITE_GOLDEN set, write it and drop the other form).

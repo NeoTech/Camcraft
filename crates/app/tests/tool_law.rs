@@ -44,6 +44,8 @@ fn every_tool_kind() -> Vec<ToolKind> {
         ToolKind::Lollipop,
         ToolKind::FormMill,
         ToolKind::Laser,
+        ToolKind::Reamer,
+        ToolKind::Counterbore,
     ];
     for k in &all {
         match k {
@@ -70,7 +72,9 @@ fn every_tool_kind() -> Vec<ToolKind> {
             | ToolKind::Dovetail
             | ToolKind::Lollipop
             | ToolKind::FormMill
-            | ToolKind::Laser => {}
+            | ToolKind::Laser
+            | ToolKind::Reamer
+            | ToolKind::Counterbore => {}
         }
     }
     all

@@ -45,19 +45,18 @@ is shallow, so a first run has a small risk.
 
 | Operation | Index | Tool | Cut |
 |---|---|---|---|
-| Flat A-90 | `G0 A-90` | T1, 1/4 in flat end mill | A flat 0.015 in deep, from 1/8 in to 7/8 in from the free end |
-| Flat A0 | `G0 A0` | T1 | The same flat on the top face |
-| Flat A90 | `G0 A90` | T1 | The same flat, opposite the first one |
-| Flat A180 | `G0 A180` | T1 | The same flat, opposite the top one |
+| Flat A-90 | `G0 A-90` | T1, 1/4 in flat end mill | A flat 0.020 in below the bar's skin |
+| Flat A0 | `G0 A0` | T1 | A flat 0.015 in below the skin on the top face |
+| Flat A90 | `G0 A90` | T1 | A flat 0.018 in below the skin, opposite A-90 |
+| Flat A180 | `G0 A180` | T1 | A flat 0.021 in below the skin, opposite A0 |
 | Cross slot A0 | `G0 A0` | T2, 1/8 in flat end mill | A slot 1/8 in wide across the top flat, 1/2 in from the free end, 0.030 in below the bar's skin |
 
-The finished bar measures 0.720 in across each pair of flats
-(0.750 - 2 x 0.015). The cross slot marks the face that was up at A0.
+The cross slot marks the face that was up at A0.
 
-Each flat has round ends, because the 1/4 in tool makes it in one pass
-along the bar. The flat is 7/8 in to 1/8 in from the free end on its centre
-line only, and it is about 0.21 in wide. The model
-`first-4axis-part.obj` has the same round ends.
+Each flat has round ends because the 1/4 in tool makes it in one pass
+along the bar. On the centreline of a flat, each end extends 0.125 in
+beyond the tool centre's span. The model `first-4axis-part.obj` includes
+these round ends.
 
 CamCraft does not make one setup for each angle. One setup holds all five
 operations, and each operation carries its own index. See
@@ -159,10 +158,10 @@ The cut of each operation (inches):
 
 | Operation | **A X**, **A Y** | **B X**, **B Y** | **Slot width** | **Clearance Z** | **Top Z** | **Bottom Z** | **Stepdown** | **Feed** | **Plunge feed** |
 |---|---|---|---|---|---|---|---|---|---|
-| Flat A-90 | -0.75, 0 | -0.25, 0 | 0.25 | 0.5 | 0 | -0.015 | 0.015 | 15 | 4 |
+| Flat A-90 | -0.90, 0 | -0.40, 0 | 0.25 | 0.5 | 0 | -0.020 | 0.020 | 15 | 4 |
 | Flat A0 | -0.75, 0 | -0.25, 0 | 0.25 | 0.5 | 0 | -0.015 | 0.015 | 15 | 4 |
-| Flat A90 | -0.75, 0 | -0.25, 0 | 0.25 | 0.5 | 0 | -0.015 | 0.015 | 15 | 4 |
-| Flat A180 | -0.75, 0 | -0.25, 0 | 0.25 | 0.5 | 0 | -0.015 | 0.015 | 15 | 4 |
+| Flat A90 | -1.00, 0 | -0.60, 0 | 0.25 | 0.5 | 0 | -0.018 | 0.018 | 15 | 4 |
+| Flat A180 | -0.50, 0 | -0.20, 0 | 0.25 | 0.5 | 0 | -0.021 | 0.021 | 15 | 4 |
 | Cross slot A0 | -0.5, -0.16 | -0.5, 0.16 | 0.125 | 0.5 | 0 | -0.03 | 0.01 | 8 | 2 |
 
 Keep the other settings at their defaults. A new operation has **Coolant**
@@ -170,13 +169,14 @@ on Flood, so the program writes `M8`.
 
 Three facts explain these numbers:
 
-- **The heights are the same on each face.** A tilted operation measures
+- **The stock top is the same on each face.** A tilted operation measures
   its heights along the tool axis from the plane origin. The plane origin
   is on the A centreline and the stock box is centred on it, so the top of
-  the stock is 0.375 in from the centreline on all four faces.
+  the stock is 0.375 in from the centreline on all four faces. Each flat
+  uses a different bottom offset.
 - **The slot ends are typed in the tilted plane.** For A-90, A90 and
-  A 0 B 180 the plane's X is the machine's X, along the bar. All four
-  flats thus have the same ends (`-0.75, 0` and `-0.25, 0`).
+  A 0 B 180 the plane's X is the machine's X, along the bar. Use the X
+  span for that face with Y set to zero at both ends.
 - **The face opposite the top is A 0, B 180.** The page accepts
   **Tool axis A** from -90 to 90 only; an angle outside `-90..90` is
   refused by name and points to A 0, B 180. Type A 0 and B 180 for that
@@ -241,12 +241,12 @@ M8
 (NO A CLAMP CODE - RELEASE ANY MANUAL ROTARY CLAMP)
 G53 G0 Z0
 G0 A-90
-G0 X-0.75 Y0
-G0 X-0.75 Y0 Z0.875
-G0 X-0.75 Y0 Z0.4537
-G1 X-0.75 Y0 Z0.36 F4
-G1 X-0.25 Y0 Z0.36 F15
-G0 X-0.25 Y0 Z0.875
+G0 X-0.9 Y0
+G0 X-0.9 Y0 Z0.875
+G0 X-0.9 Y0 Z0.4537
+G1 X-0.9 Y0 Z0.355 F4
+G1 X-0.4 Y0 Z0.355 F15
+G0 X-0.4 Y0 Z0.875
 M9
 M5
 ```
@@ -259,24 +259,42 @@ Read it in this order:
   must be, and that the program writes no clamp code. The microARC 4 has
   no clamp.
 - **The cut.** After the index, Z is the distance from the centreline.
-  The one pass cuts the flat (Z0.36). The bar's skin (Z0.375) is the top
-  of the stock, so no pass runs there: it would cut only air.
+  At A-90 the tool centre travels from X-0.9 to X-0.4 at Z0.355.
+  The bar's skin at Z0.375 is the top of stock.
 
-The other three flats post the same X, Y and Z lines after their own
-index. The fourth flat is the A 0, B 180 pose, and it posts as A180:
+Each index brings its face to the tool. Compare the X endpoints and Z
+height in the two `G1` lines of each flat. Y stays zero because each pass
+runs along the middle of its face. The A 0, B 180 pose posts as A180.
 
 ```gcode
-(OPERATION: Flat A180 - SLOT - G54)
-G17 G90 G54 G40 G49 G80
-(T1 EM 1/4 - FLAT END MILL D0.25)
-G43 H1
-G53 G0 Z0
-(SPINDLE 6000 RPM NEEDS THE HIGH BELT RANGE)
-S6000 M3
-M8
-G53 G0 Z0
-G0 A180
+G0 A0
+G0 Z0.875
 G0 X-0.75 Y0
+G0 X-0.75 Y0 Z0.875
+G0 X-0.75 Y0 Z0.4537
+G1 X-0.75 Y0 Z0.36 F4
+G1 X-0.25 Y0 Z0.36 F15
+G0 X-0.25 Y0 Z0.875
+```
+
+```gcode
+G0 A90
+G0 X-1 Y0
+G0 X-1 Y0 Z0.875
+G0 X-1 Y0 Z0.4537
+G1 X-1 Y0 Z0.357 F4
+G1 X-0.6 Y0 Z0.357 F15
+G0 X-0.6 Y0 Z0.875
+```
+
+```gcode
+G0 A180
+G0 X-0.5 Y0
+G0 X-0.5 Y0 Z0.875
+G0 X-0.5 Y0 Z0.4537
+G1 X-0.5 Y0 Z0.354 F4
+G1 X-0.2 Y0 Z0.354 F15
+G0 X-0.2 Y0 Z0.875
 ```
 
 The cross slot changes to T2. The tool change starts with `G30`, and a
@@ -337,8 +355,7 @@ Check these points:
   when A turns.
 - A turns only on its own line. The A position does not change during a
   `G1` move.
-- The four flats show as the same short pass at the same X, Y and Z, each
-  at its own A angle.
+- At each A angle the flat follows the X span and Z height for that face.
 
 ## On the machine
 
@@ -349,9 +366,9 @@ that your table turns. Do these steps in order:
    `G0 A90` from A0. The side of the bar that faced you (the front) must
    come to the top. If the back comes up, stop: the direction is reversed
    for this post. Do not run the program.
-2. **Check the collet nut against the chuck.** The flats end 7/8 in from
-   the free end. With 1.5 in of bar out of the jaws, the nut must clear the
-   jaws when the tool is at Z0.36.
+2. **Check the collet nut against the chuck.** The A90 flat reaches
+   farthest toward the chuck. Its tool centre reaches X-1 at Z0.357.
+   Check the nut clearance at that position with 1.5 in of bar out of the jaws.
 3. **Check the swing at the top of Z.** Jog Z to the top (`G53 G0 Z0`) and
    make sure that the tool tip and the nut clear the bar, the chuck and the
    jaws through one full turn of A. The index swing check knows only the
@@ -362,7 +379,8 @@ that your table turns. Do these steps in order:
 5. **Air-cut first.** Move G54 Z up 1 in and run the program at a low feed
    and rapid override, in single block. Watch each `G0 A` line.
 6. **Cut.** Then put G54 Z back and cut the part. Keep a hand on feed hold.
-   Measure 0.720 in across each pair of flats.
+   At X-0.68 in, measure 0.712 in across the A-90 and A90 flats.
+   At X-0.35 in, measure 0.714 in across the A0 and A180 flats.
 
 ## What the post refuses
 

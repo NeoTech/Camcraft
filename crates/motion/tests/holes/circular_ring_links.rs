@@ -20,7 +20,7 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{CircularParams, circular};
+use camcraft_motion::machining2d::{CircularParams, PassStart, circular};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 const C: Point2 = Point2 { x: 30.0, y: 30.0 };
@@ -142,16 +142,17 @@ fn the_link_between_circular_rings_clears_the_stock() {
     }
 }
 
-/// The issue's plunge case cuts four rings (R 7, 5, 3, 1), so it has
-/// three links between rings (onto R 5, 3 and 1; ring 0 enters at its
-/// own dive point), each a climb to clearance before the traverse - not
-/// a single ring that hides the law.
+/// The vault of the issue's plunge case cuts three rings (R 5, 3, 1; the
+/// rim ring has no depth), so it has two links between rings (onto R 3
+/// and 1), each a climb to clearance before the traverse - not a single
+/// ring that hides the law. #3755: the flat rings link at depth; a vault
+/// ring has its own ladder, and its link keeps the #2898 climb.
 #[test]
 fn the_issue_case_climbs_to_clearance_between_its_rings() {
-    let t = circular(&disk(10.0), &params(Entry3D::Plunge, Links::PLANAR, false)).expect("a legal hole");
+    let t = circular(&disk(10.0), &params(Entry3D::Plunge, Links::PLANAR, true)).expect("a legal hole");
     let traverses: Vec<&Move> = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid && lateral(m)).collect();
     let radii: Vec<f64> = traverses.iter().map(|m| ((m.to.x - C.x).hypot(m.to.y - C.y) * 1e6).round() / 1e6).collect();
-    for rho in [5.0, 3.0, 1.0] {
+    for rho in [3.0, 1.0] {
         assert!(radii.contains(&rho), "a traverse onto ring {rho}: {radii:?}");
     }
     assert!(traverses.iter().all(|m| m.from.z >= CLEAR - 1e-9 && m.to.z >= CLEAR - 1e-9), "{traverses:?}");
@@ -161,13 +162,16 @@ fn the_issue_case_climbs_to_clearance_between_its_rings() {
 /// from a ring's floor up to clearance over the next ring's start.
 #[test]
 fn a_spliced_diagonal_link_between_rings_is_still_convicted() {
-    let t = circular(&disk(10.0), &params(Entry3D::Plunge, Links::PLANAR, false)).expect("a legal hole");
-    // The first climb off the floor with a traverse after it (ring 0 to
-    // ring 1): the two become the one diagonal rapid the old code posted.
+    // #3755: the vault keeps the climb between rings (the flat rings link
+    // at depth), so the splice is read on the vault.
+    let t = circular(&disk(10.0), &params(Entry3D::Plunge, Links::PLANAR, true)).expect("a legal hole");
+    // The first climb off a ring's floor with a traverse after it (the
+    // first ring to the next): the two become the one diagonal rapid the
+    // old code posted.
     let lift = (0..t.moves.len().saturating_sub(1))
         .find(|&i| {
             let (m, n) = (&t.moves[i], &t.moves[i + 1]);
-            m.kind == MoveKind::Rapid && !lateral(m) && m.from.z < 1e-9 && m.to.z >= CLEAR - 1e-9 && n.kind == MoveKind::Rapid && lateral(n)
+            m.kind == MoveKind::Rapid && !lateral(m) && m.from.z < TOP - 1e-9 && m.to.z >= CLEAR - 1e-9 && n.kind == MoveKind::Rapid && lateral(n)
         })
         .expect("a climb from the first ring's floor to the next ring");
     let (m, n) = (&t.moves[lift], &t.moves[lift + 1]);
@@ -179,10 +183,10 @@ fn a_spliced_diagonal_link_between_rings_is_still_convicted() {
     assert!(convicted.contains(&lift), "the diagonal link at move {lift} must be convicted: {convicted:?}");
 }
 
-/// #2898 + #3109: after merging helix descent tracking with the ring lift,
-/// a flat multi-ring helix climbs to clearance with zero warnings (neither
-/// `RapidInStock` nor `Crossing`), and an un-staggerable helix is still
-/// refused by name.
+/// #2898 + #3109: a flat multi-ring helix has zero warnings (neither
+/// `RapidInStock` nor `Crossing`). #3755: a level has one helix, so the
+/// wide helix that could not stand apart from the helix of the next ring
+/// has no second helix to cross: it generates and verifies clean.
 #[test]
 fn a_multi_ring_helix_keeps_both_the_clearance_lift_and_descent_tracking() {
     let t = circular(&disk(10.0), &params(Entry3D::Helix, Links::PLANAR, false)).expect("a legal helix hole");
@@ -193,8 +197,10 @@ fn a_multi_ring_helix_keeps_both_the_clearance_lift_and_descent_tracking() {
     let mut tight = params(Entry3D::Helix, Links::PLANAR, false);
     tight.stepover = 3.0;
     tight.helix_radius = 3.0;
-    let err = circular(&disk(10.0), &tight).expect_err("crossing helix orbits must still be refused");
-    assert!(format!("{err:?}").contains("helix entry: the descent"), "unexpected refusal: {err:?}");
+    let t = circular(&disk(10.0), &tight).expect("one helix for each level has no orbit to cross");
+    assert!(low_traverses(&t).is_empty(), "every traverse must ride at clearance");
+    let warns = judge(&t);
+    assert!(warns.is_empty(), "the wide helix must verify clean: {warns:?}");
 }
 
 #[test]
@@ -245,6 +251,120 @@ fn a_forced_vault_never_emits_a_sub_resolution_helix_arc() {
         Err(err) => {
             let text = format!("{err:?}");
             assert!(text.contains("helix") || text.contains("vault ring"), "the refusal names the geometry: {text}");
+        }
+    }
+}
+
+/// The ring arcs (about the hole's axis, in one plane) of each cut
+/// level, top down: `(z, [(move index, radius)])`.
+fn ring_arcs_by_level(t: &Toolpath) -> Vec<(f64, Vec<(usize, f64)>)> {
+    let mut levels: Vec<(f64, Vec<(usize, f64)>)> = Vec::new();
+    for (i, m) in t.moves.iter().enumerate() {
+        let Some(arc) = m.arc else { continue };
+        let on_axis = (arc.center.x - C.x).hypot(arc.center.y - C.y) < 1e-9;
+        if m.kind == MoveKind::Rapid || !on_axis || (m.from.z - m.to.z).abs() > 1e-9 {
+            continue;
+        }
+        let rho = ((m.to.x - C.x).hypot(m.to.y - C.y) * 1e6).round() / 1e6;
+        match levels.iter_mut().find(|(z, _)| (*z - m.to.z).abs() < 1e-9) {
+            Some((_, arcs)) => arcs.push((i, rho)),
+            None => levels.push((m.to.z, vec![(i, rho)])),
+        }
+    }
+    levels
+}
+
+/// #3755: the four rings of a flat level are one walk at depth. From the
+/// first ring arc of a level to its last, the tool makes no rapid and
+/// does not leave the plane: one entry and no lift on each level.
+#[test]
+fn circular_rings_link_at_depth() {
+    for entry in [Entry3D::Plunge, Entry3D::Helix, Entry3D::Ramp] {
+        for (tag, links) in [("planar", Links::PLANAR), ("default", Links::default())] {
+            let t = circular(&disk(10.0), &params(entry, links, false)).expect("a legal hole");
+            let levels = ring_arcs_by_level(&t);
+            assert_eq!(levels.len(), 10, "{entry:?}/{tag}: ten 2 mm levels from Z20 to Z0");
+            for (z, arcs) in &levels {
+                let (first, last) = (arcs[0].0, arcs[arcs.len() - 1].0);
+                let walk = &t.moves[first..=last];
+                let lifts = walk.iter().filter(|m| m.kind == MoveKind::Rapid || m.from.z.max(m.to.z) > z + 1e-9).count();
+                assert_eq!(lifts, 0, "{entry:?}/{tag}: the rings at Z{z} must link at depth: {walk:?}");
+                let dives = walk.iter().filter(|m| m.to.z < m.from.z - 1e-9).count();
+                assert_eq!(dives, 0, "{entry:?}/{tag}: one entry at Z{z}, before its first ring");
+            }
+            let warns = judge(&t);
+            assert!(warns.is_empty(), "{entry:?}/{tag}: the linked rings verify clean: {warns:?}");
+            assert!(!t.notes.iter().any(|n| n.contains("lift")), "{entry:?}/{tag}: no lift is named: {:?}", t.notes);
+        }
+    }
+}
+
+/// #3755: the link law moves no ring. Each level has the rings R 7, 5, 3
+/// and 1, each as two half-turn arcs, as before the change.
+#[test]
+fn circular_rings_unchanged() {
+    for entry in [Entry3D::Plunge, Entry3D::Helix, Entry3D::Ramp] {
+        let t = circular(&disk(10.0), &params(entry, Links::PLANAR, false)).expect("a legal hole");
+        let levels = ring_arcs_by_level(&t);
+        assert_eq!(levels.len(), 10, "{entry:?}: ten levels");
+        for (z, arcs) in &levels {
+            for rho in [7.0, 5.0, 3.0, 1.0] {
+                let n = arcs.iter().filter(|(_, r)| *r == rho).count();
+                assert_eq!(n, 2, "{entry:?}: ring R{rho} at Z{z} is two half-turn arcs: {arcs:?}");
+            }
+            assert_eq!(arcs.len(), 8, "{entry:?}: four rings at Z{z}: {arcs:?}");
+        }
+    }
+}
+
+/// #3755: a lift needs a named reason. A step wider than the swath of the
+/// ring law (0.9 of the cutter radius) is not proved as an in-plane link:
+/// the tool lifts, the path names the reason, and the verifier finds
+/// nothing.
+#[test]
+fn a_circular_ring_link_that_lifts_names_its_reason() {
+    let mut p = params(Entry3D::Plunge, Links::PLANAR, false);
+    p.stepover = R_TOOL;
+    let t = circular(&disk(10.0), &p).expect("a legal hole");
+    let named = t.notes.iter().any(|n| n.contains("lifted") && n.contains("uncut stock with the full tool width"));
+    assert!(named, "the lift between the rings is named: {:?}", t.notes);
+    assert!(low_traverses(&t).is_empty(), "every traverse must ride over the stock");
+    let warns = judge(&t);
+    assert!(warns.is_empty(), "the lifted links verify clean: {warns:?}");
+}
+
+/// Each axial re-entry after a lifted flat ring link names the substitute.
+#[test]
+fn lifted_circular_ring_links_name_each_substitute_entry() {
+    for entry in [Entry3D::Helix, Entry3D::Ramp] {
+        for pass_start in [PassStart::Auto, PassStart::Inside, PassStart::Outside] {
+            for fraction in [0.95, 1.0] {
+                let mut p = params(entry, Links::PLANAR, false);
+                p.pass_start = pass_start;
+                p.stepover = fraction * R_TOOL;
+                let path = circular(&disk(10.0), &p).expect("a legal hole");
+                let mut plunges = 0;
+                for (_, arcs) in ring_arcs_by_level(&path) {
+                    let (rings, remainder) = arcs.as_chunks::<2>();
+                    assert!(remainder.is_empty(), "each ring has two half-turns");
+                    for pair in rings.windows(2) {
+                        let between = &path.moves[pair[0][1].0 + 1..pair[1][0].0];
+                        for m in between.iter().filter(|m| {
+                            m.kind == MoveKind::Plunge && m.to.z < m.from.z
+                        }) {
+                            plunges += 1;
+                            let site = format!(
+                                "lifted Circular ring link at ({:.3}, {:.3}), Z {:.3}",
+                                m.to.x, m.to.y, m.to.z,
+                            );
+                            let note = format!("{site} - used Plunge in place of {entry:?}");
+                            assert!(path.notes.iter().any(|n| n.contains(&note)), "{pass_start:?}/{fraction}: {note}");
+                        }
+                    }
+                }
+                assert!(plunges > 0, "{entry:?}/{pass_start:?}/{fraction}: the fixture must exercise the fallback");
+                assert!(judge(&path).is_empty(), "{entry:?}/{pass_start:?}/{fraction}: the path must verify clean");
+            }
         }
     }
 }

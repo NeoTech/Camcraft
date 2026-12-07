@@ -6,7 +6,8 @@
 //! Provenance: moved out of `plasma::emit` without change of behaviour
 //! (leads are plain circle geometry; Tormach's PathPilot guidance for
 //! the straight G41/G42 entry). Arc linearization samples each arc by
-//! `Move::chords`. Our own code.
+//! `Move::chords`. The lead styles (#4586) are the lead shapes that the
+//! SheetCam manual describes (behaviour only). Our own code.
 
 use crate::cl::{Move, MoveKind, PathBuilder};
 use crate::geo2d::{Point2, Region};
@@ -82,16 +83,65 @@ fn arc_samples(c: Point2, a: Point2, b: Point2, ccw: bool) -> Vec<Point2> {
         .collect()
 }
 
+/// The shape of a lead (#4586). A quarter arc is tangent to the cut. The
+/// other three are straight lines: square to the cut, along its tangent,
+/// or at an angle from the tangent on the waste side.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum LeadStyle {
+    #[default]
+    Arc,
+    Perpendicular,
+    Tangent,
+    /// Degrees from the tangent of the cut, turned to the waste side.
+    Angled(f64),
+}
+
+impl LeadStyle {
+    /// The style of a lead that must be straight (the G41/G42 entry
+    /// rule): an arc becomes the perpendicular line, a line stays.
+    #[must_use]
+    pub fn straightened(self) -> LeadStyle {
+        if self == LeadStyle::Arc { LeadStyle::Perpendicular } else { self }
+    }
+
+    /// The refusal of an angle that gives no lead on the waste side, or
+    /// `None`. `end` is `lead-in` or `lead-out`.
+    #[must_use]
+    pub fn refusal(self, end: &str) -> Option<String> {
+        match self {
+            LeadStyle::Angled(a) if !(a.is_finite() && a > 0.0 && a < 180.0) => Some(format!(
+                "the angle of an angled {end} must lie between 0 and 180 degrees (it is {a}) - use the tangent or the perpendicular style for the ends of that range"
+            )),
+            _ => None,
+        }
+    }
+
+    /// The unit direction from the cut to the far end of a straight
+    /// lead; `None` for the arc. A lead-in comes from behind the start.
+    fn dir(self, t: Point2, n: Point2, entry: bool) -> Option<Point2> {
+        let along = if entry { -1.0 } else { 1.0 };
+        match self {
+            LeadStyle::Arc => None,
+            LeadStyle::Perpendicular => Some(n),
+            LeadStyle::Tangent => Some(Point2::new(along * t.x, along * t.y)),
+            LeadStyle::Angled(deg) => {
+                let (sin, cos) = deg.to_radians().sin_cos();
+                Some(Point2::new(along * t.x * cos + n.x * sin, along * t.y * cos + n.y * sin))
+            }
+        }
+    }
+}
+
 /// One lead to lay: at `s` along travel `t` with waste normal `n`, this
-/// long, straight or a quarter arc, the lead-in (`entry`, arriving at
-/// `s`) or the lead-out (leaving it).
+/// long, in this style, the lead-in (`entry`, arriving at `s`) or the
+/// lead-out (leaving it).
 #[derive(Clone, Copy, Debug)]
 pub struct LeadAsk {
     pub s: Point2,
     pub t: Point2,
     pub n: Point2,
     pub len: f64,
-    pub straight: bool,
+    pub style: LeadStyle,
     pub entry: bool,
 }
 
@@ -101,14 +151,14 @@ pub struct LeadAsk {
 /// when even the shortest try reaches the part. `note` is the voice of
 /// the shortening note (`plasma`, `waterjet`).
 pub fn lead(ask: LeadAsk, forbidden: Option<&Region>, tries: u32, notes: &mut Vec<String>, (note, label): (&str, &str)) -> Option<(Point2, Vec<Piece>)> {
-    let LeadAsk { s, t, n, len, straight, entry } = ask;
+    let LeadAsk { s, t, n, len, style, entry } = ask;
     if len <= 0.0 {
         return Some((s, Vec::new()));
     }
     let mut l = len;
     for k in 0..tries.max(1) {
-        let (far, piece, samples) = if straight {
-            let far = Point2::new(s.x + n.x * l, s.y + n.y * l);
+        let (far, piece, samples) = if let Some(d) = style.dir(t, n, entry) {
+            let far = Point2::new(s.x + d.x * l, s.y + d.y * l);
             let samples: Vec<Point2> = (0..=8)
                 .map(|i| {
                     let f = f64::from(i) / 8.0;

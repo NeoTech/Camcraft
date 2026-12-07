@@ -23,6 +23,9 @@ fn stock_turn(a: &Map<String, Value>) -> Result<[f64; 4], String> {
         (Some("y" | "Y"), None) => StockAxis::Y,
         (Some(other), None) => return Err(format!("bad axis \"{other}\": give \"z\", \"x\" or \"y\"")),
         (None, Some(v)) => {
+            // #4783: a list must not read as a turn of 0. `tools::call`
+            // refuses a key that is not yaw, pitch or roll.
+            let v = v.as_object().ok_or("\"angles_deg\" must be an object {yaw, pitch, roll}")?;
             let ang = |k: &str| match v.get(k) {
                 None => Ok(0.0),
                 Some(n) => n.as_f64().ok_or_else(|| format!("angles_deg.{k} must be a number")),

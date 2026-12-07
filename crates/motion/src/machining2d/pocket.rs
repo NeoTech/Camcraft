@@ -3,7 +3,7 @@
 //! `fillet.rs` (tangent circle to two lines, RS-274 / ISO 6983 G2/G3).
 
 use crate::cl::{PathBuilder, Toolpath};
-use crate::entry::Entry3D;
+use crate::entry::{Entry3D, helix_radius_refusal};
 use crate::load::{load_in_door, load_step};
 use crate::geo2d::Region;
 use crate::geometry::Point3;
@@ -16,7 +16,6 @@ use super::fillet_tally::corner_arc_radius;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide};
 use super::pocket_emit::{PocketWalks, emit_pocket_passes};
-use super::pocket_hsm_start::adaptive_passes_from;
 use super::pocket_zigzag::rest_passes;
 pub(crate) use super::pocket_plan::plan_passes;
 pub(super) use super::pocket_plan::non_sliver_center;
@@ -161,13 +160,10 @@ impl PocketParams {
         if self.blend_turns {
             corner_arc_radius(self.blend_radius, self.tool_diameter).map_err(GenError::Invalid)?;
         }
-        if self.entry == Entry3D::Helix || self.links.transition == Some(Entry3D::Helix) {
-            let r = self.tool_diameter * 0.5;
-            if self.helix_radius <= 0.0 || self.helix_radius > r {
-                return Err(GenError::Invalid(
-                    "helix radius must be positive and at most the tool radius".into(),
-                ));
-            }
+        // #4704: the one helix law, capped at the tool radius.
+        let cap = Some(self.tool_diameter * 0.5);
+        if let Some(why) = helix_radius_refusal(self.entry, &self.links, self.helix_radius, cap) {
+            return Err(GenError::Invalid(why));
         }
         if matches!(self.strategy, PocketStrategy::Adaptive | PocketStrategy::OffsetRings) {
             // The law's own bounds, same as the 3-D ladder's door: a
@@ -308,10 +304,14 @@ pub(super) fn pocket_over_with_relief(
     // set here, so the rings, the links and the entry read one side.
     let asked = side.start;
     let side = &super::ring_side::resolve(center, strategy, p.tool_diameter * 0.5, side)?;
-    // The HSM plan may choose where its entry stands (`pocket_hsm`).
+    // The HSM plan may choose where its entry stands (`pocket_hsm`); a
+    // proved hole seats it, or no hole is handed on (`adaptive_predrilled`).
+    let mut holes = holes;
     let (mut passes, strategy, room, joins) = match strategy {
         PocketStrategy::Adaptive => {
-            let (passes, notes, s, room, joins) = adaptive_passes_from(region, center, p, "this pocket", side)?;
+            let ((passes, notes, s, room, joins), served) =
+                super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes)?;
+            holes = served;
             notes.into_iter().for_each(|n| b.note(n));
             (passes, s, room, joins)
         }

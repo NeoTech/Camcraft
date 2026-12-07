@@ -193,3 +193,29 @@ fn a_drill_cache_saved_before_the_2443_bump_reads_stale_and_does_not_post() {
     assert!(posted.program.contains("G73"), "the chip-break peck posts");
     assert!(!posted.program.contains("G83"), "no full-retract peck from the old Auto law");
 }
+
+/// The published synthetic caches were written with generator version 2.
+/// Fix that version explicitly to isolate the sketch law from a later
+/// global output-version bump; never rewrite the recorded fixtures.
+#[test]
+fn closed_chamfer_fixture_stamps_separate_sketch_law_at_version_two() {
+    for (file, sketch) in [
+        ("model_chamfer_c274.camproj", false),
+        ("sketch_chamfer_c274_whole.camproj", true),
+        ("sketch_chamfer_c274_picked.camproj", true),
+    ] {
+        let world = crate::world::new_world();
+        crate::project::load(&world, &repo(&format!("crates/app/tests/fixtures/{file}")))
+            .expect("load unchanged published fixture");
+        let entity = crate::model::find_by_name(&world, "Break").expect("saved operation");
+        let op = crate::model::operation_of(&world, &entity).expect("operation");
+        let saved = op.stamp.expect("fixture retains its published stamp");
+        let at_two = stamp_at(&world, &op.tool, &op.src, &op.params, "Break", op.setup.as_deref(), 2)
+            .expect("fixture inputs digest at their saved generator version");
+        if sketch {
+            assert_ne!(at_two, saved, "{file}: the sketch law itself moves the saved stamp");
+        } else {
+            assert_eq!(at_two, saved, "{file}: the model law keeps its saved-version stamp");
+        }
+    }
+}

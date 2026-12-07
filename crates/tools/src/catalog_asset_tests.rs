@@ -6,7 +6,7 @@
 use crate::catalog_asset::{CATALOG_JSON, parse_catalog};
 use crate::tools::{Tool, ToolKind, ToolMaterial, catalog, probe_tool, torch_tool};
 
-const ORDER: [&str; 64] = [
+const ORDER: [&str; 66] = [
     "EM-0200-2FL", "EM-0300-2FL", "EM-0400-2FL", "EM-0600-4FL", "EM-0800-4FL", "EM-1000-4FL", "EM-1200-2FL",
     // #3036: BN-0300, BB-0600-R1 and the metric tap-drill and clearance drills sit in their families.
     "BN-0300", "BN-0600", "BN-1000", "BB-0600-R1", "BB-1000-R1",
@@ -25,6 +25,8 @@ const ORDER: [&str; 64] = [
     "FM-RO-R6", "FM-RO-R0250IN", "FM-CV-R6", "FM-CV-R0250IN", "FM-VG-90-12", "FM-VG-90-0500IN",
     // #4081: the laser head.
     "LZ-KERF-020",
+    // #3573: a 6 mm reamer and an 11 mm counterbore.
+    "RM-0600", "CB-1100",
 ];
 
 fn tool(name: &str) -> Tool {
@@ -234,4 +236,16 @@ fn the_catalog_form_mills_cut_at_their_catalogue_diameter() {
         assert!((2.0 * widest - d).abs() < 1e-9, "{name}: cuts at {} mm", 2.0 * widest);
         assert_eq!(m.cutting().contains(&false), pilot > 0.0, "{name}: only a pilot does not cut");
     }
+}
+
+/// #3457: the five lathe catalog tools state carbide inserts, and
+/// TN-1600-0R8's default rpm fits the Tormach 15L Slant-PRO (2500 max).
+#[test]
+fn lathe_catalog_tools_state_carbide_and_fit_tormach_15l() {
+    for name in ["TN-1600-0R8", "GT-0200", "GT-0300", "TD-0866-60", "TD-1732-60"] {
+        let t = tool(name);
+        assert_eq!(t.tool_material, Some(ToolMaterial::Carbide), "{name} must state carbide");
+    }
+    let tn = tool("TN-1600-0R8");
+    assert!(tn.rpm <= 2500.0, "TN-1600-0R8 default rpm {} exceeds Tormach 15L 2500 max", tn.rpm);
 }

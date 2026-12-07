@@ -1,9 +1,11 @@
 ---
 name: release-cut
-description: Cut a CamCraft minor or major release, step by step - the cut list and the cut line (the maintainer names what the cut includes; an open P1/P2 that is not listed goes under Known issues), review and merge of the waiting feat PRs, the release branch with decisions, release notes and changelog rows, the release gate on the cut runner (`cut.yml` stage gate), the release PR, the tag (`cut.yml` stage tag), `release.yml`, the `shipped in` comments and the documentation site check. Use when the maintainer asks for a cut, a release, a tag or "ship X.Y.0", or when you must know what an issue or PR that is not on the cut list does to a cut.
+description: Cut a CamCraft minor or major release, step by step - the cut list and the cut line (the maintainer names what the cut includes; an open P1/P2 that is not listed goes under Known issues), review and merge of the waiting breaking PRs, the release branch with decisions, release notes and changelog rows, the release gate on the cut runner (`cut.yml` stage gate), the release PR, the tag (`cut.yml` stage tag), `release.yml`, the `shipped in` comments and the documentation site check. Use when the maintainer asks for a cut, a release, a tag or "ship X.Y.0", or when you must know what an issue or PR that is not on the cut list does to a cut.
 ---
 
 # release-cut - PR review, merge to main, tag
+
+Read first: `docs/process/release.md` (AGENTS.md **Process layers**).
 
 The rules are in AGENTS.md "Commits and Releases": "Versioning is semantic",
 "When to cut", "A cut goes PR review -> merge to main -> tag", "Every cut tag
@@ -13,7 +15,9 @@ is correct.
 Cuts and tags stay with the maintainer. Do not start a cut without his
 instruction. Only minor and major versions are cut: there are no patch cuts.
 
-From step 1 to the tag, nothing else merges to `main`.
+From step 1 to the tag, nothing else merges to `main`. Where the merge queue
+runs, a `FREEZE` instruction on the channel and the manual merge hold
+enforce this (step 1, item 6). Use both: an agent may not read the channel.
 
 ## Step 1 - The cut list and the cut line, then review and merge
 
@@ -25,7 +29,8 @@ condition of #1424):
 2. List the candidates one time:
    - each open `P1` and `P2` issue
      (`gh issue list --state open --search 'label:P1,P2' --limit 200`);
-   - each open `feat` or breaking PR that waits for the cut.
+   - each open breaking PR that waits for the cut. A `feat` PR is not a
+     candidate: it merges when it is reviewed (AGENTS.md "When PRs merge").
 3. Ask the maintainer one time, in the question dialog (`AskUserQuestion`):
    each candidate with "in" or "out" recommended and one line of reason.
    Recommend "in" only for an item that has a PR open or a fix that takes
@@ -50,7 +55,7 @@ condition of #1424):
 
 Review and merge:
 
-1. Each open `in-review` `feat` or breaking PR gets a review by a subagent
+1. Each open `in-review` breaking PR gets a review by a subagent
    that did not write it (`/code-review` on the PR, or a reviewer that gets
    the diff and not the author's conclusion). Fix the findings on that
    branch and push.
@@ -62,9 +67,20 @@ Review and merge:
    (AGENTS.md "Overlapping issues stack"). Then merge the parent first.
 4. Remove a worktree that holds the branch before the merge. The local
    branch delete fails if you do not.
-5. `gh pr merge M --merge --delete-branch`. Use merge commits, never squash
+5. `gh pr merge M --merge --match-head-commit <full sha of the check>
+   --delete-branch`. Use merge commits, never squash
    or rebase: the branch commits keep the hashes that the issue comments
    name.
+6. After the last listed item merged, set the hold and announce it:
+   - Hold: `coor queue merge hold --hold true --reason "cut vX.Y.Z"`. Only
+     a `coordinator` or `admin` token sets it. If your token cannot, tell
+     the maintainer in one line and ask him to set it.
+   - Announce on the channel (`coor send`, to all): `FREEZE vX.Y.Z`, the cut
+     line, "no merge to main until the tag". Send it again at each stage
+     (release branch, gate, release PR, tag). Send `UNFREEZE vX.Y.Z` when the
+     cut ends (item 8 of step 4).
+   - While the hold is on, only an admin `fix-hold` override permits a
+     merge. A fix for a red `main` or for the cut gate needs that override.
 
 ## Step 2 - Release branch
 
@@ -125,8 +141,11 @@ Review and merge:
    - The body has the cut list and the UTC time of the cut line (step 1).
    - A comment names each open `P1` / `P2` that is not on the cut list, as
      "Known issues".
-5. When the gate is green and the PR is reviewed: `gh pr merge --merge
-   --delete-branch`.
+5. When the gate is green and the PR is reviewed: clear the hold
+   (`coor queue merge hold --hold false --reason "release PR"`), run
+   `gh pr merge --merge --match-head-commit <full sha of the gated head>
+   --delete-branch` and start step 4 at once. If step 4
+   does not start at once, set the hold again.
 6. Do not push to the branch after the green gate. The tag stage refuses a
    merge whose tree is not the gated tree.
 
@@ -154,6 +173,9 @@ Review and merge:
 7. Comment `shipped in vX.Y.Z` on each issue closed since the previous tag:
    the merged PRs of the cut and the fix PRs merged since. Remove each
    `in-review` label that is left.
+8. Clear the hold (`coor queue merge hold --hold false --reason "tagged"`).
+   Send `UNFREEZE vX.Y.Z` on the channel: the cut is over and merges
+   continue.
 
 Never move an existing tag and never push it again. Never force-push. A fix
 after a cut merges to `main` and ships in the next minor.

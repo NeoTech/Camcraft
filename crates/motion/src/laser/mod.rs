@@ -23,7 +23,7 @@ use crate::machining2d::GenError;
 use crate::sheet::Voice;
 use crate::waterjet::{waterjet_profile, WaterjetParams};
 
-pub use crate::waterjet::{JetTabs, LeadShape, OpenSide};
+pub use crate::waterjet::{AutoTabs, JetTabs, LeadShape, OpenSide, TabOverride};
 
 /// Everything the generator reads, resolved to plain numbers (mm,
 /// mm/min, seconds, percent).
@@ -100,13 +100,14 @@ impl LaserParams {
 }
 
 /// Cut `loops` (closed contours) and `chains` (open runs) with the
-/// beam. `part` is the material the kerf must never reach; an empty
-/// region skips that law (said in the notes).
+/// beam. `part` is the material the kerf must never reach; with an
+/// empty region the part is read from the closed contours by nesting
+/// parity and judged all the same (#4802, said in the notes).
 pub fn laser_profile(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &LaserParams) -> Result<Toolpath, GenError> {
     p.door()?;
     let mut path = waterjet_profile(loops, chains, part, &p.as_sheet())?;
     path.notes.push(format!(
-        "laser: requested power {:.1} % of the source's maximum at {:.0} mm/min; no power record is posted yet",
+        "laser: requested power {:.1} % of the source's maximum at {:.0} mm/min",
         p.power, p.feed
     ));
     Ok(path)

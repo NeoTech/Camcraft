@@ -22,7 +22,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Post choice | Script | Control | Supplied machine files |
 |---|---|---|---|
 | Fanuc | `fanuc.cps` | Fanuc milling | No control-specific file; generic `vmc.mch` and `3axis-vmc.mch` templates |
-| Haas | `haas.cps` | Haas milling | `haas-vf2.mch`, `haas-vf2ss.mch`, `haas-vf2ssyt.mch`, `haas-mini-mill.mch`, `haas-dt1.mch`, `haas-dm1.mch` |
+| Haas | `haas.cps` | Haas milling | `haas-vf2.mch`, `haas-vf2ss.mch`, `haas-vf2ssyt.mch`, `haas-mini-mill.mch`, `haas-dt1.mch`, `haas-dm1.mch`, `haas-vf7-classic.mch` |
 | Siemens 840D | `sinumerik.cps` | Siemens Sinumerik 840D | None dedicated |
 | Siemens 810M | `sinumerik-810m.cps` | Siemens Sinumerik 810M / WinNC 810M | `emco-vmc-200.mch` (EMCO VMC-200) |
 | Heidenhain | `heidenhain.cps` | Heidenhain TNC DIN/ISO | None dedicated |
@@ -38,7 +38,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Mach4 | `mach4.cps` | Mach4 Mill | None dedicated |
 | RichAuto DSP A11 | `richauto.cps` | RichAuto DSP A11 router | None dedicated |
 | Mach3 | `mach3.cps` | Mach3 Mill | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch`; select the post manually and check the installed control |
-| Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, NC software 340490-03 | `fehlmann-picomax55.mch` |
+| Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
 | Tormach PathPilot Lathe | `tormach-lathe.cps` | PathPilot turning | `tormach-8l.mch`, `tormach-15l-slant-pro.mch`, `tormach-15lx-slant-pro.mch` |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
@@ -101,7 +101,20 @@ path in the label. Check this path when two scripts have similar names.
   left in G18, G19 or G95 then runs the program in the XY plane and in
   mm/min. When the last tilted section ends at zero angles, both posts
   write G49 before the program-end reference return, so G43.4 is not
-  active at G28.
+  active at G28. When the last section leaves any machine-declared rotary
+  axis held off zero, both posts cancel tool length (`G49`), retract Z
+  (`G91 G28 Z0` then `G90` in G28 mode, or `G53 G00 Z...` in G53 mode),
+  and return only the held rotary axes to zero (for example `G00 A0.` or
+  `G00 A0. B0.` with no X, Y or Z word). In G28 mode they finish with
+  incremental `G91 G28 X0 Y0` before `M30`. On Doosan DNM, when `A`
+  returns to zero, the post uses the declared `rotaryUnclamp` and
+  `rotaryClamp` codes as needed by the current brake state. With
+  `rotaryBrake` enabled and no custom codes, these default to `M11`
+  before the move and `M10` after it. An already unclamped axis needs no
+  extra unclamp code. If a trailing **Go home**
+  already retracted Z and restored `G90`, the post writes only the rotary
+  zero return without duplicating `G49` or the retract. Upright programs
+  with no rotary held off zero end as before.
 - **Doosan DNM:** the header cleans the machine name (no nested
   parentheses, no `%`). A program number outside O0001 to O9999 is refused
   by name; it does not become O9999. With AICC smoothing on, a drilling
@@ -111,6 +124,13 @@ path in the label. Check this path when two scripts have similar names.
   before M30. The G53 retract cancels the tool length offset (G49) and
   brings Y home. A reverse spindle starts with M4. Each coolant option
   stops with its own off code (M89, M84, M74).
+  **Control generation** defaults to **From machine**. The Haas VF-7
+  Classic machine selects Classic automatically. Machines that omit the
+  control generation use NGC. An explicit NGC or Classic selection
+  overrides the machine default. Classic output always writes the O word
+  (`O00001` when the document states no number). It refuses a positive
+  smoothing tolerance because the post cannot enforce the bound for the
+  selected classic control. It refuses the coolant codes M7 and M73 by name.
 - **Siemens 840D:** the opening block states G94. The tool call selects
   the first cutting edge, for example `T12 D1 M6`. Each G53 retract, the
   program end included, is `G0 G53 Z.. D0`.
@@ -124,6 +144,10 @@ path in the label. Check this path when two scripts have similar names.
 - **LinuxCNC:** the header clears G92 offsets and states G97. In preview
   mode the probe measure check is guarded. The comment guard also finds
   active comment keywords written with spaces, and PYRELOAD.
+- **LinuxCNC, manual tool change:** on a machine that states
+  `tooling.tool_change: "manual"`, the post writes `M5`, a message that
+  names the tool, and `M0` after each `T<n> M6`. The program continues
+  with `G43` after the operator starts the cycle again.
 - **LinuxCNC and Tormach:** a small blend tolerance does not write G64 P0.
 - **Tormach milling:** the post writes G54.1 P1 to P500 work offsets, M4
   reverse spindle, and G41/G42 in control and wear compensation. It
@@ -135,6 +159,19 @@ path in the label. Check this path when two scripts have similar names.
   Lathe write a decimal point on whole-number lengths, angles and
   feed-per-revolution words, for example `Z14.`. This prevents a control
   with DPI=0 from reading that number as least increments.
+  Fanuc, Doosan DNM and Mazak also write the point on a whole feed word,
+  for example `F80.`. Without the point, a control can read a whole inch
+  feed in units of 0.01 inch/min. The capped rotary feed of Fanuc and
+  Doosan DNM has the point too.
+- **G84 tap feed:** Fanuc, Doosan DNM, Mazak, Siemens 840D, Tormach and
+  LinuxCNC write the exact tap feed in the G84 block, for example `F34.5`
+  and not `F35`. The word has three decimals in mm/min and four decimals
+  in inch/min, without trailing zeros. A whole tap feed is `F750.` on
+  Fanuc, Doosan DNM and Mazak, and `F750` on the other three. Each post
+  compares the pitch that the control reads (the written F divided by the
+  written S) with the programmed pitch. A difference of more than
+  0.01 percent refuses the tap by name. No G84 is written then. Change
+  the spindle speed or the pitch so that the two words hold the pitch.
 - **Indexed work offsets:** grblHAL and TinyG accept G54 through G59
   for indexed work. An offset beyond that range is refused.
 
@@ -225,8 +262,19 @@ The DIN/ISO post:
   retracts with M92, writes M6 and stops with M0 at each tool change.
 
 The Klartext post writes drilling (cycle 200), rigid tapping (cycle
-207), floating tapping (cycle 206) and the dwell (cycle 9) for the iTNC
-530 NC 340490-03. Peck and deep holes post as explicit moves. An arc
+207), floating tapping (cycle 206) and the dwell (cycle 9) for each iTNC
+530 release from NC 340422. On NC 60642x-04, cycle 200 also gets
+`Q395=+0` (depth to the tool tip). The post refuses NC 340420 (cycle 247
+sets a datum there) and a release that the dialect table does not know.
+It also writes these cycles for a TNC 640 on a machine with the manual
+quill change. Cycle 200 gets `Q395=+0` from NC 34059x-04. Cycle 247 is
+`247 PRESETTING` from 34059x-08 (`247 DATUM SETTING` before). Cycles 206
+and 207 are `206 TAPPING` and `207 RIGID TAPPING` from 34059x-11
+(`.. NEW` before). On 34059x-09 and -10 the post refuses a tapping
+cycle, because the manuals of these releases show two name forms. The
+post refuses the TNC 320, the TNC 620 and the TNC7, and a TNC 640 with
+an automatic tool changer.
+Peck and deep holes post as explicit moves. An arc
 whose radii differ inside the arc tolerance of machine parameter MP 7431
 is accepted. Both posts refuse a tool number above the
 `tooling.max_tool_number` of the machine (254 on the Fehlmann Picomax 55).

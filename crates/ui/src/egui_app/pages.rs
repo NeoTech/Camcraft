@@ -49,7 +49,7 @@
 //! Provenance: our own port, specced from imgui operations.rs/setup.rs
 //! (our code) and the egui vendored sources; no HSMWorks material involved.
 
-use egui::{DragValue, Id, ScrollArea, Ui, Window};
+use egui::{Id, ScrollArea, Ui};
 
 use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
 use camcraft_app::model;
@@ -68,7 +68,7 @@ use super::theme::Tokens;
 // The value widgets graduated to `fields` with the property grid (user
 // review 2026-11-06); the setup pages below and the sibling modules keep
 // reading them through this path.
-pub(crate) use super::fields::{field, num, num_plain};
+pub(crate) use super::fields::{captioned, field, num, num_plain};
 
 // --------------------------------------------------------------- properties
 
@@ -109,7 +109,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         return;
     }
     let is_wcs = matches!(t, UiTarget::Wcs);
-    let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::SetupNode(..));
+    let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
     let content_height = (ui.available_height() - if has_close { 40.0 } else { 0.0 }).max(80.0);
     ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -153,6 +153,10 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             UiTarget::Model(n) => {
                 state.sync_setup_ui();
                 model_page(ui, state, n);
+                setup_error(ui, state);
+            }
+            UiTarget::ModelGroup(key) => {
+                super::model_group_page::page(ui, state, key, pal);
                 setup_error(ui, state);
             }
             // #343: a setup's own node pages.
@@ -220,7 +224,7 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
         let super::post_pick::PostChoice { names, sel, file_sel, text } = super::post_pick::choose(&current, &scan);
         let mut pick: Option<String> = None;
         let mut pick_file: Option<std::path::PathBuf> = None;
-        egui::ComboBox::from_id_salt("post_registry")
+        let r = egui::ComboBox::from_id_salt("post_registry")
             .selected_text(text)
             .show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
@@ -237,6 +241,8 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
                     }
                 }
             });
+        // #1119: the "Post" caption above names the combo.
+        let _ = super::fields::named(r.response, "Post");
         let refresh = ui.button("Refresh").on_hover_text("Read the post folder again");
         if super::fields::named(refresh, REFRESH_POSTS).clicked() {
             posting::rescan();
@@ -273,8 +279,8 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
     let per_op = posting::post_options(&state.world).per_op;
     let mut pick = per_op;
     ui.horizontal(|ui| {
-        ui.label("Output");
-        egui::ComboBox::from_id_salt("post_output")
+        let lab = ui.label("Output");
+        let r = egui::ComboBox::from_id_salt("post_output")
             .selected_text(if per_op { "One file per operation" } else { "One program" })
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut pick, false, "One program");
@@ -282,6 +288,8 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
             })
             .response
             .on_hover_text("one file per operation writes each operation as its own standalone program into a folder, so it can be rerun on its own");
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.labelled_by(lab.id);
     });
     if pick != per_op {
         state.pending.push_back(CommandKind::SetPerOpOutput(pick));
@@ -383,6 +391,7 @@ fn setups_page(ui: &mut Ui, state: &mut State) {
                 datum_from: None,
             });
         }
+        super::guided_setup::entry(ui, state);
         ui.separator();
         // Workholding and the tool list of the implicit first setup live
         // under its Fixtures and Tool list nodes in the browser (#1197),
@@ -450,6 +459,7 @@ fn setups_page(ui: &mut Ui, state: &mut State) {
             state.setups_ui.datum = false;
         }
     });
+    super::guided_setup::entry(ui, state);
     ui.separator();
     sheet_footer(ui, state);
     ui.label(
@@ -492,8 +502,8 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
     let err = state.error_for(ErrorScope::Tool).map(str::to_owned);
     let mut open = true;
     let mut close_clicked = false;
-    Window::new(title)
-        .id(Id::new("tool-shape-editor"))
+    super::window_chrome::window(ctx, title)
+        .id(Id::unique("tool-shape-editor"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -589,18 +599,12 @@ fn model_page(ui: &mut Ui, state: &mut State, name: String) {
         };
     }
     ui.add_space(6.0);
-    field(ui, "X");
-    num(ui, u, &mut state.model_ui.x);
-    field(ui, "Y");
-    num(ui, u, &mut state.model_ui.y);
-    field(ui, "Z");
-    num(ui, u, &mut state.model_ui.z);
-    field(ui, "Tilt about X (roll)");
-    num_plain(ui, &mut state.model_ui.roll_deg);
-    field(ui, "Tilt about Y (pitch)");
-    num_plain(ui, &mut state.model_ui.pitch_deg);
-    field(ui, "Turn about Z (yaw)");
-    num_plain(ui, &mut state.model_ui.yaw_deg);
+    captioned(ui, "X", |ui| num(ui, u, &mut state.model_ui.x));
+    captioned(ui, "Y", |ui| num(ui, u, &mut state.model_ui.y));
+    captioned(ui, "Z", |ui| num(ui, u, &mut state.model_ui.z));
+    captioned(ui, "Tilt about X (roll)", |ui| num_plain(ui, &mut state.model_ui.roll_deg));
+    captioned(ui, "Tilt about Y (pitch)", |ui| num_plain(ui, &mut state.model_ui.pitch_deg));
+    captioned(ui, "Turn about Z (yaw)", |ui| num_plain(ui, &mut state.model_ui.yaw_deg));
     ui.label("Quarter-turns about world axes (apply immediately):");
     const TURNS: [(&str, usize, f64); 6] = [
         ("X+", 0, 1.0),
@@ -624,6 +628,8 @@ fn model_page(ui: &mut Ui, state: &mut State, name: String) {
             apply_model_draft(state);
         }
     });
+    // #4565: one picked face onto the active setup's Z plane.
+    super::model_align_row::section(ui, state, &name);
     // Pockets and slots (#511): recognition on a click, Create per row.
     super::pockets_page::section(ui, state, &name);
     // #561: the part into a fixture (or a fixture onto the part) by mates.
@@ -633,10 +639,12 @@ fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     // status line and stays here while this model is on the page.
     ui.add_space(6.0);
     ui.label("Mesh repair");
-    field(ui, "Weld tolerance");
-    num(ui, u, &mut state.repair_ui.weld_tol);
-    field(ui, "Largest hole to fill (edges)");
-    ui.add(DragValue::new(&mut state.repair_ui.max_hole_edges).range(3..=100_000));
+    captioned(ui, "Weld tolerance", |ui| num(ui, u, &mut state.repair_ui.weld_tol));
+    captioned(ui, "Largest hole to fill (edges)", |ui| {
+        // #5038: the seam's commit policy - focus without typing writes nothing.
+        let r = super::fields::numeric::add(ui, &mut state.repair_ui.max_hole_edges, 3..=100_000, super::fields::numeric::Field::new(1.0));
+        super::layout::name_by_row(ui, r)
+    });
     hint(
         ui,
         "Welds vertices closer than the tolerance, drops degenerate facets, then closes every \

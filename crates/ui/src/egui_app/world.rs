@@ -44,7 +44,12 @@ pub struct Scene {
     pub parts: Vec<GpuPart>,
     /// The cached shade data of the parts (#2834), for `View3D::set_shade`.
     pub shade: crate::shade_pass::Shade,
-    pub overlay: Vec<[f32; 6]>,
+    pub overlay: crate::overlay_parts::Overlay,
+    /// The paths' direction arrows (#2261), for `View3D::set_arrows`.
+    pub arrows: crate::overlay_parts::Overlay,
+    /// The paths' warning marks (#261), for `View3D::set_marks`: drawn
+    /// over the arrows.
+    pub marks: crate::overlay_parts::Overlay,
 }
 
 impl Scene {
@@ -78,8 +83,15 @@ impl Scene {
         self.shade.digest(&mut eat);
         eat(!0);
         eat(self.overlay.len() as u64);
-        for e in &self.overlay {
+        for e in self.overlay.slices().flatten() {
             for f in e {
+                eat(u64::from(f.to_bits()));
+            }
+        }
+        // #2261: the arrows and the marks upload with the overlay.
+        for list in [&self.arrows, &self.marks] {
+            eat(list.len() as u64);
+            for f in list.slices().flatten().flatten() {
                 eat(u64::from(f.to_bits()));
             }
         }
@@ -177,6 +189,8 @@ fn contour_params() -> OpParams {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     }
 }
@@ -189,9 +203,12 @@ fn contour_params() -> OpParams {
 pub fn collect(state: &State) -> Scene {
     // #2235: one region build per operation for the whole scene.
     crate::frame_memo::scene_scope(|| {
-        let (parts, bodies) = collect_parts(state);
-        let shade = crate::shade_cache::collect(state, &parts, &bodies);
-        Scene { parts, shade, overlay: collect_overlay(state) }
+        let (parts, bodies) = crate::frame_cost::time("scene/parts", || collect_parts(state));
+        let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
+        let (mut arrows, mut marks) = Default::default();
+        let overlay =
+            crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks));
+        Scene { parts, shade, overlay, arrows, marks }
     })
 }
 
@@ -217,7 +234,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>) {
     let mut bodies = Vec::new();
     let mut parts: Vec<GpuPart> = model::model_entities(&state.world)
         .into_iter()
-        .filter(|(name, _)| !state.hidden_models.iter().any(|h| h == name) && !state.fixture_hidden_by_setup(name))
+        .filter(|(name, _)| !state.hidden_in_view(name))
         .map(|(name, entity)| {
             let by = crate::move_drag::preview_offset(state, &name).unwrap_or([0.0; 3]);
             let src = model_src(state, &entity, by);
@@ -514,23 +531,4 @@ fn sim_body_part(state: &State) -> Option<GpuPart> {
     let tris = sim_tool_tris(state)?;
     let verts = tris.iter().flat_map(|t| [t.a, t.b, t.c].map(|p| [ftoz(p.x), ftoz(p.y), ftoz(p.z)])).collect();
     Some(GpuPart { verts, selected: false, stock: false, fill: false, classes: Vec::new() })
-}
-
-// -------------------------------------------------------------- overlay
-
-/// The overlay is the SHARED law since M-e: `crate::interact::collect_overlay`
-/// — cached paths with chevrons, region outlines, draft height planes,
-/// committed-pick outlines, and the gizmos, built by the same functions the
-/// imgui shell uploads. (The pre-M-e mirror skipped the gizmos and the
-/// `show_all_paths` dimming; this delegation closes both gaps for free.)
-///
-/// The Z=0 ground grid goes FIRST, so a path-heavy document that fills the
-/// overlay buffer loses toolpath detail at the cap, never the floor: the
-/// grid is what makes the empty viewport read as a machine table rather
-/// than a void, and it is depth-tested against the part like the rest of
-/// the buffer.
-fn collect_overlay(state: &State) -> Vec<[f32; 6]> {
-    let mut out = crate::frame_cost::time("scene/overlay.grid", || crate::interact::ground_grid_lines(state));
-    out.extend(crate::interact::collect_overlay(state));
-    crate::interact::capped(out)
 }

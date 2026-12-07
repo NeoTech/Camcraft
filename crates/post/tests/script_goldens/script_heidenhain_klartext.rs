@@ -17,6 +17,32 @@ const MCH: &str = include_str!("../../../../assets/machines/fehlmann-picomax55.m
 
 post_suite!("heidenhain-klartext.cps");
 
+#[test]
+fn drill_full_diameter_on_a_machine_posts_the_full_diameter_depth() {
+    let stream = std::fs::read_to_string(recorded::stream_path("drill_full_diameter"))
+        .expect("read the recorded drilling stream");
+    // Supply the Picomax55 setup without changing the shared peck stream.
+    let stream = stream
+        .replace("PARAM SpindleSpeed", "PARAM ToolKind drill\nPARAM SpindleSpeed")
+        .replace("PARAM StockXYRight 0.000000", "PARAM StockXYRight 40.000000")
+        .replace("PARAM StockXYBack 0.000000", "PARAM StockXYBack 20.000000")
+        .replace("PARAM StockZTop 0.000000", "PARAM StockZTop 0.000000\nPARAM StockZBottom -10.000000");
+    let input = tempfile::NamedTempFile::new().expect("create the Klartext drilling stream");
+    std::fs::write(input.path(), stream).expect("write the Klartext drilling stream");
+    let mch = recorded::repo().join("assets/machines/fehlmann-picomax55.mch");
+    let case = "drill_full_diameter_on_machine";
+    let (verdict, nc) = recorded::verdict_on(SCRIPT, case, input.path(), Some(&mch));
+    assert_eq!(verdict, "nc", "{nc}");
+    // Klartext emits the checked peck chain as linear moves.
+    assert!(
+        nc.lines().any(|line| line.split_once(' ').is_some_and(|(_, block)| {
+            block.starts_with("L ") && block.ends_with(" Z-12.803 R0 F60")
+        })),
+        "the peck must feed to Z-12.803:\n{nc}"
+    );
+    recorded::compare(SCRIPT, case, verdict, &nc);
+}
+
 fn post(mch: &str, stream: &str, options: &Value) -> Result<String, String> {
     let parsed = parse_mch(mch).map_err(|e| e.to_string())?;
     let script =
@@ -157,14 +183,16 @@ fn each_tool_swap_gets_its_own_stop_and_retract() {
 
 #[test]
 fn an_unknown_software_or_unconfirmed_change_mode_cannot_inherit_the_profile() {
+    // #5258: the machine model is no longer a condition; an unverified
+    // manual change (one flag false) is.
     for (field, value) in [
-        ("/controller/identity/nc_software", "340490-04"),
-        ("/controller/identity/model", "TNC 640"),
-        ("/general/model", "Another XYZ mill"),
-        ("/tooling/tool_change", "automatic"),
+        ("/controller/identity/nc_software", Value::from("340420-03")),
+        ("/controller/identity/model", Value::from("TNC 640")),
+        ("/tooling/manual_change_verified/halts_on_m0", Value::from(false)),
+        ("/tooling/tool_change", Value::from("automatic")),
     ] {
         let mut machine: Value = serde_json::from_str(MCH).unwrap();
-        *machine.pointer_mut(field).unwrap() = Value::from(value);
+        *machine.pointer_mut(field).unwrap() = value.clone();
         assert!(
             post(&machine.to_string(), STREAM, &Value::Null).is_err(),
             "{field} = {value}"
@@ -186,7 +214,8 @@ fn unsupported_motion_or_missing_setup_data_is_refused() {
         STREAM.replace("Plunge X", "PROBE 10\nPlunge X"),
         STREAM.replace("9000 F 120000", "9000 F 120000 A 0 B 0 C 0"),
         format!("{STREAM}{}", STREAM.replace("PARAM WorkOffset 2", "PARAM WorkOffset 3")),
-        STREAM.replace("Z 9000 F 350000 I", "Z 8000 F 350000 I"),
+        // #4095: a helix posts as CP IPA IZ now
+        // (klartext/helix_tests.rs, a_helix_from_the_contour_stream_posts).
         STREAM.replace("I 100000 J 25000", "I 100000 K 9000"),
         STREAM.replace("Plunge X", "COMP LEFT 3000\nPlunge X"),
         STREAM.replace(
@@ -220,7 +249,7 @@ fn an_unconfirmed_release_preserves_an_existing_cli_output() {
         std::process::id()
     ));
     std::fs::write(&nc, "old program").unwrap();
-    std::fs::write(&mch, MCH.replace("340490-03", "340490-04")).unwrap();
+    std::fs::write(&mch, MCH.replace("340490-03", "340420-03")).unwrap();
     let run = std::process::Command::new(env!("CARGO_BIN_EXE_post"))
         .arg("--machine")
         .arg(&mch)
@@ -394,5 +423,14 @@ mod cycle_tests;
 #[path = "../klartext/dialect_tests.rs"]
 mod dialect_tests;
 
+#[path = "../klartext/helix_tests.rs"]
+mod helix_tests;
+
+#[path = "../klartext/manual_change_tests.rs"]
+mod manual_change_tests;
+
 #[path = "../klartext/smoothing_tests.rs"]
 mod smoothing_tests;
+
+#[path = "../klartext/tnc640_tests.rs"]
+mod tnc640_tests;

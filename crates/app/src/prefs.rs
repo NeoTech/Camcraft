@@ -25,6 +25,9 @@
 //! converts native CAD files to STEP: where a program is installed is a
 //! fact of this machine, not of the part (written only when set).
 //!
+//! #3812 adds the external MCP servers (`prefs_mcp`): the programs that
+//! this person lets CamCraft start (written only when there is one).
+//!
 //! Provenance: our own design, specced from issue #877; the folder and
 //! the atomic write are `app::recent`'s (#662).
 
@@ -52,10 +55,22 @@ pub struct ViewPrefs {
     /// #1873: where the `cadmpeg` program is, when it is not on `PATH`.
     /// `None` searches `PATH`.
     pub cadmpeg_path: Option<String>,
+    /// #5396: the folder that holds the tool library's My library file.
+    /// `None` is the default folder of this system.
+    pub component_library_dir: Option<String>,
     /// #2428: check GitHub for a newer release at startup (at most once/day).
     pub check_for_updates: bool,
+    /// #3030: show the optional tip on the start page (not in a project).
+    pub show_start_tip: bool,
     /// #2428: UTC Unix timestamp (seconds) of the last startup update check.
     pub last_update_check_utc: Option<u64>,
+    /// #3812: external MCP servers; each is off until the person enables it.
+    pub external_mcp_servers: Vec<ExternalMcpServer>,
+    /// #3812: `externalMcpServers` as the file states it, refused entries
+    /// included. While `external_mcp_servers` is what this value reads as,
+    /// a save writes this value back: a save never removes text of the key
+    /// that the app did not change. `None`: the file has no such key.
+    pub external_mcp_servers_stated: Option<serde_json::Value>,
 }
 
 impl Default for ViewPrefs {
@@ -66,8 +81,12 @@ impl Default for ViewPrefs {
             skip_tool_holders: false,
             ai_offline_only: false,
             cadmpeg_path: None,
+            component_library_dir: None,
             check_for_updates: true,
+            show_start_tip: true,
             last_update_check_utc: None,
+            external_mcp_servers: Vec::new(),
+            external_mcp_servers_stated: None,
         }
     }
 }
@@ -100,12 +119,20 @@ struct OnDisk {
     /// #1873: written only when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cadmpeg_path: Option<String>,
+    /// #5396: written only when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    component_library_dir: Option<String>,
     /// #2428: written only when false (update checks default to on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     check_for_updates: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    show_start_tip: Option<bool>,
     /// #2428: written only when set (epoch seconds).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_update_check_utc: Option<serde_json::Value>,
+    /// #3812: written only when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    external_mcp_servers: Option<serde_json::Value>,
 }
 
 fn vision_word(c: ColorVision) -> &'static str {
@@ -141,8 +168,14 @@ impl ViewPrefs {
             import_tool_holders,
             ai_offline_only,
             cadmpeg_path,
+            component_library_dir: self.component_library_dir.clone(),
             check_for_updates,
+            show_start_tip: (!self.show_start_tip).then_some(false),
             last_update_check_utc,
+            external_mcp_servers: crate::prefs_mcp::to_value(
+                &self.external_mcp_servers,
+                self.external_mcp_servers_stated.as_ref(),
+            ),
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
             tracing::warn!("preferences not serialised: {e}");
@@ -185,6 +218,15 @@ impl ViewPrefs {
         let ai_offline_only = disk.ai_offline_only == Some(true);
         // #1873: a blank path is "not set", never a program named "".
         let cadmpeg_path = disk.cadmpeg_path.filter(|p| !p.trim().is_empty());
+        let component_library_dir = disk.component_library_dir.filter(|p| !p.trim().is_empty());
+        // #5396: a relative folder would resolve against the working directory.
+        let component_library_dir = match component_library_dir {
+            Some(p) if !std::path::Path::new(&p).is_absolute() => {
+                notes.push(format!("componentLibraryDir '{p}' is not an absolute folder - using the default"));
+                None
+            }
+            other => other,
+        };
         let check_for_updates = disk.check_for_updates != Some(false);
         let last_update_check_utc = match disk.last_update_check_utc {
             None | Some(serde_json::Value::Null) => None,
@@ -196,6 +238,8 @@ impl ViewPrefs {
                 }
             },
         };
+        let external_mcp_servers_stated = disk.external_mcp_servers.filter(|v| !v.is_null());
+        let external_mcp_servers = crate::prefs_mcp::from_value(external_mcp_servers_stated.clone(), &mut notes);
         Ok((
             Self {
                 theme,
@@ -203,8 +247,12 @@ impl ViewPrefs {
                 skip_tool_holders,
                 ai_offline_only,
                 cadmpeg_path,
+                component_library_dir,
                 check_for_updates,
+                show_start_tip: disk.show_start_tip != Some(false),
                 last_update_check_utc,
+                external_mcp_servers,
+                external_mcp_servers_stated,
             },
             notes,
         ))
@@ -256,6 +304,7 @@ pub fn save(path: &Path, prefs: &ViewPrefs) -> Result<(), String> {
     })
 }
 
+pub use crate::prefs_mcp::ExternalMcpServer;
 pub use crate::prefs_setups::{
     PanelSetups, SETUP_NAME_MAX, SETUPS_FILE_NAME, SETUPS_FORMAT, SavedSetup, load_setups,
     save_setups, setup_name, setups_path,

@@ -9,7 +9,7 @@
 //! that already states a job.
 //! Provenance: our own page law (issue #3070); no vendor material consulted.
 
-use egui::{ComboBox, DragValue, RichText, Ui};
+use egui::{ComboBox, RichText, Ui};
 
 use camcraft_app::machine::Kind;
 use camcraft_app::sheet_job::{self, SheetCorner, SheetJob, SheetZero, MAX_ALLOWANCE, MAX_CLAMP_CLEARANCE};
@@ -59,8 +59,11 @@ fn first_draft(state: &State, name: &str) -> SheetJob {
 
 fn mm_row(ui: &mut Ui, label: &str, v: &mut f64, max: f64) {
     ui.horizontal(|ui| {
-        ui.label(label);
-        ui.add(DragValue::new(v).speed(0.1).range(0.0..=max).suffix(" mm"));
+        // #1119: the row's label is the field's accessible name.
+        let lab = ui.label(label);
+        // #5038: the seam's commit policy - focus without typing writes nothing.
+        let field = super::fields::numeric::Field { suffix: " mm", ..super::fields::numeric::Field::new(0.1) };
+        super::fields::numeric::add(ui, v, 0.0..=max, field).labelled_by(lab.id);
     });
 }
 
@@ -98,28 +101,32 @@ pub(crate) fn summary(j: &SheetJob) -> String {
 /// One setup's checklist.
 pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     let held = sheet_job::of(&state.world, name);
-    let id = ui.id().with(("setup_sheet_job_draft", name));
+    let id = ui.scope_id().with(("setup_sheet_job_draft", name));
     let mut d: SheetJob = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || first_draft(state, name)));
     let limit = camcraft_app::stock::MAX_STOCK_DIM;
     mm_row(ui, "    Sheet length (X)", &mut d.length, limit);
     mm_row(ui, "    Sheet width (Y)", &mut d.width, limit);
     mm_row(ui, "    Sheet thickness", &mut d.thickness, limit);
     ui.horizontal(|ui| {
-        ui.label("    Z zero");
-        ComboBox::from_id_salt(("sheet_z_zero", name)).selected_text(zero_words(d.z_zero)).show_ui(ui, |ui| {
+        let lab = ui.label("    Z zero");
+        let r = ComboBox::from_id_salt(("sheet_z_zero", name)).selected_text(zero_words(d.z_zero)).show_ui(ui, |ui| {
             for z in [SheetZero::Top, SheetZero::Spoilboard] {
                 ui.selectable_value(&mut d.z_zero, z, zero_words(z));
             }
         });
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.response.labelled_by(lab.id);
     });
     mm_row(ui, ALLOWANCE_LABEL, &mut d.allowance, MAX_ALLOWANCE);
     ui.horizontal(|ui| {
-        ui.label("    XY zero");
-        ComboBox::from_id_salt(("sheet_xy_zero", name)).selected_text(corner_words(d.xy_zero)).show_ui(ui, |ui| {
+        let lab = ui.label("    XY zero");
+        let r = ComboBox::from_id_salt(("sheet_xy_zero", name)).selected_text(corner_words(d.xy_zero)).show_ui(ui, |ui| {
             for c in [SheetCorner::FrontLeft, SheetCorner::FrontRight, SheetCorner::BackLeft, SheetCorner::BackRight, SheetCorner::Centre] {
                 ui.selectable_value(&mut d.xy_zero, c, corner_words(c));
             }
         });
+        // #1119: the row's label is the combo's accessible name.
+        let _ = r.response.labelled_by(lab.id);
     });
     mm_row(ui, "    Clamp / screw clearance", &mut d.clamp_clearance, MAX_CLAMP_CLEARANCE);
     ui.label(RichText::new(format!("      {}", summary(&d))).small().weak());

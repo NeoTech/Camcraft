@@ -13,6 +13,8 @@
 //! crate's own revolve fixtures.
 //! Lane shape (M4.4): all tests here run in seconds.
 
+mod laid_window;
+
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::PocketStrategy;

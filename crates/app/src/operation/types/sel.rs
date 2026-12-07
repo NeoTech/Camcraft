@@ -64,10 +64,10 @@ pub enum FeatureSel {
     SketchLayer(String),
 }
 
-/// #1864: additive per-chain side and direction override on a contour
-/// operation. When `side` is `None`, the operation's `Side` applies (`Auto`
-/// resolves outer vs hole from sketch nesting); `reverse` flips direction
-/// relative to the operation's `climb` flag.
+/// #1864: per-chain side and direction on a contour. Unset uses the operation's
+/// material side on closed chains or centerline on open chains. Reverse flips
+/// legacy travel relative to climb. Left/Right read the authored chain after
+/// explicit reversal, choosing physical tool side independently of climb.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ChainOverride {
     pub entity: String,
@@ -366,6 +366,11 @@ pub enum OpType {
     /// contours - the laser cutter's family (see [`crate::laser`]).
     /// Appended: stored kind ids never move.
     LaserProfile,
+    /// Center punch (#4587): a mark at the centre of each picked circle
+    /// in a diameter band, made before the cuts - the plasma table's
+    /// family (see [`crate::center_punch`]). Appended: stored kind ids
+    /// never move.
+    CenterPunch,
 }
 
 impl core::fmt::Display for OpType {

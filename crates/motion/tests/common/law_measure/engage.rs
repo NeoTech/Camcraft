@@ -54,6 +54,14 @@ pub fn is_over(deg: f64, limit_deg: f64) -> bool {
     deg > limit_deg + RIM_STEP_DEG + LIMIT_TOL_DEG
 }
 
+/// True when a feed whose raw (unsnapped) worst angle is `raw_deg` is above
+/// the limit. The walk decides on the snapped angle, not on the raw one
+/// (#4606), so that a raw angle a few ulps from a step reads the same on
+/// each platform.
+pub fn is_over_raw(raw_deg: f64, limit_deg: f64) -> bool {
+    is_over(snap(raw_deg), limit_deg)
+}
+
 pub(super) fn walk(path: &Toolpath, spec: &Spec, stock: &mut Stock) -> Walk {
     let mut out = Walk {
         entries: Vec::new(),
@@ -103,11 +111,10 @@ pub(super) fn walk(path: &Toolpath, spec: &Spec, stock: &mut Stock) -> Walk {
         }
         if let Some((deg, at)) = worst {
             out.worst_deg = out.worst_deg.max(deg);
-            let deg = snap(deg);
-            if is_over(deg, spec.limit_deg) {
-                out.over.push(OverFeed { move_idx: i, at, deg });
+            if is_over_raw(deg, spec.limit_deg) {
+                out.over.push(OverFeed { move_idx: i, at, deg: snap(deg) });
             }
-            if deg >= FULL_DEG {
+            if snap(deg) >= FULL_DEG {
                 out.full_width.add(at);
             }
         }
