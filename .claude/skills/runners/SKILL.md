@@ -109,6 +109,13 @@ Safety:
 
 - `post-merge.yml` runs `cargo xtask gate batch` on each push to `main`,
   and on `workflow_dispatch` (input `ref`). It never runs on a PR trigger.
+- The batch tier runs as lanes (#6065): the `gate` job is a matrix (the
+  `lane:` list, N = its size). Each lane runs `--lane k/N` on its own runner
+  and uploads `gate-logs-post-merge-<run id>-lane-<k>`. The `verdict` job
+  joins them (`cargo xtask gate-verdict`, `post-merge-lanes.sh`): green only
+  when each lane is green, complete and on the same head. A run takes N + 2
+  runners (lanes, verdict, report). A re-run of the failed jobs re-runs only
+  the red lanes and the verdict.
 - Its jobs use the runner label `camcraft-post-merge` (the Linux runner
   `uma`). That runner does not have `camcraft-pr-test`, thus a PR test never
   waits for a gate.
