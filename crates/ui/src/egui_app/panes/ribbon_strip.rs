@@ -249,15 +249,24 @@ pub fn ribbon(
     }
     // The Theme door's dropdown (#441): theme_drop.rs, same popup law.
     if state.ribbon_theme_open {
-        match cells.iter().find(|c| c.cmd == Cmd::Theme) {
+        let theme_rect = cells
+            .iter()
+            .find(|c| c.cmd == Cmd::Theme)
+            .map(|c| c.rect)
+            .or_else(|| {
+                overflow.as_ref().and_then(|(r, gs)| {
+                    gs.iter().any(|g| g.cells.contains(&Cmd::Theme)).then_some(*r)
+                })
+            });
+        match theme_rect {
             None => {
                 debug_assert!(false, "ribbon: theme door missing from the bar");
                 diag_warn!("ribbon: closing a theme list whose button is gone");
                 state.ribbon_theme_open = false;
             }
-            Some(cell) => {
-                let rows = crate::egui_app::theme_drop::rows_of(state, cell.rect, body, pal);
-                crate::egui_app::theme_drop::show(ui, state, pal, base.with("theme-drop"), cell.rect, &rows);
+            Some(cell_rect) => {
+                let rows = crate::egui_app::theme_drop::rows_of(state, cell_rect, body, pal);
+                crate::egui_app::theme_drop::show(ui, state, pal, base.with("theme-drop"), cell_rect, &rows);
             }
         }
     }
