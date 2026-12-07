@@ -1238,3 +1238,96 @@ fn operation_spindle_rpm_override_posts_checks_limits_and_setup_sheet() {
         .expect("above tool max_rpm must refuse");
     assert!(err.to_string().contains("turning max rpm 3000"), "{err}");
 }
+
+#[test]
+fn lathe_css_and_op_spindle_rpm_override() {
+    let world = new_world();
+    let mut history = History::default();
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    history.execute(
+        &world,
+        SetStock::new(&world, StockShape::Cylinder { diameter: 12.0, height: 32.0 }, at).expect("cylinder stock"),
+    );
+    let lathe = camcraft_app::machine::Machine {
+        model: "TestTurn CSS".into(),
+        vendor: "CamCraft Testbench".into(),
+        kind: Some("lathe".into()),
+        spindle_min: Some(25.0),
+        spindle_max: Some(12000.0),
+        coolants: vec![camcraft_app::machine::Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        ..Default::default()
+    };
+    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe.clone())).expect("lathe"));
+    history.execute(&world, SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("Fanuc Lathe"));
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+
+    let mut facets = Vec::new();
+    let segs = 16usize;
+    let meridian = [(0.0, -16.0), (6.0, -16.0), (6.0, 15.0), (0.0, 15.0)];
+    let v = |j: usize, r: f64, z: f64| {
+        let th = std::f64::consts::TAU * j as f64 / segs as f64;
+        Point3::new(r * th.cos(), r * th.sin(), z)
+    };
+    for seg in meridian.windows(2) {
+        let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
+        for j in 0..segs {
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            if ra <= 1e-12 {
+                facets.push(camcraft_app::geometry::Triangle::new(a1, b2, b1));
+            } else if rb <= 1e-12 {
+                facets.push(camcraft_app::geometry::Triangle::new(a1, a2, b2));
+            } else {
+                facets.push(camcraft_app::geometry::Triangle::new(a1, a2, b2));
+                facets.push(camcraft_app::geometry::Triangle::new(a1, b2, b1));
+            }
+        }
+    }
+    history.execute(&world, ImportModel::from_mesh("bar", camcraft_app::geometry::Mesh::from_facets(facets)));
+
+    // Turning tool with turning.max_rpm = 2500: under CSS (spindle_rpm == None),
+    // the post emits G96 clamped to G50 S2500.
+    let (_, mut turn_tool) = catalog()
+        .into_iter()
+        .find(|(_, t)| t.kind == camcraft_app::tools::ToolKind::Turning)
+        .expect("turning tool");
+    turn_tool.rpm = 2000.0;
+    turn_tool.turning = Some(camcraft_app::tools::TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: Some(2500.0) });
+    history.execute(&world, AddTool::new(&world, "TN-CSS", turn_tool.clone()).expect("turn tool"));
+    let face_turn = OpParams::Facing {
+        tolerance: 0.05,
+        clearance_z: Height::fixed(25.0),
+        top_z: Height::fixed(16.0),
+        bottom_z: Height::fixed(15.0),
+        stepdown: 0.5,
+        feed: 150.0,
+        plunge_feed: 80.0,
+        picks: Default::default(),
+    };
+    history.execute(&world, CreateOperation::new(&world, "TurnFace", "TN-CSS", SrcRef::Entity("bar".into()), face_turn).expect("create"));
+    history.execute(&world, GenerateOperation::new(&world, "TurnFace").expect("gen turn"));
+
+    let css_check = camcraft_app::machine::check_document(&world, &lathe).expect("check");
+    assert!(css_check.problems.is_empty(), "G96 op with tool.rpm > max_rpm is clamped by G50: {:?}", css_check.problems);
+
+    let path = tmp_nc("lathe_css_override");
+    posting::post_setup(&world, &path).expect("posts G96");
+    let g96 = std::fs::read_to_string(&path).expect("nc");
+    assert!(g96.contains("G96") && g96.contains("G50 S2500"), "un-overridden op posts G96:\n{g96}");
+    assert!(!g96.contains("G97 S"), "un-overridden CSS op does not emit G97 S-word:\n{g96}");
+
+    // An explicit spindle_rpm override switches this CSS op to G97 S1500 and
+    // subjects it to the setup's workholding limit.
+    history.execute(&world, EditOperationParams::with_spindle_rpm(&world, "TurnFace", Some(1500.0)).expect("override"));
+    posting::post_setup(&world, &path).expect("posts G97");
+    let g97 = std::fs::read_to_string(&path).expect("nc g97");
+    let _ = std::fs::remove_file(&path);
+    assert!(g97.contains("G97 S1500"), "override posts G97 S1500:\n{g97}");
+    assert!(!g97.contains("G96"), "override drops G96:\n{g97}");
+
+    history.execute(&world, SetSetupWorkholdingRpm::new(&world, "Setup1", Some(1200.0)).expect("wh 1200"));
+    let wh_probs = camcraft_app::setup_workholding::program_problems(&world);
+    assert!(wh_probs.iter().any(|p| p.contains("TurnFace") && p.contains("1500") && p.contains("1200")), "{wh_probs:?}");
+    let op = model::operation_of(&world, &model::find_by_name(&world, "TurnFace").expect("op")).expect("op");
+    let notes = camcraft_app::cutting::spindle_override_notes(&world, &op, &turn_tool);
+    assert!(notes.iter().any(|n| n.contains("workholding maximum 1200")), "{notes:?}");
+}

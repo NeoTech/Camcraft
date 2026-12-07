@@ -223,6 +223,7 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
         state.pending.push_back(CommandKind::EditOperationSpindleRpm {
             name: op_name.to_owned(),
             spindle_rpm: None,
+            note: None,
         });
         return;
     }
@@ -233,6 +234,7 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
                 state.pending.push_back(CommandKind::EditOperationSpindleRpm {
                     name: op_name.to_owned(),
                     spindle_rpm: None,
+                    note: None,
                 });
             }
             return;
@@ -247,10 +249,14 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
             state.status = String::from(why);
         } else if let Some(r) = rpm {
             let (r, held) = hold_to_machine(r, spindle_max);
-            state.pending.push_back(CommandKind::EditOperationSpindleRpm {
-                name: op_name.to_owned(),
-                spindle_rpm: Some(r),
-            });
+            let same = op.spindle_rpm.is_some_and(|cur| (r - cur).abs() < 1e-6);
+            if !same {
+                state.pending.push_back(CommandKind::EditOperationSpindleRpm {
+                    name: op_name.to_owned(),
+                    spindle_rpm: Some(r),
+                    note: held.clone(),
+                });
+            }
             if let Some(note) = held {
                 state.status = note;
             }

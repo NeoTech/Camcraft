@@ -135,3 +135,53 @@ fn corrupt_op_spindle_rpm_is_refused() {
     h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"));
     assert_eq!(op_rpm(&world), None);
 }
+
+#[test]
+fn project_load_refuses_spindle_rpm_on_non_spindle_op_or_tool() {
+    // 1. A Probe operation mounts a tool (`mounts_tool() == true`), yet its
+    // tool kinds turn no spindle -> project load must refuse `spindle_rpm`.
+    let probe_world = new_world();
+    let mut h = History::default();
+    let stock = SetStock::new(&probe_world, StockShape::Box { dx: 60.0, dy: 50.0, dz: 10.0 }, Location::default());
+    h.execute(&probe_world, stock.expect("stock"));
+    let probe = catalog().into_iter().find(|(n, _)| *n == "PRB-0400").map(|(_, t)| t).expect("probe");
+    h.execute(&probe_world, AddTool::new(&probe_world, "PRB-0400", probe).expect("probe tool"));
+    let probe_params = seed_params(OpType::Probe.ordinal());
+    h.execute(
+        &probe_world,
+        CreateOperation::new(&probe_world, "P1", "PRB-0400", SrcRef::Stock, probe_params).expect("probe op"),
+    );
+    let text = project::save_text(&probe_world).expect("save probe");
+    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+    doc["version"] = 95.into();
+    let mut patched_op = false;
+    for e in doc["entities"].as_array_mut().expect("entities") {
+        if e.get("kind").and_then(|k| k.as_str()) == Some("operation") {
+            e["operation"]["spindle_rpm"] = 1200.0.into();
+            patched_op = true;
+        }
+    }
+    assert!(patched_op, "probe operation entity must exist in saved json");
+    assert!(
+        matches!(project::open(&new_world(), &doc.to_string()), Err(project::ProjectError::Corrupt(_))),
+        "Probe op with spindle_rpm in project file must be refused as Corrupt"
+    );
+
+    // 2. Even on a milling op kind, referencing a non-spindle tool (PRB-0400)
+    // with `spindle_rpm` set must be refused as Corrupt.
+    let mill_world = with_face(Some(5400.0));
+    let mill_text = project::save_text(&mill_world).expect("save mill");
+    let mut mill_doc: serde_json::Value = serde_json::from_str(&mill_text).expect("json");
+    let mut patched_tool = false;
+    for e in mill_doc["entities"].as_array_mut().expect("entities") {
+        if e.get("kind").and_then(|k| k.as_str()) == Some("tool") {
+            e["tool"]["kind"] = "probe".into();
+            patched_tool = true;
+        }
+    }
+    assert!(patched_tool, "tool entity must exist in saved json");
+    assert!(
+        matches!(project::open(&new_world(), &mill_doc.to_string()), Err(project::ProjectError::Corrupt(_))),
+        "operation with spindle_rpm and non-spindle tool in project file must be refused as Corrupt"
+    );
+}

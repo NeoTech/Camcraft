@@ -235,6 +235,14 @@ pub fn posted_rpm_for(op: &crate::schema::Operation, tool: &crate::tools::Tool) 
     }
 }
 
+/// True when `op` with `tool` posts constant RPM (`G97`) rather than
+/// constant surface speed (`G96`): an explicit `op.spindle_rpm` override
+/// always runs constant RPM (#5172).
+#[must_use]
+pub fn is_g97(op: &crate::schema::Operation, tool: &crate::tools::Tool) -> bool {
+    op.spindle_rpm.is_some() || crate::cutting_turn::css_of(&op.params, tool).is_none()
+}
+
 /// Write the singleton. For the `SelectPost` command and the project
 /// reader only.
 pub fn post_set(world: &World, next: &PostRef) {
@@ -1365,7 +1373,12 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
             // #891: a turning op whose tool states turning data asks
             // for constant surface speed; everything else posts G97.
             // #1031: under the setup's workholding rpm limit too.
-            css: crate::setup_workholding::css_of(world, setup, crate::cutting_turn::css_of(&op.params, &tool)),
+            // #5172: an explicit per-operation spindle speed overrides CSS to G97.
+            css: if op.spindle_rpm.is_some() {
+                None
+            } else {
+                crate::setup_workholding::css_of(world, setup, crate::cutting_turn::css_of(&op.params, &tool))
+            },
             coolant: op.coolant,
             // "Skip pauses and homes" (#110) mutes every after-action
             // at post; the ops keep their choices. Entries ride it (#155).

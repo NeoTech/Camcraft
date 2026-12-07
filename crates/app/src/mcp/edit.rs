@@ -8,7 +8,8 @@
 
 #[path = "edit_params.rs"]
 mod params;
-use params::{fields_of, merged_key_context};
+use params::{corner_relief_kept, fields_of, merged_key_context, opt_in_kept, pass_start_kept, split_spindle_rpm};
+pub(super) use params::merge;
 
 use super::nested_keys::lost;
 use super::tools::{opt_str, req_str};
@@ -148,60 +149,6 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     Ok(next)
 }
 
-fn probe_kept(key: &str, fields: &Map<String, Value>, k: &str, val: Value) -> bool {
-    let mut probe = fields.clone();
-    probe.insert(k.to_owned(), val);
-    project::params_from_json(&json!({ key: probe }))
-        .map(|p| fields_of(&p).contains_key(k))
-        .unwrap_or(false)
-}
-
-/// True when `key` has an opt-in field `k`: a true (boolean) or positive
-/// (number) probe survives the typed round-trip. A boolean flag must come
-/// back `true`. A misspelled key never does.
-fn opt_in_kept(key: &str, fields: &Map<String, Value>, k: &str, boolean: bool) -> bool {
-    let mut probe = fields.clone();
-    probe.insert(
-        k.to_owned(),
-        if boolean { Value::Bool(true) } else { Value::from(1.0) },
-    );
-    project::params_from_json(&json!({ key: probe }))
-        .map(|p| {
-            let back = fields_of(&p);
-            if boolean {
-                back.get(k) == Some(&Value::Bool(true))
-            } else {
-                back.contains_key(k)
-            }
-        })
-        .unwrap_or(false)
-}
-
-fn corner_relief_kept(key: &str, fields: &Map<String, Value>) -> bool {
-    probe_kept(key, fields, "corner_relief", json!({ "kind": "dogbone" }))
-}
-
-/// True when the kind `key` has the `pass_start` field (#3316): a value
-/// off `auto` survives the typed round-trip.
-fn pass_start_kept(key: &str, fields: &Map<String, Value>) -> bool {
-    probe_kept(key, fields, "pass_start", json!("outside"))
-}
-
-pub(super) fn merge(target: &mut Value, patch: &Value) {
-    match (target, patch) {
-        (Value::Object(t), Value::Object(p)) => {
-            for (k, v) in p {
-                if v.is_null() {
-                    t.remove(k);
-                } else {
-                    merge(t.entry(k.clone()).or_insert(Value::Null), v);
-                }
-            }
-        }
-        (t, p) => *t = p.clone(),
-    }
-}
-
 pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let catalog = opt_str(a, "catalog")?;
     let (default_name, tool) = match (catalog, a.get("definition")) {
@@ -248,26 +195,6 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         "note": note,
         "warning": warning,
     }))
-}
-
-/// Extract an optional `spindle_rpm` override from a JSON `params` patch (#5172),
-/// returning `(Some(Option<f64>) if present, remaining patch without `spindle_rpm`)`.
-fn split_spindle_rpm(patch: &Value) -> Result<(Option<Option<f64>>, Value), String> {
-    let Value::Object(map) = patch else {
-        return Err("\"params\" must be an object of fields".into());
-    };
-    let mut rest = map.clone();
-    let rpm = match rest.remove("spindle_rpm") {
-        None => None,
-        Some(Value::Null) => Some(None),
-        Some(v) => {
-            let r = v.as_f64().ok_or_else(|| {
-                "bad params patch: spindle_rpm must be a positive number or null".to_owned()
-            })?;
-            Some(Some(r))
-        }
-    };
-    Ok((rpm, Value::Object(rest)))
 }
 
 pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {

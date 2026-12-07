@@ -730,6 +730,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             notes.push(format!("Tool '{}' is held because {why}. Correct it before generating or posting.", dto.name));
         }
     }
+    super::validate::validate_op_tools(&file.entities)?;
     super::pattern_dto::validate_members(&file.entities)?; // #3012
     super::model_group_dto::validate_members(&file.entities)?; // #4596
     // #3645: the component table and every tool's stack, read whole.

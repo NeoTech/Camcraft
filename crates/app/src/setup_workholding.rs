@@ -228,7 +228,7 @@ pub fn program_problems_by(world: &World, voice: &dyn Fn(Option<&str>) -> WorkVo
                 let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                     continue; // the tool gate names a missing tool
                 };
-                if crate::cutting_turn::css_of(&op.params, &tool).is_some() {
+                if !crate::posting::is_g97(&op, &tool) {
                     continue; // G96: clamped by css_of above
                 }
                 let rpm = crate::posting::posted_rpm_for(&op, &tool);

@@ -194,17 +194,8 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // (#565); every cutter is, by its own override or tool rpm (#5172).
         let rpm = posting::posted_rpm_for(&op, &tool);
         out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
-        if rpm > 0.0
-            && let Some(hi) = tool.turning.and_then(|t| t.max_rpm)
-            && rpm > hi
-        {
-            say(
-                &mut out,
-                format!(
-                    "{name}: tool {} runs {rpm:.0} rpm, above the tool's turning max rpm {hi:.0} - {SPINDLE_FIX}",
-                    op.tool
-                ),
-            );
+        if let Some(msg) = turning_max_rpm_problem(name, &op, &tool, rpm) {
+            say(&mut out, msg);
         }
         // Spindle power (M13.2): the estimate the cutting data makes
         // of the op's own engagement against the stated motor. Every
@@ -280,4 +271,26 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         out.check_span(machine, &label, extent);
     }
     Ok(out)
+}
+
+/// Check an operation's spindle speed against `tool.turning.max_rpm` when
+/// the operation posts constant RPM (`G97`); CSS (`G96`) operations clamp
+/// to `max_rpm` at post time and never run `tool.rpm` (#5172).
+pub(crate) fn turning_max_rpm_problem(
+    name: &str,
+    op: &crate::schema::Operation,
+    tool: &crate::tools::Tool,
+    rpm: f64,
+) -> Option<String> {
+    if rpm > 0.0
+        && crate::posting::is_g97(op, tool)
+        && let Some(hi) = tool.turning.and_then(|t| t.max_rpm)
+        && rpm > hi
+    {
+        return Some(format!(
+            "{name}: tool {} runs {rpm:.0} rpm, above the tool's turning max rpm {hi:.0} - {SPINDLE_FIX}",
+            op.tool
+        ));
+    }
+    None
 }
