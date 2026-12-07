@@ -151,6 +151,10 @@ jobs:
     # The runner needs: rustup, clang-18 and llvm-ar-18, curl, tar, sha256sum
     # (the apt packages of the `wasm` job in release.yml). The wasm32 Rust
     # target is added by rustup, as in release.yml.
+    # One runner per run: `needs: gate` runs this after the gate job, so a push
+    # run never holds two post-merge runners at once (merge.md "A free runner"
+    # counts runs). A red gate skips this job; the report still goes red.
+    needs: gate
     runs-on: [self-hosted, camcraft-post-merge]
     timeout-minutes: 45
     permissions:
@@ -188,7 +192,10 @@ jobs:
       - name: Build the browser shell (debug)
         if: ${{ steps.decide.outputs.run == 'true' }}
         shell: bash
-        run: bash web/build-app-wasm.sh
+        run: |
+          # Job budget: keep cargo's -j at the runner's gate cap when it is set.
+          if [ -n "${CAMCRAFT_GATE_JOBS:-}" ]; then export CARGO_BUILD_JOBS="$CAMCRAFT_GATE_JOBS"; fi
+          bash web/build-app-wasm.sh
       - name: Check the page folder
         if: ${{ steps.decide.outputs.run == 'true' }}
         shell: bash

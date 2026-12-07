@@ -1,4 +1,4 @@
-# 5836 - wasm build lane outside release.yml
+## #5836 - wasm build lane outside release.yml
 
 Decided unattended by worker-5836 (effort:low).
 
@@ -13,3 +13,9 @@ Decided unattended by worker-5836 (effort:low).
   `Cargo.toml` or the two workflow files (the shell build compiles most workspace crates); a dispatch always runs.
 - **Reporting:** `report` needs `gate` and `wasm`; a red `wasm` job sets the report status to failure, so the
   rolling "main is red" issue opens and the post-merge hold applies, as for a red gate.
+- **One runner per run:** `wasm` has `needs: gate`, so a push run holds one post-merge runner at a time and
+  "A free runner" (which counts runs) stays right. A red gate skips `wasm`; `report` still goes red.
+- **Job budget:** the build step sets `CARGO_BUILD_JOBS` from `CAMCRAFT_GATE_JOBS` when that is set.
+- **Dropped:** a PR lane (not a permitted trigger); a separate runner label for `wasm` (needs a new runner).
+- **Cost to change later:** low. The job is one block in `post-merge.yml` plus one pin test; moving it to
+  its own label or into the `gate` job is a few lines. A PR lane needs the maintainer's trigger decision.

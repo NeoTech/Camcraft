@@ -71,6 +71,11 @@ fn post_merge_builds_the_wasm_shell_on_the_self_hosted_runner() {
     assert!(wasm.contains("runs-on: [self-hosted, camcraft-post-merge]"), "wasm job is self-hosted only");
     assert!(wasm.contains("bash web/build-app-wasm.sh"), "wasm job runs the build script");
     assert!(!wasm.contains("secrets."), "wasm job reads no secrets");
+    assert!(wasm.contains("needs: gate"), "wasm runs after the gate: one post-merge runner per run");
+    assert!(
+        wasm.contains("CARGO_BUILD_JOBS=\"$CAMCRAFT_GATE_JOBS\""),
+        "wasm build forwards the gate job cap to cargo"
+    );
     let report = job(&wf, "report").join("\n");
     assert!(report.contains("needs: [gate, wasm]"), "report waits for the wasm job");
     assert!(report.contains("needs.wasm.result"), "a red wasm job reaches the report status");
