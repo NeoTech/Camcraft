@@ -11,7 +11,7 @@ use camcraft_motion::geo2d::Point2;
 
 use super::entries::{Entry, Open, descends};
 use super::stock::{Stock, Z_EPS, points};
-use super::{Reading, Spec};
+use super::{OverFeed, Reading, Spec};
 
 /// One rim sample of the meter (72 samples over 180 degrees).
 const RIM_STEP_DEG: f64 = 2.5;
@@ -23,7 +23,7 @@ pub const LIMIT_TOL_DEG: f64 = 1e-6;
 
 pub(super) struct Walk {
     pub entries: Vec<Entry>,
-    pub over: Reading,
+    pub over: Vec<OverFeed>,
     pub worst_deg: f64,
     pub full_width: Reading,
 }
@@ -65,7 +65,7 @@ pub fn is_over_raw(raw_deg: f64, limit_deg: f64) -> bool {
 pub(super) fn walk(path: &Toolpath, spec: &Spec, stock: &mut Stock) -> Walk {
     let mut out = Walk {
         entries: Vec::new(),
-        over: Reading::default(),
+        over: Vec::new(),
         worst_deg: 0.0,
         full_width: Reading::default(),
     };
@@ -112,7 +112,7 @@ pub(super) fn walk(path: &Toolpath, spec: &Spec, stock: &mut Stock) -> Walk {
         if let Some((deg, at)) = worst {
             out.worst_deg = out.worst_deg.max(deg);
             if is_over_raw(deg, spec.limit_deg) {
-                out.over.add(at);
+                out.over.push(OverFeed { move_idx: i, at, deg: snap(deg) });
             }
             if snap(deg) >= FULL_DEG {
                 out.full_width.add(at);
