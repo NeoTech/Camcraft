@@ -144,10 +144,10 @@ jobs:
     # release.yml, so a wasm break (#5510 broke it on 2026-12-04 and only the
     # v0.30.0 tag run showed it) goes red on main before the next cut. Same
     # triggers as the gate (push to main, dispatch), self-hosted only, no
-    # secrets, read-only token. Independent of `gate` and `report`: it does
-    # not touch the rolling issue; a red run shows in the Actions list.
+    # secrets, read-only token. `report` needs it: a red wasm job turns the
+    # rolling "main is red" issue on, like a red gate, and holds merges.
     # A push runs it only when it changes a path the shell is built from; a
-    # dispatch always runs. It yields to a cut like the gate does.
+    # dispatch always runs.
     # The runner needs: rustup, clang-18 and llvm-ar-18, curl, tar, sha256sum
     # (the apt packages of the `wasm` job in release.yml). The wasm32 Rust
     # target is added by rustup, as in release.yml.
@@ -155,33 +155,25 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      actions: read
-      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 2
           persist-credentials: false
-      - name: Decide (paths, cut)
+      - name: Decide (paths)
         id: decide
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           run=true
           if [ "$EVENT_NAME" = push ]; then
             files=$(git diff --name-only --no-renames HEAD^ HEAD 2>/dev/null || echo web/)
-            if ! printf '%s\n' "$files" | grep -qE '^(web/|vendor/|crates/ui/|crates/app/|Cargo\.lock$|Cargo\.toml$|\.github/workflows/(post-merge|release)\.yml$)'; then
+            if ! printf '%s\n' "$files" | grep -qE '^(web/|vendor/|crates/|assets/|Cargo\.lock$|Cargo\.toml$|\.github/workflows/(post-merge|release)\.yml$)'; then
               run=false
               echo "::notice title=wasm build skipped::no wasm-shell path changed"
             fi
-          fi
-          if [ "$run" = true ] && reason=$(bash .github/scripts/post-merge-skip.sh); then
-            run=false
-            echo "::notice title=wasm build skipped::skipped: $reason"
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Install the wasm32 Rust target
@@ -210,8 +202,8 @@ jobs:
     # Red or green only: a cancelled run or a skipped one says nothing.
     # always() first (#1611): without a status function GitHub adds an implicit
     # success(), which skips this job when the gate fails - a red main reported nothing.
-    needs: gate
-    if: ${{ always() && (needs.gate.result == 'success' || needs.gate.result == 'failure') && needs.gate.outputs.skipped != 'true' && (github.event_name == 'push' || inputs.ref == '' || inputs.ref == 'main') }}
+    needs: [gate, wasm]
+    if: ${{ always() && (needs.gate.result == 'success' || needs.gate.result == 'failure') && (needs.wasm.result == 'success' || needs.wasm.result == 'failure' || needs.wasm.result == 'skipped') && needs.gate.outputs.skipped != 'true' && (github.event_name == 'push' || inputs.ref == '' || inputs.ref == 'main') }}
     runs-on: [self-hosted, camcraft-post-merge]
     timeout-minutes: 10
     # Runs finish out of order (#3184): one report at a time, so two reports
@@ -240,7 +232,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          STATUS: ${{ needs.gate.result }}
+          STATUS: ${{ (needs.gate.result == 'failure' || needs.wasm.result == 'failure') && 'failure' || needs.gate.result }}
           RUNNER: ${{ needs.gate.outputs.runner }}
           SHA: ${{ inputs.ref && inputs.ref != 'main' && inputs.ref || github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

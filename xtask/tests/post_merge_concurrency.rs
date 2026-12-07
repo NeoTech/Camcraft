@@ -71,6 +71,13 @@ fn post_merge_builds_the_wasm_shell_on_the_self_hosted_runner() {
     assert!(wasm.contains("runs-on: [self-hosted, camcraft-post-merge]"), "wasm job is self-hosted only");
     assert!(wasm.contains("bash web/build-app-wasm.sh"), "wasm job runs the build script");
     assert!(!wasm.contains("secrets."), "wasm job reads no secrets");
-    let on = wf.split_once("\non:\n").and_then(|(_, r)| r.split_once("\nenv:")).map_or("", |(o, _)| o);
+    let report = job(&wf, "report").join("\n");
+    assert!(report.contains("needs: [gate, wasm]"), "report waits for the wasm job");
+    assert!(report.contains("needs.wasm.result"), "a red wasm job reaches the report status");
+    assert!(
+        wasm.contains("crates/|assets/"),
+        "the wasm path filter covers every crate and assets/"
+    );
+    let on = wf.split_once("\non:\n").and_then(|(_, r)| r.split_once("\nenv:")).expect("on: before env:").0;
     assert!(!on.contains("pull_request") && !on.contains("schedule"), "no PR or schedule trigger");
 }
