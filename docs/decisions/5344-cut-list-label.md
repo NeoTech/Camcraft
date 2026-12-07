@@ -7,9 +7,9 @@ session does not ask a dialog for each candidate. When no item has the label,
 the old path stays: the agent proposes the candidates one time, in the
 question dialog.
 
-The rule is in `AGENTS.md` "The cut list" and in the `release-cut` skill,
-step 1. The cut line still applies: after the line, only the maintainer adds
-an item.
+The rule is in `docs/process/release.md` **The cut list** and in the
+`release-cut` skill, step 1. The cut line still applies: after the line, only
+the maintainer adds an item.
 
 **Why.** At the v0.29.0 cut, dialogs for the cut list and for a fork PR
 (#5110) waited for the maintainer for up to 59 minutes (#5153, part 6). The
