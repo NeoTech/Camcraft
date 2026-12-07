@@ -1,7 +1,7 @@
 //! The Settings window (#4493, design on #3025): one in-app window for the
-//! per-user application settings, in six sections - Appearance (with the
+//! per-user application settings - Appearance (with the
 //! UI scale of #4563), Graphics, Graphics device (read-only), Tools and
-//! import, AI and Updates. #4494 (F2) moved the last three per-user rows in
+//! import, AI, Updates and About. #4494 (F2) moved the last three per-user rows in
 //! (`settings_moved.rs`). Each choice applies at once and
 //! goes to the per-user file (`prefs.json`, `view.json`), outside the
 //! project file and the undo history (#877). Each section that holds a
@@ -18,6 +18,7 @@ use camcraft_app::view::{Antialias, LineWidth, UiScale};
 use egui::{ComboBox, Ui};
 
 use super::layout;
+use crate::display_quality::QualityPreset;
 use crate::state::{CommandKind, State};
 
 /// The window title and its AccessKit name.
@@ -50,12 +51,17 @@ pub enum Section {
     Tools,
     /// #4494: the AI Chat policy.
     Ai,
+    /// #5892: the floating viewport toolbar's buttons.
+    Toolbar,
     Updates,
+    About,
 }
 
 impl Section {
-    pub(crate) const ALL: [Section; 6] =
-        [Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Updates];
+    pub(crate) const ALL: [Section; 8] = [
+        Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Toolbar,
+        Section::Updates, Section::About,
+    ];
 
     /// The section's name in the list.
     pub(crate) const fn label(self) -> &'static str {
@@ -65,7 +71,9 @@ impl Section {
             Section::Device => "Graphics device",
             Section::Tools => "Tools and import",
             Section::Ai => "AI",
+            Section::Toolbar => "Viewport toolbar",
             Section::Updates => "Updates",
+            Section::About => "About",
         }
     }
 }
@@ -152,7 +160,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     Section::Device => device(ui, state),
                     Section::Tools => super::settings_moved::tools(ui, state),
                     Section::Ai => super::settings_moved::ai(ui, state),
+                    Section::Toolbar => super::settings_toolbar::draw(ui, state),
                     Section::Updates => updates(ui, state),
+                    Section::About => super::settings_about::draw(ui),
                 });
             });
         });
@@ -272,11 +282,17 @@ fn graphics(ui: &mut Ui, state: &mut State) {
             }
         },
     );
+    super::settings_graphics::rows(ui, state);
     super::settings_moved::origin_names_row(ui, state);
     if reset_button(
         ui,
-        "Use a 1.5 pt line width and 4x anti-aliasing, and show the origin names. If 4x is unavailable, use the highest offered count.",
+        "Use a 1.5 pt line width and 4x anti-aliasing, show the origin names, and use the Performance preset (ground shadow and ambient occlusion off). If 4x is unavailable, use the highest offered count.",
     ) {
+        // The shading rows live in this section, so the reset covers them.
+        if QualityPreset::active(state.effects()) != Some(QualityPreset::Performance) {
+            QualityPreset::Performance.apply(state);
+            state.persist_view();
+        }
         if !state.show_gizmo_names {
             state.set_gizmo_names(true);
         }

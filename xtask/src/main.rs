@@ -28,6 +28,7 @@ mod catalog_tests;
 mod checkout;
 #[cfg(test)]
 mod checkout_tests;
+mod contributors;
 mod decisions;
 mod direct;
 #[cfg(test)]
@@ -100,6 +101,11 @@ mod process_bump_tests;
 mod quick;
 mod release;
 mod release_bump;
+mod release_notes;
+mod release_notes_fmt;
+mod release_notes_range;
+#[cfg(test)]
+mod release_notes_tests;
 mod release_pack;
 #[cfg(test)]
 mod release_tests;
@@ -140,6 +146,8 @@ mod watchdog_tests;
 mod verdict_tests;
 #[cfg(test)]
 mod package_paths_tests;
+#[cfg(all(test, unix))]
+mod cut_scripts_tests;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -168,6 +176,9 @@ usage:
                                                    them against their masters, or draw a 16 px contact sheet
   cargo xtask logo [--check]                       generate assets/logo/icons/ (PNG sizes, camcraft.ico) from the logotype (#1459)
   cargo xtask decisions --version X.Y.Z            gather docs/decisions/*.md into RECOMMENDED.md
+  cargo xtask release-notes --version X.Y.Z [--from <ref>] [--to <ref>] [--repo <owner/repo>] [--cut-list <N,M>] [--dry-run]
+                                                   write RELEASE_NOTES.md, CHANGELOG.md rows, and known issues via gh (#5346)
+  cargo xtask contributors                        refresh the offline contributor manifest from public GitHub logins
   cargo xtask release --version X.Y.Z --no-tag [--title T] [--skip-gate] [--skip-build] [--installer] [--dry-run]
                                                    the release cut on release/vX.Y.Z (scripts/release.ps1's phases)
   cargo xtask merge-plan <PR>... | --label <name> [--json] [--check] | --delta <PR> --reviewed <sha>
@@ -215,6 +226,7 @@ fn run(args: &[String]) -> Result<i32, String> {
             println!("{}", decisions::collect(&root(), &version)?);
             Ok(0)
         }
+        Some("contributors") => contributors::run(&root(), &args[1..]),
         Some("icons") => icons::run(&root(), &args[1..]),
         Some("logo") => logo::run(&root(), &args[1..]),
         Some("docs-images") => docs_images::run(&root(), &args[1..]),
@@ -226,6 +238,7 @@ fn run(args: &[String]) -> Result<i32, String> {
             let a = package::parse(&args[1..]).map_err(|e| format!("{e}\n{USAGE}"))?;
             Ok(package::run(&root(), &a))
         }
+        Some("release-notes") => release_notes::run(&root(), &args[1..]),
         Some("release") => {
             let a = release::parse(&args[1..]).map_err(|e| format!("{e}\n{USAGE}"))?;
             Ok(release::release(&root(), a))

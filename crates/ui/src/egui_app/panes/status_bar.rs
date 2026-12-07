@@ -84,14 +84,18 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
                 }
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(Label::new(line).selectable(true).truncate())
-                    .on_hover_text(text.as_str())
-                    .context_menu(|ui| {
-                        if ui.button("Copy message").clicked() {
-                            ui.ctx().copy_text(text.clone());
-                            ui.close();
-                        }
-                    });
+                // #5503: the full text of a long message is in the Issues
+                // card (a refusal, a failed or stale operation); the strip
+                // keeps one line, its hover and "Copy message" (the #5491
+                // click-to-open stop-gap is gone).
+                let resp = ui.add(Label::new(line).selectable(true).truncate());
+                let resp = resp.on_hover_text(text.as_str());
+                resp.context_menu(|ui| {
+                    if ui.button("Copy message").clicked() {
+                        ui.ctx().copy_text(text.clone());
+                        ui.close();
+                    }
+                });
             });
         });
     });

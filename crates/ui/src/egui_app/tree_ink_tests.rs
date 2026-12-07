@@ -48,6 +48,45 @@ fn tree_row_ink_clears_body_contrast_on_every_row_ground() {
     }
 }
 
+/// #5498 review: the state column of a selected row sits on `selection_bg`.
+/// Its word and glyph take the row's body ink there, for each tone, in both
+/// built-in themes, at the body tier (4.5:1). Before the fix the warn ink
+/// read 1.46:1 on the light theme.
+#[test]
+fn state_column_ink_on_a_selected_row_clears_body_contrast() {
+    use super::tree_state::{RowState, Tone};
+    use super::icons::Icon;
+    for (name, t) in THEMES {
+        for tone in [Tone::Quiet, Tone::Warn] {
+            let st = RowState { word: "stale", glyph: Icon::BadgeStale, tone, hover: String::new() };
+            let ink = st.ink(&t, true);
+            let r = contrast::ratio(ink, t.selection_bg);
+            assert!(r >= contrast::BODY, "{name}: {tone:?} state ink on a selected row reads {r:.2}:1");
+            // An unselected row keeps the tone's own ink.
+            let own = if tone == Tone::Quiet { t.text_dim } else { t.warn_ink };
+            assert_eq!(st.ink(&t, false), own, "{name}: {tone:?} unselected ink");
+        }
+    }
+}
+
+/// #5887: a failed row's word takes the body ink on the selection band, and
+/// its glyph keeps the error ink there, which reads at the 3:1 mark tier in
+/// both built-in themes (an unselected row wears the error ink on both).
+#[test]
+fn a_failed_state_glyph_keeps_the_error_ink_on_a_selected_row() {
+    use super::tree_state::{RowState, Tone};
+    use super::icons::Icon;
+    for (name, t) in THEMES {
+        let error = super::colorvision::palette(camcraft_app::schema::ColorVision::Off).text_on(t.ink).error;
+        let st = RowState { word: "failed", glyph: Icon::BadgeWarning, tone: Tone::Error(error), hover: String::new() };
+        assert!(contrast::ratio(st.ink(&t, true), t.selection_bg) >= contrast::BODY, "{name}: the word on a selected row");
+        assert_eq!(st.glyph_ink(&t, true), error, "{name}: the glyph keeps the error ink");
+        let r = contrast::ratio(error, t.selection_bg);
+        assert!(r >= contrast::UI, "{name}: the glyph reads {r:.2}:1 on the selection band");
+        assert_eq!(st.ink(&t, false), error, "{name}: unselected word");
+    }
+}
+
 /// The root cause: egui keeps a dark AND a light style and follows the
 /// OS appearance. A light-mode system must not swap the table out from
 /// under the painted tree - both slots carry the applied table.

@@ -7,7 +7,7 @@
 use egui::Color32;
 
 use super::colorvision::{MIN_DE00, Semantic, ink, palette_for};
-use super::ground_ink::{Overlay, cube_ink, dimmed, hint_ink, light_ground, overlay_ink, wire_ink};
+use super::ground_ink::{Overlay, cube_ink, dimmed, hint_ink, light_ground, overlay_ink, text_ink_on, wire_ink};
 use super::{contrast, cvd, theme::Tokens};
 use camcraft_app::schema::ColorVision;
 
@@ -263,4 +263,77 @@ fn the_hint_line_reads_at_the_body_tier_on_the_viewport_ground() {
     }
     // The built-in tables keep their own hint inks.
     assert_eq!(hint_ink(&Tokens::LIGHT), Tokens::LIGHT.viewport_hint);
+}
+
+/// The line inks that the shell draws as text on the 3D view, as the
+/// draw sites take them: the height planes' `overlay_ink` and
+/// `CLEARANCE_RGB` (`interact::height_planes`) and the axis set
+/// (`interact::axes`), for a ground.
+fn text_line_inks(light: bool) -> Vec<(&'static str, [f32; 3])> {
+    let axes = if light { crate::interact::AXES_LIGHT } else { crate::interact::AXES_DARK };
+    vec![
+        ("Clearance", crate::interact::CLEARANCE_RGB),
+        ("Retract", overlay_ink(Overlay::Retract, light)),
+        ("Top", overlay_ink(Overlay::Region, light)),
+        ("Bottom", overlay_ink(Overlay::Cut, light)),
+        ("axis X", axes[0].0),
+        ("axis Y", axes[1].0),
+        ("axis Z", axes[2].0),
+    ]
+}
+
+/// #5545: every text on the 3D view clears the body tier (4.5:1) against
+/// the viewport ground of each built-in table, from tokens only.
+#[test]
+fn every_viewport_text_ink_clears_the_body_tier_on_both_builtins() {
+    for (name, t) in [("dark", &Tokens::DARK), ("light", &Tokens::LIGHT)] {
+        let light = light_ground(t.viewport);
+        for (what, rgb) in text_line_inks(light) {
+            let r = contrast::ratio(text_ink_on(rgb, t.viewport), t.viewport);
+            assert!(r >= contrast::BODY, "{name} {what} reads {r:.2}:1 on the viewport ground");
+        }
+        let r = contrast::ratio(hint_ink(t), t.viewport);
+        assert!(r >= contrast::BODY, "{name} hint reads {r:.2}:1 on the viewport ground");
+    }
+}
+
+/// The live shell's label inks are the ones the test walks: the height
+/// planes of the seeded document, on the live (dark) table.
+#[test]
+fn the_live_plane_label_inks_are_in_the_walked_set() {
+    let mut sh = crate::state::State::new();
+    super::world::seed(&mut sh);
+    sh.drain_actions();
+    let walked: Vec<[f32; 3]> = text_line_inks(light_ground(Tokens::DARK.viewport)).into_iter().map(|(_, c)| c).collect();
+    for plane in crate::interact::height_planes(&sh) {
+        assert!(walked.contains(&plane.rgb), "{} wears an ink outside the walked set", plane.name);
+    }
+}
+
+#[test]
+fn a_viewport_text_ink_that_already_reads_is_left_alone() {
+    let ground = Tokens::DARK.viewport;
+    let retract = crate::interact::RETRACT_RGB;
+    let kept = text_ink_on(retract, ground);
+    assert_eq!(kept, Color32::from_rgb(0x66, 0xB2, 0xF2), "the dark house ink is not touched");
+}
+
+#[test]
+fn a_viewport_text_ink_that_fails_moves_toward_the_readable_pole() {
+    // The clearance grey was made for the dark ground; on the light one it read 2.2:1.
+    let ground = Tokens::LIGHT.viewport;
+    let raw = ink(crate::interact::CLEARANCE_RGB);
+    assert!(contrast::ratio(raw, ground) < contrast::BODY, "the raw grey fails on the light ground");
+    let fixed = text_ink_on(crate::interact::CLEARANCE_RGB, ground);
+    assert!(contrast::ratio(fixed, ground) >= contrast::BODY);
+    assert!(lum(fixed) < lum(raw), "darker, away from the light ground");
+}
+
+/// A degenerate ground still ends: the blend stops at the pole.
+#[test]
+fn text_ink_ends_on_a_mid_grey_ground() {
+    let ground = Color32::from_gray(128);
+    let out = text_ink_on([0.5, 0.5, 0.5], ground);
+    assert_ne!(out, ground, "the ink left the ground colour");
+    assert!(contrast::ratio(out, ground) >= contrast::BODY, "the better pole reaches the body tier here");
 }

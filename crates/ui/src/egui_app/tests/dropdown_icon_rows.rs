@@ -35,15 +35,21 @@ fn icons_and_texts(h: &Harness<'static, ShellUi>) -> (Vec<Rect>, Vec<(String, Po
     (icons, texts)
 }
 
+/// The window width of these tests (#5500: narrow enough to fold the 2D tab).
+const NARROW: f32 = 900.0;
+
 /// Open the Mill2D section drop under the active theme and measure its
 /// first row: the row rect, the icon rect in it, the label x.
 fn first_op_row(h: &mut Harness<'static, ShellUi>) -> (Rect, Rect, f32) {
     let pal = theme::current();
     // `Harness::build_ui_state` wraps the frame in an 8 px CentralPanel
     // margin, and the menu bar (#4484) stands over the ribbon.
+    // #5500: the ribbon is a card in its panel; the 2D tab of a 900-point
+    // window folds its tail behind the "More" door.
     let top = 8.0 + panes::menu_bar_h(&pal);
-    let strip = Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(1280.0 - 16.0, theme::ribbon_h(&pal)));
-    let plan = panes::ribbon_plan(camcraft_app::machine::Kind::Mill, &[]);
+    let panel = Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(NARROW - 16.0, panes::ribbon_panel_h(&pal, 720.0)));
+    let strip = panes::card_rect(panel);
+    let plan = panes::tab_plan(crate::ribbon_tabs::WorkTab::Ops(Section::Mill2D), camcraft_app::machine::Kind::Mill, &[]);
     let (_, _, _, drops) = panes::ribbon_cells(strip, &pal, &plan);
     let drop = drops.iter().find(|d| d.section == Section::Mill2D).expect("Mill2D drop");
     let (cmd, row) = drop.rows[0];
@@ -70,7 +76,7 @@ fn first_op_row(h: &mut Harness<'static, ShellUi>) -> (Rect, Rect, f32) {
 fn op_dropdown_icon_and_label_follow_menu_metrics() {
     let _g = snapshot_guard();
     let _restore = RestoreDark;
-    let mut h = shell_harness();
+    let mut h = Harness::builder().with_size(Vec2::new(NARROW, 720.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
 
     // Default theme: main's 4 / 16 / 28 row, now derived from the metrics.

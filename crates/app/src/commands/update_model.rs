@@ -18,13 +18,14 @@
 
 use std::sync::Arc;
 
+use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::commands::{Command, CommandError};
 use crate::geometry::source_faces::SourceFaces;
 use crate::geometry::{Mesh, revision};
 use crate::model;
-use crate::schema::{Facets, FixtureDef};
+use crate::schema::{Facets, FixtureDef, Revision};
 use crate::stock::StockShape;
 
 /// Every stock entity that is a `FromModel` copy of `name` (M3.1 B's
@@ -57,6 +58,10 @@ pub struct UpdateModel {
     /// model at construction (`Some`) - the propagation law's side of the
     /// snapshot, so undo trades model and material back together.
     prev_stock: Option<std::sync::Arc<[crate::geometry::Triangle]>>,
+    /// Each copied stock's saved geometry revision. Temporary apply/invert
+    /// in linked-update planning moves this counter through `set_facets`;
+    /// undo and planning must pin it back beside the saved facets.
+    prev_stock_revisions: Vec<(String, Option<Revision>)>,
     /// The derived stock's own flag as it stood (#1056): the copy carries
     /// the fidelity of the facets it holds, traded with them both ways.
     prev_stock_coarse_mm: Option<f64>,
@@ -134,6 +139,12 @@ impl UpdateModel {
             prev_facets: model::facets_of(world, &entity),
             prev_rev: model::rev_of(world, &entity),
             prev_stock,
+            prev_stock_revisions: copies.iter().filter_map(|stock| {
+                model::name_of(world, stock).map(|name| {
+                    let revision = stock.entity_view(world).try_get::<&Revision>(|revision| *revision);
+                    (name, revision)
+                })
+            }).collect(),
             prev_stock_coarse_mm,
             prev_stock_hole,
             coarse_mm: None,
@@ -345,6 +356,19 @@ impl Command for UpdateModel {
                 }).unwrap_or(false);
                 crate::model_fidelity::set_with_cause(world, &stock, self.prev_stock_coarse_mm, file_tolerance);
                 crate::mesh_open::set(world, &stock, self.prev_stock_hole.as_deref());
+                if let Some(saved) = model::name_of(world, &stock).and_then(|name| {
+                    self.prev_stock_revisions
+                        .iter()
+                        .find(|(saved, _)| saved == &name)
+                        .map(|(_, revision)| *revision)
+                }) {
+                    match saved {
+                        Some(revision) => model::set_rev(world, &stock, revision.0),
+                        None => {
+                            stock.entity_view(world).remove(world.component::<Revision>());
+                        }
+                    }
+                }
             }
         }
         self.marks.write(world, false);

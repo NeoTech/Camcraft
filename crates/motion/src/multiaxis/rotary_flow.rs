@@ -12,7 +12,12 @@
 //! station's ball center out along its radial until the
 //! closest-point oracle clears the whole mesh (`rotary_flow_pass`),
 //! and poses and links the passes radially on the retract cylinders
-//! (`rotary_flow_emit`) - ball-center ladders, tool tips out.
+//! (`rotary_flow_emit`) - ball-center ladders, tool tips out. The
+//! push-out seeds from the radial drop's own touch
+//! (`RadialDrop::centre_radius`, #2772) wherever the chains' carried
+//! radius floats above the true surface - a lobe valley the blend
+//! bridges over - and keeps the carried seed everywhere else, so a
+//! revolution's band keeps its program bit for bit.
 //!
 //! This first slice needed a ball-nose tool and clean picks: empty,
 //! off-model, on-axis and degenerate picks are refused by name,
@@ -42,6 +47,7 @@ use crate::machining2d::{GenError, ARC_FIT_TOL};
 use crate::tools::Tool;
 
 use super::axis::Axis;
+use super::radial_drop::RadialDrop;
 use super::retip::radial_at;
 use super::rotary_flow_checks::{validate_axis, validate_facets, validate_numbers};
 use super::rotary_flow_cross::refuse_crossed_set;
@@ -166,6 +172,15 @@ pub fn rotary_flow(
     let diag = rotary_flow_unwrap::extent(facets);
     let cell = (diag * DUST).max(1e-9);
     let eps2 = (4.0 * cell) * (4.0 * cell);
+    // The radial drop over the same mesh, axis and ball (#2772): the
+    // exact ball-centre touch at any (station, azimuth), for any shape
+    // - a revolution or not. Each pass's push-out seeds from it where
+    // the chains' carried radius floats above the true surface (a lobe
+    // valley), so the ball reaches the valleys a non-revolution part's
+    // blend bridges over; on a revolution the touch stands at or above
+    // the carried radius everywhere the band machines, and the seed
+    // changes nothing (the revolve goldens stay bit for bit).
+    let drop = RadialDrop::new(facets, ax, r)?;
     let mut tracks: Vec<Unwrapped> = Vec::with_capacity(chains.len() + 1);
     let mut clean: Vec<Vec<Point3>> = Vec::with_capacity(chains.len());
     for (ci, ch) in chains.iter().enumerate() {
@@ -282,7 +297,7 @@ pub fn rotary_flow(
         let mut capped = false;
         for i in start..end {
             let t = i as f64 / (count - 1) as f64;
-            let out = flow_pass(ax, &basis, facets, &boxes, a, &b, t, r, tol_chord)?;
+            let out = flow_pass(ax, &basis, facets, &boxes, a, &b, t, r, tol_chord, &drop)?;
             capped |= out.depth_capped;
             let mut centers = out.centers;
             if !p.climb {
@@ -322,6 +337,7 @@ pub fn rotary_flow(
                 let i_prev = start + e - 1;
                 match seam_link(
                     ax, &basis, facets, &boxes, a, &b, i_prev, count, p.climb, cell, r, tol_chord,
+                    &drop,
                 ) {
                     SeamLink::Ramp {
                         centers: ramp,

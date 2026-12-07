@@ -44,6 +44,7 @@ pub(super) fn seed_waterjet_profile(c: &Carried) -> OpParams {
         abrasive_delay: 0.0,
         linearize: None,
         picks: crate::path_picks::PathPicks::default(),
+        finish: crate::sheet::ContourFinish::default(),
     })
 }
 
@@ -93,6 +94,7 @@ pub fn waterjet_params(op: &WaterjetOp, tool: &Tool, hs: &ResolvedHeights, model
         cut_z: top,
         model_excess,
         voice: camcraft_motion::sheet::Voice::WATERJET,
+        finish: op.finish,
     })
 }
 

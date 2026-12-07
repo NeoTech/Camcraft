@@ -14,7 +14,10 @@ Lengths are in mm (inches in an inch document), feeds in mm/min (in/min).
 The defaults below are what a freshly created operation starts with: feed
 1200, plunge feed 300, climb milling on, clearance 25 above the stock top,
 top at the model top, bottom at the model bottom, stepdown 5 and stepover
-3. A retyped operation keeps the numbers it already had.
+3. A retyped operation keeps the numbers it already had. A new 3D Pocket
+created with a tool sizes its entry helix to 0.4 x the tool radius, rounded
+to 0.01 mm and limited to the tool radius. Without a tool, the initial
+helix radius is 1.
 
 The three kinds work from the model itself: the
 area they work in is the model's shadow seen from above, and the levels,
@@ -86,7 +89,7 @@ Adaptive** uses this same roughing path with its adaptive strategy.
 | Passes | Offset shells | off |
 | Passes | Rest roughing | off |
 | Passes | Feed optimization | off |
-| Lead in / Lead out | Entry | Helix, radius 1 (Plunge, Ramp, Arc) |
+| Lead in / Lead out | Entry | Helix, tool-sized radius (1 without a tool); Plunge, Ramp and Arc are also available |
 | Lead in / Lead out | Between passes / Between levels | Keep down / Clearance plane |
 
 Adaptive plans each level at a constant load; a level its planner refuses
@@ -170,6 +173,36 @@ When earlier cuts cleared the core, CamCraft still tries a clean **Helix** or
 over the cleared core with the note
 `entry: a pass start inside the level has no room for a helix or ramp - the tool is not centre-cutting, plunged over its cleared core`.
 
+**Picked faces limit the clearing.** A 3D Pocket with a face selection
+clears only the footprint of the picked faces, found as 3D Finish finds
+them and cut to the machining region. A selection that cannot limit the
+clearing is refused by name, not read as the whole model: no face, a wall
+seen edge-on along the tool axis, picks on several models, or a footprint
+outside the machining area. A 3D Pocket with no picks, or on the whole
+entity, clears the whole model. A pocket open to the part edge is cut past
+its open edge, as in 2D Pocket; a notch narrower than the tool is refused
+by name.
+
+**A tool that is not centre-cutting (a face mill).** CamCraft enters each
+level, in this order: from the air, clear of the part, then a feed in
+sideways; else a ramp; never a plunge into metal. A whole-model 3D Pocket
+enters each level by a plunge in the air outside the stock for every such
+tool, on Adaptive plans, and on Offset rings and Waterline started
+**Outside**. **Stock to leave** widens that air band, so a level is still
+entered from the air when stock is left. Inside a level, a pass restart
+after a lift first goes down at the nearest end, within one tool diameter,
+of an earlier straight cut, where the disc is already cleared, and feeds in
+from there; where no such end is proved, the entry law above stands. A join
+or restart link never crosses a feed already made at the level's depth.
+The tool may also plunge where the program ahead (or the operation's own
+rest leg, in its coarse pass) has cleared everything under its disc, so a
+face mill finishing after a rough dives straight where the rough cleared
+the stock, instead of ramping from the top.
+
+With **Entry positions (pre-drilled)** on, each level of the plain ladder
+plunges straight down a proved hole of a Drill ahead in the same setup;
+see [Pre-drilled entry](@/guide/operations/operations-2d.md#pre-drilled-entry).
+
 ![CamCraft 3D pocket roughing waterline levels clearing stock above a curved dome surface](../../../images/guide/op-3d-pocket-roughing.png)
 
 ## 3D Finish
@@ -205,12 +238,18 @@ Protected items stay highlighted while the operation is selected.
 | Heights | Hop below clearance (Retract Z) | off |
 | Passes | Pattern | Parallel |
 | Passes | Cusp height | 0.05 |
+| Passes | Chord tolerance | Auto: a quarter of cusp height |
 | Passes | Stepover | Auto: from cusp height and tool by the scallop law |
 | Passes | Minimum step | Auto |
 | Passes | Ramp between lines / Ramp ring entries | off / off |
 | Passes | Ramp angle (when ramping) | 45° |
 | Passes | Steep stepover (Steep and shallow only) | Auto |
 | Passes | Reference ball (Pencil only) | None: every concave corner |
+
+**Chord tolerance** limits the error when fitted lines and arcs follow the
+model. It is separate from **Cusp height**, which controls the spacing of
+passes. The row is hidden for Pencil, Corner and Geodesic, which do not use
+this setting.
 
 For patterns that add wall rings after the shallow passes, **Passes >
 Steep flanks** defaults to **Waterlines**. Select **Leave uncut**

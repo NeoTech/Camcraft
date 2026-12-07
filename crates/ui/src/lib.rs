@@ -30,6 +30,7 @@ pub mod cli_options;
 #[cfg(test)]
 mod cli_options_tests;
 pub mod launch_file;
+pub(crate) mod model_files;
 pub mod model_link_watch;
 #[cfg(test)]
 mod model_link_tests;
@@ -42,6 +43,7 @@ pub mod play_layer;
 pub mod align_pick_viz;
 pub mod avoid_viz;
 pub(crate) mod machine_modes;
+pub(crate) mod ribbon_tabs;
 mod axis_note;
 mod build_info;
 pub mod boundary_draft;
@@ -60,6 +62,10 @@ pub mod feature_click;
 pub mod egui_app;
 pub mod feedback;
 pub mod gen_worker;
+pub mod gen_batch;
+pub mod operation_state;
+pub mod issues_view;
+pub mod op_groups;
 pub mod file_dialog;
 pub mod file_pick;
 pub mod frame_cost;

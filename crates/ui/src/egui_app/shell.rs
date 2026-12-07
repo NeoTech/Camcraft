@@ -10,7 +10,7 @@
 //! native window (winit's loop, the surface, GPU bring-up, the per-frame
 //! draw) lives in `shell_window`, built only off wasm32.
 //! Provenance: our own code, graduated from our own spike, specced from the
-//! egui/egui-wgpu/egui_dock docs and vendored sources; no HSMWorks material
+//! egui/egui-wgpu docs and vendored sources; no HSMWorks material
 //! involved.
 
 // The unified-wgpu guarantee from the S0 resolution test: every wgpu type in
@@ -50,6 +50,9 @@ pub(crate) enum Tab {
     /// because a saved panel setup can name it; `setups::decode` drops it.
     Tools,
     DebugInfo,
+    /// #5503: the Issues card (revD slice 10), the bottom card under the
+    /// view; folded, it is the Issues pill at the view's lower left.
+    Issues,
 }
 
 impl Tab {
@@ -62,6 +65,7 @@ impl Tab {
             Tab::AiChat => "AI Chat",
             Tab::Tools => "Tool library",
             Tab::DebugInfo => "Debug info",
+            Tab::Issues => "Issues",
         }
     }
 }
@@ -116,7 +120,7 @@ pub(crate) fn shell_layout(
         .show(ui, |ui| panes::app_bar(ui, &mut *state, &pal, icons));
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
-        .exact_size(theme::ribbon_h(&pal))
+        .exact_size(panes::ribbon_panel_h_for(&pal, ui.max_rect().height(), state.ribbon_view.folded))
         .show(ui, |ui| {
             let _s = crate::frame_cost::span("ui/ribbon");
             panes::ribbon(ui, &mut *state, &pal, icons);
@@ -130,9 +134,8 @@ pub(crate) fn shell_layout(
             panes::status(ui, &mut *state, &pal, icons);
         });
     // #667: the Setups page pick sweep runs here, once a frame, whatever
-    // the dock shows. Viewport clicks route inside the dock (egui_dock
-    // draws leaves breadth-first, so in the default layout the viewport
-    // draws before the properties leaf), so the sweep brackets it:
+    // the workspace shows. Viewport clicks route inside the workspace (the
+    // view draws before the cards, #5229), so the sweep brackets it:
     // a properties pane that will not draw this frame - closed, or behind
     // another tab in its leaf - disarms every pick BEFORE the dock, and a
     // drawn pane's rows mark their setups during it, the rest disarmed
@@ -140,6 +143,7 @@ pub(crate) fn shell_layout(
     // on screen that frame, and the next frame's click sees the result:
     // no frame where a hidden draft takes a click.
     state.properties_shown = dock.is_shown(&Tab::Properties);
+    state.sweep_text_profile();
     if !state.properties_shown {
         crate::axis_pick::disarm_all(state);
         // #673: the locate draft's form is on that pane too - dropped
@@ -158,8 +162,8 @@ pub(crate) fn shell_layout(
             super::home::page(ui, state, &pal);
             return;
         }
-        // #4483: the fold law holds folded side panes at chip width.
-        if dock.hold_folds(&mut state.pane_folds) {
+        // #4483: the fold law turns folded side cards into pills.
+        if dock.hold_folds() {
             ui.ctx().request_repaint();
         }
         // #5354: the 3D view is the ground under the cards; the target
@@ -178,6 +182,7 @@ pub(crate) fn shell_layout(
     });
     // A locate draft whose form the dock did not draw is dropped (#566).
     crate::locate_pick::sweep(state);
+    state.sweep_text_profile();
     crate::axis_pick::disarm_hidden(state); // #664/#667: undrawn rows' picks stop
     // Last, so it floats over the dock: the #2397 tool shape editor - the
     // body, the profile and the holder in their own window, with the
@@ -291,6 +296,11 @@ impl PaneBody for ShellTabs<'_> {
             }
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
+            Tab::Issues => {
+                let _s = crate::frame_cost::span("ui/issues");
+                let pal = theme::current();
+                super::issues_card::draw(ui, self.state, &pal);
+            }
         }
     }
 }
@@ -316,85 +326,30 @@ fn viewport_panel(
     // shows its spindle axis across the screen.
     crate::view_frame::sync(state);
     // M1.7c move simulation: the timeline is rebuilt from the world on
-    // every document change (`cached_script` below, keyed on
-    // `doc_version`), which is why a document switch needs no reset -
-    // the playhead simply indexes the new program. The transport
-    // bar takes its strip BEFORE the image so `avail` measures what the 3D
-    // view actually gets. Like the view cube and the hover hint, all of it
-    // draws only while the ribbon cell is armed: a snapshot with no
-    // simulation running sees zero churn. The playhead is immediate-mode
-    // view state (AGENTS.md's explicit exemption), never a command.
+    // every document change (`cached_script`, keyed on `doc_version`),
+    // which is why a document switch needs no reset - the playhead simply
+    // indexes the new program. #5506: the transport is the playback card
+    // at the bottom of the view (`playback_card`); the lines about the
+    // run (a hidden stock, an early stop, the calculation before
+    // playback) keep their strip at the top, BEFORE the image, so they
+    // are never under a card. All of it draws only while the ribbon cell
+    // is armed: a snapshot with no simulation running sees zero churn.
+    // The playhead is immediate-mode view state (AGENTS.md's explicit
+    // exemption), never a command.
     let mut sim_marker: Option<([f64; 3], [f64; 3])> = None;
+    // The frame's script: one `cached_script` call serves the clock, the card and the marker.
+    let mut sim_script = None;
     if state.sim.is_some() {
         let sc = crate::frame_cost::time("ui/viewport.sim_script", || cached_script(state));
-        let total = sc.total.max(0.0);
-        let unit = camcraft_app::units::of(&state.world);
+        sim_script = Some(std::sync::Arc::clone(&sc));
         // Clamp a stalled frame's dt: a hiccup never teleports the tool
         // through material. Held while the stock removal is calculated.
-        crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), total);
-        let held = crate::play_precalc::holds_playhead(state);
-        let starts = super::sim_steps::cached_op_starts(state);
-        let mut stop = false;
-        ui.horizontal(|ui| {
-            let Some(sim) = state.sim.as_mut() else {
-                return;
-            };
-            let at_end = total > 0.0 && !sim.playing && sim.t >= total;
-            let label = if sim.playing { "Pause" } else { "Play" };
-            if ui
-                .button(label)
-                .on_hover_text("Start or stop the tool at the playhead")
-                .clicked()
-            {
-                if at_end {
-                    // Pressing Play on a finished run rewinds; the
-                    // transport has no separate back-to-start button.
-                    sim.t = 0.0;
-                    sim.playing = true;
-                } else {
-                    sim.playing = !sim.playing;
-                }
-            }
-            if ui.button("Stop").on_hover_text("Leave simulation").clicked() {
-                stop = true;
-            }
-            if total > 0.0 {
-                // #2608: step to an operation's start (sim_steps).
-                super::sim_steps::op_step_buttons(ui, sim, &sc, &starts, held);
-                // #1119: the scrub and the speed have no label beside them.
-                let scrub = ui.add_enabled(!held, egui::Slider::new(&mut sim.t, 0.0..=total).show_value(false));
-                let _ = super::fields::named(scrub, "Simulation time");
-                let speed = egui::ComboBox::from_id_salt("sim_speed")
-                    .selected_text(format!("{:.0}x", sim.speed))
-                    .show_ui(ui, |ui| {
-                        for sp in [1.0, 2.0, 4.0, 8.0] {
-                            ui.selectable_value(&mut sim.speed, sp, format!("{sp:.0}x"));
-                        }
-                    });
-                let _ = super::fields::named(speed.response, "Playback speed");
-                // Readout AFTER the widgets: the scrub sets t this frame.
-                let t = sim.t;
-                ui.label(sim_readout(&sc, t, unit));
-            } else {
-                ui.label(if sc.truncated {
-                    "timeline truncated - too many moves to time"
-                } else {
-                    "nothing to run"
-                });
-            }
-        });
+        crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), sc.total.max(0.0));
+        let top = ui.cursor().min.y;
         crate::play_precalc::transport_row(ui, state);
-        if stop {
-            state.sim = None;
-        } else if !sc.is_empty()
-            && let Some(sim) = &state.sim
-        {
-            // #4266: ONE display frame - the marker sits on the carried
-            // tip, the same pose the tool body draws from
-            // (`world::sim_tool_tris`), not the original program point.
-            sim_marker = sim_marker_pose(&sc, sim.t);
+        if ui.cursor().min.y > top {
+            ui.separator();
         }
-        ui.separator();
     }
     // M2.3 stage B: the Deviate verdict bar, parallel to the transport -
     // it takes its strip before the image, and draws only while the
@@ -440,7 +395,15 @@ fn viewport_panel(
         }
         ui.separator();
     }
-    let avail = ui.available_size();
+    let mut avail = ui.available_size();
+    // #5506: the playback card takes the bottom of the view's room, below
+    // the strips above. A room too short for it gives the card up, never a strip.
+    let mut card = None;
+    if state.sim.is_some() {
+        let (view, c) = super::playback_card::split(ui, egui::Rect::from_min_size(ui.cursor().min, avail));
+        avail = view.size();
+        card = c;
+    }
     if avail.x > 1.0 && avail.y > 1.0 {
         // The 3D extent deferral (last frame's layout sizes next frame's
         // target); `interact` hit-tests pointers against viewport_rect,
@@ -465,6 +428,19 @@ fn viewport_panel(
     // global pointer coords imgui's viewport_rect fed the raw-event path.
     let ([rx0, ry0], [rx1, ry1]) = (parr(resp.rect.min), parr(resp.rect.max));
     state.viewport_rect = ([rx0, ry0], [rx1, ry1]);
+    if let (Some(card), Some(sc)) = (card, &sim_script)
+        && super::playback_card::draw(ui, state, card, sc)
+    {
+        state.sim = None;
+    }
+    if let (Some(sim), Some(sc)) = (state.sim, &sim_script)
+        && !sc.is_empty()
+    {
+        // #4266: ONE display frame - the marker sits on the carried
+        // tip, the same pose the tool body draws from
+        // (`world::sim_tool_tris`), not the original program point.
+        sim_marker = sim_marker_pose(sc, sim.t);
+    }
     let pal = theme::current();
     super::file_drop::paint_hint(ui, resp.rect, &pal);
     // #2257: the progress overlay while a toolpath generates.
@@ -477,7 +453,9 @@ fn viewport_panel(
     // The M1.5 corner furniture, laid out from the pane rect alone: the
     // pointer law consults it before it arms any gesture, the overlay
     // pass draws it last, and both calls see the same rects.
-    let mut hud = viewcube::Hud::with_controls(resp.rect, state.move_handles || state.rotate_handles);
+    // #5892: the toolbar's buttons are the person's choice.
+    let toolbar = super::viewport_toolbar::items(state);
+    let mut hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
 
     // One wheel notch must dolly by one line in both shells: egui bakes
     // `line_scroll_speed` pixels into smooth_scroll_delta, so undo it here
@@ -522,7 +500,12 @@ fn viewport_panel(
             && left_pressed
             && viewcube::click(state, h, p)
         {
-            hud = viewcube::Hud::with_controls(resp.rect, state.move_handles || state.rotate_handles);
+            let toolbar = super::viewport_toolbar::items(state);
+            hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
+        }
+        // #5892: a right-click on the toolbar opens its settings page.
+        if over_hud && right_press && hud.as_ref().is_some_and(|h| h.bar.contains(p)) {
+            super::settings_window::open_at(state, super::settings_window::Section::Toolbar);
         }
         if !over_hud && interact::inside_viewport(state, parr(p)) {
             if state.look_at_plane_armed && left_pressed {
@@ -702,9 +685,9 @@ fn viewport_panel(
             if interact::is_axis_label(&text) {
                 // Bigger, with a shadow, so a letter reads on any ground.
                 ui.painter().text(at + egui::vec2(1.0, 1.0), egui::Align2::LEFT_TOP, &text, axis_font.clone(), shade);
-                ui.painter().text(at, egui::Align2::LEFT_TOP, text, axis_font.clone(), rgb8(rgb));
+                ui.painter().text(at, egui::Align2::LEFT_TOP, text, axis_font.clone(), super::ground_ink::text_ink(rgb));
             } else {
-                ui.painter().text(at, egui::Align2::LEFT_TOP, text, font.clone(), rgb8(rgb));
+                ui.painter().text(at, egui::Align2::LEFT_TOP, text, font.clone(), super::ground_ink::text_ink(rgb));
             }
         }
         // #738: the alignment draft's picks - filled faces, bold edges, discs.
@@ -917,7 +900,7 @@ fn viewport_panel(
             !empty,
             hud.as_ref().map(|h| h.cube),
             &font,
-            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect(resp.rect), |h| h.bar),
+            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
         );
         if let (Some(r), Some(g)) = (furn.placed.empty, &furn.empty_text) {
             ui.painter().galley_with_override_text_color(
@@ -929,8 +912,19 @@ fn viewport_panel(
         // #5231: the hint line under the Display pill (or the live mode
         // while dragging), and the heights key card at the top-left.
         super::viewport_hint::paint(ui, &furn, state, &font);
-        crate::frame_cost::time("ui/viewport.heights_key", || {
-            super::heights_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.cube), furn.placed.bar, &font);
+        let cube = hud.as_ref().map(|h| h.cube);
+        let key = crate::frame_cost::time("ui/viewport.heights_key", || {
+            super::heights_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
+        });
+        crate::frame_cost::time("ui/viewport.height_labels", || {
+            let labels = interact::height_plane_labels(state, aspect)
+                .into_iter()
+                .map(|(uv, rgb, name)| (to_px(uv), super::ground_ink::text_ink(rgb), name));
+            paint_height_labels(ui.painter(), resp.rect, &font, [key, cube], labels);
+        });
+        // #5505: the move-type key takes the same place; it draws only when the heights key does not.
+        crate::frame_cost::time("ui/viewport.move_key", || {
+            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.cube), furn.placed.bar, &font);
         });
         // The corner furniture paints last of all: opaque over the scene,
         // and it lights the feature a click would command.
@@ -954,9 +948,95 @@ fn viewport_panel(
 }
 
 mod simulation;
-pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_readout};
+pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_place};
 #[cfg(test)]
 pub(crate) use simulation::sim_script;
+
+fn paint_height_labels(
+    painter: &egui::Painter,
+    pane: egui::Rect,
+    font: &egui::FontId,
+    furniture: [Option<egui::Rect>; 2],
+    labels: impl Iterator<Item = (egui::Pos2, egui::Color32, &'static str)>,
+) {
+    const MARGIN: f32 = 4.0;
+    const GAP: f32 = 2.0;
+    let mut labels: Vec<_> = labels
+        .map(|(at, color, name)| {
+            let galley = painter.layout_no_wrap(name.to_owned(), font.clone(), color);
+            (at, color, galley)
+        })
+        .collect();
+    labels.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+
+    let line_height = labels
+        .iter()
+        .map(|(_, _, galley)| galley.size().y)
+        .fold(0.0, f32::max);
+    let row_step = line_height + GAP;
+    let mut first_y = pane.top() + MARGIN;
+    let last_start = pane.bottom() - MARGIN - line_height
+        - row_step * labels.len().saturating_sub(1) as f32;
+    if first_y > last_start {
+        return;
+    }
+    for (index, (at, color, galley)) in labels.into_iter().enumerate() {
+        let size = galley.size();
+        // Use the same range for all rows before adding their spacing.
+        let offset = row_step * index as f32;
+        first_y = (at.y - size.y * 0.5 - offset).clamp(first_y, last_start);
+        let y = first_y + offset;
+        let right = (pane.right() - MARGIN - size.x).max(pane.left());
+        let x = (at.x + MARGIN).clamp(pane.left(), right);
+        let clear = |x| {
+            let bounds = egui::Rect::from_min_size(egui::pos2(x, y), size);
+            (pane.left()..=right).contains(&x)
+                && furniture.iter().flatten().all(|rect| !rect.intersects(bounds))
+        };
+        let beside_furniture = furniture.iter().flatten().flat_map(|rect| {
+            [rect.left() - MARGIN - size.x, rect.right() + MARGIN]
+        });
+        let Some(x) = std::iter::once(x)
+            .chain(beside_furniture)
+            .filter(|x| clear(*x))
+            .min_by(|a, b| (*a - x).abs().total_cmp(&(*b - x).abs()))
+        else {
+            continue;
+        };
+        painter.galley(egui::pos2(x, y), galley, color);
+    }
+}
+
+#[test]
+fn height_labels_fit_near_the_bottom_at_fractional_scale() {
+    use egui::{FontId, Rect, Shape, pos2};
+
+    let ctx = egui::Context::default();
+    ctx.set_pixels_per_point(1.25);
+    let pane = Rect::from_min_max(pos2(0.0, 0.0), pos2(500.0, 500.0));
+    let blocker = Rect::from_min_max(pos2(10.0, 400.0), pos2(150.0, 500.0));
+    let names = ["Clearance", "Retract", "Top", "Bottom"];
+    let input = egui::RawInput { screen_rect: Some(pane), ..Default::default() };
+    let mut output = ctx.run_ui(input, |ui| {
+        let text_color = ui.visuals().text_color();
+        let labels = names.into_iter().map(|name| (pos2(25.0, 500.0), text_color, name));
+        let painter = ui.ctx().layer_painter(egui::LayerId::background());
+        paint_height_labels(&painter, pane, &FontId::proportional(11.25), [Some(blocker), None], labels);
+    });
+    output.textures_delta.clear();
+    let bounds: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
+        Shape::Text(text) if names.contains(&text.galley.text()) => {
+            Some(Rect::from_min_size(text.pos, text.galley.size()))
+        }
+        _ => None,
+    }).collect();
+    assert_eq!(bounds.len(), names.len());
+    for bounds in &bounds {
+        assert!(pane.contains_rect(*bounds));
+        assert!(!blocker.intersects(*bounds));
+    }
+    assert!(bounds.windows(2).all(|pair| pair[0].bottom() < pair[1].top()));
+}
 
 /// egui Pos2 -> the `[f32; 2]` convention interact.rs speaks (0.36 has no
 /// `to_array` on Pos2).
@@ -999,7 +1079,7 @@ pub(crate) mod headless {
                 // Same vantage the gpu_render smoke tests use on equivalent parts.
                 let cam = Camera {
                     target: [0.0, 0.0, 20.0],
-                    yaw: 0.9,
+                    yaw: -0.9,
                     pitch: 0.5,
                     dist: 160.0,
                     ..Camera::default()

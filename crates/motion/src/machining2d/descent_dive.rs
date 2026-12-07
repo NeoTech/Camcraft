@@ -6,7 +6,7 @@
 //! are this crate's (M8.1's plan law, M11.3's one-entry law). No vendor
 //! material consulted.
 
-use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};
+use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING, RAMP_ENTRY_REFUSAL};
 use crate::cl::{Move, MoveKind, PathBuilder, lattice};
 use crate::entry::Entry3D;
 use crate::plunge_law;
@@ -16,7 +16,7 @@ use crate::geometry::Point3;
 use crate::links::helix_turns;
 
 use super::axial_entry::rapid_to_feed_start;
-use super::descent::{Cuts, Descent, Lvl, helix_parts, make_helix, plan_arm, push, ramp_fallback};
+use super::descent::{Cuts, Descent, Lvl, helix_parts, make_helix, no_angle_ramp, plan_arm, push, ramp_fallback};
 use super::levels::{Cert, Motion};
 
 /// The axial feed down onto `(xy, z)` from where the tool stands over
@@ -26,13 +26,31 @@ use super::levels::{Cert, Motion};
 /// under the retract plane, then the feed. A zero plunge height feeds
 /// the whole way, as every pre-M11.3 path did.
 pub(super) fn feed_down(b: &mut PathBuilder, xy: Point2, z: f64, mat_top: f64, m: &Motion, feed: f64) {
+    feed_down_over(b, xy, z, mat_top, m, feed, true);
+}
+
+/// [`feed_down`] with an explicit `over_stock` signal (#5438): callers that
+/// proved the dive's tool disc clears the setup's stock pass `false`, so a
+/// non-centre-cutting plunge into air is allowed while an overlap still hits
+/// `plunge_law::guard`.
+pub(super) fn feed_down_over(
+    b: &mut PathBuilder,
+    xy: Point2,
+    z: f64,
+    mat_top: f64,
+    m: &Motion,
+    feed: f64,
+    over_stock: bool,
+) {
     // #4720: the feed-start choice; under the material it refuses the op.
     let a = &m.links.approach;
     rapid_to_feed_start(b, xy, z, a.feed_start.rapid_stop(a.plunge_height, mat_top, m.hop_z));
     // The centre-cutting law's backstop (`plunge_law`): every planar
     // plunge asks it; a site that can stand a helix or ramp in asked
     // first.
-    plunge_law::guard(b, m.links.approach.center_cutting, m.tool_r(), xy, z, mat_top, "a plunge");
+    if over_stock {
+        plunge_law::guard(b, m.links.approach.center_cutting, m.tool_r(), xy, z, mat_top, "a plunge");
+    }
     b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z), Some(feed));
 }
 
@@ -74,7 +92,7 @@ pub(super) fn link_at_depth(
              is not proved clear at depth",
             e.x, e.y, d.x, d.y
         ));
-        b.push(MoveKind::Rapid, Point3::new(d.x, d.y, m.hop_z), None);
+        crate::fed_retract::lift_approach(b, m.hop_z, mat_top, m.hop_z, &m.links.approach);
         b.push(MoveKind::Rapid, Point3::new(e.x, e.y, m.hop_z), None);
         feed_down(b, e, z, mat_top, m, m.links.approach.plunge(m.plunge_feed));
     }
@@ -164,8 +182,7 @@ pub(super) fn find_clear_helix_raw(
 
 pub(super) fn helix_cross_fallback(b: &mut PathBuilder, l: &Lvl, e: Point2, z: f64, from: f64, tz: f64, m: &Motion) -> Cuts {
     let safe_tz = if tz < m.hop_z - 1e-9 {
-        let cur = b.at();
-        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, m.hop_z), None);
+        crate::fed_retract::lift_approach(b, m.hop_z, l.lift_mat_top, m.hop_z, &m.links.approach);
         m.hop_z
     } else {
         tz
@@ -176,6 +193,11 @@ pub(super) fn helix_cross_fallback(b: &mut PathBuilder, l: &Lvl, e: Point2, z: f
     }
     if !m.links.approach.center_cutting {
         b.note_once(&format!("{CENTER_CUT_REFUSAL} - any helix or ramp crosses an earlier cut at Z {z:.3}"));
+        return Vec::new();
+    }
+    // #5612: a no-angle Ramp's helix stand-in has no dive behind it.
+    if no_angle_ramp(m.entry, false, m) && m.links.transition != Some(Entry3D::Helix) {
+        b.note_once(&format!("{RAMP_ENTRY_REFUSAL} - any helix or ramp crosses an earlier cut at Z {z:.3}"));
         return Vec::new();
     }
     substituted_dive(b, l, e, z, m, "any helix crosses an earlier cut", safe_tz)
@@ -233,7 +255,8 @@ pub(super) fn restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from: f64, 
 /// (#2265: a second piece of the area, a ring its neighbours have not
 /// cleared): entered by the asked arm onto it - a helix only where it
 /// closes on the start or links to it at depth, and crossing no prior cut -
-/// else the ramp along the pass, else the plunge. Each stand-in is
+/// else the ramp along the pass, else the plunge (#5612: a no-angle Ramp
+/// takes the helix, else is refused - never the plunge). Each stand-in is
 /// named with the site, the level and the reason; a plunge into material
 /// is never silent.
 pub(super) fn entry_restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from: f64, plane: f64, m: &Motion) -> Descent {
@@ -284,6 +307,11 @@ pub(super) fn entry_restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from:
         {
             Descent::Named(Box::new(h), format!("entry: {site} - helix entry instead"))
         }
+        // #5612: a no-angle Ramp takes the level entry's rule: helix, else refused.
+        None if no_angle_ramp(m.entry, false, m) => match find_clear_helix_for(b.moves(), l, from, z, m, true).filter(|h| clear(h)) {
+            Some(h) => Descent::Named(Box::new(h), format!("entry: {site} - helix entry instead")),
+            None => Descent::Refused(format!("{RAMP_ENTRY_REFUSAL} - {site}, and no ramp or helix fits clear of prior cuts")),
+        },
         None => Descent::Named(
             Box::new(Descent::Plunge(e)),
             format!("entry: {site}, and no ramp fits clear of prior cuts - plunged into material at the plunge feed"),
@@ -399,3 +427,7 @@ pub(super) fn dive_point(l: &Lvl, e: Point2, m: &Motion) -> Option<Point2> {
         .find(|&q| disc_clears(l.cen.room(), q, margin) && links_to(l, q, e))
         .or_else(|| dive_room(l.cen.room(), 0.0))
 }
+
+#[cfg(test)]
+#[path = "descent_dive_tests.rs"]
+mod tests;

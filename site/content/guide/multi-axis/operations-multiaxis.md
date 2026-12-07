@@ -25,11 +25,12 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 
 ## What every multi-axis kind shares
 
-**The tool.** Every kind cuts with a ball-nose. A wrong tool is refused
-by name ("'<tool>' is a <kind>; a <operation> operation cuts with a ...").
+**The tool.** The finishing and roughing kinds below use a ball-nose tool.
+Multi-Axis Deburr uses a chamfer mill instead. A wrong tool is refused by name.
 
 **The pose: lead, lag and max tilt.** Each kind carries the same three
-angles on its Passes tab, all 0 / 0 / 90 on a new operation:
+angles on its Passes tab. The defaults are 0 / 0 / 90, except Multi-Axis
+Deburr, whose max tilt starts at 30 degrees:
 
 | Setting | What it does |
 |---|---|
@@ -38,9 +39,9 @@ angles on its Passes tab, all 0 / 0 / 90 on a new operation:
 | Max tilt | the cone the spindle may open from the normal; where the surface asks for more, the lean folds onto the cone's edge |
 
 The ball's centre does not move when the tool leans: the pose decides
-which way the spindle points, not where the cut lands, so every kind's
-cut is verified against the model as a swept ball, within the kind's
-tolerance.
+which way the spindle points, not where the cut lands. The ball-tool kinds
+verify their cuts against the model as a swept ball, within the kind's
+tolerance. Multi-Axis Deburr instead checks its cone, shank and holder.
 
 **Avoid shank collisions** (5-Axis Contour, 5-Axis Parallel, 5-Axis Flow,
 Multi-Axis Contour and Multi-Axis Rough; off by default). Where the posed
@@ -255,7 +256,8 @@ operation, 1 to 4 (the panel clamps it). Refusals as Swarf.
 {{ <icon name="op-rotary-contour" /> }} ![View of ring passes around the fitted rotation axis.](../../../operation-paths.svg#RotaryContour)
 
 **For:** finishing a turned workpiece in rings around its axis, the tool
-posed off the radial. The axis is fitted to the model, not set. Choose it
+posed off the radial. The axis follows the operation's **Rotation axis**,
+else the mounted machine, else a fit to the model. Choose it
 for a part standing on its axis; a bar lying flat is Rotary Parallel work.
 The Rotary Contour and Rotary Parallel toolbar icons show this difference:
 an upright Z part axis and a horizontal X part axis.
@@ -268,6 +270,13 @@ an upright Z part axis and a horizontal X part axis.
 | Passes | Lead / lag / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+
+**Resolved rotation axis.** On the **Passes** tab, Rotary Contour, Rotary
+Parallel, Rotary Offset and Rotary Flow show **Resolved rotation axis**
+with its source (**Stated by operation**, **Stated by machine** or **Fitted
+from model**), the **Axis point (setup frame)** and the **Axis direction**.
+The rows read the current draft and use the same resolver as generation. They
+read **Unavailable** when the resolver cannot give a line.
 
 **Common refusals:** "the model's normals share no rotation axis - a
 turned workpiece is rotary work; finish a freeform with the 5-Axis
@@ -372,6 +381,21 @@ point.
 own axis, else the machine's rotary axis through the work offset. With
 neither, the axis is fitted to the model as for Rotary Contour.
 
+A stated axis does not need a shape of revolution. A miter-cut cylinder (one
+end square, the other cut at an angle), a screw rotor, an oval or lobed part
+and a D-flat take the stated line, whether it is the operation's own axis or
+the machine's rotary line. The judge reads the stated line itself and never a
+refit. When a trusted fit of the part lies on the same line, the stated line
+is accepted. When a trusted fit lies on a different line, the operation is
+refused with words that name the part's own fitted axis and ask you to align
+the part, and the stated line is never silently overridden. A part with no
+trusted revolution (a freeform) takes the first stated line. On a part that
+is a revolution with a few end features, such as the angled end plane, the
+gate tolerates the minority of faces that disagree. The ball reaches the
+valleys of a lobed part, and the swept-ball check still proves every emitted
+move against every facet. The other rotary kinds still refuse a part that is
+not a shape of revolution.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
@@ -454,6 +478,13 @@ lays a cone flank on the break - it needs a chamfer mill, ...").
 | Passes | Axis mode | 5-axis tilt (or 4-axis rotary, A about X) |
 | Passes | Lead / lag / max tilt | 0 / 0 / 30 |
 | Passes | Shank and holder guard | Always on |
+
+The tilt cap, the lead and the lag are each limited to 0 to 85 degrees,
+and 0 is allowed. A value outside the range is refused by field name,
+range and value, for example "max_tilt_deg must be from 0 to 85 degrees
+(got 86)". A lean, the difference between lead and lag, above the tilt cap
+is refused with the three values. MCP `list_operation_types` states the
+range of the three fields.
 
 **Reach.** Here the max tilt is measured from the natural pose of the
 edge, and lead minus lag must stay inside it. An edge with no clear pose

@@ -193,21 +193,21 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         return Err("\"machine\" applies to a sample only; the document uses the machine of its mount".into());
     }
     let named = named_machine(a)?;
-    let (stream, id, post, mch, setup) = match sample {
+    let (stream, id, post, mch, setup, not_judged) = match sample {
         Some(s) => {
             let vmc = || serde_json::from_str(DEFAULT_VMC_JSON).map_err(|e| format!("machine file: {e}"));
             let mch = named.map_or_else(vmc, Ok)?;
-            (s.stream().map_err(|e| format!("sample {}: {e}", s.name))?, Default::default(), None, mch, setup::active(&env.world))
+            (s.stream().map_err(|e| format!("sample {}: {e}", s.name))?, Default::default(), None, mch, setup::active(&env.world), None)
         }
         None => {
             let label = match &post {
                 Some(PostRef::File(p)) => Some(p.as_str()),
                 _ => None,
             };
-            let (records, machine, setup) = posting::program_context(&env.world, &cps, label)?;
-            let stream = cnc::serialize(&records);
+            let context = posting::program_context(&env.world, &cps, label)?;
+            let stream = cnc::serialize(&context.records);
             let id = posting::document_program_id(&env.world, 1)?;
-            (stream, id, post.as_ref(), machine, setup)
+            (stream, id, post.as_ref(), context.machine, context.setup, context.not_judged)
         }
     };
     let extra = option_overrides(a)?;
@@ -224,13 +224,16 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             "errors": [{ "message": format!("post blocked - {} warning(s): {}", out.warnings.len(), out.warnings.join("; ")), "line": null }],
             "warnings": out.warnings,
         }),
-        Ok(out) => json!({
-            "ok": true,
-            "program": out.program,
-            "lines": out.program.lines().count(),
-            "warnings": out.warnings,
-            "swallowed": out.swallowed,
-        }),
+        Ok(mut out) => {
+            out.warnings.extend(not_judged);
+            json!({
+                "ok": true,
+                "program": out.program,
+                "lines": out.program.lines().count(),
+                "warnings": out.warnings,
+                "swallowed": out.swallowed,
+            })
+        }
         Err(e) => fail(e.to_string()),
     })
 }

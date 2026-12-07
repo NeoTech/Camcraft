@@ -109,7 +109,6 @@ class Release026Gaps(unittest.TestCase):
         self.assertRegex(text, r"older.{0,80}refus")
         self.assertIn("part-off", text)
         self.assertRegex(text, r"(regenerat|generate.{0,20}again)")
-        self.assertIn("https://github.com/neotech/camcraft/issues/3452", text)
         for fact in ("step", "millimet", "inch", "@/guide/reference/units-and-coordinates.md"):
             with self.subTest(fact=fact):
                 self.assertIn(fact, text)

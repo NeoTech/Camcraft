@@ -115,6 +115,8 @@ pub struct Row {
     pub icon: Option<Icon>,
     /// An op row's status badge (#661), painted small over `icon`.
     pub badge: Option<Icon>,
+    /// The fixed state column at the right of the row (#5498): word and glyph.
+    pub state: Option<super::tree_state::RowState>,
     /// Selection band - the WORLD's selection mirrored, never a local flag.
     pub selected: bool,
     pub hidden: bool,
@@ -157,6 +159,9 @@ pub struct TreeHit {
     pub radio: Option<usize>,
     /// A model-group disclosure was clicked. The row itself is not a hit.
     pub disclosure: Option<usize>,
+    /// The state word of a failed row was clicked (#5887): it opens the
+    /// Issues card at that row. The row itself is not a hit then.
+    pub state: Option<usize>,
 }
 /// A tree row's (label, suffix) ink (#506); the row's icon takes the
 /// label ink and its eye the suffix ink (#524). The label is body text; the
@@ -191,7 +196,7 @@ pub fn tree(
     pal: &Tokens,
     icons: Option<&IconSet>,
 ) -> TreeHit {
-    let mut hit = TreeHit { row: None, eye: None, menu: None, drag_started: None, radio: None, disclosure: None };
+    let mut hit = TreeHit { row: None, eye: None, menu: None, drag_started: None, radio: None, disclosure: None, state: None };
     let mut eye_resps: Vec<(usize, Response)> = Vec::new();
     let row_h = pal.row_height;
     let glyph_px = clamp::range(pal.tree_glyph_px, clamp::GLYPH);
@@ -216,7 +221,10 @@ pub fn tree(
         // claims the click, not the row.
         let row_resp = ui.interact(rr, ui.scope_id().with(("tree-row", ix)), Sense::click_and_drag());
         row_resp.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Browser: {}", row.label))
+            let mut info = egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Browser: {}", row.label));
+            // The state word is the accessible value (#5498); the name stays the label.
+            info.current_text_value = row.state.as_ref().map(|st| st.word.to_owned());
+            info
         });
         let eye_rect = if has_eye(row.kind) {
             let er = Rect::from_center_size(
@@ -322,7 +330,9 @@ pub fn tree(
             _ => ink,
         };
         let reserve = if has_eye(row.kind) { eye_reserve } else { pad_x };
-        let max_w = (rr.right() - reserve - (gx + label_dx)).max(0.0);
+        // The state column keeps its room; the name and suffix take the cut.
+        let state_w = row.state.as_ref().map_or(0.0, |st| st.width(painter, st.ink(pal, row.selected), font_suffix, glyph_px) + suffix_gap);
+        let max_w = (rr.right() - reserve - state_w - (gx + label_dx)).max(0.0);
         let mut job = LayoutJob {
             wrap: TextWrapping::truncate_at_width(max_w),
             ..LayoutJob::default()
@@ -348,10 +358,25 @@ pub fn tree(
             galley,
             ink,
         );
+        if let Some(st) = &row.state {
+            st.paint(painter, (st.ink(pal, row.selected), st.glyph_ink(pal, row.selected)), icons, Pos2::new(rr.right() - reserve, rr.center().y), font_suffix, glyph_px);
+            if !st.hover.is_empty() {
+                row_resp.clone().on_hover_text(&st.hover);
+            }
+            if st.opens_issues() {
+                let col = st.column(painter, st.ink(pal, row.selected), rr, rr.right() - reserve, font_suffix, glyph_px);
+                let r = ui.interact(col, ui.scope_id().with(("tree-state", ix)), Sense::click());
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Show {} in Issues", row.label)));
+                if r.clicked() {
+                    hit.state = Some(ix);
+                }
+            }
+        }
         if row_resp.clicked()
             && hit.eye != Some(ix)
             && hit.radio != Some(ix)
             && hit.disclosure != Some(ix)
+            && hit.state != Some(ix)
         {
             hit.row = Some(ix);
         }
@@ -371,15 +396,4 @@ pub fn tree(
         r.on_hover_text(format!("{tip} in the viewport (view state; geometry still cuts)"));
     }
     hit
-}
-
-/// Ground and hairline under a painted strip (ribbon rows, the status
-/// line): the caller sizes the panel, this makes it read as chrome.
-pub fn strip_bg(painter: &egui::Painter, rect: Rect, pal: &Tokens) {
-    painter.rect_filled(rect, 0.0, pal.strip_fill());
-    let y = rect.bottom() - 0.5;
-    painter.line_segment(
-        [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
-        Stroke::new(1.0, pal.border),
-    );
 }

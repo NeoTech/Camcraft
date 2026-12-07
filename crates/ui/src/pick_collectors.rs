@@ -14,6 +14,7 @@ pub(crate) enum Collector {
     Locate,
     ModelAlign,
     StartExit,
+    Text,
     WireSync,
     WcsAnchor,
     WcsCircle,
@@ -50,6 +51,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     if next != Collector::StartExit {
         crate::start_exit_pick::disarm(state);
     }
+    if next != Collector::Text && let Some(draft) = &mut state.sketch_ui.text {
+        draft.picking = false;
+    }
     if next != Collector::WireSync {
         crate::wire_sync_pick::disarm(state);
     }
@@ -74,7 +78,7 @@ pub(crate) fn arm_boundary(state: &mut State, target: crate::state::BoundaryPick
 mod tests {
     use super::*;
 
-    const ALL: [Collector; 13] = [
+    const ALL: [Collector; 14] = [
         Collector::Axis,
         Collector::Plane,
         Collector::Wcs,
@@ -84,6 +88,7 @@ mod tests {
         Collector::Locate,
         Collector::ModelAlign,
         Collector::StartExit,
+        Collector::Text,
         Collector::WireSync,
         Collector::WcsAnchor,
         Collector::WcsCircle,
@@ -104,6 +109,11 @@ mod tests {
             Collector::ModelAlign => crate::model_align_pick::arm(state, "Block"),
             Collector::StartExit => {
                 crate::start_exit_pick::arm(state, crate::start_exit_pick::StartExitRole::Start)
+            }
+            Collector::Text => {
+                activate(state, collector);
+                state.start_text_profile();
+                state.sketch_ui.text.as_mut().expect("text draft").picking = true;
             }
             Collector::WireSync => crate::wire_sync_pick::arm(state),
             Collector::WcsAnchor => crate::wcs_circle_pick::arm_anchor(state),
@@ -126,6 +136,7 @@ mod tests {
             Collector::Locate => state.locate_pick.is_some(),
             Collector::ModelAlign => state.model_align.as_ref().is_some_and(|d| d.picking),
             Collector::StartExit => state.op_ui.start_exit_pick.is_some(),
+            Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
             Collector::WcsCircle => state.wcs_ui.pick_circle,

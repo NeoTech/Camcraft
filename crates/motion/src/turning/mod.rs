@@ -44,6 +44,8 @@ pub mod parting;
 pub mod parting_law;
 pub mod prof;
 pub mod profile;
+mod radial_picks;
+pub use radial_picks::{with_radial_picks, RadialCut};
 pub mod revolve;
 pub mod start_exit;
 pub mod start_exit_blade;

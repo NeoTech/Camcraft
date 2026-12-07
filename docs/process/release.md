@@ -15,9 +15,9 @@ project-file or post-output change, a removed parameter or command). The
 body of the fixing commit ends with `Fixes #N`.
 
 **Versioning is semantic: MAJOR.MINOR.PATCH, derived from the commits.** A
-cut takes the highest bump of the commits since the last tag.
+cut takes the highest bump of the commits of its range (**Cut range**).
 
-| Commits since the last tag | Bump |
+| Commits of the range | Bump |
 |---|---|
 | a breaking change | MAJOR (while the major is 0: MINOR, and the release notes say "breaking" first) |
 | a `feat` | MINOR |
@@ -26,7 +26,8 @@ cut takes the highest bump of the commits since the last tag.
 
 **When to cut: only MAJOR and MINOR.** There are no patch cuts. A fix
 merges to `main` when it is reviewed and gated, and ships in the next minor
-or major release. Cut when merged `feat` work or gated breaking PRs wait to
+or major release (a cut fix also ships in the cut that copies it, **Cut
+fix**). Cut when merged `feat` work or gated breaking PRs wait to
 ship, not on a calendar. `release.yml` builds and publishes on `vX.Y.0`
 tags only.
 
@@ -68,8 +69,9 @@ The step "Batch gate tier" stops at 75 minutes. Such a run opens no
     run of that commit or of a later head of `main` is green.
   - Log the fault and the re-run on #3303 (run, commit, runner, fault).
 
-**A cut goes PR review -> merge to main -> tag.** The `release-cut` skill
-has the procedure. Its rules:
+**A cut goes split -> gate -> tag -> merge back** (#5684). A cut is a point
+in time: `main` continues while the cut runs on its own branch. The
+`release-cut` skill has the procedure. Its rules:
 
 - **The cut list.** A cut does not clear all `P1` and `P2` issues. Before a
   cut starts, the maintainer decides which open issues and PRs the cut
@@ -88,23 +90,81 @@ has the procedure. Its rules:
   - A listed item that is not ready when the others are merged is the
     maintainer's decision: wait for it, or remove it from the list. The
     agent asks one time.
-  - Two things are always in a cut and need no list entry: a fix for a main
-    that does not build or whose gate is red, and a fix for a failure of
-    the cut's own release gate.
-- From the cut line to the tag, only the items on the cut list merge to
-  `main`. From step 1 of the cut to the tag, nothing else merges.
-- The release tier runs on the cut runner (`cut.yml`). The tagged tree is
-  exactly the gated tree.
+  - Two things are always in a cut and need no list entry: a fix for a split
+    point that does not build or whose gate is red, and a fix for a failure
+    of the cut's own release gate.
+- **Split point.** A cut names one commit of `main`: the split point. The
+  branch `release/vX.Y.0` starts at that commit. Each listed PR that the cut
+  waits for merged before it.
+  - A PR that merges after the split ships in the next minor, unless it is a
+    cut fix.
+  - A breaking PR merges only before the split of a cut that lists it.
+  - The release branch gets two kinds of commits only: the release commits
+    (decisions, release notes, changelog rows, the contributor manifest,
+    snapshot goldens, the version bump) and the copies of cut fixes. Before
+    the tag, no agent merges `main` or a different branch into it. It is
+    never rebased and never force-pushed.
+- **No cut freeze.** A cut holds no merge to `main`, no review, no worker,
+  no post-merge run and no PR test run. No agent sends a `FREEZE`, sets the
+  manual hold of the queue or skips a run because a cut runs. A red `main`
+  holds `main` only (**Red main hold**). A red cut gate holds the cut only.
+  Each other rule of a merge on `main` stays.
+- **Cut fix: main first, then copy.** A fix that the cut needs is reviewed
+  and merged to `main` under the rules of each merge on `main`. Then it is
+  copied to the release branch with `git cherry-pick -x` (a merge commit:
+  `git cherry-pick -x -m 1 <merge sha>`) and a plain push. The gate runs
+  again on the new tip.
+  - A copy that needs a hand edit keeps its `-x` line. A comment on the
+    release PR names the hunk, and the review of the release PR reads it.
+  - A fix that cannot merge to `main` first (for example, `main` no longer
+    has the code) is the maintainer's decision. The agent asks one time.
+- **Re-cut only for a fix.** The gated commit changes only when a PR is
+  required to correct an error of the cut: a cut fix, or a correction of a
+  release commit in the release PR. A runner fault or an unreliable test is
+  a new gate run of the same commit. An unreliable test gets an issue.
+- The release tier runs on the cut runner (`cut.yml` stage `gate`).
 - **Local full rerun** (#2569). After a red cut gate, the author runs the
   red steps in full, locally, in release mode: `cargo xtask gate release
   --failed gate-logs/<run>` (the logs of the red run), or `--only "<step>"`.
   They must pass before the cut gate starts again. A local run never
   replaces the cut gate.
+- **Tested branch tip.** The tag `vX.Y.0` is on the gated tip of the release
+  branch. The tagged tree is exactly the gated tree. A push to the branch
+  after the green gate needs a new gate run.
+  - A second tag, `split/vX.Y.0`, marks the split point. Its name does not
+    match the tag filter of `release.yml`, thus it starts no build.
+  - `cut.yml` stage `tag` makes the two tags. It does not read the head of
+    `main`. It refuses a release branch that is not at the gated tip, a
+    merge commit after the split point, and a commit there that is neither
+    a release commit nor a copy of a commit of `main`
+    (`.github/scripts/cut-branch-check.sh`). It also refuses when no open PR
+    of the release branch into `main` has the gated tip as its head. It does
+    not read the review of that PR.
+- **The release PR.** The PR of `release/vX.Y.0` to `main` gets its counted
+  review of the gated tip before the tag stage starts. From its opening to
+  the tag it has `held-for-merge`, with a comment "until the tag vX.Y.0".
+  No agent merges it before the tag.
+  - `main` moves, thus the PR can conflict before the tag. That is normal.
+    No agent refreshes it before the tag: **Own blocked PRs first** and
+    **Take over** do not apply to it then. Its review covers the gated tip
+    also when the PR conflicts.
+- **Merge back.** After the tag, the release branch goes back to `main`
+  through the release PR, with a merge commit, under the rules of each merge
+  on `main`. The next cut does not start before this merge.
+  - For a conflict, the release branch takes `git merge origin/main` (never
+    a rebase). The tags stay where they are.
+  - The merge back drops no file of `docs/decisions/` that `main` added or
+    changed after the split point. In a conflict of such a file, keep the
+    file of `main`. The next cut gathers it.
+- **Cut range.** The release notes and the changelog rows of a cut cover the
+  previous tag to the split point, plus the cut fixes. A commit that the
+  previous cut copied (its `-x` line is between the previous split point and
+  the previous tag) is not listed again.
 - Cuts and tags stay with the maintainer.
 
 **Every cut tag is published.** A cut is not complete until its tag is on
-GitHub and `release.yml` has attached the artifact to a GitHub release. A
-tag that is only local is an incomplete cut. Never move or push again an
-existing tag. A fix after a cut merges to `main` and ships in the next
-minor. At the cut, comment `shipped in vX.Y.Z` on each issue closed since
-the previous tag.
+GitHub, `release.yml` has attached the artifact to a GitHub release, and the
+release branch is back on `main` (**Merge back**). A tag that is only local
+is an incomplete cut. Never move or push again an existing tag. A fix after
+the tag merges to `main` and ships in the next minor. At the cut, comment
+`shipped in vX.Y.Z` on each issue that a PR of the cut range closed.

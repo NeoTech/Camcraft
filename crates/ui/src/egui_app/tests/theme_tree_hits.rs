@@ -13,6 +13,7 @@ fn click_large_tree_glyph(kind: painted::Kind, pos: egui::Pos2) -> painted::Tree
             kind,
             icon: None,
             badge: None,
+            state: None,
             selected: false,
             hidden: false,
             depth: 1,

@@ -27,8 +27,11 @@ details. If the two disagree, AGENTS.md is correct.
 - `release.yml` runs on a cut tag and publishes the artifact.
   `aur-package.yml` is a job that `release.yml` calls. `ci.yml` and
   `nightly.yml` are removed.
-- `cut.yml` (#1413) runs the release tier of a cut on the cut runner. It
-  starts `release.yml`; it does not replace it.
+- `cut.yml` (#1413) runs the release tier of a cut on the cut runner, and
+  tags the gated tip of the release branch. It starts `release.yml`; it does
+  not replace it. Its tag `split/vX.Y.0` does not match the tag filter of
+  `release.yml`. `.github/scripts/test-cut-branch-check.sh` tests its branch
+  rule.
 - Billed minutes of one cut: `cut.yml` 0 (self-hosted). `release.yml` about
   230 by the job times of v0.18.0 (Linux jobs about 50, Windows 10 x2, macOS
   16 x10). The measured value is still to be recorded from the release run
@@ -37,13 +40,31 @@ details. If the two disagree, AGENTS.md is correct.
 ## The cut runner (#1413)
 
 The jobs of `cut.yml` run on `runs-on: [self-hosted, camcraft-cut]`, never on a
-GitHub-hosted runner (#3253: `[self-hosted, linux]` matched every post-merge runner). The machine needs:
+GitHub-hosted runner (#3253: `[self-hosted, linux]` matched every post-merge runner).
+
+**One cuts, the others serve main (#5684).** More than one runner can have
+the label `camcraft-cut`, and such a runner can also have
+`camcraft-post-merge` and `camcraft-pr-test`. On 2026-12-05 `neo` and `wopr`
+had `camcraft-cut`; `neo-2` had the post-merge and PR-test labels only. Read
+the labels at GitHub before you rely on this.
+
+- `cut.yml` has one concurrency group, thus one cut job runs at a time. It
+  takes one of the `camcraft-cut` runners. A runner runs one job at a time.
+- The post-merge gate and the PR tests continue on the other runners. No
+  workflow skips and no merge waits because a cut runs.
+- A runner that runs a cut job is not a free runner (AGENTS.md
+  **Post-merge hold**).
+- A release gate run took about 2 hours for v0.28.0 and v0.29.0.
+- The job budget below applies to a host that runs the cut and an other
+  runner at the same time.
+
+The machine needs:
 
 - Linux x86-64, registered to NeoTech/Camcraft at repository level, with
   the labels `self-hosted`, `Linux`, `X64` and **`camcraft-cut`** (added in
   Settings -> Actions -> Runners -> the runner -> labels; no re-registration).
-  Only the cut runner carries `camcraft-cut`. An added name label is
-  permitted. Size: 16 cores and about 64 GB RAM. Fewer cores work, but
+  Only a runner that meets this list gets `camcraft-cut`. An added name label
+  is permitted. Size: 16 cores and about 64 GB RAM. Fewer cores work, but
   slower.
 - Job budget (#2057): the sum of `-j` of all builds on one machine stays
   at or below its core count. The gate uses `CAMCRAFT_GATE_JOBS` (default
@@ -97,9 +118,8 @@ Safety:
   log line on #3303.
 - Changes under `site/` keep the post-merge gate because the site test step
   reads those paths (`site_step::INPUTS`).
-- It gives way to the cut. It skips itself (green, with a notice) while a
-  `cut.yml` run is queued or in progress, or while an open `release/vX.Y.Z`
-  PR from this repository exists (`.github/scripts/post-merge-skip.sh`).
+- A cut does not stop it (#5684). Its one skip is a push that changes only
+  docs or process paths (`.github/scripts/post-merge-skip.sh`, #4054).
 - It reports through `.github/scripts/post-merge-report.sh`. Only its
   report job has `issues: write`.
 - A red run opens or comments on the one issue `main is red (post-merge
@@ -107,7 +127,10 @@ Safety:
   wrong-output suite: a golden CL/NC suite or a recorded-post-stream suite,
   named in the anchored `OUTPUT_SUITES` list of the script.
 - The next green run closes the issue. The workflow closes only an issue
-  with `source:agent`.
+  with `source:agent`. The report skips a commit older than the last
+  reported one. A green run of a later commit ends the hold of an older
+  run in any case (AGENTS.md **Post-merge hold**, "Which runs hold"). The
+  merger reads the runs, not only the issue.
 - If the runner is down, use the local batch gate (`gate` skill).
 - Stalls (#3303). The step "Batch gate tier" has `timeout-minutes: 75`; the
   job cap of 90 stays. The xtask watchdog (`gate` skill, "Stall watchdog")
@@ -168,8 +191,8 @@ the reviewer's machine.
   push access and refuses other authors. Other PRs build locally. The
   refusal list does not stop hostile test code: that is the reason for this
   rule.
-- Start it only when a runner is online and no cut uses the runner. Never
-  send a "read, not built" PR.
+- Start it only when a runner with the label is online and does not run a cut
+  job. Never send a "read, not built" PR.
 - If there is no runner, or the run is cancelled, times out or does not
   start, the review builds locally or says "not built". It never says
   "pass".

@@ -31,6 +31,7 @@ pub const INPUTS: &[&str] = &[
     "examples/",
     "crates/ui/src/egui_app/",
     "crates/ui/src/operations.rs",
+    "crates/ui/src/ribbon_tabs.rs",
     "crates/app/src/operation/types/sel.rs",
     "crates/app/src/operation/types/height.rs",
     "crates/app/src/operation/kinds.rs",
@@ -43,6 +44,7 @@ pub const INPUTS: &[&str] = &[
     "crates/sim/src/stock_sim/cut.rs",
     "crates/motion/src/multiaxis/rotary.rs",
     "crates/post/src/post/js_host.rs",
+    "crates/post/src/post/work_offset.rs",
 ];
 
 /// What a missing tool does to the step: a visible `SKIP` row (quick, batch) or a `FAIL` row (release:

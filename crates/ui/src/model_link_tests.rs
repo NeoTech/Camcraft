@@ -10,6 +10,9 @@
 //! link landing, UnlinkModel, save_project_path), ui::egui_app::fixture_menu (Unlink row).
 //! Provenance: our own tests.
 
+#[path = "model_link_tests/duplicates.rs"]
+mod duplicates;
+
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};

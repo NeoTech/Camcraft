@@ -12,15 +12,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use camcraft_app::commands::{AddQuickOp, CommandError, DxfOptions, EditSketchRecipe, ImportDxf, MoveChainsToLayer, MoveSketch, RecipePlacement, SplitSketch};
+use camcraft_app::commands::{
+    AddQuickOp, CommandError, DxfOptions, EditSketchRecipe, ImportDxf, InsertText, MoveChainsToLayer,
+    MoveSketch, RecipePlacement, SplitSketch, TextOptions,
+};
+use camcraft_app::geometry::{Point3, transform_inverse_point};
 use camcraft_app::geometry::sketch_chains::ChainId;
 use camcraft_app::operation::{Height, HeightReference, OpParams, OpType, seed_params};
 use camcraft_app::sketch_data::SketchData;
 use camcraft_app::sketch_recipe::SketchRecipe;
-use camcraft_app::{cutting_rows, model};
+use camcraft_app::{cutting_rows, model, setup, sketch};
 use camcraft_app::units::Unit;
 
-use super::{ErrorScope, State};
+use super::{ErrorScope, State, UiTarget};
 use crate::file_dialog::FileDialog;
 
 /// Where a DXF drawing comes from: a file on disk, or the bytes a drop
@@ -62,9 +66,81 @@ pub struct SketchUi {
     pub chain_picks: BTreeMap<String, BTreeSet<ChainId>>,
     /// #5049: the target layer typed on each profile's row.
     pub layer_drafts: BTreeMap<String, String>,
+    pub(crate) text: Option<TextDraft>,
+}
+
+/// Unsaved text and placement for the stock page that opened the form.
+#[derive(Clone, Debug)]
+pub(crate) struct TextDraft {
+    pub setup: Option<String>,
+    pub options: TextOptions,
+    pub picking: bool,
 }
 
 impl State {
+    pub(crate) fn start_text_profile(&mut self) {
+        self.sketch_ui.text = Some(TextDraft {
+            setup: setup::active(&self.world),
+            options: TextOptions {
+                text: String::new(),
+                height: 5.0,
+                letter_spacing: 0.0,
+                x: 0.0,
+                y: 0.0,
+                angle_deg: 0.0,
+                name: None,
+            },
+            picking: false,
+        });
+    }
+
+    pub(crate) fn sweep_text_profile(&mut self) {
+        if let Some(draft) = &self.sketch_ui.text
+            && (!self.properties_shown || self.pane_target() != UiTarget::Stock || draft.setup != setup::active(&self.world))
+        {
+            self.sketch_ui.text = None;
+        }
+    }
+
+    pub(crate) fn text_pick_collecting(&self) -> bool {
+        self.sketch_ui.text.as_ref().is_some_and(|draft| draft.picking)
+    }
+
+    pub(crate) fn take_text_pick(&mut self, [x, y, z]: [f64; 3]) {
+        let Some(draft) = self.sketch_ui.text.as_mut() else {
+            return;
+        };
+        let local = sketch::face_frame(&self.world, draft.setup.as_deref())
+            .map(|face| transform_inverse_point(Point3::new(x, y, z), face.pos, face.rot));
+        let Some(local) = local.filter(|p| p.is_finite() && p.z.abs() < 1e-5) else {
+            self.status = "Click the top face of the stock".into();
+            return;
+        };
+        draft.options.x = local.x;
+        draft.options.y = local.y;
+        draft.picking = false;
+        self.status = "Text position set on the stock top".into();
+    }
+
+    pub(crate) fn insert_text_profile(&mut self, setup: Option<&str>, options: &TextOptions) {
+        if setup::active(&self.world).as_deref() != setup {
+            self.refuse(ErrorScope::Setup, "Text profile not placed: the active setup changed".into());
+            return;
+        }
+        match InsertText::new(&self.world, setup, options) {
+            Ok(cmd) => {
+                self.status = format!(
+                    "Placed {} on the stock top. Select it as the source of an Engrave operation.",
+                    cmd.name()
+                );
+                self.history.execute(&self.world, cmd);
+                self.doc_version += 1;
+                self.sketch_ui.text = None;
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, format!("Text profile not placed: {err}")),
+        }
+    }
+
     /// "Add DXF profile…": a native `.dxf` picker, then the import.
     pub fn add_dxf_profile_dialog(&mut self) {
         if self.refuse_in_browser(crate::browser_files::NEEDS_PICKER) {

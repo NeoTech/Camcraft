@@ -47,6 +47,7 @@ pub(super) fn seed_plasma_profile(c: &Carried) -> OpParams {
         rules: crate::plasma::PathRules::default(),
         tabs: None,
         leads: crate::plasma::LeadPlan::default(),
+        finish: crate::sheet::ContourFinish::default(),
     })
 }
 
@@ -93,6 +94,7 @@ pub fn plasma_params(op: &PlasmaOp, tool: &Tool, hs: &ResolvedHeights, model_exc
         rules: op.rules.clone(),
         tabs: op.tabs.as_ref().map(super::types::JetTabsOp::to_sheet),
         leads: op.leads.clone(),
+        finish: op.finish,
     })
 }
 

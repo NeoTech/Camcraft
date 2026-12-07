@@ -305,6 +305,7 @@ fn wall_params(entry: Entry3D, tabs: u32) -> ContourParams {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 

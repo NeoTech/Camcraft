@@ -9,6 +9,7 @@
 //!
 //! Gate map (#2463): covers app::model_source, app::commands::import_model,
 //! app::commands::update_model, app::commands::delete_entity,
+//! app::commands::linked_model_update,
 //! app::commands::model_link (SetModelSource), app::project (source_dto,
 //! v72), app::mcp::model_link_tools, app::mcp::job (get_job),
 //! app::geometry::import::sourced (#2689).
@@ -33,6 +34,8 @@ mod follow;
 mod face_record;
 #[path = "model_link/facet_order.rs"]
 mod facet_order;
+#[path = "model_link/duplicates.rs"]
+mod duplicates;
 #[path = "model_link/rebase.rs"]
 mod rebase;
 

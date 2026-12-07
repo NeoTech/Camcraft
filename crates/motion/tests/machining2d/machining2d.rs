@@ -361,6 +361,7 @@ fn cp() -> ContourParams {
         blend_turns: false, blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 
@@ -2459,34 +2460,39 @@ fn offset_rings_are_the_engagement_law_on_the_plane() {
 
 #[test]
 fn a_ramp_down_the_plane_feeds_in_one_diagonal() {
-    // The 3-D ladder's ramp on a planar pocket: every level shares one
-    // center area, so a chord that clears it is legal at every plane
-    // the diagonal crosses. The first level (-3, #2004: no air level at
-    // Top Z 0) takes the arm too (M8.1): home
-    // stands outside the center, so its chord is unproven - the arm
-    // substitutes the axial dive at the floor's room and SAYS so,
-    // while the -6.0 level, entering from cut floor, rides the slope.
+    // The ramp on a planar pocket with no ramp angle set. #5612: the
+    // first level (-3, #2004: no air level at Top Z 0) has no proved
+    // chord from home, and it once substituted an axial dive into solid
+    // (said only in a note); now every level rides the default ramp
+    // angle along its first cut - no plunge, no chord steeper than it.
     let region = rect(0.0, 0.0, 30.0, 30.0);
     let mut p = pp();
     p.entry = Entry3D::Ramp;
     let t = pocket(&region, &p).expect("ramp valid");
-    let first_plunge = t.moves.iter().find(|m| m.to.z == -3.0).expect("level -3 cut");
-    assert_eq!(first_plunge.kind, MoveKind::Plunge, "the substituted dive");
-    assert!(
-        t.notes.iter().any(|n| n.contains("ramp's chord is blocked")),
-        "the first level's substitution must be said, got {:?}",
-        t.notes
-    );
-    assert!(
-        t.moves.iter().any(|m| {
-            m.kind == MoveKind::Feed
-                && (m.from.x != m.to.x || m.from.y != m.to.y)
-                && m.from.z != m.to.z
-                && m.from.z > -6.0
-                && m.to.z == -6.0
-        }),
-        "the -6.0 level is entered on a ramp"
-    );
+    // Every descent before a level's first cut (its entry into solid)
+    // has a run and holds the default angle.
+    for level in [-3.0, -6.0] {
+        let first_cut = t
+            .moves
+            .iter()
+            .position(|m| m.kind == MoveKind::Feed && m.from.z == level && m.to.z == level)
+            .expect("the level is cut");
+        for m in t.moves[..first_cut].iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z > m.to.z && m.to.z < level + 3.0) {
+            let run: f64 = m.chords(FLATTEN_TOL).iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
+            assert!(run > 1e-9, "level {level}: an axial entry into solid {m:?}; {:?}", t.notes);
+            let deg = ((m.from.z - m.to.z) / run).atan().to_degrees();
+            assert!(deg <= camcraft_motion::links::DEFAULT_RAMP_ANGLE + 1e-6, "level {level}: {deg} deg; {:?}", t.notes);
+        }
+    }
+    assert!(!t.notes.iter().any(|n| n.contains("chord is blocked") || n.contains("axial dive")), "{:?}", t.notes);
+    for level in [-3.0, -6.0] {
+        assert!(
+            t.moves.iter().any(|m| {
+                m.kind == MoveKind::Feed && (m.from.x != m.to.x || m.from.y != m.to.y) && m.from.z > level && m.to.z == level
+            }),
+            "the {level} level is entered on a ramp"
+        );
+    }
     assert!(t.is_chained() && t.all_finite());
 }
 

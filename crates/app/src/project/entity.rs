@@ -484,6 +484,10 @@ pub struct OperationDto {
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// Why the last generation failed (#4480); absent - no record, so no
+    /// version bump (the `area` precedent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<super::FailureDto>,
 }
 
 impl MoveDto {

@@ -61,9 +61,11 @@ pub fn points_reached() -> u64 {
 }
 
 /// A cancel point: `Err(GenError::Cancelled)` when this thread's cancel
-/// flag is set.
+/// flag is set. It also counts one step on this thread's progress sink.
 pub fn check() -> Result<(), GenError> {
     PASSED.with(|n| n.set(n.get().wrapping_add(1)));
+    // #4444: a cancel point is also one step of the progress reading.
+    crate::progress::step();
     if requested() {
         return Err(GenError::Cancelled);
     }

@@ -60,6 +60,7 @@ pub mod probe_rec;
 mod program_bounds;
 mod program;
 mod tool_change;
+mod tool_number;
 pub mod trunnion_config;
 mod trunnion_ik;
 pub mod trunnion_mount;
@@ -152,6 +153,13 @@ pub struct Dump<'a> {
     /// `PARAM WcsFlip` with the letters; none writes nothing, so every
     /// stream of an unflipped setup stays byte-identical.
     pub wcs_flip: [bool; 3],
+    /// The setup's part turn (#326 alignment): the 3x3 rotation row by
+    /// row, then its translation, both document frame to setup frame.
+    /// `Some` only for a turned setup: it writes `PARAM PartTurn` and
+    /// `PARAM PartShift`, so a trunnion post can index the table to the
+    /// very turn the toolpaths were made on. `None` writes nothing, so
+    /// every stream of an unturned setup stays byte-identical.
+    pub part_turn: Option<[f64; 12]>,
     /// Stock bounds in mm: left, right, front, back (XY), plus top Z.
     pub stock: [f64; 4],
     pub stock_top_z: f64,
@@ -257,6 +265,7 @@ impl<'a> Default for Dump<'a> {
             wcs_yaw: None,
             wcs_rotation_control: false,
             wcs_flip: [false; 3],
+            part_turn: None,
             stock: [0.0; 4],
             stock_top_z: 0.0,
             stock_bottom_z: None,
@@ -313,6 +322,11 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     out.push(Record::Param { name: "OriginX".into(), value: json!(d.origin[0]) });
     out.push(Record::Param { name: "OriginY".into(), value: json!(d.origin[1]) });
     out.push(Record::Param { name: "OriginZ".into(), value: json!(d.origin[2]) });
+    if let Some(t) = d.part_turn {
+        let words = |v: &[f64]| v.iter().map(|x| format!("{x:.9}")).collect::<Vec<_>>().join(" ");
+        out.push(Record::Param { name: "PartTurn".into(), value: json!(words(&t[..9])) });
+        out.push(Record::Param { name: "PartShift".into(), value: json!(words(&t[9..])) });
+    }
     if let Some(yaw) = d.wcs_yaw.filter(|y| y.is_finite() && y.to_radians().abs() > 1e-9) {
         out.push(Record::Param { name: "WcsYaw".into(), value: json!(yaw) });
         out.push(Record::Param {

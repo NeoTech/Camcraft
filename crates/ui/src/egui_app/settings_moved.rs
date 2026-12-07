@@ -14,6 +14,11 @@ use super::layout;
 use super::settings_window::{self, Section};
 use crate::state::State;
 
+/// #1876: the cadmpeg program row of the Tools and import section.
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "settings_cadmpeg.rs"]
+mod cadmpeg;
+
 /// The Graphics row (it was in the browser's View door, #645).
 pub(crate) const SHOW_ORIGIN_NAMES: &str = "Show origin names";
 /// The Tools and import row (it was in the Import… menu, #889).
@@ -48,7 +53,9 @@ pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
 }
 
 /// The Tools and import section: the holders choice of a tool library
-/// import (`ImportTools`' `holders` parameter, kept in `prefs.json`).
+/// import (`ImportTools`' `holders` parameter, kept in `prefs.json`), and
+/// on the desktop the cadmpeg program of a native CAD import (#1876). The
+/// reset restores the holders choice; an empty cadmpeg field is its default.
 pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     let mut on = state.import_tool_holders;
     let r = layout::check_row(ui, IMPORT_HOLDERS, &mut on).on_hover_text(
@@ -57,6 +64,8 @@ pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     if r.changed() {
         state.set_import_tool_holders(on);
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    cadmpeg::row(ui, state);
     if settings_window::reset_button(ui, "Import the tool holders with the tools.") && !state.import_tool_holders {
         state.set_import_tool_holders(true);
     }

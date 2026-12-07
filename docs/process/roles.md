@@ -44,16 +44,19 @@ skill and this layer disagree, this layer is correct.
   - The merger duties that the setup record gives to it. Without them it
     merges nothing (**One merger for each base branch**).
   - The oversight tick, at each heartbeat: it lists the open `ASK:`
-    comments (**ASK, one time, without a stop**), reads the post-merge run
-    of the head of `main` and the open `main is red` issues, and finds the
-    idle agents (**Waiting is idle**).
+    comments (**ASK, one time, without a stop**), reads each post-merge run
+    (a run that holds, and whether a runner is free: **Post-merge hold**) and the open `main is red`
+    issues, and finds the idle agents (**Waiting is idle**).
   - The idle reminder: for each idle agent that the coordinator did not
     answer, one message to the coordinator with the agent id. The
     maintainer session picks no task and dispatches no agent (role table:
     it orchestrates nothing).
-  - A ready list for the maintainer: each outside PR with a clean counted
-    review on its current head, no open change request, and `MERGEABLE`,
-    with the link of the review. The maintainer merges these PRs by hand.
+  - A ready list for the maintainer: each outside PR that waits for the
+    maintainer with a clean counted review on its current head, no open
+    change request, and `MERGEABLE`, with the link of the review. The
+    maintainer merges these PRs by hand. An ordinary outside pull request and not high risk
+    (a `fix`, `perf`, `refactor`, `feat` or `docs`) waits for `mkinney` or
+    `qsmits`, who merge it themselves; it is not on this list.
   - On an outside PR of that list, the session can resolve the review
     threads that are not `BLOCKER` threads. It never resolves a `BLOCKER`
     thread, and it never merges an outside PR.

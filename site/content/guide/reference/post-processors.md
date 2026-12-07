@@ -40,8 +40,8 @@ tests that behavior. A declaration does not implement controller support.
 | `probeAxisInversion` | Implements verified probing on mirrored machine axes. |
 | `threadHands` | Reads `SpindleDirection` and writes the spindle direction needed for the thread hand. |
 | `workOffsetIndex` | Receives `WorkOffset` as a 1-based number. Without it, offsets 1–6 arrive as `G54`–`G59`. |
-| `manualToolChange` | Array of the manual tool change modes that the post writes, for example `["manual-retract-top"]`. A machine whose `tooling.tool_change` is `manual` or `manual-retract-top` is refused by name unless the post declares that mode. |
-| `workOffsetMax` | Highest supported offset number; default 6. A valid declaration is a whole number from 1 to 255. |
+| `workOffsetMax` | Highest supported offset number; default 6. A valid declaration is a whole number from 1 to 1000. |
+| `failOnWarning` | `true` refuses the complete program if the engine or the script reports a warning. |
 | `continuousThreading` | Implements chip-break dips as one synchronized chain. The controller manual must support synchronization across consecutive blocks. |
 | `rotariesBeforeTraverse` | `true` says the script turns the rotary axes to each section's pose at the safe Z before the first X/Y traverse. The first-traverse check then reads the work at the operation's own pose. Without it, the check reads every pose that the previous program can leave. A user's own script that declares it gets a note on the path. |
 | `uprightReturn` | `true` says the script retracts to a safe height and turns the rotary axes to zero at the start of each section that follows a tilted section, before its first X/Y traverse. Without it, the engine refuses by name a section that starts with no stated angle after a section that left a rotary axis off zero. |
@@ -65,6 +65,16 @@ tests that behavior. A declaration does not implement controller support.
 
 Define `workOffsetName(n)` to show the controller's name for indexed
 offset `n` in the UI. It is a display helper, not a motion hook.
+A part-in-spindle setup posts each section at the work offset of the table
+station of its tool, not at the work offset slot of the setup. The turned
+work offset refusal names that station word. The NC simulation does the
+same for an active part-in-spindle setup: a program that states a station
+word is refused by name (the word, the table tool and the setup, and a
+caller-supplied origin does not lift it), and a word that no station in use
+states is refused as a mismatch that names the station words. The post
+lays such a section on the XZ meridian and mirrors a `+X` station, which the
+simulation frame cannot invert. The posted G-code does not change.
+
 An undeclared `serves` does not admit plasma or EDM work. On other machines,
 the app also checks whether the post uses a milling or turning dialect.
 
@@ -146,6 +156,10 @@ assigning record indices for the trace.
 | `PLASMA KERF… [CONTROL] [PIERCE…] [CUTH…] [DELAY…] [AUTOFEED] [REVERSED]` | Section kerf, heights, delay, compensation and feed mode. Unstated heights and delay belong to controller automation. |
 | `TORCH ON Cid OUTER` / `INNER` / `OPEN`, optionally `PARENTid SMALLfactor` | Start a contour; SMALL is a feed factor multiplied by 1000. |
 | `TORCH OFF Cid` | End the same contour. No rapid is allowed while lit. |
+| `MARK` | One mark (a center punch) at the end of the previous motion record. |
+| `THC OFF` / `THC ON`, `SIGNAL ON` / `SIGNAL OFF name` | Plasma torch height lock and named signals. |
+| `WATERJET [ABRASIVE] [DWELL…] [LAG…]` | A waterjet section's header, before its `SECTION`. |
+| `JET ON Cid OUTER` / `INNER` / `OPEN`, `JET OFF Cid` | Open or close the jet for one contour. |
 | `START X i Y i Z i` / `END` | Legacy position markers, consumed without a hook. |
 
 Cycle types are `SPOT`, `DRILL`, `PECK`, `DEEP`, `TAP`, `FLOATINGTAP`,
@@ -153,7 +167,7 @@ Cycle types are `SPOT`, `DRILL`, `PECK`, `DEEP`, `TAP`, `FLOATINGTAP`,
 or separated keyed words, such as `X1000`, `X 1000`, `X:1000`, or `X=1000`.
 Thread records require `X Y Z EX EY EZ MAJOR MINOR LEAD HEIGHT FIRST MIN
 FINISH ANGLE SPRING PULLOUT HAND`; optional flags are `ALT 1`, `REP 1`,
-and `DIP 1`. LEAD is a decimal millimetre value; ANGLE is degrees.
+`DIP 1` and `AIR 1` (the cycle's rapid infeed is in free air). LEAD is a decimal millimetre value; ANGLE is degrees.
 The other geometry words are micrometres. HAND is `right` or `left`.
 
 ## Properties available to hooks
@@ -169,7 +183,7 @@ The engine applies declared WCS and machine-axis transforms before hooks.
 | `StartX`, `StartY`, `StartZ`; `X`, `Y`, `Z` | Point before the record and its endpoint, in mm. Cycle XYZ is center XY and bottom Z. |
 | `A`, `B`, `C` | Optional commanded angles in degrees. |
 | `IJKIncrement`; `CircularPlane`; `CircularDirection` | Absolute center object `{I,J}`, `{I,K}`, or `{J,K}`; plane `XY`, `XZ`, `YZ`; direction `CW` or `CCW`. |
-| `FeedRate`; `FeedReference` | Feed in mm/min; optional reference `surface`. |
+| `FeedRate` | Feed in mm/min. |
 | `ToolNumber`, `ToolName`, `ToolDiameter`, `ToolKind`, `ToolCornerRadius` | Tool identity and geometry. Corner radius is included only when positive. |
 | `SpindleSpeed`, `SpindleDirection`, `MillSpindle`, `LiveTool` | RPM; optional `reverse` spindle requests; optional `radial` live-tool work. |
 | `WorkOffset`; `OriginX`, `OriginY`, `OriginZ` | Offset index or legacy G-word, and setup origin in mm. |
@@ -267,7 +281,7 @@ the text in this table. Read those names to locate the affected setting.
 | `does not declare afterModes` | Use Continue, select a suitable Between setups mode, or use a post that writes the required stop/home. |
 | `does not declare liveTooling`, `threadHands`, `continuousThreading`, or `millSpindleReverse` | The post cannot express the requested spindle/thread behavior. Select a tested supporting post; do not add a flag alone. |
 | `floatingTapping is not declared` / fine-boring shift or capability | Use a post that implements that cycle. For fine boring, verify the generated lateral shift. |
-| `work offset … is not a work offset number` | Set an integer offset from 1 to 255, subject to the post's limit. |
+| `work offset … is not a work offset number` | Set an integer offset from 1 to 1000, subject to the post's limit. |
 | `does not declare workOffsetIndex` / `expresses work offsets 1-… only` | Select an offset the control/post supports or use a supporting post. |
 | `axisInversion` / `probeAxisInversion` / inverted-axis refusal | Use a post tested for the actual axis configuration. Correct an unsupported machine axis definition. |
 | `WcsRotation Control` / `wcsRotation` | Use Bake into XY or a supported controller and post. Control rotation cannot combine with inverted axes. |

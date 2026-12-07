@@ -8,19 +8,10 @@
 
 use super::common::law_measure::measure;
 use super::fixture::{R, STEP, parts, planned_deg, spec_round, stock};
-use super::k4_order_link::cuts_path_with;
-use camcraft_motion::geo2d::{Point2, Region};
-use camcraft_pathkernel::load::{LoadControl, LoadStage, Reach, StockRead, Trochoid};
+use super::k4_order_link::{Left, cuts_path_with};
+use camcraft_motion::geo2d::Point2;
+use camcraft_pathkernel::load::{LoadControl, LoadStage, Reach, Trochoid};
 use camcraft_pathkernel::order::StartSide;
-
-/// The material that the tool can cut: the stock box less the part.
-struct Left(Region, Region);
-
-impl StockRead for Left {
-    fn material_at(&self, p: Point2) -> Option<bool> {
-        Some(self.0.contains(p) && !self.1.contains(p))
-    }
-}
 
 /// For each part and side, without load control (`None`: the K4 plan,
 /// each cut above the limit named) and with constant engagement:
@@ -33,8 +24,10 @@ impl StockRead for Left {
 /// starts: there the kernel's read and the meter of #4154 differ
 /// (follow-up issue named in the decision file). Since #4254 a link comes
 /// in to such a start from the air, at depth: the approach is a stretch of
-/// a link, and the load stage reads the cuts only, so its moves above the
-/// limit are not named yet (#4272; before #4254 the Outside rows were
+/// a link, and the control of the load stage reads the cuts only, so its
+/// moves above the limit are not in the records of this table. The link
+/// read of the load stage names them (#4272, `LoadStage::read_links`,
+/// pinned in `k4_order_link.rs`; before #4254 the Outside rows were
 /// [402, 145, 13], [334, 118, 74] on the disc and [724, 167, 3],
 /// [678, 143, 66] on the dog bone; with #4253 the disc row with constant
 /// engagement read [337, 118, 77], #4269). The path is the cuts-only path

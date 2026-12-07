@@ -175,6 +175,15 @@ unstated capability into existence.
     `-L..L` - the FULL stroke each way, never the machine-frame band
     (`-500..0` for a 500 mm column refuses every retract above the
     work origin, #457; the Tormach files follow the same rule).
+  - linear only: `stroke` (#5767) - a number above zero, mm
+    (unit-scaled): the physical length of the slide. `travel` judges each
+    position; `stroke` judges the SPAN of every position that a program
+    reaches in one set-up (one work origin), so X-300 to X+300 is refused
+    on a 500 mm slide although both ends are inside `-500..500`. Leave it
+    out where the length has no public source; no span is judged then. A
+    zero, a negative or a non-number refuses the file, naming the axis.
+    Where `stroke` is stated, a program that fits still gets a note: the
+    file does not say where the preset stands on the slide.
   - linear only: `direction` `1` | `-1` (#373) - which way the slide
     moves for a + command; absent or null is `1`, and anything else
     refuses the file NAMING the axis. The program frame stays standard
@@ -268,7 +277,16 @@ unstated capability into existence.
     output - only a stated `true` lets the Grbl 1.1 post write `M4` for
     a reverse section, and unstated or `false` keeps its refusal by
     name; no shipped file states it); and
-    `tool_station { max_tool_length, max_tool_diameter, coolants }`.
+    `tool_station { max_tool_length, max_tool_diameter, coolants,
+    change_drop, change_reach }`. `change_drop` (optional, a length of 0
+    or more, anything else refuses the file by name) is how far an
+    automatic change pulls a tool's gauge line below the spindle nose at
+    the bottom of its stroke - a side-mount arm pulls the tool down out
+    of the taper before it turns; `change_reach` is how far the
+    changer's own steel stands below the nose there. On a machine with a
+    rotary that turns the work, the program gate judges each change
+    against the swept work like an index (`posting_index_swing`);
+    unstated, changes are not judged.
     Separately from first-match, the checker also COUNTS (M5.3 C):
     `Machine.spindles` is how many head parts anywhere in the tree
     state a spindle — the handoff gate reads it (`PART TRANSFER` to a

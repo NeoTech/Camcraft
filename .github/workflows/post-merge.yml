@@ -10,13 +10,11 @@
 # another run and nothing is cancelled, so a red run names exactly its own
 # commit. Runs can finish out of order: the report job runs one at a time and
 # skips a commit older than the last reported one (post-merge-report.sh).
-# Sharing the runners with the cut: this workflow yields. A run skips itself
-# (green, with a notice) while a cut.yml run is queued or running or a
-# release/vX.Y.Z PR from this repo is open (.github/scripts/post-merge-skip.sh).
-# The release gate of the cut covers main's state then.
+# A cut does not stop this gate (#5684): main keeps merging and testing while
+# one runner with camcraft-cut runs the cut gate.
 # A push whose commit changes only docs or process paths (site/, docs/, *.md,
-# .claude/) skips too (#4054): no code changed, the previous run covers it. A
-# dispatch always runs.
+# .claude/) skips (#4054, .github/scripts/post-merge-skip.sh): no code
+# changed, the previous run covers it. A dispatch always runs.
 # Reporting: one rolling issue "main is red (post-merge gate)", opened or
 # commented on when red, closed when green (.github/scripts/post-merge-report.sh).
 # A runner stall (#3303: a STALL row, or the step timeout, and no FAIL row)
@@ -55,8 +53,6 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
-      actions: read
-      pull-requests: read
     outputs:
       skipped: ${{ steps.yield.outputs.skip }}
       # The machine of this run: the report names it in a runner stall (#3303).
@@ -68,12 +64,10 @@ jobs:
           # Two commits: the yield step diffs the commit against its parent.
           fetch-depth: 2
           persist-credentials: false
-      - name: Yield to a cut
+      - name: Skip a commit with no code change
         id: yield
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           if reason=$(bash .github/scripts/post-merge-skip.sh); then

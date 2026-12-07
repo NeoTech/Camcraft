@@ -100,7 +100,9 @@ fn title_bar_shows_update_notice_when_newer_release_is_injected_and_opens_notes_
     // The ribbon's top band, under the menu bar (#4484).
     let bar = super::panes::menu_bar_h(&super::theme::current());
     assert!(
-        notice_rect.top() >= bar && notice_rect.bottom() <= 31.0 + bar,
+        // #5500: the tab row of the ribbon card, a card gap under the bar.
+        notice_rect.top() >= bar
+            && notice_rect.bottom() <= bar + 8.0 + super::panes::RIBBON_GAP_Y + super::theme::current().ribbon_tab_h,
         "notice sits in top band: {notice_rect:?}"
     );
     assert!(

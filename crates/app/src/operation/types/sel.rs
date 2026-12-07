@@ -408,4 +408,7 @@ pub enum OpStatus {
     /// Cached, but some input moved. The path on screen may not match the
     /// model or tool behind it.
     Stale,
+    /// A `GenFailure` record applies to the live inputs (#4480): any old
+    /// cache is not current, and the post refuses the operation.
+    Failed,
 }

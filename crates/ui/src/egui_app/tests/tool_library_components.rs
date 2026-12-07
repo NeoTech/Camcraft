@@ -167,7 +167,7 @@ fn corner(h: &H, name: &str) -> f64 {
 fn user_holder(id: &str, name: &str) -> LibraryComponent {
     let (c, geometry) = holder();
     let component = ToolComponent::new(id, name, c.kind().clone()).expect("user holder");
-    LibraryComponent { component, geometry }
+    LibraryComponent::new(component, geometry)
 }
 
 /// "My library" lists the built-in holders and the user's file; deleting
@@ -204,7 +204,7 @@ fn the_compatible_filter_shows_the_bodies_that_take_an_insert() {
     let dir = lib_dir("compatible");
     let own: Vec<LibraryComponent> = [holder(), fly("fly-25", 12.5), insert("CCMT09T304")]
         .into_iter()
-        .map(|(component, geometry)| LibraryComponent { component, geometry })
+        .map(|(component, geometry)| LibraryComponent::new(component, geometry))
         .collect();
     if let Err(e) = store::save(&lib_file(&dir), &own) {
         panic!("library file: {e}");
@@ -313,7 +313,7 @@ fn a_newer_library_copy_syncs_into_the_document_and_its_tools() {
     assert!(saved.iter().any(|c| c.component.id() == INSERT), "the file holds the insert");
     assert!(shows(&h, "up to date"), "the row is linked to its library copy");
     let (c, g) = insert("CCMT09T308");
-    if let Err(e) = store::put(&lib_file(&dir), LibraryComponent { component: c, geometry: g }) {
+    if let Err(e) = store::put(&lib_file(&dir), LibraryComponent::new(c, g)) {
         panic!("library file: {e}");
     }
     h.state_mut().state.reload_component_library();

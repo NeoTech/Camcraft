@@ -95,6 +95,7 @@ fn params(top: f64, stepdown: f64, tool_diameter: f64) -> ContourParams {
         blend_turns: false, blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 

@@ -92,7 +92,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     let op = model::operation_of(w, e);
     let warnings = model::toolpath_of(w, e).map_or(0, |t| t.warnings.len());
     let needs_review = model::operation_meta_of(w, e).needs_review;
-    json!({
+    let mut v = json!({
         "name": model::operation_label(w, key, e),
         "key": key,
         "kind": op.as_ref().map(|o| o.params.kind().info().label),
@@ -106,7 +106,12 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "params": op.as_ref().map(|o| project::params_to_json(&o.params)),
         // #1862: an operation on a DXF profile says what it is checked against.
         "checks_against": op.as_ref().and_then(|o| crate::sketch_model::checked_against(w, o)),
-    })
+    });
+    // #4480: why a failed operation failed; the key is absent otherwise.
+    if let Some(f) = api::failure_view(w, e, status) {
+        v["failure"] = f;
+    }
+    v
 }
 
 /// #1162: the document's mounted machine, its whole definition, so an
@@ -298,6 +303,7 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             }
             // #3449: every accepted field, optional ones and enum values too.
             let traced = super::kind_fields::complete(&key, &defaults, &mut fields);
+            super::kind_ranges::annotate(&key, &mut fields); // #5639
             let mut kind = json!({
                 "label": k.label,
                 "key": key,
@@ -320,7 +326,7 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
     let kinds = super::compact::filter_kinds(kinds, a)?;
     Ok(json!({
         "kinds": kinds,
-        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
+        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
     }))
 }
 
@@ -341,14 +347,6 @@ fn start_exit(k: &KindInfo) -> Value {
     out
 }
 
-pub(super) fn list_tool_catalog(_env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    let tools: Vec<Value> = crate::tools::catalog()
-        .iter()
-        .map(|(n, t)| json!({ "name": n, "definition": project::tool_to_json(t) }))
-        .collect();
-    Ok(json!({ "tools": tools }))
-}
-
 /// One verifier warning as data. Exhaustive on purpose: a new warning
 /// kind fails to compile here until it says what it is called.
 pub(super) fn finding(op: &str, w: &Warning) -> Value {
@@ -359,6 +357,7 @@ pub(super) fn finding(op: &str, w: &Warning) -> Value {
         Warning::HolderHit { at, .. } => ("holder_hit", *at),
         Warning::SweepHit { at, .. } => ("sweep_hit", *at),
         Warning::RapidInStock { at } => ("rapid_in_stock", *at),
+        Warning::CenterCutPlunge { at } => ("center_cut_plunge", *at),
         Warning::RapidInPart { at } => ("rapid_in_part", *at),
         Warning::FirstTraverseLow { at, .. } => ("first_traverse_low", *at),
         Warning::FirstTraverseUnderTable { at, .. } => ("first_traverse_under_table", *at),
@@ -433,6 +432,8 @@ mod tests {
         for (warning, kind, message) in [
             (Warning::RapidInPart { at: 7 }, "rapid_in_part", "tool meets the part on rapid move 7"),
             (Warning::RapidInStock { at: 7 }, "rapid_in_stock", "rapid move 7 travels through stock (below the clearance plane, or at it below the stock top)"),
+            // #5681: law (d4), a face mill's plunge into stock.
+            (Warning::CenterCutPlunge { at: 7 }, "center_cut_plunge", "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, or a centre-cutting tool"),
         ] {
             let f = finding("op", &warning);
             assert_eq!(f["kind"], kind, "{f}");

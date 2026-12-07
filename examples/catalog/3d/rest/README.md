@@ -54,7 +54,7 @@ this on the committed program.
 
 - NC line 1573 starts `3D Pocket D6 rest`. It has no level at `Z16`: the
   12 mm tool cleared it. Its first level is at `Z14`, in the channel only.
-  Its last level, at `Z4.2`, starts at NC line 2580.
+  Its last level, at `Z4.2`, starts at NC line 2263.
 - The 6 mm program is 1,421 mm of cut, about 1.7 minutes. The 12 mm program
   is 7,581 mm, about 7.8 minutes. The rest pass does not cut the large open
   areas again.

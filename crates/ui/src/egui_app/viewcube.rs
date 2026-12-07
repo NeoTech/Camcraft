@@ -30,6 +30,7 @@ pub(crate) use super::viewport_bar::Nav;
 #[cfg(test)]
 pub(crate) use super::viewport_bar::pick_through_label;
 use super::viewport_bar;
+use super::viewport_toolbar;
 use crate::actions;
 use crate::state::State;
 use crate::viewport::Camera;
@@ -97,7 +98,7 @@ const FACE_QUADS: [[usize; 4]; 6] = [
 /// the ribbon, plus the margin on each side.
 #[must_use]
 pub(crate) fn min_width() -> f32 {
-    CUBE_PX.max(viewport_bar::BAR_W) + 2.0 * MARGIN
+    CUBE_PX.max(viewport_bar::COMPACT_W) + 2.0 * MARGIN
 }
 
 pub(crate) struct Hud {
@@ -126,6 +127,13 @@ impl Hud {
     /// Corner furniture with optional expanded Move / Rotate strip in `bar`.
     #[must_use]
     pub fn with_controls(pane: egui::Rect, expanded: bool) -> Option<Hud> {
+        Self::with_items(pane, expanded, &viewport_toolbar::DEFAULT)
+    }
+
+    /// The furniture with the person's toolbar buttons (#5892): the bar is
+    /// as wide as its buttons, or the Display button alone when they do not fit.
+    #[must_use]
+    pub fn with_items(pane: egui::Rect, expanded: bool, items: &[Nav]) -> Option<Hud> {
         if pane.width() < min_width() || pane.height() < 260.0 {
             return None;
         }
@@ -137,9 +145,10 @@ impl Hud {
             egui::pos2(pane.max.x - DISC_MARGIN_RIGHT - DISC_PX, pane.min.y + DISC_MARGIN_TOP),
             egui::vec2(DISC_PX, DISC_PX),
         );
-        let base = viewport_bar::bar_rect(pane);
-        let bar = viewport_bar::panel_rect(pane, expanded);
-        let nav = viewport_bar::buttons(base);
+        let n = items.len();
+        let base = viewport_bar::bar_rect_for(pane, n);
+        let bar = viewport_bar::panel_rect_for(pane, expanded, n);
+        let nav = viewport_bar::buttons_for(base, items);
         let controls = expanded.then(|| viewport_bar::controls_rect(bar));
         Some(Hud { cube, disc, bar, nav, controls })
     }
@@ -263,7 +272,7 @@ pub(crate) fn click(state: &mut State, h: &Hud, p: egui::Pos2) -> bool {
     // the cube's volume - the raycast must never outrank the button.
     for (kind, r) in &h.nav {
         if r.contains(p) {
-            viewport_bar::act(state, *kind);
+            viewport_toolbar::press(state, *kind);
             return true;
         }
     }
@@ -351,6 +360,22 @@ pub(crate) fn draw(
             .circle_filled(point_screen(cam, h, q), 3.0, super::theme::current().viewport_hover);
     }
 
+    // #5495: the caption under the disc names the WCS and the view.
+    // Centred on the disc, so it may span twice the room to the pane's
+    // right edge; a longer one is cut.
+    let ink_caption = super::ground_ink::hint_ink(&super::theme::current());
+    let max_w = 2.0 * (DISC_MARGIN_RIGHT + DISC_PX * 0.5);
+    let text = caption::caption_fit(state, cam, max_w, |t| {
+        ui.painter().layout_no_wrap(t.to_owned(), font.clone(), ink_caption).size().x
+    });
+    ui.painter().text(
+        egui::pos2(h.disc.center().x, h.disc.max.y + 2.0),
+        egui::Align2::CENTER_TOP,
+        text,
+        font.clone(),
+        ink_caption,
+    );
+
     viewport_bar::draw(ui, h.bar, &h.nav, state, hover);
 }
 
@@ -363,3 +388,6 @@ fn label_font(ui: &egui::Ui, font: egui::FontId) -> egui::FontId {
 
 #[path = "viewcube_label.rs"]
 pub(crate) mod label;
+
+#[path = "viewcube_caption.rs"]
+pub(crate) mod caption;

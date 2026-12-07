@@ -78,8 +78,9 @@ filter by default, the exact fn name with `--exact`. A match that is
 
 `cargo xtask release` cuts a release (xtask/src/release*.rs, #749):
 preflight, the release gate tier (in process), version bump, commits
-(`--no-tag` on a `release/vX.Y.Z` branch: no tag - main is tagged after the
-release PR merges, AGENTS.md "A cut goes PR review"), release build of the
+(`--no-tag` on a `release/vX.Y.Z` branch: no tag - `cut.yml` tags the gated
+tip of that branch, AGENTS.md "A cut goes split -> gate -> tag -> merge
+back"), release build of the
 product packages, signing (Windows, if configured), the portable zip (the
 section below, `cargo xtask package`) and, on request, the installer
 (Windows). On Linux and macOS the packaging phase runs that OS's

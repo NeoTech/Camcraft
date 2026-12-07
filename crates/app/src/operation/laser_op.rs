@@ -43,6 +43,7 @@ pub(super) fn seed_laser_profile(c: &Carried) -> OpParams {
         pierce_time: 0.5,
         linearize: None,
         picks: crate::path_picks::PathPicks::default(),
+        finish: crate::sheet::ContourFinish::default(),
     })
 }
 
@@ -91,6 +92,7 @@ pub fn laser_params(op: &LaserOp, tool: &Tool, hs: &ResolvedHeights, model_exces
         clearance_z: hs.clearance,
         cut_z: top,
         model_excess,
+        finish: op.finish,
     })
 }
 

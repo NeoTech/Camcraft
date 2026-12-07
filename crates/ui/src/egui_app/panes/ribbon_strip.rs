@@ -1,5 +1,7 @@
-//! The ribbon strip: the tab band, the painted cells, captions, dividers,
-//! the door dropdowns and the build badge, split from panes.rs (#4393); our own design notes.
+//! The ribbon strip: one card (#5500, revD) with the tab row, the painted
+//! cells of the active workflow tab, captions under the groups, dividers,
+//! the door dropdowns and the build badge, split from panes.rs (#4393);
+//! our own design notes and the revD mockups of 2026-11-29.
 
 use egui::{Rect, Sense, Ui};
 
@@ -9,54 +11,132 @@ use crate::state::State;
 use crate::egui_app::icons::IconSet;
 use crate::egui_app::layout;
 use crate::egui_app::painted;
-use crate::egui_app::theme::Tokens;
+use crate::egui_app::theme::{self, Tokens};
+use crate::egui_app::workspace::card_shadow;
 
-use super::cmd::{Cmd, ribbon_plan, text_of, tip_of};
+use super::cmd::{Cmd, text_of, tip_of};
 use super::gates::{enabled, follow_gate, icon_of, toggled};
-use super::mode_tabs::ribbon_tabs;
+use super::mode_tabs::tab_row;
 use super::ribbon_layout::{ribbon_cells, view_rows_of};
 use super::run::{run_cmd, toggle_pin};
 use super::section_drop::section_drop;
+use super::workflow::{door_tab, tab_plan};
 
-/// The ribbon strip: painted cells over a fixed-height top panel. Group
-/// captions and hairline dividers match imgui's layout math, the cells
-/// themselves are painted::cell - all from `ribbon_cells`'s geometry.
-/// Since M-g each cell carries its bundled glyph (the retired imgui
-/// ribbon's Item.icon table), or the painted fallback headless.
+/// The gap between the ribbon card and the window's side edges: the
+/// central panel's side margin, so the ribbon card and the cards under it
+/// line up (revD).
+const CARD_SIDE: f32 = 8.0;
+/// The gap above and below the ribbon card. revD shows 6 and 8; 2 keeps
+/// the 1366 x 768 page laws (the Contour page's Boundary row above its
+/// footer), which had 5 points of room for the whole card.
+pub(in crate::egui_app) const RIBBON_GAP_Y: f32 = 2.0;
+
+/// The window height under which the ribbon drops its row of group names:
+/// below revD's 768 (less a test harness's 16-point frame margin) the
+/// pages under it keep their room (the 1280 x 720 page laws), and the
+/// buttons, their labels and the tabs stay.
+pub(in crate::egui_app) const CAPTIONS_FROM_H: f32 = 740.0;
+
+/// The ribbon panel's height in a window `window_h` tall: the card
+/// (`theme::ribbon_h`, without the group-name row below
+/// `CAPTIONS_FROM_H`) and `RIBBON_GAP_Y` above and below it (the gap to
+/// the application bar and to the cards under it).
+#[cfg(test)]
+#[must_use]
+pub fn ribbon_panel_h(pal: &Tokens, window_h: f32) -> f32 {
+    ribbon_panel_h_for(pal, window_h, false)
+}
+
+/// `ribbon_panel_h` with the fold state (#5499): a folded ribbon is its
+/// tab row and the gaps; the view gains the rest.
+#[must_use]
+pub fn ribbon_panel_h_for(pal: &Tokens, window_h: f32, folded: bool) -> f32 {
+    if folded {
+        return pal.ribbon_tab_h + 2.0 * RIBBON_GAP_Y;
+    }
+    let card = if window_h >= CAPTIONS_FROM_H {
+        theme::ribbon_h(pal)
+    } else {
+        theme::ribbon_h(pal) - pal.ribbon_caption_gap - pal.ribbon_caption_row_h
+    };
+    card + 2.0 * RIBBON_GAP_Y
+}
+
+/// The ribbon card inside the panel rect `panel`.
+#[must_use]
+pub(in crate::egui_app) fn card_rect(panel: Rect) -> Rect {
+    Rect::from_min_max(
+        egui::Pos2::new(panel.left() + CARD_SIDE, panel.top() + RIBBON_GAP_Y),
+        egui::Pos2::new(panel.right() - CARD_SIDE, panel.bottom() - RIBBON_GAP_Y),
+    )
+}
+
+/// The ribbon: the ground of the panel, then one card with the shadow,
+/// the corner radius and the rim of the Browser and Properties cards
+/// (`workspace::cards`). In the card, the tab row and the active tab's
+/// cells, all from `ribbon_cells`'s geometry. Each cell carries its
+/// bundled glyph, or the painted fallback headless.
 pub fn ribbon(
     ui: &mut Ui,
     state: &mut State,
     pal: &Tokens,
     icons: Option<&IconSet>,
 ) {
-    let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
-    painted::strip_bg(ui.painter(), rect, pal);
+    let panel = Rect::from_min_size(ui.cursor().min, ui.available_size());
+    let rect = card_rect(panel);
+    // The group names stand under the buttons when the panel holds their
+    // row (`ribbon_panel_h`); the panel's own edge may take a point or two.
+    let captioned = rect.height() + pal.ribbon_caption_row_h * 0.5 >= theme::ribbon_h(pal);
+    {
+        let p = ui.painter();
+        p.rect_filled(panel, 0.0, pal.viewport);
+        let r = egui::CornerRadius::same(pal.radius_window);
+        p.add(egui::Shape::Rect(card_shadow(pal).as_shape(rect, r)));
+        p.rect(rect, r, pal.ink, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+    }
     let base = ui.scope_id().with("ribbon");
-    // The workspace tabs sit above the cells: the
-    // active machine mode is one click away, and the switch is the same
-    // undoable `LoadBuiltinMachine` the Machine door queues.
+    let machine = camcraft_app::machine::kind_of(&state.world);
+    // Opening an operation selects the tab of its family (view state); a
+    // door that is open stands on its own tab.
+    let op = state.op_ui.name.clone();
+    let kind = state.op_ui.params.kind();
+    state.ribbon_view.follow(&op, kind);
+    if let Some(tab) = door_tab(state) {
+        state.ribbon_view.tab = Some(tab);
+    }
     let band = Rect::from_min_max(
         rect.min,
         egui::Pos2::new(rect.right(), rect.top() + pal.ribbon_tab_h),
     );
-    let tabs_right = ribbon_tabs(ui, state, pal, rect, band);
+    // #5499: S puts the focus in the command search (no text field typing).
+    super::ribbon_search_ui::take_key(ui, state);
+    // The tabs and their "»" door stop left of the search field and Fold.
+    let right = band.right() - super::ribbon_search_ui::reserved_width(ui, pal, band);
+    let tabs_right = tab_row(ui, state, pal, band, right);
+    // #5499: the command search and Fold / Open stand at the band's right.
+    let right_left = super::ribbon_search_ui::right_end(ui, state, pal, icons, band, tabs_right + pal.item_spacing_x);
     // #5232: Settings, Home and Donate moved to the application bar; the
-    // update notice keeps the band's right end.
+    // update notice keeps the band's right end, left of the search.
     crate::egui_app::update_notice::draw(
         ui,
         state,
         pal,
         band,
         tabs_right + pal.item_spacing_x,
-        band.right() - pal.item_spacing_x,
+        right_left - pal.item_spacing_x,
     );
+    // A folded ribbon is its tab row (#5499): no cells, captions or doors.
+    if state.ribbon_view.folded {
+        super::mode_tabs::close_doors(state);
+        ui.allocate_rect(panel, Sense::hover());
+        return;
+    }
     let body = Rect::from_min_max(egui::Pos2::new(rect.left(), band.bottom()), rect.max);
-    // The plan is read fresh every frame from the two facts it is a
-    // function of - the document's machine and its pins (M6.2). No
-    // cached shape: a machine mount or an unpin cannot leave a stale
-    // group standing.
-    let machine = camcraft_app::machine::kind_of(&state.world);
-    let plan = ribbon_plan(machine, &camcraft_app::ribbon::pinned_of(&state.world));
+    // The plan is read fresh every frame from the facts it is a function
+    // of - the tab, the document's machine and its pins (M6.2). No cached
+    // shape: a machine mount or an unpin cannot leave a stale group.
+    let tab = state.ribbon_view.active(machine);
+    let plan = tab_plan(tab, machine, &camcraft_app::ribbon::pinned_of(&state.world));
     let (cells, captions, dividers, drops) = ribbon_cells(rect, pal, &plan);
     // Self-heal first: a folded-away door (window widened, pin moved a
     // cell inline, document swapped) must not leave `ribbon_more`
@@ -116,8 +196,10 @@ pub fn ribbon(
     // narrow cell that already names its section, so its caption is
     // skipped rather than run under the neighbour's.
     let caption_top = body.top() + pal.ribbon_cell_top_gap + pal.cell_h + pal.ribbon_caption_gap;
-    for (mid, width, title) in captions {
-        painted::caption(ui, mid, width, title, body, pal, caption_top);
+    if captioned {
+        for (mid, width, title) in captions {
+            painted::caption(ui, mid, width, title, body, pal, caption_top);
+        }
     }
     // The dividers part the cells and stop above the caption row: a
     // caption may bleed GAP / 2 past its span (ribbon_layout, #659).
@@ -198,5 +280,5 @@ pub fn ribbon(
             );
         }
     }
-    ui.allocate_rect(rect, Sense::hover());
+    ui.allocate_rect(panel, Sense::hover());
 }

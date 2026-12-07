@@ -93,16 +93,11 @@ SOFTWARE.
 
 `egui`, `egui-winit`, `egui-wgpu` (and their `epaint`/`efonts` internals)
 are licensed MIT OR Apache-2.0; we accept the MIT option, text below.
-`egui_dock` is MIT with its own copyright line, also below. Retained as a
-license condition, same posture as the clipper2-rust notice.
+Retained as a license condition, same posture as the clipper2-rust notice.
 
 MIT License (egui core)
 
 Copyright (c) 2018-2021 Emil Ernerfeldt <emil.ernerfeldt@gmail.com>
-
-MIT License (egui_dock)
-
-Copyright (c) 2022 Adam Gąsior
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -139,7 +134,6 @@ The patched egui crates keep egui's licence: MIT OR Apache-2.0, and the egui
 notice above applies. The dev-only `egui_kittest` is the unchanged
 crates.io 0.37.0 (MIT OR Apache-2.0); it is not in the shipped binary. The patched winit is Apache-2.0, copyright the winit
 contributors; the Apache License 2.0 text is in the solidcore section below.
-`egui_dock` stays the unchanged crates.io 0.22.0 (MIT, notice above).
 
 ## tracing stack (terminal diagnostics, crates/app/src/logging.rs - #163)
 

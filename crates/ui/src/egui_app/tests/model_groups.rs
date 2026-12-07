@@ -3,7 +3,8 @@
 //! Provenance: CamCraft's own UI tests over the app's group commands.
 
 use crate::state::{
-    CommandKind, ModelGroupAction, ModelGroupPicker, State, TreeMenuTarget, UiTarget,
+    CommandKind, LayoutRequest, ModelGroupAction, ModelGroupPicker, Panel, State,
+    TreeMenuTarget, UiTarget,
 };
 use camcraft_app::commands::{CreateModelGroup, ImportModel, TagFixture};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -55,6 +56,7 @@ fn tree_click(label: &str) -> painted::TreeHit {
         kind: painted::Kind::ModelGroup(false),
         icon: None,
         badge: None,
+        state: None,
         selected: false,
         hidden: false,
         depth: 1,
@@ -231,6 +233,8 @@ fn menus_open_ordered_choosers_and_group_delete_keeps_models() {
             .map(|(label, _)| label.as_str())
             .collect::<Vec<_>>(),
         [
+            "Model",
+            "Duplicate model",
             "Fixture",
             "Use as fixture",
             "Delete",
@@ -240,7 +244,7 @@ fn menus_open_ordered_choosers_and_group_delete_keeps_models() {
         ],
     );
     assert!(matches!(
-        &rows[5].1,
+        &rows[7].1,
         Some(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
             key: row_key,
             members,
@@ -326,6 +330,36 @@ fn paste_operation_names_skip_group_and_operation_labels() {
     shell.state.paste_operation();
     shell.state.drain_actions();
     assert!(model::find_by_name(&shell.state.world, "Contour1 Copy 3").is_some());
+}
+
+#[test]
+fn duplicate_model_reopens_a_closed_properties_panel() {
+    let mut harness = shell_harness();
+    harness
+        .state_mut()
+        .dock
+        .apply(LayoutRequest::Toggle(Panel::Properties));
+    harness.run_steps(2);
+    assert!(
+        !harness.state().dock.is_open(&Tab::Properties),
+        "Properties starts closed"
+    );
+
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::DuplicateModel("Block".to_string()));
+    harness.run_steps(3);
+
+    assert!(
+        harness.state().dock.is_open(&Tab::Properties),
+        "duplicating a model opens Properties"
+    );
+    assert!(matches!(
+        harness.state().state.pane_target(),
+        UiTarget::Model(name) if name == "Block (2)"
+    ));
 }
 
 #[test]
