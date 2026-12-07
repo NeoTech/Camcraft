@@ -106,6 +106,10 @@ impl Shell {
         // File work is the real thing: New/Model/Project/Save/Save As on the ribbon
         // queue the shared command kinds, rfd picks the path, State::run
         // does the work - the machinery was never egui's to rebuild.
+        // #853: read CAMCRAFT_LANG and the system locale before the
+        // preferences file. A stored tag wins only when the env did not name
+        // one; headless suites call State directly and keep English.
+        camcraft_i18n::init_from_env();
         let mut state = State::new();
         // #2257: generate on a worker so the viewport shows its progress.
         state.gen_jobs.background = true;
@@ -247,6 +251,7 @@ impl Shell {
             Some(device.limits().max_texture_dimension_2d as usize),
         );
         theme::apply(&self.egui_ctx);
+        crate::egui_app::fonts::install(&self.egui_ctx);
 
         self.window = Some(window);
         self.device = Some(device);
