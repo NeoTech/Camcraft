@@ -2184,6 +2184,9 @@ pub struct State {
     /// #1874: a STEP import that waits for its length unit (the prompt
     /// shows while it is set). View state, never on the history.
     pub step_units_ask: Option<StepUnitsAsk>,
+    /// Later files that wait for their unit question, in the order they were
+    /// opened (#3659); each is asked after the answer to the one before.
+    pub step_units_waiting: std::collections::VecDeque<StepUnitsAsk>,
     /// #1874: the unit chosen for the next import of that file.
     pub(crate) step_units_next: Option<(PathBuf, camcraft_app::units::Unit)>,
     /// #1054: the STEP facet budget the next import runs under (an import
@@ -2661,6 +2664,7 @@ impl State {
             pocket_scan: PocketScan::default(),
             import_as_fixture: None,
             step_units_ask: None,
+            step_units_waiting: std::collections::VecDeque::new(),
             step_units_next: None,
             step_budget: StepBudgetUi::default(),
             vouch_by: String::new(),
@@ -4658,6 +4662,8 @@ impl State {
                 self.import_started = None;
                 self.status = String::from("import failed: worker lost");
                 diag_warn!("import: worker thread exited without a result");
+                // The questions that waited behind this import are not lost.
+                self.promote_step_units_question();
             }
             None => {}
         }
@@ -4699,6 +4705,7 @@ impl State {
         self.import_started = None;
         self.import_as_fixture = None;
         self.step_units_ask = None;
+        self.step_units_waiting.clear();
         self.step_units_next = None;
     }
 

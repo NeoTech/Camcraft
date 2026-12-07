@@ -291,7 +291,8 @@ fn post_each(
             None => script_of(&m.post).map(|(label, text)| (Some(label), text))?,
         });
     }
-    let streams = super::op_streams_by(world, explicit.is_none())?;
+    // #5769: an explicit script's own first-traverse order, not the mounts'.
+    let streams = super::op_streams_through(world, explicit.is_none(), &|_| explicit.map(|(_, c)| c.to_owned()))?;
     // #1190: each mount's own script opens only what a lathe may run;
     // #1232: and writes only for a machine kind it serves.
     let mut unserved = Vec::new();

@@ -90,7 +90,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
 fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
     let w = &env.world;
     let op = model::operation_of(w, e);
-    let warnings = model::toolpath_of(w, e).map_or(0, |t| t.warnings.len());
+    let warnings = operation::first_traverse_entity_warnings(w, e).len();
     let needs_review = model::operation_meta_of(w, e).needs_review;
     let mut v = json!({
         "name": model::operation_label(w, key, e),
@@ -308,6 +308,13 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             // #3449: every accepted field, optional ones and enum values too.
             let traced = super::kind_fields::complete(&key, &defaults, &mut fields);
             super::kind_ranges::annotate(&key, &mut fields); // #5639
+            if key == "drill"
+                && let Some(top) = fields.iter_mut().find(|f| f["name"] == "top_z")
+            {
+                top["description"] = json!(
+                    "R plane (feed starts here): where the canned cycle rapid stops and feed begins, not the hole mouth; defaults to 2 mm above model top for approach clearance and tap run-in."
+                );
+            }
             let mut kind = json!({
                 "label": k.label,
                 "key": key,
@@ -322,6 +329,10 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             }
             if !k.mounts_tool() {
                 kind["note"] = json!("mounts no library tool: add_operation takes no \"tool\" for this kind");
+            } else if key == "drill" {
+                kind["note"] = json!(
+                    "top_z is the drilling cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top."
+                );
             }
             kind
         })
@@ -404,9 +415,11 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     for key in &scope {
         let Some(e) = model::find_by_name(&env.world, key) else { continue };
         let label = model::operation_label(&env.world, key, &e);
-        if let Some(t) = model::toolpath_of(&env.world, &e) {
-            findings.extend(t.warnings.iter().map(|w| finding(&label, w)));
-        }
+        findings.extend(
+            operation::first_traverse_entity_warnings(&env.world, &e)
+                .iter()
+                .map(|w| finding(&label, w)),
+        );
     }
     // #3456: a program law's warning (a plasma tip-up, a kerf crossing)
     // names its op but no move; the law decides it holds nothing.

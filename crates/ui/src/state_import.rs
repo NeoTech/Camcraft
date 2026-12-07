@@ -11,6 +11,12 @@ impl State {
     /// Called on this thread when a worker result arrives (or inline
     /// fallback completes). Execution stays a normal history command.
     pub(super) fn finish_import(&mut self, result: Result<ImportModel, CommandError>) {
+        self.finish_import_inner(result);
+        // #3659: the next unit question comes after this import has landed.
+        self.promote_step_units_question();
+    }
+
+    fn finish_import_inner(&mut self, result: Result<ImportModel, CommandError>) {
         // #662: the file a landed import came from joins the recent models.
         let file = self.import_file.take();
         let secs = self

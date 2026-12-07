@@ -54,9 +54,12 @@ fn assert_modal_layout(h: &H, id: &str, who: &str, anchors: &[&str], dismiss: &s
     let Some(modal) = modal else { panic!("{who}: modal area is not laid out") };
     assert!(screen.contains_rect(modal), "{who}: {modal:?} leaves the screen {screen:?}");
     assert_stack_in(h, modal, who, anchors);
-    let body = h.get_by_label(anchors[0]).parent().unwrap_or_else(|| panic!("{who}: missing modal body"));
-    let button = body.get_by_role_and_label(egui::accesskit::Role::Button, dismiss).rect();
-    assert!(modal.expand(1.0).contains_rect(button), "{who}: {dismiss} {button:?} leaves {modal:?}");
+    // The kit's footer is not a child of the message node: find the dismiss
+    // button by its place inside the modal.
+    let inside = h
+        .get_all_by_role_and_label(egui::accesskit::Role::Button, dismiss)
+        .any(|b| modal.expand(1.0).contains_rect(b.rect()));
+    assert!(inside, "{who}: no {dismiss} button inside {modal:?}");
 }
 
 // #2397: the tool shape editor window - the Body / Profile tabs, then
@@ -176,6 +179,23 @@ fn layout_window_overwrite_prompt() {
              Save As writes your document to a new file and does not change the file on disk.",
             "Overwrite",
         ],
+        "Cancel",
+    );
+}
+
+#[test]
+fn layout_window_step_units_prompt() {
+    // #1874, #3659: a STEP file with no length unit opens the unit prompt.
+    let _g = snapshot_guard();
+    let mut h = shell_harness();
+    h.state_mut().state.step_units_ask =
+        Some(crate::state::StepUnitsAsk { path: std::path::PathBuf::from("plate.step"), as_fixture: None });
+    h.run_steps(3);
+    assert_modal_layout(
+        &h,
+        "step-units-prompt",
+        "STEP units modal",
+        &["Length unit", "Choose the unit that the model was drawn in. CamCraft does not guess the unit.", "Millimeters (mm)"],
         "Cancel",
     );
 }

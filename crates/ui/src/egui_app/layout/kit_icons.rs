@@ -2,7 +2,8 @@
 //! decision 655-solidcraft-ui-kit): the drop-down chevron (`chevron`) and
 //! the closed disclosure chevron (`chevron_right`), and since #5232 the
 //! application bar's glyphs (`home`, `settings`, `help`, `bug_report`,
-//! `heart`, `close`) and, since #5961, the start page's `new` and `folder`. The kit resolves them
+//! `heart`, `close`, and `status_warning` for the confirm prompts, #5958) and,
+//! since #5961, the start page's `new` and `folder`. The kit resolves them
 //! from the icon set that the host installs; with none installed it paints
 //! nothing, and a kit drop-down looked like a number field. CamCraft
 //! installs a set of its own with only these masters, not SolidCraft's
@@ -30,6 +31,7 @@ const SETTINGS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 6
 const HELP: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="23" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M25 26A7 7 0 1 1 35 32C33 33 32 35 32 37L32 39" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="32" cy="46" r="3" fill="currentColor"/></svg>"#;
 const BUG_REPORT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M20 32A12 12 0 0 1 44 32L44 40A12 12 0 0 1 20 40Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M32 30L32 52M20 34L10 34M44 34L54 34M21 46L12 52M43 46L52 52M24 14L28 21M40 14L36 21" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const HEART: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 52L13 33A13 13 0 0 1 32 17A13 13 0 0 1 51 33Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const WARNING: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 10L55 50L9 50Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M32 26L32 38" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none"/><circle cx="32" cy="44" r="2.5" fill="currentColor"/></svg>"#;
 const CLOSE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M20 20L44 44M44 20L20 44" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 
 /// #5961: the start page's tiles, our own strokes on the 64 grid.
@@ -55,8 +57,9 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[5], "flat", BUG_REPORT),
         (KIT_GLYPHS[6], "flat", HEART),
         (KIT_GLYPHS[7], "flat", CLOSE),
-        (KIT_GLYPHS[8], "flat", NEW),
-        (KIT_GLYPHS[9], "flat", FOLDER),
+        (KIT_GLYPHS[8], "flat", WARNING),
+        (KIT_GLYPHS[9], "flat", NEW),
+        (KIT_GLYPHS[10], "flat", FOLDER),
     ],
     aliases: &[],
     icon_accents: &[],
@@ -88,7 +91,7 @@ mod tests {
     #[test]
     fn the_kit_chevrons_resolve_and_paint_pixels() {
         ensure_installed();
-        for name in ["chevron", "chevron_right", "home", "settings", "help", "bug_report", "heart", "close"] {
+        for name in ["chevron", "chevron_right", "home", "settings", "help", "bug_report", "heart", "close", "status_warning"] {
             let r = icons::resolve(name);
             assert!(!r.placeholder, "{name} resolves to the placeholder");
             for dark in [false, true] {
