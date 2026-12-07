@@ -322,7 +322,11 @@ each such tool.
 A boring bar in a VDI sleeve with a round or Weldon bore also builds a
 turning tool. The stack sits on the axial station, the orientation is
 derived from the hand of the seat and the insert, and the bar rests on the
-bore stop that the sleeve states. The clearance bands are read on the
+bore stop that the sleeve states, or at its stated overhang. The overhang
+is the **Stick-out** value of the bar's row: the distance from the nose face
+of the bore to the cutting point. It also works in a through bore with no
+stop; a stated stop then only limits how deep the bar can go. The stack's
+values show the overhang and its ratio to the bar's diameter. The clearance bands are read on the
 bodies of the whole stack, sleeve and bar together. A bore that does not
 run along the sleeve's axis, a VDI block, and a stack in which one
 component has a lathe body and another has none are refused by name; see

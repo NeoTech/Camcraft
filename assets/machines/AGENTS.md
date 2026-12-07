@@ -175,6 +175,15 @@ unstated capability into existence.
     `-L..L` - the FULL stroke each way, never the machine-frame band
     (`-500..0` for a 500 mm column refuses every retract above the
     work origin, #457; the Tormach files follow the same rule).
+  - linear only: `stroke` (#5767) - a number above zero, mm
+    (unit-scaled): the physical length of the slide. `travel` judges each
+    position; `stroke` judges the SPAN of every position that a program
+    reaches in one set-up (one work origin), so X-300 to X+300 is refused
+    on a 500 mm slide although both ends are inside `-500..500`. Leave it
+    out where the length has no public source; no span is judged then. A
+    zero, a negative or a non-number refuses the file, naming the axis.
+    Where `stroke` is stated, a program that fits still gets a note: the
+    file does not say where the preset stands on the slide.
   - linear only: `direction` `1` | `-1` (#373) - which way the slide
     moves for a + command; absent or null is `1`, and anything else
     refuses the file NAMING the axis. The program frame stays standard

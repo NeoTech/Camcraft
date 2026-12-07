@@ -6,7 +6,7 @@
 //! are this crate's (M8.1's plan law, M11.3's one-entry law). No vendor
 //! material consulted.
 
-use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};
+use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING, RAMP_ENTRY_REFUSAL};
 use crate::cl::{Move, MoveKind, PathBuilder, lattice};
 use crate::entry::Entry3D;
 use crate::plunge_law;
@@ -16,7 +16,7 @@ use crate::geometry::Point3;
 use crate::links::helix_turns;
 
 use super::axial_entry::rapid_to_feed_start;
-use super::descent::{Cuts, Descent, Lvl, helix_parts, make_helix, plan_arm, push, ramp_fallback};
+use super::descent::{Cuts, Descent, Lvl, helix_parts, make_helix, no_angle_ramp, plan_arm, push, ramp_fallback};
 use super::levels::{Cert, Motion};
 
 /// The axial feed down onto `(xy, z)` from where the tool stands over
@@ -195,6 +195,11 @@ pub(super) fn helix_cross_fallback(b: &mut PathBuilder, l: &Lvl, e: Point2, z: f
         b.note_once(&format!("{CENTER_CUT_REFUSAL} - any helix or ramp crosses an earlier cut at Z {z:.3}"));
         return Vec::new();
     }
+    // #5612: a no-angle Ramp's helix stand-in has no dive behind it.
+    if no_angle_ramp(m.entry, false, m) && m.links.transition != Some(Entry3D::Helix) {
+        b.note_once(&format!("{RAMP_ENTRY_REFUSAL} - any helix or ramp crosses an earlier cut at Z {z:.3}"));
+        return Vec::new();
+    }
     substituted_dive(b, l, e, z, m, "any helix crosses an earlier cut", safe_tz)
         .map(|d| vec![vec![d, e]])
         .unwrap_or_default()
@@ -250,7 +255,8 @@ pub(super) fn restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from: f64, 
 /// (#2265: a second piece of the area, a ring its neighbours have not
 /// cleared): entered by the asked arm onto it - a helix only where it
 /// closes on the start or links to it at depth, and crossing no prior cut -
-/// else the ramp along the pass, else the plunge. Each stand-in is
+/// else the ramp along the pass, else the plunge (#5612: a no-angle Ramp
+/// takes the helix, else is refused - never the plunge). Each stand-in is
 /// named with the site, the level and the reason; a plunge into material
 /// is never silent.
 pub(super) fn entry_restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from: f64, plane: f64, m: &Motion) -> Descent {
@@ -301,6 +307,11 @@ pub(super) fn entry_restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from:
         {
             Descent::Named(Box::new(h), format!("entry: {site} - helix entry instead"))
         }
+        // #5612: a no-angle Ramp takes the level entry's rule: helix, else refused.
+        None if no_angle_ramp(m.entry, false, m) => match find_clear_helix_for(b.moves(), l, from, z, m, true).filter(|h| clear(h)) {
+            Some(h) => Descent::Named(Box::new(h), format!("entry: {site} - helix entry instead")),
+            None => Descent::Refused(format!("{RAMP_ENTRY_REFUSAL} - {site}, and no ramp or helix fits clear of prior cuts")),
+        },
         None => Descent::Named(
             Box::new(Descent::Plunge(e)),
             format!("entry: {site}, and no ramp fits clear of prior cuts - plunged into material at the plunge feed"),
@@ -416,3 +427,7 @@ pub(super) fn dive_point(l: &Lvl, e: Point2, m: &Motion) -> Option<Point2> {
         .find(|&q| disc_clears(l.cen.room(), q, margin) && links_to(l, q, e))
         .or_else(|| dive_room(l.cen.room(), 0.0))
 }
+
+#[cfg(test)]
+#[path = "descent_dive_tests.rs"]
+mod tests;

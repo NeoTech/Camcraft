@@ -223,3 +223,37 @@ fn the_lists_survive_a_restart_and_a_corrupt_file_starts_empty() {
     assert_eq!(third.recent, RecentFiles::default(), "a corrupt file starts empty");
     assert!(third.status.contains("starting empty"), "and says so: {}", third.status);
 }
+
+/// #1876: the Model list's dialog row says "Import…", the Model door's
+/// own verb, and opens the import dialog; the Project list keeps "Browse…".
+#[test]
+fn the_model_list_offers_import_in_place_of_browse() {
+    use egui_kittest::kittest::NodeT;
+    // Undrained: the queued dialog command is read, never run.
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1280.0, 720.0))
+        .build_ui_state(frame_undrained, ShellUi::seeded());
+    h.state_mut().state.recent.add(RecentKind::Model, &cube_path());
+    h.state_mut().state.recent.add(RecentKind::Project, &cube_path());
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Model").click();
+    h.run_steps(2);
+    let labels: Vec<String> = h
+        .query_all_by_role(egui::accesskit::Role::MenuItem)
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    assert_eq!(labels.last().map(String::as_str), Some("Import…"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == BROWSE), "{labels:?}");
+    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Import…").click();
+    h.run_steps(2);
+    let st = &h.state().state;
+    assert!(st.pending.iter().any(|c| matches!(c, CommandKind::OpenModelDialog)), "Import… opens the model dialog");
+    h.state_mut().state.pending.clear();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Open").click();
+    h.run_steps(2);
+    let labels: Vec<String> = h
+        .query_all_by_role(egui::accesskit::Role::MenuItem)
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    assert_eq!(labels.last().map(String::as_str), Some(BROWSE), "the Project list keeps Browse…: {labels:?}");
+}

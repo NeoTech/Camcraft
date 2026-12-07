@@ -214,7 +214,15 @@ fn file_and_edit_menus_list_their_groups_in_order() {
         groups(panes::Menu::Edit),
         vec![vec!["edit.undo", "edit.redo"], vec!["edit.copy", "edit.paste", "edit.delete"]]
     );
-    assert_eq!(groups(panes::Menu::View), vec![vec!["view.panels", "view.theme"], vec!["inspect.frame", "view.projection"]]);
+    assert_eq!(
+        groups(panes::Menu::View),
+        vec![
+            vec!["view.panels", "view.theme"],
+            vec!["inspect.frame", "view.projection"],
+            vec!["view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"],
+            vec!["view.orbit", "view.pan", "view.zoom", "view.wireframe"],
+        ]
+    );
     // The section submenus sit between group 0 and Generate (menu_body).
     assert_eq!(
         groups(panes::Menu::Operation),

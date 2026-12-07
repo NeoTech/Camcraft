@@ -86,6 +86,12 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     if let Some(leaf) = hit.eye.and_then(|ix| leaves.get(ix)) {
         eye(state, leaf);
     }
+    // #5887: the "failed" word opens the Issues card at the row of its
+    // operation (and selects the operation, as a click on the row does).
+    if let Some(Leaf::Op(name)) = hit.state.and_then(|ix| leaves.get(ix)).cloned() {
+        click(state, Leaf::Op(name.clone()));
+        state.issues_view.ask(&name);
+    }
     if hit.row != rename_row
         && let Some(leaf) = hit.row.and_then(|ix| leaves.get(ix)).cloned()
     {

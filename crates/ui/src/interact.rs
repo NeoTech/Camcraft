@@ -100,7 +100,7 @@ pub(crate) fn ray_at(state: &State, p: [f32; 2]) -> Option<([f64; 3], [f64; 3])>
 /// command (selection changes stay undoable commands).
 pub fn op_pick_locked(state: &State) -> bool {
     !state.op_ui.name.is_empty()
-        && state.op_tab != 0
+        && !state.section_shown(0)
         && state.boundary_pick.is_none()
         && state.locate_pick.is_none()
         && state.points_pick.is_none()
@@ -422,13 +422,13 @@ pub(crate) const AXES_LIGHT: [([f32; 3], [f64; 3]); 3] = [
     ([0.10, 0.35, 0.85], [0.0, 0.0, 1.0]),
 ];
 
-/// The axis set the live viewport ground reads (see [`AXES`], [`AXES_LIGHT`]).
+/// The axis set the live viewport ground reads (see [`AXES_DARK`], [`AXES_LIGHT`]).
 pub(crate) fn axes() -> [([f32; 3], [f64; 3]); 3] {
-    if light_ground(crate::egui_app::theme::current().viewport) { AXES_LIGHT } else { AXES }
+    if light_ground(crate::egui_app::theme::current().viewport) { AXES_LIGHT } else { AXES_DARK }
 }
 
 /// Axis colors and tip offsets shared by the line overlay and the labels.
-const AXES: [([f32; 3], [f64; 3]); 3] = [
+pub(crate) const AXES_DARK: [([f32; 3], [f64; 3]); 3] = [
     ([0.90, 0.25, 0.20], [1.0, 0.0, 0.0]),
     ([0.25, 0.82, 0.35], [0.0, 1.0, 0.0]),
     // #195: the old 0.28/0.48/0.95 blue all but vanished on the dark

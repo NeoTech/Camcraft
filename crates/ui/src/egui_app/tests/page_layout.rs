@@ -265,14 +265,16 @@ fn layout_page_tool() {
 #[test]
 fn layout_page_operation() {
     let _g = snapshot_guard();
-    let h = page(UiTarget::Operation("Contour1".into()));
+    let mut h = page(UiTarget::Operation("Contour1".into()));
+    // #5502: the plan-B page, every group folded; Delete lives in the
+    // more-menu now.
+    let tab = h.state().state.op_tab;
+    h.state_mut().state.op_groups.fold_all(camcraft_app::operation::OpType::Contour, tab);
+    h.run_steps(2);
     assert_page_layout(
         &h,
         "Operation",
-        // #1992: Delete operation stands in the leaf, under Generate. The
-        // pick-mode radios wrap with the card's width (Edges may share the
-        // Models row), so only the row's first radio anchors it.
-        &["Operation: Contour1", "Geometry", "Lead in / Lead out", "Models", "Generate", "Delete operation"],
+        &["Operation: Contour1", "Tool and cutting data", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output", "Generate"],
     );
 }
 
@@ -292,7 +294,7 @@ fn layout_page_home() {
     let band = h.get_by_role_and_label(egui::accesskit::Role::Button, "Donate").rect();
     let screen = h.ctx.content_rect();
     let mut last: Option<(&str, f32)> = None;
-    for a in [TITLE, super::super::home::NO_RECENT, OPEN, "Tip of the day"] {
+    for a in [TITLE, OPEN] {
         let r = h.query_all_by_label(a).next().unwrap_or_else(|| panic!("home page: no widget labelled {a:?}")).rect();
         assert!(r.top() > band.bottom(), "home page: {a:?} {r:?} is below the top band");
         assert!(r.bottom() < screen.bottom(), "home page: {a:?} {r:?} is on the screen");

@@ -69,6 +69,24 @@ fn state_column_ink_on_a_selected_row_clears_body_contrast() {
     }
 }
 
+/// #5887: a failed row's word takes the body ink on the selection band, and
+/// its glyph keeps the error ink there, which reads at the 3:1 mark tier in
+/// both built-in themes (an unselected row wears the error ink on both).
+#[test]
+fn a_failed_state_glyph_keeps_the_error_ink_on_a_selected_row() {
+    use super::tree_state::{RowState, Tone};
+    use super::icons::Icon;
+    for (name, t) in THEMES {
+        let error = super::colorvision::palette(camcraft_app::schema::ColorVision::Off).text_on(t.ink).error;
+        let st = RowState { word: "failed", glyph: Icon::BadgeWarning, tone: Tone::Error(error), hover: String::new() };
+        assert!(contrast::ratio(st.ink(&t, true), t.selection_bg) >= contrast::BODY, "{name}: the word on a selected row");
+        assert_eq!(st.glyph_ink(&t, true), error, "{name}: the glyph keeps the error ink");
+        let r = contrast::ratio(error, t.selection_bg);
+        assert!(r >= contrast::UI, "{name}: the glyph reads {r:.2}:1 on the selection band");
+        assert_eq!(st.ink(&t, false), error, "{name}: unselected word");
+    }
+}
+
 /// The root cause: egui keeps a dark AND a light style and follows the
 /// OS appearance. A light-mode system must not swap the table out from
 /// under the painted tree - both slots carry the applied table.

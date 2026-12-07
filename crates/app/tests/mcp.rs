@@ -119,6 +119,9 @@ mod setup_trunnion;
 // #5172: per-operation spindle speed override.
 #[path = "mcp/op_spindle_rpm.rs"]
 mod op_spindle_rpm;
+// #5949: set_stock keeps the stock's placement; origin places it.
+#[path = "mcp/set_stock_placement.rs"]
+mod set_stock_placement;
 
 use camcraft_app::mcp::{self, Server};
 

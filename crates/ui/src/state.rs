@@ -110,6 +110,8 @@ mod component_views;
 pub use component_views::{
     ComponentRow, ComponentViews, Derived as ComponentDerived, StackValues, StackView, SwapOffer, ViewBuilds, candidates,
 };
+#[cfg(test)]
+pub(crate) use component_views::innermost_overhang;
 #[path = "state_tool_list.rs"]
 mod tool_list;
 pub use tool_list::{ListBuilds, ToolHits, ToolListCache, ToolRow};
@@ -2074,6 +2076,9 @@ pub struct State {
     pub import_tool_holders: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
+    /// #5892: the floating viewport toolbar's buttons by command-table id,
+    /// a per-user preference. `None` is the default set.
+    pub viewport_toolbar: Option<Vec<String>>,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
@@ -2100,10 +2105,6 @@ pub struct State {
     pub setup_name_draft: String,
     /// The window's pending dock ask (see [`PanelSetupAsk`]).
     pub panel_setup_ask: Option<PanelSetupAsk>,
-    /// #5231 on #5230: the bottom edge (screen y) of the lowest fold pill
-    /// at the view's left, as the last frame drew it; `None` when no pill
-    /// stands there. The heights key card starts below it. View state.
-    pub(crate) left_pill_bottom: Option<f32>,
     /// The browser row whose retype menu stands open (M9.1): the op's
     /// name, anchored to its row and recomputed per frame like the
     /// ribbon's dropdowns - a frame fact, not a document fact; the
@@ -2294,6 +2295,8 @@ pub struct State {
     /// [`OpUi`]: the drafts rebuild on every sync, and a tab reset on
     /// Apply or on reselecting the same op would read as a bug.
     pub op_tab: usize,
+    /// The open fold groups of a plan-B operation page (#5502); view state.
+    pub op_groups: crate::op_groups::OpGroups,
     /// Whether Properties is the visible dock tab this frame.
     pub properties_shown: bool,
     pub tool_ui: ToolUi,
@@ -2386,6 +2389,8 @@ pub struct State {
     /// Display-only and ephemeral: never cached on the operation, freed
     /// with the refusal it belongs to.
     pub feedback_ghost: Option<camcraft_app::machining2d::Ghost>,
+    /// #5887: the Issues card's marked row and the ask to open it there.
+    pub issues_view: crate::issues_view::IssuesView,
     /// #2201: the resolved pick outlines, keyed by their inputs (the picks,
     /// each body's features and pose), not by a document counter.
     pub(crate) pick_highlight: crate::pick_highlight::HighlightCache,
@@ -2545,6 +2550,7 @@ impl State {
             properties_shown: true,
             geo_row_marked: Vec::new(),
             op_tab: 0,
+            op_groups: Default::default(),
             hidden_models: Vec::new(),
             model_groups: ModelGroupViewState::default(),
             dxf_units_prompt: None,
@@ -2609,6 +2615,7 @@ impl State {
             prefs_store: None,
             import_tool_holders: true,
             check_for_updates: true,
+            viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
@@ -2619,7 +2626,6 @@ impl State {
             panel_setups_open: false,
             setup_name_draft: String::new(),
             panel_setup_ask: None,
-            left_pill_bottom: None,
             tree_menu: None,
             retype_confirm: None,
             rename_draft: None,
@@ -2708,6 +2714,7 @@ impl State {
             feedback_ctx: None,
             feedback_at: None,
             feedback_ghost: None,
+            issues_view: Default::default(),
             pick_highlight: Default::default(),
             frame_cache: Default::default(),
         }
@@ -5036,16 +5043,9 @@ fn pick_mesh_file() -> Option<PathBuf> {
 /// async picker (#31) ask with the same one.
 fn mesh_dialog() -> crate::file_dialog::FileDialog {
     // STEP arrives tessellated through truck (mesh, not B-rep).
-    crate::file_dialog::FileDialog::new().add_filter("Mesh", MODEL_EXTENSIONS)
+    // #1876: the model files of this build (`model_files`).
+    crate::file_dialog::FileDialog::new().add_filter("Mesh", &crate::model_files::extensions())
 }
-
-/// The model files Model > Open and a viewport drop read, lower case. A
-/// Solidcraft `.sc`/`.solidcraft` imports its cached final body; the browser
-/// build does not read it, so its picker does not offer it.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const MODEL_EXTENSIONS: &[&str] = &["stl", "obj", "step", "stp", "sc", "solidcraft"];
-#[cfg(target_arch = "wasm32")]
-pub(crate) const MODEL_EXTENSIONS: &[&str] = &["stl", "obj", "step", "stp"];
 
 fn project_dialog() -> crate::file_dialog::FileDialog {
     crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &["camproj"])

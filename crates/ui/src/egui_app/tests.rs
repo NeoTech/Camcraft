@@ -62,6 +62,7 @@ use super::{theme, world};
 
 mod gpu_meshes;
 mod source_size;
+mod viewport_placeholder;
 mod faint_ink;
 
 mod face_origin;
@@ -94,8 +95,11 @@ mod raw_stock_row;
 mod layout;
 mod pane_fold;
 mod operation_state;
-mod fold_pill;
+mod fold_card;
+mod fold_shots;
+mod page_layout_fold;
 mod issues_card;
+mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;
@@ -132,6 +136,7 @@ mod transport_precalc;
 mod sim_work_turn;
 mod sim_turn_shots;
 mod sim_op_steps;
+mod playback_card;
 mod page_layout;
 mod page_layout_windows;
 mod page_layout_1366;
@@ -146,6 +151,8 @@ mod page_layout_setup;
 mod pocket_climb;
 // #4601: Contour Feeds -> Climb milling through the kit checkbox.
 mod contour_climb;
+mod contour_page;
+mod page_layout_contour;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
@@ -330,6 +337,7 @@ mod browser_setup_files;
 // #645: the browser's "Show origin names" switch and the per-user view file.
 mod view_names;
 mod prefs_door;
+mod viewport_toolbar;
 // #509: the Fixtures page rows fit the pane.
 mod fixture_rows;
 mod fixtures_page;
@@ -369,6 +377,7 @@ mod ribbon_tabs;
 mod command_table;
 // #4498: the revD menu set, View > Panels and Theme, the overflow.
 mod menu_set;
+mod menu_shots;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
@@ -390,6 +399,8 @@ struct ShellUi {
     viewport_points: [f32; 2],
     left_press: Option<[f32; 2]>,
     viewport_tex: Option<egui::TextureHandle>,
+    /// The ground colour the placeholder view texture wears (#5545).
+    viewport_ground: Option<egui::Color32>,
     /// The icon set, built lazily like `Shell`'s - the registration is
     /// CPU-side (`ctx.load_texture`), so the harness proves the PNG path,
     /// not just the painted fallback.
@@ -412,6 +423,7 @@ impl ShellUi {
             viewport_points: [1280.0, 649.0],
             left_press: None,
             viewport_tex: None,
+            viewport_ground: None,
             icons: None,
             themed: false,
         }
@@ -440,11 +452,7 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         sh.themed = true;
     }
     sh.state.drain_actions();
-    let img = ColorImage::new([8, 8], vec![egui::Color32::from_rgb(24, 26, 31); 64]);
-    let tex = sh
-        .viewport_tex
-        .get_or_insert_with(|| ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST))
-        .id();
+    let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
     }
@@ -469,11 +477,7 @@ fn frame_undrained(ui: &mut egui::Ui, sh: &mut ShellUi) {
         theme::apply(&ctx);
         sh.themed = true;
     }
-    let img = ColorImage::new([8, 8], vec![egui::Color32::from_rgb(24, 26, 31); 64]);
-    let tex = sh
-        .viewport_tex
-        .get_or_insert_with(|| ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST))
-        .id();
+    let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
     }
@@ -1018,7 +1022,8 @@ fn drag_and_type_edit_the_same_staged_number() {
     // "Stock to leave" is on the Passes tab - navigate there first; the
     // helper still pins the DragValue by its field label's row, and the
     // scroll brings it on screen before measuring.
-    harness.get_by_label("Passes").click();
+    let st = &mut harness.state_mut().state; // #5502: open only the Passes group
+    st.op_groups.show_only(camcraft_app::operation::OpType::Contour, super::op_tabs::SEC_PASSES);
     harness.run();
     harness.get_by_label("Stock to leave").scroll_to_me();
     harness.run();
@@ -1135,25 +1140,9 @@ fn every_field_lives_on_exactly_one_section() {
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
             ],
         ),
-        (
-            "Contour",
-            vec![
-                ("Geometry", vec!["Click selects:", "Side", "Tolerance"]),
-                (
-                    "Heights",
-                    vec![
-                        "Clearance Z",
-                        "Retract Z (between passes)",
-                        "Top Z",
-                        "Bottom Z",
-                        "Stepdown",
-                    ],
-                ),
-                ("Passes", vec!["Stock to leave"]),
-                ("Lead in / Lead out", vec!["Lead in/out", "Entry", "Level to level", "Between levels", "Between passes", "Plunge", "Ramp / helix / arc feed", "Entry plunge feed", "Lead-in feed", "Engagement", "Lead out", "Before lead-in", "After lead-out", "Vertical lead-in height", "Overlap past the start", "Start point", "Exit point", "Compensation", "Tab count", "Tab width", "Tab height"]),
-                ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
-            ],
-        ),
+        // #5502: the Contour is plan B (fold groups); its placement table
+        // is contour_page::a_folded_group_draws_none_of_its_rows_...
+        ("Contour", vec![]),
         (
             "Pocket",
             vec![
@@ -1437,6 +1426,7 @@ fn every_field_lives_on_exactly_one_section() {
     for (ki, (kind_name, sections)) in table.iter().enumerate() {
         let cur = harness.state().state.op_ui.params.clone();
         let retyped = crate::operations::retype(&cur, ki);
+        if crate::op_groups::plan_b(retyped.kind()) { continue; }
         harness.state_mut().state.op_ui.params = retyped;
         let mut placement: Vec<(&str, usize)> = Vec::new();
         for (sname, labels) in sections {
@@ -1481,7 +1471,11 @@ fn every_field_lives_on_exactly_one_section() {
 fn tab_click_navigates_and_queues_nothing() {
     let mut harness = shell_harness();
     harness.run();
-    assert!(harness.query_by_label("Side").is_some(), "Geometry opens by default");
+    // #5502: the Contour draws fold groups; the tab bar is a Pocket's.
+    let cur = harness.state().state.op_ui.params.clone();
+    harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, 2);
+    harness.run();
+    assert!(harness.query_by_label("Click selects:").is_some(), "Geometry opens by default");
     assert!(harness.query_by_label("Clearance Z").is_none(), "Heights waits behind its tab");
     harness.get_by_label("Heights").click();
     harness.run();
@@ -1491,7 +1485,7 @@ fn tab_click_navigates_and_queues_nothing() {
         assert!(st.pending.is_empty(), "opening a section must not queue a command");
     }
     assert!(harness.query_by_label("Clearance Z").is_some());
-    assert!(harness.query_by_label("Side").is_none(), "the closed tab's fields leave the tree");
+    assert!(harness.query_by_label("Click selects:").is_none(), "the closed tab's fields leave the tree");
 
     // Reselecting the same op: the drafts resync, the tab stays.
     harness.state_mut().state.sync_ops_ui();
@@ -1499,7 +1493,7 @@ fn tab_click_navigates_and_queues_nothing() {
     assert_eq!(harness.state().state.op_tab, 1, "a resync must not reset the open tab");
     assert!(harness.query_by_label("Clearance Z").is_some());
 
-    // Lead in / Lead out is the level-ladder kinds': open it on the Contour, then show
+    // Lead in / Lead out is the level-ladder kinds': open it on the Pocket, then show
     // a Face (no ladder to link) - the tab falls back to Geometry; Heights stays.
     harness.get_by_label("Lead in / Lead out").click();
     harness.run();
@@ -1583,6 +1577,7 @@ fn every_registry_kind_gets_its_tab_bar() {
                 k.label,
             );
         }
+        if crate::op_groups::plan_b(kind) { continue; } // #5502: no tab bar
         let mut per_tab: Vec<(usize, Vec<String>)> = Vec::new();
         for (si, sname) in secs.iter().enumerate() {
             harness.state_mut().state.op_tab = si;
@@ -2905,7 +2900,7 @@ fn tips_match_the_imgui_table() {
     // The command keys are the platform's: Cmd on macOS, Ctrl elsewhere.
     use crate::shortcut_keys::chord;
     let new_doc = format!("New document\t{}", chord("N"));
-    let model_open = format!("Open a mesh model\t{}", chord("I"));
+    let model_open = format!("Import a model\t{}", chord("I"));
     let project_open = format!("Open a project\t{}", chord("O"));
     let run_tip = format!("Generate the selected operation\t{}", chord("G"));
     let sim_tip = format!("Simulate tool moves (transport bar)\t{}", chord("M"));
@@ -3273,13 +3268,10 @@ fn the_nav_bar_drives_view_state() {
     }
 
     // Wireframe: the same field the Solids radios own, flipped twice.
-    let p = {
-        let h = hud(harness.state());
-        h.nav_rect(viewcube::Nav::Wire).center()
-    };
-    click_viewport(&mut harness, p);
+    // #5892: Wireframe is no longer a default toolbar button; the press runs its command.
+    press_nav(&mut harness, viewcube::Nav::Wire);
     assert_eq!(harness.state().state.display, crate::state::DisplayMode::Wireframe);
-    click_viewport(&mut harness, p);
+    press_nav(&mut harness, viewcube::Nav::Wire);
     assert_eq!(
         harness.state().state.display,
         crate::state::DisplayMode::ShadedEdges
@@ -4591,7 +4583,7 @@ fn deviate_readout_sentences_each_truth() {
 
 /// The same verdict told through the inch lens: every number divides by
 /// 25.4 with two extra decimals (the `len` law), volumes a third more,
-/// and the suffix words ride along - the `sim_readout` sibling, the
+/// and the suffix words ride along - the `sim_place` sibling, the
 /// same rule. The mm sentences above are pinned byte-identical.
 #[test]
 fn deviate_readout_rides_the_units_lens() {
@@ -4666,25 +4658,26 @@ fn deviate_cell_stores_the_verdict_as_view_state() {
     assert!(!panes::toggled(Cmd::Deviate, st));
 }
 
-/// The readout string is a pure law too - the bar's whole job is this
-/// text, and the seeded contour pins op name, verb progression and the
-/// units lens without opening a window.
+/// The place line is a pure law - the playback card's middle row shows this
+/// text over its timeline, and the seeded contour pins op name, verb
+/// progression and the units lens without opening a window. The seconds
+/// the old bar printed are the card's clock now (`timeline::time_text`).
 #[test]
-fn sim_readout_names_the_op_and_the_verb() {
+fn sim_place_names_the_op_and_the_verb() {
     let sh = ShellUi::seeded();
     let sc = super::shell::sim_script(&sh.state);
     assert!(!sc.is_empty() && sc.total > 0.0, "the seed must produce a timed path");
     assert_eq!(sc.ops.len(), 1);
-    let s = super::shell::sim_readout(&sc, 0.0, Unit::Millimeters);
-    assert!(s.starts_with("Contour1 · STANDBY · "), "before the first move: {s}");
+    let s = super::shell::sim_place(&sc, 0.0, Unit::Millimeters);
+    assert!(s.starts_with("Contour1 · STANDBY"), "before the first move: {s}");
     // #2901: the opening rapid starts over its entry; a zero-length
     // opening takes no time, so probe the first rapid that does.
     let ri = sc.segs.iter().position(|g| g.secs > 0.0).expect("a timed segment");
     let r0 = if ri == 0 { 0.0 } else { sc.cum[ri - 1] };
-    let r = super::shell::sim_readout(&sc, r0 + (sc.cum[ri] - r0) * 0.5, Unit::Millimeters);
-    assert!(r.starts_with("Contour1 · RAPID · "), "the contour opens on a rapid: {r}");
-    let e = super::shell::sim_readout(&sc, sc.total, Unit::Millimeters);
-    assert!(e.starts_with("Contour1 · END · "), "the finish says so: {e}");
+    let r = super::shell::sim_place(&sc, r0 + (sc.cum[ri] - r0) * 0.5, Unit::Millimeters);
+    assert!(r.starts_with("Contour1 · RAPID"), "the contour opens on a rapid: {r}");
+    let e = super::shell::sim_place(&sc, sc.total, Unit::Millimeters);
+    assert!(e.starts_with("Contour1 · END"), "the finish says so: {e}");
     // The first cutting move names its feed in the active unit system.
     let fi = sc
         .segs
@@ -4693,20 +4686,23 @@ fn sim_readout_names_the_op_and_the_verb() {
         .expect("a contour has feed moves");
     let start = if fi == 0 { 0.0 } else { sc.cum[fi - 1] };
     let mid = start + (sc.cum[fi] - start) * 0.5;
-    let f = super::shell::sim_readout(&sc, mid, Unit::Millimeters);
+    let f = super::shell::sim_place(&sc, mid, Unit::Millimeters);
     assert!(f.starts_with("Contour1 · F ") && f.contains("mm/min"), "feed verb: {f}");
-    let i = super::shell::sim_readout(&sc, mid, Unit::Inches);
+    let i = super::shell::sim_place(&sc, mid, Unit::Inches);
     assert!(i.contains("in/min"), "the verb rides the units lens: {i}");
     // An empty script has no name to show and must not pretend.
-    let none = super::shell::sim_readout(
+    let none = super::shell::sim_place(
         &camcraft_app::sim::Script::default(),
         0.0,
         Unit::Millimeters,
     );
     // The empty script is spent by sim.rs law (no segments, done at once),
-    // so the verb is END - the bar itself never shows it (the total==0 arm
+    // so the verb is END - the card itself never shows it (the total==0 arm
     // prints "nothing to run"); this row pins the name, not the verb.
-    assert!(none.starts_with("(none) · END · "), "degenerate: {none}");
+    assert!(none.starts_with("(none) · END"), "degenerate: {none}");
+    // The seconds are the card's clock, not part of the place line.
+    assert!(!e.contains(" s"), "no seconds in the place line: {e}");
+    assert_eq!(super::playback_card::timeline::time_text(sc.total, sc.total), format!("{0} / {0}", super::playback_card::timeline::clock(sc.total)));
 }
 
 #[test]
@@ -5022,8 +5018,8 @@ fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
     harness.run();
     let suffix = row_suffix(&harness.state().state);
     assert!(suffix.contains("blocked") && suffix.contains(why), "{suffix}");
-    let page = format!("Blocked · {why}");
-    assert!(harness.query_by_label_contains(&page).is_some(), "the page names the block");
+    // #5502: the Contour band shows the word, the reason in its sub line.
+    assert!(harness.query_by_label("Blocked").is_some() && harness.query_by_label_contains(why).is_some(), "the page names the block");
 
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run();
@@ -5312,6 +5308,7 @@ fn operation_menu_suppresses_and_sets_the_after_action() {
 fn rename_button_edits_the_browser_label_through_the_command() {
     let mut harness = shell_harness();
     harness.run();
+    harness.get_by_label(super::op_page::MENU_NAME).click(); harness.run(); // #5502: the more-menu
     harness.get_by_label("Rename").click();
     harness.run();
     assert_eq!(harness.state().state.rename_draft.as_ref().map(|(key, _)| key.as_str()), Some("Contour1"));

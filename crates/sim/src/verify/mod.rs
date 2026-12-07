@@ -227,6 +227,11 @@ mod reach_reference;
 #[cfg(test)]
 mod reach_tests;
 mod sample_grid;
+// #5625: one cut plane of samples at a time. The path's discs are indexed once.
+mod disc_index;
+#[cfg(test)]
+mod disc_index_tests;
+mod sample_batch;
 mod rest;
 // #3831: the prismatic Z slabs a ramped path sections once.
 mod slab;
@@ -244,6 +249,8 @@ mod stack_span;
 mod stock_top;
 mod stock_top_shell;
 mod sweep;
+// #5625: law (c3) over one plane's samples, merged after every plane.
+mod sweep_batch;
 mod tilt_band;
 mod tilt_span;
 mod traverse_solids;
@@ -257,6 +264,9 @@ mod types;
 mod undercut;
 // #3679: the feed plunge depth law (d3).
 mod plunge_depth;
+// #5681: law (d4), descents into thin stock the prism footprint misses.
+mod thin_stock;
+pub use thin_stock::ThinStock;
 mod upright;
 mod workholding;
 mod corner_relief;

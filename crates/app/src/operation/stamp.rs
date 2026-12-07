@@ -23,7 +23,9 @@ use super::*;
 /// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and
 /// a radial through hole stopped without the drill point; a cache with the
 /// old pecks or the old depth reads Stale.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 3;
+/// 4 (#5781): under a WCS yaw a 2D Pocket plunged down a typed pre-drilled
+/// entry point at the turned place; a cache with the old plunge reads Stale.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 4;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
@@ -42,6 +44,22 @@ pub fn current_stamp(
     stamp_at(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test seam (#5766): digest as a document saved before the salt did.
+    static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_r_plane_salt() -> bool {
+    SKIP_R_PLANE_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_r_plane_salt() -> bool {
+    false
+}
+
 /// The digest at an explicit generator-output version - the test seam for
 /// the #3704 rule: version - 1 is the stamp a document saved before a bump
 /// carries.
@@ -53,6 +71,23 @@ fn stamp_at(
     op_name: &str,
     setup: Option<&str>,
     generator_version: u64,
+) -> Option<GenStamp> {
+    stamp_salted(world, tool_name, src, params, op_name, setup, generator_version, true)
+}
+
+/// [`stamp_at`] with the #5681 thin-stock salt on or off - the test seam
+/// for that salt: `false` is the stamp a document saved before #5681
+/// carries.
+#[allow(clippy::too_many_arguments)] // stamp_at's inputs and the one salt seam
+fn stamp_salted(
+    world: &World,
+    tool_name: &str,
+    src: &SrcRef,
+    params: &OpParams,
+    op_name: &str,
+    setup: Option<&str>,
+    generator_version: u64,
+    thin_stock_5681: bool,
 ) -> Option<GenStamp> {
     let mut h = std::hash::DefaultHasher::new();
     // v2: heights became From+Offset expressions and their resolved
@@ -111,6 +146,11 @@ fn stamp_at(
     // salt above stays, so no other kind's stamp moves.
     if super::first_traverse::newly_judged(params) {
         h.write(b"first-traverse-2965");
+    }
+    // #5766: an upright drill's hole-to-hole rapid at its R plane is
+    // re-read against the program ahead now; only drill caches read Stale.
+    if super::clearance_stock::reread_under_plane(params) && !skip_r_plane_salt() {
+        h.write(b"drill-r-plane-prior-5766");
     }
     // #3077: the cross drill's first rapid from the turret's index
     // position is judged now; only its caches read Stale once.
@@ -207,6 +247,14 @@ fn stamp_at(
         && matches!(params, OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. })
     {
         h.write(b"rotary-picked-faces-v1");
+    }
+    // #5681: a 3D Pocket on a stock read from a model proves its air
+    // entry against the stock's whole silhouette now, and its post gate
+    // reads law (d4) there. A cache made before can hold a plunge through
+    // a thin flange with no verdict on it: it reads Stale once. A box or
+    // cylinder stock keeps its stamp.
+    if thin_stock_5681 && matches!(params, OpParams::Pocket3D { .. }) && super::stamp_stock::stock_from_model(world, setup) {
+        h.write(b"thin-stock-air-5681");
     }
     // #3452: a part-off cached before the kerf moved to the chuck side of
     // the end face cut half a blade into the part. Such a path is stale
@@ -612,3 +660,7 @@ fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::Defaul
 #[cfg(test)]
 #[path = "stamp_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stamp_5681_tests.rs"]
+mod thin_stock_tests;

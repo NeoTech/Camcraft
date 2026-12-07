@@ -444,8 +444,11 @@ the heights from the stock, because a DXF profile has no model heights.
 **Pass starts at** (Passes tab) sets where each level of rings starts.
 It is the same option as on 2D Offset:
 
-- **Auto** cuts the rings from the middle of the area outward. This is
-  the order that 2D Pocket always cut.
+- **Auto** cuts the rings from the middle of the area outward. When the
+  area has an island and its outer edge lies outside the stock all
+  round, Auto starts at the outer edge, as **Outside** does. Then a
+  through cut does not free the strip of stock between the island and
+  the stock edge.
 - **Outside** starts at the outer edge of the area and works in. With an
   Outside containment, the outer edge is the stock edge.
 - **Inside** starts at the island or part wall and works out.

@@ -86,6 +86,16 @@ pub(crate) struct IssueRow {
     pub(crate) fix: Fix,
 }
 
+impl IssueRow {
+    /// The operation this row is about, when it is one's.
+    pub(crate) fn operation(&self) -> Option<&str> {
+        match &self.fix {
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
+            Fix::ChooseMachine(_) | Fix::ShowRefusal => None,
+        }
+    }
+}
+
 fn row(level: Level, cause: String, fix: Fix) -> IssueRow {
     IssueRow { level, cause, fix }
 }

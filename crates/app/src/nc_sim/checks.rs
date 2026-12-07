@@ -8,7 +8,6 @@ use crate::geometry::Triangle;
 use crate::machine::{Machine, MachineCheck, SourceLocation};
 use crate::verify::{self, Cutter, SolidLaw, Warning};
 use camcraft_sim::fixture::FixtureBox;
-use camcraft_tools::holder_profile::HolderStack;
 
 use super::tools::NcTool;
 use super::{NcFinding, NcFindingKind};
@@ -39,6 +38,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         Warning::ShankHit { at, .. } | Warning::HolderHit { at, .. } | Warning::SweepHit { at, .. } => (K::Body, *at),
         Warning::FixtureHit { at, .. } | Warning::FirstTraverseUnderTable { at, .. } => (K::Fixture, *at),
         Warning::RapidInStock { at }
+        | Warning::CenterCutPlunge { at }
         | Warning::FirstTraverseLow { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::NonFinite { at }
@@ -83,10 +83,12 @@ pub(super) fn verify_sections(
             warns.extend(verify::solid_hits(&s.path, target, &cutter, &law));
         }
         if !fixtures.is_empty() {
-            // #4824: the stack the post gate reads (`fixture_struck`): an
-            // electrode reaches its farthest corner, a lollipop its pole.
-            let holder = HolderStack::cylinder(&geom);
-            let steel = crate::undercut::fixture_geom(&s.tool.tool);
+            // #4824, #5854: the stack the post gate reads (`fixture_struck`):
+            // the installed body bands and neck (a plain cylinder with none);
+            // an electrode reaches its farthest corner, a lollipop its pole.
+            let installed = &s.tool.installed;
+            let holder = installed.stack(&s.tool.tool);
+            let steel = crate::undercut::fixture_geom(&installed.judged);
             warns.extend(verify::bands_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, tol));
             warns.extend(verify::rapids_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle));
         }
@@ -122,6 +124,24 @@ pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> 
             c.check_path(machine, Some(SourceLocation::NcLine(line)), &Toolpath::new(vec![*mv]), s.origin, s.flip, true);
             push(&mut out, s.index, line, c);
         }
+    }
+    // #5767: the span of each set-up (one frame) against each stated slide
+    // length, named at the first line of its first section.
+    let mut frames: Vec<(&Resolved<'_>, camcraft_post::machine::Extent)> = Vec::new();
+    for s in sections {
+        let at = frames.iter().position(|(f, _)| f.origin == s.origin && f.flip == s.flip);
+        let at = at.unwrap_or_else(|| {
+            frames.push((s, camcraft_post::machine::Extent::new()));
+            frames.len() - 1
+        });
+        frames[at].1.add_path(&s.path);
+    }
+    for (s, extent) in &frames {
+        let line = s.lines.first().copied().unwrap_or(0);
+        let mut c = MachineCheck::default();
+        c.check_span(machine, &format!("line {line}"), extent);
+        program.notes.append(&mut c.notes);
+        push(&mut out, s.index, line, c);
     }
     let mut notes = program.problems;
     notes.extend(program.notes);

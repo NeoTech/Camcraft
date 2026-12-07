@@ -30,6 +30,7 @@ pub(crate) use super::viewport_bar::Nav;
 #[cfg(test)]
 pub(crate) use super::viewport_bar::pick_through_label;
 use super::viewport_bar;
+use super::viewport_toolbar;
 use crate::actions;
 use crate::state::State;
 use crate::viewport::Camera;
@@ -126,6 +127,13 @@ impl Hud {
     /// Corner furniture with optional expanded Move / Rotate strip in `bar`.
     #[must_use]
     pub fn with_controls(pane: egui::Rect, expanded: bool) -> Option<Hud> {
+        Self::with_items(pane, expanded, &viewport_toolbar::DEFAULT)
+    }
+
+    /// The furniture with the person's toolbar buttons (#5892): the bar is
+    /// as wide as its buttons, or the Display button alone when they do not fit.
+    #[must_use]
+    pub fn with_items(pane: egui::Rect, expanded: bool, items: &[Nav]) -> Option<Hud> {
         if pane.width() < min_width() || pane.height() < 260.0 {
             return None;
         }
@@ -137,9 +145,10 @@ impl Hud {
             egui::pos2(pane.max.x - DISC_MARGIN_RIGHT - DISC_PX, pane.min.y + DISC_MARGIN_TOP),
             egui::vec2(DISC_PX, DISC_PX),
         );
-        let base = viewport_bar::bar_rect(pane);
-        let bar = viewport_bar::panel_rect(pane, expanded);
-        let nav = viewport_bar::buttons(base);
+        let n = items.len();
+        let base = viewport_bar::bar_rect_for(pane, n);
+        let bar = viewport_bar::panel_rect_for(pane, expanded, n);
+        let nav = viewport_bar::buttons_for(base, items);
         let controls = expanded.then(|| viewport_bar::controls_rect(bar));
         Some(Hud { cube, disc, bar, nav, controls })
     }
@@ -263,7 +272,7 @@ pub(crate) fn click(state: &mut State, h: &Hud, p: egui::Pos2) -> bool {
     // the cube's volume - the raycast must never outrank the button.
     for (kind, r) in &h.nav {
         if r.contains(p) {
-            viewport_bar::act(state, *kind);
+            viewport_toolbar::press(state, *kind);
             return true;
         }
     }

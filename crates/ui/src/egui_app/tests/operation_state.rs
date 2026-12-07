@@ -118,7 +118,8 @@ fn a_refused_generate_shows_failed_with_the_reason_on_every_surface() {
 
     // The Properties band: the reason, and the old path is not current.
     let (line, tone, _) = op_page::status_text(&h.state().state, "Contour1");
-    assert!(line.starts_with(&format!("Failed {BULLET} Contour1: the test refuses it")), "{line}");
+    assert!(line.starts_with(&format!("Failed {BULLET} see Issues")), "{line}");
+    assert!(!line.contains("the test refuses it"), "#5887: the reason is in the Issues card only: {line}");
     assert!(line.contains("from an earlier run, not current"), "{line}");
     assert!(!line.contains("OK") && !line.contains("Post refused"), "{line}");
     assert_eq!(tone, Tone::Error);
@@ -127,8 +128,9 @@ fn a_refused_generate_shows_failed_with_the_reason_on_every_surface() {
     let suffix = browser_row_suffix(&h);
     assert!(suffix.contains("failed") && suffix.contains("the test refuses it"), "{suffix}");
 
-    // The status line keeps the refusal.
-    assert!(h.state().state.status.starts_with("generate failed:"), "{}", h.state().state.status);
+    // The status line points to the Issues card and does not repeat the reason (#5887).
+    let bar = &h.state().state.status;
+    assert!(bar.contains("see Issues") && !bar.contains("the test refuses it"), "{bar}");
 
     // Both pills.
     fold_both(&mut h);

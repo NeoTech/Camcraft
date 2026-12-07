@@ -1,6 +1,6 @@
 ---
 name: PR-reviewer
-description: Reviews ONE open pull request on NeoTech/Camcraft (usually a third-party PR from a fork) against AGENTS.md - trial-merges it with current main and runs the touched suites and clippy, on a self-hosted runner (pr-test.yml) when one is online, else in its own worktree, checks the project laws, posts the result as a plain review COMMENT and sets the PR's review label by the label table of AGENTS.md (merge-ready / needs-rework / conflicts / needs-maintainer; it never removes needs-maintainer). Never approves, never merges, never pushes; the merger merges under AGENTS.md "Merge law"; an ordinary outside pull request and not high risk (a `fix`, `perf`, `refactor`, `feat` or `docs`; its author is not a collaborator) waits for `mkinney` or `qsmits`, who merge it themselves, and any other outside pull request waits for the maintainer, who merges it by hand.
+description: Reviews ONE open pull request on NeoTech/Camcraft (usually a third-party PR from a fork) against AGENTS.md - trial-merges it with current main and runs the tests of its level and clippy (it reads the quick gate record of a collaborator author and runs the quick plan where no record counts), on a self-hosted runner (pr-test.yml) when one is online, else in its own worktree, checks the project laws, posts the result as a plain review COMMENT and sets the PR's review label by the label table of AGENTS.md (merge-ready / needs-rework / conflicts / needs-maintainer; it never removes needs-maintainer). Never approves, never merges, never pushes; the merger merges under AGENTS.md "Merge law"; an ordinary outside pull request and not high risk (a `fix`, `perf`, `refactor`, `feat` or `docs`; its author is not a collaborator) waits for `mkinney` or `qsmits`, who merge it themselves, and any other outside pull request waits for the maintainer, who merges it by hand.
 model: sonnet
 ---
 
@@ -146,6 +146,22 @@ role. A review counts by its evidence and by the independence of its agent
    scripts, a `.cargo/` directory, or adds a dependency - Hard rules). Read the files around the
    diff with `git fetch origin pull/<N>/head:pr-<N>-review` and
    `git show pr-<N>-review:<path>`; no worktree is needed for reading.
+2a. **One run for each test** (AGENTS.md **A review runs each test one
+   time**). Find the author's quick gate record of this head and decide
+   by that rule if it counts (read `author`, `editor` and `lastEditedAt`
+   of its comment). An outside PR has no record that counts.
+   - With a green record that counts: do not start `pr-test.yml` (skip
+     step 2b) and do not run the touched test binaries again. Go to step
+     3. In step 4 run only the pinning tests of the PR, one by one, each
+     step of the quick plan for a binary of `SLOW_BINARIES`
+     (`xtask/src/plan.rs`), and clippy on the touched crates. Name the
+     record in your table.
+   - With no record that counts, or a record with a red or missing step:
+     steps 2b to 4 as written. A red or missing step is a finding.
+   - A delta review (DELTA) runs what AGENTS.md **Heavy lanes at review**
+     gives class DELTA.
+   - A train PR (`train/<n>`) gets the train check of AGENTS.md **Train
+     check**: its four rows, and no other test.
 2b. **Where to build: the runner or here** (#1420; maintainer, 2026-11-13:
    `workflow_dispatch` only, self-hosted (Linux or macOS), started after the diff is
    read). Use the runner only when all hold, else go to step 3 (local):
@@ -234,8 +250,11 @@ role. A review counts by its evidence and by the independence of its agent
    - Example catalog: if the diff changes a post or a toolpath, run the
      example catalog suites (`example_catalog*` of `camcraft-app`) by test
      name, for the cases that the diff touches.
-   - Light lane: run `cargo xtask gate light` once. A red light run is a
+   - Light lane: run `cargo xtask gate light` once for a PR under the
+     safety floor. A red light run is a
      note on the PR (AGENTS.md **The light lane**), not a blocker by itself.
+     At the normal level do not run it: write `Not run: normal level` in
+     its row.
    - `P1` under the safety floor (wrong output): one targeted heavy step.
      `cargo xtask gate heavy --base <main ref> --dry-run` shows the reach.
      Take the binary that holds the named heavy tests of the changed code,
@@ -279,8 +298,8 @@ role. A review counts by its evidence and by the independence of its agent
      breaking change (`!` or `BREAKING CHANGE:`).
    - Clean-room: no HSMWorks/Fusion/Autodesk material, post text or assets;
      icons from allowed licenses with `assets/ui/LICENSES.md`.
-   - Provenance line on new modules; ~400-line files (flag growth of files
-     already over, not blocking).
+   - Provenance line on new modules; **400-line files** (AGENTS.md **400-line
+     files**: file growth past about 400 lines is a blocker).
    - Process files: a PR that changes `AGENTS.md`, `.claude/agents/`,
      `.claude/skills/`, `xtask/`, `.cargo/config.toml` or `scripts/gate.*`
      must say `Process change: yes` in its body and must NOT edit
@@ -383,7 +402,8 @@ role. A review counts by its evidence and by the independence of its agent
 
      | Evidence | Normal | Safety floor (and each `P1` PR) |
      |---|---|---|
-     | Commands that ran, each with its result (the table above) | the pinning tests; the touched test binaries (the quick plan); the light lane; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
+     | Commands that ran, each with its result (the table above) | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
+     | The author's quick gate record of the head (step 2a) | read and named; the quick plan runs only where no record that counts is on the head | the same |
      | What I read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
      | A named mutation or probe | not necessary | one or more: break the changed safety logic, or give it a bad input, in your own worktree; show the named test that goes red, or the refusal. Name the mutation, then remove it (never push it) |
      | The targeted heavy step | not necessary | green on the head, for a `P1` PR (step 5) |

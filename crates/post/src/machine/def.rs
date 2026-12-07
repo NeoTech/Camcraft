@@ -40,6 +40,13 @@ pub struct AxisLimits {
     /// does not say (which is every stock vendor file - see the
     /// module's travel note). Rotary: the turning range, degrees.
     pub travel: Option<(f64, f64)>,
+    /// The physical length of a linear slide, mm (#5767): the most that
+    /// a program may span along the axis in one set-up. `travel` judges each
+    /// position against `-L..L` about the work origin because the preset is
+    /// not known; `stroke` judges the whole excursion (`machine::span`).
+    /// `None` = the file does not say, and no span is judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<f64>,
     /// Positioning resolution (stage C's "the numbers"): the smallest
     /// step the axis states it can hold, mm or degrees. A display
     /// and sheet number; nothing in a toolpath is judged against it -

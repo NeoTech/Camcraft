@@ -1,6 +1,6 @@
 ---
 name: merge-ready
-description: Merge the open pull requests labelled `merge-ready`, as the merger of the base branch. Lists every open `merge-ready` PR, checks the counted review of each, plans the merge order with `cargo xtask merge-plan` (so as few PRs as possible need a refresh and a delta review), then merges through the `coor` merge queue in batches of at most four, with the six merge loop conditions read at GitHub before each merge and a free post-merge runner before each merge, while a red run stops the merges. A safety-floor PR or a breaking PR merges alone, unless a maintainer bulk-merge line is in force. It asks the maintainer only where AGENTS.md says that he decides (a PR that changes stock simulation, a collision or gouge check or posted G-code, a `P1` PR, a breaking PR, any outside PR that is not ordinary, a `.github` / scripts / new-dependency change) and merges the others without a question. An ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`) is not the merger's to merge: `mkinney` or `qsmits` merges it themselves, each by their own decision and by their own press of the merge button. Use when the user says "/merge-ready", "merge the ready PRs", "go through the merge-ready PRs", "which PRs can we merge", asks for a merge order, or when the merger runs its merge loop.
+description: Merge the open pull requests labelled `merge-ready`, as the merger of the base branch. Lists every open `merge-ready` PR, checks the counted review of each, plans the merge order with `cargo xtask merge-plan` (so as few PRs as possible need a refresh and a delta review), then merges through the `coor` merge queue as a train or in batches of at most four, with the six merge loop conditions read at GitHub before each merge and a free post-merge runner before each merge, while a red run stops the merges. A safety-floor PR merges alone or in a safety train, and a breaking PR merges alone, unless a maintainer bulk-merge line is in force. It asks the maintainer only where AGENTS.md says that he decides (a PR that changes stock simulation, a collision or gouge check or posted G-code, a `P1` PR, a breaking PR, any outside PR that is not ordinary, a `.github` / scripts / new-dependency change) and merges the others without a question. An ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`) is not the merger's to merge: `mkinney` or `qsmits` merges it themselves, each by their own decision and by their own press of the merge button. Use when the user says "/merge-ready", "merge the ready PRs", "go through the merge-ready PRs", "which PRs can we merge", asks for a merge order, or when the merger runs its merge loop.
 ---
 
 # merge-ready - merge the `merge-ready` PRs
@@ -14,11 +14,11 @@ time") and, where it runs, the `coor` merge queue. The rules are AGENTS.md
 "Merge law". If this skill and `AGENTS.md` disagree, `AGENTS.md` is correct.
 
 **Who runs what.** The merger is the agent that holds the merge lease of the
-base branch (AGENTS.md **One merger for each base branch**). It runs all of
-this skill. Each other agent enters its PRs in the queue (`coor queue merge
-enqueue`) and can run steps 0-2 read-only to see the plan. It never merges
-and never changes a label for that. A worker never merges. Release cuts and
-tags stay with the maintainer.
+base branch (AGENTS.md **One merger for each base branch**, which includes
+**Contributor mergers**). It runs all of this skill. Each other agent enters
+its PRs in the queue (`coor queue merge enqueue`) and can run steps 0-2
+read-only to see the plan. It never merges and never changes a label for
+that. A worker never merges. Release cuts and tags stay with the maintainer.
 
 **Who decides.** The merger decides each merge that AGENTS.md permits, and
 asks no question for it (AGENTS.md **Autonomous always**). It merges a PR
@@ -35,8 +35,9 @@ by one, in any order, can cost twenty refreshes. Three rules keep that near
 zero:
 
 1. **Batch, don't trickle.** Collect the whole set first, then merge it in
-   the planned order, in batches of at most four (AGENTS.md **Merge batches
-   are small**), or in one bulk under AGENTS.md **Maintainer bulk merge**.
+   the planned order, as a train (AGENTS.md **Merge trains**: one merge
+   commit and one post-merge run for up to 8 PRs), in batches of at most
+   four (AGENTS.md **Merge batches are small**), or in one bulk under AGENTS.md **Maintainer bulk merge**.
 2. **A PR that merges cleanly needs nothing.** GitHub's merge commit of an
    unchanged, reviewed head is not a new head: no refresh, no delta. Merge
    the largest cleanly-merging set first (wave 1).
@@ -351,10 +352,11 @@ set before merging: the plan changes.
   planned order, still through the queue, with the merge loop conditions
   before each merge. Name the line in each merge comment.
 
-- A batch is at most four PRs on one base branch, in the planned order.
+- A batch is one train (see "Trains" below), or at most four PRs on one
+  base branch that merge one by one, in the planned order.
 - A PR under the safety floor (posted G-code, a collision or gouge check,
-  stock simulation, geometry) merges alone, as a batch of one. A breaking
-  PR at the cut merges alone too.
+  stock simulation, geometry) merges alone or in a safety train. A breaking
+  PR at the cut merges alone.
 - Each merge on `main`, inside a batch and between batches, follows the
   **Post-merge hold** (which runs hold, a free runner, the head is listed).
   The reads, before each merge:
@@ -392,6 +394,46 @@ set before merging: the plan changes.
   coor queue merge hold --hold true --reason "post-merge run of <sha7> holds"
   coor queue merge hold --hold false --reason "post-merge hold clear at <sha7>"
   ```
+
+**Trains** (AGENTS.md **Merge trains**, **Train riders**, **Train build**,
+**Train check**, **Train merge**, **Red train**). Use a train when two or
+more PRs of wave 1 can merge. Read those rules; this block has the commands
+only.
+
+```bash
+# 1. riders: each passes conditions 1 to 5 on its exact head; at most 8, a safety train at most 4
+cargo xtask merge-plan --check <N> <N> ...          # the order and the compile check
+# 2. build, in a worktree, never in the main checkout
+git fetch origin
+git fetch origin pull/<N>/head                       # one for each rider; the commits of a fork rider are not in origin
+git worktree add --no-track -b train/<n> .claude/worktrees/train-<n> origin/main
+git merge --no-ff -m "Merge PR #<N> into train/<n>" <reviewed full sha>    # one for each rider, in the planned order; on a conflict: git merge --abort, the PR does not ride
+git push -u origin train/<n>                         # one push, no force-push
+gh pr create --base main --head train/<n> --title "train <n>: #A, #B, ..." --body-file <file>
+# 3. the train check, by an agent that did not build the train
+gh pr view <N> --json headRefOid,reviews,comments                    # each rider: the reviewed head, from the marker of its counted review
+git log --first-parent --format='%H %s' origin/main..<train head>   # one merge commit for each rider, no other commit
+git rev-parse <merge commit>^2                                       # each merge commit: the reviewed head of its rider
+git log --format=%H <merge commit>^1..<merge commit>^2               # each merge commit: only commits of that rider PR (gh pr view <N> --json commits)
+git show --remerge-diff <merge commit>                               # each merge commit: empty
+# 4. merge: one queue entry, one merge commit, one post-merge run
+coor queue merge enqueue --pr <train PR> --head <train head> --base main
+gh pr view <N> --json state,isDraft,headRefOid      # each rider: OPEN, not draft, the reviewed head that the train check read
+coor queue merge check --pr <train PR> --head <train head> --base main --lease-id <id>
+gh pr merge <train PR> --merge --match-head-commit <train head> --delete-branch
+# 5. after: each rider shows MERGED, its issues are closed, its branch is deleted
+gh pr view <N> --json state,closingIssuesReferences
+```
+
+- No suite runs on a train. Do not start a gate for it. A safety train
+  gets only the rows of AGENTS.md **Train check**, row 4.
+- A PR that conflicts in the train does not ride (AGENTS.md **Train
+  build**, step 3). The builder resolves no conflict.
+- A `Train: <name>` line in a PR body is a request of its author (AGENTS.md
+  **Declared train**): put the declared PRs that are riders in one train.
+- A red post-merge run of a train: AGENTS.md **Red train**. Find the
+  rider, then fix it or revert its merge commit.
+- The report names each train: its PR, its riders and its post-merge run.
 
 **Only through the queue** (AGENTS.md **Merge queue**; `coor` skill, "Review
 and merge queues"):
@@ -449,8 +491,9 @@ merge, and the report says which one.
    is void. Set the label again one time, with the `Agent:` line and the
    link to the event, and do not merge.
 4. The author's quick gate is green on the final head, or on a head that
-   the final head follows in class SAME or MECHANICAL (the PR body names
-   it). A `P1` PR also has two counted reviews by different agents on that
+   the final head follows in class SAME, MECHANICAL or DELTA (the PR body
+   names it). For class DELTA, the delta review shows on the final head
+   the runs that AGENTS.md "Heavy lanes at review" gives class DELTA. A `P1` PR also has two counted reviews by different agents on that
    head, and its targeted heavy step where AGENTS.md "Heavy lanes at
    review" gives it one.
 5. Its kind can merge now (AGENTS.md **When PRs merge**), and it is not one
@@ -479,7 +522,9 @@ merge, and the report says which one.
 
 **The merge comment.** After each merge, post one PR comment: `Merged by the
 merge loop · class <SAME | MECHANICAL | DELTA | reviewed head> · relies on
-<review URL> at <sha7>` and the line `Agent: <agent id> · <account>`.
+<review URL> at <sha7>` and the line `Agent: <agent id> · <account>`. A
+merger under **Contributor mergers** also names the audit URL after the
+review URL.
 
 **Review audit** (AGENTS.md). At each batch, give one counted review of the
 batch to a different agent. It reads the review again against the evidence
@@ -559,7 +604,8 @@ when a session chooses to check a wave before the merges. A missing
     final head, named in the PR body or the review. Without it, the PR is
     not `merge-ready`: report it. No other PR waits for a heavy result.
 
-**Wave 1**, in the planned order, in batches of at most four. For each PR:
+**Wave 1**, in the planned order, as a train ("Trains" above), or one by
+one in batches of at most four. For each PR that merges alone:
 
 Re-read ownership and the exact PR head before merging. Leave a PR with an
 active writer or reviewer out of this run. Ownership does not replace the
@@ -590,7 +636,10 @@ counted independent review, `--check` validation, or merge approval.
 Do not re-review, re-gate or refresh anything between wave-1 merges.
 
 **Wave 2**, strictly one PR at a time, in the planned order. Each wave-2
-PR counts in the batch of four, and the post-merge hold applies as above:
+PR counts in the batch of four, and the post-merge hold applies as above.
+A merger under **Contributor mergers** runs no wave 2: it does not refresh
+a PR, and a PR that is not `MERGEABLE` goes back to its author
+(`conflicts`).
 
 1. Refresh it against the main of this moment: our own branch - merge
    `origin/main` into it in a worktree (never rebase or force-push; never in
@@ -616,7 +665,8 @@ PR counts in the batch of four, and the post-merge hold applies as above:
    leave and when the PR is flagged ready again); `DELTA` -> one delta
    review of the remerge-diff by a different agent: a counted review of its
    level, with the marker of the new head, the `Agent:` line and the pinning
-   tests on the new head; under the safety floor it shows the mutation again
+   tests on the new head and the other runs that AGENTS.md "Heavy lanes at
+   review" gives class DELTA (no new quick gate of the author); under the safety floor it shows the mutation again
    if the hunk is in the changed safety logic. Then merge. The six conditions apply to the new head.
 3. Merge it **before** refreshing the next PR. Two refreshed PRs waiting at
    once is exactly the churn this skill avoids.

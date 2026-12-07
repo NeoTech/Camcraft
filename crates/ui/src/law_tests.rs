@@ -2096,7 +2096,7 @@ mod view_cube_tests {
         let rest = 700.0 - 6.0 - crate::egui_app::viewport_bar::HINT_ROW;
         assert!((bar.max.y - rest).abs() < 1e-3, "the ribbon rests on the hint row at the bottom edge");
         assert!(!h.cube.intersects(bar), "the cube and the ribbon never overlap");
-        for kind in crate::egui_app::viewport_bar::PILL_NAVS {
+        for kind in crate::egui_app::viewport_toolbar::default_bar() {
             let r = h.nav_rect(kind);
             assert!(bar.contains(r.min) && bar.contains(r.max), "{kind:?} sits in the ribbon");
         }

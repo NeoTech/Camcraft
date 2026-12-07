@@ -10,8 +10,8 @@ use super::params::Pocket3DParams;
 use crate::cl::PathBuilder;
 use crate::geo2d::{Point2, Region};
 use crate::machining2d::{
-    GenError, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, PocketStrategy, RINGS_FALLBACK, StartSide,
-    level_ring_plan,
+    GenError, PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, PocketStrategy, RINGS_FALLBACK,
+    StartSide, level_ring_plan, uncounted_fallback,
 };
 
 /// Said once per path where Adaptive plans its HSM levels with Inside or
@@ -64,6 +64,39 @@ pub(super) fn side_rings(
         } else {
             b.note_once(&n);
         }
+    }
+    Ok(passes)
+}
+
+/// The rings of a level that the HSM plan handed to the Offset rings
+/// (#3616). `auto` is the planner's own fallback, the Auto order. Auto
+/// returns it byte for byte. Inside and Outside order the Offset rings
+/// from `side` at the same step, as the Offset rings strategy does, and
+/// say so for the level. #3622: the Adaptive note counts the level, so a
+/// fallback of the completeness guard is said without the counted words.
+pub(super) fn fallback_rings(
+    b: &mut PathBuilder,
+    center: &Region,
+    p: &Pocket3DParams,
+    side: &StartSide,
+    z: f64,
+    auto: Vec<Vec<Point2>>,
+) -> Result<Vec<Vec<Point2>>, GenError> {
+    if side.start == PassStart::Auto {
+        return Ok(auto);
+    }
+    let r = p.tool_diameter * 0.5;
+    let (passes, notes) = level_ring_plan(center, r, p.tiling_step(), p.climb, PocketStrategy::OffsetRings, side)?;
+    for n in notes {
+        if n.contains(RINGS_FALLBACK) {
+            b.note(format!("Z {z:.3}: {}", uncounted_fallback(n)));
+        } else {
+            b.note_once(&n);
+        }
+    }
+    if passes != auto {
+        let start = side.start.label();
+        b.note(format!("Z {z:.3}: {PASS_START_NOTE} {start}: the Offset rings that cut this level in place of the HSM plan start on that side"));
     }
     Ok(passes)
 }

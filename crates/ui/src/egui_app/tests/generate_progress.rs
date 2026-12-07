@@ -67,7 +67,8 @@ fn a_refusal_ends_the_overlay_and_keeps_its_message() {
     h.run_steps(2);
     assert!(overlay(&h).is_none(), "a refusal ends the overlay");
     let said = status(&h);
-    assert!(said.starts_with("generate failed:") && said.contains("Contour1: the test refuses it"), "{said}");
+    // #5887: a stored failure is told in the Issues card; the bar points there.
+    assert!(said.contains("Contour1 failed - see Issues") && !said.contains("the test refuses it"), "{said}");
 }
 
 #[test]

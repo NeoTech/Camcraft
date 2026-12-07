@@ -47,12 +47,13 @@ fn first_unstated_return(records: &[Record]) -> Option<String> {
     let mut tilted_by: Option<String> = None;
     for chunk in super::wcs_rotate::chunk_bounds(records).into_iter().filter_map(|(a, b)| records.get(a..b)) {
         let name = operation_name(chunk);
-        // The first record that commands motion. A canned cycle states no
-        // rotary angle, so a cycle before any `Move` opens the section at
+        // The first record that commands motion. A canned cycle or a
+        // probe motion (`Guard`, `Touch`, `Retreat`) states no rotary
+        // angle, so any of them before a `Move` opens the section at
         // the modal (old) lean, the same as an unstated move.
         let first = chunk.iter().find_map(|r| match r {
             Record::Move(m) => Some(m.abc),
-            Record::Cycle(_) => Some(None),
+            Record::Cycle(_) | Record::Guard(_) | Record::Touch(_) | Record::Retreat(_) => Some(None),
             _ => None,
         });
         let Some(first_abc) = first else { continue };
@@ -105,6 +106,7 @@ mod tests {
     use super::*;
     use crate::cl::{CycleKind, MoveKind};
     use crate::post::cnc::{CycleRec, MoveRec};
+    use crate::post::probe_rec::{GuardRec, RetreatRec, TouchRec};
     use serde_json::json;
 
     fn op(name: &str) -> Record {
@@ -165,6 +167,35 @@ mod tests {
     fn a_cycle_before_a_later_stated_zero_is_refused() {
         let r = [section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]), section("FlatDrill", vec![cycle(), mv(Some([0.0; 3]))])].concat();
         assert!(first_unstated_return(&r).is_some());
+    }
+
+    fn guard() -> Record {
+        Record::Guard(GuardRec { to: [0.0, 0.0, 10.0], feed: 300.0 })
+    }
+
+    fn touch() -> Record {
+        Record::Touch(TouchRec { target: [0.0, 0.0, -1.0], expect: [0.0, 0.0, 0.0], feed: 300.0, measure: Some(0) })
+    }
+
+    fn retreat() -> Record {
+        Record::Retreat(RetreatRec { delta: [0.0, 0.0, 1.0], expect: [0.0, 0.0, 1.0], feed: 300.0 })
+    }
+
+    #[test]
+    fn a_probe_motion_opening_an_upright_section_after_a_lean_is_refused_by_name() {
+        for (label, rec) in [("guard", guard()), ("touch", touch()), ("retreat", retreat())] {
+            let only = [section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]), section("FlatProbe", vec![rec.clone()])].concat();
+            let why = first_unstated_return(&only).unwrap_or_else(|| panic!("{label} alone must refuse"));
+            assert!(why.contains("\"FlatProbe\"") && why.contains("\"Lean\"") && why.contains("uprightReturn"), "{label}: {why}");
+
+            let before_zero = [
+                section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]),
+                section("FlatProbe", vec![rec, mv(Some([0.0; 3]))]),
+            ]
+            .concat();
+            let why_zero = first_unstated_return(&before_zero).unwrap_or_else(|| panic!("{label} before zero must refuse"));
+            assert!(why_zero.contains("\"FlatProbe\"") && why_zero.contains("\"Lean\""), "{label}: {why_zero}");
+        }
     }
 
     #[test]

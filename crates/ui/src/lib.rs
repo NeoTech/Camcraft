@@ -30,6 +30,7 @@ pub mod cli_options;
 #[cfg(test)]
 mod cli_options_tests;
 pub mod launch_file;
+pub(crate) mod model_files;
 pub mod model_link_watch;
 #[cfg(test)]
 mod model_link_tests;
@@ -63,6 +64,8 @@ pub mod feedback;
 pub mod gen_worker;
 pub mod gen_batch;
 pub mod operation_state;
+pub mod issues_view;
+pub mod op_groups;
 pub mod file_dialog;
 pub mod file_pick;
 pub mod frame_cost;

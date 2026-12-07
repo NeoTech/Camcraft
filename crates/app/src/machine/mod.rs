@@ -163,6 +163,8 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         .collect();
     out.check_tool_count(machine, &names.iter().map(String::as_str).collect::<Vec<_>>());
 
+    // #5767: the positions that each set-up reaches, for the span of its slides.
+    let mut spans: Vec<(Option<String>, camcraft_post::machine::Extent)> = Vec::new();
     for (name, e) in &ops {
         let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
         let tool_entity = model::find_by_name(world, &op.tool)
@@ -265,6 +267,17 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
             machine, Some(SourceLocation::Operation(name)), &cache.path,
             origin, flip, !lathe_judged,
         );
+        if !lathe_judged {
+            let at = spans.iter().position(|(setup, _)| *setup == op.setup).unwrap_or_else(|| {
+                spans.push((op.setup.clone(), camcraft_post::machine::Extent::new()));
+                spans.len() - 1
+            });
+            spans[at].1.add_path(&cache.path);
+        }
+    }
+    for (setup, extent) in &spans {
+        let label = setup.as_ref().map_or_else(|| "the program".to_owned(), |n| format!("setup {n}"));
+        out.check_span(machine, &label, extent);
     }
     Ok(out)
 }

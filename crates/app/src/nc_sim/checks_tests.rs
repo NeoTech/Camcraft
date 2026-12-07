@@ -24,10 +24,12 @@ fn burn_against(lo: [f64; 2], hi: [f64; 2]) -> Vec<NcFinding> {
 
 /// The same electrode and steel, with the move down of the given kind.
 fn move_against(kind: MoveKind, lo: [f64; 2], hi: [f64; 2]) -> Vec<NcFinding> {
+    let electrode = camcraft_tools::electrode::electrode_tool(10.0, 30.0, 30.0, 15.0);
     let tool = NcTool {
         number: 1,
         name: "E-10x30".into(),
-        tool: camcraft_tools::electrode::electrode_tool(10.0, 30.0, 30.0, 15.0),
+        installed: super::Installed::plain(&electrode),
+        tool: electrode,
         source: NcToolSource::Explicit,
     };
     let down = Move::new(kind, Point3::new(0.0, 0.0, 40.0), Point3::new(0.0, 0.0, 22.0), Some(50.0));

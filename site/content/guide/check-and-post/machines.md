@@ -69,6 +69,12 @@ Checked against the machine file at post, when it states them: axis travel
 tool length and diameter against the tool table, changer capacity, and
 rotary letters and angles.
 
+A machine file can also state the length of a slide (`stroke`). Then the
+check judges the whole span that a program reaches in one set-up, not only each
+position: a move from X-300 to X+300 is refused on a 500 mm slide. A program that
+fits still gets a note, because the file does not say where the preset stands
+on the slide. The Picomax 55 file states its three strokes.
+
 Posts: Fanuc (the default), Haas, Siemens 840D, Heidenhain, Mazak,
 Tormach PathPilot, Doosan DNM and Makera Carvera. Machine files:
 `3axis-vmc`, `vmc`, `tilthead`, the Carvera pair and the Tormach mills.

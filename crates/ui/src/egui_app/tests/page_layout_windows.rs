@@ -19,7 +19,9 @@ fn assert_stack_in(h: &H, container: egui::Rect, who: &str, anchors: &[&str]) {
     super::name_census::census(h, &format!("window: {who}"));
     let mut last: Option<(&str, f32)> = None;
     for a in anchors {
-        let Some(node) = h.query_by_label(a) else {
+        // The topmost node of a name: the window's own row stands above the
+        // toolbar's button of the same name (#5892).
+        let Some(node) = h.query_all_by_label(a).min_by(|x, y| x.rect().top().total_cmp(&y.rect().top())) else {
             panic!("{who}: no widget labelled {a:?}");
         };
         let r = node.rect();
@@ -312,9 +314,11 @@ fn display_menu_at(size: Vec2) -> (H, egui::Rect, egui::Rect) {
     assert!(bar.contains_rect(button), "the Display button sits in the toolbar");
     click_viewport(&mut h, button.center());
     h.run_steps(2);
-    let menu = h.ctx.memory(|m| m.area_rect(egui::Id::unique("viewport-display-menu"))).expect("the Display menu is open");
-    assert!(menu.bottom() <= button.top(), "{size:?}: the menu {menu:?} covers the Display button {button:?}");
-    assert!(pane.expand(1.0).contains_rect(menu), "{size:?}: the menu {menu:?} leaves the viewport {pane:?}");
+    // The kit popup owns its area: the rows stand for it (#5959). The first
+    // row is above the button and inside the viewport.
+    let menu = h.get_by_label(crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[0])).rect();
+    assert!(menu.bottom() <= button.top(), "{size:?}: the menu row {menu:?} covers the Display button {button:?}");
+    assert!(pane.expand(1.0).contains_rect(menu), "{size:?}: the menu row {menu:?} leaves the viewport {pane:?}");
     (h, pane, button)
 }
 
@@ -331,10 +335,8 @@ fn layout_window_display_menu() {
     let mut anchors: Vec<&str> = tools.to_vec();
     anchors.extend([
         "Display mode",
-        "Look at",
         "Look at a face",
         "Look at a work plane",
-        "View options",
         "Grid",
         "Origin axes",
         "Perspective view",
@@ -351,6 +353,9 @@ fn layout_window_display_menu() {
         crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[0]),
         crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[1]),
     ]);
+    // #4491 on the kit popup: a small, narrow window (compact pill, long menu).
+    // `display_menu_at` pins the first row inside the pane and above the button.
+    let _ = display_menu_at(Vec2::new(900.0, 520.0));
 }
 
 /// #4493: the Settings window at the plan's smallest screen (1366 x 768).

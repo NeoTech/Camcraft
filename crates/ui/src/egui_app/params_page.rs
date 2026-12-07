@@ -163,9 +163,12 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     let op = model::find_by_name(&state.world, &nm)
         .as_ref()
         .and_then(|e| model::operation_of(&state.world, e));
-    if let OpParams::Contour {
-        side: Side::Auto, ..
-    } = &state.op_ui.params
+    // #5502: every reader of `side_note` sits under SEC_GEO, and a plan-B
+    // page runs this once for each open group - read it for Geometry only.
+    if tab == SEC_GEO
+        && let OpParams::Contour {
+            side: Side::Auto, ..
+        } = &state.op_ui.params
     {
         let resolved = op.as_ref().and_then(|o| {
             let _s = crate::frame_cost::span("ui/properties.op.fields.contour_auto_side");

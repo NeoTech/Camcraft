@@ -7,10 +7,29 @@
 use crate::cl::TiltedFrame;
 use crate::geo2d::Region;
 use crate::geometry::{Triangle, slice};
+use crate::machining2d::{PassStart, StartSide};
 
 use super::material::FOOTPRINT_SAMPLES;
 use super::{Material, OpParams, SrcRef};
 
+/// The pocket command's chosen start side, with judged stock for Auto.
+pub(super) fn pocket(
+    start: PassStart,
+    stock_region: Option<&Region>,
+    frame: Option<&TiltedFrame>,
+    stock_facets: Option<&[Triangle]>,
+    src: &SrcRef,
+    params: &OpParams,
+    material: &Material,
+) -> StartSide {
+    StartSide {
+        start,
+        stock: (start == PassStart::Auto)
+            .then(|| footprint(stock_region, frame, stock_facets, src, params, material))
+            .flatten(),
+        around_part: false,
+    }
+}
 /// The judged stock's XY footprint in the operation's frame; `None` when
 /// no stock is known (every start ring then reads as a wall).
 pub(super) fn footprint(

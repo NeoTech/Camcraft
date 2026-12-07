@@ -34,6 +34,7 @@ use crate::machining2d::GenError;
 use super::avoid::Shank;
 use super::deburr_clear;
 use super::deburr_pose::{add, ang, cross, dot, scale, sub, unit, Cross, DeburrAxisMode, Lean, Pose};
+use super::deburr_unreached::Unreached;
 
 /// The largest tilt cap, degrees: the escape cone of stage F.
 pub const MAX_TILT_CAP_DEG: f64 = 85.0;
@@ -182,7 +183,7 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
 
     // Pose every segment; cut a run where a segment is unreachable or
     // the pose or plane changes: no unchecked interpolation at contact.
-    let (mut no_pose, mut holder) = (0usize, 0usize);
+    let mut miss = Unreached::default();
     let mut pieces: Vec<Vec<Station>> = Vec::new();
     for run in &runs {
         let mut cur: Vec<Station> = Vec::new();
@@ -197,13 +198,11 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
                     let mut rest = cands[1..].to_vec();
                     let toward = prev.unwrap_or(cands[0].a);
                     rest.sort_by(|x, y| ang(x.a, toward).total_cmp(&ang(y.a, toward)));
-                    let got = rest.into_iter().find_map(|c| clear(&probe, &c));
-                    holder += usize::from(got.is_none());
-                    got
+                    rest.into_iter().find_map(|c| clear(&probe, &c))
                 }
             };
-            no_pose += usize::from(cands.is_empty());
             let Some(probe) = pick else {
+                miss.add(cands.is_empty(), probe.p);
                 pieces.extend((!cur.is_empty()).then(|| std::mem::take(&mut cur)));
                 prev = None;
                 plane = None;
@@ -228,19 +227,20 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
         pieces.extend((!cur.is_empty()).then_some(cur));
     }
 
-    let unreachable = no_pose + holder;
-    if unreachable > 0 && b0.unreachable == UnreachableEdges::Refuse {
-        return Err(GenError::Invalid(format!(
-            "multi-axis deburr: {unreachable} edge segments have no clear pose ({no_pose} outside the max tilt, the rotary plane or the cone's flank; {holder} blocked by the shank or holder, cone, bottom window or entry/exit sweep), and Unreachable edges is set to Refuse; raise Max tilt, use Axis5, or set it to Skip with note"
-        )));
+    if miss.total() > 0 && b0.unreachable == UnreachableEdges::Refuse {
+        return Err(miss.refuse());
     }
     if pieces.is_empty() {
+        // Kept edges that no pose reaches are not "no exposed edge" (#5635).
+        if miss.total() > 0 {
+            return Err(miss.nothing_reached(!edges.include.is_empty(), p.max_tilt_deg));
+        }
         if let Some(why) = filter.empty() {
             return Err(why);
         }
-        return Err(GenError::Empty(format!(
-            "multi-axis deburr found no edge it can break inside the programmed window ({unreachable} edge segments have no clear pose) - an exposed edge is an open mesh's rim or a convex crease"
-        )));
+        return Err(GenError::Empty(
+            "multi-axis deburr found no edge it can break inside the programmed window (0 edge segments have no clear pose) - an exposed edge is an open mesh's rim or a convex crease".into(),
+        ));
     }
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, b0.clearance_z));
@@ -249,8 +249,8 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
         (manifold, "edges touch more than two facets and were skipped"),
         (degenerate, "edges have degenerate faces and were skipped"),
         (out_of_size, "edges have a wedge angle outside the break size's range and were skipped"),
-        (no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped"),
-        (holder, "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped"),
+        (miss.no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped"),
+        (miss.blocked, "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped"),
     ] {
         if n > 0 {
             b.note(format!("multi-axis deburr: {n} {what}"));
