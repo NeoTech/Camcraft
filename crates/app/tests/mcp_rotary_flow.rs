@@ -140,8 +140,25 @@ fn the_link_style_edit_sets_spiral_refuses_unknown_words_and_is_one_undo_step() 
         "the edit did not set the style: {edit}"
     );
     // One undo step restores the Lift default: the key rides the
-    // file only for Spiral, so the parameter read back names no
-    // link_style at all.
+    // file only for the non-default words, so the parameter read back
+    // names no link_style at all.
+    let undone = c.ok("undo", json!({}));
+    assert_eq!(undone["undone"], json!(true), "{undone}");
+    let back = c.ok("get_job", json!({})).to_string();
+    assert!(
+        !back.contains("\"link_style\""),
+        "one undo did not restore the Lift default: {back}"
+    );
+    // #5584: the lap+link ramp kept selectable edits the same way,
+    // and one undo restores the Lift default again.
+    let edit = c.ok(
+        "edit_operation",
+        json!({ "name": "F1", "params": { "link_style": "spiral_lap" } }),
+    );
+    assert!(
+        edit["params"].to_string().contains("\"link_style\":\"spiral_lap\""),
+        "the edit did not set the style: {edit}"
+    );
     let undone = c.ok("undo", json!({}));
     assert_eq!(undone["undone"], json!(true), "{undone}");
     let back = c.ok("get_job", json!({})).to_string();

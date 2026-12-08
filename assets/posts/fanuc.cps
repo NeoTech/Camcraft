@@ -650,6 +650,8 @@ function unitBlock() {
 // origin. Written once, after G20 / G21 and before the first operation's
 // G90 / G54 and tool change. A stock no block describes (PARAM StockShape)
 // gets a comment that says why, never a block that draws another blank.
+// #3364: so does a first operation that turns a rotary - the block states
+// no work plane (programFirstSectionTilted, set by the engine).
 // An inverted Z never reaches here: the engine refuses it.
 var mgiDone = false;
 function mgiNum(v) { return has(v) ? Number(v) : NaN; }
@@ -670,6 +672,9 @@ function manualGuideBlank() {
     else if (!(hi[i] - lo[i] > 0)) why = "STOCK HAS NO SIZE";
   }
   if (!why && has(wcsYaw) && Math.abs(wcsYaw) > 1e-6) why = "WCS ROTATED ABOUT Z";
+  if (!why && typeof programFirstSectionTilted !== "undefined" && programFirstSectionTilted) {
+    why = "FIRST OPERATION TURNS A ROTARY AXIS";
+  }
   if (!why && shape === "cylinder-z") {
     if (!(dia > 0)) why = "BAR DIAMETER NOT STATED";
     else if (!(hi[2] - orgZ >= 0)) why = "BAR END FACE BELOW THE WORK ORIGIN";

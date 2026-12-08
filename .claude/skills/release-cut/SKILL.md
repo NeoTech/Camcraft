@@ -38,8 +38,8 @@ replaces the start condition of #1424):
 4. The cut line: the list is now closed. Record the UTC time and the list
    in the release PR body.
 5. Nothing is added after the cut line. This includes a new `P1`, a defect
-   that the review of a listed PR finds in other code, and a PR that became
-   `merge-ready` later. File the issue. Tell the maintainer in one line if
+   that the review of a listed PR finds in other code, and a PR that got
+   `clean-head` or `merge-ready` later. File the issue. Tell the maintainer in one line if
    it is a `P1`. Continue. Do not ask to add it.
 6. Only the maintainer adds an item, in his own words. No agent holds,
    delays or restarts a cut for an item that is not on the list.

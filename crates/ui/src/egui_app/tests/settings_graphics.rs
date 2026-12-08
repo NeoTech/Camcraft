@@ -80,7 +80,7 @@ fn each_graphics_switch_is_on_the_settings_page_and_sets_the_same_field() {
     assert_eq!(switches(&h), (true, true));
     press(&mut h, rows::GROUND_SHADOW);
     assert_eq!(switches(&h), (false, true));
-    assert!(h.state().state.settings_open, "a choice keeps the window open");
+    assert!(h.state().state.settings.open, "a choice keeps the window open");
     assert!(h.state().state.pending.is_empty(), "a graphics switch is view state, never a command");
 }
 
@@ -126,12 +126,14 @@ fn the_switches_are_kept_under_the_same_view_file_keys() {
     let file = temp_file("kept");
     let mut h = open_graphics(&file);
     press(&mut h, rows::GROUND_SHADOW);
+    super::settings_window::apply(&mut h);
     let (prefs, note) = view::load(&file);
     assert_eq!(note, None);
-    assert!(prefs.ground_shadow && !prefs.ambient_occlusion, "one switch is written at once");
+    assert!(prefs.ground_shadow && !prefs.ambient_occlusion, "one switch is written on Apply");
     press(&mut h, QUALITY);
+    super::settings_window::apply(&mut h);
     let (prefs, _) = view::load(&file);
-    assert!(prefs.ground_shadow && prefs.ambient_occlusion, "a preset is written at once");
+    assert!(prefs.ground_shadow && prefs.ambient_occlusion, "a preset is written on Apply");
     let text = std::fs::read_to_string(&file).expect("read the view file");
     assert!(text.contains("\"ground_shadow\"") && text.contains("\"ambient_occlusion\""), "the key names: {text}");
     let _ = std::fs::remove_dir_all(file.parent().expect("folder"));
@@ -170,7 +172,7 @@ fn the_display_menu_has_no_graphics_rows_and_fits_1366_by_768() {
         .with_pixels_per_point(1.0)
         .build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
-    let button = hud(h.state()).nav_rect(viewcube::Nav::Display);
+    let button = hud(h.state()).nav_rect(viewport_hud::Nav::Display);
     click_viewport(&mut h, button.center());
     assert!(h.state().state.display_menu_open);
     for gone in [PERFORMANCE, QUALITY, rows::GROUND_SHADOW, rows::AMBIENT_OCCLUSION] {

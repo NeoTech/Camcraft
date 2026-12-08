@@ -47,8 +47,9 @@ skill and this layer disagree, this layer is correct.
     finding. The author pushes the fix to the same PR and runs the gate
     again. A PR comment says which finding each commit closes and that the
     new head waits for a fresh review. The fix is class NEW CODE: the
-    earlier review and the `merge-ready` label do not count for the new
-    head, and the reviewer removes `merge-ready` if it is still on the PR.
+    earlier review and the `clean-head` label do not count for the new
+    head, and the reviewer removes `clean-head` and `merge-ready` if they
+    are still on the PR.
   - A merge-time refresh keeps the ready flag. Class SAME is not new work.
     A refresh with hand edits (MECHANICAL or DELTA) is new work, and it gets
     what its class needs (**A clean merge of main keeps its review**).
@@ -67,7 +68,8 @@ skill and this layer disagree, this layer is correct.
 
   | Label | Means | Set by | Removed by |
   |---|---|---|---|
-  | `merge-ready` (green) | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the account that set it; a reviewer who posts blockers on that head (**An open change request wins**); an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
+  | `clean-head` (green) | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the account that set it; a reviewer who posts blockers on that head (**An open change request wins**); an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
+  | `merge-ready` (green) | the PR meets each merge loop condition now (**Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
   | `needs-rework` (red) | blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent of that reviewer's account that is independent of the PR, with the reason and the `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
   | `conflicts` (orange) | does not merge with its base | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
   | `needs-maintainer` (yellow) | no blockers, but read and not built: a new dependency, a `build.rs` / scripts / `.github` change, or an outside PR that changes a process file, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line (**The maintainer's word**). Never an agent that quotes him from a different account |
@@ -85,14 +87,37 @@ skill and this layer disagree, this layer is correct.
   missed a fact, post the fact one time, and that account decides. If the
   two still disagree, the labels stay and one ASK goes to the maintainer.
   Two cases are not under this rule, because their result is fixed:
-  `merge-ready` against `needs-rework` (**An open change request wins**),
+  `clean-head` against `needs-rework` (**An open change request wins**),
   and a void removal of `needs-maintainer` or `held-for-merge` (**Merge
   loop conditions**, condition 3).
 - **The label follows the delta class.** Before an agent removes
-  `merge-ready` because the head moved, it runs the classifier of **A clean
+  `clean-head` because the head moved, it runs the classifier of **A clean
   merge of main keeps its review**. Class SAME and class MECHANICAL keep
   the label. Class DELTA and class NEW CODE remove it, and the comment names
-  the class and the first commit without a review.
+  the class and the first commit without a review. The agent removes
+  `merge-ready` in the same step.
+- **Merge ready means all conditions** (#6057). `clean-head` says that the
+  review of the head is clean. It does not say that the PR can merge.
+  `merge-ready` says that the PR can merge now.
+  - The merger sets `merge-ready` only when it read at GitHub that the PR
+    meets each merge loop condition (**Merge loop conditions**): the PR has
+    `clean-head` and a counted review on the current head; no review
+    thread with a blocker is open; the PR is `MERGEABLE`; no hold label and
+    no `HOLD #<PR>`; the audit and the `Maintainer:` line that the safety
+    floor or `P1` need are on the PR; its kind can merge now. Thus an
+    outside PR gets it only when the merger can merge it under **Outside
+    merge by the merger**. A PR with `needs-maintainer` or
+    `held-for-merge`, a PR that changes `.github/`, and a breaking PR
+    outside its cut do not get it.
+  - The merger removes `merge-ready`, with one comment that names the
+    condition, when a condition fails. A stop that holds all PRs (a red
+    `main`, the **Post-merge hold**, `HOLD merges`, `FREEZE`) does not
+    remove it.
+  - `merge-ready` and `needs-rework` are never on the same PR. The agent
+    that sets `needs-rework` removes `clean-head` and `merge-ready` in the
+    same step.
+  - The label replaces no condition: the merger reads each condition at
+    GitHub immediately before each merge (**Merge loop conditions**).
 - `conflicts` is set alongside the other labels. On orange the reviewer
   makes one of our own PRs a draft again. On red it keeps the ready flag
   and sets `needs-rework`. A fork PR stays as its contributor set it, and

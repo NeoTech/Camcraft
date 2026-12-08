@@ -34,6 +34,8 @@ fn place_profile_commits_pending_numeric_text_on_direct_click() {
             .and_then(sketch::face_placement)
     };
     assert_eq!(at(&h), Some((0.0, 0.0, 0.0)), "typing waits for numeric commit");
+    h.get_by_label("Place profile").scroll_to_me();
+    h.run();
     h.get_by_label("Place profile").click();
     h.run();
     assert_eq!(at(&h), Some((1.5, 0.0, 0.0)), "Place profile uses the pending text");

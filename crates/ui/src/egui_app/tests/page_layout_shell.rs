@@ -155,7 +155,7 @@ fn layout_shell_folded() {
     let (body, card) = (h.state().dock.body_of(&Tab::Viewport), h.state().dock.rect_of(&Tab::Viewport));
     let (Some(body), Some(card)) = (body, card) else { panic!("laid out") };
     assert!((body.top() - card.top()).abs() < 1.0, "no tab bar height above the view: {body:?} in {card:?}");
-    let cube = hud(h.state()).cube;
+    let cube = hud(h.state()).compass;
     for (tab, was) in [Tab::Browser, Tab::Properties].iter().zip(&open) {
         let strip = super::layout::leaf_rect(d, tab).expect("the strip");
         let title = tab.title();

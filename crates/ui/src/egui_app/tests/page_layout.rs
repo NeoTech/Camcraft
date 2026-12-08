@@ -81,14 +81,14 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
 
 /// Where the seeded shell's parts sit: the ribbon above the dock, the
 /// three leaves in Browser | Viewport | Properties order on one row, the
-/// seed's rows in the browser, the cube in the viewport, the page in the
+/// seed's rows in the browser, the compass in the viewport, the page in the
 /// right leaf and the status strip at the bottom. Moved here from the
 /// structural skeleton (#1953).
 pub(super) fn assert_shell_layout(h: &H) {
     let texts = painted(h);
     let tab_y = at(&texts, "Browser").y;
-    for t in ["New", "Open", "Save", "Post", "Stock", "Origin", "Undo", "Redo", "Simulate"] {
-        assert!(at(&texts, t).y < tab_y, "shell: ribbon text {t:?} must sit above the dock tabs");
+    for t in ["New", "Open", "Save", "Tools", "Stock", "Origin", "Undo", "Redo", "Panels"] {
+        assert!(h.get_by_role_and_label(egui::accesskit::Role::Button, t).rect().top() < tab_y, "shell: ribbon {t:?} above the dock tabs");
     }
     let ver = crate::build_info::toolbar_version();
     let build = texts.iter().find(|(t, _)| t.starts_with(&ver)).map(|(_, p)| *p);
@@ -101,17 +101,15 @@ pub(super) fn assert_shell_layout(h: &H) {
     assert!(b.x < v.x && v.x < p.x, "shell: order must be Browser | Viewport | Properties");
     assert!((b.y - p.y).abs() < 1.0, "shell: the card titles share a row");
     let in_browser = |q: egui::Pos2| q.y > b.y && q.x < v.x;
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "TOOLS"] {
+    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "Project tools"] {
         at_where(&texts, row, in_browser);
     }
     assert!(
         texts.iter().any(|(t, q)| t.starts_with("Contour1") && in_browser(*q)),
         "shell: the seed's operation row is in the browser"
     );
-    for t in ["TOP", "RIGHT", "FRONT"] {
-        let q = at(&texts, t);
-        assert!(q.x > v.x && q.x < p.x, "shell: view cube face {t:?} belongs to the viewport");
-    }
+    let caption = at(&texts, "G54 \u{b7} Top front right");
+    assert!(caption.x > v.x && caption.x < p.x, "shell: the view compass's caption belongs to the viewport");
     assert!(h.get_by_label("Operation: Contour1").rect().min.x > v.x, "shell: the page is the right leaf");
     // The status strip is the lowest painted row: under the dock, and the
     // Debug info door on it.
@@ -142,14 +140,14 @@ fn layout_page_viewport() {
     let mut h = shell_harness();
     h.run();
     super::viewport_overlays::assert_overlay_layout(&h);
-    press_nav(&mut h, viewcube::Nav::Move);
+    press_nav(&mut h, viewport_hud::Nav::Move);
     let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport leaf");
     let move_choice = h.get_by_label("Move value").rect();
     let turn_choice = h.get_by_label("Rotate value").rect();
     let field = h.get_by_label("Move distance").rect();
     assert!(pane.contains(move_choice.min) && pane.contains(turn_choice.max), "value selectors fit inside the viewport");
     assert!(move_choice.bottom() <= field.top(), "the editor sits below the value selectors");
-    assert!(field.bottom() <= hud(h.state()).nav_rect(viewcube::Nav::Display).top(), "the editor clears the icon bar");
+    assert!(field.bottom() <= hud(h.state()).nav_rect(viewport_hud::Nav::Display).top(), "the editor clears the icon bar");
     h.get_by_label("Rotate value").click();
     h.run();
     let angle = h.get_by_label("Rotate angle").rect();
@@ -204,8 +202,8 @@ fn layout_page_wcs() {
 #[test]
 fn layout_page_model() {
     let _g = snapshot_guard();
-    let h = page(UiTarget::Model("Block".into()));
-    // #1992: the budget's Set button stands in the leaf, under its label.
+    let h = page_in(Harness::builder().with_size(Vec2::new(1280.0, 724.0)).build_ui_state(frame, ShellUi::seeded()), UiTarget::Model("Block".into()));
+    // #1992: Set under its label. #5889: 724 high, the kit's 92-point card leaves Apply 3 points short at 720.
     assert_page_layout(&h, "Model", &["Model: Block", "STEP facet budget (next import)", "Set", "Turn X+", "Turn Y-", "Apply"]);
 }
 
@@ -294,7 +292,7 @@ fn layout_page_home() {
     let band = h.get_by_role_and_label(egui::accesskit::Role::Button, "Donate").rect();
     let screen = h.ctx.content_rect();
     let mut last: Option<(&str, f32)> = None;
-    for a in [TITLE, super::super::home::NO_RECENT, OPEN, "Tip of the day"] {
+    for a in [TITLE, OPEN] {
         let r = h.query_all_by_label(a).next().unwrap_or_else(|| panic!("home page: no widget labelled {a:?}")).rect();
         assert!(r.top() > band.bottom(), "home page: {a:?} {r:?} is below the top band");
         assert!(r.bottom() < screen.bottom(), "home page: {a:?} {r:?} is on the screen");

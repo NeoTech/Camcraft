@@ -90,12 +90,7 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
                 // click-to-open stop-gap is gone).
                 let resp = ui.add(Label::new(line).selectable(true).truncate());
                 let resp = resp.on_hover_text(text.as_str());
-                resp.context_menu(|ui| {
-                    if ui.button("Copy message").clicked() {
-                        ui.ctx().copy_text(text.clone());
-                        ui.close();
-                    }
-                });
+                crate::egui_app::error_text::copy_menu(&resp, &text);
             });
         });
     });

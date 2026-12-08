@@ -11,10 +11,11 @@ Decided unattended by worker-5836 (effort:low).
 - **Build:** debug (`web/build-app-wasm.sh`, no `--release`), then `web/check-app-page.sh target/web`.
 - **Paths:** a push runs it only when it changes `web/`, `vendor/`, `crates/`, `assets/`, `Cargo.lock`,
   `Cargo.toml` or the two workflow files (the shell build compiles most workspace crates); a dispatch always runs.
-- **Reporting:** `report` needs `gate` and `wasm`; a red `wasm` job sets the report status to failure, so the
+- **Reporting:** `report` needs `gate`, `verdict` and `wasm`; a red `wasm` job sets the report status to failure, so the
   rolling "main is red" issue opens and the post-merge hold applies, as for a red gate.
-- **One runner per run:** `wasm` has `needs: gate`, so a push run holds one post-merge runner at a time and
-  "A free runner" (which counts runs) stays right. A red gate skips `wasm`; `report` still goes red.
+- **After the lanes:** `wasm` has `needs: verdict` (the two-lane gate, #6065, joins its lanes there), so it never
+  takes a runner next to a lane and "A free runner" (which counts runs) stays right. A red lane or verdict skips
+  `wasm`; `report` still goes red.
 - **Job budget:** the build step sets `CARGO_BUILD_JOBS` from `CAMCRAFT_GATE_JOBS` when that is set.
 - **Dropped:** a PR lane (not a permitted trigger); a separate runner label for `wasm` (needs a new runner).
 - **Cost to change later:** low. The job is one block in `post-merge.yml` plus one pin test; moving it to

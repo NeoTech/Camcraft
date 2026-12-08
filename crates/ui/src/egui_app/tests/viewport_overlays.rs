@@ -21,7 +21,7 @@ use crate::egui_app::{heights_key, move_key, viewport_bar, viewport_hint, viewpo
 /// view cube; the key card (when drawn) clear of the cube and the pill.
 pub(super) fn assert_overlay_layout(h: &Harness<'static, ShellUi>) {
     let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport leaf");
-    let cube = hud(h.state()).cube;
+    let cube = hud(h.state()).compass;
     let pill = h.get_by_role_and_label(Role::Toolbar, viewport_bar::PILL_LABEL).rect();
     let hint = h.get_by_role_and_label(Role::Label, viewport_hint::HINT_LABEL).rect();
     for (what, r) in [("pill", pill), ("hint line", hint)] {
@@ -43,7 +43,7 @@ fn the_display_pill_is_a_toolbar_and_its_display_button_flips_the_same_flag() {
     let display = h.get_by_role_and_label(Role::Button, "Display menu").rect();
     assert!(pill.contains(display.center()), "the Display menu button is on the pill");
     assert!(!h.state().state.display_menu_open, "closed at the start");
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     assert!(h.state().state.display_menu_open, "the pill's Display button opens the menu");
     assert!(h.state().state.pending.is_empty(), "view state, never a command");

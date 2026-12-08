@@ -254,7 +254,7 @@ pub fn machine_vote(world: &flecs_ecs::prelude::World) -> Option<String> {
 /// The Deviate verdict in one line: the clean program says so; a
 /// judged-worse program names both truths with their counts, volumes,
 /// worst depth and located XY + sim Z - the sentence a user acts on,
-/// and the test-pinned string law (`sim_readout`'s sibling). Pure, so
+/// and the test-pinned string law (`sim_place`'s sibling). Pure, so
 /// the ui tests keep its shape without a window.
 #[must_use]
 pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_app::units::Unit) -> String {

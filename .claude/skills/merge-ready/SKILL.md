@@ -1,9 +1,9 @@
 ---
 name: merge-ready
-description: Merge the open pull requests labelled `merge-ready`, as the merger of the base branch. Lists every open `merge-ready` PR, checks the counted review of each, plans the merge order with `cargo xtask merge-plan` (so as few PRs as possible need a refresh and a delta review), then merges through the `coor` merge queue as a train or in batches of at most four, with the six merge loop conditions read at GitHub before each merge and a free post-merge runner before each merge, while a red run stops the merges. A safety-floor PR merges alone or in a safety train, and a breaking PR merges alone, unless a maintainer bulk-merge line is in force. It asks the maintainer only where AGENTS.md says that he decides (a PR that changes stock simulation, a collision or gouge check or posted G-code, a `P1` PR, a breaking PR, any outside PR that is not ordinary, a `.github` / scripts / new-dependency change) and merges the others without a question. An ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`) is not the merger's to merge: `mkinney` or `qsmits` merges it themselves, each by their own decision and by their own press of the merge button. Use when the user says "/merge-ready", "merge the ready PRs", "go through the merge-ready PRs", "which PRs can we merge", asks for a merge order, or when the merger runs its merge loop.
+description: Merge the reviewed open pull requests (labelled `clean-head`), as the merger of the base branch, and keep the `merge-ready` label true. Lists every open `clean-head` PR, checks the counted review of each, sets `merge-ready` on each PR that meets all merge loop conditions and removes it when one fails, plans the merge order with `cargo xtask merge-plan` (so as few PRs as possible need a refresh and a delta review), then merges through the `coor` merge queue as a train or in batches of at most four, with the six merge loop conditions read at GitHub before each merge and a free post-merge runner before each merge, while a red run stops the merges. A safety-floor PR merges alone or in a safety train, and a breaking PR merges alone, unless a maintainer bulk-merge line is in force. It asks the maintainer only where AGENTS.md says that he decides (a PR that changes stock simulation, a collision or gouge check or posted G-code, a `P1` PR, a breaking PR, an outside PR that waits for the maintainer, a `.github` / scripts / new-dependency change) and merges the others without a question. An ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`) is merged by `mkinney` or `qsmits` themselves, each by their own decision and by their own press of the merge button. The merger merges an outside PR only under AGENTS.md **Outside merge by the merger**. Use when the user says "/merge-ready", "merge the ready PRs", "go through the merge-ready PRs", "which PRs can we merge", asks for a merge order, or when the merger runs its merge loop.
 ---
 
-# merge-ready - merge the `merge-ready` PRs
+# merge-ready - merge the reviewed PRs, keep `merge-ready` true
 
 Read first: `docs/process/merge.md`, `docs/process/review.md` (AGENTS.md **Process layers**).
 
@@ -14,16 +14,17 @@ time") and, where it runs, the `coor` merge queue. The rules are AGENTS.md
 "Merge law". If this skill and `AGENTS.md` disagree, `AGENTS.md` is correct.
 
 **Who runs what.** The merger is the agent that holds the merge lease of the
-base branch (AGENTS.md **One merger for each base branch**). It runs all of
-this skill. Each other agent enters its PRs in the queue (`coor queue merge
-enqueue`) and can run steps 0-2 read-only to see the plan. It never merges
-and never changes a label for that. A worker never merges. Release cuts and
-tags stay with the maintainer.
+base branch (AGENTS.md **One merger for each base branch**, which includes
+**Contributor mergers**). It runs all of this skill. Each other agent enters
+its PRs in the queue (`coor queue merge enqueue`) and can run steps 0-2
+read-only to see the plan. It never merges and never changes a label for
+that. A worker never merges. Release cuts and tags stay with the maintainer.
 
 **Who decides.** The merger decides each merge that AGENTS.md permits, and
 asks no question for it (AGENTS.md **Autonomous always**). It merges a PR
 when the six merge loop conditions are true (step 4). The maintainer decides
-only the merges of step 3. Never approve a PR (`gh pr review --approve`),
+only the merges of step 3. An outside PR merges here only after a clean
+**Outside audit** on its exact head (step 3). Never approve a PR (`gh pr review --approve`),
 and never use `--admin`.
 
 ## Why the order matters
@@ -86,9 +87,15 @@ plans compare those.
 
 ```bash
 export COLLABS=$(gh api --paginate repos/NeoTech/Camcraft/collaborators --jq '.[] | select(.permissions.push) | .login' | tr '\n' ' ')
-gh pr list --repo NeoTech/Camcraft --state open --label merge-ready --limit 100 \
+gh pr list --repo NeoTech/Camcraft --state open --label clean-head --limit 100 \
   --json number,title,author,isDraft,headRefName,headRefOid,baseRefName,headRepositoryOwner,mergeable,files,body,labels,reviews,comments
+gh pr list --repo NeoTech/Camcraft --state open --label merge-ready --limit 100 --json number,labels
 ```
+
+The candidates are the `clean-head` PRs (AGENTS.md **Merge ready means all
+conditions**). The second list is for the label only: a `merge-ready` PR
+without `clean-head` fails condition 2. Remove `merge-ready` there, with one
+comment that names the condition and has your `Agent:` line.
 
 For each PR re-read `mergeable` (`gh pr view N --json mergeable`; GitHub
 answers `UNKNOWN` for a few seconds after main moves, so retry up to ~6 times
@@ -106,7 +113,7 @@ gh api --paginate repos/NeoTech/Camcraft/issues/N/events
 
 **Only collaborators' reviews count** (AGENTS.md "Only collaborators'
 reviews count"). Check the review or comment author against `$COLLABS`.
-Read the latest `labeled` event for `merge-ready` and check its actor too.
+Read the latest `labeled` event for `clean-head` and check its actor too.
 A label from a non-collaborator does not count. Report it and leave the PR out.
 If an API read fails or the label actor is unknown, leave the PR out and
 report the missing evidence. Do not infer approval from the label alone.
@@ -158,17 +165,20 @@ the merge (condition 4 of step 4). Each of the two counts on its own rows.
 With one counted review only, report `#N: waits for its second review` and
 leave the PR out.
 
+`clean-head` and `needs-rework` are never on the same PR, and
 `merge-ready` and `needs-rework` are never on the same PR (AGENTS.md
-"Labels", #3382). The person or agent that sets
-one of them removes the other in the same `gh pr edit` call
-(`--add-label needs-rework --remove-label merge-ready`, or the reverse),
+"Labels", #3382). The person or agent that sets `needs-rework` removes
+`clean-head` and `merge-ready` in the same `gh pr edit` call
+(`--add-label needs-rework --remove-label clean-head,merge-ready`; the
+reverse is `--add-label clean-head --remove-label needs-rework`),
 then posts one comment that says why. If two collaborators disagree on the
-same head, `needs-rework` stays and `merge-ready` is removed: an open change
-request wins, and the comment goes to the collaborator who set `merge-ready`.
+same head, `needs-rework` stays and `clean-head` is removed: an open change
+request wins, and the comment goes to the collaborator who set `clean-head`.
 `conflicts` is not part of this rule: it stays an add-alongside label.
-Never offer a PR that has `needs-rework`. If a PR carries both labels, or a
-`merge-ready` label beside an open collaborator change request on the current
-head, remove `merge-ready` (`gh pr edit <N> --remove-label merge-ready`),
+Never offer a PR that has `needs-rework`. If a PR carries `needs-rework`
+beside `clean-head` or `merge-ready`, or a `clean-head` label beside an open
+collaborator change request on the current head, remove `clean-head` and
+`merge-ready` (`gh pr edit <N> --remove-label clean-head,merge-ready`),
 post the one comment with the `Agent:` line, and leave the PR out. Do not
 set `needs-rework`: the reviewer who posted the blockers sets it.
 
@@ -193,20 +203,25 @@ Drop a PR from the list, with a one-line note to the user, when:
   |---|---|---|
   | `SAME` | only merges of main, no hand edits (empty `--remerge-diff`): the tree is exactly what merging the reviewed head would give | the review stands and the label stays - keep the PR in the list, no agent |
   | `MECHANICAL` | hand edits only in rule-settled files (`.claude/PROCESS_VERSION`, `CHANGELOG.md`, `RECOMMENDED.md`, `Cargo.lock`, snapshot PNGs). `Cargo.lock` only when its diff has no package, source or checksum that is on neither side; each other change of it is NEW CODE, and a new package is `needs-maintainer` | the review stands and the label stays: read `git show --remerge-diff <merge>` yourself (a few lines); keep the PR if it follows the rule, no agent |
-  | `DELTA` | a conflict was resolved by hand | leave it out: "PR #N needs a delta review of its merge" (read-only, the remerge-diff only, no new review of the remainder). Remove `merge-ready`; the comment names the class and the first commit without a review |
-  | `NEW CODE` | new commits, a merged branch that is not main, an octopus merge, or rewritten history | leave it out: "PR #N has new commits since its review". Remove `merge-ready` with the same comment |
+  | `DELTA` | a conflict was resolved by hand | leave it out: "PR #N needs a delta review of its merge" (read-only, the remerge-diff only, no new review of the remainder). Remove `clean-head` and `merge-ready`; the comment names the class and the first commit without a review |
+  | `NEW CODE` | new commits, a merged branch that is not main, an octopus merge, or rewritten history | leave it out: "PR #N has new commits since its review". Remove `clean-head` and `merge-ready` with the same comment |
 
-  Do not remove `merge-ready` for a moved head before this classifier ran
+  Do not remove `clean-head` for a moved head before this classifier ran
   (AGENTS.md **The label follows the delta class**).
 
 A PR that carries `conflicts` and reads `MERGEABLE` at GitHub now stays in
 the list: remove `conflicts` in this step.
 
 A PR that is **`CONFLICTING`** but otherwise review-clean is NOT dropped: it
-goes to wave 2 (step 2). Add `conflicts` if it ends the run unmerged; remove
-`merge-ready` only if this account set it.
+goes to wave 2 (step 2). Add `conflicts` if it ends the run unmerged, and
+remove `merge-ready` (condition 1 fails); remove `clean-head` only if this
+account set it.
 
-If nothing is left, say "no PRs are merge-ready" and stop.
+A PR that you drop in this step and that has `merge-ready` loses it: remove
+the label with one comment that names the condition and has your `Agent:`
+line (AGENTS.md **Merge ready means all conditions**).
+
+If nothing is left, say "no reviewed PRs can merge" and stop.
 
 ## 2. Plan the order - simulate, don't guess
 
@@ -300,8 +315,8 @@ merge the others without a wait:
 | is a `P1` PR (GitHub links it to a `P1` issue, or its body or commits have `Fixes #N` or `Refs #N` of an issue that has `P1` or had it when the PR opened; read the issue and its label events at GitHub) | the same: it merges only with that `Maintainer:` line. The fix of a red main is the one exception |
 | is a process PR with a `Loosened rules:` list, or that the review found to loosen a rule | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge |
 | is breaking (title with `!`, a `BREAKING CHANGE:` footer, a project-file version that older builds refuse) | does not merge here. It merges at the minor/major cut, before the split point, when it is on the cut list (`release-cut` skill). Report it |
-| is an ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`, and it is not a safety pull request, a `P1`, a breaking change, a new dependency, a `build.rs` or scripts change, a change in `.github/`, or a process change that loosens a rule) | never merges it. `mkinney` or `qsmits` merge it themselves, each by their own decision and by their own press of the merge button; their agents do not decide or merge it. Report it as "reviewed, waits for `mkinney` or `qsmits`" |
-| is any other outside PR (its author is not a collaborator, and the PR is not of an ordinary type) | never merges it. The maintainer approves and merges it by hand. Report it as "reviewed, waits for the maintainer" |
+| is an ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`, and it is not a safety pull request, a `P1`, a breaking change, a new dependency, a `build.rs` or scripts change, a change in `.github/`, or a process change that loosens a rule) | `mkinney` or `qsmits` merge it themselves, each by their own decision and by their own press of the merge button; their agents do not decide or merge it. The merger merges it only under AGENTS.md **Outside merge by the merger**; then it stays in the plan. Without a clean **Outside audit** on its head: order it, and report the PR as "reviewed, waits for the outside audit, or for `mkinney` or `qsmits`" |
+| is any other outside PR (its author is not a collaborator, and the PR is not ordinary) | merges it only under AGENTS.md **Outside merge by the merger**; then it stays in the plan. A PR that merge loop condition 5 leaves with the maintainer is his: he approves and merges it by hand. Report it as "reviewed, waits for the maintainer" |
 | changes a file in `.github/` | never merges it: that merge is the maintainer's. One ASK |
 | is "read, not built": a new dependency, a `build.rs` or scripts change (`needs-maintainer`) | does not merge while the label is on the PR (step 1). The reviewer asked the question one time. Do not ask again |
 | has `held-for-merge` | does not merge. Do not ask |
@@ -364,6 +379,7 @@ set before merging: the plan changes.
   ```bash
   gh run list --workflow post-merge.yml --branch main --event push \
     --limit 50 --json databaseId,headSha,status,conclusion,createdAt,url
+  bash .github/scripts/post-merge-hold.sh   # which runs hold; only exit 0 is clear
   gh api repos/NeoTech/Camcraft/actions/runners --paginate --jq \
     '[.runners[] | select(.status == "online") |
       select(any(.labels[]; .name == "camcraft-post-merge"))] | length'
@@ -520,9 +536,20 @@ merge, and the report says which one.
 6. The red main hold, the post-merge hold and the batch size permit it
    (step 0 and "Batches" above; AGENTS.md **Maintainer bulk merge**). Read the `main is red` issues again now.
 
+**The `merge-ready` label** (AGENTS.md **Merge ready means all
+conditions**). You are the one setter. When you read that a `clean-head`
+PR meets each condition above now, and no review thread with a blocker is
+open, add `merge-ready` with one comment that has your `Agent:` line. When
+a condition fails for a PR that has `merge-ready`, remove it with one
+comment that names the condition. A stop that holds all PRs (a red `main`,
+the post-merge hold, `HOLD merges`, `FREEZE`) does not remove it. The label
+replaces no condition: read them all again immediately before each merge.
+
 **The merge comment.** After each merge, post one PR comment: `Merged by the
 merge loop · class <SAME | MECHANICAL | DELTA | reviewed head> · relies on
-<review URL> at <sha7>` and the line `Agent: <agent id> · <account>`.
+<review URL> at <sha7>` and the line `Agent: <agent id> · <account>`. A
+merger under **Contributor mergers** also names the audit URL after the
+review URL.
 
 **Review audit** (AGENTS.md). At each batch, give one counted review of the
 batch to a different agent. It reads the review again against the evidence
@@ -582,7 +609,7 @@ when a session chooses to check a wave before the merges. A missing
    take the last of them in the planner's order. Post the record with
    `FAIL` on that PR as a change request (the marker of the head, your
    `Agent:` line, the red step). You are the reviewer of this request: set
-   `needs-rework` and remove `merge-ready` in the same `gh pr edit` call,
+   `needs-rework` and remove `clean-head` and `merge-ready` in the same `gh pr edit` call,
    with one comment (AGENTS.md **An open change request wins**). Take that PR out of the wave. Make a new
    trial tree without it and run step 4 again for the other PRs.
 7. Remove the trial tree after the run:
@@ -634,7 +661,10 @@ counted independent review, `--check` validation, or merge approval.
 Do not re-review, re-gate or refresh anything between wave-1 merges.
 
 **Wave 2**, strictly one PR at a time, in the planned order. Each wave-2
-PR counts in the batch of four, and the post-merge hold applies as above:
+PR counts in the batch of four, and the post-merge hold applies as above.
+A merger under **Contributor mergers** runs no wave 2: it does not refresh
+a PR, and a PR that is not `MERGEABLE` goes back to its author
+(`conflicts`).
 
 1. Refresh it against the main of this moment: our own branch - merge
    `origin/main` into it in a worktree (never rebase or force-push; never in
@@ -666,7 +696,7 @@ PR counts in the batch of four, and the post-merge hold applies as above:
 3. Merge it **before** refreshing the next PR. Two refreshed PRs waiting at
    once is exactly the churn this skill avoids.
 4. A PR whose refresh cannot be done in this run ends it labelled `conflicts`
-   (not `merge-ready`), with one comment saying what it conflicts with.
+   (without `merge-ready`), with one comment saying what it conflicts with.
 
 **After all merges:**
 - For each merged PR, read the issues it closed (`closingIssuesReferences`)
@@ -685,8 +715,8 @@ PR counts in the batch of four, and the post-merge hold applies as above:
   fork runs `fork-sync`) comment on the pinned issue #681, as AGENTS.md
   says. Never bump the file inside a PR (#1153).
 - **Don't refresh the rest.** Open PRs this batch turned `CONFLICTING` and
-  that are not about to merge are left alone (add the label `conflicts`;
-  remove `merge-ready` only if this account set it). They are refreshed when their turn to merge comes, or
+  that are not about to merge are left alone (add the label `conflicts`,
+  remove `merge-ready`; remove `clean-head` only if this account set it). They are refreshed when their turn to merge comes, or
   earlier by their author's agents under AGENTS.md "Own blocked PRs first".
 
 For each PR that the maintainer answered **no**, or that waits for him,
@@ -705,7 +735,7 @@ One table:
 | #K title | maintainer | - | waits: ASK sent (fixes a `P1` issue) |
 
 Then one line per item that needs follow-up: PRs left out at step 1 and why
-(non-collaborator `merge-ready`, new code since the review, needs a delta
+(non-collaborator `clean-head`, new code since the review, needs a delta
 review); each PR that waits for the maintainer and why; the batches and the
 post-merge run of each; PRs that ended `conflicts`; breaking changes for the next release
 notes; how many refreshes and delta reviews the batch cost (the number this
