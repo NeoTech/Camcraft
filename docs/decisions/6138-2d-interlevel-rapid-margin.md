@@ -1,7 +1,8 @@
 ## #6138 - 2D Contour and 2D Pocket: lower-level ramp and helix entries rapid only to the plunge height over the floor above
 
-**What was decided.** A lower level of a 2D Contour (ramp entry, outside
-side) and of a 2D Pocket (ramp, zig-zag ramp, helix and arc entries, and
+**What was decided.** A lower level of a 2D Contour (outside side: ramp
+entry; inside side: ramp, zig-zag ramp, arc and helix entries in an opened
+column) and of a 2D Pocket (ramp, zig-zag ramp, helix and arc entries, and
 the ramp or helix level transitions) that lifted to a link plane `tz`
 (clearance or the retract plane) plans its descent from the floor of the
 level above plus the plunge height, capped at `tz`. The rapid down stops
@@ -9,7 +10,13 @@ there; the arm (ramp, zig-zag, helix) runs the rest as a feed. This is the
 2D form of the #3671 rule for 3D Pocket (`(top + plunge_height).min(link
 plane)`).
 
-- 2D Pocket: `ladder_links::lifted_from(prev_z, tz, m)` gives the start
+- One start plane for the class (review of #6184):
+  `start_plane::lifted_from(prev_z, tz, plunge_height)` is the one function
+  that the pocket ladder, the contour's wall ramp and its bore side call;
+  `start_plane::lifted_ramp_top` is the one start of a lower level's ramp
+  to depth; `start_plane::lifted_or_fed` is the one stand-in of the two
+  contour sides.
+- 2D Pocket: `lifted_from` gives the start
   plane to `descent::plan` (`push_lifted`) for the Clearance and Retract
   level links, and for a keep-down link whose stay-down feed was not proved
   and lifts to the retract plane (the plan is made again from the lifted
@@ -25,8 +32,16 @@ plane)`).
   from the floor does not, the arm starts on the floor above as before and
   the band over its start is fed straight down at the plunge feed, named
   (`entry: a descent from the plunge height over the level above crosses an
-  earlier entry - fed straight down to the level above first`). The rapid
-  still stops at the plunge height.
+  earlier entry or does not fit - fed straight down to the level above
+  first`, one text for every 2D entry). The rapid still stops at the
+  plunge height.
+- Stand-in also where the lifted arm does not fit (review of #6184): where
+  the lifted plan stands down (a substituted dive, a named fallback or a
+  refusal) and the plan from the floor does not, the same stand-in runs
+  (seen: a ramp at 1 deg with a 1 mm leg limit dived on every level). After
+  the stand-in's feed to the floor, no rapid may end under the start plane
+  again (a re-routed helix would): then the lifted plan stands and the
+  verifier names any crossing it makes.
 - 2D Contour: `wall_ramp` caps a lower level's start at `tz` (the tool
   stands there after the level lift) and adds the plunge height to the
   floor above. With ramp to depth a lower level ramps from the top of the
@@ -36,8 +51,13 @@ plane)`).
   of the level above (common with an arc lead, whose helical ramp of each
   level rides the same arc) and the ramp from the floor does not, the ramp
   starts on the floor and the band is fed straight down at the plunge
-  feed, named (`entry: a ramp from the plunge height over the level above
-  crosses an earlier ramp - fed straight down to the level above first`).
+  feed, named (the same note).
+- 2D Contour, inside side (`contour_bore::bore_entry`): a lower level in a
+  column that an earlier descent opened starts its ramp, zig-zag ramp, arc
+  and helix at `lifted_from` (before: on the floor above), through the same
+  `lifted_or_fed` stand-in. The first level and an unopened column (#2004)
+  are unchanged; the plunge entry already stopped its rapid at the plunge
+  height.
 
 **Why.** The Prime Directive: a rapid that ends on the floor above with no
 margin turns a small tool-length error, a chip or stock to leave into a
@@ -55,13 +75,18 @@ already stopped its rapid at the plunge height over the material top.
   `descent.rs` is at the 400-line limit.
 - Applying `links.approach.feed_start` to ramps and helixes: #4720 keeps it
   a plunge-only setting.
+- Not changed here: the outside Contour's arc entry rapids to the stock top
+  on level 1 (a first-level fact, not a level link; reported for its own
+  issue).
 - Changing the verifier's Crossing law to treat the band as air: a verifier
   law change, out of scope.
 
-**Cost to change later.** Small: `lifted_from` and `push_lifted` in
-`ladder_links.rs`, and three lines in `contour_wall_ramp.rs`. A lower
+**Cost to change later.** Small: `start_plane.rs`, `push_lifted` in
+`ladder_links.rs`, and the callers in `contour_wall_ramp.rs` and
+`contour_bore.rs`. A lower
 level's ramp or helix is longer by the plunge height, so a short lead or a
 tight pocket can reach a named fallback where it did not before. The
 path-kernel baselines `kernel_{bore,circular,contour,slot}_*.cl` moved with
-this change. Pinned by
+this change (`kernel_contour_inside_helix.cl` with the review round).
+Pinned by
 `crates/motion/tests/entry_links/level_entry_clearance.rs`.

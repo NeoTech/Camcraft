@@ -3,8 +3,9 @@
 //! level above; the rest of the way down is a feed (the 2D twin of #3671).
 //!
 //! Gate map (#6138): covers camcraft_motion::machining2d (descent,
-//! contour_wall_ramp).
+//! ladder_links, start_plane, contour_wall_ramp, contour_bore).
 
+use camcraft_motion::approach::Approach;
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -50,24 +51,27 @@ fn transitions(t: &Toolpath) -> Vec<(f64, f64, Vec<Move>)> {
 /// the plunge height above the floor of the level above (or stays at the
 /// link plane it came from), and the descent to the new floor is a feed.
 fn assert_clear_entries(t: &Toolpath, what: &str, levels: usize) {
+    let bad = unclear_entries(t, what, levels);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// [`assert_clear_entries`]'s findings, one line each.
+fn unclear_entries(t: &Toolpath, what: &str, levels: usize) -> Vec<String> {
     let ph = Links::PLANAR.approach.plunge_height;
     let tr = transitions(t);
-    assert_eq!(tr.len(), levels, "{what}: level changes: {:?}", t.notes);
-    for (above, below, ms) in &tr {
-        for m in ms.iter().filter(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-9) {
-            assert!(
-                m.to.z >= above + ph - 1e-6,
-                "{what}: {above} -> {below}: rapid down to Z {:.3}, nearer than the plunge height {ph} to the floor above: {ms:?}",
-                m.to.z
-            );
-        }
-        let low = ms.iter().filter(|m| m.kind == MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-        assert!(low > *below, "{what}: no rapid reaches the new floor {below}");
-        assert!(
-            ms.iter().any(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9),
-            "{what}: {above} -> {below} descends by a feed: {ms:?}"
-        );
+    if tr.len() != levels {
+        return vec![format!("{what}: {} level changes, not {levels}: {:?}", tr.len(), t.notes)];
     }
+    let mut bad = Vec::new();
+    for (above, below, ms) in &tr {
+        if let Some(m) = ms.iter().find(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && m.to.z < above + ph - 1e-6) {
+            bad.push(format!("{what}: {above} -> {below}: rapid down to Z {:.3}, nearer than the plunge height {ph} to the floor above", m.to.z));
+        }
+        if !ms.iter().any(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9) {
+            bad.push(format!("{what}: {above} -> {below} does not descend by a feed: {ms:?}"));
+        }
+    }
+    bad
 }
 
 fn wall(links: Links) -> ContourParams {
@@ -121,29 +125,54 @@ fn pp(entry: Entry3D, links: Links) -> PocketParams {
     }
 }
 
+/// The level links that lift between levels.
+const LIFTS: [Link; 2] = [Link::Clearance, Link::Retract];
+
+/// The one pin of the class (#6138 review): 2D Contour on both sides, with
+/// each entry and each lead, and 2D Pocket with each entry, under each
+/// lifting level link - no lower level rapids to the floor above.
 #[test]
-fn contour_ramp_lower_level_rapids_to_plunge_height_above_the_floor() {
+fn every_lower_level_entry_rapids_to_plunge_height_above_the_floor() {
+    let mut bad = Vec::new();
     let r = rect(10.0, 10.0, 50.0, 40.0);
-    for level in [Link::Clearance, Link::Retract] {
-        let t = contour(&r, &wall(Links { level, ..Links::PLANAR })).expect("contour");
-        assert_clear_entries(&t, &format!("contour ramp, {level:?}"), 2);
+    for side in [Side::Outside, Side::Inside] {
+        for entry in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Plunge, Entry3D::Arc] {
+            for lead in [Lead::None, Lead::Arc { radius: 2.0 }] {
+                for level in LIFTS {
+                    let p = ContourParams { side, entry, lead, ..wall(Links { level, ..Links::PLANAR }) };
+                    let t = contour(&r, &p).expect("contour");
+                    bad.extend(unclear_entries(&t, &format!("contour {side:?} {entry:?} {lead:?}, {level:?}"), 2));
+                }
+            }
+        }
     }
+    let r = rect(0.0, 0.0, 60.0, 40.0);
+    for entry in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Plunge] {
+        for level in LIFTS {
+            let t = pocket(&r, &pp(entry, Links { level, ..Links::PLANAR })).expect("pocket");
+            bad.extend(unclear_entries(&t, &format!("pocket {entry:?}, {level:?}"), 2));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// #6138 review: where the ramp from the plunge height over the floor
+/// above no longer fits its leg limit but the ramp from that floor does,
+/// the level takes the stand-in (fed down to the floor, then that ramp),
+/// never a dive into the level's stock. Only the first level dives.
 #[test]
-fn pocket_ramp_lower_level_rapids_to_plunge_height_above_the_floor() {
-    let r = rect(0.0, 0.0, 60.0, 40.0);
-    for level in [Link::Clearance, Link::Retract] {
-        let t = pocket(&r, &pp(Entry3D::Ramp, Links { level, ..Links::PLANAR })).expect("pocket");
-        assert_clear_entries(&t, &format!("pocket ramp, {level:?}"), 2);
-    }
-}
-
-#[test]
-fn pocket_helix_lower_level_rapids_to_plunge_height_above_the_floor() {
-    let r = rect(0.0, 0.0, 60.0, 40.0);
-    for level in [Link::Clearance, Link::Retract] {
-        let t = pocket(&r, &pp(Entry3D::Helix, Links { level, ..Links::PLANAR })).expect("pocket");
-        assert_clear_entries(&t, &format!("pocket helix, {level:?}"), 2);
+fn a_lifted_ramp_that_does_not_fit_feeds_down_and_ramps_from_the_floor() {
+    let r = rect(0.0, 0.0, 30.0, 20.0);
+    let approach = Approach { ramp_angle: 1.0, ramp_max_len: 1.0, center_cutting: true, ..Links::PLANAR.approach };
+    for level in LIFTS {
+        let p = PocketParams { bottom_z: -3.0, stepdown: 1.0, ..pp(Entry3D::Ramp, Links { level, approach, ..Links::PLANAR }) };
+        let t = pocket(&r, &p).expect("pocket");
+        let tr = transitions(&t);
+        assert_eq!(tr.len(), 2, "{level:?}: {:?}", t.notes);
+        for (above, below, ms) in &tr {
+            let dive = ms.iter().find(|m| m.kind != MoveKind::Rapid && m.to.z < above - 1e-9 && m.from.x == m.to.x && m.from.y == m.to.y);
+            assert!(dive.is_none(), "{level:?}: {above} -> {below} dives into the level's stock: {dive:?}, {:?}", t.notes);
+        }
+        assert_clear_entries(&t, &format!("short ramp pocket, {level:?}"), 2);
     }
 }

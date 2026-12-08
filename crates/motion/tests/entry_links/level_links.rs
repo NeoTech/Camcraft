@@ -225,10 +225,8 @@ fn a_helix_transition_honours_its_radius_and_pitch() {
     assert_eq!(check(&t, &r, None, Mode::Area, 3.0), Vec::new(), "{:?}", t.notes);
     for (above, below, ms) in transitions(&t) {
         let arcs: Vec<&Move> = ms.iter().filter(|m| m.arc.is_some()).collect();
-        // #6138: the helix starts the plunge height (2 mm) over the floor
-        // above. 4 mm at 0.5 mm per turn: eight turns, two half-turn arcs each.
-        let above = above + Links::PLANAR.approach.plunge_height;
-        assert_eq!(arcs.len(), 16, "{above} -> {below}: {ms:?}");
+        let above = above + Links::PLANAR.approach.plunge_height; // #6138: the helix starts there
+        assert_eq!(arcs.len(), 16, "{above} -> {below}: {ms:?}"); // 4 mm at 0.5 mm per turn
         for w in arcs.windows(2) {
             assert_eq!(w[0].to, w[1].from, "the helix is continuous");
         }
