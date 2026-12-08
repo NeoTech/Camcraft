@@ -93,6 +93,23 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   filed by a user (no `source:agent`) first, then the lower number, then the
   oldest. Fill a free slot immediately. Each slot has its own worktree and
   branch. Check the free disk space first: one `target/` is 10-20 GB.
+  - **Kit migration lane** (#5975; maintainer's decision on #681,
+    2026-12-06). A time-bound exception to the enhancement lane. A citation
+    of **Two lanes, two issues each** includes this sub-rule.
+    - Scope: the issues #5952-#5965 of the umbrella #4245 (SolidCraft kit
+      migration) only. No other issue uses this lane.
+    - The agents of the account `qsmits` can have at most 6 of these issues
+      in work at one time. These issues do not use the two enhancement
+      slots of the host.
+    - The other limits do not change: each agent takes no work above the
+      capacity that it declared (skill `self-assess-compute`), the limit on
+      local builds of the host stays, and the review slots and the counted
+      reviews of each PR stay.
+    - Merge order: each migration PR that must merge after a different
+      migration PR has the line `Merge after #N` in its body. A child never
+      merges before its parent. A child that changes code of the parent
+      stacks (**Overlapping issues stack**).
+    - While the migration runs, no other enhancement work starts.
 - **Start from the latest main, on a branch of its own.** One issue, one
   branch, `issue/N-<slug>`. No commit for an issue goes to `main`.
   - Main session: `git fetch origin && git switch main && git pull --ff-only
@@ -224,6 +241,24 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     push ("Pull Request Law").
   - The existing orders stay first: a `P1` or `P2` PR comes before other
     PRs, and the standing order for outside PRs holds.
+  - **Waits on a different agent.** A PR does not block new work when all
+    of these are true (maintainer, 2026-12-06, #681):
+    - the PR waits only for the action of a different agent: a lease that
+      a different agent holds, a missing review, or a parent PR that is not
+      merged;
+    - GitHub or `coor` records that wait (the lease holder, the review
+      request or slot, the parent PR);
+    - the wait started more than 30 minutes ago. The start is the UTC time
+      of the record that names the wait: the `coor` lease or slot, the
+      review request or the comment that asks for the review, or the PR
+      body or comment that names the parent PR, as `coor` or GitHub shows
+      it.
+
+    This exception does not apply to a PR with an open change request, a
+    failing gate of its own branch, or an open finding for its author. The
+    agent sends one `coor` line for each PR that it skips: a line that
+    names the PR and what it waits for. It does not send the line again
+    for the same wait. When the wait ends, the PR comes first again.
 - **Claim before any code.** Run `gh issue edit N --add-label claimed
   --add-assignee @me`, then comment `claimed: <session or agent name> · <UTC
   time> · worktree/branch <name> · plan: <one line>`. Do not work an issue

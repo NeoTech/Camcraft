@@ -331,6 +331,12 @@ that `list_operation_types` lists, `entered_tool` or
 `previous_operations`. A key that the rest group does not have, such as
 `rest.previous_tool`, is still refused by name.
 
+For a `Drill` operation, `top_z` is the R plane of the drilling cycles
+(where the rapid move stops and the feed move starts, not the hole mouth).
+A new `Drill` defaults `top_z` to 2 mm above the model top (or 2 mm above
+the stock top for `add_hole_pattern`). Setting `top_z` on the top of a
+hole still generates and posts, with an `R plane on hole top:` note.
+
 `add_accessory` takes `preset` for a soft jaw, one of the nine stock sizes
 (see [Workholding](@/guide/set-up/workholding.md)). `add_accessory` and
 `set_accessory` take `bolt_centres`, `screw` and `material` for a soft jaw;

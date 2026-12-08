@@ -204,6 +204,8 @@ mod live_traverse;
 mod mesh_posed;
 mod mesh_steel;
 mod midpose;
+// #5770: program-order rapid-vs-stock check over a Dexel grid.
+mod nc_rapids;
 // #672: the plasma through-cut laws (cut order, kerf crossing, tip-up).
 pub mod plasma;
 // #534: the wire EDM 2.5D laws (kerf, threading, slug).
@@ -227,6 +229,11 @@ mod reach_reference;
 #[cfg(test)]
 mod reach_tests;
 mod sample_grid;
+// #5625: one cut plane of samples at a time. The path's discs are indexed once.
+mod disc_index;
+#[cfg(test)]
+mod disc_index_tests;
+mod sample_batch;
 mod rest;
 // #3831: the prismatic Z slabs a ramped path sections once.
 mod slab;
@@ -244,6 +251,8 @@ mod stack_span;
 mod stock_top;
 mod stock_top_shell;
 mod sweep;
+// #5625: law (c3) over one plane's samples, merged after every plane.
+mod sweep_batch;
 mod tilt_band;
 mod tilt_span;
 mod traverse_solids;
@@ -258,6 +267,9 @@ mod undercut;
 // #3679: the feed plunge depth law (d3).
 mod plunge_depth;
 mod plan_incomplete;
+// #5681: law (d4), descents into thin stock the prism footprint misses.
+mod thin_stock;
+pub use thin_stock::ThinStock;
 mod upright;
 mod workholding;
 mod corner_relief;
@@ -269,6 +281,7 @@ pub use excess::{band_growth, excess_floor, excess_floor_for, strict_floor, PROM
 pub use first_traverse::{box_top, first_traverse_low, first_traverse_low_swept, swept_top, SweptSteel};
 pub use first_traverse_posed::{first_traverse_low_posed, posed_top, PosedTurn, PosedWork};
 pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, LiveUnjudged};
+pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use plan_incomplete::IncompleteCause;
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};

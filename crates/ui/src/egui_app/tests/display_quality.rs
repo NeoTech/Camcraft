@@ -30,7 +30,7 @@ use crate::egui_app::settings_window as settings;
 fn open_menu() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     h.run();
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     assert!(h.state().state.display_menu_open, "a press on Display opens the menu");
     h
@@ -127,7 +127,7 @@ fn arming_one_look_at_pick_disarms_the_other() {
     let mut h = open_menu();
     press(&mut h, menu::LOOK_AT_FACE);
     assert!(h.state().state.look_at_armed && !h.state().state.look_at_plane_armed);
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     press(&mut h, menu::LOOK_AT_PLANE);
     assert!(!h.state().state.look_at_armed && h.state().state.look_at_plane_armed, "one pick at a time");

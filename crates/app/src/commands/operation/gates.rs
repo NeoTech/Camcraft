@@ -382,6 +382,9 @@ pub(super) fn heights_gate(
     if let Some(why) = operation::microlift_sane(world, setup, Some(src), params) {
         return Err(CommandError::Invalid(why));
     }
+    if let Some(why) = operation::contour_tab_refusal(world, setup, src, params) {
+        return Err(CommandError::Invalid(why));
+    }
     if let Some(why) = operation::contour_finish_work_refusal(world, setup, src, params) {
         return Err(CommandError::Invalid(why));
     }

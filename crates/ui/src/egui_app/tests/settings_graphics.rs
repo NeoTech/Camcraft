@@ -170,7 +170,7 @@ fn the_display_menu_has_no_graphics_rows_and_fits_1366_by_768() {
         .with_pixels_per_point(1.0)
         .build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
-    let button = hud(h.state()).nav_rect(viewcube::Nav::Display);
+    let button = hud(h.state()).nav_rect(viewport_hud::Nav::Display);
     click_viewport(&mut h, button.center());
     assert!(h.state().state.display_menu_open);
     for gone in [PERFORMANCE, QUALITY, rows::GROUND_SHADOW, rows::AMBIENT_OCCLUSION] {

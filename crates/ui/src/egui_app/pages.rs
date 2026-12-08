@@ -578,12 +578,13 @@ fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     // #1339: a mesh of unknown fidelity can be vouched for, beside its line.
     super::vouch_row::row(ui, state, &entity, &name);
     super::step_budget_row::row(ui, state, &entity);
-    if let Some(a) = model::entity_world_aabb(&state.world, &entity) {
+    // #5933: the bounds come from the frame cache, not a walk per frame.
+    if let Some(a) = crate::body_extent::world_bounds(state, &entity).filter(|b| b.any) {
         ui.label(format!(
             "{} x {} x {} {}",
-            units::len(a.max.x - a.min.x, u, 1),
-            units::len(a.max.y - a.min.y, u, 1),
-            units::len(a.max.z - a.min.z, u, 1),
+            units::len(a.max[0] - a.min[0], u, 1),
+            units::len(a.max[1] - a.min[1], u, 1),
+            units::len(a.max[2] - a.min[2], u, 1),
             u.suffix()
         ));
     }

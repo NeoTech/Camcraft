@@ -101,3 +101,27 @@ fn a_centre_click_on_edit_opens_the_tool_after_a_scroll_across() {
     harness.run_steps(3);
     assert_eq!(harness.state().state.ui_target, UiTarget::Tool("EM-0600-4FL".into()), "the centre click opens the tool");
 }
+
+/// #5960: the tools table is the SolidCraft kit's table. Its row takes
+/// the keyboard, and Enter on the focused row opens the tool in
+/// Properties, as the Edit button does; that is navigation, so no
+/// command lands.
+#[test]
+fn enter_on_a_focused_tools_row_opens_the_tool() {
+    let mut harness = shell_harness();
+    open_tools(&mut harness);
+    let done = harness.state().state.history.done_len();
+    let Some(row) = harness
+        .get_by_role_and_label(egui::accesskit::Role::Pane, "Properties")
+        .query_all_by_role_and_label(egui::accesskit::Role::Button, "EM-0600-4FL")
+        .next()
+    else {
+        panic!("the tools table has the row EM-0600-4FL");
+    };
+    row.focus();
+    harness.run_steps(2);
+    harness.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+    harness.run_steps(3);
+    assert_eq!(harness.state().state.ui_target, UiTarget::Tool("EM-0600-4FL".into()), "Enter opens the tool");
+    assert_eq!(harness.state().state.history.done_len(), done, "opening the tool lands no command");
+}

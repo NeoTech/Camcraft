@@ -92,6 +92,8 @@ fn the_stock_page_adds_lists_places_and_deletes_a_dxf_profile() {
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run();
     assert_eq!(at(&h), Some((0.0, 0.0, 0.0)), "undo puts the profile back at the stock origin");
+    h.get_by_label("Delete profile").scroll_to_me();
+    h.run();
     h.get_by_label("Delete profile").click();
     h.run();
     assert!(sketch::find(&h.state().state.world, "plate").is_none(), "Delete removes the profile");

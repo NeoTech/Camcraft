@@ -59,7 +59,11 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             // notes under it.
             let room = avail - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE) - 80.0 - 96.0;
             let cap = room.min(avail * 0.4).max(24.0);
-            details_open = crate::frame_cost::time("ui/properties.op.status", || band::draw(ui, state, pal, &b, key, cap));
+            let (open, see_issues) = crate::frame_cost::time("ui/properties.op.status", || band::draw(ui, state, pal, &b, key, cap));
+            details_open = open;
+            if see_issues {
+                state.issues_view.reveal = Some(target.to_owned());
+            }
             details = b.details;
             needs_review_banner(ui, state, target);
         }

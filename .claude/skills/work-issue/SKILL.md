@@ -30,7 +30,8 @@ order of the steps. Load the `gh-issues` skill for the `gh` mechanics.
 - **Own blocked PRs first** (AGENTS.md): run
   `gh pr list --state open --author @me --label conflicts` and
   `gh pr list --state open --author @me --label needs-rework`. Skip a PR
-  whose issue has `claimed` (in work) and the PR that your brief names.
+  whose issue has `claimed` (in work), the PR that your brief names, and
+  a PR that **Waits on a different agent** (`docs/process/issues.md`).
   If one is left, do not claim N: report the PR numbers to the caller and
   stop, so that it sends a worker to fix them first.
 

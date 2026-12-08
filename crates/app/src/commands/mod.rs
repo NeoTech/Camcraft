@@ -381,6 +381,19 @@ impl History {
         self.done.last().and_then(|entry| entry.label.as_deref())
     }
 
+    /// Id of the newest undo step, if any (#5890: the pick step a
+    /// double-click folds into).
+    #[must_use]
+    pub fn top_id(&self) -> Option<u64> {
+        self.done.last().map(|entry| entry.id)
+    }
+
+    /// Undo the newest step only when it is the step `id`; `false` and no
+    /// change otherwise.
+    pub fn undo_if_top(&mut self, world: &World, id: u64) -> bool {
+        self.top_id() == Some(id) && self.undo(world)
+    }
+
     pub fn undo(&mut self, world: &World) -> bool {
         match self.done.pop() {
             Some(command) => {

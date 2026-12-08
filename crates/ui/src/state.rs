@@ -20,7 +20,7 @@ use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, SetSetupWorkOffset, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History, ImportModel,
-    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity, SetOperationGeometry,
+    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
     SetWorkMaterial, TagFixture, UntagFixture, theme_of,
 };
@@ -591,6 +591,12 @@ pub enum CommandKind {
     /// The op's full feature pick list (Geometry section, M1.5 step 7
     /// drives this; adding a chip sends the list with it appended).
     SetOperationGeometry {
+        name: String,
+        items: Vec<GeoSel>,
+    },
+    /// The second click of a double-click (#5890): undo the pick step the
+    /// first click made, then set the list, so the pair is one undo step.
+    ReplaceOperationGeometry {
         name: String,
         items: Vec<GeoSel>,
     },
@@ -1835,6 +1841,12 @@ pub struct State {
     pub(crate) view_cut: crate::egui_app::view_lens::Cut,
     /// Live viewport drag (orbit/pan/zoom), driven by the shell's pointer layer.
     pub drag: Option<DragMode>,
+    /// A two-finger viewport gesture owns the pointer until every touch lifts.
+    /// View state like `drag`, never undoable and never saved.
+    pub touch_navigation: bool,
+    /// A precision-trackpad gesture is active over the viewport.
+    /// View state only; the hint returns to mouse mode when it ends.
+    pub trackpad_navigation: bool,
     /// The nav tool latched on the viewport's control ribbon: `None`
     /// keeps the stock gestures (LMB bends into orbit, MMB orbits, RMB
     /// pans); `Some` hands the next drag to that tool regardless of
@@ -1902,6 +1914,9 @@ pub struct State {
     /// Off by default, shown as off. View state like the axes toggle -
     /// not undoable, not saved; flipped from the viewport's nav column.
     pub pick_through: bool,
+    /// The undo step the last geometry pick made (#5890): a double-click
+    /// folds its second pick into it. View state, never saved.
+    pub last_pick_entry: Option<(String, u64)>,
     /// The bar's Move mode (#1198 b): the one selected part wears drag
     /// handles. View state like the pick-through toggle - not undoable,
     /// not saved; off by default so a plain click-drag still orbits.
@@ -2073,6 +2088,9 @@ pub struct State {
     pub import_tool_holders: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
+    /// #5892: the floating viewport toolbar's buttons by command-table id,
+    /// a per-user preference. `None` is the default set.
+    pub viewport_toolbar: Option<Vec<String>>,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
@@ -2154,6 +2172,8 @@ pub struct State {
     /// #2257: toolpath generation on a worker, for the viewport's
     /// progress overlay (`crate::gen_worker`).
     pub gen_jobs: crate::gen_worker::GenJobs,
+    /// #5504: the Issues card's Checks rows, keyed by their inputs.
+    pub(crate) checks_cache: crate::egui_app::issues_card::checks_cache::ChecksCache,
     /// Setup pane drafts (ephemeral; see [`StockUi`]).
     pub stock_ui: StockUi,
     pub wcs_ui: WcsUi,
@@ -2178,6 +2198,9 @@ pub struct State {
     /// #1874: a STEP import that waits for its length unit (the prompt
     /// shows while it is set). View state, never on the history.
     pub step_units_ask: Option<StepUnitsAsk>,
+    /// Later files that wait for their unit question, in the order they were
+    /// opened (#3659); each is asked after the answer to the one before.
+    pub step_units_waiting: std::collections::VecDeque<StepUnitsAsk>,
     /// #1874: the unit chosen for the next import of that file.
     pub(crate) step_units_next: Option<(PathBuf, camcraft_app::units::Unit)>,
     /// #1054: the STEP facet budget the next import runs under (an import
@@ -2518,6 +2541,8 @@ impl State {
             ground_rect: ([0.0, 0.0], [0.0, 0.0]),
             view_cut: crate::egui_app::view_lens::Cut::default(),
             drag: None,
+            touch_navigation: false,
+            trackpad_navigation: false,
             nav_tool: None,
             pick_box: None,
             hover: None,
@@ -2561,6 +2586,7 @@ impl State {
             cam: Camera::default(),
             show_world_axes: true,
             pick_through: false,
+            last_pick_entry: None,
             move_handles: false,
             body_drag: None,
             rotate_handles: false,
@@ -2609,6 +2635,7 @@ impl State {
             prefs_store: None,
             import_tool_holders: true,
             check_for_updates: true,
+            viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
@@ -2640,6 +2667,7 @@ impl State {
             import_queue: VecDeque::new(),
             link_watch: crate::model_link_watch::LinkWatch::default(),
             gen_jobs: crate::gen_worker::GenJobs::default(),
+            checks_cache: Default::default(),
             stock_ui: StockUi::default(),
             wcs_ui: WcsUi {
                 // Neutral highlight: center-middle, before any pick.
@@ -2654,6 +2682,7 @@ impl State {
             pocket_scan: PocketScan::default(),
             import_as_fixture: None,
             step_units_ask: None,
+            step_units_waiting: std::collections::VecDeque::new(),
             step_units_next: None,
             step_budget: StepBudgetUi::default(),
             vouch_by: String::new(),
@@ -4082,21 +4111,8 @@ impl State {
                     }
                 }
             }
-            CommandKind::SetOperationGeometry { name, items } => {
-                match SetOperationGeometry::new(&self.world, &name, items) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        self.status = format!("geometry selection updated for {name}");
-                    }
-                    Err(err) => {
-                        self.refuse(
-                            ErrorScope::Operation,
-                            format!("geometry selection not updated: {err}"),
-                        );
-                    }
-                }
-            }
+            CommandKind::SetOperationGeometry { name, items } => self.set_geometry(&name, items, false),
+            CommandKind::ReplaceOperationGeometry { name, items } => self.set_geometry(&name, items, true),
             CommandKind::DeleteOperation(name) => match DeleteOperation::new(&self.world, &name) {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
@@ -4638,6 +4654,8 @@ impl State {
                 self.import_started = None;
                 self.status = String::from("import failed: worker lost");
                 diag_warn!("import: worker thread exited without a result");
+                // The questions that waited behind this import are not lost.
+                self.promote_step_units_question();
             }
             None => {}
         }
@@ -4669,8 +4687,9 @@ impl State {
     /// Drop any live/queued imports because the document is being replaced.
     /// A worker still running finishes in the background and discards itself.
     fn abandon_imports(&mut self) {
-        // #2257: a generation of the old document never lands in the new.
-        self.gen_jobs.abandon();
+        // #2257: a generation of the old document never lands in the new;
+        // #5504: nor do its job ends.
+        self.gen_jobs.replace_document();
         if self.import_rx.take().is_some() {
             diag_warn!("import: document changed; pending import discarded");
         }
@@ -4679,6 +4698,7 @@ impl State {
         self.import_started = None;
         self.import_as_fixture = None;
         self.step_units_ask = None;
+        self.step_units_waiting.clear();
         self.step_units_next = None;
     }
 
@@ -4714,6 +4734,18 @@ impl State {
         self.theme_key = next.clone();
         match theme_files::resolve(&mut self.theme_cache, &next) {
             Ok((tokens, notes)) => {
+                // #5964: the colour-vision gate holds on every theme. A
+                // theme that the active remap cannot read (its warning or
+                // refusal text, as that eye sees it) is refused by name,
+                // as a remap that the theme cannot carry is refused.
+                let mode = camcraft_app::commands::color_vision_of(&self.world);
+                if let Some(why) = crate::egui_app::colorvision::gate(mode, &tokens) {
+                    // A backstop: `select_theme` gates every pick, so this
+                    // is reached only by a reference set another way (MCP,
+                    // a script).
+                    self.refuse(ErrorScope::Setup, format!("theme refused: {why} (keeping the current look)"));
+                    return;
+                }
                 theme::set_current(&tokens);
                 theme::apply(ctx);
                 if !notes.is_empty() {
@@ -4729,7 +4761,8 @@ impl State {
         }
     }
 
-    /// The switcher's rows (M6.1 C): the two built-ins, the discovered
+    /// The switcher's rows (M6.1 C): the two built-ins, the kit's
+    /// built-in themes (#5964), the discovered
     /// files (label: the descriptor name when it parses, the file stem
     /// when it does not - a listed file is pickable enough to name why
     /// not), and Browse for anywhere else. Labels are screen furniture;
@@ -4743,6 +4776,11 @@ impl State {
                 CommandKind::SelectTheme(ThemeRef::Named("light".into())),
             ),
         ];
+        // #5964: the kit's built-in themes, in the kit's order.
+        theme_files::install();
+        for k in theme_files::kit_themes() {
+            rows.push((k.name.clone(), CommandKind::SelectTheme(ThemeRef::Named(k.id.clone()))));
+        }
         for path in &self.theme_paths {
             let label = match self.theme_cache.peek_label(path) {
                 Some(name) => name,
@@ -4759,6 +4797,20 @@ impl State {
         }
         rows.push(("Browse...".into(), CommandKind::SelectThemeDialog));
         rows
+    }
+
+    /// The rows of the short theme lists (the ribbon's Theme door and View >
+    /// Theme): `theme_options` without the kit's themes (#5964), which only
+    /// the Settings window's list offers - thirty rows would run the door's
+    /// list off a 720-point window. The door adds one row that opens it.
+    #[must_use]
+    pub fn theme_door_options(&self) -> Vec<(String, CommandKind)> {
+        self.theme_options()
+            .into_iter()
+            .filter(|(_, cmd)| {
+                !matches!(cmd, CommandKind::SelectTheme(ThemeRef::Named(id)) if theme_files::kit_theme(id).is_some())
+            })
+            .collect()
     }
 
     /// The switcher's selected text: which row the document matches.
@@ -5023,16 +5075,9 @@ fn pick_mesh_file() -> Option<PathBuf> {
 /// async picker (#31) ask with the same one.
 fn mesh_dialog() -> crate::file_dialog::FileDialog {
     // STEP arrives tessellated through truck (mesh, not B-rep).
-    crate::file_dialog::FileDialog::new().add_filter("Mesh", MODEL_EXTENSIONS)
+    // #1876: the model files of this build (`model_files`).
+    crate::file_dialog::FileDialog::new().add_filter("Mesh", &crate::model_files::extensions())
 }
-
-/// The model files Model > Open and a viewport drop read, lower case. A
-/// Solidcraft `.sc`/`.solidcraft` imports its cached final body; the browser
-/// build does not read it, so its picker does not offer it.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const MODEL_EXTENSIONS: &[&str] = &["stl", "obj", "step", "stp", "sc", "solidcraft"];
-#[cfg(target_arch = "wasm32")]
-pub(crate) const MODEL_EXTENSIONS: &[&str] = &["stl", "obj", "step", "stp"];
 
 fn project_dialog() -> crate::file_dialog::FileDialog {
     crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &["camproj"])
@@ -5058,12 +5103,10 @@ fn pick_post_file() -> Option<PathBuf> {
         .pick_file()
 }
 
+/// A built-in theme name as the switcher shows it: a kit theme's own
+/// name, else the name capitalised (#5964).
 fn titled(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
+    theme_files::named_label(s)
 }
 
 fn pick_theme_file() -> Option<PathBuf> {

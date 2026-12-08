@@ -90,6 +90,7 @@ pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
 pub use failure::{GenFailure, failure_of};
 mod stamp;
+mod stamp_air_stock;
 mod stamp_tool;
 pub use stamp::*;
 mod stamp_stock;
@@ -211,6 +212,8 @@ pub use selection_memo::{contour_auto_side_fresh, selection_account_fresh, selec
 mod boundary;
 pub use boundary::AreaCtx;
 use boundary::AreaApplied;
+mod boundary_include;
+pub use boundary_include::INCLUDE_ADDS_NOTHING;
 mod boundary_turn;
 use camcraft_geometry::boundary_chains;
 
@@ -309,12 +312,21 @@ pub mod keep_law;
 // #1749: the 3D Pocket's footprint past its open edges.
 mod open_side;
 pub use open_side::AIR_BAND_FIXTURE;
+// #5681: the stock's whole silhouette, for the air entry and the post gate.
+mod air_stock;
 // #1628: the post's live re-judge of the parts `keep_law` keeps.
 pub mod kept_rejudge;
 // #864: what a kind's gouge laws need of its model's fidelity.
 pub(crate) mod fidelity_law;
 mod clearance_stock;
 mod first_traverse;
+mod first_traverse_entry;
+mod first_traverse_live;
+pub use first_traverse_live::{
+    effective_warnings as first_traverse_effective_warnings,
+    entity_warnings as first_traverse_entity_warnings,
+    post_warnings as first_traverse_post_warnings,
+};
 mod first_traverse_posed;
 mod first_traverse_table;
 mod top_stock;

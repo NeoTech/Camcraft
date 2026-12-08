@@ -105,8 +105,9 @@ fn no_painted_text_but_the_issues_card_carries_the_reason() {
     let texts: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
     let carrying: Vec<&String> = texts.iter().filter(|t| t.contains("the test refuses it")).collect();
     // The Issues card's row is the one place; the Properties page and the bar say none.
-    assert_eq!(carrying.len(), 1, "one place shows the reason: {carrying:?}");
-    assert!(carrying[0].starts_with("Contour1 failed"), "it is the Issues row: {carrying:?}");
+    // The kit's card paints it in its summary and, opened, in its details.
+    assert!(!carrying.is_empty(), "the Issues card shows the reason: {texts:?}");
+    assert!(carrying.iter().all(|t| t.starts_with("Contour1 failed")), "only the Issues row: {carrying:?}");
     assert!(texts.iter().any(|t| t.contains("see Issues")), "the bar points there: {texts:?}");
 }
 

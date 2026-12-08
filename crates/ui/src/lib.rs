@@ -30,6 +30,7 @@ pub mod cli_options;
 #[cfg(test)]
 mod cli_options_tests;
 pub mod launch_file;
+pub(crate) mod model_files;
 pub mod model_link_watch;
 #[cfg(test)]
 mod model_link_tests;
@@ -47,12 +48,15 @@ mod axis_note;
 mod build_info;
 pub mod boundary_draft;
 pub mod box_pick;
+mod state_geometry_pick;
+mod pick_overlap;
 pub mod browser_files;
 pub mod boundary_viz;
 pub mod slot_manual_viz;
 pub mod plate_viz;
 pub mod boundary_summary;
 pub mod edge_pick;
+pub(crate) mod body_extent;
 pub(crate) mod frame_cache;
 pub(crate) mod pick_highlight;
 pub(crate) mod pick_highlight_mesh;

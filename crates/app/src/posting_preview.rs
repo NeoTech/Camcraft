@@ -7,7 +7,7 @@
 //! #196); the gate laws are the post's own - no vendor implementation
 //! inspected.
 
-use super::{join_streams, mounts, op_streams_by, serves, verification_report_by, wcs_rotation, wcs_slot};
+use super::{join_streams, mounts, op_streams_through, serves, verification_report_by, wcs_rotation, wcs_slot};
 use crate::post::{self, cnc, options::OptionValue};
 use crate::schema::PostRef;
 use crate::setup_mount::Mount;
@@ -40,7 +40,8 @@ pub(super) fn gate(
 ) -> Result<Gated, String> {
     // #388: the program's one machine (a program over several refuses).
     let mount = mounts::single(world, false)?;
-    let streams = op_streams_by(world, false)?;
+    // #5769: the live first-traverse recheck reads the order of THIS script.
+    let streams = op_streams_through(world, false, &|_| Some(cps.to_owned()))?;
     // #1190: a turning dialect opens only what a lathe may run.
     crate::lathe_voice::at_post(world, streams.iter().map(|(n, _)| n.as_str()), cps, label)?;
     // #1232: and a post writes only for a machine kind it serves.

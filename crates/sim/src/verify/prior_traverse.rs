@@ -12,7 +12,9 @@
 //! Only removes a conviction, and only for an upright lateral rapid that
 //! rides at or above the clearance plane (a rapid UNDER the plane keeps
 //! every conviction, as before #2121: [`super::acquit_by_prior`]'s
-//! "a lateral conviction is never re-read"). The rapid is read level at
+//! "a lateral conviction is never re-read"), unless the op asks for it with
+//! [`Traverse::under_plane`] (#5766: an upright drill's hole-to-hole rapid
+//! at its R plane). The rapid is read level at
 //! its low end over the whole capsule its footprint sweeps:
 //!
 //! - every prior column whose centre lies within the tool radius plus
@@ -54,17 +56,24 @@ pub struct Traverse<'a> {
     pub part: &'a [Triangle],
     /// The tool's cutting radius.
     pub tool_r: f64,
-    /// The op's clearance plane: only rapids at or above it are re-read.
+    /// The op's clearance plane: only rapids at or above it are re-read
+    /// (unless `under_plane`, #5766).
     pub clearance_z: f64,
     pub z_tol: f64,
     /// The op's model excess (#864/#904): the part may stand that much
     /// outside its facets.
     pub excess: f64,
+    /// #5766: also re-read a lateral rapid UNDER the clearance plane (a
+    /// drill's hole-to-hole rapid at its R plane). The prior grid bounds
+    /// the stock from above - this op's own cuts only lower it - so an
+    /// acquittal read here is as safe as one at the plane.
+    pub under_plane: bool,
 }
 
 /// `warns` without the convictions of upright lateral rapids at or above
-/// the clearance plane that travel only over stock the program ahead
-/// already cut under them (see the module doc).
+/// the clearance plane (or under it, when `under_plane` is set, #5766) that
+/// travel only over stock the program ahead already cut under them (see
+/// the module doc).
 pub fn acquit_traverses_by_prior(
     path: &Toolpath,
     mode: Mode,
@@ -93,7 +102,7 @@ pub fn acquit_traverses_by_prior(
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let low = m.from.z.min(m.to.z);
         let lateral = dx * dx + dy * dy > cx.z_tol * cx.z_tol;
-        if !lateral || low < cx.clearance_z - cx.z_tol {
+        if !lateral || (low < cx.clearance_z - cx.z_tol && !cx.under_plane) {
             return true;
         }
         let e = cx.excess.max(0.0);
@@ -178,7 +187,7 @@ mod tests {
     }
 
     fn cx(part: &[Triangle], clearance_z: f64) -> Traverse<'_> {
-        Traverse { part, tool_r: 3.0, clearance_z, z_tol: 1e-3, excess: 0.0 }
+        Traverse { part, tool_r: 3.0, clearance_z, z_tol: 1e-3, excess: 0.0, under_plane: false }
     }
 
     fn judged(path: &Toolpath, dex: &Dexel, cx: &Traverse<'_>) -> Vec<Warning> {
@@ -217,6 +226,22 @@ mod tests {
         // clearance plane of Z 9: the pre-#2121 conviction, kept whole.
         let w = judged(&traverse(-30.0, 30.0, 8.0), &faced(5.0, 100.0), &cx(&[], 9.0));
         assert_eq!(w, vec![Warning::RapidInStock { at: 0 }]);
+    }
+
+    #[test]
+    fn under_the_plane_a_rapid_is_re_read_only_when_asked() {
+        // #5766: the same rapid at Z 8 under a plane of Z 9.
+        let (dex, path) = (faced(5.0, 100.0), traverse(-30.0, 30.0, 8.0));
+        let ask = Traverse { under_plane: true, ..cx(&[], 9.0) };
+        assert!(judged(&path, &dex, &ask).is_empty());
+        // Raw stock under it, a faced strip that does not cover its rim,
+        // and a part standing over it still hold it.
+        assert_eq!(judged(&path, &faced(10.0, 100.0), &ask).len(), 1);
+        assert_eq!(judged(&traverse(-30.0, -2.9, 8.0), &faced(5.0, 0.0), &ask).len(), 1);
+        let part = cube(Point3::new(-2.0, -2.0, 0.0), Point3::new(2.0, 2.0, 9.0)).facets;
+        assert_eq!(judged(&path, &dex, &Traverse { part: &part, ..ask }).len(), 1);
+        // A rapid under the faced top (Z 4 under Z 5) is in stock.
+        assert_eq!(judged(&traverse(-30.0, 30.0, 4.0), &dex, &ask).len(), 1);
     }
 
     #[test]

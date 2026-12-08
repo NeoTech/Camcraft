@@ -1229,7 +1229,7 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                     machining2d::rest_pocket_previous_with_relief(&region, pp, r, ahead_cols.as_ref(), corner_relief)
                 }
                 (Some(r), None) => machining2d::rest_pocket_with_relief(&region, pp, r, corner_relief),
-                (None, None) => machining2d::pocket_started(&region, pp, &holes, corner_relief, *pass_start),
+                (None, None) => machining2d::pocket_started_on(&region, pp, &holes, corner_relief, &super::pass_start_stock::pocket(*pass_start, stock_region.as_ref(), frame.as_ref(), stock_facets.as_deref(), &src, &params, &material)),
             };
             if let Some(m) = remaining_top!(&relieved_region) {
                 pp.links.approach.stock_top = Some(m);
@@ -1589,6 +1589,16 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             let air = (matches!(strategy, PocketStrategy::Adaptive) && !*shell && !*rest_rough && !troch) || rings_air;
             let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, air, *stock_to_leave)?;
             let air_stock = if air && source_built && matches!(src, SrcRef::Entity(_)) { stock_region.as_ref() } else { None };
+            // #5681: the air plan and its entry read the stock's whole
+            // silhouette: the sliced footprint misses a thin flange or
+            // skirt between two slices, and an entry proved against it
+            // alone went down through that metal with no plunge law. A
+            // footprint that misses nothing (a prism stock) stays as is.
+            let air_whole = air_stock.filter(|_| !super::air_stock::footprint_only()).and_then(|fp| {
+                let whole = super::air_stock::silhouette(super::material_source::judged_stock(stock_facets.as_deref(), &src, &params, &material), Some(fp))?;
+                super::air_stock::missed(Some(&whole), Some(fp)).map(|_| whole)
+            });
+            let air_stock = air_whole.as_ref().or(air_stock);
             // #4739: each level's fit is judged by the tip the verify trusts.
             // #4976: and by its flute length, where the tip's arc ends.
             let judged = verify::Cutter::judged(&geom, Some(cutter));
@@ -3568,11 +3578,11 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                     tool: &tool,
                     holes,
                 })
-                .and_then(|t| {
+                .and_then(|mut t| {
                     // Issue #84: flute reach and holder from the stock;
                     // #89: a raw-stock refusal is re-read against what
                     // the setup's earlier operations left standing.
-                    let reach = |prior| {
+                    let reach = |prior: Option<super::drill_prior::PriorRead<'_>>| {
                         super::drill_reach::axial_reach(
                             &t,
                             holes,
@@ -3584,11 +3594,29 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                             unit,
                         )
                     };
-                    if let Err(raw) = reach(None) {
+                    let (r_tops, used_prior) = match reach(None) {
+                        Ok(tops) => (tops, false),
+                        Err(raw) => match verify_prior.get() {
+                            Some(dex) => (reach(Some(super::drill_prior::PriorRead { dex, revolved: lathe_axial }))?, true),
+                            None => return Err(raw),
+                        },
+                    };
+                    // #5613: emit an advisory note when the R plane sits on a
+                    // hole's material top with no approach gap (or tap run-in).
+                    // If the raw stock triggered the note, credit earlier ops
+                    // first so a faced stock does not warn falsely.
+                    let note_tops = if !used_prior
+                        && drilling::r_plane_on_top_note(&t.cycles, &r_tops, unit).is_some()
+                    {
                         match verify_prior.get() {
                             Some(dex) => reach(Some(super::drill_prior::PriorRead { dex, revolved: lathe_axial }))?,
-                            None => return Err(raw),
+                            None => r_tops,
                         }
+                    } else {
+                        r_tops
+                    };
+                    if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
+                        t.notes.push(note);
                     }
                     // #5180: a tap cuts only the thread form - each hole
                     // must be drilled ahead in the stock the program
@@ -4465,6 +4493,15 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
     });
     // #1057: the containment kinds' declared rims, read untightened.
     let rims = if depth_law == DepthLaw::Contain { super::material_source::rims_of(&params) } else { Vec::new() };
+    // #5681 / #5821: the thin stock (a flange, a skirt) the 3D Pocket's
+    // and the 2D area kinds' sliced stock footprint misses, read by the
+    // post gate's law (d4).
+    let thin_missed = match (&params, stock_region.as_ref()) {
+        (OpParams::Pocket3D { .. } | OpParams::Pocket { .. } | OpParams::Offset2D { .. } | OpParams::Adaptive2D { .. }, Some(fp)) => {
+            super::air_stock::missed(super::air_stock::silhouette(judged_stock, Some(fp)).as_ref(), Some(fp))
+        }
+        _ => None,
+    };
     match &frame {
         None => {
             let ctx = VerifyContext {
@@ -4578,6 +4615,13 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                 // stepdown; None keeps the kinds that cut no levels
                 // silent.
                 plunge_stepdown: crate::cutting_rows::plunge_stepdown(&params),
+                // #5681: law (d4) reads the 3D Pocket's real stock where
+                // the sliced footprint misses it.
+                thin_stock: judged_stock.zip(thin_missed.as_ref()).map(|(facets, missed)| verify::ThinStock {
+                    facets,
+                    missed,
+                    center_cutting: tool.center_cutting,
+                }),
             };
             // The picks' touching bodies, read as their union
             // (M13.11); empty for one body.
@@ -4623,7 +4667,7 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             // #2121: a traverse AT the clearance plane is judged too; one
             // the program ahead cleared the stock under is re-read, and
             // one that stands is named (the plane is inside the stock).
-            let reread = super::clearance_stock::Reread { stock: judged_stock, part: &material.facets, fidelity_known: stock_fidelity_known, tool: &geom, clearance: hl.clearance, excess: material.excess };
+            let reread = super::clearance_stock::Reread { stock: judged_stock, part: &material.facets, fidelity_known: stock_fidelity_known, tool: &geom, clearance: hl.clearance, excess: material.excess, under_plane: super::clearance_stock::reread_under_plane(&params) };
             super::clearance_stock::acquit(&path, mode, &reread, Some(&mut verify_prior), &mut warns);
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, stock_top_z, false, &warns);
             // #2901: the first traverse comes from an unknown X/Y.
@@ -4951,36 +4995,7 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             // height; kept as a floor it held a side plane's cap at the
             // blank's Z (70 for a cap of 30) and named clear shanks hits.
             // The model box is always projected, so the cap is set.
-            let mut st_local = f64::NEG_INFINITY;
-            let mut boxes: Vec<(crate::geometry::Point3, crate::geometry::Point3)> = Vec::new();
-            if let Some(b) = stock_aabb {
-                boxes.push(b);
-            }
-            // The model's own corners too: the tilted slab rides over its
-            // XY span, and the affine local-z map takes its max at a corner.
-            let mut lo = crate::geometry::Point3::new(f64::MAX, f64::MAX, f64::MAX);
-            let mut hi = crate::geometry::Point3::new(f64::MIN, f64::MIN, f64::MIN);
-            for t in &material.facets {
-                for p in [t.a, t.b, t.c] {
-                    lo.x = lo.x.min(p.x);
-                    lo.y = lo.y.min(p.y);
-                    lo.z = lo.z.min(p.z);
-                    hi.x = hi.x.max(p.x);
-                    hi.y = hi.y.max(p.y);
-                    hi.z = hi.z.max(p.z);
-                }
-            }
-            boxes.push((lo, hi));
-            for (b0, b1) in boxes {
-                for i in 0..8 {
-                    let p = crate::geometry::Point3::new(
-                        [b0.x, b1.x][(i >> 2) & 1],
-                        [b0.y, b1.y][(i >> 1) & 1],
-                        [b0.z, b1.z][i & 1],
-                    );
-                    st_local = st_local.max(f.z_local(p));
-                }
-            }
+            let st_local = super::first_traverse::tilted_stock_top(f, stock_aabb, &material.facets);
             let stock_local = judged_stock.map(|t| f.local_facets(t));
             let stock_region_local = stock_local
                 .as_deref()
@@ -5020,6 +5035,7 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                     // law, not to the column - so the law stays silent
                     // here.
                     plunge_stepdown: None,
+                    thin_stock: None,
                 },
                 &m_gen.bodies,
             );
@@ -5027,7 +5043,7 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             super::stock_top_law::acquit(&path, mode, stock_local.as_deref().filter(|_| stock_fidelity_known), &m_gen.facets, &geom, m_gen.excess, &mut warns);
             // #2121: a traverse at the plane's clearance, re-read under the
             // tool in the plane's frame; one that stands is named.
-            let reread = super::clearance_stock::Reread { stock: stock_local.as_deref(), part: &m_gen.facets, fidelity_known: stock_fidelity_known, tool: &geom, clearance: hl.clearance, excess: m_gen.excess };
+            let reread = super::clearance_stock::Reread { stock: stock_local.as_deref(), part: &m_gen.facets, fidelity_known: stock_fidelity_known, tool: &geom, clearance: hl.clearance, excess: m_gen.excess, under_plane: false };
             super::clearance_stock::acquit(&path, mode, &reread, None, &mut warns);
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, st_local, true, &warns);
             // #2901: the first traverse, read along the plane's tool axis.
@@ -5083,6 +5099,11 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                 path_world.notes.extend(av_notes);
                 warns.extend(av_warns);
             }
+            // #3035 / #3380: Adaptive areas cut by Offset rings warn in a
+            // tilted setup too, from the same helper as the untilted arm.
+            // Read on the world path: tilting chords the arcs, so its move
+            // index is the one the returned path carries.
+            warns.extend(strategy_fallback(&path_world));
             Ok((path_world, warns))
         }
     }

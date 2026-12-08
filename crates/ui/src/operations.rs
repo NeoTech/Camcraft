@@ -361,6 +361,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::PlanIncomplete { .. } => (231, false),
             // #4879: a path of the path kernel - experimental, post held.
             Warning::KernelExperimental { .. } => (232, false),
+            // #5681: a plunge of a tool that is not centre-cutting into stock - holds the post.
+            Warning::CenterCutPlunge { .. } => (233, false),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -375,6 +377,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::HolderHit { at, .. }
             | Warning::SweepHit { at, .. }
             | Warning::RapidInStock { at }
+            | Warning::CenterCutPlunge { at }
             | Warning::RapidInPart { at }
             | Warning::UndercutLift { at }
             | Warning::FirstTraverseLow { at, .. }
@@ -549,18 +552,18 @@ mod height_row_tests {
 
     #[test]
     fn a_fresh_drill_starts_empty_auto_and_floorless() {
-        // The drill's own contract (M1.6): the shared law covers it - R
-        // plane at the model top, rapids above the stock - but its
-        // bottom is deliberately None: a drilled hole's floor is the
-        // hole's own, recorded by recognition, not a work-offset
-        // plane. Creation with no holes is legal (the generator
-        // refuses to run one, by name), and the cycle rides Auto.
+        // The drill's own contract (M1.6, #5613): R plane sits a clear
+        // approach gap (2 mm) above the model top, rapids above the stock,
+        // and its bottom is deliberately None: a drilled hole's floor is the
+        // hole's own, recorded by recognition, not a work-offset plane.
+        // Creation with no holes is legal (the generator refuses to run one,
+        // by name), and the cycle rides Auto.
         let OpParams::Drill { top_z, bottom_z, clearance_z, cycle, holes, peck, dwell, retract_z, .. } =
             quick_params(camcraft_app::operation::OpType::Drill.ordinal())
         else {
             panic!("the Drill row is a Drill");
         };
-        assert_eq!(top_z.reference, HeightReference::TopOfModel);
+        assert_eq!(top_z, Height::of(HeightReference::TopOfModel, camcraft_app::drilling::DEFAULT_R_CLEARANCE));
         assert!(bottom_z.is_none(), "hole floors ride the holes, not G54");
         assert_eq!(clearance_z.reference, HeightReference::TopOfStock);
         assert!(retract_z.is_none(), "None hops to clearance, like the pocket family");
@@ -785,6 +788,39 @@ mod warning_fold_tests {
         let at: Vec<_> = super::fold_warnings_located(&w).into_iter().map(|(_, at)| at).collect();
         assert_eq!(at, [Some(10), Some(500), Some(3), Some(4)]);
         assert!(w[5].blocks_post(), "a part rapid remains a blocking warning");
+    }
+
+    /// #5681: a face mill's plunge into stock (law d4) folds into its own
+    /// group (key 233), located at its first move, and holds the post.
+    #[test]
+    fn center_cut_plunges_fold_into_their_own_blocking_group() {
+        let w = [
+            Warning::CenterCutPlunge { at: 5 },
+            Warning::RapidInStock { at: 6 },
+            Warning::CenterCutPlunge { at: 8 },
+        ];
+        assert!(w[0].blocks_post());
+        let located = super::fold_warnings_located(&w);
+        assert_eq!(located.len(), 2, "{located:?}");
+        assert_eq!(located[0].1, Some(5));
+        assert!(located[0].0.contains("not centre-cutting") && located[0].0.contains("repeated on 1 more move (to 8)"), "{:?}", located[0]);
+        assert_eq!(located[1].1, Some(6));
+    }
+
+    /// Sync of `main` into `side/path-kernel`: both sides took key 231
+    /// for a new kind. A center-cut plunge and a kernel gap are two
+    /// groups, each located at its own first move.
+    #[test]
+    fn center_cut_plunge_and_plan_incomplete_keep_their_own_groups() {
+        let w = [
+            Warning::PlanIncomplete { at: 3, gaps: 1, x_mm: 0.0, y_mm: 0.0, z_mm: -1.0, cause: Default::default() },
+            Warning::CenterCutPlunge { at: 7 },
+        ];
+        let located = super::fold_warnings_located(&w);
+        assert_eq!(located.len(), 2, "{located:?}");
+        assert_eq!(located[0].1, Some(3));
+        assert_eq!(located[1].1, Some(7));
+        assert!(located[1].0.contains("not centre-cutting"), "{:?}", located[1]);
     }
 
     #[test]

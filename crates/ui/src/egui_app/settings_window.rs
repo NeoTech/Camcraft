@@ -51,14 +51,16 @@ pub enum Section {
     Tools,
     /// #4494: the AI Chat policy.
     Ai,
+    /// #5892: the floating viewport toolbar's buttons.
+    Toolbar,
     Updates,
     About,
 }
 
 impl Section {
-    pub(crate) const ALL: [Section; 7] = [
-        Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Updates,
-        Section::About,
+    pub(crate) const ALL: [Section; 8] = [
+        Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Toolbar,
+        Section::Updates, Section::About,
     ];
 
     /// The section's name in the list.
@@ -69,6 +71,7 @@ impl Section {
             Section::Device => "Graphics device",
             Section::Tools => "Tools and import",
             Section::Ai => "AI",
+            Section::Toolbar => "Viewport toolbar",
             Section::Updates => "Updates",
             Section::About => "About",
         }
@@ -157,6 +160,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     Section::Device => device(ui, state),
                     Section::Tools => super::settings_moved::tools(ui, state),
                     Section::Ai => super::settings_moved::ai(ui, state),
+                    Section::Toolbar => super::settings_toolbar::draw(ui, state),
                     Section::Updates => updates(ui, state),
                     Section::About => super::settings_about::draw(ui),
                 });

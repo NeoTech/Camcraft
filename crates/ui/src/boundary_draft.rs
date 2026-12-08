@@ -276,8 +276,20 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
             Err(_) => (with, "added (no face loop runs through these edges, so it stays open)"),
         }
     } else if mods.toggle {
-        let (n, removed) = operation::toggle_run(&state.world, &current, &pick);
-        (n, if removed { "removed" } else { "added" })
+        // #5890: a face and the tangent band that holds it never sit together.
+        let face_pick = matches!(pick.feature, operation::FeatureSel::Face(_) | operation::FeatureSel::Patch(_));
+        if face_pick && !current.contains(&pick) {
+            match crate::pick_overlap::fold(&state.world, current, &pick) {
+                Ok(n) => (n, "added"),
+                Err(why) => {
+                    state.status = format!("{} {why}", camcraft_app::pick::geo_label(&state.world, &pick));
+                    return;
+                }
+            }
+        } else {
+            let (n, removed) = operation::toggle_run(&state.world, &current, &pick);
+            (n, if removed { "removed" } else { "added" })
+        }
     } else {
         (vec![pick.clone()], "picked")
     };
@@ -330,8 +342,17 @@ fn take_do_not_touch_pick(state: &mut State, pick: GeoSel, mods: PickMods) {
             return;
         }
     } else {
-        picks.push(pick.clone());
-        "added to"
+        // #5890: a face and the tangent band that holds it never sit together.
+        match crate::pick_overlap::fold(&state.world, picks.clone(), &pick) {
+            Ok(items) => {
+                *picks = items;
+                "added to"
+            }
+            Err(why) => {
+                state.status = format!("{} of '{}' {why} in Do not touch", pick.feature, pick.entity);
+                return;
+            }
+        }
     };
     state.status = format!("{} of '{}' {verb} Do not touch - Apply commits it", pick.feature, pick.entity);
 }

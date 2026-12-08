@@ -8,6 +8,8 @@ use super::{gpu, Shell};
 /// The windowed shell (the `--ui egui` entry without `--headless`); returns
 /// the process exit code.
 pub(crate) fn run_windowed(pick: gpu::GpuPick, want: Option<String>, mcp_port: Option<u16>, mcp_idle: std::time::Duration, files: &[String], start: crate::cli_options::StartMode, read_only: bool) -> i32 {
+    #[cfg(target_os = "windows")]
+    winit::platform::windows::set_touchpad_wheels(true);
     let event_loop = match EventLoop::new() {
         Ok(el) => el,
         Err(err) => {

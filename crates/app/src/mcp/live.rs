@@ -64,6 +64,8 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         "finish_setup_guide" if has_non_null_arg(args, "builtin") || has_non_null_arg(args, "path") => {
             Some(GateKind::MachineEdit)
         }
+        // #5409: the guide can give the new setup its own post.
+        "finish_setup_guide" if has_non_null_arg(args, "post") => Some(GateKind::LimitEdit),
         "set_setup_post"
         | "select_post"
         | "set_workholding_max_rpm"

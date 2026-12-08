@@ -361,3 +361,7 @@ fn old_files_show_the_moved_rows_with_the_same_values() {
         assert_eq!(row_check(&h, row).accesskit_node().toggled(), Some(want), "{row}");
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "settings_window/cadmpeg_row.rs"]
+mod cadmpeg_row;

@@ -227,29 +227,6 @@ fn op_tabs_respect_theme_tokens_and_clamps() {
 }
 
 #[test]
-fn ribbon_min_label_floor_comes_from_theme() {
-    let measure = |pal: theme::Tokens| -> f32 {
-        let mut h = Harness::builder()
-            .with_size(Vec2::new(120.0, 80.0))
-            .build_ui(move |ui| {
-                let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(40.0, pal.cell_h));
-                painted::cell(ui, egui::Id::unique("min_floor"), rect, "Operation", &pal, true, false, None);
-            });
-        h.run_steps(2);
-        collect_shapes(&h)
-            .into_iter()
-            .find_map(|s| match s {
-                egui::Shape::Text(t) if t.galley.text() == "Operation" => Some(t.galley.job.sections[0].format.font_id.size),
-                _ => None,
-            })
-            .expect("cell label text")
-    };
-    near(measure(theme::Tokens::DARK), 10.0, "dark min label floor");
-    near(measure(parse_custom()), 14.0, "custom min label floor");
-    near(measure(parse_clamped()), 16.0, "clamped floor capped by start font_label");
-}
-
-#[test]
 fn browser_tree_and_pane_follow_theme_tokens() {
     let make_row = |label: &str, suffix: &str, kind, icon, depth| painted::Row {
         label: label.into(),

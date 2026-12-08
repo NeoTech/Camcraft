@@ -444,8 +444,11 @@ the heights from the stock, because a DXF profile has no model heights.
 **Pass starts at** (Passes tab) sets where each level of rings starts.
 It is the same option as on 2D Offset:
 
-- **Auto** cuts the rings from the middle of the area outward. This is
-  the order that 2D Pocket always cut.
+- **Auto** cuts the rings from the middle of the area outward. When the
+  area has an island and its outer edge lies outside the stock all
+  round, Auto starts at the outer edge, as **Outside** does. Then a
+  through cut does not free the strip of stock between the island and
+  the stock edge.
 - **Outside** starts at the outer edge of the area and works in. With an
   Outside containment, the outer edge is the stock edge.
 - **Inside** starts at the island or part wall and works out.
@@ -1408,13 +1411,22 @@ starts empty and refuses to generate until it has holes.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Heights | R plane (feed starts here) | model top + 0 |
+| Heights | R plane (feed starts here) (`top_z` in MCP) | model top + 2 mm |
 | Heights | Bottom Z | each hole's own floor; **Override the hole floors** to set one |
 | Passes | Cycle | Auto: the tool decides (a tap taps, a boring bar bores, a drill chooses by the depth in material against its diameter); or Spot, Drill, Peck, Tap (rigid), Bore, Back bore, Tap (floating holder), Ream, Fine bore, Deep peck (full retract) |
 | Passes | Peck depth | Auto (by the cycle) |
 | Passes | Dwell at bottom | 0 s |
 
 Tools: drill, tap or boring bar.
+
+In MCP (`add_operation`, `edit_operation` and `list_operation_types`),
+`top_z` is the R plane of the drilling cycles: the height where the rapid
+move stops and the feed move starts, not the hole mouth. A new Drill
+defaults `top_z` to 2 mm above the model top so the tool approaches clear
+of the face and a tap gets run-in. If you set the R plane on the top of a
+hole, CamCraft still generates and posts the operation, and adds a note
+(`R plane on hole top:`) to warn that there is no approach gap or tap
+run-in.
 
 Auto measures each hole's depth from its mouth, not from the R plane. The
 air between the R plane and the hole does not count. A drill takes the
