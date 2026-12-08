@@ -10,6 +10,8 @@ use super::pane_fold::{seeded, H};
 use super::*;
 use crate::egui_app::tree_state::Tone;
 
+mod blocked;
+
 const REASON: &str = "Contour1: the test refuses it";
 
 /// Contour1's generation is refused, through a channel the test holds.

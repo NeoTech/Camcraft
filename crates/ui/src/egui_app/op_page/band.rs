@@ -49,14 +49,13 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
                 .unwrap_or_else(|| "inputs moved since generation".to_owned());
             format!("{reason} \u{b7} {moves} moves cached, not current{tail}")
         }
-        Word::PostRefused => format!("{moves} moves \u{b7} {}", os.refusal_line().unwrap_or_default()),
+        // #6006: a refusal's reason is in the Issues card, once; the page
+        // keeps the word and the link.
+        // The word and the link are one short row: a long one pushes the page wide.
+        Word::PostRefused | Word::Blocked => "See Issues".to_owned(),
         Word::Failed => {
             // #5887: the reason is in the Issues card, once.
             if moves > 0 { format!("See Issues \u{b7} {moves} moves from an earlier run, not current") } else { "See Issues".to_owned() }
-        }
-        Word::Blocked => {
-            let why = os.blocked.clone().unwrap_or_default();
-            if moves > 0 { format!("{why} \u{b7} {moves} moves cached, not current") } else { why }
         }
     };
     Band { word: os.headline(), state: os.word, sub, tone, details, busy: state.generation_word(target) }
@@ -78,7 +77,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
     // #5889: a failed run is one line, its word and a link to the Issues
     // card that holds the reason (#5887), so Generate stays on a short card.
-    let failed = b.state == Word::Failed;
+    let failed = matches!(b.state, Word::Failed | Word::Blocked | Word::PostRefused);
     let mut see_issues = false;
     let frame = egui::Frame::NONE.fill(pal.ink_alt).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
         ui.set_width(ui.available_width());

@@ -122,6 +122,8 @@ mod slot_sketch;
 pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
 mod material_source;
+// #3555: Detect holes, split out of `material` (400-line law).
+mod material_holes;
 // #1071: the thread mill's major-circle rims and solid-law bores.
 mod thread_rims;
 mod footprint;
@@ -245,6 +247,7 @@ mod finish_picks;
 mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;
+pub(crate) mod boundary_sketch;
 pub use boundary_picks::{
     PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop,
     extend_to_loop_in, run_pick, toggle_run,
