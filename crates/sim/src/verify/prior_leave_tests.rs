@@ -267,7 +267,7 @@ fn the_downward_rapid_stops_meeting_the_skin_where_the_ball_just_touches() {
 }
 
 #[test]
-fn a_downward_rapid_with_a_number_that_is_not_one_is_refused_by_name() {
+fn a_downward_rapid_with_a_number_that_is_not_one_reads_clear_and_the_law_does_not_stand() {
     let f = block();
     for bad in [f64::NAN, f64::INFINITY] {
         assert_eq!(ball().skin_top(&f, &[rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, bad])], 0), None, "{bad}");
@@ -275,4 +275,24 @@ fn a_downward_rapid_with_a_number_that_is_not_one_is_refused_by_name() {
     }
     assert!(LeaveLaw::of(f64::NAN, 2.0, 0.0, 20.0, 5.0).is_none());
     assert!(LeaveLaw::of(5.0, f64::NAN, 0.0, 20.0, 5.0).is_none());
+}
+
+#[test]
+fn the_feed_at_the_foot_is_read_within_the_tolerances() {
+    let f = block();
+    let drop = |fd: Move| [fd, rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, 8.0])];
+    let at = |z: f64| feed([-34.0, -40.0, z], [-34.0, 0.0, z]);
+    // A feed at lo, and one LEAVE_TOL under or over it, is a feed at lo: the old start.
+    for z in [8.0, 8.0 - LEAVE_TOL * 0.5, 8.0 + LEAVE_TOL * 0.5] {
+        assert_eq!(ball().skin_top(&f, &drop(at(z)), 1), None, "{z}");
+    }
+    // A feed 0.01 over lo is not at lo: the corner sweeps fresh below it.
+    assert_eq!(ball().skin_top(&f, &drop(at(8.01)), 1), Some(12.0));
+    // A feed that passes through lo (Z4 to Z12) at the axis is at lo.
+    let through = feed([-34.0, 0.0, 4.0], [-34.0, 0.0, 12.0]);
+    assert_eq!(ball().skin_top(&f, &drop(through), 1), None);
+    // The same feed 0.04 mm off the axis counts (FEED_NEAR 0.05); 0.06 mm off does not.
+    let off = |dx: f64| feed([-34.0 - dx, -40.0, 8.0], [-34.0 - dx, 0.0, 8.0]);
+    assert_eq!(ball().skin_top(&f, &drop(off(0.04)), 1), None);
+    assert_eq!(ball().skin_top(&f, &drop(off(0.06)), 1), Some(12.0));
 }

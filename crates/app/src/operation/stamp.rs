@@ -92,17 +92,24 @@ fn stamp_salted(
     generator_version: u64,
     thin_stock_5681: bool,
 ) -> Option<GenStamp> {
-    stamp_full(world, tool_name, src, params, op_name, setup, generator_version, thin_stock_5681, false)
+    stamp_full(world, tool_name, src, params, op_name, setup, generator_version, thin_stock_5681, false, false)
 }
 
 /// The stamp a project saved before #5680 carries for the same inputs:
 /// the skin-lift salt left out (the test seam of that salt).
 #[cfg(test)]
 fn stamp_before_5680(world: &World, tool_name: &str, src: &SrcRef, params: &OpParams, op_name: &str, setup: Option<&str>) -> Option<GenStamp> {
-    stamp_full(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION, true, true)
+    stamp_full(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION, true, true, true)
 }
 
-// One slot per input the digest reads, plus the #5681 and #5680 seams.
+/// The stamp a project saved after #5680 and before #6174 carries: the
+/// skin-lift salt in, the downward-skin tag out (the test seam of that tag).
+#[cfg(test)]
+fn stamp_before_6174(world: &World, tool_name: &str, src: &SrcRef, params: &OpParams, op_name: &str, setup: Option<&str>) -> Option<GenStamp> {
+    stamp_full(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION, true, false, true)
+}
+
+// One slot per input the digest reads, plus the #5681, #5680 and #6174 seams.
 #[allow(clippy::too_many_arguments)]
 fn stamp_full(
     world: &World,
@@ -114,6 +121,7 @@ fn stamp_full(
     generator_version: u64,
     thin_stock_5681: bool,
     pre_5680: bool,
+    pre_6174: bool,
 ) -> Option<GenStamp> {
     let mut h = std::hash::DefaultHasher::new();
     // v2: heights became From+Offset expressions and their resolved
@@ -176,7 +184,9 @@ fn stamp_full(
         // #6174: a downward rapid that ends beside a wall with no feed at
         // its foot is judged now, and fed through the skin; those caches
         // read Stale once. The scope is the one above.
-        h.write(b"downward-skin-6174");
+        if !pre_6174 {
+            h.write(b"downward-skin-6174");
+        }
     }
     // #5821: the 2D start-side air entry reads a model stock's whole
     // silhouette; only those caches read Stale once.

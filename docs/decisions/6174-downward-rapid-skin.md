@@ -11,8 +11,10 @@ Why: the corner of a downward rapid that ends at `lo` sweeps the band
 Cache: verify verdicts and the generated links are cached. The scoped salt of
 #5680 (3D Pocket with a thicker leave ahead) gets one more tag,
 `downward-skin-6174`. Only those caches read Stale once. No other stamp moves.
-No committed example carries that scope, so none is restamped (checked by the
-example catalog suites in the gate).
+No committed example carries that scope, so none is restamped. The quick gate
+runs `example_catalog`, and the gate job also runs `example_catalog_adaptive` and
+`example_catalog_edge_work` by name; the light lane runs too. Both are green on the
+final head (log named in the PR body). Test: `the_downward_skin_tag_moves_only_the_stamp_behind_a_thicker_leave`.
 
 Dropped: a global `GENERATOR_OUTPUT_VERSION` bump. It would stale every cache
 for a change that touches only one operation kind.
