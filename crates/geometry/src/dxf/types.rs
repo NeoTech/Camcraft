@@ -9,6 +9,11 @@ pub(super) fn error(context: &str, message: &str) -> DxfError {
     DxfError(format!("{context}: {message}"))
 }
 
+/// The [`ImportSummary::skipped`](crate::drawing::ImportSummary::skipped) key that counts polyline
+/// segments between two equal vertices (#5610). The reader skips each one: a repeated vertex adds
+/// no geometry.
+pub const ZERO_LENGTH_SEGMENT: &str = "zero-length polyline segment";
+
 pub(super) struct State {
     pub doc: Document,
     pub limits: Limits,

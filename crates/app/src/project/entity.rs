@@ -484,6 +484,10 @@ pub struct OperationDto {
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// Why the last generation failed (#4480); absent - no record, so no
+    /// version bump (the `area` precedent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<super::FailureDto>,
 }
 
 impl MoveDto {
@@ -635,6 +639,9 @@ pub struct EntityDto {
     /// Only file tolerance caused the recorded chord. Missing means strict.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub file_tolerance: bool,
+    /// #4670 (v95): why a STEP import kept a coarser mesh. Absent means general.
+    #[serde(default, skip_serializing_if = "crate::schema::CoarseCause::is_default")]
+    pub coarse_cause: crate::schema::CoarseCause,
     /// #1056 (v59): this mesh's fidelity is not known - a model or stock
     /// copy from a file saved before CamCraft recorded it. Its operations
     /// are refused at the post until the model is re-imported. Absent is

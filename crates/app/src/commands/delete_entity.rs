@@ -21,6 +21,7 @@ pub struct DeleteEntity {
     /// dropped the flag would loosen every verdict against it.
     coarse_mm: Option<f64>,
     file_tolerance: bool,
+    coarse_cause: crate::schema::CoarseCause,
     /// #1054: the STEP facet budget it was imported under comes back too.
     facet_budget: Option<u64>,
     /// #1610: an incomplete model comes back with its hole named.
@@ -69,6 +70,9 @@ pub struct DeleteEntity {
     /// they belong to (AGENTS.md: deleting frees, undoing must restore
     /// ALL associated resources - in both directions).
     path: Option<Toolpath>,
+    /// #4480: the failure record of an operation, restored with it, so an
+    /// undo of the delete never makes a refused old cache current.
+    failure: Option<crate::operation::GenFailure>,
     /// #819: a plate deleted from the tree lets go of its riders, the
     /// way `DeleteFixture` does.
     riders: crate::plate::mount::Unmounts,
@@ -92,6 +96,7 @@ impl DeleteEntity {
             fidelity_vouched: crate::model_vouch::record_of(world, &entity),
             coarse_mm: crate::model_fidelity::chord_of(world, &entity),
             file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
+            coarse_cause: crate::model_fidelity::cause_of(world, &entity),
             facet_budget: crate::model_fidelity::budget_of(world, &entity),
             hole: crate::mesh_open::hole_of(world, &entity),
             solids: crate::mesh_solids::of(world, &entity),
@@ -113,6 +118,7 @@ impl DeleteEntity {
             model_group: crate::model_group::definition_of(world, &entity),
             model_group_member_drop: super::model_group::MemberDrop::of(world, name),
             path: model::toolpath_of(world, &entity),
+            failure: crate::operation::failure_of(world, &entity),
             fixture: crate::fixture::def_of(world, &entity),
             riders: crate::plate::mount::Unmounts::of(world, name),
             marks: super::stock_source_only::MarkDrops::of(world, name),
@@ -153,7 +159,7 @@ impl Command for DeleteEntity {
         }
         model::set_rev(world, &entity, self.revision);
         crate::model_vouch::set(world, &entity, self.fidelity_vouched.clone());
-        crate::model_fidelity::set_with_cause(world, &entity, self.coarse_mm, self.file_tolerance);
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::mesh_solids::set(world, &entity, &self.solids);
@@ -193,6 +199,9 @@ impl Command for DeleteEntity {
         }
         if let Some(path) = &self.path {
             entity.entity_view(world).set(path.clone());
+        }
+        if let Some(failure) = &self.failure {
+            entity.entity_view(world).set(failure.clone());
         }
         if let Some(fixture) = &self.fixture {
             entity.entity_view(world).set(fixture.clone());

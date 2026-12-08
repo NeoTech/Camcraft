@@ -17,9 +17,11 @@
 mod cards;
 mod convert;
 mod engine;
+pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
-pub(crate) mod fold_pill;
+mod fold_header;
 mod fold_state;
+mod issues_fold;
 mod measure;
 mod places;
 mod setups;
@@ -89,14 +91,16 @@ pub(crate) struct Workspace {
     /// view then fills the window and the status line says why.
     engine: Option<Engine>,
     folds: Vec<PaneFold>,
-    /// Whether the last frame drew a pill for each folded card (#5230).
-    pills_fit: bool,
     /// The view's room as the last frame laid it out.
     view: Rect,
     /// The engine's last refusal, logged once.
     refusal: Option<String>,
     /// A refusal not yet on the status line.
     tell: Option<String>,
+    /// Whether the last settle saw the Simulate tab (#5506).
+    on_simulate: bool,
+    /// The Issues pill's kit state (#5953): view state, never saved.
+    issues_pill: solidcraft_ui_kit::StatusPresentation,
 }
 
 impl Workspace {
@@ -110,7 +114,15 @@ impl Workspace {
                 None
             }
         };
-        Self { engine, folds: Vec::new(), pills_fit: true, view: Rect::NOTHING, tell: refusal.clone(), refusal }
+        Self {
+            engine,
+            folds: Vec::new(),
+            view: Rect::NOTHING,
+            tell: refusal.clone(),
+            refusal,
+            on_simulate: false,
+            issues_pill: Default::default(),
+        }
     }
 
     /// The default layout: Browser | view | Properties.
@@ -243,15 +255,37 @@ impl Workspace {
         if let Some(ask) = state.panel_setup_ask.take() {
             setups::apply_ask(state, self, ask);
         }
+        self.fold_issues_on_simulate(state);
+        // #5887: a failed generation, or a click on a Browser row's
+        // "failed" word, opens the Issues card at that operation's row. The
+        // card is a layout change: it takes no focus from a text field.
+        if let Some(name) = state.issues_view.reveal.take() {
+            self.unfold(&Tab::Issues);
+            state.issues_view.arrive(name);
+        }
         state.panels_open = self.panels_open();
         // #2262: the card's own close takes the panel away too, so the
         // flag follows.
         state.debug_info_open = self.is_open(&Tab::DebugInfo);
     }
 
+    /// #5506 (`docs/decisions/5506-playback-card.md`; the pill is
+    /// `docs/decisions/5503-issues-card.md`): the Issues card folds to its pill
+    /// when the Simulate tab opens, so the playback card has the bottom of
+    /// the view. Only on the switch: a click on the pill brings the card
+    /// back on the Simulate tab, and the counts stay on the pill.
+    fn fold_issues_on_simulate(&mut self, state: &State) {
+        let machine = camcraft_app::machine::kind_of(&state.world);
+        let on = state.ribbon_view.active(machine) == crate::ribbon_tabs::WorkTab::Simulate;
+        if on && !self.on_simulate && self.engine.as_ref().is_some_and(|e| !issues_fold::is_pilled(e)) {
+            // Fold, not close: the card keeps its place and size for the pill.
+            self.fold(&Tab::Issues);
+        }
+        self.on_simulate = on;
+    }
+
     /// Fold the docked card that holds `tab`, the way its collapse button
     /// does. The viewport refuses. Returns whether the card is folded now.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn fold(&mut self, tab: &Tab) -> bool {
         let Some(engine) = self.engine.as_mut() else { return false };
         match fold::fold(engine, &self.folds, tab) {
@@ -267,17 +301,21 @@ impl Workspace {
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn unfold(&mut self, tab: &Tab) {
         let Some(engine) = self.engine.as_mut() else { return };
-        let result = fold::unfold(engine, &mut self.folds, tab);
+        // #5503: the folded Issues card is out of the engine: show it.
+        let result = if *tab == Tab::Issues { places::show(engine, tab) } else { fold::unfold(engine, &mut self.folds, tab) };
         self.note(result);
     }
 
     /// Whether the card that holds `tab` is folded.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn is_folded(&self, tab: &Tab) -> bool {
+        if *tab == Tab::Issues {
+            return self.engine.as_ref().is_some_and(issues_fold::is_pilled);
+        }
         self.layout().is_some_and(|l| fold::is_folded(l, &self.folds, tab))
     }
 
-    /// The folded side cards, for the pills and the tests.
+    /// The folded side cards, for the tests.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn folds(&self) -> &[PaneFold] {
         &self.folds
@@ -287,7 +325,7 @@ impl Workspace {
     /// Returns whether the shell must ask for one more frame.
     pub(crate) fn hold_folds(&mut self) -> bool {
         let Some(engine) = self.engine.as_mut() else { return false };
-        match fold::settle(engine, &mut self.folds, self.pills_fit) {
+        match fold::settle(engine, &mut self.folds).and_then(|m| Ok(issues_fold::settle(engine)? || m)) {
             Ok(moved) => moved,
             Err(why) => {
                 self.note(Err(why));
@@ -329,21 +367,19 @@ impl Workspace {
         self.note(painted);
     }
 
-    /// Draw the pill of each folded side card at its corner of the view
-    /// (#5230), after the cards drew. A click on a pill unfolds that card.
+    /// The Issues pill while its card is folded (#5503), after the cards
+    /// drew, and the engine's last refusal on the status line. A folded side
+    /// card draws no pill (#5888): it stays at its place as its header
+    /// strip, which says the card's state (`fold_header`).
     pub(crate) fn chips(&mut self, ui: &mut egui::Ui, state: &mut State, pal: &Tokens) {
         if let Some(why) = self.tell.take() {
             state.status = format!("panel layout: {why}");
         }
         let Some(engine) = self.engine.as_mut() else { return };
-        match fold_pill::pills(ui, engine, &mut self.folds, state, pal) {
-            Ok(fit) => {
-                if fit != self.pills_fit {
-                    self.pills_fit = fit;
-                    ui.ctx().request_repaint();
-                }
-            }
-            Err(why) => self.note(Err(why)),
+        fold_header::paint(ui, engine, state, pal);
+        // #5503: the Issues pill at the lower left, while its card is folded.
+        if let Err(why) = issues_fold::pill(ui, engine, state, &mut self.issues_pill, pal) {
+            self.note(Err(why));
         }
     }
 }

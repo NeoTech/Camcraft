@@ -148,6 +148,10 @@ pub fn verify_bodies_with_prior<'a>(
     // disc, at the op's stated stepdown. Advisory by the #3525 pattern.
     super::plunge_depth::plunge_depth(path, cx, &rest, &cutter, &mut warns);
 
+    // (d4) Descents into the thin stock the prism misses (#5681) -
+    // [`super::thin_stock`]: silent unless the context names that stock.
+    super::thin_stock::thin_stock(path, cx, &rest, &cutter, &mut warns);
+
     // (e) Cycle reach - [`reach::cycle_reach`].
     reach::cycle_reach(path, cx, &mut warns);
 

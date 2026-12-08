@@ -7,7 +7,7 @@
 use egui::Color32;
 
 use super::colorvision::{MIN_DE00, Semantic, ink, palette_for};
-use super::ground_ink::{Overlay, cube_ink, dimmed, hint_ink, light_ground, overlay_ink, wire_ink};
+use super::ground_ink::{Overlay, cube_ink, dimmed, hint_ink, light_ground, overlay_ink, text_ink_on, wire_ink};
 use super::{contrast, cvd, theme::Tokens};
 use camcraft_app::schema::ColorVision;
 
@@ -186,13 +186,38 @@ fn the_light_wireframe_and_axis_inks_clear_3_to_1() {
 
 #[test]
 fn the_dark_ground_keeps_the_house_inks() {
-    assert_eq!(overlay_ink(Overlay::Region, false), crate::interact::REGION_RGB);
-    assert_eq!(overlay_ink(Overlay::Retract, false), crate::interact::RETRACT_RGB);
-    assert_eq!(overlay_ink(Overlay::Cut, false), crate::interact::CUT_RGB);
-    assert_eq!(overlay_ink(Overlay::Pick, false), crate::interact::PICK_RGB);
-    assert_eq!(overlay_ink(Overlay::Hover, false), crate::boundary_viz::HOVER_RGB);
+    assert_eq!(overlay_ink(Overlay::Region, false), [0.95, 0.58, 0.15]);
+    assert_eq!(overlay_ink(Overlay::Retract, false), [0.40, 0.70, 0.95]);
+    assert_eq!(overlay_ink(Overlay::Cut, false), [0.90, 0.35, 0.30]);
+    assert_eq!(overlay_ink(Overlay::Pick, false), [0.72, 0.44, 0.86]);
+    assert_eq!(overlay_ink(Overlay::Hover, false), [1.0, 0.85, 0.40]);
     assert_eq!(wire_ink(false), [0.62, 0.66, 0.72]);
     assert_eq!(palette_for(ColorVision::Off, false), &Semantic::OFF);
+}
+
+/// #4209: each line-colour const that stays now reads a row of the
+/// line-ink table, and the move kinds are verdict rows; each keeps the
+/// number it was written as. The overlay inks are pinned above.
+#[test]
+fn each_line_colour_const_keeps_its_value_after_the_table_move() {
+    use crate::interact as i;
+    for (name, got, want) in [
+        ("CLEARANCE_RGB", i::CLEARANCE_RGB, [0.55, 0.60, 0.68]),
+        ("RETRACT_RGB", i::RETRACT_RGB, [0.40, 0.70, 0.95]),
+        ("OFF.feed", Semantic::OFF.feed, [0.20, 0.85, 0.35]),
+        ("OFF.rapid", Semantic::OFF.rapid, [0.30, 0.50, 0.95]),
+        ("OFF.plunge", Semantic::OFF.plunge, [0.92, 0.30, 0.25]),
+        ("SKETCH_RGB", crate::sketch_overlay::SKETCH_RGB, [0.35, 0.85, 0.95]),
+        ("OPEN_END_RGB", crate::sketch_overlay::OPEN_END_RGB, [0.95, 0.25, 0.80]),
+        ("ENVELOPE_RGB", crate::work_envelope::ENVELOPE_RGB, [0.35, 0.55, 0.70]),
+        ("wire_ink(dark)", wire_ink(false), [0.62, 0.66, 0.72]),
+        ("wire_ink(light)", wire_ink(true), [0.20, 0.23, 0.28]),
+        ("RowHover(dark)", overlay_ink(Overlay::RowHover, false), [1.00, 0.25, 0.75]),
+        ("RowHover(light)", overlay_ink(Overlay::RowHover, true), [0.85, 0.00, 0.50]),
+    ] {
+        assert_eq!(got, want, "{name}");
+    }
+    assert_eq!(crate::align_pick_viz::PICK_RGB8, [184, 112, 219]);
 }
 
 #[test]
@@ -263,4 +288,112 @@ fn the_hint_line_reads_at_the_body_tier_on_the_viewport_ground() {
     }
     // The built-in tables keep their own hint inks.
     assert_eq!(hint_ink(&Tokens::LIGHT), Tokens::LIGHT.viewport_hint);
+}
+
+/// The line inks that the shell draws as text on the 3D view, as the
+/// draw sites take them: the height planes' `overlay_ink` and
+/// `CLEARANCE_RGB` (`interact::height_planes`) and the axis set
+/// (`interact::axes`), for a ground.
+fn text_line_inks(light: bool) -> Vec<(&'static str, [f32; 3])> {
+    let axes = if light { crate::interact::AXES_LIGHT } else { crate::interact::AXES_DARK };
+    vec![
+        ("Clearance", crate::interact::CLEARANCE_RGB),
+        ("Retract", overlay_ink(Overlay::Retract, light)),
+        ("Top", overlay_ink(Overlay::Region, light)),
+        ("Bottom", overlay_ink(Overlay::Cut, light)),
+        ("axis X", axes[0].0),
+        ("axis Y", axes[1].0),
+        ("axis Z", axes[2].0),
+    ]
+}
+
+/// #5545: every text on the 3D view clears the body tier (4.5:1) against
+/// the viewport ground of each built-in table, from tokens only.
+#[test]
+fn every_viewport_text_ink_clears_the_body_tier_on_both_builtins() {
+    for (name, t) in [("dark", &Tokens::DARK), ("light", &Tokens::LIGHT)] {
+        let light = light_ground(t.viewport);
+        for (what, rgb) in text_line_inks(light) {
+            let r = contrast::ratio(text_ink_on(rgb, t.viewport), t.viewport);
+            assert!(r >= contrast::BODY, "{name} {what} reads {r:.2}:1 on the viewport ground");
+        }
+        let r = contrast::ratio(hint_ink(t), t.viewport);
+        assert!(r >= contrast::BODY, "{name} hint reads {r:.2}:1 on the viewport ground");
+    }
+}
+
+/// The live shell's label inks are the ones the test walks: the height
+/// planes of the seeded document, on the live (dark) table.
+#[test]
+fn the_live_plane_label_inks_are_in_the_walked_set() {
+    let mut sh = crate::state::State::new();
+    super::world::seed(&mut sh);
+    sh.drain_actions();
+    let walked: Vec<[f32; 3]> = text_line_inks(light_ground(Tokens::DARK.viewport)).into_iter().map(|(_, c)| c).collect();
+    for plane in crate::interact::height_planes(&sh) {
+        assert!(walked.contains(&plane.rgb), "{} wears an ink outside the walked set", plane.name);
+    }
+}
+
+#[test]
+fn a_viewport_text_ink_that_already_reads_is_left_alone() {
+    let ground = Tokens::DARK.viewport;
+    let retract = crate::interact::RETRACT_RGB;
+    let kept = text_ink_on(retract, ground);
+    assert_eq!(kept, Color32::from_rgb(0x66, 0xB2, 0xF2), "the dark house ink is not touched");
+}
+
+#[test]
+fn a_viewport_text_ink_that_fails_moves_toward_the_readable_pole() {
+    // The clearance grey was made for the dark ground; on the light one it read 2.2:1.
+    let ground = Tokens::LIGHT.viewport;
+    let raw = ink(crate::interact::CLEARANCE_RGB);
+    assert!(contrast::ratio(raw, ground) < contrast::BODY, "the raw grey fails on the light ground");
+    let fixed = text_ink_on(crate::interact::CLEARANCE_RGB, ground);
+    assert!(contrast::ratio(fixed, ground) >= contrast::BODY);
+    assert!(lum(fixed) < lum(raw), "darker, away from the light ground");
+}
+
+/// A degenerate ground still ends: the blend stops at the pole.
+#[test]
+fn text_ink_ends_on_a_mid_grey_ground() {
+    let ground = Color32::from_gray(128);
+    let out = text_ink_on([0.5, 0.5, 0.5], ground);
+    assert_ne!(out, ground, "the ink left the ground colour");
+    assert!(contrast::ratio(out, ground) >= contrast::BODY, "the better pole reaches the body tier here");
+}
+
+/// #5964: a kit theme drives the chrome, never the viewport ground. Its
+/// viewport is the built-in table's of the same ground, so every move,
+/// arrow, overlay and wire ink - fixed sets, chosen by that ground - reads
+/// on it exactly as on the built-in table, in each colour-vision mode, and
+/// clears 3:1 wherever it does there (SolidCraft 95's own teal viewport
+/// dropped a rapid move to 1.3:1).
+#[test]
+fn every_kit_theme_keeps_the_built_in_viewport_ground() {
+    super::theme_files::install();
+    let kit = super::theme_files::kit_themes();
+    assert!(!kit.is_empty(), "the kit's themes are installed");
+    for k in kit {
+        let light = light_ground(k.tokens.viewport);
+        let built_in = if light { Tokens::LIGHT } else { Tokens::DARK };
+        assert_eq!(k.tokens.viewport, built_in.viewport, "{}: the viewport ground is the built-in one", k.id);
+        assert_eq!(light, contrast::light_ground(k.tokens.ink), "{}: one ground for the CAM groups and the inks", k.id);
+        for mode in [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan] {
+            let p = palette_for(mode, light);
+            let mut inks: Vec<(String, [f32; 3])> = vec![
+                ("feed".into(), p.feed),
+                ("rapid".into(), p.rapid),
+                ("plunge".into(), p.plunge),
+                ("arrow".into(), p.arrow),
+                ("wire".into(), wire_ink(light)),
+            ];
+            inks.extend(OVERLAYS.iter().map(|o| (format!("{o:?}"), overlay_ink(*o, light))));
+            for (name, c) in inks {
+                let here = contrast::ratio(ink(c), k.tokens.viewport);
+                let there = contrast::ratio(ink(c), built_in.viewport);
+                assert!(here >= there.min(GRAPHIC), "{} {mode:?}: {name} reads {here:.2}:1", k.id);
+            }
+        }
+    }
 }

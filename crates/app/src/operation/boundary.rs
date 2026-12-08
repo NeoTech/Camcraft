@@ -298,12 +298,9 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
     if let Some(l) = &ctx.lane {
         area = check(area.intersect(l)?, "open-edge band")?;
     }
-    // 4. Includes, then the part's own material back out.
-    for (mode, b) in &ctx.extra {
-        if *mode == BoundaryMode::Include {
-            area = area.union(b)?;
-        }
-    }
+    // 4. Includes (one that adds nothing refuses, #5640), then the
+    //    part's own material back out.
+    area = super::boundary_include::apply_includes(area, ctx)?;
     let islands = |a: Region| -> Result<Region, GenError> {
         match (&ctx.blocked, ctx.islands) {
             (Some(b), true) => Ok(a.difference(b)?),

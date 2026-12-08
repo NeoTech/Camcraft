@@ -27,6 +27,9 @@ wrappers `scripts/gate.ps1` (`-Tier quick`, `-Test <name>`) and
 | release | `cargo xtask gate release` | One step for each debug test target (`lib`, `bins`, each binary, `doc`) and the `--ignored` heavy lanes in release, and the site tests step (#4133). Only at a cut. On the cut runner: `cargo xtask gate release --no-snapshots`. |
 | test | `cargo xtask gate test <name> [--crate c] [--binary b] [--exact]` | One test by name. The plain form is `cargo test -p <crate> --test <binary> -- <name> --exact`. |
 
+**Who runs what at review and on a merge train:** AGENTS.md **A review
+runs each test one time**, **Heavy lanes at review** and **Train check**.
+
 **The site tests step** (#4133). The step `site tests (python unittest, zola, node)` is not a cargo
 command. It runs `python3 -m unittest discover -s site/tests` (else `python`) at the root, with
 `ZOLA` (else `zola` on PATH), `PYTHONUTF8=1` and `node` on PATH, as the `site` job of `release.yml`
@@ -112,8 +115,11 @@ runner, time, result and record path, then the red steps by name.
 - The failure of a red step is in the log of that step, in the artifact of
   its lane. No second run is necessary to read it.
 
-`post-merge.yml` does not use the lanes yet. That workflow change is a
-different PR (#2908).
+`post-merge.yml` runs the batch tier as a matrix of lanes (#6065): each lane
+runs `cargo xtask gate batch --lane k/N` on its own `camcraft-post-merge`
+runner, and its `verdict` job runs `cargo xtask gate-verdict` and
+`.github/scripts/post-merge-lanes.sh`. To see the share of one lane without a
+run: `cargo xtask gate batch --lane 2/2 --dry-run`.
 
 ## What quick selects
 
@@ -318,8 +324,8 @@ those compilations cache hits.
 ## Local batch gate when the post-merge runner is down
 
 `post-merge.yml` tests each push to `main` (`runners` skill). Use this
-procedure only when its run is queued with no runner, or when it skipped
-itself for a cut and the cut was abandoned.
+procedure only when its run is queued with no runner. A cut does not stop
+`post-merge.yml` (AGENTS.md **No cut freeze**).
 
 1. Run one gate for each merge batch, not one for each merge.
 2. Dispatch a gate-runner subagent. It runs `cargo xtask gate batch` on
@@ -330,13 +336,12 @@ itself for a cut and the cut was abandoned.
    table) on #681.
 4. The gate runs in the main checkout only when all of these are true:
    - The checkout is on a clean `main` (`git pull --ff-only` first).
-   - No `release/*` branch is checked out and no cut is in progress.
+   - No `release/*` branch is checked out.
    - No other gate runs there.
-5. Do not start a cut until a running gate is complete.
-6. Check the free disk space before you dispatch. Run `cargo clean` on the
+5. Check the free disk space before you dispatch. Run `cargo clean` on the
    main `target/` only when no gate or cut runs and it is larger than about
    60 GB.
-7. A red result is a new issue with `source:agent`. It is `P1` if the output
+6. A red result is a new issue with `source:agent`. It is `P1` if the output
    is wrong or there is a gouge, else `P2`. The issue names the failed tests
    and the merge that broke them. A red result does not revert the merge.
 

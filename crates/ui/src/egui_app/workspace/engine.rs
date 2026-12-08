@@ -31,12 +31,13 @@ pub(super) const WORKSPACE: &str = "camcraft.main";
 
 /// The panes that are panels, with their kind (the saved name) and their
 /// instance id. The viewport is no panel: it is the ground.
-const PANELS: [(Tab, &str, &str); 5] = [
+const PANELS: [(Tab, &str, &str); 6] = [
     (Tab::Browser, "camcraft.browser", "browser"),
     (Tab::Properties, "camcraft.properties", "properties"),
     (Tab::Machines, "camcraft.machines", "machines"),
     (Tab::AiChat, "camcraft.ai-chat", "ai-chat"),
     (Tab::DebugInfo, "camcraft.debug-info", "debug-info"),
+    (Tab::Issues, "camcraft.issues", "issues"),
 ];
 
 /// A pane's width bounds as the engine holds them (logical points).
@@ -50,6 +51,10 @@ pub(super) const MAX_HEIGHT: f32 = 4000.0;
 pub(super) const BROWSER_WIDTH: f32 = 229.0;
 pub(super) const PROPERTIES_WIDTH: f32 = 296.0;
 const DEFAULT_HEIGHT: f32 = 600.0;
+/// The Issues card (#5503): header, tab row and three rows high; the host's
+/// bottom row is full width, so its width bound is the window's.
+pub(super) const ISSUES_HEIGHT: f32 = 172.0;
+const BOTTOM_MAX_WIDTH: f32 = 10_000.0;
 
 pub(super) fn err(e: &PanelError) -> String {
     format!("{e}")
@@ -77,7 +82,9 @@ pub(super) fn is_known(instance: &str, kind: &str) -> bool {
 
 fn spec(tab: &Tab, kind: PanelKind) -> PanelSpec {
     let left = matches!(tab, Tab::Browser);
+    let bottom = matches!(tab, Tab::Issues);
     let width = if left { BROWSER_WIDTH } else { PROPERTIES_WIDTH };
+    let height = if bottom { ISSUES_HEIGHT } else { DEFAULT_HEIGHT };
     let title_key = kind.0.clone();
     PanelSpec {
         kind,
@@ -85,10 +92,10 @@ fn spec(tab: &Tab, kind: PanelKind) -> PanelSpec {
         title_key,
         icon: "list".into(),
         allowed_zones: [Zone::Left, Zone::Right, Zone::Bottom, Zone::Floating].into_iter().collect(),
-        default_zone: if left { Zone::Left } else { Zone::Right },
+        default_zone: if bottom { Zone::Bottom } else if left { Zone::Left } else { Zone::Right },
         min_size: Size { width: MIN_WIDTH, height: MIN_HEIGHT },
-        default_size: Size { width, height: DEFAULT_HEIGHT },
-        max_size: Size { width: MAX_WIDTH, height: MAX_HEIGHT },
+        default_size: Size { width, height },
+        max_size: Size { width: if bottom { BOTTOM_MAX_WIDTH } else { MAX_WIDTH }, height: MAX_HEIGHT },
         edge_rule: EdgeRule::None,
         surface: PanelSurface::FollowZone,
         // One window (the single-OS-window law): no native pop-out.
@@ -238,7 +245,7 @@ fn host_options() -> HostOptions {
 }
 
 /// Whether `fonts` bind each of the kit's weight families to a face.
-pub(super) fn weights_bound(fonts: &egui::FontDefinitions) -> bool {
+pub(crate) fn weights_bound(fonts: &egui::FontDefinitions) -> bool {
     solidcraft_ui_kit::type_face::sans_families().iter().all(|family| fonts.families.get(family).is_some_and(|faces| !faces.is_empty()))
 }
 
@@ -246,7 +253,7 @@ pub(super) fn weights_bound(fonts: &egui::FontDefinitions) -> bool {
 /// they are absent or empty (an empty list binds nothing). Refused by name
 /// when no regular face exists to bind them to: the card titles could not
 /// draw, so the cards are not drawn and the status line says why.
-pub(super) fn bind_weights(mut fonts: egui::FontDefinitions) -> Result<egui::FontDefinitions, String> {
+pub(crate) fn bind_weights(mut fonts: egui::FontDefinitions) -> Result<egui::FontDefinitions, String> {
     for family in solidcraft_ui_kit::type_face::sans_families() {
         if fonts.families.get(&family).is_some_and(Vec::is_empty) {
             fonts.families.remove(&family);

@@ -90,9 +90,9 @@ fn setups_view(env: &Env) -> Vec<Value> {
 fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
     let w = &env.world;
     let op = model::operation_of(w, e);
-    let warnings = model::toolpath_of(w, e).map_or(0, |t| t.warnings.len());
+    let warnings = operation::first_traverse_entity_warnings(w, e).len();
     let needs_review = model::operation_meta_of(w, e).needs_review;
-    json!({
+    let mut v = json!({
         "name": model::operation_label(w, key, e),
         "key": key,
         "kind": op.as_ref().map(|o| o.params.kind().info().label),
@@ -106,7 +106,12 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "params": op.as_ref().map(|o| project::params_to_json(&o.params)),
         // #1862: an operation on a DXF profile says what it is checked against.
         "checks_against": op.as_ref().and_then(|o| crate::sketch_model::checked_against(w, o)),
-    })
+    });
+    // #4480: why a failed operation failed; the key is absent otherwise.
+    if let Some(f) = api::failure_view(w, e, status) {
+        v["failure"] = f;
+    }
+    v
 }
 
 /// #1162: the document's mounted machine, its whole definition, so an
@@ -299,6 +304,13 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             // #3449: every accepted field, optional ones and enum values too.
             let traced = super::kind_fields::complete(&key, &defaults, &mut fields);
             super::kind_ranges::annotate(&key, &mut fields); // #5639
+            if key == "drill"
+                && let Some(top) = fields.iter_mut().find(|f| f["name"] == "top_z")
+            {
+                top["description"] = json!(
+                    "R plane (feed starts here): where the canned cycle rapid stops and feed begins, not the hole mouth; defaults to 2 mm above model top for approach clearance and tap run-in."
+                );
+            }
             let mut kind = json!({
                 "label": k.label,
                 "key": key,
@@ -313,6 +325,10 @@ pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Re
             }
             if !k.mounts_tool() {
                 kind["note"] = json!("mounts no library tool: add_operation takes no \"tool\" for this kind");
+            } else if key == "drill" {
+                kind["note"] = json!(
+                    "top_z is the drilling cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top."
+                );
             }
             kind
         })
@@ -352,6 +368,7 @@ pub(super) fn finding(op: &str, w: &Warning) -> Value {
         Warning::HolderHit { at, .. } => ("holder_hit", *at),
         Warning::SweepHit { at, .. } => ("sweep_hit", *at),
         Warning::RapidInStock { at } => ("rapid_in_stock", *at),
+        Warning::CenterCutPlunge { at } => ("center_cut_plunge", *at),
         Warning::RapidInPart { at } => ("rapid_in_part", *at),
         Warning::FirstTraverseLow { at, .. } => ("first_traverse_low", *at),
         Warning::FirstTraverseUnderTable { at, .. } => ("first_traverse_under_table", *at),
@@ -395,9 +412,11 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     for key in &scope {
         let Some(e) = model::find_by_name(&env.world, key) else { continue };
         let label = model::operation_label(&env.world, key, &e);
-        if let Some(t) = model::toolpath_of(&env.world, &e) {
-            findings.extend(t.warnings.iter().map(|w| finding(&label, w)));
-        }
+        findings.extend(
+            operation::first_traverse_entity_warnings(&env.world, &e)
+                .iter()
+                .map(|w| finding(&label, w)),
+        );
     }
     // #3456: a program law's warning (a plasma tip-up, a kerf crossing)
     // names its op but no move; the law decides it holds nothing.
@@ -427,6 +446,8 @@ mod tests {
         for (warning, kind, message) in [
             (Warning::RapidInPart { at: 7 }, "rapid_in_part", "tool meets the part on rapid move 7"),
             (Warning::RapidInStock { at: 7 }, "rapid_in_stock", "rapid move 7 travels through stock (below the clearance plane, or at it below the stock top)"),
+            // #5681: law (d4), a face mill's plunge into stock.
+            (Warning::CenterCutPlunge { at: 7 }, "center_cut_plunge", "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, or a centre-cutting tool"),
         ] {
             let f = finding("op", &warning);
             assert_eq!(f["kind"], kind, "{f}");

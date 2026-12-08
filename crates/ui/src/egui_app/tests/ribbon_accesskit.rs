@@ -70,15 +70,10 @@ fn ribbon_cells_and_tabs_expose_button_accesskit_nodes() {
 
 #[test]
 fn section_dropdown_rows_expose_menu_items() {
-    // #5500: a 2D tab too narrow for its kinds folds the tail behind "More".
+    // #5889: on a 2D tab too narrow for its kinds, the Create group's
+    // label opens the list of all of them.
     let mut h = on_tab(600.0, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D), ShellUi::seeded());
-    // The application bar has its own overflow "More" at this width: the
-    // ribbon's door is the one under the bar.
-    let bar = panes::menu_bar_h(&theme::current());
-    h.get_all_by_role_and_label(Role::Button, panes::MORE_DOOR)
-        .find(|n| n.rect().top() > bar)
-        .expect("the 2D tab's door")
-        .click();
+    h.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
     h.run_steps(2);
     let pocket = h.get_by_role_and_label(Role::MenuItem, "2D Pocket");
     assert!(!pocket.accesskit_node().is_disabled());
@@ -102,7 +97,7 @@ fn multiaxis_dropdown_lists_and_creates_rotary_flow() {
         .history
         .execute(&st.state.world, camcraft_app::commands::AddTool::new(&st.state.world, "BN-0600", ball).expect("tool"));
     h.run();
-    h.get_by_role_and_label(Role::Button, panes::MORE_DOOR).click();
+    h.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
     h.run_steps(2);
     let flow = h.get_by_role_and_label(Role::MenuItem, "Rotary Flow");
     assert!(!flow.accesskit_node().is_disabled(), "the Multi-axis group lists Rotary Flow enabled");
@@ -161,9 +156,11 @@ fn recent_dropdown_rows_expose_menu_items() {
     h.run();
     h.get_by_role_and_label(Role::Button, "Open").click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::MenuItem, "kept.camproj");
-    h.get_by_role_and_label(Role::MenuItem, "Clear recent");
-    h.get_by_role_and_label(Role::MenuItem, "Browse…");
+    // #5959: the list is the kit's menu popup; its rows are kit menu rows
+    // (AccessKit role Button).
+    h.get_by_role_and_label(Role::Button, "kept.camproj");
+    h.get_by_role_and_label(Role::Button, "Clear recent");
+    h.get_by_role_and_label(Role::Button, "Browse…");
     let _ = std::fs::remove_dir_all(&d);
 }
 

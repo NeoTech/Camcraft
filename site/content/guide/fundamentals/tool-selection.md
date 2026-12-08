@@ -38,6 +38,9 @@ checks then read the body instead of a plain cylinder.
   deeper into material than its usable flute, and its holder must stay clear
   of the stock along every move. Both refuse by name, before the path can
   reach the post.
+- **Milling reach notes** identify a pocket, Adaptive, Offset or 2D contour
+  that cuts deeper than the tool's flute length. The note does not hold the
+  post by itself; the shank and holder collision checks decide that.
 - **Collisions are checked on the simulated program.** The simulation flags
   moves where the shank or holder carries through material, where a move
   runs the tool through a fixture, and where a rapid goes through stock. The

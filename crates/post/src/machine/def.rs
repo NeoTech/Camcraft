@@ -40,6 +40,13 @@ pub struct AxisLimits {
     /// does not say (which is every stock vendor file - see the
     /// module's travel note). Rotary: the turning range, degrees.
     pub travel: Option<(f64, f64)>,
+    /// The physical length of a linear slide, mm (#5767): the most that
+    /// a program may span along the axis in one set-up. `travel` judges each
+    /// position against `-L..L` about the work origin because the preset is
+    /// not known; `stroke` judges the whole excursion (`machine::span`).
+    /// `None` = the file does not say, and no span is judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<f64>,
     /// Positioning resolution (stage C's "the numbers"): the smallest
     /// step the axis states it can hold, mm or degrees. A display
     /// and sheet number; nothing in a toolpath is judged against it -
@@ -150,6 +157,20 @@ pub struct Machine {
     pub axes: Vec<AxisLimits>,
     pub max_tool_length: Option<f64>,
     pub max_tool_diameter: Option<f64>,
+    /// The changer's drop, `tool_station.change_drop`: how far an
+    /// automatic change pulls a tool's gauge line below the spindle nose
+    /// at the bottom of its stroke, mm (a side-mount arm pulls the tool
+    /// down out of the taper before it turns). With a rotary that turns
+    /// the work, every change happens over the work: the program gate
+    /// judges the dropped tool against it (`posting_index_swing`).
+    /// Unstated: tool changes are not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_drop: Option<f64>,
+    /// `tool_station.change_reach`: how far the changer's own steel (the
+    /// arm and its grippers) stands below the spindle nose at the bottom
+    /// of its stroke, mm. Judged with `change_drop`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_reach: Option<f64>,
     /// The spindle BODY (M3.2 stage B): diameter, and how far the
     /// housing stands proud above the tool holder, mm. Not the speed
     /// range above - the geometry the rotating house occupies, for the
@@ -236,6 +257,10 @@ pub struct Machine {
     /// Arc endpoint tolerance in millimeters (#4086), e.g. MP 7431 on Heidenhain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arc_tolerance: Option<f64>,
+    /// `controller.path_tolerance` (#5763): the largest corner blending the work allows, mm.
+    /// Read by the post read-back only; not mirrored to a script, so posted output cannot change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_tolerance: Option<f64>,
     /// `general.operator_side` (#2632): the stated side; `None` takes the kind's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator_side: Option<super::operator_side::OperatorSide>,

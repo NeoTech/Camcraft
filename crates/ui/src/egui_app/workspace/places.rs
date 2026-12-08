@@ -11,7 +11,7 @@ use solidcraft_panel_layout::{
     Destination, InstanceId, Layout, Mutation, SectionId, SectionLocation, Section, Size, Zone,
 };
 
-use super::engine::{self, Engine, BROWSER_WIDTH, PROPERTIES_WIDTH};
+use super::engine::{self, Engine, BROWSER_WIDTH, ISSUES_HEIGHT, PROPERTIES_WIDTH};
 use crate::egui_app::shell::Tab;
 use crate::state::Panel;
 
@@ -43,9 +43,11 @@ fn id(tab: &Tab) -> Result<InstanceId, String> {
 }
 
 fn new_section(tab: &Tab, layout: &Layout, name: &str) -> Result<Mutation, String> {
-    let (zone, width) = match tab {
-        Tab::Browser => (Zone::Left, BROWSER_WIDTH),
-        _ => (Zone::Right, PROPERTIES_WIDTH),
+    let (zone, width, height) = match tab {
+        Tab::Browser => (Zone::Left, BROWSER_WIDTH, SEED_HEIGHT),
+        // #5503: the Issues card is the bottom card under the view.
+        Tab::Issues => (Zone::Bottom, PROPERTIES_WIDTH, ISSUES_HEIGHT),
+        _ => (Zone::Right, PROPERTIES_WIDTH, SEED_HEIGHT),
     };
     Ok(Mutation::Open {
         kind: engine::kind_of(tab).ok_or_else(|| format!("{} is not a panel", tab.title()))?,
@@ -54,13 +56,15 @@ fn new_section(tab: &Tab, layout: &Layout, name: &str) -> Result<Mutation, Strin
             section: section_id(name)?,
             index: layout.sections.len(),
             location: SectionLocation::Dock { zone },
-            size: Size { width, height: SEED_HEIGHT },
+            size: Size { width, height },
         }),
     })
 }
 
 /// The default layout: the Browser card at the left, the Properties card
-/// at the right, the view between them.
+/// at the right, the view between them. The Issues card (#5503) starts
+/// folded to its pill at the view's lower left: open, the host's bottom
+/// row takes its height from both side cards.
 pub(super) fn default_layout() -> Result<Layout, String> {
     let empty = Layout::empty(engine::workspace_id().map_err(|e| engine::err(&e))?);
     let mut fresh = Engine::new(empty)?;

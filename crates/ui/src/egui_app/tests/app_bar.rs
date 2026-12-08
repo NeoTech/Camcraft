@@ -37,6 +37,8 @@ fn the_app_bar_names_the_document_and_the_menus() {
         assert!(h.query_by_role_and_label(Role::Button, b).is_some(), "the app bar has no {b:?} button");
     }
     assert!(panes::HELP_URL.starts_with("https://"), "Help opens a secure link");
+    assert_eq!(panes::HELP_URL, "https://neotech.github.io/Camcraft/guide/", "Help opens the rendered guide, not the source folder");
+    assert!(!panes::HELP_URL.contains("/tree/"), "Help must not open the GitHub source tree");
     let painted = super::structural::painted(&h);
     assert!(painted.iter().any(|(t, _)| t == panes::NAME), "the bar paints the app's name");
     // An edit marks the document as changed in its tab.

@@ -14,6 +14,8 @@
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
 //! app::mcp::tool_catalog_tools (#3543).
+//! #5127 adds app::commands::duplicate_model and linked batch import through
+//! app::commands::linked_model_update and app::mcp::model_tools.
 
 mod common;
 #[path = "mcp/tips.rs"]
@@ -23,6 +25,8 @@ mod tips;
 mod soft_jaw_presets;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
+#[path = "mcp/cutting_default_machine.rs"]
+mod cutting_default_machine;
 #[path = "mcp/background_generate.rs"]
 mod background_generate;
 #[path = "mcp/background_streams.rs"]
@@ -32,6 +36,9 @@ mod mcp_approach_distance;
 // #2443: the drill cycle word `deep` (G83).
 #[path = "mcp/drill_deep.rs"]
 mod drill_deep;
+// #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
+#[path = "mcp/drill_r_plane.rs"]
+mod drill_r_plane;
 #[path = "mcp/finish3d_direction.rs"]
 mod mcp_finish3d_direction;
 #[path = "mcp/finish3d_pass_start.rs"]
@@ -43,6 +50,9 @@ mod mcp_open;
 // #3449: every accepted field of a kind, optional ones and enum words.
 #[path = "mcp/hole_pattern.rs"]
 mod hole_pattern;
+// #6098: one picked hole in or out of a hole list.
+#[path = "mcp/hole_pick.rs"]
+mod hole_pick;
 // #4565: align_model_to_z_plane over AlignModelToZPlane.
 #[path = "mcp/model_align.rs"]
 mod model_align;
@@ -56,6 +66,8 @@ mod laser_profile;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;
+#[path = "mcp/model_duplicate.rs"]
+mod model_duplicate;
 #[path = "mcp/pattern_folder.rs"]
 mod pattern_folder;
 #[path = "mcp/pattern_folder_law.rs"]
@@ -112,6 +124,12 @@ mod multiaxis_deburr_range;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;
+// #5605: closed DXF sketch chains as area include / exclude boundaries.
+#[path = "mcp/area_sketch.rs"]
+mod area_sketch;
+// #5949: set_stock keeps the stock's placement; origin places it.
+#[path = "mcp/set_stock_placement.rs"]
+mod set_stock_placement;
 
 use camcraft_app::mcp::{self, Server};
 

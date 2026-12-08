@@ -211,6 +211,11 @@ pub struct VerifyContext<'a> {
     /// reporting it unmeasured. `None` - every other path - keeps every
     /// verdict as it was.
     pub level_stepdown: Option<f64>,
+    /// The real stock where the prism footprint `stock` misses it (#5681,
+    /// law (d4)): a thin flange or skirt between two footprint slices.
+    /// `None` - every prism stock and every kind that names none - keeps
+    /// the law silent and every stored verdict byte-identical.
+    pub thin_stock: Option<super::thin_stock::ThinStock<'a>>,
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -254,6 +259,7 @@ impl Default for VerifyContext<'_> {
             corner_reliefs: &[],
             plunge_stepdown: None,
             level_stepdown: None,
+            thin_stock: None,
         }
     }
 }
@@ -477,6 +483,11 @@ pub enum Warning {
     /// stock at a pass start that no earlier cut cleared, from the first
     /// cut at `at`. Advisory: the entry is the user's and is verified.
     PlungeIntoStock { at: usize },
+    /// #5681: the feed plunge at move `at` of a tool that is not
+    /// centre-cutting goes down into stock that the cuts before it left
+    /// standing (law (d4), [`super::thin_stock`]). It holds the post: the
+    /// tool has no edge at its centre to cut that metal.
+    CenterCutPlunge { at: usize },
     /// #3849: a trochoidal clean-up pass measured `measured_deg` of radial
     /// engagement, above the operation's `limit_deg` ceiling, even after
     /// reducing the clean-up peel step. Advisory (tool load risk, not a
@@ -678,6 +689,11 @@ impl core::fmt::Display for Warning {
                  a stand-in entry is used there, and the notes name each one - set the stock so that an Arc entry can \
                  start in the air outside it, or use a smaller stepover (the post is not held: the cut is verified)",
                 if *entries == 1 { "" } else { "s" }
+            ),
+            Warning::CenterCutPlunge { at } => write!(
+                f,
+                "move {at}: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - \
+                 use a ramp or helix entry, or a centre-cutting tool"
             ),
             Warning::PlungeIntoStock { at } => write!(
                 f,

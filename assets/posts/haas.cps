@@ -21,7 +21,8 @@ fineBoring = true; // #1445: writes G76 with the I and J shift words (Haas Mill 
 axisInversion = true; // verified on the engine's mirrored stream for an inverted X/Y (#374): goldens + equivalence test
 probeAxisInversion = true; // probing blocks verified on the mirrored stream (#392): macro interpreter on a simulated inverted machine
 workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (#931)
-workOffsetMax = 6;      // G54..G59; G154 P extended offsets not verified against Haas' manual here (#931)
+workOffsetMax = 105;    // G54..G59, then G154 P1-P99 (Haas 96-8000 rev V, G154: "99 additional work offsets";
+                        // G110-G129 are P1-P20, and the Second Home button rapids to P20) (#931, #1979)
 wcsRotation = true;        // #760: writes G68 X0. Y0. R / G69 in Control mode from PARAM WcsYaw & WcsRotationMode
 rotariesBeforeTraverse = true; // #1984: each section turns A at the safe Z (G53 G0 Z, then G0 A) before its first X/Y traverse (indexFor, xyFirst)
 uprightReturn = true; // #1984: the same G53 G0 Z, then G0 A turn writes A0 at a section after a tilted section
@@ -74,6 +75,21 @@ declaredOptions = {
     default: "machine",
   },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
+  // #5320: an air test - the program run once with nothing in the spindle, to watch the axes first.
+  airTest: { type: "boolean", title: "Air test, spindle empty", group: "Behavior", description: "Move the machine with nothing in the spindle and nothing cut: no tool change and no G43 (Z is the spindle's gauge line), no coolant, the spindle stated stopped (M5). A stream that changes tools, starts the spindle or holds a canned cycle is refused, not posted", default: false },
+  // The A B trunnion (a machine whose A carries a B): what a setup's part turn means.
+  trunnionSetups: {
+    type: "enum",
+    title: "Turned setups on an A B trunnion",
+    group: "Rotary & 4th axis",
+    description: "On a machine whose A tilt carries a B platter: index - the trunnion turns each setup's part to its part turn; clamp - the part is clamped that way, A0 B0 throughout; refuse - a turned setup is refused by name",
+    choices: [
+      { id: "refuse", title: "Refuse turned setups" },
+      { id: "index", title: "The trunnion turns them" },
+      { id: "clamp", title: "Clamped that way (A0 B0)" },
+    ],
+    default: "refuse",
+  },
   // A touch probe's control: the skip Z it reports, the codes that arm it and
   // the macro variables free for its trips. Each is the machine's own; the
   // defaults are the behaviour this post always had.
@@ -84,7 +100,7 @@ declaredOptions = {
   probeSkipAlarm: { type: "enum", title: "Probe trip checks", group: "Probing", description: "position - after each G31 the program compares #5061-#5063 with the move's end (a protected move that stopped short hit something, a touch that reached its end touched nothing); mcode - the control alarms by itself: M78 on a protected move (a trip), M79 on a touch (no trip). The classic control's manual (96-8000 rev V) states #5061-#5069 hold the last skip signal's position, not a move's end", choices: [{ id: "position", title: "Compare the skip position" }, { id: "mcode", title: "M78 / M79" }], default: "position" },
   toolInSpindle: { type: "integer", title: "Tool loaded by hand", group: "Probing", description: "The tool number the operator has put in the spindle by hand (a probe kept out of the magazine): no T.. M6, the program alarms unless the spindle holds it (#3026); 0 changes tools as usual", min: 0, max: 200, default: 0 },
   probeResultVar: { type: "integer", title: "First probe result variable", group: "Probing", description: "A result's deviations, found less expected, go to #n, #n+1, #n+2", min: 100, max: 997, default: 190 },
-  rotaryBrake: { type: "boolean", title: "Use rotary brake codes", group: "Rotary & 4th axis", description: "Write M11 (release the 4th-axis brake) before and M10 (engage it) after each A index", default: false },
+  rotaryBrake: { type: "boolean", title: "Use rotary brake codes", group: "Rotary & 4th axis", description: "Write M11 (release the 4th-axis brake) before and M10 (engage it) after each A index (on an A B trunnion also M13 and M12 for B)", default: false },
 };
 
 // #1388: optional explanations; conservative house budgets, not control maxima.
@@ -194,7 +210,13 @@ function ff(v) {
 // percent off the stream's pitch (feed / rpm) is refused by name. Returns
 // false when refused.
 function tapPitchHolds(v, g) {
-  if (!(sRpm > 0)) return true;   // spindleStopped() refuses this case
+  // A tap with no stated speed has no pitch to hold. spindleStopped() refuses
+  // a stopped spindle first; a section it lets by (a touch probe's) reaches
+  // here, and a tapping cycle starts the spindle itself: refused by name.
+  if (!(sRpm > 0)) {
+    msg("canned cycle " + (g || "G84") + " (tap) with no spindle speed - refused: the cycle starts the spindle itself and its pitch is F / S; state the operation's spindle speed");
+    return false;
+  }
   var sOut = Math.round(sRpm);
   var f = ff(v);
   var fOut = (f ? Number(f) : 0) * (inch ? 25.4 : 1);
@@ -343,8 +365,25 @@ var spindleOn = false;
 var probeSection = false;
 var kindProbe = false;    // this section's PARAM ToolKind names a touch probe
 var spindleRefused = false;
+var airSection = false;   // the airTest option: an empty spindle moves, stopped on purpose
+// The airTest option's one rule (#5320): nothing is in the spindle and
+// nothing turns, so every record that changes the tool or can start the
+// spindle refuses the whole program, wherever it stands in the stream
+// (before a SECTION, inside one, after one, or in a stream with none):
+// - a TOOL record (onToolChange);
+// - a spindle speed above 0 (onSpindleSpeed);
+// - every canned cycle (onCycle). A tapping cycle (G84 / G74) starts and
+//   reverses the spindle itself, so the M5 this post writes does not hold
+//   through it; the boring cycles stop, orient or restart it (G86, G76).
+//   This post has verified no canned cycle with an empty, stopped spindle,
+//   so it posts none in an air test.
+// The refusal is thrown: no program is written, never one without them.
+function airOn() { return optBool("airTest", false); }
+function airRefuse(what) {
+  throw new Error("air test: the stream " + what + "; post the stream made for the empty spindle, or turn airTest off");
+}
 function spindleStopped(what) {  // true: refused, nothing is posted
-  if (spindleOn || probeSection) return false;
+  if (spindleOn || probeSection || airSection) return false;
   if (!spindleRefused) {
     spindleRefused = true;
     msg(what + " with the spindle stopped - no spindle start (S.. M3) precedes it; state the operation's spindle speed");
@@ -491,6 +530,7 @@ function toolAngle(a0, b0, c0) {
 // table at the section's first motion, when its word is not the held one.
 function indexFor(p, what) {
   aNext = null;
+  if (trunnion()) return trunFor(p, what);  // an A carrying a B: the setup's part turn indexes it
   var tilted = has(p.A);
   var ax = aRotary();
   if (!ax) {
@@ -568,6 +608,11 @@ function aTurn(word) {
 }
 // A back to 0 when the program left it turned; Z is already lifted.
 function aHome() {
+  var t = trunnion();
+  if (t) {
+    if (tLast && (Math.abs(tLast[0] - t.a.zero) > A_EPS || Math.abs(tLast[1] - t.b.zero) > A_EPS)) trunTurn([t.a.zero, t.b.zero]);
+    return;
+  }
   if (aLast !== null && Math.abs(aLast) > A_EPS) aTurn(0);
 }
 // The gate of a move that this post writes upright only (an arc, a
@@ -731,6 +776,188 @@ function turnMove(p, rapid) {
   return true;
 }
 
+// ------------------------------------------------ the A B trunnion
+// A table trunnion (a Haas TR on a VF-TR): A tilts the cradle about X and
+// carries B, the platter, turning about the cradle's own Z. The machine
+// file states it: a rotary A along X whose child rotary B lies along Z.
+// 3+2 only, by the setup's part turn (#326 alignment): each setup turns
+// the part to where the trunnion will hold it, the toolpaths are made on
+// the turned part, and the stream states that turn (PartTurn, the
+// rotation row by row; PartShift, its translation). The post finds the
+// one A and B whose table turn R_A(a) * R_B(b) IS that rotation, so the
+// words come from the turn the toolpaths were made on, and X Y Z post
+// unchanged (the work offset is a plain translation in the setup frame).
+// - The post option trunnionSetups says what a turned setup is: index
+//   (the trunnion turns it) or clamp (the operator clamps it that way,
+//   A0 B0 throughout). refuse, the default, refuses a turned setup by
+//   name: the two readings cut different metal.
+// - With index, one work offset serves every setup: it sits on the A B
+//   pivot, set at A0 B0. Each operation's offset must be the image of
+//   the same document point, R^T (O - t), else refused by name.
+// - Each section indexes at its first motion, as the 4th axis does: G53
+//   G0 Z to the safe Z, then G0 A B in one block (rotaryBrake: M11 and
+//   M13 before, M10 and M12 after - Haas Mill Operator's Manual 96-8000
+//   rev V: "M12/M13 engages/disengages the B-axis brake"). An upright
+//   section states A0 B0: no section trusts where the last left the table.
+// - Refused by name: a tilted move (the stream's per-operation tilts are
+//   not posted on a trunnion), a turn the A tilt and the B platter cannot
+//   make, a word past the stated travel, no safe Z.
+// The words are the machine file's: a turn of phi about the axis vector
+// is the word zero_offset + phi for table_rh, zero_offset - phi for
+// tool_rh (ISO 841).
+var TRUN_DEG = 0.001;    // degrees: the most the table's turn may miss the part turn
+var PIVOT_TOL = 0.01;    // mm: the work offsets stand on one point
+var trun;                // undefined: not judged; null: no A carrying B
+var tTurn = null;        // this operation's PartTurn (9 numbers); "bad": unreadable
+var tShift = null;       // this operation's PartShift (3 numbers)
+var tSection = false;    // this section's index is written
+var tNow = null;         // the [A, B] words the control holds (null: unknown)
+var tLast = null;        // the last [A, B] written, kept for the end
+var tPivots = {};        // work offset word -> [the document point it stands on, its operation]
+var tNoted = false;
+function tNums(v, n) {   // n finite numbers from a PARAM's text, or null
+  var a = String(v === null || v === undefined ? "" : v).trim().split(/\s+/), o = [];
+  if (a.length !== n) return null;
+  for (var i = 0; i < n; i++) {
+    var x = Number(a[i]);
+    if (a[i] === "" || !isFinite(x)) return null;
+    o.push(x);
+  }
+  return o;
+}
+function tUnit(d) {
+  if (!d || d.length !== 3 || !has(d[0]) || !has(d[1]) || !has(d[2])) return null;
+  var n = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+  return n > 0 ? [d[0] / n, d[1] / n, d[2] / n] : null;
+}
+function tDot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function tCross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function tRot(k, phi) {  // the turn right-handed about unit k by phi radians, row by row
+  var c = Math.cos(phi), s = Math.sin(phi), v = 1 - c, x = k[0], y = k[1], z = k[2];
+  return [x * x * v + c, x * y * v - z * s, x * z * v + y * s,
+    y * x * v + z * s, y * y * v + c, y * z * v - x * s,
+    z * x * v - y * s, z * y * v + x * s, z * z * v + c];
+}
+function tMul(m, n) {
+  var o = [];
+  for (var i = 0; i < 3; i++) {
+    for (var j = 0; j < 3; j++) o.push(m[3 * i] * n[j] + m[3 * i + 1] * n[3 + j] + m[3 * i + 2] * n[6 + j]);
+  }
+  return o;
+}
+function tVec(m, p) { return [m[0] * p[0] + m[1] * p[1] + m[2] * p[2], m[3] * p[0] + m[4] * p[1] + m[5] * p[2], m[6] * p[0] + m[7] * p[1] + m[8] * p[2]]; }
+function tTvec(m, p) { return [m[0] * p[0] + m[3] * p[1] + m[6] * p[2], m[1] * p[0] + m[4] * p[1] + m[7] * p[2], m[2] * p[0] + m[5] * p[1] + m[8] * p[2]]; }
+// The machine's trunnion, or null: a table rotary A along X carrying a
+// table rotary B along Z.
+function trunnion() {
+  if (trun !== undefined) return trun;
+  trun = null;
+  var rs = (typeof machine !== "undefined" && machine.rotaries) || [], a = null, b = null;
+  for (var i = 0; i < rs.length; i++) {
+    var n = String(rs[i].name || "").toUpperCase();
+    if (n === "A") a = rs[i];
+    else if (n === "B") b = rs[i];
+  }
+  if (!a || !b || String(b.parent || "").toUpperCase() !== "A" || a.turnsPart === false || b.turnsPart === false) return null;
+  var kA = tUnit(a.direction), kB = tUnit(b.direction);
+  if (!kA || !kB || Math.abs(kA[0]) < 0.999 || Math.abs(kB[2]) < 0.999) return null;
+  function axis(r, k) {
+    var t = r.travel;
+    return {
+      k: k,
+      sign: r.signConvention === "table_rh" ? 1 : -1,
+      zero: has(r.zeroOffset) ? Number(r.zeroOffset) : 0,
+      travel: (t && t.length === 2 && has(t[0]) && has(t[1]) && t[1] > t[0]) ? [Number(t[0]), Number(t[1])] : null
+    };
+  }
+  trun = { a: axis(a, kA), b: axis(b, kB) };
+  return trun;
+}
+// A word for a turn of deg about one axis: inside its travel, 360s apart
+// the same, the one nearest `near`; upright is exactly the zero word.
+function tWord(deg, ax, near) {
+  var base = Math.abs(deg) < 1e-9 ? ax.zero : ax.zero + ax.sign * deg, best = null;
+  if (base === ax.zero && (!ax.travel || (base >= ax.travel[0] - A_EPS && base <= ax.travel[1] + A_EPS))) return base;
+  for (var k = -2; k <= 2; k++) {
+    var c = base + 360 * k;
+    if (ax.travel && (c < ax.travel[0] - A_EPS || c > ax.travel[1] + A_EPS)) continue;
+    if (best === null || Math.abs(c - near) < Math.abs(best - near) - A_EPS) best = c;
+  }
+  return best;
+}
+// The [A, B] words whose table turn is R (row by row), or a reason.
+function trunWords(R) {
+  var t = trunnion(), kA = t.a.k, kB = t.b.k, r2d = 180 / Math.PI;
+  var v = tVec(R, kB);                                  // where R takes the platter's axis
+  var phiA = Math.atan2(tDot(tCross(kB, v), kA), tDot(kB, v));
+  var u = tVec(tMul(tRot(kA, -phiA), R), kA);           // what is left turns about kB
+  var phiB = Math.atan2(tDot(tCross(kA, u), kB), tDot(kA, u));
+  var back = tMul(tRot(kA, phiA), tRot(kB, phiB));
+  var d2 = 0;                                           // the angle between back and R: |back - R|^2 = 8 sin^2(miss/2),
+  for (var i = 0; i < 9; i++) d2 += (back[i] - R[i]) * (back[i] - R[i]);   // as acos of the trace R's 9-decimal words read up to 0.002
+  var miss = 2 * Math.asin(Math.min(1, Math.sqrt(d2 / 8))) * r2d;
+  if (!(miss <= TRUN_DEG)) {
+    return "the A tilt and the B platter cannot make this turn - the nearest they come misses it by " + trimNum(miss.toFixed(3)) + " degrees";
+  }
+  var aw = tWord(phiA * r2d, t.a, t.a.zero);
+  if (aw === null) return "it needs A" + fa(t.a.zero + t.a.sign * phiA * r2d) + ", past the A travel " + trimNum(t.a.travel[0].toFixed(3)) + " to " + trimNum(t.a.travel[1].toFixed(3)) + " degrees";
+  var bw = tWord(phiB * r2d, t.b, tLast ? tLast[1] : t.b.zero);
+  if (bw === null) return "it needs B" + fa(t.b.zero + t.b.sign * phiB * r2d) + ", past the B travel " + trimNum(t.b.travel[0].toFixed(3)) + " to " + trimNum(t.b.travel[1].toFixed(3)) + " degrees";
+  return [aw, bw];
+}
+// indexFor on a trunnion: true when the record may post.
+function trunFor(p, what) {
+  if (has(p.A) || has(p.B) || has(p.C)) {
+    return aRefuse((what || "tilted move") + inOp() + " - " + mName() + " turns the part by its setup's part turn on the A B trunnion; the post writes no per-operation tilt there");
+  }
+  if (tSection) return true;
+  if (tTurn === "bad") return aRefuse("the part turn" + inOp() + " is unreadable (PartTurn / PartShift) - refused rather than posted unturned");
+  var I = [1, 0, 0, 0, 1, 0, 0, 0, 1], R = tTurn || I, turned = false;
+  for (var i = 0; i < 9; i++) if (Math.abs(R[i] - I[i]) > 1e-9) turned = true;
+  var mode = optStr("trunnionSetups", "refuse"), t = trunnion(), words = [t.a.zero, t.b.zero];
+  if (turned && mode !== "index" && mode !== "clamp") {
+    return aRefuse("the setup" + inOp() + " turns the part on " + mName() + " - set the post option trunnionSetups to index (the A B trunnion turns it) or clamp (it is clamped that way, A0 B0)");
+  }
+  if (mode === "index") {
+    if (turned) {
+      var sol = trunWords(R);
+      if (typeof sol === "string") return aRefuse("part turn" + inOp() + " - " + sol);
+      words = sol;
+    }
+    var sh = tShift || [0, 0, 0];
+    var P = tTvec(R, [orgX - sh[0], orgY - sh[1], orgZ - sh[2]]);
+    var held = tPivots[wcsWord];
+    if (!held) tPivots[wcsWord] = [P, coolantOp];
+    else if (!(dist3(P, held[0]) <= PIVOT_TOL)) {
+      return aRefuse("work offset " + wcsWord + inOp() + " stands " + fu(dist3(P, held[0])) + " from where it stood in operation " + held[1] + " - one " + wcsWord + " sits on the A B pivot, so each setup's offset must be the pivot's image");
+    }
+  }
+  if (tNow === null || Math.abs(words[0] - tNow[0]) > A_EPS || Math.abs(words[1] - tNow[1]) > A_EPS) {
+    if (typeof machine === "undefined" || !has(machine.safeRetractZ)) {
+      return aRefuse("A B index" + inOp() + " - " + mName() + " states no safe Z retract; the post lifts Z with G53 G0 to it before the table turns; state the Z axis's safe_retract in the machine file");
+    }
+    if (!tNoted) {
+      tNoted = true;
+      note(mode === "index" ? "A B TRUNNION - " + wcsWord + " ON THE A B PIVOT, SET AT A0 B0" : "A B TRUNNION HELD AT A0 B0");
+    }
+    block(["G53", "G0", w("Z", machine.safeRetractZ)]);  // straight up before the table turns
+    trunTurn(words);
+    xyUnknown = true;                    // the next move states X Y first
+    aLifted = true;                      // ... at the safe Z
+  }
+  tSection = true;
+  return true;
+}
+// Both words on one line, the brakes released around it when asked.
+function trunTurn(words) {
+  var brake = optBool("rotaryBrake", false);
+  if (brake) { block(["M11"]); block(["M13"]); }
+  block(["G0", "A" + fa(words[0]), "B" + fa(words[1])]);
+  if (brake) { block(["M10"]); block(["M12"]); }
+  tNow = words;
+  tLast = words;
+}
+
 // The .mch tool-station coolant list carries names + M-codes. A
 // flood ask takes the machine's Flood entry; failing one, the first
 // coded entry of no other known family (a shop's own "Brine" is its
@@ -881,7 +1108,11 @@ function centerWords(p) {
 // machine, as before #258). A host that publishes none posts O0001.
 function progNo() {
   var n = typeof program !== "undefined" ? program.number : (typeof programNumber !== "undefined" ? programNumber : 1);
-  return Math.round(Number(n) || 1);
+  // Only a host that publishes no number reads as 1. A stated 0 (or a value
+  // that is no number) stays what it is, and oWord() refuses it by name:
+  // it is never written as O00001, a program the document did not ask for.
+  if (n === undefined || n === null) return 1;
+  return Math.round(Number(n));
 }
 function progNumbered() { return typeof program !== "undefined" && program.numbered === true; }
 function progComment() { return clean(typeof program !== "undefined" ? program.comment : ""); }
@@ -895,7 +1126,7 @@ function progComment() { return clean(typeof program !== "undefined" ? program.c
 function oWord() {
   if (!progNumbered() && !classic()) return "";
   var n = progNo();
-  if (n < 1 || n > 99999) throw new Error("program number " + n + " is outside O00001-O99999, the control's program numbers");
+  if (!(n >= 1 && n <= 99999)) throw new Error("program number " + n + " is outside O00001-O99999, the control's program numbers");
   var t = String(n);
   while (t.length < 5) t = "0" + t;
   return "O" + t;
@@ -980,6 +1211,7 @@ function onOpen() {
   // comment text, so `Tormach 770MX (ML)` never nests.
   rawBlock([oWord(), "(" + (progComment() || clean(nm) || "CAMCRAFT") + ")"]);
   writeHeaderExtras();
+  if (optBool("airTest", false)) note("AIR TEST - SPINDLE EMPTY AND STOPPED - NOTHING CUTS");
   invertedNotes();
   unitBlock();
 }
@@ -1026,7 +1258,8 @@ function compRefuse(what) {
 // #931: PARAM WorkOffset arrives as the 1-based offset number (the engine
 // refuses one above workOffsetMax by setup name); the word is ours to write.
 function workOffsetName(n) {  // offset n -> this control's word; "" when it has none
-  return n >= 1 && n <= 6 && n === Math.floor(n) ? "G" + (53 + n) : "";
+  if (n !== Math.floor(n) || n < 1 || n > workOffsetMax) return "";
+  return n <= 6 ? "G" + (53 + n) : "G154 P" + (n - 6);
 }
 function offsetWord(value) {
   var n = Number(value), w = workOffsetName(n);
@@ -1055,6 +1288,8 @@ function onParameter(name, value) {
   else if (name === "WcsYaw" && has(value)) wcsYaw = Number(value);
   else if (name === "WcsRotationMode") wcsRotMode = String(value || "");
   else if (name === "WcsFlip") wcsFlip = String(value || "");
+  else if (name === "PartTurn") tTurn = tNums(value, 9) || "bad";
+  else if (name === "PartShift") { tShift = tNums(value, 3); if (!tShift) tTurn = "bad"; }
 }
 
 function wcsRotControl() {
@@ -1064,6 +1299,7 @@ function wcsRotControl() {
 
 function onSpindleSpeed() {
   sRpm = Number(properties.SpindleSpeed) || 0;
+  if (airOn() && sRpm > 0) airRefuse("starts the spindle at " + sRpm + " rpm - nothing turns in an air test");
   spindleWait = true;
   if (typeof machine !== "undefined" && machine.spindleMax > 0 && sRpm > machine.spindleMax) {
     msg("spindle rpm over machine maximum");
@@ -1071,6 +1307,7 @@ function onSpindleSpeed() {
 }
 
 function onToolChange(number, name) {
+  if (airOn()) airRefuse("changes to tool T" + ni(number) + " - nothing is in the spindle in an air test (no T.. M6, no G43)");
   toolName = clean(name);
   tNo = number;
   toolWait = true;
@@ -1107,13 +1344,25 @@ function startPreamble() {
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
   var probeStop = spindleWait && !(sRpm > 0);
+  // The airTest option: nothing is in the spindle, so no T.. M6 and no G43
+  // (the safe-start G49 leaves Z the spindle's gauge line), M5 before the
+  // first move, no coolant, and feeds with the spindle stopped as a touch
+  // probe's (#574). A stream that changes tools or starts the spindle was
+  // made for a tool: the whole program is refused, never posted without them.
+  // onToolChange and onSpindleSpeed refuse each record where it stands; the
+  // two checks here hold the same rule if a record ever reaches the preamble.
+  var air = airOn();
+  if (air && toolWait) airRefuse("changes to tool T" + ni(tNo) + " - nothing is in the spindle in an air test (no T.. M6, no G43)");
+  if (air && spindleWait && sRpm > 0) airRefuse("starts the spindle at " + sRpm + " rpm - nothing turns in an air test");
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   // #1977: G94 (feed per minute) joins the safe-start block: a G93 or
   // G95 that an earlier program left modal never reads this program's F
   // words (Haas Mill NGC Operator's Manual 2025, G94 p. 386).
-  block(["G17", "G90", "G94", wcsWord, "G40", "G49", "G80"]);
+  // #1979: a G154 offset is written on a line of its own, after the safe-start block.
+  block(["G17", "G90", "G94"].concat(wcsIndex > 6 ? [] : [wcsWord], ["G40", "G49", "G80"]));
+  if (wcsIndex > 6) block([wcsWord]);
   planeG = 17;              // the preamble states the plane
   if (toolWait) {
     if (secStarted > 0 && optBool("optionalStop", false)) block(["M1"]);
@@ -1137,11 +1386,12 @@ function startPreamble() {
     spindleOn = true;
     spindleWait = false;
   }
-  if (probeStop) { block(["M5"]); spindleOn = false; }
+  if (probeStop || air) { block(["M5"]); spindleOn = false; }
   probeSection = probeStop && kindProbe;
+  airSection = air;
   // #995: a touch probe section starts no coolant, whatever its ask -
   // fluid on the stylus and the measured faces spoils the reading.
-  coolant = probeStop ? "" : classicCoolant(coolantFor(coolantAsk));  // #5083
+  coolant = (probeStop || air) ? "" : classicCoolant(coolantFor(coolantAsk));  // #5083
   if (coolant) block([coolant]);
   smoothOn();
   if (wcsRotControl()) {
@@ -1185,6 +1435,8 @@ function endPreamble() {
                              // where an operator may stop and jog (M0/M1,
                              // a probe check), so no section inherits A
   aLifted = false;
+  tSection = false;          // the trunnion indexes afresh too
+  tNow = null;
   smoothOff();
   if (inCycle) block(["G80"]);
   inCycle = false;
@@ -1203,12 +1455,13 @@ function endPreamble() {
   block(["M5"]);
   spindleOn = false;
   probeSection = false;
+  airSection = false;
   kindProbe = false;         // the next section states its own tool kind
   afterOp();
 }
 
 function onSection() { seatKnown = false; startPreamble(); }
-function onSectionEnd() { probeDisarm(); endPreamble(); hopZ = null; clearZ = null; }  // #1028, #1633: the next section states its own planes
+function onSectionEnd() { probeDisarm(); endPreamble(); hopZ = null; clearZ = null; tTurn = null; tShift = null; }  // #1028, #1633: the next section states its own planes
 
 // ------------------------------------------------------------- motions
 // While a canned-cycle group is open its expanded hole chain is the
@@ -1308,9 +1561,23 @@ function xyFirst(x, y, z, descend) {
     }
     return false;
   }
-  block(["G0", wo("Z", tz, orgZ)]);
-  // A rapid already at the clearance is the traverse itself.
-  if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  // #5201: the same order after a tool change and at program start, on a
+  // machine that states its safe Z: lift there, X Y, then Z. A clearance
+  // Z first comes down at an X Y nobody chose, over a vice, a clamp or a
+  // riser the job may not model. Haas 96-8000 rev V: the control's own
+  // Second Home move returns "the Z axis ... to machine zero, then the X
+  // and Y axes are moved, then the Z axis"; Setting 49 skips an M06 for
+  // the tool already in the spindle, so the post states the lift itself.
+  if (typeof machine !== "undefined" && has(machine.safeRetractZ)) {
+    block(["G53", "G0", w("Z", machine.safeRetractZ)]);
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    // A rapid (or a cycle's R) at the clearance is the Z move itself.
+    if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G0", wo("Z", tz, orgZ)]);
+  } else {
+    block(["G0", wo("Z", tz, orgZ)]);
+    // A rapid already at the clearance is the traverse itself.
+    if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  }
   if (descend && has(z) && Number(z) < tz - 1e-9) block(["G0", wo("Z", z, orgZ)]);
   xyUnknown = false;
   return true;
@@ -1481,6 +1748,7 @@ function cycleSeat(p) {
 }
 function onCycle() {
   if (feedRefused) return;
+  if (airOn()) airRefuse("holds a canned cycle (" + properties.CycleType + ") - a canned cycle can start, stop or orient the spindle itself (a tapping cycle starts it), and this post has verified none with the spindle empty and stopped");
   startPreamble();
   restorePlane();            // M11.2 A: a cycle drills along G17's Z
   var p = properties;
@@ -1748,6 +2016,8 @@ function onProbeResult() {
     block(["IF[ABS[#" + (dev + i) + "]GT" + fn(p.Tolerance) + "]THEN#3000=1(PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
   }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
+    // #5221 + 20 x (n - 1) are G54..G59's own; a G154 offset's are #14001 + 20 x (n - 7), not built here.
+    if (wcsIndex > 6) throw new Error("probe: a result measured in a G154 work offset is not built - probe in G54-G59");
     var act = 5221 + 20 * (wcsIndex - 1);
     var words = ["G10", "L2", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {

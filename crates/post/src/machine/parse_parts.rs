@@ -130,6 +130,20 @@ fn parse_ranges(v: Option<&serde_json::Value>) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// A changer length on the tool station (`change_drop`, `change_reach`):
+/// absent or null states nothing; a number of 0 or more is a length in
+/// the file's unit (scaled by `f` to mm); anything else refuses the file
+/// by name - a garbled safety figure never reads as unstated.
+fn changer_length(ts: Option<&serde_json::Value>, key: &str, f: f64) -> Result<Option<f64>, String> {
+    match ts.and_then(|t| t.get(key)) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(v) => match v.as_f64().map(|x| x * f) {
+            Some(x) if x.is_finite() && x >= 0.0 => Ok(Some(x)),
+            _ => Err(format!("machine file: tool_station.{key} must be a length of 0 or more, not {v}")),
+        },
+    }
+}
+
 /// First part anywhere in the tree with the given `type`, depth-first.
 fn find_type<'a>(parts: &'a serde_json::Value, ty: &str) -> Option<&'a serde_json::Value> {
     let arr = parts.as_array()?;
@@ -181,6 +195,8 @@ pub(super) fn read(
         m.spindle_len = scale(rate(sp.and_then(|s| s.get("body_length"))), f);
         m.coolants = parse_coolants(ts.and_then(|t| t.get("coolants")));
         m.live_tool = parse_live_tool(ts.and_then(|t| t.get("live_tool")));
+        m.change_drop = changer_length(ts, "change_drop", f)?;
+        m.change_reach = changer_length(ts, "change_reach", f)?;
     }
     if m.coolants.is_empty() {
         // Some files keep the option list at the tooling root
@@ -222,6 +238,14 @@ pub(super) fn read(
         let scale_v = if *rotary { 1.0 } else { f };
         let travel = super::stated_travel::stated_travel(name, part.get("travel"), scale_v)?;
         let resolution = scale(rate(part.get("resolution")), scale_v);
+        let stroke = if *rotary {
+            if part.get("stroke").is_some_and(|v| !v.is_null()) {
+                return Err(format!("machine file: axis {name} is a rotary, a stroke is for a linear slide (use travel, in degrees)"));
+            }
+            None
+        } else {
+            super::stated_travel::stated_stroke(name, part.get("stroke"), scale_v)?
+        };
         // A rotary's stated rotation direction (stage D): three
         // finite numbers or a refusal that names the axis - a
         // garbled tilt vector must never quietly become "no
@@ -261,6 +285,7 @@ pub(super) fn read(
             feed: scale(rate(c.and_then(|c| c.get("max_normal_speed"))), scale_v),
             rapid: scale(rate(c.and_then(|c| c.get("max_rapid_speed"))), scale_v),
             travel,
+            stroke,
             resolution,
             axis,
             direction,

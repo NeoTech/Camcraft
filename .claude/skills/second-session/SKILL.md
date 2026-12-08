@@ -179,7 +179,7 @@ Each line starts with a verb word of AGENTS.md **Orders over coor**: `REQ`,
 | main | `ORDER <task>` | Take this task of the setup, or change the order of the work |
 | main | `STATUS` | Report the state of the tasks |
 | main | `HOLD <scope>: <reason>` / `GO <what>` | Stop or resume merges or builds. The scope is `merges`, `#N` or `all`. `STOP` is read as `HOLD`. A `HOLD` ends after 4 hours unless its sender sends it again |
-| main | `FREEZE <version>` / `UNFREEZE` | A cut is in progress: merge nothing to `main` except the listed items |
+| main | `FREEZE <what>` / `UNFREEZE` | Merge nothing to `main` until `UNFREEZE`. A cut sends none (AGENTS.md **No cut freeze**) |
 | second | `ACK <what>` | It has the line and starts. This is the first answer to each `REQ`, `ORDER`, `HOLD`, `GO` and `FREEZE` |
 | second | `ACK <what> done: <result>` | The result: the review URL and its verdict, the result of a run, what it read in a failed run |
 | second | `ACK <what> refused: <rule>` | It does not do it, and the rule that forbids it. Also: it cannot continue, and why |

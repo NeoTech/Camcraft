@@ -8,12 +8,20 @@
 
 #[path = "project_roundtrip/model_groups.rs"]
 mod model_groups;
+#[path = "project_roundtrip/model_duplicates.rs"]
+mod model_duplicates;
 
 #[path = "project_roundtrip/row_checks.rs"]
 mod row_checks;
 // #4303: the 2D Contour finish records and their conditional version step.
 #[path = "project_roundtrip/contour_finish.rs"]
 mod contour_finish;
+// #4480: the stored record of a failed generation.
+#[path = "project_roundtrip/gen_failure.rs"]
+mod gen_failure;
+// #4719: the 2D Pocket vertical retract feed and its conditional version step.
+#[path = "project_roundtrip/pocket_retract_feed.rs"]
+mod pocket_retract_feed;
 
 use std::path::PathBuf;
 
@@ -5833,6 +5841,16 @@ fn the_link_style_rides_the_file_only_for_spiral() {
     let saved = project::save_text(&world).expect("save");
     assert!(saved.contains("\"link_style\": \"spiral\""), "{saved}");
     assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::Spiral);
+
+    // Spiral lap (#5584): the lap+link ramp kept selectable rides the
+    // file the same way.
+    let lap = doc(",\n                 \"link_style\": \"spiral_lap\"");
+    assert_eq!(style_of(&lap), camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap);
+    let world = new_world();
+    project::open(&world, &lap).expect("spiral_lap");
+    let saved = project::save_text(&world).expect("save");
+    assert!(saved.contains("\"link_style\": \"spiral_lap\""), "{saved}");
+    assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap);
 }
 
 /// #3368: a flat or ball taper tip rides the project file, and only such a

@@ -4,7 +4,7 @@
 
 use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath};
+use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 
@@ -268,7 +268,7 @@ pub(super) fn pocket_avoid_over(
         let level_motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
             .with_entry(p.entry, hr)
             .with_arc_radius(p.tool_diameter)
-            .with_links_and_feed_start(p.links, hr)
+            .with_pocket_links(p.links, hr)
             .with_top(p.links.approach.entry_top(p.top_z))
             .with_xy_arc(p.links.approach.arc_xy)
             .with_microlift(joins)
@@ -347,12 +347,11 @@ pub(super) fn pocket_avoid_over(
     let end_motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
         .with_entry(p.entry, p.helix_radius)
         .with_arc_radius(p.tool_diameter)
-        .with_links_and_feed_start(p.links, p.helix_radius)
+        .with_pocket_links(p.links, p.helix_radius)
         .with_top(p.links.approach.entry_top(p.top_z))
         .with_holes(holes);
     ws.finish(&mut b, &end_motion);
-    let cur = b.at();
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    crate::fed_retract::lift_approach(&mut b, p.clearance_z, ws.last_mat_top(), end_motion.hop_z, &p.links.approach);
     if !blocked_levels.is_empty() {
         b.note(format!(
             "Do not touch ({}) blocked {} cut level(s); remaining levels stayed clear",

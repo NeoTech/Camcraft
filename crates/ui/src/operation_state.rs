@@ -18,6 +18,9 @@ pub enum Word {
     Never,
     /// The toolpath is older than its inputs.
     Stale,
+    /// The last generation failed for these inputs (#4480; reason in
+    /// `failure`). An old toolpath may stay, but it is not current.
+    Failed,
     /// Current, and a warning that stops the post (`Warning::blocks_post`).
     PostRefused,
     /// Current, with advisory warnings only.
@@ -32,6 +35,8 @@ pub struct OperationState {
     pub word: Word,
     /// The tool law's reason, when `word` is `Blocked`.
     pub blocked: Option<String>,
+    /// Why the last generation failed, when `word` is `Failed`.
+    pub failure: Option<String>,
     /// Moves of the cached toolpath.
     pub moves: usize,
     /// All warnings of the cached toolpath: the one count of every surface.
@@ -56,18 +61,23 @@ impl OperationState {
         })
         .unwrap_or((0, 0, 0, 0));
         let blocked = operation::tool_gate::tool_problem_of(w, e);
+        let mut failure = None;
         let word = if blocked.is_some() {
             Word::Blocked
         } else {
             match operation::status_of(w, e) {
                 OpStatus::Never => Word::Never,
                 OpStatus::Stale => Word::Stale,
+                OpStatus::Failed => {
+                    failure = operation::failure_of(w, e).map(|f| f.message);
+                    Word::Failed
+                }
                 OpStatus::Ok if refusing > 0 => Word::PostRefused,
                 OpStatus::Ok if warnings > 0 || notes > 0 => Word::Review,
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, moves, warnings, refusing, notes }
+        Self { word, blocked, failure, moves, warnings, refusing, notes }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -86,6 +96,22 @@ impl OperationState {
     pub fn status_warnings_text(&self) -> String {
         let count = format!("{} warning(s)", self.warnings);
         if self.refusing > 0 { format!("{count}, {} stop the post", self.refusing) } else { count }
+    }
+
+    /// The one state word of the operation page's status band (#5502):
+    /// "Never generated", "Up to date", "Needs regenerate", "Review", "Post
+    /// refused", "Failed" or "Blocked".
+    #[must_use]
+    pub fn headline(&self) -> &'static str {
+        match self.word {
+            Word::Never => "Never generated",
+            Word::UpToDate => "Up to date",
+            Word::Stale => "Needs regenerate",
+            Word::Review => "Review",
+            Word::PostRefused => "Post refused",
+            Word::Failed => "Failed",
+            Word::Blocked => "Blocked",
+        }
     }
 
     /// The explanation of a refusal: how many of the warnings stop the post.

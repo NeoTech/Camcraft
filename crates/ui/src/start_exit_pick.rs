@@ -96,7 +96,7 @@ pub fn collecting(state: &State) -> bool {
         && !state.op_ui.name.is_empty()
         && state.panels_open.properties
         && state.properties_shown
-        && pick_tab(&state.op_ui.params) == Some(state.op_tab)
+        && pick_tab(&state.op_ui.params).is_some_and(|t| state.section_shown(t))
         && state.pane_target() == UiTarget::Operation(state.op_ui.name.clone())
 }
 
@@ -196,7 +196,7 @@ pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
     if !state.panels_open.properties
         || !state.properties_shown
         || state.op_ui.name.is_empty()
-        || pick_tab(&state.op_ui.params) != Some(state.op_tab)
+        || !pick_tab(&state.op_ui.params).is_some_and(|t| state.section_shown(t))
         || state.pane_target() != UiTarget::Operation(state.op_ui.name.clone())
     {
         return (start_segs, exit_segs);
@@ -261,6 +261,7 @@ mod tests {
         st.ui_target = UiTarget::Operation("Contour1".into());
         st.sync_ops_ui();
         st.op_tab = crate::egui_app::op_tabs::SEC_LEADS;
+        st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); // #5502
         st.properties_shown = true;
         st
     }
@@ -286,9 +287,11 @@ mod tests {
         assert_eq!(exit.len(), 2, "exit point renders a 2-segment X-cross");
 
         st.op_tab = crate::egui_app::op_tabs::SEC_GEO;
+        st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
         assert_eq!(marks(&st, 1.5), (Vec::new(), Vec::new()), "marks hide off the Lead tab");
 
         st.op_tab = crate::egui_app::op_tabs::SEC_LEADS;
+        st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
         st.properties_shown = false;
         assert_eq!(marks(&st, 1.5), (Vec::new(), Vec::new()), "marks hide when properties are hidden");
     }

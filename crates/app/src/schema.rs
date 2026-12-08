@@ -89,6 +89,26 @@ pub struct FeatureNamesMemo {
     pub table: std::sync::Arc<crate::geometry::feature::FeatureNames>,
 }
 
+/// Why a STEP import kept a coarser mesh than `step::CHORD_CAP` (#4670).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoarseCause {
+    /// Budget-limited or file tolerance; advising a larger STEP facet budget can help.
+    #[default]
+    General,
+    /// A face hit the refinement evaluation cap (#1592); a larger facet budget does not help.
+    EvalCap,
+    /// A curved face could not be measured (#2733); a larger facet budget does not help.
+    Unmeasured,
+}
+
+impl CoarseCause {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        matches!(self, Self::General)
+    }
+}
+
 /// A model whose mesh stands for its curved surfaces more coarsely than
 /// the STEP importer promises (#864): `chord_mm` is the chord error the
 /// import actually kept, always above `step::CHORD_CAP`. Present ONLY on
@@ -103,6 +123,8 @@ pub struct ReducedFidelity {
     pub chord_mm: f64,
     /// File tolerance alone caused this chord; false keeps the strict law.
     pub file_tolerance: bool,
+    /// Why the STEP import kept a coarser mesh (#4670).
+    pub cause: CoarseCause,
 }
 
 /// A person vouched for this model's mesh while it was of unknown fidelity
@@ -633,6 +655,26 @@ pub struct Operation {
     pub suppressed: bool,
 }
 
+/// Why the last generation of an operation failed (#4480). Written only by
+/// the `RecordGenerationFailure` command; a successful `GenerateOperation`
+/// removes it. The old cache (if any) stays for reference, but the post
+/// refuses the operation while the record applies. The record applies only
+/// while the live inputs still have its stamp (see `operation::failure`).
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct GenFailure {
+    /// The stamp of the inputs that the failed run read. Inputs that
+    /// cannot be stamped (the stock or the source is gone) get no record.
+    pub stamp: GenStamp,
+    /// The refusal, in the generator's words.
+    pub message: String,
+    /// The spot that the refusal names, world coordinates, if any.
+    pub at: Option<[f64; 3]>,
+    /// The program ahead was not ready (previous-operations rest mode):
+    /// the record then applies only while that stays true, so a repair of
+    /// the operation ahead ends it, also when it gives the same path.
+    pub ahead: bool,
+}
+
 /// User-facing operation label, explicit position within its setup, and
 /// un-carriable migration notes requiring review (#1517).
 /// The entity's `Name` remains a stable key for commands and undo history.
@@ -1139,6 +1181,7 @@ pub fn register_schema(world: &World) {
     world.component::<PatternDef>();
     world.component::<ModelGroupDef>();
     world.component::<Toolpath>();
+    world.component::<GenFailure>();
     world.component::<Units>();
     world.component::<MachineDef>();
     world.component::<PostRef>();

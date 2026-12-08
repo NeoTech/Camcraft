@@ -368,7 +368,7 @@ pub(super) fn run_rest_with(
     // order (M8.1): the status line reads the substitutions as the
     // machine lived them.
     let mut notes = coarse.notes;
-    match ladder(facets, footprint, p, &zs_r, Some(&rest), None, start, shell, None, None, avoid, method, p.stock_to_leave, None, &[]) {
+    match ladder(facets, footprint, p, &zs_r, Some((&rest, &zs)), None, start, shell, None, None, avoid, method, p.stock_to_leave, None, &[]) {
         Ok(rp) => {
             moves.extend(rp.moves);
             notes.extend(rp.notes);

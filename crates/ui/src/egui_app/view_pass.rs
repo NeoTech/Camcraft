@@ -24,16 +24,14 @@ pub(crate) fn sync_scene(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     scene: &world::Scene,
-    scene_digest: &mut u64,
+    gate: &mut super::scene_gate::SceneGate,
 ) {
-    let d = scene.digest();
-    if d != *scene_digest {
+    if gate.changed(scene) {
         view.set_document(device, queue, &scene.parts);
         view.set_shade(device, queue, &scene.shade);
         view.set_overlay(device, queue, &scene.overlay.flat());
         view.set_arrows(device, queue, &scene.arrows.flat());
         view.set_marks(device, queue, &scene.marks.flat());
-        *scene_digest = d;
     }
 }
 

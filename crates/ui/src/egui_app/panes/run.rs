@@ -13,7 +13,7 @@ use super::cmd::{Cmd, MAX_PINS};
 /// menu, tree and shortcut cannot fork a variant of it (actions.rs's
 /// rule). `Cmd::Paths` stays a direct field flip - view state, not a
 /// command, exactly imgui's run_toggle_paths (ribbon.rs:98).
-pub(super) fn run_cmd(c: Cmd, state: &mut State) {
+pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
     match c {
         Cmd::New => actions::new_document(state),
         // #662: with recent files on hand the button opens its list
@@ -85,6 +85,8 @@ pub(super) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::Projection => actions::toggle_projection(state),
         // #4493: the per-user Settings window; view state, no command.
         Cmd::Settings => crate::egui_app::settings_window::open(state),
+        // #5892: a view command; the viewport bar's act is its one effect.
+        Cmd::Nav(kind) => crate::egui_app::viewport_bar::act(state, kind),
     }
 }
 

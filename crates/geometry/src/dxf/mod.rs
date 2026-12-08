@@ -31,5 +31,5 @@ pub use curves::{CURVE_MAX_RADIUS_MM, CURVE_TOLERANCE_MM};
 pub use document_writer::{write, write_bytes};
 pub use insert::MAX_BLOCK_DEPTH;
 pub use reader::{parse, parse_with_limits};
-pub use types::DxfError;
+pub use types::{DxfError, ZERO_LENGTH_SEGMENT};
 pub use writer::{ExportEntity, to_text};

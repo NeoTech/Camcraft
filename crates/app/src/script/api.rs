@@ -7,7 +7,7 @@
 
 use super::{arg_opt, arg_str, inventory, only_keys, Env};
 
-use crate::commands::{GenerateOperation, History, ImportMode, ImportModel, ImportTools, UpdateModel};
+use crate::commands::{GenerateOperation, History, ImportMode, ImportModel, ImportTools};
 use crate::model;
 use crate::operation::OpStatus;
 use crate::posting;
@@ -91,22 +91,15 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         Some(u) => Some(crate::units::Unit::parse(&u).ok_or_else(|| format!("the length unit must be \"mm\" or \"in\", got \"{u}\""))?),
     };
     let imp = ImportModel::within_in(&path, budget, units).map_err(|e| e.to_string())?;
-    let name = given_name.unwrap_or_else(|| imp.name.clone());
     let notes = imp.notes.clone();
-    let mut picks = None;
-    if model::find_by_name(&env.world, &name).is_some() {
-        let cmd = UpdateModel::new(&env.world, &name, imp.mesh).map_err(|e| e.to_string())?.with_fidelity(imp.coarse_mm).with_file_tolerance(imp.file_tolerance).with_hole(imp.hole.clone()).with_budget(imp.facet_budget).with_step_source(imp.step_source).with_source(imp.source).with_source_faces(imp.source_faces);
-        picks = cmd.follow_report().to_json();
-        env.history.execute(&env.world, cmd);
-    } else {
-        if !model::name_is_free(&env.world, &name) {
-            return Err(format!("name conflict: '{name}'"));
-        }
-        env.history.execute(&env.world, imp.renamed(&name));
-    }
-    let entity = model::find_by_name(&env.world, &name);
+    let landed =
+        super::model_import::land(env, &path, imp, given_name.as_deref())?;
+    let entity = model::find_by_name(&env.world, &landed.name);
     let facets = entity.and_then(|e| model::facets_of(&env.world, &e)).map_or(0, |a| a.len());
-    let mut out = json!({ "model": name, "facets": facets });
+    let mut out = json!({ "model": landed.name, "facets": facets });
+    if let Some(names) = landed.updated_models {
+        out["updated_models"] = json!(names);
+    }
     // #864: a mesh imported coarser than the importer promises says so,
     // with the error it carries; a full-fidelity import adds nothing.
     if let Some((e, chord)) = entity.and_then(|e| crate::model_fidelity::chord_of(&env.world, &e).map(|c| (e, c))) {
@@ -122,7 +115,7 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     }
     // #3915: the picks that followed their SolidCraft names at this
     // update, and each that could not, by operation and name.
-    if let Some(p) = picks {
+    if let Some(p) = landed.picks {
         out["picks"] = p;
     }
     Ok(out)
@@ -320,7 +313,9 @@ fn holds_post(env: &Env, entity: &Entity) -> bool {
     let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
     !suppressed
         && (needs_review
-            || model::toolpath_of(&env.world, entity).is_some_and(|t| t.warnings.iter().any(|w| w.blocks_post())))
+            || crate::operation::first_traverse_entity_warnings(&env.world, entity)
+                .iter()
+                .any(crate::verify::Warning::blocks_post))
 }
 
 /// `cam.verify(...names)` - what the post would say, without writing:
@@ -545,10 +540,10 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     });
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
-        let warns: Vec<String> = tp
-            .as_ref()
-            .map(|t| t.warnings.iter().map(|w| w.to_string()).collect())
-            .unwrap_or_default();
+        let warns: Vec<String> = crate::operation::first_traverse_entity_warnings(&env.world, entity)
+            .into_iter()
+            .map(|w| w.to_string())
+            .collect();
         row["warnings"] = json!(warns);
         let review = model::operation_meta_of(&env.world, entity).needs_review;
         if !review.is_empty() {
@@ -558,7 +553,20 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     if let Some(notes) = tp.filter(|t| !t.path.notes.is_empty()).map(|t| t.path.notes) {
         row["notes"] = json!(notes);
     }
+    if let Some(f) = failure_view(&env.world, entity, status) {
+        row["failure"] = f;
+    }
     row
+}
+
+/// #4480: why a failed operation failed (`message`, and the spot `at` or
+/// null), for every operation row of MCP and the scripts; `None` unless
+/// the status is Failed, so the key is absent otherwise.
+pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus) -> Option<Value> {
+    if status != OpStatus::Failed {
+        return None;
+    }
+    crate::operation::failure_of(world, entity).map(|f| json!({ "message": f.message, "at": f.at }))
 }
 
 pub(crate) fn st_str(s: OpStatus) -> &'static str {
@@ -566,6 +574,7 @@ pub(crate) fn st_str(s: OpStatus) -> &'static str {
         OpStatus::Ok => "ok",
         OpStatus::Stale => "stale",
         OpStatus::Never => "never",
+        OpStatus::Failed => "failed",
     }
 }
 

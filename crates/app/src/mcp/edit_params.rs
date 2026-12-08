@@ -1,6 +1,8 @@
 //! Typed parameter-patch fields and omitted defaults on the MCP surface.
-//! Provenance: existing CamCraft JSON merge-patch handling; explicit override clearing for #4717.
+//! Provenance: existing CamCraft JSON merge-patch handling; explicit override clearing for #4717;
+//! the listed word of a default that the file skips, #5642.
 
+use crate::machining2d::RestSource;
 use crate::operation::{ChainSide, OpParams};
 use crate::project;
 use serde_json::{Map, Value, json};
@@ -27,6 +29,18 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
                 bt.insert(k.into(), json!([]));
             }
         }
+    }
+    // #5642: `rest.source` is skipped on save at `entered_tool`, its default
+    // (#2033), so a patch that states that listed word stays a known field.
+    let rest = match next {
+        OpParams::Pocket { rest, .. } | OpParams::Adaptive2D { rest, .. } => rest.as_ref(),
+        _ => None,
+    };
+    if let (Some(r), Some(Value::Object(br))) = (rest, back.get_mut("rest"))
+        && r.source == RestSource::EnteredTool
+        && !br.contains_key("source")
+    {
+        br.insert("source".into(), json!("entered_tool"));
     }
 }
 
