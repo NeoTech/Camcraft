@@ -91,10 +91,10 @@ impl LeaveLaw {
     /// its lowest height there up one flute length over its highest; the
     /// run starts one corner radius over `lo`, where the rapid's own edge
     /// reaches the full radius. A DOWNWARD rapid (`down`) that ends at `lo`
-    /// with no feed at `lo` before it sweeps the band from `lo` up one
+    /// with no feed at or under `lo` before it (a feed whose flutes reach `lo + corner`) sweeps the band from `lo` up one
     /// corner radius fresh (#6174): its run starts at `lo`.
     fn cleared_to(&self, before: &[Move], x: f64, y: f64, lo: f64, down: bool) -> f64 {
-        let at_lo = |m: &Move| heights_near(m, x, y, FEED_NEAR).is_some_and(|(a, b)| a - LEAVE_TOL <= lo && lo <= b + LEAVE_TOL);
+        let at_lo = |m: &Move| heights_near(m, x, y, FEED_NEAR).is_some_and(|(a, b)| a <= lo + LEAVE_TOL && b + self.flute >= lo + self.corner);
         let fresh = down && !before.iter().filter(|m| m.kind != MoveKind::Rapid).any(at_lo);
         let mut bands: Vec<(f64, f64)> = before
             .iter()

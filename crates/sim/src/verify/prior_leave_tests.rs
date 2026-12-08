@@ -258,12 +258,25 @@ fn a_lift_after_a_feed_at_its_foot_keeps_its_result() {
 }
 
 #[test]
-fn the_downward_rapid_stops_meeting_the_skin_where_the_ball_just_touches() {
+fn the_downward_rapid_reads_the_skin_out_to_radius_plus_leave() {
+    // The law reads the swept corner as the full radius (the safe side), so
+    // its edge is radius + leave = 7.0 from the wall, less LEAVE_TOL.
     let f = block();
     let down = |x: f64| [rapid([x, 0.0, 50.0], [x, 0.0, 8.0])];
-    // 7.0 from the wall is radius + leave: the ball only touches the skin.
+    assert_eq!(ball().skin_top(&f, &down(-36.998), 0), Some(12.0));
     assert_eq!(ball().skin_top(&f, &down(-37.0), 0), None);
-    assert_eq!(ball().skin_top(&f, &down(-36.99), 0), Some(12.0));
+}
+
+#[test]
+fn a_feed_under_the_foot_is_a_feed_at_it_when_its_flutes_reach_over_the_corner() {
+    let f = block();
+    let drop = |z: f64| [feed([-34.0, -40.0, z], [-34.0, 0.0, z]), rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, 8.0])];
+    // Metal the op already cut: a feed at Z7, Z5 or Z7.99 clears the skin to the foot.
+    for z in [7.0, 5.0, 7.99] {
+        assert_eq!(ball().skin_top(&f, &drop(z), 1), None, "{z}");
+    }
+    // A feed so far under that its flutes (20) stop short of Z13 clears nothing there.
+    assert_eq!(ball().skin_top(&f, &drop(-20.0), 1), Some(12.0));
 }
 
 #[test]
