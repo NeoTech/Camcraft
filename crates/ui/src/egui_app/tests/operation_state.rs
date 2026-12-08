@@ -128,7 +128,8 @@ fn a_refused_generate_shows_failed_with_the_reason_on_every_surface() {
 
     // The Browser row.
     let suffix = browser_row_suffix(&h);
-    assert!(suffix.contains("failed") && suffix.contains("the test refuses it"), "{suffix}");
+    // #5952, owner 8 Dec: the row says "failed"; the reason is in the Issues card only.
+    assert!(suffix.contains("failed") && !suffix.contains("the test refuses it"), "{suffix}");
 
     // The status line points to the Issues card and does not repeat the reason (#5887).
     let bar = &h.state().state.status;

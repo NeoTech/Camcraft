@@ -28,7 +28,9 @@ use super::*;
 /// 5 (#5640): a pocket-family include that adds no area refuses by name
 /// (`INCLUDE_ADDS_NOTHING`) instead of cutting the whole area; a cache from
 /// the 4 law (#5781 only) reads Stale and the post refuses it.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 5;
+/// 6 (#6048): a 2D Pocket step below the 1 um posting lattice is refused
+/// by name; a cache with the old zero-word moves reads Stale.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 6;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
@@ -92,6 +94,29 @@ fn stamp_salted(
     generator_version: u64,
     thin_stock_5681: bool,
 ) -> Option<GenStamp> {
+    stamp_full(world, tool_name, src, params, op_name, setup, generator_version, thin_stock_5681, false)
+}
+
+/// The stamp a project saved before #5680 carries for the same inputs:
+/// the skin-lift salt left out (the test seam of that salt).
+#[cfg(test)]
+fn stamp_before_5680(world: &World, tool_name: &str, src: &SrcRef, params: &OpParams, op_name: &str, setup: Option<&str>) -> Option<GenStamp> {
+    stamp_full(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION, true, true)
+}
+
+// One slot per input the digest reads, plus the #5681 and #5680 seams.
+#[allow(clippy::too_many_arguments)]
+fn stamp_full(
+    world: &World,
+    tool_name: &str,
+    src: &SrcRef,
+    params: &OpParams,
+    op_name: &str,
+    setup: Option<&str>,
+    generator_version: u64,
+    thin_stock_5681: bool,
+    pre_5680: bool,
+) -> Option<GenStamp> {
     let mut h = std::hash::DefaultHasher::new();
     // v2: heights became From+Offset expressions and their resolved
     // sources feed the digest - every op cached under v1 reads Stale
@@ -143,6 +168,13 @@ fn stamp_salted(
     // chains whole keeps its stamp.
     if super::area_sketch::lost_picked_geometry(world, src, params) {
         h.write(b"picked-layer-lost-loop-5609");
+    }
+    // #5680: a 3D Pocket that keeps less stock than an operation ahead of
+    // it feeds its links through the skin that operation left, and verify
+    // judges its rapids against that skin. Only those caches read Stale
+    // once; a 3D Pocket with no thicker leave ahead keeps its stamp.
+    if !pre_5680 && crate::rest::thicker_leave_ahead(world, op_name, params) {
+        h.write(b"pocket3d-skin-lift-5680");
     }
     // #5821: the 2D start-side air entry reads a model stock's whole
     // silhouette; only those caches read Stale once.
@@ -666,6 +698,10 @@ pub(super) fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::h
 #[cfg(test)]
 #[path = "stamp_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stamp_skin_tests.rs"]
+mod skin_tests;
 
 #[cfg(test)]
 #[path = "stamp_5681_tests.rs"]

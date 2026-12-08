@@ -255,11 +255,8 @@ role. A review counts by its evidence and by the independence of its agent
    - Example catalog: if the diff changes a post or a toolpath, run the
      example catalog suites (`example_catalog*` of `camcraft-app`) by test
      name, for the cases that the diff touches.
-   - Light lane: run `cargo xtask gate light` once for a PR under the
-     safety floor. A red light run is a
-     note on the PR (AGENTS.md **The light lane**), not a blocker by itself.
-     At the normal level do not run it: write `Not run: normal level` in
-     its row.
+   - Light lane: do not run it, at each level (AGENTS.md **The light
+     lane**, #6194).
    - `P1` under the safety floor (wrong output): one targeted heavy step.
      `cargo xtask gate heavy --base <main ref> --dry-run` shows the reach.
      Take the binary that holds the named heavy tests of the changed code,
@@ -385,20 +382,11 @@ role. A review counts by its evidence and by the independence of its agent
      failure text in the inline comment of the finding. If it has no line,
      put it in a `<details>` block under the table;
    - Targeted tests (step 5), as rows of the table: the example catalog
-     tests that ran (or "no post or toolpath change"), the light lane
-     result, and for a `P1` PR under the safety floor the targeted heavy
-     step (`<crate> heavy: <target>`) with its result and who ran it.
+     tests that ran (or "no post or toolpath change"), and for a `P1` PR
+     under the safety floor the targeted heavy step (`<crate> heavy:
+     <target>`) with its result and who ran it.
      "Not run" is never a pass
      for a required step;
-
-     Include this fixed row in every review comment, also when not built.
-     Fill it for `<headRefOid>`. Use `Not run` with a reason when no run
-     completed; never leave the result blank.
-     A red light run stays a note, not a blocker by itself.
-
-     | Step | Result | Head | Evidence |
-     |---|---|---|---|
-     | Light lane (`cargo xtask gate light`) | <PASS / FAIL / Not run> | `<headRefOid>` | <where; counts and log/run URL, or reason not run> |
 
    - Evidence of the level (AGENTS.md **Review tier**). Show each row of
      your level, on the exact head, as rows of the same table. "Not run" is
@@ -407,7 +395,7 @@ role. A review counts by its evidence and by the independence of its agent
 
      | Evidence | Normal | Safety floor (and each `P1` PR) |
      |---|---|---|
-     | Commands that ran, each with its result (the table above) | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
+     | Commands that ran, each with its result (the table above) | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
      | The author's quick gate record of the head (step 2a) | read and named; the quick plan runs only where no record that counts is on the head | the same |
      | What I read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
      | A named mutation or probe | not necessary | one or more: break the changed safety logic, or give it a bad input, in your own worktree; show the named test that goes red, or the refusal. Name the mutation, then remove it (never push it) |

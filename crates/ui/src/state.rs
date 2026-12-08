@@ -198,6 +198,9 @@ mod view_prefs_ui;
 mod components_location_ui;
 #[path = "state_prefs.rs"]
 mod prefs_ui;
+#[path = "state_settings.rs"]
+mod settings_ui;
+pub use settings_ui::{PrefsHold, SettingsSnapshot};
 pub use prefs_ui::theme_label;
 #[path = "state_setups.rs"]
 mod setups_ui;
@@ -1908,8 +1911,8 @@ pub struct State {
     /// The kept operator-side arrow, built when its input changes (#2632).
     pub operator_side_cache: std::sync::Mutex<crate::operator_side::Cache>,
     pub operation_clipboard: Option<OperationClipboard>,
-    /// Expanded state of Setup, Models, Tools, and Operations in the browser.
-    pub browser_expanded: [bool; 3],
+    /// Open and closed Browser rows by key (#5952). View state, never a command.
+    pub browser_folds: solidcraft_ui_kit::browser::FoldMemory,
 
     /// Show the dimmed world origin axes in the viewport. View state like
     /// the camera - not undoable, not saved - toggled from the Models panel;
@@ -2103,10 +2106,11 @@ pub struct State {
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
     pub update_available: Option<camcraft_app::update_check::ReleaseInfo>,
-    /// #4493: the Settings window is open (view state, closed on a fresh State).
-    pub settings_open: bool,
-    /// #4493: the Settings window's shown section.
-    pub settings_section: crate::egui_app::settings_window::Section,
+    /// #4493, #5957: the Settings window (the kit's Preferences window):
+    /// open, the page shown, the search and the snapshot Cancel puts back.
+    pub settings: solidcraft_ui_kit::prefs_window::State<SettingsSnapshot>,
+    /// #5957: the per-user files wait for Apply while the window is open.
+    pub prefs_hold: PrefsHold,
     /// #2428: non-blocking watcher for the one-shot startup update check.
     pub(crate) update_watcher: crate::update_check::UpdateWatcher,
     /// The dock's closable panels as of this frame (see [`PanelsOpen`]).
@@ -2135,8 +2139,8 @@ pub struct State {
     pub retype_confirm: Option<(String, usize)>,
     /// Inline rename editor: stable key and current draft.
     pub rename_draft: Option<(String, String)>,
-    /// Operation key being dragged in the browser; discarded on release.
-    pub dragging_op: Option<String>,
+    /// The kit Browser's drag, cursor and search (#5952); gesture state only.
+    pub browser: solidcraft_ui_kit::browser::BrowserState,
     pub pending: VecDeque<CommandKind>,
     /// #31: true while `run_click_actions` runs the queue inside the
     /// browser's own click (pointerup) handler, so a file chooser opened
@@ -2590,7 +2594,7 @@ impl State {
             show_operator_side: true,
             operator_side_cache: std::sync::Mutex::default(),
             operation_clipboard: None,
-            browser_expanded: [true; 3],
+            browser_folds: solidcraft_ui_kit::browser::FoldMemory::default(),
             cam: Camera::default(),
             show_world_axes: true,
             pick_through: false,
@@ -2630,8 +2634,8 @@ impl State {
             ribbon_view_open: false,
             ribbon_theme_open: false,
             ribbon_view: crate::ribbon_tabs::RibbonView::default(),
-            settings_open: false,
-            settings_section: crate::egui_app::settings_window::Section::Appearance,
+            settings: solidcraft_ui_kit::prefs_window::State::default(),
+            prefs_hold: PrefsHold::default(),
             home_page: None,
             tips_open: false,
             shortcuts_open: false,
@@ -2657,7 +2661,7 @@ impl State {
             tree_menu: None,
             retype_confirm: None,
             rename_draft: None,
-            dragging_op: None,
+            browser: solidcraft_ui_kit::browser::BrowserState::default(),
             pending: VecDeque::new(),
             picker_in_click: false,
             mcp: None,
@@ -3666,7 +3670,7 @@ impl State {
                 self.post_last_name = None;
                 self.rename_draft = None;
                 self.reset_model_group_view();
-                self.dragging_op = None;
+                self.browser = solidcraft_ui_kit::browser::BrowserState::default();
                 // #3608: a new document has no file; a held Save is dropped.
                 self.save_guard = crate::save_guard::SaveGuard::default();
                 self.doc_version += 1;
@@ -4886,7 +4890,7 @@ impl State {
         self.post_last_name = None;
         self.rename_draft = None;
         self.reset_model_group_view();
-        self.dragging_op = None;
+        self.browser = solidcraft_ui_kit::browser::BrowserState::default();
         // #3608: the old document's stamp and a held Save are dropped; a
         // desktop open stamps its own file after this.
         self.save_guard = crate::save_guard::SaveGuard::default();

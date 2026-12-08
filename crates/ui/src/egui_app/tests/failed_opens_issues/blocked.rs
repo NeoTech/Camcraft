@@ -9,7 +9,7 @@ use super::{REASON, refuse_contour};
 use crate::egui_app::op_page;
 use crate::operation_state::{OperationState, Word};
 
-/// The deleted tool's reason, as the Issues row and the Browser hover say it.
+/// The deleted tool's reason, as the Issues row says it.
 const GONE_WHY: &str = "Contour1's tool 'EM-0600-4FL' is gone";
 /// The post refusal's count line.
 const STOP: &str = "warnings stop the post";
@@ -73,6 +73,38 @@ fn a_deleted_tool_page_paints_no_reason() {
     let carrying: Vec<&String> = texts.iter().filter(|t| t.contains(GONE_WHY)).collect();
     assert_eq!(carrying.len(), 1, "one place shows the reason: {carrying:?}");
     assert!(carrying[0].starts_with("Contour1 failed"), "it is the Issues row: {carrying:?}");
+}
+
+#[test]
+fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
+    // Owner, 8 Dec: "the row should just say something is blocked. All the
+    // actual error messages go into the Issues card." No reason on the row
+    // (suffix, state word or hover, tooltip included), none in the band.
+    let mut h = shell_harness();
+    h.run();
+    let marks = |st: &State| {
+        let (rows, leaves) = panes::browser_rows(st);
+        let ix = rows.iter().position(|r| r.label == "Contour1").expect("the op row stays visible");
+        let (row, leaf) = (&rows[ix], &leaves[ix]);
+        let sx = row.state.as_ref().expect("state column");
+        let text = format!("{} {} {}", row.suffix, sx.word, sx.hover);
+        (text, crate::egui_app::browser_kit::row_tip(row, leaf))
+    };
+    assert!(!marks(&h.state().state).0.contains("blocked"));
+    delete_the_tool(&mut h);
+    let (text, tip) = marks(&h.state().state);
+    assert!(text.contains("blocked"), "{text}");
+    for shown in [&text, &tip] {
+        assert!(!shown.contains("is gone") && !shown.contains("EM-0600-4FL"), "the row names no reason: {shown}");
+    }
+    assert!(h.query_by_label("Blocked").is_some() && h.query_by_label_contains("is gone").is_none(), "the page names the block");
+    assert!(issues_row(&h).contains("EM-0600-4FL"), "the reason is in the Issues card: {}", issues_row(&h));
+
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run();
+    let (text, _) = marks(&h.state().state);
+    assert!(!text.contains("blocked") && text.contains("refused"), "the seed is refused, not blocked: {text}");
+    assert!(h.query_by_label_contains("Status: BLOCKED").is_none(), "undo clears the page");
 }
 
 #[test]

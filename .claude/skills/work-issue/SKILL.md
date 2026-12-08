@@ -121,7 +121,7 @@ reads. This keeps the worker's context for the change.
 - Review tests (AGENTS.md "Heavy lanes at review"): the PR needs its
   pinning tests, the quick plan, the example catalog suites by name
   (`example_catalog*` of `camcraft-app`) where a post or a toolpath
-  changed, and under the safety floor `cargo xtask gate light`. Name each
+  changed. Name each
   one and its result in the PR body, with the full head sha: the reviewer
   reads this record and does not run the quick plan again (AGENTS.md **A
   review runs each test one time**). Do not run the full heavy lanes: they run at the cut, in
