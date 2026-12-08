@@ -22,15 +22,16 @@
 //! (`rotary_links` states the star-shaped argument); our own
 //! composition. No vendor material consulted.
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath};
+use crate::cl::{ArcPlane, MoveKind, PathBuilder, Toolpath};
+use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 use super::axis::Axis;
 use super::retip::{radial_at, tip_of};
 use super::rotary_flow_pass::{cyl_of, station};
 use super::rotary_flow_unwrap::{Basis, TAU};
-use super::tilt::{command_axis, AxisControl};
+use super::tilt::{AxisControl, command_axis};
 
 /// Chord cap of one cylinder index (`rotary_links`' own clamp).
 const INDEX_CHORDS: usize = 8192;
@@ -99,13 +100,14 @@ impl<'a> Emitter<'a> {
         if !(l.is_finite() && l > 1e-12) {
             return Ok(n3); // nowhere to lead: hold the radial
         }
-        let a = command_axis(n, Point3::new(t.x / l, t.y / l, t.z / l), self.c).ok_or_else(|| {
-            GenError::invalid_at(
-                "Rotary Flow: the lean law cannot frame a pose at this station - the axis \
+        let a =
+            command_axis(n, Point3::new(t.x / l, t.y / l, t.z / l), self.c).ok_or_else(|| {
+                GenError::invalid_at(
+                    "Rotary Flow: the lean law cannot frame a pose at this station - the axis \
                  control's angles are not usable",
-                w,
-            )
-        })?;
+                    w,
+                )
+            })?;
         Ok([a.x, a.y, a.z])
     }
 
@@ -114,7 +116,9 @@ impl<'a> Emitter<'a> {
     fn air_pose(&mut self, w: Point3) -> Option<[f64; 3]> {
         let p = radial_at(self.ax, w).or(self.held);
         if p.is_none() {
-            tracing::warn!("multiaxis: a Rotary Flow rapid at {w:?} stands on the axis; it holds the last pose");
+            tracing::warn!(
+                "multiaxis: a Rotary Flow rapid at {w:?} stands on the axis; it holds the last pose"
+            );
         }
         p
     }
@@ -174,6 +178,92 @@ impl<'a> Emitter<'a> {
                 let b = self.b()?;
                 b.set_axis(Some(pose));
                 b.push(MoveKind::Feed, tip, Some(feed));
+            }
+            self.held = Some(pose);
+        }
+        Ok(())
+    }
+
+    /// The continuous spiral's cut moves (#5584): the pass's own
+    /// station-to-station emission, with the helix fit's arc runs
+    /// riding G2/G3 in the axis's own plane where the stations allow.
+    /// Two pose laws gate the arcs: a lean law with lead or lag turns
+    /// every pose off the radial, so the tips leave the circle the fit
+    /// read - the fitted center no longer carries the ball centers it
+    /// was fitted on - so a tilted control keeps every station its own
+    /// straight chord (the walk's own chords: the fitted runs group
+    /// stations, and a chord across a run rides coarser than the walk
+    /// accepted). And a posed vertical arc never spans a Z extremum:
+    /// the arc is split there, each side carrying the poses of its own
+    /// two ends, because a single G2/G3-with-Z through its own Z
+    /// extremum stamps the run's end pose on the split vertex - a pose
+    /// that station never held. Every emitted arc, like every chord,
+    /// is proved by the swept-ball guard.
+    pub(super) fn pass_helix(&mut self, centers: &[Point3], tol: f64) -> Result<(), GenError> {
+        if centers.len() < 2 {
+            return Err(GenError::Invalid(
+                "Rotary Flow: the spiral holds fewer than two stations".into(),
+            ));
+        }
+        let tilted = self.c.lead_deg.abs() > 1e-9 || self.c.lag_deg.abs() > 1e-9;
+        if tilted {
+            return self.pass(centers);
+        }
+        let feed = self.feed;
+        let mut prev = centers[0];
+        for step in super::rotary_flow_helix::fit(self.ax, centers, tol, self.r) {
+            let to = centers[step.to];
+            match step.arc {
+                Some((center, ccw, plane)) => {
+                    self.arc_wind(prev, to, center, ccw, plane, feed)?
+                }
+                None => {
+                    let travel = to - prev;
+                    let pose = self.cut_pose(to, travel)?;
+                    let tip = tip_of(to, Some(pose), self.r);
+                    {
+                        let b = self.b()?;
+                        b.set_axis(Some(pose));
+                        b.push(MoveKind::Feed, tip, Some(feed));
+                    }
+                    self.held = Some(pose);
+                }
+            }
+            prev = to;
+        }
+        Ok(())
+    }
+
+    /// One fitted arc run's emission: the run's pieces, split where the
+    /// arc crosses its plane's Z extremum, every piece carrying the
+    /// poses of its own two ends read by the lean law at its own
+    /// travel. On a plane that has no Z extremum inside the run this is
+    /// the single piece the run already is.
+    fn arc_wind(
+        &mut self,
+        from: Point3,
+        to: Point3,
+        center: Point2,
+        ccw: bool,
+        plane: ArcPlane,
+        feed: f64,
+    ) -> Result<(), GenError> {
+        let mut bounds: Vec<Point3> = Vec::with_capacity(4);
+        bounds.push(from);
+        for f in super::rotary_flow_helix::z_extremum_fractions(from, to, center, ccw, plane) {
+            bounds.push(super::rotary_flow_helix::arc_point(
+                from, to, center, ccw, plane, f,
+            ));
+        }
+        bounds.push(to);
+        for w in bounds.windows(2) {
+            let (a, end) = (w[0], w[1]);
+            let pose = self.cut_pose(end, end - a)?;
+            let tip = tip_of(end, Some(pose), self.r);
+            {
+                let b = self.b()?;
+                b.set_axis(Some(pose));
+                b.push_arc_in(MoveKind::Feed, tip, Some(feed), center, ccw, plane);
             }
             self.held = Some(pose);
         }
@@ -256,10 +346,9 @@ impl<'a> Emitter<'a> {
     /// The finished program; `notes` ride the path to the status
     /// line, the kernel's own statements of what it did.
     pub(super) fn finish(mut self, notes: Vec<String>) -> Result<Toolpath, GenError> {
-        let b = self
-            .builder
-            .take()
-            .ok_or_else(|| GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into()))?;
+        let b = self.builder.take().ok_or_else(|| {
+            GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into())
+        })?;
         let mut out = b.finish();
         if out.moves.is_empty() {
             return Err(GenError::Empty(

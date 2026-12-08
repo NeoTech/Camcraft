@@ -285,6 +285,21 @@ fn the_link_style_row_draws_and_writes_spiral_back_into_the_draft() {
         ),
         _ => panic!("the draft is not a Rotary Flow"),
     }
+    // #5584: the lap+link ramp kept selectable writes back too.
+    let combo =
+        h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some("Spiral"));
+    combo.click();
+    h.run_steps(2);
+    h.get_by_label("Spiral lap").click();
+    h.run_steps(2);
+    match &h.state().op_ui.params {
+        OpParams::RotaryFlow { link_style, .. } => assert_eq!(
+            *link_style,
+            camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap,
+            "choosing Spiral lap must write the style back into the draft"
+        ),
+        _ => panic!("the draft is not a Rotary Flow"),
+    }
 }
 
 #[test]

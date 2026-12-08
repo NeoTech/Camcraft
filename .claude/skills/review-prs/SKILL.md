@@ -405,9 +405,9 @@ how fork maintainers subscribed to #681 hear about it.
 
 AGENTS.md "Heavy lanes at review". A review runs small targeted tests:
 the pinning tests, clippy on the touched crates, and the example catalog
-suites by name where a post or a toolpath changed. Under the safety floor
-it also runs the light lane. AGENTS.md **A review runs each test one
-time** says when it reads the author's quick gate record and when it runs
+suites by name where a post or a toolpath changed. It does not run the
+light lane (AGENTS.md **The light lane**). AGENTS.md **A review runs each
+test one time** says when it reads the author's quick gate record and when it runs
 the quick plan. A train PR gets the train check, not this review (AGENTS.md
 **Train check**). The `PR-reviewer` agent does this in steps 2a, 4 and 5.
 
@@ -443,7 +443,7 @@ pre-check: it sets no label and permits no merge.
 | Evidence | Normal | Safety floor (posted G-code, a collision or gouge check, stock simulation, geometry; and each `P1` PR) |
 |---|---|---|
 | The marker with the full head, and the `Agent:` line | yes | yes |
-| A table of the commands that ran, each with its result | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
+| A table of the commands that ran, each with its result | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
 | The author's quick gate record of the head (AGENTS.md **A review runs each test one time**) | read and named; the quick plan runs only where no record that counts is on the head (each outside PR) | the same |
 | What the reviewer read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
 | A named mutation or probe | not necessary | one or more: the reviewer breaks the changed safety logic, or gives it a bad input, and shows that a named test goes red or that the code refuses. The review names the mutation and removes it |

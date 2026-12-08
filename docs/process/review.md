@@ -55,7 +55,7 @@ skill and this layer disagree, this layer is correct.
   | Evidence | Normal | Safety floor (**Safety floor**: posted G-code, a collision or gouge check, stock simulation, geometry; and each `P1` PR) |
   |---|---|---|
   | The marker with the full head, and the `Agent:` line | yes | yes |
-  | A table of the commands that ran, each with its result | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
+  | A table of the commands that ran, each with its result | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
   | The author's quick gate record of the head (**A review runs each test one time**) | read and named; the quick plan runs only where no record that counts is on the head (each outside PR) | the same |
   | What the reviewer read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
   | A named mutation or probe | not necessary | one or more: the reviewer breaks the changed safety logic, or gives it a bad input, and shows that a named test goes red or that the code refuses. The review names the mutation and removes it |
