@@ -173,6 +173,10 @@ fn stamp_full(
     // once; a 3D Pocket with no thicker leave ahead keeps its stamp.
     if !pre_5680 && crate::rest::thicker_leave_ahead(world, op_name, params) {
         h.write(b"pocket3d-skin-lift-5680");
+        // #6174: a downward rapid that ends beside a wall with no feed at
+        // its foot is judged now, and fed through the skin; those caches
+        // read Stale once. The scope is the one above.
+        h.write(b"downward-skin-6174");
     }
     // #5821: the 2D start-side air entry reads a model stock's whole
     // silhouette; only those caches read Stale once.
