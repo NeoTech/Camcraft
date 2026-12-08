@@ -31,7 +31,13 @@ plane)`).
   stands there after the level lift) and adds the plunge height to the
   floor above. With ramp to depth a lower level ramps from the top of the
   cut plus the plunge height, capped at `tz`, as the pocket does; before,
-  the cap at the floor above made it the same rapid to the floor.
+  the cap at the floor above made it the same rapid to the floor. The
+  same crossing stand-in applies: where the lifted ramp crosses the ramp
+  of the level above (common with an arc lead, whose helical ramp of each
+  level rides the same arc) and the ramp from the floor does not, the ramp
+  starts on the floor and the band is fed straight down at the plunge
+  feed, named (`entry: a ramp from the plunge height over the level above
+  crosses an earlier ramp - fed straight down to the level above first`).
 
 **Why.** The Prime Directive: a rapid that ends on the floor above with no
 margin turns a small tool-length error, a chip or stock to leave into a
