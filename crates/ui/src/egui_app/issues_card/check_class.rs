@@ -36,6 +36,9 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::FirstTraverseLow { fixture: false, .. }
         | Warning::HolderHit { .. }
         | Warning::Envelope { .. }
+        // #1531: stock in a corner tighter than the cutter, measured and held,
+        // the same row as the Envelope rest it sits beside.
+        | Warning::RestUnformed { .. }
         | Warning::StockChamferGouge { .. }
         | Warning::AvoidHit { .. }
         | Warning::StockDeburrGouge { .. }
@@ -94,6 +97,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::EntryStandIn { at: 0, entries: 1 },
         Warning::PlungeIntoStock { at: 0 },
         Warning::EngagementExceeded { at: 0, measured_deg: 120.0, limit_deg: 90.0 },
+        Warning::RestUnformed { at: 0, mm: 0.4 },
     ]
 }
 
@@ -135,6 +139,7 @@ mod tests {
             Warning::EntryStandIn { .. } => 26,
             Warning::PlungeIntoStock { .. } => 27,
             Warning::EngagementExceeded { .. } => 28,
+            Warning::RestUnformed { .. } => 29,
         }
     }
 
