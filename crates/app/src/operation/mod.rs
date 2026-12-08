@@ -322,6 +322,9 @@ mod clearance_stock;
 mod first_traverse;
 mod first_traverse_entry;
 mod first_traverse_live;
+// #6123: one predicate for "this op holds the post", and its status word.
+mod post_hold;
+pub use post_hold::{post_hold, status_word, PostHold};
 pub use first_traverse_live::{
     effective_warnings as first_traverse_effective_warnings,
     entity_warnings as first_traverse_entity_warnings,

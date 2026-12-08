@@ -210,16 +210,7 @@ pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
                 };
                 let setup_name = setup::effective(&state.world, op.setup.as_deref())
                     .unwrap_or_else(|| "Default".to_owned());
-                let status = if op.suppressed {
-                    "Suppressed"
-                } else {
-                    match operation::status_of(&state.world, &e) {
-                        operation::OpStatus::Ok => "Ready",
-                        operation::OpStatus::Stale => "Stale",
-                        operation::OpStatus::Never => "Ungenerated",
-                        operation::OpStatus::Failed => "Failed",
-                    }
-                };
+                let status = op_status_label(&state.world, &e, op.suppressed);
                 ui.label(setup_name);
                 ui.label(name);
                 ui.label(op.params.kind().to_string());
@@ -227,4 +218,20 @@ pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
                 ui.end_row();
             }
         });
+}
+
+/// The Status column of one operation (#6123): a current path that the
+/// post refuses (`operation::post_hold`, the predicate of MCP and verify)
+/// reads "Post refused", never "Ready".
+pub(super) fn op_status_label(w: &flecs_ecs::prelude::World, e: &flecs_ecs::prelude::Entity, suppressed: bool) -> &'static str {
+    if suppressed {
+        return "Suppressed";
+    }
+    match operation::status_of(w, e) {
+        operation::OpStatus::Ok if operation::post_hold(w, e).holds() => "Post refused",
+        operation::OpStatus::Ok => "Ready",
+        operation::OpStatus::Stale => "Stale",
+        operation::OpStatus::Never => "Ungenerated",
+        operation::OpStatus::Failed => "Failed",
+    }
 }

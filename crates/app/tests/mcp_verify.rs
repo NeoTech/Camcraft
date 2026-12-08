@@ -11,6 +11,10 @@
 //!
 //! Gate map (M4.4): covers app::script::api, app::mcp::job, app::cli.
 
+// #6123: the exact status word of a current operation row.
+#[path = "common/status_word.rs"]
+mod status_word;
+
 use camcraft_app::mcp::Server;
 
 use serde_json::{json, Value};
@@ -102,8 +106,8 @@ fn contour_job(dir: &Path, wall: f64) -> Client {
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
     c.ok("add_operation", json!({ "kind": "contour", "tool": "EM-0400-2FL", "name": "C1", "source": "part" }));
     let generated = c.ok("generate", json!({}));
-    // #6123: generated; "unsafe" when its own warnings hold the post.
-    assert!(["ok", "unsafe"].contains(&generated["generated"][0]["status"].as_str().unwrap_or_default()), "{generated}");
+    let ver = c.ok("verify", json!({}));
+    status_word::assert_word(&generated["generated"][0], &ver);
     c
 }
 

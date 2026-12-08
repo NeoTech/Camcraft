@@ -308,14 +308,9 @@ pub fn refusal_text(name: &str, e: &crate::commands::CommandError) -> String {
 /// `blocks_post()` becomes a `WARN` record, any one of which refuses the
 /// post (a scallop or probe-search note never does). #722: `ok` read only
 /// generation status, so it said `true` for a program the post refused.
+/// #6123: the same predicate as every operation row's status word.
 fn holds_post(env: &Env, entity: &Entity) -> bool {
-    let suppressed = model::operation_of(&env.world, entity).is_some_and(|op| op.suppressed);
-    let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
-    !suppressed
-        && (needs_review
-            || crate::operation::first_traverse_entity_warnings(&env.world, entity)
-                .iter()
-                .any(crate::verify::Warning::blocks_post))
+    crate::operation::post_hold(&env.world, entity).holds()
 }
 
 /// `cam.verify(...names)` - what the post would say, without writing:
@@ -532,15 +527,15 @@ pub(crate) fn ops_view(env: &Env) -> Value {
 pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) -> Value {
     let op = model::operation_of(&env.world, entity);
     let status = crate::operation::status_of(&env.world, entity);
-    let count = super::op_status::warning_count(&env.world, entity);
+    let hold = crate::operation::post_hold(&env.world, entity);
     let mut row = json!({
         "name": model::operation_label(&env.world, name, entity),
         "key": name,
         "kind": op.as_ref().map(|o| o.params.kind().info().label).unwrap_or("?"),
         "setup": op.as_ref().and_then(|o| o.setup.clone()),
-        "status": super::op_status::status_word(&env.world, entity, status, count),
-        "warning_count": count.all,
-        "blocking": count.blocking,
+        "status": crate::operation::status_word(status, &hold),
+        "warning_count": hold.warnings,
+        "blocking": hold.blocking,
     });
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
@@ -571,14 +566,5 @@ pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, s
         return None;
     }
     crate::operation::failure_of(world, entity).map(|f| json!({ "message": f.message, "at": f.at }))
-}
-
-pub(crate) fn st_str(s: OpStatus) -> &'static str {
-    match s {
-        OpStatus::Ok => "ok",
-        OpStatus::Stale => "stale",
-        OpStatus::Never => "never",
-        OpStatus::Failed => "failed",
-    }
 }
 

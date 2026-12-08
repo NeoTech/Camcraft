@@ -21,7 +21,9 @@ pub enum Word {
     /// The last generation failed for these inputs (#4480; reason in
     /// `failure`). An old toolpath may stay, but it is not current.
     Failed,
-    /// Current, and a warning that stops the post (`Warning::blocks_post`).
+    /// Current, and the post refuses it: a warning that stops the post
+    /// (`Warning::blocks_post`) or review notes (#6123: the same predicate
+    /// as MCP's "unsafe" / "needs_review", `operation::post_hold`).
     PostRefused,
     /// Current, with advisory warnings only.
     Review,
@@ -39,10 +41,13 @@ pub struct OperationState {
     pub failure: Option<String>,
     /// Moves of the cached toolpath.
     pub moves: usize,
-    /// All warnings of the cached toolpath: the one count of every surface.
+    /// All live warnings (the cached ones plus the first-traverse recheck,
+    /// as verify, MCP and the post read them): the one count of every surface.
     pub warnings: usize,
     /// How many of them stop the post.
     pub refusing: usize,
+    /// Review notes that hold the post (`needs_review`).
+    pub review: usize,
     /// Entry notes of the path (not warnings; they make the word "Review").
     pub notes: usize,
 }
@@ -51,15 +56,13 @@ impl OperationState {
     /// Read the operation `e` of `w`.
     #[must_use]
     pub fn of(w: &World, e: &Entity) -> Self {
-        let (moves, warnings, refusing, notes) = model::with_toolpath(w, e, |tp| {
-            (
-                tp.path.len(),
-                tp.warnings.len(),
-                tp.warnings.iter().filter(|x| x.blocks_post()).count(),
-                crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
-            )
+        let (moves, notes) = model::with_toolpath(w, e, |tp| {
+            (tp.path.len(), crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len())
         })
-        .unwrap_or((0, 0, 0, 0));
+        .unwrap_or((0, 0));
+        // #6123: the live hold, the one predicate of MCP, verify and the post.
+        let hold = operation::post_hold(w, e);
+        let (warnings, refusing, review) = (hold.warnings, hold.blocking, hold.review);
         let blocked = operation::tool_gate::tool_problem_of(w, e);
         let mut failure = None;
         let word = if blocked.is_some() {
@@ -72,12 +75,12 @@ impl OperationState {
                     failure = operation::failure_of(w, e).map(|f| f.message);
                     Word::Failed
                 }
-                OpStatus::Ok if refusing > 0 => Word::PostRefused,
+                OpStatus::Ok if hold.holds() => Word::PostRefused,
                 OpStatus::Ok if warnings > 0 || notes > 0 => Word::Review,
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, failure, moves, warnings, refusing, notes }
+        Self { word, blocked, failure, moves, warnings, refusing, review, notes }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -117,7 +120,12 @@ impl OperationState {
     /// The explanation of a refusal: how many of the warnings stop the post.
     #[must_use]
     pub fn refusal_line(&self) -> Option<String> {
-        (self.word == Word::PostRefused)
-            .then(|| format!("{} of {} warnings stop the post", self.refusing, self.warnings))
+        (self.word == Word::PostRefused).then(|| {
+            if self.refusing == 0 {
+                "it needs review before posting".to_owned()
+            } else {
+                format!("{} of {} warnings stop the post", self.refusing, self.warnings)
+            }
+        })
     }
 }

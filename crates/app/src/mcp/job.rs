@@ -90,7 +90,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
 fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
     let w = &env.world;
     let op = model::operation_of(w, e);
-    let count = crate::script::op_status::warning_count(w, e);
+    let hold = operation::post_hold(w, e);
     let needs_review = model::operation_meta_of(w, e).needs_review;
     let mut v = json!({
         "name": model::operation_label(w, key, e),
@@ -101,9 +101,9 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "source": op.as_ref().map(|o| src_view(&o.src)),
         "coolant": op.as_ref().and_then(|o| serde_json::to_value(o.coolant).ok()),
         // #6123: "unsafe", never "ok", when a warning blocks the post.
-        "status": crate::script::op_status::status_word(w, e, status, count),
-        "warnings": count.all,
-        "blocking": count.blocking,
+        "status": operation::status_word(status, &hold),
+        "warnings": hold.warnings,
+        "blocking": hold.blocking,
         "needs_review": needs_review,
         "params": op.as_ref().map(|o| project::params_to_json(&o.params)),
         // #1862: an operation on a DXF profile says what it is checked against.
