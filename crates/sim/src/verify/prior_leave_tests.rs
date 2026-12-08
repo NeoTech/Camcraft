@@ -247,7 +247,7 @@ fn a_lift_after_a_feed_at_its_foot_keeps_its_result() {
     let f = block();
     let fed = feed([-34.0, -40.0, 8.0], [-34.0, 0.0, 8.0]);
     // The feed's band runs from Z13 up: the skin (top Z12) was cleared by it.
-    let lift = [fed.clone(), rapid([-34.0, 0.0, 8.0], [-34.0, 0.0, 50.0])];
+    let lift = [fed, rapid([-34.0, 0.0, 8.0], [-34.0, 0.0, 50.0])];
     assert_eq!(ball().skin_top(&f, &lift, 1), None);
     // The same lift with no feed before it starts its run at Z13 as before.
     let bare = [rapid([-34.0, 0.0, 8.0], [-34.0, 0.0, 50.0])];
