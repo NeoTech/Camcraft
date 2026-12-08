@@ -72,12 +72,20 @@ fn front_share(stock: &Region, made: &[Vec<Point2>], at: Point2, d: Point2) -> f
 /// under full width). Where a band is cut from Outside, a link comes in to
 /// the next piece with the approach from the air (#4254), whose disc cuts
 /// the swath of that piece; on the dog bone one approach arrives at full
-/// width, at (-2.397, 24.999) on the top stock edge.
+/// width, at (-2.397, 24.999) on the top stock edge. Measured again on
+/// `side/path-kernel` after the sync of `main` (#5332): the side's stock
+/// raster (#4615 sub-cells, #4636 a sub-cell cleared only under the whole
+/// tool disc) reads up to one sub-cell more material, and its own plans
+/// of the island pocket read more link length (readings 14 to 101 from
+/// Inside, 97 to 142 from Outside). Each change names more places above the limit, and none
+/// fewer; the full-width place is the same one. `main` reads 10, 197, 10,
+/// 205 over on the two material cases, and [14, 0, 0], [97, 0, 0] on the
+/// island pocket.
 const READ: [(&str, [usize; 3], [usize; 3]); 4] = [
     ("disc pocket", [18, 15, 0], [18, 3, 0]),
-    ("disc, material round it", [3803, 10, 0], [3893, 197, 0]),
-    ("dog bone, material round it", [1365, 10, 0], [1311, 205, 1]),
-    ("pocket with an island", [14, 0, 0], [97, 0, 0]),
+    ("disc, material round it", [3803, 11, 0], [3893, 202, 0]),
+    ("dog bone, material round it", [1365, 11, 0], [1311, 213, 1]),
+    ("pocket with an island", [101, 14, 0], [142, 0, 0]),
 ];
 
 #[test]

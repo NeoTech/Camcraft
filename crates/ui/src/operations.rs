@@ -809,7 +809,8 @@ mod warning_fold_tests {
 
     /// Sync of `main` into `side/path-kernel`: both sides took key 231
     /// for a new kind. A center-cut plunge and a kernel gap are two
-    /// groups, each located at its own first move.
+    /// groups: the plunge keeps its own first move, and the gap keeps its
+    /// own line (it locates no move, `warned_moves::first_move`).
     #[test]
     fn center_cut_plunge_and_plan_incomplete_keep_their_own_groups() {
         let w = [
@@ -818,7 +819,8 @@ mod warning_fold_tests {
         ];
         let located = super::fold_warnings_located(&w);
         assert_eq!(located.len(), 2, "{located:?}");
-        assert_eq!(located[0].1, Some(3));
+        assert_eq!(located[0].1, None);
+        assert!(!located[0].0.contains("not centre-cutting"), "{:?}", located[0]);
         assert_eq!(located[1].1, Some(7));
         assert!(located[1].0.contains("not centre-cutting"), "{:?}", located[1]);
     }
