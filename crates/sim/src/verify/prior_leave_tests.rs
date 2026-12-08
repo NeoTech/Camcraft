@@ -214,3 +214,65 @@ fn a_level_that_passed_farther_than_feed_near_clears_nothing() {
     moves.push(lift());
     assert_eq!(law(0.3).skin_top(&f, &moves, moves.len() - 1), None);
 }
+
+/// #6174: a block with its top at Z10 and its wall at X-30.
+fn block() -> Vec<Triangle> {
+    let (x0, x1, y0, y1, z1) = (-30.0, 30.0, -20.0, 20.0, 10.0);
+    let quad = |a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]| [tri(a, b, c), tri(a, c, d)];
+    let mut f = Vec::new();
+    f.extend(quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]));
+    f.extend(quad([x0, y1, 0.0], [x0, y0, 0.0], [x0, y0, z1], [x0, y1, z1]));
+    f
+}
+
+fn ball() -> LeaveLaw {
+    match LeaveLaw::of(5.0, 2.0, 0.0, 20.0, 5.0) {
+        Some(l) => l,
+        None => panic!("the ball law stands for a leave of 2 ahead"),
+    }
+}
+
+#[test]
+fn a_downward_rapid_that_ends_beside_the_wall_with_no_feed_there_meets_the_skin() {
+    // The review probe of #5785: the ball reaches the skin band over Z8, fresh.
+    let moves = [rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, 8.0])];
+    assert_eq!(ball().skin_top(&block(), &moves, 0), Some(12.0));
+    // A rapid that ends at the skin's top clears it: nothing above Z12 stands.
+    let high = [rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, 12.0])];
+    assert_eq!(ball().skin_top(&block(), &high, 0), None);
+}
+
+#[test]
+fn a_lift_after_a_feed_at_its_foot_keeps_its_result() {
+    let f = block();
+    let fed = feed([-34.0, -40.0, 8.0], [-34.0, 0.0, 8.0]);
+    // The feed's band runs from Z13 up: the skin (top Z12) was cleared by it.
+    let lift = [fed.clone(), rapid([-34.0, 0.0, 8.0], [-34.0, 0.0, 50.0])];
+    assert_eq!(ball().skin_top(&f, &lift, 1), None);
+    // The same lift with no feed before it starts its run at Z13 as before.
+    let bare = [rapid([-34.0, 0.0, 8.0], [-34.0, 0.0, 50.0])];
+    assert_eq!(ball().skin_top(&f, &bare, 0), None);
+    // A downward rapid after a feed at its end keeps the old result too.
+    let drop = [fed, rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, 8.0])];
+    assert_eq!(ball().skin_top(&f, &drop, 1), None);
+}
+
+#[test]
+fn the_downward_rapid_stops_meeting_the_skin_where_the_ball_just_touches() {
+    let f = block();
+    let down = |x: f64| [rapid([x, 0.0, 50.0], [x, 0.0, 8.0])];
+    // 7.0 from the wall is radius + leave: the ball only touches the skin.
+    assert_eq!(ball().skin_top(&f, &down(-37.0), 0), None);
+    assert_eq!(ball().skin_top(&f, &down(-36.99), 0), Some(12.0));
+}
+
+#[test]
+fn a_downward_rapid_with_a_number_that_is_not_one_is_refused_by_name() {
+    let f = block();
+    for bad in [f64::NAN, f64::INFINITY] {
+        assert_eq!(ball().skin_top(&f, &[rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, bad])], 0), None, "{bad}");
+        assert_eq!(ball().skin_top(&f, &[rapid([bad, 0.0, 50.0], [bad, 0.0, 8.0])], 0), None, "{bad}");
+    }
+    assert!(LeaveLaw::of(f64::NAN, 2.0, 0.0, 20.0, 5.0).is_none());
+    assert!(LeaveLaw::of(5.0, f64::NAN, 0.0, 20.0, 5.0).is_none());
+}
