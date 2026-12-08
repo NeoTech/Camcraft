@@ -263,7 +263,7 @@ fn form_limit(index: &mut SolidIndex, atoms: &[Atom], sec: Section, allow: f64, 
         let c = Point3::new(p.x + n.x * (sec.rc + delta), p.y + n.y * (sec.rc + delta), p.z + n.z * (sec.rc + delta));
         let (ux, uy) = if nxy > 1e-9 { (n.x / nxy * core, n.y / nxy * core) } else { (off[0], off[1]) };
         let frame = Frame::new(Point3::new(c.x + ux, c.y + uy, c.z - sec.rc), None);
-        index.hits(&frame, [0.0; 3], atoms, allow, 0.0, &[], &[], &[])
+        index.hits(&frame, [0.0; 3], atoms, allow, 0.0, &[], &[], false, &[])
     };
     if nxy <= 1e-9 {
         for k in 0..12 {
