@@ -94,7 +94,8 @@ fn contour_job(tag: &str) -> Value {
     let add = json!({ "kind": "2D Contour", "tool": "EM-0600-4FL", "name": "Contour1", "source": "StepBlock" });
     ok(&mut s, &mut id, "add_operation", add);
     let generated = ok(&mut s, &mut id, "generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    // #6123: generated; "unsafe" when its own warnings hold the post.
+    assert!(["ok", "unsafe"].contains(&generated["generated"][0]["status"].as_str().unwrap_or_default()), "{generated}");
     let ver = ok(&mut s, &mut id, "verify", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
     ver

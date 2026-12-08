@@ -103,7 +103,8 @@ fn the_sample_laid_flat_generates_3d_finish_and_pocket_with_no_gouge() {
     let st = statuses(&generated);
     assert_eq!(st.len(), 2, "{generated}");
     for (name, status, row) in &st {
-        assert_eq!(status, "ok", "{name} must generate: {row}");
+        // #6123: generated; "unsafe" when its own warnings hold the post.
+        assert!(status == "ok" || status == "unsafe", "{name} must generate: {row}");
         assert!(!row.contains("non-manifold") && !row.contains("machining parameters"), "{row}");
     }
     let v = c.ok("verify", json!({}));

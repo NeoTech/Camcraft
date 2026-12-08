@@ -222,7 +222,8 @@ fn mcp_verify(tag: &str, bottom: f64) -> Value {
     assert_eq!(floor.len(), 1, "the pocket floor: {f}");
     call(&mut s, &mut id, "set_operation_geometry", json!({ "operation": "C1", "picks": floor }));
     let g = call(&mut s, &mut id, "generate", json!({}));
-    assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
+    // #6123: generated; "unsafe" when its own warnings hold the post.
+    assert!(["ok", "unsafe"].contains(&g["generated"][0]["status"].as_str().unwrap_or_default()), "{g}");
     let ver = call(&mut s, &mut id, "verify", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
     ver

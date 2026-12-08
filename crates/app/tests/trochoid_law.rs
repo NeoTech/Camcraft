@@ -272,7 +272,8 @@ fn mcp_verify(tag: &str, a: f64, b: f64, bottom: f64) -> Value {
         "top_z": 8.0, "bottom_z": bottom, "stepdown": 4.0 });
     call(&mut s, &mut id, "add_operation", json!({ "kind": "Trochoidal slot", "tool": TOOL, "source": "part", "name": "T1", "params": params }));
     let g = call(&mut s, &mut id, "generate", json!({}));
-    assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
+    // #6123: generated; "unsafe" when its own warnings hold the post.
+    assert!(["ok", "unsafe"].contains(&g["generated"][0]["status"].as_str().unwrap_or_default()), "{g}");
     let ver = call(&mut s, &mut id, "verify", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
     ver

@@ -211,7 +211,8 @@ fn contour_wall_via_mcp(tag: &str, tool: Tool, holder: Vec<SpunPoint>, wall_heig
     c.ok("set_tool_holder", json!({ "tool": T31, "points": holder_json }));
     c.ok("add_operation", json!({ "kind": "contour", "tool": T31, "name": "C1", "source": "part" }));
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    // #6123: generated; "unsafe" when its own warnings hold the post.
+    assert!(["ok", "unsafe"].contains(&generated["generated"][0]["status"].as_str().unwrap_or_default()), "{generated}");
     let ver = c.ok("verify", json!({}));
     let out = dir.join("out.nc");
     let (post_err, post_body) = c.call("post", json!({ "post": "Fanuc", "output": out.display().to_string() }));

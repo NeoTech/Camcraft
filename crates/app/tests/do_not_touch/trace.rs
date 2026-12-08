@@ -194,14 +194,16 @@ fn tilted_trace_clears_a_protected_face_and_generates() {
         }
     }))["operation"].as_str().expect("tilted clear Trace").to_owned();
     let gen_plain = c.ok("generate", json!({ "name": name }));
-    assert_eq!(gen_plain["generated"][0]["status"], json!("ok"), "{gen_plain}");
+    // #6123: generated; "unsafe" when its own warnings hold the post.
+    assert!(["ok", "unsafe"].contains(&gen_plain["generated"][0]["status"].as_str().unwrap_or_default()), "{gen_plain}");
     let original = saved_path(&mut c, &dir, &name);
 
     c.ok("set_operation_do_not_touch", json!({
         "operation": name, "clearance": 1.0, "picks": [{ "model": "tower", "id": guard_face }]
     }));
     let gen_protected = c.ok("generate", json!({ "name": name }));
-    assert_eq!(gen_protected["generated"][0]["status"], json!("ok"), "{gen_protected}");
+    // #6123: generated; "unsafe" when its own warnings hold the post.
+    assert!(["ok", "unsafe"].contains(&gen_protected["generated"][0]["status"].as_str().unwrap_or_default()), "{gen_protected}");
     let clear = saved_path(&mut c, &dir, &name);
     assert_eq!(clear.moves, original.moves, "clear tilted Trace must keep its path");
     let ver = c.ok("verify", json!({ "name": name }));

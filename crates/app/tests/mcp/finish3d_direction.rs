@@ -28,7 +28,8 @@ fn parallel_direction_uses_mcp_history_and_survives_project_round_trip() {
         }),
     );
     client.ok("generate", json!({ "name": "Finish" }));
-    assert_eq!(finish3d(&mut client)["status"], "ok");
+    // #6123: generated; "unsafe" when its own warnings hold the post.
+    assert!(["ok", "unsafe"].contains(&finish3d(&mut client)["status"].as_str().unwrap_or_default()));
 
     let legacy = dir.join("before-angle.camproj");
     client.ok("save_project", json!({ "path": legacy }));
