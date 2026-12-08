@@ -113,7 +113,7 @@ fn the_theme_door_opens_the_full_list_for_the_kit_themes() {
     assert!(last.bottom() <= 720.0, "the door's list runs off the window: {last:?}");
     harness.get_by_role_and_label(egui::accesskit::Role::MenuItem, "More themes...").click();
     harness.run_steps(2);
-    assert!(harness.state().state.settings_open, "the row opens the Settings window");
+    assert!(harness.state().state.settings.open, "the row opens the Settings window");
     assert!(!harness.state().state.ribbon_theme_open, "and closes the door");
 }
 

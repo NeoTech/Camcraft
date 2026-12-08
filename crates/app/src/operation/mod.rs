@@ -122,6 +122,8 @@ mod slot_sketch;
 pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
 mod material_source;
+// #3555: Detect holes, split out of `material` (400-line law).
+mod material_holes;
 // #1071: the thread mill's major-circle rims and solid-law bores.
 mod thread_rims;
 mod footprint;
@@ -204,6 +206,8 @@ mod stock_top_frame;
 use camcraft_motion::stock_top_frame::stock_top_in_frame;
 use area::*;
 pub mod avoid;
+// #5747: the opening traverse against each 'Do not touch' item, through every pose.
+mod avoid_approach;
 pub use avoid::{overlap_issue as avoid_overlap_issue, route_links as route_avoid_links, verify_avoid};
 mod pocket_memo;
 pub use pocket_memo::pocket_slices;
@@ -245,6 +249,7 @@ mod finish_picks;
 mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;
+pub(crate) mod boundary_sketch;
 pub use boundary_picks::{
     PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop,
     extend_to_loop_in, run_pick, toggle_run,
@@ -358,6 +363,8 @@ pub(crate) use turning_pick_steel::picked_tool_steel_hits;
 mod turning_stock;
 pub use air_law::AIR_NOTE;
 pub use generate::*;
+// #5680: the program ahead (`crate::rest`) reads each operation's leave.
+pub(crate) use generate::stock_to_leave_of;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

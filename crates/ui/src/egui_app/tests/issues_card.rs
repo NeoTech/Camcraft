@@ -35,7 +35,8 @@ fn pill_text(h: &H) -> String {
 
 /// Open the Issues card by its pill's counts, as the user does. A refused
 /// generation opens the card by itself, so a card that stands open stays.
-fn open_card(h: &mut H) {
+/// The #6006 page tests open the card with it too (#6175).
+pub(super) fn open_card(h: &mut H) {
     // A refused generation opens the card by itself (#5887).
     if !h.state().dock.is_folded(&Tab::Issues) {
         return;

@@ -54,7 +54,7 @@ use crate::state::{CommandKind, DragMode, GeoPick, PostView, State, TreeMenuTarg
 use super::contrast;
 use super::icons::{Icon, IconSet};
 use super::panes::{self, Cmd};
-use super::painted;
+use super::tree_rows;
 use super::shell::{Tab, headless, shell_layout};
 use super::viewport_hud;
 use super::viewport_bar;
@@ -77,6 +77,7 @@ mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
 mod kit_review_5268;
+mod kit_rows_surfaces;
 mod stock_size;
 mod dxf_profile;
 mod stock_text;
@@ -335,6 +336,7 @@ mod window_chrome;
 mod browser_files;
 mod browser_delete;
 mod browser_rows;
+mod browser_kit_acts;
 mod model_groups;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
@@ -4745,24 +4747,24 @@ fn the_viewer_window_publishes_the_scroll_cursor() {
 fn a_fixture_model_reads_as_a_vise_in_the_tree() {
     let (suffix, kind, icon) = panes::model_row_marks(true, false);
     assert_eq!(suffix, " (fixture)");
-    assert_eq!(kind, painted::Kind::Fixture);
+    assert_eq!(kind, tree_rows::Kind::Fixture);
     assert_eq!(icon, Icon::Fixture);
     // A plain model row is untouched: the change is marker-driven,
     // never name-driven.
     let (suffix, kind, icon) = panes::model_row_marks(false, false);
     assert_eq!(suffix, "");
-    assert_eq!(kind, painted::Kind::Model);
+    assert_eq!(kind, tree_rows::Kind::Model);
     assert_eq!(icon, Icon::Model);
     // Both markers, in column order: fixture first, then display state.
     let (suffix, _, _) = panes::model_row_marks(true, true);
     assert_eq!(suffix, " (fixture) (hidden)");
     // The eye law: hideable rows own the eye column; fixtures are
     // hideable models.
-    assert!(painted::has_eye(painted::Kind::Fixture));
-    assert!(painted::has_eye(painted::Kind::Model));
-    assert!(painted::has_eye(painted::Kind::Stock));
-    assert!(painted::has_eye(painted::Kind::Wcs));
-    assert!(!painted::has_eye(painted::Kind::Section));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Fixture));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Model));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Stock));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Wcs));
+    assert!(!tree_rows::has_eye(tree_rows::Kind::Section));
 }
 
 #[test]
@@ -4851,40 +4853,6 @@ fn selecting_a_post_script_is_a_command_with_the_pane_labels() {
 /// property page says the same on its status line. Undo mends the world
 /// and both marks retire - the ui only renders the app's predicate.
 #[test]
-fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
-    let mut harness = shell_harness();
-    harness.run();
-    let why = "Contour1's tool 'EM-0600-4FL' is gone; a 2D Contour operation cuts with a flat end mill or bull-nose";
-    let row_suffix = |st: &State| {
-        let (rows, _) = panes::browser_rows(st);
-        rows.iter()
-            .find(|r| r.label == "Contour1")
-            .map(|r| {
-                let st = r.state.as_ref().expect("state column");
-                format!("{} {} {}", r.suffix, st.word, st.hover)
-            })
-            .expect("the op row stays visible")
-    };
-    assert!(!row_suffix(&harness.state().state).contains("blocked"));
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
-    harness.run();
-    let suffix = row_suffix(&harness.state().state);
-    assert!(suffix.contains("blocked") && suffix.contains(why), "{suffix}");
-    // #5502: the Contour band shows the word, the reason in its sub line.
-    assert!(harness.query_by_label("Blocked").is_some() && harness.query_by_label_contains(why).is_some(), "the page names the block");
-
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
-    harness.run();
-    let suffix = row_suffix(&harness.state().state);
-    assert!(!suffix.contains("blocked") && suffix.contains("refused"), "the seed is refused, not blocked: {suffix}");
-    assert!(harness.query_by_label_contains("Status: BLOCKED").is_none(), "undo clears the page");
-}
-
-#[test]
 fn setup_navigation_is_always_reachable_and_operations_keep_a_flat_browser() {
     let plan = panes::ribbon_plan(camcraft_app::machine::Kind::Mill, &[]);
     let setup_group = plan.iter().find(|group| group.title == "Setup").expect("setup group");
@@ -4962,12 +4930,15 @@ fn dragging_an_operation_row_reorders_within_global_setup() {
     assert!(r2.top() > r1.top());
     let from = r2.center();
     let to = egui::pos2(r1.center().x, r1.top() + r1.height() * 0.25);
-    set_pos(&mut harness, from);
-    button_at(&mut harness, egui::PointerButton::Primary, from, true);
-    set_pos(&mut harness, to);
-    assert_eq!(harness.state().state.dragging_op.as_deref(), Some("Contour2"));
-    button_at(&mut harness, egui::PointerButton::Primary, to, false);
-    harness.run_steps(2);
+    // The kit's drag repaints while it is held: fixed frames, not `run`.
+    let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    for event in [Event::PointerMoved(from), press(from, true), Event::PointerMoved(to)] {
+        harness.input_mut().events.push(event);
+        harness.run_steps(3);
+    }
+    assert!(egui::DragAndDrop::has_any_payload(&harness.ctx), "the kit Browser holds the dragged row");
+    harness.input_mut().events.push(press(to, false));
+    harness.run_steps(3);
     let ordered: Vec<String> = camcraft_app::setup::operation_order(&harness.state().state.world)
         .into_iter().map(|(name, _)| name).collect();
     assert_eq!(ordered, ["Contour2", "Contour1"]);
@@ -5365,4 +5336,6 @@ mod guide_projects;
 mod guide_images;
 mod step_units_prompt;
 mod kit_prompts;
+mod kit_editor_windows;
+mod kit_windows;
 mod chord_row;

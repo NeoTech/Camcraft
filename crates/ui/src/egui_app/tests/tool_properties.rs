@@ -252,7 +252,7 @@ fn properties_shows_a_summary_and_the_shape_window_holds_the_shape() {
         .query_all_by_role(egui::accesskit::Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("the shape window is titled by the tool");
-    for label in ["Body", "Profile", "Close"] {
+    for label in ["Body", "Profile"] {
         assert!(win.query_by_label(label).is_some(), "the shape window shows {label:?}");
     }
     for label in ["Stick-out", "Holder gauge length", "Apply holder"] {

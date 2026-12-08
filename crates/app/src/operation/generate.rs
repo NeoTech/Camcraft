@@ -296,6 +296,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         super::wire_comp::apply(op, &comp_cond, &mut path)?;
         return Ok((path, warnings));
     }
+    // #5680: the thickest skin the program ahead may have left on a wall.
+    let prior_leave = verify_prior.as_ref().map_or(0.0, crate::rest::PriorPlan::leave);
+    // The skin law of a 3D Pocket that keeps less (its arm sets it).
+    let mut skin_law: Option<verify::LeaveLaw> = None;
     // The program ahead, cut only when a law asks (#89, #96 review).
     let mut verify_prior = super::drill_prior::PriorCell::new(verify_prior);
     // #339: the mesh law reads the tool as an upright rotating stack -
@@ -1697,6 +1701,23 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 path
             };
             let mut path = path;
+            // #5680: a wall the program ahead left a thicker skin on, above
+            // what this path's own flutes cleared there - each vertical
+            // rapid at it feeds through the skin at the plunge feed (the
+            // 3D Pocket carries no retract feed), and verify's skin law
+            // (below) judges what is left.
+            // The edge cuts the full radius from the corner up: a bull
+            // nose's corner, a ball's whole radius, a flat end mill's none.
+            let corner = match tool.kind {
+                crate::tools::ToolKind::BallNose => d * 0.5,
+                crate::tools::ToolKind::BullNose => tool.corner_r,
+                _ => 0.0,
+            };
+            skin_law = verify::LeaveLaw::of(d * 0.5, prior_leave, *stock_to_leave, tool.flute_len, corner).filter(|_| frame.is_none());
+            if let Some(law) = &skin_law {
+                let feeds = machining3d::SkinFeeds { up: pp.plunge_feed, down: pp.plunge_feed };
+                machining3d::feed_through_skin(&mut path, &material.facets, law, mask, stock_top_z, feeds);
+            }
             path.notes.extend(picked_faces.note);
             super::predrilled_entry::say(&mut path, hole_notes);
             (region, path)
@@ -2887,8 +2908,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // clear retract links (cl::unwind_c) - a limited C travel
             // cannot hold the continuous wind. Refused by name before
             // a move is planned; the Lift link style is the way back.
-            if *link_style == crate::multiaxis::RotaryLinkStyle::Spiral
-                && spindle_c.is_some()
+            // #5584: the lap+link spiral held the same law.
+            if matches!(
+                *link_style,
+                crate::multiaxis::RotaryLinkStyle::Spiral
+                    | crate::multiaxis::RotaryLinkStyle::SpiralLap
+            ) && spindle_c.is_some()
                 && let Some((c_lo, c_hi)) = super::rotary_gate::c_travel(machine_rotaries.as_ref())
             {
                 let model = machine_rotaries.as_ref().map_or("this machine", |m| m.0.as_str());
@@ -4618,6 +4643,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let reread = super::clearance_stock::Reread { stock: judged_stock, part: &material.facets, fidelity_known: stock_fidelity_known, tool: &geom, clearance: hl.clearance, excess: material.excess, under_plane: super::clearance_stock::reread_under_plane(&params) };
             super::clearance_stock::acquit(&path, mode, &reread, Some(&mut verify_prior), &mut warns);
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, stock_top_z, false, &warns);
+            // #5680: a vertical rapid through the skin the program ahead
+            // left on a wall is a rapid in stock; no prior grid acquits it
+            // (the skin is thinner than its cell), so it is judged last.
+            if let Some(law) = &skin_law {
+                verify::convict_rapids_through_leave(&path, &material.facets, law, &mut warns);
+            }
             // #2901: the first traverse comes from an unknown X/Y.
             let over = super::first_traverse::Over { stock_top: stock_top_z, fixtures: &fixture_boxes, names: &fixture_names, rotaries: super::first_traverse::rotaries_of(machine_rotaries.as_ref()), turned, clearance: hl.clearance, z_stroke };
             // #3077: a mill-turn's cross drill also answers to the upright
@@ -5249,7 +5280,7 @@ pub(super) fn contain_into(
 /// The stock to leave every solid law reads for `params` (#1628: one
 /// table, so the post's live re-judge of the kept parts reads the very
 /// number generation did).
-pub(super) fn stock_to_leave_of(params: &OpParams) -> f64 {
+pub(crate) fn stock_to_leave_of(params: &OpParams) -> f64 {
     match params {
         OpParams::Face { .. }
         | OpParams::Probe { .. }

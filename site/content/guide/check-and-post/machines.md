@@ -343,7 +343,7 @@ judge laser removal, and the post gate says so. Machine file:
 The library includes **Sodick ALC400G** (`sodick-alc400g.mch`): X/Y
 travel is 400/300 mm and U/V travel is 150/150 mm, centred on zero in
 the file. Its stated taper maximum is 25 degrees at 130 mm work height.
-The file ships an example starter set (#3214): the conditions `C110`,
+The file ships an example starter set: the conditions `C110`,
 `C120` and `C130`, guide heights 0 and 130 mm, and automatic threading.
 These are not Sodick figures. Replace them with the rows of your
 control's condition table and your machine's guide heights before you
@@ -365,7 +365,7 @@ then the first `G01`. Set Z0 at the control to the height of the upper
 head above the part. The post writes no `G20` or `G21`, because the
 LN2W control refuses `G21`: it posts millimetre documents only, and the
 unit setting of the control must be millimetres. The post writes
-a constant taper as a 4-axis program (#4075): after the `C` word it
+a constant taper as a 4-axis program: after the `C` word it
 writes `TP` (the cut's bottom above the worktable), `TN` (the cut's
 top above the worktable) and `G74`. Each cut is `G01 X Y U V`: X Y on
 the cut's bottom, U V the top minus the bottom. `G75` follows the last

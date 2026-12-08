@@ -28,7 +28,7 @@ use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::rotary_flow_guard::seg_clearance;
-use super::rotary_flow_unwrap::{lerp_at, Basis, Unwrapped};
+use super::rotary_flow_unwrap::{Basis, Unwrapped, lerp_at};
 
 /// The oracle's float allowance - the finishing kinds' own TOUCH_EPS.
 pub(super) const TOUCH: f64 = 1e-7;
@@ -106,7 +106,9 @@ fn near(boxes: &[[f64; 6]], lo: Point3, hi: Point3, reach: f64) -> Vec<usize> {
     boxes
         .iter()
         .enumerate()
-        .filter(|(_, b)| x1 >= b[0] && x0 <= b[3] && y1 >= b[1] && y0 <= b[4] && z1 >= b[2] && z0 <= b[5])
+        .filter(|(_, b)| {
+            x1 >= b[0] && x0 <= b[3] && y1 >= b[1] && y0 <= b[4] && z1 >= b[2] && z0 <= b[5]
+        })
         .map(|(i, _)| i)
         .collect()
 }
@@ -307,13 +309,21 @@ pub(super) fn flow_pass(
         boxes,
         r,
         tol,
+        what: "Rotary Flow: a flow pass",
     };
     let mut out = PassOut {
         centers: vec![p0],
         depth_capped: false,
     };
     for span in 0..knots.len() - 1 {
-        walk.flatten(knots[span], first[span], knots[span + 1], first[span + 1], 0, &mut out)?;
+        walk.flatten(
+            knots[span],
+            first[span],
+            knots[span + 1],
+            first[span + 1],
+            0,
+            &mut out,
+        )?;
     }
     Ok(out)
 }
@@ -325,6 +335,9 @@ pub(super) struct Walk<'a> {
     pub(super) boxes: &'a [[f64; 6]],
     pub(super) r: f64,
     pub(super) tol: f64,
+    /// The walker's own name for the chord-cap refusal: a flow pass,
+    /// the spiral, or one of its seam crossings.
+    pub(super) what: &'a str,
 }
 
 impl Walk<'_> {
@@ -350,8 +363,9 @@ impl Walk<'_> {
     ) -> Result<(), GenError> {
         if out.centers.len() >= CHORD_CAP {
             return Err(GenError::Invalid(format!(
-                "Rotary Flow: a flow pass needs more than {CHORD_CAP} chord stations - the picks \
-                 or the tolerance are wrong for this band"
+                "{} needs more than {CHORD_CAP} chord stations - the picks or the tolerance are \
+                 wrong for this band",
+                self.what
             )));
         }
         if depth >= CHORD_DEPTH {

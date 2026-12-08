@@ -124,6 +124,9 @@ mod multiaxis_deburr_range;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;
+// #5605: closed DXF sketch chains as area include / exclude boundaries.
+#[path = "mcp/area_sketch.rs"]
+mod area_sketch;
 // #5949: set_stock keeps the stock's placement; origin places it.
 #[path = "mcp/set_stock_placement.rs"]
 mod set_stock_placement;
