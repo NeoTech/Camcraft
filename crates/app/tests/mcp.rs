@@ -124,6 +124,9 @@ mod setup_trunnion;
 // #5949: set_stock keeps the stock's placement; origin places it.
 #[path = "mcp/set_stock_placement.rs"]
 mod set_stock_placement;
+// #6123: a path its own checks refuse is "unsafe", never "ok".
+#[path = "mcp/unsafe_not_ok.rs"]
+mod unsafe_not_ok;
 
 use camcraft_app::mcp::{self, Server};
 

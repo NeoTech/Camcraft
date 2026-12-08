@@ -526,17 +526,21 @@ pub(crate) fn ops_view(env: &Env) -> Value {
     )
 }
 
-/// One operation as the script sees it: the tree row, plus the cached
-/// path's warnings when the caller is asking for a verdict.
+/// One operation as the script sees it: the tree row with its warning
+/// counts, plus the warnings themselves when the caller is asking for a
+/// verdict. #6123: a current path with a blocking warning is "unsafe".
 pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) -> Value {
     let op = model::operation_of(&env.world, entity);
     let status = crate::operation::status_of(&env.world, entity);
+    let count = super::op_status::warning_count(&env.world, entity);
     let mut row = json!({
         "name": model::operation_label(&env.world, name, entity),
         "key": name,
         "kind": op.as_ref().map(|o| o.params.kind().info().label).unwrap_or("?"),
         "setup": op.as_ref().and_then(|o| o.setup.clone()),
-        "status": st_str(status),
+        "status": super::op_status::status_word(&env.world, entity, status, count),
+        "warning_count": count.all,
+        "blocking": count.blocking,
     });
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {

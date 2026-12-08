@@ -27,6 +27,8 @@
 //! context and every function registered inside it is dropped first.
 
 pub(crate) mod api;
+// #6123: "unsafe", never "ok", for a current path its own checks refuse.
+pub(crate) mod op_status;
 mod model_import;
 mod call;
 // #1862: `cam.importDxf` and the profile view.
