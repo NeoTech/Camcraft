@@ -105,6 +105,7 @@ mod machine_edm;
 mod machine_edm_editor;
 mod kit_table;
 mod machine_grid;
+mod machine_table;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
@@ -123,6 +124,8 @@ mod spindle_row;
 pub(crate) mod approach_page;
 mod lead_page;
 mod start_exit_rows;
+// #6098: the Geometry tab's Pick holes row.
+mod hole_pick_row;
 mod turning_start_exit_rows;
 mod predrilled_page;
 pub(crate) mod op_tabs;

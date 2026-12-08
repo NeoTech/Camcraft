@@ -95,7 +95,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     }
                 }
                 ui.separator();
-                super::machine_grid::machine_grid(ui, "machine_editor_overview", &ed.machine, u, &[], super::machine_grid::ROW_GAP);
+                super::machine_table::machine_table(ui, "machine_editor_overview", &ed.machine, u);
             });
             ui.horizontal(|ui| {
                 if button(ui, "Apply").clicked() {

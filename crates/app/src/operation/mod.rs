@@ -101,6 +101,10 @@ mod material;
 mod detect_source;
 // #2496: a drill makes its own size; a wider hole is named.
 mod drill_size;
+// #6098: one picked hole in or out of a Drill, Bore or Thread list.
+mod hole_pick;
+mod hole_pick_order;
+pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
 // #3525: a cut deeper than the flute length is named first.
 mod flute_law;
 // #3448: a mill names the radial holes it cannot reach.

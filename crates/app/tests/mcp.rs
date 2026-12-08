@@ -50,6 +50,9 @@ mod mcp_open;
 // #3449: every accepted field of a kind, optional ones and enum words.
 #[path = "mcp/hole_pattern.rs"]
 mod hole_pattern;
+// #6098: one picked hole in or out of a hole list.
+#[path = "mcp/hole_pick.rs"]
+mod hole_pick;
 // #4565: align_model_to_z_plane over AlignModelToZPlane.
 #[path = "mcp/model_align.rs"]
 mod model_align;
