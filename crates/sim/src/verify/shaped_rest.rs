@@ -289,20 +289,21 @@ fn form_limit(index: &mut SolidIndex, atoms: &[Atom], sec: Section, allow: f64, 
 }
 
 /// Samples of `t` no farther apart than `h`, with its vertices and edges.
-fn samples(t: &Triangle, h: f64, out: &mut Vec<Point3>) {
+/// Lazy: a large facet never holds its whole grid before the cap is read.
+fn samples(t: &Triangle, h: f64) -> impl Iterator<Item = Point3> + '_ {
     let e = |a: Point3, b: Point3| ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt();
     let k = ((e(t.a, t.b).max(e(t.b, t.c)).max(e(t.c, t.a)) / h).ceil() as usize).clamp(1, 4096);
-    for i in 0..=k {
-        for j in 0..=(k - i) {
+    (0..=k).flat_map(move |i| {
+        (0..=(k - i)).map(move |j| {
             let (u, v) = (i as f64 / k as f64, j as f64 / k as f64);
             let w = 1.0 - u - v;
-            out.push(Point3::new(
+            Point3::new(
                 t.a.x * w + t.b.x * u + t.c.x * v,
                 t.a.y * w + t.b.y * u + t.c.y * v,
                 t.a.z * w + t.b.z * u + t.c.z * v,
-            ));
-        }
-    }
+            )
+        })
+    })
 }
 
 /// The worst sample of one verdict: (rest, move).
@@ -338,15 +339,13 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, cutter: Cutter, tol: f6
     let (cap, eps, allow) = (sec.r + stepdown, 0.05 * tol, cx.tightened(tol));
     let mut cuts = Cuts::new(path, sec, 0.25 * tol);
     let (mut unformed, mut marks, mut missed): (Worst, Worst, Worst) = (None, None, None);
-    let (mut count, mut pts) = (0usize, Vec::new());
+    let mut count = 0usize;
     for t in facets {
         let n = t.normal();
         if n == Point3::ZERO || [t.a.z, t.b.z, t.c.z].iter().all(|z| *z < band.0 || *z > band.1) {
             continue;
         }
-        pts.clear();
-        samples(t, h, &mut pts);
-        for &p in pts.iter().filter(|p| p.z >= band.0 && p.z <= band.1) {
+        for p in samples(t, h).filter(|p| p.z >= band.0 && p.z <= band.1) {
             count += 1;
             if count > MAX_SAMPLES || n.z < -1e-6 {
                 return unjudged;
