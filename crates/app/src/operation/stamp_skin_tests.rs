@@ -146,17 +146,17 @@ fn the_downward_skin_tag_moves_only_the_stamp_behind_a_thicker_leave() {
     // #6174: behind a thicker leave the stamp differs from the one saved after #5680.
     let floor = pocket3d(15.6, 15.001, 0.6, 0.0, Entry3D::Plunge);
     let now = current_stamp(&world, TOOL, &src, &floor, "floor", None).expect("digests");
-    let after_5680 = stamp_before_6174(&world, TOOL, &src, &floor, "floor", None).expect("digests");
+    let after_5680 = crate::operation::stamp_6174::without_tag(|| current_stamp(&world, TOOL, &src, &floor, "floor", None)).expect("digests");
     assert_ne!(now, after_5680, "a cache saved after #5680 reads Stale once");
     // The #5680 salt is still in that stamp.
     assert_ne!(after_5680, stamp_before_5680(&world, TOOL, &src, &floor, "floor", None).expect("digests"));
     // No thicker leave ahead (the rough, a same leave, a 2D Pocket): the stamp stays.
     let same = pocket3d(15.6, 15.001, 0.6, 0.3, Entry3D::Plunge);
-    assert_eq!(current_stamp(&world, TOOL, &src, &same, "floor", None), stamp_before_6174(&world, TOOL, &src, &same, "floor", None));
+    assert_eq!(current_stamp(&world, TOOL, &src, &same, "floor", None), crate::operation::stamp_6174::without_tag(|| current_stamp(&world, TOOL, &src, &same, "floor", None)));
     let rough = pocket3d(80.0, 15.3, 6.0, 0.3, Entry3D::Helix);
-    assert_eq!(current_stamp(&world, TOOL, &src, &rough, "rough", None), stamp_before_6174(&world, TOOL, &src, &rough, "rough", None));
+    assert_eq!(current_stamp(&world, TOOL, &src, &rough, "rough", None), crate::operation::stamp_6174::without_tag(|| current_stamp(&world, TOOL, &src, &rough, "rough", None)));
     let flat = pocket2d();
-    assert_eq!(current_stamp(&world, TOOL, &src, &flat, "floor", None), stamp_before_6174(&world, TOOL, &src, &flat, "floor", None));
+    assert_eq!(current_stamp(&world, TOOL, &src, &flat, "floor", None), crate::operation::stamp_6174::without_tag(|| current_stamp(&world, TOOL, &src, &flat, "floor", None)));
 }
 
 #[test]

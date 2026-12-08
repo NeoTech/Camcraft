@@ -90,6 +90,7 @@ pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
 pub use failure::{GenFailure, failure_of};
 mod stamp;
+mod stamp_6174;
 mod stamp_air_stock;
 mod stamp_tool;
 pub use stamp::*;
