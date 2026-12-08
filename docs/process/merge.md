@@ -221,12 +221,20 @@ skill and this layer disagree, this layer is correct.
     does not count. A merge needs all three checks below. When a read
     fails, no merge.
   - **Which runs hold.** Go down the list from the newest run. Stop at the
-    first run whose `conclusion` is `success`: that run is green for its
-    commit and for each earlier commit of `main`. Each finished run above
-    it whose `conclusion` is not `success` holds: `failure`, `cancelled`,
-    `timed_out`, `startup_failure` and each other conclusion. If the list
-    has no `success` run, read it again with a higher `--limit`. If no read
-    shows one, no merge.
+    first green run: that run is green for its commit and for each earlier
+    commit of `main`. Each finished run above it whose `conclusion` is not
+    `success` holds: `failure`, `cancelled`, `timed_out`, `startup_failure`
+    and each other conclusion. If the list has no green run, read it again
+    with a higher `--limit`. If no read shows one, no merge.
+    - A green run has the `conclusion` `success` and its `verdict` job has
+      the conclusion `success`: `gh run view <id> --json jobs --jq
+      '.jobs[] | select(.name == "verdict") | .conclusion'`. Read this for
+      each `success` run on the way down.
+    - A `success` run whose `verdict` job is `skipped` or absent tested
+      nothing (a push that changes only docs or process paths). It is not
+      green and it does not hold. Go to the next run.
+    - `bash .github/scripts/post-merge-hold.sh` does this walk. Only exit
+      code 0 says that no run holds.
     - A run that holds with `failure` is a red main (**Red main hold**),
       except a run that **Runner stops** calls a runner stop. A run that
       holds with each other conclusion, and a runner stop, is not a red

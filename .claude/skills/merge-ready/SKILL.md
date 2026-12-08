@@ -379,6 +379,7 @@ set before merging: the plan changes.
   ```bash
   gh run list --workflow post-merge.yml --branch main --event push \
     --limit 50 --json databaseId,headSha,status,conclusion,createdAt,url
+  bash .github/scripts/post-merge-hold.sh   # which runs hold; only exit 0 is clear
   gh api repos/NeoTech/Camcraft/actions/runners --paginate --jq \
     '[.runners[] | select(.status == "online") |
       select(any(.labels[]; .name == "camcraft-post-merge"))] | length'
