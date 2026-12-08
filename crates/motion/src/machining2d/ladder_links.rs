@@ -110,13 +110,19 @@ pub(super) fn descend(
 fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, lv: &LevelWalk, tz: f64, m: &Motion) -> Cuts {
     let from = lifted_from(lv.prev_z, tz, m.links.approach.plunge_height);
     let d = plan(arm, zig, l, leg, lv.z, from, m);
-    if from <= lv.prev_z || (!stood_down(&d) && moves_clear(b, &d, l, lv.z, tz, m)) {
+    if from <= lv.prev_z {
+        return push(b, &d, l, lv.z, tz, m);
+    }
+    let clear = moves_clear(b, &d, l, lv.z, tz, m);
+    if clear && !stood_down(&d) {
         return push(b, &d, l, lv.z, tz, m);
     }
     // Only where the lift made the crossing or the stand-in (a ramp to
-    // depth, say, starts over the top on both plans).
+    // depth, say, starts over the top on both plans): the floor plan where
+    // it is clear, and where the lifted one crosses or the floor one does
+    // not stand down.
     let d0 = plan(arm, zig, l, leg, lv.z, lv.prev_z, m);
-    if (stood_down(&d0) && stood_down(&d)) || !moves_clear(b, &d0, l, lv.z, tz, m) {
+    if (clear && stood_down(&d0)) || !moves_clear(b, &d0, l, lv.z, tz, m) {
         return push(b, &d, l, lv.z, tz, m);
     }
     let n0 = b.moves_len();

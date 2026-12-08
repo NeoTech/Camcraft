@@ -87,6 +87,9 @@ already stopped its rapid at the plunge height over the material top.
 level's ramp or helix is longer by the plunge height, so a short lead or a
 tight pocket can reach a named fallback where it did not before. The
 path-kernel baselines `kernel_{bore,circular,contour,slot}_*.cl` moved with
-this change (`kernel_contour_inside_helix.cl` with the review round).
+this change (`kernel_contour_inside_helix.cl` with the review round), and
+so did the app golden `circular_ring_arcs.cl` (each level's entry rapid
+2 mm higher; the last level takes the named stand-in), which the earlier
+head left stale.
 Pinned by
 `crates/motion/tests/entry_links/level_entry_clearance.rs`.
