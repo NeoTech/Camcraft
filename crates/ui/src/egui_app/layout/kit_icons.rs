@@ -3,9 +3,10 @@
 //! the closed disclosure chevron (`chevron_right`), and since #5232 the
 //! application bar's glyphs (`home`, `settings`, `help`, `bug_report`,
 //! `heart`, `close`, and `status_warning` for the confirm prompts, #5958),
-//! since #5961 the start page's `new` and `folder`, and since #5953 the
+//! since #5961 the start page's `new` and `folder`, since #5953 the
 //! report card's and the viewport status's (`warning`, `delete`, `copy`,
-//! `status_pin`). The kit resolves them
+//! `status_pin`) and since #5952 the Browser row's marks (`eye`,
+//! `suppress`, `row_warning`, `error`). The kit resolves them
 //! from the icon set that the host installs; with none installed it paints
 //! nothing, and a kit drop-down looked like a number field. CamCraft
 //! installs a set of its own with only these masters, not SolidCraft's
@@ -13,7 +14,8 @@
 //! Provenance: the Tabler Icons `chevron-down` / `chevron-right` geometry
 //! (MIT, assets/ui/LICENSES.md), drawn through SolidCraft's public kit
 //! icon API (used with the maintainers' permission, decision 655). The
-//! application bar glyphs are our own simple strokes on the kit's grid.
+//! application bar and Browser glyphs are our own simple strokes on the
+//! kit's grid.
 //! `icons.rs` lists these masters (`KIT_GLYPHS`)
 //! and re-exports the install, so it references every icon of the UI.
 
@@ -36,6 +38,12 @@ const HEART: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 6
 const STATUS_WARNING: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 10L55 50L9 50Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M32 26L32 38" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none"/><circle cx="32" cy="44" r="2.5" fill="currentColor"/></svg>"#;
 const CLOSE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M20 20L44 44M44 20L20 44" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 
+/// #5952: the Browser row's eye (shown, hidden) and its state marks, our
+/// own strokes on the 64 grid.
+const EYE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M6 32A30 22 0 0 1 58 32A30 22 0 0 1 6 32Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="32" cy="32" r="8" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const SUPPRESS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M6 32A30 22 0 0 1 58 32A30 22 0 0 1 6 32Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M12 12L52 52" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const ROW_WARNING: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 8L58 54L6 54Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M32 24L32 38" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="32" cy="46" r="3" fill="currentColor"/></svg>"#;
+const ERROR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M22 22L42 42M42 22L22 42" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 /// #5961: the start page's tiles, our own strokes on the 64 grid.
 const NEW: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M38 10L16 10L16 54L48 54L48 20ZM38 10L38 20L48 20M32 28L32 44M24 36L40 36" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const FOLDER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M8 18L8 50L56 50L56 24L30 24L24 16L8 16Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
@@ -67,12 +75,16 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[6], "flat", HEART),
         (KIT_GLYPHS[7], "flat", CLOSE),
         (KIT_GLYPHS[8], "flat", STATUS_WARNING),
-        (KIT_GLYPHS[9], "flat", NEW),
-        (KIT_GLYPHS[10], "flat", FOLDER),
-        (KIT_GLYPHS[11], "flat", WARNING),
-        (KIT_GLYPHS[12], "flat", DELETE),
-        (KIT_GLYPHS[13], "flat", COPY),
-        (KIT_GLYPHS[14], "flat", STATUS_PIN),
+        (KIT_GLYPHS[9], "flat", EYE),
+        (KIT_GLYPHS[10], "flat", SUPPRESS),
+        (KIT_GLYPHS[11], "flat", ROW_WARNING),
+        (KIT_GLYPHS[12], "flat", ERROR),
+        (KIT_GLYPHS[13], "flat", NEW),
+        (KIT_GLYPHS[14], "flat", FOLDER),
+        (KIT_GLYPHS[15], "flat", WARNING),
+        (KIT_GLYPHS[16], "flat", DELETE),
+        (KIT_GLYPHS[17], "flat", COPY),
+        (KIT_GLYPHS[18], "flat", STATUS_PIN),
     ],
     aliases: &[],
     icon_accents: &[],

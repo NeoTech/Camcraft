@@ -22,6 +22,15 @@ pub(super) use super::pocket_plan::non_sliver_center;
 use super::predrilled::PreHole;
 pub use super::pocket_strategy::PocketStrategy;
 
+/// The posting lattice floor for a 2D Pocket step (#6048). The CL
+/// stream snaps to a 1 um lattice (`crate::cl::moves::lattice`), every
+/// shipped post formats lengths at three decimals (mm), and the CNC
+/// stream writes integer microns. A step below 1 um therefore posts
+/// moves whose rounded endpoints are the same word - zero-length motion
+/// the machine cannot execute. The door in `validate` refuses a smaller
+/// step by name rather than post it.
+const MIN_STEP: f64 = 1e-3;
+
 
 /// 2D pocketing: clear every bit of material inside a region down to
 /// `bottom_z`. Islands (region holes) are never entered; the cutter
@@ -175,6 +184,22 @@ impl PocketParams {
                     "optimal load must be in (0, 50] % of the tool diameter".into(),
                 ));
             }
+        }
+        // #6048: the posting lattice. A step below 1 um posts moves whose
+        // rounded endpoints are the same word - zero-length motion the
+        // machine cannot execute. Refuse it by name, before any geometry,
+        // rather than post it. One rule for the class: every strategy's
+        // passes are spaced by `tiling_step`, so a step below the lattice
+        // zeroes the link under it - the converging rings (#5980) and the
+        // straight Zigzag rows alike. `tiling_step` is the one step both
+        // sources feed: the optimal-load step (Adaptive, Offset rings) and
+        // the stepover (Waterline, Zigzag, Auto).
+        let step = self.tiling_step();
+        if step < MIN_STEP {
+            let what = if self.strategy.steps_by_load() { "optimal-load step" } else { "stepover" };
+            return Err(GenError::Invalid(format!(
+                "{what} {step} mm is below the {MIN_STEP} mm posting lattice - it would post moves that round to the same word"
+            )));
         }
         Ok(())
     }

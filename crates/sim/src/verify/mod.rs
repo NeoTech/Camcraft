@@ -174,9 +174,12 @@ pub use crate::tools::ToolGeom;
 
 
 mod air;
+// #5747: the opening traverse from the tool-change position against each 'Do not touch' item.
+mod avoid_approach;
 mod avoid_links;
 mod avoid_poly;
 
+pub use avoid_approach::{ApproachLow, avoid_approach_low, avoid_approach_low_posed};
 pub use avoid_links::{AVOID_LINK_GAP, elevate_rapid_links};
 pub mod avoid;
 mod axis_door;

@@ -28,7 +28,9 @@ use super::*;
 /// 5 (#5640): a pocket-family include that adds no area refuses by name
 /// (`INCLUDE_ADDS_NOTHING`) instead of cutting the whole area; a cache from
 /// the 4 law (#5781 only) reads Stale and the post refuses it.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 5;
+/// 6 (#6048): a 2D Pocket step below the 1 um posting lattice is refused
+/// by name; a cache with the old zero-word moves reads Stale.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 6;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,

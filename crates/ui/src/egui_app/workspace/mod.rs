@@ -17,6 +17,7 @@
 mod cards;
 mod convert;
 mod engine;
+pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
 mod fold_header;
 mod fold_state;

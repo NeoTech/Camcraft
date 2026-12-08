@@ -76,8 +76,9 @@ fn escape_closes_the_dialog_without_a_command() {
     assert!(h.state().pending.is_empty(), "Escape queues no command");
 }
 
-/// The header's close button (the kit's, named by its word from the kit
-/// text catalog, #5958) closes the dialog and queues nothing.
+/// The header's close button (the kit's, named by its word from the one
+/// kit catalog list, `layout/kit_text.rs`, #5958) closes the dialog and
+/// queues nothing.
 #[test]
 fn the_header_close_button_closes_the_dialog() {
     let mut h = open();

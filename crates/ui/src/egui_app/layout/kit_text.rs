@@ -1,6 +1,8 @@
 //! The words that SolidCraft's kit reads by id: the view compass's hover
 //! text (#5963) and (#5953) the report card's Delete / Report / Copy
-//! details and the viewport status's close and details buttons. This is
+//! details and the viewport status's close and details buttons, and
+//! (#5957) the Settings window's search field, its empty result, Restore
+//! page defaults and the title bar's close button. This is
 //! the shell's one catalog list: the kit keeps only the first list
 //! installed, so every id the shell's kit widgets read is here. The kit has no text of its own for them (its host
 //! installs the catalog), so without one a button reads its id. #5958: the
@@ -32,6 +34,9 @@ const ENGLISH: &str = r#"{
   "ui.viewport_status_clear": "{name} cannot be cleared",
   "ui.viewport_status_clear_hint": "Issues go when their cause is fixed",
   "ui.viewport_status_key": "Details of {name}",
+  "prefs.search": "Search settings",
+  "prefs.search_empty": "No setting matches",
+  "prefs.restore_page_defaults": "Restore page defaults",
   "ui.close": "Close"
 }"#;
 
@@ -60,6 +65,9 @@ mod tests {
             "ui.viewport_status_clear",
             "ui.viewport_status_clear_hint",
             "ui.viewport_status_key",
+            "prefs.search",
+            "prefs.search_empty",
+            "prefs.restore_page_defaults",
             "ui.close",
         ] {
             let text = solidcraft_ui_text::format(id, &[("name", "Issues"), ("axis", "Z")]);

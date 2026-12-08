@@ -222,6 +222,10 @@ fn post_per_op_with(
         })
     };
     let mut report = crate::posting::verification_report_by(world, &voice);
+    // PR #5824 review: the opening traverse in each op's own script's order.
+    report.problems.extend(crate::operation::avoid::script_avoid_problems(world, &|declared| {
+        script(&crate::setup::effective(world, declared).unwrap_or_default()).map(|(_, c)| c)
+    }));
     report.problems.splice(0..0, unserved);
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
