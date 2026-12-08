@@ -259,10 +259,15 @@ pub(super) fn wall_ramp(b: &mut PathBuilder, eng: &Engage, s: &Step, tz: f64, le
     // to `tz` first, so its ramp starts the plunge height over the floor
     // above (capped at `tz`), never on that floor.
     let fresh_top = s.first || s.prev_z >= p.clearance_z;
-    let top = if fresh_top { p.entry_top().min(s.prev_z) } else { s.prev_z };
-    let cap = if fresh_top { s.prev_z } else { tz.max(s.prev_z) };
-    let from = (top + a.plunge_height).min(cap);
-    let zf = if a.ramp_to_depth { (p.entry_top() + a.plunge_height).min(cap) } else { from };
+    let (from, zf) = if fresh_top {
+        let top = p.entry_top().min(s.prev_z);
+        let from = (top + a.plunge_height).min(s.prev_z);
+        (from, if a.ramp_to_depth { (p.entry_top() + a.plunge_height).min(s.prev_z) } else { from })
+    } else {
+        let cap = tz.max(s.prev_z);
+        let from = (s.prev_z + a.plunge_height.max(0.0)).min(cap);
+        (from, if a.ramp_to_depth { (p.entry_top() + a.plunge_height).min(cap).max(s.prev_z) } else { from })
+    };
     let angle = if a.ramp_zigs() {
         a.ramp_angle
     } else if !s.first && p.links.transition == Some(Entry3D::Ramp) {
@@ -271,5 +276,43 @@ pub(super) fn wall_ramp(b: &mut PathBuilder, eng: &Engage, s: &Step, tz: f64, le
         DEFAULT_RAMP_ANGLE
     };
     let cur = b.at();
-    zig_segs_onto(b, s.e2, lead, walk, Point2::new(cur.x, cur.y), tz, zf, s.z, angle, a.ramp_max_len, p.tolerance, a.descent_feed(p.feed))
+    let leg = Point2::new(cur.x, cur.y);
+    let fd = a.descent_feed(p.feed);
+    let go = |b: &mut PathBuilder, leg: Point2, zf: f64| {
+        zig_segs_onto(b, s.e2, lead, walk, leg, tz, zf, s.z, angle, a.ramp_max_len, p.tolerance, fd)
+    };
+    if fresh_top || zf <= s.prev_z {
+        return go(b, leg, zf);
+    }
+    // #6138: the lifted ramp runs through the cut band over the floor
+    // above, where it can cross the ramp of the level above (the verifier's
+    // Crossing law). Then the ramp starts on that floor as before and the
+    // band over its start is fed straight down at the plunge feed, named.
+    let n0 = b.moves_len();
+    let crosses = |t: &PathBuilder| t.moves().get(n0..).is_none_or(|new| super::arc_cross::moves_cross_prior(new, b.moves()));
+    let mut lifted = b.clone();
+    let lifted_fits = go(&mut lifted, leg, zf);
+    let lifted_clear = lifted_fits && !crosses(&lifted);
+    let mut floor = b.clone();
+    let floor_clear = !lifted_clear && go(&mut floor, leg, s.prev_z) && !crosses(&floor);
+    if lifted_clear {
+        *b = lifted;
+        return true;
+    }
+    if !floor_clear {
+        // The ramp from the floor crosses (or does not fit) as well: the
+        // lifted ramp where it fits, else nothing and the caller grazes.
+        return lifted_fits && go(b, leg, zf);
+    }
+    b.note_once(LIFTED_CROSS_NOTE);
+    if leg.x != s.e2.x || leg.y != s.e2.y {
+        b.push(MoveKind::Rapid, Point3::new(s.e2.x, s.e2.y, tz), None);
+    }
+    b.push(MoveKind::Rapid, Point3::new(s.e2.x, s.e2.y, from), None);
+    b.push(MoveKind::Plunge, Point3::new(s.e2.x, s.e2.y, s.prev_z), Some(a.plunge(p.plunge_feed)));
+    go(b, s.e2, s.prev_z)
 }
+
+/// The note of the wall ramp's crossing stand-in (#6138).
+const LIFTED_CROSS_NOTE: &str =
+    "entry: a ramp from the plunge height over the level above crosses an earlier ramp - fed straight down to the level above first";
