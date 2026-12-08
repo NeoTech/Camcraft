@@ -15,6 +15,7 @@ use crate::links::{CLEARANCE_PLANE, Link, LinkTally, Links, NOT_PROVED, TOO_LONG
 
 use super::arcs::Seg;
 use super::descent::{Cuts, Lvl, entry_restart, feed_down, plan, push, restart, start};
+use super::descent_dive::moves_clear;
 use crate::plunge_law;
 use super::levels::{Cert, Motion};
 use super::slots::chord_clears;
@@ -71,8 +72,7 @@ pub(super) fn descend(
     match cert {
         Some(cen) => {
             let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top, lift_mat_top: lv.lift_mat_top };
-            let d = plan(arm, zig, &l, leg, lv.z, lv.prev_z, m);
-            push(b, &d, &l, lv.z, tz, m)
+            push_lifted(b, arm, zig, &l, leg, lv, tz, m)
         }
         None => {
             let Some(e) = lv.pass.first() else {
@@ -96,6 +96,51 @@ pub(super) fn descend(
             Vec::new()
         }
     }
+}
+
+/// #6138 (the 2D twin of #3671): the plane a lower level's descent starts
+/// from after a lift to `tz` - the floor of the level above plus the plunge
+/// height, never above `tz`. The rapid down from `tz` stops there and the
+/// rest is a feed. The tool that stays on the floor (`tz` at or under
+/// `prev_z`: keep down, the first level at clearance) starts at `prev_z`.
+fn lifted_from(prev_z: f64, tz: f64, m: &Motion) -> f64 {
+    let h = m.links.approach.plunge_height;
+    if tz > prev_z && h.is_finite() && h > 0.0 { (prev_z + h).min(tz) } else { prev_z }
+}
+
+/// The note of [`push_lifted`]'s stand-in.
+const LIFTED_CROSS_NOTE: &str =
+    "entry: a descent from the plunge height over the level above crosses an earlier entry - fed straight down to the level above first";
+
+/// Plan and post a lower level's descent from [`lifted_from`] after a lift
+/// to `tz`. The band between the floor above and the plunge height over it
+/// is cut air, but an arm that runs through it can cross an earlier entry
+/// of a different shape there (the verifier's Crossing law). Then the arm
+/// starts on the floor above as before, and the band over its start is
+/// fed straight down at the plunge feed, named: never a rapid to the floor.
+#[allow(clippy::too_many_arguments)]
+fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, lv: &LevelWalk, tz: f64, m: &Motion) -> Cuts {
+    let from = lifted_from(lv.prev_z, tz, m);
+    let d = plan(arm, zig, l, leg, lv.z, from, m);
+    if from <= lv.prev_z || moves_clear(b, &d, l, lv.z, tz, m) {
+        return push(b, &d, l, lv.z, tz, m);
+    }
+    // Only where the lift made the crossing (a ramp to depth, say, starts
+    // over the top on both plans).
+    let d0 = plan(arm, zig, l, leg, lv.z, lv.prev_z, m);
+    if !moves_clear(b, &d0, l, lv.z, tz, m) {
+        return push(b, &d, l, lv.z, tz, m);
+    }
+    let d = d0;
+    let s = start(&d, l, leg, m);
+    b.note_once(LIFTED_CROSS_NOTE);
+    let cur = b.at();
+    if cur.x != s.x || cur.y != s.y {
+        b.push(MoveKind::Rapid, Point3::new(s.x, s.y, tz), None);
+    }
+    b.push(MoveKind::Rapid, Point3::new(s.x, s.y, from), None);
+    b.push(MoveKind::Plunge, Point3::new(s.x, s.y, lv.prev_z), Some(m.links.approach.plunge(m.plunge_feed)));
+    push(b, &d, l, lv.z, lv.prev_z, m)
 }
 
 /// The level change, by the user's level link.
@@ -145,7 +190,9 @@ pub(super) fn level_link(
                 Err(why) => {
                     st.tally.lift(why, at, lv.prev_z);
                     lift(b, m.hop_z);
-                    push(b, &d, &l, lv.z, m.hop_z, m)
+                    // #6138: the stay-down plan started on the floor; after
+                    // the lift it starts at the plunge height over it.
+                    push_lifted(b, arm, zig, &l, at, lv, m.hop_z, m)
                 }
             }
         }

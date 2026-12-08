@@ -255,11 +255,14 @@ pub(super) fn wall_ramp(b: &mut PathBuilder, eng: &Engage, s: &Step, tz: f64, le
     let p = eng.p;
     let a = &p.links.approach;
     // The bore side's heights, read the same way: the plane above, or the
-    // top of the cut on the first engagement.
+    // top of the cut on the first engagement. #6138: a lower level lifted
+    // to `tz` first, so its ramp starts the plunge height over the floor
+    // above (capped at `tz`), never on that floor.
     let fresh_top = s.first || s.prev_z >= p.clearance_z;
     let top = if fresh_top { p.entry_top().min(s.prev_z) } else { s.prev_z };
-    let from = if fresh_top { (top + a.plunge_height).min(s.prev_z) } else { s.prev_z };
-    let zf = if a.ramp_to_depth { (p.entry_top() + a.plunge_height).min(s.prev_z) } else { from };
+    let cap = if fresh_top { s.prev_z } else { tz.max(s.prev_z) };
+    let from = (top + a.plunge_height).min(cap);
+    let zf = if a.ramp_to_depth { (p.entry_top() + a.plunge_height).min(cap) } else { from };
     let angle = if a.ramp_zigs() {
         a.ramp_angle
     } else if !s.first && p.links.transition == Some(Entry3D::Ramp) {
