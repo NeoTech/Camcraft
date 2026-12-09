@@ -91,6 +91,7 @@ impl SetOperationGeometry {
         // same command - one undo takes back the pick and the seed.
         params = crate::operation::slot_from_picks(world, prev.setup.as_deref(), &params, src_items(&src)).unwrap_or(params);
         super::gates::slot_gate(world, prev.setup.as_deref(), &src, &params, &prev.tool)?;
+        let explicit_rows = overrides.is_some();
         if let Some(ovs) = overrides {
             match &mut params {
                 OpParams::Contour { chain_overrides, .. } => {
@@ -109,6 +110,13 @@ impl SetOperationGeometry {
                 }
                 _ => {}
             }
+        }
+        if !explicit_rows { crate::operation::reconcile_chain_rows(world, &src, &mut params); }
+        let side_issue = if explicit_rows {
+            crate::operation::side_pick_sane(world, &params, &src)
+        } else { crate::operation::side_sane(world, &params, &src) };
+        if let Some(why) = side_issue {
+            return Err(CommandError::Invalid(why));
         }
         if !prev.area.do_not_touch.is_empty()
             && let Some(why) = crate::operation::avoid_overlap_issue(
@@ -137,7 +145,7 @@ fn src_items(src: &SrcRef) -> &[GeoSel] {
 /// is solid, has geometry to select from, and the feature id resolves
 /// right now (interactive adds never queue a stale pick; ids that
 /// vanish later go Stale at read time, not Invalid at load).
-fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
+pub(crate) fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
     if g.entity.is_empty() {
         return Err(CommandError::Invalid(
             "a selected feature names no entity".into(),

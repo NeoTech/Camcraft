@@ -64,6 +64,7 @@ fn thread_stamp_follows_every_pass_control() {
         allowance: 0.02,
         spindle_reverse: true,
         cutter_left: true,
+        starts: 2,
     };
     let b = digest(&world, &thread(base));
     assert_ne!(b, PRE_988_DIGEST, "a stated pass control moves the stamp");
@@ -74,6 +75,9 @@ fn thread_stamp_follows_every_pass_control() {
         ("allowance", ThreadPasses { allowance: 0.03, ..base }),
         ("spindle_reverse", ThreadPasses { spindle_reverse: false, ..base }),
         ("cutter_left", ThreadPasses { cutter_left: false, ..base }),
+        // #4740: the start count sets the lead.
+        ("starts", ThreadPasses { starts: 1, ..base }),
+        ("starts", ThreadPasses { starts: 3, ..base }),
     ];
     for (field, v) in variants {
         assert_ne!(digest(&world, &thread(v)), b, "{field} must move the stamp");
@@ -116,4 +120,10 @@ fn threading_stamp_keeps_dips_and_existing_controls_after_split() {
     assert_ne!(digest(&world, &params(ThreadInfeed::default(), right)), b, "disabling dips must move the stamp");
     assert_ne!(digest(&world, &params(base, crate::cl::ThreadHand::Left)), b, "main's hand bytes must remain");
     assert_ne!(digest(&world, &params(ThreadInfeed { repeat_each_depth: true, ..base }, right)), b, "main's repeat bytes must remain");
+    // #4740: the start count sets the lead, alone and beside another control.
+    assert_ne!(digest(&world, &params(ThreadInfeed { starts: 2, ..base }, right)), b, "starts must move the stamp");
+    let one = digest(&world, &params(ThreadInfeed::default(), right));
+    let two = digest(&world, &params(ThreadInfeed { starts: 2, ..ThreadInfeed::default() }, right));
+    let three = digest(&world, &params(ThreadInfeed { starts: 3, ..ThreadInfeed::default() }, right));
+    assert!(one != two && two != three, "each start count has its own stamp");
 }

@@ -224,6 +224,13 @@ impl OpParams {
                     w(h, passes.allowance);
                     h.write_u8(u8::from(passes.spindle_reverse));
                     h.write_u8(u8::from(passes.cutter_left));
+                    // #4740: the start count sets the lead - bytes only
+                    // for a multi-start thread, so every earlier pass
+                    // control keeps its digest.
+                    if passes.starts != 1 {
+                        h.write_u8(0xE9);
+                        h.write_u8(passes.starts);
+                    }
                 }
                 wh(h, *clearance_z);
                 wh(h, *top_z);

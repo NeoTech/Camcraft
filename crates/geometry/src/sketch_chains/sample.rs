@@ -49,6 +49,18 @@ impl<'a> SketchChainRef<'a> {
         }
     }
 
+    /// Whether the canonical open walk runs against its first input primitive.
+    /// Primitive import order establishes direction for inconsistent pieces.
+    /// Deferred block contents follow direct drawing entities; inspect the
+    /// preview or drawn endpoints when primitive directions disagree.
+    /// Canonical samples and identity deliberately do not use this direction.
+    #[must_use]
+    pub fn authored_reversed(self) -> bool {
+        !self.is_closed() && self.segments().iter()
+            .min_by_key(|segment| segment.primitive)
+            .is_some_and(|segment| segment.reversed)
+    }
+
     #[must_use]
     pub fn nesting(self) -> Option<&'a Result<Nesting, ChainError>> {
         match self {

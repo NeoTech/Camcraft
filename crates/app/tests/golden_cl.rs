@@ -114,6 +114,7 @@ fn contour_disc_hole_matches_golden() {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     let t = contour(&region, &p).unwrap();
     assert!(t.has_arcs(), "a fine polygon bore rim must fit to arcs");
@@ -152,6 +153,7 @@ fn contour_tangential_lead_matches_golden() {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     let t = contour(&region, &p).unwrap();
     assert!(t.has_arcs());
@@ -261,6 +263,7 @@ fn contour_plate_with_hole_matches_golden() {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     let t = contour(&plate_with_hole(), &p).unwrap();
     write_golden("contour_plate_with_hole.cl", &gen_to_cltext(&t));
@@ -324,6 +327,7 @@ fn contour_plate_with_hole_blended_matches_golden() {
         blend_turns: true, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     let t = contour(&plate_with_hole(), &p).unwrap();
     let sharp = contour(&plate_with_hole(), &ContourParams { blend_turns: false, ..p }).unwrap();
@@ -657,6 +661,7 @@ fn finish3d_waterline_cone() {
             stepover: None,
             tool_diameter: 6.0,
             tolerance: 0.1,
+            chord_tolerance: None,
             clearance_z: 25.0,
             retract_z: None,
             top_z: 16.0,
@@ -714,6 +719,7 @@ fn finish3d_scallop_plateau() {
             stepover: None,
             tool_diameter: 6.0,
             tolerance: 0.1,
+            chord_tolerance: None,
             clearance_z: 25.0,
             retract_z: None,
             top_z: 10.0,
@@ -767,6 +773,7 @@ fn finish3d_ramp_parallel_plateau() {
         stepover: None,
         tool_diameter: 6.0,
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: 25.0,
         retract_z: None,
         top_z: 10.0,
@@ -840,6 +847,7 @@ fn finish3d_radial_dome() {
             stepover: None,
             tool_diameter: 6.0,
             tolerance: 0.1,
+            chord_tolerance: None,
             clearance_z: 25.0,
             retract_z: None,
             top_z: 12.0,
@@ -889,6 +897,7 @@ fn finish3d_spiral_plateau() {
             stepover: None,
             tool_diameter: 6.0,
             tolerance: 0.1,
+            chord_tolerance: None,
             clearance_z: 25.0,
             retract_z: None,
             top_z: 10.0,
@@ -938,6 +947,7 @@ fn finish3d_contour_plateau() {
             stepover: None,
             tool_diameter: 6.0,
             tolerance: 0.1,
+            chord_tolerance: None,
             clearance_z: 25.0,
             retract_z: None,
             top_z: 10.0,
@@ -1005,6 +1015,7 @@ fn finish3d_project_dome() {
             stepover: None,
             tool_diameter: 6.0,
             tolerance: 0.1,
+            chord_tolerance: None,
             clearance_z: 25.0,
             retract_z: None,
             top_z: 12.0,
@@ -1061,6 +1072,9 @@ fn plasma_plate_with_holes_matches_golden() {
         model_excess: 0.0,
         file_tolerance: false,
         rules: Default::default(),
+        tabs: None,
+        leads: Default::default(),
+        finish: Default::default(),
     };
     let path = plasma_profile(&loops, &[], &part, &p).unwrap();
     let text = gen_to_cltext(&path);
@@ -1098,7 +1112,7 @@ fn waterjet_tabbed_plate_with_holes_matches_golden() {
         lead_in: 3.0,
         lead_out: 2.0,
         open_side: OpenSide::Center,
-        tabs: Some(JetTabs { count: 2, width: 2.0, at: vec![Point2::new(60.0, 0.0), Point2::new(60.0, 80.0)] }),
+        tabs: Some(JetTabs { count: 2, width: 2.0, at: vec![Point2::new(60.0, 0.0), Point2::new(60.0, 80.0)], ..Default::default() }),
         pierce_time: 1.5,
         abrasive_delay: 0.5,
         linearize: None,
@@ -1107,6 +1121,7 @@ fn waterjet_tabbed_plate_with_holes_matches_golden() {
         cut_z: 6.0,
         model_excess: 0.0,
         voice: camcraft_motion::sheet::Voice::WATERJET,
+        finish: Default::default(),
     };
     let path = waterjet_profile(&loops, &[], &part, &p).unwrap();
     assert!(path.notes.iter().any(|n| n.contains("3 hole(s), 2 tab(s)), 5 pierce(s)")), "{:?}", path.notes);

@@ -12,6 +12,7 @@ use camcraft_app::operation;
 use crate::actions;
 use crate::state::{CommandKind, State, TreeMenuTarget, UiTarget};
 
+use super::browser_kit::Drawn;
 use super::browser_tree::Leaf;
 use super::tree_entry;
 use super::theme::Tokens;
@@ -26,6 +27,8 @@ const MENU_PASTE: usize = usize::MAX - 4;
 /// through `AfterOperation::ALL`.
 const MENU_SUPPRESS: usize = usize::MAX - 5;
 const MENU_AFTER: usize = usize::MAX - 6;
+const MENU_SAVE_RECIPE: usize = usize::MAX - 7;
+const MENU_APPLY_RECIPE: usize = usize::MAX - 8;
 
 /// The after-action row's text: what happens now; a click steps on.
 fn after_row_label(a: operation::AfterOperation) -> &'static str {
@@ -52,13 +55,13 @@ fn after_row_label(a: operation::AfterOperation) -> &'static str {
 /// ribbon's dropdowns (the panel is geometry, not a Widget): an Area
 /// at Foreground order, so a press on a row belongs to the row, never
 /// to the tree behind it; any other primary press closes it.
-pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect, leaves: &[Leaf]) {
+pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, drawn: &Drawn, leaves: &[Leaf]) {
     let Some(target) = state.tree_menu.clone() else {
         return;
     };
     // Models, tools and a setup's Fixtures node share the command menu.
     if matches!(target, TreeMenuTarget::Model { .. } | TreeMenuTarget::ModelGroup { .. } | TreeMenuTarget::Tool { .. } | TreeMenuTarget::Fixtures(_)) {
-        super::fixture_menu::fixture_menu(ui, state, pal, rect, leaves, &target);
+        super::fixture_menu::fixture_menu(ui, state, pal, drawn, leaves, &target);
         return;
     }
     // A setup's Operations row anchors Paste: the active setup's (the
@@ -84,6 +87,8 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
         state.retype_confirm = None;
         return;
     };
+    // No rows drawn this pass (the fonts bind first): the menu waits.
+    let Some(row) = drawn.anchor(ix) else { return };
     // #155: a Pause / Home entry's own menu (gone - the menu closes).
     let entry = match &target {
         TreeMenuTarget::Entry(n) => {
@@ -142,6 +147,9 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
     if name.is_some() {
         lines.push(("Rename operation", true, Some(MENU_RENAME)));
         lines.push(("Copy operation", true, Some(MENU_COPY)));
+        lines.push(("Save as Cut Recipe", true, Some(MENU_SAVE_RECIPE)));
+    } else if matches!(target, TreeMenuTarget::Operations) {
+        lines.push(("Apply Cut Recipe…", true, Some(MENU_APPLY_RECIPE)));
     }
     lines.push(("Paste operation", state.operation_clipboard.is_some(), Some(MENU_PASTE)));
     if name.is_some() {
@@ -182,13 +190,13 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
         lines = tree_entry::entry_lines(e);
     }
     let g = pal.dropdown();
-    let (anchor, width) = g.tree_anchor(rect, ui.ctx().content_rect(), ix, pal.row_height);
+    let (anchor, width) = g.tree_anchor(row, ui.ctx().content_rect(), 0, row.height());
     let panel = Rect::from_min_size(
         anchor,
         Vec2::new(width, lines.len() as f32 * pal.row_height),
     );
     let mut chosen: Option<usize> = None;
-    egui::Area::new(ui.id().with(("tree-menu", ix)))
+    egui::Area::new(ui.scope_id().with(("tree-menu", ix)))
         .fixed_pos(anchor)
         .order(egui::Order::Foreground)
         .movable(false)
@@ -211,7 +219,7 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
                     p.rect_filled(r, 0.0, pal.selection_bg);
                 }
                 let sense = if item.is_some() { Sense::click() } else { Sense::hover() };
-                let resp = ui.interact(r, ui.id().with(("tree-menu-row", k)), sense);
+                let resp = ui.interact(r, ui.scope_id().with(("tree-menu-row", k)), sense);
                 if item.is_some() && resp.hovered() && !is_current {
                     p.rect_filled(r, 0.0, pal.field_hover);
                 }
@@ -226,9 +234,9 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
                     (*label).to_owned()
                 };
                 let (kind, live) = if item.is_some() {
-                    (egui::WidgetType::Button, *runnable && !is_current)
+                    (egui::Role::Button, *runnable && !is_current)
                 } else {
-                    (egui::WidgetType::Label, true)
+                    (egui::Role::Label, true)
                 };
                 resp.widget_info(|| egui::WidgetInfo::labeled(kind, live, &text));
                 p.text(
@@ -257,6 +265,8 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
             // queued: the add rows of an operation or a setup's list
         } else if i == MENU_PASTE {
             actions::paste_operation(state);
+        } else if i == MENU_APPLY_RECIPE {
+            super::browser_pane::cut_recipe_dialog::open_apply(ui.ctx(), state);
         } else if let Some(name) = name {
             if i == MENU_RENAME {
                 let label = model::find_by_name(&state.world, name)
@@ -266,6 +276,8 @@ pub(super) fn tree_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect
                 actions::target(state, UiTarget::Operation(name.to_owned()));
             } else if i == MENU_COPY {
                 actions::copy_operation(state, name);
+            } else if i == MENU_SAVE_RECIPE {
+                super::browser_pane::cut_recipe_dialog::open_save(ui.ctx(), name);
             } else if i == MENU_CLEAR {
                 state.pending.push_back(CommandKind::ClearToolpath(name.to_owned()));
             } else if i == MENU_DELETE {

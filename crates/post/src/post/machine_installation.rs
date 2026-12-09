@@ -17,7 +17,9 @@ pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
             )?)));
         }
         installation::identity(m)?;
+        installation::haas_control(m)?;
         installation::tool_change(m)?;
+        installation::manual_change_verified(m)?;
         installation::max_tool_number(m)?;
         installation::work_offset_max(m)?;
         installation::d_number(m)?;
@@ -45,8 +47,14 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(mode) = m.tool_change {
         out.entry("tooling").or_insert_with(|| json!({}))["tool_change"] = json!(mode);
     }
+    if let Some(v) = m.manual_change_verified {
+        out.entry("tooling").or_insert_with(|| json!({}))["manual_change_verified"] = json!(v);
+    }
     if let Some(n) = m.max_tool_number {
         out.entry("tooling").or_insert_with(|| json!({}))["max_tool_number"] = json!(n);
+    }
+    if let Some(control) = m.haas_control {
+        out.entry("controller").or_insert_with(|| json!({}))["haas_control"] = json!(control);
     }
     if let Some(n) = m.work_offset_max {
         out.entry("controller").or_insert_with(|| json!({}))["work_offset_max"] = json!(n);
@@ -95,8 +103,16 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
         }
         props["linearAxes"] = json!(axes);
     }
+    if let Some(control) = m.pointer("/controller/haas_control").filter(|v| !v.is_null()) {
+        props["haasControl"] = control.clone();
+    }
     if let Some(mode) = m.pointer("/tooling/tool_change").and_then(Value::as_str) {
         props["toolChangeMode"] = json!(mode);
+    }
+    // #5258: the stated installation facts of a manual change, typed (both
+    // keys, both booleans) or absent. The loader refuses a malformed value.
+    if let Ok(Some(v)) = installation::manual_change_verified(m) {
+        props["manualChangeVerified"] = json!(v);
     }
     if let Some(tol) = m
         .pointer("/controller/arc_tolerance")

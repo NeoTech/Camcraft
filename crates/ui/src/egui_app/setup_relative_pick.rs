@@ -8,7 +8,9 @@
 //! Provenance: our own UI over plain shop practice (flipping a part for
 //! its second operation); no vendor material consulted.
 
-use egui::{ComboBox, DragValue, Ui};
+use egui::{ComboBox, Ui};
+
+use super::fields::numeric;
 
 use camcraft_app::setup;
 use camcraft_app::setup_align::AlignPreset;
@@ -63,7 +65,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
         // #1119: the row's label is the combo's accessible name.
         let _ = r.labelled_by(lab.id);
     });
-    let id = ui.id().with(("setup_relative_draft", name));
+    let id = ui.scope_id().with(("setup_relative_draft", name));
     let held = setup_relative::angles(&state.world, name);
     let mut draft: [f64; 3] = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || held));
     ui.horizontal(|ui| {
@@ -71,7 +73,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
         for (axis, v) in ["X", "Y", "Z"].into_iter().zip(draft.iter_mut()) {
             ui.label(axis);
             // #1119: each field names its axis.
-            let r = ui.add(DragValue::new(v).speed(1.0).range(-360.0..=360.0).suffix("°"));
+            // #5038: the seam's commit policy - focus without typing writes nothing.
+            let r = numeric::add(ui, v, -360.0..=360.0, numeric::Field { suffix: "°", ..numeric::Field::new(1.0) });
             let _ = super::fields::named(r, &format!("Turn from previous {axis}"));
         }
         if ui

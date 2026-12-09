@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use camcraft_app::commands::{
     CommandError, PostSettingsEdit, SetPostOptions, SetPostScriptOptions, SetPostSettings,
-    SetSetupNoseToAxis, SetSetupPostOptions, SetSetupPostScriptOptions,
+    SetSetupNoseToAxis, SetSetupPostOptions, SetSetupPostScriptOptions, SetSetupTrunnion,
 };
 use camcraft_app::post::options::OptionValue;
 use camcraft_app::schema::{PostOptions, PostRef};
@@ -206,9 +206,42 @@ impl State {
         }
     }
 
-    /// Ask where to write `setup`'s tool list, then write it.
+    /// #3592: `setup` states (or clears) its trunnion pivot and work datum.
+    pub(super) fn set_setup_trunnion(
+        &mut self,
+        setup: &str,
+        pivot: Option<[f64; 3]>,
+        datum: Option<camcraft_app::setup_trunnion::WorkDatum>,
+    ) {
+        match SetSetupTrunnion::new(&self.world, setup, pivot, datum) {
+            Ok(c) => {
+                self.history.execute(&self.world, c);
+                self.doc_version += 1;
+                self.status = if pivot.is_none() && datum.is_none() {
+                    format!("{setup} states no trunnion mount: the machine file's pivot is used")
+                } else {
+                    format!("{setup} states its trunnion mount")
+                };
+            }
+            Err(err) => self.refuse(ErrorScope::Setup, format!("trunnion mount not changed: {err}")),
+        }
+    }
+
+    /// Ask where to write `setup`'s tool list, then write it; in the
+    /// browser, download it as CSV.
     pub(super) fn tool_list_export_dialog(&mut self, setup: Option<String>) {
         let stem = setup.clone().or_else(|| setup::effective(&self.world, None)).unwrap_or_else(|| "setup".to_owned());
+        if self.browser_build {
+            // #1437: the CSV the desktop writes for the same `.csv` name.
+            let name = crate::browser_files::file_name(&format!("{stem}-tools.csv"), "csv");
+            let text = tool_list_export::csv(&self.world, setup.as_deref());
+            let count = tool_list_export::rows(&self.world, setup.as_deref()).len();
+            match crate::browser_files::offer(&name, text.as_bytes(), "text/csv") {
+                Ok(()) => self.status = format!("tool list ({count} tool(s)) saved as {name} (downloaded)"),
+                Err(err) => self.status = format!("tool list download failed: {err}"),
+            }
+            return;
+        }
         let picked: Option<PathBuf> = crate::file_dialog::FileDialog::new()
             .add_filter("CSV", &["csv"])
             .add_filter("Text", &["txt"])

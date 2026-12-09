@@ -89,6 +89,8 @@ fn finish(src: SrcRef) -> Operation {
         direction_angle: 90.0,
         stepover: Some(0.5),
         tolerance: 0.05,
+        // #4627: Auto - the quarter-of-cusp chord every pre-field file fit.
+        chord_tolerance: None,
         clearance_z: Height::fixed(40.0),
         retract_z: None,
         top_z: Height::fixed(TOP + 1.0),

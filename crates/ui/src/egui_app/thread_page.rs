@@ -114,6 +114,16 @@ pub(super) fn thread_rows(ui: &mut Ui, u: Unit, pitch: &mut Option<f64>, hand: &
     hint(ui, "climb milling winds a right-hand thread up from the bottom of a hole, a left-hand one down from the top; on a boss the other way round");
 }
 
+/// The start count row (#4740) of the thread milling and threading pages.
+pub(super) fn starts_row(ui: &mut Ui, starts: &mut u8) {
+    let mut n = u32::from(*starts);
+    prop_row(ui, "Starts", |ui| {
+        int_range_row(ui, &mut n, 1..=u32::from(camcraft_app::machining2d::MAX_THREAD_STARTS));
+    });
+    *starts = u8::try_from(n).unwrap_or(*starts);
+    hint(ui, "1 is a single-start thread; more starts multiply the lead (lead = starts x pitch) and each start takes the whole pass ladder");
+}
+
 /// The Passes tab's pass-control rows (#988): the schedule, a finishing
 /// pass of its own depth, spring passes and the fit allowance.
 pub(super) fn pass_rows(ui: &mut Ui, u: Unit, passes: &mut ThreadPasses) {
@@ -130,6 +140,7 @@ pub(super) fn pass_rows(ui: &mut Ui, u: Unit, passes: &mut ThreadPasses) {
     prop_row(ui, "Spring passes", |ui| {
         int_range_row(ui, &mut passes.spring, 0..=camcraft_app::machining2d::MAX_SPRING_PASSES);
     });
+    starts_row(ui, &mut passes.starts);
     prop_row(ui, "Depth allowance", |ui| num(ui, u, &mut passes.allowance));
     hint(ui, "0 finishes on the standard depth; a positive allowance leaves that much radially for a tighter fit (at most a quarter of the depth)");
 }

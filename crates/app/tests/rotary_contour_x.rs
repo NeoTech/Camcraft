@@ -81,6 +81,7 @@ fn world(stock_diameter: f64) -> World {
     );
     let params = OpParams::RotaryContour {
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: Height::fixed(40.0),
         retract_z: Some(Height::fixed(30.0)),
         top_z: Height::fixed(14.0),

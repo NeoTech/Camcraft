@@ -297,6 +297,7 @@ pub(super) fn swarf_editor(
     u: Unit,
     tab: usize,
     tolerance: &mut f64,
+    chord_tolerance: &mut Option<f64>,
     stepover: &mut Option<f64>,
     clearance_z: &mut Height,
     retract_z: &mut Option<Height>,
@@ -338,6 +339,8 @@ pub(super) fn swarf_editor(
         axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
         prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
         hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Lines are spaced from it, so the cusp along the flank stays within it");
+        auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
+        hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
     }
     if tab == SEC_FEEDS {
         prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
@@ -359,6 +362,7 @@ pub(super) fn rotary_editor(
     u: Unit,
     tab: usize,
     tolerance: &mut f64,
+    chord_tolerance: &mut Option<f64>,
     stepover: Option<&mut Option<f64>>,
     clearance_z: &mut Height,
     retract_z: &mut Option<Height>,
@@ -394,6 +398,8 @@ pub(super) fn rotary_editor(
         rotary_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
         prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
         hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Stations and lines follow from it, so the cusp under the ball stays within it");
+        auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
+        hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
     }
     if tab == SEC_FEEDS {
         prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));

@@ -164,8 +164,9 @@ fn the_ring_ramp_holds_the_ramp_angle_on_every_piece() {
         if !run.is_empty() {
             ramps.push(run);
         }
-        // 2 rings x 12 levels (#2004: no air level at Top Z).
-        assert!(ramps.len() >= 24, "climb {climb}: {} ramps", ramps.len());
+        // 12 levels (#2004: no air level at Top Z), one ramp for each
+        // (#3755: the 2 rings of a level are one walk at depth).
+        assert!(ramps.len() >= 12, "climb {climb}: {} ramps", ramps.len());
         for r in &ramps {
             let (mut xy, mut dz) = (0.0, 0.0);
             let mut legs: Vec<f64> = Vec::new();

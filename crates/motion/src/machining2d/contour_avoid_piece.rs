@@ -3,9 +3,8 @@
 
 use camcraft_sim::verify::AvoidSpec;
 
-use crate::cl::{MoveKind, PathBuilder};
+use crate::cl::PathBuilder;
 use crate::geo2d::{Point2, Region};
-use crate::geometry::Point3;
 use crate::links::LinkTally;
 
 use super::arcs::{Seg, push_segs};
@@ -242,7 +241,7 @@ pub(super) fn push_open_piece(
             ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false);
             if b.at().z > lead_top + 1e-9 {
                 guard(b, p, e2, lead_top, p.entry_top(), "the dive onto clipped contour");
-                b.push(MoveKind::Plunge, Point3::new(e2.x, e2.y, lead_top), Some(p.plunge_feed));
+                super::axial_entry::plunge_contour(b, p, e2, lead_top, p.plunge_feed);
             }
         } else {
             // The bore side's entry room is the centre region less the

@@ -121,11 +121,7 @@ impl State {
             }
             Err(reason) => {
                 self.status = format!("post refused: {reason}");
-                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal {
-                    path: PathBuf::from(name),
-                    reason,
-                    doc_version: self.doc_version,
-                });
+                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, PathBuf::from(name), reason));
             }
         }
     }

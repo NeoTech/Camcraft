@@ -89,6 +89,11 @@ pub(super) fn req_pick_target(env: &Env, name: &str) -> Result<Entity, String> {
 
 /// One `{model, id}` pick, checked to be on a part model.
 pub(super) fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
+    pick_on(env, v, req_model)
+}
+
+/// One `{model, id}` pick whose entity passes `target`.
+pub(super) fn pick_on(env: &Env, v: &Value, target: fn(&Env, &str) -> Result<Entity, String>) -> Result<GeoSel, String> {
     let Value::Object(m) = v else {
         return Err(format!("a pick is an object {{\"model\", \"id\"}}, got {v}"));
     };
@@ -96,7 +101,7 @@ pub(super) fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
         return Err(format!("a pick has \"model\" and \"id\" only, not \"{k}\""));
     }
     let entity = req_str(m, "model")?;
-    req_model(env, entity)?;
+    target(env, entity)?;
     let feature = parse_feature_id(req_str(m, "id")?)?;
     let pick = GeoSel { entity: entity.to_owned(), feature };
     // #692: the one pick rule - an id is taken only if a click could land on it.
@@ -109,7 +114,9 @@ fn parse_chain_side(v: &Value) -> Result<Option<ChainSide>, String> {
         Value::Null => Ok(None),
         Value::String(s) if s == "inside" => Ok(Some(ChainSide::Inside)),
         Value::String(s) if s == "outside" => Ok(Some(ChainSide::Outside)),
-        other => Err(format!("\"side\" must be \"inside\", \"outside\", or null, got {other}")),
+        Value::String(s) if s == "left" => Ok(Some(ChainSide::Left)),
+        Value::String(s) if s == "right" => Ok(Some(ChainSide::Right)),
+        other => Err(format!("\"side\" must be \"inside\", \"outside\", \"left\", \"right\", or null, got {other}")),
     }
 }
 
@@ -151,8 +158,23 @@ fn contour_pick_of(env: &Env, v: &Value) -> Result<ContourPick, String> {
 
 /// A pick list: a non-empty array of `{model, id}`.
 pub(super) fn picks_of(env: &Env, v: Option<&Value>, key: &str) -> Result<Vec<GeoSel>, String> {
+    picks_on(env, v, key, req_model)
+}
+
+/// An include / exclude boundary's pick list (#5605): model features, or
+/// the sketch chains and layers of a placed DXF profile.
+pub(super) fn boundary_picks_of(env: &Env, v: Option<&Value>, key: &str) -> Result<Vec<GeoSel>, String> {
+    picks_on(env, v, key, req_pick_target)
+}
+
+fn picks_on(
+    env: &Env,
+    v: Option<&Value>,
+    key: &str,
+    target: fn(&Env, &str) -> Result<Entity, String>,
+) -> Result<Vec<GeoSel>, String> {
     match v {
-        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(|p| pick_of(env, p)).collect(),
+        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(|p| pick_on(env, p, target)).collect(),
         Some(Value::Array(_)) => Err(format!("\"{key}\" needs at least one pick")),
         None | Some(Value::Null) => Err(format!("\"{key}\" is required")),
         Some(other) => Err(format!("\"{key}\" must be an array of picks, got {other}")),
@@ -270,7 +292,7 @@ pub(super) fn geometry_view(env: &Env, key: &str) -> Result<Value, String> {
                 json!({
                     "model": o.entity,
                     "chain": o.chain.to_string(),
-                    "side": o.side.map(|s| match s { ChainSide::Inside => "inside", ChainSide::Outside => "outside" }),
+                    "side": o.side.map(ChainSide::word),
                     "reverse": o.reverse,
                 })
             })
@@ -314,7 +336,7 @@ pub(super) fn pick_list_schema(what: &str) -> Value {
 pub(super) fn s_list_features() -> Value {
     obj(
         json!({
-            "model": { "type": "string", "description": "Model or DXF profile name (see get_job)." },
+            "model": { "type": "string", "description": "Model or DXF profile name. DXF start/end stay canonical; drawn_start/drawn_end are null on closed chains. Open-chain Left/Right looks from drawn_start to drawn_end, flipped by Reverse." },
             "kinds": { "type": "array", "items": { "type": "string", "enum": ["faces", "chains", "patches", "vertices", "layers"] },
                 "description": "Which feature kinds to list; default all model kinds or sketch chains and layers." },
             "limit": { "type": "integer", "minimum": 1, "description": "Rows per kind (default 500; 25 with compact)." },
@@ -334,14 +356,14 @@ pub(super) fn s_set_geometry() -> Value {
             "operation": { "type": "string", "description": "Operation name (key or label)." },
             "picks": {
                 "type": "array",
-                "description": "The features to machine, in order. For 2D Contour on DXF profiles, sketch_chain entries may also carry optional per-chain \"side\" (\"inside\"|\"outside\"|null) and \"reverse\" (boolean) overrides.",
+                "description": "Features to machine, in order. DXF 2D Contour side: inside/outside for closed chains; left/right looking from drawn_start to drawn_end for open chains, flipped by reverse. Null keeps the default.",
                 "items": {
                     "type": "object",
                     "properties": {
                         "model": { "type": "string", "description": "The model or DXF profile the feature is on." },
                         "id": { "type": "string", "description": "A feature id from list_features: face:0x…, chain:0x…, patch:0x…, vertex:0x…, sketch_chain:<hex>, or sketch_layer:<layer>." },
-                        "side": { "type": ["string", "null"], "enum": ["inside", "outside", null], "description": "Optional per-chain side override for sketch_chain picks on 2D Contour." },
-                        "reverse": { "type": "boolean", "description": "Optional direction flip relative to operation climb for sketch_chain picks on 2D Contour." }
+                        "side": { "type": ["string", "null"], "enum": ["inside", "outside", "left", "right", null], "description": "Closed chain: inside/outside. Open chain: left/right looking from list_features drawn_start to drawn_end, flipped by reverse; offset is cutter radius plus wall stock. Null keeps the default (open centerline). 2D Contour only." },
+                        "reverse": { "type": "boolean", "description": "Reverse the drawn_start to drawn_end direction before choosing Left/Right. On unset or closed chains, flip travel relative to operation climb." }
                     },
                     "required": ["model", "id"],
                     "additionalProperties": false

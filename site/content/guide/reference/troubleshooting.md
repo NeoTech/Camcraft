@@ -211,7 +211,10 @@ shorter or slimmer tool assembly. Then regenerate.
 **Means.** After a tool change the machine does not know where the tool
 stands across the table. It first goes up or down to the clearance height,
 and then moves across to the start of the operation at that height. That
-move can pass over any part of the stock or any fixture. Here the clearance
+move can pass over any part of the stock or any fixture. (The Haas post
+goes up to the machine's safe height instead when the machine file states
+one, and comes down at the start of the operation. The check is the same.)
+Here the clearance
 height `Z<h>` is lower than the top of the stock or of a fixture (`Z<t>`),
 so the move could run into it. The check reads the whole stock as it was
 at the start and every fixture in the setup, wherever they stand, because
@@ -244,6 +247,17 @@ in the setup.
 **Fix.** Move or resize the fixture on the setup's Fixtures page, or change
 the operation so it keeps clear (a longer tool, a different approach), and
 regenerate.
+
+### `bull-nose rest unmeasured from move <n>`
+
+**Means.** The Envelope verifier checked straight, upright bull-nose cutting
+moves against the model solid for gouges (arc or tilted moves fail closed as
+gouges), but it does not measure remaining stock for bull-nose cutters. MCP
+`verify` reports this as kind `rest_unjudged`.
+
+**Fix.** Because unmeasured remaining stock is never treated as zero, this
+warning holds the post. Use a ball-nose cutter for Envelope finishing
+operations, or check the operation mode and tool kind before posting.
 
 ## Machine limits
 
@@ -284,6 +298,18 @@ the same in other words: a vise grips the stock, not the imported model.
 
 **Fix.** Move the vise clear of the stock (or fix the stock's size or
 position on the Stock page) and place it again.
+
+### `the stock band around the part ... is narrower than the tool (<d> diameter, <leave> stock to leave per wall): no cutter position fits.`
+
+**Means.** A stock-source 2D Pocket, 2D Adaptive or 2D Offset around kept
+part material cannot place the cutter anywhere in the stock strip after area
+controls and stock to leave. On a rectangular stock-and-part band, the
+message includes `(minimum side width <w>)`; curved, concave or multi-island
+bands omit that width. All lengths are in document units.
+
+**Fix.** Use a smaller tool, increase the stock margin on Setup > Stock,
+reduce stock to leave, or cut the outside of the part with a **2D Contour**
+instead.
 
 ## Tools
 
@@ -355,12 +381,32 @@ of spending unbounded time subdividing it.
 **Fix.** Repair or re-export the source geometry. A joined B-spline knot
 can be valid; an actual jump cannot be made safe by a coarse tolerance.
 
-All faces and edges of one shell share one evaluation budget. When three
-of them run out, the import stops and says: "the tessellation stopped
-after 3 faces or edges ran out of evaluations; more of the model may be
-broken". The message names the first face or edge that really tripped. A
-file with many broken faces is refused in bounded time. Fix the whole
-model, not only the named face.
+A shell that lists the same face more than once is refused when the
+shell is read, before any face is meshed. The message names the face, for
+example "face #53 is used twice". Fix the source model; do not widen a
+tolerance to get past it.
+
+### STEP import refused for a vertex off its edges
+
+**Means.** After healing, the solid still has an endpoint gap larger than
+the import limit. The limit is 0.001 mm when the file states no tolerance;
+a file that states one gets that tolerance, within 0.001 to 0.01 mm. The
+refusal states the limit it used, gives the gap and the
+coordinates of the worst-gap vertex in millimetres, for example
+`vertex (40.000000, 40.000000, 60.500000) mm`, so you can find it in the
+CAD program.
+
+**Fix.** Repair or re-export the model at that vertex.
+
+Some files are read with less trouble than before. A solid is no longer
+refused when the kernel ends a made curve on a face a rounding short of
+its edge (a Fusion ellipse edge on a corner radius). A file whose curved
+edges lie off their surfaces and that states a tolerance can be meshed
+once more at a coarser tolerance than the one asked, as far as its edge
+gaps allow. That model has reduced fidelity, and the checks treat it so;
+a file that cannot be meshed even then is refused, and the message names
+the tolerance asked. Cancelling a STEP read
+now also stops inside the curve making of a face with many edges.
 
 ### model '<model>' was `imported incomplete - <hole> - so it has walls missing and no gouge check against it can be trusted; ...`
 
@@ -525,12 +571,13 @@ and does not stay at copying. The complete text report is kept.
 ## AI Chat connection settings
 
 Open **AI Chat** from **View > Panels**. Choose a **Provider** and a
-**Model**. Desktop builds support Anthropic, OpenAI Chat and Responses,
+**Model**. Desktop builds support Anthropic, OpenAI (ChatGPT models),
 Gemini, and Ollama. All local panel presets use Ollama. The panel has
 no endpoint field. For other runtimes and external agents, see the
 [AI guide](../../automate/ai/). Cloud keys come from `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY` or `GEMINI_API_KEY` first, then the OS keychain. Keys are not saved in the project or preferences; there
-is no key-entry control in this panel yet.
+`OPENAI_API_KEY` or `GEMINI_API_KEY` first, then the OS keychain. Use
+**Set API key...** in the panel to save a key in the OS keychain; keys are
+not saved in the project or preferences.
 
 **Offline only** (in **Settings > AI**) is remembered between runs and permits only loopback
 endpoints on this computer. Turn it off to use a cloud provider. A

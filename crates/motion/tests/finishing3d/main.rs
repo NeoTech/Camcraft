@@ -2,6 +2,7 @@
 //! Provenance: Cargo's directory-suite layout; each module is a former flat suite and keeps its own
 //! header and coverage paragraph, which the gate reads through this file.
 
+mod chord_fit;
 mod crease_chord;
 mod deburr;
 mod depth_window;
@@ -18,3 +19,5 @@ mod finish3d_waterlines;
 mod link_clear;
 mod refusal_ghost_frames;
 mod scallop_ceiling;
+
+mod refused_waterline_entry;

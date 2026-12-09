@@ -64,8 +64,20 @@ pub(super) fn area_ctx(
 /// the page say the same thing.
 pub(super) const TILT_NO_DIRECTION: &str = "the 3+2 index commands no direction - its angles are not finite";
 
+/// The wrap's refusal of a picked selection under a 3+2 index (M5.1 B):
+/// generation, the preview and the pick door say the same words (#5640).
+pub(super) const TILTED_SELECTION: &str = "a tilted plane cannot yet index a picked selection - pick a whole model instead";
+
 fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_solid: bool) -> Result<AreaCtx, GenError> {
     let kind = op.params.kind();
+    if let Some(open) = &op.area.open
+        && !open.side.is_material_side()
+    {
+        return Err(GenError::Invalid(format!(
+            "Boundary {} side is for an open sketch Contour pick; choose Inside or Outside for a Boundary",
+            open.side.word()
+        )));
+    }
     if let Some(why) = area_unsupported(kind) {
         return Err(GenError::Invalid(format!("{why}; its Boundary settings must stay at their defaults")));
     }
@@ -83,9 +95,7 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
     if frame.is_some() && matches!(op.src, SrcRef::Selection(_)) {
         // The wrap's own refusal (M5.1 B), named here so the preview
         // never resolves a world-XY pick against a tilted plane.
-        return Err(GenError::Invalid(
-            "a tilted plane cannot yet index a picked selection - pick a whole model instead".into(),
-        ));
+        return Err(GenError::Invalid(TILTED_SELECTION.into()));
     }
     if !(tool_r.is_finite() && tool_r > 0.0) {
         return Err(GenError::Invalid("the tool has no usable diameter".into()));
@@ -220,6 +230,7 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
         family,
         native,
         tool_r,
+        leave: super::generate::stock_to_leave_of(&op.params),
         stock,
         blocked,
         islands,
@@ -237,7 +248,13 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
 /// exact bytes it always did.
 #[must_use]
 pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
-    let base = current_stamp(world, &op.tool, &op.src, &op.params, op_name, op.setup.as_deref())?;
+    op_stamp_at(world, op, op_name, GENERATOR_OUTPUT_VERSION)
+}
+
+/// [`op_stamp`] at an explicit generator-output version (#3704's test
+/// seam, `stamp_at`): what a document saved before a bump carries.
+pub(super) fn op_stamp_at(world: &World, op: &Operation, op_name: &str, version: u64) -> Option<GenStamp> {
+    let base = stamp_at(world, &op.tool, &op.src, &op.params, op_name, op.setup.as_deref(), version)?;
     if op.area.is_default() {
         return Some(base);
     }
@@ -293,6 +310,9 @@ pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp
             h.write_usize(g.entity.len());
             h.write(g.entity.as_bytes());
             let e = model::find_by_name(world, &g.entity)?;
+            if super::boundary_sketch::stamp_pick(world, &e, h)? {
+                continue;
+            }
             let loc = model::transform_of(world, &e).unwrap_or_default();
             for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
                 h.write(&v.to_bits().to_le_bytes());
@@ -316,7 +336,12 @@ pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp
     match &a.open {
         None => h.write_u8(0),
         Some(o) => {
-            h.write_u8(if o.side == ChainSide::Inside { 1 } else { 2 });
+            h.write_u8(match o.side {
+                ChainSide::Inside => 1,
+                ChainSide::Outside => 2,
+                ChainSide::Left => 3,
+                ChainSide::Right => 4,
+            });
             picks(&mut h, &o.picks)?;
         }
     }

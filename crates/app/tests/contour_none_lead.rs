@@ -56,6 +56,8 @@ fn contour(lead: Lead, lead_out: Option<Lead>, entry: Entry3D) -> OpParams {
         tilt: None,
         links: Links { approach, ..Links::PLANAR },
         chain_overrides: Vec::new(), picks: Default::default(),
+        finish: None,
+        finish_feed: None,
     }
 }
 

@@ -75,7 +75,9 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
         }
         if let Some(steps) = a.steps_mut() {
             let l = ui.label("Steps");
-            ui.add(egui::DragValue::new(steps).range(1..=accessory::MAX_STEPS)).labelled_by(l.id);
+            // #5038: the seam's commit policy - focus without typing writes nothing.
+            let field = super::fields::numeric::Field::new(1.0);
+            super::fields::numeric::add(ui, steps, 1..=accessory::MAX_STEPS, field).labelled_by(l.id);
             ui.end_row();
         }
         for d in a.dims_mut() {

@@ -471,9 +471,12 @@ every EDM code from the machine file's `edm.codes` - the unit word
 (`metric` / `inch`), `pickup` (`{tool}`), `reference` (`{offset}`),
 `condition` (`{id}`), `depth` (`{z}`, optionally `{f}`) and `end`. A
 code the machine does not state stops the post by its name. It writes a
-straight Sinker Burn only: a condition the machine's `edm.conditions`
-does not list, an orbit and a Sinker Side Burn are refused by name. Not
-exercised on a real EDM control.
+straight Sinker Burn and axis-aligned lateral feeds for a Sinker Side
+Burn. A lateral feed must keep a constant Z and a positive feed rate. The
+machine must provide `edm.codes.side` with `{x}`, `{y}`, `{z}` and `{f}`.
+A lateral move below the program resolution is refused. A condition the
+machine's `edm.conditions` does not list and an orbit are refused by name.
+Not exercised on a real EDM control.
 
 **Verification.** The program verdict cuts the stock with the
 electrode's face, grown by the spark gap, at every move. A body electrode
@@ -499,8 +502,12 @@ optionally orbits there to open the cavity sideways, and rapids back up.
 Choose it for a blind cavity, rib or detail a milling cutter cannot
 reach; one operation is one plunge at one point.
 
-**Picks:** none. The burn point is typed as X and Y; it is the centre of
-the electrode's face.
+**Picks:** the burn point is typed as X and Y; it is the centre of the
+electrode's face. An orbit also has optional **Orbit start stated** and
+**Orbit exit stated** rows with typed X and Y coordinates. A Sinker Side
+Burn has **Side move start stated** and **Side move exit stated** rows.
+These are typed points, not viewport picks. A straight plunge without an
+orbit does not take start or exit points.
 
 | Tab | Setting | Default |
 |---|---|---|

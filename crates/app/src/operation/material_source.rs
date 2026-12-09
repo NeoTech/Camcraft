@@ -129,7 +129,7 @@ fn source_region(
         OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => Err(GenError::Invalid("a sinker burn has no machining region".into())),
         // The plasma cut goes THROUGH the plate (#670): what it can cut
         // is the through-silhouette - a blind pocket is no torch's work.
-        OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) => {
+        OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) => {
             slice::project(&material.facets, FOOTPRINT_SAMPLES).map_err(from_slice)
         }
         // The wire cuts THROUGH the workpiece too (#532): its profile
@@ -285,7 +285,8 @@ fn source_region(
             let mut loops: Vec<Loop> = base
                 .loops()
                 .iter()
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h)))
+                // #5189: nor is an opening under a hole a wall of it.
+                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
                 .cloned()
                 .collect();
             for hole in holes {
@@ -305,7 +306,8 @@ fn source_region(
             let mut loops: Vec<Loop> = base
                 .loops()
                 .iter()
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h)))
+                // #5189: nor is an opening under a hole a wall of it.
+                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
                 .cloned()
                 .collect();
             for hole in holes {

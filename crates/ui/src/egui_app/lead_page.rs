@@ -19,7 +19,7 @@ use camcraft_app::machining2d::{PassStart, entry_advice};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::units::Unit;
 
-use super::approach_page::{arm_fields, engagement_group, feeds_group, plunge_group};
+use super::approach_page::{arm_fields, engagement_group, feed_start_group, feeds_group, plunge_group};
 use super::fields::{combo, num, num_unit};
 use super::layout::{auto_value, check_row, consequence, group, hint, prop_row, prop_row_hint};
 
@@ -33,6 +33,12 @@ fn entry_idx(e: Entry3D) -> usize {
         Entry3D::Helix => 2,
         Entry3D::Arc => 3,
     }
+}
+
+/// The name of an entry type, as the combo shows it (#5502: the Lead in /
+/// Lead out group's folded summary).
+pub(super) fn entry_name(e: Entry3D) -> &'static str {
+    ENTRY_KINDS.get(entry_idx(e)).copied().unwrap_or("")
 }
 
 fn entry_of(i: usize) -> Entry3D {
@@ -87,7 +93,11 @@ pub(super) fn leads_tab_with_retract(
     }
     group(ui, "Linking", None, |ui| linking_group(ui, u, tag, entry, links, has_retract));
     plunge_group(ui, u, &mut links.approach);
-    feeds_group(ui, u, &mut links.approach);
+    // #4720: the 2-D Contour and Pocket plunges honour a stated feed start.
+    if matches!(tag, "c" | "p") {
+        feed_start_group(ui, u, tag, &mut links.approach);
+    }
+    feeds_group(ui, u, &mut links.approach, tag == "p");
     engagement_group(ui, &mut links.approach);
 }
 

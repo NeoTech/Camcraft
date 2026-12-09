@@ -371,3 +371,7 @@ fn the_leads_tab_advises_arc_next_to_the_entry_type_for_inside_and_outside() {
         }
     }
 }
+
+// #4720: the 2D Contour and Pocket feed-start row, a sibling start row.
+#[path = "feed_start.rs"]
+mod feed_start;

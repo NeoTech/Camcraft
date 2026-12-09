@@ -94,6 +94,25 @@ fn the_library_lists_the_user_machines_first() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// #5392: the machine picker filters as the user types and Enter picks.
+#[test]
+fn machine_picker_type_to_search_filters_and_enter_mounts_the_match() {
+    let dir = user_dir("search", &[("my-mill.mch", &mill("MY MILL"))]);
+    let mut h = machine_page_on(&dir);
+    open_library(&mut h);
+    assert!(h.query_by_label("Lathe").is_some(), "an empty filter lists every machine");
+    h.event(egui::Event::Text("my m".into()));
+    h.run_steps(3);
+    let mine = entry(&dir, "my-mill.mch");
+    assert!(h.query_by_label(&library_label(&mine)).is_some(), "the match stays listed");
+    assert!(h.query_by_label("Lathe").is_none(), "the others are filtered out");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert_eq!(camcraft_app::machine::of(&st.world).0, mine.source.mount_path(), "status: {}", st.status);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn picking_a_user_machine_mounts_it_and_undo_restores_the_last() {
     let dir = user_dir("pick", &[("my-mill.mch", &mill("MY MILL"))]);
@@ -147,9 +166,7 @@ fn load_other_starts_in_the_user_machines_folder_when_it_exists() {
 fn properties_pane(h: &H) -> egui::Rect {
     h.state()
         .dock
-        .iter_leaves()
-        .find(|(_, l)| l.tabs.contains(&Tab::Properties))
-        .map(|(_, l)| l.viewport)
+        .body_of(&Tab::Properties)
         .expect("the properties leaf")
 }
 

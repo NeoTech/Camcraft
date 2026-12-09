@@ -13,7 +13,7 @@ use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Triangle;
 use crate::geometry::slice;
 use crate::machining2d::GenError;
-use crate::plasma::{plasma_profile_picked, PlasmaParams, SMALL_HOLE_DIA, SMALL_HOLE_FEED};
+use crate::plasma::{plasma_profile_on_plate, PlasmaParams, SMALL_HOLE_DIA, SMALL_HOLE_FEED};
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
@@ -45,6 +45,9 @@ pub(super) fn seed_plasma_profile(c: &Carried) -> OpParams {
         pierce_delay: None,
         picks: crate::path_picks::PathPicks::default(),
         rules: crate::plasma::PathRules::default(),
+        tabs: None,
+        leads: crate::plasma::LeadPlan::default(),
+        finish: crate::sheet::ContourFinish::default(),
     })
 }
 
@@ -89,6 +92,9 @@ pub fn plasma_params(op: &PlasmaOp, tool: &Tool, hs: &ResolvedHeights, model_exc
         model_excess,
         file_tolerance,
         rules: op.rules.clone(),
+        tabs: op.tabs.as_ref().map(super::types::JetTabsOp::to_sheet),
+        leads: op.leads.clone(),
+        finish: op.finish,
     })
 }
 
@@ -96,7 +102,8 @@ pub fn plasma_params(op: &PlasmaOp, tool: &Tool, hs: &ResolvedHeights, model_exc
 /// when the source is a selection; otherwise `base` - the model's
 /// through-silhouette - is cut whole, every ring of it a contour. The
 /// kerf may never reach `facets`' silhouette, judged with that model's
-/// excess given back (#1053).
+/// excess given back (#1053). `plate` reads the outline of the setup's
+/// stock; it is called only for an edge start (#4586).
 pub(super) fn generate_plasma(
     op: &PlasmaOp,
     tool: &Tool,
@@ -104,6 +111,7 @@ pub(super) fn generate_plasma(
     picks: Option<(Vec<Loop>, Vec<Vec<Point2>>)>,
     base: impl FnOnce() -> Result<Region, GenError>,
     (facets, model_excess, file_tolerance): (&[Triangle], f64, bool),
+    plate: impl FnOnce() -> Option<Region>,
 ) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let p = plasma_params(op, tool, hs, model_excess, file_tolerance)?;
     let part = if facets.is_empty() {
@@ -117,6 +125,26 @@ pub(super) fn generate_plasma(
         None => (base()?.loops().to_vec(), Vec::new()),
     };
     // #3334: the operation's start and exit picks, in model XY.
-    let path = plasma_profile_picked(&loops, &chains, &part, &p, &op.picks)?;
+    // #4586: an edge start leads in from off the plate (the stock outline).
+    let plate = if op.leads.edge_start { plate() } else { None };
+    let path = plasma_profile_on_plate(&loops, &chains, &part, &p, &op.picks, plate.as_ref())?;
     Ok((path, Vec::new()))
+}
+
+/// The lead door with the mounted torch (#4586): a Plasma Profile whose
+/// kerf is the torch's own is judged against that torch's diameter when
+/// it is made, edited or re-tooled. `None` for every other kind, for a
+/// tool that is no torch, and for sane leads.
+#[must_use]
+pub fn torch_leads_refusal(params: &OpParams, tool: Option<&Tool>) -> Option<String> {
+    let OpParams::PlasmaProfile(op) = params else { return None };
+    let torch = tool.filter(|t| t.kind == ToolKind::Torch).map(|t| t.diameter);
+    op.leads_refusal_with(torch)
+}
+
+/// [`torch_leads_refusal`] with the op's tool read from the world by
+/// name: the command door of every make, edit and re-tool.
+pub fn torch_gate(world: &flecs_ecs::prelude::World, params: &OpParams, tool: &str) -> Result<(), String> {
+    let def = crate::model::find_by_name(world, tool).and_then(|e| crate::model::tool_of(world, &e));
+    torch_leads_refusal(params, def.as_ref()).map_or(Ok(()), Err)
 }

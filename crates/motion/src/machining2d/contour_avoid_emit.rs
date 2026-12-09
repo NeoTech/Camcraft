@@ -44,7 +44,7 @@ pub(super) fn emit_band_avoid(
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed)
         .with_entry(p.entry, p.helix_radius)
         .with_arc_radius(p.tool_diameter)
-        .with_links(p.links, p.helix_radius);
+        .with_links_and_feed_start(p.links, p.helix_radius);
     let base_legal = band.room.as_ref().unwrap_or(&band.center);
     let prog = &band.prog;
     let hop = p.retract_z.min(p.clearance_z);

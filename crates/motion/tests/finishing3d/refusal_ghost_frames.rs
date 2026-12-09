@@ -37,6 +37,7 @@ fn finish(top_z: f64, bottom_z: f64, d: f64, steep: Option<f64>) -> Finish3DPara
         stepover: Some(d / 3.0),
         tool_diameter: d,
         tolerance: 0.05,
+        chord_tolerance: None,
         clearance_z: top_z + 15.0,
         retract_z: None,
         top_z,

@@ -18,8 +18,11 @@
 pub mod provider;
 // #1947: the tool reference and local prompt, generated from the tool table.
 pub mod catalog;
+pub mod tips;
 mod provider_calls;
 mod fallback;
+// #3425: the system prompt of a Native chat turn.
+mod native_system;
 mod nested_keys;
 mod schema_validation;
 
@@ -37,6 +40,14 @@ mod cutter_tools;
 mod cutting_tools;
 mod do_not_touch;
 mod edit;
+// #5619: a stated stepover under a strategy that spaces by load.
+mod stepover_unread;
+// #3812: external stdio MCP servers - their tools' names, and the client.
+pub mod external_tools;
+#[cfg(not(target_arch = "wasm32"))]
+mod external_child;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod external_client;
 mod features;
 mod fixture_profile_tools;
 mod fixture_tools;
@@ -45,6 +56,7 @@ mod holders;
 mod holder_dxf_tools;
 mod job;
 mod kind_fields;
+mod kind_ranges;
 mod listen;
 pub mod link;
 mod link_client;
@@ -69,6 +81,8 @@ mod order_tools;
 mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
 mod hole_pattern_tools;
+// #6098: one picked hole in or out of a hole list.
+mod hole_pick_tools;
 mod pick;
 // #979: the box pick, the viewport's Ctrl+drag box select headless.
 mod box_pick;
@@ -93,6 +107,7 @@ mod tool_rename;
 mod tool_edit;
 mod tools;
 mod wcs_circle;
+mod measure_tools;
 mod vise_tools;
 mod accessory_tools;
 mod plate_tools;
@@ -113,10 +128,14 @@ mod model_link_tools;
 // #1339: vouch for a mesh of unknown fidelity.
 mod vouch_tools;
 mod rotary_tools;
+// #3592: a setup's trunnion pivot and work datum.
+mod trunnion_tools;
 mod thread_infeed_tools;
 mod workholding_tools;
 // #3070: the guided sheet job.
 mod sheet_job_tools;
+// #3543: list_tool_catalog with a kind, diameter and text filter.
+mod tool_catalog_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
 // #3406: part-in-spindle mode and table tool stations.
@@ -129,6 +148,7 @@ mod recipe_tools;
 mod assembly_tools;
 mod component_library_tools;
 mod component_tools;
+mod component_mesh_tools;
 // #4391: edit a user holder by its shape fields (the holder form's door).
 mod holder_shape_tools;
 // #4389: holder files.

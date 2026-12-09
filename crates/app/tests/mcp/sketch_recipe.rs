@@ -232,7 +232,7 @@ fn a_recipe_profile_round_trips_the_project_file_and_edits_after_load() {
     c.ok("save_project", json!({ "path": file.display().to_string() }));
 
     let text = std::fs::read_to_string(&file).expect("saved");
-    assert!(text.contains("\"version\": 87") || text.contains("\"version\":87"), "v87 is written");
+    assert!(text.contains("\"version\": 88") || text.contains("\"version\":88"), "v88 is written");
 
     let mut d = Client::new();
     d.ok("open_project", json!({ "path": file.display().to_string() }));

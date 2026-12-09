@@ -17,6 +17,7 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::{Link, Links};
 
+use super::axial_entry::plunge_contour;
 use super::arcs::Seg;
 use super::contour::ContourParams;
 use super::contour_depth::Ladder;
@@ -67,7 +68,7 @@ fn helix_laps(dz: f64, pitch: f64) -> Option<usize> {
 /// The one plunge law (`plunge_law`) at a contour plunge onto `(xy, z)`
 /// under the material top `mat_top`.
 pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, mat_top: f64, site: &str) {
-    let cc = p.links.approach.center_cutting;
+    let cc = p.links.approach.center_cutting || !p.over_stock(xy);
     crate::plunge_law::guard(b, cc, p.tool_diameter * 0.5, xy, z, mat_top, site);
 }
 
@@ -119,7 +120,7 @@ pub(super) fn push_stay(
         Stay::Laps(laps) => push_ramp(b, poly, laps, zp, z, p.feed),
         Stay::Plunge => {
             guard(b, p, seam, z, zp, "the stay-down plunge at the seam");
-            b.push(MoveKind::Plunge, Point3::new(seam.x, seam.y, z), Some(p.plunge_feed));
+            plunge_contour(b, p, seam, z, p.plunge_feed);
         }
         Stay::Arc => {
             let tol = slack(p);
@@ -160,7 +161,7 @@ pub(super) fn push_stay(
                             seam.x, seam.y
                         ),
                     );
-                    b.push(MoveKind::Plunge, Point3::new(seam.x, seam.y, z), Some(p.plunge_feed));
+                    plunge_contour(b, p, seam, z, p.plunge_feed);
                 }
             }
         }
@@ -281,7 +282,7 @@ pub(super) fn tab_window_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2
     b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
     guard(b, p, e2, lead_top, p.entry_top(), "the dive past a tab");
     let pf = p.plunge_feed;
-    super::contour_peck::dive(b, p, e2, lead_top, uncut, hop_z, pf, |b, d| b.push(MoveKind::Plunge, Point3::new(e2.x, e2.y, d), Some(pf)));
+    super::contour_peck::dive(b, p, e2, lead_top, uncut, hop_z, pf, |b, d| plunge_contour(b, p, e2, d, pf));
 }
 
 /// A bore-side ring that follows another one at its level, entered by the
@@ -346,13 +347,18 @@ pub(super) fn ring_link(
     if cur.z < hop_z {
         b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
     }
-    if p.links.pass == Link::Clearance {
+    let clear = p.links.pass == Link::Clearance;
+    if clear {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, p.clearance_z), None);
     }
-    b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
+    // #4720: a stated feed start takes the dive from the clearance plane.
+    let stated = p.links.approach.feed_start != crate::feed_start::FeedStart::Auto;
+    if !(clear && stated) {
+        b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
+    }
     guard(b, p, e2, z, p.entry_top(), "the ring-to-ring dive at the lead-in");
-    b.push(MoveKind::Plunge, Point3::new(e2.x, e2.y, z), Some(p.plunge_feed));
+    plunge_contour(b, p, e2, z, p.plunge_feed);
     true
 }
 

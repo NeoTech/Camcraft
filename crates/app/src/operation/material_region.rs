@@ -217,9 +217,7 @@ pub fn chains_of(world: &World, op: &Operation) -> Vec<Vec<Point2>> {
         return Vec::new();
     }
     if super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
-        return super::contour_sketch::resolve_plan(world, &op.src, &op.params)
-            .map(|p| p.open_chains())
-            .unwrap_or_default();
+        return super::contour_sketch_open::preview(world, op).unwrap_or_default();
     }
     let SrcRef::Selection(items) = &op.src else {
         return Vec::new();

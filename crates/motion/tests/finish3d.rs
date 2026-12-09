@@ -202,6 +202,7 @@ fn params(top_z: f64, bottom_z: f64) -> Finish3DParams {
         stepover: None,
         tool_diameter: 2.0 * R,
         tolerance: TOL,
+        chord_tolerance: None,
         clearance_z: 25.0,
         retract_z: None,
         top_z,
@@ -1887,6 +1888,7 @@ fn a_chain_too_long_to_certify_declines_itself() {
     let f = plateau();
     let mk = |ramp| Finish3DParams {
         tolerance: 1e-4,
+        chord_tolerance: None,
         stepover: Some(0.5),
         ramp,
         ..ppattern(10.0, 0.0, FinishPattern::Parallel)

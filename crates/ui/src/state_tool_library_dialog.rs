@@ -181,6 +181,8 @@ pub struct ToolLibraryView {
     pub components: ComponentsView,
     /// #3898: the document component open in the component editor.
     pub component_edit: Option<ComponentDraft>,
+    /// #3643: the mesh body draft of that component (judge, frames).
+    pub component_mesh: Option<super::MeshDraft>,
     /// #3898: the component stack draft of the tool open in the editor.
     pub stack: Option<StackDraft>,
     /// #4337: the Recipes tab's derived lines.

@@ -254,7 +254,7 @@ pub fn machine_vote(world: &flecs_ecs::prelude::World) -> Option<String> {
 /// The Deviate verdict in one line: the clean program says so; a
 /// judged-worse program names both truths with their counts, volumes,
 /// worst depth and located XY + sim Z - the sentence a user acts on,
-/// and the test-pinned string law (`sim_readout`'s sibling). Pure, so
+/// and the test-pinned string law (`sim_place`'s sibling). Pure, so
 /// the ui tests keep its shape without a window.
 #[must_use]
 pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_app::units::Unit) -> String {
@@ -306,7 +306,7 @@ pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
 /// View: the house isometric (yaw 0.9, pitch 0.5) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(0.9, 0.5);
+    state.cam = state.cam.oriented(-0.9, 0.5);
 }
 
 /// View: flip perspective and orthographic (parallel) projection
@@ -403,13 +403,9 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     let label = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map_or("Operation", |k| k.label);
-    let mut n = 1;
-    let name = loop {
-        let candidate = format!("{label}{n}");
-        if camcraft_app::model::name_is_free(&state.world, &candidate) {
-            break candidate;
-        }
-        n += 1;
+    let Some(name) = state.next_operation_name(label) else {
+        state.status = format!("cannot add an operation: no free name for {label}");
+        return;
     };
     let mut params = quick_params(kind);
     // #535 / #2011: a quick-add wire contour picks the first condition compatible

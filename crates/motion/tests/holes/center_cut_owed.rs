@@ -54,6 +54,7 @@ fn fparams(pattern: FinishPattern) -> Finish3DParams {
         stepover: None,
         tool_diameter: 6.0,
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: 25.0,
         retract_z: None,
         top_z: 10.0,

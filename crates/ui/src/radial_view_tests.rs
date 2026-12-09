@@ -114,6 +114,7 @@ fn opened() -> State {
     state.history.execute(&state.world, AddTool::new(&state.world, "BN-0600", bn).expect("tool"));
     state.history.execute(&state.world, ImportModel::from_mesh("bar", Mesh::from_facets(turned_bar(16, 3.0))));
     let params = OpParams::RotaryContour {
+        chord_tolerance: None,
         tolerance: 0.02,
         clearance_z: Height::fixed(4.0),
         retract_z: None,

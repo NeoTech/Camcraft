@@ -18,6 +18,7 @@ use camcraft_app::{model, model_group, setup};
 
 use crate::state::{CommandKind, ModelGroupAction, SetupPage, State, TreeMenuTarget};
 
+use super::browser_kit::Drawn;
 use super::browser_tree::Leaf;
 use super::theme::Tokens;
 
@@ -49,6 +50,14 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
                 ("Delete".to_owned(), Some(CommandKind::DeleteByName(name.clone()))),
             ];
             if !model::is_fixture(w, &e) {
+                rows.insert(0, ("Model".to_owned(), None));
+                rows.insert(
+                    1,
+                    (
+                        "Duplicate model".to_owned(),
+                        Some(CommandKind::DuplicateModel(name.clone())),
+                    ),
+                );
                 rows.push(("Group".to_owned(), None));
                 if let Some((key, def)) = model_group::group_of_model(w, name) {
                     rows.push((
@@ -185,17 +194,19 @@ fn anchor_row(target: &TreeMenuTarget, leaves: &[Leaf]) -> Option<usize> {
 
 /// Draw the menu for a model, tool or Fixtures target; a click queues its
 /// command and closes the menu.
-pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect, leaves: &[Leaf], target: &TreeMenuTarget) {
+pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, drawn: &Drawn, leaves: &[Leaf], target: &TreeMenuTarget) {
     let lines = menu_rows(state, target);
     let Some(ix) = anchor_row(target, leaves).filter(|_| !lines.is_empty()) else {
         state.tree_menu = None;
         return;
     };
+    // No rows drawn this pass (the fonts bind first): the menu waits.
+    let Some(row) = drawn.anchor(ix) else { return };
     let g = pal.dropdown();
-    let (anchor, width) = g.tree_anchor(rect, ui.ctx().content_rect(), ix, pal.row_height);
+    let (anchor, width) = g.tree_anchor(row, ui.ctx().content_rect(), 0, row.height());
     let panel = Rect::from_min_size(anchor, Vec2::new(width, lines.len() as f32 * pal.row_height));
     let mut chosen: Option<usize> = None;
-    egui::Area::new(ui.id().with(("fixture-menu", ix)))
+    egui::Area::new(ui.scope_id().with(("fixture-menu", ix)))
         .fixed_pos(anchor)
         .order(egui::Order::Foreground)
         .movable(false)
@@ -215,9 +226,9 @@ pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: R
                 let live = cmd.is_some() && why.is_none();
                 let resp = cmd.as_ref().map(|_| {
                     let resp = ui.add_enabled_ui(live, |ui| {
-                        ui.interact(r, ui.id().with(("fixture-menu-row", k)), Sense::click())
+                        ui.interact(r, ui.scope_id().with(("fixture-menu-row", k)), Sense::click())
                     }).inner;
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, live, label));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, live, label));
                     if let Some(why) = why { resp.on_disabled_hover_text(why) } else { resp }
                 });
                 if resp.as_ref().is_some_and(egui::Response::hovered) {

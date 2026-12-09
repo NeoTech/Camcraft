@@ -238,8 +238,9 @@ fn stamp_follows_every_input() {
     // appended as the waterjet's own section, to 47 - #1894's multi-axis deburr,
     // appended behind that, to 48 - #2826's Rotary Flow, appended
     // as the Multi-axis section's flow-line kind, to 49 - #4081's laser
-    // profile, appended as the laser cutter's own section, to 50.)
-    assert_eq!(KindInfo::ALL.len(), 50);
+    // profile, appended as the laser cutter's own section, to 50 -
+    // #4587's center punch, appended in the plasma section, to 51.)
+    assert_eq!(KindInfo::ALL.len(), 51);
     for (i, row) in KindInfo::ALL.iter().enumerate() {
         assert_eq!(row.ty.ordinal(), i, "row {i} out of step with ordinal");
         assert_eq!(row.tag as usize, i, "digest tag must equal table order");
@@ -294,6 +295,7 @@ fn advanced_swarf_stamp_moves_with_passes() {
     let world = crate::world::new_world();
     let ladder = |passes: u32| OpParams::AdvancedSwarf {
         tolerance: 0.05,
+        chord_tolerance: None,
         stepover: None,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
@@ -317,6 +319,7 @@ fn advanced_swarf_stamp_moves_with_passes() {
     assert_eq!(digest(&ladder(2)), digest(&ladder(2)));
     let plain = OpParams::Swarf {
         tolerance: 0.05,
+        chord_tolerance: None,
         stepover: None,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
@@ -343,6 +346,7 @@ fn rotary_twins_stamp_apart_and_with_their_stepover() {
     let world = crate::world::new_world();
     let contour = OpParams::RotaryContour {
         tolerance: 0.05,
+        chord_tolerance: None,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(10.0),
@@ -362,6 +366,7 @@ fn rotary_twins_stamp_apart_and_with_their_stepover() {
     };
     let parallel = |stepover: Option<f64>| OpParams::RotaryParallel {
         tolerance: 0.05,
+        chord_tolerance: None,
         stepover,
         clearance_z: Height::fixed(25.0),
         retract_z: None,

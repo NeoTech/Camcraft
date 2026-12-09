@@ -40,12 +40,12 @@ fn drawing(insunits: Option<i32>) -> Vec<u8> {
     s.into_bytes()
 }
 
-fn bytes(name: &str, insunits: Option<i32>) -> DxfSource {
+pub(super) fn bytes(name: &str, insunits: Option<i32>) -> DxfSource {
     DxfSource::Bytes { name: name.to_owned(), data: Arc::from(drawing(insunits)) }
 }
 
 /// A blank shell with a 100 x 50 x 20 box stock and no model.
-fn stock_only() -> Harness<'static, ShellUi> {
+pub(super) fn stock_only() -> Harness<'static, ShellUi> {
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 900.0)).build_ui_state(frame, ShellUi::blank());
     apply_box_stock(&mut h.state_mut().state);
     h.run();
@@ -58,7 +58,7 @@ pub(super) fn apply_box_stock(st: &mut State) {
     st.drain_actions();
 }
 
-fn place(h: &mut Harness<'static, ShellUi>, source: DxfSource, units: Option<Unit>) {
+pub(super) fn place(h: &mut Harness<'static, ShellUi>, source: DxfSource, units: Option<Unit>) {
     h.state_mut().state.pending.push_back(CommandKind::ImportDxf { source, units });
     h.run();
 }
@@ -92,6 +92,8 @@ fn the_stock_page_adds_lists_places_and_deletes_a_dxf_profile() {
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run();
     assert_eq!(at(&h), Some((0.0, 0.0, 0.0)), "undo puts the profile back at the stock origin");
+    h.get_by_label("Delete profile").scroll_to_me();
+    h.run();
     h.get_by_label("Delete profile").click();
     h.run();
     assert!(sketch::find(&h.state().state.world, "plate").is_none(), "Delete removes the profile");
@@ -189,8 +191,8 @@ fn the_browser_lists_the_profile_under_its_stock_with_an_eye() {
         .expect("a profile row");
     let stock = leaves.iter().position(|l| matches!(l, panes::Leaf::Stock(_))).expect("stock row");
     assert!(ix > stock && rows[ix].depth == rows[stock].depth + 1, "the profile sits under its stock");
-    assert!(rows[ix].suffix.contains("DXF profile"), "{}", rows[ix].suffix);
-    assert!(painted::has_eye(rows[ix].kind), "the row can hide");
+    assert_eq!(rows[ix].suffix, "Profile");
+    assert!(tree_rows::has_eye(rows[ix].kind), "the row can hide");
     super::super::browser_pane::eye(&mut h.state_mut().state, &leaves[ix]);
     assert!(h.state().state.hidden_models.iter().any(|n| n == "plate"), "the eye hides it");
     super::super::browser_pane::click(&mut h.state_mut().state, leaves[ix].clone());

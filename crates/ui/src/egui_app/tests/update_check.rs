@@ -100,20 +100,24 @@ fn title_bar_shows_update_notice_when_newer_release_is_injected_and_opens_notes_
     // The ribbon's top band, under the menu bar (#4484).
     let bar = super::panes::menu_bar_h(&super::theme::current());
     assert!(
-        notice_rect.top() >= bar && notice_rect.bottom() <= 31.0 + bar,
+        // #5500: the tab row of the ribbon card, a card gap under the bar.
+        notice_rect.top() >= bar
+            && notice_rect.bottom() <= bar + 8.0 + super::panes::RIBBON_GAP_Y + super::theme::current().ribbon_tab_h,
         "notice sits in top band: {notice_rect:?}"
     );
     assert!(
         notice_rect.left() > h.ctx.content_rect().center().x,
         "notice sits on right side of top bar: {notice_rect:?}"
     );
+    // #5232: Settings, Home and Donate are in the application bar over the
+    // band; the notice keeps the band's right end.
+    for (name, r) in [("Settings", settings), ("Home", home), ("Donate", donate)] {
+        assert!(r.bottom() <= notice_rect.top() + 1.0, "{name} {r:?} sits in the bar over the notice {notice_rect:?}");
+    }
     assert!(
-        notice_rect.right() <= settings.left()
-            && settings.right() <= home.left()
-            && home.right() <= donate.left(),
-        "top-right order is notice <= Settings <= Home <= Donate: {notice_rect:?} {settings:?} {home:?} {donate:?}"
+        home.right() <= settings.left() && settings.left() > h.ctx.content_rect().center().x,
+        "Home sits left in the bar and Settings right: {home:?} {settings:?}"
     );
-    assert!((notice_rect.center().y - donate.center().y).abs() < 1.0);
 
     let painted = super::structural::painted(&h);
     assert!(
@@ -171,14 +175,13 @@ fn settings_toggle_persists_check_for_updates_and_hides_notice_without_dirtying_
     h.get_by_role_and_label(Role::Button, SETTINGS).click();
     // The window is centred: let its sizing pass settle before a click.
     h.run_steps(4);
-    h.get_by_label(Section::Updates.label()).click();
-    h.run_steps(2);
+    super::settings_window::tab(&mut h, Section::Updates);
     assert_eq!(row_check(&h, CHECK_FOR_UPDATES).accesskit_node().toggled(), Some(Toggled::True));
     h.get_by_label(CHECK_FOR_UPDATES).click();
     h.run_steps(2);
 
     assert!(!h.state().state.check_for_updates);
-    assert!(h.state().state.settings_open, "a setting applies at once; the window stays open");
+    assert!(h.state().state.settings.open, "a setting shows at once; the window stays open");
     assert!(
         h.query_by_role_and_label(Role::Button, "Update available: v99.1.0").is_none(),
         "turning off update checks hides the title-bar notice"
@@ -187,6 +190,7 @@ fn settings_toggle_persists_check_for_updates_and_hides_notice_without_dirtying_
     assert_eq!(h.state().state.doc_version, before_ver);
     assert!(!h.state().state.history.is_dirty());
 
+    super::settings_window::apply(&mut h);
     let (saved, note) = prefs::load(&store);
     assert_eq!(note, None);
     assert!(!saved.check_for_updates);
@@ -199,6 +203,7 @@ fn settings_toggle_persists_check_for_updates_and_hides_notice_without_dirtying_
     h.get_by_label(CHECK_FOR_UPDATES).click();
     h.run_steps(2);
     assert!(h.state().state.check_for_updates);
+    super::settings_window::apply(&mut h);
     assert!(prefs::load(&store).0.check_for_updates);
 }
 

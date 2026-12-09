@@ -23,6 +23,7 @@ pub mod geo2d;
 pub mod hole_pattern;
 
 pub mod boundary_chains;
+pub mod drawing;
 pub mod dxf;
 pub mod dxf_profile;
 mod dxf_profile_units;
@@ -59,3 +60,5 @@ pub mod stroke_text;
 pub mod outline_text;
 // #3915: picks follow their face by SolidCraft name at a re-import.
 pub mod source_follow;
+// #4215: chain picks follow the SolidCraft faces they join at a re-import.
+pub mod source_chains;

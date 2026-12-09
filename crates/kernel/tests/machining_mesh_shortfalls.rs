@@ -155,13 +155,14 @@ fn provoke_face_left_out_edge_not_sampled_and_lenient() {
         let res = machining_mesh(&s, TOL, &CancelToken::new());
         assert!(matches!(res, Err(MeshRefusal::EdgeNotSampled { edge, .. }) if edge == ei), "got {res:?}");
     }
-    // 3. Lenient: non-dyadic self-crossing inner loop on face 0 -> lenient CDT fill.
+    // 3. Lenient: self-crossing inner loop on face 0 whose spline crossing
+    // cannot be untangled within MAX_UNTANGLE (16) rounds -> lenient CDT fill.
     {
         let mut s = solid("box.step");
         let (origin, du, dv) = plane_frame(&s.record.faces[0].surface);
         let [[u0, u1], [v0, v1]] = s.record.faces[0].domain;
         let uv_at = |su: f64, sv: f64| [u0 + (u1 - u0) * su, v0 + (v1 - v0) * sv];
-        let pts_uv = [uv_at(0.2, 0.2), uv_at(0.8, 0.6), uv_at(0.8, 0.2), uv_at(0.2, 0.7)];
+        let pts_uv = [uv_at(0.2, 0.5), uv_at(0.8, 0.5), uv_at(0.8, 0.964), uv_at(0.2, 0.356)];
         let pts_3d: Vec<[f64; 3]> = pts_uv.iter().map(|&[u, v]| plane_eval(origin, du, dv, u, v)).collect();
         let base_v = s.record.vertices.len() as u32;
         for &point in &pts_3d {
@@ -172,8 +173,27 @@ fn provoke_face_left_out_edge_not_sampled_and_lenient() {
         for k in 0..4 {
             let next = (k + 1) % 4;
             let edge_idx = s.record.edges.len() as u32;
+            let (curve, pcurve) = if k == 2 {
+                // Sampled at t = 0.25, 0.5, 0.75, which are collinear with ends (0, 1)
+                // so edge sampling stops at 2 nodes; regula falsi creeps along the
+                // shallow span before t = 0.999999 and exceeds MAX_UNTANGLE rounds.
+                let ts = [0.0, 0.25, 0.5, 0.75, 0.999999, 1.0];
+                let svs = [0.964, 0.812, 0.660, 0.508, 0.506, 0.356];
+                let knots = vec![0.0, 0.0, 0.25, 0.5, 0.75, 0.999999, 1.0, 1.0];
+                let p_uv: Vec<[f64; 2]> = ts.iter().zip(svs).map(|(&t, sv)| uv_at(0.8 - 0.6 * t, sv)).collect();
+                let p_3d: Vec<[f64; 3]> = p_uv.iter().map(|&[u, v]| plane_eval(origin, du, dv, u, v)).collect();
+                (
+                    Curve::Spline { knots: knots.clone(), points: p_3d },
+                    Curve2::Spline { knots, points: p_uv },
+                )
+            } else {
+                (
+                    Curve::Line { start: pts_3d[k], end: pts_3d[next] },
+                    Curve2::Spline { knots: vec![0.0, 0.0, 1.0, 1.0], points: vec![pts_uv[k], pts_uv[next]] },
+                )
+            };
             s.record.edges.push(Edge {
-                curve: Curve::Line { start: pts_3d[k], end: pts_3d[next] },
+                curve,
                 nurbs: None,
                 interval: [0.0, 1.0],
                 vertices: [base_v + k as u32, base_v + next as u32],
@@ -183,16 +203,12 @@ fn provoke_face_left_out_edge_not_sampled_and_lenient() {
             hole.push(OrientedEdge {
                 edge: edge_idx,
                 forward: true,
-                pcurve: Curve2::Spline { knots: vec![0.0, 0.0, 1.0, 1.0], points: vec![pts_uv[k], pts_uv[next]] },
+                pcurve,
             });
         }
         s.record.faces[0].loops.push(Loop::Edges { edges: hole });
-        // Up to solidcore 2016386 this loop took solidcore-tess's lenient
-        // CDT fill (MeshRefusal::Lenient). Since fa67b3f5 (#3767) the mesher
-        // leaves the crossing loop's edges open, and the mesh is refused as
-        // not watertight. Still a refusal; a new Lenient provocation is #3800.
-        let res = machining_mesh(&s, 0.0001, &CancelToken::new());
-        assert!(matches!(res, Err(MeshRefusal::NotWatertight { open: 6, .. })), "got {res:?}");
+        let res = machining_mesh(&s, TOL, &CancelToken::new());
+        assert!(matches!(res, Err(MeshRefusal::Lenient { face: 0, .. })), "got {res:?}");
     }
 }
 

@@ -6,6 +6,10 @@
 //!
 //! Gate map: covers assets/posts/tormach-plasma.cps, camcraft_post::post::engine.
 
+// #4587: the center punch marks.
+#[path = "tormach_plasma_post/marks.rs"]
+mod marks;
+
 use camcraft_post::cl::MoveKind;
 use camcraft_post::post::cnc_torch::PlasmaRec;
 use camcraft_post::post::{cnc, engine, ProgramId};
@@ -36,6 +40,8 @@ fn plasma_stream() -> String {
         pierce_delay: None,
         auto_feed: true,
         reversed: false,
+        edge_start: false,
+        mark: None,
     });
     cnc::serialize(&[
         cnc::Record::Param { name: "OperationName".into(), value: json!("Cut1") },

@@ -7,6 +7,7 @@
 //! involved.
 
 use super::*;
+use egui_kittest::kittest::NodeT;
 
 /// The refusal window's title.
 const TITLE: &str = "Post refused";
@@ -30,10 +31,11 @@ fn post_the_seed(h: &mut Harness<'static, ShellUi>, path: &std::path::Path) -> S
         .push_back(CommandKind::PostProgramFile(path.to_path_buf()));
     h.run();
     let status = h.state().state.status.clone();
-    status
+    let reason = status
         .strip_prefix("post refused: ")
-        .unwrap_or_else(|| panic!("the seed's post is refused (status: {status})"))
-        .to_owned()
+        .unwrap_or_else(|| panic!("the seed's post is refused (status: {status})"));
+    // #6239: the status line ends with one clause on the file at the target.
+    reason.strip_suffix(" (nothing was written)").unwrap_or(reason).to_owned()
 }
 
 /// Re-cut the seed's contour as a 0.5 mm top skim and regenerate it:
@@ -61,6 +63,80 @@ fn make_the_seed_postable(h: &mut Harness<'static, ShellUi>) {
 }
 
 #[test]
+fn a_refused_post_groups_92_findings_below_the_cause_and_fix() {
+    let mut harness = shell_harness();
+    let reason = post_the_seed(&mut harness, &program_path("grouped"));
+    harness.run();
+    assert!(
+        reason.starts_with("post blocked - 92 warning(s): "),
+        "{reason}"
+    );
+
+    let dialog = harness.get_by_role_and_label(egui::accesskit::Role::Window, TITLE);
+    let labels: Vec<_> = dialog
+        .children_recursive()
+        .filter_map(|node| {
+            let node = node.accesskit_node();
+            if node.role() == egui::accesskit::Role::Label {
+                node.value()
+            } else {
+                node.label()
+            }
+        })
+        .collect();
+    let cause = labels
+        .iter()
+        .position(|label| {
+            label == "Contour1: the 15 mm flute is too short for a cut 32 mm below the stock top."
+        })
+        .expect("the reported flute reach explains the attributed collision");
+    let fix = labels
+        .iter()
+        .position(|label| label == "Use a tool with a longer flute.")
+        .expect("one fix");
+    let shank = labels
+        .iter()
+        .position(|label| {
+            label == "Contour1: shank/holder collides with the part or an island on moves 48-58, 63-73, 78-88, 93-103 (44 moves, 88 findings)"
+        })
+        .expect("the repeated shank hits show the four exact ranges and both counts");
+    let rapid = labels
+        .iter()
+        .position(|label| {
+            label == "Contour1: tool meets the part on rapid move 59 — moves 59, 74, 89, 104 (4 moves)"
+        })
+        .expect("the four rapid moves are grouped separately");
+    assert!(
+        cause < fix && fix < shank && fix < rapid,
+        "the cause and fix come before both groups"
+    );
+    assert_eq!(
+        labels
+            .iter()
+            .filter(|label| label.starts_with("Contour1:"))
+            .count(),
+        3,
+        "the dialog shows one cause and two groups: {labels:?}"
+    );
+    assert!(
+        dialog.query_by_label(&reason).is_none(),
+        "the long report starts folded"
+    );
+
+    dialog.get_by_label("Details").click();
+    harness.run();
+    let dialog = harness.get_by_role_and_label(egui::accesskit::Role::Window, TITLE);
+    assert!(
+        dialog.query_by_label(&reason).is_some(),
+        "Details keeps the exact gate report"
+    );
+    assert!(
+        dialog.query_by_label("Copy").is_some(),
+        "the full report is copyable"
+    );
+}
+
+#[test]
 fn a_refused_posts_reason_survives_a_viewport_click() {
     let mut harness = shell_harness();
     let path = program_path("click");
@@ -68,23 +144,35 @@ fn a_refused_posts_reason_survives_a_viewport_click() {
     let reason = post_the_seed(&mut harness, &path);
     harness.run();
     assert!(
-        harness.query_by_label(TITLE).is_some(),
+        harness.query_by_role_and_label(egui::accesskit::Role::Window, TITLE).is_some(),
         "a refused post opens its window"
     );
-    assert!(
-        harness.query_by_label(&reason).is_some(),
-        "the window shows the gate's reason: {reason}"
-    );
+    let dialog = harness
+        .get_by_role_and_label(egui::accesskit::Role::Window, TITLE)
+        .rect();
 
-    // The issue's gesture: a click in the viewport. It picks (or misses)
-    // a model and writes that to the status line, as it always has.
-    let c = vp_center(harness.state());
-    click_viewport(&mut harness, c);
+    // Click the part of the viewport left exposed by the dialog.
+    let ([left, top], [right, bottom]) = harness.state().state.viewport_rect;
+    let view =
+        egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom)).shrink(24.0);
+    let click = [
+        view.left_center(),
+        view.right_center(),
+        view.center_bottom(),
+        view.center_top(),
+    ]
+    .into_iter()
+    .find(|p| !dialog.contains(*p))
+    .expect("the viewport has an exposed edge");
+    click_viewport(&mut harness, click);
     let status = harness.state().state.status.clone();
     assert!(
         !status.contains("post refused"),
         "the click reached the viewport and wrote the status line (status: {status})"
     );
+    let dialog = harness.get_by_role_and_label(egui::accesskit::Role::Window, TITLE);
+    dialog.get_by_label("Details").click();
+    harness.run();
     assert!(
         harness.query_by_label(&reason).is_some(),
         "the reason outlives the status line: {reason}"
@@ -105,9 +193,21 @@ fn an_edit_after_the_refusal_notes_it_and_a_successful_post_retires_it() {
 
     make_the_seed_postable(&mut harness);
     harness.run();
+    let refusal = harness
+        .state()
+        .state
+        .post_refusal
+        .as_ref()
+        .expect("an edit keeps the refusal");
+    assert_eq!(
+        refusal.reason, reason,
+        "an edit keeps the original gate report"
+    );
     assert!(
-        harness.query_by_label(&reason).is_some(),
-        "an edit keeps the reason on screen"
+        harness
+            .get_by_role_and_label(egui::accesskit::Role::Window, TITLE)
+            .query_by_label("Details")
+            .is_some()
     );
     assert!(
         harness.query_by_label(CHANGED_NOTE).is_some(),
@@ -131,7 +231,7 @@ fn an_edit_after_the_refusal_notes_it_and_a_successful_post_retires_it() {
         "a program went out: the refusal is retired"
     );
     assert!(
-        harness.query_by_label(TITLE).is_none(),
+        harness.query_by_role_and_label(egui::accesskit::Role::Window, TITLE).is_none(),
         "and its window is gone"
     );
     let _ = std::fs::remove_file(&path);
@@ -151,7 +251,7 @@ fn closing_the_refusal_window_retires_it() {
         harness.state().state.post_refusal.is_none(),
         "the ✖ drops the refusal"
     );
-    assert!(harness.query_by_label(TITLE).is_none(), "and its window");
+    assert!(harness.query_by_role_and_label(egui::accesskit::Role::Window, TITLE).is_none(), "and its window");
 }
 
 #[test]
@@ -182,7 +282,7 @@ fn a_new_document_retires_the_refusal() {
         "a refusal is about the old document's program, never the new one's"
     );
     assert!(
-        harness.query_by_label(TITLE).is_none(),
+        harness.query_by_role_and_label(egui::accesskit::Role::Window, TITLE).is_none(),
         "and its window is gone"
     );
 }

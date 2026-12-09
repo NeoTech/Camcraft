@@ -259,3 +259,40 @@ fn an_old_reader_refuses_the_unknown_model_group_kind() {
     let _ = std::fs::remove_file(path);
     assert!(error.to_string().contains("model_groupx"), "{error}");
 }
+
+fn version(text: &str) -> u64 {
+    serde_json::from_str::<Value>(text).expect("json")["version"].as_u64().expect("version")
+}
+
+#[test]
+fn a_model_group_steps_the_file_version_and_a_plain_file_keeps_it() {
+    let text = project::save_text(&group_world(false)).expect("save");
+    assert_eq!(version(&text), u64::from(project::MODEL_GROUP_PROJECT_VERSION), "a group steps the file");
+    let back = new_world();
+    project::open(&back, &text).expect("open");
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
+    let plain = new_world();
+    let _ = model::spawn(&plain, "Only model");
+    let plain = project::save_text(&plain).expect("save plain");
+    assert_eq!(version(&plain), u64::from(project::PROJECT_VERSION), "no group, no step");
+}
+
+#[test]
+fn an_older_reader_refuses_a_model_group_file_by_its_version() {
+    // The group step stands above every version that a reader without
+    // groups accepts: the unconditional version and the v89 and v90 steps.
+    const { assert!(project::MODEL_GROUP_PROJECT_VERSION > project::PROJECT_VERSION) };
+    const { assert!(project::MODEL_GROUP_PROJECT_VERSION > project::TRUNNION_MOUNT_PROJECT_VERSION) };
+    const { assert!(project::MODEL_GROUP_PROJECT_VERSION > project::CONTOUR_FINISH_PROJECT_VERSION) };
+    const { assert!(project::NEWEST_PROJECT_VERSION >= project::MODEL_GROUP_PROJECT_VERSION) };
+    // A reader refuses a version above its newest with the version
+    // refusal: the same group file one step past this build's newest.
+    let text = project::save_text(&group_world(false)).expect("save");
+    let mut doc: Value = serde_json::from_str(&text).expect("json");
+    let future = project::NEWEST_PROJECT_VERSION + 1;
+    doc["version"] = future.into();
+    match project::open(&new_world(), &doc.to_string()) {
+        Err(project::ProjectError::UnsupportedVersion(v)) if v == future => {}
+        other => panic!("expected UnsupportedVersion({future}), got {other:?}"),
+    }
+}

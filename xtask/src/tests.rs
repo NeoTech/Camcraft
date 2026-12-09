@@ -199,11 +199,11 @@ fn batch_skips_slow_binaries_and_release_runs_everything() {
     assert_eq!(b[b.len() - 1], format!("{} | ", crate::site_step::NAME), "#4133: batch ends with the site tests");
     let r: Vec<String> = plan::release(&fx.0).steps.iter().map(line).collect();
     // Two prebuilds, then one step for each target (#1941): lib, bins and doc of ALL_CRATES plus the 5 fixture
-    // binaries (3 app, 2 motion); clippy; heavy lib+bins+doc of kernel and motion, and of app with its ops
+    // binaries (3 app, 2 motion); clippy; heavy lib+bins+doc of kernel, geometry and motion, and of app with its ops
     // binary (the only fixture binary holding an ignore); one check for each known-fail source marker;
     // the site tests (#4133); 2 snapshot lanes.
     let checks = crate::known_fail::of(&crate::known_fail::entries(&fx.0), "motion", "lib").len();
-    assert_eq!(r.len(), 2 + (plan::ALL_CRATES.len() * 3 + 5) + 1 + (3 + 3 + 4) + checks + 1 + 2);
+    assert_eq!(r.len(), 2 + (plan::ALL_CRATES.len() * 3 + 5) + 1 + (3 + 3 + 3 + 4) + checks + 1 + 2);
     assert_eq!(r[r.len() - 3], format!("{} | ", crate::site_step::NAME));
     assert!(r.iter().any(|s| s.starts_with("kernel suites")));
     assert_eq!(r[r.len() - 2], "[ui] ui snapshot lane (debug --ignored, cwd crates/ui) | test -j 6 -p camcraft-ui --lib --no-fail-fast -- --test-threads=6 --ignored snapshot");

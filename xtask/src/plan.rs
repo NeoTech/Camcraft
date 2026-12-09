@@ -197,7 +197,7 @@ pub fn batch(root: &Path) -> Plan {
 }
 
 /// Crate dirs whose `#[ignore]`d tests run in release (the heavy lanes).
-pub const HEAVY_CRATES: &[&str] = &["kernel", "motion", "app"];
+pub const HEAVY_CRATES: &[&str] = &["kernel", "geometry", "motion", "app"];
 
 /// True when the integration binary `b` can hold an `#[ignore]`d test. The entry file and each module
 /// file it declares are read (`suites::sources`), for a flat suite (`tests/<b>.rs`) and a directory suite

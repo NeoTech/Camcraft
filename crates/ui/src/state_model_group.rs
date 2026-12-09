@@ -10,10 +10,12 @@ use crate::state::{CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMen
 mod action;
 pub use action::ModelGroupAction;
 
+#[path = "state_browser_folds.rs"]
+mod browser_folds;
+use browser_folds::model_group_fold_key;
 #[derive(Clone, Debug, Default)]
 pub struct ModelGroupViewState {
     pub hidden_model_groups: Vec<String>,
-    pub expanded_model_groups: Vec<String>,
     pub(crate) hidden_model_group_members: HashSet<String>,
     pub(crate) synced_doc: Option<u64>,
     pub rename_model_group: Option<(String, String)>,
@@ -38,14 +40,7 @@ pub enum ModelGroupPicker {
 impl State {
     #[must_use]
     pub(crate) fn model_group_expanded(&self, key: &str) -> bool {
-        self.model_groups
-            .expanded_model_groups
-            .iter()
-            .any(|name| name == key)
-    }
-
-    pub(crate) fn toggle_model_group_expanded(&mut self, key: &str) {
-        Self::toggle_visibility(&mut self.model_groups.expanded_model_groups, key);
+        self.browser_folds.is_open(&model_group_fold_key(key), false)
     }
 
     /// Hide state for one model, including its group's eye. The individual
@@ -61,7 +56,7 @@ impl State {
             self.model_groups.model_group_picker = None;
             return;
         };
-        self.browser_expanded[BrowserSection::Models.index()] = true;
+        self.set_section_open(BrowserSection::Models, true);
         self.layout_request = Some(LayoutRequest::Show(Panel::Browser));
         self.model_groups.rename_model_group = Some((key.to_owned(), label));
         self.model_groups.select_all_model_group_name = true;
@@ -135,9 +130,7 @@ impl State {
     pub(crate) fn reconcile_model_group_view(&mut self) {
         let groups = model_group::groups(&self.world);
         let keys: HashSet<String> = groups.iter().map(|(key, _)| key.clone()).collect();
-        self.model_groups
-            .expanded_model_groups
-            .retain(|key| keys.contains(key.as_str()));
+        self.forget_group_folds(|key| !keys.contains(key));
         self.model_groups
             .hidden_model_groups
             .retain(|key| keys.contains(key.as_str()));
@@ -215,9 +208,9 @@ impl State {
     }
 
     fn forget_model_group_view_key(&mut self, key: &str) {
-        self.model_groups
-            .expanded_model_groups
-            .retain(|name| name != key);
+        let fold = model_group_fold_key(key);
+        self.browser_folds.collapsed.remove(&fold);
+        self.browser_folds.expanded.remove(&fold);
         self.model_groups
             .hidden_model_groups
             .retain(|name| name != key);
@@ -259,9 +252,7 @@ impl State {
                 self.forget_model_group_view_key(&key);
                 self.history.execute(&self.world, command);
                 self.doc_version = self.doc_version.wrapping_add(1);
-                if !self.model_group_expanded(&key) {
-                    self.model_groups.expanded_model_groups.push(key.clone());
-                }
+                self.set_model_group_expanded(&key, true);
                 actions::target(self, UiTarget::ModelGroup(key.clone()));
                 self.begin_model_group_rename(&key);
                 self.model_groups.select_all_model_group_name = true;
@@ -315,6 +306,7 @@ impl State {
 
     pub(crate) fn reset_model_group_view(&mut self) {
         self.model_groups = ModelGroupViewState::default();
+        self.forget_group_folds(|_| true);
         if matches!(&self.ui_target, UiTarget::ModelGroup(_)) {
             self.ui_target = UiTarget::None;
         }

@@ -16,12 +16,20 @@ use super::fillet_tally::corner_arc_radius;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide};
 use super::pocket_emit::{PocketWalks, emit_pocket_passes};
-use super::pocket_hsm_start::adaptive_passes_from;
 use super::pocket_zigzag::rest_passes;
 pub(crate) use super::pocket_plan::plan_passes;
 pub(super) use super::pocket_plan::non_sliver_center;
 use super::predrilled::PreHole;
 pub use super::pocket_strategy::PocketStrategy;
+
+/// The posting lattice floor for a 2D Pocket step (#6048). The CL
+/// stream snaps to a 1 um lattice (`crate::cl::moves::lattice`), every
+/// shipped post formats lengths at three decimals (mm), and the CNC
+/// stream writes integer microns. A step below 1 um therefore posts
+/// moves whose rounded endpoints are the same word - zero-length motion
+/// the machine cannot execute. The door in `validate` refuses a smaller
+/// step by name rather than post it.
+const MIN_STEP: f64 = 1e-3;
 
 
 /// 2D pocketing: clear every bit of material inside a region down to
@@ -177,6 +185,22 @@ impl PocketParams {
                 ));
             }
         }
+        // #6048: the posting lattice. A step below 1 um posts moves whose
+        // rounded endpoints are the same word - zero-length motion the
+        // machine cannot execute. Refuse it by name, before any geometry,
+        // rather than post it. One rule for the class: every strategy's
+        // passes are spaced by `tiling_step`, so a step below the lattice
+        // zeroes the link under it - the converging rings (#5980) and the
+        // straight Zigzag rows alike. `tiling_step` is the one step both
+        // sources feed: the optimal-load step (Adaptive, Offset rings) and
+        // the stepover (Waterline, Zigzag, Auto).
+        let step = self.tiling_step();
+        if step < MIN_STEP {
+            let what = if self.strategy.steps_by_load() { "optimal-load step" } else { "stepover" };
+            return Err(GenError::Invalid(format!(
+                "{what} {step} mm is below the {MIN_STEP} mm posting lattice - it would post moves that round to the same word"
+            )));
+        }
         Ok(())
     }
 
@@ -305,10 +329,14 @@ pub(super) fn pocket_over_with_relief(
     // set here, so the rings, the links and the entry read one side.
     let asked = side.start;
     let side = &super::ring_side::resolve(center, strategy, p.tool_diameter * 0.5, side)?;
-    // The HSM plan may choose where its entry stands (`pocket_hsm`).
+    // The HSM plan may choose where its entry stands (`pocket_hsm`); a
+    // proved hole seats it, or no hole is handed on (`adaptive_predrilled`).
+    let mut holes = holes;
     let (mut passes, strategy, room, joins) = match strategy {
         PocketStrategy::Adaptive => {
-            let (passes, notes, s, room, joins) = adaptive_passes_from(region, center, p, "this pocket", side)?;
+            let ((passes, notes, s, room, joins), served) =
+                super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes)?;
+            holes = served;
             notes.into_iter().for_each(|n| b.note(n));
             (passes, s, room, joins)
         }
@@ -317,6 +345,16 @@ pub(super) fn pocket_over_with_relief(
             notes.into_iter().for_each(|n| b.note(n));
             (passes, s, None, Vec::new())
         }
+    };
+    // #5671: the helix of an Adaptive entry leaves a ramp ring; its pitch
+    // keeps the lap that cuts the ring inside the planner's own load cap.
+    let pitched = super::adaptive_helix_pitch::capped(p, strategy)?;
+    let p = match &pitched {
+        Some((held, note)) => {
+            b.note(note.clone());
+            held
+        }
+        None => p,
     };
     // #3021: rows alone leave a cusp between row ends on every wall and
     // island; each Zigzag pocket closes with the area's boundary rings.

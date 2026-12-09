@@ -191,7 +191,7 @@ fn facing_posts_to_the_lathe_golden() {
     };
     create(&world, &mut history, "F1", "TN-1600-0R8", params);
     let text = program_of(&world);
-    assert!(text.contains("G18") && text.contains("G99") && text.contains("G97 S3000 M03"), "{text}");
+    assert!(text.contains("G18") && text.contains("G99") && text.contains("G97 S2500 M03"), "{text}");
     assert!(text.contains("G50 S12000"), "the machine's ceiling clamps the spindle: {text}");
     assert!(text.contains("T0101"), "station and offset: {text}");
     // #630: the nose CENTRE ends on the axis, so the posted control
@@ -286,9 +286,9 @@ fn profile_rough_and_finish_post_to_the_lathe_golden() {
     create(&world, &mut history, "R1", "TN-1600-0R8", rough);
     create(&world, &mut history, "S1", "TN-1600-0R8", finish);
     let text = program_of(&world);
-    assert_eq!(text.matches("G97 S3000 M03").count(), 2, "one spindle start per section: {text}");
-    assert!(text.contains("F0.05"), "150 mm/min at 3000 rpm is 0.05 mm/rev: {text}");
-    assert!(text.contains("F0.04"), "120 mm/min at 3000 rpm is 0.04 mm/rev: {text}");
+    assert_eq!(text.matches("G97 S2500 M03").count(), 2, "one spindle start per section: {text}");
+    assert!(text.contains("F0.06"), "150 mm/min at 2500 rpm is 0.06 mm/rev: {text}");
+    assert!(text.contains("F0.048"), "120 mm/min at 2500 rpm is 0.048 mm/rev: {text}");
     common::write_golden("nc/fanuc-lathe/profile_rough_finish.nc", &text);
 }
 

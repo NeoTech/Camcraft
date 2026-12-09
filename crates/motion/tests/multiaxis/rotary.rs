@@ -29,6 +29,7 @@ fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
         stepover: None,
         tool_diameter: 2.0,
         tolerance: 0.05,
+        chord_tolerance: None,
         clearance_z: top_z + 5.0,
         retract_z: None,
         top_z,
