@@ -5,7 +5,7 @@
 //! Provenance: our own code; no HSMWorks material involved.
 
 use camcraft_app::model;
-use camcraft_app::operation::{self, GenStamp, OpStatus, PostHold};
+use camcraft_app::operation::{self, HoldInputs, OpStatus, PostHold};
 use flecs_ecs::prelude::{Entity, World};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -144,45 +144,30 @@ impl OperationState {
     }
 }
 
-/// What a cached hold was computed from: the document's edit revision
-/// (`doc_version`: a fixture, setup or machine edit), and the operation's
-/// own stamp, move count, cached warnings, suppression and review notes, so a generation
-/// or a review mark computes it again even without an edit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct HoldKey {
-    doc: u64,
-    stamp: Option<GenStamp>,
-    moves: usize,
-    suppressed: bool,
-    review: usize,
-    cached: usize,
-}
-
 /// The post hold of each operation, computed once per change, not per
 /// frame (#6123): `operation::post_hold` clones the path and runs the live
 /// first-traverse recheck. `State` owns it (in the Issues card's caches);
 /// the post gate never reads it.
 #[derive(Default)]
 pub(crate) struct PostHoldCache {
-    holds: RefCell<HashMap<Entity, (HoldKey, PostHold)>>,
+    holds: RefCell<HashMap<Entity, (u64, HoldInputs, PostHold)>>,
     computed: Cell<usize>,
 }
 
 impl PostHoldCache {
     /// The hold of `e`, from the cache while its key is unchanged.
     pub(crate) fn get(&self, w: &World, e: &Entity, doc: u64) -> PostHold {
-        let (stamp, suppressed) = e.entity_view(w).try_get::<&camcraft_app::schema::Operation>(|o| (o.stamp, o.suppressed)).unwrap_or_default();
-        let (moves, cached) = model::with_toolpath(w, e, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
-        let review = e.entity_view(w).try_get::<&camcraft_app::schema::OperationMeta>(|m| m.needs_review.len()).unwrap_or(0);
-        let key = HoldKey { doc, stamp, moves, suppressed, review, cached };
-        if let Some((k, hold)) = self.holds.borrow().get(e)
-            && *k == key
+        // The key: the document's edit revision (a fixture, setup or
+        // machine edit) and the operation's own inputs (`hold_inputs`).
+        let inputs = operation::hold_inputs(w, e);
+        if let Some((d, i, hold)) = self.holds.borrow().get(e)
+            && (*d, *i) == (doc, inputs)
         {
             return *hold;
         }
         let hold = operation::post_hold(w, e);
         self.computed.set(self.computed.get() + 1);
-        self.holds.borrow_mut().insert(*e, (key, hold));
+        self.holds.borrow_mut().insert(*e, (doc, inputs, hold));
         hold
     }
 

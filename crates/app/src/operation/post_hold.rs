@@ -12,8 +12,10 @@
 //! the part), or while it carries `needs_review` notes. Such a current
 //! operation reads "unsafe" or "needs_review", never "ok".
 
-use super::OpStatus;
+use super::{GenStamp, OpStatus};
 use crate::model;
+use crate::schema::{Operation, OperationMeta};
+use flecs_ecs::core::EntityViewGet; // not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Entity, World};
 
 /// What one operation brings to the post: its live warnings (the cached
@@ -45,6 +47,29 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
         review: model::operation_meta_of(world, entity).needs_review.len(),
         suppressed: model::operation_of(world, entity).is_some_and(|op| op.suppressed),
     }
+}
+
+/// What a hold is computed from, read in place (no clone of the path or
+/// the operation): the operation's stamp, suppression, review notes, move
+/// count and cached warnings. A per-frame reader keys its cache of
+/// [`post_hold`] on these and on the document's edit revision (#2201).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HoldInputs {
+    pub stamp: Option<GenStamp>,
+    pub suppressed: bool,
+    pub review: usize,
+    pub moves: usize,
+    pub cached: usize,
+}
+
+/// Read the [`HoldInputs`] of one operation.
+#[must_use]
+pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
+    let view = entity.entity_view(world);
+    let (stamp, suppressed) = view.try_get::<&Operation>(|o| (o.stamp, o.suppressed)).unwrap_or_default();
+    let review = view.try_get::<&OperationMeta>(|m| m.needs_review.len()).unwrap_or(0);
+    let (moves, cached) = model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
+    HoldInputs { stamp, suppressed, review, moves, cached }
 }
 
 /// The status word of an operation row: the generation status, except
