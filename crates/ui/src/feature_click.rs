@@ -191,6 +191,8 @@ pub(crate) fn hover(state: &mut State, p: [f32; 2]) {
 fn drafts_collecting(state: &State) -> bool {
     state.text_pick_collecting()
         || crate::start_exit_pick::collecting(state)
+        // #6098: the first click toggled the hole; the second keeps it.
+        || crate::hole_pick::collecting(state)
         || state.locate_pick.is_some()
         || state.wire_sync.armed
         || state.points_pick.is_some()
