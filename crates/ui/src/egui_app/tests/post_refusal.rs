@@ -31,10 +31,11 @@ fn post_the_seed(h: &mut Harness<'static, ShellUi>, path: &std::path::Path) -> S
         .push_back(CommandKind::PostProgramFile(path.to_path_buf()));
     h.run();
     let status = h.state().state.status.clone();
-    status
+    let reason = status
         .strip_prefix("post refused: ")
-        .unwrap_or_else(|| panic!("the seed's post is refused (status: {status})"))
-        .to_owned()
+        .unwrap_or_else(|| panic!("the seed's post is refused (status: {status})"));
+    // #6239: the status line ends with one clause on the file at the target.
+    reason.strip_suffix(" (nothing was written)").unwrap_or(reason).to_owned()
 }
 
 /// Re-cut the seed's contour as a 0.5 mm top skim and regenerate it:

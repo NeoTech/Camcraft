@@ -29,6 +29,9 @@ pub(crate) struct Band {
     pub tone: Tone,
     pub details: Vec<String>,
     pub busy: Option<String>,
+    /// #6108: a current op's estimated time ("est 0:48"), drawn after the
+    /// state word; `None` (no time, not 0) for any other state.
+    pub est: Option<String>,
 }
 
 /// The band of operation `target` from its state `os` and the legacy
@@ -58,7 +61,8 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
             if moves > 0 { format!("See Issues \u{b7} {moves} moves from an earlier run, not current") } else { "See Issues".to_owned() }
         }
     };
-    Band { word: os.headline(), state: os.word, sub, tone, details, busy: state.generation_word(target) }
+    let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
+    Band { word: os.headline(), state: os.word, sub, tone, details, busy: state.generation_word(target), est }
 }
 
 /// Draw the band. `key` holds the Details open flag (view state);
@@ -94,9 +98,15 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 ui.label(RichText::new(busy).color(pal.accent).strong());
             }
             ui.label(RichText::new(b.word).color(ink).strong());
+            // #6108: the word row has room; the sub line keeps its length.
+            if let Some(est) = &b.est {
+                ui.label(RichText::new(format!("\u{b7} {est}")).color(body));
+            }
             if failed {
                 ui.label(RichText::new("\u{b7}").color(body));
-                let r = ui.add(Label::new(RichText::new(&b.sub).color(body).underline()).sense(Sense::click()));
+                // #6191: the link wraps in the room right of the word; a long
+                // "See Issues · N moves ..." ran past the card and was cut.
+                let r = ui.add(Label::new(RichText::new(&b.sub).color(body).underline()).wrap().sense(Sense::click()));
                 see_issues = r.on_hover_text("open the Issues card at this operation").clicked();
             }
         });

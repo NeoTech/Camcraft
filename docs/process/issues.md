@@ -154,7 +154,9 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   - A process PR that removes or loosens a rule of this file, or makes a
     check of an agent file, a skill or `xtask/` weaker, lists each such
     change under `Loosened rules:` in its body. It merges only with the
-    maintainer's word. The reviewer makes its own list from the diff and
+    maintainer's word. The same applies to a PR that, by a change in
+    `.github/`, removes or weakens a check or a hold that a rule of this
+    file uses. The reviewer makes its own list from the diff and
     requests a change if the body does not have each item.
   - The merger is the one writer. After a merge batch with one or more
     process PRs, it runs `cargo xtask process-bump` once, in a worktree off

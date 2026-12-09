@@ -25,6 +25,9 @@ use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
 use super::theme::{Tokens, clamp};
 
+#[path = "cut_recipe_dialog.rs"]
+pub(super) mod cut_recipe_dialog;
+
 /// The browser pane.
 pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     // One compact chrome row: the view

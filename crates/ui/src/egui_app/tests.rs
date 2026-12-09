@@ -141,6 +141,8 @@ mod sim_work_turn;
 mod sim_turn_shots;
 mod sim_op_steps;
 mod playback_card;
+// #6191: the one fit rule (primary actions and refusals reachable at 1280 x 720).
+mod fit_rule;
 mod page_layout;
 mod page_layout_windows;
 mod page_layout_1366;
@@ -384,6 +386,8 @@ mod ribbon_search;
 mod ribbon_tabs;
 // #4484: the one command table, the menu bar and its layout test.
 mod command_table;
+// #3393: saved cut recipes on the operation menus.
+mod operation_context_menu;
 // #4498: the revD menu set, View > Panels and Theme, the overflow.
 mod menu_set;
 mod menu_shots;
@@ -2024,11 +2028,9 @@ fn anchor_click_queues_setwcs() {
 #[test]
 fn origin_page_shows_the_anchor_grid_and_arms_pick_mode() {
     // #870: the page's origin line made it taller; at 720 px the grid's
-    // bottom row scrolls under the footer, so the window is 900 px.
-    // #655: SolidCraft's IBM Plex lines are taller: 1000 px.
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(1280.0, 1000.0))
-        .build_ui_state(frame, ShellUi::seeded());
+    // bottom row scrolls under the footer. #6191: that is allowed - the
+    // test runs at the minimum window (was 1000 px) and scrolls to it.
+    let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Wcs;
     harness.run();
     // The draft default highlight is center (anchor_xy 4), so that cell
@@ -2043,11 +2045,8 @@ fn origin_page_shows_the_anchor_grid_and_arms_pick_mode() {
     assert!(!harness.state().state.wcs_ui.pick_anchor, "pick mode starts off");
 
     // Scroll the properties pane so the anchor grid (bottom of the page)
-    // is in view.
-    for _ in 0..4 {
-        let pane = anchors::pane_center(&harness, &Tab::Properties);
-        wheel(&mut harness, pane, -220.0);
-    }
+    // is in view: the fit rule scrolls to its last cell as a user can.
+    fit_rule::reachable_at_min_window(&mut harness, "Origin page", fit_rule::Room::Leaf(Tab::Properties), &["SE"]);
     harness.get_by_label("SE").click_accesskit();
     harness.run_steps(2);
     let want = interact::anchor_points(&harness.state().state)[8].0;
@@ -5065,21 +5064,6 @@ fn close_tool_shape_editor_keeps_the_tool() {
         harness.state().state.tool_profile_ui.library.is_none(),
         "reopening starts a fresh shape draft"
     );
-}
-
-#[test]
-fn operations_heading_menu_pastes_the_copied_operation() {
-    let mut harness = shell_harness();
-    harness.state_mut().state.copy_operation("Contour1");
-    harness.run_steps(2);
-    harness.get_by_label("Browser: Operations").click_secondary();
-    harness.run();
-    assert_eq!(harness.state().state.tree_menu, Some(TreeMenuTarget::Operations));
-    assert!(harness.query_by_label("Operation").is_some());
-
-    harness.get_by_label("Paste operation").click();
-    harness.run_steps(2);
-    assert!(model::find_by_name(&harness.state().state.world, "Contour1 Copy").is_some());
 }
 
 #[test]

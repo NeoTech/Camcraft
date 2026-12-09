@@ -140,9 +140,9 @@ fn layout_window_post_refusal() {
             "The document has changed since this post was refused - post again to check it.",
         ],
     );
-    let dialog = h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect();
-    let center = vp_center(h.state());
-    assert!(dialog.center().distance(center) <= 2.0, "{dialog:?} must be centred over the view at {center:?}");
+    let (dialog, center) = (h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect(), vp_center(h.state()));
+    assert!(dialog.contains(center), "{dialog:?} must stand over the view's centre {center:?} (#6191: was within 2 px)");
+    super::fit_rule::assert_reachable(&mut h, "Post refused", dialog, &["Refused move at X0"]);
 }
 
 #[test]
@@ -212,13 +212,13 @@ fn layout_window_dxf_units() {
 }
 
 fn assert_fixture_modal(cmd: CommandKind, who: &str, anchors: &[&str]) {
-    let dismiss = if matches!(cmd, CommandKind::FixtureLibraryInsertDialog(_)) { "Close" } else { "Cancel" };
     let mut h = shell_harness();
     let dir = std::env::temp_dir().join(format!("camcraft-layout-fixlib-{}", std::process::id()));
     h.state_mut().state.fixture_lib_dir = Some(dir.clone());
     h.state_mut().state.pending.push_back(cmd);
     h.run_steps(3);
-    assert_modal_layout(&h, "fixture-library", who, anchors, dismiss);
+    // #5958: the kit window; the fit rule at 1280 x 720 (#6191), no pixel pins.
+    super::fit_rule::reachable_at_min_window(&mut h, who, super::fit_rule::Room::Screen, anchors);
     let _ = std::fs::remove_dir_all(dir);
 }
 
