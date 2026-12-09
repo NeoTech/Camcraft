@@ -27,7 +27,7 @@ impl Slot {
 
     /// A real cylinder or upright meeting. Part sticks, and a real
     /// meeting replaces an enclosure.
-    fn raise_real(self, part: bool) -> Self {
+    pub(super) fn raise_real(self, part: bool) -> Self {
         if part || self.is_part() {
             Slot::Part
         } else {

@@ -6,7 +6,11 @@
   it is. The upright column that encloses the band stays a reject:
   a boundary sample outside the column cannot meet the cylinder. A
   sample inside the column is a hit only when the vertical line
-  through it meets that cylinder below the rest surface.
+  through it meets that cylinder below the rest surface. The band's
+  lowest rim is also judged where it stands. Boundary samples are the
+  face edges, and that rim can sit inside a part face, below the top,
+  while every edge stays clear (#1303). A rim in the stock interior
+  is not added: the stock walls stay the boundary reading.
 - An upright band is unchanged. It is already that cylinder.
 - An axis with no direction (zero or non-finite) cannot be read as a
   cylinder. The column stands, and the finding is
