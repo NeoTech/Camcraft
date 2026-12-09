@@ -48,7 +48,7 @@ fn an_rpm_edit_keeps_the_held_value_and_the_page_says_which() {
     assert_eq!(row1.feed, row0.feed, "Hold feed keeps the feed");
     assert!(has_text(&h, "held; chip load derived"), "the line names the held feed");
 
-    library_window(&h).get_by_role_and_label(Role::Button, "Chip load").click();
+    library_window(&h).get_by_role_and_label(Role::Button, "Hold chip load").click();
     h.run_steps(2);
     let (r, z) = (row1.rpm, f64::from(draft(&mut h).flutes.unwrap_or(1)));
     let fz = row1.feed / (r * z);

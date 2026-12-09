@@ -119,9 +119,8 @@ pub(crate) fn set_notice(ui: &Ui, n: Notice) {
 pub(crate) fn strip(ui: &mut Ui, rows: &[(f64, f64)], flutes: Option<u32>) {
     let mut h = held(ui);
     ui.horizontal(|ui| {
-        ui.label("Hold:");
-        ui.selectable_value(&mut h, Held::Feed, "Feed").on_hover_text("an rpm or flute edit keeps the feed; the chip load follows");
-        ui.selectable_value(&mut h, Held::ChipLoad, "Chip load")
+        ui.selectable_value(&mut h, Held::Feed, "Hold feed").on_hover_text("an rpm or flute edit keeps the feed; the chip load follows");
+        ui.selectable_value(&mut h, Held::ChipLoad, "Hold chip load")
             .on_hover_text("an rpm or flute edit keeps the chip load; the feed follows");
     });
     ui.data_mut(|d| d.insert_temp(held_id(), h));
