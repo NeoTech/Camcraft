@@ -21,7 +21,7 @@ use camcraft_motion::geo2d::Region;
 use camcraft_motion::geometry::Triangle;
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{PocketStrategy, rings_fallbacks};
-use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, open_sides, pocket3d_open_prev, stock_band};
+use camcraft_motion::machining3d::{Entry3D, OpenStock, Pocket3DParams, open_sides, pocket3d_open_prev, stock_band};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 /// The issue's time limit for one generation (s), read in release only.
@@ -84,8 +84,10 @@ fn warnings(facets: &[Triangle], region: &Region, path: &Toolpath, top_z: f64) -
 /// reading; returns the fallback count and the time.
 fn run(name: &str, facets: &[Triangle], top_z: f64, bottom_z: f64) -> (usize, f64) {
     let fp = footprint();
+    // The block is a prism: its outline is also its hull (#5445).
+    let block = stock();
     let t0 = std::time::Instant::now();
-    let r = pocket3d_open_prev(facets, &fp, Some(&stock()), &params(top_z, bottom_z), None);
+    let r = pocket3d_open_prev(facets, &fp, Some(OpenStock::prism(&block)), &params(top_z, bottom_z), None);
     let secs = t0.elapsed().as_secs_f64();
     let path = match r {
         Ok(p) => p,
