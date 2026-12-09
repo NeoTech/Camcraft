@@ -344,20 +344,34 @@ by name when the walk cannot carry its stock across setups.
 
 Outside that scope the full gouge check stays in force.
 
-## The New setup guide
+## Guided setup: New setup
 
-**New setup** opens a guide window of fixed size: the body of each page
-and the line for an error or a "not yet" reason keep their height, so
-**Back**, **Next**, **Finish** and **Cancel** stay in one row. The reason
-why you cannot go on shows as a plain hint, not as an error, and **Next**
-and **Finish** are the primary buttons. The machine page has a **Post
-processor** list of the posts that serve the machine; it starts with the post
-the machine file names (when that is a built-in post that serves the
-machine and is not the document's post), and the pick becomes the new
-setup's own post, shown on the Review page. **Set stock and WCS now**
-(on by default) can be cleared to skip the Stock and Work origin pages: the
-setup then uses the defaults, and a block or origin typed earlier is not
-applied. The guide of the MCP tool leaves the post unset.
+On the **Setups** page (**Setup > Setups**), click **Guided setup…** to open
+the **Guided setup: New setup** window. It walks through four steps (or two
+when **Set stock and WCS now** is off) and creates and activates the new
+setup in one undo step:
+
+1. **Machine**: choose the **Machine** and **Post processor** for this setup
+   without changing the document's machine or any other setup. The **Post
+   processor** list holds the posts that serve the chosen machine and starts
+   with the machine file's own post (when that is a built-in post that serves
+   the machine and differs from the document's post). Clear **Set stock and
+   WCS now** (on by default) to skip the Stock and Work origin pages: the setup
+   then uses the defaults, and a block or origin typed earlier is not applied.
+2. **Stock**: tick **Replace stock with a block** (first setup) or **Define a
+   block** (later setup) to place an axis-aligned block by **X size**, **Y
+   size**, **Z size**, **Centre X**, **Centre Y** and **Bottom Z**.
+3. **Work origin**: tick **Place the origin at XYZ** to set **Origin X**,
+   **Origin Y** and **Origin Z** while keeping the existing orientation (use
+   the regular editor for viewport picks or orientation changes).
+4. **Review**: checks the setup summary before **Finish**. When creating the
+   first setup with unassigned operations present, tick **I understand these
+   changes affect unassigned operations** to continue.
+
+The guide window keeps a fixed body height and status area so **Back**,
+**Next**, **Finish** and **Cancel** stay in one row. Any reason you cannot
+continue appears as a plain hint, not as an error, and **Next** and **Finish**
+are the primary buttons. The guide of the MCP tool leaves the post unset.
 
 ## Machines
 
