@@ -90,16 +90,21 @@ fn the_post_hold_is_computed_once_per_change_not_per_frame() {
     assert_eq!(h.state().state.checks_cache.holds.computed(), edited, "and then reuses it");
 }
 
-/// No entry outlives its operation: a new edit revision drops the entries
-/// of the last one, so a deleted operation leaves nothing behind.
+/// No entry outlives its edit revision: the first read at a new revision
+/// clears every entry of the last one, so a deleted operation (or a closed
+/// document) leaves nothing behind once anything is read again.
 #[test]
 fn the_post_hold_cache_keeps_no_entry_of_a_deleted_operation() {
     let mut h = seeded();
     h.run_steps(3);
-    let before = h.state().state.checks_cache.holds.entries();
-    assert!(before > 0, "the seed's operation has an entry");
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("Contour1".into()));
-    h.run_steps(3);
-    assert!(model::find_by_name(&h.state().state.world, "Contour1").is_none(), "deleted");
-    assert!(h.state().state.checks_cache.holds.entries() < before, "the deleted operation's entry is gone");
+    let st = &mut h.state_mut().state;
+    let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
+    let _ = st.checks_cache.holds.get(&st.world, &e, st.doc_version);
+    assert!(st.checks_cache.holds.entries() > 0, "the seed's operation has an entry");
+    let delete = camcraft_app::commands::DeleteOperation::new(&st.world, "Contour1").expect("delete");
+    st.history.execute(&st.world, delete);
+    st.doc_version += 1;
+    let tool = model::find_by_name(&st.world, "EM-0600-4FL").expect("the seed's tool");
+    let _ = st.checks_cache.holds.get(&st.world, &tool, st.doc_version);
+    assert_eq!(st.checks_cache.holds.entries(), 1, "only the entry read at the new revision");
 }
