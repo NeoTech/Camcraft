@@ -150,11 +150,25 @@ bosses and bores. Choose it over a pocket when only the wall needs cutting.
 **Picks:** faces or closed edge chains for the wall; an open chain can be
 added as an open boundary.
 
-**Finish in this operation** (Passes tab) cuts a finish sequence after the
+**The Contour page.** 2D Contour has a one-column page, not tabs. A status
+band at the top gives one state word: **Never generated**, **Up to date**,
+**Needs regenerate**, **Review**, **Post refused**, **Failed** or
+**Blocked**. Below it, six fold groups hold the settings: **Tool and
+cutting data**, **Geometry**, **Heights**, **Passes**, **Lead in / Lead
+out** and **Accuracy and output**. A folded group shows a one-line summary
+of its values, and a group with a problem shows a warning mark. Each height
+row (**Clearance**, **Retract**, **Top**, **Bottom**) shows its result under
+it as the Z in the setup's work offset; where no work offset Z can be
+claimed (a turned, flipped or part-in-spindle WCS), it shows the world Z
+and says why. **Generate**, **Apply** and **Close** are at the foot of the
+page; **Rename**, **Clear toolpath** and **Delete operation** are in its
+more menu.
+
+**Finish in this operation** (Passes group) cuts a finish sequence after the
 rough pass. Off, the operation has no finish record. On, it starts from a
 **Finish allowance** of 0.25 mm (the material the finishing passes remove
 on top of stock to leave), **Finishing passes** 1 (1 to 64) and **Spring
-passes** 0 (0 to 4). **Override finish feed** (Feeds tab) copies the
+passes** 0 (0 to 4). **Override finish feed** (Tool and cutting data group) copies the
 current Feed into **Finish feed**, which then does not follow later Feed
 edits; clearing it makes the finishing passes use Feed again. The override
 stays in the operation while the sequence is off. Apply sends the values
@@ -238,16 +252,16 @@ the protected items to match generation's decision; Generate checks the
 cutting path that remains after protected areas clip it. In a setup with a
 tilted work offset, the preview can show a ride that Generate refuses.
 
-| Tab | Setting | Default |
+| Group | Setting | Default |
 |---|---|---|
 | Geometry | Side | Auto (Inside, Outside); Auto may resolve to Inside from the picked rings, and says so |
-| Geometry | Tolerance | 0.01 |
-| Heights | Retract Z (between passes) | stock top + 10 |
+| Heights | Retract (between passes) | stock top + 10 |
 | Heights | Stepdown | 5 |
 | Passes | Stock to leave | 0 |
+| Passes | Tab count / width / height | 0 / 5 / 1 |
 | Lead in / Lead out | Lead in/out | Linear, length 8 (None, Arc, Tangential, Perpendicular) |
-| Lead in / Lead out | Tab count / width / height | 0 / 5 / 1 |
 | Lead in / Lead out | Entry | Plunge, helix radius 1 |
+| Accuracy and output | Tolerance | 0.01 |
 
 **Side Auto on a picked ring** reads the part at the ring's own level. It
 looks just under the top and just over the bottom of the picks' height
@@ -302,7 +316,7 @@ tolerance, not as many short straight chords; the ramp angle holds on
 both. This replaces the earlier ramp that ran on to the wall.
 
 With control or wear compensation (**In control (G41/G42)** or
-**Wear (G41/G42)** under **Lead in / Lead out > Cutter compensation >
+**Wear (G41/G42)** under **Accuracy and output > Cutter compensation >
 Compensation**), Ramp and Helix entries (**Entry > Type**) or level
 transitions (**Linking > Level to level**) are refused by name
 (`<control|wear> compensation does not ride a <Ramp|Helix> <entry|level transition> - its descent runs on the lead-in and the ring before G41/G42 engages, so the register does not apply to it; pick the Plunge or Arc <entry|level transition>, or Computer compensation`).
@@ -327,11 +341,11 @@ Outside or pick a smaller tool"; "cannot cut the gap at (x, y): it is
 narrower than the tool's ... diameter"; "a Contour's open boundary must be
 an open chain"; "<control|wear> compensation does not ride a <Ramp|Helix> <entry|level transition>".
 
-2D Contour takes **Do not touch** faces and edges (Geometry tab,
+2D Contour takes **Do not touch** faces and edges (Geometry group,
 **Boundaries**). The full tool stays clear of them on cuts, leads, links
 and plunges. A cut that cannot stay clear is refused by name.
 
-**Finish sequence.** With **Finish in this operation** on (Passes tab) the
+**Finish sequence.** With **Finish in this operation** on (Passes group) the
 Contour cuts a finish sequence on picked closed rings, on picked open runs
 and on whole-model and stock sources. The rough band cuts at stock to
 leave plus the **Finish allowance**. The finishing passes then step down
@@ -418,6 +432,14 @@ the heights from the stock, because a DXF profile has no model heights.
 | Passes | Pass starts at | Auto (Inside, Outside); used by Waterline and Offset rings |
 | Heights | Stepdown | 5 |
 | Lead in / Lead out | Entry | Helix, radius 1 (Plunge, Ramp, Arc) |
+
+**Ramp with no ramp angle.** A **Ramp** entry with no ramp angle set
+descends at 3 degrees along the first cut, never steeper. Where that ramp
+does not fit, a helix stands in and the path note names it. Where no helix
+fits either, the operation is refused by name ("entry refused: no ramp at
+the default ramp angle and no helix fits"); try a smaller helix radius or
+another entry. The entry never plunges into solid stock in place of the
+ramp.
 
 ![2D pocket operation selected with Passes parameter panel and multi-level pocket toolpath in the viewport](../../../images/guide/op-2d-pocket-params.png)
 

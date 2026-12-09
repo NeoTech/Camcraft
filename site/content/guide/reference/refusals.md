@@ -54,8 +54,13 @@ For a message that is not in this table, look it up by what you see on the
 
 When a generation is refused, CamCraft stores the failure on the operation:
 the reason, the spot on the part when the reason names one, and the inputs
-that it read. The operation then reads **Failed** with the reason on every
-place that shows an operation's state: the properties band and pill, the browser row and pill ("1 failed"), and a failed row on the Issues card with a **Regenerate** button. The browser row gives the reason on hover. The failure is saved with the project
+that it read. The operation then reads **Failed** on every place that
+shows an operation's state: the properties band and pill, the browser row
+and pill ("1 failed"), and the Issues card. The reason is told once, in a
+failed row on the Issues card with a **Regenerate** button; a failed
+generation opens the card at that row. The properties band says "See
+Issues" with a link to the row, and the red "failed" word on the browser row
+opens the card too. The status bar does not repeat the reason. The failure is saved with the project
 and an undo or a redo of the refused generation brings it back or removes it
 as one step.
 

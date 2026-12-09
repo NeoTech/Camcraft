@@ -230,6 +230,15 @@ path in the label. Check this path when two scripts have similar names.
   Parallel) is written in G93 inverse time. With the option **Use rotary
   brake codes** the post wraps the move in `M11` (unclamp) and `M10`
   (clamp). The Haas VF-2 + HRT210 machine states an A rate of 4500 deg/min.
+- **Haas A B trunnion:** on a machine whose A tilt carries a B platter (a
+  trunnion table), the option **Turned setups on an A B trunnion**
+  (`trunnionSetups`) says what a setup's part turn means. **The trunnion
+  turns them** (`index`) indexes A and B to each setup's part turn (3+2);
+  **Clamped that way (A0 B0)** (`clamp`) keeps A0 B0, because you clamp
+  the part turned. The default, **Refuse turned setups**, refuses a turned
+  setup by name and tells you to set the option. Setups that share one
+  work offset post their offset when the post indexes them. On a trunnion,
+  **Use rotary brake codes** also writes `M13` and `M12` for B.
 - **Haas probing on a classic control:** seven options, whose defaults keep
   the earlier behaviour, let the probing macros run on a classic control
   with a spindle probe that its own macros switch on and off. **Probe skip Z
@@ -449,6 +458,17 @@ the gouge check. Selecting one part does not permit a mark on another.
 
 If any check fails, **nothing is written**; a program already at that path
 is left unchanged. See [Reading a refusal](@/guide/reference/refusals.md).
+
+The write itself is safe too. Post writes each program to a temporary file
+beside its destination and then puts it in place. A set of files (one per
+operation or one per mount) replaces the earlier output only when every
+file is written. If a write fails, the message names the file ("cannot
+write ..."), and the earlier programs at the destinations stay as they
+were, byte for byte. A destination that is a symbolic link gets the program
+at the file the link points to. Post refuses by name a destination that is
+read-only, that is not a regular file, or (on macOS and Linux) that has
+more than one hard link, because replacing it would cut it off from its
+other names.
 
 ## More than one machine
 

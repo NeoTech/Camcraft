@@ -132,14 +132,23 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
 
 ### In the viewport
 
-- **The Display pill** at the bottom centre holds **Display** and four view
-  buttons: fit all, toolpaths, iso view and the wireframe switch. The other
-  tools (Move, Rotate, pick through, Orbit, Pan, Zoom, world axes, projection)
-  are in the Display menu, in the group **Tools** at its top. In a narrow
-  view (below about 254 points of width) the pill shrinks to the Display
-  button alone, and its menu lists the four view buttons as rows. It stays
-  visible down to a view 128 points wide and 260 points high; below that the
-  view shows no pill and no view cube.
+- **The Display pill** at the bottom centre is the viewport toolbar. It
+  holds **Display** and, by default, the view controls: the front, top,
+  right and isometric views, orbit, pan, zoom and fit all. Toolpaths and
+  the wireframe switch are not on the default bar. Show the toolpaths with
+  **Paths** in the Inspect group of the ribbon, and pick the wireframe look
+  in the Display menu, under **Display mode**. You can put both buttons
+  back on the bar. Right-click the toolbar, or open
+  **Settings > Viewport toolbar**, to add a button (other views,
+  projection, toolpaths, wireframe, Generate, Simulate, Post), remove one,
+  move one left or right, or restore the default buttons. The bar holds up
+  to 12 buttons. The choice is kept for you, not in the project. The other
+  tools (Move, Rotate, pick through, Orbit, Pan, Zoom, world axes,
+  projection) are in the Display menu, in the group **Tools** at its top.
+  In a narrow view the pill shrinks to the Display button alone, and its
+  menu lists the toolbar buttons as rows. It stays visible down to a view
+  128 points wide and 260 points high; below that the view shows no pill
+  and no view cube.
 - **The hint line** under the pill reads "Left pick, drag orbit, middle pan,
   wheel zoom, F fit all", and names the gesture while you drag.
 - **The heights key** at the top left lists the height planes of the open
@@ -299,7 +308,9 @@ cut. Failed rows come first, and the number on the tab counts all rows.
 
 An operation that was never generated has no row; the browser shows it as
 **never**. The rows read the same operation state as the browser, the
-Properties band and the status line, so the four never disagree. A refusal
+Properties band and the status line, so the four never disagree. The card
+is the one place that tells the reason of a failure: a failed generation
+opens the card at its row, and the band and the browser row point to it. A refusal
 row stays after you edit the document, and it adds "The document has changed
 since." The row goes when a post passes, when you close the **Post refused** window, or when you open or start another document.
 

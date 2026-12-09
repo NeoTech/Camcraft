@@ -166,7 +166,10 @@ The post reads these control and tooling settings from the machine file.
 
 The **Fehlmann Picomax 55** file states its travel limits, rigid tapping,
 5 preset rows, tool numbers up to 254 and the two flags of its manual tool
-change. The library also has the
+change. It also states a cutting feed limit for each axis: 11,000 mm/min
+for X and Y and 6,000 mm/min for Z. A milling feed above the limit of an
+axis is refused at post, and the message names the move and the axis. The
+library also has the
 **Haas VF-2SS YT** (`haas-vf2ssyt.mch`), with -508 to 508 mm of Y travel.
 
 In the browser's View controls, select **Show work envelope** to draw the

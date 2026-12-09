@@ -259,6 +259,23 @@ remaining stock before the next operation. Generation refuses the
 operation if there is no shallow cut. Waterline, Blend and Morph
 require the rings.
 
+**Fill openings** is **Off** by default: the path follows the model,
+holes and all. Give it a width, and closed holes and pockets that a disk of
+that width cannot enter are covered with a lid at their rim, so the passes
+fly over them and their walls stay uncut. The lid follows the surrounding
+surface across the opening, so the passes stay smooth over it. Where the
+rim is too tall, too wide or has too few points for that fit, the opening
+keeps a flat lid, and the path note says how many did. The gouge check
+still uses the real model. Geodesic, Pencil and Corner cannot fill
+openings and are refused by name; clear **Fill openings** or pick another
+pattern.
+
+With **Ramp ring entries** on, a ring ramp that cannot be made refuses the
+operation; it is not replaced by a straight plunge, because nothing proves
+that the plunge clears the remaining stock. The refusal names the height of
+the refused ramp ("ramp entry at z ... refused"). Use a proved clear
+approach or another finishing strategy.
+
 **Gap link** (`gap_link`) chooses how 3D Finish crosses a gap between
 surface runs. **Jump**, the default, keeps the retract hop. **Straight**
 tries a feed link at the runs' tip heights and checks the swept ball

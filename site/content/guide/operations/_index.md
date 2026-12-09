@@ -41,7 +41,11 @@ defaults and common refusals, in [2D milling operations](@/guide/operations/oper
 ## The settings tabs
 
 An operation's page groups its settings on tabs. A kind shows only the
-tabs it has settings for:
+tabs it has settings for. 2D Contour is the exception: its page is one
+column of fold groups with a status band at the top (see
+[2D Contour](@/guide/operations/operations-2d.md#2d-contour)).
+
+The tabs are:
 
 - {{ <icon name="sec-geometry" /> }} **Geometry:** the tool and what to cut. Pick faces, edges or loops in
   the viewport, then set containment, offset, extension and extra or open
