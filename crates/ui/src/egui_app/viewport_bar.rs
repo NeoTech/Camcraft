@@ -11,9 +11,9 @@
 //! Provenance: the floating button ribbon of interactive 3D CAD viewports,
 //! written from published CAD practice - no vendor material.
 //!
-//! Layout is pure arithmetic on the pane rect, like `viewcube::Hud`, so the
+//! Layout is pure arithmetic on the pane rect, like `viewport_hud::Hud`, so the
 //! pointer layer and the paint pass agree on every pixel. The buttons' act
-//! and their glyphs live here; the cube stays in `viewcube`. Each button
+//! and their glyphs live here; the compass stays in `viewport_hud`. Each button
 //! keeps its old effect: `Frame` is a queued command, the toggles are direct
 //! view-state writes (the camera's immediate-mode exemption).
 

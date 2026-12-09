@@ -337,6 +337,13 @@ const _: () = assert!(
 /// reader included, refuses it. v92 is not a version of this build: no
 /// release wrote it, and a v92 file is refused.
 pub const PREDRILLED_ONLY_PROJECT_VERSION: u32 = 94;
+/// #4670 (v95): conditional version when an entity carries a non-default
+/// `coarse_cause` (`EvalCap` or `Unmeasured`).
+pub const COARSE_CAUSE_PROJECT_VERSION: u32 = 95;
+const _: () = assert!(
+    COARSE_CAUSE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION,
+    "the coarse_cause step of #4670 must stand above v94"
+);
 const _: () = assert!(
     PREDRILLED_ONLY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
         && PREDRILLED_ONLY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
@@ -352,32 +359,34 @@ const _: () = assert!(
     "v94 (#1449) reads as the v88 shape: map the pre-drilled only step again when PROJECT_VERSION moves"
 );
 
-/// v95 (#5172), conditional: an operation states a per-operation spindle
-/// speed override (`spindle_rpm`). An older reader accepts v88 to v91, v93
-/// and v94, and ignores the unknown key: it would drop the override and
+/// v97 (#5172), conditional: an operation states a per-operation spindle
+/// speed override (`spindle_rpm`). An older reader accepts v88 to v91 and
+/// v93 to v96, and ignores the unknown key: it would drop the override and
 /// post the tool's speed (a wrong S word). It must refuse the file by its
 /// version instead. Files without an override keep the version they had.
-/// A v95 file has the current PROJECT_VERSION shape plus the key, and may
-/// also hold the v89, v90, v91, v93 and v94 records (`apply.rs`). The step
-/// stands above v94 so that each reader of an earlier step, the retract-feed
-/// and the pre-drilled only readers included, refuses it. The step was v92
-/// on the unmerged heads of its PR; v92 stays a number that this build does
-/// not read.
-pub const OP_SPINDLE_RPM_PROJECT_VERSION: u32 = 95;
+/// A v97 file has the current PROJECT_VERSION shape plus the key, and may
+/// also hold the v89, v90, v91, v93, v94, v95 and v96 records (`apply.rs`).
+/// The step stands above v96 so that each reader of an earlier step, the
+/// coarse_cause and the shared geometry readers included, refuses it. The
+/// step was v92 and then v95 on the unmerged heads of its PR; v92 stays a
+/// number that this build does not read, and v95 is #4670's coarse_cause.
+pub const OP_SPINDLE_RPM_PROJECT_VERSION: u32 = 97;
 const _: () = assert!(
-    OP_SPINDLE_RPM_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+    OP_SPINDLE_RPM_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && OP_SPINDLE_RPM_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+        && OP_SPINDLE_RPM_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
         && OP_SPINDLE_RPM_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
         && OP_SPINDLE_RPM_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
         && OP_SPINDLE_RPM_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
         && OP_SPINDLE_RPM_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
     "the per-operation spindle speed step of #5172 must stand above every other conditional step"
 );
-// v95 is not the next ladder number either. If PROJECT_VERSION moves, a v95
+// v97 is not the next ladder number either. If PROJECT_VERSION moves, a v97
 // file (the v88 shape plus the key) would read as the new version and skip
-// its migrations. Stop the build so that a person maps v95 again.
+// its migrations. Stop the build so that a person maps v97 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v95 (#5172) reads as the v88 shape: map the per-operation spindle speed step again when PROJECT_VERSION moves"
+    "v97 (#5172) reads as the v88 shape: map the per-operation spindle speed step again when PROJECT_VERSION moves"
 );
 
 /// v79 (#3368), a conditional step of the release it shipped in: only
@@ -402,8 +411,14 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
     let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
     let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
-    let strict = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
-    if OP_SPINDLE_RPM_PROJECT_VERSION > strict { OP_SPINDLE_RPM_PROJECT_VERSION } else { strict }
+    let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
+    let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
+    let shared = if super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION > coarse {
+        super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+    } else {
+        coarse
+    };
+    if OP_SPINDLE_RPM_PROJECT_VERSION > shared { OP_SPINDLE_RPM_PROJECT_VERSION } else { shared }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -620,6 +635,8 @@ pub enum EntityKind {
     ModelGroup,
     /// A DXF profile placed on a setup's stock (#1862).
     Sketch,
+    /// A shared geometry: a named pick list (#5985).
+    Geometry,
 }
 
 /// The file mirror of `StockShape`, kept separate so the domain enum can

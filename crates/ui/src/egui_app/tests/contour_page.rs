@@ -138,8 +138,7 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     let b = band(&h);
     assert_eq!(b.state, Word::PostRefused);
     assert_eq!(b.word, "Post refused");
-    let os = state_of(&h);
-    assert_eq!(b.sub, format!("{} moves \u{b7} {}", os.moves, os.refusal_line().unwrap_or_default()));
+    assert_eq!(b.sub, "See Issues");
     assert!(h.query_by_label("Post refused").is_some(), "the word is on the card");
     assert!(h.query_by_label(&b.sub).is_some(), "the sub line is on the card: {}", b.sub);
     for node in h.get_all_by_role(Role::Label) {

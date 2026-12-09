@@ -66,20 +66,23 @@ fn an_operation_without_spindle_rpm_keeps_its_version_and_keys() {
 fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
     // The step stands above each version that a reader without the key
     // accepts: the unconditional version, the v89, v90 and v91 steps, the
-    // v93 retract-feed step of #4719 and the v94 step of #1449. Such a
-    // reader would ignore `spindle_rpm` and post the tool's speed.
+    // v93 retract-feed step of #4719, the v94 step of #1449, the v95
+    // coarse_cause step of #4670 and the v96 shared geometry step of #5985.
+    // Such a reader would ignore `spindle_rpm` and post the tool's speed.
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::TRUNNION_MOUNT_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::CONTOUR_FINISH_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::MODEL_GROUP_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::RETRACT_FEED_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::PREDRILLED_ONLY_PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::COARSE_CAUSE_PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::SHARED_GEOMETRY_PROJECT_VERSION) };
     const { assert!(project::NEWEST_PROJECT_VERSION >= OP_SPINDLE_RPM_PROJECT_VERSION) };
-    // The number on disk: 95, the step above #1449's 94.
-    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 95);
+    // The number on disk: 97, the step above #5985's 96.
+    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 97);
     let world = with_face(Some(4200.0));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), 95, "a file with an override never says a version that an older reader accepts");
+    assert_eq!(version(&text), 97, "a file with an override never says a version that an older reader accepts");
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
     let future = project::NEWEST_PROJECT_VERSION + 1;
     doc["version"] = future.into();
@@ -153,7 +156,7 @@ fn project_load_refuses_spindle_rpm_on_non_spindle_op_or_tool() {
     );
     let text = project::save_text(&probe_world).expect("save probe");
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
-    doc["version"] = 95.into();
+    doc["version"] = OP_SPINDLE_RPM_PROJECT_VERSION.into();
     let mut patched_op = false;
     for e in doc["entities"].as_array_mut().expect("entities") {
         if e.get("kind").and_then(|k| k.as_str()) == Some("operation") {

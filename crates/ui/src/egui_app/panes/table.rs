@@ -271,15 +271,9 @@ pub(in crate::egui_app) fn key_hint(c: Cmd) -> Option<String> {
     row_of(c).and_then(|r| r.key).map(|k| k.hint())
 }
 
-/// A stable id for any command, the registry's included.
+/// A stable id for any command (#5889: the kit ribbon's handles read it,
+/// so it lives in `ribbon_ids`).
 #[cfg(test)]
 pub(in crate::egui_app) fn id_of(c: Cmd) -> String {
-    match c {
-        Cmd::Create(i) => match camcraft_app::operation::KindInfo::ALL.get(i) {
-            Some(k) => format!("operation.create.{}", k.label),
-            None => format!("operation.create.{i}"),
-        },
-        Cmd::More(s) => format!("operation.section.{}", s.label()),
-        other => row_of(other).map_or_else(|| format!("{other:?}"), |r| r.id.to_owned()),
-    }
+    super::ribbon_ids::id_of(c)
 }

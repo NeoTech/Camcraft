@@ -141,6 +141,7 @@ impl State {
                 update
                     .with_fidelity(coarse)
                     .with_file_tolerance(command.file_tolerance)
+                    .with_coarse_cause(command.coarse_cause)
                     .with_hole(hole)
                     .with_budget(budget)
                     .with_step_source(command.step_source)

@@ -29,7 +29,9 @@
 //!   `e`). The grid is the stock's; a part reaching out of its stock is
 //!   never air because the grid is silent about it - the solid law's
 //!   conviction of the same rapid shares the warning and must not be
-//!   acquitted with the column's.
+//!   acquitted with the column's. The part test reads the facets, not
+//!   the grid, so a part wholly off the grid keeps the conviction in
+//!   every mode the re-read judges (#2153).
 //!
 //! Fails closed: a non-finite number anywhere, a posed rapid, a mode
 //! whose rapids the vertical column does not judge, or a capsule over
@@ -266,6 +268,34 @@ mod tests {
         let low = cube(Point3::new(-2.0, -2.0, 0.0), Point3::new(2.0, 2.0, 5.0)).facets;
         let w = judged(&traverse(-30.0, 30.0, 8.0), &faced(5.0, 100.0), &cx(&low, 8.0));
         assert!(w.is_empty(), "{w:?}");
+    }
+
+    #[test]
+    fn off_grid_part_keeps_conviction_in_every_prior_traverse_mode() {
+        // #2153: the grid spans -20..20 in X and Y; the part stands wholly
+        // off it, at Y 38..42 up to Z 9, and the rapid rides over it at
+        // Y 40, Z 8 on the clearance plane. The capsule's lattice box
+        // clamps to no column (off the grid is air for the columns), so
+        // only the part's own facets can hold the conviction - in every
+        // mode the re-read judges.
+        let part = cube(Point3::new(-2.0, 38.0, 0.0), Point3::new(2.0, 42.0, 9.0)).facets;
+        let mut path = traverse(-30.0, 30.0, 8.0);
+        if let Some(m) = path.moves.get_mut(0) {
+            m.from.y = 40.0;
+            m.to.y = 40.0;
+        }
+        let dex = faced(10.0, 100.0);
+        let modes =
+            [Mode::Area, Mode::Boundary, Mode::Engrave, Mode::Carve, Mode::Cone, Mode::Envelope, Mode::Undercut];
+        for mode in modes {
+            let mut w = vec![Warning::RapidInStock { at: 0 }];
+            acquit_traverses_by_prior(&path, mode, &Columns::of_grid(&dex), &cx(&part, 8.0), &mut w);
+            assert_eq!(w, vec![Warning::RapidInStock { at: 0 }], "{mode:?}: the off-grid part is not air");
+            // Control: the same rapid over no part is air off the grid.
+            let mut w = vec![Warning::RapidInStock { at: 0 }];
+            acquit_traverses_by_prior(&path, mode, &Columns::of_grid(&dex), &cx(&[], 8.0), &mut w);
+            assert!(w.is_empty(), "{mode:?}: {w:?}");
+        }
     }
 
     #[test]

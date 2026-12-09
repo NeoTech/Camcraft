@@ -30,7 +30,7 @@ use super::pages;
 use super::panes;
 use super::post_refusal;
 use super::theme;
-use super::viewcube;
+use super::viewport_hud;
 
 pub(crate) const VIEW3D_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// Ribbon strip height: the rows and gaps of the theme plus its cell box
@@ -118,12 +118,14 @@ pub(crate) fn shell_layout(
         .frame(egui::Frame::NONE)
         .exact_size(panes::menu_bar_h(&pal))
         .show(ui, |ui| panes::app_bar(ui, &mut *state, &pal, icons));
+    // #5889: one window height decides the panel and the labels.
+    let window_h = ui.max_rect().height();
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
-        .exact_size(panes::ribbon_panel_h_for(&pal, ui.max_rect().height(), state.ribbon_view.folded))
+        .exact_size(panes::ribbon_panel_h_for(&pal, window_h, state.ribbon_view.folded))
         .show(ui, |ui| {
             let _s = crate::frame_cost::span("ui/ribbon");
-            panes::ribbon(ui, &mut *state, &pal, icons);
+            panes::ribbon(ui, &mut *state, &pal, icons, panes::ribbon_labels(window_h));
         });
     dock.settle(state);
     egui::Panel::bottom("status")
@@ -183,6 +185,8 @@ pub(crate) fn shell_layout(
     }
     // A locate draft whose form the dock did not draw is dropped (#566).
     crate::locate_pick::sweep(state);
+    // #5958: an API key entry that no pane drew drops the typed key.
+    state.ai_chat.settings.sweep_editor();
     state.sweep_text_profile();
     crate::axis_pick::disarm_hidden(state); // #664/#667: undrawn rows' picks stop
     // Last, so it floats over the dock: the #2397 tool shape editor - the
@@ -312,10 +316,13 @@ impl PaneBody for ShellTabs<'_> {
 /// gesture table), an LMB drag past the click-travel threshold orbits (a
 /// Ctrl/Shift drag in Edge/Face mode with an op open draws a pick box
 /// instead, #979 - `crate::box_pick`), MMB
-/// orbits, RMB pans, wheel dollies toward the cursor. egui's press/drag
-/// bookkeeping differs from winit's raw stream, so the gestures are read
-/// off `ui.input` directly, the same CLICK_TRAVEL_PX law applied by hand;
-/// the spike's simplified mapping is retired.
+/// orbits, RMB pans, wheel dollies toward the cursor. A direct touch uses
+/// one finger as the mouse emulation path; `viewport_touch` takes ownership
+/// when two fingers appear, so their midpoint pans and pinch zooms without
+/// also orbiting or releasing a pick. egui's press/drag bookkeeping differs
+/// from winit's raw stream, so the gestures are read off `ui.input`
+/// directly, the same CLICK_TRAVEL_PX law applied by hand; the spike's
+/// simplified mapping is retired.
 fn viewport_panel(
     ui: &mut egui::Ui,
     state: &mut State,
@@ -429,9 +436,12 @@ fn viewport_panel(
     // global pointer coords imgui's viewport_rect fed the raw-event path.
     let ([rx0, ry0], [rx1, ry1]) = (parr(resp.rect.min), parr(resp.rect.max));
     state.viewport_rect = ([rx0, ry0], [rx1, ry1]);
-    if let (Some(card), Some(sc)) = (card, &sim_script)
-        && super::playback_card::draw(ui, state, card, sc)
-    {
+    let stopped = match (card, &sim_script) {
+        (Some(card), Some(sc)) => super::playback_card::draw(ui, state, card, sc),
+        (None, Some(sc)) => super::playback_card::draw_bare(ui, state, at, sc),
+        _ => false,
+    };
+    if stopped {
         state.sim = None;
     }
     if let (Some(sim), Some(sc)) = (state.sim, &sim_script)
@@ -456,37 +466,68 @@ fn viewport_panel(
     // pass draws it last, and both calls see the same rects.
     // #5892: the toolbar's buttons are the person's choice.
     let toolbar = super::viewport_toolbar::items(state);
-    let mut hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
+    let mut hud = viewport_hud::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
 
     // One wheel notch must dolly by one line in both shells: egui bakes
     // `line_scroll_speed` pixels into smooth_scroll_delta, so undo it here
     // (the imgui shell sees raw mouse_wheel = notches).
-    let line_px = ui.ctx().options(|o| o.input_options.line_scroll_speed).max(1.0);
-    let (pos, mods, mid_press, right_press, left_pressed, left_released, other_released, motion, wheel) =
-        ui.input(|a| {
-            let p = &a.pointer;
-            (
-                p.interact_pos().or_else(|| p.hover_pos()),
-                interact::Mods::from(a.modifiers),
-                p.button_pressed(egui::PointerButton::Middle),
-                p.button_pressed(egui::PointerButton::Secondary),
-                p.button_pressed(egui::PointerButton::Primary),
-                p.button_released(egui::PointerButton::Primary),
-                p.button_released(egui::PointerButton::Middle)
-                    || p.button_released(egui::PointerButton::Secondary),
-                // Frame-to-frame pointer delta. egui's `motion()` only
-                // fills from raw OS motion events (never from PointerMoved
-                // in a kittest harness), while `delta()` tracks every
-                // position change in both the window and the harness - the
-                // per-frame motion both shells want.
-                p.delta(),
-                if a.smooth_scroll_delta.y != 0.0 {
-                    Some(a.smooth_scroll_delta.y / line_px)
-                } else {
-                    None
-                },
-            )
-        });
+    let line_px = ui
+        .ctx()
+        .options(|o| o.input_options.line_scroll_speed)
+        .max(1.0);
+    let (
+        pos,
+        mods,
+        mid_press,
+        right_press,
+        left_pressed,
+        left_released,
+        other_released,
+        motion,
+        scroll,
+        touch,
+        any_touches,
+    ) = ui.input(|a| {
+        let p = &a.pointer;
+        (
+            p.interact_pos().or_else(|| p.hover_pos()),
+            // #5890: the release of a double-click picks tangent faces.
+            interact::Mods { double: p.button_double_clicked(egui::PointerButton::Primary), ..interact::Mods::from(a.modifiers) },
+            p.button_pressed(egui::PointerButton::Middle),
+            p.button_pressed(egui::PointerButton::Secondary),
+            p.button_pressed(egui::PointerButton::Primary),
+            p.button_released(egui::PointerButton::Primary),
+            p.button_released(egui::PointerButton::Middle)
+                || p.button_released(egui::PointerButton::Secondary),
+            // Frame-to-frame pointer delta. egui's `motion()` only
+            // fills from raw OS motion events (never from PointerMoved
+            // in a kittest harness), while `delta()` tracks every
+            // position change in both the window and the harness - the
+            // per-frame motion both shells want.
+            p.delta(),
+            a.smooth_scroll_delta,
+            a.multi_touch(),
+            a.any_touches(),
+        )
+    });
+    let touch_can_start = touch.is_some_and(|touch| {
+        hot && resp.rect.contains(touch.center_pos)
+            && hud.as_ref().is_none_or(|h| !h.contains(touch.center_pos))
+    });
+    let touch_frame =
+        super::viewport_touch::update(state, touch, any_touches, touch_can_start, resp.rect);
+    if touch_frame.started {
+        left_press.take();
+        crate::move_drag::cancel(state);
+        crate::turn_drag::cancel(state);
+    }
+    let touch_owns_input = any_touches || touch_frame.active;
+    if mid_press || right_press || left_pressed {
+        state.trackpad_navigation = false;
+    }
+    let trackpad_consumed_scroll = ui.input(|input| {
+        super::viewport_trackpad::update(state, input, pos, resp.rect, hot && !touch_owns_input)
+    });
 
     // Presses - only over the pane, like the imgui hot-window gate. A press
     // is remembered, not acted on: the release decides pick vs orbit. The
@@ -494,15 +535,15 @@ fn viewport_panel(
     // press time and is never remembered, so the release-pick below sees
     // no press to release and the motion pass sees nothing to promote -
     // the whole gesture is absorbed, exactly like a ribbon button's.
-    if hot && let Some(p) = pos {
+    if !touch_frame.active && hot && let Some(p) = pos {
         let over_hud = hud.as_ref().is_some_and(|h| h.contains(p));
         if let Some(h) = &hud
             && over_hud
             && left_pressed
-            && viewcube::click(state, h, p)
+            && viewport_hud::click(state, h, p)
         {
             let toolbar = super::viewport_toolbar::items(state);
-            hud = viewcube::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
+            hud = viewport_hud::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
         }
         // #5892: a right-click on the toolbar opens its settings page.
         if over_hud && right_press && hud.as_ref().is_some_and(|h| h.bar.contains(p)) {
@@ -538,13 +579,18 @@ fn viewport_panel(
                 }
             }
         }
-        if let (Some(steps), Some(p)) = (wheel, pos)
+        if !trackpad_consumed_scroll
+            && !touch_owns_input
+            && let Some(p) = pos
             && rw > 1.0
             && rh > 1.0
+            && scroll.y != 0.0
         {
             let [x, y] = parr(p);
             let ndc = [(x - rx0) / rw * 2.0 - 1.0, 1.0 - (y - ry0) / rh * 2.0];
-            state.cam.dolly_cursor(ndc, (rw / rh) as f64, steps);
+            state
+                .cam
+                .dolly_cursor(ndc, (rw / rh) as f64, scroll.y / line_px);
         }
     }
 
@@ -577,13 +623,13 @@ fn viewport_panel(
     // Releases. A short press released inside the pane is a pick; a same-
     // frame press+release (fast click) is handled here, not at the press.
     // A body drag's release is its one command, never a pick.
-    if left_released && (state.body_drag.is_some() || state.body_turn.is_some()) {
+    if !touch_frame.active && left_released && (state.body_drag.is_some() || state.body_turn.is_some()) {
         left_press.take();
         crate::move_drag::resnap(state, mods.shift);
         crate::turn_drag::resnap(state, mods.shift);
         crate::move_drag::release(state);
         crate::turn_drag::release(state);
-    } else if left_released {
+    } else if !touch_frame.active && left_released {
         let press = left_press.take();
         if state.drag.is_some() {
             state.drag = None;
@@ -602,7 +648,7 @@ fn viewport_panel(
             interact::pick_at(state, parr(p), mods);
         }
     }
-    if other_released && state.drag.is_some() {
+    if !touch_frame.active && other_released && state.drag.is_some() {
         state.drag = None;
     }
 
@@ -620,7 +666,7 @@ fn viewport_panel(
             crate::move_drag::resnap(state, mods.shift);
             crate::turn_drag::resnap(state, mods.shift);
         }
-    } else if motion != egui::Vec2::ZERO {
+    } else if !touch_frame.active && motion != egui::Vec2::ZERO {
         match state.drag {
             Some(DragMode::Orbit) => state.cam.orbit(motion.x, motion.y),
             Some(DragMode::Pan) => state.cam.pan(motion.x, motion.y),
@@ -644,7 +690,7 @@ fn viewport_panel(
             }
         }
     }
-    if let Some(p) = pos {
+    if !touch_frame.active && let Some(p) = pos {
         crate::frame_cost::time("ui/viewport.hover", || interact::update_hover(state, parr(p), left_press.is_some() || state.body_drag.is_some() || state.body_turn.is_some()));
     }
 
@@ -899,7 +945,7 @@ fn viewport_panel(
             ui.ctx(),
             resp.rect,
             !empty,
-            hud.as_ref().map(|h| h.cube),
+            hud.as_ref().map(|h| h.compass),
             &font,
             hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
         );
@@ -913,7 +959,7 @@ fn viewport_panel(
         // #5231: the hint line under the Display pill (or the live mode
         // while dragging), and the heights key card at the top-left.
         super::viewport_hint::paint(ui, &furn, state, &font);
-        let cube = hud.as_ref().map(|h| h.cube);
+        let cube = hud.as_ref().map(|h| h.compass);
         let key = crate::frame_cost::time("ui/viewport.heights_key", || {
             super::heights_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
         });
@@ -925,7 +971,7 @@ fn viewport_panel(
         });
         // #5505: the move-type key takes the same place; it draws only when the heights key does not.
         crate::frame_cost::time("ui/viewport.move_key", || {
-            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.cube), furn.placed.bar, &font);
+            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.compass), furn.placed.bar, &font);
         });
         // The corner furniture paints last of all: opaque over the scene,
         // and it lights the feature a click would command.
@@ -935,15 +981,17 @@ fn viewport_panel(
             } else {
                 None
             };
-            viewcube::draw(ui, h, &state.cam, state, hp, font);
+            if let Some(action) = viewport_hud::draw(ui, h, state, hp, font) {
+                viewport_hud::apply(state, action);
+            }
             if let Some(controls) = h.controls {
                 super::viewport_bar::controls::draw(ui, state, controls);
             }
-            super::display_menu::draw(ui, state, h.nav_rect(viewcube::Nav::Display), resp.rect);
+            super::display_menu::draw(ui, state, h.nav_rect(viewport_hud::Nav::Display), resp.rect);
         }
     }
     // The furniture asks for the pointer's hand, not the crosshair.
-    if hot && hud.as_ref().is_some_and(|h| pos.is_some_and(|p| h.nav_or_cube_contains(p))) {
+    if hot && hud.as_ref().is_some_and(|h| pos.is_some_and(|p| h.nav_contains(p))) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
 }

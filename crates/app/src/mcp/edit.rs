@@ -234,6 +234,7 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         named_entry = rest.as_object().is_some_and(|p| p.contains_key("entry"));
         if !rest.as_object().is_some_and(|m| m.is_empty()) {
             params = patched(&params, &rest)?;
+            super::stepover_unread::refuse_unread(&params, &rest)?;
         }
     }
     let cmd = CreateOperation::with_spindle_rpm(&env.world, &name, tool, src, params, spindle_rpm, named_entry).map_err(cmd_err)?;
@@ -274,6 +275,7 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
             let call = json!({ "name": name, "params": fields });
             format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
         })?;
+        super::stepover_unread::refuse_unread(&next, &rest)?;
         let cmd = match spindle_rpm {
             Some(next_rpm) => EditOperationParams::with_params_and_spindle_rpm(&env.world, &key, next, next_rpm, named_entry),
             None => EditOperationParams::with_named_entry(&env.world, &key, next, named_entry),

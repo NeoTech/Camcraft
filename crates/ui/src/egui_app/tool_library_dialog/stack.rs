@@ -188,23 +188,27 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// Row `name`'s swap menu: the replacements with which the stack still
-/// resolves; a pick sets `swap` to the whole new stack.
+/// Row `name`'s swap menu on SolidCraft's kit menu (#5959): the
+/// replacements with which the stack still resolves; a pick sets `swap` to
+/// the whole new stack.
 fn swap_menu(ui: &mut Ui, name: &str, applied: bool, offers: &[SwapOffer], swap: &mut Option<Vec<AssemblyLink>>) {
     let enabled = applied && !offers.is_empty();
-    ui.add_enabled_ui(enabled, |ui| {
-        ui.menu_button(swap_label(name), |ui| {
-            for (text, links) in offers {
-                if ui.button(text).clicked() {
-                    *swap = Some(links.clone());
-                    ui.close();
-                }
-            }
+    let r = ui
+        .add_enabled_ui(enabled, |ui| {
+            ui.button(swap_label(name))
+                .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
+                .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" })
         })
-        .response
-        .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
-        .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" });
-    });
+        .inner;
+    if !r.clicked() && !solidcraft_ui_kit::Menu::response_is_open(&r) {
+        return;
+    }
+    let items: Vec<solidcraft_ui_kit::Item> =
+        offers.iter().enumerate().map(|(k, (text, _))| solidcraft_ui_kit::Item::action(&k.to_string(), text, "")).collect();
+    let pick = solidcraft_ui_kit::Menu::button_items(&r, &items).and_then(|item| item.id.parse::<usize>().ok());
+    if let Some((_, links)) = pick.and_then(|k| offers.get(k)) {
+        *swap = Some(links.clone());
+    }
 }
 
 /// The overhang label of a lathe stack (#3643): mm, and the ratio to the

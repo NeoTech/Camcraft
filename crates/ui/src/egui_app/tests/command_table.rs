@@ -154,8 +154,9 @@ fn operation_menu_creates_a_kind() {
     let mut h = shell_harness();
     h.run();
     open_menu(&mut h, "Operations");
-    h.get_by_role_and_label(Role::Button, "Milling 2D").hover();
-    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Milling 2D").click();
+    // #5959: a click opens the kit flyout; it measures for a frame first.
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::Button, "Pocket").is_some()), "the flyout shows");
     h.get_by_role_and_label(Role::Button, "Pocket").click();
     h.run_steps(3);
     let st = &h.state().state;

@@ -69,9 +69,10 @@ const RETRACT_FEED: f64 = 2540.0;
 fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() {
     assert_eq!(project::RETRACT_FEED_PROJECT_VERSION, 93);
     assert_eq!(project::PREDRILLED_ONLY_PROJECT_VERSION, 94);
-    // #5172's spindle override step (v95) stands above this step, so the
-    // newest version is no longer 94.
-    const { assert!(project::NEWEST_PROJECT_VERSION >= project::PREDRILLED_ONLY_PROJECT_VERSION) };
+    // #5985: the shared geometry step (v96) stands above the coarse_cause
+    // step (v95), and #5172's spindle override step (v97) above both.
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::OP_SPINDLE_RPM_PROJECT_VERSION);
+    const { assert!(project::OP_SPINDLE_RPM_PROJECT_VERSION > project::SHARED_GEOMETRY_PROJECT_VERSION) };
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);
@@ -125,7 +126,7 @@ fn a_file_with_both_keys_never_says_the_retract_feed_version() {
 
 /// #5172: a spindle speed override on the operation steps the file above
 /// this step. The reader of #1449 alone (its newest version is 94) refuses
-/// v95 by its version, so it never drops the override and posts the tool's
+/// v97 by its version, so it never drops the override and posts the tool's
 /// speed. A file with all three keys must never say 93 or 94.
 #[test]
 fn a_spindle_override_steps_a_file_with_both_keys_above_v94_and_round_trips_all_three() {
@@ -136,7 +137,7 @@ fn a_spindle_override_steps_a_file_with_both_keys_above_v94_and_round_trips_all_
     assert_eq!(version(&strict), 94);
     h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "P1", Some(5400.0)).expect("override"));
     let text = project::save_text(&world).expect("save override");
-    assert_eq!(version(&text), 95, "the override steps above v94");
+    assert_eq!(version(&text), 97, "the override steps above v94 (and above v95 and v96)");
     let held = |key: &str| text.matches(&format!("\"{key}\"")).count();
     assert_eq!((held("retract_feed"), held("predrilled_only"), held("spindle_rpm")), (1, 1, 1));
     let back = new_world();

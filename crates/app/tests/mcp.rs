@@ -25,6 +25,8 @@ mod tips;
 mod soft_jaw_presets;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
+#[path = "mcp/cutting_default_machine.rs"]
+mod cutting_default_machine;
 #[path = "mcp/background_generate.rs"]
 mod background_generate;
 #[path = "mcp/background_streams.rs"]
@@ -48,6 +50,9 @@ mod mcp_open;
 // #3449: every accepted field of a kind, optional ones and enum words.
 #[path = "mcp/hole_pattern.rs"]
 mod hole_pattern;
+// #6098: one picked hole in or out of a hole list.
+#[path = "mcp/hole_pick.rs"]
+mod hole_pick;
 // #4565: align_model_to_z_plane over AlignModelToZPlane.
 #[path = "mcp/model_align.rs"]
 mod model_align;
@@ -122,6 +127,9 @@ mod setup_trunnion;
 // #5172: per-operation spindle speed override.
 #[path = "mcp/op_spindle_rpm.rs"]
 mod op_spindle_rpm;
+// #5605: closed DXF sketch chains as area include / exclude boundaries.
+#[path = "mcp/area_sketch.rs"]
+mod area_sketch;
 // #5949: set_stock keeps the stock's placement; origin places it.
 #[path = "mcp/set_stock_placement.rs"]
 mod set_stock_placement;

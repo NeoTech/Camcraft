@@ -20,7 +20,7 @@ fn open_menu() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     h.run();
     assert!(!h.state().state.display_menu_open, "closed at the start");
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     assert!(h.state().state.display_menu_open, "a press on Display opens the menu");
     h
@@ -49,7 +49,7 @@ fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
         assert!(h.query_by_label(gone).is_none(), "{gone:?} left the Display menu");
     }
     // A second press on the button closes the menu, and it stays closed.
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     assert!(!h.state().state.display_menu_open);
     assert!(h.query_by_label("Shaded, with hidden edges").is_none(), "a closed menu draws no entry");
@@ -63,7 +63,7 @@ fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
 #[test]
 fn move_and_rotate_head_the_menu_and_a_press_closes_it() {
     use crate::egui_app::viewport_bar::{label, MENU_TOOLS};
-    assert_eq!(&MENU_TOOLS[..2], &[viewcube::Nav::Move, viewcube::Nav::Rotate]);
+    assert_eq!(&MENU_TOOLS[..2], &[viewport_hud::Nav::Move, viewport_hud::Nav::Rotate]);
     let mut h = open_menu();
     // The menu stands above the pill: the topmost node of a name is its row
     // (Orbit, Pan and Zoom are also toolbar buttons, #5892).
@@ -76,8 +76,10 @@ fn move_and_rotate_head_the_menu_and_a_press_closes_it() {
         assert!(y > prev, "{kind:?} follows the one before it");
         prev = y;
     }
-    assert!(top(&h, menu::GROUP_MODE) > prev, "the Display mode row comes after the Tools rows");
-    h.get_by_label(label(viewcube::Nav::Move)).click();
+    for group in [menu::GROUP_MODE, menu::GROUP_LOOK_AT, menu::GROUP_VIEW] {
+        assert!(top(&h, group) > prev, "{group:?} comes after the Tools rows");
+    }
+    h.get_by_label(label(viewport_hud::Nav::Move)).click();
     h.run();
     assert!(h.state().state.move_handles, "the Move row has the button's effect");
     assert!(!h.state().state.display_menu_open, "the menu closes, the controls panel is free");
@@ -132,7 +134,7 @@ fn the_viewport_axes_button_leaves_the_ground_grid_visible() {
     assert!(h.state().state.show_world_axes && h.state().state.show_grid);
     assert!(!crate::interact::ground_grid_lines(&h.state().state).is_empty());
 
-    press_nav(&mut h, viewcube::Nav::Axes);
+    press_nav(&mut h, viewport_hud::Nav::Axes);
 
     let st = &h.state().state;
     assert!(!st.show_world_axes, "the viewport button hides the axes");
@@ -252,7 +254,7 @@ fn the_display_mode_and_the_grid_are_kept_in_the_view_file() {
     let mut h = shell_harness();
     h.state_mut().state.load_view_from(&file);
     h.run();
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     pick_mode(&mut h, DisplayMode::ShadedHiddenEdges);
     h.get_by_label(menu::SHOW_GRID).click();
