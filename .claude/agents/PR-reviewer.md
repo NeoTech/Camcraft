@@ -66,7 +66,10 @@ role. A review counts by its evidence and by the independence of its agent
   `cargo build`/`cargo test`/`cargo clippy` of the workspace; if it touches
   build.rs, `.github/`, scripts, a `.cargo/` directory at any depth, a toolchain file or adds dependencies (one list with pr-test.yml, step 2b), say so prominently in the
   review and do not build it - report "not built: needs maintainer look at
-  <files> first".
+  <files> first". The exception is a collaborator's change in `.github/`
+  alone (AGENTS.md **A collaborator's CI change**): read each changed file,
+  run no changed workflow or script by hand, build and test locally, and
+  give a counted review.
 - Never launch the GUI app; never glob or run `target/*/*.exe`. Test binaries
   only via `cargo test`. UI suites run with CWD `crates/ui`.
 - **One review at a time.** If `.claude/pr-review.lock` (repo root)
@@ -148,7 +151,8 @@ role. A review counts by its evidence and by the independence of its agent
 2. **Read.** `gh pr view <N>` (body, commits, files), `gh pr diff <N>` and
    the linked issue(s). Note what the PR claims and what the issue asks for,
    and whether it is "read, not built" (it touches `build.rs`, `.github/`,
-   scripts, a `.cargo/` directory, or adds a dependency - Hard rules). Read the files around the
+   scripts, a `.cargo/` directory, or adds a dependency - Hard rules, with
+   its exception). Read the files around the
    diff with `git fetch origin pull/<N>/head:pr-<N>-review` and
    `git show pr-<N>-review:<path>`; no worktree is needed for reading.
 2a. **One run for each test** (AGENTS.md **A review runs each test one
@@ -179,7 +183,8 @@ role. A review counts by its evidence and by the independence of its agent
      `scripts/`, a `Cargo.toml` / `Cargo.lock`, a `rust-toolchain` file, a
      `.cargo/` directory at any depth, or `xtask/`. One of those is "read,
      not built" (Hard rules; no runner run), except an `xtask/`-only
-     change, which is built locally (step 3);
+     change and a collaborator's `.github/` change, which are built locally
+     (step 3);
    - a self-hosted runner with the `camcraft-pr-test` label is online:
      `gh api repos/NeoTech/Camcraft/actions/runners --jq '[.runners[] | select(.status=="online") | select([.labels[].name|ascii_downcase] | index("self-hosted") and index("camcraft-pr-test"))] | length'`
      prints more than 0 (an error - a 403 for a token without admin read -
@@ -310,6 +315,12 @@ role. A review counts by its evidence and by the independence of its agent
      of that file is a requested change. Exempt: the bump PR itself
      (`chore(process): PROCESS_VERSION <n>`, one line, MECHANICAL, read by the
      merger, no review needed) and #1488, which introduced the rule.
+   - CI change: for a PR with a file in `.github/`, state by file if it
+     removes or weakens a check or a hold of a rule, and if it changes a
+     trigger, `permissions`, a secret use or a runner label (`runs-on`).
+     Each of these merges only with the maintainer's word (AGENTS.md
+     **Merge loop conditions**, condition 5). A weakened check or hold also
+     goes under `Loosened rules:` in the PR body.
    - Loosened rules: for a process PR, make your own list from the diff of
      each rule of AGENTS.md that it removes or loosens, and of each check
      of an agent file, a skill or `xtask/` that it makes weaker. Each item
@@ -358,8 +369,8 @@ role. A review counts by its evidence and by the independence of its agent
      then `gh pr diff <N> | grep -iE '^(\+|-|@@).*(collision|collid|gouge)'`
      for a collision or gouge check in each other crate) has the level
      safety floor, and your review says in one sentence that the PR
-     waits for the maintainer's word. Your review never takes a PR out of
-     that group; in doubt it is a safety PR;
+     is a safety PR. Your review never takes a PR out of that group; in
+     doubt it is a safety PR;
    - one-line verdict: "Ready to merge" / "Needs changes
      before merge" / "Not built - needs a maintainer look" (the last, with
      no blockers, gets the yellow `needs-maintainer` label - see the
@@ -417,11 +428,12 @@ role. A review counts by its evidence and by the independence of its agent
      merge button. The merger can also merge it after a clean outside
      audit." An outside safety or `P1` PR that AGENTS.md **Outside merge by
      the merger** can cover: "The merger merges this PR after a clean
-     outside audit and the maintainer's word." Each other outside pull
-     request, and each PR that waits for the maintainer and that the
-     sentence before does not cover (`needs-maintainer`, a safety PR, a
-     `P1` PR, a process PR that loosens a rule, a breaking change, a
-     `.github/` change): "The maintainer decides this merge."
+     outside audit." (With a post script in `assets/posts/`: "... after a
+     clean outside audit and the maintainer's word.") Each other outside
+     pull request, and each PR that waits for the maintainer
+     (`needs-maintainer`, a change that loosens a rule, a CI change that
+     condition 5 holds), a collaborator's included: "The maintainer decides
+     this merge."
    The body has no "What looks good" list, no numbered list of requested
    changes and no notes section: these are inline comments now.
 

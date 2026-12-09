@@ -132,7 +132,7 @@ pub use entry::{
     pocket3d_open_prev, pocket3d_prev, pocket3d_with_rest, pocket3d_with_rest_prev,
 };
 pub use feed::{engagement_on, optimize_feed, FFO_FLOOR};
-pub use open_side::{open_sides, stock_band, ADAPTIVE_BAND_PER_R, OPEN_SLACK};
+pub use open_side::{open_sides, stock_band, OpenStock, ADAPTIVE_BAND_PER_R, OPEN_SLACK};
 pub use hsm::{AIR_ENTRY, NARROW_HELIX, REST_RINGS, SHELL_RINGS};
 pub use reentry::OPEN_SIDE_ENTRY;
 pub use level_side::PASS_START_ADAPTIVE_NOTE;

@@ -63,6 +63,11 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
     if state.wcs_ui.pick_circle {
         return crate::wcs_circle_pick::CIRCLE_ASK; // #739: the WCS circle-centre pick
     }
+    if crate::measure_pick::collecting(state) {
+        // #5176: Measure reads a face, one edge run or a point.
+        let unit = if mods.alt { EdgeUnit::Segment } else { EdgeUnit::Run };
+        return Ask { kinds: PickKinds { faces: true, edges: true, points: true, centres: false }, unit };
+    }
     let chain = if mods.alt {
         EdgeUnit::Segment
     } else if state.boundary_pick.is_some()
@@ -191,6 +196,8 @@ pub(crate) fn hover(state: &mut State, p: [f32; 2]) {
 fn drafts_collecting(state: &State) -> bool {
     state.text_pick_collecting()
         || crate::start_exit_pick::collecting(state)
+        // #6098: the first click toggled the hole; the second keeps it.
+        || crate::hole_pick::collecting(state)
         || state.locate_pick.is_some()
         || state.wire_sync.armed
         || state.points_pick.is_some()
@@ -253,6 +260,10 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         return;
     };
     let pick = GeoSel { entity: found.entity, feature };
+    if crate::measure_pick::collecting(state) {
+        crate::measure_pick::take(state, pick); // #5176: read only, never the selection
+        return;
+    }
     if state.locate_pick.is_some() {
         crate::locate_pick::take(state, pick); // #561: the locate mates; refuses an edge by name
         return;

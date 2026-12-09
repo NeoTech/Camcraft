@@ -28,8 +28,9 @@ use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
+use super::rotary_flow_frame::cyl_of;
 use super::rotary_flow_pass::{
-    PUSH_CAP, PassOut, PushFail, Walk, ball_center, blend_track, cyl_of, station,
+    PUSH_CAP, PassOut, PushFail, Walk, ball_center, blend_track, station,
 };
 use super::rotary_flow_unwrap::{Basis, TAU, Unwrapped};
 
@@ -131,19 +132,22 @@ fn station_at(
     ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
         let msg = match why {
             PushFail::Blocked => format!(
-                "the spiral at revolution {m} cross {t:.2} cannot push the ball clear within \
-                 {PUSH_CAP} radii - the band is narrower than the tool there"
+                "Rotary Flow: the spiral at revolution {m} cross {t:.2} cannot push the ball \
+                 clear within {PUSH_CAP} radii - the band is narrower than the tool there"
             ),
             PushFail::Precision => format!(
-                "the spiral at revolution {m} cross {t:.2} stands so far from the axis that a \
-                 {:.3} mm push-out step is lost in the float spacing",
+                "Rotary Flow: the spiral at revolution {m} cross {t:.2} stands so far from the \
+                 axis that a {:.3} mm push-out step is lost in the float spacing",
                 0.25 * r
             ),
+            PushFail::OutOfReach => PushFail::reach_words(
+                &format!("the spiral at revolution {m} cross {t:.2}"),
+                basis.shift,
+                rho,
+                r,
+            ),
         };
-        GenError::invalid_at(
-            format!("Rotary Flow: {msg}"),
-            station(ax, basis, th, v, rho),
-        )
+        GenError::invalid_at(msg, station(ax, basis, th, v, rho))
     })
 }
 
@@ -194,19 +198,22 @@ fn seam_crossing(
         ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
             let msg = match why {
                 PushFail::Blocked => format!(
-                    "the spiral's seam crossing at revolution {m} cannot push the ball clear \
-                     within {PUSH_CAP} radii - the band is narrower than the tool there"
+                    "Rotary Flow: the spiral's seam crossing at revolution {m} cannot push the \
+                     ball clear within {PUSH_CAP} radii - the band is narrower than the tool there"
                 ),
                 PushFail::Precision => format!(
-                    "the spiral's seam crossing at revolution {m} stands so far from the axis \
-                     that a {:.3} mm push-out step is lost in the float spacing",
+                    "Rotary Flow: the spiral's seam crossing at revolution {m} stands so far from \
+                     the axis that a {:.3} mm push-out step is lost in the float spacing",
                     0.25 * r
                 ),
+                PushFail::OutOfReach => PushFail::reach_words(
+                    &format!("the spiral's seam crossing at revolution {m}"),
+                    basis.shift,
+                    rho,
+                    r,
+                ),
             };
-            GenError::invalid_at(
-                format!("Rotary Flow: {msg}"),
-                station(ax, basis, th, v, rho),
-            )
+            GenError::invalid_at(msg, station(ax, basis, th, v, rho))
         })
     };
     // A uniform seed over the crossing's own parameter; the walk
