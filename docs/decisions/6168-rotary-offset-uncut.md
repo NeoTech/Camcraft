@@ -3,23 +3,29 @@
 **What was decided.**
 
 1. *The rule.* Rotary Offset uses the 3D Pocket ladder in the unwrapped
-   frame. When that ladder's `NO_LEVEL_ON_MODEL` note is present and the
-   stock's radius about the fitted axis is more than 0.05 mm past the
-   part's own radius, the run refuses by name. The sentence is the app
-   arm's: the note, then "so the stock beside the model stays standing -
-   use a smaller tool, or pick the area to clear". The error is
-   `GenError::Invalid` with the moves as a ghost. The wrapped entries
-   ghost the world path. The developed entry ghosts the path it returns.
+   frame. The run refuses by name only when all four hold: the ladder's
+   `NO_LEVEL_ON_MODEL` note is present; the stock's radius is more than
+   0.05 mm past the part's max radius; an interior station of the part
+   (not an end cap) sits more than 0.05 mm under that max; and no
+   developed feed goes below that max, so the recess is not cut. A
+   sleeve around a constant-radius bar is stock above the skin. The
+   levels above clear it, the note stays, and the run reads ok. The
+   sentence is the app arm's: the note, then "so the stock beside the
+   model stays standing - use a smaller tool, or pick the area to
+   clear". The error is `GenError::Invalid` with the moves as a ghost.
+   The wrapped entries ghost the world path. The developed entry ghosts
+   the path it returns.
 2. *Where.* The check is in `multiaxis::rotary_uncut`, after the ladder
    and after the world exit. The ladder still does not refuse by itself:
    it does not know the stock. The app's 2D `stock_beside` is the wrong
-   reading here, because the stock beside the model is a radius in the
-   unwrapped frame (`rho_stock` against `rho_max`), which `develop_about`
-   already measures.
+   reading here. The unwrapped stock beside the model is an interior
+   recess the developed feed never enters, under a stock radius past
+   the part's max.
 3. *What stays ok.* No stock, or stock that does not stand past the
-   part, keeps the note and returns ok. A partial skip, where a level
-   beside the model still cuts, never carries `NO_LEVEL_ON_MODEL` and
-   stays ok.
+   part, keeps the note and returns ok. A constant-radius bar with a
+   larger stock sleeve keeps the note and returns ok. A recess the
+   feed does enter stays ok. A partial skip, where a level beside the
+   model still cuts, never carries `NO_LEVEL_ON_MODEL` and stays ok.
 4. *Cache.* `operation/stamp_6168.rs` salts a Rotary Offset
    (`rotary-uncut-6168`). No other kind's stamp moves.
    `GENERATOR_OUTPUT_VERSION` stays 6. The committed
@@ -42,6 +48,9 @@ Offset as this follow-up.
   test is a 2D silhouette. The unwrapped stock is a radius.
 - Refusing inside the ladder. The same ladder serves a part whose
   stock is its own skin, and those levels above the model are the cut.
+- Refusing on the note plus an outer stock radius alone. That also
+  refuses the allowance sleeve around a constant-radius bar, whose
+  levels above the skin are the cut.
 
 **Cost of a change.** The 0.05 mm margin is the app's wall margin. A
 different margin, or a refusal that also fires when the stock is the

@@ -384,7 +384,8 @@ fn develop_about(
     let mut base = machining3d::pocket3d_air_split(&wrap, &one_lap, &rect, air_above, Some((period, 2.0 * pad)), &q)
         .map_err(GenError::without_ghost)?;
     base.notes.extend(laid_clip);
-    super::rotary_uncut::pack(base, ax, e1, e2, rho_ref, r, rho_stock, rho_max)
+    let beside = super::rotary_uncut::recess(facets, ax.origin, u, rho_max, v_lo, v_hi);
+    super::rotary_uncut::pack(base, ax, e1, e2, rho_ref, r, rho_stock, rho_max, beside)
 }
 
 /// The ladder's lift over the stock skin (#4975): the radial leave less
