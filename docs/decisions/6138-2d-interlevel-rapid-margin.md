@@ -93,3 +93,30 @@ so did the app golden `circular_ring_arcs.cl` (each level's entry rapid
 head left stale.
 Pinned by
 `crates/motion/tests/entry_links/level_entry_clearance.rs`.
+
+**Stamp (review of #6184).** `GENERATOR_OUTPUT_VERSION` goes from 6 to 7
+(the #3704 rule at the salt): the generator's emitted moves change, so a
+cache saved with the old low entry rapid reads Stale once and clears on
+regenerate. The committed example caches move with it, as at the #5781,
+#5640 and #6048 bumps: the catalog caches are rebuilt (`cargo xtask
+catalog`), the three first-part projects are rewritten with WRITE_GOLDEN,
+and the pins of `deburr_cache_stamp`, `wire_stamp` and
+`open_chain_side_compat` are captured again.
+- The catalog rebuild moves one program, `adaptive-pocket.nc`, which the
+  earlier head left stale: one lower-level helix entry of its 2D Adaptive
+  (which walks its levels through the same `ladder_links`) and one of its
+  2D Pocket now rapid to Z11, 2 mm over the Z9 floor above, instead of to
+  Z9. No other catalog `.nc` moved.
+- The rebuild writes the save path of #5574: a cache above 5000 moves is
+  stored gzipped in `cache_gz`. `adaptive-pocket.camproj` and
+  `wrapped.camproj` lagged that form and take it now (the bulk of the
+  diff); `open` reads both forms.
+- `first-continuous-4axis-part.nc` stays byte-identical: WRITE_GOLDEN moved
+  three A words by one 0.001-degree rounding step, which
+  `wrapped_nc::compare` tolerates; the drift is reverted, as at #6048.
+- The earlier head's move of the first stamp of `first-router-part.camproj`
+  (`18047432464991709179` -> `3726119981660543132`) had a real input:
+  `2D Contour1` posts after `2D Pocket1`, and its stamp hashes the path
+  signature of the cached moves of each operation ahead of it
+  (`rest::ahead::digest_of`). The pocket's helix entry changed in this PR,
+  so the contour's stamp moved with no change of its own parameters.
