@@ -4617,6 +4617,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     missed,
                     center_cutting: tool.center_cutting,
                 }),
+                // Upright: the corner cap is the slab. The solid cap is
+                // the tilted frame's, below.
+                stock_solid: None,
             };
             // The picks' touching bodies, read as their union
             // (M13.11); empty for one body.
@@ -4995,6 +4998,16 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // The model box is always projected, so the cap is set.
             let st_local = super::first_traverse::tilted_stock_top(f, stock_aabb, &material.facets);
             let stock_local = judged_stock.map(|t| f.local_facets(t));
+            // A box or cylinder stock has no facets (#4816). The corner
+            // cap is that box's high corner; the solid is the box itself.
+            let stock_box = stock_aabb.map(|(lo, hi)| {
+                let mesh = crate::geometry::cube(lo, hi);
+                f.local_facets(mesh.facets.as_ref())
+            });
+            let stock_for_cap = match &stock_local {
+                Some(s) if !s.is_empty() => Some(s.as_slice()),
+                _ => stock_box.as_deref(),
+            };
             let stock_region_local = stock_local
                 .as_deref()
                 .and_then(|t| slice::project(t, FOOTPRINT_SAMPLES).ok())
@@ -5034,6 +5047,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // here.
                     plunge_stepdown: None,
                     thin_stock: None,
+                    // #4816: the corner max over-reads a tilted slab.
+                    // A stock hit drops only when the whole disc stands
+                    // above this solid. A miss of the reading keeps it.
+                    stock_solid: stock_for_cap.filter(|s| !s.is_empty()),
                 },
                 &m_gen.bodies,
             );

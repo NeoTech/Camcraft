@@ -34,7 +34,17 @@
 //!   inside the corner the chamfer makes - both are the promise, and
 //!   unlike Engrave the shank law keeps speaking (M2.5 E B).
 //! - [`Warning::ShankHit`] - uncut material inside the shank or holder
-//!   annulus above the current cut. Rest material: at a boundary sample
+//!   above the current cut. An upright band is its own vertical
+//!   cylinder. A leaning band is the capped cylinder it is (#5645):
+//!   the upright column that holds it is only a reject, and a sample
+//!   the column reaches while the cylinder misses is not a hit. When
+//!   the caller passes the stock solid, a stock conviction is dropped
+//!   only when the whole band disc stands above that solid. A miss of
+//!   the reading keeps the hit, and no solid keeps the corner cap
+//!   (#4816). An
+//!   axis with no direction keeps that column, and
+//!   [`Warning::ShankEnclosure`] names the reading and how far it may
+//!   stand past the cylinder. Rest material: at a boundary sample
 //!   q (region and stock loop vertices and edge midpoints, nudged a hair
 //!   inside so membership is unambiguous), material survives above height h iff
 //!   `h < m(q)`, where `m(q)` is the stock top when q is part (never cut)
@@ -237,7 +247,9 @@ mod sample_grid;
 mod disc_index;
 #[cfg(test)]
 mod disc_index_tests;
+mod band_read;
 mod sample_batch;
+mod sample_close;
 mod rest;
 // #3831: the prismatic Z slabs a ramped path sections once.
 mod slab;

@@ -211,6 +211,12 @@ pub struct VerifyContext<'a> {
     /// `None` - every prism stock and every kind that names none - keeps
     /// the law silent and every stored verdict byte-identical.
     pub thin_stock: Option<super::thin_stock::ThinStock<'a>>,
+    /// The stock solid in the path's frame (#4816). A stock conviction
+    /// from the corner-max [`Self::stock_top_z`] is dropped only when
+    /// the whole band disc stands above this solid. A miss of that
+    /// reading keeps the hit. `None` keeps the corner cap, the reading
+    /// every upright call already had.
+    pub stock_solid: Option<&'a [crate::geometry::Triangle]>,
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -254,6 +260,7 @@ impl Default for VerifyContext<'_> {
             corner_reliefs: &[],
             plunge_stepdown: None,
             thin_stock: None,
+            stock_solid: None,
         }
     }
 }
@@ -311,6 +318,11 @@ pub enum Warning {
     /// whether the offended material is the part/an island (never to be
     /// cut) rather than stock the op simply has not cleared yet.
     ShankHit { at: usize, part: bool },
+    /// #5645: move `at` was read by the enclosing column because the
+    /// tool axis is no direction, so the cylinder could not be judged.
+    /// `over_mm` is how far that column may stand past the cylinder.
+    /// It holds the post: an unreadable pose fails closed.
+    ShankEnclosure { at: usize, part: bool, over_mm: f64 },
     /// The assembly swept through material DURING a turn (M5.1 stage
     /// G): the move commands a new pose, and somewhere in the swing -
     /// with the table partway along and the head partway round, in
@@ -552,6 +564,11 @@ impl core::fmt::Display for Warning {
             Warning::ShankHit { at, part } => write!(
                 f,
                 "shank/holder at move {at} collides with the {}",
+                if *part { "part or an island" } else { "uncut stock" }
+            ),
+            Warning::ShankEnclosure { at, part, over_mm } => write!(
+                f,
+                "shank/holder at move {at} may meet the {} - an enclosure reading, up to {over_mm:.3} mm past the cylinder",
                 if *part { "part or an island" } else { "uncut stock" }
             ),
             Warning::SweepHit { at, part } => write!(

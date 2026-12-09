@@ -305,6 +305,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::Gouge { .. } => (1, false),
             Warning::StockChamferGouge { .. } | Warning::StockDeburrGouge { .. } => (1, true),
             Warning::ShankHit { part, .. } => (2, *part),
+            // #5645: the column reading, when the axis is no direction.
+            // Its own line: the words differ from a cylinder collision.
+            Warning::ShankEnclosure { part, .. } => (233, *part),
             Warning::RapidInStock { .. } => (3, false),
             Warning::RapidInPart { .. } => (3, true),
             // #2901: the first traverse under a top - its own fix (raise
@@ -372,6 +375,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::StockChamferGouge { at }
             | Warning::StockDeburrGouge { at }
             | Warning::ShankHit { at, .. }
+            | Warning::ShankEnclosure { at, .. }
             | Warning::HolderHit { at, .. }
             | Warning::SweepHit { at, .. }
             | Warning::RapidInStock { at }

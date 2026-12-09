@@ -302,3 +302,40 @@ fn framed_stock_chamfer_live_refusal_keeps_hint_without_local_move_number() {
     assert!(!refusal.contains("move "), "local move numbers are not posted move numbers: {refusal}");
     assert_not_posted(&world, "framed-chamfer-live", "stock-source chamfer breaks into a part");
 }
+
+/// #4816, now part of #5645: catalog CM-0600-90 on the old tilted
+/// chamfer. The corner cap stands above the slab on the low side, so
+/// the column flags moves 7 and 8. The stock solid drops a stock hit
+/// only when the whole shank disc stands above the slab. Moves 2-6
+/// and 9 still meet it. Moves 7 and 8 clear. Move 1 is a plunge: the
+/// sampler has no annulus sample there, and it was already clear
+/// before this acquit.
+#[test]
+fn a_tilted_cm_0600_90_flags_the_real_shank_hits_and_clears_moves_7_and_8() {
+    use camcraft_app::operation::Tilt;
+    const MID: f64 = 10.0;
+    let (world, mut h) = job_without_part(HALF);
+    let mut params = chamfer(1.0);
+    if let OpParams::Chamfer2D { tilt, top_z, clearance_z, .. } = &mut params {
+        *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0; 3] });
+        *top_z = Height::fixed(MID);
+        *clearance_z = Height::fixed(30.0);
+    }
+    let warns = generated(&world, &mut h, CHAMFER, params);
+    let flagged: Vec<usize> = warns
+        .iter()
+        .filter_map(|w| match w {
+            Warning::ShankHit { at, .. } | Warning::SweepHit { at, .. } | Warning::HolderHit { at, .. } => Some(*at),
+            _ => None,
+        })
+        .collect();
+    let enclosed: Vec<usize> = warns
+        .iter()
+        .filter_map(|w| match w {
+            Warning::ShankEnclosure { at, .. } => Some(*at),
+            _ => None,
+        })
+        .collect();
+    assert!(enclosed.is_empty(), "an enclosure must not replace a hit: {enclosed:?}");
+    assert_eq!(flagged, vec![2, 3, 4, 5, 6, 9], "shank hits: {flagged:?}");
+}
