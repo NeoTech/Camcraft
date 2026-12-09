@@ -77,6 +77,7 @@ pub(super) fn prefer(a: Slot, b: Slot) -> Slot {
 /// Fold one in-stock sample into `slot`. `band` is `(above, radius, length)`.
 /// `h0` is the column's bottom in world Z. `(dx, dy)` is the sample off the tip.
 #[must_use]
+#[allow(clippy::too_many_arguments)] // one sample: its slot, the pose, the band and the column floor
 pub(super) fn on_sample(
     slot: Slot,
     axis: Option<[f64; 3]>,

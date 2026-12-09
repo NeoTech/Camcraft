@@ -288,6 +288,7 @@ fn build_discs(
     discs
 }
 
+#[allow(clippy::too_many_arguments)] // one plane's flat scan: the samples, the index, the law and its outputs
 fn scan_plane(
     samples: &[Point2],
     index: &DiscIndex,
