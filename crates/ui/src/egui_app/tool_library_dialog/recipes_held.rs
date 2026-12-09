@@ -1,0 +1,263 @@
+//! #6137: the Recipes tab says which of the feed and the chip load stays
+//! while the user edits the spindle rpm or the flute count. The feed is
+//! F = rpm x teeth x chip load. "Hold feed" keeps F and the chip load
+//! follows; "Hold chip load" keeps fz and F follows. The choice is the
+//! user's alone: no edit swaps it. A result that cannot be derived, or
+//! that is not a finite number of zero or more (or is over a stated
+//! limit), is refused by name and the edit is put back; nothing is
+//! clamped. The state line is the one short line of the editor.
+//! Provenance: the handbook relation F = fz x z x n (`recipes_fill`); no
+//! HSMWorks material involved.
+
+use egui::{RichText, Ui};
+
+use camcraft_app::tool_cutting_rows::CuttingRow;
+use camcraft_app::units::{Unit, to_display};
+
+use crate::state::ToolUi;
+
+use super::recipes_fill::feed_per_tooth;
+
+/// Which value an rpm or flute edit leaves as it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum Held {
+    #[default]
+    Feed,
+    ChipLoad,
+}
+
+/// Limits of the tool and the material, when known. `None` is no limit.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Limits {
+    pub max_rpm: Option<f64>,
+    pub max_feed: Option<f64>,
+    pub max_chip_load: Option<f64>,
+}
+
+/// What an edit of the rpm or the flute count leaves.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Outcome {
+    /// The row after the edit, and its chip load when it has one.
+    Done { feed: f64, chip_load: Option<f64> },
+    /// The edit is refused by name; the caller puts it back.
+    Refused(String),
+}
+
+fn within(name: &str, v: f64, hi: Option<f64>) -> Result<(), String> {
+    if !(v >= 0.0 && v.is_finite()) {
+        return Err(format!("{name} {v} is not a number of zero or more"));
+    }
+    match hi {
+        Some(h) if v > h => Err(format!("{name} {v:.4} is over the limit {h:.4}")),
+        _ => Ok(()),
+    }
+}
+
+/// The row after rpm or flutes moved from `before` (rpm, feed, flutes)
+/// to `rpm` and `flutes`, with `held` kept.
+#[must_use]
+pub(crate) fn apply(held: Held, before: (f64, f64, Option<u32>), rpm: f64, flutes: Option<u32>, lim: Limits) -> Outcome {
+    let (r0, f0, z0) = before;
+    let check = |feed: f64| -> Result<Outcome, String> {
+        within("Spindle rpm", rpm, lim.max_rpm)?;
+        within("Feed", feed, lim.max_feed)?;
+        let chip_load = feed_per_tooth(feed, rpm, flutes);
+        if let Some(fz) = chip_load {
+            within("Chip load", fz, lim.max_chip_load)?;
+        }
+        Ok(Outcome::Done { feed, chip_load })
+    };
+    let r = match held {
+        Held::Feed => check(f0),
+        Held::ChipLoad => match (feed_per_tooth(f0, r0, z0), flutes.filter(|z| *z > 0)) {
+            (None, _) => Err("Chip load is held but the row has no chip load before the edit".to_owned()),
+            (Some(_), None) => Err("Chip load is held but the flute count is not stated".to_owned()),
+            (Some(_), _) if !(rpm > 0.0) => Err("Chip load is held but the spindle rpm is not above zero".to_owned()),
+            (Some(fz), Some(z)) => check(fz * f64::from(z) * rpm),
+        },
+    };
+    r.unwrap_or_else(|why| Outcome::Refused(why))
+}
+
+/// The state line for a row: what is held, what is derived.
+#[must_use]
+pub(crate) fn line(held: Held, feed: f64, chip_load: Option<f64>, u: Unit) -> String {
+    let fz = chip_load.map_or_else(|| "no chip load".to_owned(), |c| format!("{:.4} {}/tooth", to_display(c, u), u.suffix()));
+    let f = format!("{:.0} {}", to_display(feed, u), u.feed_suffix());
+    match held {
+        Held::Feed => format!("Feed {f} held; chip load derived: {fz}"),
+        Held::ChipLoad => format!("Chip load held; feed derived: {f} ({fz})"),
+    }
+}
+
+/// The text of the last edit, shown while its row still stands.
+#[derive(Clone, Debug)]
+pub(crate) struct Notice {
+    pub rpm: f64,
+    pub feed: f64,
+    pub flutes: Option<u32>,
+    pub text: String,
+}
+
+fn held_id() -> egui::Id {
+    egui::Id::new("recipes_held_choice")
+}
+fn notice_id() -> egui::Id {
+    egui::Id::new("recipes_held_notice")
+}
+
+pub(crate) fn held(ui: &Ui) -> Held {
+    ui.data(|d| d.get_temp::<Held>(held_id())).unwrap_or_default()
+}
+
+pub(crate) fn set_notice(ui: &Ui, n: Notice) {
+    ui.data_mut(|d| d.insert_temp(notice_id(), n));
+}
+
+/// The choice and the line under it. A notice of a row that no longer
+/// stands is dropped (stale); the plain rule reads in its place.
+pub(crate) fn strip(ui: &mut Ui, rows: &[(f64, f64)], flutes: Option<u32>) {
+    let mut h = held(ui);
+    ui.horizontal(|ui| {
+        ui.label("Hold:");
+        ui.selectable_value(&mut h, Held::Feed, "Feed").on_hover_text("an rpm or flute edit keeps the feed; the chip load follows");
+        ui.selectable_value(&mut h, Held::ChipLoad, "Chip load")
+            .on_hover_text("an rpm or flute edit keeps the chip load; the feed follows");
+    });
+    ui.data_mut(|d| d.insert_temp(held_id(), h));
+    let notice = ui.data(|d| d.get_temp::<Notice>(notice_id()));
+    let live = notice.filter(|n| n.flutes == flutes && rows.iter().any(|r| r.0 == n.rpm && r.1 == n.feed));
+    if live.is_none() {
+        ui.data_mut(|d| d.remove::<Notice>(notice_id()));
+    }
+    let text = live.map_or_else(
+        || match h {
+            Held::Feed => "An rpm or flute edit keeps the feed; the chip load follows.".to_owned(),
+            Held::ChipLoad => "An rpm or flute edit keeps the chip load; the feed follows.".to_owned(),
+        },
+        |n| n.text,
+    );
+    ui.label(RichText::new(text).weak());
+}
+
+/// The (rpm, feed) of each drawn row, top down: the default row first
+/// when the draft stores no Unknown row, then the plain rows.
+#[must_use]
+pub(crate) fn held_rows(t: &ToolUi) -> Vec<(f64, f64)> {
+    let lead = (!t.cutting.iter().any(CuttingRow::is_unknown)).then_some((t.rpm, t.feed));
+    lead.into_iter().chain(t.cutting.iter().filter(|r| !r.is_recipe()).map(|r| (r.rpm, r.feed))).collect()
+}
+
+fn notice(ui: &Ui, rpm: f64, feed: f64, flutes: Option<u32>, text: String) {
+    set_notice(ui, Notice { rpm, feed, flutes, text });
+}
+
+/// One row after the user edited its rpm (the feed as it was): keep the
+/// held value, or put the rpm back and say why.
+pub(crate) fn held_edit(ui: &Ui, choice: Held, before: (f64, f64, Option<u32>), row: &mut CuttingRow, u: Unit) {
+    let (rpm0, feed0, z) = before;
+    if row.rpm == rpm0 || row.feed != feed0 {
+        return;
+    }
+    match apply(choice, before, row.rpm, z, Limits::default()) {
+        Outcome::Done { feed, chip_load } => {
+            row.feed = feed;
+            notice(ui, row.rpm, feed, z, line(choice, feed, chip_load, u));
+        }
+        Outcome::Refused(why) => {
+            row.rpm = rpm0;
+            notice(ui, rpm0, feed0, z, format!("Refused: {why}. The rpm stays."));
+        }
+    }
+}
+
+/// The draft after the flute count moved from `z0`: every row keeps the
+/// held value. One refused row puts the flute count back for all rows.
+pub(crate) fn held_flutes(ui: &Ui, t: &mut ToolUi, rows0: &[(f64, f64)], z0: Option<u32>, u: Unit) {
+    let choice = held(ui);
+    let z = t.flutes;
+    let mut out = Vec::with_capacity(rows0.len());
+    for &(rpm, feed) in rows0 {
+        match apply(choice, (rpm, feed, z0), rpm, z, Limits::default()) {
+            Outcome::Done { feed, chip_load } => out.push((feed, chip_load)),
+            Outcome::Refused(why) => {
+                t.flutes = z0;
+                let at = rows0.first().copied().unwrap_or_default();
+                notice(ui, at.0, at.1, z0, format!("Refused: {why}. The flute count stays."));
+                return;
+            }
+        }
+    }
+    let mut it = out.iter();
+    let lead = t.cutting.iter().any(CuttingRow::is_unknown);
+    if !lead && let Some((f, _)) = it.next() {
+        t.feed = *f;
+    }
+    for (row, (f, _)) in t.cutting.iter_mut().filter(|r| !r.is_recipe()).zip(it) {
+        row.feed = *f;
+    }
+    if let (Some(&(rpm, _)), Some(&(f, c))) = (rows0.first(), out.first()) {
+        notice(ui, rpm, f, z, line(choice, f, c, u));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NO: Limits = Limits { max_rpm: None, max_feed: None, max_chip_load: None };
+
+    fn done(o: Outcome) -> (f64, Option<f64>) {
+        match o {
+            Outcome::Done { feed, chip_load } => (feed, chip_load),
+            Outcome::Refused(w) => panic!("refused: {w}"),
+        }
+    }
+
+    #[test]
+    fn chip_load_held_gives_120_then_60_mm_per_min() {
+        // 1000 rpm, 4 teeth, 0.03 mm/tooth is 120 mm/min.
+        let (f, fz) = done(apply(Held::ChipLoad, (1000.0, 120.0, Some(4)), 1000.0, Some(4), NO));
+        assert!((f - 120.0).abs() < 1e-9 && (fz.unwrap_or(0.0) - 0.03).abs() < 1e-12, "{f}");
+        // 2 teeth at the same chip load: 60 mm/min.
+        let (f, fz) = done(apply(Held::ChipLoad, (1000.0, 120.0, Some(4)), 1000.0, Some(2), NO));
+        assert!((f - 60.0).abs() < 1e-9 && (fz.unwrap_or(0.0) - 0.03).abs() < 1e-12, "{f}");
+    }
+
+    #[test]
+    fn feed_held_at_2000_rpm_gives_a_chip_load_of_0_015() {
+        let (f, fz) = done(apply(Held::Feed, (1000.0, 120.0, Some(4)), 2000.0, Some(4), NO));
+        assert_eq!(f, 120.0, "the held feed is not touched");
+        assert!((fz.unwrap_or(0.0) - 0.015).abs() < 1e-12, "{fz:?}");
+    }
+
+    #[test]
+    fn a_value_outside_a_limit_is_refused_by_name_not_clamped() {
+        let lim = Limits { max_rpm: Some(12_000.0), max_feed: Some(500.0), max_chip_load: None };
+        let o = apply(Held::Feed, (1000.0, 120.0, Some(4)), 20_000.0, Some(4), lim);
+        assert!(matches!(&o, Outcome::Refused(w) if w.contains("Spindle rpm") && w.contains("limit")), "{o:?}");
+        let o = apply(Held::ChipLoad, (1000.0, 120.0, Some(4)), 8000.0, Some(4), lim);
+        assert!(matches!(&o, Outcome::Refused(w) if w.contains("Feed") && w.contains("limit")), "{o:?}");
+        let lim = Limits { max_chip_load: Some(0.02), ..NO };
+        let o = apply(Held::Feed, (1000.0, 120.0, Some(4)), 1000.0, Some(2), lim);
+        assert!(matches!(&o, Outcome::Refused(w) if w.contains("Chip load")), "{o:?}");
+    }
+
+    #[test]
+    fn a_hold_that_cannot_derive_is_refused_never_swapped() {
+        let b = (1000.0, 120.0, Some(4));
+        assert!(matches!(apply(Held::ChipLoad, b, 1000.0, None, NO), Outcome::Refused(w) if w.contains("flute count")));
+        assert!(matches!(apply(Held::ChipLoad, b, 0.0, Some(4), NO), Outcome::Refused(w) if w.contains("rpm")));
+        assert!(matches!(apply(Held::ChipLoad, (0.0, 120.0, Some(4)), 500.0, Some(4), NO), Outcome::Refused(w) if w.contains("before the edit")));
+        assert!(matches!(apply(Held::Feed, b, f64::NAN, Some(4), NO), Outcome::Refused(_)));
+        assert!(matches!(apply(Held::Feed, b, -5.0, Some(4), NO), Outcome::Refused(_)));
+    }
+
+    #[test]
+    fn the_line_names_the_held_and_the_derived_value() {
+        let l = line(Held::Feed, 120.0, Some(0.015), Unit::Millimeters);
+        assert!(l.starts_with("Feed 120") && l.contains("held") && l.contains("0.0150"), "{l}");
+        let l = line(Held::ChipLoad, 60.0, Some(0.03), Unit::Millimeters);
+        assert!(l.starts_with("Chip load held") && l.contains("feed derived: 60"), "{l}");
+    }
+}

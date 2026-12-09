@@ -28,6 +28,7 @@ use super::super::fields::combo;
 use super::super::layout::{prop_row, prop_row_hint};
 use super::super::tool_cutting_rows::{Extra, cutting_rows, cutting_rows_with};
 use super::recipes_derived::derived_line;
+use super::recipes_held::{self as held, held_edit, held_flutes, held_rows};
 use crate::state::DerivedKey;
 use super::recipes_fill::{is_marked, names_material, rotating};
 use crate::state::{State, ToolUi};
@@ -77,9 +78,16 @@ fn rows(ui: &mut Ui, state: &mut State) {
     };
     let lines = derived(state, u);
     let (diameter, flutes) = (state.tool_ui.diameter, state.tool_ui.flutes);
+    // #6137: the held value; the rows as they stand before this frame's edits.
+    let before = held_rows(&state.tool_ui);
+    held::strip(ui, &before, flutes);
+    let choice = held::held(ui);
     let under = |ui: &mut Ui, n: usize, row: &mut CuttingRow| {
         let line = lines.get(n).map_or("", String::as_str);
         super::recipes_speeds::cells(ui, row, diameter, flutes, u, line);
+        if let Some(&(rpm, feed)) = before.get(n) {
+            held_edit(ui, choice, (rpm, feed, flutes), row, u);
+        }
     };
     // #4456: the Unknown row stays out of the table while the stock
     // material has its own row; each row has its Vc and fz line under it.
@@ -87,7 +95,11 @@ fn rows(ui: &mut Ui, state: &mut State) {
     cutting_rows_with(ui, &mut state.tool_ui, u, false, Some(&extra));
     super::recipes_actions::buttons(ui, state, stock);
     note(ui, &units_note(u));
+    let (rows0, z0) = (held_rows(&state.tool_ui), state.tool_ui.flutes);
     edge_rows(ui, &mut state.tool_ui);
+    if state.tool_ui.flutes != z0 {
+        held_flutes(ui, &mut state.tool_ui, &rows0, z0, u);
+    }
 }
 
 /// The tab's first line: what a recipe is, and which row operations take.
