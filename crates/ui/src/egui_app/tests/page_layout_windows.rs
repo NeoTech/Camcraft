@@ -212,13 +212,13 @@ fn layout_window_dxf_units() {
 }
 
 fn assert_fixture_modal(cmd: CommandKind, who: &str, anchors: &[&str]) {
-    let dismiss = if matches!(cmd, CommandKind::FixtureLibraryInsertDialog(_)) { "Close" } else { "Cancel" };
     let mut h = shell_harness();
     let dir = std::env::temp_dir().join(format!("camcraft-layout-fixlib-{}", std::process::id()));
     h.state_mut().state.fixture_lib_dir = Some(dir.clone());
     h.state_mut().state.pending.push_back(cmd);
     h.run_steps(3);
-    assert_modal_layout(&h, "fixture-library", who, anchors, dismiss);
+    // #5958: the kit window; the fit rule at 1280 x 720 (#6191), no pixel pins.
+    super::fit_rule::reachable_at_min_window(&mut h, who, super::fit_rule::Room::Screen, anchors);
     let _ = std::fs::remove_dir_all(dir);
 }
 

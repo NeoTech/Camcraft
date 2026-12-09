@@ -100,6 +100,7 @@ mod operator_side;
 pub mod view_frame;
 pub mod mcp_host;
 pub mod operations;
+mod warning_fold;
 pub mod update_check;
 pub mod path_lines;
 // #2261: the filled direction arrows of a cached path.
