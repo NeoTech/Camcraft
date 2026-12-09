@@ -120,3 +120,19 @@ and the pins of `deburr_cache_stamp`, `wire_stamp` and
   signature of the cached moves of each operation ahead of it
   (`rest::ahead::digest_of`). The pocket's helix entry changed in this PR,
   so the contour's stamp moved with no change of its own parameters.
+
+**A lifted stand-in never gets worse than the floor one (merge of main
+at 22faa186c).** Main's pin `open_notch::a_short_open_notch_a_little_wider_than_the_tool_is_cut`
+(#6196, #5730, #6255) wants exactly one stand-in dive on the 3.1 x 1.6
+notch. On this head its second level (Z 3.5) planned from Z 7 (5 + 2 mm)
+found no ramp along the first cut and dived axially at (-0.006, 10.552)
+from Z 7 to Z 3.5, 1.5 mm into uncut stock; from the Z 5 floor the same
+level ramps along the first cut, as on main. `push_lifted` kept the lifted
+plan whenever both plans stood down.
+- Chosen: rank the stand-down (none, named fallback, axial dive, refusal)
+  and take the floor plan, fed straight down from the plunge height
+  (`LIFTED_CROSS_NOTE`), where it is clear and stands down strictly less.
+  The level now rapids to Z 7, feeds to Z 5 in cut air and ramps as
+  before: one dive, the pin holds unchanged.
+- Dropped: moving the pin to `dives: 2`. That would accept a real extra
+  plunge into stock that the PR made, not a new reading of the same move.

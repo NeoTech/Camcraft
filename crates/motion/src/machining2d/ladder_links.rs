@@ -114,15 +114,17 @@ fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point
         return push(b, &d, l, lv.z, tz, m);
     }
     let clear = moves_clear(b, &d, l, lv.z, tz, m);
-    if clear && !stood_down(&d) {
+    if clear && stand_down(&d) == StandDown::None {
         return push(b, &d, l, lv.z, tz, m);
     }
-    // Only where the lift made the crossing or the stand-in (a ramp to
+    // Only where the lift made the crossing or a worse stand-in (a ramp to
     // depth, say, starts over the top on both plans): the floor plan where
-    // it is clear, and where the lifted one crosses or the floor one does
-    // not stand down.
+    // it is clear, and where the lifted one crosses or the floor one stands
+    // down less. A short ramp along the first cut that fits from the
+    // floor but not from the plunge height over it stays a ramp: the lift
+    // never turns it into an axial dive into the uncut stock of the level.
     let d0 = plan(arm, zig, l, leg, lv.z, lv.prev_z, m);
-    if (clear && stood_down(&d0)) || !moves_clear(b, &d0, l, lv.z, tz, m) {
+    if (clear && stand_down(&d0) >= stand_down(&d)) || !moves_clear(b, &d0, l, lv.z, tz, m) {
         return push(b, &d, l, lv.z, tz, m);
     }
     let n0 = b.moves_len();
@@ -139,13 +141,28 @@ fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point
     cuts
 }
 
-/// Did the asked arm stand down (a named fallback, a substituted dive, a
-/// refusal)?
-fn stood_down(d: &Descent) -> bool {
+/// How far the asked arm stood down, least first: not at all, to a named
+/// fallback arm, to an axial dive into the stock (a substituted dive, or a
+/// named plunge into material), or to a refusal.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum StandDown {
+    None,
+    Fallback,
+    Dive,
+    Refused,
+}
+
+/// The [`StandDown`] of a planned descent.
+fn stand_down(d: &Descent) -> StandDown {
     match d {
-        Descent::Sub(_) | Descent::Named(..) | Descent::Refused(_) => true,
-        Descent::XyArc(inner, _) => stood_down(inner),
-        _ => false,
+        Descent::Refused(_) => StandDown::Refused,
+        Descent::Sub(_) => StandDown::Dive,
+        Descent::Named(inner, _) => match **inner {
+            Descent::Plunge(_) => StandDown::Dive,
+            _ => stand_down(inner).max(StandDown::Fallback),
+        },
+        Descent::XyArc(inner, _) => stand_down(inner),
+        _ => StandDown::None,
     }
 }
 
