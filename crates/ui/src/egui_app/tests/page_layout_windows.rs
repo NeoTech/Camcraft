@@ -140,9 +140,9 @@ fn layout_window_post_refusal() {
             "The document has changed since this post was refused - post again to check it.",
         ],
     );
-    let dialog = h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect();
-    let center = vp_center(h.state());
-    assert!(dialog.center().distance(center) <= 2.0, "{dialog:?} must be centred over the view at {center:?}");
+    let (dialog, center) = (h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect(), vp_center(h.state()));
+    assert!(dialog.contains(center), "{dialog:?} must stand over the view's centre {center:?} (#6191: was within 2 px)");
+    super::fit_rule::assert_reachable(&mut h, "Post refused", dialog, &["Refused move at X0"]);
 }
 
 #[test]

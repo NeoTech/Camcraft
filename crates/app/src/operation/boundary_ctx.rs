@@ -230,6 +230,7 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
         family,
         native,
         tool_r,
+        leave: super::generate::stock_to_leave_of(&op.params),
         stock,
         blocked,
         islands,

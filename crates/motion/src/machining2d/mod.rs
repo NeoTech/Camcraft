@@ -46,6 +46,7 @@ mod circular_helix;
 mod thread_mill;
 mod thread_passes;
 mod thread_ride;
+mod thread_step;
 mod trochoid_air;
 mod trochoid_bore;
 mod trochoid_level;
@@ -88,6 +89,7 @@ mod air_entry;
 mod descent;
 mod descent_dive;
 mod descent_helix;
+mod descent_pass_room;
 mod descent_xy;
 mod entry_warn;
 mod equal_steps;
@@ -289,6 +291,7 @@ pub use trochoid_slot::{
     plan_trochoidal_slot, trochoidal_slot, TrochoidParams, TrochoidPlan, TrochoidReturn, DEFAULT_MAX_ENGAGEMENT,
     DEFAULT_MICROLIFT,
 };
+pub use thread_step::resolve_thread_steps;
 pub use thread_mill::{thread_mill, PassSchedule, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
 pub(crate) use pocket::plan_passes;
 pub(crate) use pocket_zigzag::{SeamWrap, ringed_passes as zigzag_ringed_passes};

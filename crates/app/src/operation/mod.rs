@@ -280,6 +280,8 @@ mod cross_part;
 mod cross_spindle;
 mod cross_stock;
 mod cross_traverse;
+/// #6094: cross holes refused on a machine with no turret, by name.
+mod cross_turret;
 mod drill_reach;
 mod bore_reach;
 use camcraft_motion::break_through;

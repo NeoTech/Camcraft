@@ -417,6 +417,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let (region, path, relief_zones, turn_note, thread_round, mut broke, lk) = match (|| -> Result<_, GenError> {
     let stock_region = &stock_region_gen;
     let m_gen = material_local.as_ref().unwrap_or(&material);
+    // #6125: a thread under a counterbore starts at its step floor - the
+    // kernel, the crest rims and the solid law's grant all read it there.
+    super::thread_op::resolve_steps(&m_gen.facets, &tool, &mut params, &hl)?;
 
     // The area controls (M11.5): the region every arm takes is the
     // controlled one, resolved here once into the slot `region_for_job`
@@ -1533,11 +1536,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // on rings started Outside takes the same band: each level's
             // start ring runs in the air past the stock edge and the level
             // is entered there, never by a plunge or ramp into the stock.
-            let rings_air = matches!(strategy, PocketStrategy::OffsetRings | PocketStrategy::Waterline)
+            let rings_out = matches!(strategy, PocketStrategy::OffsetRings | PocketStrategy::Waterline)
                 && *pass_start == machining2d::PassStart::Outside
-                && !tool.center_cutting
                 && !*shell
                 && !*rest_rough;
+            let rings_air = rings_out && !tool.center_cutting;
             let air = (matches!(strategy, PocketStrategy::Adaptive) && !*shell && !*rest_rough && !troch) || rings_air;
             let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, air, *stock_to_leave)?;
             let air_stock = if air && source_built && matches!(src, SrcRef::Entity(_)) { stock_region.as_ref() } else { None };
@@ -1579,6 +1582,24 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 let named: Vec<_> = fixture_names.iter().map(String::as_str).zip(fixtures.iter()).collect();
                 super::open_side::air_band_refusal(&region, st, &named, pp.bottom_z, *stock_to_leave, rings_air)?;
             }
+            // #5445: rings started Outside are told the stock's convex hull
+            // (in the op's own frame, as the pass start reads it): it is
+            // never smaller than the stock at any height, so a ring start
+            // the air reaches is entered from the side, down in the air
+            // beside it. With the air band too (a tool that is not
+            // centre-cutting): the band's outline is the sliced footprint,
+            // which misses what stands between two slices, so each plunge
+            // that skips the plunge law is proved against the hull and the
+            // band only plans. The lead stands inside the level's own
+            // cutter-centre area (`lead_in`), so every wall and keep-out
+            // stands off it as off any pass the plan could make there.
+            let side_stock = (rings_out && matches!(src, SrcRef::Entity(_)))
+                .then(|| super::pass_start_stock::hull(frame.as_ref(), stock_facets.as_deref(), &src, &params, &material))
+                .flatten();
+            let air_stock = match (air_stock, side_stock.as_ref()) {
+                (Some(band), clear) => Some(machining3d::OpenStock { band, clear }),
+                (None, clear) => clear.map(machining3d::OpenStock::prism),
+            };
             // Re-machining (M3.1 D): what the program ahead of this
             // pocket left standing bounds the coarse run, so it cuts
             // the shelves its predecessors already cleared only if the
@@ -3413,9 +3434,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // mill's; these holes are plunged by live tooling from
                 // a turret station, so three refusals come first - a
                 // document that mixes the two lists (one program, two
-                // stories about where the tool stands), a plain mill
-                // with nothing to plunge them with, and a bottom
-                // plane, which is a Z coordinate no radial hole owns.
+                // stories about where the tool stands), a machine with
+                // no turret to plunge them (a mill, a cutting table or
+                // an EDM), and a bottom plane, which is a Z coordinate
+                // no radial hole owns.
                 // The heights ride as STANDOFFS: the bar's face is
                 // curved, so no world plane says "clear of it" - the
                 // kernel adds `stock_r` itself.
@@ -3424,10 +3446,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         "this op lists Z holes AND cross holes - drill either the mill's holes or the turret's, not both (M5.2 v1)".into(),
                     ));
                 }
-                if is_mill {
-                    return Err(GenError::Invalid(
-                        "cross holes are live-tooling work - the mounted machine is a mill with no turret".into(),
-                    ));
+                if let Some(why) = super::cross_turret::cross_holes_need_a_turret(machine_kind) {
+                    return Err(GenError::Invalid(why));
                 }
                 if hl.bottom.is_some() {
                     return Err(GenError::Invalid(

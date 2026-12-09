@@ -115,7 +115,8 @@ skill and this layer disagree, this layer is correct.
     The review cannot say why not for it.
   - **A safety PR is read from the diff.** For merge loop condition 5, the
     merger runs two tests on the diff, in this order. A PR with a hit in
-    one of the two is a safety PR: it waits for the maintainer's word.
+    one of the two is a safety PR (merge loop condition 5, **Train
+    riders**).
     1. The paths:
        `gh pr diff <M> --name-only | grep -E '^(crates/(motion|pathkernel|sim|post|gcode|cl)/|assets/posts/)'`.
        `crates/gcode` is the G-code reader. `crates/post` and the post
@@ -133,7 +134,7 @@ skill and this layer disagree, this layer is correct.
       PR body, the title, a label and the level that a review states do
       not take a PR out of this group.
     - A diff that touches `crates/geometry/src` and has no hit in the two
-      tests does not wait for the maintainer.
+      tests is not a safety PR. It is still under the safety floor.
   - A review posted before the merge of PR #5253 counts by the rules of its
     day. The merger that finds a later review without a row of its level
     posts one comment that names the row. The reviewer's account adds the
@@ -145,7 +146,7 @@ skill and this layer disagree, this layer is correct.
   the named mutation. It posts its own table.
   - The audit does not hold a batch of the normal level. For a PR under the
     safety floor the audit comes before the merge, and before the
-    maintainer gets the question.
+    maintainer gets a question about it.
   - **Audit order** (#5369). The merger orders the audit of a PR under the
     safety floor as soon as a counted review of that PR is posted. It does
     not wait for a merge batch or for the maintainer's word. The order
@@ -157,7 +158,8 @@ skill and this layer disagree, this layer is correct.
     audit. The marker counts only in a review or a comment of a
     collaborator.
   - A PR under the safety floor that does not wait for the maintainer's
-    word (a geometry-only PR, the fix of a red main) gets its audit from an
+    word (each such PR of a collaborator that loosens no rule, the fix of a
+    red main) gets its audit from an
     agent of a different account when one is active: the roster record
     names a session of it. An agent of the same account does the audit only
     when no other account is active, and its table says so.
@@ -283,6 +285,16 @@ skill and this layer disagree, this layer is correct.
     `AGENTS.md`, an agent file or a skill from a PR head. An outside PR that
     changes a process file (**Process files**) is read and not built:
     `needs-maintainer`.
+  - **A collaborator's CI change.** A change in `.github/` alone does not
+    make a collaborator's PR "read and not built". The reviewer reads each
+    changed file. It runs no changed workflow or script by hand. It runs
+    the tests of its level in its own worktree (`pr-test.yml` refuses the
+    diff), gives a counted review and does not set `needs-maintainer` for
+    this change. The review states, by file, if the change removes or
+    weakens a check or a hold of a rule, and if it changes a trigger,
+    `permissions`, a secret use or a runner label. Each of these keeps the
+    merge with the maintainer (merge loop condition 5). A new dependency, a `build.rs` or a scripts change in the
+    same PR keeps its rule.
   - A collaborator's PR is handled as our own: reviewed here when it is
     ready, then merged under "Merge law".
   - **Review slots.** With the queue (`coor queue review list` answers;

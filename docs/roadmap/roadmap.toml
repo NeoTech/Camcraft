@@ -290,7 +290,7 @@ issues = [5617, 5678, 5442, 1950, 3902, 1892]
 id = "3d-milling-m4"
 name = "3D quality"
 goal = "Fewer extra levels and laps, logged fallbacks, faster finishing."
-issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865]
+issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875]
 
 [[area.milestone]]
 id = "3d-milling-m5"

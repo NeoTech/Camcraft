@@ -81,6 +81,22 @@ Tormach PathPilot, Doosan DNM and Makera Carvera. Machine files:
 To exchange tool tables with Tormach PathPilot (`.csv`) or Hurco WinMax
 (`.TCM`), see
 [Machine tool tables](@/guide/set-up/tools.md#machine-tool-tables-tormach-pathpilot-and-hurco-winmax).
+
+The library also has the **Makera Z1 Pro** (`makera-z1-pro.mch`), which
+posts through the Makera Carvera post. Its file states X and Y ±200 mm and
+Z ±100 mm of travel, a 13000 rpm spindle, and 2000 mm/min on each axis for
+the cutting feed and the rapid.
+
+The **3040 router (FluidNC)** (`fluidnc-3040.mch`) is a mill file for a
+generic 3040 hobby router, and posts through the **FluidNC** post. The post
+writes the Grbl 1.1 words, posts drill cycles as plain moves and a tool
+change as `M0`, and its header says that the post is not verified on a
+machine. The machine file holds typical values, not the data sheet of one
+maker: X ±300 mm, Y ±400 mm and Z ±70 mm of travel, an 800 W spindle from
+6000 to 24000 rpm, a manual collet change, no coolant and no safe retract.
+X and Y cut at 2000 mm/min with a 2500 mm/min rapid; Z cuts at 800 mm/min
+with a 1000 mm/min rapid. Confirm each value for your own machine in the
+Machines file editor before you post.
 **Doosan DNM 5700** is the 3-axis machine; **Doosan DNM 5700 + rotary
 table** is the separate rotary configuration. Pick the one that matches
 your installed hardware.

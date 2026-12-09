@@ -162,7 +162,7 @@ something under the safety floor that your label didn't account for):
   `Refs #N`, and the quick gate diffs against `origin/side/<name>`.
 - Swap `claimed` for `in-review`; comment
   `fix on issue/N-<slug> · PR #M · pinned by <tests> · merges when reviewed`
-  (a breaking PR: `merges at the next cut`).
+  (a breaking PR too: it does not wait for a cut).
 - Link the writer record from the PR. Record the published exact head and
   release writer ownership before review. This does not withdraw the issue
   claim. A coordinator never pushes in place of a worker that still owns it.

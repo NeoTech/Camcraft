@@ -96,7 +96,9 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
             ui.label(RichText::new(b.word).color(ink).strong());
             if failed {
                 ui.label(RichText::new("\u{b7}").color(body));
-                let r = ui.add(Label::new(RichText::new(&b.sub).color(body).underline()).sense(Sense::click()));
+                // #6191: the link wraps in the room right of the word; a long
+                // "See Issues · N moves ..." ran past the card and was cut.
+                let r = ui.add(Label::new(RichText::new(&b.sub).color(body).underline()).wrap().sense(Sense::click()));
                 see_issues = r.on_hover_text("open the Issues card at this operation").clicked();
             }
         });

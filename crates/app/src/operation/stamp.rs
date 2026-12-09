@@ -53,6 +53,8 @@ pub fn current_stamp(
 thread_local! {
     /// Test seam (#5766): digest as a document saved before the salt did.
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#5636): digest as a document saved before the deburr loop salt did.
+    static SKIP_DEBURR_LOOP_5636_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -62,6 +64,16 @@ fn skip_r_plane_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_r_plane_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_deburr_loop_5636_salt() -> bool {
+    SKIP_DEBURR_LOOP_5636_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_deburr_loop_5636_salt() -> bool {
     false
 }
 
@@ -278,6 +290,13 @@ fn stamp_full(
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
+    }
+    // #5636: Multi-Axis Deburr rides joined inner corners in one piece and
+    // declares corner breaks. A cache saved before this PR can hold the old
+    // partial path under `OpStatus::Ok`; mark it Stale once without moving
+    // any other operation's stamp.
+    if matches!(params, OpParams::MultiAxisDeburr { .. }) && !skip_deburr_loop_5636_salt() {
+        h.write(b"multiaxis-deburr-loop-5636");
     }
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
@@ -706,3 +725,7 @@ mod skin_tests;
 #[cfg(test)]
 #[path = "stamp_5681_tests.rs"]
 mod thin_stock_tests;
+
+#[cfg(test)]
+#[path = "stamp_5636_tests.rs"]
+mod deburr_loop_5636_tests;
