@@ -16,7 +16,7 @@ use crate::state::State;
 use solidcraft_ui_kit::{Action, Confirm, Tone};
 
 /// The three answers of a prompt: the primary (rightmost), the secondary
-/// left action and Cancel. None of them is Enter's.
+/// left action (empty: none) and Cancel. None of them is Enter's.
 pub(crate) struct Labels<'a> {
     pub ok: &'a str,
     pub left: &'a str,
@@ -31,9 +31,11 @@ pub(crate) enum Prompt {
     DxfUnits,
     Overwrite,
     Unsaved,
+    /// The fixture library's Replace and Delete confirms (#5958).
+    FixtureLibrary,
 }
 
-const ORDER: [Prompt; 4] = [Prompt::StepUnits, Prompt::DxfUnits, Prompt::Overwrite, Prompt::Unsaved];
+const ORDER: [Prompt; 5] = [Prompt::FixtureLibrary, Prompt::StepUnits, Prompt::DxfUnits, Prompt::Overwrite, Prompt::Unsaved];
 
 fn active(state: &State, p: Prompt) -> bool {
     match p {
@@ -41,6 +43,13 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::DxfUnits => state.dxf_units_prompt.is_some(),
         Prompt::Overwrite => state.save_guard.held.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
+        Prompt::FixtureLibrary => matches!(
+            state.fixture_lib.as_ref(),
+            Some(crate::state::FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()
+        ) || matches!(
+            state.fixture_lib.as_ref(),
+            Some(crate::state::FixtureLibDialog::Insert(d)) if d.confirm_delete.is_some()
+        ),
     }
 }
 
@@ -76,7 +85,7 @@ pub(crate) fn ask(
     let enter_pressed = ctx.input(|i| i.key_pressed(egui::Key::Enter));
     let (closed, action) = Confirm::new(id, icon, title)
         .tone(tone)
-        .actions(labels.ok, labels.cancel, Some(labels.left))
+        .actions(labels.ok, labels.cancel, (!labels.left.is_empty()).then_some(labels.left))
         .secondary_left()
         .show(ctx, true, message);
     if !held.is_empty() {
