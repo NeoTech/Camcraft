@@ -280,6 +280,8 @@ mod thread_opening;
 mod turn_cells;
 mod turn_hidden;
 mod types;
+mod warning;
+mod warning_text;
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
 // #3679: the feed plunge depth law (d3).
