@@ -7,9 +7,9 @@
 //! Provenance: our own structural tests over the AccessKit tree; no
 //! HSMWorks material involved.
 
-use super::tool_library_editor::{H, draft, library_window};
-use super::tool_library_recipe_speeds::{brass, open};
-use super::*;
+use super::super::tool_library_editor::{H, draft, library_window};
+use super::super::*;
+use super::{brass, open};
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
