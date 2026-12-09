@@ -158,32 +158,6 @@ pub(super) fn line_meets(a: &[f64; 3], above: f64, r: f64, len: f64, dx: f64, dy
     }
 }
 
-/// The band's lowest point relative to the tip: `(dx, dy, z)`.
-/// This is the rim the column bottom names (`lo - dip`), at the place
-/// the cylinder actually reaches it. Boundary samples miss that place
-/// when it stands inside a face (#1303). `None` when the axis is no
-/// direction; the caller keeps the enclosure.
-#[must_use]
-pub(super) fn lowest_point(a: &[f64; 3], above: f64, r: f64, len: f64) -> Option<(f64, f64, f64)> {
-    if !a.iter().all(|c| c.is_finite()) || !above.is_finite() || !r.is_finite() || !len.is_finite() {
-        return None;
-    }
-    let alen = a[0].hypot(a[1]).hypot(a[2]);
-    if !(alen.is_finite() && alen > 0.0) {
-        return None;
-    }
-    let a = [a[0] / alen, a[1] / alen, a[2] / alen];
-    let r = r.abs();
-    let (s0, s1) = (above.min(above + len), above.max(above + len));
-    let s_lo = if a[2] >= 0.0 { s0 } else { s1 };
-    let hxy = a[0].hypot(a[1]);
-    if hxy <= 1e-15 {
-        return Some((s_lo * a[0], s_lo * a[1], s_lo * a[2]));
-    }
-    let (ux, uy) = (a[0] / hxy, a[1] / hxy);
-    Some((s_lo * a[0] + r * a[2] * ux, s_lo * a[1] + r * a[2] * uy, s_lo * a[2] - r * hxy))
-}
-
 /// How far [`lean`]'s column may stand past the cylinder: the extra
 /// radius beside the lean, or the rim dip, whichever is larger. An
 /// unreadable axis gets the whole radius for the dip.
@@ -333,17 +307,6 @@ mod tests {
             };
             assert!(over_mm.is_finite() && over_mm > 0.0, "{bad:?} {over_mm}");
         }
-        // #1303: the rim that stands 0.026 mm into the part at 0.6
-        // degrees is this point, and at 0.4 degrees it is still clear.
-        let a = [0.6f64.to_radians().sin(), 0.0, 0.6f64.to_radians().cos()];
-        let (dx, dy, z) = lowest_point(&a, 14.0, 12.0, 30.0).expect("a unit axis");
-        let col = lean(&a, 14.0, 12.0, 30.0);
-        assert!((z - (col.lo - col.dip)).abs() < 1e-9 && dy.abs() < 1e-9, "{dx} {dy} {z}");
-        assert!(z - 13.9 < 0.0, "0.6 degrees is into a top 13.9 under the tip");
-        let a = [0.4f64.to_radians().sin(), 0.0, 0.4f64.to_radians().cos()];
-        let (_, _, z) = lowest_point(&a, 14.0, 12.0, 30.0).expect("a unit axis");
-        assert!(z - 13.9 > 0.0, "0.4 degrees stays clear");
-        assert!(lowest_point(&[0.0, 0.0, 0.0], 14.0, 12.0, 30.0).is_none());
     }
 }
 

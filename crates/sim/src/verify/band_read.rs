@@ -27,7 +27,7 @@ impl Slot {
 
     /// A real cylinder or upright meeting. Part sticks, and a real
     /// meeting replaces an enclosure.
-    pub(super) fn raise_real(self, part: bool) -> Self {
+    fn raise_real(self, part: bool) -> Self {
         if part || self.is_part() {
             Slot::Part
         } else {
@@ -100,10 +100,11 @@ pub(super) fn on_sample(
     };
     match tilt_band::line_meets(&a, above, band_r + grow, band_len, dx, dy) {
         LineMeet::Miss => slot,
-        LineMeet::Hit { z_min } => {
-            let col = tilt_band::lean(&a, above, band_r, band_len);
-            let tip_z = h0 - col.lo + col.dip;
-            if tip_z + z_min < surface {
+        LineMeet::Hit { .. } => {
+            // The sample's own line can stand clear while the band's
+            // lowest rim is inside the face (#1303). A meeting is read
+            // at that rim (`h0`). A line the cylinder misses never is.
+            if h0 < surface {
                 slot.raise_real(part)
             } else {
                 slot

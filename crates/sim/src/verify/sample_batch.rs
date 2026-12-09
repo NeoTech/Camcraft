@@ -129,7 +129,6 @@ pub(super) fn judge(
     stats.slices += slices;
     stats.max_raw = stats.max_raw.max(max_raw);
     stats.raw_sum = stats.raw_sum.saturating_add(raw_sum);
-    fold_low_rims(path, &points, &groups, r, kerf_tol, rest, &in_stock, &part_at, &mut hits);
     let mut shanked = Vec::new();
     let mut shanked_part = Vec::new();
     super::sample_close::close_moves(
@@ -212,61 +211,6 @@ fn emit(raw: &[Point2], max_raw: &mut usize, raw_sum: &mut usize, each: &mut dyn
         .filter(|q| seen.insert((q.x.to_bits(), q.y.to_bits())))
         .collect();
     each(&samples);
-}
-
-/// Judge the lowest rim of each leaning band where that point stands.
-/// A part face is solid across its interior. The stock blank is not
-/// walked there: its walls are the boundary samples.
-#[allow(clippy::too_many_arguments)]
-fn fold_low_rims(
-    path: &Toolpath,
-    points: &[Vec<(Point2, f64)>],
-    groups: &[Vec<(f64, f64, f64)>; 2],
-    r: f64,
-    kerf_tol: f64,
-    rest: &Rest,
-    in_stock: &dyn Fn(Point2) -> bool,
-    part_at: &dyn Fn(Point2) -> bool,
-    hits: &mut [MoveHits],
-) {
-    let kerf2 = (r + kerf_tol) * (r + kerf_tol);
-    for (i, m) in path.moves.iter().enumerate() {
-        if m.kind == MoveKind::Rapid {
-            continue;
-        }
-        let Some(axis) = m.axis.filter(|a| !is_upright(a)) else {
-            continue;
-        };
-        for (g, group) in groups.iter().enumerate() {
-            for (s, &(above, band_r, band_len)) in group.iter().enumerate() {
-                if hits[i].groups[g][s].is_part() {
-                    continue;
-                }
-                let Some((dx, dy, z_rel)) = super::tilt_band::lowest_point(&axis, above, band_r, band_len) else {
-                    continue;
-                };
-                if dx * dx + dy * dy <= kerf2 {
-                    continue;
-                }
-                for &(p, z) in &points[i] {
-                    if hits[i].groups[g][s].is_part() {
-                        break;
-                    }
-                    let q = Point2::new(p.x + dx, p.y + dy);
-                    if !in_stock(q) || !part_at(q) {
-                        continue;
-                    }
-                    let (upto, partial) = reach_cut(m, i, p, z);
-                    let surface = rest.surface_before_partial(q, upto, partial.as_ref().map(|c| &c[..]));
-                    if z + z_rel >= surface {
-                        continue;
-                    }
-                    let next = hits[i].groups[g][s].raise_real(true);
-                    hits[i].groups[g][s] = next;
-                }
-            }
-        }
-    }
 }
 
 pub(super) fn band_column(

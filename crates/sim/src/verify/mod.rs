@@ -37,9 +37,9 @@
 //!   above the current cut. An upright band is its own vertical
 //!   cylinder. A leaning band is the capped cylinder it is (#5645):
 //!   the upright column that holds it is only a reject, and a sample
-//!   the column reaches while the cylinder misses is not a hit. The
-//!   band's lowest rim is read where it stands, so a dip inside a
-//!   part face still convicts. When
+//!   the column reaches while the cylinder misses is not a hit. A
+//!   sample the cylinder meets is read at the band's lowest rim, so a
+//!   dip inside the face still convicts. When
 //!   the caller passes the stock solid, a stock conviction is dropped
 //!   only when the whole band disc stands above that solid. A miss of
 //!   the reading keeps the hit, and no solid keeps the corner cap
