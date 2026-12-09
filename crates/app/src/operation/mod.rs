@@ -92,6 +92,7 @@ pub use failure::{GenFailure, failure_of};
 mod stamp;
 mod stamp_air_stock;
 mod stamp_6124;
+mod stamp_6168;
 mod stamp_tool;
 pub use stamp::*;
 mod stamp_stock;

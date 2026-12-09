@@ -19,7 +19,14 @@ mod catalog_multiaxis_wrapped {
         assert!(notes.is_empty(), "unexpected load notes: {notes:?}");
         let mut kinds = Vec::new();
         for (name, entity) in setup::operation_order(&w) {
-            assert_eq!(operation::status_of(&w, &entity), operation::OpStatus::Ok, "{name} saved cache");
+            // #6168: the Rotary Offset salt marks the saved rough cache Stale.
+            // Contour and Parallel keep their stamps.
+            let expect = if name == "Wrap rough" {
+                operation::OpStatus::Stale
+            } else {
+                operation::OpStatus::Ok
+            };
+            assert_eq!(operation::status_of(&w, &entity), expect, "{name} saved cache");
             let op = model::operation_of(&w, &entity).expect("saved operation");
             kinds.push(match op.params {
                 OpParams::RotaryContour { .. } => "Contour",
