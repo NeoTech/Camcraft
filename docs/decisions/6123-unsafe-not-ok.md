@@ -20,7 +20,16 @@ surface reads it:
   live warnings as MCP (the cached ones plus the first-traverse recheck),
   not only the cached ones.
 
-`cam.d.ts` and `docs/agents/mcp-tools.md` list the new words.
+`cam.d.ts` and `docs/agents/mcp-tools.md` list the new words. The status
+covers only the operation's own findings. The program gate (model
+fidelity, the spindle law at the post, the tool gate) is not in it, and
+the tool texts say so: `verify` judges the program.
+
+The app computes the hold once per change, not per frame (#2201): the
+Issues card's caches keep it per operation, keyed by the document's edit
+revision and the operation's own stamp, move count, cached warnings,
+suppression and review notes (`OperationState::read`). The Issues card's
+Collision and Fixture checks read the same live warnings.
 
 **Why.** The Prime Directive: a result that a check finds unsafe must never
 read as ok. The post and `verify`'s top-level `ok` already refused these
@@ -36,6 +45,9 @@ dialog said "Ready", and the `generate` reply had no count.
 - `"failed"` or `"incomplete"`. Both say that generation did not finish.
   That is untrue here, and it would hide the path that the user must
   inspect.
+- Folding the program gate into `post_hold`. Those refusals are about
+  the program or the machine, not the operation's moves, and `verify`
+  already names them.
 - Routing `posting.rs` through `post_hold`. The post's own law
   (`stream_records`, `review_problems`) writes the program and is under the
   safety floor. It applies the same three conditions; this PR leaves its
@@ -46,6 +58,6 @@ dialog said "Ready", and the `generate` reply had no count.
   and the post refusal name the result instead.
 
 **Cost to change.** One function. The generated moves do not change, so
-`GENERATOR_OUTPUT_VERSION` is not bumped. The app's rows now run the live
-first-traverse recheck, as MCP's `get_job` already did. The PR body
-records a timing.
+`GENERATOR_OUTPUT_VERSION` is not bumped. The app runs the live
+first-traverse recheck once per edit for each operation, as MCP's
+`get_job` runs it once per call.

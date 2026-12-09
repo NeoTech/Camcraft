@@ -5,8 +5,10 @@
 //! Provenance: our own code; no HSMWorks material involved.
 
 use camcraft_app::model;
-use camcraft_app::operation::{self, OpStatus};
+use camcraft_app::operation::{self, GenStamp, OpStatus, PostHold};
 use flecs_ecs::prelude::{Entity, World};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
 /// The state word every surface shows (the post gate's own verdict is
 /// untouched: this only says what the gate will do).
@@ -53,15 +55,27 @@ pub struct OperationState {
 }
 
 impl OperationState {
-    /// Read the operation `e` of `w`.
+    /// Read the operation `e` of `w`, with its post hold computed now.
     #[must_use]
     pub fn of(w: &World, e: &Entity) -> Self {
+        Self::with_hold(w, e, operation::post_hold(w, e))
+    }
+
+    /// Read the operation `e` of the document, with its post hold from the
+    /// per-change cache (#6123; the #2201 frame-cost law): the per-frame
+    /// readers (Browser rows, chips, op pages, the Issues card) use this.
+    #[must_use]
+    pub fn read(state: &crate::state::State, e: &Entity) -> Self {
+        let hold = state.checks_cache.holds.get(&state.world, e, state.doc_version);
+        Self::with_hold(&state.world, e, hold)
+    }
+
+    fn with_hold(w: &World, e: &Entity, hold: PostHold) -> Self {
         let (moves, notes) = model::with_toolpath(w, e, |tp| {
             (tp.path.len(), crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len())
         })
         .unwrap_or((0, 0));
         // #6123: the live hold, the one predicate of MCP, verify and the post.
-        let hold = operation::post_hold(w, e);
         let (warnings, refusing, review) = (hold.warnings, hold.blocking, hold.review);
         let blocked = operation::tool_gate::tool_problem_of(w, e);
         let mut failure = None;
@@ -127,5 +141,54 @@ impl OperationState {
                 format!("{} of {} warnings stop the post", self.refusing, self.warnings)
             }
         })
+    }
+}
+
+/// What a cached hold was computed from: the document's edit revision
+/// (`doc_version`: a fixture, setup or machine edit), and the operation's
+/// own stamp, move count, cached warnings, suppression and review notes, so a generation
+/// or a review mark computes it again even without an edit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HoldKey {
+    doc: u64,
+    stamp: Option<GenStamp>,
+    moves: usize,
+    suppressed: bool,
+    review: usize,
+    cached: usize,
+}
+
+/// The post hold of each operation, computed once per change, not per
+/// frame (#6123): `operation::post_hold` clones the path and runs the live
+/// first-traverse recheck. `State` owns it (in the Issues card's caches);
+/// the post gate never reads it.
+#[derive(Default)]
+pub(crate) struct PostHoldCache {
+    holds: RefCell<HashMap<Entity, (HoldKey, PostHold)>>,
+    computed: Cell<usize>,
+}
+
+impl PostHoldCache {
+    /// The hold of `e`, from the cache while its key is unchanged.
+    pub(crate) fn get(&self, w: &World, e: &Entity, doc: u64) -> PostHold {
+        let (stamp, suppressed) = e.entity_view(w).try_get::<&camcraft_app::schema::Operation>(|o| (o.stamp, o.suppressed)).unwrap_or_default();
+        let (moves, cached) = model::with_toolpath(w, e, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
+        let review = e.entity_view(w).try_get::<&camcraft_app::schema::OperationMeta>(|m| m.needs_review.len()).unwrap_or(0);
+        let key = HoldKey { doc, stamp, moves, suppressed, review, cached };
+        if let Some((k, hold)) = self.holds.borrow().get(e)
+            && *k == key
+        {
+            return *hold;
+        }
+        let hold = operation::post_hold(w, e);
+        self.computed.set(self.computed.get() + 1);
+        self.holds.borrow_mut().insert(*e, (key, hold));
+        hold
+    }
+
+    /// How many holds were computed (the frame-cost test reads it).
+    #[cfg(test)]
+    pub(crate) fn computed(&self) -> usize {
+        self.computed.get()
     }
 }

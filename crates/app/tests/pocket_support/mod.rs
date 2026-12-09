@@ -6,6 +6,11 @@
 
 #![allow(dead_code, clippy::needless_range_loop)]
 
+// #6123: the exact status word of a current operation row, for the
+// suites that load this module.
+#[path = "../common/status_word.rs"]
+pub mod status_word;
+
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use std::path::Path;
 

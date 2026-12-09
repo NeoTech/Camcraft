@@ -50,7 +50,7 @@ impl Key {
             .into_iter()
             .filter(|(_, e)| model::is_operation(w, e) && !program_entry::is_entry(w, e))
             .map(|(name, e)| {
-                let st = OperationState::of(w, &e);
+                let st = OperationState::read(state, &e);
                 let op = model::operation_of(w, &e);
                 let setup = op.as_ref().and_then(|o| o.setup.as_deref());
                 OpKey {
@@ -79,6 +79,8 @@ pub(crate) struct ChecksCache {
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,
+    /// #6123: each operation's post hold, once per change (`OperationState::read`).
+    pub(crate) holds: crate::operation_state::PostHoldCache,
 }
 
 impl ChecksCache {

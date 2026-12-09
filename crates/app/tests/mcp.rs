@@ -130,9 +130,6 @@ mod area_sketch;
 // #5949: set_stock keeps the stock's placement; origin places it.
 #[path = "mcp/set_stock_placement.rs"]
 mod set_stock_placement;
-// #6123: a path its own checks refuse is "unsafe", never "ok".
-#[path = "mcp/unsafe_not_ok.rs"]
-mod unsafe_not_ok;
 
 use camcraft_app::mcp::{self, Server};
 
@@ -872,8 +869,7 @@ fn fill_openings_rides_the_params_door_and_undoes() {
     let bad = c.refused("edit_operation", json!({ "name": op, "params": { "fill_openings": 0.0 } }));
     assert!(!bad.is_empty());
     let generated = c.ok("generate", json!({}));
-    let ver = c.ok("verify", json!({}));
-    common::status_word::assert_word(&generated["generated"][0], &ver);
+    common::status_word::assert_word(&generated["generated"][0], &c.ok("verify", json!({})));
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
@@ -907,8 +903,7 @@ fn gap_link_rides_the_params_door_and_undoes() {
     let bad = c.refused("edit_operation", json!({ "name": op, "params": { "gap_link": "sidestep" } }));
     assert!(!bad.is_empty(), "a word the grammar does not carry is refused");
     let generated = c.ok("generate", json!({}));
-    let ver = c.ok("verify", json!({}));
-    common::status_word::assert_word(&generated["generated"][0], &ver);
+    common::status_word::assert_word(&generated["generated"][0], &c.ok("verify", json!({})));
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));

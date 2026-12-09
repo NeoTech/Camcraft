@@ -111,7 +111,6 @@ fn set_operation_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     let status = inventory(env)
         .iter()
         .find(|(k, e, _)| k == op || model::operation_label(&env.world, k, e) == op)
-        // #6123: the same word as every operation row.
         .map(|(_, e, s)| crate::operation::status_word(*s, &crate::operation::post_hold(&env.world, e)));
     Ok(json!({ "operation": op, "setup": target, "status": status }))
 }

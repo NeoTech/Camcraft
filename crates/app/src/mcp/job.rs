@@ -100,10 +100,8 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "tool": op.as_ref().map(|o| o.tool.clone()),
         "source": op.as_ref().map(|o| src_view(&o.src)),
         "coolant": op.as_ref().and_then(|o| serde_json::to_value(o.coolant).ok()),
-        // #6123: "unsafe", never "ok", when a warning blocks the post.
         "status": operation::status_word(status, &hold),
-        "warnings": hold.warnings,
-        "blocking": hold.blocking,
+        "warnings": hold.warnings, "blocking": hold.blocking,
         "needs_review": needs_review,
         "params": op.as_ref().map(|o| project::params_to_json(&o.params)),
         // #1862: an operation on a DXF profile says what it is checked against.

@@ -76,17 +76,20 @@ fn report_with(state: &State, names_only: bool) -> String {
     let models = entities.iter().filter(|(_, e)| model::is_model(world, e)).count();
     let tools = entities.iter().filter(|(_, e)| model::is_tool(world, e)).count();
     let ops: Vec<_> = entities.iter().filter(|(_, e)| model::is_operation(world, e)).collect();
-    let status = |s: operation::OpStatus| ops.iter().filter(|(_, e)| operation::status_of(world, e) == s).count();
+    // #6123: a current op the post refuses (`post_hold`) is not counted "ok".
+    let word = |e: &flecs_ecs::prelude::Entity| operation::status_word(operation::status_of(world, e), &operation::post_hold(world, e));
+    let status = |s: &str| ops.iter().filter(|(_, e)| word(e) == s).count();
     lines.push(format!(
-        "Document: {} setup(s), {} model(s), {} tool(s), {} operation(s) ({} ok, {} stale, {} never generated, {} failed)",
+        "Document: {} setup(s), {} model(s), {} tool(s), {} operation(s) ({} ok, {} post refused, {} stale, {} never generated, {} failed)",
         setup::names(world).len(),
         models,
         tools,
         ops.len(),
-        status(operation::OpStatus::Ok),
-        status(operation::OpStatus::Stale),
-        status(operation::OpStatus::Never),
-        status(operation::OpStatus::Failed),
+        status("ok"),
+        status("unsafe") + status("needs_review"),
+        status("stale"),
+        status("never"),
+        status("failed"),
     ));
     lines.push(state.frame_rate.report_line(camcraft_app::clock::Instant::now()));
     // The shared form scrubs the paths of the status (`shared_report`).
