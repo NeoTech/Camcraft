@@ -233,6 +233,7 @@ impl OpParams {
                 plunge_feed,
                 climb,
                 link_style,
+                lateral_shift,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -270,6 +271,12 @@ impl OpParams {
                     for c in v {
                         w(h, *c);
                     }
+                }
+                // #6037: a shift edit regenerates; 0 adds no bytes, so
+                // every unshifted op keeps its hash.
+                if *lateral_shift != 0.0 {
+                    h.write(b"rotary-flow-lateral-shift");
+                    w(h, *lateral_shift);
                 }
             }
             // The wrap ladder, the stamped ladder and the advanced

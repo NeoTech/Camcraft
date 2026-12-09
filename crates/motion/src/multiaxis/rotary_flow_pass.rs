@@ -49,34 +49,9 @@ pub(super) struct PassOut {
     pub depth_capped: bool,
 }
 
-/// The world point of a cylindrical station about the axis.
-pub(super) fn station(ax: &Axis, b: &Basis, th: f64, v: f64, rho: f64) -> Point3 {
-    let (s, c) = th.sin_cos();
-    let rad = Point3::new(
-        b.e1.x * c + b.e2.x * s,
-        b.e1.y * c + b.e2.y * s,
-        b.e1.z * c + b.e2.z * s,
-    );
-    Point3::new(
-        ax.origin.x + rad.x * rho + ax.dir.x * v,
-        ax.origin.y + rad.y * rho + ax.dir.y * v,
-        ax.origin.z + rad.z * rho + ax.dir.z * v,
-    )
-}
-
-/// The (station, azimuth, radius) of a world point about the axis;
-/// the radius is `None` on the axis line itself.
-pub(super) fn cyl_of(ax: &Axis, b: &Basis, q: Point3) -> (f64, f64, Option<f64>) {
-    let d = q - ax.origin;
-    let v = d.dot(ax.dir);
-    let w = d - Point3::new(ax.dir.x * v, ax.dir.y * v, ax.dir.z * v);
-    let rho = w.dot(w).sqrt();
-    (
-        v,
-        w.dot(b.e2).atan2(w.dot(b.e1)),
-        (rho > 1e-12).then_some(rho),
-    )
-}
+// The station law lives in the frame module (#6037, the lateral
+// shift); the pass and the ramp read it from here as before.
+pub(super) use super::rotary_flow_frame::station;
 
 /// Each facet's axis-aligned box: the cheap reach screen of the
 /// drive-curve walk (curve.rs's own law), spelled for the push-out's
@@ -133,6 +108,21 @@ pub(super) enum PushFail {
     /// The radius cannot advance: the coordinates are so large that a
     /// march step is lost in the float spacing.
     Precision,
+    /// The lateral shift (#6037) reaches past the band: `|d| >= rho +
+    /// r` at this station, so no ball on the shifted line touches it.
+    OutOfReach,
+}
+
+impl PushFail {
+    /// The out-of-reach refusal's own words (#6037), shared by the
+    /// pass and the seam ramp: `at` names the station.
+    pub(super) fn reach_words(at: &str, shift: f64, rho: f64, r: f64) -> String {
+        format!(
+            "Rotary Flow: the {shift:.3} mm lateral shift puts the ball beside the band at {at} - \
+             the band's {rho:.3} mm radius plus the {r:.3} mm ball does not reach it; lower the \
+             lateral shift"
+        )
+    }
 }
 
 /// The ball center at station `(th, v, rho)` pushed out along its
@@ -164,6 +154,13 @@ pub(super) fn ball_center(
     contact: Option<f64>,
 ) -> Result<Point3, PushFail> {
     let need = r + margin;
+    // The lateral shift (#6037): a ball whose shifted line passes
+    // the band's own radius plus its radius touches nothing there -
+    // refused, never a made-up centre in the air beside the band.
+    // A NaN on either side is not `Less`, so it is refused too.
+    if b.shift != 0.0 && b.shift.abs().partial_cmp(&(rho + r)) != Some(std::cmp::Ordering::Less) {
+        return Err(PushFail::OutOfReach);
+    }
     // The seed: the chains' carried radius, descended to the radial
     // drop's own touch when that touch stands below it by more than
     // the push-out's boundary (`contact + margin < rho` - the ball at
@@ -286,6 +283,9 @@ pub(super) fn flow_pass(
                      and the axis near the origin",
                     0.25 * r
                 ),
+                PushFail::OutOfReach => {
+                    PushFail::reach_words(&format!("the flow station at cross {t:.2}"), basis.shift, rho, r)
+                }
             };
             GenError::invalid_at(msg, station(ax, basis, th, v, rho))
         })
