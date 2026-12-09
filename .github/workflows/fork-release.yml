@@ -1,0 +1,64 @@
+# Fork-only release (noiuynoise/Camcraft): builds Ubuntu 22.04 x86_64 only
+# (tar.gz, deb, rpm, AppImage) and publishes a GitHub release.
+#
+# Lives in its own file so merges from upstream never conflict with it.
+# Upstream's release.yml stays byte-for-byte as upstream has it; disable the
+# "Release" workflow in this repo's Actions tab so a tag does not run both.
+#
+# Any vX.Y.Z tag builds (upstream builds only vX.Y.0). The tag must match the
+# version in Cargo.toml and RELEASE_NOTES.md's first section must name it,
+# exactly as upstream's publish step checks.
+name: Fork Release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:   # builds the dispatched ref; publishes nothing
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    uses: ./.github/workflows/build-linux.yml
+
+  publish:
+    needs: [linux]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Version check and release page body
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULT_LINUX: ${{ needs.linux.result }}
+        run: '& ./.github/scripts/release-publish-prep.ps1'
+      - name: Drop notices for platforms this fork does not build
+        # Upstream's prep script names every platform that did not succeed;
+        # only Linux runs here, so keep just its notice.
+        run: |
+          sed -i -E '/^> Not in this release: (Windows|macOS|Arch|Snap|Flatpak)/d' dist/release-body.md
+      - name: Check assets and generate SHA256SUMS.txt
+        shell: bash
+        run: bash .github/scripts/release-checksums.sh
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
+            dist/SHA256SUMS.txt
+          body_path: dist/release-body.md
+          fail_on_unmatched_files: false
