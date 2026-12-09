@@ -304,8 +304,8 @@ pub fn refusal_text(name: &str, e: &crate::commands::CommandError) -> String {
 
 /// Does this operation hold the post with its own warnings? The rule
 /// `posting::stream_records` applies when it writes the program: a
-/// suppressed op is not in the program, and every cached warning that
-/// `blocks_post()` becomes a `WARN` record, any one of which refuses the
+/// suppressed op is not in the program, and every live warning (cached and
+/// first-traverse rechecked) that `blocks_post()` refuses the
 /// post (a scallop or probe-search note never does). #722: `ok` read only
 /// generation status, so it said `true` for a program the post refused.
 /// #6123: the same predicate as every operation row's status word.

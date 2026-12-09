@@ -76,9 +76,11 @@ fn report_with(state: &State, names_only: bool) -> String {
     let models = entities.iter().filter(|(_, e)| model::is_model(world, e)).count();
     let tools = entities.iter().filter(|(_, e)| model::is_tool(world, e)).count();
     let ops: Vec<_> = entities.iter().filter(|(_, e)| model::is_operation(world, e)).collect();
-    // #6123: a current op the post refuses (`post_hold`) is not counted "ok".
-    let word = |e: &flecs_ecs::prelude::Entity| operation::status_word(operation::status_of(world, e), &operation::post_hold(world, e));
-    let status = |s: &str| ops.iter().filter(|(_, e)| word(e) == s).count();
+    // #6123: a current op the post refuses is not counted "ok"; the hold
+    // comes from the per-change cache, one word per op per frame.
+    let holds = &state.checks_cache.holds;
+    let words: Vec<&str> = ops.iter().map(|(_, e)| operation::status_word(operation::status_of(world, e), &holds.get(world, e, state.doc_version))).collect();
+    let status = |s: &str| words.iter().filter(|w| **w == s).count();
     lines.push(format!(
         "Document: {} setup(s), {} model(s), {} tool(s), {} operation(s) ({} ok, {} post refused, {} stale, {} never generated, {} failed)",
         setup::names(world).len(),

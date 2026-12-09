@@ -9,8 +9,9 @@
 //! revision (`doc_version`), so an edit to any other input the machine
 //! check reads (tools, numbers, bodies, speeds) computes the rows again.
 //! `doc_version` is never the key alone: a value that changes without an
-//! edit still counts. `State` owns the cache (never a widget). The post
-//! gate never reads it.
+//! edit still counts. `State` owns the cache (never a widget), and with it
+//! each operation's post hold (#6123, `PostHoldCache`). The post gate
+//! never reads either.
 //! Provenance: our own code; no HSMWorks material.
 
 use camcraft_app::operation::GenStamp;

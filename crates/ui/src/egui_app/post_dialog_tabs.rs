@@ -209,7 +209,7 @@ fn op_rows(state: &State) -> Vec<Row> {
         .filter_map(|(name, e)| {
             let op = model::operation_of(&state.world, &e)?;
             let setup_name = setup::effective(&state.world, op.setup.as_deref()).unwrap_or_else(|| "Default".to_owned());
-            let status = op_status_label(&state.world, &e, op.suppressed);
+            let status = op_status_label(state, &e, op.suppressed);
             Some(Row { id: name.clone(), cells: vec![name, setup_name, op.params.kind().to_string(), status.to_owned()] })
         })
         .collect()
@@ -230,10 +230,12 @@ pub(super) fn status_word(suppressed: bool, status: operation::OpStatus) -> &'st
 
 /// The Status column of one operation (#6123): a current path that the
 /// post refuses (`operation::post_hold`, the predicate of MCP and verify)
-/// reads "Post refused", never "Ready".
-pub(super) fn op_status_label(w: &flecs_ecs::prelude::World, e: &flecs_ecs::prelude::Entity, suppressed: bool) -> &'static str {
+/// reads "Post refused", never "Ready". The hold comes from the per-change
+/// cache (the rows draw every frame).
+pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, suppressed: bool) -> &'static str {
+    let w = &state.world;
     let status = operation::status_of(w, e);
-    if !suppressed && status == operation::OpStatus::Ok && operation::post_hold(w, e).holds() {
+    if !suppressed && status == operation::OpStatus::Ok && state.checks_cache.holds.get(w, e, state.doc_version).holds() {
         return "Post refused";
     }
     status_word(suppressed, status)

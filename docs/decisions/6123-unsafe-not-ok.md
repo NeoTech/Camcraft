@@ -28,8 +28,12 @@ the tool texts say so: `verify` judges the program.
 The app computes the hold once per change, not per frame (#2201): the
 Issues card's caches keep it per operation, keyed by the document's edit
 revision and the operation's own stamp, move count, cached warnings,
-suppression and review notes (`OperationState::read`). The Issues card's
-Collision and Fixture checks read the same live warnings.
+suppression, review notes and the modified time of a mounted post file
+(`operation::hold_inputs`; `OperationState::read`). A new edit revision
+clears the cache, so a deleted operation or a closed document leaves no
+entry. Every per-frame reader (Browser, chips, op pages, Issues card,
+Debug Info, the post dialog) reads it. The Issues card's Collision and
+Fixture checks read the same live warnings.
 
 **Why.** The Prime Directive: a result that a check finds unsafe must never
 read as ok. The post and `verify`'s top-level `ok` already refused these

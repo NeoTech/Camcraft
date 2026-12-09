@@ -150,7 +150,11 @@ impl OperationState {
 /// the post gate never reads it.
 #[derive(Default)]
 pub(crate) struct PostHoldCache {
-    holds: RefCell<HashMap<Entity, (u64, HoldInputs, PostHold)>>,
+    holds: RefCell<HashMap<Entity, (HoldInputs, PostHold)>>,
+    /// The edit revision the entries were computed at. A new revision
+    /// clears them all (every entry is stale then), so deleted operations
+    /// and earlier documents leave nothing behind.
+    at: Cell<Option<u64>>,
     computed: Cell<usize>,
 }
 
@@ -159,15 +163,19 @@ impl PostHoldCache {
     pub(crate) fn get(&self, w: &World, e: &Entity, doc: u64) -> PostHold {
         // The key: the document's edit revision (a fixture, setup or
         // machine edit) and the operation's own inputs (`hold_inputs`).
+        if self.at.get() != Some(doc) {
+            self.holds.borrow_mut().clear();
+            self.at.set(Some(doc));
+        }
         let inputs = operation::hold_inputs(w, e);
-        if let Some((d, i, hold)) = self.holds.borrow().get(e)
-            && (*d, *i) == (doc, inputs)
+        if let Some((i, hold)) = self.holds.borrow().get(e)
+            && *i == inputs
         {
             return *hold;
         }
         let hold = operation::post_hold(w, e);
         self.computed.set(self.computed.get() + 1);
-        self.holds.borrow_mut().insert(*e, (doc, inputs, hold));
+        self.holds.borrow_mut().insert(*e, (inputs, hold));
         hold
     }
 
@@ -175,6 +183,12 @@ impl PostHoldCache {
     #[cfg(test)]
     pub(crate) fn computed(&self) -> usize {
         self.computed.get()
+    }
+
+    /// How many operations hold an entry (the leak test reads it).
+    #[cfg(test)]
+    pub(crate) fn entries(&self) -> usize {
+        self.holds.borrow().len()
     }
 }
 

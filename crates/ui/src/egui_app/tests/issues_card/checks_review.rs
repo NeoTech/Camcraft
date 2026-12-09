@@ -24,6 +24,7 @@ use super::super::pane_fold::{make_stale, seeded};
 use super::*;
 use crate::egui_app::issues_card::check_class::{CheckClass, class, every_kind};
 use crate::egui_app::issues_card::checks::{self, Verdict};
+use crate::operation_state::{OperationState, Word};
 use crate::unsaved::UnsavedChoice;
 
 /// Put `warnings` on Contour1's current path, as a generation would.
@@ -62,22 +63,85 @@ fn no_warning_that_stops_the_post_lets_its_check_pass() {
     }
 }
 
+/// #6123: a block (40 x 40 x 10, centred on (60, 40)) with a face whose
+/// clearance plane is `clear`, and, with `clamp`, a clamp of that height far
+/// off every move. The first traverse is judged live, as the post does.
+fn first_traverse_job(clear: f64, clamp: Option<f64>) -> State {
+    use camcraft_app::commands::TagFixture;
+    use camcraft_app::geometry::{IDENTITY_Q, cube};
+    let mut state = State::new();
+    let (w, hist) = (&state.world, &mut state.history);
+    let at = Location { pos: Point3::new(60.0, 40.0, 0.0), rot: IDENTITY_Q };
+    hist.execute(w, SetStock::new(w, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, at).expect("stock"));
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    hist.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
+    if let Some(top) = clamp {
+        let e = model::spawn(w, "Clamp1");
+        model::set_facets(w, &e, cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, top)).facets.to_vec().into());
+        model::set_rev(w, &e, 1);
+        hist.execute(w, TagFixture::new(w, "Clamp1", None).expect("tag"));
+    }
+    let face = OpParams::Face {
+        holes: Default::default(),
+        blend_turns: false,
+        blend_radius: None,
+        tilt: None,
+        stepover: 3.0,
+        clearance_z: Height::fixed(clear),
+        cut_z: Height::fixed(9.0),
+        top_z: None,
+        stepdown: None,
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        picks: Default::default(),
+    };
+    hist.execute(w, CreateOperation::new(w, "Face1", TOOL, SrcRef::Stock, face).expect("create"));
+    hist.execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
+    state
+}
+
+/// (Collision verdict, Fixture verdict, the op's word) of `first_traverse_job`.
+fn verdicts(state: &State) -> (Verdict, Verdict, Word) {
+    let rows = checks::collect(state);
+    let of = |c: checks::Check| rows.iter().find(|r| r.check == c).map(|r| r.verdict).expect("the row");
+    let e = model::find_by_name(&state.world, "Face1").expect("op");
+    (of(checks::Check::Collision), of(checks::Check::Fixture), OperationState::read(state, &e).word)
+}
+
 /// The review's case: a first traverse low into the stock (not a fixture).
-/// #6123: the Collision row follows the live first-traverse verdict, as
-/// the post does - a cached finding the live recheck drops fails nothing,
-/// and a live one fails the row.
+/// The clearance plane Z8 is under the stock top Z10: Collision fails and
+/// the post holds the op. Above it (Z30), both checks pass.
 #[test]
 fn a_low_first_traverse_into_the_stock_fails_collision() {
-    let mut h = seeded();
-    generate_shallow(&mut h);
-    let low = camcraft_app::verify::Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: false, tilted: false };
-    set_warnings(&mut h, vec![low]);
-    let st = &h.state().state;
-    let e = model::find_by_name(&st.world, "Contour1").expect("op");
-    let live = camcraft_app::operation::first_traverse_entity_warnings(&st.world, &e);
-    let low_live = live.iter().any(|w| w.blocks_post() && class(w) == CheckClass::Collision);
-    let collision = checks::collect(st).remove(0);
-    assert_eq!(collision.verdict == Verdict::Failed, low_live, "{collision:?}, live: {live:?}");
+    assert_eq!(verdicts(&first_traverse_job(8.0, None)).0, Verdict::Failed);
+    assert_eq!(verdicts(&first_traverse_job(8.0, None)).2, Word::PostRefused);
+    let (collision, fixture, word) = verdicts(&first_traverse_job(30.0, None));
+    assert_eq!((collision, fixture), (Verdict::Passed, Verdict::Passed));
+    assert_ne!(word, Word::PostRefused);
+}
+
+/// #6123: a clamp (Z50) over the clearance plane (Z30) fails the Fixture
+/// check live; lowered under it (Z10) without a new generation, the cached
+/// finding stays on the path, but the live check drops it: Fixture passes
+/// and the op is not held, as the post reads it.
+#[test]
+fn a_live_fixture_first_traverse_fails_the_fixture_check_and_a_lowered_clamp_passes() {
+    use camcraft_app::commands::MoveFixture;
+    use camcraft_app::geometry::IDENTITY_Q;
+    let mut state = first_traverse_job(30.0, Some(50.0));
+    let (_, fixture, word) = verdicts(&state);
+    assert_eq!((fixture, word), (Verdict::Failed, Word::PostRefused));
+    let lowered = Location { pos: Point3::new(0.0, 0.0, -40.0), rot: IDENTITY_Q };
+    let (w, hist) = (&state.world, &mut state.history);
+    hist.execute(w, MoveFixture::new(w, "Clamp1", lowered).expect("lower the clamp"));
+    state.doc_version += 1;
+    let e = model::find_by_name(&state.world, "Face1").expect("op");
+    let cached = model::toolpath_of(&state.world, &e).expect("path").warnings;
+    assert!(cached.iter().any(|x| matches!(x, camcraft_app::verify::Warning::FirstTraverseLow { fixture: true, .. })), "{cached:?}");
+    let (_, fixture, word) = verdicts(&state);
+    assert_eq!(fixture, Verdict::Passed);
+    assert_ne!(word, Word::PostRefused);
 }
 
 const TOOL: &str = "EM-0400-2FL";

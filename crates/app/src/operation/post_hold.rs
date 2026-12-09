@@ -51,7 +51,9 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
 
 /// What a hold is computed from, read in place (no clone of the path or
 /// the operation): the operation's stamp, suppression, review notes, move
-/// count and cached warnings. A per-frame reader keys its cache of
+/// count and cached warnings, and the modified time of the post file its
+/// setup mounts (the live recheck reads that file's rotary order, and an
+/// edit outside the app bumps no revision). A per-frame reader keys its cache of
 /// [`post_hold`] on these and on the document's edit revision (#2201).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HoldInputs {
@@ -60,16 +62,25 @@ pub struct HoldInputs {
     pub review: usize,
     pub moves: usize,
     pub cached: usize,
+    pub post_file: Option<(u64, u32)>,
 }
 
 /// Read the [`HoldInputs`] of one operation.
 #[must_use]
 pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
     let view = entity.entity_view(world);
-    let (stamp, suppressed) = view.try_get::<&Operation>(|o| (o.stamp, o.suppressed)).unwrap_or_default();
+    let (stamp, suppressed, setup) = view.try_get::<&Operation>(|o| (o.stamp, o.suppressed, o.setup.clone())).unwrap_or_default();
     let review = view.try_get::<&OperationMeta>(|m| m.needs_review.len()).unwrap_or(0);
     let (moves, cached) = model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
-    HoldInputs { stamp, suppressed, review, moves, cached }
+    HoldInputs { stamp, suppressed, review, moves, cached, post_file: post_file_time(world, setup.as_deref()) }
+}
+
+/// The modified time of the post file a setup mounts, if it mounts a file.
+fn post_file_time(world: &World, setup: Option<&str>) -> Option<(u64, u32)> {
+    let crate::schema::PostRef::File(path) = crate::setup_mount::post_of(world, setup) else { return None };
+    let at = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
+    let d = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some((d.as_secs(), d.subsec_nanos()))
 }
 
 /// The status word of an operation row: the generation status, except
