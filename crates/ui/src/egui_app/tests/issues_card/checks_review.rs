@@ -40,7 +40,13 @@ fn no_warning_that_stops_the_post_lets_its_check_pass() {
     generate_shallow(&mut h);
     let rows = checks::collect(&h.state().state);
     assert_eq!(rows[0].verdict, Verdict::Passed, "the clean path passes collision first: {rows:?}");
-    for warn in every_kind().into_iter().filter(|w| w.blocks_post()) {
+    // #6123: the checks read the live warnings, as the post does. The live
+    // first-traverse recheck owns the first-traverse kinds (a cached one is
+    // dropped and judged again), so they are pinned by the live case below.
+    let live_owned = |w: &camcraft_app::verify::Warning| {
+        matches!(w, camcraft_app::verify::Warning::FirstTraverseLow { .. } | camcraft_app::verify::Warning::FirstTraverseUnderTable { .. })
+    };
+    for warn in every_kind().into_iter().filter(|w| w.blocks_post() && !live_owned(w)) {
         set_warnings(&mut h, vec![warn]);
         let rows = checks::collect(&h.state().state);
         let (collision, fixture) = (&rows[0], &rows[2]);
@@ -56,16 +62,22 @@ fn no_warning_that_stops_the_post_lets_its_check_pass() {
     }
 }
 
-/// The review's case: a first traverse low into the stock (not a fixture)
-/// on an otherwise clean current path.
+/// The review's case: a first traverse low into the stock (not a fixture).
+/// #6123: the Collision row follows the live first-traverse verdict, as
+/// the post does - a cached finding the live recheck drops fails nothing,
+/// and a live one fails the row.
 #[test]
 fn a_low_first_traverse_into_the_stock_fails_collision() {
     let mut h = seeded();
     generate_shallow(&mut h);
     let low = camcraft_app::verify::Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: false, tilted: false };
     set_warnings(&mut h, vec![low]);
-    let collision = checks::collect(&h.state().state).remove(0);
-    assert_eq!(collision.verdict, Verdict::Failed, "{collision:?}");
+    let st = &h.state().state;
+    let e = model::find_by_name(&st.world, "Contour1").expect("op");
+    let live = camcraft_app::operation::first_traverse_entity_warnings(&st.world, &e);
+    let low_live = live.iter().any(|w| w.blocks_post() && class(w) == CheckClass::Collision);
+    let collision = checks::collect(st).remove(0);
+    assert_eq!(collision.verdict == Verdict::Failed, low_live, "{collision:?}, live: {live:?}");
 }
 
 const TOOL: &str = "EM-0400-2FL";
