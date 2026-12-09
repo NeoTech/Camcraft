@@ -324,9 +324,8 @@ pub(super) fn entry_restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from:
 /// could not be honored at this level for `why`, so the ladder
 /// substitutes the axial dive - at the pass start where it stands off
 /// the wall (M11.3), else at the floor's own room - and says so on the
-/// status line with where it dived. A floor with no room either falls
-/// back to the wall dive the pocket used to post, still loud. `tz` is
-/// the traverse plane.
+/// status line with where it dived, marked for a warning (#5730). A floor
+/// with no room either dives at the pass start, still loud. `tz`: traverse.
 pub(super) fn substituted_dive(
     b: &mut PathBuilder,
     l: &Lvl,
@@ -337,6 +336,7 @@ pub(super) fn substituted_dive(
     tz: f64,
 ) -> Option<Point2> {
     let pf = m.links.approach.plunge(m.plunge_feed);
+    super::entry_warn::mark_dive(b, m, why);
     match dive_point(l, e, m) {
         Some(d) => {
             b.note(format!("entry: {why} - axial dive on the floor instead at ({:.3}, {:.3})", d.x, d.y));

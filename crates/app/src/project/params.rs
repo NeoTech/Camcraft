@@ -1575,6 +1575,12 @@ pub enum ParamsDto {
         /// program rode. Written only when it is not the default.
         #[serde(default, skip_serializing_if = "RotaryLinkStyleDto::is_default")]
         link_style: RotaryLinkStyleDto,
+        /// #6037, additive (no version step-up, the GapLink law): the
+        /// lateral tool shift, mm along `axis x radial`. Absent (every
+        /// older file) is 0 - the unshifted program. Written only when
+        /// it is not 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lateral_shift: Option<f64>,
     },
     /// The laser profile (#4081): additive - no older file names it.
     LaserProfile(LaserDto),

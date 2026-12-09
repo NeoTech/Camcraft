@@ -7,12 +7,20 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
-    // #5172: the operation spindle override step (v97) adds `spindle_rpm`
+    // #5172: the operation spindle override step (v98) adds `spindle_rpm`
     // to the current project shape; read it natively. Such a file may also
-    // hold the v91, v93, v94, v95 and v96 records, which the DTOs read
+    // hold the v91 and v93 to v97 records, which the DTOs read natively too.
+    if file.version == super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION
+        && super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
+    // project shape; read it natively. It stands above #5985's v96: such a
+    // file may also hold the shared geometry rows, which the DTOs read
     // natively too.
-    if file.version == super::file::OP_SPINDLE_RPM_PROJECT_VERSION
-        && super::file::OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION
+    if file.version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
+        && super::file::WCS_FROM_PIVOT_PROJECT_VERSION > PROJECT_VERSION
     {
         file.version = PROJECT_VERSION;
     }
@@ -745,7 +753,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             notes.push(format!("Tool '{}' is held because {why}. Correct it before generating or posting.", dto.name));
         }
     }
-    super::validate::validate_op_tools(&file.entities)?;
+    super::validate_spindle::validate_op_tools(&file.entities)?;
     super::pattern_dto::validate_members(&file.entities)?; // #3012
     super::model_group_dto::validate_members(&file.entities)?; // #4596
     super::shared_geometry_dto::validate_all(&file.entities)?; // #5985
@@ -1008,6 +1016,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 let odto = dto
                     .operation
                     .ok_or_else(|| corrupt("operation entity without a definition"))?;
+                let decoded_cache = super::cache_codec::decode_cache(&odto, &dto.name)?;
                 let src = match &odto.src {
                     SrcDto::Stock => SrcRef::Stock,
                     SrcDto::Entity { name } => SrcRef::Entity(name.clone()),
@@ -1034,7 +1043,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                         needs_review: odto.needs_review,
                     });
                 }
-                if let Some(cache) = &odto.cache {
+                if let Some(cache) = decoded_cache {
                     entity.entity_view(world).set(cache.to_cache());
                 }
                 // #4480: the record of a failed generation.
@@ -1110,6 +1119,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(why) = crate::setup_trunnion::invalid(sdto.trunnion_pivot, sdto.work_datum) {
                     return Err(corrupt(format!("setup '{}': {why}", dto.name)));
                 }
+                // #5455: likewise a WCS-from-pivot figure that is not finite.
+                if let Some(why) = crate::posting::swing_pivot::invalid(sdto.wcs_from_pivot) {
+                    return Err(corrupt(format!("setup '{}': {why}", dto.name)));
+                }
                 entity.entity_view(world).set(SetupDef {
                     stock: sdto.stock,
                     // `wcs_one` left exactly one name on every setup.
@@ -1136,6 +1149,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     // #3592: absent in every earlier file - states none.
                     trunnion_pivot: sdto.trunnion_pivot,
                     work_datum: sdto.work_datum,
+                    // #5455: absent in every earlier file - states none.
+                    wcs_from_pivot: sdto.wcs_from_pivot,
                     // #3447: absent in every earlier file - name order.
                     order: sdto.order,
                 });

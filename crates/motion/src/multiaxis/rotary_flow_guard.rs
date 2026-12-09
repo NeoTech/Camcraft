@@ -14,6 +14,12 @@
 //! guard adds that bound to the clearance that it demands, so the
 //! proof covers the interpolated sweep too.
 //!
+//! The lateral shift (#6037) changes neither law. The centres are
+//! rebuilt from the emitted tip and pose (`tip + r·pose`), wherever
+//! the frame placed them, and the drift bound reads only the angle
+//! between the two poses and `r` - it never assumes that the centre
+//! stands on the radial through the axis.
+//!
 //! Provenance: closest-point queries between convex primitives from
 //! Ericson (2005), chapter 5; the interpolated-axis bound is elementary
 //! vector geometry. No vendor material consulted.

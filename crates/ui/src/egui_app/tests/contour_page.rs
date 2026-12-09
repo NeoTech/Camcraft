@@ -160,6 +160,43 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     assert!(h.query_by_label("Never generated").is_some());
 }
 
+/// Whether `text` carries an estimate: "est " and a clock ("0:48").
+fn est_in(text: &str) -> bool {
+    text.match_indices("est ").any(|(i, _)| {
+        let rest = &text[i + 4..];
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        digits > 0 && rest[digits..].starts_with(':')
+    })
+}
+
+/// Whether the Browser row of the op carries an estimate on its tooltip:
+/// since #5952 a state row shows its suffix texts there (`row_tip`).
+fn row_tip_est(h: &H) -> bool {
+    let (rows, leaves) = panes::browser_rows(&h.state().state);
+    rows.iter().zip(&leaves).any(|(row, leaf)| row.label == "Contour1" && est_in(&crate::egui_app::browser_kit::row_tip(row, leaf)))
+}
+
+/// Whether a label of the Properties pane (the status band) carries an estimate.
+fn band_est(h: &H) -> bool {
+    h.get_by_role_and_label(Role::Pane, "Properties")
+        .children_recursive()
+        .filter_map(|n| n.accesskit_node().value().map(|v| v.to_string()))
+        .any(|v| est_in(&v))
+}
+
+/// #6108: a generated op shows its estimated time on the status band
+/// (after its state word) and on its Browser row's tooltip; a stale one shows no
+/// time (not 0).
+#[test]
+fn the_band_and_browser_row_show_the_estimate_until_stale() {
+    let mut h = contour();
+    assert!(band_est(&h), "the band carries the estimate: {:?}", pane_labels(&h));
+    assert!(row_tip_est(&h), "the Browser row's tooltip carries the estimate");
+    make_stale(&mut h);
+    assert!(!band_est(&h), "no time on a stale band: {:?}", pane_labels(&h));
+    assert!(!row_tip_est(&h), "no time on a stale row");
+}
+
 #[test]
 fn a_failed_generation_shows_failed_and_points_to_the_issues_card_when_all_groups_are_folded() {
     let mut h = contour();

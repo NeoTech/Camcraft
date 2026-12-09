@@ -16,13 +16,11 @@ use crate::state::TreeMenuTarget;
 fn hostile_direct_dropdown_tokens_and_tiny_windows_stay_usable() {
     let mut pal = theme::Tokens::DARK;
     pal.menu_width = f32::NAN;
-    pal.recent_width = f32::INFINITY;
     pal.menu_gap = f32::NEG_INFINITY;
     pal.menu_pad_x = -900.0;
     pal.row_height = f32::NAN;
     let g = pal.dropdown();
     assert!(g.menu_width.is_finite() && g.menu_width > 0.0);
-    assert!(g.recent_width.is_finite() && g.recent_width > 0.0);
     assert!(g.gap.is_finite() && g.gap >= 0.0);
     assert!(g.pad_x.is_finite() && g.pad_x >= 0.0);
     assert!(g.icon_text_x.is_finite() && g.box_px.is_finite());
@@ -189,7 +187,6 @@ fn all_dropdown_drawers_follow_theme_tokens() {
         "base": "dark",
         "geometry": {
             "menu_width": 260.0,
-            "recent_width": 360.0,
             "menu_gap": 10.0,
             "menu_pad_x": 16.0
         }
@@ -342,38 +339,4 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     assert!((custom_fix_top - dark_fix.top() - 8.0).abs() < 0.5, "fixture gap shift: {} -> {}", dark_fix.top(), custom_fix_top);
 
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
-}
-
-/// #5959: `recent_width` is still accepted in a theme file, and has no
-/// effect: the recent list is the kit's menu popup, sized by the kit. The
-/// Clear recent row is as wide with the token at its widest as with none.
-#[test]
-fn the_recent_width_token_is_accepted_and_sizes_nothing() {
-    let _g = snapshot_guard();
-    let _restore = RestoreDark;
-    let widest = super::super::theme::clamp::RECENT_W.1;
-    let json = format!(
-        r#"{{"format":"camcraft-theme/1","descriptor":{{"name":"Wide recent"}},"base":"dark","geometry":{{"recent_width":{widest}}}}}"#
-    );
-    let parsed = super::super::theme_files::parse_text(&json, "wide_recent.json").expect("the token still loads");
-    assert_eq!(parsed.tokens.recent_width, widest, "the token is read");
-    let path = custom_theme_file("recent_width", &json);
-    let project = path.with_file_name("sample.camproj");
-    std::fs::write(&project, b"{}").ok();
-    let clear_width = |file: Option<&std::path::Path>| {
-        let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::seeded());
-        if let Some(file) = file {
-            theme_set(&h.state_mut().state.world, &ThemeRef::File(file.to_string_lossy().into_owned()));
-        }
-        h.state_mut().state.recent.add(RecentKind::Project, &project);
-        h.run_steps(2);
-        h.state_mut().state.ribbon_recent_open = Some(RecentKind::Project);
-        h.run_steps(3);
-        let w = h.get_by_label(recent_drop::CLEAR).rect().width();
-        theme::set_current(&theme::Tokens::DARK);
-        w
-    };
-    let plain = clear_width(None);
-    let wide = clear_width(Some(&path));
-    assert!((plain - wide).abs() < 0.5, "recent_width sizes nothing: {plain} vs {wide}");
 }

@@ -120,7 +120,7 @@ pub(super) fn bore_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lead: 
                     feed_down(b, d, z, top_at(b, d), m, pf);
                     dive_link(b, &lvl, d, e2, z, m)
                 }
-                None => sub(b, "the disc fits nowhere here"),
+                None => sub(b, super::entry_warn::PLUNGE_NO_ROOM),
             }
         }
         Entry3D::Ramp if a.ramp_zigs() => {

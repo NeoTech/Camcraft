@@ -299,22 +299,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                 )));
             }
             let params = op.params.to_params();
-            if let Some(rpm) = op.spindle_rpm {
-                if !rpm.is_finite() || rpm <= 0.0 {
-                    return Err(corrupt(format!(
-                        "'{}' has invalid operation spindle speed {rpm}",
-                        dto.name
-                    )));
-                }
-                let info = params.kind().info();
-                if !info.mounts_tool() || !info.tool_kinds.iter().any(|t| crate::posting::spins_spindle(*t)) {
-                    return Err(corrupt(format!(
-                        "'{}' ({}) cannot carry a spindle speed override",
-                        dto.name,
-                        params.kind()
-                    )));
-                }
-            }
+            super::validate_spindle::validate_op_rpm(&dto.name, op.spindle_rpm, &params)?;
             if let Some(why) = params.named_refusal() {
                 return Err(corrupt(format!("'{}': {why}", dto.name)));
             }
@@ -332,7 +317,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                     params.kind()
                 )));
             }
-            if let Some(cache) = &op.cache {
+            if let Some(cache) = super::cache_codec::decode_cache(op, &dto.name)? {
                 let path = cl_path(&cache.moves, &cache.cycles);
                 if path.is_empty() {
                     return Err(corrupt(format!(
@@ -413,29 +398,4 @@ pub(super) fn cl_path(moves: &[MoveDto], cycles: &[CycleDto]) -> Toolpath {
     let mut path = Toolpath::new(moves.iter().map(|m| m.to_move()).collect());
     path.cycles = cycles.iter().copied().map(CycleDto::to_cycle).collect();
     path
-}
-
-/// Cross-entity check before any world write (#5172): an operation with
-/// `spindle_rpm` whose named tool turns no spindle is corrupt.
-pub(super) fn validate_op_tools(entities: &[EntityDto]) -> Result<(), ProjectError> {
-    for dto in entities {
-        if dto.kind.unwrap_or(EntityKind::Model) == EntityKind::Operation
-            && let Some(op) = &dto.operation
-            && op.spindle_rpm.is_some()
-            && let Some(tdto) = entities.iter().find_map(|e| {
-                (e.kind.unwrap_or(EntityKind::Model) == EntityKind::Tool && e.name == op.tool)
-                    .then_some(e.tool.as_ref())
-                    .flatten()
-            })
-        {
-            let tool = tdto.to_tool();
-            if !crate::posting::spins_spindle(tool.kind) {
-                return Err(corrupt(format!(
-                    "'{}' uses tool '{}' ({}) which turns no spindle and cannot carry a spindle speed override",
-                    dto.name, op.tool, tool.kind
-                )));
-            }
-        }
-    }
-    Ok(())
 }

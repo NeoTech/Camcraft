@@ -447,7 +447,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
                 extra.as_ref(),
             ),
         }
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::post_refusal_note::refused_in_folder(e, dir))?;
         let warning = cps.as_ref().and_then(|(post_ref, _)| {
             let mut setups = Vec::new();
             for file in &files {
@@ -478,7 +478,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
             posting::post_mounts_for_post_with_options(&env.world, &to, post_ref, text, extra.as_ref())
         }
     }
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| crate::post_refusal_note::refused(e, &to))?;
     let warning = cps.as_ref().and_then(|(post_ref, _)| {
         let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
         crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)

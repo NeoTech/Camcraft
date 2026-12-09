@@ -50,6 +50,10 @@ pub use files::{machine_scan, post_scan, rescan, scan_reads};
 #[path = "posting_default_machine.rs"]
 mod default_mch;
 pub use default_mch::{default_limits, default_machine, default_machine_checked, parse_default_machine, KeptMachine};
+// #5172: the per-operation spindle speed override.
+#[path = "posting_spindle_rpm.rs"]
+mod spindle_rpm;
+pub use spindle_rpm::{is_g97, posted_rpm_for, spins_spindle};
 
 /// The registry entries that speak TURNING (M13.5): X as a diameter
 /// on one meridian, G18, G99, the face cycles. Everything else in
@@ -207,40 +211,6 @@ pub fn document_post_of(world: &World) -> PostRef {
 pub fn posted_rpm(tool: &crate::tools::Tool) -> f64 {
     // A torch or wire states rpm 0 by law (#670, #2011): no spindle word, like a probe.
     if matches!(tool.kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire) { 0.0 } else { tool.rpm }
-}
-
-/// Whether `kind` turns a spindle that an operation can override (#5172).
-#[must_use]
-pub const fn spins_spindle(kind: crate::tools::ToolKind) -> bool {
-    !matches!(
-        kind,
-        crate::tools::ToolKind::Probe
-            | crate::tools::ToolKind::Torch
-            | crate::tools::ToolKind::Electrode
-            | crate::tools::ToolKind::Waterjet
-            | crate::tools::ToolKind::Laser
-            | crate::tools::ToolKind::Wire
-    )
-}
-
-/// The spindle speed a program commands for `op` with `tool`, rpm (#5172):
-/// takes `op.spindle_rpm` when set (on a tool that turns a spindle), else
-/// [`posted_rpm`].
-#[must_use]
-pub fn posted_rpm_for(op: &crate::schema::Operation, tool: &crate::tools::Tool) -> f64 {
-    if !spins_spindle(tool.kind) {
-        0.0
-    } else {
-        op.spindle_rpm.unwrap_or(tool.rpm)
-    }
-}
-
-/// True when `op` with `tool` posts constant RPM (`G97`) rather than
-/// constant surface speed (`G96`): an explicit `op.spindle_rpm` override
-/// always runs constant RPM (#5172).
-#[must_use]
-pub fn is_g97(op: &crate::schema::Operation, tool: &crate::tools::Tool) -> bool {
-    op.spindle_rpm.is_some() || crate::cutting_turn::css_of(&op.params, tool).is_none()
 }
 
 /// Write the singleton. For the `SelectPost` command and the project
@@ -596,6 +566,9 @@ pub mod nose;
 pub mod index_swing;
 #[path = "posting_swing_standing.rs"]
 pub mod swing_standing;
+// #5455: where the swing clauses measure from.
+#[path = "posting_swing_pivot.rs"]
+pub mod swing_pivot;
 #[path = "posting_section_mode.rs"]
 mod section_mode;
 pub(crate) use wcs_rotation::{offset_frame, OffsetFrame};
@@ -1059,16 +1032,18 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
+    // #5455: a swing judged about a WCS origin nobody placed on the pivot,
     // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
     // a spindle housing the fixture check could not judge.
     let not_judged = [
+        swing_pivot::not_stated(world),
         pattern::not_judged(world),
         crate::part_in_spindle::not_judged(world),
         crate::fixture_struck::housing_not_judged(world),
     ]
-        .into_iter()
-        .flatten()
-        .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
+    .into_iter()
+    .flatten()
+    .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     GateReport { problems, not_judged, warnings: plasma.warnings }
 }
 

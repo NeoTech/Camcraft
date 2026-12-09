@@ -106,17 +106,21 @@ fn stamp_salted(
     generator_version: u64,
     thin_stock_5681: bool,
 ) -> Option<GenStamp> {
-    stamp_full(world, tool_name, src, params, op_name, setup, generator_version, thin_stock_5681, false)
+    stamp_full(world, tool_name, src, params, op_name, setup, generator_version, thin_stock_5681, SKIN_SALT)
 }
 
-/// The stamp a project saved before #5680 carries for the same inputs:
-/// the skin-lift salt left out (the test seam of that salt).
+/// The skin-law salt: #5680, moved by #6190 (a rapid's corner band no
+/// longer reads cleared, so a 5680-era cache reads Stale once).
+const SKIN_SALT: &[u8] = b"pocket3d-skin-lift-6190";
+
+/// The stamp a project saved under an older skin law carries: `salt` is
+/// that law's salt, empty before #5680 (the test seam of that salt).
 #[cfg(test)]
-fn stamp_before_5680(world: &World, tool_name: &str, src: &SrcRef, params: &OpParams, op_name: &str, setup: Option<&str>) -> Option<GenStamp> {
-    stamp_full(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION, true, true)
+fn stamp_skin_era(world: &World, tool_name: &str, src: &SrcRef, params: &OpParams, op_name: &str, setup: Option<&str>, salt: &[u8]) -> Option<GenStamp> {
+    stamp_full(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION, true, salt)
 }
 
-// One slot per input the digest reads, plus the #5681 and #5680 seams.
+// One slot per input the digest reads, plus the #5681 and skin-law seams.
 #[allow(clippy::too_many_arguments)]
 fn stamp_full(
     world: &World,
@@ -127,7 +131,7 @@ fn stamp_full(
     setup: Option<&str>,
     generator_version: u64,
     thin_stock_5681: bool,
-    pre_5680: bool,
+    skin_salt: &[u8],
 ) -> Option<GenStamp> {
     let mut h = std::hash::DefaultHasher::new();
     // v2: heights became From+Offset expressions and their resolved
@@ -185,8 +189,8 @@ fn stamp_full(
     // it feeds its links through the skin that operation left, and verify
     // judges its rapids against that skin. Only those caches read Stale
     // once; a 3D Pocket with no thicker leave ahead keeps its stamp.
-    if !pre_5680 && crate::rest::thicker_leave_ahead(world, op_name, params) {
-        h.write(b"pocket3d-skin-lift-5680");
+    if !skin_salt.is_empty() && crate::rest::thicker_leave_ahead(world, op_name, params) {
+        h.write(skin_salt);
     }
     // #5821: the 2D start-side air entry reads a model stock's whole
     // silhouette; only those caches read Stale once.

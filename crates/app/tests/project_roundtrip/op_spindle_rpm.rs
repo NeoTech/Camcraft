@@ -67,8 +67,9 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
     // The step stands above each version that a reader without the key
     // accepts: the unconditional version, the v89, v90 and v91 steps, the
     // v93 retract-feed step of #4719, the v94 step of #1449, the v95
-    // coarse_cause step of #4670 and the v96 shared geometry step of #5985.
-    // Such a reader would ignore `spindle_rpm` and post the tool's speed.
+    // coarse_cause step of #4670, the v96 shared geometry step of #5985 and
+    // the v97 WCS-from-pivot step of #5455. Such a reader would ignore
+    // `spindle_rpm` and post the tool's speed.
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::TRUNNION_MOUNT_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::CONTOUR_FINISH_PROJECT_VERSION) };
@@ -77,12 +78,13 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::PREDRILLED_ONLY_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::COARSE_CAUSE_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::SHARED_GEOMETRY_PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::WCS_FROM_PIVOT_PROJECT_VERSION) };
     const { assert!(project::NEWEST_PROJECT_VERSION >= OP_SPINDLE_RPM_PROJECT_VERSION) };
-    // The number on disk: 97, the step above #5985's 96.
-    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 97);
+    // The number on disk: 98, the step above #5455's 97.
+    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 98);
     let world = with_face(Some(4200.0));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), 97, "a file with an override never says a version that an older reader accepts");
+    assert_eq!(version(&text), 98,"a file with an override never says a version that an older reader accepts");
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
     let future = project::NEWEST_PROJECT_VERSION + 1;
     doc["version"] = future.into();

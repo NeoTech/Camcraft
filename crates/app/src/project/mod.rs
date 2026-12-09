@@ -109,6 +109,9 @@ mod area;
 pub use area::*;
 mod file;
 pub use file::*;
+// #5172: the per-operation spindle speed step (v98).
+mod op_spindle_version;
+pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 mod params;
 pub use params::*;
 mod pass_start_dto;
@@ -201,6 +204,7 @@ mod wire;
 pub use wire::*;
 mod save;
 pub use save::{save, save_text};
+mod cache_codec;
 // #3609: a project open read-only refuses a save over its own file.
 mod read_only;
 pub use read_only::refuse_read_only_save;
@@ -228,6 +232,8 @@ mod swing_note;
 mod units_migrate;
 mod validate;
 use validate::*;
+// #5172: load checks of the per-operation spindle speed override.
+mod validate_spindle;
 // #4779: placement and unique names, over all rows.
 mod row_checks;
 mod wcs_migrate;

@@ -55,7 +55,7 @@ use crate::tools::Tool;
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
 use super::retip::radial_at;
-use super::rotary_flow_checks::{validate_axis, validate_facets, validate_numbers};
+use super::rotary_flow_checks::{validate_axis, validate_facets, shift_note, validate_numbers, validate_reach};
 use super::rotary_flow_cross::refuse_crossed_set;
 use super::rotary_flow_emit::Emitter;
 use super::rotary_flow_guard::prove_path;
@@ -118,6 +118,11 @@ pub struct RotaryFlowParams<'a> {
     /// even on a full band. The default is [`RotaryLinkStyle::Lift`],
     /// today's program.
     pub link_style: RotaryLinkStyle,
+    /// The lateral tool shift (#6037), mm: the ball centre stands this
+    /// far along `axis x radial` beside the part axis, the tool axis
+    /// parallel to the radial (`rotary_flow_frame`). 0 is today's
+    /// program, bit for bit.
+    pub lateral_shift: f64,
 }
 
 /// The intra-band link style (#5084), an additive enum in the
@@ -172,20 +177,12 @@ pub fn rotary_flow(
                 .into(),
         ));
     }
-    let basis: Basis = rotary_flow_unwrap::basis(ax)?;
+    let mut basis: Basis = rotary_flow_unwrap::basis(ax)?;
+    basis.shift = p.lateral_shift;
     let boxes = boxes_of(facets);
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = p.retract.unwrap_or(p.clearance);
-    for (name, v) in [("clearance", p.clearance), ("retract", hop)] {
-        if !(v.is_finite() && v > rho_mesh + r + ARC_FIT_TOL) {
-            // #677's own words, a radius this time: no spot is named.
-            return Err(GenError::Invalid(format!(
-                "Rotary Flow reads its {name} height as a ball-center radius about the stated \
-                 axis: {v:.3} mm does not clear the work's {rho_mesh:.3} mm radius plus the \
-                 {r:.3} mm ball - raise it"
-            )));
-        }
-    }
+    validate_reach(p, rho_mesh, r)?;
     let diag = rotary_flow_unwrap::extent(facets);
     let cell = (diag * DUST).max(1e-9);
     let eps2 = (4.0 * cell) * (4.0 * cell);
@@ -197,7 +194,7 @@ pub fn rotary_flow(
     // blend bridges over; on a revolution the touch stands at or above
     // the carried radius everywhere the band machines, and the seed
     // changes nothing (the revolve goldens stay bit for bit).
-    let drop = RadialDrop::new(facets, ax, r)?;
+    let drop = RadialDrop::new(facets, ax, r)?.with_shift(p.lateral_shift)?;
     let mut tracks: Vec<Unwrapped> = Vec::with_capacity(chains.len() + 1);
     let mut clean: Vec<Vec<Point3>> = Vec::with_capacity(chains.len());
     for (ci, ch) in chains.iter().enumerate() {
@@ -237,6 +234,7 @@ pub fn rotary_flow(
     // the original winding, and the cutting direction flips between
     // bands without a change to climb (PR #4018).
     let mut notes: Vec<String> = Vec::new();
+    notes.extend(shift_note(p.lateral_shift));
     for k in normalize_set(&mut tracks) {
         notes.push(format!(
             "Rotary Flow: guide chain {} winds against guide chain {} - walked backwards",
