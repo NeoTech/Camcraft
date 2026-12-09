@@ -305,3 +305,47 @@ fn a_short_perpendicular_lead_pecks_below_the_uncut_rim() {
         );
     }
 }
+
+/// #3685: a tab hop rises to `tab_top + 1.0` (-14.3 on the L-shape sheet),
+/// not to `retract_z` (12.0), and every plunge after a tab stays within one
+/// stepdown below the `#3678` disc floor.
+#[test]
+fn tab_hops_rise_to_tab_top_plus_clearance_and_keep_dive_depth_within_stepdown() {
+    let tab_top = -18.3 + 3.0; // -15.3
+    let want_hop = tab_top + 1.0; // -14.3
+
+    // Lead::None: every tab window lands inside the prior kerf, so every tab
+    // hop rises only to tab_top + 1.0 (-14.3), never to retract_z (12.0).
+    let p_none = params(Lead::None, Links::PLANAR);
+    let path_none = contour(&l_shape(), &p_none).unwrap();
+    let none_rises: Vec<f64> = rises(&path_none)
+        .into_iter()
+        .filter(|&(from_z, _)| (from_z - -18.0).abs() < 1e-9 || (from_z - p_none.bottom_z).abs() < 1e-9)
+        .map(|(_, to_z)| to_z)
+        .collect();
+    assert_eq!(none_rises, vec![want_hop; 6], "expected 6 tab hops at {want_hop}, got {none_rises:?}");
+
+    // Lead::Perpendicular: final-level tab hops rise to -14.3, and every
+    // descent stays within one stepdown below the #3678 disc floor.
+    let p = params(Lead::Perpendicular { length: 2.0 }, Links::PLANAR);
+    let path = contour(&l_shape(), &p).unwrap();
+    let final_rises: Vec<f64> = rises(&path)
+        .into_iter()
+        .filter(|&(from_z, _)| (from_z - p.bottom_z).abs() < 1e-9)
+        .map(|(_, to_z)| to_z)
+        .collect();
+    assert!(!final_rises.is_empty(), "expected tab hops from Z {}", p.bottom_z);
+    for z in &final_rises {
+        assert!((*z - want_hop).abs() < 1e-9, "tab hop rose to {z}, expected {want_hop}");
+    }
+    for d in descents(&path) {
+        assert!(
+            d.to_z >= d.floor_disc - STEP - 1e-6,
+            "descent at {:?} from {} to {} exceeds one stepdown below disc floor {}",
+            d.at,
+            d.from_z,
+            d.to_z,
+            d.floor_disc
+        );
+    }
+}
