@@ -1,0 +1,92 @@
+// The interface between CamCraft and a WebAssembly plugin component (camcraft-plugin, Apache-2.0).
+// Provenance: CamCraft's plugin design (docs/decisions/4831-plugins-1-types.md). CamCraft owns this package. Its
+// interface and function names and signatures have the shape of SolidCraft's published craft:plugin@0.2.0
+// (tangency-labs, MIT OR Apache-2.0) where they fit, so that a plugin moves between the two hosts with a
+// small change; the result interface is CamCraft's own (`model`). Written fresh.
+// Capability: `formats@0.1` is the importer entries and the world `importer-plugin`. While the version
+// is 0.x, a new minor version can break the one before.
+package camcraft:plugin@0.1.0;
+
+/// The types that the other interfaces share.
+interface types {
+    /// A JSON text.
+    type json = string;
+    /// A field that is wrong, and why.
+    record field-failure { field: string, reason: string }
+    /// Why a plugin call stopped.
+    variant plugin-error {
+        permission-denied(string),
+        limit-exceeded(string),
+        invalid-manifest(field-failure),
+        invalid-input(field-failure),
+        trap(string),
+        cancelled,
+        // The input is valid, but this plugin does not handle it (a newer file version, a feature that
+        // it does not convert). The text says what, in the user's words. Use `invalid-input` for a
+        // broken input.
+        unsupported(string),
+    }
+}
+
+/// Messages for the user's log.
+interface log {
+    enum level { debug, info, warn, error }
+    log: func(level: level, message: string);
+}
+
+/// Progress and cancellation of a run.
+interface control {
+    /// The part of the work that is done, from 0.0 to 1.0, and what the plugin does now.
+    progress: func(fraction: f32, message: string);
+    /// True when the user stopped the run. The plugin returns `cancelled` then.
+    cancelled: func() -> bool;
+}
+
+/// Time for the plugin's own measurements.
+interface clock {
+    /// Milliseconds since the run started. It does not give the date or the time of day.
+    now: func() -> u64;
+}
+
+/// The file that the importer converts, read in parts so that each host call stays small.
+interface source {
+    use types.{plugin-error};
+    /// The file that is imported: its name, without folders, and its size in bytes.
+    record file-info { name: string, size: u64 }
+    /// At most `len` bytes (up to 1 MiB) from `offset`; empty at the end of the file. `path` "" is the
+    /// file that is imported. Any other path is relative to the folder of that file and needs the
+    /// `input_folder` permission.
+    read: func(path: string, offset: u64, len: u32) -> result<list<u8>, plugin-error>;
+    /// The size of a file, or none when there is no such file.
+    size: func(path: string) -> result<option<u64>, plugin-error>;
+    /// The path as the folder spells it: `path` when it exists, else the one file whose name is the same
+    /// when case is ignored, else none. A path other than "" needs `input_folder`.
+    resolve: func(path: string) -> result<option<string>, plugin-error>;
+}
+
+/// Where an importer writes its result: the bytes of one STEP, STL, OBJ or SolidCraft `.sc` file, in
+/// order, at most 1 MiB for each call and 256 MiB in all. The manifest entry lists the formats in
+/// `formats`; the host finds the format from the bytes and reads them as it reads a file of that format.
+interface model {
+    use types.{plugin-error};
+    write: func(bytes: list<u8>) -> result<_, plugin-error>;
+}
+
+/// What an importer exports: its manifest's importer entries, called by name.
+interface importer {
+    use types.{json, plugin-error};
+    use source.{file-info};
+    /// Converts `file` with the entry's options (a JSON object from the entry's input schema). The model
+    /// goes to `model.write`; the result is the loss report: what was not carried over, as JSON.
+    import-file: func(entry: string, file: file-info, options: json) -> result<json, plugin-error>;
+}
+
+/// An importer plugin. It gets no WASI: no files other than its source, no network.
+world importer-plugin {
+    import log;
+    import control;
+    import clock;
+    import source;
+    import model;
+    export importer;
+}

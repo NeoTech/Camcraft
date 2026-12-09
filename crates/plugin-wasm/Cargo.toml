@@ -1,0 +1,16 @@
+[package]
+name = "camcraft-plugin-wasm"
+description = "The WebAssembly host of CamCraft plugins: runs one approved importer component of the camcraft:plugin@0.1.0 world in wasmtime, with no WASI, no network, fuel, a memory limit, a deadline, a stack limit and a host-call count, and gives back the model bytes and the loss report. Native builds only; on wasm32 the crate is empty. It does not touch the CamCraft document."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+# The runtime is native only (docs/decisions/4831-plugins-2-wasm-host.md): a browser build has no JIT, and on
+# wasm32 the crate is empty.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+camcraft-plugin = { workspace = true }
+serde_json = { workspace = true }
+wasmtime = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+wat = { workspace = true }

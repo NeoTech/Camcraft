@@ -276,6 +276,7 @@ time. The current, authoritative tool list is whatever the client's
 | Document and history | `open_project`, `save_project`, `get_job`, `get_selection`, `set_units`, `undo`, `redo` |
 | Help | `list_tips` |
 | Models and model groups | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group` |
+| Importer plugins (desktop only) | `list_plugins`, `check_plugin`, `install_plugin`, `approve_plugin`, `remove_plugin`, `import_with_plugin` |
 | DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile` |
 | Engraving text | `insert_text` |
 | Quick ops (shapes by dimensions) | `add_sketch_recipe`, `edit_sketch_recipe`, `add_quick_op` |
@@ -407,6 +408,33 @@ session, the app asks you before `save_post_script` and `select_post`.
 A headless server (`camcraft-cli mcp`) refuses `save_post_script` unless
 you start it with `--allow-post-save`. A post script decides the G-code,
 and no check reads its text.
+
+### Importer plugins
+
+An importer plugin reads a file format that CamCraft does not read itself
+and gives CamCraft a model. A plugin package is a folder with `plugin.json`
+and one WebAssembly component. Plugins run in the desktop app only. A
+plugin has no network access and reads only the file that you choose.
+
+`check_plugin {"path":"off-importer"}` shows the review of a package
+folder: its entries, file extensions, result formats, permissions, limits
+and its approval hash. None of its code runs.
+`install_plugin {"path":"off-importer"}` copies the package into your user
+plugins folder (`CAMCRAFT_PLUGINS`, or the per-user data folder
+`camcraft/plugins`). With `"dry_run": true` it writes nothing and gives the
+review. A new plugin is off: `approve_plugin {"plugin":"off-importer","hash":"..."}`
+turns it on for exactly that hash. If a byte of the package changes, the
+approval is stale and the plugin is off again. `list_plugins` shows each
+plugin with `approved` and `hash` (`ok`, `stale` or `not approved`).
+`remove_plugin` removes the package and its approval.
+
+`import_with_plugin {"plugin":"off-importer","entry":"off","path":"cube.off"}`
+runs the plugin on the file. The model bytes that it writes must be in a
+format that its entry declares, and they go through the same import checks
+as `import_model`. The model is one undo step. The reply has the plugin's
+`loss_report`: what it did not carry over. The command line has the same
+commands: `camcraft-cli plugin --help`. In a live app session, the app asks
+you before an install, an approval, an import with a plugin and a removal.
 
 ### Agie nominal inspection
 

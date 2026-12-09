@@ -80,3 +80,14 @@ fn a_path_included_file_reaches_through_the_gate_map_of_its_includer() {
     assert!(!reached.is_empty() && reached.iter().all(|b| named.contains(b)), "{reached:?} not in {named:?}");
     assert!(n.contains(&"app heavy: lib".to_string()), "{n:?}");
 }
+
+#[test]
+fn each_plugin_module_is_named_by_a_suite_that_runs_it() {
+    // #4831 review: a change to the plugin crate's install, grant or review code selects the app suite
+    // that drives them (install_plugin, approve_plugin, check_plugin), not no suite at all.
+    let maps = quick::gate_maps(&root()).expect("gate maps");
+    for m in ["folder", "grants", "review"] {
+        let (named, _) = quick::suites_naming(&maps, "plugin", m, "").expect("naming");
+        assert!(named.iter().any(|s| s.contains("mcp")), "plugin::{m} is named by no suite that runs it: {named:?}");
+    }
+}

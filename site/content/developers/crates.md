@@ -20,6 +20,8 @@ CamCraft is a Cargo workspace. Each crate holds one concern.
 | `crates/pathkernel` | `camcraft-pathkernel` | The stage types of one 2D path planner (region, guide curves, load control, order, link, entry and exit) and their laws |
 | `crates/gpu` | `camcraft-gpu` | The headless GPU compute seam: device policy, capability probe, CPU fallback |
 | `crates/ui-kit` | `camcraft-ui-kit` | The design system of the shell: theme tokens and files, contrast checks, the `ui-kit-gallery` binary |
+| `crates/plugin` | `camcraft-plugin` | The types of WebAssembly importer plugin packages: the `plugin.json` manifest, limits, the approval hash and grants, the format sniffer and the WIT contract (no runtime) |
+| `crates/plugin-wasm` | `camcraft-plugin-wasm` | The WebAssembly host of importer plugins (desktop only): no network, limits on time, memory and work, and the approval checked before any code runs |
 | `crates/app` | `camcraft-app` | Document model on a Flecs ECS world, commands with undo/redo, operations, posting, the `camcraft-cli` binary and its MCP server |
 | `crates/ui` | `camcraft-ui` | The egui desktop interface |
 | `xtask` | `xtask` | Project tooling: the test gates, packaging and release steps |

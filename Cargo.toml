@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/app", "crates/cl", "crates/gcode", "crates/motion", "crates/post", "crates/sim",
   "crates/simview", "crates/tools", "crates/ui", "crates/ui-kit", "crates/geometry", "crates/kernel", "crates/gpu",
-  "crates/pathkernel", "xtask"]
+  "crates/pathkernel", "crates/plugin", "crates/plugin-wasm", "xtask"]
 
 [workspace.package]
 version = "0.30.0"
@@ -21,6 +21,8 @@ camcraft-motion = { path = "crates/motion" }
 camcraft-pathkernel = { path = "crates/pathkernel" }
 camcraft-gpu = { path = "crates/gpu" }
 camcraft-ui-kit = { path = "crates/ui-kit" }
+camcraft-plugin = { path = "crates/plugin" }
+camcraft-plugin-wasm = { path = "crates/plugin-wasm" }
 
 # ECS - alpha bindings, hard-pinned; expect churn on bumps.
 # flecs_alerts is NOT optional: flecs_ecs_sys 0.2.1's bindings.rs references
@@ -30,6 +32,19 @@ flecs_ecs = { version = "=0.2.2", default-features = false, features = ["flecs_b
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# The plugin approval hash (crates/plugin, docs/decisions/4831-plugins-1-types.md):
+# SHA-256 over the manifest and component bytes. RustCrypto sha2, MIT OR
+# Apache-2.0, pure Rust. Already in the lock through keyring's
+# secret-service store, so no new crate in the tree.
+sha2 = "0.11"
+# The WebAssembly plugin host (crates/plugin-wasm, docs/decisions/4831-plugins-2-wasm-host.md):
+# Bytecode Alliance wasmtime, Apache-2.0 WITH LLVM-exception. Hard-pinned; native only.
+# The smallest feature set that runs a component; its `runtime` feature builds one small
+# C file (src/runtime/vm/helpers.c) with `cc` on Linux and macOS.
+wasmtime = { version = "=48.0.8", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }
+# Test fixtures of crates/plugin-wasm: WebAssembly text to binary at test time (no .wasm is kept).
+# Bytecode Alliance wasm-tools, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; pure Rust.
+wat = "1"
 
 # Data-parallel batch generation (M5.3 B): rayon's ordered collect keeps a
 # parallel RegenerateAll byte-identical to the serial one. MIT OR
