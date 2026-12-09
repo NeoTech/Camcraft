@@ -72,11 +72,11 @@ pub(crate) fn apply(held: Held, before: (f64, f64, Option<u32>), rpm: f64, flute
         Held::ChipLoad => match (feed_per_tooth(f0, r0, z0), flutes.filter(|z| *z > 0)) {
             (None, _) => Err("Chip load is held but the row has no chip load before the edit".to_owned()),
             (Some(_), None) => Err("Chip load is held but the flute count is not stated".to_owned()),
-            (Some(_), _) if !(rpm > 0.0) => Err("Chip load is held but the spindle rpm is not above zero".to_owned()),
+            (Some(_), _) if rpm <= 0.0 || rpm.is_nan() => Err("Chip load is held but the spindle rpm is not above zero".to_owned()),
             (Some(fz), Some(z)) => check(fz * f64::from(z) * rpm),
         },
     };
-    r.unwrap_or_else(|why| Outcome::Refused(why))
+    r.unwrap_or_else(Outcome::Refused)
 }
 
 /// The state line for a row: what is held, what is derived.
@@ -100,10 +100,10 @@ pub(crate) struct Notice {
 }
 
 fn held_id() -> egui::Id {
-    egui::Id::new("recipes_held_choice")
+    egui::Id::unique("recipes_held_choice")
 }
 fn notice_id() -> egui::Id {
-    egui::Id::new("recipes_held_notice")
+    egui::Id::unique("recipes_held_notice")
 }
 
 pub(crate) fn held(ui: &Ui) -> Held {

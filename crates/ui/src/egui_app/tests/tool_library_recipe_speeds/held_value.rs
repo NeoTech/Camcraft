@@ -11,7 +11,6 @@ use super::super::tool_library_editor::{H, draft, library_window};
 use super::super::*;
 use super::{brass, open};
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 
 /// Drag the Brass row's spindle rpm field (the last one) 40 px right.
 fn drag_rpm(h: &mut H) {
