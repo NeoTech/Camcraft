@@ -362,7 +362,9 @@ fn op_row(
     let review = if meta.needs_review.is_empty() { "" } else { "  needs review" };
     // The kind word left the row (#5498): it rides the hover text, the icon
     // says it too. The state is the fixed column, not part of the suffix.
-    let suffix = format!("{review}{warn_text}{flow}").trim_start().to_owned();
+    // #6108: a current op's estimated time; a state row shows it on its tooltip (row_tip).
+    let est = crate::operation_state::estimate_text(w, entity, op_state.word).map_or_else(String::new, |t| format!("  {t}"));
+    let suffix = format!("{review}{warn_text}{flow}{est}").trim_start().to_owned();
     let mut state_col = row_state(op_state.word, &kind);
     // #661 section 7: warnings or a review ask mark a quiet row too.
     if state_col.tone == Tone::Quiet && (op_state.warnings > 0 || !review.is_empty()) {
