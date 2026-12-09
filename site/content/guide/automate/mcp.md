@@ -289,6 +289,7 @@ time. The current, authoritative tool list is whatever the client's
 | Operations | `list_operation_types`, `add_operation`, `face_to_size`, `edit_operation`, `delete_operation`, `rename_operation`, `reorder_operation`, `set_operation_coolant`, `get_thread_infeed`, `set_thread_infeed`, `mark_operation_reviewed`, `electrode_from_faces`, `save_cut_recipe`, `list_cut_recipes`, `apply_cut_recipe` |
 | Pattern folders | `create_pattern_folder`, `edit_pattern_folder`, `set_pattern_members`, `set_pattern_instance_enabled`, `delete_pattern_folder` |
 | Hole patterns from numbers (no model) | `add_hole_pattern` |
+| One picked hole in or out of a hole list | `add_picked_hole`, `remove_picked_hole` |
 | Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box` |
 | Generate, verify, post | `generate`, `verify`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
@@ -330,6 +331,12 @@ changes nothing.
 that `list_operation_types` lists, `entered_tool` or
 `previous_operations`. A key that the rest group does not have, such as
 `rest.previous_tool`, is still refused by name.
+
+For a `Drill` operation, `top_z` is the R plane of the drilling cycles
+(where the rapid move stops and the feed move starts, not the hole mouth).
+A new `Drill` defaults `top_z` to 2 mm above the model top (or 2 mm above
+the stock top for `add_hole_pattern`). Setting `top_z` on the top of a
+hole still generates and posts, with an `R plane on hole top:` note.
 
 `add_accessory` takes `preset` for a soft jaw, one of the nine stock sizes
 (see [Workholding](@/guide/set-up/workholding.md)). `add_accessory` and

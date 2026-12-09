@@ -175,6 +175,15 @@ unstated capability into existence.
     `-L..L` - the FULL stroke each way, never the machine-frame band
     (`-500..0` for a 500 mm column refuses every retract above the
     work origin, #457; the Tormach files follow the same rule).
+  - linear only: `stroke` (#5767) - a number above zero, mm
+    (unit-scaled): the physical length of the slide. `travel` judges each
+    position; `stroke` judges the SPAN of every position that a program
+    reaches in one set-up (one work origin), so X-300 to X+300 is refused
+    on a 500 mm slide although both ends are inside `-500..500`. Leave it
+    out where the length has no public source; no span is judged then. A
+    zero, a negative or a non-number refuses the file, naming the axis.
+    Where `stroke` is stated, a program that fits still gets a note: the
+    file does not say where the preset stands on the slide.
   - linear only: `direction` `1` | `-1` (#373) - which way the slide
     moves for a + command; absent or null is `1`, and anything else
     refuses the file NAMING the axis. The program frame stays standard
@@ -401,6 +410,13 @@ unstated capability into existence.
   with rows 0..5 states 5. The post engine refuses a higher offset by
   setup name, for each post. Unstated keeps the post's own limit. A
   value above the post's limit does not raise that limit.
+- `controller.path_tolerance` (#5763, optional length above 0, in the
+  file's length unit like `arc_tolerance`): the largest corner blending
+  that the work on this machine allows. The post read-back holds each
+  cutting move of a program to it (exact stop, or a `G64 P` at or below
+  it) on a control whose tolerance word it reads. Unstated or null: no
+  such check. Any other value refuses the file by name. It is not given
+  to a post script, so it cannot change posted output.
 - `controller.post` (#2374, optional string): the name of the built-in
   post (`posting::BUILTINS`) that writes this machine's programs. The
   Setup page offers it when the machine is mounted and the setup posts

@@ -21,10 +21,9 @@ pub(crate) const KEY_LABEL: &str = "Heights key";
 pub(crate) const KEY_TITLE: &str = "Heights";
 /// The card's inset from the view's left edge.
 pub(crate) const INSET: f32 = 10.0;
-/// The card's distance from the view's top edge (revD: about 20 px) when
-/// no fold pill stands at the left. With the Browser folded to its pill
-/// (#5230) the card starts `PILL_GAP` below that pill instead
-/// (`fold_pill::below_left_pill`, decision file 5231).
+/// The card's distance from the view's top edge (revD: about 20 px). A
+/// folded side card stands above the view, not on it (#5888), so nothing
+/// else moves the card down.
 pub(crate) const TOP_INSET: f32 = 20.0;
 pub(crate) const PAD: f32 = 8.0;
 /// The line sample's length and its gap to the row's text.
@@ -136,7 +135,7 @@ pub(crate) fn paint(
     let title = lay(title_text(&state.op_ui.name), ink.title);
     let cells: Vec<_> = rows.iter().map(|r| (lay(r.name.clone(), ink.text), lay(r.value.clone(), ink.text))).collect();
     let sizes: Vec<_> = cells.iter().map(|(n, v)| (n.size(), v.size())).collect();
-    let top = super::workspace::fold_pill::below_left_pill(pane, TOP_INSET, state.left_pill_bottom);
+    let top = pane.top() + TOP_INSET;
     let card = card_rect(pane, top, title.size(), &sizes, cube, pill)?;
     let painter = ui.painter_at(pane);
     let radius = f32::from(pal.radius_window);

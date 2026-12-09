@@ -1,13 +1,16 @@
 //! M1.1 acceptance: save/load round-trips are byte-identical; a wrong
 //! version or corrupt file is a clean error.
 //!
-//! Gate map (M4.4): covers app::commands, motion::drilling, motion::finishing3d, app::geometry, app::machine, post::machine, motion::machining2d, motion::machining3d, app::model, app::model_group, app::operation, app::posting, app::project, app::schema, app::setup, geometry::geometry::stock, tools::tools, app::units, app::world.
+//! Gate map (M4.4): covers app::commands, motion::drilling, motion::finishing3d, app::geometry, app::machine, post::machine, motion::machining2d, motion::machining3d, app::model, app::model_group, app::shared_geometry, app::operation, app::posting, app::project, app::schema, app::setup, geometry::geometry::stock, tools::tools, app::units, app::world.
 //! #4779 (`project_roundtrip/`): a corrupt row is refused on open, by
 //! name, before any world write (`row_checks`); covers app::project
 //! (apply, row_checks, validate).
 
 #[path = "project_roundtrip/model_groups.rs"]
 mod model_groups;
+// #5985: shared geometry rows and their version step.
+#[path = "project_roundtrip/shared_geometry.rs"]
+mod shared_geometry;
 #[path = "project_roundtrip/model_duplicates.rs"]
 mod model_duplicates;
 
@@ -5841,6 +5844,16 @@ fn the_link_style_rides_the_file_only_for_spiral() {
     let saved = project::save_text(&world).expect("save");
     assert!(saved.contains("\"link_style\": \"spiral\""), "{saved}");
     assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::Spiral);
+
+    // Spiral lap (#5584): the lap+link ramp kept selectable rides the
+    // file the same way.
+    let lap = doc(",\n                 \"link_style\": \"spiral_lap\"");
+    assert_eq!(style_of(&lap), camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap);
+    let world = new_world();
+    project::open(&world, &lap).expect("spiral_lap");
+    let saved = project::save_text(&world).expect("save");
+    assert!(saved.contains("\"link_style\": \"spiral_lap\""), "{saved}");
+    assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap);
 }
 
 /// #3368: a flat or ball taper tip rides the project file, and only such a

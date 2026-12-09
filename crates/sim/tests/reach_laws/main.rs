@@ -16,6 +16,7 @@ mod ramp_rest;
 mod real_tip;
 mod sideways_rapids;
 mod straight_move_reach;
+mod thin_stock;
 mod tilt_tolerance;
 mod vertical_rapid_part;
 mod vertical_rapids;

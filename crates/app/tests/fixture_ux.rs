@@ -271,8 +271,13 @@ fn face_params() -> OpParams {
 /// and pass (`op`), and a tall clamp standing `gap` mm off the pass's
 /// high-x edge, tagged to that setup alone.
 fn housing_setup(world: &World, history: &mut History, setup: &str, op: &str, d: f64, gap: f64) {
+    mounted_setup(world, history, (setup, op), housing(d), gap);
+}
+
+/// [`housing_setup`] on any machine.
+fn mounted_setup(world: &World, history: &mut History, (setup, op): (&str, &str), machine: Machine, gap: f64) {
     history.execute(world, CreateSetup::new(world, None, None).expect("setup"));
-    let mch = Some((format!("spindle-{d}.mch"), Some(housing(d))));
+    let mch = Some((format!("{}.mch", machine.model), Some(machine)));
     history.execute(world, SetSetupMachine::new(world, setup, mch).expect("machine"));
     let stock = SetStock::new(world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
     history.execute(world, stock.expect("stock"));
@@ -324,4 +329,41 @@ fn the_struck_check_judges_each_op_on_its_own_setups_spindle() {
     let s = fixture_struck::struck_by(&world, "FaceBig").expect("the big-housing pass warns");
     assert_eq!(s.fixtures, vec!["ClampFaceBig".to_owned()], "{s:?}");
     assert_eq!(fixture_struck::struck_by(&world, "FaceSmall"), None);
+}
+
+fn tooled_world() -> (World, History) {
+    let world = new_world();
+    let mut history = History::default();
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    (world, history)
+}
+
+#[test]
+fn the_report_says_the_spindle_housing_was_not_checked_when_a_dimension_is_unknown() {
+    // #5775: the machine states the housing diameter but not its length,
+    // and a tall clamp stands beside the pass.
+    let (world, mut history) = tooled_world();
+    let bare = Machine { spindle_len: None, ..housing(300.0) };
+    mounted_setup(&world, &mut history, ("Setup1", "FaceBare"), bare, 60.0);
+    let report = posting::verification_report(&world);
+    let line = report.not_judged.unwrap_or_default();
+    assert!(line.contains("spindle housing") && line.contains("FaceBare"), "the gap in coverage is named: {line}");
+    assert!(!report.problems.iter().any(|p| p.contains("FaceBare")), "nothing is guessed: {:?}", report.problems);
+    // No workholding beside the pass: nothing to say about the housing.
+    let (world, _history) = face_world();
+    assert!(!posting::verification_report(&world).not_judged.unwrap_or_default().contains("spindle housing"));
+}
+
+#[test]
+fn a_supplied_spindle_housing_still_strikes_and_needs_no_coverage_line() {
+    let (world, mut history) = tooled_world();
+    housing_setup(&world, &mut history, "Setup1", "FaceBig", 300.0, 60.0);
+    let report = posting::verification_report(&world);
+    assert!(
+        report.problems.iter().any(|p| p.starts_with("FaceBig:") && p.contains("strikes a fixture")),
+        "the housing strike still blocks: {:?}",
+        report.problems
+    );
+    assert!(!report.not_judged.unwrap_or_default().contains("spindle housing"));
 }

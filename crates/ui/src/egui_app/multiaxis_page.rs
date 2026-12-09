@@ -296,18 +296,20 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 let mut link_idx = match link_style {
                     camcraft_app::multiaxis::RotaryLinkStyle::Lift => 0,
                     camcraft_app::multiaxis::RotaryLinkStyle::Spiral => 1,
+                    camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap => 2,
                 };
                 let before_link = link_idx;
                 prop_row(ui, "Link style", |ui| {
-                    combo(ui, "rf_linkstyle", &mut link_idx, &["Lift", "Spiral"])
+                    combo(ui, "rf_linkstyle", &mut link_idx, &["Lift", "Spiral", "Spiral lap"])
                 });
                 if link_idx != before_link {
                     *link_style = match link_idx {
                         1 => camcraft_app::multiaxis::RotaryLinkStyle::Spiral,
+                        2 => camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap,
                         _ => camcraft_app::multiaxis::RotaryLinkStyle::Lift,
                     };
                 }
-                hint(ui, "Lift: every pass retracts onto the link cylinder and steps over, as always. Spiral: one ramp on the band surface advances one stepover per lap with no retract - a closed guide spirals the whole lap; an open one walks the seam straight across, and where the surface cannot certify the crossing, the Lift hop stands. Refused on a machine whose C travel is limited (no link to unwind the C at)");
+                hint(ui, "Lift: every pass retracts onto the link cylinder and steps over, as always. Spiral: the tool stays in the cut - on a full band (both edges closed loops within the stepover) one continuous spiral advances one stepover per revolution, entering on the first edge and leaving on the second; on an open pair one ramp on the band surface advances one stepover per lap, and where the surface cannot certify the crossing, the Lift hop stands. Spiral lap: the lap+link ramp kept selectable, even on a full band. Refused on a machine whose C travel is limited (no link to unwind the C at)");
                 rotary_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them stay within it");

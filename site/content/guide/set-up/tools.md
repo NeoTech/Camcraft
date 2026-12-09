@@ -101,6 +101,17 @@ For a machine-default holder you have not changed, it includes the
 conservative parameter-cylinder floor that the checks use. The 3D body
 view appears while a Pick button is armed for a tip or axis pick.
 
+The 3D preview of the Tool library window draws helical flutes on each
+tool with a cutting part: the end, ball and bull nose mills, the taper
+(chamfer) mill, the keyseat, T-slot, dovetail and lollipop cutters, the
+form mill, the thread mills, the twist drill and the tap. The flute count
+and the helix angle come from the tool. Lathe tools, the probe, the
+electrode and the beam and wire tools keep a plain revolved model. The
+flutes are a picture only: the collision, gouge and verify checks, the
+simulation and the toolpaths keep the full revolved envelope of the tool.
+A theme colours the holder, the shank and the flutes with the keys
+`tool_model_holder`, `tool_model_shank` and `tool_model_flute`.
+
 A **Waterjet nozzle** is a tool kind for waterjet machines (see
 [Machine types](@/guide/check-and-post/machines.md)).
 
@@ -238,6 +249,20 @@ drawing shows the spindle nose and the shank range. **Apply** updates
 each tool that uses the holder in one undo step. CamCraft refuses an edit
 that breaks the fit of a tool, and names the tool.
 
+In the form, **Body diameter** is the widest steel of the body below the
+flange. Only a shrink-fit holder edits it: an ER or Weldon body is as
+wide as its nose, so edit **Nose diameter** there. **Largest diameter** is
+read-only and shows the value of the drawing: the flange or the body,
+whichever is wider. A shrink-fit holder whose body the flange covers
+cannot read back with a body smaller than its steel: the form and the MCP
+tool `edit_user_holder` refuse it by name, or the holder opens in the
+component editor.
+
+**Export…** writes the user holders of the document to a holder file
+(`.camcomponents`). **Import…** reads such a file and adds its holders as
+user holders of the document, in one undo step. The MCP tools
+`export_holders` and `import_holders` do the same.
+
 A user holder form can also edit the outline point by point. **Edit
 outline…** opens a table of heights and radii with **Add point** and
 **Remove point**; **Apply outline** is one undo step and updates each tool
@@ -322,7 +347,11 @@ each such tool.
 A boring bar in a VDI sleeve with a round or Weldon bore also builds a
 turning tool. The stack sits on the axial station, the orientation is
 derived from the hand of the seat and the insert, and the bar rests on the
-bore stop that the sleeve states. The clearance bands are read on the
+bore stop that the sleeve states, or at its stated overhang. The overhang
+is the **Stick-out** value of the bar's row: the distance from the nose face
+of the bore to the cutting point. It also works in a through bore with no
+stop; a stated stop then only limits how deep the bar can go. The stack's
+values show the overhang and its ratio to the bar's diameter. The clearance bands are read on the
 bodies of the whole stack, sleeve and bar together. A bore that does not
 run along the sleeve's axis, a VDI block, and a stack in which one
 component has a lathe body and another has none are refused by name; see

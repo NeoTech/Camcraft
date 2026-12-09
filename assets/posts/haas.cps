@@ -49,6 +49,9 @@ declaredOptions = {
   writeMachine: { type: "boolean", title: "Write machine header", group: "Header & comments", description: "Emit a comment naming the machine in the header", default: false },
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
+  sourceProject: { type: "string", title: "Source project", group: "Header & comments", description: "The project this program was posted from, as the poster names it (a path): written in the header as SOURCE PROJECT lines, so a check can post that project again and require the same bytes. Empty: not written", default: "" },
+  sourceSha256: { type: "string", title: "Source project sha256", group: "Header & comments", description: "The source project file's sha256 when it was posted (64 hex digits): written as two SOURCE SHA256 lines. Required with a source project", default: "" },
+  sourcePost: { type: "string", title: "Source post", group: "Header & comments", description: "The post this program was posted with, as the poster names it (the --cps word): written as SOURCE POST lines. Needs a source project", default: "" },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
   safeRetract: {
     type: "enum",
@@ -75,6 +78,8 @@ declaredOptions = {
     default: "machine",
   },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
+  // #5320: an air test - the program run once with nothing in the spindle, to watch the axes first.
+  airTest: { type: "boolean", title: "Air test, spindle empty", group: "Behavior", description: "Move the machine with nothing in the spindle and nothing cut: no tool change and no G43 (Z is the spindle's gauge line), no coolant, the spindle stated stopped (M5). A stream that changes tools, starts the spindle or holds a canned cycle is refused, not posted", default: false },
   // The A B trunnion (a machine whose A carries a B): what a setup's part turn means.
   trunnionSetups: {
     type: "enum",
@@ -208,7 +213,13 @@ function ff(v) {
 // percent off the stream's pitch (feed / rpm) is refused by name. Returns
 // false when refused.
 function tapPitchHolds(v, g) {
-  if (!(sRpm > 0)) return true;   // spindleStopped() refuses this case
+  // A tap with no stated speed has no pitch to hold. spindleStopped() refuses
+  // a stopped spindle first; a section it lets by (a touch probe's) reaches
+  // here, and a tapping cycle starts the spindle itself: refused by name.
+  if (!(sRpm > 0)) {
+    msg("canned cycle " + (g || "G84") + " (tap) with no spindle speed - refused: the cycle starts the spindle itself and its pitch is F / S; state the operation's spindle speed");
+    return false;
+  }
   var sOut = Math.round(sRpm);
   var f = ff(v);
   var fOut = (f ? Number(f) : 0) * (inch ? 25.4 : 1);
@@ -289,7 +300,34 @@ function block(words) {  // join the non-empty words onto one line
     writeln(line);
   }
 }
+// The program's source, for a check that posts it again and compares every byte: the project (as the poster names it),
+// its sha256 and the post. Written whole, in comments of at most 52 characters (clean() would cut them at 40), never
+// changed: a name with a parenthesis or a sha that is not 64 hex digits is refused rather than written altered.
+function writeSource() {
+  var p = optStr("sourceProject", ""), h = optStr("sourceSha256", "").toLowerCase(), c = optStr("sourcePost", "");
+  if (p && !p.trim()) {
+    throw new Error("post option sourceProject is blank: give the project's name, or leave it empty");
+  }
+  if (!p) {
+    if (h || c) {
+      throw new Error("post options sourceSha256 and sourcePost need sourceProject: the header names the source only with its project");
+    }
+    return;
+  }
+  if (/[()%;]/.test(p) || /[^\x20-\x7E]/.test(p) || /[()%;]/.test(c) || /[^\x20-\x7E]/.test(c)) {
+    throw new Error("post options sourceProject and sourcePost must be plain text with no ( ) % ; - the header writes them as they are");
+  }
+  if (!/^[0-9a-f]{64}$/.test(h)) {
+    throw new Error("post option sourceSha256 must be the source project's sha256, 64 hex digits");
+  }
+  for (var i = 0; i < p.length; i += 35) note("SOURCE PROJECT " + p.substring(i, i + 35));
+  note("SOURCE SHA256 " + h.substring(0, 32));
+  note("SOURCE SHA256 " + h.substring(32));
+  // 12 + 38 + the two parentheses = 52, the bound of the project lines.
+  for (var j = 0; j < c.length; j += 38) note("SOURCE POST " + c.substring(j, j + 38));
+}
 function writeHeaderExtras() {
+  writeSource();
   var nm = (typeof machine !== "undefined" && machine.name) || "";
   if (optBool("writeMachine", false) && nm) note("MACHINE: " + clean(nm));
   if (optBool("writeVersion", false)) note("POST: " + clean(description));
@@ -357,8 +395,25 @@ var spindleOn = false;
 var probeSection = false;
 var kindProbe = false;    // this section's PARAM ToolKind names a touch probe
 var spindleRefused = false;
+var airSection = false;   // the airTest option: an empty spindle moves, stopped on purpose
+// The airTest option's one rule (#5320): nothing is in the spindle and
+// nothing turns, so every record that changes the tool or can start the
+// spindle refuses the whole program, wherever it stands in the stream
+// (before a SECTION, inside one, after one, or in a stream with none):
+// - a TOOL record (onToolChange);
+// - a spindle speed above 0 (onSpindleSpeed);
+// - every canned cycle (onCycle). A tapping cycle (G84 / G74) starts and
+//   reverses the spindle itself, so the M5 this post writes does not hold
+//   through it; the boring cycles stop, orient or restart it (G86, G76).
+//   This post has verified no canned cycle with an empty, stopped spindle,
+//   so it posts none in an air test.
+// The refusal is thrown: no program is written, never one without them.
+function airOn() { return optBool("airTest", false); }
+function airRefuse(what) {
+  throw new Error("air test: the stream " + what + "; post the stream made for the empty spindle, or turn airTest off");
+}
 function spindleStopped(what) {  // true: refused, nothing is posted
-  if (spindleOn || probeSection) return false;
+  if (spindleOn || probeSection || airSection) return false;
   if (!spindleRefused) {
     spindleRefused = true;
     msg(what + " with the spindle stopped - no spindle start (S.. M3) precedes it; state the operation's spindle speed");
@@ -1083,7 +1138,11 @@ function centerWords(p) {
 // machine, as before #258). A host that publishes none posts O0001.
 function progNo() {
   var n = typeof program !== "undefined" ? program.number : (typeof programNumber !== "undefined" ? programNumber : 1);
-  return Math.round(Number(n) || 1);
+  // Only a host that publishes no number reads as 1. A stated 0 (or a value
+  // that is no number) stays what it is, and oWord() refuses it by name:
+  // it is never written as O00001, a program the document did not ask for.
+  if (n === undefined || n === null) return 1;
+  return Math.round(Number(n));
 }
 function progNumbered() { return typeof program !== "undefined" && program.numbered === true; }
 function progComment() { return clean(typeof program !== "undefined" ? program.comment : ""); }
@@ -1097,7 +1156,7 @@ function progComment() { return clean(typeof program !== "undefined" ? program.c
 function oWord() {
   if (!progNumbered() && !classic()) return "";
   var n = progNo();
-  if (n < 1 || n > 99999) throw new Error("program number " + n + " is outside O00001-O99999, the control's program numbers");
+  if (!(n >= 1 && n <= 99999)) throw new Error("program number " + n + " is outside O00001-O99999, the control's program numbers");
   var t = String(n);
   while (t.length < 5) t = "0" + t;
   return "O" + t;
@@ -1182,6 +1241,7 @@ function onOpen() {
   // comment text, so `Tormach 770MX (ML)` never nests.
   rawBlock([oWord(), "(" + (progComment() || clean(nm) || "CAMCRAFT") + ")"]);
   writeHeaderExtras();
+  if (optBool("airTest", false)) note("AIR TEST - SPINDLE EMPTY AND STOPPED - NOTHING CUTS");
   invertedNotes();
   unitBlock();
 }
@@ -1269,6 +1329,7 @@ function wcsRotControl() {
 
 function onSpindleSpeed() {
   sRpm = Number(properties.SpindleSpeed) || 0;
+  if (airOn() && sRpm > 0) airRefuse("starts the spindle at " + sRpm + " rpm - nothing turns in an air test");
   spindleWait = true;
   if (typeof machine !== "undefined" && machine.spindleMax > 0 && sRpm > machine.spindleMax) {
     msg("spindle rpm over machine maximum");
@@ -1276,6 +1337,7 @@ function onSpindleSpeed() {
 }
 
 function onToolChange(number, name) {
+  if (airOn()) airRefuse("changes to tool T" + ni(number) + " - nothing is in the spindle in an air test (no T.. M6, no G43)");
   toolName = clean(name);
   tNo = number;
   toolWait = true;
@@ -1312,6 +1374,16 @@ function startPreamble() {
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
   var probeStop = spindleWait && !(sRpm > 0);
+  // The airTest option: nothing is in the spindle, so no T.. M6 and no G43
+  // (the safe-start G49 leaves Z the spindle's gauge line), M5 before the
+  // first move, no coolant, and feeds with the spindle stopped as a touch
+  // probe's (#574). A stream that changes tools or starts the spindle was
+  // made for a tool: the whole program is refused, never posted without them.
+  // onToolChange and onSpindleSpeed refuse each record where it stands; the
+  // two checks here hold the same rule if a record ever reaches the preamble.
+  var air = airOn();
+  if (air && toolWait) airRefuse("changes to tool T" + ni(tNo) + " - nothing is in the spindle in an air test (no T.. M6, no G43)");
+  if (air && spindleWait && sRpm > 0) airRefuse("starts the spindle at " + sRpm + " rpm - nothing turns in an air test");
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
@@ -1344,11 +1416,12 @@ function startPreamble() {
     spindleOn = true;
     spindleWait = false;
   }
-  if (probeStop) { block(["M5"]); spindleOn = false; }
+  if (probeStop || air) { block(["M5"]); spindleOn = false; }
   probeSection = probeStop && kindProbe;
+  airSection = air;
   // #995: a touch probe section starts no coolant, whatever its ask -
   // fluid on the stylus and the measured faces spoils the reading.
-  coolant = probeStop ? "" : classicCoolant(coolantFor(coolantAsk));  // #5083
+  coolant = (probeStop || air) ? "" : classicCoolant(coolantFor(coolantAsk));  // #5083
   if (coolant) block([coolant]);
   smoothOn();
   if (wcsRotControl()) {
@@ -1412,6 +1485,7 @@ function endPreamble() {
   block(["M5"]);
   spindleOn = false;
   probeSection = false;
+  airSection = false;
   kindProbe = false;         // the next section states its own tool kind
   afterOp();
 }
@@ -1704,6 +1778,7 @@ function cycleSeat(p) {
 }
 function onCycle() {
   if (feedRefused) return;
+  if (airOn()) airRefuse("holds a canned cycle (" + properties.CycleType + ") - a canned cycle can start, stop or orient the spindle itself (a tapping cycle starts it), and this post has verified none with the spindle empty and stopped");
   startPreamble();
   restorePlane();            // M11.2 A: a cycle drills along G17's Z
   var p = properties;

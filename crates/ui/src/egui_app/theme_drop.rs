@@ -2,7 +2,9 @@
 //! Stock page onto its own ribbon cell, right of the View door. Its list
 //! offers the switcher rows `State::theme_options` builds (the two
 //! built-ins, the discovered `assets/themes/*.json` files by name, and
-//! Browse for any other file), then the colour-vision modes. A pick
+//! Browse for any other file; since #5964 a "More themes..." row opens the
+//! Settings window's full list, where the kit's themes are), then the
+//! colour-vision modes. A pick
 //! queues `SelectTheme` / `SelectThemeDialog` / `SelectColorVision` -
 //! the same actions the old page combo queued. The pick is a user
 //! preference (#877): kept per user across restarts, never on the undo
@@ -22,11 +24,17 @@ pub(super) enum ThemeRow {
     /// A theme switcher row: its label and the reference it selects
     /// (`None`: the Browse row, which opens the file pick).
     Theme(String, Option<ThemeRef>),
+    /// The row that opens the Settings window's full theme list, where
+    /// the kit's themes are (#5964).
+    MoreThemes,
     /// The inert caption over the colour-vision rows.
     VisionCaption,
     /// One colour-vision mode.
     Vision(ColorVision),
 }
+
+/// The label of the row that opens the full theme list.
+pub(super) const MORE_THEMES: &str = "More themes...";
 
 /// The command a theme row queues.
 fn command_of(pick: Option<&ThemeRef>) -> CommandKind {
@@ -41,7 +49,7 @@ fn command_of(pick: Option<&ThemeRef>) -> CommandKind {
 /// runs off the strip's right edge. The tests click through these rects.
 pub(super) fn rows_of(state: &State, button: Rect, strip: Rect, pal: &Tokens) -> Vec<(ThemeRow, Rect)> {
     let mut rows: Vec<ThemeRow> = state
-        .theme_options()
+        .theme_door_options()
         .into_iter()
         .filter_map(|(label, cmd)| match cmd {
             CommandKind::SelectTheme(r) => Some(ThemeRow::Theme(label, Some(r))),
@@ -49,6 +57,9 @@ pub(super) fn rows_of(state: &State, button: Rect, strip: Rect, pal: &Tokens) ->
             _ => None,
         })
         .collect();
+    // #5964: the kit's themes, one row away (before Browse).
+    let at = rows.len().saturating_sub(1);
+    rows.insert(at, ThemeRow::MoreThemes);
     rows.push(ThemeRow::VisionCaption);
     rows.extend(ColorVision::ALL.into_iter().map(ThemeRow::Vision));
     let g = pal.dropdown();
@@ -84,6 +95,7 @@ pub(super) fn show(
     let theme = theme_of(&state.world);
     let vision = color_vision_of(&state.world);
     let mut chose: Option<Option<CommandKind>> = None;
+    let mut more = false;
     egui::Area::new(id)
         .fixed_pos(panel.min)
         .order(egui::Order::Foreground)
@@ -101,6 +113,7 @@ pub(super) fn show(
             for (k, (row, r)) in rows.iter().enumerate() {
                 let (label, current, live) = match row {
                     ThemeRow::Theme(label, pick) => (label.clone(), pick.as_ref() == Some(&theme), true),
+                    ThemeRow::MoreThemes => (MORE_THEMES.to_owned(), false, true),
                     ThemeRow::VisionCaption => ("Colour vision".to_owned(), false, false),
                     ThemeRow::Vision(mode) => (format!("  {}", mode.label()), *mode == vision, true),
                 };
@@ -134,7 +147,9 @@ pub(super) fn show(
                     egui::FontId::proportional(pal.font_row),
                     if live && !current { pal.text } else { pal.text_faint },
                 );
-                if resp.clicked() && live {
+                if resp.clicked() && live && matches!(row, ThemeRow::MoreThemes) {
+                    more = true;
+                } else if resp.clicked() && live {
                     // The current row is a choice too: it closes the
                     // list and queues nothing.
                     chose = Some(match row {
@@ -145,6 +160,10 @@ pub(super) fn show(
                 }
             }
         });
+    if more {
+        super::settings_window::open_at(state, super::settings_window::Section::Appearance);
+        return;
+    }
     match chose {
         Some(cmd) => {
             if let Some(cmd) = cmd {

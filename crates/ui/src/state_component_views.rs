@@ -65,6 +65,10 @@ pub struct LatheValues {
     pub nose_radius: f64,
     /// The tip orientation code (1-8), stated or derived.
     pub orientation: Option<u8>,
+    /// The overhang (mm) of the innermost bar or adapter in a bore, from
+    /// the bore's nose face to the cutting point, and its ratio to that
+    /// part's round shank diameter (information only, never refused).
+    pub overhang: Option<(f64, Option<f64>)>,
 }
 
 /// One replacement that "Swap" offers: its label and the whole new stack.
@@ -185,9 +189,34 @@ fn values(name: &str, tool: &Tool, links: &[AssemblyLink], table: &[DocumentComp
         let lathe = is_lathe(tool).then(|| LatheValues {
             nose_radius: d.tool.nose_radius,
             orientation: d.tool.orientation.or_else(|| orientation::default_for(d.tool.kind)),
+            overhang: innermost_overhang(&d.seats, links, table),
         });
         StackValues { gauge_len: d.gauge_len, diameter: d.tool.diameter, corner_r: d.tool.corner_r, lathe }
     })
+}
+
+/// The overhang of the innermost bore seat of `seats` (the one deepest
+/// in the stack `links`) and its ratio to the round shank diameter of the
+/// part in that bore (#3643).
+pub(crate) fn innermost_overhang(seats: &[ta::BoreSeat], links: &[AssemblyLink], table: &[DocumentComponent]) -> Option<(f64, Option<f64>)> {
+    let depth = |mut k: usize| {
+        let mut d = 0;
+        while let Some(m) = links.get(k).and_then(|l| l.mount.as_ref()) {
+            if d > links.len() {
+                break;
+            }
+            d += 1;
+            k = m.parent;
+        }
+        d
+    };
+    let s = seats.iter().max_by_key(|s| depth(s.child))?;
+    let row = links.get(s.child).and_then(|l| table.iter().find(|r| r.component.id() == l.component));
+    let d = row.and_then(|r| match r.component.mcs() {
+        Some(ConnectionCode::Cylindrical { d } | ConnectionCode::Weldon { d }) if *d > 0.0 => Some(*d),
+        _ => None,
+    });
+    Some((s.overhang_mm, d.map(|d| s.overhang_mm / d)))
 }
 
 /// Whether the lathe resolver builds `tool`'s stack (`tool_assembly::derive`).
