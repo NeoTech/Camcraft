@@ -403,13 +403,9 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     let label = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map_or("Operation", |k| k.label);
-    let mut n = 1;
-    let name = loop {
-        let candidate = format!("{label}{n}");
-        if camcraft_app::model::name_is_free(&state.world, &candidate) {
-            break candidate;
-        }
-        n += 1;
+    let Some(name) = state.next_operation_name(label) else {
+        state.status = format!("cannot add an operation: no free name for {label}");
+        return;
     };
     let mut params = quick_params(kind);
     // #535 / #2011: a quick-add wire contour picks the first condition compatible

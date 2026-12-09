@@ -49,6 +49,8 @@ mod stamp_rise;
 mod stamp_sweep;
 #[cfg(test)]
 mod stamp_tests;
+#[cfg(test)]
+mod stamp_notes_tests;
 pub mod axis;
 mod axis_consensus;
 pub mod axis_helix;

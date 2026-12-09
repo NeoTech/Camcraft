@@ -670,18 +670,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         .into(),
                 ));
             }
-            // Control-side compensation (M13.11) rides the closed-ring
-            // contour only: an open boundary, an open run and a 3+2
-            // tilt are refused by name, never posted as a centre path
-            // under a Control op.
-            // Wear (#38) rides the same doors under its own name.
+            // Control-side and wear compensation (M13.11, #38, #5433) ride
+            // closed rings and sided open contours (sided open sketch chains,
+            // offset open boundaries, and sided open edge runs); un-sided
+            // centerlines and 3+2 tilts are refused by name.
             let control_comp = lk.approach.compensation.in_control();
             let comp_name = lk.approach.compensation.label();
-            if control_comp && contour_open {
-                return Err(GenError::Invalid(format!(
-                    "{comp_name} compensation does not ride an open contour - choose In computer"
-                )));
-            }
             if control_comp && matches!(params, OpParams::Contour { tilt: Some(_), .. }) {
                 return Err(GenError::Invalid(format!(
                     "{comp_name} compensation does not ride a 3+2 tilt - choose In computer"
@@ -890,11 +884,6 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         }
                         Err(e) => return Err(e),
                     };
-                    if control_comp && !runs.is_empty() {
-                        return Err(GenError::Invalid(format!(
-                            "{comp_name} compensation does not ride open runs - pick closed rings, or choose In computer"
-                        )));
-                    }
                     // #1777: a run on a part is cut on its air side, read
                     // from the part's sections; Side applies to rings only.
                     let cut = |f: &[Triangle], b: &[std::ops::Range<usize>], z: f64| match super::material::section(f, b, z) {

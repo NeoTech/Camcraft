@@ -85,6 +85,8 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::Projection => actions::toggle_projection(state),
         // #4493: the per-user Settings window; view state, no command.
         Cmd::Settings => crate::egui_app::settings_window::open(state),
+        // #3393: view state; the browser pane opens the recipe list.
+        Cmd::ApplyCutRecipe => state.cut_recipe_apply = true,
         // #5892: a view command; the viewport bar's act is its one effect.
         Cmd::Nav(kind) => crate::egui_app::viewport_bar::act(state, kind),
     }

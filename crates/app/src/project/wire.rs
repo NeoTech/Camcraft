@@ -138,6 +138,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 params: ParamsDto::from_params(&op.params),
                 stamp: op.stamp.map(|g| g.0),
                 cache: model::toolpath_of(world, &entity).map(|c| PathDto::from_cache(&c)),
+                cache_gz: None,
                 area: AreaDto::from_controls(&op.area),
                 coolant: op.coolant,
                 after: op.after,
