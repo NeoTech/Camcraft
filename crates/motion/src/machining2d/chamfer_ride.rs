@@ -66,6 +66,20 @@ pub fn ride_loops(
     corner_z: f64,
     lean: Option<Point2>,
 ) -> Result<Region, GenError> {
+    ride_loops_with_note(top, mid, corner, width, depth, corner_z, lean).map(|(r, _)| r)
+}
+
+/// Same as [`ride_loops`], and returns a plain-English note naming the
+/// ridden edges and the skipped sharp edges when both exist (#2635, #4668).
+pub fn ride_loops_with_note(
+    top: &Region,
+    mid: &Region,
+    corner: &Region,
+    width: f64,
+    depth: f64,
+    corner_z: f64,
+    lean: Option<Point2>,
+) -> Result<(Region, Option<String>), GenError> {
     if !(width.is_finite() && width > 0.0 && corner_z.is_finite()) {
         return Err(GenError::Invalid("chamfer width must be positive".into()));
     }
@@ -120,7 +134,7 @@ pub fn ride_loops(
     // no bevel at all breaks every top edge, as before (#303).
     if out.is_empty() {
         out = sharp;
-        return Region::new(out).map_err(GenError::Geo);
+        return Region::new(out).map(|r| (r, None)).map_err(GenError::Geo);
     }
     let sides = |loops: &[Loop]| loops.iter().fold((0, 0), |(o, h), l| if l.is_ccw() { (o + 1, h) } else { (o, h + 1) });
     let want = sides(&out);
@@ -139,7 +153,80 @@ pub fn ride_loops(
             at: Point3::new(at.x, at.y, corner_z),
         });
     }
-    Ok(got)
+    let note = if sharp.is_empty() {
+        None
+    } else {
+        let ridden: Vec<Point2> = got.loops().iter().filter_map(loop_point).collect();
+        let skipped: Vec<Point2> = sharp.iter().filter_map(loop_point).collect();
+        ride_note(&ridden, &skipped)
+    };
+    Ok((got, note))
+}
+
+fn loop_point(l: &Loop) -> Option<Point2> {
+    let pts = l.points();
+    let n = pts.len();
+    for i in 0..n {
+        let (a, b) = (pts[i], pts[(i + 1) % n]);
+        if (b.x - a.x).hypot(b.y - a.y) > 1e-6 {
+            return Some(Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5));
+        }
+    }
+    pts.first().copied()
+}
+
+/// One plain-English note naming the edges ridden and the edges left
+/// sharp or skipped, with one point on each edge (#4668, #2635, #2930).
+#[must_use]
+pub fn ride_note(ridden: &[Point2], sharp: &[Point2]) -> Option<String> {
+    if ridden.is_empty() || sharp.is_empty() {
+        return None;
+    }
+    let fmt = |pts: &[Point2]| {
+        pts.iter()
+            .map(|p| format!("X{:.3} Y{:.3}", p.x, p.y))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    Some(format!(
+        "2D Chamfer: rides {}; leaves sharp {} uncut",
+        fmt(ridden),
+        fmt(sharp)
+    ))
+}
+
+/// For picked edges that cover only part of a top loop, build a note
+/// naming the covered edges ridden and the uncovered edges that stay
+/// sharp (#2930, #4668).
+#[must_use]
+pub fn partial_loop_note(top: &Region, loops: &[Loop], runs: &[Vec<Point2>]) -> Option<String> {
+    let mut ridden = Vec::new();
+    let mut sharp = Vec::new();
+    for l in top.loops() {
+        let pts = l.points();
+        let n = pts.len();
+        let mut loop_ridden = Vec::new();
+        let mut loop_sharp = Vec::new();
+        for i in 0..n {
+            let (a, b) = (pts[i], pts[(i + 1) % n]);
+            if (b.x - a.x).hypot(b.y - a.y) <= 1e-6 {
+                continue;
+            }
+            let m = Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+            let covered = loops.iter().any(|lp| near(m, lp.points()) <= MATCH_SLACK)
+                || runs.iter().any(|r| r.windows(2).any(|w| seg(m, w[0], w[1]) <= MATCH_SLACK));
+            if covered {
+                loop_ridden.push(m);
+            } else {
+                loop_sharp.push(m);
+            }
+        }
+        if !loop_ridden.is_empty() && !loop_sharp.is_empty() {
+            ridden.extend(loop_ridden);
+            sharp.extend(loop_sharp);
+        }
+    }
+    ride_note(&ridden, &sharp)
 }
 
 /// #2887: a top loop bevelled on only part of its length. Judged per
