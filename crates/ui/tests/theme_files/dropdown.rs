@@ -4,6 +4,9 @@
 use super::*;
 use camcraft_ui::egui_app::theme::clamp;
 
+/// `recent_width` is accepted, read and clamped, so that theme files that set
+/// it still load; it has no effect since #5959 (the lib test
+/// `dropdown_theme::the_recent_width_token_is_accepted_and_sizes_nothing`).
 #[test]
 fn dropdown_tokens_parse_and_clamp() {
     for base in ["dark", "light"] {

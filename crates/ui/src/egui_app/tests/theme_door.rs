@@ -88,6 +88,35 @@ fn the_theme_door_carries_the_colour_vision_modes() {
     assert_eq!(color_vision_of(&harness.state().state.world), ColorVision::Deutan, "undo leaves the mode (#877)");
 }
 
+/// #5964: the door's list stays short - the kit's themes are in the
+/// Settings window's full list, one "More themes..." row away; the
+/// colour-vision rows stay on screen.
+#[test]
+fn the_theme_door_opens_the_full_list_for_the_kit_themes() {
+    let mut harness = shell_harness();
+    harness.run();
+    let state = &harness.state().state;
+    let kit = super::super::theme_files::kit_themes();
+    assert!(!kit.is_empty(), "the kit's themes are installed");
+    let full = state.theme_options();
+    let short = state.theme_door_options();
+    assert_eq!(full.len(), short.len() + kit.len());
+    for k in kit {
+        assert!(full.iter().any(|(label, _)| *label == k.name), "{} is in the full list", k.id);
+        assert!(short.iter().all(|(label, _)| *label != k.name), "{} is not in the door", k.id);
+    }
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Theme").click();
+    harness.run_steps(2);
+    // #6191: the last row (the last colour-vision mode) and the door to
+    // the full list stay reachable in the 1280x720 window, scroll allowed.
+    let screen = harness.ctx.content_rect();
+    super::fit_rule::assert_reachable(&mut harness, "Theme door", screen, &["Tritanopia", "More themes..."]);
+    harness.get_by_role_and_label(egui::accesskit::Role::MenuItem, "More themes...").click();
+    harness.run_steps(2);
+    assert!(harness.state().state.settings.open, "the row opens the Settings window");
+    assert!(!harness.state().state.ribbon_theme_open, "and closes the door");
+}
+
 #[test]
 fn machine_and_post_stay_editable_on_their_setup_nodes() {
     let mut harness = shell_harness();

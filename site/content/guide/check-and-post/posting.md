@@ -145,7 +145,11 @@ path in the label. Check this path when two scripts have similar names.
   rate the machine file states. A rapid that turns A is a G93 G1 at the
   machine's linear feed, never a G0. F stays at or under 45000. G94
   comes back before any other motion. With the brake option, M11 comes
-  before the first G93 move and M10 after the G94.
+  before the first G93 move and M10 after the G94. The **Air test,
+  spindle empty** option posts a program for a run with nothing in the
+  spindle: no tool change and no G43, M5 before the first move, no
+  coolant, and feeds with the spindle stopped are allowed. A stream that
+  changes tools or starts the spindle is refused by name.
   **Control generation** defaults to **From machine**. The Haas VF-7
   Classic machine selects Classic automatically. Machines that omit the
   control generation use NGC. An explicit NGC or Classic selection

@@ -36,10 +36,10 @@ const TOOLS: &[Tool] = &[
     Tool { name: "delete_tool", description: "Delete a document tool through the app's undoable DeleteTool, one undo step (undo restores it with its number, holder body and cutter). Refused by tool name, changing nothing: an unknown name, an entity that is not a tool, or a tool an operation still uses (give that operation another tool with set_tool first).", schema: s_name_only_tool, run: tool_delete::delete_tool },
     Tool { name: "export_tool_library", description: "Write the document's tools to a CamCraft library (.camtools), a Tormach PathPilot tool table (.csv), or a Hurco WinMax tool library (.TCM), detected from path or chosen with format. units (mm or inch) applies to controller tables and defaults to document units. Refuses a document with no tools, an unwriteable path, or a tool that cannot fit the target table.", schema: s_library, run: export_tool_library },
     Tool { name: "import_tool_library", description: "Import a CamCraft library (.camtools/.json), Tormach PathPilot tool table (.csv), or Hurco WinMax tool library (.TCM) as one undo step. format (default auto) overrides detection; units (mm or inch) applies to controller tables and defaults to document units. mode add (default): skips an identical tool, renames a clashing name; update: updates matching names in place; replace: removes absent tools unless used. holders (default true) takes holders from .camtools files. Malformed rows, unsupported Hurco tool types, or tool-number clashes refuse by name.", schema: s_import_library, run: import_tool_library },
-    Tool { name: "set_stock", description: "Set the active setup's stock: a box, a cylinder, or a copy of a model, through the undoable SetStock. Optional axis (z, x or y) or angles_deg {yaw, pitch, roll} turns it; the simulation refuses a stock tilted off the axes, by name.", schema: s_stock, run: super::stock_tools::set_stock },
+    Tool { name: "set_stock", description: "Set the active setup's stock: a box, a cylinder, or a copy of a model, through the undoable SetStock. Optional axis (z, x or y) or angles_deg {yaw, pitch, roll} turns it; the simulation refuses a stock tilted off the axes, by name. A box or cylinder stays where the setup's stock already sits (for example after fit_stock; the origin when there is none or it is a copy of a model) unless origin [x, y, z] places it; fit_stock already sizes and places the stock, so it needs no set_stock after it.", schema: s_stock, run: super::stock_tools::set_stock },
     Tool { name: "add_operation", description: "Add an operation of a kind (see list_operation_types) with a tool, on the stock, a model or a placed DXF profile (2D milling, plasma, waterjet, laser and wire EDM kinds only; a kind that needs a solid model refuses a profile by name), seeded with the kind's defaults and an optional params patch. Not generated until generate runs.", schema: s_add_op, run: edit::add_operation },
     Tool { name: "edit_operation", description: "Patch an operation's parameters: the given fields replace the current ones (JSON merge patch over the kind's fields; null clears an optional field). One undo step.", schema: s_edit_op, run: edit::edit_operation },
-    Tool { name: "detect_holes", description: "Fill a Drill, Bore or Thread operation's hole list from its source model's holes (the app's Detect holes button); a Thread operation whose params say external: true gets the model's upright round bosses instead. A Bore operation leaves out holes wider than its tool's ring clears without a core (3 x tool diameter + 2 x stock to leave) and names each in `skipped`. A Drill operation keeps a hole wider than its Drill-kind drill (a pilot is valid) and names each in `undersize`; its toolpath then carries a `drill_undersize` warning per such hole that does not hold the post. One undo step.", schema: s_name, run: edit::detect_holes },
+    Tool { name: "detect_holes", description: "Fill a Drill, Bore or Thread operation's hole list from its source model's holes (the app's Detect holes button); a Thread operation whose params say external: true gets the model's upright round bosses instead. A Bore operation leaves out holes wider than its tool's ring clears without a core (3 x tool diameter + 2 x stock to leave) and names each in `skipped`. A Drill operation on a mill stores no radial hole (a mill has no turret) and names each in `skipped`. A Drill operation keeps a hole wider than its Drill-kind drill (a pilot is valid) and names each in `undersize`; its toolpath then carries a `drill_undersize` warning per such hole that does not hold the post. One undo step.", schema: s_name, run: edit::detect_holes },
     Tool { name: "detect_pockets", description: "A model's recognised pockets and slots (closed or open pockets, straight slots with open, round or square ends): boundary, floor and top Z, depth, tightest inside corner, slot width and open sides. With create, adds the operation that machines one of them (a Pocket over its floor, or a Slot along its centreline). One undo step.", schema: pockets::s_detect_pockets, run: pockets::detect_pockets },
     Tool { name: "delete_operation", description: "Delete an operation and its cached toolpath.", schema: s_name, run: edit::delete_operation },
     Tool { name: "set_tool", description: "Assign a document tool to an operation (the tool must suit the operation's kind).", schema: s_set_tool, run: edit::set_tool },
@@ -97,6 +97,7 @@ pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
         .chain(super::order_tools::TOOLS)
         .chain(super::pattern_tools::TOOLS)
         .chain(super::hole_pattern_tools::TOOLS)
+        .chain(super::hole_pick_tools::TOOLS)
         .chain(super::sinker_tools::TOOLS)
         .chain(super::machine_tools::TOOLS)
         .chain(super::tool_number_tools::TOOLS)
@@ -340,6 +341,8 @@ fn s_stock() -> Value {
                 "properties": { "diameter": {"type": "number"}, "height": {"type": "number"} },
                 "required": ["diameter", "height"] },
             "from_model": { "type": "string", "description": "A model name whose mesh becomes the stock." },
+            "origin": { "type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3,
+                "description": "[x, y, z] mm: where the stock's bottom-centre sits in the setup frame (box or cylinder). Default: where the setup's stock already sits, or the origin." },
             "axis": { "type": "string", "enum": ["z", "x", "y"],
                 "description": "The direction of the cylinder axis or the box height (default z). x and y lay the stock on its side." },
             "angles_deg": { "type": "object", "description": "A custom turn in degrees instead of axis: {yaw, pitch, roll}, each 0 when absent.",
@@ -356,7 +359,7 @@ fn s_add_op() -> Value {
             "tool": { "type": "string", "description": "A document tool name (add_tool first). Required, except for a kind that mounts no tool (list_operation_types says \"mounts_tool\": false): omit it there; naming one is refused." },
             "name": { "type": "string", "description": "Operation name; defaults to the kind's label plus a number." },
             "source": { "type": "string", "description": "\"stock\" (default), a model name, or a placed DXF profile's name." },
-            "params": { "type": "object", "description": "Fields to change from the kind's defaults." }
+            "params": { "type": "object", "description": "Fields to change from the kind's defaults. For Drill, top_z is the cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top." }
         }),
         &["kind"],
     )
@@ -383,7 +386,7 @@ fn s_edit_op() -> Value {
     let region: Vec<&str> = crate::operation::KindInfo::ALL.iter().filter(|k| k.pick() == crate::operation::PickCapability::Region).map(|k| k.label).collect();
     let params = format!("{params} Region picks, taken by {}: each level's first pass starts at its point nearest the start pick (a ring is re-seated there, a zigzag row chain starts at its nearer end) and the descent rides the entry rule; the last pass ends at its point nearest the exit pick; the X and Y are read; refused under Adaptive and with Rest roughing.", region.join(", "));
     let params = format!(
-        "{params} Trochoidal Slot picks select the nearest authored end in model X and Y. The start chooses the bore and the exit chooses the opposite cap. An exit pick alone puts the bore at the other end."
+        "{params} Trochoidal Slot picks select the nearest authored end in model X and Y. The start chooses the bore and the exit chooses the opposite cap. An exit pick alone puts the bore at the other end. For Drill, top_z is the cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top."
     );
     obj(
         json!({

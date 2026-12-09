@@ -78,7 +78,8 @@ pub(super) fn plan_avoid_level(
                 // #3744: Auto round a part cuts the one ring set from one side.
                 let side = &super::ring_side::resolve(level_center, strategy, p.tool_diameter * 0.5, side)?;
                 let (ps, pnotes) = ring_plan(region, level_center, p, strategy, side)?;
-                notes.extend(pnotes.into_iter().filter(|n| !notes.contains(n)).collect::<Vec<_>>());
+                // #3622: a guard fallback is said for its level, so each level counts.
+                super::pass_start::add_level_notes(notes, pnotes, z);
                 Ok(Some((ps, strategy, None, Vec::new(), level_center.clone())))
             }
         }

@@ -639,6 +639,9 @@ pub struct EntityDto {
     /// Only file tolerance caused the recorded chord. Missing means strict.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub file_tolerance: bool,
+    /// #4670 (v95): why a STEP import kept a coarser mesh. Absent means general.
+    #[serde(default, skip_serializing_if = "crate::schema::CoarseCause::is_default")]
+    pub coarse_cause: crate::schema::CoarseCause,
     /// #1056 (v59): this mesh's fidelity is not known - a model or stock
     /// copy from a file saved before CamCraft recorded it. Its operations
     /// are refused at the post until the model is re-imported. Absent is
@@ -739,6 +742,10 @@ pub struct EntityDto {
     /// `kind == Some(ModelGroup)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_group: Option<super::model_group_dto::ModelGroupDto>,
+    /// A shared geometry (#5985); present exactly when
+    /// `kind == Some(Geometry)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry: Option<super::shared_geometry_dto::SharedGeometryDto>,
     /// A DXF profile's drawing (#1862); present exactly when
     /// `kind == Some(Sketch)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

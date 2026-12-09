@@ -11,7 +11,7 @@ use flecs_ecs::prelude::*;
 
 use crate::cl::Toolpath as ClPath;
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
-use crate::operation::types::{AfterOperation, AreaControls, CoolantMode, GenStamp, OpParams, SrcRef};
+use crate::operation::types::{AfterOperation, AreaControls, CoolantMode, GenStamp, GeoSel, OpParams, SrcRef};
 use crate::stock::StockShape;
 use crate::tools::Tool;
 use crate::verify::Warning;
@@ -89,6 +89,26 @@ pub struct FeatureNamesMemo {
     pub table: std::sync::Arc<crate::geometry::feature::FeatureNames>,
 }
 
+/// Why a STEP import kept a coarser mesh than `step::CHORD_CAP` (#4670).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoarseCause {
+    /// Budget-limited or file tolerance; advising a larger STEP facet budget can help.
+    #[default]
+    General,
+    /// A face hit the refinement evaluation cap (#1592); a larger facet budget does not help.
+    EvalCap,
+    /// A curved face could not be measured (#2733); a larger facet budget does not help.
+    Unmeasured,
+}
+
+impl CoarseCause {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        matches!(self, Self::General)
+    }
+}
+
 /// A model whose mesh stands for its curved surfaces more coarsely than
 /// the STEP importer promises (#864): `chord_mm` is the chord error the
 /// import actually kept, always above `step::CHORD_CAP`. Present ONLY on
@@ -103,6 +123,8 @@ pub struct ReducedFidelity {
     pub chord_mm: f64,
     /// File tolerance alone caused this chord; false keeps the strict law.
     pub file_tolerance: bool,
+    /// Why the STEP import kept a coarser mesh (#4670).
+    pub cause: CoarseCause,
 }
 
 /// A person vouched for this model's mesh while it was of unknown fidelity
@@ -730,6 +752,20 @@ pub struct ModelGroupDef {
     pub members: Vec<String>,
 }
 
+/// A named pick list of the document (#5985), shared by reference. The
+/// entity's [`Name`] is the stable key `GeometryN`; the label is what a
+/// person sees. It belongs to the document, not to a setup, and has no
+/// type: each operation's kind decides what the picks mean.
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct GeometryDef {
+    /// User-facing label, unique among geometries.
+    pub label: String,
+    /// Stable display position among geometries.
+    pub order: u32,
+    /// The picks, never empty, without repeats.
+    pub items: Vec<GeoSel>,
+}
+
 /// The cached result of generating an operation: the path plus the
 /// warnings `verify` attached to it. Deleting the operation entity frees
 /// both through the Rust-owned drop hooks (AGENTS.md resource invariant).
@@ -1158,6 +1194,7 @@ pub fn register_schema(world: &World) {
     world.component::<ProgramEntry>();
     world.component::<PatternDef>();
     world.component::<ModelGroupDef>();
+    world.component::<GeometryDef>();
     world.component::<Toolpath>();
     world.component::<GenFailure>();
     world.component::<Units>();

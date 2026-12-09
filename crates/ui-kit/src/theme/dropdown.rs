@@ -9,6 +9,8 @@ use super::{Tokens, clamp};
 #[derive(Clone, Copy, Debug)]
 pub struct DropGeom {
     pub menu_width: f32,
+    /// Has no effect since #5959 (the recent list is the kit's menu); kept
+    /// so that theme files that set it still load.
     pub recent_width: f32,
     pub gap: f32,
     pub pad_x: f32,

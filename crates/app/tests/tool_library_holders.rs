@@ -21,7 +21,9 @@
 //! #3647: their MCP tools (`component_mcp`). #3898: the built-in ER
 //! collets (`builtin_collets`). #3646: multi-seat indexable cutters in
 //! the document (`multi_seat`). #3643: a turning tool from linked lathe
-//! components (`lathe_stack`).
+//! components (`lathe_stack`); a boring bar at its stated overhang in a
+//! sleeve, through commands, files, `.camtools` and MCP
+//! (`lathe_stack_overhang`).
 //! #3919: the built-in shrink-fit chucks (`builtin_shrink`).
 //! #4339: standalone tools converted to component stacks (`convert`), the
 //! posted program and holder outline they keep (`convert_outline`).
@@ -85,6 +87,8 @@ mod lathe_stack;
 mod lathe_stack_pad;
 #[path = "tool_library_holders/lathe_stack_sleeve.rs"]
 mod lathe_stack_sleeve;
+#[path = "tool_library_holders/lathe_stack_overhang.rs"]
+mod lathe_stack_overhang;
 #[path = "tool_library_holders/builtin_shrink.rs"]
 mod builtin_shrink;
 #[path = "tool_library_holders/builtin_iso30.rs"]

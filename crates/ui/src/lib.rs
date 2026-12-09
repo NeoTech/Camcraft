@@ -30,6 +30,7 @@ pub mod cli_options;
 #[cfg(test)]
 mod cli_options_tests;
 pub mod launch_file;
+pub(crate) mod model_files;
 pub mod model_link_watch;
 #[cfg(test)]
 mod model_link_tests;
@@ -47,12 +48,15 @@ mod axis_note;
 mod build_info;
 pub mod boundary_draft;
 pub mod box_pick;
+mod state_geometry_pick;
+mod pick_overlap;
 pub mod browser_files;
 pub mod boundary_viz;
 pub mod slot_manual_viz;
 pub mod plate_viz;
 pub mod boundary_summary;
 pub mod edge_pick;
+pub(crate) mod body_extent;
 pub(crate) mod frame_cache;
 pub(crate) mod pick_highlight;
 pub(crate) mod pick_highlight_mesh;
@@ -63,6 +67,7 @@ pub mod feedback;
 pub mod gen_worker;
 pub mod gen_batch;
 pub mod operation_state;
+pub mod issues_view;
 pub mod op_groups;
 pub mod file_dialog;
 pub mod file_pick;
@@ -109,8 +114,12 @@ pub mod pick_words;
 pub mod axis_pick;
 pub mod cylinder_pick;
 pub mod origin_pick;
+// #5176: the viewport Measure tool's picks and readings.
+pub mod measure_pick;
 pub mod points_pick;
 pub mod start_exit_pick;
+// #6098: the Geometry tab's hole pick (one hole in or out of the list).
+pub mod hole_pick;
 pub mod wire_sync_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;

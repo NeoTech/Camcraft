@@ -33,8 +33,8 @@ replaces the start condition of #1424):
 2. List the candidates one time:
    - each open `P1` and `P2` issue
      (`gh issue list --state open --search 'label:P1,P2' --limit 200`);
-   - each open breaking PR that waits for the cut. A `feat` PR is not a
-     candidate: it merges when it is reviewed (AGENTS.md "When PRs merge").
+   - each open breaking PR. A `feat` PR is not a candidate. Each of the two
+     merges when it is reviewed (AGENTS.md "When PRs merge").
 3. Ask the maintainer one time, in the question dialog (`AskUserQuestion`):
    each candidate with "in" or "out" recommended and one line of reason.
    Recommend "in" only for an item that has a PR open or a fix that takes
@@ -42,8 +42,8 @@ replaces the start condition of #1424):
 4. The cut line: the list is now closed. Record the UTC time and the list
    in the release PR body.
 5. Nothing is added after the cut line. This includes a new `P1`, a defect
-   that the review of a listed PR finds in other code, and a PR that became
-   `merge-ready` later. File the issue. Tell the maintainer in one line if
+   that the review of a listed PR finds in other code, and a PR that got
+   `clean-head` or `merge-ready` later. File the issue. Tell the maintainer in one line if
    it is a `P1`. Continue. Do not ask to add it.
 6. Only the maintainer adds an item, in his own words. No agent holds,
    delays or restarts a cut for an item that is not on the list.
@@ -51,7 +51,8 @@ replaces the start condition of #1424):
    (step 2 and step 3). Its fix merges after the tag and ships in the next
    minor.
 8. A listed item that is not ready when the others are merged: ask the
-   maintainer one time (wait for it, or remove it from the list).
+   maintainer one time (wait for it, or remove it from the list). If removed
+   from the list, remove its `cut-list` label.
 9. Always in the cut, without a list entry: a fix for a split point that
    does not build or whose gate is red, and a fix for a failure of the cut's
    own release gate.
@@ -74,8 +75,9 @@ Review and merge:
    --delete-branch`. Use merge commits, never squash
    or rebase: the branch commits keep the hashes that the issue comments
    name.
-6. A breaking PR of the list merges before the split (step 2). A breaking PR
-   that is not on the list does not merge before that split.
+6. A breaking PR of the list that the cut waits for merges before the split
+   (step 2). A breaking PR does not wait for a cut (AGENTS.md "When PRs
+   merge").
 
 ## Step 2 - Split point and release branch
 
@@ -107,7 +109,11 @@ Review and merge:
      the cut list, by number and title.
    - Add a "Process changes" section: each `PROCESS_VERSION` since the
      previous tag up to the split point, from the pinned issue #681.
-7. Write the `CHANGELOG.md` rows for each PR of the cut range: one row for
+7. `cargo xtask release-notes` reads each train PR, not its riders. For
+   each train of the range, read its riders from the train body. Put each
+   breaking rider in the "Breaking" part of the release notes, and write the
+   changelog row of each rider. Then write the `CHANGELOG.md` rows for each
+   PR of the cut range: one row for
    each behaviour PR, from its `Changelog:` line, plus the rows marked
    `Unreleased`. Fix PRs merge between cuts, thus include them. A PR that
    merged after the split gets no row, unless it is a cut fix. The row
@@ -212,7 +218,8 @@ Review and merge:
    `git push --atomic origin refs/tags/vX.Y.0 refs/tags/split/vX.Y.0`. A
    hand push of `vX.Y.0` starts `release.yml`: do not start it a second time.
 8. Comment `shipped in vX.Y.0` on each issue that a PR of the cut range or a
-   cut fix closed.
+   cut fix closed, and remove each `cut-list` label that remains after the
+   tag.
 
 Never move an existing tag and never push it again. Never force-push. A fix
 after the tag merges to `main` and ships in the next minor.

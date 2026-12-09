@@ -138,8 +138,7 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     let b = band(&h);
     assert_eq!(b.state, Word::PostRefused);
     assert_eq!(b.word, "Post refused");
-    let os = state_of(&h);
-    assert_eq!(b.sub, format!("{} moves \u{b7} {}", os.moves, os.refusal_line().unwrap_or_default()));
+    assert_eq!(b.sub, "See Issues");
     assert!(h.query_by_label("Post refused").is_some(), "the word is on the card");
     assert!(h.query_by_label(&b.sub).is_some(), "the sub line is on the card: {}", b.sub);
     for node in h.get_all_by_role(Role::Label) {
@@ -161,8 +160,45 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     assert!(h.query_by_label("Never generated").is_some());
 }
 
+/// Whether `text` carries an estimate: "est " and a clock ("0:48").
+fn est_in(text: &str) -> bool {
+    text.match_indices("est ").any(|(i, _)| {
+        let rest = &text[i + 4..];
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        digits > 0 && rest[digits..].starts_with(':')
+    })
+}
+
+/// Whether the Browser row of the op carries an estimate on its tooltip:
+/// since #5952 a state row shows its suffix texts there (`row_tip`).
+fn row_tip_est(h: &H) -> bool {
+    let (rows, leaves) = panes::browser_rows(&h.state().state);
+    rows.iter().zip(&leaves).any(|(row, leaf)| row.label == "Contour1" && est_in(&crate::egui_app::browser_kit::row_tip(row, leaf)))
+}
+
+/// Whether a label of the Properties pane (the status band) carries an estimate.
+fn band_est(h: &H) -> bool {
+    h.get_by_role_and_label(Role::Pane, "Properties")
+        .children_recursive()
+        .filter_map(|n| n.accesskit_node().value().map(|v| v.to_string()))
+        .any(|v| est_in(&v))
+}
+
+/// #6108: a generated op shows its estimated time on the status band
+/// (after its state word) and on its Browser row's tooltip; a stale one shows no
+/// time (not 0).
 #[test]
-fn a_failed_generation_shows_failed_with_its_whole_reason_when_all_groups_are_folded() {
+fn the_band_and_browser_row_show_the_estimate_until_stale() {
+    let mut h = contour();
+    assert!(band_est(&h), "the band carries the estimate: {:?}", pane_labels(&h));
+    assert!(row_tip_est(&h), "the Browser row's tooltip carries the estimate");
+    make_stale(&mut h);
+    assert!(!band_est(&h), "no time on a stale band: {:?}", pane_labels(&h));
+    assert!(!row_tip_est(&h), "no time on a stale row");
+}
+
+#[test]
+fn a_failed_generation_shows_failed_and_points_to_the_issues_card_when_all_groups_are_folded() {
     let mut h = contour();
     fold_all(&mut h);
     let (tx, rx) = std::sync::mpsc::channel();
@@ -175,7 +211,9 @@ fn a_failed_generation_shows_failed_with_its_whole_reason_when_all_groups_are_fo
     let b = band(&h);
     assert_eq!(b.word, "Failed");
     assert_eq!(b.tone, crate::egui_app::layout::Tone::Error);
-    assert!(b.sub.contains(reason.trim_end()), "the whole reason: {}", b.sub);
+    // #5887: the whole reason is in the Issues card; the band does not repeat it.
+    assert!(b.sub.starts_with("See Issues") && !b.sub.contains("refuses"), "{}", b.sub);
+    assert!(crate::egui_app::issues_card::rows::collect(&h.state().state).iter().any(|r| r.cause.contains(reason.trim_end())), "the Issues row has the whole reason");
     assert!(h.query_by_label("Failed").is_some());
     assert!(h.query_by_label(&b.sub).is_some(), "not elided: {}", b.sub);
 }

@@ -28,7 +28,8 @@ starts, and the maintainer can set it at any time.
 
 **Cost to change later.** Low. The label is a process fact, not data. To
 drop it, remove the two paragraphs and retire the label `cut-list` (no item
-carries it again; a collaborator deletes the label). The first creation of
-the label is separate: a collaborator creates it once, with colour
+carries it again; a collaborator deletes the label).
+
+**Setup.** A collaborator creates the label `cut-list` once, with colour
 `#5319E7` and description "In the next cut list (maintainer)", because
 `paulsvc` has read-only access.
