@@ -373,6 +373,28 @@ const _: () = assert!(
     COARSE_CAUSE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION,
     "the coarse_cause step of #4670 must stand above v94"
 );
+/// v98 (#5447), conditional: an operation's cached path holds a
+/// `ramp_too_steep` finding of the ramp law. An older reader has no such
+/// warning tag and refuses the whole file as unreadable JSON. With this step
+/// it refuses the file by its version instead, with a plain "newer version"
+/// error. The tool's `max_ramp_deg` key alone does not step the file: a tool
+/// catalog key is additive (#898), and an older reader skips it. A v98 file
+/// has the current PROJECT_VERSION shape plus the tag, and may also hold the
+/// keys of each earlier conditional step (`apply.rs`). The step stands above
+/// #5985's v96 and #5455's v97 so that each reader of an earlier step
+/// refuses it.
+pub const RAMP_LIMIT_PROJECT_VERSION: u32 = 98;
+const _: () = assert!(
+    RAMP_LIMIT_PROJECT_VERSION > WCS_FROM_PIVOT_PROJECT_VERSION
+        && RAMP_LIMIT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && RAMP_LIMIT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION,
+    "the ramp-limit step of #5447 must stand above every other conditional step"
+);
+// v98 reads as the v88 shape. If PROJECT_VERSION moves, map v98 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v98 (#5447) reads as the v88 shape: map the ramp-limit step again when PROJECT_VERSION moves"
+);
 const _: () = assert!(
     PREDRILLED_ONLY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
         && PREDRILLED_ONLY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
@@ -414,7 +436,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry }
+    let pivot = if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry };
+    if RAMP_LIMIT_PROJECT_VERSION > pivot { RAMP_LIMIT_PROJECT_VERSION } else { pivot }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -774,7 +797,8 @@ pub struct ToolDto {
     /// written only when stated, so a tool without them saves byte for
     /// byte as before, and an older build reads a file that has them by
     /// skipping the keys (it keeps no unknown-key refusal on a tool).
-    /// Display data: nothing a generator or law reads.
+    /// Display data: nothing a generator reads, and no law but the
+    /// advisory ramp law (#5447), which reads `max_ramp_deg`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -783,6 +807,8 @@ pub struct ToolDto {
     pub coating: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub helix_deg: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_ramp_deg: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
     /// #890 cutting data per workpiece material, additive (no version
@@ -983,6 +1009,7 @@ impl ToolDto {
             vendor: t.catalog.vendor.clone(),
             coating: t.catalog.coating.clone(),
             helix_deg: t.catalog.helix_deg,
+            max_ramp_deg: t.catalog.max_ramp_deg,
             notes: t.catalog.notes.clone(),
             cutting_data: super::cutting_rows_dto::rows_to_write(&t.cutting, t.rpm, t.feed),
             turning: t.turning,
@@ -1071,6 +1098,7 @@ impl ToolDto {
                 vendor: self.vendor.clone(),
                 coating: self.coating.clone(),
                 helix_deg: self.helix_deg,
+                max_ramp_deg: self.max_ramp_deg,
                 notes: self.notes.clone(),
             }
             .normalized(),

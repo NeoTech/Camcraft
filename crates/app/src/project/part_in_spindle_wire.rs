@@ -65,7 +65,17 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // them is v97.
     let holds_wcs_from_pivot =
         entities.iter().filter_map(|entity| entity.setup.as_ref()).any(|setup| setup.wcs_from_pivot.is_some());
-    if holds_wcs_from_pivot { geometry.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { geometry }
+    let pivot =
+        if holds_wcs_from_pivot { geometry.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { geometry };
+    // #5447: a cached ramp-law finding steps above every other step (v98).
+    // An older reader has no `ramp_too_steep` tag and must refuse the file
+    // by its version.
+    let holds_ramp_finding = entities
+        .iter()
+        .filter_map(|entity| entity.operation.as_ref())
+        .filter_map(|op| op.cache.as_ref())
+        .any(|cache| cache.warnings.iter().any(|w| matches!(w, Warning::RampTooSteep { .. })));
+    if holds_ramp_finding { pivot.max(super::file::RAMP_LIMIT_PROJECT_VERSION) } else { pivot }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

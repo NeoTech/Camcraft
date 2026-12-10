@@ -32,6 +32,9 @@ mod rotary_flow_spiral;
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
+// #5447: a tool's maximum ramp angle names the steeper entries into stock.
+#[path = "operations/ramp_limit.rs"]
+mod ramp_limit;
 // #5978: a 2D Contour tab taller than the cut depth is refused.
 #[path = "operations/contour_tab_depth.rs"]
 mod contour_tab_depth;

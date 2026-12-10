@@ -7,6 +7,15 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
+    // #5447: the ramp-limit step (v98) adds one warning tag to the cached
+    // paths; read it natively. It stands above #5455's v97: such a file
+    // may also hold the records of each earlier conditional step, which
+    // the DTOs read natively too.
+    if file.version == super::file::RAMP_LIMIT_PROJECT_VERSION
+        && super::file::RAMP_LIMIT_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
     // project shape; read it natively. It stands above #5985's v96: such a
     // file may also hold the shared geometry rows, which the DTOs read

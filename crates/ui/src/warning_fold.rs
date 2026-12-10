@@ -72,6 +72,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // #6030: the station budget stopped before this rapid was
             // judged. It holds the post, and it is not a stock hit.
             Warning::RapidNotJudged { .. } => (233, false),
+            // #5447: a feed down steeper than the tool's ramp limit -
+            // a tool note, its own line (advisory), clear of 233.
+            Warning::RampTooSteep { .. } => (234, false),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -104,6 +107,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::StrategyFallback { at, .. }
             | Warning::FluteShort { at, .. }
             | Warning::PlungeTooDeep { at, .. }
+            | Warning::RampTooSteep { at, .. }
             | Warning::EntryNotRecommended { at, .. }
             | Warning::EntryStandIn { at, .. }
             | Warning::PlungeIntoStock { at }

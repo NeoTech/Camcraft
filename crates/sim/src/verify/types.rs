@@ -206,6 +206,13 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The tool's maximum ramp angle in degrees (#5447), the steepest a
+    /// feed may go down into stock: the ramp law (d5) judges every
+    /// descending feed against it. `None` - a tool that states no
+    /// limit, and every context that reads none - keeps the law silent
+    /// and every stored verdict byte-identical, the same discipline as
+    /// `plunge_stepdown`.
+    pub max_ramp_deg: Option<f64>,
     /// The real stock where the prism footprint `stock` misses it (#5681,
     /// law (d4)): a thin flange or skirt between two footprint slices.
     /// `None` - every prism stock and every kind that names none - keeps
@@ -253,6 +260,7 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            max_ramp_deg: None,
             thin_stock: None,
         }
     }
