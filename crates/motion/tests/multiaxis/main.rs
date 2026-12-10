@@ -19,5 +19,8 @@ mod rotary_uncut;
 mod rotary_seam_cut;
 mod rotary_zigzag_rings;
 mod ruling;
+mod swarf_between_ends;
 mod swarf_pose_continuity;
 mod swarf_reentry;
+mod swarf_refused;
+mod swarf_ruled_flank;

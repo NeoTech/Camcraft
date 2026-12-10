@@ -172,6 +172,7 @@ mod fixture_profile_ui;
 #[path = "state_sketch.rs"]
 mod sketch_ui;
 pub use sketch_ui::{DxfSource, DxfUnitsPrompt, SketchUi};
+pub(crate) use sketch_ui::off_stock_warning;
 pub use fixture_profile_ui::{FixtureProfileDraft, ProfileEditDraft, ProfileKindChoice};
 #[path = "state_program_entry.rs"]
 mod program_entry;

@@ -93,6 +93,7 @@ pub mod machined;
 // and the one shared transform.
 pub(crate) mod work_turn;
 mod setup_display;
+mod off_stock_memo;
 mod sketch_chip_memo;
 mod sketch_memo;
 mod floor;

@@ -357,7 +357,8 @@ fn viewport_panel(
         // through material. Held while the stock removal is calculated.
         crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), sc.total.max(0.0));
         let top = ui.cursor().min.y;
-        crate::play_precalc::transport_row(ui, state);
+        // #5741: the strip also says a truncated timeline, so it reads the frame's script.
+        crate::play_precalc::transport_row(ui, state, &sc);
         if ui.cursor().min.y > top {
             ui.separator();
         }

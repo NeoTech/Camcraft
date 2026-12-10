@@ -81,6 +81,7 @@ mod kit_review_5268;
 mod kit_rows_surfaces;
 mod stock_size;
 mod dxf_profile;
+mod dxf_profile_off_stock_frame;
 mod stock_text;
 mod stock_sketch_edit;
 mod stock_quick_op;
