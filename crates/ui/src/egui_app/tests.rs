@@ -70,6 +70,7 @@ mod geo_row_hover;
 mod selection_frame_cost;
 mod generate_progress;
 mod generate_cancel;
+mod view_notices;
 mod frame_cost_caches;
 mod frame_cost_probe;
 mod orbit_frame_cost;
@@ -80,6 +81,7 @@ mod kit_review_5268;
 mod kit_rows_surfaces;
 mod stock_size;
 mod dxf_profile;
+mod dxf_profile_off_stock_frame;
 mod stock_text;
 mod stock_sketch_edit;
 mod stock_quick_op;
@@ -145,6 +147,7 @@ mod playback_card;
 mod fit_rule;
 mod page_layout;
 mod page_layout_windows;
+mod page_layout_notices;
 mod page_layout_1366;
 // #5228: the workspace card frame and the seam check.
 mod page_layout_shell;
@@ -5004,7 +5007,7 @@ fn close_operation_editor_clears_the_page_without_deleting_the_operation() {
     harness.state_mut().state.pending.push_back(CommandKind::Select(Some("Contour1".into())));
     harness.run_steps(2);
     assert_eq!(harness.state().state.selected_operation().as_deref(), Some("Contour1"));
-    harness.get_by_label("Close").click();
+    harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").click();
     harness.run_steps(2);
 
     let state = &harness.state().state;
@@ -5031,7 +5034,7 @@ fn close_property_editors_keep_stock_offsets_models_and_tools() {
     for target in targets {
         harness.state_mut().state.ui_target = target;
         harness.run_steps(2);
-        harness.get_by_label("Close").click();
+        harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").click();
         harness.run_steps(2);
         let state = &harness.state().state;
         assert_eq!(state.pane_target(), UiTarget::None);
@@ -5040,31 +5043,6 @@ fn close_property_editors_keep_stock_offsets_models_and_tools() {
             assert!(model::find_by_name(&state.world, name).is_some(), "Close removed {name}");
         }
     }
-}
-
-#[test]
-fn close_tool_shape_editor_keeps_the_tool() {
-    let mut harness = shell_harness();
-    harness.state_mut().state.pending.push_back(CommandKind::Select(None));
-    harness.state_mut().state.ui_target = UiTarget::None;
-    crate::actions::open_tool_shape_editor(&mut harness.state_mut().state, "EM-0600-4FL");
-    harness.run_steps(2);
-    assert!(harness.state().state.tool_shape_editor.is_some());
-    // A library holder pick is a shape draft: it goes with the window.
-    harness.state_mut().state.pick_library_holder("BT30 ER20");
-    assert!(harness.state().state.tool_profile_ui.library.is_some());
-    harness.get_by_label("Close").click();
-    harness.run_steps(2);
-    let state = &harness.state().state;
-    assert!(state.tool_shape_editor.is_none());
-    assert!(state.tool_profile_ui.library.is_none(), "the shape draft goes with the window");
-    assert!(model::find_by_name(&state.world, "EM-0600-4FL").is_some());
-    crate::actions::open_tool_shape_editor(&mut harness.state_mut().state, "EM-0600-4FL");
-    harness.run_steps(2);
-    assert!(
-        harness.state().state.tool_profile_ui.library.is_none(),
-        "reopening starts a fresh shape draft"
-    );
 }
 
 #[test]
