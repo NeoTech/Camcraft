@@ -100,6 +100,7 @@ mod operator_side;
 pub mod view_frame;
 pub mod mcp_host;
 pub mod operations;
+mod warning_fold;
 pub mod update_check;
 pub mod path_lines;
 // #2261: the filled direction arrows of a cached path.
@@ -114,6 +115,8 @@ pub mod pick_words;
 pub mod axis_pick;
 pub mod cylinder_pick;
 pub mod origin_pick;
+// #5176: the viewport Measure tool's picks and readings.
+pub mod measure_pick;
 pub mod points_pick;
 pub mod start_exit_pick;
 // #6098: the Geometry tab's hole pick (one hole in or out of the list).

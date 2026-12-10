@@ -11,7 +11,6 @@ use crate::operation::{self, KindInfo, SrcRef};
 use crate::project;
 use crate::script::{api, fnum, inventory, Env};
 use crate::setup;
-use crate::verify::Warning;
 
 use serde_json::{json, Map, Value};
 
@@ -170,7 +169,7 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
             row
         }))
         .collect();
-    let ops: Vec<Value> = inventory(env).iter().map(|(k, e, s)| op_full(env, k, e, *s)).collect();
+    let ops: Vec<Value> = inventory(env).iter().map(|(k, e, s)| crate::op_time::with_json(op_full(env, k, e, *s), w, e)).collect();
     let mut job = json!({
         "document": env.doc_path.as_ref().map(|p| p.display().to_string()),
         // #902: the document's unit - display and posted program.
@@ -358,46 +357,9 @@ fn start_exit(k: &KindInfo) -> Value {
     out
 }
 
-/// One verifier warning as data. Exhaustive on purpose: a new warning
-/// kind fails to compile here until it says what it is called.
-pub(super) fn finding(op: &str, w: &Warning) -> Value {
-    let (kind, at) = match w {
-        Warning::Crossing { moves } => ("crossing", moves[0]),
-        Warning::Gouge { at } | Warning::StockChamferGouge { at } | Warning::StockDeburrGouge { at } => ("gouge", *at),
-        Warning::ShankHit { at, .. } => ("shank_hit", *at),
-        Warning::HolderHit { at, .. } => ("holder_hit", *at),
-        Warning::SweepHit { at, .. } => ("sweep_hit", *at),
-        Warning::RapidInStock { at } => ("rapid_in_stock", *at),
-        Warning::CenterCutPlunge { at } => ("center_cut_plunge", *at),
-        Warning::RapidInPart { at } => ("rapid_in_part", *at),
-        Warning::FirstTraverseLow { at, .. } => ("first_traverse_low", *at),
-        Warning::FirstTraverseUnderTable { at, .. } => ("first_traverse_under_table", *at),
-        Warning::FixtureHit { at, .. } => ("fixture_hit", *at),
-        Warning::AvoidHit { at, .. } => ("avoid_hit", *at),
-        Warning::NonFinite { at } => ("non_finite", *at),
-        Warning::Envelope { at, .. } => ("envelope", *at),
-        Warning::RestUnjudged { at, .. } => ("rest_unjudged", *at),
-        Warning::Scallop { at, .. } => ("scallop", *at),
-        Warning::ProbeSearch { at, .. } => ("probe_search", *at),
-        Warning::SinkerFinishOrder { at, .. } => ("sinker_finish_order", *at),
-        Warning::DrillUndersize { at, .. } => ("drill_undersize", *at),
-        Warning::UndercutLift { at } => ("undercut_lift", *at),
-        Warning::StrategyFallback { at, .. } => ("strategy_fallback", *at),
-        Warning::FluteShort { at, .. } => ("flute_short", *at),
-        Warning::PlungeTooDeep { at, .. } => ("plunge_too_deep", *at),
-        Warning::EntryNotRecommended { at, .. } => ("entry_not_recommended", *at),
-        Warning::EntryStandIn { at, .. } => ("entry_stand_in", *at),
-        Warning::PlungeIntoStock { at } => ("plunge_into_stock", *at),
-        Warning::EngagementExceeded { at, .. } => ("engagement_exceeded", *at),
-    };
-    json!({
-        "op": op,
-        "move": at,
-        "kind": kind,
-        "message": w.to_string(),
-        "blocks_post": w.blocks_post(),
-    })
-}
+mod finding;
+
+pub(super) use finding::finding;
 
 pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = super::tools::opt_str(a, "name")?;
@@ -437,8 +399,8 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
 
 #[cfg(test)]
 mod tests {
-    use super::{Warning, finding};
-    use crate::verify::FallbackCause;
+    use super::finding;
+    use crate::verify::{FallbackCause, Warning};
 
     #[test]
     fn part_and_stock_rapids_keep_their_kind_message_and_blocking_state() {

@@ -17,6 +17,12 @@
 //! a center pushed straight out along its own radial, so the tool
 //! never swings sideways through the band it just cut.
 //!
+//! With a lateral shift (#6037, `rotary_flow_frame`) "the radial" of
+//! a centre is its STATION radial `u(th)`: the tool axis stays
+//! parallel to it, the centre `d` to its side. The cylinders keep
+//! their radial-component reading; the index chords on the centre's
+//! true circle, `hypot(cyl, d)` about the axis.
+//!
 //! Provenance: radial retract / angular index / radial infeed
 //! linking of 4-axis rotary milling from general machining practice
 //! (`rotary_links` states the star-shaped argument); our own
@@ -28,8 +34,8 @@ use crate::geometry::Point3;
 use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 use super::axis::Axis;
-use super::retip::{radial_at, tip_of};
-use super::rotary_flow_pass::{cyl_of, station};
+use super::retip::tip_of;
+use super::rotary_flow_frame::{cyl_of, station, station_radial, turn_radius};
 use super::rotary_flow_unwrap::{Basis, TAU};
 use super::tilt::{AxisControl, command_axis};
 
@@ -89,7 +95,7 @@ impl<'a> Emitter<'a> {
     /// through the lean law (rotary.rs's own cut_pose, refused by
     /// name where no pose can be framed, never guessed).
     fn cut_pose(&self, w: Point3, t: Point3) -> Result<[f64; 3], GenError> {
-        let Some(n3) = radial_at(self.ax, w) else {
+        let Some(n3) = station_radial(self.ax, self.basis, w) else {
             return Err(GenError::invalid_at(
                 "Rotary Flow: a cut station stands on the axis line - no radial to pose",
                 w,
@@ -114,7 +120,7 @@ impl<'a> Emitter<'a> {
     /// A rapid's pose: the radial at its own ball center, held where
     /// none exists (`retip`'s law, said never silent).
     fn air_pose(&mut self, w: Point3) -> Option<[f64; 3]> {
-        let p = radial_at(self.ax, w).or(self.held);
+        let p = station_radial(self.ax, self.basis, w).or(self.held);
         if p.is_none() {
             tracing::warn!(
                 "multiaxis: a Rotary Flow rapid at {w:?} stands on the axis; it holds the last pose"
@@ -129,7 +135,7 @@ impl<'a> Emitter<'a> {
     pub(super) fn open(&mut self, first: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, first);
         let top = station(self.ax, self.basis, th, v, self.clear);
-        let Some(rad) = radial_at(self.ax, top) else {
+        let Some(rad) = station_radial(self.ax, self.basis, top) else {
             return Err(GenError::invalid_at(
                 "Rotary Flow: the opening station stands on the axis line - no radial to hold",
                 top,
@@ -296,7 +302,10 @@ impl<'a> Emitter<'a> {
         let (v0, th0, _) = cyl_of(self.ax, self.basis, last);
         let (v1, th1, _) = cyl_of(self.ax, self.basis, next);
         let dphi = (th1 - th0 + PI).rem_euclid(TAU) - PI;
-        let cap = 2.0 * (1.0 - (ARC_FIT_TOL / cyl).min(2.0)).clamp(-1.0, 1.0).acos();
+        // The index turns the centre on its own circle: `hypot(cyl, d)`
+        // about the axis once the frame is shifted (#6037).
+        let turn = turn_radius(self.basis, cyl);
+        let cap = 2.0 * (1.0 - (ARC_FIT_TOL / turn).min(2.0)).clamp(-1.0, 1.0).acos();
         let n = if cap > 1e-12 {
             (dphi.abs() / cap).ceil() as usize
         } else {

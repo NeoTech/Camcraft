@@ -8,7 +8,7 @@ use camcraft_app::recent::RecentKind;
 use egui::{CornerRadius, Pos2, Rect, Stroke, TextureId, Vec2};
 use egui_kittest::kittest::Queryable;
 
-use super::super::{recent_drop, theme_drop};
+use super::super::recent_drop;
 use super::*;
 use crate::state::TreeMenuTarget;
 
@@ -16,13 +16,11 @@ use crate::state::TreeMenuTarget;
 fn hostile_direct_dropdown_tokens_and_tiny_windows_stay_usable() {
     let mut pal = theme::Tokens::DARK;
     pal.menu_width = f32::NAN;
-    pal.recent_width = f32::INFINITY;
     pal.menu_gap = f32::NEG_INFINITY;
     pal.menu_pad_x = -900.0;
     pal.row_height = f32::NAN;
     let g = pal.dropdown();
     assert!(g.menu_width.is_finite() && g.menu_width > 0.0);
-    assert!(g.recent_width.is_finite() && g.recent_width > 0.0);
     assert!(g.gap.is_finite() && g.gap >= 0.0);
     assert!(g.pad_x.is_finite() && g.pad_x >= 0.0);
     assert!(g.icon_text_x.is_finite() && g.box_px.is_finite());
@@ -130,7 +128,6 @@ fn custom_theme_file(tag: &str, body: &str) -> std::path::PathBuf {
 fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
     let _g = snapshot_guard();
     let pal = theme::Tokens::DARK;
-    let state = State::new();
     let narrow = Rect::from_min_size(Pos2::ZERO, Vec2::new(160.0, super::super::shell::RIBBON_H));
     let near_right = Rect::from_min_size(Pos2::new(100.0, 24.0), Vec2::new(50.0, 30.0));
 
@@ -138,9 +135,8 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
     assert!(view_rows.iter().all(|(_, r)| r.width() <= narrow.width() && r.right() <= narrow.right()));
     assert!(view_rows[0].1.width() >= 80.0);
 
-    let theme_rows = theme_drop::rows_of(&state, near_right, narrow, &pal);
-    assert!(theme_rows.iter().all(|(_, r)| r.width() <= narrow.width() && r.right() <= narrow.right()));
-    assert!(theme_rows[0].1.width() >= 80.0);
+    // #5957: the Theme door is the kit's menu popup; the kit sizes and
+    // places it (the screen clamp is the kit's own).
 
     // #5889: a group menu (here the 2D Create group's) under a label near
     // the right edge.
@@ -189,7 +185,6 @@ fn all_dropdown_drawers_follow_theme_tokens() {
         "base": "dark",
         "geometry": {
             "menu_width": 260.0,
-            "recent_width": 360.0,
             "menu_gap": 10.0,
             "menu_pad_x": 16.0
         }
@@ -278,19 +273,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     assert!(h.state().state.ribbon_view_open, "button.expand(gap) keeps View door open in 10px gap");
     h.state_mut().state.ribbon_view_open = false;
 
-    // 3. theme_drop
-    let theme_btn = btn(Cmd::Theme);
-    let trows = theme_drop::rows_of(&h.state().state, theme_btn, strip, &pal);
-    assert!((trows[0].1.width() - 260.0).abs() < 0.01);
-    assert!((trows[0].1.top() - theme_btn.bottom() - 10.0).abs() < 0.01);
-    h.state_mut().state.ribbon_theme_open = true;
-    h.run_steps(2);
-    let drawn = collect_drawn(&h);
-    let panel = popup_panel(&drawn, &pal, "Colour vision");
-    assert!((panel.width() - 260.0).abs() < 0.01);
-    let (txt_pos, _) = text_entry(&drawn, "Colour vision", panel);
-    assert!((txt_pos.x - (panel.left() + 16.0)).abs() < 0.5, "theme text x: {txt_pos:?}");
-    h.state_mut().state.ribbon_theme_open = false;
+    // 3. The Theme door is the kit's menu popup (#5957): it sizes and places itself.
 
     // 4. recent_drop
     let dummy = path.with_file_name("sample.camproj");
@@ -342,38 +325,4 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     assert!((custom_fix_top - dark_fix.top() - 8.0).abs() < 0.5, "fixture gap shift: {} -> {}", dark_fix.top(), custom_fix_top);
 
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
-}
-
-/// #5959: `recent_width` is still accepted in a theme file, and has no
-/// effect: the recent list is the kit's menu popup, sized by the kit. The
-/// Clear recent row is as wide with the token at its widest as with none.
-#[test]
-fn the_recent_width_token_is_accepted_and_sizes_nothing() {
-    let _g = snapshot_guard();
-    let _restore = RestoreDark;
-    let widest = super::super::theme::clamp::RECENT_W.1;
-    let json = format!(
-        r#"{{"format":"camcraft-theme/1","descriptor":{{"name":"Wide recent"}},"base":"dark","geometry":{{"recent_width":{widest}}}}}"#
-    );
-    let parsed = super::super::theme_files::parse_text(&json, "wide_recent.json").expect("the token still loads");
-    assert_eq!(parsed.tokens.recent_width, widest, "the token is read");
-    let path = custom_theme_file("recent_width", &json);
-    let project = path.with_file_name("sample.camproj");
-    std::fs::write(&project, b"{}").ok();
-    let clear_width = |file: Option<&std::path::Path>| {
-        let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::seeded());
-        if let Some(file) = file {
-            theme_set(&h.state_mut().state.world, &ThemeRef::File(file.to_string_lossy().into_owned()));
-        }
-        h.state_mut().state.recent.add(RecentKind::Project, &project);
-        h.run_steps(2);
-        h.state_mut().state.ribbon_recent_open = Some(RecentKind::Project);
-        h.run_steps(3);
-        let w = h.get_by_label(recent_drop::CLEAR).rect().width();
-        theme::set_current(&theme::Tokens::DARK);
-        w
-    };
-    let plain = clear_width(None);
-    let wide = clear_width(Some(&path));
-    assert!((plain - wide).abs() < 0.5, "recent_width sizes nothing: {plain} vs {wide}");
 }

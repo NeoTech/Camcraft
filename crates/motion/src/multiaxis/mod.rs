@@ -49,6 +49,8 @@ mod stamp_rise;
 mod stamp_sweep;
 #[cfg(test)]
 mod stamp_tests;
+#[cfg(test)]
+mod stamp_notes_tests;
 pub mod axis;
 mod axis_consensus;
 pub mod axis_helix;
@@ -80,6 +82,7 @@ mod rotary_flow;
 mod rotary_flow_checks;
 mod rotary_flow_cross;
 mod rotary_flow_emit;
+mod rotary_flow_frame;
 mod rotary_flow_guard;
 mod rotary_flow_helix;
 mod rotary_flow_pass;

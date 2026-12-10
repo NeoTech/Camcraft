@@ -14,6 +14,7 @@ pub(crate) mod check_class;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 pub(crate) mod jobs;
+pub(crate) mod machine_reasons;
 pub(crate) mod rows;
 
 use egui::{Align, Layout, RichText, Ui};

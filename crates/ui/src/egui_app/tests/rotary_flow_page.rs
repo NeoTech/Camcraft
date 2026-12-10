@@ -302,6 +302,19 @@ fn the_link_style_row_draws_and_writes_spiral_back_into_the_draft() {
     }
 }
 
+/// #6037: the Lateral shift row is named on the Passes tab and reads
+/// the seed's 0 - deleting the row goes red here.
+#[test]
+fn the_lateral_shift_row_draws_on_the_passes_tab_with_the_seed_zero() {
+    let mut h = page(opened_flow());
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Lateral shift");
+    match &h.state().op_ui.params {
+        OpParams::RotaryFlow { lateral_shift, .. } => assert_eq!(*lateral_shift, 0.0, "the seed is unshifted"),
+        _ => panic!("the draft is not a Rotary Flow"),
+    }
+}
+
 #[test]
 fn the_stated_axis_arms_edits_applies_and_undoes_on_the_flow() {
     let mut h = page(opened_flow());

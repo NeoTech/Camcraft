@@ -98,7 +98,9 @@ impl IssueRow {
 
     /// A key that stays with the row between frames (its open state).
     pub(crate) fn key(&self) -> String {
-        format!("{}:{}", self.fix.label(), self.subject().unwrap_or_default())
+        // The cause is part of the key: two rows can share a fix and a subject
+        // (the reasons of one machine, #6300).
+        format!("{}:{}:{}", self.fix.label(), self.subject().unwrap_or_default(), self.cause)
     }
 }
 
@@ -184,6 +186,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
         }
     }
     setup_rows(state, &mut out);
+    out.extend(super::machine_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
 }

@@ -25,6 +25,9 @@ mod gen_failure;
 // #4719: the 2D Pocket vertical retract feed and its conditional version step.
 #[path = "project_roundtrip/pocket_retract_feed.rs"]
 mod pocket_retract_feed;
+// #5574: compact JSON + gzip-compressed toolpath cache round trip and error pins.
+#[path = "project_roundtrip/cache_compression.rs"]
+mod cache_compression;
 
 use std::path::PathBuf;
 
@@ -5854,6 +5857,58 @@ fn the_link_style_rides_the_file_only_for_spiral() {
     let saved = project::save_text(&world).expect("save");
     assert!(saved.contains("\"link_style\": \"spiral_lap\""), "{saved}");
     assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap);
+}
+
+/// #6037: `lateral_shift` is additive - an older file (no key) reads 0
+/// and saves no key, so it opens unchanged in an older build; a set
+/// shift rides the file and reads back.
+#[test]
+fn the_lateral_shift_rides_the_file_only_when_set() {
+    let doc = |extra: &str| {
+        format!(
+            r#"{{
+            "version": {},
+            "entities": [
+                {{"name": "T1", "translation": [0.0, 0.0, 0.0], "kind": "tool",
+                  "tool": {{ "kind": "ball_nose", "diameter": 6.0, "corner_r": 3.0,
+                    "flute_len": 15.0, "shank_d": 6.0, "shank_len": 40.0,
+                    "holder_d": 44.0, "holder_len": 35.0,
+                    "material_group": "general", "rpm": 9000.0, "feed": 1500.0}}}},
+                {{"name": "RF1", "translation": [0.0, 0.0, 0.0], "kind": "operation",
+                 "operation": {{"tool": "T1", "src": "stock", "params": {{"rotary_flow": {{
+                     "tolerance": 0.05,
+                     "clearance_z": {{"reference": "fixed", "offset": 25.0}},
+                     "feed": 500.0, "plunge_feed": 120.0, "climb": true,
+                     "lead_deg": 0.0, "lag_deg": 0.0, "max_tilt_deg": 60.0{extra}}}}}}}}}
+            ]
+        }}"#,
+            project::PROJECT_VERSION
+        )
+    };
+    let shift_of = |text: &str| {
+        let world = new_world();
+        project::open(&world, text).expect("the flow grammar must read");
+        let e = model::find_by_name(&world, "RF1").expect("op");
+        let o = model::operation_of(&world, &e).expect("operation");
+        let OpParams::RotaryFlow { lateral_shift, .. } = &o.params else {
+            panic!("rotary_flow params expected, got {:?}", o.params);
+        };
+        *lateral_shift
+    };
+    let resave = |text: &str| {
+        let world = new_world();
+        project::open(&world, text).expect("open");
+        project::save_text(&world).expect("save")
+    };
+    let old = doc("");
+    assert_eq!(shift_of(&old), 0.0);
+    let saved = resave(&old);
+    assert!(!saved.contains("\"lateral_shift\""), "0 writes no key: {saved}");
+    let set = doc(",\n                 \"lateral_shift\": -1.25");
+    assert_eq!(shift_of(&set), -1.25);
+    let saved = resave(&set);
+    assert!(saved.contains("\"lateral_shift\": -1.25"), "{saved}");
+    assert_eq!(shift_of(&saved), -1.25);
 }
 
 /// #3368: a flat or ball taper tip rides the project file, and only such a

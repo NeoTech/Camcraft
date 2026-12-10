@@ -127,3 +127,20 @@ fn enter_on_a_focused_tools_row_opens_the_tool() {
     assert_eq!(harness.state().state.ui_target, UiTarget::Tool("EM-0600-4FL".into()), "Enter opens the tool");
     assert_eq!(harness.state().state.history.done_len(), done, "opening the tool lands no command");
 }
+
+/// #6108: the time table breaks each tool down by operation - one row per
+/// operation under its tool, cut and rapid minutes apart - and names the
+/// tool-change allowance on its own line, so the lines add up to the row.
+#[test]
+fn the_time_table_breaks_each_tool_down_by_operation() {
+    let mut harness = shell_harness();
+    open_tools(&mut harness);
+    let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().top();
+    let (lo, hi) = (top(&harness, "Time and travel"), top(&harness, "Export tool list…"));
+    assert_header_row(&harness, &["Tool", "Ops", "Changes", "Cut", "Rapid", "Cut (min)", "Rapid (min)", "Est (min)"], lo, hi);
+    let between = |h: &Harness<'static, ShellUi>, needle: &str| {
+        h.query_all_by_label_contains(needle).any(|n| n.rect().top() > lo && n.rect().top() < hi)
+    };
+    assert!(between(&harness, "Contour1"), "an operation row under its tool");
+    assert!(between(&harness, "tool change(s)"), "the allowance line");
+}

@@ -41,7 +41,11 @@ defaults and common refusals, in [2D milling operations](@/guide/operations/oper
 ## The settings tabs
 
 An operation's page groups its settings on tabs. A kind shows only the
-tabs it has settings for:
+tabs it has settings for. 2D Contour is the exception: its page is one
+column of fold groups with a status band at the top (see
+[2D Contour](@/guide/operations/operations-2d.md#2d-contour)).
+
+The tabs are:
 
 - {{ <icon name="sec-geometry" /> }} **Geometry:** the tool and what to cut. Pick faces, edges or loops in
   the viewport, then set containment, offset, extension and extra or open
@@ -165,7 +169,9 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
   drag the playback slider to jump. **Next op** (Page Down) and
   **Previous op** (Page Up) pause the playback at the start of an
   operation, with the stock that the earlier operations leave. The readout
-  names the operation.
+  names the operation. When the window is too short for the playback
+  controls, a small strip at the bottom right of the view keeps **Pause**
+  (or **Play**) and **Stop**, so you can always stop the playback.
 - {{ <icon name="tree-stock" /> }} **Deviate** compares the machined stock with the model and colours where
   material is left or where the program cut into the part. **Frame rest**
   and **Frame gouge** take the view to the worst spot of each.
