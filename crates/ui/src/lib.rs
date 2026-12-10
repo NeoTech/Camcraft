@@ -16,6 +16,7 @@
 // First, so every module below sees its macros (`diag_warn!`, `diag_info!`).
 #[macro_use]
 pub mod diag;
+pub mod status_text;
 pub mod display_mode;
 pub mod display_quality;
 pub mod draw_list;
@@ -100,6 +101,7 @@ mod operator_side;
 pub mod view_frame;
 pub mod mcp_host;
 pub mod operations;
+mod warning_fold;
 pub mod update_check;
 pub mod path_lines;
 // #2261: the filled direction arrows of a cached path.

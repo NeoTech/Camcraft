@@ -84,6 +84,15 @@ shank would rub a deep wall at a vertical pose.
 
 **Picks:** none; it rings the whole model.
 
+It rides the outside of the model only. Where its Z band meets an inside
+wall that is open from above (a through window, a hole or a pocket), it
+would leave that wall uncut, so it refuses the level by name with the Z
+and the X Y of the opening: "5-Axis Contour rides the outside of the model
+only: at Z ... its band meets an inside wall ...". Move the band (Top Z and
+Bottom Z) out of the opening, or machine the inside wall with a 2D Contour
+or 2D Pocket. An opening that the tool cannot enter from above (a pocket
+open only from below) is not refused.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | Top is the first ring's plane, Bottom the last level's |
@@ -396,11 +405,21 @@ valleys of a lobed part, and the swept-ball check still proves every emitted
 move against every facet. The other rotary kinds still refuse a part that is
 not a shape of revolution.
 
+**Lateral shift.** The ball can stand beside the axis instead of over it,
+so that its side cuts and not its tip. **Lateral shift** on the Passes tab
+moves it that far across the axis: a positive value is the front (machine
+-Y, on an A axis about +X), a negative value the back. The heights stay
+the radial part. 0, the default, keeps the ball over the axis. A shift
+needs a stated axis (the operation's own, or the machine's rotary); with a
+fitted axis it is refused, because a fitted axis has no front or back. A
+shift that is too large for the ball to reach the part is refused by name.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
+| Passes | Lateral shift | 0: the ball stands over the axis |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |

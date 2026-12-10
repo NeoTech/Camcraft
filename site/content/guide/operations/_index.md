@@ -41,7 +41,11 @@ defaults and common refusals, in [2D milling operations](@/guide/operations/oper
 ## The settings tabs
 
 An operation's page groups its settings on tabs. A kind shows only the
-tabs it has settings for:
+tabs it has settings for. 2D Contour is the exception: its page is one
+column of fold groups with a status band at the top (see
+[2D Contour](@/guide/operations/operations-2d.md#2d-contour)).
+
+The tabs are:
 
 - {{ <icon name="sec-geometry" /> }} **Geometry:** the tool and what to cut. Pick faces, edges or loops in
   the viewport, then set containment, offset, extension and extra or open
@@ -115,18 +119,18 @@ one of three states (shown by its browser icon):
 - {{ <icon name="badge-ok" /> }} **Generated:** the cached toolpath matches its inputs.
 
 In the desktop app, a toolpath generates in the background. While it runs,
-a panel at the top centre of the viewport shows **Generating** with the
+a card at the top centre of the viewport shows **Generating** with the
 operation's name, "(2 of 5)" when more operations wait their turn, the
-seconds it has run, an activity bar and a **Cancel generation** button. The
-panel goes away when the toolpath lands, when generation is refused (the
-message stays in the status line), or when you cancel. Cancel keeps the old
+seconds it has run, a progress bar and a **Cancel generation** button. The
+card goes away when the toolpath lands, when generation is refused (the
+reason stays in the **Issues** card), or when you cancel. Cancel keeps the old
 toolpath and drops the operations that wait.
 
 The window stays usable meanwhile: you can turn the view, select and edit.
 If you edit, undo or delete the operation while it generates, its result is
-discarded and the status line asks you to generate it again, so an old
+discarded and a message asks you to generate it again, so an old
 result never overwrites newer settings. **Regenerate all stale** uses the
-same background worker and progress panel. The batch lands as one undoable
+same background worker and progress card. The batch lands as one undoable
 step. **Cancel generation** stops the batch without replacing the old
 toolpaths. A single Generate that you start meanwhile waits until the batch ends.
 
@@ -141,10 +145,10 @@ can be clicked to frame it.
 A refused generation gives a fourth state, **Failed**: the operation stores the reason and the spot, shows the reason where it shows the operation's state, and never posts. See
 [Reading a refusal](@/guide/reference/refusals.md) for what clears it.
 
-While a job runs, the operation page and the progress overlay show how far
+While a job runs, the operation page and the progress card show how far
 it is. A 3D operation shows a percentage, or "step 7" when only steps are
-counted. A 2D operation shows no percentage: the overlay at the top of the
-view shows the operation, the seconds it has run and a sweeping bar, and the
+counted. A 2D operation shows no percentage: the card at the top of the
+view shows the operation, the seconds it has run and an empty bar, and the
 status line of the operation page says only "Generating". The bar fills, and
 a percentage shows, only when the generator knows its total. The percentage
 never goes back, and it reads 100 % only when the toolpath lands.
@@ -165,7 +169,9 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
   drag the playback slider to jump. **Next op** (Page Down) and
   **Previous op** (Page Up) pause the playback at the start of an
   operation, with the stock that the earlier operations leave. The readout
-  names the operation.
+  names the operation. When the window is too short for the playback
+  controls, a small strip at the bottom right of the view keeps **Pause**
+  (or **Play**) and **Stop**, so you can always stop the playback.
 - {{ <icon name="tree-stock" /> }} **Deviate** compares the machined stock with the model and colours where
   material is left or where the program cut into the part. **Frame rest**
   and **Frame gouge** take the view to the worst spot of each.

@@ -65,35 +65,18 @@ draft (or not open), say "PR #N is a draft - not reviewed until it is marked
 ready (`gh pr ready N`)" in one line and stop. Otherwise take just that one
 and go to step 2.
 
-Otherwise list open PRs that are ready for review (non-draft) with their head SHA and reviews:
+Otherwise list open PRs that are ready for review (non-draft) with their head SHA and counted reviews using `cargo xtask merge-plan --reviewed-heads`:
 
 ```bash
-export COLLABS=$(gh api repos/NeoTech/Camcraft/collaborators --jq '.[] | select(.permissions.push) | .login' | tr '\n' ' ')
-export P1=$(gh issue list --repo NeoTech/Camcraft --label P1 --state open --limit 200 --json number --jq '.[].number' | tr '\n' ' ')
-export RULE_FROM=$(gh pr view 5253 --repo NeoTech/Camcraft --json mergedAt --jq '.mergedAt // "9999"')
-gh pr list --repo NeoTech/Camcraft --state open --limit 100 \
-  --json number,isDraft,author,headRefOid,body,reviews,comments \
-  --jq 'def agent: [scan("(?m)^Agent: *([^·\n]*[^ ·\n])") | .[0]] | first // "";
-        (env.COLLABS | split(" ")) as $c | (env.P1 | split(" ")) as $p1
-        | .[] | select(.isDraft|not)
-        | .headRefOid as $s | (.body // "" | agent) as $author
-        | [.body // "" | scan("(?:Fixes|Refs) #([0-9]+)") | .[0]] as $iss
-        | (if any($iss[]; . as $i | $p1 | index($i)) then 2 else 1 end) as $need
-        | ([(.reviews + .comments)[] | select(.author.login as $a | $c | index($a))
-            | select(.body | startswith("<!-- pr-reviewer: " + $s + " -->"))
-            | (.body | agent) as $g
-            | if $g != "" and $g != $author then $g
-              elif $g == "" and (.submittedAt // .createdAt) < env.RULE_FROM then "old:" + .author.login
-              else empty end] | unique | length) as $have
-        | select($have < $need)
-        | "\(.number) \(.author.login) \($s) \($have)/\($need)"'
+cargo xtask merge-plan --reviewed-heads --repo NeoTech/Camcraft
 ```
 
+Each line prints `<number> <author> <headRefOid> <have>/<need> <agents_csv>`. Take PRs where `<have> < <need>`.
+
 If the command prints an error or exits with a code that is not 0, this is
-not "no PRs need review": stop and report the error. Each `--json` field of
-the command is a field of `gh pr list` in `gh` 2.46.0. That version has no
-`closingIssuesReferences` field: the scan reads the issue numbers from the
-`Fixes #N` and `Refs #N` strings of the PR body.
+not "no PRs need review": stop and report the error. The scan reads linked
+issue numbers from GraphQL `closingIssuesReferences`, the PR body, and
+commit messages.
 
 The scan tests "a counted review is on this exact head", not "a marker
 exists". A record is counted by the scan only when each of these is true:
@@ -108,9 +91,7 @@ exists". A record is counted by the scan only when each of these is true:
 `$need` is the number of counted reviews that AGENTS.md **Review tier**
 requires: two by different agent ids for a `P1` PR, one for each other PR
 (a PR under the safety floor included). The last column is `have/need`.
-The scan does not read the evidence rows of the level, the edit history of
-a record, or a `P1` label that the issue had before. The reviewer reads
-those (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
+The scan does not read the specific evidence rows of the level (open each record and check the rows of its level), or the diff-content trigger of **A safety PR is read from the diff** (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
 only when it was posted before the merge of PR #5253 (`RULE_FROM`). The
 scan does not print such a head.
 

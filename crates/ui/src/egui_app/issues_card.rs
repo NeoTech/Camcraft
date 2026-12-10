@@ -14,6 +14,7 @@ pub(crate) mod check_class;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 pub(crate) mod jobs;
+pub(crate) mod machine_reasons;
 pub(crate) mod rows;
 
 use egui::{Align, Layout, RichText, Ui};
@@ -169,7 +170,7 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect
         Some(solidcraft_ui_kit::ReportCardAction::Report) => state.report_open = true,
         Some(solidcraft_ui_kit::ReportCardAction::CopyPath) => ui.ctx().copy_text(subject),
         Some(solidcraft_ui_kit::ReportCardAction::Delete) => {
-            state.status = "An issue goes when its cause is fixed: it cannot be deleted".to_owned();
+            *state.status = "An issue goes when its cause is fixed: it cannot be deleted".to_owned();
         }
         None => {}
     }
@@ -183,7 +184,8 @@ fn hover(fix: &Fix) -> String {
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
-        Fix::ShowRefusal => "Show the Post refused window".to_owned(),
+        Fix::ShowRefusal => "Show the Post refused details".to_owned(),
+        Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
     }
 }
 
@@ -199,6 +201,11 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();
+            }
+        }
+        Fix::ShowImportFailure => {
+            if let Some(failure) = state.import_failure.as_mut() {
+                failure.notice_open = true;
             }
         }
     }
