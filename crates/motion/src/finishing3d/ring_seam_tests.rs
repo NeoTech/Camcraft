@@ -123,3 +123,29 @@ fn nearest_states_a_segment_end_as_the_next_segment() {
     assert!(run.run_on(&mut ring).is_some());
     assert_eq!(ring.len(), 5, "no lap is added at the seam: {ring:?}");
 }
+
+/// #6306: closed-ring entry search tests every vertex, not every n/256-th,
+/// so a long ring whose only clear-column run falls between stride
+/// samples is found rather than falsely refused.
+#[test]
+fn closed_ring_entry_finds_clear_vertex_between_stride_samples() {
+    let n = 768usize;
+    let mut poly: Vec<Point2> = (0..n)
+        .map(|i| {
+            let th = std::f64::consts::TAU * i as f64 / n as f64;
+            Point2::new(20.0 * th.cos(), 20.0 * th.sin())
+        })
+        .collect();
+    poly.push(poly[0]);
+    let stride = (n / 256).max(1);
+    assert_eq!(stride, 3);
+    // Only indices 538 and 539 (both skipped by step_by(3)) are clear.
+    let clear_a = poly[538];
+    let clear_b = poly[539];
+    let blocked = |q: &Point2| {
+        let near = |c: Point2| (q.x - c.x).hypot(q.y - c.y) < 1e-9;
+        !(near(clear_a) || near(clear_b))
+    };
+    assert!(blocked(&poly[0]));
+    assert_eq!(super::rings::clear_entry_index(&poly, blocked), Some(538));
+}
