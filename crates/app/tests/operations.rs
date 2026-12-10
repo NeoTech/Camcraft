@@ -52,6 +52,11 @@ mod carried_stock_depths;
 mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]
 mod contour_arc_lead_ramp;
+// #5611: a contour tab's thickness in the stock under a through cut.
+#[path = "operations/tab_height_stock.rs"]
+mod tab_height_stock;
+#[path = "operations/tab_note_cut.rs"]
+mod tab_note_cut;
 // #1449 (third slice): the Slot's pre-drilled entry.
 #[path = "operations/predrilled_slot.rs"]
 mod predrilled_slot;
