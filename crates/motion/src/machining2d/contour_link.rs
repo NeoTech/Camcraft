@@ -67,9 +67,9 @@ fn helix_laps(dz: f64, pitch: f64) -> Option<usize> {
 
 /// The one plunge law (`plunge_law`) at a contour plunge onto `(xy, z)`
 /// under the material top `mat_top`.
-pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, mat_top: f64, site: &str) {
+pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, mat_top: f64, site: &str) -> bool {
     let cc = p.links.approach.center_cutting || !p.over_stock(xy);
-    crate::plunge_law::guard(b, cc, p.tool_diameter * 0.5, xy, z, mat_top, site);
+    crate::plunge_law::guard(b, cc, p.tool_diameter * 0.5, xy, z, mat_top, site)
 }
 
 /// Push the ramp: from the ring's seam `poly[0]` at `z_from`, `laps`
@@ -325,6 +325,7 @@ pub(super) fn ring_link(
     tabbed: bool,
     lifted: &mut crate::links::LinkTally,
     enter: bool,
+    asked: Entry3D,
 ) -> bool {
     let cur = b.at();
     let at = Point2::new(cur.x, cur.y);
@@ -357,7 +358,12 @@ pub(super) fn ring_link(
     if !(clear && stated) {
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
     }
-    guard(b, p, e2, z, p.entry_top(), "the ring-to-ring dive at the lead-in");
+    // #6254: a dive into stock that the level has not cut stands in for
+    // the `asked` entry - named, never silent.
+    let solid = p.over_stock(e2) && crate::plunge_law::into_solid(b, e2, z, p.entry_top(), p.tool_diameter * 0.5);
+    if !guard(b, p, e2, z, p.entry_top(), "the ring-to-ring dive at the lead-in") && solid {
+        super::entry_warn::contour_stand_in_dive(b, asked, e2, z);
+    }
     plunge_contour(b, p, e2, z, p.plunge_feed);
     true
 }
