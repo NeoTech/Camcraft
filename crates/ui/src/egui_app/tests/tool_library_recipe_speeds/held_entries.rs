@@ -1,7 +1,7 @@
 //! #6137: the entries that write rpm or feed without an rpm or flute
 //! edit. "Add material" copies the default row whole (the choice and the
-//! default row stand); a new tool type seeds its own rpm and says that the
-//! hold does not apply.
+//! default row stand); a new tool type seeds its own rpm and the page
+//! says so with a state word only (the hold does not apply).
 //! Gate map: covers ui::egui_app::tool_library_dialog.
 //! Provenance: our own tests over the draft and the AccessKit tree; no
 //! HSMWorks material involved.
@@ -43,10 +43,11 @@ fn said(rpm0: f64, t: &ToolUi) -> Option<String> {
 }
 
 #[test]
-fn a_tool_type_switch_that_seeds_the_rpm_says_the_hold_does_not_apply() {
+fn a_tool_type_switch_that_seeds_the_rpm_shows_a_state_word_and_no_reason() {
     let t = ToolUi { rpm: 10_000.0, feed: 900.0, flutes: Some(3), ..ToolUi::default() };
     let line = said(0.0, &t).unwrap_or_default();
-    assert!(line.contains("rpm set to 10000") && line.contains("hold does not apply") && line.contains("feed stays"), "{line}");
+    assert_eq!(line, "Rpm set by tool type: 10000", "a state word, no reason sentence");
+    assert!(!line.contains("hold") && !line.contains("feed") && !line.contains(';'), "{line}");
     assert_eq!(said(10_000.0, &t), None, "a switch that leaves the rpm says nothing");
 }
 
@@ -70,7 +71,8 @@ fn the_type_combo_switch_to_a_spinning_tool_seeds_the_rpm_and_the_line_shows_on_
     assert_eq!(draft(&mut h).rpm, 10_000.0, "the new type seeds its rpm");
     click_window_button(&mut h, crate::egui_app::tool_library_dialog::recipes_tab::TAB);
     assert!(
-        library_window(&h).query_all_by_label_contains("hold does not apply").next().is_some(),
-        "the Recipes line says the hold does not apply"
+        library_window(&h).query_all_by_label_contains("Rpm set by tool type").next().is_some(),
+        "the Recipes line shows the state word"
     );
+    assert!(library_window(&h).query_all_by_label_contains("hold does not apply").next().is_none(), "no reason on the page");
 }

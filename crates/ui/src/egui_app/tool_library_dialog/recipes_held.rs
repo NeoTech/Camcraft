@@ -204,10 +204,11 @@ pub(crate) fn notice(ui: &Ui, rpm: f64, feed: f64, flutes: Option<u32>, text: St
 
 /// A new tool type seeds its own spindle rpm (a type with no spindle has
 /// none). That is not an rpm edit: the hold does not apply, the feed
-/// stays as it was, and the line says so.
+/// stays as it was. The line is a state word only: the reason is not on
+/// the page (a draft is no document row, so no Issues card row either).
 pub(crate) fn kind_switched(ui: &Ui, t: &ToolUi, rpm0: f64) {
     if t.rpm != rpm0 {
-        let text = format!("Tool type changed: spindle rpm set to {:.0} (was {rpm0:.0}); the hold does not apply, the feed stays.", t.rpm);
+        let text = format!("Rpm set by tool type: {:.0}", t.rpm);
         notice(ui, t.rpm, t.feed, t.flutes, text);
     }
 }

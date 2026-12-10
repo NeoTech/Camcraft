@@ -49,5 +49,13 @@ copies the default row whole (its rpm and feed as they stand) and writes
 no value of the hold, so the hold does not apply; this is pinned. A new
 tool type seeds its own spindle rpm (a type with no spindle has none).
 This overrides the hold on purpose: it is a new tool type, not an rpm
-edit. The line says so ("Tool type changed: ... the hold does not apply,
-the feed stays") and the feed is not changed; this is pinned too.
+edit. The feed is not changed; this is pinned too.
+
+**Third round.** The type-switch line was a reason sentence on a page
+line, against the owner rule (#6176). It is now a state word only:
+"Rpm set by tool type: 10000". The reason (the hold does not apply, the
+feed stays) is not on the page. The code has no toast. The Issues card is
+for items of the document, and a draft in the tool library is none (a
+type switch is not a document row; "viewing is not an issue"). So the
+reason is kept here and in the hover text of the two hold buttons, which
+state the rule. Dropped: a toast (none exists) and an Issues row.
