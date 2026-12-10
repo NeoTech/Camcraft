@@ -43,11 +43,14 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         Warning::FixtureHit { .. }
         | Warning::FirstTraverseLow { fixture: true, .. }
         | Warning::FirstTraverseUnderTable { .. } => CheckClass::Fixture,
-        // A level the kernel did not plan as asked (#4715) and an
-        // experimental kernel path (#4879) hold the post, and no collision
-        // law owns them: no check may pass for their operation.
+        // #6030: the station budget stopped before the rapid was probed;
+        // not a stock hit, but it holds the post. A level the kernel did
+        // not plan as asked (#4715) and an experimental kernel path (#4879)
+        // hold the post, and no collision law owns them: no check may pass
+        // for their operation.
         Warning::NonFinite { .. }
         | Warning::RestUnjudged { .. }
+        | Warning::RapidNotJudged { .. }
         | Warning::PlanIncomplete { .. }
         | Warning::KernelExperimental { .. } => CheckClass::Unjudged,
         Warning::Scallop { .. }
@@ -60,6 +63,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::EntryNotRecommended { .. }
         | Warning::EntryStandIn { .. }
         | Warning::PlungeIntoStock { .. }
+        | Warning::StandInDive { .. }
         | Warning::EngagementExceeded { .. } => CheckClass::Advisory,
     }
 }
@@ -100,6 +104,8 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::EntryStandIn { at: 0, entries: 1 },
         Warning::PlungeIntoStock { at: 0 },
         Warning::EngagementExceeded { at: 0, measured_deg: 120.0, limit_deg: 90.0 },
+        Warning::StandInDive { at: 0, dives: 1 },
+        Warning::RapidNotJudged { at: 0 },
         Warning::PlanIncomplete { at: 0, gaps: 1, x_mm: 0.0, y_mm: 0.0, z_mm: 0.0, cause: Default::default() },
         Warning::KernelExperimental { at: 0 },
     ]
@@ -143,8 +149,10 @@ mod tests {
             Warning::EntryStandIn { .. } => 26,
             Warning::PlungeIntoStock { .. } => 27,
             Warning::EngagementExceeded { .. } => 28,
-            Warning::PlanIncomplete { .. } => 29,
-            Warning::KernelExperimental { .. } => 30,
+            Warning::StandInDive { .. } => 29,
+            Warning::RapidNotJudged { .. } => 30,
+            Warning::PlanIncomplete { .. } => 31,
+            Warning::KernelExperimental { .. } => 32,
         }
     }
 

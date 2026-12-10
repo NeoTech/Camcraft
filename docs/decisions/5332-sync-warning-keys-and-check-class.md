@@ -35,3 +35,30 @@ or experimental.
 the same logic on both sides: each side added one new arm).
 
 **Cost to change.** Low: one key number and one match arm.
+
+### Second sync (2026-12-10): `main` 103e8ecb5 into the sync PR #6173
+
+**What was decided.** `main` moved `fold_warnings_located` to
+`crates/ui/src/warning_fold.rs`, the `Warning` enum to
+`crates/sim/src/verify/warning.rs` and `warning_text.rs`, and the MCP
+`finding` to `crates/app/src/mcp/job/finding.rs`, and it added
+`StandInDive` (#5730, key 232) and `RapidNotJudged` (#6030, key 233). The
+merge takes `main`'s files and adds the side's two kinds to each of them.
+`main`'s keys stay (231 `CenterCutPlunge`, 232 `StandInDive`, 233
+`RapidNotJudged`); the side's kinds take the next free keys, 234
+`PlanIncomplete` and 235 `KernelExperimental`. This replaces the key
+numbers of the first sync above; the test
+`center_cut_plunge_and_plan_incomplete_keep_their_own_groups` still pins
+the split. In `check_class.rs` the side's kinds stay `Unjudged`, next to
+`main`'s `RapidNotJudged`. The status strip of `main` (#5955) no longer has
+a status line, so the side's "Experimental" mark stands left of the batch
+fix.
+
+**Why.** Three of `main`'s kinds against two of the side's: moving the
+side's two keys changes fewer kinds, and the keys are not persisted (the
+fold is a display grouping).
+
+**Dropped.** Keeping the side's 231/232 and renumbering `main`'s three
+kinds.
+
+**Cost to change.** Low: two key numbers.
