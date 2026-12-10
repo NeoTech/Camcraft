@@ -108,6 +108,7 @@ fn finish(src: SrcRef) -> Operation {
         gap_link: camcraft_app::finishing3d::GapLink::Jump,
         waterlines: true,
         pass_start: Default::default(),
+        holder_tilt: None,
         picks: Default::default(),
     };
     let mut o = op(src, params, AreaControls::default());
