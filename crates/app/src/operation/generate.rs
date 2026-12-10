@@ -3327,7 +3327,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         frame.as_ref(),
                     )?;
                     let mut path = cut_closed(&region)?;
-                    if let Some(note) = super::material::chamfer_ride_note(cp.top_z, &params, m_gen, frame.as_ref())
+                    if let Some(note) = super::chamfer_note::chamfer_ride_note(cp.top_z, &params, m_gen, frame.as_ref())
                         && !path.notes.contains(&note)
                     {
                         path.notes.push(note);

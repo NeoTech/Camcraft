@@ -95,38 +95,6 @@ pub(super) fn standing_at(material: &Material, z: f64) -> Option<Region> {
     standing_above(material, z - 1e-3)
 }
 
-fn chamfer_ride_with_note(
-    material: &Material,
-    frame: Option<&crate::cl::TiltedFrame>,
-    width: f64,
-    angle_deg: f64,
-    z: f64,
-    oz: f64,
-) -> Result<(Region, Option<String>), GenError> {
-    let z = z - oz;
-    let corner_z = z - width * angle_deg.to_radians().tan();
-    let top = section(&material.facets, &material.bodies, z)?;
-    let wall = section(&material.facets, &material.bodies, corner_z)?;
-    // #2929: the section half way down tells a drafted wall (one
-    // straight face) from a modelled chamfer.
-    let mid = section(&material.facets, &material.bodies, (z + corner_z) * 0.5)?;
-    let lean = crate::machining2d::chamfer_wall_lean(frame, z - corner_z);
-    crate::machining2d::chamfer_ride_loops_with_note(&top, &mid, &wall, width, z - corner_z, corner_z, lean)
-}
-
-pub(super) fn chamfer_ride_note(
-    z: f64,
-    params: &OpParams,
-    material: &Material,
-    frame: Option<&crate::cl::TiltedFrame>,
-) -> Option<String> {
-    let OpParams::Chamfer2D { width, angle_deg, .. } = params else {
-        return None;
-    };
-    let oz = frame.map_or(0.0, |f| f.origin.z);
-    chamfer_ride_with_note(material, frame, *width, *angle_deg, z, oz).ok().and_then(|(_, n)| n)
-}
-
 pub(super) fn region_core(
     material: &Material,
     params: &OpParams,
@@ -258,7 +226,7 @@ fn source_region(
         // top loop itself, unchanged); a top edge with no wall within
         // the width refuses by name.
         OpParams::Chamfer2D { width, angle_deg, .. } => {
-            chamfer_ride_with_note(material, frame, *width, *angle_deg, z?, oz).map(|(r, _)| r)
+            super::chamfer_note::chamfer_ride_with_note(material, frame, *width, *angle_deg, z?, oz).map(|(r, _)| r)
         }
         // #1731: the Slot's machine area is the stadium of its EXTENDED
         // ends - the channel the pass is asked to cut. Where the
