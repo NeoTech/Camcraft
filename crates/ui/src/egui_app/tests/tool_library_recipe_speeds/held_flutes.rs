@@ -104,8 +104,10 @@ fn stating_the_flute_count_under_hold_chip_load_is_not_refused() {
     assert!(near(t.feed, 1200.0) && t.cutting.iter().all(|r| near(r.feed, 100.0)), "{:?}", t.cutting);
 }
 
-/// Pick `label` in the Flutes combo of the open tab.
+/// Pick `label` in the Flutes combo (the Tool tab's; the Recipes tab draws
+/// the same function lower down, out of the window's first view).
 fn pick_flutes(h: &mut H, label: &str) {
+    click_window_button(h, "Tool");
     library_window(h).get_by_role_and_label(Role::ComboBox, "Flutes").click();
     h.run_steps(2);
     let Some(node) = h.query_all_by_role_and_label(Role::Button, label).next() else {
