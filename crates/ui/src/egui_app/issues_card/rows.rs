@@ -106,9 +106,13 @@ impl IssueRow {
 
     /// A key that stays with the row between frames (its open state).
     pub(crate) fn key(&self) -> String {
-        // The cause is part of the key: two rows can share a fix and a subject
-        // (the reasons of one machine, #6300).
-        format!("{}:{}:{}", self.fix.label(), self.subject().unwrap_or_default(), self.cause)
+        // The label, the subject, the level and a hash of the whole cause keep
+        // two rows of one setup apart (#6185). `DefaultHasher::new()` has fixed
+        // keys, so the key is the same on each frame for the same issue.
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.cause.hash(&mut h);
+        format!("{}:{}:{}:{:016x}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word(), h.finish())
     }
 }
 
@@ -230,6 +234,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     state.checks_cache.stale_lines.retain(&live);
     setup_rows(state, &mut out);
     fixture_rows(state, &mut out);
+    super::setup_refusals::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
