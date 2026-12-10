@@ -11,7 +11,7 @@
 
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
-use camcraft_sim::geometry::Point3;
+use camcraft_sim::geometry::{Point3, Triangle};
 use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
@@ -72,6 +72,20 @@ fn holder() -> ToolGeom {
 }
 
 fn judge(path: &Toolpath, tool: &ToolGeom, region: &Region, stock: &Region) -> Vec<Warning> {
+    judge_under(path, tool, region, stock, 150.0, 0.0, None)
+}
+
+/// `cap` is the corner cap, `excess` the model excess and `solid` the
+/// stock solid the caller passes under that cap (#4816).
+fn judge_under(
+    path: &Toolpath,
+    tool: &ToolGeom,
+    region: &Region,
+    stock: &Region,
+    cap: f64,
+    excess: f64,
+    solid: Option<&[Triangle]>,
+) -> Vec<Warning> {
     let cx = VerifyContext {
         region,
         stock: Some(stock),
@@ -79,7 +93,9 @@ fn judge(path: &Toolpath, tool: &ToolGeom, region: &Region, stock: &Region) -> V
         tool,
         cutter: None,
         mode: Mode::Area,
-        stock_top_z: 150.0,
+        stock_top_z: cap,
+        model_excess: excess,
+        stock_solid: solid,
         clearance_z: 200.0,
         stock_to_leave: 0.0,
         gouge_tol: 0.01,
@@ -174,4 +190,114 @@ fn an_unreadable_axis_names_the_enclosure_and_its_slack() {
     assert!(!w.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "not a silent collision: {w:?}");
     let text = enc[0].to_string();
     assert!(text.contains("enclosure reading") && text.contains("mm past the cylinder"), "{text}");
+}
+
+/// A closed, outward prism over the rectangle, from `zb` up to the top
+/// `top(y)` (linear in y, so each face is flat).
+fn slab(x: (f64, f64), y: (f64, f64), zb: f64, top: impl Fn(f64) -> f64) -> Vec<Triangle> {
+    let b = |px: f64, py: f64| Point3::new(px, py, zb);
+    let t = |px: f64, py: f64| Point3::new(px, py, top(py));
+    let quad = |a: Point3, b: Point3, c: Point3, d: Point3| [Triangle::new(a, b, c), Triangle::new(a, c, d)];
+    let ((x0, x1), (y0, y1)) = (x, y);
+    [
+        quad(b(x0, y0), b(x0, y1), b(x1, y1), b(x1, y0)),
+        quad(t(x0, y0), t(x1, y0), t(x1, y1), t(x0, y1)),
+        quad(b(x0, y0), b(x1, y0), t(x1, y0), t(x0, y0)),
+        quad(b(x0, y1), t(x0, y1), t(x1, y1), b(x1, y1)),
+        quad(b(x0, y0), t(x0, y0), t(x0, y1), b(x0, y1)),
+        quad(b(x1, y0), b(x1, y1), t(x1, y1), t(x1, y0)),
+    ]
+    .concat()
+}
+
+fn stock_hit_at(w: &[Warning], mov: usize) -> bool {
+    w.iter().any(|w| matches!(w, Warning::ShankHit { at, part: false } if *at == mov))
+}
+
+/// #5645 review, probe A. The stock is a closed slab whose top climbs
+/// toward -Y: z = 6.9 - 0.30 y. The holder's lowest rim, at about
+/// (0, -32.32, 15.98), stands 0.6 mm inside it (the slab is at 16.60
+/// there). The solid is low under the tip and high under the band, so
+/// the disc must be the band column's own: read about the tip it
+/// acquitted this collision.
+#[test]
+fn a_leaning_holder_inside_a_sloped_stock_solid_stays_a_hit() {
+    let region = rect(-80.0, -53.0, 80.0, 250.0);
+    let stock = rect(-80.0, -51.0, 80.0, 250.0);
+    let solid = slab((-80.0, 80.0), (-51.0, 250.0), -100.0, |y| 6.9 - 0.30 * y);
+    let path = approach(Some(lean_away()));
+    let bare = judge_under(&path, &holder(), &region, &stock, 22.5, 0.0, None);
+    assert!(stock_hit_at(&bare, 1), "the corner cap convicts the feed: {bare:?}");
+    let w = judge_under(&path, &holder(), &region, &stock, 22.5, 0.0, Some(&solid));
+    assert!(stock_hit_at(&w, 1), "the rim is inside the solid: {w:?}");
+}
+
+/// Ball radius 5 under a 6 mm shank that starts 10 above the tip.
+fn wide_shank() -> ToolGeom {
+    ToolGeom {
+        radius: 5.0,
+        nose_radius: 0.0,
+        flute_len: 10.0,
+        shank_radius: 6.0,
+        shank_len: 30.0,
+        holder_radius: 6.0,
+        holder_len: 10.0,
+    }
+}
+
+/// An upright feed whose shank floor (Z 10) passes a stock wall the
+/// ball clears. The corner cap is 12, so the wall is a stock hit. The
+/// region's own wall is out of the shank's reach.
+fn upright_at_a_wall(excess: f64, solid: Option<&[Triangle]>) -> Vec<Warning> {
+    let region = rect(-40.0, -20.0, 40.0, 80.0);
+    let stock = rect(-40.0, -5.6, 40.0, 80.0);
+    let moves = vec![
+        mv(MoveKind::Plunge, Point3::new(0.0, 60.0, 160.0), Point3::new(0.0, 60.0, 0.0), None),
+        mv(MoveKind::Feed, Point3::new(0.0, 60.0, 0.0), Point3::new(0.0, 0.0, 0.0), None),
+    ];
+    let path = Toolpath { moves, ..Toolpath::default() };
+    judge_under(&path, &wide_shank(), &region, &stock, 12.0, excess, solid)
+}
+
+fn stock_box(top: f64) -> Vec<Triangle> {
+    slab((-40.0, 40.0), (-5.6, 80.0), -20.0, |_| top)
+}
+
+/// #5645 review, probe B. The stock box tops out at 9.5, under the
+/// shank floor at 10, and a true box acquits the corner cap's hit. A
+/// model excess of 2 mm lets the stock stand to 11.5: that is a 1.5 mm
+/// collision, and the hit stays. An excess that is no length keeps it.
+#[test]
+fn an_upright_shank_inside_the_stocks_excess_stays_a_hit() {
+    let solid = stock_box(9.5);
+    let bare = upright_at_a_wall(0.0, None);
+    assert!(stock_hit_at(&bare, 1), "the corner cap convicts the feed: {bare:?}");
+    let exact = upright_at_a_wall(0.0, Some(&solid));
+    assert!(shank(&exact).is_empty(), "an exact solid under the floor acquits: {exact:?}");
+    let coarse = upright_at_a_wall(2.0, Some(&solid));
+    assert!(stock_hit_at(&coarse, 1), "the stock may reach 11.5: {coarse:?}");
+    let unread = upright_at_a_wall(f64::NAN, Some(&solid));
+    assert!(stock_hit_at(&unread, 1), "no excess, no proof: {unread:?}");
+}
+
+/// #5645 review, probe C. A solid that is not a closed, finite shell
+/// reads a missing facet as air. It acquits nothing.
+#[test]
+fn an_open_or_corrupt_stock_solid_does_not_acquit() {
+    // The box without its top face: only the walls are read, at 9.5.
+    let mut open = stock_box(9.5);
+    open.drain(2..4);
+    let w = upright_at_a_wall(0.0, Some(&open));
+    assert!(stock_hit_at(&w, 1), "an open shell is no solid: {w:?}");
+    // A floor, and a top at Z 50 that one NaN vertex hides from the
+    // reading: the stock stands 40 mm over the shank floor.
+    let mut corrupt = stock_box(50.0);
+    corrupt.truncate(4);
+    for t in &mut corrupt[2..] {
+        t.a.z = f64::NAN;
+    }
+    let w = upright_at_a_wall(0.0, Some(&corrupt));
+    assert!(stock_hit_at(&w, 1), "a NaN vertex is no solid: {w:?}");
+    let w = upright_at_a_wall(0.0, Some(&[]));
+    assert!(stock_hit_at(&w, 1), "no facets, no solid: {w:?}");
 }

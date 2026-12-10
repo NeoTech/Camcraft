@@ -1,5 +1,7 @@
 //! Issue #1091: generate's wiring of `verify::acquit_by_stock_top` - a vertical dive the column law convicted against the stock's highest point is re-read against the stock and part solids under the tool; our own reading of the shop rule "never rapid into uncut stock", no vendor material consulted.
 
+use std::borrow::Cow;
+
 use crate::cl::Toolpath;
 use crate::geometry::Triangle;
 use crate::tools::ToolGeom;
@@ -31,4 +33,49 @@ pub(super) fn acquit(
         return;
     }
     verify::acquit_by_stock_top(path, mode, &[stock, part], tool, Z_TOL, excess, warns);
+}
+
+/// #4816: the stock solid a tilted plane's shank law may read under its
+/// corner cap (`VerifyContext::stock_solid`), in the plane's frame.
+/// `judged` is the judged stock's facets in that frame, and `stock_box`
+/// builds the stock box there for a stock that has no facets (a box or a
+/// cylinder: the box is the solid, or holds it). An unknown stock chord
+/// (#1056, `model_fidelity::stock_fidelity_known`) gives no solid, and
+/// never the box in its place: the corner cap stands and the hit stays.
+/// The sim gates what is passed here once more (closed shell, excess).
+pub(super) fn tilted_solid<'a>(
+    judged: Option<&'a [Triangle]>,
+    fidelity_known: bool,
+    stock_box: impl FnOnce() -> Option<Vec<Triangle>>,
+) -> Option<Cow<'a, [Triangle]>> {
+    if !fidelity_known {
+        return None;
+    }
+    match judged {
+        Some(s) if !s.is_empty() => Some(Cow::Borrowed(s)),
+        _ => stock_box().filter(|s| !s.is_empty()).map(Cow::Owned),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tilted_solid;
+    use crate::geometry::{Point3, cube};
+
+    /// #5645 review: a stock whose chord is unknown is no solid to acquit
+    /// against, and the box does not stand in for it.
+    #[test]
+    fn an_unknown_stock_chord_passes_no_solid_and_no_box() {
+        let mesh = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0));
+        let facets = mesh.facets.to_vec();
+        let boxed = || Some(facets.clone());
+        assert!(tilted_solid(Some(&facets), false, boxed).is_none());
+        assert!(tilted_solid(Some(&[]), false, boxed).is_none());
+        assert!(tilted_solid(None, false, boxed).is_none());
+        // Known: the judged stock, or the box for a stock with no facets.
+        assert_eq!(tilted_solid(Some(&facets[..2]), true, boxed).map(|s| s.len()), Some(2));
+        assert_eq!(tilted_solid(None, true, boxed).map(|s| s.len()), Some(facets.len()));
+        assert!(tilted_solid(None, true, || Some(Vec::new())).is_none());
+        assert!(tilted_solid(None, true, || None).is_none());
+    }
 }

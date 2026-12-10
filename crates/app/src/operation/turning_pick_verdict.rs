@@ -110,6 +110,7 @@ pub(super) fn refusal(params: &OpParams, path: &Toolpath, warnings: &[Warning], 
             | Warning::RapidInPart { .. }
             | Warning::Gouge { .. }
             | Warning::ShankHit { .. }
+            | Warning::ShankEnclosure { .. }
             | Warning::SweepHit { .. }
             | Warning::FixtureHit { .. }
             | Warning::HolderHit { .. }

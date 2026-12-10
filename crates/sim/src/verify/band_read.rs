@@ -89,41 +89,24 @@ pub(super) fn on_sample(
     surface: f64,
     part: bool,
 ) -> Slot {
-    let Some(a) = axis else {
-        return if h0 < surface {
-            slot.raise_real(part)
-        } else {
-            slot
-        };
-    };
-    // No band to read the cylinder from: the column stands, so the
-    // sample fails closed as a column meeting, the same as no axis.
-    let Some((above, band_r, band_len)) = band else {
-        return if h0 < surface {
-            slot.raise_real(part)
-        } else {
-            slot
-        };
+    // A column floor at or above the surface meets nothing, whatever
+    // the reading.
+    if h0.is_nan() || surface.is_nan() || h0 >= surface {
+        return slot;
+    }
+    // Upright (no axis) is its column. A leaning axis with no band to
+    // read the cylinder from fails closed the same way: the column
+    // stands, and the sample is a column meeting.
+    let (Some(a), Some((above, band_r, band_len))) = (axis, band) else {
+        return slot.raise_real(part);
     };
     match tilt_band::line_meets(&a, above, band_r + grow, band_len, dx, dy) {
         LineMeet::Miss => slot,
-        LineMeet::Hit { .. } => {
-            // The sample's own line can stand clear while the band's
-            // lowest rim is inside the face (#1303). A meeting is read
-            // at that rim (`h0`). A line the cylinder misses never is.
-            if h0 < surface {
-                slot.raise_real(part)
-            } else {
-                slot
-            }
-        }
-        LineMeet::Enclosure { over_mm } => {
-            if h0 < surface {
-                slot.raise_enclosure(part, over_mm)
-            } else {
-                slot
-            }
-        }
+        // The sample's own line can stand clear while the band's lowest
+        // rim is inside the face (#1303). A meeting is read at that rim
+        // (`h0`). A line the cylinder misses never is.
+        LineMeet::Hit { .. } => slot.raise_real(part),
+        LineMeet::Enclosure { over_mm } => slot.raise_enclosure(part, over_mm),
     }
 }
 

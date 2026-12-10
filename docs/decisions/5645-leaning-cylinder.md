@@ -25,6 +25,13 @@
   dropped only when the whole band disc stands above the solid
   (#4816). A miss of that reading keeps the hit. No solid: the corner
   cap stands, and can only over-report.
+- That drop goes through one guard (`verify::solid_cap`), and any
+  doubt keeps the hit. The solid must be one closed, finite shell. The
+  model excess must be a finite length, and it widens the disc and
+  raises the solid's top. The move must have reach points. The disc is
+  the band column's own, centred at the tip plus the column's offset.
+  The app passes no solid, and not the stock box in its place, when
+  the stock's chord is unknown (`stock_top_law::tilted_solid`).
 - A leaning sample with no band to read fails closed: the column
   stands and a floor inside the face is a hit, as with no axis. No
   caller reaches this today; it was a silent pass.
@@ -63,6 +70,13 @@
   and the cylinder misses, so the cylinder test on those samples is
   the reading. A solid pass would not see a height-field wall that
   has no mesh.
+- Reading the solid's top in a disc about the tip, with no check of
+  the shell, the excess or the stock's chord (the first form of the
+  #4816 drop). The review showed three real collisions it acquitted: a
+  leaning holder 0.6 mm inside a sloped slab, a shank inside a 2 mm
+  model excess, and an open or NaN stock mesh. A guard in each caller
+  was dropped too: one guard in the sim cannot be skipped by a new
+  caller.
 - Reporting every leaning column hit as an enclosure. A meeting the
   cylinder confirms is a collision, and the existing pins say so.
 

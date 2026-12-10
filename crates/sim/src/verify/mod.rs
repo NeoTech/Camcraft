@@ -252,6 +252,8 @@ mod disc_index_tests;
 mod band_read;
 mod sample_batch;
 mod sample_close;
+// #4816: the one guard of the stock-solid acquittal.
+mod solid_cap;
 mod rest;
 // #3831: the prismatic Z slabs a ramped path sections once.
 mod slab;

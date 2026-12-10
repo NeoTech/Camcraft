@@ -6,6 +6,7 @@ use super::band_read::{self, Slot};
 use super::reach_points::reach_cut;
 use super::rest::Rest;
 use super::sample_batch::{MoveHits, band_column};
+use super::solid_cap::SolidCap;
 use super::types::{VerifyContext, Warning};
 use super::upright::is_upright;
 use crate::cl::{MoveKind, Toolpath};
@@ -29,6 +30,7 @@ pub(super) fn close_moves(
     shanked: &mut Vec<usize>,
     shanked_part: &mut Vec<usize>,
 ) {
+    let cap = SolidCap::of(stock_solid, cx.model_excess);
     for (i, m) in path.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid {
             continue;
@@ -68,15 +70,10 @@ pub(super) fn close_moves(
                     hit = Slot::Stock;
                 }
                 // #4816: the corner cap convicted this band. Drop the
-                // stock hit only when every reach point's disc stands
-                // above the solid. A miss of that reading keeps the hit.
+                // stock hit only when the one guard proves the band's
+                // column stands above the solid. Any doubt keeps the hit.
                 if matches!(hit, Slot::Stock)
-                    && let Some(solid) = stock_solid
-                    && pts.iter().all(|&(p, z)| {
-                        let h0 = z + col.lo - col.dip;
-                        super::prior_leave::part_top_in_disc(solid, p.x, p.y, col.r_band + grow)
-                            .is_some_and(|top| top <= h0)
-                    })
+                    && cap.as_ref().is_some_and(|c| c.clears(pts, &col, grow))
                 {
                     hit = Slot::Open;
                 }
