@@ -34,10 +34,11 @@ fn add_material_copies_the_default_row_and_keeps_the_hold() {
 fn said(rpm0: f64, t: &ToolUi) -> Option<String> {
     let ctx = egui::Context::default();
     let mut out = None;
-    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+    let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
         held::kind_switched(ui, t, rpm0);
         out = ui.data(|d| d.get_temp::<Notice>(held::notice_id())).map(|n| n.text.to_string());
     });
+    full.textures_delta.clear();
     out
 }
 
