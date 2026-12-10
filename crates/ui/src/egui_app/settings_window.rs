@@ -239,7 +239,7 @@ const PAGES: &[Page<State>] = &[
 ];
 
 /// Theme and colour vision. A pick runs the same `SelectTheme` /
-/// `SelectColorVision` that the Theme door queues (theme_drop.rs), at
+/// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
 /// once (`State::settings_pick`).
 fn appearance(ui: &mut Ui, state: &mut State) {
     let theme = theme_of(&state.world);

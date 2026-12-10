@@ -117,6 +117,16 @@ held**, because the rings still undergo verification. A collision or
 gouge warning still blocks posting. To change the plan, inspect the named
 area and adjust its strategy or parameters, then regenerate.
 
+**Links beside leftover stock.** Where an earlier operation left stock on a
+wall (for example a stock to leave, or a tool too wide for a corner), a
+link that goes down beside that wall does not rapid through it. It
+rapids down to just above the leftover stock and goes on at the plunge
+feed, on the same line. With a ball or bull-nose tool, the corner of the
+tool counts as well: a rapid whose rounded corner would sweep through the
+leftover stock beside the wall is fed in the same way. The path notes say
+so, and Verify refuses by name a rapid through such stock that is still
+left in a program.
+
 **Common refusals:** "nothing to cut: the model fills the pocket at every
 level"; "nothing left to cut - the operations ahead in the program already
 machined this area"; "helix radius must be positive and at most the tool
@@ -259,6 +269,23 @@ The operation warns that the steep flanks remain uncut. Check the
 remaining stock before the next operation. Generation refuses the
 operation if there is no shallow cut. Waterline, Blend and Morph
 require the rings.
+
+**Fill openings** is **Off** by default: the path follows the model,
+holes and all. Give it a width, and closed holes and pockets that a disk of
+that width cannot enter are covered with a lid at their rim, so the passes
+fly over them and their walls stay uncut. The lid follows the surrounding
+surface across the opening, so the passes stay smooth over it. Where the
+rim is too tall, too wide or has too few points for that fit, the opening
+keeps a flat lid, and the path note says how many did. The gouge check
+still uses the real model. Geodesic, Pencil and Corner cannot fill
+openings and are refused by name; clear **Fill openings** or pick another
+pattern.
+
+With **Ramp ring entries** on, a ring ramp that cannot be made refuses the
+operation; it is not replaced by a straight plunge, because nothing proves
+that the plunge clears the remaining stock. The refusal names the height of
+the refused ramp ("ramp entry at z ... refused"). Use a proved clear
+approach or another finishing strategy.
 
 **Gap link** (`gap_link`) chooses how 3D Finish crosses a gap between
 surface runs. **Jump**, the default, keeps the retract hop. **Straight**

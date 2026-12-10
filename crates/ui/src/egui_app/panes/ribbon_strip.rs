@@ -222,19 +222,8 @@ fn doors(ui: &mut Ui, state: &mut State, pal: &Tokens, base: egui::Id, drawn: &R
             }
         }
     }
-    // The Theme door's dropdown (#441): theme_drop.rs, same popup law.
-    if state.ribbon_theme_open {
-        match anchor(Cmd::Theme) {
-            None => {
-                diag_warn!("ribbon: closing a theme list whose button is gone");
-                state.ribbon_theme_open = false;
-            }
-            Some(button) => {
-                let rows = crate::egui_app::theme_drop::rows_of(state, button, body, pal);
-                crate::egui_app::theme_drop::show(ui, state, pal, base.with("theme-drop"), button, &rows);
-            }
-        }
-    }
+    // The Theme door's dropdown (#441): the kit's menu popup, theme_door.rs.
+    super::theme_door::draw(ui, state, base.with("theme-drop"), anchor(Cmd::Theme), body);
     // The recent-files lists under Open and Model (#662): recent_drop.rs.
     crate::egui_app::recent_drop::draw(ui, state, base.with("recent-drop"), &drawn.anchors, body);
 }

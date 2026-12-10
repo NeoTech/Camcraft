@@ -6,8 +6,11 @@
 //! and the script sees a catchable `Error` whose text is the reason.
 
 use super::{arg_opt, arg_str, inventory, only_keys, Env};
+// #6127: the verb lives in its own module; callers keep `api::v_generate`, and
+// the MCP background lane shares its refusal text.
+pub(crate) use super::generate::{outcome_text, v_generate};
 
-use crate::commands::{GenerateOperation, History, ImportMode, ImportModel, ImportTools};
+use crate::commands::{History, ImportMode, ImportModel, ImportTools};
 use crate::model;
 use crate::operation::OpStatus;
 use crate::posting;
@@ -240,28 +243,6 @@ pub(crate) fn import_tools(
 /// `cam.operations()` - the tree's own order, one row per operation.
 pub(crate) fn v_operations(env: &mut Env, _args: Vec<Value>) -> Result<Value, String> {
     Ok(ops_view(env))
-}
-
-/// `cam.generate(...names)` - bring the job current. No names runs
-/// every operation that is not Ok when reached in program order,
-/// including operations made Stale by an earlier generation in this call;
-/// named operations regenerate whatever their status, the way
-/// the app's Generate button does. Each one rides its own
-/// GenerateOperation command: a mid-run refusal names the operation
-/// and leaves the generations before it real and undoable, exactly as
-/// in the app.
-pub(crate) fn v_generate(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
-    let targets = generate_targets(env, &args)?;
-    let mut done = Vec::with_capacity(targets.len());
-    for (name, entity) in targets {
-        if args.is_empty() && crate::operation::status_of(&env.world, &entity) == OpStatus::Ok {
-            continue;
-        }
-        let cmd = GenerateOperation::new(&env.world, &name).map_err(|e| refusal_text(&name, &e))?;
-        env.history.execute(&env.world, cmd);
-        done.push(op_view(env, &name, &entity, false));
-    }
-    Ok(Value::Array(done))
 }
 
 /// The operations a `generate` call runs, in program order: every one

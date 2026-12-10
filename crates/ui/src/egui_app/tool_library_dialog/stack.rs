@@ -221,6 +221,13 @@ pub(crate) fn overhang_text(overhang: Option<(f64, Option<f64>)>) -> Option<Stri
     })
 }
 
+/// Non-blocking overhang/grip warning for the innermost bore seat (#5828).
+pub(crate) fn overhang_warning_text(seat: Option<(f64, f64, Option<f64>)>) -> Option<String> {
+    let (overhang_mm, in_bore_mm, shank_d) = seat?;
+    let warnings = camcraft_app::tool_assembly::seat_warnings(overhang_mm, in_bore_mm, shank_d);
+    (!warnings.is_empty()).then(|| format!("Warning: {}", warnings.join("; ")))
+}
+
 /// The resolver's values for the shown stack, read-only.
 fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied: bool) {
     match values {
@@ -234,6 +241,9 @@ fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied
                     ui.label(format!("{ORIENTATION}: {}", l.orientation.map_or_else(|| "-".to_owned(), |q| q.to_string())));
                     if let Some(text) = overhang_text(l.overhang) {
                         ui.label(text);
+                    }
+                    if let Some(warn) = overhang_warning_text(l.overhang_seat) {
+                        ui.colored_label(crate::egui_app::theme::current().warn_ink, warn);
                     }
                 } else {
                     ui.label(format!("{DIAMETER}: {:.3} mm", v.diameter));

@@ -325,6 +325,10 @@ output and returns success even when the engine reports warnings.
 Warnings go to stderr, or to `--log` when supplied. A log is written only
 when warnings exist, so an old log can be stale; use fresh paths for each
 run. Parse, script, option, and file errors return failure.
+The tool writes the program, the log and the trace to a temporary file
+beside the target and then renames it over the target. If a write fails,
+the error names the file, and a program that was already at that path
+stays as it was: no half-written program is left under its name.
 Do not send this debugging output to a machine as a verified program.
 
 ## Small complete example
