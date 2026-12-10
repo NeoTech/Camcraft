@@ -31,3 +31,13 @@ in; filling them from tool and material data is left (issue stays open).
 **Dropped.** A "stale" mark on every value (the line is shown only while
 its row still stands, else the plain rule reads in its place); high-feed
 mill rules and tool snapshots (not in this PR).
+
+**Added after pre-review.** The flute count combo of the Tool tab and of
+the Recipes tab both keep the held value (one function, `flutes_row`). A
+flute edit of a row that has no chip load (flutes not stated, or rpm 0)
+states the count and keeps the feed: there is no chip load to hold. An
+rpm edit of such a row stays refused. "Suggest feeds and speeds" sets the
+rpm and the feed together from the cutting table, so no hold applies; the
+status line says "rpm and feed set". The row lists are built only when
+the flute count changes, never per frame (pinned by a count over 30 idle
+frames). Add material and Copy write whole rows and keep no value.

@@ -8,6 +8,7 @@
 //! command history; no HSMWorks material involved.
 
 // #6137: the held value (feed or chip load).
+mod held_flutes;
 mod held_value;
 
 use super::tool_library_editor::{H, click_window_button, draft, library_window, open_in_window, tool};

@@ -9,6 +9,8 @@
 //! Provenance: the handbook relation F = fz x z x n (`recipes_fill`); no
 //! HSMWorks material involved.
 
+use std::sync::Arc;
+
 use egui::{RichText, Ui};
 
 use camcraft_app::tool_cutting_rows::CuttingRow;
@@ -70,6 +72,9 @@ pub(crate) fn apply(held: Held, before: (f64, f64, Option<u32>), rpm: f64, flute
     let r = match held {
         Held::Feed => check(f0),
         Held::ChipLoad => match (feed_per_tooth(f0, r0, z0), flutes.filter(|z| *z > 0)) {
+            // A flute edit of a row with no chip load yet (flutes not stated, or rpm 0)
+            // states the count: there is no chip load to hold, the feed stays.
+            (None, Some(_)) if rpm == r0 => check(f0),
             (None, _) => Err("Chip load is held but the row has no chip load before the edit".to_owned()),
             (Some(_), None) => Err("Chip load is held but the flute count is not stated".to_owned()),
             (Some(_), _) if rpm <= 0.0 || rpm.is_nan() => Err("Chip load is held but the spindle rpm is not above zero".to_owned()),
@@ -96,13 +101,13 @@ pub(crate) struct Notice {
     pub rpm: f64,
     pub feed: f64,
     pub flutes: Option<u32>,
-    pub text: String,
+    pub text: Arc<str>,
 }
 
 fn held_id() -> egui::Id {
     egui::Id::unique("recipes_held_choice")
 }
-fn notice_id() -> egui::Id {
+pub(crate) fn notice_id() -> egui::Id {
     egui::Id::unique("recipes_held_notice")
 }
 
@@ -110,45 +115,65 @@ pub(crate) fn held(ui: &Ui) -> Held {
     ui.data(|d| d.get_temp::<Held>(held_id())).unwrap_or_default()
 }
 
+pub(crate) fn set_held(ui: &Ui, h: Held) {
+    ui.data_mut(|d| d.insert_temp(held_id(), h));
+}
+
 pub(crate) fn set_notice(ui: &Ui, n: Notice) {
     ui.data_mut(|d| d.insert_temp(notice_id(), n));
 }
 
 /// The choice and the line under it. A notice of a row that no longer
-/// stands is dropped (stale); the plain rule reads in its place.
-pub(crate) fn strip(ui: &mut Ui, rows: &[(f64, f64)], flutes: Option<u32>) {
+/// stands is dropped (stale); the plain rule reads in its place. No row
+/// list is built: the row check walks the draft.
+pub(crate) fn strip(ui: &mut Ui, t: &ToolUi) {
     let mut h = held(ui);
     ui.horizontal(|ui| {
         ui.selectable_value(&mut h, Held::Feed, "Hold feed").on_hover_text("an rpm or flute edit keeps the feed; the chip load follows");
         ui.selectable_value(&mut h, Held::ChipLoad, "Hold chip load")
             .on_hover_text("an rpm or flute edit keeps the chip load; the feed follows");
     });
-    ui.data_mut(|d| d.insert_temp(held_id(), h));
+    set_held(ui, h);
     let notice = ui.data(|d| d.get_temp::<Notice>(notice_id()));
-    let live = notice.filter(|n| n.flutes == flutes && rows.iter().any(|r| r.0 == n.rpm && r.1 == n.feed));
+    let live = notice.filter(|n| n.flutes == t.flutes && stands(t, n.rpm, n.feed));
     if live.is_none() {
         ui.data_mut(|d| d.remove::<Notice>(notice_id()));
     }
-    let text = live.map_or_else(
+    let text: Arc<str> = live.map_or_else(
         || match h {
-            Held::Feed => "An rpm or flute edit keeps the feed; the chip load follows.".to_owned(),
-            Held::ChipLoad => "An rpm or flute edit keeps the chip load; the feed follows.".to_owned(),
+            Held::Feed => Arc::from("An rpm or flute edit keeps the feed; the chip load follows."),
+            Held::ChipLoad => Arc::from("An rpm or flute edit keeps the chip load; the feed follows."),
         },
         |n| n.text,
     );
-    ui.label(RichText::new(text).weak());
+    ui.label(RichText::new(&*text).weak());
+}
+
+/// Whether a drawn row has this rpm and feed (the order of `held_rows`).
+fn stands(t: &ToolUi, rpm: f64, feed: f64) -> bool {
+    let lead = !t.cutting.iter().any(CuttingRow::is_unknown) && t.rpm == rpm && t.feed == feed;
+    lead || t.cutting.iter().filter(|r| !r.is_recipe()).any(|r| r.rpm == rpm && r.feed == feed)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Row snapshots built on this thread (the per-frame pin counts them).
+    pub(crate) static ROW_BUILDS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// The (rpm, feed) of each drawn row, top down: the default row first
-/// when the draft stores no Unknown row, then the plain rows.
+/// when the draft stores no Unknown row, then the plain rows. Built only
+/// when the flute count changed, never per frame.
 #[must_use]
 pub(crate) fn held_rows(t: &ToolUi) -> Vec<(f64, f64)> {
+    #[cfg(test)]
+    ROW_BUILDS.with(|c| c.set(c.get() + 1));
     let lead = (!t.cutting.iter().any(CuttingRow::is_unknown)).then_some((t.rpm, t.feed));
     lead.into_iter().chain(t.cutting.iter().filter(|r| !r.is_recipe()).map(|r| (r.rpm, r.feed))).collect()
 }
 
 fn notice(ui: &Ui, rpm: f64, feed: f64, flutes: Option<u32>, text: String) {
-    set_notice(ui, Notice { rpm, feed, flutes, text });
+    set_notice(ui, Notice { rpm, feed, flutes, text: text.into() });
 }
 
 /// One row after the user edited its rpm (the feed as it was): keep the
@@ -167,6 +192,15 @@ pub(crate) fn held_edit(ui: &Ui, choice: Held, before: (f64, f64, Option<u32>), 
             row.rpm = rpm0;
             notice(ui, rpm0, feed0, z, format!("Refused: {why}. The rpm stays."));
         }
+    }
+}
+
+/// A flute count edit of the draft: when it moved from `z0`, every row
+/// keeps the held value. No rows are read while the count stands.
+pub(crate) fn flutes_after(ui: &Ui, t: &mut ToolUi, z0: Option<u32>, u: Unit) {
+    if t.flutes != z0 {
+        let rows0 = held_rows(t);
+        held_flutes(ui, t, &rows0, z0, u);
     }
 }
 
@@ -250,6 +284,19 @@ mod tests {
         assert!(matches!(apply(Held::ChipLoad, (0.0, 120.0, Some(4)), 500.0, Some(4), NO), Outcome::Refused(w) if w.contains("before the edit")));
         assert!(matches!(apply(Held::Feed, b, f64::NAN, Some(4), NO), Outcome::Refused(_)));
         assert!(matches!(apply(Held::Feed, b, -5.0, Some(4), NO), Outcome::Refused(_)));
+    }
+
+    #[test]
+    fn a_flute_edit_of_a_row_with_no_chip_load_states_the_count_and_keeps_the_feed() {
+        // Flutes were not stated: Hold chip load has nothing to hold, the count is set.
+        let o = apply(Held::ChipLoad, (1000.0, 120.0, None), 1000.0, Some(4), NO);
+        assert_eq!(done(o), (120.0, Some(0.03)));
+        // A row at rpm 0 keeps its feed through a flute edit.
+        let o = apply(Held::ChipLoad, (0.0, 120.0, Some(4)), 0.0, Some(2), NO);
+        assert_eq!(done(o), (120.0, None));
+        // An rpm edit of such a row stays refused, by name.
+        let o = apply(Held::ChipLoad, (1000.0, 120.0, None), 500.0, Some(4), NO);
+        assert!(matches!(o, Outcome::Refused(w) if w.contains("before the edit")));
     }
 
     #[test]
