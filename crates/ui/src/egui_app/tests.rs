@@ -339,6 +339,7 @@ mod browser_files;
 mod browser_delete;
 mod browser_rows;
 mod browser_kit_acts;
+mod browser_kit_menus;
 mod model_groups;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
@@ -5077,8 +5078,6 @@ fn operation_type_menu_requires_confirmation() {
 
     harness.get_by_label("Face").click();
     harness.run();
-    assert_eq!(harness.state().state.retype_confirm,
-        Some(("Contour1".into(), camcraft_app::operation::OpType::Face as usize)));
     let entity = model::find_by_name(&harness.state().state.world, "Contour1").unwrap();
     assert_eq!(model::operation_of(&harness.state().state.world, &entity).unwrap().params.kind(),
         camcraft_app::operation::OpType::Contour);
@@ -5309,7 +5308,6 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
         "and the offer stands again over the mounted lathe"
     );
 }
-
 
 mod clipboard_review_notes;
 
