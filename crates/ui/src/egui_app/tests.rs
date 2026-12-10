@@ -279,6 +279,8 @@ mod setup_eye;
 mod program_entry;
 // #2055: "Do not touch" protected faces/edges in Boundaries.
 mod do_not_touch;
+// #3346: the "Do not touch" viewport marks cache (split from do_not_touch).
+mod do_not_touch_marks;
 // #3349: Engrave takes "Do not touch" protected faces/edges.
 mod do_not_touch_engrave;
 // #3335: real viewport clicks into the "Do not touch" group.
