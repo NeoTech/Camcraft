@@ -78,5 +78,56 @@ pub(super) fn auto_side_of_picks(
         None => m.facets,
     };
     let rings = Region::new(loops.to_vec())?;
-    machining2d::auto_side(&rings, &facets, &m.bodies, || silhouette(&facets), lo, hi)
+    let pieces = split_pieces(rings.loops())?;
+    if pieces.len() <= 1 {
+        return machining2d::auto_side(&rings, &facets, &m.bodies, || silhouette(&facets), lo, hi);
+    }
+    let mut plan: Option<Option<Region>> = None;
+    let mut agreed: Option<machining2d::AutoSide> = None;
+    for piece in pieces {
+        let side = machining2d::auto_side(
+            &piece,
+            &facets,
+            &m.bodies,
+            || plan.get_or_insert_with(|| silhouette(&facets)).clone(),
+            lo,
+            hi,
+        )?;
+        match (&agreed, &side) {
+            (_, machining2d::AutoSide::Undecided(_)) => return Ok(side),
+            (None, _) => agreed = Some(side),
+            (Some(prev), next) if prev != next => {
+                return Ok(machining2d::AutoSide::Undecided(
+                    "the picked edges need different sides; pick them in separate operations".into(),
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(agreed.unwrap_or(machining2d::AutoSide::Outside))
+}
+
+/// Group normalized `Region` loops into one `Region` per outer ring together with any holes nested inside it.
+fn split_pieces(loops: &[Loop]) -> Result<Vec<Region>, GenError> {
+    let mut outers: Vec<(f64, Region, Vec<Loop>)> = Vec::new();
+    let mut holes: Vec<&Loop> = Vec::new();
+    for l in loops {
+        if l.is_ccw() {
+            let r = Region::new(vec![l.clone()])?;
+            outers.push((r.area().abs(), r, vec![l.clone()]));
+        } else {
+            holes.push(l);
+        }
+    }
+    if outers.len() <= 1 {
+        return Ok(Vec::new());
+    }
+    outers.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for h in holes {
+        let Some(&pt) = h.points().first() else { continue };
+        if let Some((_, _, group)) = outers.iter_mut().find(|(_, r, _)| r.contains(pt)) {
+            group.push(h.clone());
+        }
+    }
+    outers.into_iter().map(|(_, _, group)| Ok(Region::new(group)?)).collect()
 }
