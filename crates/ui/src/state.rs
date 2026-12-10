@@ -2135,14 +2135,11 @@ pub struct State {
     pub setup_name_draft: String,
     /// The window's pending dock ask (see [`PanelSetupAsk`]).
     pub panel_setup_ask: Option<PanelSetupAsk>,
-    /// The browser row whose retype menu stands open (M9.1): the op's
-    /// name, anchored to its row and recomputed per frame like the
-    /// ribbon's dropdowns - a frame fact, not a document fact; the
-    /// draw retires it on any choice, outside press, or a row whose
-    /// operation is gone.
+    /// The browser row whose menu was opened last (M9.1, #5952): the kit's
+    /// Browser draws and closes the menu itself, so this is the target
+    /// that its picks act on - a frame fact, not a document fact; a pick
+    /// retires it.
     pub tree_menu: Option<TreeMenuTarget>,
-    /// A type change chosen once in the operation menu; a second click confirms it.
-    pub retype_confirm: Option<(String, usize)>,
     /// Inline rename editor: stable key and current draft.
     pub rename_draft: Option<(String, String)>,
     /// The kit Browser's drag, cursor and search (#5952); gesture state only.
@@ -2666,7 +2663,6 @@ impl State {
             setup_name_draft: String::new(),
             panel_setup_ask: None,
             tree_menu: None,
-            retype_confirm: None,
             rename_draft: None,
             browser: solidcraft_ui_kit::browser::BrowserState::default(),
             pending: VecDeque::new(),
