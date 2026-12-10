@@ -104,17 +104,34 @@ fn now_and_before(world: &World, params: &OpParams) -> (GenStamp, GenStamp) {
     (now, old.expect("digest"))
 }
 
-/// The committed wrapped rough skips Z9.3..Z0.3 and its posted cuts sit
-/// on the 10.3 mm allowance cylinder, with stock outside the 10 mm skin.
-/// A fresh generate refuses that by name. Generate does not record the
-/// failure; the command is the refusal, and the ghost is the wrapped path.
+/// The committed wrapped rough (stepdown 0.25, leave 0.1) cuts a level at
+/// the 9.85 mm radius in the groove, under the 10 mm skin: a fresh generate
+/// reads ok. With the stepdown 1.0 and the leave 0.3 that the case had
+/// before, the levels Z9.3..Z0.3 skip and the cuts sit on the 10.3 mm
+/// allowance cylinder, with stock outside the 10 mm skin. A fresh generate
+/// refuses that by name. Generate does not record the failure; the command
+/// is the refusal, and the ghost is the wrapped path.
 #[test]
-fn the_wrapped_catalog_rough_refuses_while_stock_stands() {
+fn the_wrapped_catalog_rough_cuts_in_the_groove_and_refuses_with_its_old_levels() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/catalog/multiaxis/wrapped/wrapped.camproj");
     let world = crate::world::new_world();
     let notes = crate::project::load_noted(&world, &path).expect("the wrapped catalog loads");
     assert!(notes.is_empty(), "{notes:?}");
+    if let Err(err) = crate::commands::GenerateOperation::new(&world, "Wrap rough") {
+        panic!("the committed Wrap rough cuts beside the model: {err:?}");
+    }
+    let rough = crate::model::find_by_name(&world, "Wrap rough").expect("Wrap rough");
+    let mut params = crate::model::operation_of(&world, &rough).expect("operation").params;
+    match &mut params {
+        OpParams::RotaryOffset { stepdown, stock_to_leave, .. } => {
+            assert_eq!((*stepdown, *stock_to_leave), (0.25, 0.1), "the case's levels");
+            (*stepdown, *stock_to_leave) = (1.0, 0.3);
+        }
+        other => panic!("Wrap rough is a Rotary Offset, got {other:?}"),
+    }
+    let edit = crate::commands::EditOperationParams::new(&world, "Wrap rough", params).expect("edit");
+    History::default().execute(&world, edit);
     let err = match crate::commands::GenerateOperation::new(&world, "Wrap rough") {
         Err(err) => err,
         Ok(_) => panic!("Wrap rough refuses"),
