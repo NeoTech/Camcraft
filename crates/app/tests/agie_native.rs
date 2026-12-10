@@ -34,6 +34,8 @@ mod opening;
 mod quality;
 #[path = "agie_native/reentrant.rs"]
 mod reentrant;
+#[path = "agie_native/separation_gap.rs"]
+mod separation_gap;
 #[path = "agie_native/tangent.rs"]
 mod tangent;
 
