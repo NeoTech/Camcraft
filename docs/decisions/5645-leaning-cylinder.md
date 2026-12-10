@@ -25,6 +25,17 @@
   dropped only when the whole band disc stands above the solid
   (#4816). A miss of that reading keeps the hit. No solid: the corner
   cap stands, and can only over-report.
+- This change is partial work on #5645 (`Refs #5645`, not a fix), so
+  the issue stays open. Two parts of its done-means are not met here:
+  - The issue's own reproduction, a single feed that leans 10° along
+    the wall and clears it by 3 mm, is still refused. Law (c) now
+    acquits it, and law (c3) still reads the swing from upright to
+    the lean as the column. The pins hold the pose with a plunge
+    first, so they do not reach (c3).
+  - The CM-0600-90 chamfer pin flags moves 2-6 and 9, not 1-6 and 9.
+    Move 1, the plunge, is clear on `main` too. Whether it is a real
+    hit, or the pin in the done-means changes, is for the owner on
+    #5645.
 
 **Why**
 
@@ -35,6 +46,10 @@
 - A wall the cylinder does reach, including a shank a little wider
   than the ball, must still convict. The cylinder test fails closed
   on a graze.
+- A PR that closes an issue meets its done-means. This one does not
+  meet the two parts above, so it refers to #5645 and leaves it open
+  with a record of what remains. Extending the cylinder test to (c3)
+  is a change to a second safety law, and it gets its own review.
 
 **What was considered and dropped**
 
