@@ -14,6 +14,7 @@ mod controls;
 pub(crate) mod guide;
 mod row_name;
 mod form;
+mod kit_row;
 mod scroll_gutter;
 mod searchable_combo;
 mod solidcraft;

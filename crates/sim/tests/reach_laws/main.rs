@@ -6,6 +6,8 @@ mod axis_door;
 mod leaning_holder;
 mod envelope_lateral_rapid;
 mod flute_reach;
+mod kerf_helix;
+mod kerf_reach;
 mod midmove_pose;
 mod midturn_hidden_backstop;
 mod midturn_swept_band;
