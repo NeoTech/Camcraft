@@ -23,6 +23,8 @@ mod jobs_agree;
 mod notices;
 // #5953: the pill and the kit words, in their own file.
 pub(super) mod pill;
+// #6185: one state word, the reason in the card, the pill tooltip.
+mod state_words;
 
 fn rows_of(h: &H) -> Vec<rows::IssueRow> {
     rows::collect(&h.state().state)
