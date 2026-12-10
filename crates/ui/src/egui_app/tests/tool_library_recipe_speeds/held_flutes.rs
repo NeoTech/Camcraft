@@ -25,12 +25,10 @@ fn in_ui<R>(f: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let ctx = egui::Context::default();
     let mut f = Some(f);
     let mut out = None;
-    let _ = ctx.run(egui::RawInput::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            if let Some(f) = f.take() {
-                out = Some(f(ui));
-            }
-        });
+    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        if let Some(f) = f.take() {
+            out = Some(f(ui));
+        }
     });
     match out {
         Some(r) => r,
@@ -110,7 +108,7 @@ fn stating_the_flute_count_under_hold_chip_load_is_not_refused() {
 fn pick_flutes(h: &mut H, label: &str) {
     library_window(h).get_by_role_and_label(Role::ComboBox, "Flutes").click();
     h.run_steps(3);
-    let Some(node) = h.query_all_by_label(label).find(|n| !matches!(n.role(), Role::SpinButton | Role::ComboBox)) else {
+    let Some(node) = h.query_all_by_label(label).find(|n| !matches!(n.accesskit_node().role(), Role::SpinButton | Role::ComboBox)) else {
         panic!("the Flutes combo has no entry {label}");
     };
     node.click();
