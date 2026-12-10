@@ -288,8 +288,6 @@ pub(crate) mod step_units_prompt;
 // #3608: Save As / Cancel / Overwrite when the project file changed.
 mod overwrite_prompt;
 mod panes;
-// #441: the ribbon's Theme door and its dropdown.
-mod theme_drop;
 mod recent_drop;
 mod file_drop;
 // #2950: dropped .mch and .cps files go to the machine and post lists.
