@@ -207,7 +207,8 @@ fn stamp_full(
     }
     super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
     super::stamp_6168::write(params, &mut h); // #6168: Rotary Offset uncut stock
-    // #3077: the cross drill's first rapid from the turret's index position is judged now; only its caches read Stale once.
+    // #3077: the cross drill's first rapid from the turret's index
+    // position is judged now; only its caches read Stale once.
     if matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty()) {
         h.write(b"live-traverse-3077");
     }
