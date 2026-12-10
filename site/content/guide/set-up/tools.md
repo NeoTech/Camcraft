@@ -37,6 +37,11 @@ number and vendor. The header shows "N of M tools". The rail on the left
 shows each tool category. The list has a **Recipes** column and an
 **in document** column.
 
+Click a column head to sort the list: the first click sorts A to Z, the
+next Z to A, and the third goes back to the listed order. The heads from
+**T** to **Recipes** sort; the drawing and the mark columns do not. The sort
+changes only the view: it changes no tool and adds nothing to Undo.
+
 To change a document tool in this window, choose **Edit** in the Document
 list. The list becomes a rail of tools; **All tools** returns to the list.
 The **Tool** tab edits the type, geometry and tool number. The **Details** tab edits

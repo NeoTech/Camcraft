@@ -263,6 +263,11 @@ tilted work offset, the preview can show a ride that Generate refuses.
 | Lead in / Lead out | Entry | Plunge, helix radius 1 |
 | Accuracy and output | Tolerance | 0.01 |
 
+A tab must not be taller than the cut. With tabs on, a tab height above
+the cut depth (Top Z minus Bottom Z) is refused by name, for example "tab
+height 14.7 mm is more than the cut depth 5 mm (top minus bottom)", so a
+tab hop can never rise past the clearance plane.
+
 **Side Auto on a picked ring** reads the part at the ring's own level. It
 looks just under the top and just over the bottom of the picks' height
 span and asks which side holds material. A blind-bore rim is therefore cut
@@ -279,7 +284,12 @@ Outside on a hole wall: the message names the ring, the part top and the
 fix: "the picked ring at (x, y) meets its wall at no level below the part
 top Z ...: the cutter Outside this ring stands in the part material - if
 the ring bounds a hole, set Side to Inside; else check the tool
-containment". A whole-model Contour is unchanged.
+containment". A whole-model Contour is unchanged. Where a whole-model
+Contour leaves stock standing between the sweeps of two outlines, a note
+names the place and the height ("whole-model contour: stock stays near (x,
+y) between the sweeps of two outlines, up to Top Z ... - the contour does
+not clear it, and a thin wall there can break off"). The toolpath is the
+same; clear that stock with a pocket, or check that the wall can stand.
 
 An open run picked on a part cuts on its air side, offset by the tool
 radius plus stock to leave. For a run picked on the stock instead,

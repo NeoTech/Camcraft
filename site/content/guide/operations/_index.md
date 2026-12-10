@@ -169,7 +169,9 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
   drag the playback slider to jump. **Next op** (Page Down) and
   **Previous op** (Page Up) pause the playback at the start of an
   operation, with the stock that the earlier operations leave. The readout
-  names the operation.
+  names the operation. When the window is too short for the playback
+  controls, a small strip at the bottom right of the view keeps **Pause**
+  (or **Play**) and **Stop**, so you can always stop the playback.
 - {{ <icon name="tree-stock" /> }} **Deviate** compares the machined stock with the model and colours where
   material is left or where the program cut into the part. **Frame rest**
   and **Frame gouge** take the view to the worst spot of each.

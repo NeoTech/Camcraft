@@ -219,6 +219,12 @@ saying "even with sharp inside corners stated" means the leftover
 exceeds that wire radius + gap. Open the corner to at least 60 degrees,
 round it in the model, or choose a thinner-wire condition.
 
+The note also names the narrow notches: a shallow notch or slot narrower
+than twice the wire radius + gap stays uncut, and the note says so with
+that width. With skim passes, the note gives what the last pass leaves,
+because no pass stands nearer the profile than the last one; it ends with
+"(after the last pass, skim N)" and replaces the rough pass's note.
+
 ## Agie Wire EDM (AgieVision)
 
 Mount the **AGIECUT Classic 2S (template)** and configure it for the
