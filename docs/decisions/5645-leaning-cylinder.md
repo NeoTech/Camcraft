@@ -25,6 +25,11 @@
   dropped only when the whole band disc stands above the solid
   (#4816). A miss of that reading keeps the hit. No solid: the corner
   cap stands, and can only over-report.
+- A leaning sample with no band to read fails closed: the column
+  stands and a floor inside the face is a hit, as with no axis. No
+  caller reaches this today; it was a silent pass.
+- `ShankEnclosure` is a finding of the body, so the flute-reach
+  warning goes first when it is present, as for a shank hit.
 - This change is partial work on #5645 (`Refs #5645`, not a fix), so
   the issue stays open. Two parts of its done-means are not met here:
   - The issue's own reproduction, a single feed that leans 10° along

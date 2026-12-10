@@ -96,8 +96,14 @@ pub(super) fn on_sample(
             slot
         };
     };
+    // No band to read the cylinder from: the column stands, so the
+    // sample fails closed as a column meeting, the same as no axis.
     let Some((above, band_r, band_len)) = band else {
-        return slot;
+        return if h0 < surface {
+            slot.raise_real(part)
+        } else {
+            slot
+        };
     };
     match tilt_band::line_meets(&a, above, band_r + grow, band_len, dx, dy) {
         LineMeet::Miss => slot,
@@ -118,5 +124,24 @@ pub(super) fn on_sample(
                 slot
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{on_sample, Slot};
+
+    /// A leaning axis with no band cannot be read as a cylinder. A sample
+    /// whose column floor is inside the face must convict, not pass.
+    #[test]
+    fn a_leaning_sample_without_a_band_fails_closed() {
+        let lean = [0.17, 0.0, 0.985];
+        let got = on_sample(Slot::Open, Some(lean), None, 0.0, 1.0, 0.0, -2.0, 0.0, true);
+        assert!(got == Slot::Part, "no band must convict the part");
+        let got = on_sample(Slot::Open, Some(lean), None, 0.0, 1.0, 0.0, -2.0, 0.0, false);
+        assert!(got == Slot::Stock, "no band must convict the stock");
+        // A column floor above the surface stays clear.
+        let got = on_sample(Slot::Open, Some(lean), None, 0.0, 1.0, 0.0, 2.0, 0.0, true);
+        assert!(got == Slot::Open, "a floor above the surface is no meeting");
     }
 }
