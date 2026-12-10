@@ -177,6 +177,67 @@ fn a_flange_outside_the_window_keeps_the_note_and_reads_ok() {
     assert!(note.contains("too narrow for the 8 mm tool"), "{note}");
 }
 
+/// A tube: outside r5 plain, the bore steps r3 to r3.5 at v 10. The
+/// step is inside the outer wall, so no stock stands beside the model.
+fn stepped_bore_tube() -> Vec<Triangle> {
+    revolve(
+        16,
+        &[
+            (3.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 24.0),
+            (3.5, 24.0),
+            (3.5, 10.0),
+            (3.0, 10.0),
+            (3.0, 0.0),
+        ],
+    )
+}
+
+/// The narrow groove of [`narrow`] on a tube with the same stepped bore.
+fn narrow_groove_tube() -> Vec<Triangle> {
+    revolve(
+        16,
+        &[
+            (2.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 10.0),
+            (3.0, 10.15),
+            (3.0, 10.45),
+            (5.0, 10.6),
+            (5.0, 24.0),
+            (2.5, 24.0),
+            (2.5, 12.0),
+            (2.0, 12.0),
+            (2.0, 0.0),
+        ],
+    )
+}
+
+#[test]
+fn a_stepped_bore_under_a_plain_outside_is_not_stock_beside_the_model() {
+    let path = rotary_offset_in(
+        &stepped_bore_tube(),
+        Some(&stock_at(8.0)),
+        &params(8.0),
+        &control(),
+    )
+    .unwrap_or_else(|e| panic!("the bore step is inside the outer wall: {e}"));
+    assert!(!path.moves.is_empty());
+}
+
+#[test]
+fn a_narrow_outer_groove_on_a_tube_is_still_refused() {
+    let err = rotary_offset_in(
+        &narrow_groove_tube(),
+        Some(&stock_at(8.0)),
+        &params(8.0),
+        &control(),
+    )
+    .expect_err("the outer groove stands uncut whatever the bore is");
+    assert!(refused(&err), "{err}");
+}
+
 #[test]
 fn a_wide_groove_that_cuts_beside_the_model_stays_ok() {
     let path = rotary_offset_in(&wide(), Some(&stock_at(8.0)), &params(3.0), &control())

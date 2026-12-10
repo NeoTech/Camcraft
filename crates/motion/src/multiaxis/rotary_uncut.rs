@@ -30,9 +30,12 @@ pub(super) struct Exit {
     pub uncut: bool,
 }
 
-/// An interior station sits more than [`STOCK_BESIDE_MM`] under
-/// `rho_max`. End-cap vertices lie on the station ends, so a plain
-/// bar's caps are not a recess.
+/// An interior station of the OUTER skin sits more than
+/// [`STOCK_BESIDE_MM`] under `rho_max`. End-cap vertices lie on the
+/// station ends, so a plain bar's caps are not a recess. A vertex counts
+/// only when nothing of the part lies past it on its own radial ray at or
+/// above that floor: a bore step or an inner groove sits under the outer
+/// wall, so it is not stock beside the model (#6381 review).
 pub(super) fn recess(
     facets: &[Triangle],
     origin: Point3,
@@ -47,19 +50,114 @@ pub(super) fn recess(
     }
     let inset = (span * 1e-9).max(1e-9);
     let floor = rho_max - STOCK_BESIDE_MM;
-    facets.iter().flat_map(|t| [t.a, t.b, t.c]).any(|q| {
+    let local = |q: Point3| {
         let d = q - origin;
         let v = d.dot(axis_dir);
-        if v <= v_lo + inset || v >= v_hi - inset {
-            return false;
-        }
         let w = Point3::new(
             d.x - axis_dir.x * v,
             d.y - axis_dir.y * v,
             d.z - axis_dir.z * v,
         );
-        w.dot(w).sqrt() < floor
+        (v, w)
+    };
+    let bins = Bins::new(facets, &local);
+    facets.iter().flat_map(|t| [t.a, t.b, t.c]).any(|q| {
+        let (v, w) = local(q);
+        if v <= v_lo + inset || v >= v_hi - inset {
+            return false;
+        }
+        let rho = w.dot(w).sqrt();
+        if rho.is_nan() || rho >= floor || rho <= 1e-12 {
+            return false;
+        }
+        // The ray from `q` straight out from the axis. A facet it meets
+        // that reaches the floor covers `q`. The facet's own vertices are
+        // judged, not the hit point, so a chord of a coarse outer wall
+        // still counts as that wall.
+        let dir = Point3::new(w.x / rho, w.y / rho, w.z / rho);
+        !bins.near(v).iter().any(|&i| {
+            let t = &facets[i];
+            ray_hit(q, dir, t).is_some()
+                && [t.a, t.b, t.c].iter().any(|&p| {
+                    let (_, pw) = local(p);
+                    pw.dot(pw).sqrt() >= floor
+                })
+        })
     })
+}
+
+/// The facets sorted into station bins, so each ray reads only its own.
+struct Bins {
+    lo: f64,
+    step: f64,
+    cells: Vec<Vec<usize>>,
+}
+
+impl Bins {
+    fn new(facets: &[Triangle], local: &dyn Fn(Point3) -> (f64, Point3)) -> Self {
+        let vs: Vec<[f64; 3]> = facets
+            .iter()
+            .map(|t| [local(t.a).0, local(t.b).0, local(t.c).0])
+            .collect();
+        let lo = vs.iter().flatten().copied().fold(f64::INFINITY, f64::min);
+        let hi = vs
+            .iter()
+            .flatten()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max);
+        let n = ((facets.len() as f64).sqrt() as usize).clamp(1, 512);
+        let span = hi - lo;
+        let step = if span.is_finite() && span > 0.0 {
+            span / n as f64
+        } else {
+            1.0
+        };
+        let mut cells = vec![Vec::new(); n];
+        let cell = |v: f64| (((v - lo) / step).floor().max(0.0) as usize).min(n - 1);
+        for (i, v) in vs.iter().enumerate() {
+            let (a, b) = (v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2]));
+            if !(a.is_finite() && b.is_finite()) {
+                continue;
+            }
+            for c in cells.iter_mut().take(cell(b) + 1).skip(cell(a)) {
+                c.push(i);
+            }
+        }
+        Bins { lo, step, cells }
+    }
+
+    fn near(&self, v: f64) -> &[usize] {
+        let n = self.cells.len();
+        let c = (((v - self.lo) / self.step).floor().max(0.0) as usize).min(n - 1);
+        &self.cells[c]
+    }
+}
+
+/// Moller-Trumbore ray-triangle distance (edges inclusive, so a ray
+/// along a shared edge still hits). `None` for a parallel facet or a
+/// hit behind the start.
+fn ray_hit(o: Point3, d: Point3, t: &Triangle) -> Option<f64> {
+    const EPS: f64 = 1e-9;
+    let e1 = t.b - t.a;
+    let e2 = t.c - t.a;
+    let p = d.cross(e2);
+    let det = e1.dot(p);
+    if det.abs() < 1e-14 {
+        return None;
+    }
+    let inv = 1.0 / det;
+    let s = o - t.a;
+    let u = s.dot(p) * inv;
+    if !(-EPS..=1.0 + EPS).contains(&u) {
+        return None;
+    }
+    let qv = s.cross(e1);
+    let w = d.dot(qv) * inv;
+    if w < -EPS || u + w > 1.0 + EPS {
+        return None;
+    }
+    let dist = e2.dot(qv) * inv;
+    (dist.is_finite() && dist > EPS).then_some(dist)
 }
 
 /// A developed feed went below the part's max radius, so a recess was cut.

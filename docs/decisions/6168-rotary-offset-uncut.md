@@ -5,8 +5,9 @@
 1. *The rule.* Rotary Offset uses the 3D Pocket ladder in the unwrapped
    frame. The run refuses by name only when all four hold: the ladder's
    `NO_LEVEL_ON_MODEL` note is present; the stock's radius is more than
-   0.05 mm past the part's max radius; an interior station of the part
-   (not an end cap) sits more than 0.05 mm under that max; and no
+   0.05 mm past the part's max radius; an interior station of the
+   part's OUTER skin (not an end cap) sits more than 0.05 mm under that
+   max; and no
    developed feed goes below that max, so the recess is not cut. A
    sleeve around a constant-radius bar is stock above the skin. The
    levels above clear it, the note stays, and the run reads ok. The
@@ -23,7 +24,11 @@
    the part's max.
 3. *What stays ok.* No stock, or stock that does not stand past the
    part, keeps the note and returns ok. A constant-radius bar with a
-   larger stock sleeve keeps the note and returns ok. A recess the
+   larger stock sleeve keeps the note and returns ok, also when it is
+   a tube whose bore steps (review of PR #6381): a vertex counts as
+   outer skin only when no facet that reaches the floor lies past it on
+   its own radial ray. The facet's vertices are judged, not the hit
+   point, so a coarse outer wall's chord still covers the bore. A recess the
    feed does enter stays ok. A partial skip, where a level beside the
    model still cuts, never carries `NO_LEVEL_ON_MODEL` and stays ok.
 4. *Cache.* `operation/stamp_6168.rs` salts a Rotary Offset
@@ -35,7 +40,14 @@
    (6 mm tool, 0.3 mm leave, stock past the 10 mm skin) and ghosts the
    wrapped path. The posted `wrapped.nc` is still the program from before
    this refusal. The ignored heavy `regenerates` and `rebuilds` of this
-   case still expect every operation Ok and a matching NC.
+   case still expect every operation Ok and a matching NC, so they fail.
+5. *Issue stays open.* That leaves done-means item 2 of #6168 ("refused
+   and its case updated") unmet, so this PR is `Part of #6168`, not
+   `Fixes` (review of PR #6381). The case update is still to do: either
+   a rough tool small enough to enter the groove (that needs a tool and
+   feeds from a cited source), or a switch to `expect = "refusal"`.
+   Dropped for now: turning the case into a refusal here, because that
+   removes the catalog's only posted A-axis program.
 
 **Why.** A result that leaves the stock cylinder standing at every
 level beside the model must not read ok (Prime Directive). #6156
