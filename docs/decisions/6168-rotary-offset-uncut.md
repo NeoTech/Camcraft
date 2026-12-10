@@ -39,21 +39,39 @@
    model still cuts, never carries `NO_LEVEL_ON_MODEL` and stays ok.
 4. *Cache.* `operation/stamp_6168.rs` salts a Rotary Offset
    (`rotary-uncut-6168`). No other kind's stamp moves.
-   `GENERATOR_OUTPUT_VERSION` stays 6. The committed
-   `examples/catalog/multiaxis/wrapped/wrapped.camproj` is not rewritten.
-   Its Wrap rough cache therefore reads Stale. Contour and Parallel stay
-   Ok. A fresh generate of that Wrap rough refuses by the sentence above
-   (6 mm tool, 0.3 mm leave, stock past the 10 mm skin) and ghosts the
-   wrapped path. The posted `wrapped.nc` is still the program from before
-   this refusal. The ignored heavy `regenerates` and `rebuilds` of this
-   case still expect every operation Ok and a matching NC, so they fail.
-5. *Issue stays open.* That leaves done-means item 2 of #6168 ("refused
-   and its case updated") unmet, so this PR is `Part of #6168`, not
-   `Fixes` (review of PR #6381). The case update is still to do: either
-   a rough tool small enough to enter the groove (that needs a tool and
-   feeds from a cited source), or a switch to `expect = "refusal"`.
-   Dropped for now: turning the case into a refusal here, because that
-   removes the catalog's only posted A-axis program.
+   `GENERATOR_OUTPUT_VERSION` stays 6. The old Wrap rough of
+   `examples/catalog/multiaxis/wrapped` (stepdown 1.0, leave 0.3) refuses
+   by the sentence above: its levels sit at 10.3 and 9.3, and the 9.3
+   level is too narrow. The case is rebuilt with new levels (item 5), so
+   the three saved caches read Ok, and the ignored heavy `regenerates`
+   and `rebuilds` of the case pass.
+5. *The case is updated.* Done-means item 2 of #6168 ("refused and its
+   case updated") is met in this PR (pre-check of PR #6381). The case
+   keeps the tool `BN-0600`, its feeds and `expect = "post"`. Wrap rough
+   changes two numbers: the stepdown from 1.0 to 0.25, and the stock to
+   leave from 0.3 to 0.1. The levels are then 10.85, 10.6, 10.35, 10.1
+   and 9.85. The 9.85 level is in the groove, 0.15 mm under the 10 mm
+   skin: its recorded tip radii are 9.842 to 9.851 mm, within 0.4 mm of
+   X0. That is a developed feed below the part's max, so the run reads
+   ok by the rule of item 1. The rule did not change.
+   - *Why both numbers.* The ladder fits a level by the flat law: the
+     groove's width at the level less the leave must hold the tool's
+     6 mm plus the leave on each side. With a leave of 0.3 the lowest
+     level that fits is above the skin, at each stepdown. With 0.1 it
+     is near 9.7. A stepdown of 0.25 puts one level on the skin's
+     allowance (10.1) and the next in that window (9.85).
+   - *Records.* `wrapped.camproj` and `wrapped.nc` come from `cargo
+     xtask catalog --case multiaxis/wrapped`. The README has the new
+     numbers. `stamp_6168_tests` pins the two sides: the case as
+     committed generates, and the same project with the old two numbers
+     refuses by name. The case test pins the groove level in the posted
+     program.
+   - *Cost.* The rough has five levels, not one. `wrapped.nc` grows
+     from 10765 to 17368 lines. The plain skin keeps 0.1 mm for the
+     finish, not 0.3 mm.
+   - Dropped: a smaller rough tool (it needs a tool and feeds from a
+     cited source). Dropped: `expect = "refusal"`, because that removes
+     the catalog's only posted A-axis program.
 
 **Why.** A result that leaves the stock cylinder standing at every
 level beside the model must not read ok (Prime Directive). #6156
