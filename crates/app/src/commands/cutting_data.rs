@@ -5,7 +5,9 @@
 //! feed through `EditOperationParams`, the spindle speed through
 //! `ChangeTool` (the tool's rpm IS the program's spindle word). A
 //! turning op (#891) also takes its plunge feed, and its tool the
-//! surface speed and feed per rev the suggestion read.
+//! surface speed and feed per rev the suggestion read. An operation
+//! with its own spindle speed (#5172) takes the suggested rpm as that
+//! override and leaves the shared tool untouched.
 //!
 //! Provenance: our own commands, the theme's snapshot-and-restore law
 //! for the singleton and a composite of our own two edit commands for
@@ -129,8 +131,13 @@ impl ApplyCuttingData {
             })?;
             *feed = s.feed;
             *plunge = plan.plunge_feed;
-            next.turning =
-                Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
+            // #5172: an operation with its own spindle speed writes
+            // nothing to the shared tool - its Vc and feed per rev are
+            // the G96 words of every other operation on that tool.
+            if !override_rpm {
+                next.turning =
+                    Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
+            }
             (params != op.params).then_some(params)
         } else {
             let feed = cutting::feed_mut(&mut params).ok_or_else(|| {

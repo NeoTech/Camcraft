@@ -93,6 +93,10 @@ fn rpm_cell(world: &World, op: &crate::schema::Operation) -> String {
     let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
         return "-".to_string();
     };
+    // A constant-surface-speed operation commands no fixed rpm (#5172).
+    if !crate::posting::is_g97(op, &tool) {
+        return "G96".to_string();
+    }
     let rpm = crate::posting::posted_rpm_for(op, &tool);
     if rpm.is_finite() && rpm > 0.0 {
         format!("{rpm:.0}")
