@@ -53,8 +53,10 @@ PR.
 **What was considered and dropped.**
 - Raise `GEOM_MAX`, `HOP_BUDGET` or `MOVE_BUDGET`. The slot is 1 percent
   over the geometry law and one hop over the hop law. A higher limit
-  moves the limit and does not make the plan better (comment of cnc-c9
-  on the issue). Dropped.
+  moves the limit and does not make the plan better (an earlier check on
+  the issue:
+  https://github.com/NeoTech/Camcraft/issues/5568#issuecomment-7432801849).
+  Dropped.
 - The two trial changes above. Dropped: no gain, and each changes
   toolpath geometry.
 - A fix of the lead-in wedge only. Dropped for this PR: the level still
