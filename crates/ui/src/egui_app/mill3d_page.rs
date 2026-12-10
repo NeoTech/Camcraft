@@ -159,7 +159,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, pass_start, picks: _,
+            chord_tolerance, pass_start, holder_tilt, picks: _,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -394,6 +394,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
                     hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
                 }
+                // The holder tilt: Off keeps the tool on the setup's axis.
+                auto_opt(ui, "Holder tilt", "Off", holder_tilt, "tool upright", 30.0, |ui, t| num_unit_row(ui, t, "°"));
+                hint(ui, "Off: the tool stays on the setup's axis. Stated: the widest lean - the tool leans about the ball's centre only where its shank or holder would meet the part, no more than it needs, and the operation posts as simultaneous 5-axis");
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));

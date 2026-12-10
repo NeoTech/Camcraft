@@ -811,6 +811,14 @@ pub enum OpParams {
         /// parameter of #3316): read by Contour and Flat only. `Auto`
         /// is every earlier file, byte for byte.
         pass_start: crate::machining2d::PassStart,
+        /// The holder tilt (the upright-first pose law): `None` - every
+        /// older file - keeps the tool on the setup's axis, byte for
+        /// byte. A stated number is the widest lean, degrees, the tool
+        /// may take from that axis where its holder would touch the
+        /// part: it leans about the ball's centre by the least angle
+        /// that clears, eased along the cut, and a path that leans posts
+        /// simultaneous. See [`crate::multiaxis::upright_tilt`].
+        holder_tilt: Option<f64>,
         picks: crate::path_picks::PathPicks,
     },
     /// Deburr (M2.5 E B): the cone-ruled edge break in 3D. The ONE

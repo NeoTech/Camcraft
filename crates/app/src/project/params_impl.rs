@@ -659,6 +659,7 @@ impl ParamsDto {
                 gap_link,
                 waterlines,
                 pass_start,
+                holder_tilt,
                 picks,
             } => ParamsDto::Finish3D {
                 pattern: (*pattern).into(),
@@ -683,6 +684,7 @@ impl ParamsDto {
                 gap_link: (*gap_link).into(),
                 waterlines: *waterlines,
                 pass_start: (*pass_start).into(),
+                holder_tilt: *holder_tilt,
                 picks: PathPicksDto::from_picks(picks),
             },
             // The deburr ride (M2.5 E B): the six keys are the kind's
@@ -2173,6 +2175,7 @@ impl ParamsDto {
                 gap_link,
                 waterlines,
                 pass_start,
+                holder_tilt,
                 picks,
             } => OpParams::Finish3D {
                 pattern: (*pattern).into(),
@@ -2197,6 +2200,7 @@ impl ParamsDto {
                 gap_link: (*gap_link).into(),
                 waterlines: *waterlines,
                 pass_start: (*pass_start).into(),
+                holder_tilt: *holder_tilt,
                 picks: picks.to_picks(),
             },
             // Read back whole, the blade kinds' way - sane or

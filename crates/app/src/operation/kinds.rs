@@ -1220,6 +1220,8 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         waterlines: true,
         // #3362: the outside-in order every earlier finish cut.
         pass_start: crate::machining2d::PassStart::Auto,
+        // The tool stays on the setup's axis until a machinist asks.
+        holder_tilt: None,
         picks: crate::path_picks::PathPicks::default(),
     }
 }
