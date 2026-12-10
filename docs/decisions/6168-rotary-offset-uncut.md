@@ -28,7 +28,13 @@
    a tube whose bore steps (review of PR #6381): a vertex counts as
    outer skin only when no facet that reaches the floor lies past it on
    its own radial ray. The facet's vertices are judged, not the hit
-   point, so a coarse outer wall's chord still covers the bore. A recess the
+   point, so a coarse outer wall's chord still covers the bore. The ray
+   starts 1e-6 of the station span to each side of the vertex, never on
+   its station, and the vertex is open when either side is open: a
+   square-walled groove's floor vertex sits on the rim station, where
+   the outer wall's top edge would graze the ray and cover it (second
+   review of PR #6381). Dropped: exclusive edges in the hit test, which
+   would also let a ray slip between two facets of a real wall. A recess the
    feed does enter stays ok. A partial skip, where a level beside the
    model still cuts, never carries `NO_LEVEL_ON_MODEL` and stays ok.
 4. *Cache.* `operation/stamp_6168.rs` salts a Rotary Offset

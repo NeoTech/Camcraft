@@ -49,6 +49,9 @@ pub(super) fn recess(
         return false;
     }
     let inset = (span * 1e-9).max(1e-9);
+    // The station offset of the cover ray: far past `ray_hit`'s edge
+    // tolerance, far under any groove a tool could be asked to clear.
+    let side = (span * 1e-6).max(1e-6);
     let floor = rho_max - STOCK_BESIDE_MM;
     let local = |q: Point3| {
         let d = q - origin;
@@ -70,19 +73,35 @@ pub(super) fn recess(
         if rho.is_nan() || rho >= floor || rho <= 1e-12 {
             return false;
         }
-        // The ray from `q` straight out from the axis. A facet it meets
-        // that reaches the floor covers `q`. The facet's own vertices are
+        // The ray straight out from the axis. A facet it meets that
+        // reaches the floor covers `q`. The facet's own vertices are
         // judged, not the hit point, so a chord of a coarse outer wall
-        // still counts as that wall.
+        // still counts as that wall. The ray starts a hair to each side
+        // of `q`'s station, never on it: a square-walled groove's floor
+        // vertex sits on the rim station, where the outer wall's top edge
+        // runs along the ray and would cover the groove (#6381 review).
+        // `q` is open when either side is open.
         let dir = Point3::new(w.x / rho, w.y / rho, w.z / rho);
-        !bins.near(v).iter().any(|&i| {
-            let t = &facets[i];
-            ray_hit(q, dir, t).is_some()
-                && [t.a, t.b, t.c].iter().any(|&p| {
-                    let (_, pw) = local(p);
-                    pw.dot(pw).sqrt() >= floor
-                })
-        })
+        let covered = |dv: f64| {
+            let vs = v + dv;
+            if vs <= v_lo || vs >= v_hi {
+                return true;
+            }
+            let o = Point3::new(
+                q.x + axis_dir.x * dv,
+                q.y + axis_dir.y * dv,
+                q.z + axis_dir.z * dv,
+            );
+            bins.near(vs).iter().any(|&i| {
+                let t = &facets[i];
+                ray_hit(o, dir, t).is_some()
+                    && [t.a, t.b, t.c].iter().any(|&p| {
+                        let (_, pw) = local(p);
+                        pw.dot(pw).sqrt() >= floor
+                    })
+            })
+        };
+        !covered(-side) || !covered(side)
     })
 }
 
@@ -178,12 +197,13 @@ pub(super) fn pack(
     r: f64,
     rho_stock: f64,
     rho_max: f64,
-    recess: bool,
+    recess: impl FnOnce() -> bool,
 ) -> Result<(Toolpath, Exit), GenError> {
-    let uncut = recess
-        && rho_stock > rho_max + STOCK_BESIDE_MM
+    // The ray cast in `recess` runs last, only when the cheap tests hold.
+    let uncut = rho_stock > rho_max + STOCK_BESIDE_MM
+        && base.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL))
         && !cut_below(&base, rho_max)
-        && base.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL));
+        && recess();
     Ok((
         base,
         Exit {

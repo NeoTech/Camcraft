@@ -238,6 +238,71 @@ fn a_narrow_outer_groove_on_a_tube_is_still_refused() {
     assert!(refused(&err), "{err}");
 }
 
+/// Skin r5, a 0.3 mm groove at v 10 with square (radial) walls: every
+/// floor vertex sits on a rim station, where the outer wall's top edge
+/// runs along its radial ray (#6381 review).
+fn square_groove(n_circ: usize) -> Vec<Triangle> {
+    revolve(
+        n_circ,
+        &[
+            (0.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 10.0),
+            (3.0, 10.0),
+            (3.0, 10.3),
+            (5.0, 10.3),
+            (5.0, 24.0),
+            (0.0, 24.0),
+        ],
+    )
+}
+
+/// The square groove of [`square_groove`] on the stepped-bore tube.
+fn square_groove_tube() -> Vec<Triangle> {
+    revolve(
+        16,
+        &[
+            (2.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 10.0),
+            (3.0, 10.0),
+            (3.0, 10.3),
+            (5.0, 10.3),
+            (5.0, 24.0),
+            (2.5, 24.0),
+            (2.5, 12.0),
+            (2.0, 12.0),
+            (2.0, 0.0),
+        ],
+    )
+}
+
+#[test]
+fn a_square_walled_narrow_groove_is_refused() {
+    for n in [16, 64] {
+        let err = rotary_offset_in(
+            &square_groove(n),
+            Some(&stock_at(8.0)),
+            &params(8.0),
+            &control(),
+        )
+        .expect_err("the stock beside the square groove stands");
+        assert!(refused(&err), "{n} segments: {err}");
+    }
+}
+
+#[test]
+fn a_square_walled_narrow_groove_on_a_tube_is_refused() {
+    let err = rotary_offset_in(
+        &square_groove_tube(),
+        Some(&stock_at(8.0)),
+        &params(8.0),
+        &control(),
+    )
+    .expect_err("the outer square groove stands uncut whatever the bore is");
+    assert!(refused(&err), "{err}");
+}
+
 #[test]
 fn a_wide_groove_that_cuts_beside_the_model_stays_ok() {
     let path = rotary_offset_in(&wide(), Some(&stock_at(8.0)), &params(3.0), &control())
