@@ -162,14 +162,33 @@ thread_local! {
 }
 
 /// The (rpm, feed) of each drawn row, top down: the default row first
-/// when the draft stores no Unknown row, then the plain rows. Built only
-/// when the flute count changed, never per frame.
+/// when the draft stores no Unknown row, then the plain rows.
+fn rows_iter(t: &ToolUi) -> impl Iterator<Item = (f64, f64)> + Clone + '_ {
+    let lead = (!t.cutting.iter().any(CuttingRow::is_unknown)).then_some((t.rpm, t.feed));
+    lead.into_iter().chain(t.cutting.iter().filter(|r| !r.is_recipe()).map(|r| (r.rpm, r.feed)))
+}
+
+/// The rows as a list. Built when the flute count changed, never per frame.
 #[must_use]
 pub(crate) fn held_rows(t: &ToolUi) -> Vec<(f64, f64)> {
     #[cfg(test)]
     ROW_BUILDS.with(|c| c.set(c.get() + 1));
-    let lead = (!t.cutting.iter().any(CuttingRow::is_unknown)).then_some((t.rpm, t.feed));
-    lead.into_iter().chain(t.cutting.iter().filter(|r| !r.is_recipe()).map(|r| (r.rpm, r.feed))).collect()
+    rows_iter(t).collect()
+}
+
+/// Bring `snap` to the rows as they stand at the start of the frame. It
+/// is rebuilt only when a row differs (a frame with nothing changed walks
+/// the rows and builds nothing); the length is the drawn rows, so it
+/// never grows past them.
+pub(crate) fn sync_rows(snap: &mut Vec<(f64, f64)>, t: &ToolUi) {
+    let it = rows_iter(t);
+    if snap.len() == it.clone().count() && snap.iter().copied().eq(it.clone()) {
+        return;
+    }
+    #[cfg(test)]
+    ROW_BUILDS.with(|c| c.set(c.get() + 1));
+    snap.clear();
+    snap.extend(it);
 }
 
 fn notice(ui: &Ui, rpm: f64, feed: f64, flutes: Option<u32>, text: String) {

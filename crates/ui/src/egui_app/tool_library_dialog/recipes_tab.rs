@@ -81,11 +81,23 @@ fn rows(ui: &mut Ui, state: &mut State) {
     // #6137: the held value; the row as it stands before this frame's edit.
     held::strip(ui, &state.tool_ui);
     let choice = held::held(ui);
+    let mut local = Vec::new();
+    let before: &Vec<(f64, f64)> = match state.tool_library.as_mut() {
+        Some(v) => {
+            held::sync_rows(&mut v.recipes.held_rows, &state.tool_ui);
+            &v.recipes.held_rows
+        }
+        None => {
+            held::sync_rows(&mut local, &state.tool_ui);
+            &local
+        }
+    };
     let under = |ui: &mut Ui, n: usize, row: &mut CuttingRow| {
         let line = lines.get(n).map_or("", String::as_str);
-        let (rpm, feed) = (row.rpm, row.feed);
         super::recipes_speeds::cells(ui, row, diameter, flutes, u, line);
-        held_edit(ui, choice, (rpm, feed, flutes), row, u);
+        if let Some(&(rpm, feed)) = before.get(n) {
+            held_edit(ui, choice, (rpm, feed, flutes), row, u);
+        }
     };
     // #4456: the Unknown row stays out of the table while the stock
     // material has its own row; each row has its Vc and fz line under it.

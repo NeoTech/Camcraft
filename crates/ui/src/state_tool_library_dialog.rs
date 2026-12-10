@@ -200,6 +200,9 @@ pub struct ToolLibraryView {
 pub struct RecipesView {
     pub derived: Option<(Vec<DerivedKey>, Vec<String>)>,
     pub computes: u64,
+    /// #6137: the (rpm, feed) of each drawn row at the start of the frame
+    /// (`recipes_held::sync_rows`): rebuilt only when a row changed.
+    pub held_rows: Vec<(f64, f64)>,
 }
 
 /// #4337: the input of the Recipes tab's derived line: the row (by its
