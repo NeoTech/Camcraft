@@ -193,15 +193,12 @@ pub struct ToolLibraryView {
     pub rename: Option<super::RenameDraft>,
 }
 
-/// #4337: the Recipes tab's derived lines (surface speed and chip load of
-/// each row), kept with their input: a still frame computes nothing (the
-/// frame-cost rule, #2238); `computes` counts the misses.
+/// #4337: the Recipes tab's derived lines, kept with their input (#2238); `computes` counts the misses.
+/// #6137: `held_rows` is the rows' (rpm, feed) at the frame start, rebuilt only on a change.
 #[derive(Clone, Debug, Default)]
 pub struct RecipesView {
     pub derived: Option<(Vec<DerivedKey>, Vec<String>)>,
     pub computes: u64,
-    /// #6137: the (rpm, feed) of each drawn row at the start of the frame
-    /// (`recipes_held::sync_rows`): rebuilt only when a row changed.
     pub held_rows: Vec<(f64, f64)>,
 }
 
