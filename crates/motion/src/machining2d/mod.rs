@@ -73,6 +73,7 @@ mod contour_comp_room;
 mod contour_depth;
 mod contour_entry;
 mod contour_link;
+mod contour_tab_hop;
 mod contour_params;
 mod contour_peck;
 mod contour_run_pick;
