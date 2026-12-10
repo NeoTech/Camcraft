@@ -60,7 +60,7 @@ mod carried_cache;
 mod pilots;
 mod staged;
 
-pub use pilots::{drills_ahead, turned_ahead, DrillAhead, TurnedAhead};
+pub use pilots::{drills_ahead, milled_ahead, turned_ahead, DrillAhead, MilledAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
 
 pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, carried_stock_body, entered_body};
