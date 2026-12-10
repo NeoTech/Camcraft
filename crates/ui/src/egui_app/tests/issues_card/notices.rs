@@ -37,7 +37,8 @@ fn a_failed_import_is_a_failed_row_and_show_details_opens_its_notice() {
     let row = rows_of(&h).into_iter().find(|r| r.fix == Fix::ShowImportFailure).expect("the failure is a row");
     assert_eq!(row.level, Level::Failed, "a failed import is a failure");
     assert_eq!(row.subject(), Some("Import"), "the row's subject field says Import");
-    assert_eq!(row.key(), "Show details:Import", "its open state keeps to the import");
+    // The key carries the cause too (#6300), so it keeps to this import.
+    assert_eq!(row.key(), format!("Show details:Import:{}", row.cause), "its open state keeps to the import");
     assert_eq!(row.cause, "Import of bracket.step failed: the file has no solid. The document is unchanged.");
     // The notice stands first; OK ends it, never the row.
     assert!(h.query_by_label("the file has no solid.").is_some(), "the notice shows its reason");
