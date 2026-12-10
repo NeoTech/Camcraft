@@ -288,11 +288,14 @@ fn tab_hop_z(p: &ContourParams, hop_z: f64) -> f64 {
 /// `contour_peck::uncut_floor`).
 pub(super) fn tab_window_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2, hop_z: f64, lead_top: f64, uncut: Option<f64>) {
     let low_hop = tab_hop_z(p, hop_z);
-    let depths = super::contour_peck::peck_depths(b.moves(), e2, lead_top, p.tool_diameter * 0.5, p.stepdown, uncut);
-    // #3685 + #3678: hop at `tab_top + TAB_HOP_CLEARANCE` when the landing is
-    // already cleared down to `low_hop`; if uncut material stands above
-    // `low_hop`, rise to `hop_z` so the pecked dive starts above the stock.
-    let hop_z = if depths.first().is_some_and(|&d0| d0 >= low_hop - 1e-6) { hop_z } else { low_hop };
+    // #3685 + #3678: hop at `tab_top + TAB_HOP_CLEARANCE` only when a prior
+    // level (`uncut.is_some()`) cleared the landing `e2` down to `low_hop`;
+    // on a first/single level (`uncut.is_none()`) or when uncut stock at `e2`
+    // stands above `low_hop`, rise to `hop_z` so the rapid clears the stock.
+    let clear = uncut.is_some_and(|u| {
+        super::contour_peck::disc_floor(b.moves(), e2, p.tool_diameter * 0.5, u) <= low_hop + 1e-6
+    });
+    let hop_z = if clear { low_hop } else { hop_z };
     let cur = b.at();
     b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
     b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);

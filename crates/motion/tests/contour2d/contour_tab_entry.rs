@@ -349,3 +349,40 @@ fn tab_hops_rise_to_tab_top_plus_clearance_and_keep_dive_depth_within_stepdown()
         );
     }
 }
+
+#[test]
+fn single_level_tab_hops_clear_stock_top() {
+    // Perpendicular lead with large stepdown: e2 sits outside the -15.3 kerf,
+    // so disc_floor is stock top (0.0) and tab hops must stay at retract_z (12.0).
+    let mut p = params(Lead::Perpendicular { length: 2.0 }, Links::PLANAR);
+    p.stepdown = 30.0;
+    let path = contour(&l_shape(), &p).unwrap();
+    for m in &path.moves {
+        if m.kind == MoveKind::Rapid && (m.from.x - m.to.x).hypot(m.from.y - m.to.y) > 1e-6 {
+            assert!(
+                m.from.z >= p.top_z - 1e-9 && m.to.z >= p.top_z - 1e-9,
+                "rapid XY move dropped below stock top {}: {:?}",
+                p.top_z,
+                m
+            );
+        }
+    }
+
+    // First-level tabbed pass (uncut_floor == None): Lead::None must also
+    // stay above stock top rather than dropping to tab_top + 1.0.
+    let mut p_first = params(Lead::None, Links::PLANAR);
+    p_first.bottom_z = -2.0;
+    p_first.tab_height = 2.0;
+    p_first.stepdown = 30.0;
+    let path_first = contour(&l_shape(), &p_first).unwrap();
+    for m in &path_first.moves {
+        if m.kind == MoveKind::Rapid && (m.from.x - m.to.x).hypot(m.from.y - m.to.y) > 1e-6 {
+            assert!(
+                m.from.z >= p_first.top_z - 1e-9 && m.to.z >= p_first.top_z - 1e-9,
+                "first-level tabbed rapid XY move dropped below stock top {}: {:?}",
+                p_first.top_z,
+                m
+            );
+        }
+    }
+}
