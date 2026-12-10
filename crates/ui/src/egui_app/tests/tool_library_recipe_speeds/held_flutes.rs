@@ -19,7 +19,6 @@ use camcraft_app::tool_cutting_rows::CuttingRow;
 use camcraft_app::tools::{ToolMaterial, WorkMaterial};
 use camcraft_app::units::Unit;
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 
 fn in_ui<R>(f: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let ctx = egui::Context::default();
