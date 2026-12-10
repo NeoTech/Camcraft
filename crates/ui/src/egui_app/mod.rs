@@ -125,6 +125,7 @@ mod feeds_page;
 mod spindle_row;
 pub(crate) mod approach_page;
 mod lead_page;
+mod offset_pick_rows;
 mod start_exit_rows;
 // #6098: the Geometry tab's Pick holes row.
 mod hole_pick_row;
