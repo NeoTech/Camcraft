@@ -4645,7 +4645,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     facets,
                     missed,
                     center_cutting: tool.center_cutting,
-                }), stock_solid: None, // #4816: upright, the corner cap is the slab
+                }), cap_solids: &[], // #4816: upright, the corner cap is the slab
             };
             // The picks' touching bodies, read as their union
             // (M13.11); empty for one body.
@@ -5047,7 +5047,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // law, not to the column - so the law stays silent
                     // here.
                     plunge_stepdown: None,
-                    thin_stock: None, stock_solid: super::stock_top_law::tilted_solid(stock_local.as_deref(), stock_fidelity_known, || stock_aabb.map(|(lo, hi)| f.local_facets(crate::geometry::cube(lo, hi).facets.as_ref()))).as_deref(), // #4816: the solid under the corner cap
+                    thin_stock: None, cap_solids: &super::stock_top_law::cap_solids(super::stock_top_law::tilted_solid(stock_local.as_deref(), stock_fidelity_known, || stock_aabb.map(|(lo, hi)| f.local_facets(crate::geometry::cube(lo, hi).facets.as_ref()))).as_deref(), &m_gen.facets), // #4816, #5645: the solids under the corner cap
                 },
                 &m_gen.bodies,
             );

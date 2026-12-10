@@ -32,6 +32,14 @@
   the band column's own, centred at the tip plus the column's offset.
   The app passes no solid, and not the stock box in its place, when
   the stock's chord is unknown (`stock_top_law::tilted_solid`).
+- The guard reads every solid that can raise the corner cap
+  (`VerifyContext::cap_solids`), not the stock alone. A tilted plane's
+  cap is the high corner of the stock and of the part, so the app
+  passes both (`stock_top_law::cap_solids`), as the dive and clearance
+  re-reads do. Each solid must be a closed shell, or there is no drop
+  at all. The top in the disc is the highest over all the solids. A
+  disc that misses every solid keeps the hit. With no stock solid the
+  list is empty, and the part alone acquits nothing.
 - A leaning sample with no band to read fails closed: the column
   stands and a floor inside the face is a hit, as with no axis. No
   caller reaches this today; it was a silent pass.
@@ -77,6 +85,12 @@
   model excess, and an open or NaN stock mesh. A guard in each caller
   was dropped too: one guard in the sim cannot be skipped by a new
   caller.
+- One stock solid under the cap (the second form of the drop). The
+  review showed a part taller than its stock: the cap was the part's
+  corner, the slab stood far below the shank, and eight real shank
+  hits in the part's wall were dropped. A second, optional field for
+  the part was dropped too: a caller that left it out would be the
+  same hole. One list has one empty state, and it acquits nothing.
 - Reporting every leaning column hit as an enclosure. A meeting the
   cylinder confirms is a collision, and the existing pins say so.
 

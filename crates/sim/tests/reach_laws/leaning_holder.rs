@@ -95,7 +95,7 @@ fn judge_under(
         mode: Mode::Area,
         stock_top_z: cap,
         model_excess: excess,
-        stock_solid: solid,
+        cap_solids: solid.as_slice(),
         clearance_z: 200.0,
         stock_to_leave: 0.0,
         gouge_tol: 0.01,

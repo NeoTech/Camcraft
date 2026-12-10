@@ -19,7 +19,6 @@ pub(super) fn close_moves(
     path: &Toolpath,
     cx: &VerifyContext,
     rest: &Rest,
-    stock_solid: Option<&[crate::geometry::Triangle]>,
     groups: &[Vec<(f64, f64, f64)>; 2],
     r: f64,
     kerf_tol: f64,
@@ -30,7 +29,7 @@ pub(super) fn close_moves(
     shanked: &mut Vec<usize>,
     shanked_part: &mut Vec<usize>,
 ) {
-    let cap = SolidCap::of(stock_solid, cx.model_excess);
+    let cap = SolidCap::of(cx.cap_solids, cx.model_excess);
     for (i, m) in path.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid {
             continue;
@@ -71,7 +70,7 @@ pub(super) fn close_moves(
                 }
                 // #4816: the corner cap convicted this band. Drop the
                 // stock hit only when the one guard proves the band's
-                // column stands above the solid. Any doubt keeps the hit.
+                // column stands above every solid. Any doubt keeps the hit.
                 if matches!(hit, Slot::Stock)
                     && cap.as_ref().is_some_and(|c| c.clears(pts, &col, grow))
                 {

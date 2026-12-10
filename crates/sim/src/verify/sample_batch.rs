@@ -135,7 +135,6 @@ pub(super) fn judge(
         path,
         cx,
         rest,
-        cx.stock_solid,
         &groups,
         r,
         kerf_tol,
