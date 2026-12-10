@@ -119,18 +119,18 @@ one of three states (shown by its browser icon):
 - {{ <icon name="badge-ok" /> }} **Generated:** the cached toolpath matches its inputs.
 
 In the desktop app, a toolpath generates in the background. While it runs,
-a panel at the top centre of the viewport shows **Generating** with the
+a card at the top centre of the viewport shows **Generating** with the
 operation's name, "(2 of 5)" when more operations wait their turn, the
-seconds it has run, an activity bar and a **Cancel generation** button. The
-panel goes away when the toolpath lands, when generation is refused (the
-message stays in the status line), or when you cancel. Cancel keeps the old
+seconds it has run, a progress bar and a **Cancel generation** button. The
+card goes away when the toolpath lands, when generation is refused (the
+reason stays in the **Issues** card), or when you cancel. Cancel keeps the old
 toolpath and drops the operations that wait.
 
 The window stays usable meanwhile: you can turn the view, select and edit.
 If you edit, undo or delete the operation while it generates, its result is
-discarded and the status line asks you to generate it again, so an old
+discarded and a message asks you to generate it again, so an old
 result never overwrites newer settings. **Regenerate all stale** uses the
-same background worker and progress panel. The batch lands as one undoable
+same background worker and progress card. The batch lands as one undoable
 step. **Cancel generation** stops the batch without replacing the old
 toolpaths. A single Generate that you start meanwhile waits until the batch ends.
 
@@ -145,10 +145,10 @@ can be clicked to frame it.
 A refused generation gives a fourth state, **Failed**: the operation stores the reason and the spot, shows the reason where it shows the operation's state, and never posts. See
 [Reading a refusal](@/guide/reference/refusals.md) for what clears it.
 
-While a job runs, the operation page and the progress overlay show how far
+While a job runs, the operation page and the progress card show how far
 it is. A 3D operation shows a percentage, or "step 7" when only steps are
-counted. A 2D operation shows no percentage: the overlay at the top of the
-view shows the operation, the seconds it has run and a sweeping bar, and the
+counted. A 2D operation shows no percentage: the card at the top of the
+view shows the operation, the seconds it has run and an empty bar, and the
 status line of the operation page says only "Generating". The bar fills, and
 a percentage shows, only when the generator knows its total. The percentage
 never goes back, and it reads 100 % only when the toolpath lands.
