@@ -8,6 +8,7 @@
 //! command history; no HSMWorks material involved.
 
 // #6137: the held value (feed or chip load).
+mod held_entries;
 mod held_flutes;
 mod held_value;
 

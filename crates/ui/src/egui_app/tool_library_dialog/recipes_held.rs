@@ -139,14 +139,17 @@ pub(crate) fn strip(ui: &mut Ui, t: &ToolUi) {
     if live.is_none() {
         ui.data_mut(|d| d.remove::<Notice>(notice_id()));
     }
-    let text: Arc<str> = live.map_or_else(
-        || match h {
-            Held::Feed => Arc::from("An rpm or flute edit keeps the feed; the chip load follows."),
-            Held::ChipLoad => Arc::from("An rpm or flute edit keeps the chip load; the feed follows."),
-        },
-        |n| n.text,
-    );
-    ui.label(RichText::new(&*text).weak());
+    let text = live.as_ref().map_or_else(|| rule(h), |n| &*n.text);
+    ui.label(RichText::new(text).weak());
+}
+
+/// The plain rule of a choice: static text, nothing is built for it.
+#[must_use]
+pub(crate) fn rule(h: Held) -> &'static str {
+    match h {
+        Held::Feed => "An rpm or flute edit keeps the feed; the chip load follows.",
+        Held::ChipLoad => "An rpm or flute edit keeps the chip load; the feed follows.",
+    }
 }
 
 /// Whether a drawn row has this rpm and feed (the order of `held_rows`).
@@ -159,6 +162,8 @@ fn stands(t: &ToolUi, rpm: f64, feed: f64) -> bool {
 thread_local! {
     /// Row snapshots built on this thread (the per-frame pin counts them).
     pub(crate) static ROW_BUILDS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Notice texts made on this thread (none while the frames are idle).
+    pub(crate) static NOTICE_BUILDS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// The (rpm, feed) of each drawn row, top down: the default row first
@@ -191,8 +196,20 @@ pub(crate) fn sync_rows(snap: &mut Vec<(f64, f64)>, t: &ToolUi) {
     snap.extend(it);
 }
 
-fn notice(ui: &Ui, rpm: f64, feed: f64, flutes: Option<u32>, text: String) {
+pub(crate) fn notice(ui: &Ui, rpm: f64, feed: f64, flutes: Option<u32>, text: String) {
+    #[cfg(test)]
+    NOTICE_BUILDS.with(|c| c.set(c.get() + 1));
     set_notice(ui, Notice { rpm, feed, flutes, text: text.into() });
+}
+
+/// A new tool type seeds its own spindle rpm (a type with no spindle has
+/// none). That is not an rpm edit: the hold does not apply, the feed
+/// stays as it was, and the line says so.
+pub(crate) fn kind_switched(ui: &Ui, t: &ToolUi, rpm0: f64) {
+    if t.rpm != rpm0 {
+        let text = format!("Tool type changed: spindle rpm set to {:.0} (was {rpm0:.0}); the hold does not apply, the feed stays.", t.rpm);
+        notice(ui, t.rpm, t.feed, t.flutes, text);
+    }
 }
 
 /// One row after the user edited its rpm (the feed as it was): keep the
@@ -316,6 +333,14 @@ mod tests {
         // An rpm edit of such a row stays refused, by name.
         let o = apply(Held::ChipLoad, (1000.0, 120.0, None), 500.0, Some(4), NO);
         assert!(matches!(o, Outcome::Refused(w) if w.contains("before the edit")));
+    }
+
+    #[test]
+    fn the_plain_rule_is_static_text_for_each_choice() {
+        for h in [Held::Feed, Held::ChipLoad] {
+            assert!(std::ptr::eq(rule(h), rule(h)), "one static text, no copy");
+        }
+        assert_ne!(rule(Held::Feed), rule(Held::ChipLoad));
     }
 
     #[test]

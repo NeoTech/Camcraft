@@ -41,3 +41,13 @@ rpm and the feed together from the cutting table, so no hold applies; the
 status line says "rpm and feed set". The row lists are built only when
 the flute count changes, never per frame (pinned by a count over 30 idle
 frames). Add material and Copy write whole rows and keep no value.
+
+**Second round.** The plain rule under the choice is static text: an idle
+frame builds no text and no row list (pinned by two counters over 30 idle
+frames). There is no "Fill" button in the tool library. "Add material"
+copies the default row whole (its rpm and feed as they stand) and writes
+no value of the hold, so the hold does not apply; this is pinned. A new
+tool type seeds its own spindle rpm (a type with no spindle has none).
+This overrides the hold on purpose: it is a new tool type, not an rpm
+edit. The line says so ("Tool type changed: ... the hold does not apply,
+the feed stays") and the feed is not changed; this is pinned too.
