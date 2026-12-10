@@ -8,7 +8,7 @@ use camcraft_app::recent::RecentKind;
 use egui::{CornerRadius, Pos2, Rect, Stroke, TextureId, Vec2};
 use egui_kittest::kittest::Queryable;
 
-use super::super::{recent_drop, theme_drop};
+use super::super::recent_drop;
 use super::*;
 use crate::state::TreeMenuTarget;
 
@@ -128,7 +128,6 @@ fn custom_theme_file(tag: &str, body: &str) -> std::path::PathBuf {
 fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
     let _g = snapshot_guard();
     let pal = theme::Tokens::DARK;
-    let state = State::new();
     let narrow = Rect::from_min_size(Pos2::ZERO, Vec2::new(160.0, super::super::shell::RIBBON_H));
     let near_right = Rect::from_min_size(Pos2::new(100.0, 24.0), Vec2::new(50.0, 30.0));
 
@@ -136,9 +135,8 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
     assert!(view_rows.iter().all(|(_, r)| r.width() <= narrow.width() && r.right() <= narrow.right()));
     assert!(view_rows[0].1.width() >= 80.0);
 
-    let theme_rows = theme_drop::rows_of(&state, near_right, narrow, &pal);
-    assert!(theme_rows.iter().all(|(_, r)| r.width() <= narrow.width() && r.right() <= narrow.right()));
-    assert!(theme_rows[0].1.width() >= 80.0);
+    // #5957: the Theme door is the kit's menu popup; the kit sizes and
+    // places it (the screen clamp is the kit's own).
 
     // #5889: a group menu (here the 2D Create group's) under a label near
     // the right edge.
@@ -275,19 +273,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     assert!(h.state().state.ribbon_view_open, "button.expand(gap) keeps View door open in 10px gap");
     h.state_mut().state.ribbon_view_open = false;
 
-    // 3. theme_drop
-    let theme_btn = btn(Cmd::Theme);
-    let trows = theme_drop::rows_of(&h.state().state, theme_btn, strip, &pal);
-    assert!((trows[0].1.width() - 260.0).abs() < 0.01);
-    assert!((trows[0].1.top() - theme_btn.bottom() - 10.0).abs() < 0.01);
-    h.state_mut().state.ribbon_theme_open = true;
-    h.run_steps(2);
-    let drawn = collect_drawn(&h);
-    let panel = popup_panel(&drawn, &pal, "Colour vision");
-    assert!((panel.width() - 260.0).abs() < 0.01);
-    let (txt_pos, _) = text_entry(&drawn, "Colour vision", panel);
-    assert!((txt_pos.x - (panel.left() + 16.0)).abs() < 0.5, "theme text x: {txt_pos:?}");
-    h.state_mut().state.ribbon_theme_open = false;
+    // 3. The Theme door is the kit's menu popup (#5957): it sizes and places itself.
 
     // 4. recent_drop
     let dummy = path.with_file_name("sample.camproj");

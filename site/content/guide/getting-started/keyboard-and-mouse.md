@@ -59,8 +59,9 @@ work everywhere.
 | Pan | Drag with the right button | Drag with the right button (two-finger click and drag on a trackpad; not checked on hardware) |
 | Zoom | Mouse wheel, toward the cursor | Two-finger scroll, toward the cursor |
 | Pick (select a model, or a face, edge or vertex in those modes) | Left-click without dragging | Left-click without dragging |
-| Snap to a view from the ViewCube | Left-click a face, edge or corner of the cube | Same |
-| ViewCube navigation buttons | Left-click a button | Same |
+| Snap to a standard view from the view compass | Left-click an axis tip (click it again for the opposite side) | Same |
+| Frame all from the view compass | Left-click **Home** | Same |
+| Orbit from the view compass | Drag on the compass | Same |
 
 A plain click on empty space in model mode clears the selection. A
 right-click in the viewport does not open a menu; it starts a pan, so a

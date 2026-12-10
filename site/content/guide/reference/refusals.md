@@ -13,7 +13,10 @@ wrong, and usually what to do about it.
 
 - **A refused post** opens the **Post refused** window with the reason. It
   says that nothing was written to the file, and that a program already
-  there is unchanged. The window opens over the centre of the visible 3D
+  there is unchanged. The status line says it too ("nothing was written"),
+  and so do the MCP `post` error and a script's post error, which name the
+  target: "nothing was written; a file already at ... is unchanged", or, for
+  a folder of programs, "nothing was written to ...". The window opens over the centre of the visible 3D
   view. Equivalent findings for the same operation share one row with
   their move ranges and counts, and a supported cause (for example a flute
   shorter than the cut) and one fix show above the findings. **Details**
@@ -54,8 +57,13 @@ For a message that is not in this table, look it up by what you see on the
 
 When a generation is refused, CamCraft stores the failure on the operation:
 the reason, the spot on the part when the reason names one, and the inputs
-that it read. The operation then reads **Failed** with the reason on every
-place that shows an operation's state: the properties band and pill, the browser row and pill ("1 failed"), and a failed row on the Issues card with a **Regenerate** button. The browser row gives the reason on hover. The failure is saved with the project
+that it read. The operation then reads **Failed** on every place that
+shows an operation's state: the properties band and pill, the browser row
+and pill ("1 failed"), and the Issues card. The reason is told once, in a
+failed row on the Issues card with a **Regenerate** button; a failed
+generation opens the card at that row. The properties band says "See
+Issues" with a link to the row, and the red "failed" word on the browser row
+opens the card too. The status bar does not repeat the reason. The failure is saved with the project
 and an undo or a redo of the refused generation brings it back or removes it
 as one step.
 
@@ -88,6 +96,7 @@ named field.
 | The message says | What it means | What to do |
 |---|---|---|
 | `the open area is too narrow for the ... tool and ... stock to leave at every level` | 3D Pocket has no cutter-centre space after tool clearance and allowance. | Use a smaller tool, review the allowance, or pick a larger machinable area. |
+| `rest Adaptive cannot hold the optimal load at (X, Y), Z...: the lightest step still loads the tool to ...% of its diameter against ...%` | A rest Adaptive pass meets a corner too sharp or a gap too narrow for this tool: even its lightest step loads the tool past the optimal load. | Use a larger corner radius on the part, or choose **Waterline** or **Offset rings** for the rest pass. A smaller tool is not offered as the fix, because it does not always get through. |
 | `the stock band around the part ... is narrower than the tool (<d> diameter, <leave> stock to leave per wall): no cutter position fits.` | A stock-source 2D Pocket, 2D Adaptive or 2D Offset around kept part material has no room where the cutter fits. On a rectangular stock-and-part band, the message also names `minimum side width`; curved, concave or multi-island bands omit that width. All lengths use the document units. | Use a smaller tool, a wider stock margin, or cut the outside with a **2D Contour**. When another pocket in the same operation can still be cut, generation succeeds and lists each unreached band in the notes instead. |
 | `the tool '<tool>' is <d> wide and the slot is <w> wide[ with <leave> left on each wall]: choose a tool of <room> or less` (or `no tool fits - make the stock to leave smaller`) | A Slot edit or tool change leaves the tool wider than `width - 2 * stock_to_leave`. | Pick a tool at or below the stated width, widen the slot, or reduce **Stock to leave**. |
 | `stock-source chamfer breaks into a part; chamfer with the part as source` | The chamfer cut on stock crosses the kept part. | Set the part as the chamfer source and generate again. |
