@@ -118,10 +118,15 @@ fn shank(w: &[Warning]) -> Vec<&Warning> {
 /// the boundary nudge). That is inside the column and 1.8 mm clear of
 /// the cylinder. The region's own wall at Y -53 is also clear of the
 /// cylinder, by 0.6 mm. Neither is a collision.
+///
+/// The stock lies only beyond the wall: the approach runs in an open
+/// pocket. Through uncut stock 150 mm tall, the 10 mm flutes would bury
+/// the shank, and law (c4) (#5448) rightly names that feed whatever the
+/// wall does.
 #[test]
 fn a_leaning_holder_that_clears_a_wall_by_millimetres_is_not_a_hit() {
     let region = rect(-80.0, -53.0, 80.0, 250.0);
-    let stock = rect(-80.0, -54.2, 80.0, 250.0);
+    let stock = rect(-80.0, -120.0, 80.0, -54.2);
     let w = judge(&approach(Some(lean_away())), &holder(), &region, &stock);
     assert!(shank(&w).is_empty(), "a clear cylinder must pass: {w:?}");
 }

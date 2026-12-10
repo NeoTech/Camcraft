@@ -43,6 +43,14 @@
 - A leaning sample with no band to read fails closed: the column
   stands and a floor inside the face is a hit, as with no axis. No
   caller reaches this today; it was a silent pass.
+- After the merge of `main` with law (c4) (#5448), the pin
+  `a_leaning_holder_that_clears_a_wall_by_millimetres_is_not_a_hit`
+  puts its stock only beyond the wall. Its approach fed at Z 0 through
+  uncut stock 150 mm tall with 10 mm flutes. Law (c4) names that feed
+  as a shank in stock, and that is a real finding, not the column
+  this PR replaces. With (c4) turned off the old fixture passed. With
+  the new fixture, the column reading put back in place of the
+  cylinder still turns the pin red. Law (c4) is not changed here.
 - `ShankEnclosure` is a finding of the body, so the flute-reach
   warning goes first when it is present, as for a shank hit.
 - This change is partial work on #5645 (`Refs #5645`, not a fix), so
