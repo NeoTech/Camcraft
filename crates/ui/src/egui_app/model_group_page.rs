@@ -29,6 +29,14 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, key: String, pal: &Tokens) {
                 key.clone(),
             )));
     }
+    if ui
+        .button("Align members to setup Z=0")
+        .clicked()
+    {
+        state.pending.push_back(CommandKind::ModelGroup(
+            ModelGroupAction::AlignToZPlane(key.clone()),
+        ));
+    }
     if state
         .model_groups.rename_model_group
         .as_ref()

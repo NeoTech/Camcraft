@@ -6,6 +6,8 @@
 
 #[path = "commands_undo/model_groups.rs"]
 mod model_groups;
+#[path = "commands_undo/model_group_z.rs"]
+mod model_group_z;
 // #5985: shared geometries (named pick lists).
 #[path = "commands_undo/shared_geometry.rs"]
 mod shared_geometry;

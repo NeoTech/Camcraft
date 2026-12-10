@@ -116,6 +116,12 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
                     })),
                 ),
                 (
+                    "Align members to setup Z=0".to_owned(),
+                    Some(CommandKind::ModelGroup(ModelGroupAction::AlignToZPlane(
+                        name.clone(),
+                    ))),
+                ),
+                (
                     if hidden {
                         "Show group".to_owned()
                     } else {

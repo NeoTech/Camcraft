@@ -25,6 +25,7 @@ mod slice_weld;
 pub mod source_names;
 pub mod stock;
 pub mod stock_axis;
+pub mod support_plane;
 pub mod units;
 pub mod stock_cover;
 pub use primitives::{cube, cylinder};
