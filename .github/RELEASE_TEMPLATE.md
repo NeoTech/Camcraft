@@ -1,3 +1,5 @@
+> **New user?** Download the file for your computer: Windows `...-setup.exe`, macOS `...dmg`, Linux `...AppImage`. Ignore the Source code files.
+
 **CamCraft {{VERSION}}** - a clean-room CAM system that turns 3D models into
 NC programs for CNC milling and turning.
 

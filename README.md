@@ -34,6 +34,18 @@ text, assets or post processors were used.
 
 ![CamCraft main window: the model browser on the left, a 3D viewport in the middle showing a block with a round hole on a vise, and the WCS (G54) properties panel on the right.](screenshot.png)
 
+## Download
+
+Get the [latest release](https://github.com/NeoTech/Camcraft/releases/latest) (you do not need a GitHub account). Ignore the `Source code` archives at the bottom of the release page.
+
+| Your computer | File to download | What to do |
+|---|---|---|
+| Windows | `camcraft-<version>-win-x64-setup.exe` | Double-click the file and follow the installer (if SmartScreen appears, click **More info → Run anyway**). |
+| macOS (Apple Silicon) | `camcraft-<version>-macos-arm64.dmg` | Open the `.dmg` and drag `CamCraft.app` to Applications. If macOS blocks it, open **System Settings → Privacy & Security** and choose **Open Anyway**. |
+| Linux | `camcraft-<version>-x86_64.AppImage` (or `.deb` for Ubuntu/Debian) | Run `chmod +x` on the AppImage and launch it, or install the `.deb` package. |
+
+[Other formats and building from source](site/content/guide/getting-started/install.md)
+
 ## What it does
 
 - **Import** STL, OBJ and STEP models; repair meshes (weld vertices, fill
@@ -66,28 +78,9 @@ text, assets or post processors were used.
   order with cut and rapid lengths and estimated time, and **Export setup
   sheets…** writes one text page per setup. Posting does not write them.
 
-## Download
+## For developers
 
-Windows x64, Linux x86_64, and macOS (Apple Silicon) builds are attached to
-[GitHub releases](https://github.com/NeoTech/Camcraft/releases). On Windows,
-unzip the portable archive and run `camcraft-ui.exe`, or use the installer.
-On Linux, install the DEB or RPM and launch **CamCraft** from the application
-menu (or run `camcraft`), or extract the TAR.GZ and run `./camcraft-ui` from
-its extracted directory. The AppImage runs after `chmod +x` and needs no
-installation. To install the Snap downloaded from Releases, run
-`sudo snap install --dangerous ./camcraft-*.snap`; it can then be launched
-with `camcraft`. To install the Flatpak bundle, run
-`flatpak install --user ./camcraft-*.flatpak` and launch it with
-`flatpak run io.github.NeoTech.Camcraft` (the Freedesktop runtime downloads
-separately). On macOS, open the DMG and drag `CamCraft.app` to Applications,
-or extract the ZIP. If macOS 15 or later blocks an ad hoc release, first try
-to open the app. If you trust the download, go to **System Settings →
-Privacy & Security** and choose **Open Anyway**. See [Apple's first-launch
-instructions](https://support.apple.com/en-us/102445). The portable archives
-include the command-line tools and assets. `TESTING.md` in each archive lists
-hand-test checks.
-
-## Build from source
+### Build from source
 
 Requires Rust 1.90 or newer (edition 2024).
 
