@@ -241,6 +241,9 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     // link: a lift needs a named reason (`ring_links`). #3824: the link
     // tries the edge of the area too, before it lifts.
     let proof = match (&m.ring_links, m.links.pass) {
+        (Some(rl), _) if rl.circular.is_some() => {
+            Some(super::circular::circular_flat::ring_link(b, rl, m, cert, passes, &st.level, e, z))
+        }
         (Some(rl), _) => Some(super::ring_links::link(b, rl, m, cert, &[passes, &st.level], e, z)),
         (None, Link::KeepDown) => Some(
             cert.map_or(Err(NOT_PROVED), |c| link_proof(c, &[passes, &st.level], at, e, &m.links))
