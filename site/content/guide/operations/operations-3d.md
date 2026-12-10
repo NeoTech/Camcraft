@@ -116,6 +116,16 @@ held**, because the rings still undergo verification. A collision or
 gouge warning still blocks posting. To change the plan, inspect the named
 area and adjust its strategy or parameters, then regenerate.
 
+**Links beside leftover stock.** Where an earlier operation left stock on a
+wall (for example a stock to leave, or a tool too wide for a corner), a
+link that goes down beside that wall does not rapid through it. It
+rapids down to just above the leftover stock and goes on at the plunge
+feed, on the same line. With a ball or bull-nose tool, the corner of the
+tool counts as well: a rapid whose rounded corner would sweep through the
+leftover stock beside the wall is fed in the same way. The path notes say
+so, and Verify refuses by name a rapid through such stock that is still
+left in a program.
+
 **Common refusals:** "nothing to cut: the model fills the pocket at every
 level"; "nothing left to cut - the operations ahead in the program already
 machined this area"; "helix radius must be positive and at most the tool

@@ -149,6 +149,15 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
   menu lists the toolbar buttons as rows. It stays visible down to a view
   128 points wide and 260 points high; below that the view shows no pill
   and no view cube.
+- **Measure features** (the button beside **Look at a face** in the
+  Display menu) opens the **Measure** panel. Click a face, an edge or a point of a
+  part, a fixture or the stock: one pick reads its feature (a face's height,
+  area and normal, a hole's diameter and depth, an edge's length, a point's
+  X Y Z), and a second pick adds dX, dY, dZ, the straight distance and, for
+  two parallel flat faces, the gap between them. Readings are in the active
+  setup's WCS (the default) or in World, and say how exact the model's mesh
+  is. Measuring changes nothing and adds no undo step. Over MCP, `measure`
+  gives the same readings.
 - **The hint line** under the pill reads "Left pick, drag orbit, middle pan,
   wheel zoom, F fit all", and names the gesture while you drag.
 - **The heights key** at the top left lists the height planes of the open

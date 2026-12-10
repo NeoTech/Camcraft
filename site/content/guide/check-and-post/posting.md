@@ -239,6 +239,16 @@ path in the label. Check this path when two scripts have similar names.
   setup by name and tells you to set the option. Setups that share one
   work offset post their offset when the post indexes them. On a trunnion,
   **Use rotary brake codes** also writes `M13` and `M12` for B.
+  A simultaneous section on such a trunnion (A and B turn inside one
+  operation) posts on a classic control, which has no tool centre point
+  control: the post solves the joint positions itself. It indexes to the
+  first move as a 3+2 section does, writes `G93 G1 X Y Z A B F` blocks in
+  inverse time, and ends with `G94`; with brake codes it unclamps before the
+  first G93 block and clamps after. A rapid inside the section moves Z first
+  when it rises and X Y first when it falls. A rapid that turns A or B is
+  timed by the machine's stated axis rates, and refused by name when the
+  machine states none. A tilted move that the post cannot solve is refused,
+  never left out of the program.
 - **Haas probing on a classic control:** seven options, whose defaults keep
   the earlier behaviour, let the probing macros run on a classic control
   with a spindle probe that its own macros switch on and off. **Probe skip Z

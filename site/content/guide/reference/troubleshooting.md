@@ -250,7 +250,7 @@ judges the same installed shape against the fixtures.
 the operation so it keeps clear (a longer tool, a different approach), and
 regenerate.
 
-### `spindle housing not checked against the workholding: machine '<model>' states no spindle body diameter and length (<operations>) - only the tool, shank and holder were checked`
+### `spindle housing not checked against the workholding: <machine '<model>'> states no spindle body diameter and length (<operations>) - only the tool, shank and holder were checked`
 
 **Means.** The setup has workholding, and the fixture check ran without the
 spindle housing, because the machine file states no size for it (or no
