@@ -1129,22 +1129,8 @@ pub enum ColorVision {
     Tritan,
 }
 
-impl ColorVision {
-    /// Every mode, Off first - the picker's row order.
-    pub const ALL: [ColorVision; 4] =
-        [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan];
-
-    /// The picker's label.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            ColorVision::Off => "Off",
-            ColorVision::Protan => "Protanopia",
-            ColorVision::Deutan => "Deuteranopia",
-            ColorVision::Tritan => "Tritanopia",
-        }
-    }
-}
+#[path = "schema_color_vision.rs"]
+mod color_vision;
 
 /// The document's workpiece material (M13.2), a flecs singleton set
 /// by `SetWorkMaterial` and saved with the project. `None` (and an

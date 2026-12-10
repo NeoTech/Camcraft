@@ -299,7 +299,6 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                 )));
             }
             let params = op.params.to_params();
-            super::validate_spindle::validate_op_rpm(&dto.name, op.spindle_rpm, &params)?;
             if let Some(why) = params.named_refusal() {
                 return Err(corrupt(format!("'{}': {why}", dto.name)));
             }

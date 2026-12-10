@@ -34,6 +34,25 @@ const _: () = assert!(
         && OP_SPINDLE_RPM_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
     "the per-operation spindle speed step of #5172 must stand above every other conditional step"
 );
+
+/// The newer of `prev` and the v98 step: the last link of
+/// `NEWEST_PROJECT_VERSION` (`file.rs`).
+pub(super) const fn newest_with(prev: u32) -> u32 {
+    if OP_SPINDLE_RPM_PROJECT_VERSION > prev { OP_SPINDLE_RPM_PROJECT_VERSION } else { prev }
+}
+
+/// The version a loaded file reads as (#5172): the v98 step adds
+/// `spindle_rpm` to the current project shape, so it reads natively. Such
+/// a file may also hold the v91 and v93 to v97 records, which the DTOs
+/// read natively too. Each other version passes through.
+pub(super) fn read_natively(version: u32) -> u32 {
+    if version == OP_SPINDLE_RPM_PROJECT_VERSION && OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION {
+        PROJECT_VERSION
+    } else {
+        version
+    }
+}
+
 // v98 is not the next ladder number either. If PROJECT_VERSION moves, a v98
 // file (the v88 shape plus the key) would read as the new version and skip
 // its migrations. Stop the build so that a person maps v98 again.

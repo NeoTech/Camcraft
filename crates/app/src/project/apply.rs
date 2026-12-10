@@ -5,16 +5,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
-    // #3368: a tip-form file reads as the v78 file it is (file.rs).
-    file.version = super::tip_form_read_version(file.version);
-    // #5172: the operation spindle override step (v98) adds `spindle_rpm`
-    // to the current project shape; read it natively. Such a file may also
-    // hold the v91 and v93 to v97 records, which the DTOs read natively too.
-    if file.version == super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION
-        && super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
+    // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v98 reads natively.
+    file.version = super::op_spindle_version::read_natively(super::tip_form_read_version(file.version));
     // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
     // project shape; read it natively. It stands above #5985's v96: such a
     // file may also hold the shared geometry rows, which the DTOs read
@@ -753,10 +745,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             notes.push(format!("Tool '{}' is held because {why}. Correct it before generating or posting.", dto.name));
         }
     }
-    super::validate_spindle::validate_op_tools(&file.entities)?;
-    super::pattern_dto::validate_members(&file.entities)?; // #3012
-    super::model_group_dto::validate_members(&file.entities)?; // #4596
-    super::shared_geometry_dto::validate_all(&file.entities)?; // #5985
+    super::cross_checks::validate_all(&file.entities)?;
     // #3645: the component table and every tool's stack, read whole.
     let (components, mut assemblies) = super::assembly_wire::read_all(&file).map_err(corrupt)?;
     freeze_legacy_tool_numbers(&mut file.entities);

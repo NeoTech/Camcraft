@@ -221,19 +221,6 @@ fn json_type(v: &Value) -> &'static str {
     }
 }
 
-fn push_missing_fields(fields: &mut Vec<Value>, extra: &[(&str, &str, Value)]) {
-    let mut added = false;
-    for (name, ty, default) in extra {
-        if !fields.iter().any(|f| f["name"] == *name) {
-            fields.push(json!({ "name": name, "type": ty, "default": default }));
-            added = true;
-        }
-    }
-    if added {
-        fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-    }
-}
-
 pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let kinds: Vec<Value> = KindInfo::ALL
         .iter()
@@ -362,6 +349,8 @@ fn start_exit(k: &KindInfo) -> Value {
 }
 
 mod finding;
+mod missing_fields;
+use missing_fields::push_missing_fields;
 
 pub(super) use finding::finding;
 

@@ -53,7 +53,7 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 // #5172: the per-operation spindle speed override.
 #[path = "posting_spindle_rpm.rs"]
 mod spindle_rpm;
-pub use spindle_rpm::{is_g97, posted_rpm_for, spins_spindle};
+pub use spindle_rpm::{is_g97, posted_rpm, posted_rpm_for, spins_spindle};
 
 /// The registry entries that speak TURNING (M13.5): X as a diameter
 /// on one meridian, G18, G99, the face cycles. Everything else in
@@ -201,16 +201,6 @@ pub fn post_of(world: &World) -> PostRef {
 #[must_use]
 pub fn document_post_of(world: &World) -> PostRef {
     crate::setup_mount::document_post(world)
-}
-
-/// The spindle speed a program commands for `tool`, rpm (#565): a touch
-/// probe is never spun (0 - its catalog `rpm` is never posted, and the
-/// posts start no spindle for it, #523); every cutter runs its own. The
-/// one answer the post and the machine's spindle-range check both read.
-#[must_use]
-pub fn posted_rpm(tool: &crate::tools::Tool) -> f64 {
-    // A torch or wire states rpm 0 by law (#670, #2011): no spindle word, like a probe.
-    if matches!(tool.kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire) { 0.0 } else { tool.rpm }
 }
 
 /// Write the singleton. For the `SelectPost` command and the project

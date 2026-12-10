@@ -52,6 +52,8 @@ mod import_ui;
 mod per_op;
 #[path = "state_operation_create.rs"]
 mod operation_create;
+#[path = "state_op_edits.rs"]
+mod op_edits;
 #[path = "state_paste.rs"]
 mod paste;
 pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
@@ -4085,32 +4087,9 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("after-action not changed: {err}")),
                 }
             }
-            CommandKind::SuppressOperation { name, suppressed } => {
-                match EditOperationParams::with_suppressed(&self.world, &name, suppressed) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        self.status = if suppressed {
-                            format!("{name} suppressed: left out of the posted program")
-                        } else {
-                            format!("{name} back in the posted program")
-                        };
-                    }
-                    Err(err) => self.refuse(ErrorScope::Operation, format!("suppression not changed: {err}")),
-                }
-            }
+            CommandKind::SuppressOperation { name, suppressed } => self.suppress_operation(name, suppressed),
             CommandKind::EditOperationSpindleRpm { name, spindle_rpm, note } => {
-                match EditOperationParams::with_spindle_rpm(&self.world, &name, spindle_rpm) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        self.status = note.unwrap_or_else(|| match spindle_rpm {
-                            Some(rpm) => format!("spindle speed for {name} set to {rpm:.0} rpm"),
-                            None => format!("spindle speed override cleared for {name}"),
-                        });
-                    }
-                    Err(err) => self.refuse(ErrorScope::Operation, format!("spindle speed not changed: {err}")),
-                }
+                self.edit_operation_spindle_rpm(name, spindle_rpm, note);
             }
             CommandKind::SetPerOpOutput(per_op) => self.set_per_op_output(per_op),
             CommandKind::SetProgramNumber(text) => self.set_program_number(&text),

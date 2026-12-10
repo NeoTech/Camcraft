@@ -16,9 +16,19 @@ pub const fn spins_spindle(kind: crate::tools::ToolKind) -> bool {
     )
 }
 
+/// The spindle speed a program commands for `tool`, rpm (#565): a touch
+/// probe is never spun (0 - its catalog `rpm` is never posted, and the
+/// posts start no spindle for it, #523); every cutter runs its own. The
+/// one answer the post and the machine's spindle-range check both read.
+#[must_use]
+pub fn posted_rpm(tool: &crate::tools::Tool) -> f64 {
+    // A torch or wire states rpm 0 by law (#670, #2011): no spindle word, like a probe.
+    if matches!(tool.kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire) { 0.0 } else { tool.rpm }
+}
+
 /// The spindle speed a program commands for `op` with `tool`, rpm (#5172):
 /// takes `op.spindle_rpm` when set (on a tool that turns a spindle), else
-/// the tool's rpm ([`super::posted_rpm`] for a spindle tool).
+/// the tool's rpm ([`posted_rpm`] for a spindle tool).
 #[must_use]
 pub fn posted_rpm_for(op: &crate::schema::Operation, tool: &crate::tools::Tool) -> f64 {
     if !spins_spindle(tool.kind) {

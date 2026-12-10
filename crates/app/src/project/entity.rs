@@ -56,27 +56,8 @@ pub enum ArcPlaneDto {
     Yz,
 }
 
-impl ArcPlaneDto {
-    fn is_xy(&self) -> bool {
-        *self == ArcPlaneDto::Xy
-    }
-
-    fn from_plane(p: ArcPlane) -> Self {
-        match p {
-            ArcPlane::Xy => ArcPlaneDto::Xy,
-            ArcPlane::Xz => ArcPlaneDto::Xz,
-            ArcPlane::Yz => ArcPlaneDto::Yz,
-        }
-    }
-
-    fn to_plane(self) -> ArcPlane {
-        match self {
-            ArcPlaneDto::Xy => ArcPlane::Xy,
-            ArcPlaneDto::Xz => ArcPlane::Xz,
-            ArcPlaneDto::Yz => ArcPlane::Yz,
-        }
-    }
-}
+#[path = "entity_arc_plane.rs"]
+mod arc_plane;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
