@@ -14,7 +14,7 @@ impl State {
             Ok(command) => {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = if suppressed {
+                *self.status = if suppressed {
                     format!("{name} suppressed: left out of the posted program")
                 } else {
                     format!("{name} back in the posted program")
@@ -31,7 +31,7 @@ impl State {
             Ok(command) => {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = note.unwrap_or_else(|| match spindle_rpm {
+                *self.status = note.unwrap_or_else(|| match spindle_rpm {
                     Some(rpm) => format!("spindle speed for {name} set to {rpm:.0} rpm"),
                     None => format!("spindle speed override cleared for {name}"),
                 });

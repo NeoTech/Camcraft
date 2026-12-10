@@ -132,14 +132,14 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
     if let Some(v) = commit {
         let rpm = if as_vc { rpm_for(v, tool.diameter, u) } else { Some(v) };
         if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
-            state.status = String::from(why);
+            *state.status = String::from(why);
         } else if let Some(r) = rpm {
             let (r, held) = hold_to_machine(r, spindle_max);
             if let Some(cmd) = set_rpm(name, tool, r) {
                 state.pending.push_back(cmd);
             }
             if let Some(note) = held {
-                state.status = note;
+                *state.status = note;
             }
         }
     }
@@ -246,7 +246,7 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
             None => None,
         };
         if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
-            state.status = String::from(why);
+            *state.status = String::from(why);
         } else if let Some(r) = rpm {
             let (r, held) = hold_to_machine(r, spindle_max);
             let same = op.spindle_rpm.is_some_and(|cur| (r - cur).abs() < 1e-6);
@@ -258,7 +258,7 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
                 });
             }
             if let Some(note) = held {
-                state.status = note;
+                *state.status = note;
             }
         }
     }
