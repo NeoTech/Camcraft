@@ -95,13 +95,24 @@ fn contour_between_levels_offers_auto_and_between_passes_does_not() {
             opened(params.clone()),
         );
     leads.run();
-    assert_eq!(combos_showing(&leads, "Auto"), 1, "only the level link shows Auto");
+    let autos = combos_showing(&leads, "Auto");
     assert_eq!(leads.state().op_ui.params, params, "drawing must preserve the stored link choice");
-    leads.get_by_role_and_label(Role::ComboBox, "Auto").click();
+    // The level link is one of the combos that show Auto; the pass link is not.
+    leads.state_mut().op_ui.params.links_mut().expect("links").level = Link::Clearance;
     leads.run();
-    assert!(leads.query_by_label("Auto").is_some(), "the open list offers Auto");
+    assert_eq!(combos_showing(&leads, "Auto"), autos - 1, "the level link showed Auto");
+    leads.get_by_role_and_label(Role::ComboBox, "Clearance plane").click();
+    leads.run();
     leads.get_by_label("Keep down").click();
     leads.run();
     assert_eq!(leads.state().op_ui.params.links().map(|l| l.level), Some(Link::KeepDown));
-    assert_eq!(combos_showing(&leads, "Auto"), 0);
+    // Open the level list again: it offers Auto (one more label); the pass list does not.
+    let closed = leads.query_all_by_label("Auto").count();
+    leads.get_by_role_and_label(Role::ComboBox, "Keep down").click();
+    leads.run();
+    assert_eq!(leads.query_all_by_label("Auto").count(), closed + 1, "the open level list offers Auto");
+    leads.get_by_role_and_label(Role::ComboBox, "Retract plane").click();
+    leads.run();
+    assert_eq!(leads.query_all_by_label("Keep down").count(), 2, "the pass list offers Keep down");
+    assert_eq!(leads.query_all_by_label("Auto").count(), closed, "the pass list does not offer Auto");
 }
