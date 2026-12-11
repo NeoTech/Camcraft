@@ -46,6 +46,7 @@ mod circular_helix;
 mod thread_mill;
 mod thread_passes;
 mod thread_ride;
+mod thread_step;
 mod trochoid_air;
 mod trochoid_bore;
 mod trochoid_level;
@@ -88,6 +89,7 @@ mod air_entry;
 mod descent;
 mod descent_dive;
 mod descent_helix;
+mod descent_pass_room;
 mod descent_xy;
 mod entry_warn;
 mod equal_steps;
@@ -126,6 +128,7 @@ mod pocket_troch;
 mod predrilled;
 mod adaptive;
 mod adaptive_method;
+mod adaptive_helix_pitch;
 mod adaptive_predrilled;
 mod adaptive_troch;
 mod adaptive_avoid;
@@ -236,7 +239,10 @@ pub use kernel_region::{
     pocket_selection as kernel_pocket_selection, selection_of_area, selection_of_picks,
 };
 pub use crate::approach::OUTSIDE_AIR_REFUSAL;
-pub use entry_warn::{ENTRY_STAND_IN_NOTE, PLUNGE_INTO_STOCK_NOTE, entry_stand_ins, entry_warnings, is_entry_stand_in};
+pub use entry_warn::{
+    ENTRY_STAND_IN_NOTE, PLUNGE_INTO_STOCK_NOTE, STAND_IN_DIVE_NOTE, entry_stand_ins, entry_warnings, is_entry_stand_in,
+    is_stand_in_dive,
+};
 pub use pass_start::{
     PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, StartSide, advised, entry_advice, pass_start_fallbacks,
     uncounted as uncounted_fallback,
@@ -288,6 +294,7 @@ pub use trochoid_slot::{
     plan_trochoidal_slot, trochoidal_slot, TrochoidParams, TrochoidPlan, TrochoidReturn, DEFAULT_MAX_ENGAGEMENT,
     DEFAULT_MICROLIFT,
 };
+pub use thread_step::resolve_thread_steps;
 pub use thread_mill::{thread_mill, PassSchedule, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
 pub(crate) use pocket::plan_passes;
 pub(crate) use pocket_zigzag::{SeamWrap, ringed_passes as zigzag_ringed_passes};
