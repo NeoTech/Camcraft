@@ -28,6 +28,9 @@ use serde_json::{Value, json};
 mod converted_3662;
 #[path = "tool_library/reamer_counterbore_3573.rs"]
 mod reamer_counterbore_3573;
+// #897: the spot drill and center drill kinds, and the spot_to cycle word.
+#[path = "tool_library/spot_kinds_897.rs"]
+mod spot_kinds_897;
 
 fn cat(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")
@@ -319,7 +322,7 @@ fn a_tip_form_round_trips_and_steps_the_version() {
     // The step is no number an older reader knows: past holder refs and
     // past the drawn cutter (version 5, PR #3906).
     const { assert!(TIP_FORM_VERSION > HOLDER_REF_VERSION && TIP_FORM_VERSION > CUTTER_VERSION) };
-    let newer = text.replacen(&format!("\"version\": {TIP_FORM_VERSION}"), &format!("\"version\": {}", camcraft_app::tool_library::HOLE_KINDS_VERSION + 1), 1);
+    let newer = text.replacen(&format!("\"version\": {TIP_FORM_VERSION}"), &format!("\"version\": {}", camcraft_app::tool_library::SPOT_KINDS_VERSION + 1), 1);
     assert!(parse_tool_library(&newer).is_err_and(|e| e.contains("not supported")), "a newer number is refused");
 }
 

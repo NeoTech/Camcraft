@@ -129,13 +129,13 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
         };
         let cone = tool
             .as_ref()
-            .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill))
+            .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill))
             .filter(|t| t.tip_angle.is_finite() && t.tip_angle > 0.0 && t.tip_angle < 180.0)
             .map(|t| (t.tip_angle.to_radians() * 0.5).tan())
             .filter(|x| x.is_finite() && *x > 0.0)
             .map(|x| 1.0 / x);
         let drill = cone.is_some()
-            && tool.as_ref().is_some_and(|t| t.kind == crate::tools::ToolKind::Drill);
+            && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),

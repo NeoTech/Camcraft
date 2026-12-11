@@ -225,5 +225,6 @@ fn choice_label(c: CycleChoice) -> &'static str {
         CycleChoice::BackBore => "BackBore",
         CycleChoice::Ream => "Ream",
         CycleChoice::FineBore { .. } => "Fine bore",
+        CycleChoice::SpotTo { .. } => "Spot to diameter",
     }
 }

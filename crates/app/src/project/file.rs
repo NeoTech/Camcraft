@@ -917,6 +917,12 @@ pub enum ToolKindDto {
     /// `tip_diameter` and `width` (its pilot).
     Reamer,
     Counterbore,
+    /// The spot drill and the center drill (#897): additive words - an
+    /// older build refuses them by name. They read the shared keys: a
+    /// spot drill `tip_angle` (its point), a center drill `tip_angle`
+    /// (its cone), `tip_diameter` and `width` (its pilot).
+    SpotDrill,
+    CenterDrill,
 }
 
 impl ToolDto {
@@ -949,6 +955,8 @@ impl ToolDto {
                 ToolKind::FormMill => ToolKindDto::FormMill,
                 ToolKind::Reamer => ToolKindDto::Reamer,
                 ToolKind::Counterbore => ToolKindDto::Counterbore,
+                ToolKind::SpotDrill => ToolKindDto::SpotDrill,
+                ToolKind::CenterDrill => ToolKindDto::CenterDrill,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -1040,6 +1048,8 @@ impl ToolDto {
                 ToolKindDto::FormMill => ToolKind::FormMill,
                 ToolKindDto::Reamer => ToolKind::Reamer,
                 ToolKindDto::Counterbore => ToolKind::Counterbore,
+                ToolKindDto::SpotDrill => ToolKind::SpotDrill,
+                ToolKindDto::CenterDrill => ToolKind::CenterDrill,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,

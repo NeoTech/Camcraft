@@ -6,7 +6,7 @@
 use crate::catalog_asset::{CATALOG_JSON, parse_catalog};
 use crate::tools::{Tool, ToolKind, ToolMaterial, catalog, probe_tool, torch_tool};
 
-const ORDER: [&str; 66] = [
+const ORDER: [&str; 68] = [
     "EM-0200-2FL", "EM-0300-2FL", "EM-0400-2FL", "EM-0600-4FL", "EM-0800-4FL", "EM-1000-4FL", "EM-1200-2FL",
     // #3036: BN-0300, BB-0600-R1 and the metric tap-drill and clearance drills sit in their families.
     "BN-0300", "BN-0600", "BN-1000", "BB-0600-R1", "BB-1000-R1",
@@ -27,6 +27,8 @@ const ORDER: [&str; 66] = [
     "LZ-KERF-020",
     // #3573: a 6 mm reamer and an 11 mm counterbore.
     "RM-0600", "CB-1100",
+    // #897: a 90 degree spot drill and a 60 degree center drill.
+    "SD-0600-90", "CD-0630-60",
 ];
 
 fn tool(name: &str) -> Tool {

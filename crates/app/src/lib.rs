@@ -18,6 +18,7 @@ pub mod cutting;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod cutting_rows;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
+pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;

@@ -36,6 +36,9 @@ mod mcp_approach_distance;
 // #2443: the drill cycle word `deep` (G83).
 #[path = "mcp/drill_deep.rs"]
 mod drill_deep;
+// #897: the spot drill and center drill kinds, and spot to a diameter.
+#[path = "mcp/spot_drill_897.rs"]
+mod spot_drill_897;
 // #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
 #[path = "mcp/drill_r_plane.rs"]
 mod drill_r_plane;

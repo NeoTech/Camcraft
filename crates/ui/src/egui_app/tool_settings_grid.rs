@@ -20,7 +20,7 @@ use super::fields::{check_row, combo_with_missing, int_range_row, num_feed, num_
 use super::layout::{CTRL_W, group_open, hint, prop_row, prop_row_hint, text_row};
 
 /// Tool kind labels, same order as `ToolKind` (mirrors `ToolUi::from_tool`).
-const TOOL_KINDS: [(tools::ToolKind, &str); 26] = [
+const TOOL_KINDS: [(tools::ToolKind, &str); 28] = [
     (tools::ToolKind::EndMill, "End mill"),
     (tools::ToolKind::BallNose, "Ball nose"),
     (tools::ToolKind::BullNose, "Bull nose"),
@@ -56,6 +56,9 @@ const TOOL_KINDS: [(tools::ToolKind, &str); 26] = [
     // #3573: a reamer's lead chamfer and a counterbore's pilot.
     (tools::ToolKind::Reamer, "Reamer"),
     (tools::ToolKind::Counterbore, "Counterbore"),
+    // #897: a short point for starting a hole, and a pilot with a cone.
+    (tools::ToolKind::SpotDrill, "Spot drill"),
+    (tools::ToolKind::CenterDrill, "Center drill"),
 ];
 
 /// The settings grid: the groups, in the order the tool reads.

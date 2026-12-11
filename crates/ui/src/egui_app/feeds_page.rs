@@ -99,13 +99,16 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             });
             // #891: a turning suggestion speaks surface speed and feed
             // per REV, read at the stock's swing diameter.
-            let readout = match s.turning {
-                Some(t) => format!(
+            // #897: a drill suggestion speaks feed per REV too, read at
+            // the diameter that bears the chip.
+            let per_rev_at = s.turning.map(|t| t.diameter).or(s.hole.map(|h| h.diameter));
+            let readout = match per_rev_at {
+                Some(dia) => format!(
                     "Vc {:.0} m/min · f {} {}/rev at Ø {} {}",
                     s.vc,
                     units::len(s.fz, u, 3),
                     u.suffix(),
-                    units::len(t.diameter, u, 1),
+                    units::len(dia, u, 1),
                     u.suffix()
                 ),
                 None => format!("Vc {:.0} m/min · fz {} {}", s.vc, units::len(s.fz, u, 3), u.suffix()),
@@ -119,7 +122,9 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             let feed_now = cutting::feed_of(&op.params)
                 .or_else(|| {
                     let mut q = op.params.clone();
-                    camcraft_app::cutting_turn::turn_feeds_mut(&mut q).map(|(f, _)| *f)
+                    camcraft_app::cutting_turn::turn_feeds_mut(&mut q)
+                        .map(|(f, _)| *f)
+                        .or_else(|| camcraft_app::cutting_hole::hole_feeds_mut(&mut q).map(|(f, _)| *f))
                 })
                 .unwrap_or(0.0);
             let tool_now = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t));

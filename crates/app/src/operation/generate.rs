@@ -3258,9 +3258,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             picks,
             ..
         } => {
-            if tool.kind != crate::tools::ToolKind::Taper {
+            if !matches!(tool.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::SpotDrill) {
                 return Err(GenError::Invalid(format!(
-                    "2D Chamfer rides its face on a cone - it needs a chamfer mill, '{}' is a {}",
+                    "2D Chamfer rides its face on a cone - it needs a chamfer mill or a spot drill, '{}' is a {}",
                     tool_name, tool.kind
                 )));
             }
@@ -3619,7 +3619,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     0.0
                 };
                 // Spot stops at the entry dimple, regardless of a through floor.
-                if hl.bottom.is_none() && !lathe_axial && *cycle != drilling::CycleChoice::Spot {
+                if hl.bottom.is_none() && !lathe_axial && !matches!(cycle, drilling::CycleChoice::Spot | drilling::CycleChoice::SpotTo { .. }) {
                     // #2528: the note names the field's run and the drill point apart.
                     broke = super::break_through::deepest(
                         holes.iter().filter(|h| h.through).map(|h| (h.xy, h.floor_z - tip_run)),

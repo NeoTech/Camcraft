@@ -94,6 +94,8 @@ const SWEPT: &[ToolKind] = &[
     // #3573: square-front reamers and unpiloted counterbores sweep a cylinder.
     ToolKind::Reamer,
     ToolKind::Counterbore,
+    // #897: a spot drill sweeps its point cone (a center drill is refused by name).
+    ToolKind::SpotDrill,
 ];
 
 fn document_tool(world: &World, name: &str) -> Option<Tool> {
@@ -238,6 +240,7 @@ pub(super) fn atom(t: &NcTool) -> Result<Atom, String> {
     let (cone, drill) = match tool.kind {
         ToolKind::Taper => (Some(cone_of("chamfer mill")?), false),
         ToolKind::Drill if (tool.tip_angle - 180.0).abs() > 1e-9 => (Some(cone_of("drill")?), true),
+        ToolKind::SpotDrill => (Some(cone_of("spot drill")?), true),
         _ => (None, false),
     };
     let corner = crate::stock_sim::bull_corner(tool).map_err(|e| format!("T{}: {e}", t.number))?;

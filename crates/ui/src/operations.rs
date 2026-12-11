@@ -57,6 +57,7 @@ pub fn cycle_names() -> &'static [&'static str] {
     &[
         "Auto", "Spot", "Drill", "Peck", "Tap (rigid)", "Bore", "Back bore", "Tap (floating holder)",
         "Ream (feed in, feed out)", "Fine bore (oriented stop, shift)", "Deep peck (full retract)",
+        "Spot to diameter",
     ]
 }
 
@@ -75,6 +76,7 @@ pub(crate) fn cycle_index(c: &camcraft_app::drilling::CycleChoice) -> usize {
         C::Ream => 8,
         C::FineBore { .. } => 9,
         C::Deep => 10,
+        C::SpotTo { .. } => 11,
     }
 }
 
@@ -97,6 +99,10 @@ pub(crate) fn cycle_from_index(i: usize) -> camcraft_app::drilling::CycleChoice 
         9 => C::FineBore { shift_x_um: 0, shift_y_um: 0 },
         // #2443: full-retract pecking, appended so older indices stay.
         10 => C::Deep,
+        // #897: a spot to a diameter has no default mouth. The pick states
+        // none (zero); the page's field states it, and generation refuses
+        // the cycle by name while it is zero.
+        11 => C::SpotTo { mouth_um: 0 },
         _ => C::Auto,
     }
 }

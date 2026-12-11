@@ -39,6 +39,7 @@ mod cross_travel;
 mod cycle;
 mod fine_bore;
 mod hole;
+mod spot_to;
 mod chain;
 mod merge;
 mod mouth;
@@ -61,6 +62,8 @@ mod tests_cross;
 mod tests_backbore;
 #[cfg(test)]
 mod tests_fine_bore;
+#[cfg(test)]
+mod tests_spot_to;
 #[cfg(test)]
 mod tests_ream;
 #[cfg(test)]

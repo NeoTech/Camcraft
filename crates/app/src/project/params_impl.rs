@@ -1537,6 +1537,7 @@ impl ParamsDto {
                         shift_x: f64::from(*shift_x_um) / 1000.0,
                         shift_y: f64::from(*shift_y_um) / 1000.0,
                     },
+                    CycleChoice::SpotTo { mouth_um } => CycleChoiceDto::SpotTo { mouth: f64::from(*mouth_um) / 1000.0 },
                 },
                 peck: *peck,
                 dwell: *dwell,
@@ -3031,6 +3032,10 @@ impl ParamsDto {
                         shift_x_um: (shift_x * 1000.0).round() as i32,
                         shift_y_um: (shift_y * 1000.0).round() as i32,
                     },
+                    // #897: whole micrometres; a hand-edited number that is
+                    // no usable mouth reads as 0 (a float cast saturates)
+                    // and is refused by name at generation.
+                    CycleChoiceDto::SpotTo { mouth } => CycleChoice::SpotTo { mouth_um: (mouth * 1000.0).round() as u32 },
                 },
                 peck: *peck,
                 dwell: *dwell,

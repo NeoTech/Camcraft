@@ -163,6 +163,17 @@ pub enum ToolKind {
     /// below the cutting face. `flute_len` is measured from the tool's
     /// tip, so it includes the pilot.
     Counterbore,
+    /// Spot drill (#897, [`crate::spot_kinds`]): a short rigid point
+    /// that starts a hole. `tip_angle` is the point's INCLUDED angle
+    /// (90 or 120 degrees are common) and `diameter` the widest cut.
+    /// A 90 degree head also cuts a chamfer on the same tool number:
+    /// the 2D Chamfer rides its cone like a chamfer mill's.
+    SpotDrill,
+    /// Center drill (#897, [`crate::spot_kinds`]): a pilot with a
+    /// countersink cone behind it. `tip_diameter` is the pilot's
+    /// diameter, `width` the pilot's length and `tip_angle` the cone's
+    /// included angle (60 degrees by the public standards).
+    CenterDrill,
 }
 
 impl core::fmt::Display for ToolKind {
@@ -194,6 +205,8 @@ impl core::fmt::Display for ToolKind {
             ToolKind::FormMill => "form mill",
             ToolKind::Reamer => "reamer",
             ToolKind::Counterbore => "counterbore",
+            ToolKind::SpotDrill => "spot drill",
+            ToolKind::CenterDrill => "center drill",
         };
         f.write_str(s)
     }
@@ -496,11 +509,17 @@ impl Tool {
                     add_pt(&mut p, 0.0, r);
                 }
             }
+            // #897: a center drill draws its pilot and its cone.
+            ToolKind::CenterDrill => {
+                if !crate::spot_kinds::outline(self, &mut p) {
+                    add_pt(&mut p, 0.0, r);
+                }
+            }
             // The chamfer mill's cone is the same picture read the
             // other way in purpose - apex at the tip center opening
             // upward to the full radius - so it shares the drill's
             // line math exactly (a 90-degree cone meets r at z = r).
-            ToolKind::Drill | ToolKind::Taper => {
+            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill => {
                 // The point cone: apex at the tip center, opening at
                 // half the included angle, meeting the full radius at
                 // z = r / tan(tip/2) - or the flute top first, clamped,

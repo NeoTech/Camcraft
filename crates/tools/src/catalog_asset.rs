@@ -68,6 +68,8 @@ enum KindWord {
     // #3573: the reamer and the counterbore.
     Reamer,
     Counterbore,
+    SpotDrill,
+    CenterDrill,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -169,6 +171,8 @@ impl Def {
                 KindWord::FormMill => ToolKind::FormMill,
                 KindWord::Reamer => ToolKind::Reamer,
                 KindWord::Counterbore => ToolKind::Counterbore,
+                KindWord::SpotDrill => ToolKind::SpotDrill,
+                KindWord::CenterDrill => ToolKind::CenterDrill,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,

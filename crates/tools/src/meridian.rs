@@ -228,7 +228,7 @@ impl Tool {
                     square
                 }
             }
-            ToolKind::Drill | ToolKind::Taper => {
+            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill => {
                 let tan = (self.tip_angle.to_radians() * 0.5).tan();
                 if self.tip_angle > 0.0 && tan.is_finite() && tan > 0.0 {
                     let top = (r / tan).min(fl);
@@ -279,6 +279,7 @@ impl Tool {
                 | ToolKind::BallNose
                 | ToolKind::BullNose
                 | ToolKind::Drill
+                | ToolKind::SpotDrill
                 | ToolKind::Taper
                 | ToolKind::TSlot
                 | ToolKind::Keyseat
@@ -309,7 +310,7 @@ impl Tool {
         }
         if matches!(
             self.kind,
-            ToolKind::Drill | ToolKind::Taper | ToolKind::Dovetail
+            ToolKind::Drill | ToolKind::SpotDrill | ToolKind::Taper | ToolKind::Dovetail
         ) {
             if !self.tip_angle.is_finite() {
                 return Err(MeridianError::FieldNotFinite("tip angle"));

@@ -16,7 +16,7 @@ use crate::tools::{Tool, ToolKind, add_pt};
 /// counterbore's pilot)? The chamfer mill's tip rules ask.
 #[must_use]
 pub fn reads_tip_diameter(kind: ToolKind) -> bool {
-    matches!(kind, ToolKind::Reamer | ToolKind::Counterbore)
+    matches!(kind, ToolKind::Reamer | ToolKind::Counterbore | ToolKind::CenterDrill)
 }
 
 /// A reamer's lead chamfer: the front radius and the height above the
@@ -128,10 +128,13 @@ pub(crate) fn outline(t: &Tool, p: &mut Vec<(f64, f64)>) -> bool {
 /// A full cylinder removes the material below a reamer's lead chamfer.
 #[must_use]
 pub fn simulation_refusal(t: &Tool) -> Option<String> {
-    lead(t).map(|_| {
-        "a chamfered reamer is not simulated yet: the stock model does not read the lead chamfer - \
-         use a reamer with a square front"
-            .to_string()
+    // #897: a center drill's pilot is not read by the stock model either.
+    crate::spot_kinds::cycle_refusal(t).or_else(|| {
+        lead(t).map(|_| {
+            "a chamfered reamer is not simulated yet: the stock model does not read the lead chamfer - \
+             use a reamer with a square front"
+                .to_string()
+        })
     })
 }
 
@@ -141,12 +144,15 @@ pub fn simulation_refusal(t: &Tool) -> Option<String> {
 /// #4990 opens the cycles to it.
 #[must_use]
 pub fn cycle_refusal(t: &Tool) -> Option<String> {
-    pilot(t).map(|(pr, len)| {
-        format!(
-            "a piloted counterbore (pilot dia. {} x {len} mm) is not cut yet: no check reads the pilot - \
-             use a counterbore without a pilot",
-            2.0 * pr
-        )
+    // #897: a center drill's pilot is refused the same way.
+    crate::spot_kinds::cycle_refusal(t).or_else(|| {
+        pilot(t).map(|(pr, len)| {
+            format!(
+                "a piloted counterbore (pilot dia. {} x {len} mm) is not cut yet: no check reads the pilot - \
+                 use a counterbore without a pilot",
+                2.0 * pr
+            )
+        })
     })
 }
 

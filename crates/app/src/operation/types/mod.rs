@@ -16,6 +16,7 @@ mod area;
 mod avoid;
 mod dwell;
 mod fine_bore;
+mod spot_to;
 mod height;
 mod links;
 mod params;

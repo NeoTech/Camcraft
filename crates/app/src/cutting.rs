@@ -35,9 +35,9 @@ pub fn material_set(world: &World, m: Option<WorkMaterial>) {
 }
 
 /// The rotating milling cutters the table speaks for. Drills, taps and
-/// the turning steels (whose cutting speed is the WORK's diameter, not
-/// the tool's) are not tabulated here - the turning steels have their
-/// own table (#891, [`crate::cutting_turn::tabulated`]).
+/// the turning steels are not tabulated here: the turning steels have
+/// their own table (#891, [`crate::cutting_turn::tabulated`]), the drills
+/// theirs (#897, [`crate::cutting_hole::tabulated`]).
 #[must_use]
 pub fn tabulated(kind: ToolKind) -> bool {
     matches!(kind, ToolKind::EndMill | ToolKind::BallNose | ToolKind::BullNose | ToolKind::Taper)
@@ -149,6 +149,8 @@ pub struct Suggestion {
     /// per REV (mm/rev), `rpm` the speed at the working diameter and
     /// `feed` = fz x rpm, so the posted per-rev F is exactly `fz`.
     pub turning: Option<TurnPlan>,
+    /// `Some` for a drill suggestion (#897, [`crate::cutting_hole`]).
+    pub hole: Option<crate::cutting_hole::HolePlan>,
 }
 
 /// What a turning suggestion adds (#891, [`crate::cutting_turn`]).
@@ -188,6 +190,9 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     if crate::cutting_turn::css_op(&op.params) {
         return crate::cutting_turn::suggest(world, &op, &tool, material);
     }
+    if crate::cutting_hole::tabulated(tool.kind) {
+        return crate::cutting_hole::suggest(world, &op, &tool, material);
+    }
     if !tabulated(tool.kind) {
         return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
     }
@@ -213,7 +218,7 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
 /// states, which the post checks that setup's operations against (#2321).
 /// `true` when it is the default machine. A default file that does not
 /// read gives `None` (the post names that file itself).
-fn judged_machine(world: &World, setup: Option<&str>) -> (Option<crate::machine::Machine>, bool) {
+pub(crate) fn judged_machine(world: &World, setup: Option<&str>) -> (Option<crate::machine::Machine>, bool) {
     match crate::machine::of_setup(world, setup).1 {
         Some(m) => (Some(m), false),
         None => (crate::posting::default_machine_checked().ok().map(|v| crate::posting::default_limits(&v)), true),
@@ -284,7 +289,7 @@ pub fn compute(
         notes.push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));
         feed = ceil.floor();
     }
-    Ok(Suggestion { tool: tool_name.to_owned(), material, tool_material: tm, vc, fz, thinning, rpm, feed, notes, turning: None })
+    Ok(Suggestion { tool: tool_name.to_owned(), material, tool_material: tm, vc, fz, thinning, rpm, feed, notes, turning: None, hole: None })
 }
 
 /// The row a material reads (re-exported for the pages' readouts).

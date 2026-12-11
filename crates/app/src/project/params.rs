@@ -2006,6 +2006,11 @@ pub enum CycleChoiceDto {
         shift_x: f64,
         shift_y: f64,
     },
+    /// #897: spot to a stated mouth diameter, mm:
+    /// `{"spot_to": {"mouth": 6.0}}`. Older files never carry it.
+    SpotTo {
+        mouth: f64,
+    },
 }
 
 /// The reference part of a stored height. Serialized as a plain string;
