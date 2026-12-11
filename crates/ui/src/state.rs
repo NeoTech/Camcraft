@@ -438,11 +438,10 @@ pub enum CommandKind {
     /// #1720: the active setup's WCS axis flips (X, Y, Z) as one undoable
     /// `SetWcsFlip`; the origin and rotation do not change.
     SetWcsFlip { flip: [bool; 3] },
-    /// Tool library: create a tool entity (catalog row or hand-typed page).
-    AddTool {
-        name: String,
-        tool: Tool,
-    },
+    /// Tool library: create a tool entity (hand-typed page, or a new draft).
+    AddTool { name: String, tool: Tool },
+    /// #6537: the tool library's Catalog Add: `AddTool`, with its speed held to the machine's spindle limit.
+    AddCatalogTool { name: String, tool: Tool },
     /// Add the reviewed guide draft through the existing AddTool command.
     FinishGuidedTool,
     /// Tool library: replace a tool entity's numbers (referencing
@@ -3944,6 +3943,7 @@ impl State {
                 let command = AddTool::with_holder(&self.world, &name, tool, HolderPick::MachineDefault);
                 self.land_added_tool(&name, command);
             }
+            CommandKind::AddCatalogTool { name, tool } => self.add_catalog_tool(&name, tool),
             CommandKind::FinishGuidedTool => self.finish_guided_tool(),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {
