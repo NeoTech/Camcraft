@@ -14,6 +14,24 @@ pub(super) fn row(ui: &mut Ui, u: Unit, cycle: &mut camcraft_app::drilling::Cycl
     prop_row_hint(ui, "Spot diameter", "the diameter of the dimple at the hole's mouth; the point sets the depth", |ui| {
         num(ui, u, &mut mm)
     });
-    // A float cast saturates: a negative number or NaN reads as 0, which the command refuses.
-    *mouth_um = (mm * 1000.0).round() as u32;
+    *mouth_um = mouth_to_um(mm);
+}
+
+/// Whole micrometres of a typed diameter. A float cast saturates: a negative number or NaN reads as 0,
+/// which the command refuses by name.
+pub(super) fn mouth_to_um(mm: f64) -> u32 {
+    (mm * 1000.0).round() as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mouth_to_um;
+
+    #[test]
+    fn a_typed_diameter_is_whole_micrometres_and_nonsense_reads_as_zero() {
+        assert_eq!(mouth_to_um(6.35), 6350);
+        assert_eq!(mouth_to_um(0.0004), 0);
+        assert_eq!(mouth_to_um(-2.0), 0);
+        assert_eq!(mouth_to_um(f64::NAN), 0);
+    }
 }

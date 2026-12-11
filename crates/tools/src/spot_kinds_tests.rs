@@ -90,3 +90,15 @@ fn a_center_drill_is_refused_a_hole_cycle_a_spot_drill_is_not() {
     assert!(cycle_refusal(&center(60.0, 2.0, 3.0)).is_some_and(|w| w.contains("pilot")));
     assert_eq!(cycle_refusal(&spot(90.0)), None);
 }
+
+#[test]
+fn the_catalog_reader_names_the_two_kind_words() {
+    let row = |name: &str, def: &str| format!(r#"{{"name":"{name}","definition":{def}}}"#);
+    let common = r#""diameter":6,"corner_r":0,"flute_len":12,"shank_d":6,"shank_len":40,"holder_d":44,"holder_len":35,"material_group":"aluminum","rpm":8000,"feed":300"#;
+    let spot = format!(r#"{{"kind":"spot_drill","tip_angle":90,{common}}}"#);
+    let cd = format!(r#"{{"kind":"center_drill","tip_angle":60,"tip_diameter":2,"width":3,{common}}}"#);
+    let text = format!(r#"{{"format":"camcraft-tools","version":1,"tools":[{},{}]}}"#, row("SD", &spot), row("CD", &cd));
+    let tools = crate::catalog_asset::parse_catalog(&text).expect("the two kind words read");
+    assert_eq!(tools[0].1.kind, ToolKind::SpotDrill);
+    assert_eq!(tools[1].1.kind, ToolKind::CenterDrill);
+}
