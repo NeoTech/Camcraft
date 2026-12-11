@@ -13,7 +13,7 @@ use camcraft_app::machine::Kind;
 use camcraft_app::machining2d::BoreStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::setup_mount;
-mod bore_strategy;
+mod bore_strategy; mod spot_to; // #897
 pub(crate) use bore_strategy::HELICAL_ENTRY_REFUSED;
 use bore_strategy::{bore_strategy_rows, HELICAL_ENTRY_HINT};
 
@@ -101,7 +101,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if c_idx != before {
                     *cycle = cycle_from_index(c_idx);
                 }
-                fine_bore_shift_rows(ui, u, cycle);
+                fine_bore_shift_rows(ui, u, cycle); spot_to::row(ui, u, cycle);
                 if let Some(note) = &cycle_note {
                     consequence(ui, note);
                 }
@@ -352,7 +352,7 @@ pub(super) fn break_through_from_idle(
         Some("no effect: the stated Bottom sets the depth of every hole")
     } else if !holes.iter().any(|h| h.through) && !cross.iter().any(|h| h.through) {
         Some("no effect: no hole in the list is through")
-    } else if matches!(cycle, C::Spot | C::Tap | C::FloatingTap | C::Ream) {
+    } else if matches!(cycle, C::Spot | C::SpotTo { .. } | C::Tap | C::FloatingTap | C::Ream) {
         Some("no effect: a spot, tap or ream cycle measures to the tip")
     } else if no_point {
         Some("no effect: this tool has no point cone, so its tip run is the same")
