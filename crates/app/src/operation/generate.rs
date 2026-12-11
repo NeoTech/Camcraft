@@ -109,6 +109,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         prior_staged: _,
         verify_prior,
         mut drills_ahead,
+        milled_ahead,
         turned_ahead,
         is_mill,
         machine_kind,
@@ -1107,7 +1108,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )?;
             // #1449: the holes the program ahead proves open, when asked.
             let (holes, hole_notes) = if lk.approach.predrilled {
-                super::predrilled_entry::proved_holes(&drills_ahead, d * 0.5, verify_prior.get(), frame.is_some())
+                super::predrilled_entry::proved_holes(&drills_ahead, &milled_ahead, d * 0.5, verify_prior.get(), frame.is_some())
             } else {
                 (Vec::new(), Vec::new())
             };
@@ -1355,7 +1356,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let (holes, hole_notes) = if lk.approach.predrilled {
                 let trochoidal = *method == machining2d::AdaptiveMethod::Trochoidal;
                 let unread = super::predrilled_entry::adaptive_unread(rest.is_some(), trochoidal, avoid_spec.is_some());
-                super::predrilled_entry::proved_for_adaptive(unread, &drills_ahead, d * 0.5, verify_prior.get(), frame.is_some())
+                super::predrilled_entry::proved_for_adaptive(unread, &drills_ahead, &milled_ahead, d * 0.5, verify_prior.get(), frame.is_some())
             } else {
                 (Vec::new(), Vec::new())
             };
@@ -1669,7 +1670,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 (*rest_rough, "rest roughing"),
             ];
             let (holes, hole_notes) =
-                super::predrilled_entry::rough3d(lk.approach.predrilled, &unread, &drills_ahead, d * 0.5, || verify_prior.get(), frame.is_some());
+                super::predrilled_entry::rough3d(lk.approach.predrilled, &unread, &drills_ahead, &milled_ahead, d * 0.5, || verify_prior.get(), frame.is_some());
             let ladder = |pp: &Pocket3DParams| match &avoid_spec {
                 spec if !seam.is_empty() => {
                     machining3d::pocket3d_picked(&material.facets, &region, air_stock, pp, *shell, mask, spec.as_ref(), &seam)
@@ -3074,7 +3075,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #1449: the holes the program ahead proves open, when asked;
             // the round floor's centre-line rows keep their own entry.
             let (holes, mut hole_notes) = if lk.approach.predrilled {
-                super::predrilled_entry::proved_holes(&drills_ahead, d * 0.5, verify_prior.get(), frame.is_some())
+                super::predrilled_entry::proved_holes(&drills_ahead, &milled_ahead, d * 0.5, verify_prior.get(), frame.is_some())
             } else {
                 (Vec::new(), Vec::new())
             };

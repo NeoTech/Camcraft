@@ -57,3 +57,25 @@ pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Drill
         .map(|a| DrillAhead { radius: a.radius, cone: a.cone.or(Some(STANDARD_POINT_COT)), moves: a.moves })
         .collect()
 }
+
+/// A Bore or Circular operation ahead that has cut with a flat end mill
+/// (#6483): its cut moves and the cutter's radius. The pre-drilled entry
+/// reads the round holes that such an operation opened. A ball, a taper,
+/// a drill point and a bull nose are left out: the hole they leave is
+/// not the cutter's full width down to its tip.
+pub struct MilledAhead {
+    pub radius: f64,
+    pub moves: Vec<Move>,
+}
+
+/// Every Bore and Circular operation ahead of `name` in its setup that
+/// has cut with a flat end mill.
+pub fn milled_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<MilledAhead> {
+    use crate::operation::OpType;
+    ahead_of(world, name, setup, true)
+        .into_iter()
+        .filter(|a| a.cut && matches!(a.kind, OpType::Bore | OpType::Circular))
+        .filter(|a| a.radius.is_finite() && a.radius > 0.0 && !a.ball && a.cone.is_none() && a.corner.is_none())
+        .map(|a| MilledAhead { radius: a.radius, moves: a.moves })
+        .collect()
+}

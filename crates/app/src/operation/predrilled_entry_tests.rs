@@ -50,7 +50,7 @@ fn grid(open: Option<(f64, f64)>) -> Dexel {
 #[test]
 fn an_open_wide_hole_is_handed_over_to_its_cone_depth() {
     let g = grid(Some((3.0, 5.0)));
-    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], 2.0, Some(&g), false);
+    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], &[], 2.0, Some(&g), false);
     assert!(notes.is_empty(), "{notes:?}");
     assert_eq!(holes.len(), 1);
     let want = 5.0 + (2.0 + CLEARANCE) * COT;
@@ -63,18 +63,18 @@ fn a_hole_the_grid_does_not_show_is_never_air() {
     // says solid: the hole is handed over at the stock's top, which no
     // level below it can use.
     let g = grid(None);
-    let (holes, _) = proved_holes(&[drill(3.0, 5.0)], 2.0, Some(&g), false);
+    let (holes, _) = proved_holes(&[drill(3.0, 5.0)], &[], 2.0, Some(&g), false);
     assert_eq!(holes.len(), 1);
     assert!((holes[0].floor - 25.0).abs() < 1e-9, "{}", holes[0].floor);
     // Cut shallower than the drill's moves say: the grid's depth wins.
     let g = grid(Some((3.0, 18.0)));
-    let (holes, _) = proved_holes(&[drill(3.0, 5.0)], 2.0, Some(&g), false);
+    let (holes, _) = proved_holes(&[drill(3.0, 5.0)], &[], 2.0, Some(&g), false);
     assert!((holes[0].floor - 18.0).abs() < 1e-9, "{}", holes[0].floor);
 }
 
 #[test]
 fn an_unreadable_prior_proves_nothing() {
-    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], 2.0, None, false);
+    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], &[], 2.0, None, false);
     assert!(holes.is_empty());
     assert!(notes.iter().any(|n| n.contains("cannot be proved open")), "{notes:?}");
 }
@@ -82,7 +82,7 @@ fn an_unreadable_prior_proves_nothing() {
 #[test]
 fn a_drill_narrower_than_the_tool_plus_clearance_is_left_out_by_name() {
     let g = grid(Some((2.0, 5.0)));
-    let (holes, notes) = proved_holes(&[drill(2.0, 5.0)], 2.0, Some(&g), false);
+    let (holes, notes) = proved_holes(&[drill(2.0, 5.0)], &[], 2.0, Some(&g), false);
     assert!(holes.is_empty());
     assert!(notes.iter().any(|n| n.contains("4.000 mm across - under the 4.200 mm")), "{notes:?}");
 }
@@ -90,9 +90,9 @@ fn a_drill_narrower_than_the_tool_plus_clearance_is_left_out_by_name() {
 #[test]
 fn a_posed_pocket_and_no_drill_are_named() {
     let g = grid(Some((3.0, 5.0)));
-    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], 2.0, Some(&g), true);
+    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], &[], 2.0, Some(&g), true);
     assert!(holes.is_empty() && notes.iter().any(|n| n.contains("3+2")), "{notes:?}");
-    let (holes, notes) = proved_holes(&[], 2.0, Some(&g), false);
+    let (holes, notes) = proved_holes(&[], &[], 2.0, Some(&g), false);
     assert!(holes.is_empty() && notes.iter().any(|n| n.contains("no drilling operation ahead")), "{notes:?}");
 }
 
@@ -104,17 +104,17 @@ fn the_3d_pocket_takes_the_proof_on_its_plain_ladder_only() {
     let g = grid(Some((3.0, 5.0)));
     let drills = [drill(3.0, 5.0)];
     let plain = [(false, "the offset shells"), (false, "rest roughing")];
-    let (holes, notes) = rough3d(false, &plain, &drills, 2.0, || Some(&g), false);
+    let (holes, notes) = rough3d(false, &plain, &drills, &[], 2.0, || Some(&g), false);
     assert!(holes.is_empty() && notes.is_empty(), "off: {notes:?}");
-    let (holes, notes) = rough3d(true, &plain, &drills, 2.0, || Some(&g), false);
-    assert_eq!((holes, notes), proved_holes(&drills, 2.0, Some(&g), false));
-    let (holes, _) = rough3d(true, &plain, &drills, 2.0, || Some(&g), false);
+    let (holes, notes) = rough3d(true, &plain, &drills, &[], 2.0, || Some(&g), false);
+    assert_eq!((holes, notes), proved_holes(&drills, &[], 2.0, Some(&g), false));
+    let (holes, _) = rough3d(true, &plain, &drills, &[], 2.0, || Some(&g), false);
     assert_eq!(holes.len(), 1);
     let shell = [(true, "the offset shells"), (true, "rest roughing")];
-    let (holes, notes) = rough3d(true, &shell, &drills, 2.0, || Some(&g), false);
+    let (holes, notes) = rough3d(true, &shell, &drills, &[], 2.0, || Some(&g), false);
     assert!(holes.is_empty(), "a ladder that does not read holes gets none");
     assert_eq!(notes, vec!["entry: pre-drilled entry is not read with the offset shells on the 3D Pocket yet - the asked entry stands".to_string()]);
-    let (holes, notes) = rough3d(true, &plain, &drills, 2.0, || None, false);
+    let (holes, notes) = rough3d(true, &plain, &drills, &[], 2.0, || None, false);
     assert!(holes.is_empty() && notes.iter().any(|n| n.contains("cannot be proved open")), "{notes:?}");
 }
 
@@ -132,11 +132,11 @@ fn the_3d_pocket_reads_the_stock_ahead_only_for_the_proof() {
         reads.set(reads.get() + 1);
         Some(&g)
     };
-    let _ = rough3d(false, &plain, &drills, 2.0, prior, false);
+    let _ = rough3d(false, &plain, &drills, &[], 2.0, prior, false);
     assert_eq!(reads.get(), 0, "flag off: the program ahead is not replayed");
-    let _ = rough3d(true, &shell, &drills, 2.0, prior, false);
+    let _ = rough3d(true, &shell, &drills, &[], 2.0, prior, false);
     assert_eq!(reads.get(), 0, "an unread ladder: the program ahead is not replayed");
-    let (holes, _) = rough3d(true, &plain, &drills, 2.0, prior, false);
+    let (holes, _) = rough3d(true, &plain, &drills, &[], 2.0, prior, false);
     assert_eq!((reads.get(), holes.len()), (1, 1), "the proof reads the stock once");
 }
 
@@ -148,19 +148,19 @@ fn pre_drilled_only_with_no_proved_hole_is_refused_with_each_reason() {
     let g = grid(Some((2.0, 5.0)));
     // A drill too narrow: the refusal carries the numbers, and no word
     // of an entry that "stands".
-    let (holes, notes) = proved_holes(&[drill(2.0, 5.0)], 2.0, Some(&g), false);
+    let (holes, notes) = proved_holes(&[drill(2.0, 5.0)], &[], 2.0, Some(&g), false);
     let why = only_refusal(&only, &holes, &notes).unwrap_or_default();
     assert!(why.starts_with(camcraft_motion::approach::PREDRILLED_ONLY_REFUSAL), "{why}");
     assert!(why.contains("the drilled hole at (0.000, 0.000) is 4.000 mm across - under the 4.200 mm"), "{why}");
     assert!(!why.contains("stands") && !why.contains("not used"), "{why}");
     // No drill, and a posed pocket.
-    let (holes, notes) = proved_holes(&[], 2.0, Some(&g), false);
+    let (holes, notes) = proved_holes(&[], &[], 2.0, Some(&g), false);
     assert!(only_refusal(&only, &holes, &notes).is_some_and(|w| w.contains("no drilling operation ahead")));
-    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], 2.0, Some(&g), true);
+    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], &[], 2.0, Some(&g), true);
     assert!(only_refusal(&only, &holes, &notes).is_some_and(|w| w.contains("3+2")));
     // A proved hole, or the choice off: the generator judges the levels.
     let g = grid(Some((3.0, 5.0)));
-    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], 2.0, Some(&g), false);
+    let (holes, notes) = proved_holes(&[drill(3.0, 5.0)], &[], 2.0, Some(&g), false);
     assert_eq!(only_refusal(&only, &holes, &notes), None);
     let plain = Approach { predrilled: true, ..Approach::DEFAULT };
     assert_eq!(only_refusal(&plain, &[], &["entry: x".to_string()]), None);
@@ -176,7 +176,7 @@ fn the_adaptive_spiral_takes_the_pockets_proof_unchanged() {
     assert_eq!(adaptive_unread(false, false, false), None);
     for (g, r) in [(grid(Some((3.0, 5.0))), 3.0), (grid(None), 3.0), (grid(Some((3.0, 5.0))), 2.0)] {
         let d = [drill(r, 5.0)];
-        assert_eq!(proved_for_adaptive(None, &d, 2.0, Some(&g), false), proved_holes(&d, 2.0, Some(&g), false));
+        assert_eq!(proved_for_adaptive(None, &d, &[], 2.0, Some(&g), false), proved_holes(&d, &[], 2.0, Some(&g), false));
     }
 }
 
@@ -192,7 +192,7 @@ fn an_adaptive_plan_that_does_not_read_holes_gets_none_and_says_which() {
     ] {
         let unread = adaptive_unread(rest, troch, avoid);
         assert_eq!(unread, Some(word));
-        let (holes, notes) = proved_for_adaptive(unread, &[drill(3.0, 5.0)], 2.0, Some(&g), false);
+        let (holes, notes) = proved_for_adaptive(unread, &[drill(3.0, 5.0)], &[], 2.0, Some(&g), false);
         assert!(holes.is_empty(), "a proved hole is still not handed to a plan that would not seat on it");
         assert_eq!(notes, vec![format!("entry: pre-drilled entry is not read by the 2D Adaptive {word} yet - the asked entry stands")]);
     }
