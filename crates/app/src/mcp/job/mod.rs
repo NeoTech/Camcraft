@@ -110,6 +110,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     if let Some(f) = api::failure_view(w, e, status) {
         v["failure"] = f;
     }
+    api::mark_incomplete(w, e, status, &mut v);
     v
 }
 
@@ -373,10 +374,19 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     for key in &scope {
         let Some(e) = model::find_by_name(&env.world, key) else { continue };
         let label = model::operation_label(&env.world, key, &e);
+        // #5855: a suppressed operation is not in the program, so its
+        // warnings are shown and block no post.
+        let absent = crate::active_program::is_suppressed(&env.world, &e);
         findings.extend(
             operation::first_traverse_entity_warnings(&env.world, &e)
                 .iter()
-                .map(|w| finding(&label, w)),
+                .map(|w| {
+                    let mut f = finding(&label, w);
+                    if absent {
+                        f["blocks_post"] = json!(false);
+                    }
+                    f
+                }),
         );
     }
     // #3456: a program law's warning (a plasma tip-up, a kerf crossing)
