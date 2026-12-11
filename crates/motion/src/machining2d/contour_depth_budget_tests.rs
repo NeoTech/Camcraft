@@ -131,7 +131,7 @@ fn hull_clear_ring_refuses_an_unreadable_sampled_plane_through_the_contour_path(
     let err = contour_whole_bodies(&rect(30.0, 40.0), &facets, &bodies, &p).expect_err("the unreadable plane refuses");
     let msg = err.to_string();
     assert!(matches!(err, GenError::Model(_)), "a model error, got {err:?}");
-    assert!(msg.contains("cannot be sectioned"), "named section failure: {msg}");
+    assert!(msg.contains("cannot section") && msg.contains("mesh is open"), "named section failure: {msg}");
     assert!(!msg.contains("solid below") && !msg.contains("meets the part"), "never claims material: {msg}");
 }
 
