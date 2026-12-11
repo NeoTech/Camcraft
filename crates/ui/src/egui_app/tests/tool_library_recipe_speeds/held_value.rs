@@ -141,3 +141,36 @@ fn a_lathe_tools_base_rpm_edit_is_not_held() {
     assert_eq!(feed, 1200.0, "no hold applies to a lathe tool: the feed is not touched");
     assert!(!has_text(&h, "Chip load held") && !has_text(&h, "Refused"), "no hold line on a lathe tool");
 }
+
+/// A stored Unknown row (rpm 6000, feed 900) does not hide the line of the separate base fields.
+fn base_edit_with_unknown_row(flutes: Option<u32>) -> (f64, f64, bool, bool) {
+    let mut h = shell_harness();
+    open(&mut h);
+    {
+        let d = draft(&mut h);
+        d.rpm = 8000.0;
+        d.feed = 1200.0;
+        d.flutes = flutes;
+        d.cutting.push(camcraft_app::tool_cutting_rows::CuttingRow::plain(None, 6000.0, 900.0));
+    }
+    h.run_steps(2);
+    click_window_button(&mut h, "Hold chip load");
+    drag_base_rpm(&mut h);
+    let (rpm, feed) = (draft(&mut h).rpm, draft(&mut h).feed);
+    (rpm, feed, has_text(&h, "Refused"), has_text(&h, "Chip load held; feed derived"))
+}
+
+#[test]
+fn a_stored_unknown_row_does_not_hide_the_refusal_of_the_base_rpm() {
+    let (rpm, feed, refused, held) = base_edit_with_unknown_row(None);
+    assert_eq!((rpm, feed), (8000.0, 1200.0), "no flute count: the edit is put back");
+    assert!(refused && !held, "the refusal shows on the page while a stored Unknown row stands");
+}
+
+#[test]
+fn a_stored_unknown_row_does_not_hide_the_line_of_an_accepted_base_rpm_edit() {
+    let (rpm, feed, refused, held) = base_edit_with_unknown_row(Some(3));
+    assert!(rpm != 8000.0, "the drag changes the base rpm");
+    assert!((feed - 1200.0 / 8000.0 * rpm).abs() < 1e-6, "Hold chip load keeps fz: {feed} at {rpm}");
+    assert!(held && !refused, "the held line shows while a stored Unknown row stands");
+}

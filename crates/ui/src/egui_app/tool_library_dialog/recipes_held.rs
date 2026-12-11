@@ -186,10 +186,10 @@ pub(crate) fn rule(h: Held) -> &'static str {
     }
 }
 
-/// Whether a drawn row has this rpm and feed (the order of `held_rows`).
+/// Whether a drawn input has this rpm and feed: the base fields (`cutting_base` draws them
+/// under the table, with or without a stored Unknown row) or a plain row of the table.
 fn stands(t: &ToolUi, rpm: f64, feed: f64) -> bool {
-    let lead = !t.cutting.iter().any(CuttingRow::is_unknown) && t.rpm == rpm && t.feed == feed;
-    lead || t.cutting.iter().filter(|r| !r.is_recipe()).any(|r| r.rpm == rpm && r.feed == feed)
+    (t.rpm == rpm && t.feed == feed) || t.cutting.iter().filter(|r| !r.is_recipe()).any(|r| r.rpm == rpm && r.feed == feed)
 }
 
 #[cfg(test)]
