@@ -75,6 +75,7 @@ mod contour_entry;
 mod contour_link;
 mod contour_params;
 mod contour_peck;
+mod contour_ring_link;
 mod contour_run_pick;
 mod contour_run_side;
 mod contour_run_stock;

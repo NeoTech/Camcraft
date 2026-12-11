@@ -92,6 +92,9 @@ pub(super) fn descend(
                     e.x, e.y
                 ));
             }
+            // #5784: a centre-cutting tool's dive here stands in for the
+            // selected helix, ramp or arc: named and warned, not a note only.
+            super::entry_warn::no_room_dive(b, m, arm, *e, lv.z, lv.mat_top);
             b.push(MoveKind::Rapid, Point3::new(e.x, e.y, tz), None);
             feed_down(b, *e, lv.z, lv.mat_top, m, m.links.approach.plunge(m.plunge_feed));
             Vec::new()
@@ -338,6 +341,17 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
         if solid {
             b.note_once(super::entry_warn::ENTRY_STAND_IN_NOTE);
         }
+    } else if cert.is_none() && !m.cleared_links {
+        // #5784: no certified area to plan an entry in. A tool that may not
+        // plunge into solid refuses the op by name; a centre-cutting tool's
+        // dive stands in for the selected entry, named and warned.
+        if !cc && plunge_law::into_solid(b, e, z, mat_top, m.tool_r()) {
+            b.note_once(&format!(
+                "{CENTER_CUT_REFUSAL} - the dive at the pass start ({:.3}, {:.3}) has no certified room for a helix or ramp",
+                e.x, e.y
+            ));
+        }
+        super::entry_warn::no_room_dive(b, m, m.entry, e, z, mat_top);
     }
     b.push(MoveKind::Rapid, Point3::new(e.x, e.y, plane), None);
     feed_down(b, e, z, mat_top, m, m.plunge_feed);
@@ -378,3 +392,7 @@ fn link_proof(
         Err(NOT_PROVED)
     }
 }
+
+#[cfg(test)]
+#[path = "ladder_links_tests.rs"]
+mod tests;

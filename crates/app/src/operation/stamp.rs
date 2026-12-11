@@ -199,8 +199,8 @@ fn stamp_full(
     // #5821: the 2D start-side air entry reads a model stock's whole
     // silhouette; only those caches read Stale once.
     super::stamp_air_stock::write(world, setup, params, &mut h);
-    // The traverse-law salts (#2965 to #3100, #6021), in their old order.
-    traverse::write(world, setup, params, &mut h);
+    traverse::write(world, setup, params, &mut h); // the traverse-law salts (#2965 to #3100, #6021), in their old order
+    super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.

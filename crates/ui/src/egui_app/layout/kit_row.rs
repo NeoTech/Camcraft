@@ -223,7 +223,9 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
                 TIPS_HANDED.with(|n| n.set(n.get().saturating_add(1)));
                 kit::with_row_label_tooltip(ui, t, draw)
             }
-            None => draw(ui),
+            // The same one scope as the tip's wrapper, so the controls keep
+            // their ids (and a focus) in a frame with or without a tip (#6443).
+            None => ui.scope_builder(egui::UiBuilder::new(), draw).inner,
         }
     });
     if let Some(start) = start {
