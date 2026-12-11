@@ -75,8 +75,8 @@ mod pattern_folder_law;
 #[path = "mcp/pattern_folder_post.rs"]
 mod pattern_folder_post;
 // #2074: list_posts, select_post, preview_post and save_post_script.
-#[path = "mcp/post_tools.rs"] mod post_tools;
-#[path = "mcp/readback_findings.rs"] mod readback_findings; // #5859: read-back findings in post and get_readback.
+#[path = "mcp/post_tools.rs"]
+mod post_tools;
 // #2070: the user post store and the shared preview service.
 #[path = "mcp/post_store.rs"]
 mod post_store;

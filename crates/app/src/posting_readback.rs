@@ -115,7 +115,7 @@ impl ReadbackView {
                 rows.push(ReadbackRow { rule: c.rule.id().to_owned(), severity: Severity::NotChecked, line: None, message: why.clone() });
             }
         }
-        let verdict = if !report.passed() {
+        let verdict = if !report.passed() || !report.findings.is_empty() {
             Verdict::Failed
         } else if report.unjudged().is_some() {
             Verdict::NotChecked
@@ -154,7 +154,7 @@ fn plan_of(world: &World) -> Result<(ExpectedPlan, Vec<OpContext>), String> {
             .find(|(n, _)| *n == op.tool)
             .map(|(_, t)| *t)
             .ok_or_else(|| format!("{name}: tool {} has no number", op.tool))?;
-        let (wcs, origin) = super::wcs_context(world, op.setup.as_deref());
+        let (wcs, origin) = crate::posting::wcs_context(world, op.setup.as_deref());
         let offset = u8::try_from(wcs).ok().filter(|w| (1..=6).contains(w));
         let frame = PlanFrame { origin, sign: [1.0; 3] };
         let probe = OpFacts { name: &name, tool_number: tool, clearance_z: 1e6, retract_z: 1e6, work_offset: offset };
@@ -173,7 +173,7 @@ fn plan_of(world: &World) -> Result<(ExpectedPlan, Vec<OpContext>), String> {
 #[must_use]
 pub fn readback_of(world: &World, post: &PostRef, program: &str) -> ReadbackView {
     if !matches!(post, PostRef::Named(n) if n == KLARTEXT) {
-        let why = format!("read-back reads the {KLARTEXT} post only; this program was posted by {}", super::post_ref_label(post));
+        let why = format!("read-back reads the {KLARTEXT} post only; this program was posted by {}", crate::posting::post_ref_label(post));
         return ReadbackView::not_checked(why);
     }
     let (plan, ops) = match plan_of(world) {
@@ -204,15 +204,20 @@ pub fn readback_of(world: &World, post: &PostRef, program: &str) -> ReadbackView
 /// # Errors
 /// The refusal of the post, by name: a program that does not post has nothing to read back.
 pub fn readback_document(world: &World) -> Result<ReadbackView, String> {
-    let post = super::mounts::single(world, true)?.post;
-    let posted = super::post_setup_unwritten(world)?;
+    let posted = crate::posting::post_setup_unwritten(world)?;
+    // The post refused a program over several mounts, so the program has one mount.
+    let post = crate::setup_mount::program_mounts(world, true)
+        .into_iter()
+        .next()
+        .map(|m| m.post)
+        .ok_or_else(|| "the program has no mount to read back".to_owned())?;
     Ok(readback_of(world, &post, &posted.program))
 }
 
 /// The read-back that a `post` answer carries: one file is read back; a native bundle, several
 /// files and one file per operation are "not checked" by name.
 #[must_use]
-pub fn readback_of_files(world: &World, files: &[super::PostedMount]) -> ReadbackView {
+pub fn readback_of_files(world: &World, files: &[crate::posting::PostedMount]) -> ReadbackView {
     match files {
         [one] if one.posted.bundle_files.is_empty() => readback_of(world, &one.mount.post, &one.posted.program),
         [_] => ReadbackView::not_checked("a native multi-file post has no program text to read back"),
@@ -246,6 +251,14 @@ mod tests {
         // The message is data: a semicolon in it does not split it into two findings.
         assert_eq!(row.message, "X10; Y20 is off the plan");
         assert_eq!(v.to_json()["findings"][0]["line"], json!(14));
+    }
+
+    #[test]
+    fn findings_without_a_failed_check_never_read_as_passed() {
+        let f = Finding { rule: RuleId::Coverage, line: 3, message: "a cut is missing".into() };
+        let v = ReadbackView::from_report(&report(all(&Status::Pass), vec![f]));
+        assert_eq!(v.verdict, Verdict::Failed);
+        assert_eq!(v.rows.len(), 1);
     }
 
     #[test]

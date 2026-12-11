@@ -387,10 +387,10 @@ mod per_op;
 mod write;
 #[path = "posting_suppressed.rs"]
 mod suppressed;
-#[path = "posting_wcs_rotation.rs"] mod wcs_rotation;
-#[path = "posting_wcs_slot.rs"] mod wcs_slot;
-#[path = "posting_readback.rs"]
-pub mod readback;
+#[path = "posting_wcs_rotation.rs"]
+mod wcs_rotation;
+#[path = "posting_wcs_slot.rs"]
+mod wcs_slot;
 pub(crate) use wcs_slot::same_placement;
 #[path = "posting_mounts.rs"]
 mod mounts;

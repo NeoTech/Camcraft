@@ -2,7 +2,7 @@
 //! a Klartext program is read back, any other post is "not checked", never passed.
 //! Provenance: our own tests over the MCP surface and `camcraft_app::posting::readback`.
 
-use super::Client;
+use crate::Client;
 use serde_json::{json, Value};
 
 /// A Face job on `machine` (a built-in name; None keeps the default machine) with `post` selected.
@@ -10,7 +10,7 @@ fn client_with_face(post: &str, machine: Option<&str>) -> Client {
     let mut c = Client::new();
     let dir = tempfile::tempdir().expect("temp dir");
     let block = dir.path().join("block.stl");
-    super::write_box_stl(&block);
+    crate::write_box_stl(&block);
     c.ok("import_model", json!({ "path": block }));
     c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } }));
     if let Some(m) = machine {

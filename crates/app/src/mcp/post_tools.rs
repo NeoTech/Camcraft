@@ -227,7 +227,7 @@ fn save_post_script(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
 
 /// The `get_readback` tool (#5859): the read-back of the document's posted program.
 fn get_readback(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    posting::readback::readback_document(&env.world).map(|v| v.to_json())
+    crate::posting_readback::readback_document(&env.world).map(|v| v.to_json())
 }
 
 /// The `post` tool: write the program to an NC file.
