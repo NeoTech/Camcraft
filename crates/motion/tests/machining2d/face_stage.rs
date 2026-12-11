@@ -6,7 +6,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{face_over, FaceHoles, FaceParams};
+use camcraft_motion::machining2d::{face_over, face_over_kept, FaceHoles, FaceKeep, FaceParams, GenError};
 
 fn plate() -> Region {
     let (hx, hy) = (20.0, 10.0);
@@ -96,4 +96,35 @@ fn stock_within_one_stepdown_stays_one_level() {
     let t = run(&p(Some(1.5), Some(1.0)));
     assert_eq!(levels(&t), vec![0.0]);
     assert!(!t.notes.iter().any(|n| n.contains("staged from the stock top")));
+}
+
+#[test]
+fn a_set_top_z_without_stock_feeds_later_levels_from_the_level_above() {
+    let mut q = p(Some(0.5), None);
+    q.top_z = Some(1.0);
+    let t = run(&q);
+    // No stock top: the first drop starts at the clearance plane as before;
+    // the second level is entered over the cut level above (0.5 + 2).
+    assert_eq!(plunges(&t), vec![(26.0, 0.5), (2.5, 0.0)]);
+}
+
+#[test]
+fn a_keepout_on_the_level_feeds_from_the_stock_top_not_the_level_above() {
+    // A keep-out in the middle cuts rows short, so the level above need not
+    // have cut where this level plunges: every drop stops over the stock.
+    let at = |_z: f64| -> Result<Region, GenError> {
+        Ok(Region::new(vec![Loop::new(vec![
+            Point2::new(-2.0, -2.0),
+            Point2::new(2.0, -2.0),
+            Point2::new(2.0, 2.0),
+            Point2::new(-2.0, 2.0),
+        ])
+        .unwrap()])
+        .unwrap())
+    };
+    let keep = FaceKeep { names: "box".into(), at: &at };
+    let t = face_over_kept(&plate(), &p(Some(0.5), Some(1.0)), 0.0, None, Some(&keep)).expect("a path");
+    let ps = plunges(&t);
+    assert!(ps.len() >= 2, "{ps:?}");
+    assert!(ps.iter().all(|&(from, _)| from == 3.0), "every drop stops at stock top + 2: {ps:?}");
 }
