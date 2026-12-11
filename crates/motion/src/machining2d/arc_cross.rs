@@ -78,9 +78,14 @@ fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
-/// Depth overlap matching `verify::crossing`'s pair predicate.
+/// Depth overlap matching `verify::crossing`'s pair predicate: planar
+/// pairs share one plane, descending chords share an open depth range.
 fn z_depths_overlap(az0: f64, az1: f64, bz0: f64, bz1: f64) -> bool {
-    crate::verify::crossing_z_overlap(az0, az1, bz0, bz1)
+    if az0 == az1 && bz0 == bz1 {
+        az0 == bz0
+    } else {
+        az0.max(az1).min(bz0.max(bz1)) - az0.min(az1).max(bz0.min(bz1)) > 0.0
+    }
 }
 
 /// True proper crossing between XY segments `(a0, a1)` and `(b0, b1)`,
@@ -127,10 +132,9 @@ pub(crate) fn moves_cross_prior(cand: &[Move], prior: &[Move]) -> bool {
 }
 
 /// The verifier's pair predicate: two chords of different moves cross
-/// properly in XY at a shared depth (two planar chords at one plane, a
-/// planar chord strictly between a ramp's end depths, or two non-planar
-/// chords whose open depth bands overlap - touching only at a ramp's
-/// start or end depth stays exempt).
+/// properly in XY at a shared depth (a planar pair at one plane; a
+/// descending chord only over a shared depth RANGE - a touch at a
+/// single endpoint is the graze every entry makes by construction).
 fn crosses(p: &Chord, q: &Chord) -> bool {
     if p.mv == q.mv || !z_depths_overlap(p.z0, p.z1, q.z0, q.z1) {
         return false;

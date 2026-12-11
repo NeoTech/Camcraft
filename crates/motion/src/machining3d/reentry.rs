@@ -71,7 +71,7 @@ fn open_side(moves: &[Move], lvl: &LevelCtx, s: Point2, tip: f64) -> Option<Poin
         let leg = Move::new(MoveKind::Feed, Point3::new(e.x, e.y, tip), Point3::new(s.x, s.y, tip), Some(lvl.p.feed));
         crate::machining2d::chord_clears(lvl.cen, e, s)
             && !crate::entry::chord_hits_plan(e, s, lvl.passes)
-            && !lvl.moves_cross(&[leg], moves)
+            && !crate::machining2d::moves_cross_prior(&[leg], moves)
     })
 }
 
@@ -100,7 +100,7 @@ pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry
     let n0 = b.moves().len();
     let clean = |t: &PathBuilder| {
         let mv = t.moves();
-        !lvl.moves_cross(&mv[n0..], &mv[..n0])
+        !crate::machining2d::moves_cross_prior(&mv[n0..], &mv[..n0])
             && !(n0..mv.len()).any(|i| {
                 let m = &mv[i];
                 let q = Point2::new(m.to.x, m.to.y);
@@ -235,7 +235,6 @@ mod tests {
             kept: false,
             settle: std::cell::Cell::new(0.0),
             arcs: None,
-            prior: &[],
         };
         let a = Ask {
             arm: Entry3D::Plunge,

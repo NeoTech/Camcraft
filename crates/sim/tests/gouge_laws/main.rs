@@ -8,7 +8,6 @@ mod boundary_walls;
 mod coarse_collision;
 mod corner_relief;
 mod crossing_buckets;
-mod crossing_level_ramp;
 mod crossing_retrace;
 mod crossing_touch;
 mod envelope_gouge_span;

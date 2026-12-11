@@ -20,7 +20,7 @@ use super::short_moves;
 use super::tool_fit;
 use super::troch;
 
-use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
+use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::entry::chord_hits_plan;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
@@ -81,7 +81,7 @@ pub(super) fn ladder(
     footprint: &Region,
     p: &Pocket3DParams,
     zs: &[f64],
-    rest: Option<(&Columns<'_>, &[f64], &[Move])>,
+    rest: Option<(&Columns<'_>, &[f64])>,
     mask: Option<&Columns<'_>>,
     start: Point3,
     shell: bool,
@@ -94,10 +94,10 @@ pub(super) fn ladder(
     holes: &[PreHole],
 ) -> Result<Toolpath, GenError> {
     let r = p.tool_diameter * 0.5;
-    // #5624 / #4698: a rest leg brings its coarse leg's planes and prior moves.
-    let (rest, coarse_planes, prior): (Option<&Columns<'_>>, &[f64], &[Move]) = match rest {
-        Some((cols, planes, prior)) => (Some(cols), planes, prior),
-        None => (None, &[], &[]),
+    // #5624: a rest leg brings its coarse leg's planes with its lattice.
+    let (rest, coarse_planes): (Option<&Columns<'_>>, &[f64]) = match rest {
+        Some((cols, planes)) => (Some(cols), planes),
+        None => (None, &[]),
     };
     let hop_z = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
     // The shell's roof query boxes the model once per call; the plain
@@ -306,7 +306,6 @@ pub(super) fn ladder(
             kept: false,
             settle: std::cell::Cell::new(0.0),
             arcs: lp.arcs.as_deref(),
-            prior,
         };
         // The level link (M11.2 D). Before the first cut, and always on
         // a rest pass (its planes sit inside floors the coarse run owns,
@@ -421,7 +420,7 @@ pub(super) fn ladder(
                     // crossing one is the Crossing `verify` reports. A shell
                     // leg hops each crossing chord itself (`feed_leg`).
                     let fed = lvl.field.is_none()
-                        && lvl.seg_crosses(p2, next_entry, lvl.z, lvl.z, b.moves());
+                        && crate::machining2d::seg_crosses_prior(p2, next_entry, lvl.z, lvl.z, b.moves());
                     let proved = chord_clears(&center, p2, next_entry) && !chord_hits_plan(p2, next_entry, passes) && !fed;
                     if proved && p.links.within_stay_down((next_entry.x - p2.x).hypot(next_entry.y - p2.y)) {
                         None

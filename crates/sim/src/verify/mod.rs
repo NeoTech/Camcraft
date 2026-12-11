@@ -11,12 +11,9 @@
 //!
 //! Eight checks, each with the exact condition that raises it:
 //!
-//! - [`Warning::Crossing`] - two Feed moves cross in XY at a shared
-//!   depth: two planar moves at one Z, a planar move strictly between a
-//!   ramp's end depths, or two ramps whose open Z bands overlap (a graze
-//!   at a ramp's start or end depth stays exempt). Proper crossings only:
-//!   touching at a shared vertex (a closed trace loop, a serpentine
-//!   join) is not a crossing. Grid-bucketed
+//! - [`Warning::Crossing`] - two Feed moves whose Z ranges overlap cross
+//!   in XY. Proper crossings only: touching at a shared vertex (a closed
+//!   trace loop, a serpentine join) is not a crossing. Grid-bucketed
 //!   (`crossing`, M11.4 C round 4: the all-pairs pair set exactly,
 //!   [`crossed_pairs_all`] its reference). `Mode::Envelope`
 //!   stands it down - crossed raster families overlap by design, and the
@@ -296,15 +293,15 @@ pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 #[doc(hidden)]
-pub use crossing::{crossed_pairs, crossed_pairs_all, crossing_z_overlap};
+pub use crossing::{crossed_pairs, crossed_pairs_all};
 pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
 pub use flute_reach::{flute_note, flute_reach};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
-pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_material_top, prior_surface};
+pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};
 pub use undercut::acquit_undercut_by_prior;
-pub use prior_traverse::{acquit_traverses_by_prior, Traverse};
+pub use prior_traverse::{acquit_traverses_by_prior, prior_capsule_top, Traverse};
 pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;
 pub use stock_top::acquit_by_stock_top;

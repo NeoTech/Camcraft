@@ -260,6 +260,22 @@ fn a_disc_whose_rim_is_within_a_cell_of_the_block_is_not_past_it() {
     assert!(!past_the_stock(&cols, Point2::new(0.0, -40.0), f64::NAN));
 }
 
+#[test]
+fn prior_ball_surface_accounts_for_spherical_clearance_near_step() {
+    use super::prior_ball_surface;
+    let d = faced(15.0);
+    let cols = Columns::of_grid(&d);
+    // Directly over the Z15 block: ball tip must sit at Z15.
+    assert_eq!(prior_ball_surface(&cols, Point2::new(0.0, 0.0), 3.0), Some(15.0));
+    // Just outside y = -20 (stock stops at y = -20) by 2.5 mm: a flat
+    // disc of radius 3.0 reports Z15, while a ball of radius 3.0 sits
+    // lower beside the wall (`tip_z + 3 - sqrt(9 - d^2) >= 15`).
+    let q = Point2::new(0.0, -22.5);
+    assert_eq!(prior_surface(&cols, q, 3.0), Some(15.0));
+    let ball = prior_ball_surface(&cols, q, 3.0).expect("within ball radius");
+    assert!(ball < 14.5 && ball > 12.5, "ball tip over Z15 wall at d~2.5: {ball}");
+}
+
 /// #5622: `prior_material_top` reads retained continuous carried spans so a
 /// hole drilled through a lug into an undercut air gap (or through a single
 /// overhanging lug into open air) is seen as air, while uncut or shallowly

@@ -9,7 +9,7 @@ use std::cell::Cell;
 use super::params::Pocket3DParams;
 use super::shell::Field;
 
-use crate::cl::{Move, MoveKind, PathBuilder, lattice};
+use crate::cl::{MoveKind, PathBuilder, lattice};
 use crate::entry::chord_hits_plan;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
@@ -55,9 +55,6 @@ pub(super) struct LevelCtx<'a> {
     /// The HSM plan's proved arc walks per pass (M11.4, `hsm`): `None`
     /// on every other strategy, where each pass walks its points.
     pub(super) arcs: Option<&'a [Vec<Seg>]>,
-    /// Prior moves from an earlier leg (e.g. coarse moves ahead of a rest
-    /// ladder) that crossing checks must see alongside `b.moves()` (#4698).
-    pub(super) prior: &'a [Move],
 }
 
 /// Traverse to `to` at the level's plane: a rapid at `tz` - or, after a
@@ -94,18 +91,6 @@ impl LevelCtx<'_> {
                 f.tip(q, self.z, self.p.tool_diameter + extra, self.p.stock_to_leave, floor_z)
             }
         }
-    }
-
-    /// Whether segment `(a, za) -> (b, zb)` crosses any prior cut (earlier leg or current builder).
-    pub(super) fn seg_crosses(&self, a: Point2, b: Point2, za: f64, zb: f64, cur: &[Move]) -> bool {
-        (!self.prior.is_empty() && crate::machining2d::seg_crosses_prior(a, b, za, zb, self.prior))
-            || crate::machining2d::seg_crosses_prior(a, b, za, zb, cur)
-    }
-
-    /// Whether any candidate move crosses any prior cut (earlier leg or current builder).
-    pub(super) fn moves_cross(&self, cand: &[Move], cur: &[Move]) -> bool {
-        (!self.prior.is_empty() && crate::machining2d::moves_cross_prior(cand, self.prior))
-            || crate::machining2d::moves_cross_prior(cand, cur)
     }
 }
 
@@ -147,10 +132,7 @@ fn hop_over_leg(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64) {
 /// gouge). `extra` widens only the LAST vertex's decision disc.
 pub(super) fn feed_leg(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2, extra: f64) {
     let z = lvl.z;
-    if lvl.field.is_none()
-        && (lvl.prior.is_empty()
-            || !crate::machining2d::seg_crosses_prior(Point2::new(b.at().x, b.at().y), to, z, z, lvl.prior))
-    {
+    if lvl.field.is_none() {
         cut(b, lvl, to, z, true);
         return;
     }
@@ -171,7 +153,7 @@ pub(super) fn feed_leg(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2, extra: f
         let q = Point2::new(at.x + (to.x - at.x) * t, at.y + (to.y - at.y) * t);
         let zq = lvl.tip(q, if i == n { extra } else { 0.0 });
         let cur = b.at();
-        if lvl.seg_crosses(Point2::new(cur.x, cur.y), q, cur.z, zq, b.moves()) {
+        if crate::machining2d::seg_crosses_prior(Point2::new(cur.x, cur.y), q, cur.z, zq, b.moves()) {
             hop_over_leg(b, lvl, q, zq);
         } else {
             cut(b, lvl, q, zq, false);
@@ -226,7 +208,7 @@ fn cut(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64, split: bool) {
 pub(super) fn dive_link(b: &mut PathBuilder, lvl: &LevelCtx, d: Point2, e: Point2) {
     // A restart's link can cross a join this level already fed; a shell
     // leg hops each crossing chord itself (`feed_leg`).
-    let fed = lvl.field.is_none() && lvl.seg_crosses(d, e, lvl.z, lvl.z, b.moves());
+    let fed = lvl.field.is_none() && crate::machining2d::seg_crosses_prior(d, e, lvl.z, lvl.z, b.moves());
     if chord_clears(lvl.cen, d, e) && !chord_hits_plan(d, e, lvl.passes) && !fed {
         feed_leg(b, lvl, e, 0.0);
     } else {
@@ -339,6 +321,64 @@ pub(super) fn substituted_dive(b: &mut PathBuilder, lvl: &LevelCtx, e: Point2, a
             None
         }
     }
+}
+
+/// Does the helix bore about orbit center `c` cross a leg the shell
+/// left lifted under the previous plane `pz`? A leg's XY is level
+/// invariant - one tiling walked at every plane - so the candidates
+/// are the previous level's own legs, sampled with the cap and tip
+/// that level's walker posted (the `extra = 0` disc: the narrowest
+/// read, the conservative one). Crossing is the verifier's law,
+/// exactly: XY reaches the bore's circle, and the leg's Z interval
+/// overlaps the bore's band `(z, pz)` with positive measure - which
+/// for legs floored at `z` reads as `min tip < pz` and `max tip > z`.
+/// Legs at any earlier plane floor at `pz` or above and cannot
+/// overlap the band at all; this level's legs are cut under the
+/// bore's last depth; so the one plane is the complete ask.
+pub(super) fn bore_meets_lifted_leg(lvl: &LevelCtx, pz: f64, c: Point2) -> bool {
+    let Some(f) = lvl.field else {
+        return false;
+    };
+    let p = lvl.p;
+    let (rh, cap) = (p.helix_radius, (p.tool_diameter * 0.5).max(f64::EPSILON));
+    let floor = (pz - p.stepdown).max(p.bottom_z);
+    let z = lvl.z;
+    lvl.passes.iter().any(|pass| {
+        pass.windows(2).any(|w| {
+            let (a, b) = (w[0], w[1]);
+            if seg_reach(a, b, c) >= rh - 1e-9 {
+                return false; // stays clear of the bore's circle
+            }
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let n = (dx.hypot(dy) / cap).ceil();
+            if !n.is_finite() || n > 1024.0 {
+                return true; // nonsense geometry: refuse loudly
+            }
+            let n = (n as usize).max(1);
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for i in 0..=n {
+                let t = i as f64 / n as f64;
+                let q = Point2::new(a.x + dx * t, a.y + dy * t);
+                let zq = f.tip(q, pz, p.tool_diameter, p.stock_to_leave, floor);
+                lo = lo.min(zq);
+                hi = hi.max(zq);
+            }
+            lo < pz - 1e-9 && hi > z + 1e-9
+        })
+    })
+}
+
+/// The closest an XY segment comes to a point: 0 when it straddles
+/// or contains it.
+fn seg_reach(a: Point2, b: Point2, c: Point2) -> f64 {
+    let (ux, uy) = (b.x - a.x, b.y - a.y);
+    let uu = ux * ux + uy * uy;
+    let t = if uu > 0.0 {
+        (((c.x - a.x) * ux + (c.y - a.y) * uy) / uu).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (a.x + ux * t - c.x).hypot(a.y + uy * t - c.y)
 }
 
 /// Feed-walk a pass's points at the level (plane `z`, or the shell
