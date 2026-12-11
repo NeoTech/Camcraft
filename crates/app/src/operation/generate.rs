@@ -1925,6 +1925,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // path, byte for byte.
             let seam = finishing3d::RasterSeam::of(&params.path_picks());
             let seamed_ends = std::cell::Cell::new(None);
+            let link_ceil = super::finish_links::LinkCeiling::of(&mut verify_prior, d * 0.5, stock_top_z);
             let run = |fp: &Finish3DParams| -> Result<Toolpath, GenError> {
                 let whole = match fp.pattern {
                 _ if !seam.is_empty() => {
@@ -2006,10 +2007,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     crate::multiaxis::flow3d(drive, fp)?
                 }
                 };
-                // M13.10: the clip's re-entries ramp along the kept
-                // chain under the guard's `entry_ramp` retry, from the
-                // solid's top (infinite for a centre-cutting tool, so
-                // its re-entry stays the plunge it may make).
+                // M13.10: the clip's re-entries ramp along the kept chain under the guard's
+                // `entry_ramp` retry, from the solid's top (infinite for a centre-cutting
+                // tool, so its re-entry stays the plunge it may make). #5837: then the links.
                 match &clip {
                     Some(c) => super::finish_clip::clip_path(whole, c, fp, solid_top).map_err(|e| {
                         match avoid_spec.as_ref() {
@@ -2020,7 +2020,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         }
                     }),
                     None => Ok(whole),
-                }
+                }.map(|path| link_ceil.certify(path, drive, fp, clip.as_ref()))
             };
             let mut path = finishing3d::center_cut_guard(tool.center_cutting, &solid, &fp, run)?;
             // #3329: the clip of the area controls may cut the picked

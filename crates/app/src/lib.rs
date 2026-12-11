@@ -81,6 +81,9 @@ pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #2070: the user post store and the read-only post preview service.
+pub mod post_preview;
+pub mod post_store;
 // #6239: the line on the old NC file in a post refusal.
 pub mod post_refusal_note;
 // #2950: the browser's own .mch and .cps files, kept for the session.
@@ -151,6 +154,8 @@ pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
+// #4476: hole patterns on the stock - the door of MCP and the Stock page.
+pub mod hole_pattern_op;
 mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;

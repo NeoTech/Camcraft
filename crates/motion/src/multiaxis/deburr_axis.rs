@@ -14,9 +14,9 @@
 //! follows the 3D Deburr's unreachable-edge policy: skipped with a
 //! note, or the whole ride refused by name. A turn of more than
 //! `LINK_TURN_DEG` between two segments ends the run, and the tool
-//! leaves along its axis and comes back in the air. A run that turns
-//! toward the tool with one axis is ridden through its corners in one
-//! piece (`deburr_ride`, #5636).
+//! leaves along its axis and comes back in the air. A run whose
+//! segments share one axis is ridden through its corners in one piece
+//! (`deburr_ride`, #5636, #5943).
 //!
 //! Provenance: tilted chamfer-mill deburring and tool-axis tilt
 //! against holder collision are published 5-axis practice (Gosselin
