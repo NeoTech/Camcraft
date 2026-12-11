@@ -6788,6 +6788,7 @@ fn stub_tool() -> Tool {
         diameter: 8.0,
         corner_r: 4.0,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         nose_radius: 0.0,
         width: 0.0,
