@@ -261,6 +261,7 @@ mod display_menu;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
 mod touch_viewport;
+mod touch_mouse_viewport;
 mod trackpad_viewport;
 // #2834 and #2958: the Display menu's Look at entries, and the line width
 // and anti-aliasing of the Settings window.
@@ -2760,6 +2761,9 @@ fn the_workspace_tabs_switch_workspaces_and_ride_undo() {
     }
     assert!(ys.windows(2).all(|w| w[0] < w[1]), "the modes run top to bottom: {ys:?}");
     harness.get_by_role_and_label(Role::MenuItem, "Turning").click();
+    harness.run_steps(2);
+    // #5489: the seed has Contour1, so the row asks before it mounts.
+    harness.get_by_label("Switch").click();
     harness.run_steps(2);
     assert_eq!(
         camcraft_app::machine::kind_of(&harness.state().state.world),
