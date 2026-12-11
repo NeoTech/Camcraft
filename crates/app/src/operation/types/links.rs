@@ -108,6 +108,8 @@ impl OpParams {
         if !matches!(self, Self::Pocket { .. }) {
             links.approach.retract_feed = None;
         }
+        // #6548: only 2D Contour steps its closed rings down in place.
+        links.approach.stay_down_closed = matches!(self, Self::Contour { .. });
         links
     }
 
