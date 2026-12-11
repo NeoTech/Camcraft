@@ -18,7 +18,7 @@ use crate::state::{CommandKind, State, UiTarget};
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key
 /// is the row's label on the page.
-const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO)];
+const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO), ("Side", OpType::Contour, SEC_GEO)];
 
 /// The row to focus and its section, for the stored `key` of an operation
 /// of `kind`; `None` when this kind's page has no such row.
@@ -49,6 +49,7 @@ mod tests {
     #[test]
     fn a_key_finds_its_row_only_on_the_kind_that_draws_it() {
         assert_eq!(find(OpType::Chamfer2D, "Side"), Some(("Side", SEC_GEO)));
+        assert_eq!(find(OpType::Contour, "Side"), Some(("Side", SEC_GEO)));
         assert_eq!(find(OpType::Pocket, "Side"), None, "another kind");
         assert_eq!(find(OpType::Chamfer2D, "Stepdown"), None, "another key");
     }

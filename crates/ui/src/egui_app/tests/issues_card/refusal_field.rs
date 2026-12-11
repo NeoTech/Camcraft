@@ -14,21 +14,13 @@ use super::*;
 use crate::egui_app::layout::field_find;
 use crate::egui_app::op_tabs::SEC_GEO;
 use camcraft_app::commands::CommandError;
-use camcraft_app::operation::{OpType, seed_params};
+use camcraft_app::operation::{KindInfo, OpType};
 
-/// The seed's Contour1, made a 2D Chamfer, then refused with `err`.
-fn refused_chamfer(err: CommandError) -> H {
+/// The seed's Contour1, refused with `err`. (A 2D Chamfer on the seed's end
+/// mill is "blocked" by the tool law, so the seed's kind is used; the
+/// Chamfer page is pinned by `the_chamfer_page_draws_the_side_row`.)
+fn refused(err: CommandError) -> H {
     let mut h = seeded();
-    // The retype command refuses a chamfer on the seed's end mill (the
-    // tool door), so the stored kind is set in the world, as test setup.
-    {
-        let st = &h.state().state;
-        let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
-        let mut op = model::operation_of(&st.world, &e).expect("op");
-        op.params = seed_params(OpType::Chamfer2D.ordinal());
-        e.entity_view(&st.world).set(op);
-    }
-    h.run_steps(3);
     let (tx, rx) = std::sync::mpsc::channel();
     h.state_mut().state.gen_jobs.run_with("Contour1", rx);
     h.run_steps(1);
@@ -47,7 +39,7 @@ fn draft(h: &H) -> String {
 
 #[test]
 fn a_refusal_that_names_its_field_gives_a_show_field_row_not_regenerate() {
-    let h = refused_chamfer(field_error());
+    let h = refused(field_error());
     let failed: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Failed).collect();
     assert_eq!(failed.len(), 1, "one failed row: {failed:?}");
     assert_eq!(failed[0].fix, Fix::Correct("Contour1".into()));
@@ -56,7 +48,7 @@ fn a_refusal_that_names_its_field_gives_a_show_field_row_not_regenerate() {
 
 #[test]
 fn a_refusal_without_a_field_keeps_regenerate() {
-    let h = refused_chamfer(CommandError::Machining("Contour1: the test refuses it".into()));
+    let h = refused(CommandError::Machining("Contour1: the test refuses it".into()));
     let failed: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Failed).collect();
     assert_eq!(failed.len(), 1, "{failed:?}");
     assert_eq!(failed[0].fix, Fix::Regenerate("Contour1".into()));
@@ -65,7 +57,7 @@ fn a_refusal_without_a_field_keeps_regenerate() {
 /// The click opens the operation at Side and changes nothing.
 #[test]
 fn show_field_opens_the_operation_at_the_side_row_and_writes_nothing() {
-    let mut h = refused_chamfer(field_error());
+    let mut h = refused(field_error());
     open_card(&mut h);
     let done = h.state().state.history.done_len();
     h.state_mut().state.op_tab = 3; // elsewhere: the click must bring Geometry
@@ -93,7 +85,7 @@ fn show_field_frames_the_stored_spot() {
     // A spot rides MachiningAt; the field rides MachiningField: one record
     // holds both only when a generator raises both, so the spot is set on
     // the stored record directly.
-    let mut h = refused_chamfer(field_error());
+    let mut h = refused(field_error());
     {
         let st = &mut h.state_mut().state;
         let e = model::find_by_name(&st.world, "Contour1").expect("op");
@@ -111,10 +103,30 @@ fn show_field_frames_the_stored_spot() {
 /// A record without a spot leaves the camera where it was.
 #[test]
 fn show_field_without_a_spot_leaves_the_camera() {
-    let mut h = refused_chamfer(field_error());
+    let mut h = refused(field_error());
     h.state_mut().state.cam.target = [7.0, 8.0, 9.0];
     open_card(&mut h);
     h.get_by_label("Show field").click();
     h.run_steps(4);
     assert_eq!(h.state().state.cam.target, [7.0, 8.0, 9.0]);
+}
+
+/// The row that the refusal table names is drawn by the Chamfer page, on the
+/// section that the table names (the draft is retyped as the ribbon search
+/// test does).
+#[test]
+fn the_chamfer_page_draws_the_side_row() {
+    let mut h = seeded();
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Operation("Contour1".into()));
+    h.run_steps(4);
+    let k = KindInfo::ALL.iter().position(|k| k.ty == OpType::Chamfer2D).expect("the kind");
+    {
+        let st = &mut h.state_mut().state;
+        st.op_ui.params = crate::operations::retype(&st.op_ui.params, k);
+        st.op_tab = SEC_GEO;
+    }
+    h.run_steps(4);
+    assert_eq!(h.state().state.op_ui.params.kind(), OpType::Chamfer2D, "the draft is a Chamfer");
+    assert!(h.query_all_by_label_contains("Chamfer width").next().is_some(), "the page is the Chamfer page");
+    assert!(h.query_all_by_label_contains("Side").next().is_some(), "the Chamfer page draws the Side row");
 }
