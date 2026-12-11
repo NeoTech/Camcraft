@@ -33,7 +33,11 @@ sha="${SHA:?SHA is required}"
 title="main is red (post-merge gate)"
 short="${sha:0:10}"
 
-if [ "${STATUS:-}" != success ] && [ "${WASM_RESULT:-}" != failure ]; then
+# Read after the block below, which runs only on a red status: set them first.
+summary=""
+red_rows=""
+red_progress=""
+if [ "${STATUS:-}" != success ]; then
   gate_out="${OUTPUT:-/dev/null}"
   summary=$(sed -n '/^== gate summary/,$p' "$gate_out" 2>/dev/null || true)
   # A FAIL anywhere is a red main: a FAIL row of the summary, or a "FAIL in"
@@ -43,7 +47,8 @@ if [ "${STATUS:-}" != success ] && [ "${WASM_RESULT:-}" != failure ]; then
   # SIGPIPE, and a match then reads as a miss.
   red_rows=$(grep -E '^ +FAIL ' <<<"$summary" || true)
   red_progress=$(grep -E '^ +FAIL in ' "$gate_out" 2>/dev/null || true)
-  if [ -z "$red_rows" ] && [ -z "$red_progress" ]; then
+  # A failed wasm job is a red main, never a runner stall (#5836).
+  if [ -z "$red_rows" ] && [ -z "$red_progress" ] && [ "${WASM_RESULT:-}" != failure ]; then
     stalls=$(grep -E '^ +STALL ' <<<"$summary" || true)
     [ -n "$stalls" ] || stalls=$(grep -E '^gate step TIMEOUT ' "$gate_out" 2>/dev/null || true)
     if [ -n "$stalls" ]; then
