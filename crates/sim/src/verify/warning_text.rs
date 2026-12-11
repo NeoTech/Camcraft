@@ -33,6 +33,11 @@ impl core::fmt::Display for Warning {
                 "shank/holder at move {at} collides with the {}",
                 if *part { "part or an island" } else { "uncut stock" }
             ),
+            Warning::ShankEnclosure { at, part, over_mm } => write!(
+                f,
+                "shank/holder at move {at} may meet the {} - an enclosure reading, up to {over_mm:.3} mm past the cylinder",
+                if *part { "part or an island" } else { "uncut stock" }
+            ),
             Warning::SweepHit { at, part } => write!(
                 f,
                 "shank swept through the {} mid-turn at move {at}",

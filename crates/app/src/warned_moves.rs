@@ -26,6 +26,7 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::StockChamferGouge { at }
         | Warning::StockDeburrGouge { at }
         | Warning::ShankHit { at, .. }
+        | Warning::ShankEnclosure { at, .. }
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
         | Warning::RapidNotJudged { at }

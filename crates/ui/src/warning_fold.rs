@@ -72,6 +72,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // #6030: the station budget stopped before this rapid was
             // judged. It holds the post, and it is not a stock hit.
             Warning::RapidNotJudged { .. } => (233, false),
+            // #5645: the column reading, when the axis is no direction.
+            // Its own line: the words differ from a cylinder collision.
+            Warning::ShankEnclosure { part, .. } => (234, *part),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -83,6 +86,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::StockChamferGouge { at }
             | Warning::StockDeburrGouge { at }
             | Warning::ShankHit { at, .. }
+            | Warning::ShankEnclosure { at, .. }
             | Warning::HolderHit { at, .. }
             | Warning::SweepHit { at, .. }
             | Warning::RapidInStock { at }
