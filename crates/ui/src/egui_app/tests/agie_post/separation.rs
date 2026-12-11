@@ -274,22 +274,14 @@ fn the_fix_names_its_setup_and_the_implicit_setup_has_none() {
     assert_ne!(named.key(), implicit.key(), "the key tells the setups apart");
 }
 
-fn diag(h: &H) -> String {
-    let w = &h.state().state.world;
-    format!(
-        "post None={:?} doc={:?} setups={:?} active-ops={:?}",
-        camcraft_app::posting::post_of_setup(w, None),
-        camcraft_app::setup_mount::document_post(w),
-        camcraft_app::setup::names(w),
-        camcraft_app::posting::agie::separation_gap(w),
-    )
-}
-
 /// A document with one setup, which the operation joins (an operation that names none uses the first).
 fn with_setup(h: &mut H) {
     let st = &mut h.state_mut().state;
     st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     st.settle();
+    // Creating a setup moves the view to the setup's own page: go back to its Post page.
+    let name = camcraft_app::setup::first(&st.world).expect("the setup");
+    st.ui_target = UiTarget::SetupNode(name, SetupPage::Post);
     h.run();
 }
 
@@ -300,7 +292,7 @@ fn a_setups_own_post_is_an_input_of_the_gap() {
     let b0 = built(&h);
     with_setup(&mut h);
     assert_eq!(built(&h), b0 + 1, "a new setup is an input (the setup count)");
-    assert!(word_shown(&h), "the setup follows the document's Classic 2S post: {}", diag(&h));
+    assert!(word_shown(&h), "the setup follows the document's Classic 2S post");
     let b = built(&h);
     // The command goes straight to the history: no `doc_version` moves, so only the value can tell.
     let st = &mut h.state_mut().state;
