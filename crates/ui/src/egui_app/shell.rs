@@ -232,6 +232,8 @@ pub(crate) fn shell_layout(
     super::dxf_units_dialog::window(ui.ctx(), state);
     // #3608: the changed-on-disk prompt of a held Save (None on a fresh State).
     super::overwrite_prompt::window(ui.ctx(), state);
+    // #5489: the machine-mode prompt (None on a fresh State).
+    super::machine_mode_prompt::window(ui.ctx(), state);
     // #107: the unsaved-changes prompt, last so it sits over everything.
     unsaved_prompt::window(ui.ctx(), state);
     drop(windows);
@@ -357,7 +359,8 @@ fn viewport_panel(
         // through material. Held while the stock removal is calculated.
         crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), sc.total.max(0.0));
         let top = ui.cursor().min.y;
-        crate::play_precalc::transport_row(ui, state);
+        // #5741: the strip also says a truncated timeline, so it reads the frame's script.
+        crate::play_precalc::transport_row(ui, state, &sc);
         if ui.cursor().min.y > top {
             ui.separator();
         }

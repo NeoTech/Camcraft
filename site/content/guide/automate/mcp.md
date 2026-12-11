@@ -294,6 +294,18 @@ time. The current, authoritative tool list is whatever the client's
 | Generate, verify, post | `generate`, `verify`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
 
+A shared geometry is a named pick list that operations will be able to
+share; operations cannot link to one yet. `create_shared_geometry` takes
+`picks` (`list_features` ids on part models or DXF profiles; exact repeats
+are dropped) and an optional label, and gives the geometry a stable
+`GeometryN` key. The rename and delete tools take the key or the label.
+Rename keeps the key and the picks; delete touches no model, and undo
+brings its picks back. Each change is one undo step, and a bad pick, a
+blank or taken label or an unknown name is refused by name with no
+change. `list_shared_geometries` is read only. The shared geometries are
+saved in the project file; a project that holds one cannot be opened by
+an older build.
+
 `list_tips` returns the Help tips as data. It is read-only and changes
 neither the document nor the undo history. The same four tips are in
 **Help > Tips** in the window, and the start page can show one tip below the
@@ -301,6 +313,12 @@ normal actions. The start-page tip is hidden while a generation, an import,
 AI work or a stock precalculation runs. **Don't show again** is kept in the
 per-user preferences, and **Help > Tips** stays available and can restore
 the start-page tip. **Show me** opens the guide page of a tip.
+
+`finish_setup_guide` makes a new setup in one call. Its optional `builtin`
+or `path` gives the setup its own machine, and its optional `post` (a
+built-in post name from `list_posts`) gives it its own post processor; an
+omitted `post` follows the document's post. A call that sets a post asks
+first, as any change of the post does.
 
 `list_operation_types` returns each operation kind's parameters, their
 types and defaults; `list_tool_catalog` and `list_holder_library` return the
@@ -457,6 +475,14 @@ worker thread (one operation at a time in program order for unnamed
 `generate {}`, skipping operations that are already current or were removed
 before their turn). Attached mode (`--connect`) remains synchronous.
 
+A refused operation does not stop an unnamed `generate`: every later
+operation is still generated, and each generation is a real, undoable
+step, as in the app. The call then answers with an error that names each
+refused operation, one line each in program order, and a last line
+`generated: A, B` with the operations that it did generate. A named
+`generate` regenerates the operations that it names, whatever their state.
+`cam.generate()` in a script works the same way.
+
 While a headless `generate` worker runs:
 
 - Other calls answer immediately on the session thread, so JSON-RPC replies
@@ -499,7 +525,11 @@ Each call is a `tools/call`; the answers below are shortened.
 1. `import_model { "path": "bracket.step" }` - the model is added to the
    document.
 2. `set_stock { "box": { "dx": 100, "dy": 60, "dz": 25 } }` - stock for the
-   active setup.
+   active setup. A box or cylinder keeps the place of the setup's box or
+   cylinder stock (for example after `fit_stock`); give `origin` ([x, y, z],
+   mm) to place it. A setup with no stock yet, or with a stock from a model,
+   starts at the origin. A stock from a model sits on its model and refuses
+   `origin`.
 3. `add_tool { "catalog": "<a name from list_tool_catalog>" }` - the tool
    joins the document.
 4. `list_operation_types {}`, then `add_operation { "kind": "Pocket", "tool":

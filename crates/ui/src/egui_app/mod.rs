@@ -125,6 +125,7 @@ mod feeds_page;
 mod spindle_row;
 pub(crate) mod approach_page;
 mod lead_page;
+mod offset_pick_rows;
 mod start_exit_rows;
 // #6098: the Geometry tab's Pick holes row.
 mod hole_pick_row;
@@ -282,6 +283,8 @@ mod kit_prompt;
 // #5958: closable windows on the kit's `Window` frame.
 mod kit_window;
 mod unsaved_prompt;
+// #5489: Switch / Cancel before a mode tab replaces the machine.
+mod machine_mode_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
 // #3608: Save As / Cancel / Overwrite when the project file changed.

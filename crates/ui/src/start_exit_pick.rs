@@ -81,7 +81,9 @@ pub fn toggle(state: &mut State, role: StartExitRole) {
 pub(crate) fn pick_tab(params: &OpParams) -> Option<usize> {
     use crate::egui_app::op_tabs::{SEC_GEO, SEC_LEADS, has_section};
     match params {
-        OpParams::Contour { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } | OpParams::Bore { .. } => Some(SEC_LEADS),
+        OpParams::Contour { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } | OpParams::Bore { .. } | OpParams::Offset2D { .. } => {
+            Some(SEC_LEADS)
+        }
         OpParams::Face { .. } | OpParams::Drill { .. } | OpParams::Thread { .. } => {
             Some(if has_section(params.kind(), SEC_LEADS) { SEC_LEADS } else { SEC_GEO })
         }
@@ -203,6 +205,7 @@ pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
     }
     let (picks, top_z) = match &state.op_ui.params {
         OpParams::Contour { picks, top_z, tilt: None, .. }
+        | OpParams::Offset2D { picks, top_z, tilt: None, .. }
         | OpParams::Slot { picks, top_z, tilt: None, .. }
         | OpParams::TrochoidalSlot { picks, top_z, .. }
         | OpParams::Bore { picks, top_z, .. }

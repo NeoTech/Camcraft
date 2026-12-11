@@ -85,6 +85,14 @@ same rule:
 - **A face is the whole face.** Clicking anywhere on a flat face, or on a
   smooth curved wall, picks all of it, never one of the triangles the model
   is drawn with.
+- **A click takes one face; a double-click takes the tangent faces.** A
+  plain click picks the one face under the cursor. A double-click adds the
+  faces that run on from it without a crease (a fillet and the walls it
+  blends), in the same undo step as the first click. The Face mode hint
+  says so: "Click: one face · Double-click: tangent faces". A box select
+  takes one item for each flat or curved face. **Do not touch** follows
+  the same rule: a click protects one face, and a double-click protects
+  the tangent band.
 - **An edge is a real model edge:** where two faces meet at a crease, or the
   open border of a sheet. The lines between the triangles inside a face, or
   around a smooth wall, are never pickable.
@@ -106,6 +114,32 @@ id a click could not have picked is refused by name.
 
 Operations post in the order the browser lists them. Which order to choose,
 and why, is covered in [Order of operations](@/guide/check-and-post/order-of-operations.md).
+
+## Cut recipes
+
+A cut recipe keeps the settings of an operation that cut well, so that you
+can use them again on other geometry. It holds the operation's kind, its
+tool, every parameter (depths, stepdown, feeds, tabs, leads, ramps) and the
+workpiece material in force. Recipes are kept in your own recipe library,
+not in the document.
+
+- **Save:** right-click an operation in the browser and choose **Save as
+  Cut Recipe**. Type a **Recipe name** and click **Save**. A name that is
+  already in the library asks before it replaces that recipe.
+- **Apply:** right-click the **Operations** row and choose **Apply Cut
+  Recipe…**. Pick a recipe, then click **Apply to Current Pick** to add the
+  operation on the model or geometry that you picked before you opened the
+  list, or **Apply to Stock**. The new operation is one undo step and is not
+  generated until you generate it.
+
+A recipe is refused by its name when its tool is no longer in the
+document, or when its material is not the material in force; every check
+of a new operation applies as well. Over MCP, `save_cut_recipe`,
+`list_cut_recipes` and `apply_cut_recipe` do the same.
+
+This recipe is not the same thing as the cut data of a waterjet or laser
+tool (per material and thickness) on the
+[Machines](@/guide/check-and-post/machines.md) page.
 
 ## Generating
 
@@ -165,8 +199,13 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
 ## Checking
 
 - {{ <icon name="act-show-paths" /> }} **Paths** ({{ <icon name="act-hide-paths" /> }} when hidden) shows every cached toolpath at once.
-- {{ <icon name="act-simulate" /> }} **Simulate** plays the program against the stock with a transport bar;
-  drag the playback slider to jump. **Next op** (Page Down) and
+- {{ <icon name="act-simulate" /> }} **Simulate** plays the program against the stock. The playback card at
+  the bottom of the view has back, play or pause and forward, a timeline
+  with one named segment for each operation, the time, the speed, and
+  **Stop**, which leaves the simulation. Click or drag on the timeline to
+  move the playhead; click an operation's name to go to its start. In a
+  window too short for the card, Pause and Stop stay in a small strip at the
+  bottom right of the view. **Next op** (Page Down) and
   **Previous op** (Page Up) pause the playback at the start of an
   operation, with the stock that the earlier operations leave. The readout
   names the operation. When the window is too short for the playback

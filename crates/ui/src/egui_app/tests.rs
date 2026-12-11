@@ -81,6 +81,7 @@ mod kit_review_5268;
 mod kit_rows_surfaces;
 mod stock_size;
 mod dxf_profile;
+mod dxf_profile_off_stock_frame;
 mod stock_text;
 mod stock_sketch_edit;
 mod stock_quick_op;
@@ -870,10 +871,11 @@ fn post_cell_queues_and_the_file_arm_runs_the_gate() {
     harness.run();
     {
         let st = &harness.state().state;
+        let why = st.post_refusal.as_ref().map(|r| r.reason.clone()).unwrap_or_default();
         assert!(
-            st.status.contains("post refused") && st.status.contains("post blocked")
-                && st.status.contains("Contour1") && st.status.contains("shank"),
-            "a warned path must block the gate (status: {})",
+            st.status.starts_with("Post refused") && why.contains("post blocked")
+                && why.contains("Contour1") && why.contains("shank"),
+            "a warned path must block the gate (status: {}, reason: {why})",
             st.status
         );
         assert!(!path.exists(), "a blocked post is never written");
@@ -938,11 +940,10 @@ fn post_cell_queues_and_the_file_arm_runs_the_gate() {
         .push_back(CommandKind::PostProgramFile(path.clone()));
     harness.run();
     let st = &harness.state().state;
+    let why = st.post_refusal.as_ref().map(|r| r.reason.clone()).unwrap_or_default();
     assert!(
-        st.status.contains("post refused")
-            && st.status.contains("Contour1")
-            && st.status.contains("regenerate"),
-        "a stale post must refuse by name (status: {})",
+        st.status.starts_with("Post refused") && why.contains("Contour1") && why.contains("regenerate"),
+        "a stale post must refuse by name (status: {}, reason: {why})",
         st.status
     );
     assert_eq!(
@@ -2759,6 +2760,9 @@ fn the_workspace_tabs_switch_workspaces_and_ride_undo() {
     }
     assert!(ys.windows(2).all(|w| w[0] < w[1]), "the modes run top to bottom: {ys:?}");
     harness.get_by_role_and_label(Role::MenuItem, "Turning").click();
+    harness.run_steps(2);
+    // #5489: the seed has Contour1, so the row asks before it mounts.
+    harness.get_by_label("Switch").click();
     harness.run_steps(2);
     assert_eq!(
         camcraft_app::machine::kind_of(&harness.state().state.world),

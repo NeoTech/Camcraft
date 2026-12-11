@@ -112,6 +112,8 @@ pub use file::*;
 // #5172: the per-operation spindle speed step (v98).
 mod op_spindle_version;
 pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
+mod pick_dto;
+pub use pick_dto::*;
 mod params;
 pub use params::*;
 mod pass_start_dto;
