@@ -217,6 +217,10 @@ mod step_budget_ui;
 mod step_units_ui;
 #[path = "state_vouch.rs"]
 mod vouch_ui;
+#[path = "state_file_dialogs.rs"]
+mod file_dialogs;
+pub(crate) use file_dialogs::{save_program_dialog, save_project_dialog};
+use file_dialogs::{mesh_dialog, pick_machine_file, pick_mesh_file, pick_post_file, pick_theme_file, project_dialog};
 pub use step_budget_ui::StepBudgetUi;
 pub use step_units_ui::StepUnitsAsk;
 pub use tool_profile_ui::{ToolColumn, ToolProfileUi, is_spun_kind, parametric_points};
@@ -272,6 +276,9 @@ pub enum CommandKind {
     /// The answer to the unsaved-changes prompt (#107): New, Open or Quit
     /// over a dirty document is held in `unsaved_prompt` until this lands.
     ResolveUnsaved(crate::unsaved::UnsavedChoice),
+    /// The answer to the machine-mode prompt (#5489): `true` mounts the
+    /// held mode's machine, `false` keeps the document's machine.
+    ResolveMachineMode(bool),
     /// The answer to the length-unit question of a STEP file that states
     /// none (#1874): import it again in the unit, or (`None`) import
     /// nothing.
@@ -1356,6 +1363,9 @@ pub struct ToolUi {
     /// Included degrees of a drill's conical point; inert on the other
     /// kinds (the same rule the app's `Tool` field follows).
     pub tip_angle: f64,
+    /// A thread mill's form (#987), carried through an edit as the tool
+    /// states it; no row edits it yet.
+    pub thread_form: camcraft_app::thread_mill::ThreadForm,
     /// Thread pitch, mm per turn; the tap cycle feeds at rpm x pitch.
     pub pitch: f64,
     /// A single-form thread mill's finest pitch (#894); inert elsewhere.
@@ -1462,6 +1472,7 @@ impl ToolUi {
             diameter: t.diameter,
             corner_r: t.corner_r,
             tip_angle: t.tip_angle,
+            thread_form: t.thread_form,
             pitch: t.pitch,
             pitch_min: t.pitch_min,
             thread_hand: t.thread_hand,
@@ -1556,6 +1567,7 @@ impl ToolUi {
             diameter: self.diameter,
             corner_r: self.corner_r,
             tip_angle: self.tip_angle,
+            thread_form: self.thread_form,
             pitch: self.pitch,
             pitch_min: self.pitch_min,
             thread_hand: self.thread_hand,
@@ -2174,6 +2186,9 @@ pub struct State {
     /// unsaved changes; while Some, the shell shows the Save / Don't Save
     /// / Cancel prompt. Ephemeral UI state - never on the history.
     pub unsaved_prompt: Option<CommandKind>,
+    /// #5489: a machine-mode switch held for the Switch / Cancel prompt
+    /// because the document has operations. Never on the history.
+    pub mode_prompt: Option<crate::machine_modes::ModeSwitch>,
     /// Set only while a held action runs after the user chose to discard
     /// (or saved first), so the guard lets it through once.
     pub(crate) discard_confirmed: bool,
@@ -2689,6 +2704,7 @@ impl State {
             ai_mcp_inbox: Some(ai_mcp_inbox),
             request_quit: false,
             unsaved_prompt: None,
+            mode_prompt: None,
             discard_confirmed: false,
             save_guard: crate::save_guard::SaveGuard::default(),
             import_rx: None,
@@ -3536,6 +3552,7 @@ impl State {
         self.reset_ai_inbox();
         self.abandon_imports();
         self.sketch_ui.text = None;
+        self.mode_prompt = None;
     }
 
     fn project_snapshot_json(&mut self) -> serde_json::Value {
@@ -3771,6 +3788,7 @@ impl State {
             CommandKind::FrameAll => self.frame_all(),
             CommandKind::Quit => self.request_quit = true,
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
+            CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
             CommandKind::DeleteByName(name) => match DeleteEntity::new(&self.world, &name) {
                 Ok(command) => {
@@ -4919,77 +4937,8 @@ impl Default for State {
     }
 }
 
-fn pick_mesh_file() -> Option<PathBuf> {
-    mesh_dialog().pick_file()
-}
-
-/// The model picker's filters - the native dialog and the browser's
-/// async picker (#31) ask with the same one.
-fn mesh_dialog() -> crate::file_dialog::FileDialog {
-    // STEP arrives tessellated through truck (mesh, not B-rep).
-    // #1876: the model files of this build (`model_files`).
-    crate::file_dialog::FileDialog::new().add_filter("Mesh", &crate::model_files::extensions())
-}
-
-fn project_dialog() -> crate::file_dialog::FileDialog {
-    crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &["camproj"])
-}
-
-fn pick_machine_file(user_dir: Option<&std::path::Path>) -> Option<PathBuf> {
-    // The `.mch` layout is the machine-definition JSON format we reuse
-    // by user instruction (M2.3 C); the filter just names it. #2358: it
-    // opens in the user machines folder when that exists.
-    let dialog = crate::file_dialog::FileDialog::new().add_filter("Machine Definition", &["mch"]);
-    match crate::egui_app::machines_pane::dialog_start(user_dir) {
-        Some(dir) => dialog.set_directory(dir),
-        None => dialog,
-    }
-    .pick_file()
-}
-
-fn pick_post_file() -> Option<PathBuf> {
-    // The `.cps` script format is the one we reuse by user instruction
-    // (M3.3 A) - plain JavaScript, the user's own; the filter names it.
-    crate::file_dialog::FileDialog::new()
-        .add_filter("Post Script", &["cps"])
-        .pick_file()
-}
-
 /// A built-in theme name as the switcher shows it: a kit theme's own
 /// name, else the name capitalised (#5964).
 fn titled(s: &str) -> String {
     theme_files::named_label(s)
-}
-
-fn pick_theme_file() -> Option<PathBuf> {
-    // `.json` is OUR OWN `camcraft-theme/1` format (M6.1 B) - the
-    // filter names it; the selection-time parse decides it. The dialog
-    // opens on the discovered folder (`theme_dir`, M13.3) when there is
-    // one; `State::new` already said so on the status line when not.
-    let mut dialog = crate::file_dialog::FileDialog::new().add_filter("CamCraft Theme", &["json"]);
-    if let Ok(dir) = crate::theme_dir::from_process() {
-        dialog = dialog.set_directory(dir);
-    }
-    dialog.pick_file()
-}
-
-pub(crate) fn save_project_dialog(current: Option<&Path>) -> Option<PathBuf> {
-    let mut dialog = crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &["camproj"]);
-    if let Some(parent) = current.and_then(Path::parent) {
-        dialog = dialog.set_directory(parent);
-    }
-    let filename = current
-        .and_then(Path::file_name)
-        .and_then(|name| name.to_str())
-        .unwrap_or("untitled.camproj");
-    dialog.set_file_name(filename).save_file()
-}
-
-/// Open the save-file picker for a single-program NC export with dialect extension (#258).
-pub(crate) fn save_program_dialog(target: &crate::post_file::PostTarget, ext: &str) -> Option<PathBuf> {
-    let mut dialog = crate::file_dialog::FileDialog::new().add_filter("NC Program", &[ext]);
-    if let Some(dir) = &target.dir {
-        dialog = dialog.set_directory(dir);
-    }
-    dialog.set_file_name(&target.file_name).save_file()
 }

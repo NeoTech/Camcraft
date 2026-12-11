@@ -39,7 +39,7 @@ const BENCH_DIRS: &[&str] = &["edm", "hole_over_opening"];
 /// `step_edge_gap`'s (its files are made to stress one tolerance law);
 /// sheet_gap is `machining_mesh_open`'s and geometry `step_sheet_inner_gap`'s
 /// (a surface model with a crack between two faces, #2909); plate is
-/// camcraft-app's `contour_plate_whole_model` (#6534).
+/// `feature_pick`'s (the planar-top pick fixture, #6366).
 const OTHER_BENCH_DIRS: &[&str] = &["edge_gap", "sheet_gap", "plate"];
 /// Single files of another bench's folder that this bench reads as well,
 /// named by their path in ROWS (#5175 review: a new STEP fixture has its
