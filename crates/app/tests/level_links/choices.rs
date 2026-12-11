@@ -113,3 +113,20 @@ fn nonsense_links_are_refused_at_the_door() {
         assert!(!pocket_op(Entry3D::Plunge, bad).is_sane(), "{bad:?}");
     }
 }
+
+/// #6548: the Contour's level link Auto. A new Contour carries it, the file
+/// writes the word `auto`, a file that states no link keeps Clearance (every
+/// earlier program posts as before), and no other kind or link slot takes it.
+#[test]
+fn the_contour_level_link_auto_is_the_new_default_and_the_file_says_so() {
+    let seeded = operation::seed_params(operation::OpType::Contour.ordinal());
+    assert_eq!(seeded.links().map(|l| l.level), Some(Link::Auto), "a new Contour steps down where proved");
+    let auto = Links { level: Link::Auto, ..Links::PLANAR };
+    let back = roundtrip(contour_op(auto), Some("\"level\": \"auto\""));
+    assert_eq!(back.links(), Some(&auto));
+    let old = roundtrip(contour_op(Links::PLANAR), None);
+    assert_eq!(old.links().map(|l| l.level), Some(Link::Clearance), "no stated link reads as Clearance");
+    assert!(contour_op(auto).is_sane());
+    assert!(!pocket_op(Entry3D::Plunge, auto).is_sane(), "Auto is a 2D Contour link only");
+    assert!(!contour_op(Links { pass: Link::Auto, ..Links::PLANAR }).is_sane(), "Auto is a level link only");
+}

@@ -80,3 +80,28 @@ fn adaptive_retract_links_name_the_visible_plane() {
     assert_link_planes(OpType::Adaptive2D, false);
     assert_link_planes(OpType::Adaptive2D, true);
 }
+
+/// #6548: the 2D Contour offers `Auto` between levels (its new default) and
+/// the link between passes does not. Picking another word through the combo
+/// keeps the choice.
+#[test]
+fn contour_between_levels_offers_auto_and_between_passes_does_not() {
+    let params = seed_params(KindInfo::ALL.iter().position(|kind| kind.ty == OpType::Contour).expect("contour kind"));
+    assert_eq!(params.links().map(|l| l.level), Some(Link::Auto), "a new Contour starts on Auto");
+    let mut leads = Harness::builder()
+        .with_size(Vec2::new(600.0, 1200.0))
+        .build_ui_state(
+            |ui, state: &mut State| super::super::params_page::params_fields(ui, state, super::super::op_tabs::SEC_LEADS),
+            opened(params.clone()),
+        );
+    leads.run();
+    assert_eq!(combos_showing(&leads, "Auto"), 1, "only the level link shows Auto");
+    assert_eq!(leads.state().op_ui.params, params, "drawing must preserve the stored link choice");
+    leads.get_by_role_and_label(Role::ComboBox, "Auto").click();
+    leads.run();
+    assert!(leads.query_by_label("Auto").is_some(), "the open list offers Auto");
+    leads.get_by_label("Keep down").click();
+    leads.run();
+    assert_eq!(leads.state().op_ui.params.links().map(|l| l.level), Some(Link::KeepDown));
+    assert_eq!(combos_showing(&leads, "Auto"), 0);
+}

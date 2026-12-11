@@ -1,9 +1,10 @@
-//! The scoped salt of #6548: a 2D Contour with the default `Clearance`
-//! level link now steps its closed rings down in place where the stay-down
-//! law proves it, so its path moves on unchanged inputs. A cache saved
-//! before holds the clearance retract between levels: it reads Stale once
-//! and regenerates. An op with tabs, an overlap, control-side compensation,
-//! a picked exit, or a stated Retract or Keep down link keeps its stamp.
+//! The scoped salt of #6548: a 2D Contour with the level link `Auto` steps
+//! its closed rings down in place where the stay-down law proves it. The
+//! link word is in the digest, so the stamp of a stated Clearance, Retract
+//! or Keep down link never moves; the salt marks the Auto output, so a cache
+//! made by a build that read Auto as Clearance reads Stale once. An Auto op
+//! with tabs, an overlap, control-side compensation or a picked exit keeps
+//! its old stamp.
 //! Provenance: our own staleness design (`stamp`, the #3704 law); no vendor
 //! material.
 
@@ -18,7 +19,7 @@ pub(super) fn applies(params: &OpParams) -> bool {
     let OpParams::Contour { links, tab_count, picks, .. } = params else {
         return false;
     };
-    links.level == Link::Clearance
+    links.level == Link::Auto
         && *tab_count == 0
         && links.approach.overlap <= 0.0
         && !links.approach.compensation.in_control()
@@ -45,7 +46,8 @@ mod tests {
     fn only_a_default_link_contour_without_the_refusing_choices_moves() {
         assert!(applies(&contour()), "the seeded Contour keeps down by default");
         for (what, edit) in [
-            ("retract link", (|l: &mut crate::links::Links, _: &mut u32| l.level = Link::Retract) as fn(&mut _, &mut _)),
+            ("stated clearance link", (|l: &mut crate::links::Links, _: &mut u32| l.level = Link::Clearance) as fn(&mut _, &mut _)),
+            ("retract link", |l, _| l.level = Link::Retract),
             ("keep-down link", |l, _| l.level = Link::KeepDown),
             ("overlap", |l, _| l.approach.overlap = 1.0),
             ("control comp", |l, _| l.approach.compensation = crate::links::Compensation::Control),

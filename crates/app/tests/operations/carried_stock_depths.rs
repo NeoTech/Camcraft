@@ -277,8 +277,9 @@ fn contour_after_facing_steps_down_in_place_between_levels() {
     let block = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 36.0));
     let (world, mut history) = faced(block, 36.0);
     let mut params = contour();
-    if let OpParams::Contour { top_z, .. } = &mut params {
+    if let OpParams::Contour { top_z, links, .. } = &mut params {
         *top_z = Height::fixed(36.0);
+        links.level = camcraft_app::links::Link::Auto;
     }
     let path = run(&world, &mut history, "Contour", SrcRef::Entity("part".into()), params);
     assert_eq!(levels(&path), vec![24.0, 12.0, 0.0], "the faced top is no level");

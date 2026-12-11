@@ -35,6 +35,12 @@ pub enum Link {
     /// [`Links::max_stay_down`]); anywhere else it lifts to the retract
     /// plane, and the path's notes say how often and why.
     KeepDown,
+    /// 2D Contour only (#6548): between the levels of a closed ring stay
+    /// down where the keep-down law proves the descent, else lift to the
+    /// clearance plane as [`Link::Clearance`]. The application reads it
+    /// before generation (`Approach::stay_down_closed`); every generator
+    /// below sees `Clearance`.
+    Auto,
 }
 
 /// The descent and link choices of a level-ladder operation. One
@@ -120,6 +126,9 @@ impl Links {
             && !(self.ramp_angle.is_finite() && self.ramp_angle > 0.0 && self.ramp_angle < 90.0)
         {
             return Err("the ramp angle must be between 0 and 90 degrees");
+        }
+        if self.pass == Link::Auto {
+            return Err("the link between passes cannot be Auto: Auto is a level link of 2D Contour only");
         }
         if !(self.helix_pitch.is_finite() && self.helix_pitch >= 0.0) {
             return Err("the helix pitch must be zero (the entry's law) or positive");

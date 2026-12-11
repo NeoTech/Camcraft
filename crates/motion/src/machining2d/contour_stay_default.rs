@@ -1,8 +1,8 @@
-//! #6548: a closed ring steps down in place between levels. The stored level
-//! link is the default `Clearance` for every op that never chose one, and a
-//! closed ring ends on its own seam, so the retract to the clearance plane
-//! and the rapid back over it is a lap of air; where the keep-down law
-//! (`contour_link::plan_links`) proves the descent, the ring stays down.
+//! #6548: a closed ring steps down in place between levels. A closed ring
+//! ends on its own seam, so the retract to the clearance plane and the rapid
+//! back over it is a lap of air; where the keep-down law
+//! (`contour_link::plan_links`) proves the descent, the ring stays down. The
+//! application asks for it with the op's level link `Auto`.
 //! Provenance: standard multi-depth contour practice (descend where the cut
 //! ends, retract only to cross), our own law; no vendor material.
 

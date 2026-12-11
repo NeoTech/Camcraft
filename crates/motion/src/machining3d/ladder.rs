@@ -320,7 +320,7 @@ pub(super) fn ladder(
             (l, _) => l,
         };
         match link {
-            Link::Clearance => {
+            Link::Clearance | Link::Auto => {
                 if at.z != p.clearance_z {
                     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
                 }
@@ -435,7 +435,7 @@ pub(super) fn ladder(
                     }
                 }
                 Link::Retract => Some(hop_z),
-                Link::Clearance => Some(p.clearance_z),
+                Link::Clearance | Link::Auto => Some(p.clearance_z),
             };
             match plane {
                 // Feed straight on at this level (the join chord the
