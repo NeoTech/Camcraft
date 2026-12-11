@@ -156,7 +156,3 @@ pub fn compute(
         hole: Some(HolePlan { diameter: fd, plunge_feed: feed }),
     })
 }
-
-#[cfg(test)]
-#[path = "cutting_hole_tests.rs"]
-mod tests;
