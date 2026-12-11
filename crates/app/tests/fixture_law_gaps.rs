@@ -144,7 +144,7 @@ fn a_plunge_starting_with_the_holder_in_a_clamp_arm_blocks_the_post() {
     h.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
     let mut got = hits(&world);
     got.sort_by_key(|&(at, _)| at);
-    assert_eq!(got, vec![(0, FixturePart::Holder), (1, FixturePart::Holder), (last, FixturePart::Holder)]);
+    assert_eq!(got, vec![(0, FixturePart::Holder), (1, FixturePart::Holder), (2, FixturePart::Holder), (last, FixturePart::Holder)]);
 }
 
 #[test]
