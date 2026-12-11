@@ -8,7 +8,7 @@ use crate::geometry::Triangle;
 use crate::tools::ToolGeom;
 use crate::verify::{self, Mode, VerifyContext, Warning};
 
-use super::material::Z_TOL;
+use super::material::{Material, Z_TOL};
 
 /// Re-read `warns`' dive convictions against the solids that bound what
 /// the op can meet, in the path's own frame: `stock`, the stock the
@@ -55,6 +55,24 @@ pub(super) fn acquit_kerf(
         return;
     }
     verify::acquit_kerf_by_stock_top(path, cx, bodies, &[stock, part], Z_TOL, warns);
+}
+
+/// #1091 and #5448: both re-reads of one verdict, in the frame `cx` was
+/// judged in - [`acquit`] for a dive against `stock`, then [`acquit_kerf`]
+/// for law (c4)'s band against `kerf` ([`kerf_stock`] in that frame),
+/// each with `m`, the op's material as the verdict read it. The caller
+/// passes no solid for a stock whose chord is unknown. Only removes
+/// convictions.
+pub(super) fn acquit_both(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    m: &Material,
+    stock: Option<&[Triangle]>,
+    kerf: Option<&[Triangle]>,
+    warns: &mut Vec<Warning>,
+) {
+    acquit(path, cx.mode, stock, &m.facets, cx.tool, m.excess, warns);
+    acquit_kerf(path, cx, &m.bodies, kerf, &m.facets, warns);
 }
 
 /// #5448: the stock [`acquit_kerf`] reads, in the world frame: the judged
