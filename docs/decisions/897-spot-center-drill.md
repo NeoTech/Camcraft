@@ -36,7 +36,7 @@
    from feed per revolution at that diameter (a center drill: at its pilot). The numbers are our own
    conservative values inside public handbook ranges (provenance in the module). A spot drill takes 0.8
    of the drill feed, a carbide drill 0.8 of the HSS feed (own factors). The machine's spindle range
-   and feed ceiling hold the numbers, as for milling. Apply writes `feed` and `plunge_feed` (the same
+   and its Z-axis feed ceiling hold the numbers (a drill feeds along Z; the milling table reads X and Y). Apply writes `feed` and `plunge_feed` (the same
    number) and the tool's rpm as one undoable step. The tool needs a stated edge material; it needs no
    flute count (drill feed is per revolution). `cutting::tabulated` stays the milling set, so the power
    estimate still claims nothing for a drill. *Dropped:* seeding `tool_material` on the catalog drills
@@ -44,6 +44,11 @@
 7. **No catalog rows, no tool-library row for the new kinds in this slice.** The shipped catalog
    (`assets/tools/catalog.json`, 1884 lines) is over the 400-line size rule and cannot grow. The reader
    accepts the new kind words. Recommended: a follow-up that adds the rows with their asset split.
+
+8. **A spot drill only spots.** `refuse_solid_cycle` (every axial and radial hole cycle) refuses a
+   `SpotDrill` on any cycle kind but Spot: Auto, Drill, Peck, Deep and Bore would cut a rigid point to
+   the hole's floor, past its flutes. The refusal names the Spot cycle and Spot to diameter. *Dropped:*
+   mapping Auto to Spot (it would silently choose a 2 mm dimple the user did not ask for).
 
 **Why:** the safety floor. Existing Drill operations and their posted programs stay byte-identical (no
 `GENERATOR_OUTPUT_VERSION` or salt change: no existing input's output moves); the new paths refuse by

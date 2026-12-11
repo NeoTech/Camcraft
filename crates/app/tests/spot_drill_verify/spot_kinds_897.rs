@@ -233,3 +233,28 @@ fn a_spot_to_with_no_mouth_or_a_stated_bottom_is_refused_when_the_command_is_mad
     let why = CreateOperation::new(&world, "Both", CHAMFER_TOOL, SrcRef::Stock, both).err().map(|e| e.to_string());
     assert!(why.is_some_and(|w| w.contains("remove the stated Bottom")));
 }
+
+#[test]
+fn a_spot_drill_on_auto_over_a_deep_hole_is_refused_by_name_not_posted() {
+    // A 4 mm flute and a 20 mm deep hole: Auto would drill it to the floor with a rigid point.
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(
+        &world,
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"),
+    );
+    let mut tool = spot_drill(90.0);
+    tool.flute_len = 4.0;
+    history.execute(&world, AddTool::new(&world, CHAMFER_TOOL, tool).expect("spot drill"));
+    let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 3.0, entry_z: 20.0, floor_z: 0.0, through: false, stepped: false };
+    for cycle in [CycleChoice::Auto, CycleChoice::Drill, CycleChoice::Peck] {
+        let mut params = spot_to_params(4.0, 20.0, hole);
+        if let OpParams::Drill { cycle: c, .. } = &mut params {
+            *c = cycle;
+        }
+        let name = format!("Deep{cycle:?}");
+        history.execute(&world, CreateOperation::new(&world, &name, CHAMFER_TOOL, SrcRef::Stock, params).expect("create"));
+        let why = GenerateOperation::new(&world, &name).map(|_| ()).expect_err("a spot drill does not drill");
+        assert!(why.to_string().contains("a spot drill only spots"), "{cycle:?}: {why}");
+    }
+}

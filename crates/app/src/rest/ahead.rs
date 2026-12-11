@@ -225,3 +225,7 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
     }
     h.finish()
 }
+
+#[cfg(test)]
+#[path = "ahead_tests.rs"]
+mod tests;

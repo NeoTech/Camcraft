@@ -119,12 +119,12 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 &format!("{} ({}){thin}", s.material.label(), s.tool_material.label()),
                 |ui| list_row(ui, readout),
             );
-            let feed_now = cutting::feed_of(&op.params)
+            // #897: a Drill op's feed is read by reference first, so no frame clones its hole list.
+            let feed_now = camcraft_app::cutting_hole::hole_feed(&op.params)
+                .or_else(|| cutting::feed_of(&op.params))
                 .or_else(|| {
                     let mut q = op.params.clone();
-                    camcraft_app::cutting_turn::turn_feeds_mut(&mut q)
-                        .map(|(f, _)| *f)
-                        .or_else(|| camcraft_app::cutting_hole::hole_feeds_mut(&mut q).map(|(f, _)| *f))
+                    camcraft_app::cutting_turn::turn_feeds_mut(&mut q).map(|(f, _)| *f)
                 })
                 .unwrap_or(0.0);
             let tool_now = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t));

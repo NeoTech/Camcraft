@@ -147,3 +147,28 @@ fn apply_writes_the_feed_and_the_plunge_feed_and_the_tool_speed_as_one_undo() {
     let back = model::operation_of(&world, &model::find_by_name(&world, "Drill1").expect("op")).expect("params").params;
     assert_eq!(back, before, "one undo takes the feed back");
 }
+
+#[test]
+fn the_feed_is_held_to_the_machines_z_ceiling_not_its_x_and_y() {
+    // Aluminium, HSS, 3 mm: 9549 rpm x 0.056 mm/rev = 535 mm/min. A drill feeds along Z.
+    let axis = |n: &str, f: f64| AxisLimits { name: n.into(), feed: Some(f), ..Default::default() };
+    let tool = |d| Tool { tool_material: Some(ToolMaterial::Hss), ..drill(ToolKind::Drill, d, Some(ToolMaterial::Hss)) };
+    let machine = |axes| Machine { model: "Z-limited".into(), axes, ..Default::default() };
+    let none = cutting_hole::compute("T", &tool(3.0), ToolMaterial::Hss, WorkMaterial::Aluminium6061, None).expect("free");
+    assert_eq!((none.rpm, none.feed), (9549.0, 535.0));
+    let z = machine(vec![axis("X", 2000.0), axis("Y", 2000.0), axis("Z", 500.0)]);
+    let s = cutting_hole::compute("T", &tool(3.0), ToolMaterial::Hss, WorkMaterial::Aluminium6061, Some(&z)).expect("held");
+    assert_eq!(s.feed, 500.0, "held to the Z ceiling");
+    assert_eq!(s.hole.map(|h| h.plunge_feed), Some(500.0), "the plunge feed is held too");
+    assert!(s.notes.iter().any(|n| n.contains("held to the machine's 500")), "{:?}", s.notes);
+    // A machine that limits X and Y only does not hold a Z feed.
+    let xy = machine(vec![axis("X", 100.0), axis("Y", 100.0)]);
+    let s = cutting_hole::compute("T", &tool(3.0), ToolMaterial::Hss, WorkMaterial::Aluminium6061, Some(&xy)).expect("free");
+    assert_eq!(s.feed, 535.0);
+    // The by-reference reader the Feeds page asks.
+    let p = camcraft_app::operation::seed_params(
+        camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Drill").expect("drill kind"),
+    );
+    assert!(matches!(cutting_hole::hole_feed(&p), Some(f) if f > 0.0));
+    assert_eq!(cutting_hole::hole_feed(&slot_params()), None);
+}

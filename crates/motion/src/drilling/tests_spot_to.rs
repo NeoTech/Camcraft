@@ -5,6 +5,7 @@ use super::tests::drill_tool;
 use super::*;
 use crate::cl::CycleKind;
 use crate::geo2d::Point2;
+use crate::geometry::Point3;
 use crate::tools::{Tool, ToolKind};
 
 fn hole(floor: f64) -> Hole {
@@ -102,4 +103,66 @@ fn a_plain_spot_keeps_its_two_millimetres_and_a_stated_bottom_beside_a_mouth_is_
     p.bottom_z = Some(5.0);
     let e = drill(&p).unwrap_err();
     assert!(e.to_string().contains("remove the stated bottom"), "{e}");
+}
+
+#[test]
+fn a_spot_drill_only_spots_it_is_refused_a_drill_cycle_to_the_floor() {
+    // A 4 mm flute and a 20 mm deep hole: Auto would drill it to the floor with a rigid point.
+    let tool = Tool { flute_len: 4.0, ..spot_tool(90.0) };
+    let deep = [Hole { floor_z: -10.0, ..hole(0.0) }];
+    for cycle in [CycleChoice::Auto, CycleChoice::Drill, CycleChoice::Peck, CycleChoice::Deep, CycleChoice::Bore] {
+        let e = drill(&params(&tool, &deep, cycle)).unwrap_err();
+        assert!(e.to_string().contains("a spot drill only spots"), "{cycle:?}: {e}");
+    }
+    // The spot cycles are its cuts.
+    assert!(drill(&params(&tool, &deep, CycleChoice::Spot)).is_ok());
+    assert!(drill(&params(&tool, &deep, CycleChoice::spot_to(3.0).unwrap())).is_ok());
+    // A twist drill keeps every cycle.
+    let twist = drill_tool(4.0);
+    assert!(drill(&params(&twist, &deep, CycleChoice::Auto)).is_ok());
+}
+
+fn radial_hole() -> CrossHole {
+    CrossHole { origin: Point3::new(15.0, 0.0, 10.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -10.0, through: false }
+}
+
+fn xparams<'a>(tool: &'a Tool, holes: &'a [CrossHole], cycle: CycleChoice) -> CrossParams<'a> {
+    CrossParams {
+        clearance_d: 2.0,
+        r_d: 1.0,
+        hop_d: None,
+        bottom_d: None,
+        cycle,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        stock_r: 15.0,
+        stock_z_max: None,
+        tool,
+        holes,
+        through_clear: THROUGH_CLEAR,
+        break_through_from: BreakThroughFrom::default(),
+    }
+}
+
+#[test]
+fn a_radial_hole_refuses_a_spot_to_a_diameter_and_a_spot_drill_off_the_spot_cycle() {
+    let tool = spot_tool(90.0);
+    let hs = [radial_hole()];
+    let e = cross_drill(&xparams(&tool, &hs, CycleChoice::spot_to(3.0).unwrap())).unwrap_err();
+    assert!(e.to_string().contains("spotting to a diameter"), "{e}");
+    let e = cross_drill(&xparams(&tool, &hs, CycleChoice::Auto)).unwrap_err();
+    assert!(e.to_string().contains("a spot drill only spots"), "{e}");
+    assert!(cross_drill(&xparams(&tool, &hs, CycleChoice::Spot)).is_ok());
+}
+
+#[test]
+fn a_spot_to_adds_no_drill_point_to_a_through_exit_run() {
+    let drill_t = drill_tool(6.0);
+    let run = |c| through_tip_run(&drill_t, c, 1.0, BreakThroughFrom::FullDiameter).expect("run");
+    assert!(run(CycleChoice::Drill) > 1.0, "a drill's exit run adds its point");
+    for c in [CycleChoice::Spot, CycleChoice::spot_to(3.0).unwrap(), CycleChoice::Tap, CycleChoice::Ream] {
+        assert_eq!(run(c), 1.0, "{c:?} adds no point");
+    }
 }

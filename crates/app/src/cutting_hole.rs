@@ -51,6 +51,15 @@ pub fn hole_feeds_mut(p: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
     }
 }
 
+/// The cutting feed of a Drill operation, read by reference (the Feeds page asks it every frame).
+#[must_use]
+pub fn hole_feed(p: &OpParams) -> Option<f64> {
+    match p {
+        OpParams::Drill { feed, .. } => Some(*feed),
+        _ => None,
+    }
+}
+
 /// The suggestion for a Drill operation, or the named reason it cannot be
 /// made.
 pub fn suggest(
@@ -86,7 +95,7 @@ pub fn suggest(
 /// the tool's diameter held to a stated machine's spindle range, and the
 /// feed is f * n with f the table's feed per revolution at the feed
 /// diameter (a spot drill takes [`drill_data::SPOT_FEED_SHARE`] of it),
-/// held to a stated feed ceiling. The plunge feed is the same number: a
+/// held to a stated feed ceiling of the machine's Z axis (a drill feeds along Z). The plunge feed is the same number: a
 /// hole cycle feeds in at the cutting feed.
 pub fn compute(
     tool_name: &str,
@@ -136,7 +145,7 @@ pub fn compute(
     if !feed.is_finite() || feed < 1.0 {
         return Err(format!("tool {tool_name} gives no usable feed ({feed} mm/min)"));
     }
-    if let Some(ceil) = machine.and_then(|m| m.feed_ceiling([1.0, 1.0, 0.0]))
+    if let Some(ceil) = machine.and_then(|m| m.feed_ceiling([0.0, 0.0, 1.0]))
         && feed > ceil
     {
         notes.push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));

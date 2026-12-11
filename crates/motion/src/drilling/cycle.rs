@@ -279,6 +279,13 @@ pub(super) fn refuse_solid_cycle(tool: &crate::tools::Tool, kind: CycleKind, at:
     if let Some(why) = camcraft_tools::hole_kinds::cycle_refusal(tool) {
         return Err(GenError::invalid_at(why, at));
     }
+    // #897: a rigid spot point spots; Auto, a drill, a peck or a bore to the hole's floor is not its cut.
+    if tool.kind == crate::tools::ToolKind::SpotDrill && kind != CycleKind::Spot {
+        return Err(GenError::invalid_at(
+            format!("a spot drill only spots: use the Spot cycle or Spot to diameter, not a {kind:?} cycle, at ({}, {})", at.x, at.y),
+            at,
+        ));
+    }
     if tool.center_cutting
         || matches!(kind, CycleKind::Tap | CycleKind::FloatingTap | CycleKind::Bore | CycleKind::BackBore | CycleKind::Ream | CycleKind::FineBore)
     {

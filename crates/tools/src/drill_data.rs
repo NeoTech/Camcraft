@@ -8,7 +8,7 @@
 //! under the middle of the ranges that public handbooks (Machinery's
 //! Handbook-style drilling speed and feed tables for HSS and carbide
 //! twist drills, feed per revolution rising with diameter from about
-//! 0.01 mm at 1 mm to about 0.3 mm past 25 mm) print per material group.
+//! 0.01 mm at 1 mm to about 0.2 mm at 25 mm and 0.3 mm at 50 mm) print per material group.
 //! No tool maker's table, catalog or data file was copied.
 //!
 //! Pure module: no flecs, no I/O.

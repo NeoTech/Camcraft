@@ -74,7 +74,7 @@ pub fn spot_depth(t: &Tool, mouth: f64) -> Result<f64, String> {
         return Err(format!("the spot diameter {mouth} mm must be over 0"));
     }
     let name = t.kind;
-    if mouth > t.diameter + 1e-9 {
+    if !t.diameter.is_finite() || mouth > t.diameter + 1e-9 {
         return Err(format!("the spot diameter {mouth} mm is wider than the {} mm of the {name}", t.diameter));
     }
     let depth = match t.kind {
@@ -94,7 +94,7 @@ pub fn spot_depth(t: &Tool, mouth: f64) -> Result<f64, String> {
         }
         _ => return Err(format!("a {name} does not spot to a diameter - use a spot drill, a drill or a center drill")),
     };
-    if !depth.is_finite() || depth > t.flute_len + 1e-9 {
+    if !depth.is_finite() || !t.flute_len.is_finite() || depth > t.flute_len + 1e-9 {
         return Err(format!("the spot diameter {mouth} mm needs {depth:.3} mm of depth, more than the {} mm flute length", t.flute_len));
     }
     Ok(depth)
