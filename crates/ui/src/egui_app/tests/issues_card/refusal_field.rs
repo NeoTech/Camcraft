@@ -79,7 +79,7 @@ fn show_field_opens_the_operation_at_the_side_row_and_writes_nothing() {
     assert!(camcraft_app::operation::failure_of(w, &e).is_some(), "the record stays until the inputs change");
 }
 
-/// A stored spot is looked at; a refusal without one leaves the camera.
+/// A stored spot is looked at.
 #[test]
 fn show_field_frames_the_stored_spot() {
     let at = camcraft_app::geometry::Point3::new(12.0, 34.0, -5.0);
@@ -99,4 +99,15 @@ fn show_field_frames_the_stored_spot() {
     h.get_by_label("Show field").click();
     h.run_steps(4);
     assert_eq!(h.state().state.cam.target, [12.0, 34.0, -5.0]);
+}
+
+/// A record without a spot leaves the camera where it was.
+#[test]
+fn show_field_without_a_spot_leaves_the_camera() {
+    let mut h = refused_chamfer(field_error());
+    h.state_mut().state.cam.target = [7.0, 8.0, 9.0];
+    open_card(&mut h);
+    h.get_by_label("Show field").click();
+    h.run_steps(4);
+    assert_eq!(h.state().state.cam.target, [7.0, 8.0, 9.0]);
 }
