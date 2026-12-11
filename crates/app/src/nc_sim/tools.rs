@@ -247,3 +247,7 @@ pub(super) fn atom(t: &NcTool) -> Result<Atom, String> {
     let radius = crate::operation::tool_law::cutting_radius(tool).map_err(|e| format!("T{}: {e}", t.number))?;
     Ok(Atom { radius, ball: tool.kind == ToolKind::BallNose, cone, corner, drill })
 }
+
+#[cfg(test)]
+#[path = "tools_tests.rs"]
+mod tests;

@@ -69,6 +69,8 @@ fn a_spot_to_a_stated_diameter_bottoms_at_the_depth_of_the_point() {
     let cached = model::toolpath_of(&world, &entity).expect("toolpath");
     assert_eq!(operation::status_of(&world, &entity), OpStatus::Ok, "{:?}", cached.warnings);
     assert!((cached.path.cycles[0].bottom_z - (TOP - 2.0)).abs() < 1e-9, "{}", cached.path.cycles[0].bottom_z);
+    // The stock simulation reads the point's cone (a flat 6 mm cylinder would cut the bore's wall).
+    assert!(posting::verification_gate(&world).is_empty(), "{:?}", posting::verification_gate(&world));
     // 60 degrees: the same 4 mm mouth is 2 / tan(30) = 3.464 mm deep.
     let (world, _h) = bore_spot(60.0, 4.0);
     let entity = model::find_by_name(&world, "SpotTo").expect("entity");
