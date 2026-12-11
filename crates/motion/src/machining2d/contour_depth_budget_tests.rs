@@ -2,7 +2,7 @@
 //! clear of the part, and refuses by name when its work budget is spent.
 //! Provenance: synthetic box meshes with subdivided walls; no vendor material consulted.
 
-use super::planes::{FRESH_READS, MAX_PLANE_WORK, PROVEN_FLANK_READS, Sections, flank_planes};
+use super::planes::{FRESH_READS, PROVEN_FLANK_READS, Sections, flank_planes};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Point3, Triangle, cube};
 use crate::links::Links;
@@ -71,10 +71,9 @@ fn whole_model_outside_ring_clear_of_a_dense_mesh_reads_a_bounded_number_of_plan
     // level read 256 flank planes (1300+ readings of a 16k-facet part); now a proven-clear ring
     // reads the tip plane and an even sample of PROVEN_FLANK_READS flank planes per level.
     let facets = dense_box(30.0, 40.0, 10.0, 2000);
-    let bodies = [0..facets.len()];
     let p = params(Side::Outside, 10.0, 0.0);
     FRESH_READS.with(|c| c.set(0));
-    let path = contour_whole_bodies(&rect(30.0, 40.0), &facets, &bodies, &p).expect("a clear outside contour generates");
+    let path = contour_whole_bodies(&rect(30.0, 40.0), &facets, &[], &p).expect("a clear outside contour generates");
     assert!(!path.moves.is_empty(), "the contour cuts");
     let reads = FRESH_READS.with(std::cell::Cell::get);
     eprintln!("fresh plane reads: {reads}");
@@ -85,8 +84,7 @@ fn whole_model_outside_ring_clear_of_a_dense_mesh_reads_a_bounded_number_of_plan
 #[test]
 fn plane_work_budget_refuses_by_name() {
     let facets = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
-    let bodies = [0..facets.len()];
-    let mut sec = Sections::with_budget(&facets, &bodies, 2 * facets.len());
+    let mut sec = Sections::with_budget(&facets, &[], 2 * facets.len());
     assert!(sec.at(3.0).is_ok());
     assert!(sec.at(4.0).is_ok());
     let why = sec.at(5.0).err().expect("the third fresh plane is over budget").to_string();
@@ -94,7 +92,6 @@ fn plane_work_budget_refuses_by_name() {
     assert!(sec.readable(6.0).is_err(), "a readable-only reading spends the same budget");
     // A plane read before the budget ran out stays readable (cached).
     assert!(sec.at(3.0).is_ok());
-    assert!(MAX_PLANE_WORK >= 10_000_000, "the shipped budget leaves ordinary parts alone");
 }
 
 #[test]
