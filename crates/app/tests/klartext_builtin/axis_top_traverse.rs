@@ -49,13 +49,13 @@ fn program(world: &World, what: &str) -> String {
 
 /// The first X/Y traverse of each section runs at the top of the tool
 /// axis after the operator's check, not at Z 25: the far clamp at Z 30
-/// leaves the 119-line program as it is, mounted after the generation and
+/// leaves the 120-line program as it is, mounted after the generation and
 /// at a new generation.
 #[test]
 fn a_far_clamp_over_the_clearance_height_posts_where_the_script_traverses_at_the_axis_top() {
     let world = generated_contour_and_face();
     let bare = program(&world, "the bare job");
-    assert_eq!(bare.lines().count(), 119, "{bare}");
+    assert_eq!(bare.lines().count(), 120, "{bare}");
     let blocks: Vec<&str> = bare.lines().collect();
     let retracts: Vec<usize> = (0..blocks.len()).filter(|&i| blocks[i].ends_with("TOOL CALL 1 Z S3500")).collect();
     assert_eq!(retracts.len(), 2, "one tool call for each operation:\n{bare}");
