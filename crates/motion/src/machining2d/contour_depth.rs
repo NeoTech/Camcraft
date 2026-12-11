@@ -145,8 +145,11 @@ impl Sections<'_> {
         self.cache
             .entry(z.to_bits())
             .or_insert_with(|| {
+                let t0 = std::time::Instant::now();
                 let section = material_above_of(f, bodies, z).map_err(|e| e.to_string())?;
+                let t1 = t0.elapsed();
                 let shadow = shadow_above(f, z).map_err(|e| e.to_string())?;
+                eprintln!("TRACE6534 at z={z:.4} section={t1:?} shadow={:?} shadow_loops={}", t0.elapsed() - t1, shadow.loops().len());
                 Ok(Above { section, shadow })
             })
             .as_ref()
@@ -262,6 +265,7 @@ fn ladder_in(
 ) -> Ladder {
     let need = r + leave - LEGAL_SLACK;
     let heights = vertex_heights(facets);
+    eprintln!("TRACE6534 ladder_in rings={} tris={} heights={} zs={:?}", rings.len(), facets.len(), heights.len(), zs);
     let mut sec = Sections { facets, bodies, cache: HashMap::new() };
     let mut per_ring: Vec<Vec<f64>> = Vec::with_capacity(rings.len());
     let mut unread: Vec<Option<String>> = Vec::with_capacity(rings.len());
