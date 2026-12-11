@@ -34,19 +34,20 @@ struct OpInput {
     setup: Option<String>,
 }
 
-/// One setup, as far as the post choice and the script options resolve through it. Its name and order are
-/// no input: an operation that names a setup is compared with that name, and the setup that an operation
-/// without one uses (the first) is read through the values at its place in the walk, so a different first
-/// setup with the same post and options gives the same verdict.
+/// One setup, as far as the post choice and the script options resolve through it. An operation that names
+/// no setup uses the first one (`setup::first`: the lowest order, then the name), and one that names a
+/// setup finds it by name; so the name and the order are inputs next to the own post and options.
 #[derive(Clone, Debug, PartialEq)]
 struct SetupInput {
+    name: String,
+    order: Option<u32>,
     post: Option<PostRef>,
     options: Option<PostScriptOptions>,
 }
 
 /// Everything that [`separation_gap`] reads, as values: the active (not suppressed) Wire Contour
 /// operations (open cutoff or not, setup) in the world's `each_entity` walk order, the document's post and
-/// script options, and each setup's own post and own script options in the walk order. A display cache keys on
+/// script options, and each setup's name, order, own post and own script options in the walk order. A display cache keys on
 /// this value, never on the edit revision alone. The post's own default is a constant of the built-in
 /// script, so it is no input.
 ///
@@ -85,11 +86,11 @@ impl SeparationInputs {
             return false;
         }
         let (mut at, mut same) = (0usize, true);
-        world.each_entity::<&SetupDef>(|_, def| {
+        world.each_entity::<(&crate::schema::Name, &SetupDef)>(|_, (name, def)| {
             same &= self
                 .setups
                 .get(at)
-                .is_some_and(|s| s.post == def.post && s.options == def.post_properties);
+                .is_some_and(|s| s.name == name.0 && s.order == def.order && s.post == def.post && s.options == def.post_properties);
             at += 1;
         });
         same && at == self.setups.len()
@@ -111,8 +112,8 @@ pub fn separation_inputs(world: &World) -> SeparationInputs {
     let mut ops = Vec::new();
     walk_active(world, |open, setup| ops.push(OpInput { open, setup: setup.map(str::to_owned) }));
     let mut setups = Vec::new();
-    world.each_entity::<&SetupDef>(|_, def| {
-        setups.push(SetupInput { post: def.post.clone(), options: def.post_properties.clone() });
+    world.each_entity::<(&crate::schema::Name, &SetupDef)>(|_, (name, def)| {
+        setups.push(SetupInput { name: name.0.clone(), order: def.order, post: def.post.clone(), options: def.post_properties.clone() });
     });
     SeparationInputs {
         ops,

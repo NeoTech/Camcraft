@@ -390,3 +390,62 @@ fn an_operations_setup_and_the_number_of_setups_are_inputs_of_the_gap() {
     assert_eq!(built(&h), b + 2, "the number of setups is an input");
     assert!(row_of(&h).is_some());
 }
+
+/// Two setups: the first has its own Classic 2S post, the second its own other post. The operation names
+/// no setup, so it uses the first one.
+fn two_setups_first_is_classic(tag: &str) -> (Fixture, H) {
+    let (fixture, mut h) = punch(tag);
+    with_setup(&mut h);
+    with_setup(&mut h);
+    let st = &mut h.state_mut().state;
+    let names = camcraft_app::setup::names(&st.world);
+    assert_eq!(names.len(), 2);
+    let a = SetSetupPost::new(&st.world, &names[0], Some(PostRef::Named(agie::POST.into()))).expect("Classic 2S");
+    st.history.execute(&st.world, a);
+    let b = SetSetupPost::new(&st.world, &names[1], Some(PostRef::Builtin)).expect("another post");
+    st.history.execute(&st.world, b);
+    h.run();
+    assert!(word_shown(&h), "the first setup posts with Classic 2S and the separation is zero");
+    (fixture, h)
+}
+
+#[test]
+fn the_order_of_the_setups_decides_which_one_an_operation_uses() {
+    let (_fixture, mut h) = two_setups_first_is_classic("order");
+    let b = built(&h);
+    // The positions and the values stay: only the order moves, and the other setup is the first now.
+    let st = &mut h.state_mut().state;
+    let first = camcraft_app::setup::names(&st.world)[0].clone();
+    let e = camcraft_app::model::find_by_name(&st.world, &first).expect("the setup");
+    let mut def = camcraft_app::setup::def_of(&st.world, &first).expect("its definition");
+    def.order = Some(9);
+    e.entity_view(&st.world).set(def);
+    assert_ne!(camcraft_app::setup::names(&st.world)[0], first, "the other setup is first");
+    h.run();
+    assert_eq!(built(&h), b + 1, "the order of the setups is an input");
+    assert!(!word_shown(&h), "the operation now uses the setup with the other post");
+}
+
+#[test]
+fn a_rename_that_swaps_two_setups_moves_an_operation_that_names_one() {
+    let (_fixture, mut h) = two_setups_first_is_classic("rename");
+    let st = &mut h.state_mut().state;
+    let names = camcraft_app::setup::names(&st.world);
+    // The operation names the Classic 2S setup.
+    let mv = SetOperationSetup::new(&st.world, "Punch1", Some(&names[0])).expect("a move");
+    st.history.execute(&st.world, mv);
+    h.run();
+    assert!(word_shown(&h));
+    let b = built(&h);
+    // Swap the two names: positions, orders and values stay, and the operation's text stays.
+    let st = &mut h.state_mut().state;
+    let (e0, e1) = (
+        camcraft_app::model::find_by_name(&st.world, &names[0]).expect("setup"),
+        camcraft_app::model::find_by_name(&st.world, &names[1]).expect("setup"),
+    );
+    e0.entity_view(&st.world).set(camcraft_app::schema::Name(names[1].clone()));
+    e1.entity_view(&st.world).set(camcraft_app::schema::Name(names[0].clone()));
+    h.run();
+    assert_eq!(built(&h), b + 1, "the names of the setups are an input");
+    assert!(!word_shown(&h), "the name now finds the setup with the other post");
+}

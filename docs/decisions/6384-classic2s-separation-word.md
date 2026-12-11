@@ -13,11 +13,11 @@
   page, where the declared option is. The post gate stays the one binding verdict.
 - The gap is built when its inputs change (one slot, replaced, so it never grows). The key is the input
   values (`SeparationInputs`): the active Wire Contour operations (open cutoff or not, setup), the
-  document's post and script options, and each setup's own post and own script options. Each frame
-  `same_as` compares them with the world by reference, with no clone and no digest; the owned values are
-  built on a miss only. It is not keyed on the edit revision. A setup's name and order are no input: an
-  operation that names a setup is compared with that name, and a different first setup with the same post
-  and options gives the same verdict. The post's own default is a constant of the built-in script.
+  document's post and script options, and each setup's name, order, own post and own script options.
+  Each frame `same_as` compares them with the world by reference, with no clone and no digest; the owned
+  values are built on a miss only. It is not keyed on the edit revision. The setup name and order are
+  inputs: an operation that names no setup uses the first one (lowest order, then name), and one that names
+  a setup finds it by name. The post's own default is a constant of the built-in script.
 - The row cause is the post's own refusal text, with no extra prefix. The Post pane's word and the fix
   button name the context.
 - Limit: a program that spreads its Wire Contours over several setups is refused by the post itself (the
