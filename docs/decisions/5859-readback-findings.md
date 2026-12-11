@@ -1,7 +1,7 @@
 ## #5859 - the read-back report reaches clients as structured findings
 
 ### One structured view, built from the `Report`
-- **Decided:** `posting::readback::ReadbackView` (`crates/app/src/posting_readback.rs`) holds a
+- **Decided:** `posting_readback::ReadbackView` (`crates/app/src/posting_readback.rs`) holds a
   verdict, `blocks_post`, rows and `more`. A row has a rule id, a severity, a 1-based line or
   `None`, and a message. A finding is an `error` row with its line. A rule that did not judge is a
   `not-checked` row with its reason in the message. Clients read these fields. They do not read

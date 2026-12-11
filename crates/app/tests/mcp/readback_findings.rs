@@ -1,6 +1,6 @@
 //! #5859: the read-back of a posted program reaches `post` and `get_readback` as structured findings:
 //! a Klartext program is read back, any other post is "not checked", never passed.
-//! Provenance: our own tests over the MCP surface and `camcraft_app::posting::readback`.
+//! Provenance: our own tests over the MCP surface and `camcraft_app::posting_readback`.
 
 use crate::Client;
 use serde_json::{json, Value};
