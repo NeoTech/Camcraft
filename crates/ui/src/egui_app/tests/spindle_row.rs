@@ -1,6 +1,8 @@
 //! #225: the Feeds tab shows the op tool's spindle speed in an editable
 //! row with an rpm / surface speed switch. Provenance: our own page law.
 
+use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 use super::*;
 
 #[test]
@@ -163,4 +165,73 @@ fn clamped_operation_spindle_speed_keeps_note_and_skips_noop_undo() {
         "clamp note stays on no-op clamp: {}",
         h.state().state.status
     );
+}
+
+#[test]
+fn the_feeds_tab_shows_surface_speed_and_chip_load_for_operation() {
+    let mut harness = shell_harness();
+    harness.run();
+    harness.get_by_label("Tool and cutting data").click();
+    harness.run();
+    assert!(harness.query_by_label("Surface speed (Vc)").is_some(), "Vc row is shown");
+    assert!(
+        harness.query_by_role_and_label(Role::SpinButton, "Feed per tooth (fz)").is_some(),
+        "fz spin button is shown"
+    );
+    assert!(
+        harness.query_by_role_and_label(Role::SpinButton, "Plunge fz").is_some(),
+        "plunge fz spin button is shown"
+    );
+    // When flutes are missing, the fz field is disabled rather than dividing by zero.
+    {
+        let st = &mut harness.state_mut().state;
+        let op = model::find_by_name(&st.world, "Contour1")
+            .and_then(|e| model::operation_of(&st.world, &e))
+            .expect("op");
+        let tool = model::find_by_name(&st.world, &op.tool)
+            .and_then(|t| model::tool_of(&st.world, &t))
+            .expect("tool");
+        let cmd = camcraft_app::commands::ChangeTool::new(
+            &st.world,
+            &op.tool,
+            camcraft_app::tools::Tool { flutes: None, ..tool },
+        )
+        .expect("change tool");
+        st.history.execute(&st.world, cmd);
+    }
+    harness.run();
+    let fz_node = harness.get_by_role_and_label(Role::SpinButton, "Feed per tooth (fz)");
+    assert!(fz_node.accesskit_node().is_disabled(), "fz must be disabled when flutes are not stated");
+}
+
+#[test]
+fn operation_surface_speed_reads_the_operation_spindle_speed() {
+    // #5172 with the chip-load rows: an operation that states its own
+    // spindle speed shows Vc (and edits fz) at that speed, not the tool's.
+    use crate::egui_app::tool_library_dialog::{recipes_derived, recipes_fill};
+    let mut h = shell_harness();
+    h.run();
+    let op_name = h.state().state.op_ui.name.clone();
+    let (d, tool_rpm) = {
+        let w = &h.state().state.world;
+        let op = model::find_by_name(w, &op_name).and_then(|e| model::operation_of(w, &e)).expect("op");
+        let t = model::find_by_name(w, &op.tool).and_then(|e| model::tool_of(w, &e)).expect("tool");
+        (t.diameter, t.rpm)
+    };
+    let override_rpm = (tool_rpm * 2.0).max(1000.0);
+    {
+        let s = &mut h.state_mut().state;
+        let cmd = camcraft_app::commands::EditOperationParams::with_spindle_rpm(&s.world, &op_name, Some(override_rpm))
+            .expect("seed override");
+        s.history.execute(&s.world, cmd);
+    }
+    h.get_by_label("Tool and cutting data").click();
+    h.run_steps(3);
+    let u = h.state().state.units();
+    let at_op = recipes_derived::vc_text(recipes_fill::surface_speed(d, override_rpm).expect("vc at op speed"), u);
+    assert!(h.query_by_label(&at_op).is_some(), "Vc row reads the operation speed: {at_op}");
+    if let Some(vc_tool) = recipes_fill::surface_speed(d, tool_rpm) {
+        let at_tool = recipes_derived::vc_text(vc_tool, u);
+        assert!(at_tool == at_op || h.query_by_label(&at_tool).is_none(), "Vc row must not read the tool speed: {at_tool}");
+    }
 }

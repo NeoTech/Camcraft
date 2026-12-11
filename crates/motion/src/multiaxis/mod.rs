@@ -38,6 +38,7 @@ mod deburr_axis_tests;
 mod deburr_pose;
 mod deburr_clear;
 mod deburr_obstacle;
+mod deburr_region;
 mod deburr_ride;
 mod deburr_runout;
 mod deburr_station;
