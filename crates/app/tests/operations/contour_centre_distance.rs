@@ -100,6 +100,7 @@ fn contour_op(src: SrcRef, area: AreaControls) -> Operation {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     }
 }
 
