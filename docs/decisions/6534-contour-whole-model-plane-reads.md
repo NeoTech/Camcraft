@@ -30,9 +30,8 @@ planes cannot change the result; only readability matters.
   elsewhere does not change a path that stays outside the hull.
 - `shadow_above` failure at a flank plane of a proven ring: refused before; now generates, for
   the same reason (the shadow can only add a veto, and the hull proof leaves nothing to veto).
-  A shadow failure at a tip plane still refuses, because tip planes are read in full. I could
-  not construct a part where only the shadow fails (its union and the section share the same
-  grid limit), so this case has no pin; it is kept a refusal where it is cheap and relaxed where
+  A shadow failure at a tip plane still refuses, because tip planes are read in full. I did
+  not find a part where only the shadow fails, so this case has no pin; it is kept a refusal where it is cheap and relaxed where
   the read count would otherwise cost minutes.
 - Work budget spent: a named refusal. A walk that used more than the budget finished (slowly)
   before and now refuses.
