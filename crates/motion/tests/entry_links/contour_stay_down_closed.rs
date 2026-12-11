@@ -112,6 +112,7 @@ fn two_rings_keep_the_level_by_level_clearance_order() {
         Region::new(vec![lp(a), lp(b)]).unwrap()
     };
     let region = two(&[(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)], &[(100.0, 0.0), (140.0, 0.0), (140.0, 30.0), (100.0, 30.0)]);
-    let t = contour(&region, &params(true)).expect("two separate rings");
-    assert!(lifts_between_levels(&t) > 0, "two rings keep their clearance links: {:?}", t.moves);
+    let asked = contour(&region, &params(true)).expect("two separate rings, stay-down asked");
+    let stated = contour(&region, &params(false)).expect("two separate rings, stored link");
+    assert_eq!(asked.moves, stated.moves, "two rings are cut level by level, as the stored link cuts them");
 }
