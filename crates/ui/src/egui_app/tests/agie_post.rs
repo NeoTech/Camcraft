@@ -2,6 +2,7 @@
 //! Gate map: covers egui_app::post_dialog, egui_app::post_dialog_tabs and state::State.
 
 mod separation;
+mod separation_setups;
 
 use super::{CommandKind, Harness, Queryable, ShellUi, Vec2, frame};
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
