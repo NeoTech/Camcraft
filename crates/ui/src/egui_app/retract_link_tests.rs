@@ -81,6 +81,11 @@ fn adaptive_retract_links_name_the_visible_plane() {
     assert_link_planes(OpType::Adaptive2D, true);
 }
 
+/// Click the one combo whose selected text is `text`.
+fn open_combo(h: &Harness<'static, State>, text: &str) {
+    h.query_all_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(text)).next().expect("a combo showing the text").click();
+}
+
 /// #6548: the 2D Contour offers `Auto` between levels (its new default) and
 /// the link between passes does not. Picking another word through the combo
 /// keeps the choice.
@@ -101,17 +106,17 @@ fn contour_between_levels_offers_auto_and_between_passes_does_not() {
     leads.state_mut().op_ui.params.links_mut().expect("links").level = Link::Clearance;
     leads.run();
     assert_eq!(combos_showing(&leads, "Auto"), autos - 1, "the level link showed Auto");
-    leads.get_by_role_and_label(Role::ComboBox, "Clearance plane").click();
+    open_combo(&leads, "Clearance plane");
     leads.run();
     leads.get_by_label("Keep down").click();
     leads.run();
     assert_eq!(leads.state().op_ui.params.links().map(|l| l.level), Some(Link::KeepDown));
     // Open the level list again: it offers Auto (one more label); the pass list does not.
     let closed = leads.query_all_by_label("Auto").count();
-    leads.get_by_role_and_label(Role::ComboBox, "Keep down").click();
+    open_combo(&leads, "Keep down");
     leads.run();
     assert_eq!(leads.query_all_by_label("Auto").count(), closed + 1, "the open level list offers Auto");
-    leads.get_by_role_and_label(Role::ComboBox, "Retract plane").click();
+    open_combo(&leads, "Retract plane");
     leads.run();
     assert_eq!(leads.query_all_by_label("Keep down").count(), 2, "the pass list offers Keep down");
     assert_eq!(leads.query_all_by_label("Auto").count(), closed, "the pass list does not offer Auto");
