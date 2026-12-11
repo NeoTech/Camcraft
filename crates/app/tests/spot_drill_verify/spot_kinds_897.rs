@@ -197,9 +197,8 @@ fn a_chamfer_with_a_spot_drill_of_the_wrong_point_is_refused_by_name() {
         picks: Default::default(),
     };
     history.execute(&world, CreateOperation::new(&world, "Break", CHAMFER_TOOL, SrcRef::Stock, chamfer).expect("create"));
-    history.execute(&world, GenerateOperation::new(&world, "Break").expect("generate command"));
-    let e = model::find_by_name(&world, "Break").expect("op");
-    assert_ne!(operation::status_of(&world, &e), OpStatus::Ok, "a 120-degree point cuts no 45-degree chamfer");
+    let why = GenerateOperation::new(&world, "Break").map(|_| ()).expect_err("a 120-degree point cuts no 45-degree chamfer");
+    assert!(why.to_string().contains("takes a 90-degree cone"), "{why}");
 }
 
 #[test]

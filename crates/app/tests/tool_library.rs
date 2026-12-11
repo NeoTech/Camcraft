@@ -420,10 +420,10 @@ fn a_library_without_a_cutter_keeps_version_4_or_lower() {
     assert!(v["tools"][0]["definition"].get("cutter").is_none(), "{text}");
     // A file newer than this build refuses by version; nothing is dropped.
     // (#4031 took version 7 for a stated left-hand cutter and #3645 took 8
-    // for tool assemblies, and #3573 took 9 for the reamer and the
-    // counterbore, so 10 is the newer one.)
-    let err = parse_tool_library(r#"{"format":"camcraft-tools","version":10,"tools":[]}"#).expect_err("version 10");
-    assert!(err.contains("version 10") && err.contains("1 to 9"), "{err}");
+    // for tool assemblies, #3573 took 9 for the reamer and the counterbore
+    // and #897 took 10 for the spot and center drills, so 11 is the newer one.)
+    let err = parse_tool_library(r#"{"format":"camcraft-tools","version":11,"tools":[]}"#).expect_err("version 11");
+    assert!(err.contains("version 11") && err.contains("1 to 10"), "{err}");
 }
 
 /// #3369: a form mill rides the library file and the project file with

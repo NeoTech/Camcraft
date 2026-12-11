@@ -83,7 +83,7 @@ fn a_library_without_the_spot_kinds_keeps_its_older_version_and_an_older_file_lo
 fn the_spot_kinds_refuse_numbers_that_make_no_tool_by_name() {
     let cases = [
         (def("DR-0600", json!({ "kind": "spot_drill", "tip_angle": 0.0 })), "point angle"),
-        (def("DR-0600", json!({ "kind": "spot_drill", "tip_angle": 180.0 })), "point angle"),
+        (def("DR-0600", json!({ "kind": "spot_drill", "tip_angle": 180.0 })), "tip angle"),
         (def("DR-0600", json!({ "kind": "center_drill", "tip_angle": 60.0, "tip_diameter": 0.0, "width": 3.0 })), "pilot diameter"),
         (def("DR-0600", json!({ "kind": "center_drill", "tip_angle": 60.0, "tip_diameter": 2.0, "width": 0.0 })), "pilot length"),
         (def("DR-0600", json!({ "kind": "center_drill", "tip_angle": 0.0, "tip_diameter": 2.0, "width": 3.0 })), "cone angle"),

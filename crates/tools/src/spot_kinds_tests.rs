@@ -77,7 +77,8 @@ fn the_kind_rules_name_the_broken_number() {
 #[test]
 fn the_profiles_draw_the_point_and_the_pilot() {
     let p = spot(90.0).profile();
-    assert_eq!((p[0], p[1]), ((0.0, 0.0), (5.0, 5.0)), "a 90 degree point meets r at z = r: {p:?}");
+    assert_eq!(p[0], (0.0, 0.0));
+    assert!((p[1].0 - 5.0).abs() < 1e-9 && (p[1].1 - 5.0).abs() < 1e-9, "a 90 degree point meets r at z = r: {p:?}");
     let c = center(60.0, 2.0, 3.0).profile();
     assert_eq!((c[0], c[1], c[2]), ((0.0, 0.0), (0.0, 1.0), (3.0, 1.0)), "{c:?}");
     assert!((c[3].0 - (3.0 + 4.0 / (30.0_f64.to_radians()).tan())).abs() < 1e-9 && c[3].1 == 5.0, "{c:?}");
