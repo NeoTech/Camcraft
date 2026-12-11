@@ -50,8 +50,7 @@ fn column(ui: &Ui, ctrl_w: f32) -> f32 {
 /// truncated label never hides its name). The seam's controls drawn by
 /// `add` take the label as their accessible name ([`name_by_row`]).
 pub fn prop_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let w = column(ui, CTRL_W);
-    kit_row::row(ui, label, w, None, add).0
+    searched_row(ui, label, None, add)
 }
 
 /// [`prop_row`] for a row of several controls `ctrl_w` wide in all (#5502:
@@ -75,8 +74,22 @@ pub fn row_result(ui: &mut Ui, text: &str, ink: egui::Color32, ctrl_w: f32) {
 
 /// [`prop_row`] with its help as the label's hover tooltip.
 pub fn prop_row_hint<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    searched_row(ui, label, Some(help), add)
+}
+
+/// One seam row on the kit row, with the command search's hooks (#6443):
+/// a row that the search asked for scrolls into view, and its first
+/// control takes the focus.
+fn searched_row<R>(ui: &mut Ui, label: &str, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
     let w = column(ui, CTRL_W);
-    kit_row::row(ui, label, w, Some(help), add).0
+    let found = super::field_find::take(ui.ctx(), label);
+    super::field_ring::want_focus(ui, found);
+    let (out, control) = kit_row::row(ui, label, w, tip, add);
+    super::field_ring::want_focus(ui, false);
+    if found {
+        ui.scroll_to_rect(control, Some(egui::Align::Center));
+    }
+    out
 }
 
 /// A property row whose control is a single-line text field, named by the
@@ -315,7 +328,12 @@ pub fn auto_opt(
     let before = *v;
     prop_row(ui, label, |ui| {
         let mut auto = v.is_none();
-        if ui.checkbox(&mut auto, toggle).changed() {
+        let toggle_box = ui.checkbox(&mut auto, toggle);
+        if auto {
+            // #6443: on Auto the toggle is the row's only control.
+            super::field_ring::claim_focus(ui, toggle_box.id);
+        }
+        if toggle_box.changed() {
             *v = if auto { None } else { Some(seed) };
         }
         match v {
