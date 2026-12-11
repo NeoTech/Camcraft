@@ -565,8 +565,8 @@ pub struct ToolAssembly(pub Vec<AssemblyLink>);
 /// `order` (#3447) is the setup's place in the program: `CreateSetup`
 /// writes the next number, so a setup added later posts later whatever
 /// its name. `None`, every earlier file, sorts first and by name
-/// ([`crate::setup::setups`]). Written only by `CreateSetup` and the
-/// project loader.
+/// ([`crate::setup::setups`]). Written only by `CreateSetup`,
+/// `ReorderSetup` (#3484) and the project loader.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct SetupDef {
     pub stock: String,
