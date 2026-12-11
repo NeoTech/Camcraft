@@ -5,6 +5,8 @@
 //! literature. No HSMWorks source, binaries, or assets were consulted.
 
 pub use camcraft_cl::cl;
+// #5855: the program's membership, shared by the post and `verify`.
+pub mod active_program;
 pub mod cli;
 pub mod cli_skill;
 pub mod cli_ui;
@@ -148,6 +150,7 @@ pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
+mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;
 pub mod setup_offsets;
