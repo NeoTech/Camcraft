@@ -72,10 +72,35 @@ mod trunnion_fields;
 // #4500: the tilt-head replay turns the chain's joint angles.
 #[path = "machine/tilt_replay.rs"]
 mod tilt_replay;
+
+#[path = "machine/picomax_span.rs"]
+mod picomax_span;
 // #5191: the Haas post's A that turns inside an operation (G93) on the
 // VF-2 + HRT210, in this suite's directory (#3187).
+#[path = "machine/haas_wrapped_a_support.rs"]
+mod haas_wrapped_a_support;
 #[path = "machine/haas_wrapped_a.rs"]
 mod haas_wrapped_a;
+#[path = "machine/haas_wrapped_a_refusals.rs"]
+mod haas_wrapped_a_refusals;
+#[path = "machine/haas_wrapped_a_limits.rs"]
+mod haas_wrapped_a_limits;
+// #1984: the Haas post's A indexed between operations (3+1) on the
+// VF-2 + HRT210, in this suite's directory (#3187).
+#[path = "machine/haas_fourth_axis_support.rs"]
+mod haas_fourth_axis_support;
+#[path = "machine/haas_fourth_axis.rs"]
+mod haas_fourth_axis;
+#[path = "machine/haas_fourth_axis_refusals.rs"]
+mod haas_fourth_axis_refusals;
+// #5330: the Haas post's A B trunnion, indexed 3+2 from each setup's part
+// turn, and the one work offset that setups share on such a trunnion.
+#[path = "machine/haas_trunnion_ab.rs"]
+mod haas_trunnion_ab;
+#[path = "machine/haas_trunnion_ab_app.rs"]
+mod haas_trunnion_ab_app;
+#[path = "machine/trunnion_one_offset.rs"]
+mod trunnion_one_offset;
 
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()
@@ -1042,3 +1067,5 @@ fn rows_state_each_fact_and_never_a_bare_question_mark() {
     let inch = m.rows(Unit::Inches);
     assert!(inch.iter().any(|(l, v)| *l == "Axes" && v.contains("11.8") && v.contains("in")), "{inch:?}");
 }
+#[path = "machine/shipped_tool_limits.rs"]
+mod shipped_tool_limits;

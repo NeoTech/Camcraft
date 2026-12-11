@@ -123,6 +123,7 @@ pub fn validate_text(text: &str) -> Vec<Refusal> {
     }
     // #828: the spindle mount and default holder, each refusal by name.
     out.extend(super::tooling_refusals(&v).into_iter().map(|(key, rule)| Refusal::new(key, rule)));
+    super::marking_head_grid::validate(&v, &mut out);
     required_by_kind(&v, text, &axes, &mut out);
     // Anything the reader still refuses that no rule above named (it
     // should be none - the reader's refusals are covered by name).
@@ -174,6 +175,13 @@ fn axis_rules(axes: &[(String, &Value, bool)], out: &mut Vec<Refusal>) {
         }
         if let Some(r) = part.get("resolution") {
             positive(&format!("{name} resolution"), r, out);
+        }
+        if let Some(r) = part.get("stroke").filter(|r| !r.is_null()) {
+            if *rotary {
+                out.push(Refusal::new(format!("{name} stroke"), "is for a linear slide; a rotary states travel, in degrees"));
+            } else {
+                positive(&format!("{name} stroke"), r, out);
+            }
         }
         if let Some(a) = part.get("axis") {
             let d: Option<Vec<f64>> = a

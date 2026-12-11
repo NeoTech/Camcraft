@@ -302,6 +302,35 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
+/// v97 (#5455), conditional: a setup states its WCS origin from its
+/// rotary pivot (`wcs_from_pivot`). Older readers must refuse these files
+/// rather than discard the figure and judge the index swing about the
+/// WCS origin, which can pass a turn that strikes the tool. Files without
+/// the figure keep the version they had. A v97 file has the current
+/// PROJECT_VERSION shape plus the key, and may also hold the v89, v90,
+/// v91, v93, v94, v95 and v96 records (`apply.rs`). The step stands above
+/// v96 so that each reader of an earlier step, the shared-geometry reader
+/// included, refuses it. v95 is #4670's coarse-cause step and v96 is
+/// #5985's shared geometry step on main.
+pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 97;
+const _: () = assert!(
+    WCS_FROM_PIVOT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the WCS-from-pivot step of #5455 must stand above every other conditional step"
+);
+// v97 is not the next ladder number either. If PROJECT_VERSION moves, a v97
+// file (the v88 shape plus the key) would read as the new version and skip
+// its migrations. Stop the build so that a person maps v97 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v97 (#5455) reads as the v88 shape: map the WCS-from-pivot step againwhen PROJECT_VERSION moves"
+);
+
 /// v93 (#4719), conditional: a 2D Pocket states an explicit vertical retract
 /// feed. An older reader must refuse the file rather than silently dropping
 /// the retract feed and posting rapid vertical retracts. Unset (`None`) keeps
@@ -309,7 +338,7 @@ const _: () = assert!(
 /// PROJECT_VERSION shape plus the key, and may also hold #3592's trunnion
 /// keys, #4303's finish records and #4596's group rows (`apply.rs`). The
 /// step stands above v91 so that a v89, v90 or v91 reader refuses a
-/// retract-feed file. It skips v92, which open PRs already use.
+/// retract-feed file. It skips v92, which no release wrote.
 pub const RETRACT_FEED_PROJECT_VERSION: u32 = 93;
 const _: () = assert!(
     RETRACT_FEED_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
@@ -337,6 +366,13 @@ const _: () = assert!(
 /// reader included, refuses it. v92 is not a version of this build: no
 /// release wrote it, and a v92 file is refused.
 pub const PREDRILLED_ONLY_PROJECT_VERSION: u32 = 94;
+/// #4670 (v95): conditional version when an entity carries a non-default
+/// `coarse_cause` (`EvalCap` or `Unmeasured`).
+pub const COARSE_CAUSE_PROJECT_VERSION: u32 = 95;
+const _: () = assert!(
+    COARSE_CAUSE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION,
+    "the coarse_cause step of #4670 must stand above v94"
+);
 const _: () = assert!(
     PREDRILLED_ONLY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
         && PREDRILLED_ONLY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
@@ -374,7 +410,11 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
     let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
     let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
-    if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract }
+    let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
+    let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
+    let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
+    let geometry = if shared > coarse { shared } else { coarse };
+    if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -591,6 +631,8 @@ pub enum EntityKind {
     ModelGroup,
     /// A DXF profile placed on a setup's stock (#1862).
     Sketch,
+    /// A shared geometry: a named pick list (#5985).
+    Geometry,
 }
 
 /// The file mirror of `StockShape`, kept separate so the domain enum can
@@ -649,6 +691,13 @@ pub struct ToolDto {
     /// inert 0.0 both fields were behaviorally equal to before.
     #[serde(default)]
     pub tip_angle: f64,
+    /// #987 addition, additive (no version step): a thread mill's form.
+    /// Absent from every older file and written only when it is not the
+    /// ISO 60-degree form; absent is that form. A word with no depth law
+    /// is refused at the read, by name. An older build reads a Whitworth
+    /// mill as a 55-degree ISO record and refuses its Thread operation.
+    #[serde(default, skip_serializing_if = "camcraft_tools::thread_form::ThreadForm::is_iso60")]
+    pub thread_form: camcraft_tools::thread_form::ThreadForm,
     #[serde(default)]
     pub pitch: f64,
     /// #894 addition, additive (no version step): a single-form thread
@@ -911,6 +960,7 @@ impl ToolDto {
             diameter: t.diameter,
             corner_r: t.corner_r,
             tip_angle: t.tip_angle,
+            thread_form: t.thread_form,
             pitch: t.pitch,
             // Written only when set, as before #3662 (0 is absent).
             pitch_min: (t.pitch_min != 0.0).then_some(t.pitch_min),
@@ -1002,6 +1052,7 @@ impl ToolDto {
             diameter: self.diameter,
             corner_r: self.corner_r,
             tip_angle: self.tip_angle,
+            thread_form: self.thread_form,
             pitch: self.pitch,
             pitch_min: self.pitch_min.unwrap_or(0.0),
             thread_hand: self.thread_hand,
@@ -1040,57 +1091,4 @@ impl ToolDto {
             form: self.form.clone(),
         }
     }
-}
-
-/// The file mirror of `operation::SrcRef` (names, like everywhere else).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum SrcDto {
-    Stock,
-    Entity { name: String },
-    Selection { items: Vec<GeoSelDto> },
-}
-
-/// The file mirror of `operation::GeoSel`: a named entity and one of its
-/// feature ids. Ids are geometry hashes (stable ids), not positions, so a
-/// saved pick survives save/load and facet reorder.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct GeoSelDto {
-    pub entity: String,
-    pub feature: FeatureSelDto,
-}
-
-/// #1864: 32-digit lowercase hex encoding of [`sketch_chains::ChainId`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChainIdDto(pub crate::geometry::sketch_chains::ChainId);
-
-impl Serialize for ChainIdDto {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for ChainIdDto {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
-        crate::geometry::sketch_chains::parse_chain_id_hex(&s)
-            .map(ChainIdDto)
-            .ok_or_else(|| serde::de::Error::custom(format!("invalid sketch chain id '{s}' - expected 32 lowercase hex digits")))
-    }
-}
-
-/// The file mirror of `operation::FeatureSel`.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum FeatureSelDto {
-    Face { id: u64 },
-    Chain { id: u64 },
-    Patch { id: u64 },
-    /// M13.4: additive - files written before it never carry the tag,
-    /// so they load unchanged.
-    Vertex { id: u64 },
-    /// #1864: canonical 32-digit hex `ChainId` on a DXF sketch entity.
-    SketchChain { id: ChainIdDto },
-    /// #1864: named layer on a DXF sketch entity.
-    SketchLayer { layer: String },
 }

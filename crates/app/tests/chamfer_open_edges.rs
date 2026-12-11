@@ -14,6 +14,12 @@ mod common;
 mod wall;
 #[path = "chamfer_open_edges/picks.rs"]
 mod picks;
+// #5621: Top Z above the picked edge reads the wall under that edge.
+#[path = "chamfer_open_edges/lifted.rs"]
+mod lifted;
+// #6546: the reduced-fidelity refusal names the action that fits its cause.
+#[path = "chamfer_open_edges/fidelity_refusal.rs"]
+mod fidelity_refusal;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;

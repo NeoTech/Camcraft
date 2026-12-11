@@ -66,10 +66,15 @@ pub struct GenJob {
     pub(super) picked_region: Option<Result<Region, GenError>>,
     pub(super) contour_sel:
         Option<Result<super::selection::SelectionGeometry, GenError>>,
+    /// #5621: the picked edge's own Z under each open 2D Chamfer run of `contour_sel`.
+    pub(super) chamfer_edge_z: Vec<Option<f64>>,
     /// #1864: resolved DXF sketch chains for `2D Contour` (takes precedence over
     /// `contour_sel` / `picked_region` when `src` selects sketch entities).
     pub(super) sketch_contour:
         Option<Result<super::contour_sketch::SketchContourPlan, GenError>>,
+    /// #1870: resolved DXF sketch chains for `PlasmaProfile`.
+    pub(super) sketch_plasma:
+        Option<Result<super::plasma_sketch::SketchPlasmaPlan, GenError>>,
     pub(super) sketch_mark: Option<crate::machining2d::TraceStrokes>,
     pub(super) drive_chains: Option<Result<Vec<Vec<Point3>>, GenError>>,
     /// #1504: a picked Slot's room, read here; the Slot arm confines to it.
@@ -93,6 +98,8 @@ pub struct GenJob {
     pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
     /// The turning ops ahead, for the same law (#159).
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
+    /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
+    pub(super) tap_pair: Option<super::tap_pair::TapPair>,
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -317,7 +324,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         }
     }
     let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params);
-    let picked_region = if sketch_mark.is_some() || sketch_chamfer || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
+    let sketch_plasma_flag = super::plasma_sketch::is_sketch_plasma(world, &op.src, &op.params);
+    let picked_region = if sketch_mark.is_some()
+        || sketch_chamfer
+        || sketch_plasma_flag
+        || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
+    {
         None
     } else if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
         Some(super::area_sketch::resolve_region(world, &op.src, &op.params))
@@ -365,6 +377,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
             .then(|| super::contour_sketch::resolve_plan(world, &op.src, &op.params))
     };
+    let sketch_plasma = sketch_plasma_flag
+        .then(|| super::plasma_sketch::resolve_plan(world, &op.src, &op.params));
     let contour_sel = match (&op.params, &op.src) {
         // The plasma cut and 2D Chamfer read their picks the contour's
         // way (#670, #2988): closed rings AND open runs, each cut as
@@ -378,13 +392,20 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
                 | OpParams::Chamfer2D { .. },
             SrcRef::Selection(items),
         )
-            if wire_ruled.is_none() && sketch_contour.is_none() && wire_sketch.is_none() =>
+            if wire_ruled.is_none()
+                && sketch_contour.is_none()
+                && sketch_plasma.is_none()
+                && wire_sketch.is_none() =>
         {
             Some(selection_geometry_impl(world, setup, items, &op.params, None))
         }
         // #4081: a Laser Profile on a whole DXF profile cuts all its chains.
         (OpParams::LaserProfile(_), src @ SrcRef::Entity(_)) => super::laser_sketch::whole_profile(world, src),
         _ => None,
+    };
+    let chamfer_edge_z = match (&op.params, &op.src, &contour_sel) {
+        (OpParams::Chamfer2D { .. }, SrcRef::Selection(items), Some(Ok((_, runs, _)))) => super::chamfer_edge_z::of_runs(world, setup, items, runs),
+        _ => Vec::new(),
     };
     let slot_bound = match (&op.params, &op.src) {
         (OpParams::Slot { .. }, SrcRef::Selection(items)) if !items.is_empty() => Some(super::slot_pick::slot_bound_of(world, setup, items)),
@@ -452,10 +473,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
             if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup) {
                 return Err(GenError::Invalid(format!("{op_name}: {why}")));
             }
-            Some(
-                crate::rest::stage_prior(world, op_name, setup, tool.diameter * 0.5)
-                    .map(|p| if carried.distrust_prior { p.without_grid() } else { p }),
-            )
+            Some(crate::rest::stage_prior(world, op_name, setup, tool.diameter * 0.5).map(|p| if carried.distrust_prior { p.without_grid() } else { p }))
         }
         _ => None,
     };
@@ -588,7 +606,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         section_z,
         picked_region,
         contour_sel,
+        chamfer_edge_z,
         sketch_contour,
+        sketch_plasma,
         sketch_mark,
         drive_chains,
         slot_bound,
@@ -599,6 +619,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         verify_prior,
         drills_ahead,
         turned_ahead,
+        tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
         is_mill,
         machine_kind,
         machine_rotaries,

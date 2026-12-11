@@ -14,9 +14,9 @@
 //! garbage number or a panic (Prime Directive).
 
 use thiserror::Error;
-
 mod arc;
 mod clip_line;
+mod crossing; // #6366: `Loop::crosses_itself`, a typed answer.
 // #2440: a triangle against the inside of a ring.
 pub mod overlap;
 mod segments;
@@ -52,6 +52,9 @@ pub(crate) const COORD_LIMIT: f64 = 1e12;
 /// finer than CAM gouge tolerances, coarse enough that a full circle at
 /// tool radius stays in the dozens of segments.
 pub(crate) const ARC_TOL_UNITS: f64 = 5e3;
+
+/// Round-join arc flattening tolerance in millimetres (`ARC_TOL_UNITS / SCALE`, 5 um).
+pub const ARC_TOL: f64 = ARC_TOL_UNITS / SCALE;
 
 /// Miter limit of [`Region::offset_sharp`] (Clipper's default): a corner
 /// sharper than ~60 degrees is squared off at twice the offset instead of

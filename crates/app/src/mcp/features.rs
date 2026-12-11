@@ -150,7 +150,9 @@ fn faces_view(
     let by_edge = edge_chains(g);
     // Strip -> welded smooth face, so a strip names the logical face too.
     let mut patch_of: HashMap<u64, u64> = HashMap::new();
-    for p in feature::patches(f) {
+    // A strip names its tangent band (the long-standing meaning), so the
+    // bands go in last and win over the single curved faces (#5890).
+    for p in feature::face_patches(f).into_iter().chain(feature::tangent_patches(f)) {
         for fid in p.faces {
             patch_of.insert(fid, p.id);
         }
@@ -342,6 +344,11 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         out[format!("{k}_total")] = json!(total);
     }
     out["truncated"] = json!(truncated);
+    // #6539: `faces_total` counts mesh planes, not the faces of the solid:
+    // a curved face of the model is one entry for each of its facets. Say
+    // so, and give the facet count and the smooth-face count beside it.
+    out["facets_total"] = json!(tris.len());
+    out["faces_basis"] = json!("mesh planes: a flat region counts once, a curved face once per facet; patches_total counts smooth faces");
     if compact {
         out["compact"] = json!(true);
     }

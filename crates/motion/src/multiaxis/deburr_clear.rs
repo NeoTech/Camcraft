@@ -1,13 +1,17 @@
 //! Continuous deburr tool clearance, from convex support planes and
 //! Sutherland-Hodgman polygon clipping. The cone/cylinder polyhedra
 //! enclose the real tool; support offsets enclose its complete sweep.
-//! Only the finite triangular prism of the requested chamfer is excused.
+//! Only the finite triangular prism of the requested chamfer is excused,
+//! and for a stretch that rides through a joint of its run (#5636, #5943)
+//! the joined removal region in `deburr_region`.
 //! Provenance: elementary convex geometry and our own chamfer model.
 
 use crate::geometry::{Point3, Triangle};
 
 use super::avoid::{shank_hits_at, Shank};
 use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
+use super::deburr_region::BreakRegion;
+use super::deburr_station::Turn;
 use super::facet_clip::{intersection, Plane};
 
 const SIDES: usize = 32;
@@ -68,8 +72,20 @@ pub(super) fn air_height(lean: &Lean, shank: Option<&Shank>, facets: &[Triangle]
     air.is_finite().then_some(air)
 }
 
+/// One break of the run that a joined stretch may also enter: the
+/// chamfer plane and the whole edge of a segment, in travel order.
+/// `joint` gives the turn kind into the next entry at their common
+/// vertex (`deburr_ride`).
+#[derive(Clone, Copy)]
+pub(super) struct Near {
+    pub cr: Cross,
+    pub edge: (Point3, Point3),
+    pub joint: Option<Turn>,
+}
+
 /// Cut, entry and exit are checked separately with one constant pose.
-/// No point sampling is used to decide clearance.
+/// No point sampling is used to decide clearance. An empty `near`
+/// excuses the prism of `edge` alone.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn clear(
     lean: &Lean,
@@ -81,6 +97,7 @@ pub(super) fn clear(
     clearance: f64,
     shank: Option<&Shank>,
     facets: &[Triangle],
+    near: &[Near],
 ) -> bool {
     let Some(air) = air_height(lean, shank, facets) else { return false };
     if clearance <= air {
@@ -102,8 +119,23 @@ pub(super) fn clear(
     };
     [(tips.0, tips.1), (start, tips.0), (tips.1, end)]
         .into_iter()
-        .all(|sweep| sweep_clear(lean, pose, cr, setback, edge, sweep, shank, facets, true))
-        && [start, end].into_iter().all(|tip| sweep_clear(lean, pose, cr, setback, edge, (tip, tip), shank, facets, false))
+        .all(|sweep| sweep_clear(lean, pose, cr, setback, edge, sweep, shank, facets, Some(near)))
+        && [start, end].into_iter().all(|tip| sweep_clear(lean, pose, cr, setback, edge, (tip, tip), shank, facets, None))
+}
+
+/// The outer polyhedron of one cylindrical body band swept along
+/// `sweep`, with the exact support toward the chamfer plane `cr_n`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn band_planes(sweep: (Point3, Point3), a: Point3, v: Point3, side: Point3, cr_n: Point3, z: f64, radius: f64, length: f64) -> Vec<Plane> {
+    let mut band = planes(sweep, a, v, side, z, z + length, radius, 0.0);
+    // Axial/radial supports alone lose their correlation during
+    // a sweep. Preserve the exact support toward the chamfer so
+    // a tangent cutting flute does not falsely enter the part.
+    let n = scale(cr_n, -1.0);
+    let na = dot(n, a);
+    let support = (z * na).max((z + length) * na) + radius * (dot(n, n) - na * na).max(0.0).sqrt();
+    band.push(Plane { n, d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0) });
+    band
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -116,7 +148,7 @@ fn sweep_clear(
     sweep: (Point3, Point3),
     shank: Option<&Shank>,
     facets: &[Triangle],
-    allow_break: bool,
+    excuse: Option<&[Near]>,
 ) -> bool {
     let a = Point3::new(pose.a[0], pose.a[1], pose.a[2]);
     let h = lean.flank * lean.half.cos();
@@ -127,11 +159,28 @@ fn sweep_clear(
         return false;
     };
     let side = a.cross(v);
-    let cone = planes(sweep, a, v, side, 0.0, h, 0.0, lean.half.tan());
-    if !facets.iter().all(|f| {
-        intersection(f, &cone)
-            .is_some_and(|poly| poly.is_empty() || (allow_break && poly.into_iter().all(|q| in_break(q, cr, setback, edge))))
-    }) {
+    let near = excuse.unwrap_or(&[]);
+    let region = match excuse {
+        Some(n) if !n.is_empty() => {
+            let Some(reg) = BreakRegion::new(setback, n) else {
+                return false;
+            };
+            Some(reg)
+        }
+        _ => None,
+    };
+    let excused_poly = |poly: &[Point3]| match (excuse, &region) {
+        (None, _) => false,
+        (Some(_), Some(reg)) => reg.covers(poly),
+        (Some(_), None) => poly.iter().all(|&q| in_break(q, cr, setback, edge)),
+    };
+    let mut cone = planes(sweep, a, v, side, 0.0, h, 0.0, lean.half.tan());
+    // The exact support of the cone toward each neighbour's chamfer
+    // plane: the circumscribed sides alone would stand through a plane
+    // that the round cone only touches.
+    let others = || near.iter().filter(|k| k.cr.n != cr.n);
+    cone.extend(others().map(|k| toward(k, a, sweep, 0.0, h, 0.0, r)));
+    if !facets.iter().all(|f| intersection(f, &cone).is_some_and(|poly| poly.is_empty() || excused_poly(&poly))) {
         return false;
     }
     let Some(sh) = shank else { return true };
@@ -149,19 +198,13 @@ fn sweep_clear(
         if [z, radius, length].iter().any(|v| !v.is_finite()) {
             return false;
         }
-        let mut band = planes(sweep, a, v, side, z, z + length, radius, 0.0);
-        // Axial/radial supports alone lose their correlation during
-        // a sweep. Preserve the exact support toward the chamfer so
-        // a tangent cutting flute does not falsely enter the part.
-        let n = scale(cr.n, -1.0);
-        let na = dot(n, a);
-        let support = (z * na).max((z + length) * na) + radius * (dot(n, n) - na * na).max(0.0).sqrt();
-        band.push(Plane { n, d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0) });
+        let mut band = band_planes(sweep, a, v, side, cr.n, z, radius, length);
+        band.extend(others().map(|k| toward(k, a, sweep, z, z + length, radius, radius)));
         facets.iter().all(|f| {
             intersection(f, &band).is_some_and(|poly| {
                 // The flute continuation cuts the same requested wedge.
                 // True shank/holder bands never receive this exemption.
-                poly.is_empty() || (cutting && allow_break && poly.into_iter().all(|q| in_break(q, cr, setback, edge)))
+                poly.is_empty() || (cutting && excused_poly(&poly))
             })
         })
     })
@@ -196,7 +239,7 @@ fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, sh: &Shank, 
 /// Moving each support plane by its maximum endpoint projection
 /// encloses every intermediate translated solid, not only endpoints.
 #[allow(clippy::too_many_arguments)]
-fn planes((p, q): (Point3, Point3), a: Point3, v: Point3, side: Point3, lo: f64, hi: f64, radius: f64, slope: f64) -> Vec<Plane> {
+pub(super) fn planes((p, q): (Point3, Point3), a: Point3, v: Point3, side: Point3, lo: f64, hi: f64, radius: f64, slope: f64) -> Vec<Plane> {
     let delta = sub(q, p);
     let mut out = Vec::with_capacity(2 * SIDES + 2);
     let mut push = |n: Point3, offset: f64| {
@@ -218,22 +261,33 @@ fn planes((p, q): (Point3, Point3), a: Point3, v: Point3, side: Point3, lo: f64,
     out
 }
 
+/// The support plane, toward the chamfer plane of `k`, of the solid of
+/// revolution about `a` between the axial stations `lo` and `hi` with
+/// the radii `r_lo` and `r_hi`, swept along `sweep`. It is exact for a
+/// cone and a cylinder, so it never cuts into the real tool.
+fn toward(k: &Near, a: Point3, sweep: (Point3, Point3), lo: f64, hi: f64, r_lo: f64, r_hi: f64) -> Plane {
+    let n = scale(k.cr.n, -1.0);
+    let na = dot(n, a);
+    let radial = (dot(n, n) - na * na).max(0.0).sqrt();
+    let support = (lo * na + r_lo * radial).max(hi * na + r_hi * radial);
+    Plane { n, d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0) }
+}
+
+/// Where `q` stands in the removal prism of one edge: inside its
+/// triangular section, how far along the edge, and the edge's length.
+fn in_section(q: Point3, cr: &Cross, s: f64, (p, end): (Point3, Point3)) -> Option<(bool, f64, f64)> {
+    let t = unit(sub(end, p))?;
+    let d = sub(q, p);
+    let h = dot(d, cr.n);
+    let depth = cr.depth(s);
+    let spread = 0.5 * cr.chord(s) / depth;
+    let inside = q.is_finite() && h >= -depth - EPS && h <= EPS && dot(d, cr.c).abs() <= -h * spread + EPS;
+    Some((inside, dot(d, t), dot(sub(end, p), t)))
+}
+
 /// The finite triangular removal prism, never the whole adjacent
 /// facet. An obstacle in front of the edge or past either end is not
 /// part of the requested chamfer and receives no exemption.
-fn in_break(q: Point3, cr: &Cross, s: f64, (p, end): (Point3, Point3)) -> bool {
-    let Some(t) = unit(sub(end, p)) else {
-        return false;
-    };
-    let d = sub(q, p);
-    let h = dot(d, cr.n);
-    let along = dot(d, t);
-    let depth = cr.depth(s);
-    let spread = 0.5 * cr.chord(s) / depth;
-    q.is_finite()
-        && h >= -depth - EPS
-        && h <= EPS
-        && dot(d, cr.c).abs() <= -h * spread + EPS
-        && along >= -EPS
-        && along <= dot(sub(end, p), t) + EPS
+fn in_break(q: Point3, cr: &Cross, s: f64, edge: (Point3, Point3)) -> bool {
+    in_section(q, cr, s, edge).is_some_and(|(inside, along, len)| inside && along >= -EPS && along <= len + EPS)
 }

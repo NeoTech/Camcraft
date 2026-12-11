@@ -11,6 +11,7 @@ mod crossing_buckets;
 mod crossing_open_centerline;
 mod crossing_retrace;
 mod crossing_touch;
+mod envelope_gouge_span;
 mod model_excess;
 mod undercut_dovetail;
 mod undercut_laws;
