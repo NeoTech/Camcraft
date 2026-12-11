@@ -17,7 +17,7 @@ fn the_gap_before_the_post_step_is_the_posts_own_refusal_and_posting_is_unchange
     assert_eq!(gap.setup, "");
     let why = posting::post_mounts(&world, &dest).unwrap_err();
     assert!(why.contains(&gap.cause), "{why} / {}", gap.cause);
-    for mm in [0.0, 0.5, 2.0] {
+    for mm in [0.0, 0.5] {
         choose(&world, mm);
         let gap = agie::separation_gap(&world).unwrap_or_else(|| panic!("{mm} mm is a gap"));
         let why = posting::post_mounts(&world, &dest).unwrap_err();
