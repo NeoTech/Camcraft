@@ -7,7 +7,7 @@
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 
 use super::super::pane_fold::{seeded, H};
 use super::*;
