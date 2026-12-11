@@ -100,6 +100,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut contour_sel,
         chamfer_edge_z,
         mut sketch_contour,
+        mut sketch_plasma,
         mut sketch_mark,
         mut drive_chains,
         mut slot_bound,
@@ -194,12 +195,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // model's through-silhouette) cut with the torch's kerf; no milling
     // law has a torch to judge, the generator certifies its kerf law.
     if let OpParams::PlasmaProfile(op) = &params {
+        let sketch_plan = sketch_plasma.take().transpose()?;
         let picks = contour_sel.take().transpose()?.map(|(loops, chains, _)| (loops, chains));
         return super::plasma_op::generate_plasma(
             op,
             &tool,
             &hs,
-            picks,
+            super::plasma_op::PlasmaInput { sketch: sketch_plan, picks },
             || region_for_job(&mut picked_region, &mut section_z, &src, &params, &material, None),
             // #1053: the kerf law gives a coarse model's excess back.
             (&material.facets, material.excess, material.file_tolerance),

@@ -272,6 +272,9 @@ pub enum CommandKind {
     /// The answer to the unsaved-changes prompt (#107): New, Open or Quit
     /// over a dirty document is held in `unsaved_prompt` until this lands.
     ResolveUnsaved(crate::unsaved::UnsavedChoice),
+    /// The answer to the machine-mode prompt (#5489): `true` mounts the
+    /// held mode's machine, `false` keeps the document's machine.
+    ResolveMachineMode(bool),
     /// The answer to the length-unit question of a STEP file that states
     /// none (#1874): import it again in the unit, or (`None`) import
     /// nothing.
@@ -2174,6 +2177,9 @@ pub struct State {
     /// unsaved changes; while Some, the shell shows the Save / Don't Save
     /// / Cancel prompt. Ephemeral UI state - never on the history.
     pub unsaved_prompt: Option<CommandKind>,
+    /// #5489: a machine-mode switch held for the Switch / Cancel prompt
+    /// because the document has operations. Never on the history.
+    pub mode_prompt: Option<crate::machine_modes::ModeSwitch>,
     /// Set only while a held action runs after the user chose to discard
     /// (or saved first), so the guard lets it through once.
     pub(crate) discard_confirmed: bool,
@@ -2689,6 +2695,7 @@ impl State {
             ai_mcp_inbox: Some(ai_mcp_inbox),
             request_quit: false,
             unsaved_prompt: None,
+            mode_prompt: None,
             discard_confirmed: false,
             save_guard: crate::save_guard::SaveGuard::default(),
             import_rx: None,
@@ -3536,6 +3543,7 @@ impl State {
         self.reset_ai_inbox();
         self.abandon_imports();
         self.sketch_ui.text = None;
+        self.mode_prompt = None;
     }
 
     fn project_snapshot_json(&mut self) -> serde_json::Value {
@@ -3771,6 +3779,7 @@ impl State {
             CommandKind::FrameAll => self.frame_all(),
             CommandKind::Quit => self.request_quit = true,
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
+            CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
             CommandKind::DeleteByName(name) => match DeleteEntity::new(&self.world, &name) {
                 Ok(command) => {

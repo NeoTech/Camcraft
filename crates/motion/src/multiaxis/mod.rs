@@ -50,6 +50,9 @@ mod stamp_flank;
 mod stamp_pose;
 mod stamp_rise;
 mod stamp_sweep;
+mod stamp_twist;
+#[cfg(test)]
+mod stamp_twist_tests;
 #[cfg(test)]
 mod stamp_tests;
 #[cfg(test)]
@@ -101,6 +104,7 @@ pub mod ruling;
 pub mod stamp_link;
 pub mod swarf;
 pub mod tilt;
+mod twist;
 
 pub use avoid::Shank;
 pub use contour5d::{contour5d, contour5d_seamed};
