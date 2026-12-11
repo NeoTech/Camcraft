@@ -120,12 +120,19 @@ fn an_operations_setup_and_the_number_of_setups_are_inputs_of_the_gap() {
     h.run();
     assert_eq!(built(&h), b + 1, "the operation's setup is an input");
     assert_eq!(row_of(&h).expect("the row").fix, Fix::SetSeparation(second));
-    // The first setup holds no operation now: deleting it changes the number of setups.
+    // Back to the first setup, which leaves the second one empty: deleting the last setup changes only
+    // the number of setups, for the positions and values of the rest are the same.
     let st = &mut h.state_mut().state;
-    let del = DeleteSetup::new(&st.world, &first).expect("an empty setup");
+    let back = SetOperationSetup::new(&st.world, "Punch1", Some(&first)).expect("a move back");
+    st.history.execute(&st.world, back);
+    st.ui_target = UiTarget::SetupNode(first.clone(), SetupPage::Post);
+    h.run();
+    assert_eq!(built(&h), b + 2, "the operation's setup is an input");
+    let st = &mut h.state_mut().state;
+    let del = DeleteSetup::new(&st.world, &camcraft_app::setup::names(&st.world)[1].clone()).expect("an empty setup");
     st.history.execute(&st.world, del);
     h.run();
-    assert_eq!(built(&h), b + 2, "the number of setups is an input");
+    assert_eq!(built(&h), b + 3, "the number of setups is an input");
     assert!(row_of(&h).is_some());
 }
 
