@@ -15,6 +15,9 @@ use camcraft_app::{model, posting, project, tools, world::new_world};
 #[path = "klartext_builtin/axis_top_traverse.rs"]
 mod axis_top_traverse;
 
+#[path = "klartext_builtin/flipped_setup.rs"]
+mod flipped_setup;
+
 const POST: &str = "Heidenhain Klartext";
 const MILL: &str = "Fehlmann Picomax 55 (iTNC 530)";
 
