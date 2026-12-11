@@ -45,3 +45,51 @@ pub fn posted_rpm_for(op: &crate::schema::Operation, tool: &crate::tools::Tool) 
 pub fn is_g97(op: &crate::schema::Operation, tool: &crate::tools::Tool) -> bool {
     op.spindle_rpm.is_some() || crate::cutting_turn::css_of(&op.params, tool).is_none()
 }
+
+/// Why an operation whose feed is tied to the tool's spindle speed takes
+/// no override of its own (#5172). The tool's name follows it.
+pub const SYNCED_FEED_REFUSAL: &str = "a tapping cycle feeds at the tool's pitch x rpm, so the operation \
+     cannot carry its own spindle speed - set the speed on tool";
+
+/// True when the feed that `params` generates with a tool of `tool_kind`
+/// is computed from the tool's spindle speed (#5172): a tapping cycle
+/// feeds at the tool's pitch x rpm (`motion::drilling`), fixed in the
+/// toolpath at generate. Such an operation takes no spindle override, or
+/// the posted S word would not match the posted feed. `None` is a tool
+/// that is not known: only a stated tapping cycle answers true then.
+/// The lead of a turned thread is posted per revolution, and a thread
+/// mill's feed is a stated number, so neither is of this class.
+#[must_use]
+pub fn feed_depends_on_spindle(params: &crate::operation::OpParams, tool_kind: Option<crate::tools::ToolKind>) -> bool {
+    use crate::drilling::CycleChoice;
+    match params {
+        crate::operation::OpParams::Drill { cycle, .. } => match cycle {
+            CycleChoice::Tap | CycleChoice::FloatingTap => true,
+            CycleChoice::Auto => tool_kind == Some(crate::tools::ToolKind::Tap),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// The post clause (#5172): one blocking line for each program operation
+/// that carries a spindle override while its feed is tied to the tool's
+/// spindle speed. The commands and the project load refuse such an
+/// operation; this stops a document that got one another way (a tool
+/// changed to a tap under an overridden operation).
+#[must_use]
+pub fn synced_feed_problems(world: &flecs_ecs::prelude::World) -> Vec<String> {
+    // The program's members as they stand (suppressed ones are not posted):
+    // the clause does not wait for a generated or a fresh toolpath.
+    crate::active_program::membership(world)
+        .active
+        .iter()
+        .filter_map(|(name, e)| {
+            let op = crate::model::operation_of(world, e)?;
+            let rpm = op.spindle_rpm?;
+            let kind = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t)).map(|t| t.kind);
+            feed_depends_on_spindle(&op.params, kind)
+                .then(|| format!("{name}: carries the operation spindle speed {rpm:.0} rpm, but {SYNCED_FEED_REFUSAL} {}", op.tool))
+        })
+        .collect()
+}

@@ -102,3 +102,41 @@ fn op_spindle_rpm_refuses_bad_values_and_non_spindle_tools() {
     }));
     assert!(why.contains("spindle"), "probe must refuse spindle override: {why}");
 }
+
+/// A tapping cycle feeds at the tool's pitch x rpm, so `add_operation` and
+/// `edit_operation` refuse `spindle_rpm` on a tapping operation by name.
+#[test]
+fn op_spindle_rpm_is_refused_on_a_tapping_operation() {
+    const REFUSAL: &str = "a tapping cycle feeds at the tool's pitch x rpm";
+    let mut c = Client::new();
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 50.0, "dz": 20.0 } }));
+    c.ok("add_tool", json!({ "catalog": "TAP-M6" }));
+    c.ok("add_tool", json!({ "catalog": "DR-0500" }));
+
+    for cycle in ["auto", "tap", "floating_tap"] {
+        let why = c.refused("add_operation", json!({
+            "kind": "drill", "tool": "TAP-M6", "name": "T",
+            "params": { "cycle": cycle, "spindle_rpm": 1800.0 }
+        }));
+        assert!(why.contains(REFUSAL) && why.contains("TAP-M6"), "{cycle}: {why}");
+    }
+
+    c.ok("add_operation", json!({ "kind": "drill", "tool": "TAP-M6", "name": "Tap1" }));
+    let why = c.refused("edit_operation", json!({ "name": "Tap1", "params": { "spindle_rpm": 1800.0 } }));
+    assert!(why.contains(REFUSAL), "{why}");
+    let why = c.refused("edit_operation", json!({ "name": "Tap1", "params": { "cycle": "tap", "spindle_rpm": 1800.0 } }));
+    assert!(why.contains(REFUSAL), "{why}");
+
+    // A drill with an override cannot be given a tapping cycle.
+    let d = c.ok("add_operation", json!({
+        "kind": "drill", "tool": "DR-0500", "name": "Drill1",
+        "params": { "cycle": "drill", "spindle_rpm": 1800.0 }
+    }));
+    assert_eq!(d["spindle_rpm"], json!(1800.0));
+    let why = c.refused("edit_operation", json!({ "name": "Drill1", "params": { "cycle": "tap" } }));
+    assert!(why.contains(REFUSAL), "{why}");
+    let job = c.ok("get_job", json!({}));
+    let ops = job["operations"].as_array().expect("ops");
+    let tap = ops.iter().find(|o| o["key"] == "Tap1").expect("Tap1");
+    assert_eq!(tap["spindle_rpm"], Value::Null, "no refused call left an override");
+}

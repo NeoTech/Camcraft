@@ -10,6 +10,7 @@ use crate::model;
 use crate::operation::{self, OpParams, SrcRef};
 use crate::schema::Operation;
 
+pub(super) use super::spindle_gate::validate_spindle_rpm;
 use super::gates::{
     area_gate, chamfer_pick_source_gate, family_gate, heights_gate, infeed_plan_gate, rotary_radial_gate,
     sinker_gate, slot_gate, tool_door, tool_gate, valid_boundary_src, wire_gate,
@@ -230,7 +231,11 @@ impl EditOperationParams {
                 }
                 next_rpm
             }
-            None => prev.spindle_rpm,
+            None => {
+                // A kept override is judged against the new parameters.
+                super::spindle_gate::kept_override_gate(world, &prev, &params)?;
+                prev.spindle_rpm
+            }
         };
         let next = Operation {
             params,
@@ -241,44 +246,6 @@ impl EditOperationParams {
         };
         Ok(EditOperationParams { name: name.to_string(), prev, next })
     }
-}
-
-/// Validate a per-operation spindle speed override (#5172): finite, > 0,
-/// on a spindle-turning operation/tool, and within the tool's stated
-/// turning max_rpm when present.
-pub(super) fn validate_spindle_rpm(
-    world: &World,
-    tool_name: &str,
-    params: &OpParams,
-    rpm: f64,
-) -> Result<(), CommandError> {
-    if !(rpm.is_finite() && rpm > 0.0) {
-        return Err(CommandError::Invalid(format!(
-            "spindle speed {rpm} rpm must be finite and over 0"
-        )));
-    }
-    if !params.kind().info().mounts_tool() {
-        return Err(CommandError::Invalid(format!(
-            "a {} operation mounts no spindle tool and cannot override spindle speed",
-            params.kind()
-        )));
-    }
-    if let Some(tool) = model::find_by_name(world, tool_name).and_then(|e| model::tool_of(world, &e)) {
-        if !crate::posting::spins_spindle(tool.kind) {
-            return Err(CommandError::Invalid(format!(
-                "tool '{tool_name}' ({}) turns no spindle and cannot take a spindle speed override",
-                tool.kind
-            )));
-        }
-        if let Some(max_rpm) = tool.turning.and_then(|t| t.max_rpm)
-            && rpm > max_rpm
-        {
-            return Err(CommandError::Invalid(format!(
-                "spindle speed {rpm} rpm is over tool '{tool_name}'s turning max rpm {max_rpm}"
-            )));
-        }
-    }
-    Ok(())
 }
 
 impl Command for EditOperationParams {
@@ -365,6 +332,7 @@ impl ChangeOperationKind {
         } else {
             operation::AreaControls::default()
         };
+        super::spindle_gate::kept_override_gate(world, &prev, &params)?;
         let next = Operation { params, stamp: None, area, ..prev.clone() };
         Ok(ChangeOperationKind { name: name.to_string(), prev, next })
     }

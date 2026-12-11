@@ -19,6 +19,7 @@ mod gates;
 mod generate;
 mod geometry;
 mod links;
+mod spindle_gate;
 mod meta;
 mod recipe;
 mod record_failure;

@@ -1051,6 +1051,10 @@ fn the_trace_rides_the_program_it_wrote() {
 #[path = "posting/op_spindle_rpm.rs"]
 mod op_spindle_rpm;
 
+// #5172: no spindle override on a tapping operation.
+#[path = "posting/op_spindle_tap.rs"]
+mod op_spindle_tap;
+
 // The arc lead at a square hole's corner, end to end.
 #[path = "posting/hole_corner_lead.rs"]
 mod hole_corner_lead;

@@ -238,6 +238,51 @@ fn lathe_css_and_op_spindle_rpm_override() {
     assert!(notes.iter().any(|n| n.contains("workholding maximum 1200")), "{notes:?}");
 }
 
+/// #5172: a constant-rpm (`G97`) turning operation above its tool's
+/// `turning.max_rpm` is refused by the machine check and by the post. No
+/// command sets such an override, so the tool's maximum is lowered under
+/// an override that was inside it.
+#[test]
+fn g97_turning_operation_above_the_tools_max_rpm_is_refused_by_check_and_post() {
+    let world = new_world();
+    let mut history = History::default();
+    let lathe = lathe_with_bar(&world, &mut history);
+    let (_, mut turn_tool) = catalog()
+        .into_iter()
+        .find(|(_, t)| t.kind == camcraft_app::tools::ToolKind::Turning)
+        .expect("turning tool");
+    turn_tool.rpm = 2000.0;
+    turn_tool.turning = Some(camcraft_app::tools::TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: Some(2500.0) });
+    history.execute(&world, AddTool::new(&world, "TN-CSS", turn_tool.clone()).expect("turn tool"));
+    let create = CreateOperation::with_spindle_rpm(&world, "TurnFace", "TN-CSS", SrcRef::Entity("bar".into()), face_turn(), Some(2400.0), false);
+    history.execute(&world, create.expect("2400 rpm is inside the tool's 2500"));
+    history.execute(&world, GenerateOperation::new(&world, "TurnFace").expect("gen turn"));
+    let said = |problems: &[String]| problems.iter().any(|p| p.starts_with("TurnFace:") && p.contains("above the tool's turning max rpm 2000"));
+
+    let inside = camcraft_app::machine::check_document(&world, &lathe).expect("check");
+    assert!(inside.problems.is_empty(), "2400 rpm under the tool's 2500: {:?}", inside.problems);
+
+    turn_tool.turning = Some(camcraft_app::tools::TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: Some(2000.0) });
+    history.execute(&world, camcraft_app::commands::ChangeTool::new(&world, "TN-CSS", turn_tool).expect("lower the cap"));
+    if let Ok(again) = GenerateOperation::new(&world, "TurnFace") {
+        history.execute(&world, again);
+    }
+    let check = camcraft_app::machine::check_document(&world, &lathe).expect("check");
+    assert!(said(&check.problems), "G97 S2400 over the tool's 2000: {:?}", check.problems);
+    assert!(check.problems.iter().any(|p| p.contains("runs 2400 rpm")), "{:?}", check.problems);
+
+    let path = tmp_nc("lathe_g97_over_tool_cap");
+    let _ = std::fs::remove_file(&path);
+    let err = posting::post_setup(&world, &path).expect_err("the post must refuse");
+    assert!(err.contains("above the tool's turning max rpm 2000"), "{err}");
+    assert!(!path.exists(), "a refused post writes no file");
+
+    // Without the override the operation runs G96, clamped by G50: no refusal.
+    history.execute(&world, EditOperationParams::with_spindle_rpm(&world, "TurnFace", None).expect("clear"));
+    let css = camcraft_app::machine::check_document(&world, &lathe).expect("check");
+    assert!(!said(&css.problems), "{:?}", css.problems);
+}
+
 /// #5172 review BLOCKER 1: applying cutting data to a turning operation with
 /// its own spindle speed moves that override and its feeds only. The shared
 /// tool keeps its Vc and feed per rev, so a G96 operation on the same tool

@@ -141,6 +141,41 @@ fn corrupt_op_spindle_rpm_is_refused() {
     assert_eq!(op_rpm(&world), None);
 }
 
+/// A tapping cycle feeds at the tool's pitch x rpm: a file whose tapping
+/// operation carries `spindle_rpm` (no command writes one) is refused at
+/// load by name. The same file without the key loads.
+#[test]
+fn project_load_refuses_spindle_rpm_on_a_tapping_operation() {
+    let world = new_world();
+    let mut h = History::default();
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 50.0, dz: 10.0 }, Location::default());
+    h.execute(&world, stock.expect("stock"));
+    let tap = catalog().into_iter().find(|(n, _)| *n == "TAP-M6").map(|(_, t)| t).expect("tap");
+    h.execute(&world, AddTool::new(&world, "TAP-M6", tap).expect("tap tool"));
+    let params = seed_params(OpType::Drill.ordinal());
+    assert!(matches!(params, OpParams::Drill { cycle: camcraft_app::drilling::CycleChoice::Auto, .. }), "the seed is the Auto cycle");
+    h.execute(&world, CreateOperation::new(&world, "Tap1", "TAP-M6", SrcRef::Stock, params).expect("tap op"));
+    let text = project::save_text(&world).expect("save");
+    project::open(&new_world(), &text).expect("a tap without an override loads");
+
+    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+    doc["version"] = OP_SPINDLE_RPM_PROJECT_VERSION.into();
+    let mut patched = false;
+    for e in doc["entities"].as_array_mut().expect("entities") {
+        if e.get("kind").and_then(|k| k.as_str()) == Some("operation") {
+            e["operation"]["spindle_rpm"] = 1800.0.into();
+            patched = true;
+        }
+    }
+    assert!(patched, "the tap operation must be in the saved json");
+    match project::open(&new_world(), &doc.to_string()) {
+        Err(project::ProjectError::Corrupt(why)) => {
+            assert!(why.contains("Tap1") && why.contains("a tapping cycle feeds at the tool's pitch x rpm"), "{why}");
+        }
+        other => panic!("a tap with spindle_rpm must be refused as Corrupt, got {:?}", other.map(|_| ())),
+    }
+}
+
 #[test]
 fn project_load_refuses_spindle_rpm_on_non_spindle_op_or_tool() {
     // 1. A Probe operation mounts a tool (`mounts_tool() == true`), yet its
