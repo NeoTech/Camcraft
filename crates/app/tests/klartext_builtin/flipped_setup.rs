@@ -11,7 +11,7 @@
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    SetPostOptions, SetSetupMachine, SetSetupPost, SetStock,
+    SetPostOptions, SetSetupMachine, SetSetupPost, SetSetupWorkOffset, SetStock,
 };
 use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -58,6 +58,8 @@ fn two_setups(flip: bool) -> World {
         h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
         h.execute(&world, SetSetupMachine::builtin(&world, &setup, MILL).expect("machine"));
         h.execute(&world, SetSetupPost::new(&world, &setup, Some(PostRef::Named(POST.into()))).expect("post"));
+        // Its own preset: the second setup is preset 2 (#6385 is the shared-preset default).
+        h.execute(&world, SetSetupWorkOffset::new(&world, &setup, Some(i - 1)).expect("preset"));
         if i == 2 && flip {
             h.execute(&world, AlignPartToSetup::angles(&world, &setup, [180.0, 0.0, 0.0]).expect("flip"));
         }
