@@ -59,6 +59,17 @@ fn machining(name: &str, e: &crate::machining2d::GenError) -> CommandError {
     }
 }
 
+impl CommandError {
+    /// The label of the page field that a refused generation names (#6442), if any.
+    #[must_use]
+    pub fn field(&self) -> Option<&'static str> {
+        match self {
+            CommandError::MachiningField { field, .. } => Some(field),
+            _ => None,
+        }
+    }
+}
+
 pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, CommandError> {
     let Some(entity) = model::find_by_name(world, name) else {
         return Err(CommandError::NotFound(name.to_string()));
