@@ -22,6 +22,9 @@ mod contour_finish;
 // #4480: the stored record of a failed generation.
 #[path = "project_roundtrip/gen_failure.rs"]
 mod gen_failure;
+// #6442: the field that a refusal names rides its stored record.
+#[path = "project_roundtrip/gen_failure_field.rs"]
+mod gen_failure_field;
 // #4719: the 2D Pocket vertical retract feed and its conditional version step.
 #[path = "project_roundtrip/pocket_retract_feed.rs"]
 mod pocket_retract_feed;

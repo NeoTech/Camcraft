@@ -683,6 +683,9 @@ pub struct GenFailure {
     /// the record then applies only while that stays true, so a repair of
     /// the operation ahead ends it, also when it gives the same path.
     pub ahead: bool,
+    /// The label of the operation page's field that the refusal asks the
+    /// user to correct (#6442), if it names one.
+    pub field: Option<String>,
 }
 
 /// User-facing operation label, explicit position within its setup, and

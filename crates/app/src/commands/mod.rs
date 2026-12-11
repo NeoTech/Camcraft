@@ -263,6 +263,11 @@ pub enum CommandError {
     /// so the operation still has no toolpath. Reads as `Machining` does.
     #[error("could not generate the toolpath: {msg}")]
     MachiningGhost { msg: String, at: Option<crate::geometry::Point3>, ghost: crate::machining2d::Ghost },
+    /// A [`Machining`](CommandError::Machining) refusal that names the
+    /// field of the operation page to correct (#6442). Reads as
+    /// `Machining` does.
+    #[error("could not generate the toolpath: {msg}")]
+    MachiningField { msg: String, field: &'static str },
 }
 
 impl CommandError {
@@ -272,6 +277,16 @@ impl CommandError {
         match self {
             CommandError::MachiningAt { at, .. } => Some(*at),
             CommandError::MachiningGhost { at, .. } => *at,
+            _ => None,
+        }
+    }
+
+    /// The label of the field of the operation page that a refused
+    /// generation names (#6442), if it names one.
+    #[must_use]
+    pub fn field(&self) -> Option<&'static str> {
+        match self {
+            CommandError::MachiningField { field, .. } => Some(field),
             _ => None,
         }
     }

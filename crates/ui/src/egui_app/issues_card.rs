@@ -15,6 +15,7 @@ pub(crate) mod checks;
 pub(crate) mod checks_cache;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
+pub(crate) mod refusal_field;
 pub(crate) mod rows;
 pub(crate) mod setup_refusals;
 pub(crate) mod stale_lines;
@@ -118,7 +119,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         state.issues_view.scroll = false;
     }
     if let Some(fix) = asked {
-        apply(state, fix);
+        apply(state, ui.ctx(), fix);
     }
 }
 
@@ -186,6 +187,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Regenerate(n) => format!("Generate {n} again"),
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
+        Fix::Correct(n) => format!("Open {n} at the field to correct"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ShowRefusal => "Show the Post refused details".to_owned(),
         Fix::ShowFixture(n) => format!("Open {n} to see how its steel is judged"),
@@ -195,13 +197,14 @@ fn hover(fix: &Fix) -> String {
 }
 
 /// Run a row's fix: an existing command, or the page of the cause.
-pub(crate) fn apply(state: &mut State, fix: Fix) {
+pub(crate) fn apply(state: &mut State, ctx: &egui::Context, fix: Fix) {
     match fix {
         Fix::Regenerate(name) => state.generate_operation(&name),
         Fix::ChooseTool(name) | Fix::Open(name) => {
             actions::target(state, UiTarget::Operation(name.clone()));
             state.pending.push_back(CommandKind::Select(Some(name)));
         }
+        Fix::Correct(name) => refusal_field::open(state, ctx, &name),
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::ShowFixture(name) => actions::target(state, UiTarget::Model(name)),
