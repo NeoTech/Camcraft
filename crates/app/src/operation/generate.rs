@@ -1522,17 +1522,36 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // own region. A selection that cannot limit it is refused
             // by name - never a silent whole-model clear.
             let picked_faces = super::finish_picks::limit(finish_picks.take(), &m_gen.facets, "3D Pocket", true)?;
+            // #5678: a positive Boundary offset grows that footprint,
+            // inside the same region.
+            let offset_grown = match (picked_faces.footprint.as_ref(), picked_faces.grow, picked_faces.open_floor) {
+                (Some(fp), Some(grow), Some(floor)) if frame.is_none() => {
+                    Some(super::open_edge::grown_by_offset(&region, fp, grow, &neighbour_parts, floor)?)
+                }
+                _ => None,
+            };
             let (region, source_built) = match picked_faces.footprint.as_ref() {
                 Some(fp) => (super::finish_picks::keep_region(region, fp)?, false),
                 None => (region, source_built),
             };
             // #5181: the picked floor's open edges are air, as on a 2D
             // pick (#5185): the centre passes them by half a radius.
+            // #5678: the notch refusal reads the offset's growth too.
             let region = match picked_faces.open_floor {
-                Some(floor) if frame.is_none() => {
-                    super::open_edge::past_open_picks(region, &m_gen.facets, &neighbour_parts, floor, d * 0.5, *stock_to_leave)?
-                }
+                Some(floor) if frame.is_none() => super::open_edge::past_open_picks(
+                    region,
+                    &m_gen.facets,
+                    &neighbour_parts,
+                    floor,
+                    d * 0.5,
+                    *stock_to_leave,
+                    offset_grown.as_ref(),
+                )?,
                 _ => region,
+            };
+            let region = match offset_grown {
+                Some(grown) => region.union(&grown)?,
+                None => region,
             };
             // #1749: the silhouette's outside is air, so on a whole model
             // the centre rides up to the silhouette edge - an open-sided
