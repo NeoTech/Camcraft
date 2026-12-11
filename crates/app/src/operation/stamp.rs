@@ -170,8 +170,8 @@ fn stamp_full(
     if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning {
         h.write(b"vertical-rapid-part-4062");
     }
-    // Closed model chamfers now verify the arcs that will post.
-    if matches!(params, OpParams::Chamfer2D { .. }) {
+    // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
+    if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
         h.write(b"closed-model-chamfer-arcs-4411");
     }
     // #4649: published sketch chamfers could cache overlapping rides before
@@ -465,12 +465,11 @@ fn stamp_full(
             }
         }
     }
-    // Issue #156 (generalising #77/#91's Drill term): every op whose
-    // verdict reads the setup's stock beside its source - the rapid-in-
-    // stock laws, the prior acquittal, the reach, R-plane and meridian
-    // laws - digests that stock, so a stock edit after generation reads
-    // Stale and the post refuses until it is regenerated. The set is
-    // `stamp_stock::reads_setup_stock`'s.
+    // Issue #156 (generalising #77/#91's Drill term): every op whose verdict reads
+    // the setup's stock beside its source - the rapid-in-stock laws, the prior
+    // acquittal, the reach, R-plane and meridian laws - digests that stock, so a
+    // stock edit after generation reads Stale and the post refuses until it is
+    // regenerated. The set is `stamp_stock::reads_setup_stock`'s.
     if super::stamp_stock::reads_setup_stock(src) {
         super::stamp_stock::write_setup_stock(world, setup, &mut h)?;
     }
@@ -495,6 +494,7 @@ fn stamp_full(
         h.write_u8(b'R');
         h.write_u64(digest);
     }
+    super::tap_pair::stamp_into(&mut h, world, op_name, tool_name, params, setup); // #6125
     // M3.2 B what-the-program-clamps-to is deliberately NOT here.
     // Workholding - user fixtures and the machine-derived table and
     // spindle bands - rides the post's LIVE verification gate, exactly

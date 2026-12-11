@@ -5,9 +5,12 @@
 //! crossing puts both chords' boxes over one point, so no crossing pair
 //! is missed, and each pair is tested once, in the first cell their
 //! boxes share (the lowest-corner rule). The predicate is the law's own
-//! (`proper_cross_touch` at a shared depth), unchanged; the pair set it
-//! reports is the all-pairs law's exactly ([`crossed_pairs_all`], kept
-//! as the reference the equivalence tests hold it to).
+//! (`proper_cross_touch` at a shared interior depth: equal Z for two
+//! planar chords, planar Z strictly inside a ramp's Z span for
+//! level-vs-ramp, or overlapping open Z bands for two ramps, keeping
+//! start/end-depth grazes exempt); the pair set it reports is the
+//! all-pairs law's exactly ([`crossed_pairs_all`], kept as the
+//! reference the equivalence tests hold it to).
 
 use super::crossing_arcs::{planar_circles_non_crossing, planar_feed_runs};
 use super::laws::proper_cross_touch;
@@ -77,6 +80,28 @@ fn chords(path: &Toolpath, chord_tol: f64) -> Vec<Chord> {
     feeds
 }
 
+/// Whether two chords' Z intervals `[za0, za1]` and `[zb0, zb1]` overlap
+/// under the crossing law:
+/// - two planar chords: equal Z (`za0 == zb0`);
+/// - one planar chord and one ramp or helix chord: the planar Z lies
+///   strictly between the ramp's end depths (`lo < z < hi`), so a graze
+///   at the ramp's start or end depth stays exempt (M2.1a's superset
+///   law makes that graze safe);
+/// - two non-planar chords: open Z bands overlap (`alo.max(blo) < ahi.min(bhi)`),
+///   so an endpoint graze between two ramps stays exempt too.
+#[doc(hidden)]
+#[must_use]
+pub fn crossing_z_overlap(za0: f64, za1: f64, zb0: f64, zb1: f64) -> bool {
+    let (alo, ahi) = (za0.min(za1), za0.max(za1));
+    let (blo, bhi) = (zb0.min(zb1), zb0.max(zb1));
+    match (za0 == za1, zb0 == zb1) {
+        (true, true) => za0 == zb0,
+        (true, false) => blo < za0 && za0 < bhi,
+        (false, true) => alo < zb0 && zb0 < ahi,
+        (false, false) => alo.max(blo) < ahi.min(bhi),
+    }
+}
+
 /// The law's pair predicate: two chords of different moves cross in XY
 /// at a shared depth.
 fn crosses(a: &Chord, b: &Chord) -> bool {
@@ -85,21 +110,7 @@ fn crosses(a: &Chord, b: &Chord) -> bool {
     if ia == ib {
         return false; // chords of one move share their joints
     }
-    // Two planar chords cross only at a shared plane, exactly as
-    // always. When a chord descends (a ramp diagonal, a helix arc
-    // chord), a Z-interval that touches the other's plane at a single
-    // endpoint is a GRAZE of the already-cut floor at the dive's own
-    // start or end depth - which is what every 3-D entry does by
-    // construction, over XY the level law already proved open. For a
-    // non-planar pair only a shared depth RANGE (two descents whose
-    // bands overlap) counts as crossing. (M2.1a's superset law is what
-    // makes the graze safe; without it this would be a gouge.)
-    let planar_pair = za0 == za1 && zb0 == zb1;
-    let z_hit = if planar_pair {
-        za0 == zb0
-    } else {
-        za0.max(za1).min(zb0.max(zb1)) - za0.min(za1).max(zb0.min(zb1)) > 0.0
-    };
+    let z_hit = crossing_z_overlap(za0, za1, zb0, zb1);
     // A shared vertex a rounding apart (within `CROSSING_TOUCH`) is a
     // touch, as an exact one always was (#1129).
     z_hit && proper_cross_touch(a0, a1, b0, b1)
