@@ -1,5 +1,5 @@
 use camcraft_app::geometry::{Point3, Triangle};
-use camcraft_motion::drilling::recognize;
+use camcraft_motion::drilling::{recognize, recognize_counterbores};
 
 #[test]
 fn diag() {
@@ -13,6 +13,7 @@ fn diag() {
     let show = |tag: &str, v: &[Triangle]| {
         let hs = recognize(v);
         eprintln!("{tag}: {} holes", hs.len());
+        for c in recognize_counterbores(v) { eprintln!("  {tag} RING xy=({:.3},{:.3}) r={:.3} z={:.3}..{:.3} hole_r={:.3} mouth={}", c.xy.x, c.xy.y, c.radius, c.floor_z, c.entry_z, c.hole_radius, c.at_mouth); }
         for h in &hs { eprintln!("  {tag} xy=({:.3},{:.3}) r={:.3} entry={:.3} floor={:.3} through={} stepped={}", h.xy.x, h.xy.y, h.radius, h.entry_z, h.floor_z, h.through, h.stepped); }
     };
     show("model", &tris);
