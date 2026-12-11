@@ -25,7 +25,7 @@ mod law;
 #[path = "contour_depth_planes.rs"]
 mod planes;
 use planes::{Sections, flank_planes};
-pub(super) use planes::Scope as PlaneScope;
+pub(in crate::machining2d) use planes::Scope as PlaneScope;
 #[cfg(test)]
 #[path = "contour_depth_budget_tests.rs"]
 mod budget_tests;

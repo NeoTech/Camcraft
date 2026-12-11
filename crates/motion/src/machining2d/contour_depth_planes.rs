@@ -41,10 +41,10 @@ thread_local! {
 
 /// One generate's shared plane budget (#6534): the outermost scope of a thread owns it, a nested
 /// one joins it. Dropped, the owner clears it, so the next generate starts from zero.
-pub(super) struct Scope(bool);
+pub(in crate::machining2d) struct Scope(bool);
 
 impl Scope {
-    pub(super) fn enter() -> Scope {
+    pub(in crate::machining2d) fn enter() -> Scope {
         Scope(SHARED_WORK.with(|c| {
             let fresh = c.get().is_none();
             if fresh {
