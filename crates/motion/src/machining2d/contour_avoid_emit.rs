@@ -251,14 +251,22 @@ pub(super) fn emit_band_avoid(
             // #3830, #3917: a ring after another one is entered by the user's arm.
             let ring_in = ring_entry(p, ring_to_ring && !tabbed, inside, rzi == 0, arm, hop_z);
             let enter_ring = ring_in.is_some();
-            let wall_arc_on = !inside && arm == Entry3D::Arc && k == 0 && !(ring_to_ring && p.links.pass == Link::KeepDown);
+            let keep = ring_to_ring && p.links.pass == Link::KeepDown;
+            let wall_arc_on = !inside && arm == Entry3D::Arc && k == 0 && !keep;
             let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry };
 
             if wall_arc_on && ring_to_ring && p.links.pass == Link::Clearance {
                 wall_arc_hop(b, p, hop_z);
             }
             let mut arced = false;
-            if wall_arc_on && !tabbed && p.lead != Lead::None {
+            let cut = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
+            let asked = if rzi == 0 { p.entry } else { arm };
+            // #6254: a keep-down link that fails its proof enters the wall side by the asked arc, as `contour::emit_band`.
+            let keep_arc = keep && !inside && arm == Entry3D::Arc && !tabbed && p.lead != Lead::None;
+            let kept = keep_arc
+                && ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, true, Some(asked));
+            let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && p.lead != Lead::None;
+            if try_arc {
                 let first = lead.first().or(walk.first());
                 match wall_arc(b, &eng, e2, z, arc_top, hop_z, first) {
                     Ok(()) => arced = true,
@@ -269,11 +277,12 @@ pub(super) fn emit_band_avoid(
                     ),
                 }
             }
-            let linked = !arced && ring_to_ring && {
-                let cut = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
-                let asked = if rzi == 0 { p.entry } else { arm };
-                ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, enter_ring, asked)
-            };
+            // A dive that the refused arc's note names stands in once (`try_arc`).
+            let asked = (!try_arc).then_some(asked);
+            let linked = kept
+                || !arced && ring_to_ring && if keep_arc { super::contour_ring_link::ring_dive(b, p, e2, z, hop_z, asked); true } else {
+                    ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, enter_ring, asked)
+                };
             if !arced && !linked {
                 if k == 0 {
                     let prev_z = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
