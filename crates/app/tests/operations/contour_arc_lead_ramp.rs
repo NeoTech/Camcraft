@@ -149,3 +149,13 @@ fn arc_lead_ramp_posts_helical_arcs_in_fanuc_and_grbl_without_tiny_g1_chords() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #6548: the 2D Contour's level link takes `auto` (the new default of a new operation) and
+/// a stated `clearance` (the file default, kept as stated) through the MCP patch.
+#[test]
+fn the_contour_level_link_words_are_accepted_through_the_patch() {
+    let mut c = setup_arc_ramp_job();
+    for word in ["auto", "clearance", "retract", "keep_down"] {
+        c.ok("edit_operation", json!({ "name": "C1", "params": { "links": { "level": word } } }));
+    }
+}
