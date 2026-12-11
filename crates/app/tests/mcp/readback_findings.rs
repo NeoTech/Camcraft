@@ -5,18 +5,23 @@
 use super::Client;
 use serde_json::{json, Value};
 
-fn client_with_face(post: &str) -> Client {
+/// A Face job on `machine` (a built-in name; None keeps the default machine) with `post` selected.
+fn client_with_face(post: &str, machine: Option<&str>) -> Client {
     let mut c = Client::new();
     let dir = tempfile::tempdir().expect("temp dir");
     let block = dir.path().join("block.stl");
     super::write_box_stl(&block);
     c.ok("import_model", json!({ "path": block }));
     c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } }));
-    c.ok("load_machine", json!({ "builtin": "Fehlmann Picomax 55 (iTNC 530)" }));
+    if let Some(m) = machine {
+        c.ok("load_machine", json!({ "builtin": m }));
+    }
     c.ok("select_post", json!({ "post": post }));
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    // The Picomax spindle turns 9000 rpm at most; the tool is set to a speed it takes.
-    c.ok("edit_tool", json!({ "name": "EM-0400-2FL", "patch": { "rpm": 6000.0 } }));
+    if machine.is_some() {
+        // The Picomax spindle turns 9000 rpm at most; the tool is set to a speed it takes.
+        c.ok("edit_tool", json!({ "name": "EM-0400-2FL", "patch": { "rpm": 6000.0 } }));
+    }
     c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
     let generated = c.ok("generate", json!({}));
     assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
@@ -29,7 +34,7 @@ fn finding_rules(v: &Value) -> Vec<String> {
 
 #[test]
 fn a_klartext_post_reads_back_in_the_post_answer_and_in_get_readback() {
-    let mut c = client_with_face("Heidenhain Klartext");
+    let mut c = client_with_face("Heidenhain Klartext", Some("Fehlmann Picomax 55 (iTNC 530)"));
     let dir = tempfile::tempdir().expect("temp dir");
     let out = dir.path().join("job.h");
     let posted = c.ok("post", json!({ "output": out.display().to_string() }));
@@ -48,7 +53,7 @@ fn a_klartext_post_reads_back_in_the_post_answer_and_in_get_readback() {
 
 #[test]
 fn a_program_that_read_back_does_not_read_is_not_checked_never_passed() {
-    let mut c = client_with_face("Fanuc");
+    let mut c = client_with_face("Fanuc", None);
     let dir = tempfile::tempdir().expect("temp dir");
     let out = dir.path().join("job.nc");
     let posted = c.ok("post", json!({ "output": out.display().to_string() }));
