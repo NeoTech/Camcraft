@@ -102,3 +102,11 @@ fn the_catalog_reader_names_the_two_kind_words() {
     assert_eq!(tools[0].1.kind, ToolKind::SpotDrill);
     assert_eq!(tools[1].1.kind, ToolKind::CenterDrill);
 }
+
+#[test]
+fn a_tool_with_a_nan_size_is_refused_not_passed() {
+    let t = Tool { flute_len: f64::NAN, ..spot(90.0) };
+    assert!(spot_depth(&t, 3.0).is_err_and(|e| e.contains("flute length")));
+    let t = Tool { diameter: f64::NAN, ..spot(90.0) };
+    assert!(spot_depth(&t, 3.0).is_err_and(|e| e.contains("wider")));
+}
