@@ -31,6 +31,10 @@ use flecs_ecs::prelude::World;
 
 const WHY: &str = "Face1: the test refuses it";
 
+// #6442: the field that a refusal names rides the stored record.
+#[path = "gen_failure_field.rs"]
+mod gen_failure_field;
+
 fn face(stepover: f64) -> OpParams {
     OpParams::Face {
         holes: Default::default(),
