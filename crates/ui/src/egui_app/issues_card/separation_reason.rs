@@ -3,8 +3,8 @@
 //! state word and this row holds the reason, with a link to the setting. The limit is
 //! `camcraft_post::agie::separation`, read through `posting::agie::separation_gap`: the same
 //! function the export refuses with. The row is built when its inputs change (the #2238 frame-cost
-//! rule in `crates/ui/AGENTS.md`): the slot holds the inputs themselves (the Wire Contour operations,
-//! the post of their setup and its stored separation), compared by value on each frame. It is never
+//! rule in `crates/ui/AGENTS.md`): the slot holds the inputs themselves (the active Wire Contour operations
+//! and a fingerprint of the post state), compared in place on each frame without a build. It is never
 //! keyed on the edit revision. One slot, replaced, so it never grows and a document open replaces it.
 //! Provenance: our own code; no HSMWorks material.
 
@@ -22,12 +22,19 @@ pub(crate) struct SeparationReason {
     /// How many times the gap was computed (the counter test reads it).
     #[cfg(test)]
     built: std::sync::atomic::AtomicUsize,
+    /// How many times the owned inputs were built (a hit builds none).
+    #[cfg(test)]
+    inputs_built: std::sync::atomic::AtomicUsize,
 }
 
 #[cfg(test)]
 impl SeparationReason {
     pub(crate) fn built(&self) -> usize {
         self.built.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn inputs_built(&self) -> usize {
+        self.inputs_built.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// How many gaps the slot holds: 0 or 1 (the leak test reads it).
@@ -39,13 +46,16 @@ impl SeparationReason {
 /// The row now (the gap's), from the slot while the inputs are unchanged.
 pub(crate) fn gap(state: &State) -> Option<Arc<IssueRow>> {
     let cache = &state.checks_cache.separation;
-    let inputs = separation_inputs(&state.world);
     let mut slot = cache.slot.lock().ok()?;
+    // A hit builds nothing: the stored inputs are compared with the world in place.
     if let Some((seen, g)) = slot.as_ref()
-        && *seen == inputs
+        && seen.same_as(&state.world)
     {
         return g.clone();
     }
+    let inputs = separation_inputs(&state.world);
+    #[cfg(test)]
+    cache.inputs_built.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let _span = crate::frame_cost::span("issues_separation");
     #[cfg(test)]
     cache.built.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

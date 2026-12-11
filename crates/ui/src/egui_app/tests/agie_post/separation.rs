@@ -164,6 +164,11 @@ fn built(h: &H) -> usize {
     h.state().state.checks_cache.separation.built()
 }
 
+/// How many times the owned inputs were built: a frame that hits builds none.
+fn inputs_built(h: &H) -> usize {
+    h.state().state.checks_cache.separation.inputs_built()
+}
+
 fn set_side(h: &mut H, name: &str, side: WireSide) {
     let st = &mut h.state_mut().state;
     let e = camcraft_app::model::find_by_name(&st.world, name).expect("the operation");
@@ -187,16 +192,18 @@ fn a_still_frame_builds_nothing_and_a_revision_bump_without_an_input_change_buil
     let (_fixture, mut h) = punch("still");
     choose_classic(&mut h);
     assert!(word_shown(&h));
-    let b = built(&h);
+    let (b, ib) = (built(&h), inputs_built(&h));
     for _ in 0..10 {
         h.run();
     }
     let _ = row_of(&h);
     assert_eq!(built(&h), b, "no work on idle frames");
+    assert_eq!(inputs_built(&h), ib, "a hit builds no inputs: the compare is in place");
     h.state_mut().state.doc_version += 1;
     h.run_steps(3);
     let _ = row_of(&h);
     assert_eq!(built(&h), b, "a bump of the edit revision alone is no input");
+    assert_eq!(inputs_built(&h), ib, "and builds no inputs either");
     assert_eq!(h.state().state.checks_cache.separation.len(), 1, "one slot, replaced, never grown");
 }
 
@@ -211,6 +218,7 @@ fn each_input_of_the_gap_rebuilds_it_once_when_it_changes() {
     // The stored separation.
     set_separation(&mut h, 1.0);
     assert_eq!(built(&h), b + 2, "option changed");
+    assert_eq!(inputs_built(&h), built(&h), "each build of the gap read its inputs once");
     assert!(!word_shown(&h));
     set_separation(&mut h, 0.0);
     assert_eq!(built(&h), b + 3, "option changed back");
