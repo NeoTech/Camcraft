@@ -102,3 +102,16 @@ fn a_stated_retract_link_tabs_and_an_overlap_keep_their_own_links() {
     let t = contour(&rect(), &overlap).expect("overlap");
     assert!(lifts_between_levels(&t) > 0, "an overlap past the seam keeps the clearance link");
 }
+
+#[test]
+fn two_rings_keep_the_level_by_level_clearance_order() {
+    // One ring is cut to its floor before the next under a keep-down
+    // schedule; the shank and holder must not stand deep beside uncut stock.
+    let two = |a: &[(f64, f64)], b: &[(f64, f64)]| {
+        let lp = |pts: &[(f64, f64)]| Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap();
+        Region::new(vec![lp(a), lp(b)]).unwrap()
+    };
+    let region = two(&[(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)], &[(100.0, 0.0), (140.0, 0.0), (140.0, 30.0), (100.0, 30.0)]);
+    let t = contour(&region, &params(true)).expect("two separate rings");
+    assert!(lifts_between_levels(&t) > 0, "two rings keep their clearance links: {:?}", t.moves);
+}

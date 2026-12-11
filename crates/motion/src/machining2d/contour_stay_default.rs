@@ -13,15 +13,19 @@ use crate::links::Link;
 /// (`Approach::stay_down_closed`), states `Clearance`, and no other choice
 /// refuses a keep-down link: no standing tab, no overlap past the seam, no
 /// control-side compensation (it needs a lead for every engagement), no
-/// picked exit point. `None` keeps the stated link.
-pub(super) fn promote(p: &ContourParams, exit_picked: bool) -> Option<ContourParams> {
+/// picked exit point, and one ring only: a keep-down schedule cuts each ring
+/// to its floor before the next, and a second ring is cut level by level so
+/// that the shank and holder never stand deep beside uncut stock.
+/// `None` keeps the stated link.
+pub(super) fn promote(p: &ContourParams, exit_picked: bool, rings: usize) -> Option<ContourParams> {
     let a = &p.links.approach;
     let applies = a.stay_down_closed
         && p.links.level == Link::Clearance
         && p.tab_count == 0
         && a.overlap <= 0.0
         && !a.compensation.in_control()
-        && !exit_picked;
+        && !exit_picked
+        && rings == 1;
     applies.then(|| {
         let mut q = p.clone();
         q.links.level = Link::KeepDown;
