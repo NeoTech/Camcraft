@@ -2,11 +2,12 @@
 //! clear of the part, and refuses by name when its work budget is spent.
 //! Provenance: synthetic box meshes with subdivided walls; no vendor material consulted.
 
-use super::planes::{FRESH_READS, PROVEN_FLANK_READS, Sections, flank_planes};
+use super::planes::{FRESH_READS, PROVEN_FLANK_READS, Scope, Sections, exhaust_scope_for_test, flank_planes};
+use super::ladder;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Point3, Triangle, cube};
 use crate::links::Links;
-use crate::machining2d::{ContourParams, Lead, Side, contour_whole_bodies};
+use crate::machining2d::{ContourParams, GenError, Lead, Side, contour_whole_bodies};
 use crate::machining3d::Entry3D;
 
 /// A closed box `[0,w] x [0,d] x [0,h]` whose four walls are cut into `strips` horizontal bands
@@ -105,4 +106,71 @@ fn flank_samples_cover_the_window_ends_and_unproven_rings_keep_the_lowest() {
     assert_eq!(unproven[0], 11.0);
     let few = flank_planes(&heights, 10.5, 14.5, true, 256);
     assert_eq!(few, vec![11.0, 12.0, 13.0, 14.0], "a small window is read whole");
+}
+
+/// A ring 10 mm outside the 30 x 40 box: clear of its XY hull, so a "proven" ring.
+fn ring_outside() -> Vec<Point2> {
+    vec![Point2::new(-10.0, -10.0), Point2::new(40.0, -10.0), Point2::new(40.0, 50.0), Point2::new(-10.0, 50.0)]
+}
+
+/// A ring inside the box: never clear of the hull, so an unproven ring.
+fn ring_inside() -> Vec<Point2> {
+    vec![Point2::new(8.0, 8.0), Point2::new(22.0, 8.0), Point2::new(22.0, 32.0), Point2::new(8.0, 32.0)]
+}
+
+#[test]
+fn hull_clear_ring_refuses_an_unreadable_sampled_plane_through_the_contour_path() {
+    // A box of 8 strips (9 heights: all of them sampled) with an open triangle inside it that
+    // spans Z 4.9 to 5.1. The ring is far outside the hull, so it is "proven clear"; the plane
+    // the open triangle breaks is read all the same and refuses, by name.
+    let mut facets = dense_box(30.0, 40.0, 10.0, 8);
+    let first_end = facets.len();
+    facets.push(Triangle::new(Point3::new(10.0, 20.0, 4.9), Point3::new(12.0, 20.0, 4.9), Point3::new(11.0, 20.0, 5.1)));
+    let bodies = [0..first_end, first_end..facets.len()];
+    let p = params(Side::Outside, 10.0, 0.0);
+    let err = contour_whole_bodies(&rect(30.0, 40.0), &facets, &bodies, &p).expect_err("the unreadable plane refuses");
+    let msg = err.to_string();
+    assert!(matches!(err, GenError::Model(_)), "a model error, got {err:?}");
+    assert!(msg.contains("cannot be sectioned"), "named section failure: {msg}");
+    assert!(!msg.contains("solid below") && !msg.contains("meets the part"), "never claims material: {msg}");
+}
+
+#[test]
+fn spent_plane_budget_refuses_by_name_through_the_ladder_for_proven_and_unproven_rings() {
+    let facets = dense_box(30.0, 40.0, 10.0, 8);
+    let zs = [8.0, 6.0, 4.0];
+    for ring in [ring_outside(), ring_inside()] {
+        let mut notes = Vec::new();
+        let _scope = Scope::enter();
+        exhaust_scope_for_test();
+        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &zs, 10.0, 3.0, 0.0, &mut notes);
+        let why = lad.unread[0].as_deref().expect("a spent budget is an unreadable plane, not a dropped level");
+        assert!(why.contains("work budget"), "named refusal: {why}");
+        assert!(lad.per_ring[0].is_empty(), "no level is walked: {:?}", lad.per_ring[0]);
+        assert!(notes.iter().any(|n| n.contains("cannot be sectioned")), "{notes:?}");
+    }
+    // End to end: the whole-model contour of a clear outside ring refuses by name too.
+    let _scope = Scope::enter();
+    exhaust_scope_for_test();
+    let err = contour_whole_bodies(&rect(30.0, 40.0), &facets, &[], &params(Side::Outside, 10.0, 0.0))
+        .expect_err("a spent budget refuses the contour");
+    assert!(err.to_string().contains("work budget"), "named in the refusal: {err}");
+}
+
+#[test]
+fn the_plane_budget_is_per_generate_and_clears_with_its_scope() {
+    let facets = dense_box(30.0, 40.0, 10.0, 8);
+    let ring = ring_outside();
+    {
+        let _scope = Scope::enter();
+        exhaust_scope_for_test();
+        let _inner = Scope::enter(); // a nested scope joins the spent budget
+        let mut notes = Vec::new();
+        let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+        assert!(lad.unread[0].is_some(), "the nested scope shares the spent budget");
+    }
+    let mut notes = Vec::new();
+    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+    assert!(lad.unread[0].is_none(), "the next generate starts from zero: {:?}", lad.unread);
+    assert_eq!(lad.per_ring[0], vec![8.0]);
 }

@@ -25,6 +25,7 @@ mod law;
 #[path = "contour_depth_planes.rs"]
 mod planes;
 use planes::{Sections, flank_planes};
+pub(super) use planes::Scope as PlaneScope;
 #[cfg(test)]
 #[path = "contour_depth_budget_tests.rs"]
 mod budget_tests;
@@ -137,9 +138,14 @@ fn vertex_heights(facets: &[Triangle]) -> Vec<f64> {
 }
 
 /// One plane of the walk. A ring PROVEN clear of the whole part (XY hull) needs no clearance
-/// test: only that the plane can be read (its section, without the overhead shadow).
-fn plane_clear(sec: &mut Sections, pts: &[Point2], v: f64, need: f64, proven: bool) -> bool {
-    if proven { sec.readable(v).is_ok() } else { sec.clear(pts, v, need) }
+/// test: only that the plane can be read - the tip plane in full (section and overhead shadow,
+/// so a shadow failure there still refuses), a flank plane by its section.
+fn plane_clear(sec: &mut Sections, pts: &[Point2], v: f64, tip: bool, need: f64, proven: bool) -> bool {
+    match (proven, tip) {
+        (false, _) => sec.clear(pts, v, need),
+        (true, true) => sec.at(v).is_ok(),
+        (true, false) => sec.readable(v).is_ok(),
+    }
 }
 
 /// Is the ring legal with its tip at `z` (the floor probed `leave` below
@@ -155,11 +161,11 @@ fn legal_at(
     need: f64,
     proven: bool,
 ) -> bool {
-    if !plane_clear(sec, pts, z - leave, need, proven) {
+    if !plane_clear(sec, pts, z - leave, true, need, proven) {
         return false;
     }
     let flank = flank_planes(heights, z - leave, above, proven, MAX_FLANK_PROBES);
-    flank.into_iter().all(|v| plane_clear(sec, pts, v, need, proven))
+    flank.into_iter().all(|v| plane_clear(sec, pts, v, false, need, proven))
 }
 
 /// Why [`legal_at`] failed, when it failed on a plane the part could not
@@ -177,12 +183,13 @@ fn unread_at(
     proven: bool,
 ) -> Option<String> {
     let flank = flank_planes(heights, z - leave, above, proven, MAX_FLANK_PROBES);
-    for v in std::iter::once(z - leave).chain(flank) {
-        let read = if proven { sec.readable(v) } else { sec.at(v).map(|_| ()).map_err(str::to_string) };
+    let planes = std::iter::once((z - leave, true)).chain(flank.into_iter().map(|v| (v, false)));
+    for (v, tip) in planes {
+        let read = if proven && !tip { sec.readable(v) } else { sec.at(v).map(|_| ()).map_err(str::to_string) };
         if let Err(why) = read {
             return Some(why);
         }
-        if !plane_clear(sec, pts, v, need, proven) {
+        if !plane_clear(sec, pts, v, false, need, proven) {
             return None;
         }
     }

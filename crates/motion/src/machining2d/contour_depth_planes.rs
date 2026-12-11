@@ -1,5 +1,5 @@
 //! The depth ladder's plane readings: the part's material above a plane (section plus overhead
-//! shadow), cached by plane, under one work budget per ladder call (#6534). Provenance: the
+//! shadow), cached by plane, under one work budget per generate (#6534). Provenance: the
 //! horizontal-plane reading of `slice` (published marching-slices material); no vendor source.
 
 use std::collections::HashMap;
@@ -11,15 +11,57 @@ use crate::geometry::slice::{material_above_of, shadow_above};
 
 use super::clear_of;
 
-/// Work one ladder call may spend reading planes, in facet-plane units (one unit = one facet
-/// scanned for one fresh plane). A 117k-facet plate reads about 3 planes per second, so the
-/// budget is about 850 planes there: the walk of a dense mesh that has no outline proof ends in
-/// a named refusal, never in a hang. Small meshes (the catalog) never come near it.
-pub(super) const MAX_PLANE_WORK: usize = 100_000_000;
+/// Work one contour generate may spend reading planes, in facet units: a full reading
+/// (section plus overhead shadow) costs one unit per facet, a section-only reading
+/// `1 / READ_ONLY_DIVISOR` of that. Measured on a 117k-facet plate: a full reading takes 0.35 to
+/// 0.84 s (3 to 7 us per facet), a section-only one 0.065 s. 8M units is then about 68 full
+/// readings (under 60 s) or 545 section-only ones (about 35 s), so a walk that no outline proof
+/// shortens ends in a named refusal within about a minute, never in a hang. The budget is shared
+/// by every ladder call of one generate that holds a [`Scope`] (the whole-model loops); a ladder
+/// call outside a scope has the whole budget to itself.
+pub(super) const MAX_PLANE_WORK: usize = 8_000_000;
+/// Test hook: spend the whole shared budget of the scope this thread holds.
+#[cfg(test)]
+pub(super) fn exhaust_scope_for_test() {
+    SHARED_WORK.with(|c| c.set(Some(MAX_PLANE_WORK)));
+}
+
+/// A section-only reading costs this fraction (1/n) of a full one.
+pub(super) const READ_ONLY_DIVISOR: usize = 8;
 /// Flank planes read for a ring that is PROVEN clear of the part: only their readability
 /// matters (an unreadable plane refuses, #3518), so an even sample of them is read, by
 /// section only (the overhead shadow cannot change a ring the part's XY hull already clears).
+/// The tip plane of each level is still read in full, shadow included.
 pub(super) const PROVEN_FLANK_READS: usize = 16;
+
+thread_local! {
+    /// Work spent so far by the generate that holds a [`Scope`] on this thread (`None`: no scope).
+    static SHARED_WORK: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// One generate's shared plane budget (#6534): the outermost scope of a thread owns it, a nested
+/// one joins it. Dropped, the owner clears it, so the next generate starts from zero.
+pub(super) struct Scope(bool);
+
+impl Scope {
+    pub(super) fn enter() -> Scope {
+        Scope(SHARED_WORK.with(|c| {
+            let fresh = c.get().is_none();
+            if fresh {
+                c.set(Some(0));
+            }
+            fresh
+        }))
+    }
+}
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        if self.0 {
+            SHARED_WORK.with(|c| c.set(None));
+        }
+    }
+}
 
 #[cfg(test)]
 thread_local! {
@@ -59,12 +101,23 @@ impl<'a> Sections<'a> {
         Sections { facets, bodies, cache: HashMap::new(), read_cache: HashMap::new(), work: 0, budget }
     }
 
-    /// Pay for one fresh plane reading; `Err` once the budget is spent.
-    fn spend(&mut self) -> Result<(), String> {
+    /// Pay `cost` for one fresh plane reading; `Err` once the budget is spent.
+    fn spend(&mut self, cost: usize) -> Result<(), String> {
         #[cfg(test)]
         FRESH_READS.with(|c| c.set(c.get() + 1));
-        self.work = self.work.saturating_add(self.facets.len().max(1));
-        if self.work > self.budget {
+        let cost = cost.max(1);
+        let spent = SHARED_WORK.with(|c| match c.get() {
+            Some(w) => {
+                let n = w.saturating_add(cost);
+                c.set(Some(n));
+                n
+            }
+            None => {
+                self.work = self.work.saturating_add(cost);
+                self.work
+            }
+        });
+        if spent > self.budget {
             return Err(format!(
                 "the depth walk read more planes of this {}-facet part than its work budget allows - \
                  pick the outline edges, or simplify the model",
@@ -77,7 +130,7 @@ impl<'a> Sections<'a> {
     pub(super) fn at(&mut self, z: f64) -> Result<&Above, &str> {
         let key = z.to_bits();
         if !self.cache.contains_key(&key) {
-            let read = self.spend().and_then(|()| {
+            let read = self.spend(self.facets.len()).and_then(|()| {
                 let section = material_above_of(self.facets, self.bodies, z).map_err(|e| e.to_string())?;
                 let shadow = shadow_above(self.facets, z).map_err(|e| e.to_string())?;
                 Ok(Above { section, shadow })
@@ -99,7 +152,7 @@ impl<'a> Sections<'a> {
         }
         if !self.read_cache.contains_key(&key) {
             let read = self
-                .spend()
+                .spend(self.facets.len() / READ_ONLY_DIVISOR)
                 .and_then(|()| material_above_of(self.facets, self.bodies, z).map(|_| ()).map_err(|e| e.to_string()));
             self.read_cache.insert(key, read);
         }
