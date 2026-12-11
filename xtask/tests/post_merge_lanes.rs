@@ -42,8 +42,12 @@ fn the_run_is_green_only_when_the_verdict_of_all_lanes_is_green() {
     let report = job(&wf, "report");
     assert!(report.contains("    needs: [gate, verdict, wasm]"), "{report}");
     assert!(
-        report.contains("STATUS: ${{ needs.gate.result == 'success' && needs.verdict.result == 'success' && needs.wasm.result != 'failure' && 'success' || 'failure' }}"),
-        "green only when each lane, the verdict and the wasm job are green:\n{report}"
+        report.contains("STATUS: ${{ needs.gate.result == 'success' && needs.verdict.result == 'success' && needs.wasm.result == 'success' && 'success' || 'failure' }}"),
+        "green only when each lane, the verdict and the wasm job succeed; a skipped wasm job is not green:\n{report}"
+    );
+    assert!(
+        report.contains("WASM_RESULT: ${{ needs.wasm.result }}"),
+        "the wasm result reaches the report script, which names a red wasm job:\n{report}"
     );
 }
 

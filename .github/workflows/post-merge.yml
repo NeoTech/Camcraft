@@ -287,7 +287,8 @@ jobs:
     # Red or green only: a cancelled run or a skipped one says nothing.
     # always() first (#1611): without a status function GitHub adds an implicit
     # success(), which skips this job when the gate fails - a red main reported nothing.
-    # Green only when each lane and the verdict are green (#6065).
+    # Green only when each lane, the verdict and the wasm job are green (#6065,
+    # #5836): a skipped wasm job is not green (it skips only behind a red verdict).
     needs: [gate, verdict, wasm]
     if: ${{ always() && (needs.gate.result == 'success' || needs.gate.result == 'failure') && (needs.verdict.result == 'success' || needs.verdict.result == 'failure') && (needs.wasm.result == 'success' || needs.wasm.result == 'failure' || needs.wasm.result == 'skipped') && needs.gate.outputs.skipped != 'true' && (github.event_name == 'push' || inputs.ref == '' || inputs.ref == 'main') }}
     runs-on: [self-hosted, camcraft-post-merge]
@@ -318,7 +319,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          STATUS: ${{ needs.gate.result == 'success' && needs.verdict.result == 'success' && needs.wasm.result != 'failure' && 'success' || 'failure' }}
+          STATUS: ${{ needs.gate.result == 'success' && needs.verdict.result == 'success' && needs.wasm.result == 'success' && 'success' || 'failure' }}
+          WASM_RESULT: ${{ needs.wasm.result }}
           RUNNER: ${{ needs.verdict.outputs.runners }}
           SHA: ${{ inputs.ref && inputs.ref != 'main' && inputs.ref || github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
