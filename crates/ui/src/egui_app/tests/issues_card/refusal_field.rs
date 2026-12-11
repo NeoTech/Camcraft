@@ -68,10 +68,8 @@ fn show_field_opens_the_operation_at_the_side_row_and_writes_nothing() {
     assert_eq!(st.op_tab, SEC_GEO, "the section of the field is open");
     assert_eq!(st.history.done_len(), done, "no undo step: selecting is not on the timeline");
     assert!(st.pending.is_empty(), "no command is left queued");
-    let focused = h.query_all_by(|n| n.is_focused()).count();
-    assert!(focused >= 1, "the Side row's control has the focus");
     assert!(h.query_all_by_role_and_label(Role::ComboBox, "Side").next().is_some() || h.query_by_label_contains("Side").is_some(), "the Side row shows");
-    assert_eq!(field_find::open_requests(&h.ctx), 0, "the request is used up");
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "the Side row took the request: the page drew it and scrolled to it");
     let w = &st.world;
     let e = model::find_by_name(w, "Contour1").expect("op");
     assert_eq!(format!("{:?}", model::operation_of(w, &e).expect("op").params), draft(&h), "the draft equals the stored operation");

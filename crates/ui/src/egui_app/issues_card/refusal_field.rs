@@ -1,6 +1,7 @@
 //! #6442: the row action of a refusal that names its field. It opens the
 //! operation, opens the section that holds the field, asks the property
-//! page to focus the row (the field-find of #6443) and, when the refusal
+//! page to scroll to the row (the field-find of #6443; a number or check
+//! control also takes the focus, a combo does not) and, when the refusal
 //! names a spot, looks at it (the Deviate bar's `frame_at`). It writes no
 //! value: the user corrects the field and generates again. Selecting is
 //! the app's ephemeral `Select`, which is not on the undo timeline.
@@ -20,7 +21,7 @@ use crate::state::{CommandKind, State, UiTarget};
 /// is the row's label on the page.
 const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO), ("Side", OpType::Contour, SEC_GEO)];
 
-/// The row to focus and its section, for the stored `key` of an operation
+/// The row to find and its section, for the stored `key` of an operation
 /// of `kind`; `None` when this kind's page has no such row.
 fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
     FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section))
