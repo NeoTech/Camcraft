@@ -206,8 +206,12 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
             clear_clicked = true;
         }
         ui.small(format!("({suffix})"));
-        let resp = ui.add(egui::TextEdit::singleline(&mut draft).id(id).desired_width(84.0).hint_text(hint_text));
-        super::layout::kit_bevel(ui, &resp);
+        // #5962 slice 2: the kit's own text field, drawn last in the row so
+        // it fills the room left in the control column.
+        let size = egui::vec2(super::layout::field_width(ui, 84.0), solidcraft_ui_kit::row_height());
+        let resp = ui
+            .push_id(id, |ui| ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, &mut draft, &hint_text, 0.0).1).inner)
+            .inner;
         let resp = super::layout::name_by_row(ui, resp);
         if resp.has_focus() {
             ui.data_mut(|d| d.insert_temp(id, draft.clone()));
