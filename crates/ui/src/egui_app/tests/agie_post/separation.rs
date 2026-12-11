@@ -11,6 +11,7 @@ use super::super::{CommandKind, Harness, Queryable, ShellUi, Vec2, frame};
 use crate::egui_app::issues_card::rows::{self, Fix, Level};
 use crate::egui_app::issues_card::separation_reason::NEEDS_SEPARATION;
 use crate::state::{SetupPage, UiTarget};
+use camcraft_app::operation::{OpParams, WireSide};
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
 use egui::accesskit::Role;
 use std::path::{Path, PathBuf};
@@ -159,18 +160,106 @@ fn an_open_cutoff_needs_zero_so_one_millimetre_is_the_gap_on_either_side() {
     }
 }
 
+fn built(h: &H) -> usize {
+    h.state().state.checks_cache.separation.built()
+}
+
+fn set_side(h: &mut H, name: &str, side: WireSide) {
+    let st = &mut h.state_mut().state;
+    let e = camcraft_app::model::find_by_name(&st.world, name).expect("the operation");
+    let mut params = camcraft_app::model::operation_of(&st.world, &e).expect("its definition").params;
+    let OpParams::WireContour(w) = &mut params else { panic!("a Wire Contour") };
+    w.side = side;
+    st.pending.push_back(CommandKind::EditOperationParams { name: name.into(), params });
+    st.settle();
+    h.run();
+}
+
+fn suppress(h: &mut H, suppressed: bool) {
+    let st = &mut h.state_mut().state;
+    st.pending.push_back(CommandKind::SuppressOperation { name: "Punch1".into(), suppressed });
+    st.settle();
+    h.run();
+}
+
 #[test]
-fn the_gap_is_computed_once_for_each_edit_revision_and_replaced_not_grown() {
-    let (_fixture, mut h) = punch("cache");
+fn a_still_frame_builds_nothing_and_a_revision_bump_without_an_input_change_builds_nothing() {
+    let (_fixture, mut h) = punch("still");
     choose_classic(&mut h);
     assert!(word_shown(&h));
-    let built = h.state().state.checks_cache.separation.built();
+    let b = built(&h);
     for _ in 0..10 {
         h.run();
     }
     let _ = row_of(&h);
-    assert_eq!(h.state().state.checks_cache.separation.built(), built, "no work on idle frames");
+    assert_eq!(built(&h), b, "no work on idle frames");
+    h.state_mut().state.doc_version += 1;
+    h.run_steps(3);
+    let _ = row_of(&h);
+    assert_eq!(built(&h), b, "a bump of the edit revision alone is no input");
+    assert_eq!(h.state().state.checks_cache.separation.len(), 1, "one slot, replaced, never grown");
+}
+
+#[test]
+fn each_input_of_the_gap_rebuilds_it_once_when_it_changes() {
+    let (_fixture, mut h) = punch("inputs");
+    let b = built(&h);
+    // The post choice.
+    choose_classic(&mut h);
+    assert_eq!(built(&h), b + 1, "post chosen");
+    assert!(word_shown(&h));
+    // The stored separation.
     set_separation(&mut h, 1.0);
-    assert!(h.state().state.checks_cache.separation.built() > built, "an edit computes it again");
-    assert_eq!(h.state().state.checks_cache.separation.len(), 0, "the slot holds the current revision's gap only");
+    assert_eq!(built(&h), b + 2, "option changed");
+    assert!(!word_shown(&h));
+    set_separation(&mut h, 0.0);
+    assert_eq!(built(&h), b + 3, "option changed back");
+    // The suppressed flag of the operation.
+    suppress(&mut h, true);
+    assert_eq!(built(&h), b + 4, "operation suppressed");
+    assert!(!word_shown(&h));
+    suppress(&mut h, false);
+    assert_eq!(built(&h), b + 5, "operation unsuppressed");
+    // The post again.
+    h.state_mut().state.pending.push_back(CommandKind::SelectPostBuiltin);
+    h.state_mut().state.settle();
+    h.run();
+    assert_eq!(built(&h), b + 6, "another post chosen");
+    assert!(!word_shown(&h));
+}
+
+#[test]
+fn the_side_and_source_of_an_operation_are_inputs_of_the_gap() {
+    let (_fixture, mut h) = open("side", "cutoff-lower.camscript", &["cutoff-lower.obj"]);
+    choose_classic(&mut h);
+    assert!(!word_shown(&h), "an open cutoff accepts the default zero");
+    let b = built(&h);
+    // Left to Right stays an open cutoff: the check reads only open or closed, so nothing is built.
+    let to = if wire_side(&h) == WireSide::Left { WireSide::Right } else { WireSide::Left };
+    set_side(&mut h, "Cutoff1", to);
+    assert_eq!(built(&h), b, "an open side to the other open side is no input");
+    assert!(!word_shown(&h), "still open");
+    // A die is a closed contour: zero is now the gap.
+    set_side(&mut h, "Cutoff1", WireSide::Die);
+    assert_eq!(built(&h), b + 1, "side changed to a closed one");
+    assert!(word_shown(&h) && row_of(&h).is_some());
+}
+
+fn wire_side(h: &H) -> WireSide {
+    let st = &h.state().state;
+    let e = camcraft_app::model::find_by_name(&st.world, "Cutoff1").expect("the operation");
+    match camcraft_app::model::operation_of(&st.world, &e).expect("its definition").params {
+        OpParams::WireContour(w) => w.side,
+        _ => panic!("a Wire Contour"),
+    }
+}
+
+#[test]
+fn the_fix_names_its_setup_and_the_implicit_setup_has_none() {
+    let named = rows::IssueRow { level: Level::Note, cause: "c".into(), fix: Fix::SetSeparation("Setup2".into()) };
+    let implicit = rows::IssueRow { level: Level::Note, cause: "c".into(), fix: Fix::SetSeparation(String::new()) };
+    assert_eq!(named.subject(), Some("Setup2"));
+    assert_eq!(implicit.subject(), None);
+    assert_eq!(named.operation(), None);
+    assert_ne!(named.key(), implicit.key(), "the key tells the setups apart");
 }

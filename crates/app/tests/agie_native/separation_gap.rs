@@ -1,6 +1,6 @@
 //! #6384: the separation gap that the desktop shows before the post step is the post's own refusal.
 //! Provenance: our synthetic rectangular punch; no HSMWorks material.
-use super::*;
+use super::super::*;
 
 fn choose(world: &World, mm: f64) {
     let post = PostRef::Named(agie::POST.into());

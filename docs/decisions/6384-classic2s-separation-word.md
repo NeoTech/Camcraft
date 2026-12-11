@@ -11,8 +11,15 @@
 - The Post pane shows only the state word "Needs separation" beside the post label. The reason is a row of
   the Issues card (level Note, like "No machine"), with the fix "Set separation" that opens the setup's Post
   page, where the declared option is. The post gate stays the one binding verdict.
-- The gap is computed once for each edit revision (one slot, replaced by the next revision), as the setup
-  refusal rows are. Every input is a document command: the post choice, its script options, the operations.
+- The gap is built when its inputs change (one slot, replaced, so it never grows). The key is the inputs
+  as a value (`SeparationInputs`): the Wire Contour operations (name, suppressed, open cutoff or not,
+  setup), the post of the first active operation's setup, and that post's stored separation. It is not
+  keyed on the edit revision. The post's own default is a constant of the built-in script, so it is no
+  input. Reading the key each frame is one walk over the operations and two small lookups.
+- The row cause is the post's own refusal text, with no extra prefix. The Post pane's word and the fix
+  button name the context.
+- Limit: a program that spreads its Wire Contours over several setups is refused by the post itself (the
+  works of a group must use one setup). The check names the setup of the first active operation only.
 
 **Why.** The post default is zero, so a closed contour refused only at the post step, and nothing was
 written. The user now sees it when the post is chosen.
