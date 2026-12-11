@@ -27,6 +27,7 @@ fn dive(z0: f64, z1: f64) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
+        skipped: 0,
     }
 }
 
@@ -95,6 +96,7 @@ fn feed_dive(z0: f64, z1: f64) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
+        skipped: 0,
     }
 }
 
@@ -196,6 +198,7 @@ fn pass_in_front(x0: f64) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
+        skipped: 0,
     }
 }
 

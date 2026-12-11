@@ -96,6 +96,15 @@ fn axis4_keeps_every_axis_in_the_rotary_plane_and_skips_the_corners() {
 }
 
 #[test]
+fn skipped_stretches_count_on_the_path_and_a_complete_ride_counts_zero() {
+    // #5942: Axis4 has no pose for the vertical corners and skips them.
+    let skip = run(&boxy(), &params(DeburrAxisMode::Axis4, 45.0)).expect("the rotary ride runs");
+    assert!(skip.skipped > 0, "the corner stretches are counted: {:?}", skip.notes);
+    let whole = run(&boxy(), &params(DeburrAxisMode::Axis5, 45.0)).expect("the tilted ride runs");
+    assert_eq!(whole.skipped, 0, "every stretch has a pose: {:?}", whole.notes);
+}
+
+#[test]
 fn axis4_about_y_keeps_every_axis_square_to_the_stated_rotary() {
     // #3568: a B rotary about Y. A 60-deg cone leans 15 deg on the
     // top edges along Y (in the XZ plane); the edges along X need A.

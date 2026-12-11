@@ -180,6 +180,11 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
                 Fix::Regenerate(name),
             )
         }
+        // #5942: the path is correct but leaves edge stretches uncut.
+        Word::Incomplete => {
+            let line = st.incomplete_line().unwrap_or_default();
+            row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
+        }
         Word::Review if st.warnings > 0 => {
             op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
         }

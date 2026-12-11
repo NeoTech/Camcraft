@@ -88,7 +88,7 @@ pub mod slot_floor;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
-pub use failure::{GenFailure, failure_of};
+pub use failure::{GenFailure, failure_of, skipped_of};
 mod stamp;
 mod stamp_air_stock;
 mod stamp_6124;
