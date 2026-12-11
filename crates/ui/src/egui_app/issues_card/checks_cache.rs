@@ -82,7 +82,7 @@ pub(crate) struct ChecksCache {
     /// The trunnion and rotary refusal rows (#6185): one slot, replaced when
     /// the edit revision moves.
     pub(crate) setup_refusals: super::setup_refusals::SetupRefusals,
-    /// The Classic Cut 2S separation gap (#6384): one slot, by edit revision.
+    /// The Classic Cut 2S separation gap (#6384): one slot, replaced when its inputs change.
     pub(crate) separation: super::separation_reason::SeparationReason,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]

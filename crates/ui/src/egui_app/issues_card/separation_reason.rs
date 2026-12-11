@@ -4,7 +4,7 @@
 //! `camcraft_post::agie::separation`, read through `posting::agie::separation_gap`: the same
 //! function the export refuses with. The row is built when its inputs change (the #2238 frame-cost
 //! rule in `crates/ui/AGENTS.md`): the slot holds the inputs themselves (the active Wire Contour operations
-//! and a fingerprint of the post state), compared in place on each frame without a build. It is never
+//! and the post state as values, with no digest), compared in place on each frame without a build. It is never
 //! keyed on the edit revision. One slot, replaced, so it never grows and a document open replaces it.
 //! Provenance: our own code; no HSMWorks material.
 
@@ -15,7 +15,7 @@ use camcraft_app::posting::agie::{SeparationInputs, separation_gap_of, separatio
 use super::rows::{Fix, IssueRow, Level};
 use crate::state::State;
 
-/// The gap of one edit revision.
+/// The gap of the current inputs: one slot, replaced when they change.
 #[derive(Default)]
 pub(crate) struct SeparationReason {
     slot: Mutex<Option<(SeparationInputs, Option<Arc<IssueRow>>)>>,
