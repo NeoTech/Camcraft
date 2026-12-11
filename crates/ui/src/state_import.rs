@@ -234,6 +234,7 @@ impl State {
                     .with_step_source(command.step_source)
                     .with_source(command.source)
                     .with_source_faces(command.source_faces)
+                    .with_threads(command.threads)
             }) {
                 Ok(update) => {
                     let summary = update.summary();

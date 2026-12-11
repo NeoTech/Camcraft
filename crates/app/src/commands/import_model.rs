@@ -40,6 +40,9 @@ pub struct ImportModel {
     /// SolidCraft's face names over the facets of a `.sc` design (#3915,
     /// `import::Graded::source_faces`). `None` otherwise.
     pub source_faces: Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>>,
+    /// The modeled threads of a STEP file (#6374, `import::Graded::threads`),
+    /// matched to the tables at landing. A record only. `None` otherwise.
+    pub threads: Option<std::sync::Arc<crate::modeled_threads::ThreadRecord>>,
 }
 
 impl ImportModel {
@@ -163,6 +166,7 @@ impl ImportModel {
         cmd.hole = graded.open;
         cmd.step_source = graded.step_source;
         cmd.source_faces = graded.source_faces;
+        cmd.threads = graded.threads.map(|scan| std::sync::Arc::new(crate::modeled_threads::ThreadRecord::of_scan(&scan)));
         cmd
     }
 
@@ -179,6 +183,7 @@ impl ImportModel {
             step_source: None,
             source: None,
             source_faces: None,
+            threads: None,
         }
     }
 
@@ -310,6 +315,7 @@ impl Command for ImportModel {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
+        crate::modeled_threads::set(world, &entity, self.threads.as_ref());
     }
 
     fn invert(&self, world: &World) {

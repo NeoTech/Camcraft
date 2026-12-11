@@ -1,0 +1,215 @@
+//! #6374 (S3): the modeled threads of a STEP model ride the commands that
+//! land facets. The import lands the record; delete and undo bring it back
+//! as it sat; a duplicate copies it; an update from a file takes the record
+//! of the new import (or drops the old one) and undo restores it; an update
+//! that reshapes the same facets (a repair) keeps it with its facet ranges
+//! void. Each find is matched to the thread tables, and the state word and
+//! the cause follow plan 6.5.
+//! Provenance: our own pins over hand-made finds of an M8x1.25 thread.
+
+use std::sync::Arc;
+
+use camcraft_app::commands::{DeleteEntity, DuplicateModel, History, ImportModel, UpdateModel};
+use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::modeled_threads::{ModeledThread, Read, ThreadRecord, raw, read};
+use camcraft_app::world::new_world;
+use camcraft_app::{model, step_source};
+use camcraft_geometry::thread_scan::{FoundThread, ScanHand, ScanState, ThreadScan};
+use flecs_ecs::prelude::World;
+
+fn mesh() -> camcraft_app::geometry::Mesh {
+    cube(Point3::ZERO, Point3::new(2.0, 3.0, 4.0))
+}
+
+/// An M8x1.25 thread of 12 turns, through, cleanly measured.
+fn thread() -> FoundThread {
+    FoundThread {
+        solid: 0,
+        axis_origin: [5.0, 5.0, 0.0],
+        axis_dir: [0.0, 0.0, 1.0],
+        major_mm: 8.17,
+        minor_mm: 6.78,
+        bottom: 0.0,
+        top: 15.0,
+        through: true,
+        ends: ["open".to_owned(), "open".to_owned()],
+        pitch_mm: Some(1.25),
+        starts: 1,
+        hand: Some(ScanHand::Right),
+        flank_deg: Some(60.0),
+        turns: Some(12.0),
+        causes: Vec::new(),
+        not_replaceable: None,
+        unverified: Vec::new(),
+        thread_facets: vec![0..4],
+        end_facets: vec![4..6],
+    }
+}
+
+fn record(finds: Vec<FoundThread>) -> Arc<ThreadRecord> {
+    Arc::new(ThreadRecord::of_scan(&ThreadScan { state: ScanState::Complete, assumed_mm: None, finds }))
+}
+
+fn land(world: &World, history: &mut History, rec: Option<Arc<ThreadRecord>>) {
+    let mut cmd = ImportModel::from_mesh("part", mesh());
+    cmd.step_source = Some("ISO-10303-21;".to_owned());
+    cmd.threads = rec;
+    history.execute(world, cmd);
+}
+
+fn entity(world: &World, name: &str) -> flecs_ecs::prelude::Entity {
+    model::find_by_name(world, name).expect("the model")
+}
+
+/// The record and whether its facet ranges are true, or a word for the other reads.
+fn seen(world: &World, name: &str) -> (&'static str, Option<(Arc<ThreadRecord>, bool)>) {
+    match read(world, &entity(world, name)) {
+        Read::NotStep => ("not_step", None),
+        Read::Missing => ("missing", None),
+        Read::Record { record, ranges_valid } => ("record", Some((record, ranges_valid))),
+    }
+}
+
+#[test]
+fn an_import_lands_the_record_current_and_a_model_without_step_text_is_not_step() {
+    let world = new_world();
+    let mut h = History::default();
+    land(&world, &mut h, Some(record(vec![thread()])));
+    let (word, rec) = seen(&world, "part");
+    assert_eq!(word, "record");
+    let (rec, valid) = rec.expect("a record");
+    assert!(valid, "landed with its own facets");
+    assert_eq!(rec.threads.len(), 1);
+    assert_eq!(rec.threads[0].label, "M8x1.25");
+    assert_eq!(rec.threads[0].state(), "ready");
+    assert!(rec.threads[0].cause.is_empty());
+
+    // STEP text and no record: threads not checked.
+    let mut cmd = ImportModel::from_mesh("bare", mesh());
+    cmd.step_source = Some("ISO-10303-21;".to_owned());
+    h.execute(&world, cmd);
+    assert_eq!(seen(&world, "bare").0, "missing");
+    // No STEP text: nothing to scan.
+    h.execute(&world, ImportModel::from_mesh("stl", mesh()));
+    assert_eq!(seen(&world, "stl").0, "not_step");
+}
+
+#[test]
+fn each_find_is_matched_to_the_tables_and_named_by_its_state() {
+    let with = |edit: &dyn Fn(&mut FoundThread)| {
+        let mut f = thread();
+        edit(&mut f);
+        ModeledThread::new(0, f)
+    };
+    let ok = with(&|_| {});
+    assert_eq!((ok.label.as_str(), ok.state(), ok.cause.as_str()), ("M8x1.25", "ready", ""));
+
+    let left = with(&|f| f.hand = Some(ScanHand::Left));
+    assert_eq!((left.state(), left.cause.as_str()), ("left_hand", "left-hand thread"));
+    assert!(left.label.ends_with("LH"), "{}", left.label);
+
+    // Three turns of M5x0.8 read as M5x0.8 and No.10-32 UNF (plan 6.4).
+    let two = with(&|f| {
+        (f.pitch_mm, f.major_mm, f.minor_mm, f.turns) = (Some(0.8), 5.0, 4.134, Some(3.0));
+    });
+    assert_eq!(two.state(), "not_recognized");
+    assert_eq!(two.label, "ambiguous: M5x0.8 or No.10-32 UNF");
+    assert_eq!(two.cause, "not recognized: two or more standard sizes fit");
+
+    let none = with(&|f| f.pitch_mm = Some(1.10));
+    assert_eq!((none.state(), none.label.as_str()), ("not_recognized", "\u{d8}8.17 x 1.10, right-hand"));
+    assert_eq!(none.cause, "not recognized: fits no standard size");
+
+    let unverified = with(&|f| f.unverified = vec!["tapered thread".to_owned(), "partial thread".to_owned()]);
+    assert_eq!((unverified.state(), unverified.cause.as_str()), ("not_verified", "not verified: tapered thread, partial thread"));
+
+    // A class B2 reason beats the others.
+    let cut = with(&|f| {
+        f.not_replaceable = Some("cut by another feature".to_owned());
+        f.unverified = vec!["partial thread".to_owned()];
+        f.hand = Some(ScanHand::Left);
+    });
+    assert_eq!((cut.state(), cut.cause.as_str()), ("not_replaceable", "cut by another feature"));
+
+    // No helix: no size to match, and no bore can be built.
+    let bare = with(&|f| {
+        (f.pitch_mm, f.hand, f.turns, f.flank_deg) = (None, None, None, None);
+        f.not_replaceable = Some("thread profile not measured".to_owned());
+    });
+    assert_eq!((bare.state(), bare.label.as_str()), ("not_replaceable", "\u{d8}8.17, helix not measured"));
+}
+
+#[test]
+fn a_delete_and_its_undo_bring_the_record_back_as_it_sat() {
+    let world = new_world();
+    let mut h = History::default();
+    land(&world, &mut h, Some(record(vec![thread(), thread()])));
+    let before = raw(&world, &entity(&world, "part")).expect("a record");
+    h.execute(&world, DeleteEntity::new(&world, "part").expect("delete"));
+    assert!(model::find_by_name(&world, "part").is_none());
+    assert!(h.undo(&world));
+    let after = raw(&world, &entity(&world, "part")).expect("the record is back");
+    assert_eq!((after.rev, after.len), (before.rev, before.len));
+    assert_eq!(after.record, before.record);
+    assert!(step_source::of(&world, &entity(&world, "part")).is_some());
+    assert!(matches!(seen(&world, "part"), ("record", Some((_, true)))));
+}
+
+#[test]
+fn a_duplicate_copies_the_record_and_a_stale_record_stays_stale_on_the_copy() {
+    let world = new_world();
+    let mut h = History::default();
+    land(&world, &mut h, Some(record(vec![thread()])));
+    h.execute(&world, DuplicateModel::new(&world, "part", Some("copy")).expect("duplicate"));
+    let (word, rec) = seen(&world, "copy");
+    assert_eq!(word, "record");
+    let (copied, valid) = rec.expect("a record");
+    assert!(valid, "the copy has the same facets");
+    assert_eq!(copied.threads.len(), 1);
+
+    // A repair makes the source stale; its copy is stale too.
+    h.execute(&world, UpdateModel::new(&world, "part", mesh()).expect("repair").keeping_fidelity());
+    assert!(matches!(seen(&world, "part"), ("record", Some((_, false)))));
+    h.execute(&world, DuplicateModel::new(&world, "part", Some("stale")).expect("duplicate"));
+    assert!(matches!(seen(&world, "stale"), ("record", Some((_, false)))), "the ranges were void already");
+    assert_eq!(seen(&world, "stale").1.expect("record").0.threads.len(), 1, "its zones stay");
+}
+
+#[test]
+fn an_update_takes_the_record_of_the_new_import_and_undo_restores_the_old_one() {
+    let world = new_world();
+    let mut h = History::default();
+    land(&world, &mut h, Some(record(vec![thread()])));
+    let two = record(vec![thread(), thread()]);
+    let update = |rec: Option<Arc<ThreadRecord>>| {
+        UpdateModel::new(&world, "part", mesh()).expect("update").with_step_source(Some("ISO-10303-21;".to_owned())).with_threads(rec)
+    };
+    h.execute(&world, update(Some(Arc::clone(&two))));
+    let (rec, valid) = seen(&world, "part").1.expect("a record");
+    assert!(valid && rec.threads.len() == 2, "the new import's record, true for its facets");
+    assert!(h.undo(&world));
+    let (rec, valid) = seen(&world, "part").1.expect("the old record");
+    assert!(valid && rec.threads.len() == 1, "undo restores the old record and its stamp");
+    assert!(h.redo(&world));
+    assert_eq!(seen(&world, "part").1.expect("record").0.threads.len(), 2);
+
+    // An update that states no record drops the old one: threads not checked.
+    let mut h2 = History::default();
+    h2.execute(&world, update(None));
+    assert_eq!(seen(&world, "part").0, "missing");
+    assert!(h2.undo(&world));
+    assert_eq!(seen(&world, "part").1.expect("record").0.threads.len(), 2);
+}
+
+#[test]
+fn an_update_that_keeps_the_fidelity_keeps_the_record_with_void_ranges_and_undo_makes_them_true_again() {
+    let world = new_world();
+    let mut h = History::default();
+    land(&world, &mut h, Some(record(vec![thread()])));
+    h.execute(&world, UpdateModel::new(&world, "part", mesh()).expect("repair").keeping_fidelity());
+    let (rec, valid) = seen(&world, "part").1.expect("the record stays");
+    assert!(!valid, "other facets landed: the ranges are void");
+    assert_eq!(rec.threads.len(), 1, "the zone stands");
+    assert!(h.undo(&world));
+    assert!(matches!(seen(&world, "part"), ("record", Some((_, true)))));
+}

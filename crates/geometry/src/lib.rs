@@ -66,3 +66,5 @@ pub mod source_follow;
 pub mod source_chains;
 // #6374: a modeled through thread replaced by a plain bore (pure facets).
 pub mod thread_plug;
+// #6374: the modeled threads a STEP import found (plain data).
+pub mod thread_scan;

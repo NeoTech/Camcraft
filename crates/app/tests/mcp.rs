@@ -14,6 +14,7 @@
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
 //! app::mcp::tool_catalog_tools (#3543).
+//! #6374 adds app::modeled_threads, app::project (modeled_threads_dto) and app::mcp::thread_tools.
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
 
@@ -68,6 +69,9 @@ mod laser_profile;
 mod model_groups;
 #[path = "mcp/model_duplicate.rs"]
 mod model_duplicate;
+// #6374: list_threads, the modeled threads that a STEP import found.
+#[path = "mcp/model_threads.rs"]
+mod model_threads;
 #[path = "mcp/pattern_folder.rs"]
 mod pattern_folder;
 #[path = "mcp/pattern_folder_law.rs"]

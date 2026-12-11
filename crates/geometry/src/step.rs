@@ -1,20 +1,15 @@
-//! STEP model import (#917): the kernel reads every solid and every sheet of
-//! the file (`camcraft_kernel::solidcore_step::import_step_model`) and
-//! meshes each solid with the machining mesh (watertight, outward,
-//! deviation measured) and each sheet with its open boundary allowed, at the
-//! importer's chord cap; a model over the facet budget is meshed again at a
-//! coarser chord, and so is a model whose edges lie off their surfaces past
-//! the chord in a file that states a tolerance (at twice it, at most
-//! 0.02 mm, #2976); the chord it was made at is handed out (#864, #1054).
-//! Every kernel refusal keeps its reason.
-//! Provenance: our own glue over camcraft-kernel's public API (solidcore-step
-//! reads ISO 10303-21/-42 from the public standards, Apache-2.0); no
-//! HSMWorks material consulted.
+//! STEP model import (#917): the kernel reads every solid and sheet of the file and meshes each solid
+//! (machining mesh: watertight, outward, deviation measured) and sheet (open boundary allowed) at the
+//! importer's chord cap, coarser when the facet budget (#864, #1054) or the edge gaps of a file that
+//! states a tolerance (twice it, at most 0.02 mm, #2976) need it; the chord is handed out. Every kernel
+//! refusal keeps its reason. The final meshes are scanned once for modeled threads ([`threads`], #6374).
+//! Provenance: our own glue over camcraft-kernel's public API (solidcore-step reads ISO 10303-21/-42 from the public standards, Apache-2.0); no HSMWorks material consulted.
 
 use crate::geometry::Mesh;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod refusal;
+#[cfg(not(target_arch = "wasm32"))] mod threads;
 
 /// Why a STEP file gave no mesh.
 #[derive(Debug, thiserror::Error)]
@@ -57,6 +52,8 @@ pub struct StepMesh {
     /// mesh then has walls missing there: a caller lands it incomplete or
     /// refuses it, never as a whole model.
     pub open: Option<String>,
+    /// The modeled threads, scanned once on the final meshes (#6374); `None` until scanned.
+    pub threads: Option<crate::thread_scan::ThreadScan>,
     /// Whether the chord was made coarser because the model's edges lie off
     /// their surfaces (#2976); its note is then the first of `notes`.
     pub loosened: bool,
@@ -203,7 +200,7 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
         }
         if total <= budget {
             let gap_note = loosened.then(|| import.edge_gap.loose_note(chord));
-            return finish(&import, &meshes, chord, &holes, gap_note, loosened && !budget_coarsened);
+            return finish(&import, &meshes, chord, &holes, gap_note, loosened && !budget_coarsened).map(|read| threads::attach(read, &import, &meshes, &stop));
         }
         // Facets fall about as the chord rises; `total` may be a lower bound
         // (the count stops at the budget), so the chord at least doubles.
@@ -270,6 +267,7 @@ fn finish(
         deviation_mm,
         notes,
         open,
+        threads: None,
         loosened,
         file_tolerance,
         length_units_mm: import.length_units_mm.clone(),

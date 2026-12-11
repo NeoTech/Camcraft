@@ -3,6 +3,7 @@
 //!
 //! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::model_group, app::shared_geometry, app::operation, app::schema, geometry::geometry::stock, tools::tools, app::units, app::world,
 //! app::pick::model_plane, app::commands::align_model (#4565).
+//! #6374: app::modeled_threads, app::commands (import_model, update_model, delete_entity, duplicate_model).
 
 #[path = "commands_undo/model_groups.rs"]
 mod model_groups;
@@ -11,6 +12,9 @@ mod model_groups;
 mod shared_geometry;
 #[path = "commands_undo/model_duplicate.rs"]
 mod model_duplicate;
+// #6374: the modeled threads of a STEP model ride the commands that land facets.
+#[path = "commands_undo/model_threads.rs"]
+mod model_threads;
 
 // #4565: one model's picked face onto the setup Z plane - the solve.
 #[path = "commands_undo/model_z_solve.rs"]
