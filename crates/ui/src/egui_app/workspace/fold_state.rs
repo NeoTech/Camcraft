@@ -2,12 +2,11 @@
 //! pane still says, as text with a glyph, what the user must act on. The
 //! Browser chip counts the operations that need work; the Properties chip
 //! names the state of the open operation in the words decided on #4245
-//! ("Up to date", "Needs regenerate"). Both read the same live sources as
+//! ("Up to date", "Stale"); the reasons are rows of the Issues card (#6185). Both read the same live sources as
 //! the tree and the operation page (`status_of`, `tool_problem_of`).
 //! Provenance: our own code; no HSMWorks material involved.
 
 use camcraft_app::model;
-use camcraft_app::operation;
 use camcraft_ui_kit::fold::{ChipState, ChipTone};
 
 use crate::egui_app::shell::Tab;
@@ -74,27 +73,23 @@ pub(crate) fn properties_state(state: &State) -> Option<ChipState> {
     let st = OperationState::of(w, &e);
     let count = st.warning_count_text();
     Some(match st.word {
-        Word::Blocked => chip(ChipTone::Attention, "Blocked", st.blocked.clone().unwrap_or_default()),
-        // #4480: the reason rides the tooltip, as the blocked reason does.
-        Word::Failed => chip(ChipTone::Attention, "Failed", st.failure.clone().unwrap_or_default()),
+        // #6185: the chip is the word; every reason is a row of the Issues card.
+        Word::Blocked => chip(ChipTone::Attention, "Blocked", ""),
+        Word::Failed => chip(ChipTone::Attention, "Failed", ""),
         Word::UpToDate => chip(ChipTone::Ok, "Up to date", ""),
-        Word::PostRefused => chip(ChipTone::Attention, format!("Post refused \u{b7} {count}"), st.refusal_line().unwrap_or_default()),
+        Word::PostRefused => chip(ChipTone::Attention, format!("Post refused \u{b7} {count}"), ""),
         Word::Review => chip(
             ChipTone::Attention,
             if count.is_empty() { "Review".to_owned() } else { format!("Review \u{b7} {count}") },
             "",
         ),
-        Word::Stale => chip(
-            ChipTone::Attention,
-            "Needs regenerate",
-            operation::stale_reason(w, &e).unwrap_or_default(),
-        ),
+        Word::Stale => chip(ChipTone::Attention, "Stale", ""),
         Word::Never => chip(ChipTone::Attention, "Not generated", ""),
     })
 }
 
-/// What the pill of a folded pane that shows `tab` names besides its
-/// title (#5230): the open operation of Properties.
+/// What the header strip of a folded pane that shows `tab` names besides
+/// its title (#5230, #5888): the open operation of Properties.
 pub(crate) fn subject(state: &State, tab: &Tab) -> Option<String> {
     match (tab, &state.ui_target) {
         (Tab::Properties, UiTarget::Operation(name)) => Some(name.clone()),
@@ -102,7 +97,7 @@ pub(crate) fn subject(state: &State, tab: &Tab) -> Option<String> {
     }
 }
 
-/// The state line for the chip of a folded pane that shows `tab`.
+/// The state line on the header strip of a folded pane that shows `tab`.
 pub(crate) fn of(state: &State, tab: &Tab) -> Option<ChipState> {
     match tab {
         Tab::Browser => browser_state(state),

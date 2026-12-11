@@ -98,10 +98,38 @@ impl OperationState {
         if self.refusing > 0 { format!("{count}, {} stop the post", self.refusing) } else { count }
     }
 
+    /// The one state word of the operation page's status band (#5502):
+    /// "Never generated", "Up to date", "Needs regenerate", "Review", "Post
+    /// refused", "Failed" or "Blocked".
+    #[must_use]
+    pub fn headline(&self) -> &'static str {
+        match self.word {
+            Word::Never => "Never generated",
+            Word::UpToDate => "Up to date",
+            Word::Stale => "Needs regenerate",
+            Word::Review => "Review",
+            Word::PostRefused => "Post refused",
+            Word::Failed => "Failed",
+            Word::Blocked => "Blocked",
+        }
+    }
+
     /// The explanation of a refusal: how many of the warnings stop the post.
     #[must_use]
     pub fn refusal_line(&self) -> Option<String> {
         (self.word == Word::PostRefused)
             .then(|| format!("{} of {} warnings stop the post", self.refusing, self.warnings))
     }
+}
+
+/// #6108: the operation's estimated time, "est 0:48", by the tool list's
+/// law (`camcraft_app::op_time`). Only a current word (up to date, review,
+/// post refused) shows one; a stale, failed, blocked or never-generated
+/// operation shows no time, not 0.
+#[must_use]
+pub fn estimate_text(w: &World, e: &Entity, word: Word) -> Option<String> {
+    if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
+        return None;
+    }
+    camcraft_app::op_time::estimate(w, e).map(|t| format!("est {}", camcraft_app::op_time::clock(t.secs())))
 }
