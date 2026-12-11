@@ -75,7 +75,7 @@ pub struct ModeledThreadsDto {
     pub not_checked: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assumed_mm: Option<f64>,
-    #[serde(default)]
+    /// Required: a record with no list of finds is not a record that found none.
     pub threads: Vec<FoundDto>,
 }
 
@@ -208,7 +208,9 @@ impl ModeledThreadsDto {
 /// record is dropped with a logged note.
 pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<ModeledThreadsDto>, D::Error> {
     let value = serde_json::Value::deserialize(d)?;
-    match serde_json::from_value::<ModeledThreadsDto>(value) {
+    // A list would read as a struct in field order: only an object is a record.
+    let parsed = if value.is_object() { serde_json::from_value::<ModeledThreadsDto>(value) } else { Err(serde::de::Error::custom("not an object")) };
+    match parsed {
         Ok(dto) => Ok(Some(dto)),
         Err(e) => {
             tracing::warn!("project: a modeled-thread record does not read ({e}); it is dropped");
