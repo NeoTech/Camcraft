@@ -81,7 +81,7 @@ fn setup_arc_ramp_job() -> Client {
             "stepdown": 4.575,
             "entry": "ramp",
             "lead": { "linear": null, "arc": { "radius": 20.0 } },
-            "links": { "approach": { "ramp_angle": 3.0 } },
+            "links": { "level": "clearance", "approach": { "ramp_angle": 3.0 } },
             "tolerance": 0.01
         }
     }));
