@@ -192,7 +192,8 @@ fn a_twin_item_maps_to_the_kernel_item_field_by_field() {
     input.check().expect("the kernel takes the batch");
     for (t, k) in items.iter().zip(&input.items) {
         assert_eq!(*k, cut_item(t));
-        assert_eq!((k.a, k.b, k.r, k.flank, k.margin, k.ball), (t.tile.a, t.tile.b, t.tile.r, t.tile.flank, t.tile.margin, t.tile.ball));
+        assert_eq!((k.a, k.b, k.r, k.flank, k.margin, k.kind), (t.tile.a, t.tile.b, t.tile.r, t.tile.flank, t.tile.margin, t.tile.kind));
+        assert_eq!((k.cot, k.corner, k.shank), (t.tile.cot, t.tile.corner, t.tile.shank));
         assert_eq!((k.base, k.lo, k.hi), (t.base, t.lo, t.hi));
     }
 }

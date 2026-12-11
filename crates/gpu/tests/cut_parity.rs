@@ -14,17 +14,30 @@ use std::time::Instant;
 
 use camcraft_gpu::{
     cut_cpu, cut_or_cpu, cut_or_cpu_on, gpu_required, shared_device, spot_check, spot_probes, CutError, CutGrid,
-    CutInput, CutItem, CutKernel, CutPath, CUT_WAIT,
+    CutInput, CutItem, CutKernel, CutPath, CUT_WAIT, KIND_BALL, KIND_FLAT,
 };
 
 const BALL: &str = include_str!("fixtures/cut_twin_ball_2627.txt");
 const FLAT: &str = include_str!("fixtures/cut_twin_flat_2627.txt");
 const BALL_ARC: &str = include_str!("fixtures/cut_twin_ball_arc_2628.txt");
 const FLAT_ARC: &str = include_str!("fixtures/cut_twin_flat_arc_2628.txt");
+// #2628: the other tools of the twin
+const TAPER: &str = include_str!("fixtures/cut_twin_taper_2628.txt");
+const DRILL: &str = include_str!("fixtures/cut_twin_drill_2628.txt");
+const BULL: &str = include_str!("fixtures/cut_twin_bull_2628.txt");
+const SHANKED: &str = include_str!("fixtures/cut_twin_shanked_2628.txt");
 
 /// Every fixture, with whether its chords stand for arcs (#2628).
-const FIXTURES: [(&str, &str, bool); 4] =
-    [(BALL, "ball", false), (FLAT, "flat", false), (BALL_ARC, "ball arc", true), (FLAT_ARC, "flat arc", true)];
+const FIXTURES: [(&str, &str, bool); 8] = [
+    (BALL, "ball", false),
+    (FLAT, "flat", false),
+    (BALL_ARC, "ball arc", true),
+    (FLAT_ARC, "flat arc", true),
+    (TAPER, "taper", false),
+    (DRILL, "drill", false),
+    (BULL, "bull", false),
+    (SHANKED, "shanked", false),
+];
 
 struct Fixture {
     input: CutInput,
@@ -63,10 +76,13 @@ fn fixture(text: &str) -> Fixture {
                 r: hex(t[7]),
                 flank: hex(t[8]),
                 margin: hex(t[9]),
-                ball: t[10] == "1",
+                kind: int(t[10]),
                 base: [int(t[11]), int(t[12]), int(t[13])],
                 lo: [int(t[14]), int(t[15]), int(t[16])],
                 hi: [int(t[17]), int(t[18]), int(t[19])],
+                cot: hex(t[20]),
+                corner: hex(t[21]),
+                shank: hex(t[22]),
             }),
             "twin" => twin = Some(u64::from_str_radix(t[1], 16).unwrap_or_else(|_| panic!("bad hash {line}"))),
             "t" => {
@@ -166,7 +182,10 @@ fn an_edge_only_chord_is_checked_at_its_deepest_cell() {
             r: 0.6,
             flank: 0.0,
             margin: 0.05,
-            ball: true,
+            kind: KIND_BALL,
+            cot: 0.0,
+            corner: 0.0,
+            shank: 0.0,
             base: [8, 8, 8],
             lo: [0, 0, 0],
             hi: [7, 7, 7],
@@ -201,7 +220,10 @@ fn a_wrong_texel_at_a_fixed_lattice_place_fails_the_spot_check() {
             r: 0.6,
             flank: 0.0,
             margin: 0.05,
-            ball: true,
+            kind: KIND_BALL,
+            cot: 0.0,
+            corner: 0.0,
+            shank: 0.0,
             base: [2, 2, 2],
             lo: [0, 0, 0],
             hi: [1, 1, 1],
@@ -295,7 +317,10 @@ fn synthetic(ball: bool) -> CutInput {
                         r: r as f32,
                         flank: flank as f32,
                         margin: (margin as f32) * (1.0 + f32::EPSILON),
-                        ball,
+                        kind: if ball { KIND_BALL } else { KIND_FLAT },
+                        cot: 0.0,
+                        corner: 0.0,
+                        shank: 0.0,
                         base: bk.map(|v| (v * 8) as i32),
                         lo: std::array::from_fn(|i| local(i, c[i].0)),
                         hi: std::array::from_fn(|i| local(i, c[i].1)),
