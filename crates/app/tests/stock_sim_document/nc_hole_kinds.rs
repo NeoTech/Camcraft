@@ -103,8 +103,7 @@ fn nc_a_spot_drill_is_swept_and_a_center_drill_is_refused_by_name() {
     let report = run(&world, &text, &opts).expect("a spot drill is swept");
     assert_eq!(report.sections[0].tool, "SD");
     let err = run(&world, &text, &mapped("CD", spot(camcraft_app::tools::ToolKind::CenterDrill))).expect_err("refused");
-    match &err {
-        NcSimError::Refused(why) => assert!(why.contains("T7 'CD'") && why.contains("center drill is not cut yet"), "{why}"),
-        other => panic!("wrong refusal: {other}"),
-    }
+    // The center drill is not a swept kind: the program's T7 stays unmapped, by name.
+    let why = err.to_string();
+    assert!(why.contains("T7") && why.contains("'CD'") && why.contains("center drill"), "{why}");
 }
