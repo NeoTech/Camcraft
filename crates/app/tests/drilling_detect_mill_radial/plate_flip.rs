@@ -88,7 +88,7 @@ fn holes_of(d: &DetectedHoles) -> Vec<camcraft_app::drilling::Hole> {
 }
 
 #[test]
-fn a_drill_op_lists_the_same_fourteen_holes_on_both_setups() {
+fn a_drill_op_lists_the_same_nine_holes_on_both_setups() {
     for flipped in [false, true] {
         let d = detect(flipped, OpType::Drill);
         let holes = holes_of(&d);

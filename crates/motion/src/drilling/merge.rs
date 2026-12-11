@@ -2,7 +2,7 @@
 
 use super::chain::split;
 use super::cylinder::{cmp64, hypot};
-use super::counterbore::{Counterbore, Wide};
+use super::counterbore::{wider, Counterbore, Wide};
 use super::hole::{CrossHole, Hole};
 use super::recognize::{Found, FIT_TOL, MERGE_DXY};
 use crate::cl::lattice;
@@ -161,7 +161,7 @@ fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<(Hole, (bool, bool), Option
                     && holes[j].floor_z <= h.entry_z + 1e-6
                 {
                     used[j] = true;
-                    if holes[j].radius > wide.radius {
+                    if wider(&wide, &Wide::of(&holes[j])) {
                         wide = Wide::of(&holes[j]);
                     }
                     h = Hole {

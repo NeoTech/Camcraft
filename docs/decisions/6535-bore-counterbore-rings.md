@@ -18,8 +18,9 @@ cannot reach them), on the flipped setup they are at the mouth.
 **Why.** The Bore op can bore a ring it can see. Keeping the fold for the
 Drill op leaves toolpaths byte-identical for jobs that already worked.
 
-**Dropped.** Adding ring fields to `Hole` (165 construction sites, and every
-Drill record would change). Listing rings for a Drill op (a drill cannot cut a
+**Dropped.** Adding ring fields to `Hole` (about 200 lines with `Hole {` in `crates`:
+`git grep -n -w Hole -- crates | grep -c 'Hole {'`, and every Drill record
+would change). Listing rings for a Drill op (a drill cannot cut a
 D9 ring). Pocket recognition of the ring (a ring is a bore step, not a
 cavity; not changed here).
 
