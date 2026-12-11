@@ -2353,9 +2353,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 max_tilt_deg: Some(*max_tilt_deg),
             };
             let run = |q: &Finish3DParams| if is_ladder {
-                crate::multiaxis::swarf5d_advanced(&material.facets, q, &axis, passes)
+                crate::multiaxis::swarf5d_advanced(&material.facets, q, &axis, &shank_of(&tool), passes)
             } else {
-                crate::multiaxis::swarf5d(&material.facets, q, &axis)
+                crate::multiaxis::swarf5d(&material.facets, q, &axis, &shank_of(&tool))
             };
             let kind = if is_ladder { "Advanced Swarf" } else { "Swarf" };
             let path = super::plunge_solid::guard_posed(
