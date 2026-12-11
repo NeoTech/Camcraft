@@ -221,15 +221,7 @@ impl ParamsDto {
                 ramp_angle: contour_links_dto(links).1,
                 links: contour_links_dto(links).2,
                 tilt: (*tilt).map(Into::into),
-                chain_overrides: chain_overrides
-                    .iter()
-                    .map(|o| ChainOverrideDto {
-                        entity: o.entity.clone(),
-                        chain: ChainIdDto(o.chain),
-                        side: o.side.map(chain_side_dto),
-                        reverse: o.reverse,
-                    })
-                    .collect(),
+                chain_overrides: chain_overrides.iter().map(ChainOverrideDto::from_op).collect(),
                 finish: finish.map(Into::into),
                 finish_feed: *finish_feed,
                 picks: PathPicksDto::from_picks(picks),
@@ -480,6 +472,7 @@ impl ParamsDto {
                 max_tilt_deg,
                 stated_axis,
                 link_style,
+                lateral_shift,
             } => ParamsDto::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -493,6 +486,8 @@ impl ParamsDto {
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
                 link_style: (*link_style).into(),
+                // #6037: 0 stays off the file (every older file's read).
+                lateral_shift: (*lateral_shift != 0.0).then_some(*lateral_shift),
             },
             OpParams::Chamfer2D {
                 width,
@@ -1731,15 +1726,7 @@ impl ParamsDto {
                 // over them.
                 links: contour_links(*level_link, *ramp_angle, links.as_ref()),
                 tilt: (*tilt).map(Into::into),
-                chain_overrides: chain_overrides
-                    .iter()
-                    .map(|o| crate::operation::ChainOverride {
-                        entity: o.entity.clone(),
-                        chain: o.chain.0,
-                        side: o.side.map(chain_side_of),
-                        reverse: o.reverse,
-                    })
-                    .collect(),
+                chain_overrides: chain_overrides.iter().map(ChainOverrideDto::to_op).collect(),
                 finish: finish.map(Into::into),
                 finish_feed: *finish_feed,
                 picks: legacy_picks(picks, links.as_ref()),
@@ -1992,6 +1979,7 @@ impl ParamsDto {
                 max_tilt_deg,
                 stated_axis,
                 link_style,
+                lateral_shift,
             } => OpParams::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -2005,6 +1993,7 @@ impl ParamsDto {
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
                 link_style: (*link_style).into(),
+                lateral_shift: lateral_shift.unwrap_or(0.0),
             },
             ParamsDto::Chamfer2D {
                 width,

@@ -416,6 +416,12 @@ pub enum OpParams {
         /// retract hop (`Lift`, the default) or the surface-riding
         /// spiral ramp (`Spiral`).
         link_style: RotaryLinkStyle,
+        /// #6037: the lateral tool shift, mm - the ball centre stands
+        /// this far along `axis x radial` beside the part axis (`+` is
+        /// the front on a vertical-tool 4th axis about +X, machine -Y),
+        /// so the contact lands on the side of the ball. 0 is the
+        /// unshifted program.
+        lateral_shift: f64,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
@@ -2192,4 +2198,24 @@ impl OpParams {
     }
 
     // (the world-feeding stamp_with stays in the parent module)
+
+    /// Per-chain side and direction overrides for operations supporting DXF
+    /// sketch chain overrides (`Contour` and `PlasmaProfile`).
+    #[must_use]
+    pub fn chain_overrides(&self) -> &[super::sel::ChainOverride] {
+        match self {
+            OpParams::Contour { chain_overrides, .. } => chain_overrides,
+            OpParams::PlasmaProfile(op) => &op.chain_overrides,
+            _ => &[],
+        }
+    }
+
+    /// Mutable access to per-chain overrides on `Contour` and `PlasmaProfile`.
+    pub fn chain_overrides_mut(&mut self) -> Option<&mut Vec<super::sel::ChainOverride>> {
+        match self {
+            OpParams::Contour { chain_overrides, .. } => Some(chain_overrides),
+            OpParams::PlasmaProfile(op) => Some(&mut op.chain_overrides),
+            _ => None,
+        }
+    }
 }

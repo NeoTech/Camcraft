@@ -235,9 +235,9 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         Some(h) if h.trim().eq_ignore_ascii_case("none") => (HolderPick::Bare, "stated"),
         Some(h) => (HolderPick::Named(h.to_owned()), "stated"),
     };
-    let cmd = AddTool::with_holder(&env.world, &name, tool, pick).map_err(cmd_err)?;
-    let (number, holder) = (cmd.number(), cmd.holder().map(str::to_owned));
-    let (note, warning) = (cmd.note(), cmd.warning());
+    let mut cmd = AddTool::with_holder(&env.world, &name, tool, pick).map_err(cmd_err)?;
+    let clamp = if catalog.is_some() { cmd.clamp_to_spindle(&env.world) } else { None };
+    let (number, holder, note, warning) = (cmd.number(), cmd.holder().map(str::to_owned), cmd.note(), cmd.warning());
     env.history.execute(&env.world, cmd);
     Ok(json!({
         "tool": name,
@@ -247,6 +247,7 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         "holder_from": holder.as_ref().map(|_| from),
         "note": note,
         "warning": warning,
+        "clamp": clamp,
     }))
 }
 
@@ -282,6 +283,7 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     let named_entry = a.get("params").and_then(Value::as_object).is_some_and(|p| p.contains_key("entry"));
     if let Some(patch) = a.get("params") {
         params = patched(&params, patch)?;
+        super::stepover_unread::refuse_unread(&params, patch)?;
     }
     let cmd = CreateOperation::with_named_entry(&env.world, &name, tool, src, params, named_entry).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
@@ -312,6 +314,7 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
         let call = json!({ "name": name, "params": fields });
         format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
     })?;
+    super::stepover_unread::refuse_unread(&next, patch)?;
     let cmd = EditOperationParams::with_named_entry(&env.world, &key, next, named_entry).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let params = model::operation_of(&env.world, &e).map(|o| project::params_to_json(&o.params));

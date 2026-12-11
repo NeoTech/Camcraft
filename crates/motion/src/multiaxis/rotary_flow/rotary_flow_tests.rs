@@ -9,7 +9,7 @@ use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{cube, Point3, Triangle};
 
 use super::super::rotary_flow_set::pass_count;
-use super::super::rotary_flow_unwrap::{align_pair, Unwrapped};
+use super::super::rotary_flow_unwrap::Unwrapped;
 use crate::tools::ToolKind;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -26,6 +26,7 @@ fn ball(d: f64) -> Tool {
         diameter: d,
         corner_r: d * 0.5,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),
@@ -77,6 +78,7 @@ fn params<'a>(tool: &'a Tool) -> RotaryFlowParams<'a> {
         plunge_feed: 100.0,
         climb: true,
         link_style: RotaryLinkStyle::Lift,
+        lateral_shift: 0.0,
     }
 }
 
@@ -287,23 +289,6 @@ fn the_pass_count_divides_the_band_and_holds_its_ceiling() {
     assert!(format!("{e}").contains("pass ceiling"), "{e}");
     let e = pass_count(1.0, 0.0).unwrap_err();
     assert!(format!("{e}").contains("collapsed"), "{e}");
-}
-
-#[test]
-fn align_pair_takes_the_nearest_whole_turn() {
-    // B answers for +0.3 rad and for +0.3 - TAU alike; the band the
-    // user picked is the one under half a turn wide.
-    let track = |dth: f64| Unwrapped {
-        th: (0..5).map(|i| i as f64 + dth).collect(),
-        v: vec![0.0; 5],
-        rho: vec![8.0; 5],
-        u: (0..5).map(|i| i as f64 / 4.0).collect(),
-    };
-    let a = track(0.0);
-    let mut b = track(0.3 - TAU);
-    let shift = align_pair(&a, &mut b, 17);
-    assert!((shift - TAU).abs() < 1e-9, "{shift}");
-    assert!((b.th[0] - 0.3).abs() < 1e-9, "{:?}", b.th);
 }
 
 /// FNV-1a over a canonical read of the program: every move's kind,
@@ -667,7 +652,7 @@ fn the_guard_still_refuses_a_move_that_sweeps_the_angled_end() {
         moves: vec![Move::new(MoveKind::Feed, p3(44.0, 8.0, 1.0), p3(30.0, 8.0, 1.0), Some(500.0))],
         ..Default::default()
     };
-    let e = prove_path(&path, &facets, &boxes, 6.0).expect_err("the sweep crosses the angled face");
+    let e = prove_path(&path, &facets, &boxes, 6.0, 0.01).expect_err("the sweep crosses the angled face");
     let msg = format!("{e}");
     assert!(msg.contains("sweeps the ball"), "{msg}");
     assert!(e.location().is_some(), "the refusal names its spot: {msg}");
