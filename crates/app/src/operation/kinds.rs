@@ -794,9 +794,7 @@ fn seed_contour(c: &Carried) -> OpParams {
         helix_radius: 1.0,
         // Turning-point blends are opt-in (M11.1 B), as on Face.
         blend_turns: false, blend_radius: None,
-        // #6548: a new Contour steps closed rings down in place where the
-        // keep-down law proves it (level link Auto); a file that states no
-        // link keeps the retract every earlier contour posted.
+        // #6548: a new Contour starts on level link Auto (a file that states none keeps Clearance).
         links: crate::links::Links { level: crate::links::Link::Auto, ..crate::links::Links::PLANAR },
         tilt: c.tilt,
         chain_overrides: Vec::new(),
