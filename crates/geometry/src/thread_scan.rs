@@ -110,10 +110,11 @@ mod tests {
     #[test]
     fn ranges_fit_refuses_empty_reversed_and_long_ranges() {
         assert!(ranges_fit(&[0..2, 3..4], 4));
-        assert!(!ranges_fit(&[0..5], 4));
-        assert!(!ranges_fit(&[2..2], 4));
-        #[allow(clippy::reversed_empty_ranges)]
-        let reversed = [3..1];
+        let long: Vec<_> = std::iter::once(0..5).collect();
+        assert!(!ranges_fit(&long, 4));
+        let empty: Vec<_> = std::iter::once(2..2).collect();
+        assert!(!ranges_fit(&empty, 4));
+        let reversed: Vec<_> = std::iter::once(std::ops::Range { start: 3, end: 1 }).collect();
         assert!(!ranges_fit(&reversed, 4));
     }
 }

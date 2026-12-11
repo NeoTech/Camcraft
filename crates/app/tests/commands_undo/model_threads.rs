@@ -41,8 +41,8 @@ fn thread() -> FoundThread {
         causes: Vec::new(),
         not_replaceable: None,
         unverified: Vec::new(),
-        thread_facets: vec![0..4],
-        end_facets: vec![4..6],
+        thread_facets: std::iter::once(0..4).collect(),
+        end_facets: std::iter::once(4..6).collect(),
     }
 }
 

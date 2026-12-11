@@ -169,7 +169,7 @@ pub fn set(world: &World, entity: &Entity, record: Option<&Arc<ThreadRecord>>) {
 /// trade it back (the undo of a delete or of an update).
 #[must_use]
 pub fn raw(world: &World, entity: &Entity) -> Option<ModeledThreads> {
-    entity.entity_view(world).try_get::<&ModeledThreads>(Clone::clone)
+    entity.entity_view(world).try_get::<&ModeledThreads>(|s| s.clone())
 }
 
 /// Put back a record that [`raw`] read, or clear it.
