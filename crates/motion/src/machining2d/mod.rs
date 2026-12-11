@@ -43,6 +43,7 @@ mod chamfer_side;
 mod chamfer_wall;
 mod circular;
 mod circular_helix;
+mod thread_lead_law;
 mod thread_mill;
 mod thread_passes;
 mod thread_ride;
@@ -146,6 +147,7 @@ mod rest2d;
 mod rest_prior;
 mod rest_prior_adaptive;
 mod rest_anchor;
+mod rest_entry;
 mod rest_rings;
 mod chord_clear;
 mod ring;
@@ -194,6 +196,8 @@ mod thread_tests;
 mod thread_pass_tests;
 #[cfg(test)]
 mod thread_starts_tests;
+#[cfg(test)]
+mod thread_lead_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub use blend::MIN_BLEND_RADIUS;
@@ -309,8 +313,9 @@ pub use trochoid_slot::{
     plan_trochoidal_slot, trochoidal_slot, TrochoidParams, TrochoidPlan, TrochoidReturn, DEFAULT_MAX_ENGAGEMENT,
     DEFAULT_MICROLIFT,
 };
+pub use thread_lead_law::boss_lead_refusal;
 pub use thread_step::resolve_thread_steps;
-pub use thread_mill::{thread_mill, PassSchedule, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
+pub use thread_mill::{thread_mill, PassSchedule, ThreadForm, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
 pub(crate) use pocket::plan_passes;
 pub(crate) use pocket_zigzag::{SeamWrap, ringed_passes as zigzag_ringed_passes};
 pub use pocket_zigzag::boundary_rings_probe;
