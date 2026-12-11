@@ -11,15 +11,18 @@
 - The Post pane shows only the state word "Needs separation" beside the post label. The reason is a row of
   the Issues card (level Note, like "No machine"), with the fix "Set separation" that opens the setup's Post
   page, where the declared option is. The post gate stays the one binding verdict.
-- The gap is built when its inputs change (one slot, replaced, so it never grows). The key is the inputs
-  as a value (`SeparationInputs`): the Wire Contour operations (name, suppressed, open cutoff or not,
-  setup), the post of the first active operation's setup, and that post's stored separation. It is not
-  keyed on the edit revision. The post's own default is a constant of the built-in script, so it is no
-  input. Reading the key each frame is one walk over the operations and two small lookups.
+- The gap is built when its inputs change (one slot, replaced, so it never grows). The key is the input
+  values (`SeparationInputs`): the active Wire Contour operations (open cutoff or not, setup), the
+  document's post and script options, and each setup's own post and own script options. Each frame
+  `same_as` compares them with the world by reference, with no clone and no digest; the owned values are
+  built on a miss only. It is not keyed on the edit revision. A setup's name and order are no input: an
+  operation that names a setup is compared with that name, and a different first setup with the same post
+  and options gives the same verdict. The post's own default is a constant of the built-in script.
 - The row cause is the post's own refusal text, with no extra prefix. The Post pane's word and the fix
   button name the context.
 - Limit: a program that spreads its Wire Contours over several setups is refused by the post itself (the
-  works of a group must use one setup). The check names the setup of the first active operation only.
+  works of a group must use one setup). The check names the setup of the first active operation in the order of the world's `each_entity` walk
+  (not `setup::operation_order`).
 
 **Why.** The post default is zero, so a closed contour refused only at the post step, and nothing was
 written. The user now sees it when the post is chosen.
