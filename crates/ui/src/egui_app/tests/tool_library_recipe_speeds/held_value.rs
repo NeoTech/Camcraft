@@ -120,3 +120,24 @@ fn a_base_row_rpm_edit_that_cannot_keep_the_held_value_is_put_back() {
     assert_eq!((draft(&mut h).rpm, draft(&mut h).feed), (8000.0, 1200.0), "a refused edit is put back, nothing is swapped");
     assert!(has_text(&h, "Refused"), "the page says the edit was refused");
 }
+
+/// The hold is drawn for a rotating tool only; a lathe tool's base rpm edit is never held.
+#[test]
+fn a_lathe_tools_base_rpm_edit_is_not_held() {
+    let mut h = shell_harness();
+    open(&mut h);
+    click_window_button(&mut h, "Hold chip load");
+    {
+        let d = draft(&mut h);
+        d.kind = 6; // turning insert: the base row still has a Spindle rpm field
+        d.rpm = 8000.0;
+        d.feed = 1200.0;
+        d.flutes = Some(3);
+    }
+    h.run_steps(3);
+    drag_base_rpm(&mut h);
+    let (rpm, feed) = (draft(&mut h).rpm, draft(&mut h).feed);
+    assert!(rpm != 8000.0, "the drag changes the base rpm");
+    assert_eq!(feed, 1200.0, "no hold applies to a lathe tool: the feed is not touched");
+    assert!(!has_text(&h, "Chip load held") && !has_text(&h, "Refused"), "no hold line on a lathe tool");
+}

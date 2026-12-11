@@ -59,3 +59,35 @@ for items of the document, and a draft in the tool library is none (a
 type switch is not a document row; "viewing is not an issue"). So the
 reason is kept here and in the hover text of the two hold buttons, which
 state the rule. Dropped: a toast (none exists) and an Issues row.
+
+**Fourth round.** Three behaviours were added after the third round.
+
+1. The base row under the table (the tool's own "Spindle rpm") keeps the
+   held value too (`recipes_held::held_base`, called from
+   `recipes_tab::draw`). A table row and the base row are one rule: an rpm
+   edit keeps the held value, or is refused by name and put back. It runs
+   for a rotating tool only, as the choice is drawn for a rotating tool
+   only; a lathe tool's base rpm edit is not held. Pinned by
+   `held_value::a_base_row_rpm_edit_keeps_the_held_chip_load_and_says_so`,
+   `held_value::a_base_row_rpm_edit_that_cannot_keep_the_held_value_is_put_back`,
+   `held_value::a_lathe_tools_base_rpm_edit_is_not_held` and, for an rpm
+   that is NaN or infinite (no drag can make one),
+   `recipes_held::tests::a_base_rpm_that_is_nan_or_infinite_is_refused_by_name_and_put_back`.
+2. A line under the choice belongs to one tool. `Notice` holds a tool
+   identity (`ToolKey`: the draft name, its tool number and whether it
+   exists yet), so another tool with the same rpm, feed and flute count
+   does not show it. The draft has no entity id. Two NEW tools with the
+   same name and the same tool number still share a line: not covered.
+   Pinned by `held_entries::a_notice_of_one_tool_is_not_shown_on_another_tool_with_the_same_numbers`,
+   `held_entries::a_notice_is_bound_to_the_tool_number_as_well_as_the_name` and, for
+   the identity being built only when the tool changes (no per-frame
+   build), `recipes_held::tests::the_tool_identity_is_built_when_the_tool_changes_and_not_while_idle`.
+3. Each tool editor tab keeps its own scroll offset (`mod.rs`, the
+   scroll area id has a salt for each tab), so the taller Recipes rows do
+   not inherit the Tool tab's offset. Pinned by
+   `tab_scroll::the_recipes_tab_does_not_inherit_the_scroll_offset_of_the_tool_tab`
+   and by `layout_window_tool_editor`.
+
+**Dropped.** A draft load counter as the tool identity (it needs a change
+at each place that loads a draft; the name, number and existence cover
+the tools of one library).

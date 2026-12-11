@@ -96,3 +96,19 @@ fn a_notice_of_one_tool_is_not_shown_on_another_tool_with_the_same_numbers() {
     assert_eq!(own.as_deref(), Some("Rpm set by tool type: 10000"), "the tool that was edited keeps its notice");
     assert_eq!(other, None, "another tool with the same numbers does not show it");
 }
+
+/// Two tools with the same name and the same numbers (two new tools) but another tool number.
+#[test]
+fn a_notice_is_bound_to_the_tool_number_as_well_as_the_name() {
+    let a = ToolUi { name: "Tool".to_owned(), number: 1, rpm: 10_000.0, feed: 900.0, flutes: Some(3), ..ToolUi::default() };
+    let b = ToolUi { number: 2, ..a.clone() };
+    let ctx = egui::Context::default();
+    let mut other = None;
+    let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
+        held::kind_switched(ui, &a, 0.0);
+        held::strip(ui, &b);
+        other = ui.data(|d| d.get_temp::<Notice>(held::notice_id())).map(|n| n.text.to_string());
+    });
+    full.textures_delta.clear();
+    assert_eq!(other, None, "the same name and numbers with another tool number does not show it");
+}

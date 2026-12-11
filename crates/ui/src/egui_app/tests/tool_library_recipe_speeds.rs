@@ -11,6 +11,7 @@
 mod held_entries;
 mod held_flutes;
 mod held_value;
+mod tab_scroll;
 
 use super::tool_library_editor::{H, click_window_button, draft, library_window, open_in_window, tool};
 use super::tool_library_recipes::mill;

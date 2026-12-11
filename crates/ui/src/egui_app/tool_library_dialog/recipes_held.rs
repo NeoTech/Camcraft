@@ -100,7 +100,7 @@ pub(crate) fn line(held: Held, feed: f64, chip_load: Option<f64>, u: Unit) -> St
 pub(crate) struct Notice {
     /// The tool whose draft the edit was made on: another tool with the same
     /// rpm, feed and flutes does not show it.
-    pub tool: Arc<str>,
+    pub tool: Arc<ToolKey>,
     pub rpm: f64,
     pub feed: f64,
     pub flutes: Option<u32>,
@@ -117,16 +117,29 @@ fn owner_id() -> egui::Id {
     egui::Id::unique("recipes_held_owner")
 }
 
-/// The identity of the draft in the editor: its name, kept as one shared
-/// text. A frame with the same tool compares in place and builds nothing; the
-/// text is made when the tool changes.
-pub(crate) fn owner(ui: &Ui, t: &ToolUi) -> Arc<str> {
-    if let Some(o) = ui.data(|d| d.get_temp::<Arc<str>>(owner_id()))
-        && *o == *t.name
+/// The identity of the draft in the editor: its name, its tool number and
+/// whether it is a tool of the document yet. The draft has no entity id.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ToolKey {
+    pub name: String,
+    pub number: u32,
+    pub exists: bool,
+}
+
+/// The identity of the draft, kept as one shared value. A frame with the same
+/// tool compares in place and builds nothing; the value is made when the tool
+/// changes.
+pub(crate) fn owner(ui: &Ui, t: &ToolUi) -> Arc<ToolKey> {
+    if let Some(o) = ui.data(|d| d.get_temp::<Arc<ToolKey>>(owner_id()))
+        && o.name == t.name
+        && o.number == t.number
+        && o.exists == t.exists
     {
         return o;
     }
-    let o: Arc<str> = t.name.as_str().into();
+    #[cfg(test)]
+    OWNER_BUILDS.with(|c| c.set(c.get() + 1));
+    let o = Arc::new(ToolKey { name: t.name.clone(), number: t.number, exists: t.exists });
     ui.data_mut(|d| d.insert_temp(owner_id(), o.clone()));
     o
 }
@@ -185,6 +198,8 @@ thread_local! {
     pub(crate) static ROW_BUILDS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// Notice texts made on this thread (none while the frames are idle).
     pub(crate) static NOTICE_BUILDS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Tool identities made on this thread (one for each tool change, none while idle).
+    pub(crate) static OWNER_BUILDS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// The (rpm, feed) of each drawn row, top down: the default row first
@@ -217,7 +232,7 @@ pub(crate) fn sync_rows(snap: &mut Vec<(f64, f64)>, t: &ToolUi) {
     snap.extend(it);
 }
 
-pub(crate) fn notice(ui: &Ui, tool: &Arc<str>, rpm: f64, feed: f64, flutes: Option<u32>, text: String) {
+pub(crate) fn notice(ui: &Ui, tool: &Arc<ToolKey>, rpm: f64, feed: f64, flutes: Option<u32>, text: String) {
     #[cfg(test)]
     NOTICE_BUILDS.with(|c| c.set(c.get() + 1));
     set_notice(ui, Notice { tool: Arc::clone(tool), rpm, feed, flutes, text: text.into() });
@@ -236,7 +251,7 @@ pub(crate) fn kind_switched(ui: &Ui, t: &ToolUi, rpm0: f64) {
 
 /// One row after the user edited its rpm (the feed as it was): keep the
 /// held value, or put the rpm back and say why.
-pub(crate) fn held_edit(ui: &Ui, who: &Arc<str>, choice: Held, before: (f64, f64, Option<u32>), row: &mut CuttingRow, u: Unit) {
+pub(crate) fn held_edit(ui: &Ui, who: &Arc<ToolKey>, choice: Held, before: (f64, f64, Option<u32>), row: &mut CuttingRow, u: Unit) {
     let (rpm0, feed0, z) = before;
     if row.rpm == rpm0 || row.feed != feed0 {
         return;
@@ -315,83 +330,4 @@ pub(crate) fn held_flutes(ui: &Ui, t: &mut ToolUi, rows0: &[(f64, f64)], z0: Opt
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const NO: Limits = Limits { max_rpm: None, max_feed: None, max_chip_load: None };
-
-    fn done(o: Outcome) -> (f64, Option<f64>) {
-        match o {
-            Outcome::Done { feed, chip_load } => (feed, chip_load),
-            Outcome::Refused(w) => panic!("refused: {w}"),
-        }
-    }
-
-    #[test]
-    fn chip_load_held_gives_120_then_60_mm_per_min() {
-        // 1000 rpm, 4 teeth, 0.03 mm/tooth is 120 mm/min.
-        let (f, fz) = done(apply(Held::ChipLoad, (1000.0, 120.0, Some(4)), 1000.0, Some(4), NO));
-        assert!((f - 120.0).abs() < 1e-9 && (fz.unwrap_or(0.0) - 0.03).abs() < 1e-12, "{f}");
-        // 2 teeth at the same chip load: 60 mm/min.
-        let (f, fz) = done(apply(Held::ChipLoad, (1000.0, 120.0, Some(4)), 1000.0, Some(2), NO));
-        assert!((f - 60.0).abs() < 1e-9 && (fz.unwrap_or(0.0) - 0.03).abs() < 1e-12, "{f}");
-    }
-
-    #[test]
-    fn feed_held_at_2000_rpm_gives_a_chip_load_of_0_015() {
-        let (f, fz) = done(apply(Held::Feed, (1000.0, 120.0, Some(4)), 2000.0, Some(4), NO));
-        assert_eq!(f, 120.0, "the held feed is not touched");
-        assert!((fz.unwrap_or(0.0) - 0.015).abs() < 1e-12, "{fz:?}");
-    }
-
-    #[test]
-    fn a_value_outside_a_limit_is_refused_by_name_not_clamped() {
-        let lim = Limits { max_rpm: Some(12_000.0), max_feed: Some(500.0), max_chip_load: None };
-        let o = apply(Held::Feed, (1000.0, 120.0, Some(4)), 20_000.0, Some(4), lim);
-        assert!(matches!(&o, Outcome::Refused(w) if w.contains("Spindle rpm") && w.contains("limit")), "{o:?}");
-        let o = apply(Held::ChipLoad, (1000.0, 120.0, Some(4)), 8000.0, Some(4), lim);
-        assert!(matches!(&o, Outcome::Refused(w) if w.contains("Feed") && w.contains("limit")), "{o:?}");
-        let lim = Limits { max_chip_load: Some(0.02), ..NO };
-        let o = apply(Held::Feed, (1000.0, 120.0, Some(4)), 1000.0, Some(2), lim);
-        assert!(matches!(&o, Outcome::Refused(w) if w.contains("Chip load")), "{o:?}");
-    }
-
-    #[test]
-    fn a_hold_that_cannot_derive_is_refused_never_swapped() {
-        let b = (1000.0, 120.0, Some(4));
-        assert!(matches!(apply(Held::ChipLoad, b, 1000.0, None, NO), Outcome::Refused(w) if w.contains("flute count")));
-        assert!(matches!(apply(Held::ChipLoad, b, 0.0, Some(4), NO), Outcome::Refused(w) if w.contains("rpm")));
-        assert!(matches!(apply(Held::ChipLoad, (0.0, 120.0, Some(4)), 500.0, Some(4), NO), Outcome::Refused(w) if w.contains("before the edit")));
-        assert!(matches!(apply(Held::Feed, b, f64::NAN, Some(4), NO), Outcome::Refused(_)));
-        assert!(matches!(apply(Held::Feed, b, -5.0, Some(4), NO), Outcome::Refused(_)));
-    }
-
-    #[test]
-    fn a_flute_edit_of_a_row_with_no_chip_load_states_the_count_and_keeps_the_feed() {
-        // Flutes were not stated: Hold chip load has nothing to hold, the count is set.
-        let o = apply(Held::ChipLoad, (1000.0, 120.0, None), 1000.0, Some(4), NO);
-        assert_eq!(done(o), (120.0, Some(0.03)));
-        // A row at rpm 0 keeps its feed through a flute edit.
-        let o = apply(Held::ChipLoad, (0.0, 120.0, Some(4)), 0.0, Some(2), NO);
-        assert_eq!(done(o), (120.0, None));
-        // An rpm edit of such a row stays refused, by name.
-        let o = apply(Held::ChipLoad, (1000.0, 120.0, None), 500.0, Some(4), NO);
-        assert!(matches!(o, Outcome::Refused(w) if w.contains("before the edit")));
-    }
-
-    #[test]
-    fn the_plain_rule_is_static_text_for_each_choice() {
-        for h in [Held::Feed, Held::ChipLoad] {
-            assert!(std::ptr::eq(rule(h), rule(h)), "one static text, no copy");
-        }
-        assert_ne!(rule(Held::Feed), rule(Held::ChipLoad));
-    }
-
-    #[test]
-    fn the_line_names_the_held_and_the_derived_value() {
-        let l = line(Held::Feed, 120.0, Some(0.015), Unit::Millimeters);
-        assert!(l.starts_with("Feed 120") && l.contains("held") && l.contains("0.0150"), "{l}");
-        let l = line(Held::ChipLoad, 60.0, Some(0.03), Unit::Millimeters);
-        assert!(l.starts_with("Chip load held") && l.contains("feed derived: 60"), "{l}");
-    }
-}
+mod tests;

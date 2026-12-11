@@ -322,8 +322,8 @@ fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32, not
     });
     ui.separator();
     help::show(ui, note);
-    // Each tab keeps its own scroll offset: a tab opens at its top, and the
-    // taller Recipes rows (#6137) do not inherit the Tool tab's offset.
+    // Each tab keeps its own scroll offset: the taller Recipes rows (#6137)
+    // do not inherit the Tool tab's offset, and a tab shows where it was left.
     let salt = match *tab {
         ToolEditorTab::Tool => 0_u8,
         ToolEditorTab::Recipes => 1,
