@@ -11,6 +11,9 @@
 
 #[path = "solidcraft_import/blend.rs"]
 mod blend;
+// #6575: designs in SolidCraft's other design units.
+#[path = "solidcraft_import/units.rs"]
+mod units;
 // #3915: the face names beside the final body.
 #[path = "solidcraft_import/names.rs"]
 mod names;
@@ -149,11 +152,11 @@ fn documents_we_cannot_read_are_refused() {
     );
     refused("container format", &fmt.build(), "container format");
     let mut doc = p.json("document.json");
-    doc["units"] = json!("in");
-    let mut inch = p.clone();
-    inch.set_json("document.json", &doc);
-    inch.rekey();
-    refused("inch", &inch.build(), "units 'in'");
+    doc["units"] = json!("yd");
+    let mut yard = p.clone();
+    yard.set_json("document.json", &doc);
+    yard.rekey();
+    refused("yard", &yard.build(), "units 'yd'");
     doc["units"] = json!("mm");
     doc["format"] = json!("freecad/1");
     let mut other = p.clone();
