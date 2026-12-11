@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use super::carry_exact::{Frame, box_span};
 use super::carry_profile::Profile;
+use super::carry_spans::{cylinder_span, intersect_with_span, joined, minus};
 use super::cut::SimOp;
 use super::dexel::Dexel;
 use super::field_arc::arc_sweeps;
@@ -18,6 +19,11 @@ use crate::geometry::Point3;
 /// One exact ray's refusal past its budget: the side-on carry falls back
 /// to the column hull on it, as on [`super::carry_exact::READ_BUDGET`].
 pub(super) const RAY_SPENT: &str = "exact side-on carry exhausted its ray budget";
+
+/// A stock mesh is read along an axis only (`steel_on_axis_line`): a
+/// slanted line is refused by name, and the tilted carry takes the
+/// column hull (#5435).
+pub(super) const SLANTED_MESH: &str = "exact carry reads a stock mesh along an axis only - not along a slanted line";
 
 pub(super) type Span = (f64, f64);
 const RAY_EPS: f64 = 0.0001;
@@ -178,6 +184,9 @@ impl History {
         }
         let mut spans = if let Some(mesh) = &self.mesh {
             let (a, d) = self.frame.ray(x, y);
+            if d.iter().filter(|v| **v != 0.0).count() != 1 {
+                return Err(SLANTED_MESH.into());
+            }
             let mut mesh_budget = MESH_RAY_BUDGET;
             let raw = mesh
                 .steel_on_axis_line(a, d, &mut mesh_budget)
@@ -257,54 +266,7 @@ impl History {
     }
 }
 
-/// Padding on a cut's reach, mm: a column on the box's edge is read.
-const REACH_PAD: f64 = 1e-6;
-
 impl Cut {
-    /// The reader's columns this cut can reach, as `[x0, x1, y0, y1]`,
-    /// never smaller than the cut: its move's box (an arc's whole circle
-    /// in its plane, the helix's travel along the normal), widened by the
-    /// tool's radius and lowered by it (a ball rides its centre path),
-    /// open up its own tool axis (the tool reaches past the stock top:
-    /// `Profile::floor` takes the whole column above the floor), through
-    /// the cut's signed permutation. Unbounded where it cannot be read.
-    pub(super) fn reach(&self) -> [f64; 4] {
-        const OPEN: [f64; 4] = [f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY];
-        let m = &self.profile.motion;
-        let (a, b) = (m.from, m.to);
-        let mut lo = [a.x.min(b.x), a.y.min(b.y), a.z.min(b.z)];
-        let mut hi = [a.x.max(b.x), a.y.max(b.y), a.z.max(b.z)];
-        if let Some(arc) = m.arc {
-            let (cu, cv) = arc.plane.center_uv(arc.center);
-            let ((au, av, aw), (bu, bv, bw)) = (arc.plane.uvw(a), arc.plane.uvw(b));
-            let rad = (au - cu).hypot(av - cv).max((bu - cu).hypot(bv - cv));
-            let (p, q) = (arc.plane.point(cu - rad, cv - rad, aw.min(bw)), arc.plane.point(cu + rad, cv + rad, aw.max(bw)));
-            for (i, (l, h)) in [(p.x, q.x), (p.y, q.y), (p.z, q.z)].into_iter().enumerate() {
-                lo[i] = lo[i].min(l);
-                hi[i] = hi[i].max(h);
-            }
-        }
-        let r = self.profile.radius.max(0.0) + REACH_PAD;
-        let lo = [lo[0] - r, lo[1] - r, lo[2] - r];
-        let hi = [hi[0] + r, hi[1] + r, f64::INFINITY];
-        let mut out = OPEN;
-        for i in 0..2 {
-            let row = self.frame.q[i];
-            let mut axes = (0..3).filter(|&j| row[j] != 0.0);
-            let (Some(j), None) = (axes.next(), axes.next()) else {
-                return OPEN;
-            };
-            let t = if i == 0 { self.frame.t.x } else { self.frame.t.y };
-            let (l, h) = if row[j] > 0.0 { (row[j] * lo[j], row[j] * hi[j]) } else { (row[j] * hi[j], row[j] * lo[j]) };
-            out[2 * i] = l + t;
-            out[2 * i + 1] = h + t;
-        }
-        if out.iter().any(|v| v.is_nan()) {
-            return OPEN;
-        }
-        out
-    }
-
     fn distance(&self, p: Point3) -> (f64, f64) {
         match &self.shape {
             Shape::Sweep(s) => (s.dist([0.0, 0.0, 1.0], p), s.residual()),
@@ -316,7 +278,9 @@ impl Cut {
     /// Ambiguous surface intervals remain material, including sub-cell skins.
     fn keep(&self, x: f64, y: f64, span: Span, budget: &mut usize, out: &mut Vec<Span>) -> Result<(), String> {
         let (p, direction) = self.frame.ray(x, y);
-        if direction[2] != 0.0 {
+        // Along the cutter's own axis: its floor. A slanted ray (#5435)
+        // takes the subdivision below, a level one the flat span.
+        if direction[0] == 0.0 && direction[1] == 0.0 {
             let floor = self.profile.floor(p.x, p.y);
             if floor == f64::INFINITY {
                 out.push(span);
@@ -332,7 +296,7 @@ impl Cut {
             }
             return Ok(());
         }
-        if self.profile.straight_flat() {
+        if direction[2] == 0.0 && self.profile.straight_flat() {
             match self.profile.flat_span(p, direction) {
                 Some(removed) => out.extend(minus(vec![span], removed)),
                 None => out.push(span),
@@ -377,65 +341,4 @@ impl Cut {
         }
         Ok(())
     }
-}
-
-fn cylinder_span(frame: Frame, cx: f64, cy: f64, r: f64, x: f64, y: f64) -> Option<Span> {
-    let (a, d) = frame.ray(x, y);
-    if d[2] != 0.0 {
-        return ((a.x - cx).hypot(a.y - cy) <= r).then_some((f64::NEG_INFINITY, f64::INFINITY));
-    }
-    let (perp, axis_a, axis_d) = if d[0] != 0.0 {
-        (a.y - cy, a.x - cx, d[0])
-    } else {
-        (a.x - cx, a.y - cy, d[1])
-    };
-    let rest = r * r - perp * perp;
-    if rest < 0.0 {
-        return None;
-    }
-    let half = rest.sqrt();
-    let (u, v) = ((-half - axis_a) / axis_d, (half - axis_a) / axis_d);
-    Some((u.min(v), u.max(v)))
-}
-
-fn intersect_with_span(spans: &[Span], bound: Span) -> Vec<Span> {
-    spans
-        .iter()
-        .filter_map(|&(a, b)| {
-            let (lo, hi) = (a.max(bound.0), b.min(bound.1));
-            (lo < hi).then_some((lo, hi))
-        })
-        .collect()
-}
-
-pub(super) fn joined(mut spans: Vec<Span>) -> Vec<Span> {
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut out: Vec<Span> = Vec::new();
-    for span in spans {
-        if let Some(last) = out.last_mut()
-            && span.0 <= last.1
-        {
-            last.1 = last.1.max(span.1);
-        } else {
-            out.push(span);
-        }
-    }
-    out
-}
-
-fn minus(spans: Vec<Span>, remove: Span) -> Vec<Span> {
-    let mut out = Vec::new();
-    for (lo, hi) in spans {
-        if remove.1 <= lo || remove.0 >= hi {
-            out.push((lo, hi));
-            continue;
-        }
-        if remove.0 > lo {
-            out.push((lo, remove.0));
-        }
-        if remove.1 < hi {
-            out.push((remove.1, hi));
-        }
-    }
-    out
 }

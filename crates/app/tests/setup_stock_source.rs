@@ -18,7 +18,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    SetSetupRelative, SetSetupStockSource, SetStock,
+    SetSetupMachine, SetSetupRelative, SetSetupStockSource, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -27,7 +27,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::{CARRY_TURN_REFUSAL, DEV_TOL, ProgramSim, incoming_body, simulate_document};
+use camcraft_app::stock_sim::{CARRY_MACHINE_CHANGE_REFUSAL, DEV_TOL, ProgramSim, incoming_body, simulate_document};
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
@@ -189,19 +189,22 @@ fn a_gouge_before_a_new_block_still_reads_in_the_verdict() {
 #[test]
 fn a_refused_carry_and_the_first_setup_cannot_be_picked() {
     let (world, mut h) = document(16.0);
-    let skew = AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees about Z");
-    h.execute(&world, skew);
+    // #404: Setup2 turns the part over (a different hold, so its own
+    // stock is a new block) on its own machine - the body never crosses a
+    // machine change (any turn carries since #5435).
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
     let why = setup_stock::carry_refusal(&world, "Setup2").expect("refused");
-    assert!(why.contains("from setup 'Setup1' into setup 'Setup2'") && why.contains(CARRY_TURN_REFUSAL), "{why}");
+    assert!(why.contains("from setup 'Setup1' into setup 'Setup2'") && why.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{why}");
     let err = SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).err().expect("refused");
-    assert!(err.to_string().contains(CARRY_TURN_REFUSAL), "{err}");
+    assert!(err.to_string().contains(CARRY_MACHINE_CHANGE_REFUSAL), "{err}");
     // Its own stock is a new block, so the program simulates again.
     let op = CreateOperation::new(&world, "Face2", TOOL, SrcRef::Entity("part".into()), face(16.0)).expect("create");
     h.execute(&world, op);
     // Unpicked, the carry is refused by generation (#318's rest chain)
     // and by the program sim (#317), both by name.
     let err = GenerateOperation::new(&world, "Face2").err().expect("refused").to_string();
-    assert!(err.contains(CARRY_TURN_REFUSAL), "{err}");
+    assert!(err.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{err}");
     assert!(simulate_document(&world).is_err(), "unpicked: the #317 carry, refused");
     pick(&world, &mut h, StockSource::Own);
     regen(&world, &mut h);
@@ -279,10 +282,9 @@ fn both_setups_turned_alike_carry_through_the_identity() {
 }
 
 /// #874: a side-on turn between the setups carries (#866 refused it by
-/// name). A turn off the quarter turns is still refused, and the refusal
-/// says which turn, between which setups, in the row's words.
+/// name); #5435: so does a turn off the quarter turns.
 #[test]
-fn a_side_on_turn_between_setups_carries_and_a_skew_turn_is_refused_naming_the_turn() {
+fn a_side_on_or_leaning_turn_between_setups_carries() {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("plate", cube(Point3::new(-40.0, -30.0, 0.0), Point3::new(40.0, 30.0, 8.0))));
@@ -292,9 +294,6 @@ fn a_side_on_turn_between_setups_carries_and_a_skew_turn_is_refused_naming_the_t
     assert_eq!(setup_stock::carry_refusal(&world, "Setup2"), None, "a side-on quarter turn carries");
     assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious), "a different hold carries");
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [30.0, 0.0, 0.0]).expect("lean it"));
-    let why = setup_stock::carry_refusal(&world, "Setup2").expect("refused");
-    assert!(why.contains("from setup 'Setup1' into setup 'Setup2'"), "{why}");
-    assert!(why.contains("'Setup2' holds the part turned X 30°, Y 0°, Z 0° from how 'Setup1' holds it"), "{why}");
-    assert!(why.contains(CARRY_TURN_REFUSAL), "the named refusal stays: {why}");
-    assert!(SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).is_err());
+    assert_eq!(setup_stock::carry_refusal(&world, "Setup2"), None, "a 30 degree lean carries");
+    assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious), "and is carried");
 }
