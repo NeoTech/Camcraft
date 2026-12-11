@@ -9,6 +9,7 @@ use crate::path_picks::PathPicks;
 
 use super::blend::{Turn, plan_reversals};
 use super::face_holes::{self, FaceHoles};
+use super::face_stage::{auto_staged, drop_to, feed_stop, link};
 use super::{face_keep, face_raster};
 pub use super::face_keep::FaceKeep;
 use super::levels::cut_levels_under;
@@ -204,6 +205,8 @@ pub fn face_picked(
     let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = match (p.top_z, p.stepdown) {
         (Some(t), Some(s)) => cut_levels_under(t, p.stock_top, p.cut_z, s)?,
+        // #6549: no Top Z: stage from the stock top, when it is over the face by a stepdown.
+        (None, Some(s)) if auto_staged(p, s) => cut_levels_under(p.stock_top.unwrap_or(p.cut_z), p.stock_top, p.cut_z, s)?,
         _ => vec![p.cut_z],
     };
 
@@ -257,15 +260,20 @@ pub fn face_picked(
             "the rows leave {area:.2} mm^2 beside the bridged holes unfaced - no row runs tangent to them; a smaller stepover, or cutting through the holes, reaches it"
         ));
     }
+    if p.top_z.is_none() && zs.len() > 1 {
+        b.note("facing staged from the stock top by the stepdown: no Top Z was set, so the stock top is the first level's top");
+    }
     let mut lifted = false;
     let mut tally = face_keep::Tally::default();
-    for &z in &zs {
+    for (k, &z) in zs.iter().enumerate() {
         // #3343: the rows of this level, cut short at the protected keep-out.
         let Some(lv) = face_keep::level(keep, z, &rows, &pieces, (entry, ys[0]), &mut tally)? else {
             continue;
         };
         raster.held(&lv.pieces, z)?; // #3326: the picks, on the cut rows
         let (ex, ey) = lv.start;
+        // #6549: the rapid stops a plunge height over the material.
+        let stop = feed_stop(p, z, k.checked_sub(1).and_then(|j| zs.get(j)).copied().filter(|_| keep.is_none()));
         if tally.levels > 1 {
             // New material is engaged from the air, never from under:
             // lift to clearance and re-enter above the row's start.
@@ -273,7 +281,7 @@ pub fn face_picked(
             b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
         }
         b.push(MoveKind::Rapid, Point3::new(ex, ey, p.clearance_z), None);
-        b.push(MoveKind::Plunge, Point3::new(ex, ey, z), Some(p.plunge_feed));
+        drop_to(&mut b, Point3::new(ex, ey, z), p, stop);
         let pieces = lv.pieces.as_ref();
         for (i, y) in ys.iter().enumerate() {
             let (forward, ccw) = (raster.forward(i), raster.ccw(i));
@@ -284,7 +292,7 @@ pub fn face_picked(
                     // Across a bridged hole (or onto a row whose start
                     // was clipped): the level link, through clearance.
                     lifted = true;
-                    link(&mut b, Point3::new(x0, *y, z), p);
+                    link(&mut b, Point3::new(x0, *y, z), p, stop);
                 }
                 b.push(MoveKind::Feed, Point3::new(x1, *y, z), Some(p.feed));
             }
@@ -298,7 +306,7 @@ pub fn face_picked(
                     // reversal to ride, the link takes the tool over.
                     lifted = true;
                     if let Some(&(x0, _)) = pieces[i + 1].first() {
-                        link(&mut b, Point3::new(x0, y1, z), p);
+                        link(&mut b, Point3::new(x0, y1, z), p, stop);
                     }
                 } else if let Some(turn) = turns.get(i).copied().flatten() {
                     // Blended reversal: the step's own endpoints, one
@@ -341,16 +349,6 @@ pub fn face_picked(
         return Err(GenError::Invalid("path left the finite horizon".into()));
     }
     Ok(path)
-}
-
-/// The facer's link from where the path stands to `to` on the cut
-/// level: up to the clearance plane, across at it, and down at the
-/// plunge feed - the level-to-level lift, used across a bridged hole.
-fn link(b: &mut PathBuilder, to: Point3, p: &FaceParams) {
-    let at = b.at();
-    b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
-    b.push(MoveKind::Rapid, Point3::new(to.x, to.y, p.clearance_z), None);
-    b.push(MoveKind::Plunge, to, Some(p.plunge_feed));
 }
 
 /// Row centers banding [a + r, b - r]: start at the low edge's coverage
