@@ -77,6 +77,9 @@ mod pattern_folder_post;
 // #2074: list_posts, select_post, preview_post and save_post_script.
 #[path = "mcp/post_tools.rs"] mod post_tools;
 #[path = "mcp/readback_findings.rs"] mod readback_findings; // #5859: read-back findings in post and get_readback.
+// #2070: the user post store and the shared preview service.
+#[path = "mcp/post_store.rs"]
+mod post_store;
 // #3631: a 2D Pocket tool that no position fits, warned at edit time.
 #[path = "mcp/pocket_tool_fit.rs"]
 mod pocket_tool_fit;
