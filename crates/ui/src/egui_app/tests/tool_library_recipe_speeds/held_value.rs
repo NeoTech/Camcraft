@@ -61,11 +61,21 @@ fn an_rpm_edit_keeps_the_held_value_and_the_page_says_which() {
 /// Drag the base row's spindle rpm field 40 px right. The base row is the
 /// lowest "Spindle rpm" field: it stands under the table and its buttons.
 fn drag_base_rpm(h: &mut H) {
-    let at = library_window(h)
+    let lowest = |h: &H| {
+        library_window(h)
+            .get_all_by_role_and_label(Role::SpinButton, "Spindle rpm")
+            .max_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y))
+            .map(|n| n.rect().center())
+    };
+    // The base row can stand below the visible part of the tab: scroll to it first.
+    if let Some(n) = library_window(h)
         .get_all_by_role_and_label(Role::SpinButton, "Spindle rpm")
-        .map(|n| n.rect().center())
-        .max_by(|a, b| a.y.total_cmp(&b.y));
-    let Some(at) = at else { panic!("the Recipes tab has a base Spindle rpm field") };
+        .max_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y))
+    {
+        n.scroll_to_me();
+    }
+    h.run_steps(4);
+    let Some(at) = lowest(h) else { panic!("the Recipes tab has a base Spindle rpm field") };
     h.drag_at(at);
     h.run_steps(1);
     h.hover_at(at + egui::Vec2::new(40.0, 0.0));
