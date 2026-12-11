@@ -262,3 +262,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
     }
     Ok(planned)
 }
+
+#[cfg(test)]
+#[path = "stock_sim_plan_tests.rs"]
+mod tests;

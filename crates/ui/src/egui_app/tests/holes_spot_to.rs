@@ -42,6 +42,12 @@ fn the_spot_diameter_row_shows_only_for_a_spot_to() {
     assert_eq!(h.query_all_by_label("Spot diameter").count(), 1, "text {:?}", structural::painted(&h));
     set_cycle(&mut h, camcraft_app::drilling::CycleChoice::Spot);
     assert_eq!(h.query_all_by_label("Spot diameter").count(), 0, "the row leaves with the cycle");
+    // A spot cycle never pecks: the Peck depth row stays for the drilling cycles only.
+    assert_eq!(h.query_all_by_label("Peck depth").count(), 0, "no peck row on a plain Spot");
+    set_cycle(&mut h, crate::operations::cycle_from_index(11));
+    assert_eq!(h.query_all_by_label("Peck depth").count(), 0, "no peck row on a spot to a diameter");
+    set_cycle(&mut h, camcraft_app::drilling::CycleChoice::Peck);
+    assert_eq!(h.query_all_by_label("Peck depth").count(), 1, "the peck row stays on a Peck cycle");
 }
 
 #[test]
