@@ -2,7 +2,7 @@
 
 **Decided.**
 - A new level-link value `Auto` is the default for a new 2D Contour. Between the levels of a closed ring it stays down where the existing keep-down law proves the descent (`contour_link::plan_links`): the ring ends on its seam and plunges, ramps or arcs there to the next level, as the op's arm says. Where the proof fails it lifts to the clearance plane, as `Clearance` does.
-- `Auto` is off for tabs, an overlap, control-side or wear compensation and a picked exit point. Open runs, the "Do not touch" path and every other ladder keep their own links.
+- `Auto` is off for tabs, an overlap, control-side or wear compensation, a picked exit point, a path with more than one ring (a keep-down schedule cuts ring by ring, and the verify law convicts a shank or holder deep beside uncut stock), and a cut deeper than the tool's flutes (the stay-down proof does not model the shank and holder in the cut). In each case it reads as `Clearance`. Open runs, the "Do not touch" path and every other ladder keep their own links.
 - An explicit `Clearance` keeps today's retract. Old suites that state `Clearance` stay unchanged.
 - File word: `auto` (`level` of the `links` object). A file that states no link keeps `Clearance`, so an old project posts the same program. New operations write `"level": "auto"`, because the default of the file is still the old shape.
 - The generators never see `Auto`: `generation_links` reads it as `Clearance` plus the runtime flag `Approach::stay_down_closed`. `Auto` is refused on any kind but 2D Contour and in the pass-link slot (`Links::validate`, `links_sane`).
