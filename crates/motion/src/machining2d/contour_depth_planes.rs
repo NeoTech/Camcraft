@@ -20,6 +20,23 @@ use super::clear_of;
 /// by every ladder call of one generate that holds a [`Scope`] (the whole-model loops); a ladder
 /// call outside a scope has the whole budget to itself.
 pub(super) const MAX_PLANE_WORK: usize = 8_000_000;
+#[cfg(test)]
+thread_local! {
+    /// The work the last owning [`Scope`] of this thread had spent when it dropped.
+    pub(super) static LAST_SCOPE_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Fault injection: every shadow reading fails (the section still reads).
+    pub(super) static SHADOW_FAULT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The overhead shadow above `z`, as a reading error text.
+fn shadow_of(facets: &[Triangle], z: f64) -> Result<Region, String> {
+    #[cfg(test)]
+    if SHADOW_FAULT.with(std::cell::Cell::get) {
+        return Err("injected shadow failure".into());
+    }
+    shadow_above(facets, z).map_err(|e| e.to_string())
+}
+
 /// Test hook: spend the whole shared budget of the scope this thread holds.
 #[cfg(test)]
 pub(super) fn exhaust_scope_for_test() {
@@ -58,6 +75,8 @@ impl Scope {
 impl Drop for Scope {
     fn drop(&mut self) {
         if self.0 {
+            #[cfg(test)]
+            LAST_SCOPE_WORK.with(|l| l.set(SHARED_WORK.with(|c| c.get()).unwrap_or(0)));
             SHARED_WORK.with(|c| c.set(None));
         }
     }
@@ -132,7 +151,7 @@ impl<'a> Sections<'a> {
         if !self.cache.contains_key(&key) {
             let read = self.spend(self.facets.len()).and_then(|()| {
                 let section = material_above_of(self.facets, self.bodies, z).map_err(|e| e.to_string())?;
-                let shadow = shadow_above(self.facets, z).map_err(|e| e.to_string())?;
+                let shadow = shadow_of(self.facets, z)?;
                 Ok(Above { section, shadow })
             });
             self.cache.insert(key, read);

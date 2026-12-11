@@ -61,5 +61,8 @@ fn plate_outside_contour_whole_model_generates() {
     let g = GenerateOperation::new(&world, "Op1").expect("the whole-model outside contour of the plate generates");
     h.execute(&world, g);
     eprintln!("plate generate: {:?}", t.elapsed());
+    let e = camcraft_app::model::find_by_name(&world, "Op1").expect("op");
+    let path = &camcraft_app::model::toolpath_of(&world, &e).expect("a cached path: a named refusal fails here").path;
+    assert!(path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed), "the contour cuts");
     assert!(t.elapsed().as_secs() < 120, "generate took {:?}", t.elapsed());
 }

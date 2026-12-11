@@ -2,12 +2,16 @@
 //! clear of the part, and refuses by name when its work budget is spent.
 //! Provenance: synthetic box meshes with subdivided walls; no vendor material consulted.
 
-use super::planes::{FRESH_READS, PROVEN_FLANK_READS, Scope, Sections, exhaust_scope_for_test, flank_planes};
+use super::planes::{
+    FRESH_READS, LAST_SCOPE_WORK, PROVEN_FLANK_READS, SHADOW_FAULT, Scope, Sections, exhaust_scope_for_test, flank_planes,
+};
 use super::ladder;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Point3, Triangle, cube};
 use crate::links::Links;
-use crate::machining2d::{ContourParams, GenError, Lead, Side, contour_whole_bodies};
+use crate::machining2d::{
+    ContourFinish, ContourParams, GenError, Lead, Side, contour_finish_whole, contour_whole_bodies, contour_whole_bodies_with,
+};
 use crate::machining3d::Entry3D;
 
 /// A closed box `[0,w] x [0,d] x [0,h]` whose four walls are cut into `strips` horizontal bands
@@ -173,4 +177,49 @@ fn the_plane_budget_is_per_generate_and_clears_with_its_scope() {
     let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
     assert!(lad.unread[0].is_none(), "the next generate starts from zero: {:?}", lad.unread);
     assert_eq!(lad.per_ring[0], vec![8.0]);
+}
+
+#[test]
+fn a_shadow_failure_at_a_tip_plane_still_refuses_for_a_hull_clear_ring() {
+    // The tip plane of each level is read in full: section and overhead shadow.
+    let facets = dense_box(30.0, 40.0, 10.0, 8);
+    let ring = ring_outside();
+    SHADOW_FAULT.with(|f| f.set(true));
+    let mut notes = Vec::new();
+    let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+    SHADOW_FAULT.with(|f| f.set(false));
+    let why = lad.unread[0].as_deref().expect("a shadow failure at the tip is an unreadable plane");
+    assert!(why.contains("injected shadow failure"), "{why}");
+    assert!(lad.per_ring[0].is_empty());
+}
+
+/// Two touching bodies (a narrow block on a wide base), so the outline grows below Top Z.
+fn stepped() -> Vec<Triangle> {
+    let mut f = cube(Point3::new(-20.0, -20.0, -9.0), Point3::new(20.0, 20.0, -3.0)).facets.to_vec();
+    f.extend(cube(Point3::new(-10.0, -10.0, -3.0), Point3::new(10.0, 10.0, 0.0)).facets.iter().copied());
+    f
+}
+
+#[test]
+fn the_radial_bands_of_a_finish_sequence_share_one_plane_budget() {
+    let facets = stepped();
+    let bodies = [0..12, 12..24];
+    let mut p = params(Side::Outside, 0.0, -6.0);
+    p.stepdown = 3.0;
+    p.lead = Lead::Arc { radius: 1.0 };
+    let top = rect_at(-10.0, 10.0);
+    contour_whole_bodies_with(&top, &facets, &bodies, &p, &mut Ok).expect("one band generates");
+    let one = LAST_SCOPE_WORK.with(std::cell::Cell::get);
+    assert!(one > 0, "the single band read planes");
+    let f = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0 };
+    contour_finish_whole(&top, &facets, &bodies, &p, &f, None, &mut Ok).expect("two bands generate");
+    let both = LAST_SCOPE_WORK.with(std::cell::Cell::get);
+    // One scope over both radial bands holds both bands' work; one scope per band would
+    // leave the last band's work only (about `one`).
+    assert!(both * 2 > one * 3, "the bands share one budget: one band {one}, two bands {both}");
+}
+
+fn rect_at(lo: f64, hi: f64) -> Region {
+    let pts = vec![Point2::new(lo, lo), Point2::new(hi, lo), Point2::new(hi, hi), Point2::new(lo, hi)];
+    Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
 }
