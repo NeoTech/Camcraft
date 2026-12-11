@@ -586,12 +586,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     Ok(GenJob {
         op_name: op_name.to_owned(),
+        params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
         tool,
         body,
         neck,
         lathe_body,
         tool_name: op.tool.clone(),
-        params: op.params.clone(),
         src: op.src.clone(),
         material,
         frame,

@@ -137,6 +137,8 @@ pub mod probe_op;
 pub mod plasma_op;
 // #1883: the Waterjet Profile's seed and generation glue.
 pub mod waterjet_op;
+// #3047: the Waterjet Profile's cut data from the nozzle's recipe.
+mod waterjet_recipe;
 // #4081: the laser profile's seed and generation glue.
 pub mod laser_op;
 // #4081: the laser profile's contours from a whole placed DXF profile.
