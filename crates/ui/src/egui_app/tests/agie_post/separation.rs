@@ -11,7 +11,9 @@ use super::super::{CommandKind, Harness, Queryable, ShellUi, Vec2, frame};
 use crate::egui_app::issues_card::rows::{self, Fix, Level};
 use crate::egui_app::issues_card::separation_reason::NEEDS_SEPARATION;
 use crate::state::{SetupPage, UiTarget};
+use camcraft_app::commands::{SetSetupPost, SetSetupPostScriptOptions};
 use camcraft_app::operation::{OpParams, WireSide};
+use camcraft_app::schema::PostScriptOptions;
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
 use egui::accesskit::Role;
 use std::path::{Path, PathBuf};
@@ -270,4 +272,89 @@ fn the_fix_names_its_setup_and_the_implicit_setup_has_none() {
     assert_eq!(implicit.subject(), None);
     assert_eq!(named.operation(), None);
     assert_ne!(named.key(), implicit.key(), "the key tells the setups apart");
+}
+
+/// A document with one setup, which the operation joins (an operation that names none uses the first).
+fn with_setup(h: &mut H) {
+    let st = &mut h.state_mut().state;
+    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    st.settle();
+    h.run();
+}
+
+#[test]
+fn a_setups_own_post_is_an_input_of_the_gap() {
+    let (_fixture, mut h) = punch("setup-post");
+    choose_classic(&mut h);
+    let b0 = built(&h);
+    with_setup(&mut h);
+    assert_eq!(built(&h), b0 + 1, "a new setup is an input (the setup count)");
+    assert!(word_shown(&h), "the setup follows the document's Classic 2S post");
+    let b = built(&h);
+    // The command goes straight to the history: no `doc_version` moves, so only the value can tell.
+    let st = &mut h.state_mut().state;
+    let name = camcraft_app::setup::first(&st.world).expect("the setup");
+    let own = SetSetupPost::new(&st.world, &name, Some(PostRef::Builtin)).expect("a post of its own");
+    st.history.execute(&st.world, own);
+    h.run();
+    assert_eq!(built(&h), b + 1, "the setup's own post is an input");
+    assert!(!word_shown(&h), "the setup posts with another post");
+    let st = &mut h.state_mut().state;
+    let back = SetSetupPost::new(&st.world, &name, None).expect("follows the document again");
+    st.history.execute(&st.world, back);
+    h.run();
+    assert_eq!(built(&h), b + 2);
+    assert!(word_shown(&h));
+}
+
+#[test]
+fn a_setups_own_script_options_are_an_input_of_the_gap() {
+    let (_fixture, mut h) = punch("setup-options");
+    choose_classic(&mut h);
+    with_setup(&mut h);
+    assert!(word_shown(&h));
+    let b = built(&h);
+    let st = &mut h.state_mut().state;
+    let name = camcraft_app::setup::first(&st.world).expect("the setup");
+    let mut options = PostScriptOptions::default();
+    options.set_for_post(
+        &camcraft_app::setup_post_options::post_key(&PostRef::Named(agie::POST.into())),
+        [("separationLengthMm".to_owned(), OptionValue::Float(1.0))].into(),
+    );
+    let own = SetSetupPostScriptOptions::for_setup(&st.world, &name, Some(options)).expect("options of its own");
+    st.history.execute(&st.world, own);
+    h.run();
+    assert_eq!(built(&h), b + 1, "the setup's own options are an input");
+    assert!(!word_shown(&h), "one millimetre is set for the setup");
+}
+
+#[test]
+fn the_document_post_and_options_are_inputs_without_an_edit_revision() {
+    let (_fixture, mut h) = punch("doc-values");
+    choose_classic(&mut h);
+    assert!(word_shown(&h));
+    let b = built(&h);
+    // Commands go straight to the history: no `doc_version` moves, so only the value can tell.
+    let st = &mut h.state_mut().state;
+    let other = camcraft_app::commands::SelectPost::new(&st.world, PostRef::Builtin).expect("another post");
+    st.history.execute(&st.world, other);
+    h.run();
+    assert_eq!(built(&h), b + 1, "the document's post is an input");
+    assert!(!word_shown(&h));
+    let st = &mut h.state_mut().state;
+    let classic = camcraft_app::commands::SelectPost::new(&st.world, PostRef::Named(agie::POST.into())).expect("the post");
+    st.history.execute(&st.world, classic);
+    h.run();
+    assert_eq!(built(&h), b + 2);
+    assert!(word_shown(&h));
+    let st = &mut h.state_mut().state;
+    let mut options = camcraft_app::setup_post_options::script_document(&st.world);
+    options.set_for_post(
+        &camcraft_app::setup_post_options::post_key(&PostRef::Named(agie::POST.into())),
+        [("separationLengthMm".to_owned(), OptionValue::Float(1.0))].into(),
+    );
+    camcraft_app::setup_post_options::script_document_set(&st.world, options);
+    h.run();
+    assert_eq!(built(&h), b + 3, "the document's options are an input");
+    assert!(!word_shown(&h));
 }
