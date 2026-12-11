@@ -4,17 +4,15 @@
 //!
 //! The law. Two neighbouring edge segments whose poses have the same
 //! axis are joined at their vertex when the two tip lines meet in one
-//! point and the turn is toward the tool (or the run goes straight on).
-//! The tip then stops at that meeting point (a mitre) and does not go
-//! to the vertex: at the vertex the cone would cut the next break too
-//! deep by `d (1 - cos turn)`, with `d` the distance from the axis to
-//! the wall. A cone with its apex on both chamfer planes and one axis
-//! is tangent to both planes, so it stays on the outer side of both.
-//! A joined stretch is checked with the breaks of its neighbours
-//! excused (`deburr_clear::Near`). A join counts only while the two
-//! stretches at the vertex are both cut with the joined pose: the
-//! joins are taken away one by one until that holds for each of them,
-//! so no stretch relies on a neighbour that is not cut.
+//! point on each pass, turning either toward the tool (#5636) or away
+//! from it (#5943, bounded by one tool diameter). The tip turns at
+//! that meeting point (a mitre), where the cone is tangent to both
+//! chamfer planes. A joined stretch is checked with the breaks of its
+//! neighbours excused (`deburr_region`, `deburr_clear::Near`). A join
+//! counts only while the two stretches at the vertex are both cut with
+//! the joined pose: the joins are taken away one by one until that
+//! holds for each of them, so no stretch relies on a neighbour that is
+//! not cut.
 //!
 //! Provenance: the cone tangency law of `deburr_pose` and the mitre of
 //! `deburr_station`. Our own design notes; no vendor material consulted.
@@ -26,7 +24,7 @@ use super::avoid::Shank;
 use super::deburr_clear::{self, Near};
 use super::deburr_obstacle::{self, DeburrBand, Obstacle};
 use super::deburr_pose::{ang, Lean, Pose};
-use super::deburr_station::{clipped, dist2, layout, meet, Book, Seg, Side, Station, WELD2};
+use super::deburr_station::{clipped, dist2, layout, meet, Book, Seg, Side, Station, Turn, WELD2};
 use super::deburr_unreached::Unreached;
 
 /// The most neighbour breaks on each side that one stretch is checked
@@ -62,11 +60,11 @@ pub(super) struct Ride<'a> {
 }
 
 /// One run laid out: segments, their first pose and the live joints.
-/// `link[i]` joins segment `i` to the segment after it.
+/// `link[i]` joins segment `i` to the segment after it with its turn kind.
 struct Net {
     segs: Vec<Seg>,
     lead: Vec<Option<Pose>>,
-    link: Vec<bool>,
+    link: Vec<Option<Turn>>,
     closed: bool,
 }
 
@@ -93,15 +91,15 @@ impl Net {
         let others = self.segs.len().saturating_sub(1);
         let (mut lo, mut left, mut far) = (i, 0usize, 0.0);
         while left < MAX_NEAR.min(others) && far < reach {
-            let Some(p) = self.prev(lo).filter(|&p| self.link[p]) else { break };
+            let Some(p) = self.prev(lo).filter(|&p| self.link[p].is_some()) else { break };
             (lo, left, far) = (p, left + 1, far + self.segs[p].len);
         }
         let (mut hi, mut right, mut far) = (i, 0usize, 0.0);
         while right < MAX_NEAR.min(others - left) && far < reach {
-            let Some(j) = self.next(hi).filter(|_| self.link[hi]) else { break };
+            let Some(j) = self.next(hi).filter(|_| self.link[hi].is_some()) else { break };
             (hi, right, far) = (j, right + 1, far + self.segs[j].len);
         }
-        let wrap = self.closed && others > 0 && left + right == others && self.link[hi];
+        let wrap = self.closed && others > 0 && left + right == others && self.link[hi].is_some();
         (left, right, wrap)
     }
 
@@ -114,7 +112,8 @@ impl Net {
         let mut out = Vec::with_capacity(left + right + 1);
         for k in 0..=left + right {
             let g = &self.segs[at];
-            out.push(Near { cr: g.cr, edge: g.edge, joined: k < left + right || wrap });
+            let joint = (k < left + right || wrap).then(|| self.link[at]).flatten();
+            out.push(Near { cr: g.cr, edge: g.edge, joint });
             at = self.next(at).unwrap_or(at);
         }
         out
@@ -132,9 +131,9 @@ impl Ride<'_> {
         let n = segs.len();
         let closed = n >= 3 && run.first().zip(run.last()).is_some_and(|(a, b)| dist2(*a, *b) <= WELD2);
         let lead = segs.iter().map(|g| self.lean.candidates(&g.cr, g.t, g.cr.chord(g.s)).first().copied()).collect();
-        let mut net = Net { segs, lead, link: vec![false; n], closed };
+        let mut net = Net { segs, lead, link: vec![None; n], closed };
         for i in 0..n {
-            net.link[i] = net.next(i).is_some_and(|j| self.joins(&net, i, j, run.len()));
+            net.link[i] = net.next(i).and_then(|j| self.joins(&net, i, j, run.len()));
         }
         // Take the joints away that are not ridden on both sides, until
         // none is left: each round ends with fewer joints.
@@ -150,10 +149,10 @@ impl Ride<'_> {
             }
             let mut cut = false;
             for i in 0..net.segs.len() {
-                let Some(j) = net.next(i).filter(|_| net.link[i]) else { continue };
+                let Some(j) = net.next(i).filter(|_| net.link[i].is_some()) else { continue };
                 let rides = matches!(&picks[net.segs[i].last].1, Ok(a) if a.to.is_some()) && matches!(&picks[net.segs[j].first].1, Ok(b) if b.from.is_some());
                 if !rides {
-                    net.link[i] = false;
+                    net.link[i] = None;
                     cut = true;
                 }
             }
@@ -202,23 +201,34 @@ impl Ride<'_> {
     /// Whether segment `i` can ride on into segment `j` at their vertex:
     /// consecutive whole edges, one break (setback and wedge, so the
     /// piece declares one depth and one width), one axis, and tip lines
-    /// that meet on each pass.
-    fn joins(&self, net: &Net, i: usize, j: usize, points: usize) -> bool {
+    /// that meet on each pass with one turn kind.
+    fn joins(&self, net: &Net, i: usize, j: usize, points: usize) -> Option<Turn> {
         let (a, b) = (&net.segs[i], &net.segs[j]);
         let follows = if j > i { b.win == a.win + 1 } else { a.win + 2 == points && b.win == 0 };
         let vertex = dist2(a.ends.1, b.ends.0) <= WELD2 && dist2(a.edge.1, a.ends.1) <= WELD2 && dist2(b.edge.0, b.ends.0) <= WELD2;
-        let (Some(sa), Some(sb)) = (net.side(i), net.side(j)) else { return false };
+        let (Some(sa), Some(sb)) = (net.side(i), net.side(j)) else { return None };
         let one_break = a.s == b.s && (a.cr.wedge_deg - b.cr.wedge_deg).abs() <= 1e-9;
         let one_axis = net.lead[i].zip(net.lead[j]).is_some_and(|(x, y)| same_axis(x.a, y.a));
-        follows && vertex && one_break && one_axis && self.base.sizing.pass_setbacks(a.s).all(|sk| meet(self.lean, &sa, &sb, a.ends.1, sk).is_some())
+        if !(follows && vertex && one_break && one_axis) {
+            return None;
+        }
+        let mut kind: Option<Turn> = None;
+        for sk in self.base.sizing.pass_setbacks(a.s) {
+            let (_, k) = meet(self.lean, &sa, &sb, a.ends.1, sk)?;
+            if kind.is_some_and(|prev| prev != k) {
+                return None;
+            }
+            kind = Some(k);
+        }
+        kind
     }
 
     /// The joints at the two ends of stretch `k`, when they are live.
     fn ends(&self, net: &Net, k: usize, st: &Station) -> (bool, bool) {
         let g = &net.segs[st.seg];
         (
-            k == g.first && net.prev(st.seg).is_some_and(|p| net.link[p]),
-            k == g.last && net.next(st.seg).is_some() && net.link[st.seg],
+            k == g.first && net.prev(st.seg).is_some_and(|p| net.link[p].is_some()),
+            k == g.last && net.next(st.seg).is_some() && net.link[st.seg].is_some(),
         )
     }
 
