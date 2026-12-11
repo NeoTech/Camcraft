@@ -11,7 +11,7 @@ use super::super::{CommandKind, Harness, Queryable, ShellUi, Vec2, frame};
 use crate::egui_app::issues_card::rows::{self, Fix, Level};
 use crate::egui_app::issues_card::separation_reason::NEEDS_SEPARATION;
 use crate::state::{SetupPage, UiTarget};
-use camcraft_app::commands::{SetSetupPost, SetSetupPostScriptOptions};
+use camcraft_app::commands::{DeleteSetup, SetOperationSetup, SetSetupPost, SetSetupPostScriptOptions};
 use camcraft_app::operation::{OpParams, WireSide};
 use camcraft_app::schema::PostScriptOptions;
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
@@ -360,4 +360,33 @@ fn the_document_post_and_options_are_inputs_without_an_edit_revision() {
     h.run();
     assert_eq!(built(&h), b + 3, "the document's options are an input");
     assert!(!word_shown(&h));
+}
+
+#[test]
+fn an_operations_setup_and_the_number_of_setups_are_inputs_of_the_gap() {
+    let (_fixture, mut h) = punch("two-setups");
+    choose_classic(&mut h);
+    with_setup(&mut h);
+    with_setup(&mut h);
+    let st = &mut h.state_mut().state;
+    assert_eq!(camcraft_app::setup::names(&st.world).len(), 2, "two setups");
+    assert_eq!(row_of(&h).expect("the row").fix, Fix::SetSeparation(String::new()), "the operation names no setup");
+    let b = built(&h);
+    // The operation moves to the second setup: its setup is an input, and the row names it.
+    let st = &mut h.state_mut().state;
+    let second = camcraft_app::setup::names(&st.world)[1].clone();
+    let first = camcraft_app::setup::names(&st.world)[0].clone();
+    let mv = SetOperationSetup::new(&st.world, "Punch1", Some(&second)).expect("a move");
+    st.history.execute(&st.world, mv);
+    st.ui_target = UiTarget::SetupNode(second.clone(), SetupPage::Post);
+    h.run();
+    assert_eq!(built(&h), b + 1, "the operation's setup is an input");
+    assert_eq!(row_of(&h).expect("the row").fix, Fix::SetSeparation(second));
+    // The first setup holds no operation now: deleting it changes the number of setups.
+    let st = &mut h.state_mut().state;
+    let del = DeleteSetup::new(&st.world, &first).expect("an empty setup");
+    st.history.execute(&st.world, del);
+    h.run();
+    assert_eq!(built(&h), b + 2, "the number of setups is an input");
+    assert!(row_of(&h).is_some());
 }
