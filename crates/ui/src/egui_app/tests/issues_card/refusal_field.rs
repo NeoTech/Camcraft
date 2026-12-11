@@ -14,13 +14,20 @@ use super::*;
 use crate::egui_app::layout::field_find;
 use crate::egui_app::op_tabs::SEC_GEO;
 use camcraft_app::commands::CommandError;
-use camcraft_app::operation::{KindInfo, OpType};
+use camcraft_app::operation::{OpType, seed_params};
 
-/// The seed's Contour1, retyped to a 2D Chamfer, then refused with `err`.
+/// The seed's Contour1, made a 2D Chamfer, then refused with `err`.
 fn refused_chamfer(err: CommandError) -> H {
     let mut h = seeded();
-    let kind = KindInfo::ALL.iter().position(|k| k.ty == OpType::Chamfer2D).expect("the kind");
-    h.state_mut().state.pending.push_back(CommandKind::ChangeOperationKind { name: "Contour1".into(), kind });
+    // The retype command refuses a chamfer on the seed's end mill (the
+    // tool door), so the stored kind is set in the world, as test setup.
+    {
+        let st = &h.state().state;
+        let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
+        let mut op = model::operation_of(&st.world, &e).expect("op");
+        op.params = seed_params(OpType::Chamfer2D.ordinal());
+        e.entity_view(&st.world).set(op);
+    }
     h.run_steps(3);
     let (tx, rx) = std::sync::mpsc::channel();
     h.state_mut().state.gen_jobs.run_with("Contour1", rx);
