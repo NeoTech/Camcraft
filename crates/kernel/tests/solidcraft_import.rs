@@ -18,6 +18,9 @@ mod names;
 mod names_misfit;
 #[path = "solidcraft_import/release_fixture.rs"]
 mod release_fixture;
+// #6304: the body record version 5 of Solidcraft 0.53 and later.
+#[path = "solidcraft_import/record_v5.rs"]
+mod record_v5;
 mod sc_util;
 mod step_util;
 
