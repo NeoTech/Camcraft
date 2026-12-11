@@ -19,7 +19,7 @@ use crate::shortcut_keys::chord;
 use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, SetSetupWorkOffset, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
-    EditOperationLinks, EditOperationParams, History, ImportModel,
+    EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
     SetWorkMaterial, TagFixture, UntagFixture, theme_of,
@@ -50,7 +50,9 @@ mod linked_import_ui;
 mod import_ui;
 #[path = "state_import_run.rs"]
 mod import_run;
-use import_ui::ImportWorker;
+#[path = "state_import_fields.rs"]
+mod import_fields;
+use import_fields::ImportState;
 #[path = "state_per_op.rs"]
 mod per_op;
 #[path = "state_operation_create.rs"]
@@ -2208,21 +2210,8 @@ pub struct State {
     /// that file on disk changed after the open or the last save (the
     /// Overwrite prompt).
     pub save_guard: crate::save_guard::SaveGuard,
-    /// Receiver for the in-flight import worker (None when idle). The worker
-    /// runs `ImportModel::new` off-thread and sends the finished command back.
-    import_rx: Option<mpsc::Receiver<Result<ImportModel, CommandError>>>,
-    /// Path currently being imported on the worker; drives the status text.
-    import_file: Option<PathBuf>,
-    /// Wall-clock start of the live import, for an elapsed-seconds readout.
-    import_started: Option<Instant>,
-    /// Imports queued while one is already running (drained FIFO on finish).
-    import_queue: VecDeque<PathBuf>,
-    /// #5955: the running import's stop flag (Cancel sets it) and its
-    /// worker's "ended" flag.
-    import_stop: Option<ImportWorker>,
-    /// #5955: the "ended" flag of a cancelled import's worker that has not
-    /// stopped yet. No new import starts while it runs: one worker at most.
-    import_draining: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// #6166: the import worker, queue and status state (see [`ImportState`]).
+    import: ImportState,
     /// #2463: the check of the linked models' files (view state).
     pub(crate) link_watch: crate::model_link_watch::LinkWatch,
     /// #2257: toolpath generation on a worker, for the viewport's
@@ -2719,12 +2708,7 @@ impl State {
             mode_prompt: None,
             discard_confirmed: false,
             save_guard: crate::save_guard::SaveGuard::default(),
-            import_rx: None,
-            import_file: None,
-            import_started: None,
-            import_queue: VecDeque::new(),
-            import_stop: None,
-            import_draining: None,
+            import: ImportState::default(),
             link_watch: crate::model_link_watch::LinkWatch::default(),
             gen_jobs: crate::gen_worker::GenJobs::default(),
             checks_cache: Default::default(),
@@ -3642,7 +3626,7 @@ impl State {
         let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             self.drain_actions();
-            if self.pending.is_empty() && self.import_rx.is_none() && self.import_queue.is_empty() && !self.gen_jobs.busy() {
+            if self.pending.is_empty() && self.import.rx.is_none() && self.import.queue.is_empty() && !self.gen_jobs.busy() {
                 return;
             }
             if Instant::now() >= deadline {
