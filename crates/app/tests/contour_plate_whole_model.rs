@@ -1,4 +1,9 @@
-//! #6534 throwaway repro: whole-model outside 2D Contour on the public plate.
+//! #6534: a whole-model outside 2D Contour of the public plate (about 117k facets, 15k distinct
+//! vertex heights from its modelled threads) used to spin for over half an hour in the depth
+//! ladder. It now generates; the plane-read bound itself is pinned in camcraft-motion
+//! (`contour_depth_budget_tests`). The wall-clock limit here is a loose backstop only.
+//!
+//! Gate map: covers app::commands (GenerateOperation) over camcraft_motion::machining2d::contour_whole.
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Point3;
 use camcraft_app::links::Links;
@@ -13,7 +18,7 @@ use camcraft_app::world::new_world;
 const TOOL: &str = "EM-1200-2FL";
 
 #[test]
-fn plate_outside_contour_whole_model() {
+fn plate_outside_contour_whole_model_generates() {
     let world = new_world();
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
@@ -53,10 +58,8 @@ fn plate_outside_contour_whole_model() {
     };
     h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), p).expect("create"));
     let t = std::time::Instant::now();
-    let r = GenerateOperation::new(&world, "Op1");
-    eprintln!("generate_new: {:?} ok={}", t.elapsed(), r.is_ok());
-    if let Ok(g) = r {
-        h.execute(&world, g);
-    }
-    eprintln!("generate total: {:?}", t.elapsed());
+    let g = GenerateOperation::new(&world, "Op1").expect("the whole-model outside contour of the plate generates");
+    h.execute(&world, g);
+    eprintln!("plate generate: {:?}", t.elapsed());
+    assert!(t.elapsed().as_secs() < 120, "generate took {:?}", t.elapsed());
 }
