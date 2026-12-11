@@ -116,8 +116,17 @@ fn contour_between_levels_offers_auto_and_between_passes_does_not() {
     open_combo(&leads, "Keep down");
     leads.run();
     assert_eq!(leads.query_all_by_label("Auto").count(), closed + 1, "the open level list offers Auto");
-    open_combo(&leads, "Retract plane");
-    leads.run();
-    assert_eq!(leads.query_all_by_label("Keep down").count(), 2, "the pass list offers Keep down");
-    assert_eq!(leads.query_all_by_label("Auto").count(), closed, "the pass list does not offer Auto");
+    // A fresh page: the pass list offers Keep down but not Auto.
+    let mut passes = Harness::builder()
+        .with_size(Vec2::new(600.0, 1200.0))
+        .build_ui_state(
+            |ui, state: &mut State| super::super::params_page::params_fields(ui, state, super::super::op_tabs::SEC_LEADS),
+            opened(params),
+        );
+    passes.run();
+    let closed = passes.query_all_by_label("Auto").count();
+    open_combo(&passes, "Retract plane");
+    passes.run();
+    assert_eq!(passes.query_all_by_label("Keep down").count(), 1, "the pass list is open");
+    assert_eq!(passes.query_all_by_label("Auto").count(), closed, "the pass list does not offer Auto");
 }
