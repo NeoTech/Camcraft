@@ -4,7 +4,7 @@
 //! feature"); the import answers with their count and replaces nothing. A
 //! model that has no STEP text, or a scan that did not run to its end, or a
 //! STEP model with no record, is never read as "no threads". The record
-//! rides the project file, and a record that is not valid is dropped at load.
+//! rides the project file (the commands suite pins the load checks).
 //! Provenance: our own pins; `plate/interface_plate_y.step`, `box.step`,
 //! `cube.stl` and `sheet_gap/sheet_inner_gap.step` are the repo's own fixtures.
 //!
@@ -58,7 +58,7 @@ fn the_plate_import_counts_two_threads_and_list_threads_names_them() {
 }
 
 #[test]
-fn the_record_rides_the_project_file_and_a_record_that_is_not_valid_is_dropped() {
+fn the_plate_record_rides_the_project_file_and_comes_back_as_it_was() {
     let (mut c, _imported, before) = threads_of("plate/interface_plate_y.step");
     let dir = tmp_dir("threads-save");
     let file = dir.join("plate.camproj");
@@ -77,39 +77,10 @@ fn the_record_rides_the_project_file_and_a_record_that_is_not_valid_is_dropped()
     };
     // As saved, the record comes back as it was.
     assert_eq!(reopened(&doc, "as-saved"), before);
-
-    // A record that is not valid is dropped with the file kept: the model
-    // reads as "threads not checked", never as "no threads".
-    let tamper = |edit: &dyn Fn(&mut Value)| {
-        let mut d = doc.clone();
-        let rows = d["entities"].as_array_mut().expect("entities");
-        let r = rows.iter_mut().find(|e| e["name"] == "part").expect("the part");
-        edit(&mut r["modeled_threads"]);
-        d
-    };
-    type Edit = Box<dyn Fn(&mut Value)>;
-    let cases: [(&str, Edit); 6] = [
-        ("number", Box::new(|m: &mut Value| m["threads"][0]["major_mm"] = json!("wide"))),
-        ("axis", Box::new(|m: &mut Value| m["threads"][0]["axis_dir"] = json!([0.0, 0.0, 0.0]))),
-        ("range", Box::new(|m: &mut Value| m["threads"][1]["thread_facets"] = json!([[0, 4_000_000_000_u64]]))),
-        ("hand", Box::new(|m: &mut Value| m["threads"][0]["hand"] = json!("sideways"))),
-        ("extra", Box::new(|m: &mut Value| m["future_key"] = json!(1))),
-        ("unit", Box::new(|m: &mut Value| m["assumed_mm"] = json!(-1.0))),
-    ];
-    // The unit that was assumed for a file with no unit is kept with the record.
-    let unit = reopened(&tamper(&|m: &mut Value| m["assumed_mm"] = json!(25.4)), "unit-kept");
-    assert_eq!(unit["assumed_mm"], json!(25.4), "{unit}");
-    assert_eq!(unit["threads"].as_array().map(Vec::len), Some(2), "{unit}");
-    for (tag, edit) in &cases {
-        let l = reopened(&tamper(edit.as_ref()), tag);
-        assert_eq!(l["checked"], json!("not_checked"), "{tag}: {l}");
-        assert!(l["reason"].as_str().is_some_and(|r| r.starts_with("threads not checked")), "{tag}: {l}");
-        assert_eq!(l["threads"], json!([]), "{tag}: {l}");
-    }
 }
 
 #[test]
-fn a_model_with_no_step_text_is_not_applicable_and_a_missing_record_is_not_checked() {
+fn a_model_with_no_step_text_is_not_applicable_and_a_step_model_with_no_finds_is_complete() {
     let (_c, imported, l) = threads_of("cube.stl");
     assert!(imported.get("modeled_threads").is_none(), "{imported}");
     assert_eq!(l["checked"], json!("not_applicable"), "{l}");

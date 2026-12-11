@@ -4,7 +4,9 @@
 //! of the new import (or drops the old one) and undo restores it; an update
 //! that reshapes the same facets (a repair) keeps it with its facet ranges
 //! void. Each find is matched to the thread tables, and the state word and
-//! the cause follow plan 6.5.
+//! the cause follow plan 6.5. The record rides the project file, and a record
+//! that is not valid is dropped at load, so the model reads as threads not
+//! checked, never as no threads.
 //! Provenance: our own pins over hand-made finds of an M8x1.25 thread.
 
 use std::sync::Arc;
@@ -13,6 +15,7 @@ use camcraft_app::commands::{DeleteEntity, DuplicateModel, History, ImportModel,
 use camcraft_app::mcp::answer_live;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::modeled_threads::{ModeledThread, Read, ThreadRecord, raw, read};
+use camcraft_app::project;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, step_source};
 use camcraft_geometry::thread_scan::{FoundThread, ScanHand, ScanState, ThreadScan};
@@ -243,4 +246,102 @@ fn list_threads_says_a_thread_is_replaceable_only_while_its_ranges_are_true() {
     assert_eq!((row["state"].as_str(), row["replaceable"].as_bool()), (Some("not_replaceable"), Some(false)), "{row}");
     assert_eq!(row["cause"], json!("model changed since detection"), "{row}");
     assert_eq!(row["label"], json!("M8x1.25"), "the zone and the match stand: {row}");
+}
+
+/// The project file of `world` as JSON.
+fn saved(world: &World, tag: &str) -> Value {
+    let path = std::env::temp_dir().join(format!("camcraft-6374-{tag}-{}.camproj", std::process::id()));
+    project::save(world, &path).expect("save");
+    let text = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    serde_json::from_str(&text).expect("json")
+}
+
+fn opened(doc: &Value) -> World {
+    let world = new_world();
+    project::open(&world, &doc.to_string()).expect("the project opens");
+    world
+}
+
+fn part_row(doc: &mut Value) -> &mut Value {
+    doc["entities"].as_array_mut().and_then(|rows| rows.iter_mut().find(|r| r["name"] == "part")).expect("the part's row")
+}
+
+#[test]
+fn the_record_rides_the_project_file_stale_or_not_and_keeps_the_assumed_unit() {
+    let world = new_world();
+    let mut h = History::default();
+    let scan = ThreadScan { state: ScanState::NotChecked("a sheet".to_owned()), assumed_mm: Some(25.4), finds: vec![thread(), thread()] };
+    land(&world, &mut h, Some(Arc::new(ThreadRecord::of_scan(&scan))));
+    let before = raw(&world, &entity(&world, "part")).expect("a record");
+    let mut doc = saved(&world, "rides");
+    let key = part_row(&mut doc)["modeled_threads"].clone();
+    assert_eq!(key["threads"].as_array().map(Vec::len), Some(2), "{key}");
+    assert_eq!((key["rev"].as_u64(), key["len"].as_u64()), (Some(before.rev), Some(12)), "{key}");
+    assert_eq!((key["not_checked"].as_str(), key["assumed_mm"].as_f64()), (Some("a sheet"), Some(25.4)), "{key}");
+
+    let fresh = opened(&doc);
+    let back = raw(&fresh, &entity(&fresh, "part")).expect("the record came back");
+    assert_eq!((back.rev, back.len), (before.rev, before.len));
+    assert_eq!(back.record, before.record, "the same measurement, matched again");
+    assert!(matches!(seen(&fresh, "part"), ("record", Some((_, true)))));
+
+    // A stale record is saved as it sits and is still stale after the load.
+    h.execute(&world, UpdateModel::new(&world, "part", mesh()).expect("repair").keeping_fidelity());
+    let stale = opened(&saved(&world, "stale"));
+    assert!(matches!(seen(&stale, "part"), ("record", Some((_, false)))));
+    assert_eq!(seen(&stale, "part").1.expect("record").0.threads.len(), 2, "the zones stand");
+
+    // A model with no record saves no key.
+    let bare = new_world();
+    let mut hb = History::default();
+    land(&bare, &mut hb, None);
+    assert!(part_row(&mut saved(&bare, "bare")).get("modeled_threads").is_none());
+}
+
+#[test]
+fn a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_checked() {
+    let world = new_world();
+    let mut h = History::default();
+    land(&world, &mut h, Some(record(vec![thread(), thread()])));
+    let doc = saved(&world, "tamper");
+    type Edit = Box<dyn Fn(&mut Value)>;
+    let long = |n: usize, v: Value| Value::Array(vec![v; n]);
+    let cases: Vec<(&str, Edit)> = vec![
+        ("number", Box::new(|m: &mut Value| m["threads"][0]["major_mm"] = json!("wide"))),
+        ("axis", Box::new(|m: &mut Value| m["threads"][0]["axis_dir"] = json!([0.0, 0.0, 0.0]))),
+        ("range", Box::new(|m: &mut Value| m["threads"][1]["thread_facets"] = json!([[0, 4_000_000_000_u64]]))),
+        ("empty range", Box::new(|m: &mut Value| m["threads"][1]["end_facets"] = json!([[3, 3]]))),
+        ("hand", Box::new(|m: &mut Value| m["threads"][0]["hand"] = json!("sideways"))),
+        ("extra", Box::new(|m: &mut Value| m["future_key"] = json!(1))),
+        ("unit", Box::new(|m: &mut Value| m["assumed_mm"] = json!(-1.0))),
+        ("pitch", Box::new(|m: &mut Value| m["threads"][0]["pitch_mm"] = json!(-1.25))),
+        ("starts", Box::new(|m: &mut Value| m["threads"][0]["starts"] = json!(65))),
+        ("order", Box::new(|m: &mut Value| m["threads"][0]["major_mm"] = json!(3.0))),
+        ("huge", Box::new(|m: &mut Value| m["threads"][0]["major_mm"] = json!(1.0e300))),
+        ("extent", Box::new(|m: &mut Value| m["threads"][0]["top"] = json!(-5.0))),
+        ("minor", Box::new(|m: &mut Value| m["threads"][0]["minor_mm"] = json!(0.0))),
+        ("text", Box::new(|m: &mut Value| m["threads"][0]["causes"] = json!(["x".repeat(2000)]))),
+        ("reason", Box::new(|m: &mut Value| m["not_checked"] = json!("y".repeat(20_000)))),
+        ("many", Box::new(move |m: &mut Value| m["threads"] = long(4097, m["threads"][0].clone()))),
+        ("causes", Box::new(move |m: &mut Value| m["threads"][0]["causes"] = long(4097, json!("z")))),
+        ("unverified", Box::new(move |m: &mut Value| m["threads"][0]["unverified"] = long(4097, json!("z")))),
+        ("ranges", Box::new(move |m: &mut Value| m["threads"][0]["end_facets"] = long(4097, json!([0, 1])))),
+        ("not an object", Box::new(|m: &mut Value| *m = json!([1, 2]))),
+    ];
+    for (tag, edit) in &cases {
+        let mut d = doc.clone();
+        edit(&mut part_row(&mut d)["modeled_threads"]);
+        let w = opened(&d);
+        assert_eq!(seen(&w, "part").0, "missing", "{tag}: a record that is not valid is dropped");
+    }
+    // The model reads as threads not checked over MCP, never as no threads.
+    let mut d = doc.clone();
+    part_row(&mut d)["modeled_threads"]["threads"][0]["axis_dir"] = json!([0.0, 0.0, 0.0]);
+    let w = opened(&d);
+    let mut hw = History::default();
+    let l = listed(&w, &mut hw);
+    assert_eq!(l["checked"], json!("not_checked"), "{l}");
+    assert!(l["reason"].as_str().is_some_and(|r| r.starts_with("threads not checked")), "{l}");
+    assert_eq!(l["threads"], json!([]), "{l}");
 }

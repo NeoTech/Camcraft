@@ -20,9 +20,11 @@ use crate::modeled_threads::{ModeledThread, ThreadRecord};
 /// The longest text a file may hold in one field (bytes).
 const TEXT_MAX: usize = 1 << 10;
 /// The most finds a record may hold.
-const FINDS_MAX: usize = 1 << 16;
-/// The most causes and ranges one find may hold.
-const LIST_MAX: usize = 1 << 16;
+const FINDS_MAX: usize = 1 << 12;
+/// The most causes and facet ranges one find may hold.
+const LIST_MAX: usize = 1 << 12;
+/// The widest thread a file may hold (mm).
+const DIAMETER_MAX_MM: f64 = 10_000.0;
 
 /// One find as measured.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -105,20 +107,14 @@ impl FoundDto {
 
     /// The find, or the reason that this one is not valid.
     fn to_found(&self, len: usize) -> Result<FoundThread, &'static str> {
-        let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
-        let opt = |v: Option<f64>| v.is_none_or(f64::is_finite);
+        // JSON holds no NaN and no infinity, so a number here is finite; a sum
+        // that overflows to infinity fails the unit-direction test below.
         let long = |s: &str| s.len() > TEXT_MAX;
-        if !(finite(&self.axis_origin) && finite(&self.axis_dir) && finite(&[self.major_mm, self.minor_mm, self.bottom, self.top])) {
-            return Err("holds a number that is not finite");
-        }
-        if !(opt(self.pitch_mm) && opt(self.flank_deg) && opt(self.turns)) {
-            return Err("holds a helix number that is not finite");
-        }
         let norm = self.axis_dir.iter().map(|x| x * x).sum::<f64>().sqrt();
         if !(norm > 0.5 && norm < 2.0) {
             return Err("has an axis that is not a unit direction");
         }
-        if !(self.minor_mm > 0.0 && self.major_mm >= self.minor_mm && self.bottom <= self.top) {
+        if !(self.minor_mm > 0.0 && self.major_mm >= self.minor_mm && self.major_mm <= DIAMETER_MAX_MM && self.bottom <= self.top) {
             return Err("has a diameter or an extent that is not valid");
         }
         if self.pitch_mm.is_some_and(|p| p <= 0.0) || self.starts > 64 {
