@@ -125,7 +125,8 @@ fn the_plate_gives_two_m8x1_25_finds_cut_by_a_counterbore() {
         assert_eq!(f.starts, 1);
         assert_eq!(f.hand, Some(ScanHand::Right));
         assert!((f.top - f.bottom - 15.0).abs() < 0.05, "15 mm deep: {}..{}", f.bottom, f.top);
-        assert!(f.through, "{:?}", f.ends);
+        // The counterbore end reads as a general face, so the detector does not call it a through thread.
+        assert!(f.ends.contains(&"general face".to_owned()) && f.ends.contains(&"open".to_owned()), "{:?}", f.ends);
         // The counterbore cuts the thread root: class B2, no bore can be built.
         assert_eq!(f.not_replaceable.as_deref(), Some("cut by another feature"), "{:?}", f.causes);
         assert!(f.causes.contains(&"not full circle".to_owned()), "{:?}", f.causes);

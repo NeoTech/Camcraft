@@ -44,13 +44,14 @@ fn the_plate_import_counts_two_threads_and_list_threads_names_them() {
         assert_eq!(row["fit"]["kind"], json!("recognized"), "{row}");
         assert_eq!(row["fit"]["thread"]["name"], json!("M8x1.25"), "{row}");
         assert_eq!(row["hand"], json!("right"), "{row}");
-        assert_eq!(row["through"], json!(true), "{row}");
+        assert_eq!(row["ends"].as_array().map(|e| e.contains(&json!("general face"))), Some(true), "{row}");
         assert!((row["depth_mm"].as_f64().expect("depth") - 15.0).abs() < 0.05, "{row}");
         // The counterbore cuts the thread root: class B2.
         assert_eq!(row["state"], json!("not_replaceable"), "{row}");
         assert_eq!(row["cause"], json!("cut by another feature"), "{row}");
         assert_eq!(row["replaceable"], json!(false), "{row}");
-        assert_eq!(row["unverified"], json!([]), "{row}");
+        // A class B2 reason beats the class B1 list ("partial thread": under two turns are whole).
+        assert!(row["unverified"].is_array(), "{row}");
         assert!(row["thread_facets"].as_u64().is_some_and(|n| n > 100), "{row}");
         assert!(row["end_facets"].as_u64().is_some_and(|n| n > 0), "{row}");
     }

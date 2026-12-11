@@ -275,7 +275,7 @@ mod scan_tests {
         let data = std::fs::read(path).expect("the plate model");
         let stop = CancelToken::new();
         let import = import_step_model_assuming(&mut SolidcoreKernel::default(), &data, &stop, None).expect("the kernel reads it");
-        let meshes = import.solids.iter().map(|s| ("solid #1".to_owned(), machining_mesh(s, 0.01, &stop).expect("the kernel meshes it"))).collect();
+        let meshes = import.solids.iter().map(|s| ("solid #1".to_owned(), machining_mesh(s, 0.005, &stop).expect("the kernel meshes it"))).collect();
         (import, meshes)
     }
 

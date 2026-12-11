@@ -33,6 +33,9 @@ in the `import_model` answer show it. No version step of the project file.
    for each cause and each end kind. A B2 reason beats a B1 one. The public
    plate model reads as two M8x1.25 finds, class B2 "cut by another feature",
    as the plan said it would (`the_plate_gives_two_m8x1_25_finds_cut_by_a_counterbore`).
+   The detector reads the counterbore end of each plate thread as a general
+   face, so the find says `through: false` (not true, as the plan's measuring
+   script had it); the class B2 reason is the same either way.
 5. **The match to the tables is not saved.** `ModeledThread::new` makes the
    fit, the label and the cause from the measurement with `thread_table::fit`.
    A record read from a file is matched again, so a table fix reaches saved

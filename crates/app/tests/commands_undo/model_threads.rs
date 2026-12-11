@@ -10,12 +10,14 @@
 use std::sync::Arc;
 
 use camcraft_app::commands::{DeleteEntity, DuplicateModel, History, ImportModel, UpdateModel};
+use camcraft_app::mcp::answer_live;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::modeled_threads::{ModeledThread, Read, ThreadRecord, raw, read};
 use camcraft_app::world::new_world;
 use camcraft_app::{model, step_source};
 use camcraft_geometry::thread_scan::{FoundThread, ScanHand, ScanState, ThreadScan};
 use flecs_ecs::prelude::World;
+use serde_json::{Value, json};
 
 fn mesh() -> camcraft_app::geometry::Mesh {
     cube(Point3::ZERO, Point3::new(2.0, 3.0, 4.0))
@@ -212,4 +214,33 @@ fn an_update_that_keeps_the_fidelity_keeps_the_record_with_void_ranges_and_undo_
     assert_eq!(rec.threads.len(), 1, "the zone stands");
     assert!(h.undo(&world));
     assert!(matches!(seen(&world, "part"), ("record", Some((_, true)))));
+}
+
+/// One live `list_threads` call against `world`; the answer must be a tool success.
+fn listed(world: &World, history: &mut History) -> Value {
+    let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_threads", "arguments": { "model": "part" } } });
+    let reply: Value = serde_json::from_str(&answer_live(world, history, None, &line.to_string()).reply.expect("a reply")).expect("json");
+    assert_eq!(reply["result"]["isError"], json!(false), "{reply}");
+    reply["result"]["structuredContent"].clone()
+}
+
+#[test]
+fn list_threads_says_a_thread_is_replaceable_only_while_its_ranges_are_true() {
+    let world = new_world();
+    let mut h = History::default();
+    land(&world, &mut h, Some(record(vec![thread()])));
+    let l = listed(&world, &mut h);
+    assert_eq!((l["checked"].as_str(), l["ranges_valid"].as_bool()), (Some("complete"), Some(true)), "{l}");
+    let row = &l["threads"][0];
+    assert_eq!((row["state"].as_str(), row["replaceable"].as_bool(), row["cause"].as_str()), (Some("ready"), Some(true), Some("")), "{row}");
+    assert_eq!(row["fit"]["thread"]["name"], json!("M8x1.25"), "{row}");
+
+    // Other facets landed (a repair): the zone stands, no thread is replaceable.
+    h.execute(&world, UpdateModel::new(&world, "part", mesh()).expect("repair").keeping_fidelity());
+    let l = listed(&world, &mut h);
+    assert_eq!(l["ranges_valid"], json!(false), "{l}");
+    let row = &l["threads"][0];
+    assert_eq!((row["state"].as_str(), row["replaceable"].as_bool()), (Some("not_replaceable"), Some(false)), "{row}");
+    assert_eq!(row["cause"], json!("model changed since detection"), "{row}");
+    assert_eq!(row["label"], json!("M8x1.25"), "the zone and the match stand: {row}");
 }
