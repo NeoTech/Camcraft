@@ -86,7 +86,8 @@ fn the_record_rides_the_project_file_and_a_record_that_is_not_valid_is_dropped()
         edit(&mut r["modeled_threads"]);
         d
     };
-    let cases: [(&str, Box<dyn Fn(&mut Value)>); 6] = [
+    type Edit = Box<dyn Fn(&mut Value)>;
+    let cases: [(&str, Edit); 6] = [
         ("number", Box::new(|m: &mut Value| m["threads"][0]["major_mm"] = json!("wide"))),
         ("axis", Box::new(|m: &mut Value| m["threads"][0]["axis_dir"] = json!([0.0, 0.0, 0.0]))),
         ("range", Box::new(|m: &mut Value| m["threads"][1]["thread_facets"] = json!([[0, 4_000_000_000_u64]]))),
