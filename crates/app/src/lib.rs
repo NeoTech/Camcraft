@@ -150,6 +150,8 @@ pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
+// #4476: hole patterns on the stock - the door of MCP and the Stock page.
+pub mod hole_pattern_op;
 mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;
