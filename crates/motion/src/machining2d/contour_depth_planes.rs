@@ -17,7 +17,8 @@ use super::clear_of;
 /// a named refusal, never in a hang. Small meshes (the catalog) never come near it.
 pub(super) const MAX_PLANE_WORK: usize = 100_000_000;
 /// Flank planes read for a ring that is PROVEN clear of the part: only their readability
-/// matters (an unreadable plane refuses, #3518), so an even sample of them is read.
+/// matters (an unreadable plane refuses, #3518), so an even sample of them is read, by
+/// section only (the overhead shadow cannot change a ring the part's XY hull already clears).
 pub(super) const PROVEN_FLANK_READS: usize = 16;
 
 #[cfg(test)]
