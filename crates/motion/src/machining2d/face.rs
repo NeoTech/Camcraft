@@ -273,7 +273,7 @@ pub fn face_picked(
         raster.held(&lv.pieces, z)?; // #3326: the picks, on the cut rows
         let (ex, ey) = lv.start;
         // #6549: the rapid stops a plunge height over the material.
-        let stop = feed_stop(p, z, k.checked_sub(1).and_then(|j| zs.get(j)).copied().filter(|_| keep.is_none()));
+        let stop = feed_stop(p, z, k.checked_sub(1).and_then(|j| zs.get(j)).copied().filter(|_| lv.unobstructed()));
         if tally.levels > 1 {
             // New material is engaged from the air, never from under:
             // lift to clearance and re-enter above the row's start.

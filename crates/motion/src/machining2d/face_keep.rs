@@ -27,6 +27,12 @@ pub(super) struct Level<'p> {
 }
 
 impl Level<'_> {
+    /// True when no keep-out touches this level: its rows are whole, so
+    /// every level above it cut the same rows (#6549).
+    pub fn unobstructed(&self) -> bool {
+        self.keepout.is_empty()
+    }
+
     /// True when the row-end step at `x` from row `y0` to row `y1` stays
     /// out of the keep-out. The test box holds the sharp step and the
     /// blended semicircle on either side of it.
