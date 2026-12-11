@@ -13,17 +13,22 @@
 //! two coincident walls between two models is interior, not a refusal.
 //! No vendor material consulted.
 
-use std::collections::HashMap;
 use std::ops::Range;
 
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
-use crate::geometry::slice::{material_above_of, shadow_above};
 
 #[path = "contour_exterior.rs"]
 mod exterior;
 #[path = "contour_depth_law.rs"]
 mod law;
+#[path = "contour_depth_planes.rs"]
+mod planes;
+use planes::{Sections, flank_planes};
+pub(in crate::machining2d) use planes::Scope as PlaneScope;
+#[cfg(test)]
+#[path = "contour_depth_budget_tests.rs"]
+mod budget_tests;
 pub(super) use exterior::ladder_picked;
 pub(super) use law::{check_band_unread, picked_law, unread_error};
 
@@ -106,25 +111,6 @@ fn samples(ring: &[Point2]) -> Vec<Point2> {
     v
 }
 
-/// The part material standing above a plane, in its two halves: the
-/// cross-section and the shadow of the down-facing faces above it.
-/// Kept apart (not united) so a ring clear of a part solid down to the
-/// plane reads exactly as before - the shadow only ever adds a veto.
-struct Above {
-    section: Region,
-    shadow: Region,
-}
-
-/// Material above each plane, cached by plane; `Err` = a slice failed
-/// (its reason kept), which every reader treats as "not legal" (fail
-/// closed). `bodies` are the per-solid ranges of `facets` (fewer than
-/// two: one body).
-struct Sections<'a> {
-    facets: &'a [Triangle],
-    bodies: &'a [Range<usize>],
-    cache: HashMap<u64, Result<Above, String>>,
-}
-
 /// Every sample keeps `need2` (squared) off the region and out of it.
 fn clear_of(s: &Region, pts: &[Point2], need2: f64) -> bool {
     if s.is_empty() {
@@ -139,31 +125,6 @@ fn clear_of(s: &Region, pts: &[Point2], need2: f64) -> bool {
     })
 }
 
-impl Sections<'_> {
-    fn at(&mut self, z: f64) -> Result<&Above, &str> {
-        let (f, bodies) = (self.facets, self.bodies);
-        self.cache
-            .entry(z.to_bits())
-            .or_insert_with(|| {
-                let section = material_above_of(f, bodies, z).map_err(|e| e.to_string())?;
-                let shadow = shadow_above(f, z).map_err(|e| e.to_string())?;
-                Ok(Above { section, shadow })
-            })
-            .as_ref()
-            .map_err(String::as_str)
-    }
-
-    /// The ring keeps `need` off the part's material strictly above `z`:
-    /// out of its section and out of the shadow of what hangs above.
-    /// (Clear of both halves is clear of their union: outside each, the
-    /// union's boundary distance is the nearer of the two.)
-    fn clear(&mut self, pts: &[Point2], z: f64, need: f64) -> bool {
-        let Ok(a) = self.at(z) else { return false };
-        let need2 = need.max(0.0) * need.max(0.0);
-        clear_of(&a.section, pts, need2) && clear_of(&a.shadow, pts, need2)
-    }
-}
-
 /// The part's distinct vertex heights, ascending.
 fn vertex_heights(facets: &[Triangle]) -> Vec<f64> {
     let mut v: Vec<f64> = facets
@@ -176,8 +137,20 @@ fn vertex_heights(facets: &[Triangle]) -> Vec<f64> {
     v
 }
 
+/// One plane of the walk. A ring PROVEN clear of the whole part (XY hull) needs no clearance
+/// test: only that the plane can be read - the tip plane in full (section and overhead shadow,
+/// so a shadow failure there still refuses), a flank plane by its section.
+fn plane_clear(sec: &mut Sections, pts: &[Point2], v: f64, tip: bool, need: f64, proven: bool) -> bool {
+    match (proven, tip) {
+        (false, _) => sec.clear(pts, v, need),
+        (true, true) => sec.at(v).is_ok(),
+        (true, false) => sec.readable(v).is_ok(),
+    }
+}
+
 /// Is the ring legal with its tip at `z` (the floor probed `leave` below
 /// it) and its flank up to `above` (every vertex plane in between)?
+#[allow(clippy::too_many_arguments)]
 fn legal_at(
     sec: &mut Sections,
     pts: &[Point2],
@@ -186,22 +159,19 @@ fn legal_at(
     above: f64,
     leave: f64,
     need: f64,
+    proven: bool,
 ) -> bool {
-    if !sec.clear(pts, z - leave, need) {
+    if !plane_clear(sec, pts, z - leave, true, need, proven) {
         return false;
     }
-    let flank: Vec<f64> = heights
-        .iter()
-        .copied()
-        .filter(|&v| v > z - leave && v < above)
-        .take(MAX_FLANK_PROBES)
-        .collect();
-    flank.into_iter().all(|v| sec.clear(pts, v, need))
+    let flank = flank_planes(heights, z - leave, above, proven, MAX_FLANK_PROBES);
+    flank.into_iter().all(|v| plane_clear(sec, pts, v, false, need, proven))
 }
 
 /// Why [`legal_at`] failed, when it failed on a plane the part could not
 /// be sectioned at: the planes in `legal_at`'s own order, the first one
 /// that is unreadable or not clear decides. `None` = material (or legal).
+#[allow(clippy::too_many_arguments)]
 fn unread_at(
     sec: &mut Sections,
     pts: &[Point2],
@@ -210,13 +180,16 @@ fn unread_at(
     above: f64,
     leave: f64,
     need: f64,
+    proven: bool,
 ) -> Option<String> {
-    let flank = heights.iter().copied().filter(|&v| v > z - leave && v < above).take(MAX_FLANK_PROBES);
-    for v in std::iter::once(z - leave).chain(flank) {
-        if let Err(why) = sec.at(v) {
-            return Some(why.to_string());
+    let flank = flank_planes(heights, z - leave, above, proven, MAX_FLANK_PROBES);
+    let planes = std::iter::once((z - leave, true)).chain(flank.into_iter().map(|v| (v, false)));
+    for (v, tip) in planes {
+        let read = if proven && !tip { sec.readable(v) } else { sec.at(v).map(|_| ()).map_err(str::to_string) };
+        if let Err(why) = read {
+            return Some(why);
         }
-        if !sec.clear(pts, v, need) {
+        if !plane_clear(sec, pts, v, false, need, proven) {
             return None;
         }
     }
@@ -245,7 +218,9 @@ pub(super) fn ladder(
     leave: f64,
     notes: &mut Vec<String>,
 ) -> Ladder {
-    ladder_in(rings, facets, bodies, zs, top, r, leave, notes, None)
+    // A whole-model ring clear of the part's XY hull still reads its planes (an unreadable
+    // plane refuses, #3518), but needs no clearance test at them (#6534).
+    ladder_in(rings, facets, bodies, zs, top, r, leave, notes, exterior::bound(facets), true)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -259,17 +234,19 @@ fn ladder_in(
     leave: f64,
     notes: &mut Vec<String>,
     hull: Option<Region>,
+    whole: bool,
 ) -> Ladder {
     let need = r + leave - LEGAL_SLACK;
     let heights = vertex_heights(facets);
-    let mut sec = Sections { facets, bodies, cache: HashMap::new() };
+    let mut sec = Sections::new(facets, bodies);
     let mut per_ring: Vec<Vec<f64>> = Vec::with_capacity(rings.len());
     let mut unread: Vec<Option<String>> = Vec::with_capacity(rings.len());
     for ring in rings {
         // The full XY hull contains every section and overhead shadow.
         // A cutter clear of it stays clear at every height, even when an
         // unrelated interior hole cannot be sectioned at a vertex plane.
-        if hull.as_ref().is_some_and(|h| exterior::clear(h, ring, need)) {
+        let proven = hull.as_ref().is_some_and(|h| exterior::clear(h, ring, need));
+        if proven && !whole {
             per_ring.push(zs.to_vec());
             unread.push(None);
             continue;
@@ -279,7 +256,7 @@ fn ladder_in(
         let mut above = f64::INFINITY;
         let mut stop: Option<usize> = None;
         for (k, &z) in zs.iter().enumerate() {
-            if legal_at(&mut sec, &pts, &heights, z, above, leave, need) {
+            if legal_at(&mut sec, &pts, &heights, z, above, leave, need, proven) {
                 mine.push(z);
                 above = z;
             } else {
@@ -290,7 +267,7 @@ fn ladder_in(
         let mut why: Option<String> = None;
         if let Some(k) = stop {
             let z_bad = zs[k];
-            why = unread_at(&mut sec, &pts, &heights, z_bad, above, leave, need);
+            why = unread_at(&mut sec, &pts, &heights, z_bad, above, leave, need, proven);
             let skipped: Vec<String> = zs[k..].iter().map(|z| format!("{z:.3}")).collect();
             let at = ring.first().copied().unwrap_or(Point2::new(0.0, 0.0));
             if let Some(ref reason) = why {
@@ -312,7 +289,7 @@ fn ladder_in(
                     Some(above)
                 } else if top.is_finite()
                     && top > z_bad + SAME_LEVEL
-                    && legal_at(&mut sec, &pts, &heights, top, f64::INFINITY, leave, need)
+                    && legal_at(&mut sec, &pts, &heights, top, f64::INFINITY, leave, need, proven)
                 {
                     Some(top)
                 } else {
@@ -325,7 +302,7 @@ fn ladder_in(
                         if c >= top - SAME_LEVEL || c <= z_bad + SAME_LEVEL {
                             continue;
                         }
-                        if legal_at(&mut sec, &pts, &heights, c, top, leave, need) {
+                        if legal_at(&mut sec, &pts, &heights, c, top, leave, need, proven) {
                             floor = Some(c);
                         } else {
                             break;
