@@ -7,8 +7,8 @@
    overhead shadow). Its flank planes are an even sample of 16 across the window (ends
    included), read by section only, not the lowest 256 with a shadow union.
 2. One contour generate has a plane work budget of 8,000,000 facet units, shared by every
-   ladder call of the whole-model loops (`plan_whole` and the "Do not touch" whole-model loop
-   hold one scope each). A full reading costs one unit per facet, a section-only reading one
+   ladder call of the whole-model loops (`contour_finish_whole`, which makes its radial bands
+   share one budget, `plan_whole` and the "Do not touch" whole-model loop hold a scope each). A full reading costs one unit per facet, a section-only reading one
    eighth. Measured on the 117k-facet plate: a full reading takes 0.35 to 0.84 s, a
    section-only one 0.065 s, so the budget is about 68 full readings (under 60 s) or about 545
    section-only ones (about 35 s). When it is spent, the next plane reads as unreadable with a
@@ -30,8 +30,9 @@ planes cannot change the result; only readability matters.
   elsewhere does not change a path that stays outside the hull.
 - `shadow_above` failure at a flank plane of a proven ring: refused before; now generates, for
   the same reason (the shadow can only add a veto, and the hull proof leaves nothing to veto).
-  A shadow failure at a tip plane still refuses, because tip planes are read in full. I did
-  not find a part where only the shadow fails, so this case has no pin; it is kept a refusal where it is cheap and relaxed where
+  A shadow failure at a tip plane still refuses, because tip planes are read in full (pinned
+  with a test-only injected shadow failure). The flank case has no pin: I did not find a part
+  where only the shadow fails; it is kept a refusal where it is cheap and relaxed where
   the read count would otherwise cost minutes.
 - Work budget spent: a named refusal. A walk that used more than the budget finished (slowly)
   before and now refuses.
