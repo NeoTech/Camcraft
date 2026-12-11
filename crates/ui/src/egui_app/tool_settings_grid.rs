@@ -53,12 +53,9 @@ const TOOL_KINDS: [(tools::ToolKind, &str); 28] = [
     (tools::ToolKind::FormMill, "Form mill"),
     // #4081: the kerf is its diameter; it turns no spindle.
     (tools::ToolKind::Laser, "Laser head"),
-    // #3573: a reamer's lead chamfer and a counterbore's pilot.
-    (tools::ToolKind::Reamer, "Reamer"),
-    (tools::ToolKind::Counterbore, "Counterbore"),
-    // #897: a short point for starting a hole, and a pilot with a cone.
-    (tools::ToolKind::SpotDrill, "Spot drill"),
-    (tools::ToolKind::CenterDrill, "Center drill"),
+    // #3573, #897: a reamer's lead, a counterbore's pilot, a spot drill's point, a center drill's pilot and cone.
+    (tools::ToolKind::Reamer, "Reamer"), (tools::ToolKind::Counterbore, "Counterbore"),
+    (tools::ToolKind::SpotDrill, "Spot drill"), (tools::ToolKind::CenterDrill, "Center drill"),
 ];
 
 /// The settings grid: the groups, in the order the tool reads.

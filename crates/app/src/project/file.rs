@@ -911,18 +911,9 @@ pub enum ToolKindDto {
     /// it by name, so it never reads the outline as another tool. The
     /// outline rides the `form` key.
     FormMill,
-    /// The reamer and the counterbore (#3573): additive words - an older
-    /// build refuses them by name. They read the shared keys: a reamer
-    /// `tip_angle` and `tip_diameter` (its lead chamfer), a counterbore
-    /// `tip_diameter` and `width` (its pilot).
-    Reamer,
-    Counterbore,
-    /// The spot drill and the center drill (#897): additive words - an
-    /// older build refuses them by name. They read the shared keys: a
-    /// spot drill `tip_angle` (its point), a center drill `tip_angle`
-    /// (its cone), `tip_diameter` and `width` (its pilot).
-    SpotDrill,
-    CenterDrill,
+    /// The hole kinds (#3573, #897): additive words, an older build refuses them by name. They
+    /// read the shared keys: `tip_angle`, `tip_diameter` and `width`.
+    Reamer, Counterbore, SpotDrill, CenterDrill,
 }
 
 impl ToolDto {
@@ -953,10 +944,8 @@ impl ToolDto {
                 ToolKind::Dovetail => ToolKindDto::Dovetail,
                 ToolKind::Lollipop => ToolKindDto::Lollipop,
                 ToolKind::FormMill => ToolKindDto::FormMill,
-                ToolKind::Reamer => ToolKindDto::Reamer,
-                ToolKind::Counterbore => ToolKindDto::Counterbore,
-                ToolKind::SpotDrill => ToolKindDto::SpotDrill,
-                ToolKind::CenterDrill => ToolKindDto::CenterDrill,
+                ToolKind::Reamer => ToolKindDto::Reamer, ToolKind::Counterbore => ToolKindDto::Counterbore,
+                ToolKind::SpotDrill => ToolKindDto::SpotDrill, ToolKind::CenterDrill => ToolKindDto::CenterDrill,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -1046,10 +1035,8 @@ impl ToolDto {
                 ToolKindDto::Dovetail => ToolKind::Dovetail,
                 ToolKindDto::Lollipop => ToolKind::Lollipop,
                 ToolKindDto::FormMill => ToolKind::FormMill,
-                ToolKindDto::Reamer => ToolKind::Reamer,
-                ToolKindDto::Counterbore => ToolKind::Counterbore,
-                ToolKindDto::SpotDrill => ToolKind::SpotDrill,
-                ToolKindDto::CenterDrill => ToolKind::CenterDrill,
+                ToolKindDto::Reamer => ToolKind::Reamer, ToolKindDto::Counterbore => ToolKind::Counterbore,
+                ToolKindDto::SpotDrill => ToolKind::SpotDrill, ToolKindDto::CenterDrill => ToolKind::CenterDrill,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,

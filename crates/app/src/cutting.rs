@@ -125,8 +125,7 @@ pub fn power_of(p: &OpParams, tool: &Tool, m: WorkMaterial) -> Option<Power> {
     kw.is_finite().then_some(Power { kw, mrr, kc })
 }
 
-/// What the page offers: the table's numbers for the op's tool on the
-/// document's material, and the spindle speed and feed they make.
+/// What the page offers: the table's numbers for the op's tool, the speed and feed they make.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Suggestion {
     pub tool: String,
@@ -136,8 +135,7 @@ pub struct Suggestion {
     pub vc: f64,
     /// Feed per tooth the table states for this diameter, mm.
     pub fz: f64,
-    /// The chip-thinning factor hex/fz the feed was raised by, where
-    /// the op rides an optimal load.
+    /// The chip-thinning factor hex/fz the feed was raised by (optimal load).
     pub thinning: Option<f64>,
     /// Whole rpm, after the machine's stated spindle range.
     pub rpm: f64,
@@ -190,9 +188,7 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     if crate::cutting_turn::css_op(&op.params) {
         return crate::cutting_turn::suggest(world, &op, &tool, material);
     }
-    if crate::cutting_hole::tabulated(tool.kind) {
-        return crate::cutting_hole::suggest(world, &op, &tool, material);
-    }
+    if crate::cutting_hole::tabulated(tool.kind) { return crate::cutting_hole::suggest(world, &op, &tool, material); }
     if !tabulated(tool.kind) {
         return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
     }

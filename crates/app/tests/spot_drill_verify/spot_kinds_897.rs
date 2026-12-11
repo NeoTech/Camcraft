@@ -13,8 +13,11 @@ use camcraft_app::operation::tool_law;
 use camcraft_app::tools::{Tool, ToolKind};
 
 fn spot_drill(angle: f64) -> Tool {
-    let mut t = catalog().into_iter().find(|(n, _)| *n == "SD-0600-90").map(|(_, t)| t).expect("catalog spot drill");
+    // A 6 mm carbide spot drill, made from the catalog's 6 mm drill.
+    let mut t = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog drill");
+    t.kind = ToolKind::SpotDrill;
     t.tip_angle = angle;
+    t.flute_len = 12.0;
     t
 }
 

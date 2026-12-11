@@ -24,13 +24,10 @@ use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
-#[path = "tool_library/converted_3662.rs"]
-mod converted_3662;
+#[path = "tool_library/converted_3662.rs"] mod converted_3662;
 #[path = "tool_library/reamer_counterbore_3573.rs"]
 mod reamer_counterbore_3573;
-// #897: the spot drill and center drill kinds, and the spot_to cycle word.
-#[path = "tool_library/spot_kinds_897.rs"]
-mod spot_kinds_897;
+#[path = "tool_library/spot_kinds_897.rs"] mod spot_kinds_897; // #897
 
 fn cat(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")

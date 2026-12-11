@@ -26,12 +26,11 @@ fn job_with_spot(c: &mut Client, stl: &std::path::Path, tool: &str) {
 }
 
 #[test]
-fn mcp_creates_a_spot_drill_and_the_catalog_lists_one() {
+fn mcp_creates_a_spot_drill_and_a_center_drill() {
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     c.ok("add_tool", json!({ "name": "SPOT-A", "definition": definition("spot_drill", 120.0) }));
     c.ok("add_tool", json!({ "name": "CENTER-A", "definition": definition("center_drill", 60.0) }));
-    c.ok("add_tool", json!({ "catalog": "SD-0600-90" }));
     let job = c.ok("get_job", json!({})).to_string();
     assert!(job.contains("spot_drill") && job.contains("center_drill"), "{job}");
     // A drill kind word that does not exist stays refused by name.

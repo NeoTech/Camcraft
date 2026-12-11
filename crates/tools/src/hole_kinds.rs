@@ -105,6 +105,9 @@ pub fn refusal(t: &Tool) -> Option<String> {
 /// counterbore into `p`, from the tip centre up to the full radius.
 /// `false` when the tool has a square front: the caller draws the rim.
 pub(crate) fn outline(t: &Tool, p: &mut Vec<(f64, f64)>) -> bool {
+    if t.kind == ToolKind::CenterDrill {
+        return crate::spot_kinds::outline(t, p); // #897
+    }
     let r = t.diameter.max(0.0) * 0.5;
     let zc = t.flute_len.max(0.0);
     if let Some((r0, len)) = lead(t) {
