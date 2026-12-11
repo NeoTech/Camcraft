@@ -9,7 +9,7 @@ use super::{arg_opt, arg_str, inventory, only_keys, Env};
 // #6127: the verb lives in its own module; callers keep `api::v_generate`, and
 // the MCP background lane shares its refusal text.
 pub(crate) use super::generate::{outcome_text, v_generate};
-pub(crate) use super::op_view::{failure_view, op_view, ops_view, st_str};
+pub(crate) use super::op_view::{failure_view, mark_incomplete, op_view, ops_view, st_str};
 
 use crate::commands::{History, ImportMode, ImportModel, ImportTools};
 use crate::model;
@@ -365,7 +365,10 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     } else {
         json!({ "ok": false, "problems": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
     };
-    let ops_ok = operations.iter().all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok"));
+    // #5942: an incomplete path is current and correct; it does not gate.
+    let ops_ok = operations
+        .iter()
+        .all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok") || o["status"] == json!("incomplete"));
     let held_by: Vec<String> = scope
         .iter()
         .filter(|(_, e, _)| holds_post(env, e))
@@ -520,4 +523,3 @@ pub(crate) fn v_log(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     }
     Ok(Value::Null)
 }
-
