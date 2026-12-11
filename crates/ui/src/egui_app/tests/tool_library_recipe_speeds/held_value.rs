@@ -7,7 +7,7 @@
 //! Provenance: our own structural tests over the AccessKit tree; no
 //! HSMWorks material involved.
 
-use super::super::tool_library_editor::{H, draft, library_window};
+use super::super::tool_library_editor::{H, click_window_button, draft, library_window};
 use super::super::*;
 use super::{brass, open};
 use egui::accesskit::Role;
@@ -56,4 +56,57 @@ fn an_rpm_edit_keeps_the_held_value_and_the_page_says_which() {
     assert!(row2.rpm != row1.rpm, "the second drag changes the rpm");
     assert!((row2.feed - fz * z * row2.rpm).abs() < 1e-6, "Hold chip load keeps fz: {} for fz {fz}", row2.feed);
     assert!(has_text(&h, "Chip load held; feed derived"), "the line names the held chip load");
+}
+
+/// Drag the base row's spindle rpm field 40 px right. The base row is the
+/// lowest "Spindle rpm" field: it stands under the table and its buttons.
+fn drag_base_rpm(h: &mut H) {
+    let at = library_window(h)
+        .get_all_by_role_and_label(Role::SpinButton, "Spindle rpm")
+        .map(|n| n.rect().center())
+        .max_by(|a, b| a.y.total_cmp(&b.y));
+    let Some(at) = at else { panic!("the Recipes tab has a base Spindle rpm field") };
+    h.drag_at(at);
+    h.run_steps(1);
+    h.hover_at(at + egui::Vec2::new(40.0, 0.0));
+    h.run_steps(1);
+    h.drop_at(at + egui::Vec2::new(40.0, 0.0));
+    h.run_steps(3);
+}
+
+#[test]
+fn a_base_row_rpm_edit_keeps_the_held_chip_load_and_says_so() {
+    let mut h = shell_harness();
+    open(&mut h);
+    {
+        let d = draft(&mut h);
+        d.rpm = 8000.0;
+        d.feed = 1200.0;
+    }
+    h.run_steps(2);
+    click_window_button(&mut h, "Hold chip load");
+    let z = f64::from(draft(&mut h).flutes.unwrap_or(1));
+    let fz = 1200.0 / (8000.0 * z);
+    drag_base_rpm(&mut h);
+    let (rpm, feed) = (draft(&mut h).rpm, draft(&mut h).feed);
+    assert!(rpm != 8000.0, "the drag changes the base rpm");
+    assert!((feed - fz * z * rpm).abs() < 1e-6, "Hold chip load keeps fz on the base row: {feed} for fz {fz} at {rpm}");
+    assert!(has_text(&h, "Chip load held; feed derived"), "the line names the held chip load");
+}
+
+#[test]
+fn a_base_row_rpm_edit_that_cannot_keep_the_held_value_is_put_back() {
+    let mut h = shell_harness();
+    open(&mut h);
+    {
+        let d = draft(&mut h);
+        d.rpm = 8000.0;
+        d.feed = 1200.0;
+        d.flutes = None;
+    }
+    h.run_steps(2);
+    click_window_button(&mut h, "Hold chip load");
+    drag_base_rpm(&mut h);
+    assert_eq!((draft(&mut h).rpm, draft(&mut h).feed), (8000.0, 1200.0), "a refused edit is put back, nothing is swapped");
+    assert!(has_text(&h, "Refused"), "the page says the edit was refused");
 }

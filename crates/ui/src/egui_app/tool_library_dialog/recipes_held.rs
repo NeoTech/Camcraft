@@ -98,6 +98,9 @@ pub(crate) fn line(held: Held, feed: f64, chip_load: Option<f64>, u: Unit) -> St
 /// The text of the last edit, shown while its row still stands.
 #[derive(Clone, Debug)]
 pub(crate) struct Notice {
+    /// The tool whose draft the edit was made on: another tool with the same
+    /// rpm, feed and flutes does not show it.
+    pub tool: Arc<str>,
     pub rpm: f64,
     pub feed: f64,
     pub flutes: Option<u32>,
@@ -109,6 +112,23 @@ fn held_id() -> egui::Id {
 }
 pub(crate) fn notice_id() -> egui::Id {
     egui::Id::unique("recipes_held_notice")
+}
+fn owner_id() -> egui::Id {
+    egui::Id::unique("recipes_held_owner")
+}
+
+/// The identity of the draft in the editor: its name, kept as one shared
+/// text. A frame with the same tool compares in place and builds nothing; the
+/// text is made when the tool changes.
+pub(crate) fn owner(ui: &Ui, t: &ToolUi) -> Arc<str> {
+    if let Some(o) = ui.data(|d| d.get_temp::<Arc<str>>(owner_id()))
+        && *o == *t.name
+    {
+        return o;
+    }
+    let o: Arc<str> = t.name.as_str().into();
+    ui.data_mut(|d| d.insert_temp(owner_id(), o.clone()));
+    o
 }
 
 pub(crate) fn held(ui: &Ui) -> Held {
@@ -124,7 +144,7 @@ pub(crate) fn set_notice(ui: &Ui, n: Notice) {
 }
 
 /// The choice and the line under it. A notice of a row that no longer
-/// stands is dropped (stale); the plain rule reads in its place. No row
+/// stands, or of another tool, is dropped (stale); the plain rule reads in its place. No row
 /// list is built: the row check walks the draft.
 pub(crate) fn strip(ui: &mut Ui, t: &ToolUi) {
     let mut h = held(ui);
@@ -135,7 +155,8 @@ pub(crate) fn strip(ui: &mut Ui, t: &ToolUi) {
     });
     set_held(ui, h);
     let notice = ui.data(|d| d.get_temp::<Notice>(notice_id()));
-    let live = notice.filter(|n| n.flutes == t.flutes && stands(t, n.rpm, n.feed));
+    let who = owner(ui, t);
+    let live = notice.filter(|n| n.tool == who && n.flutes == t.flutes && stands(t, n.rpm, n.feed));
     if live.is_none() {
         ui.data_mut(|d| d.remove::<Notice>(notice_id()));
     }
@@ -196,10 +217,10 @@ pub(crate) fn sync_rows(snap: &mut Vec<(f64, f64)>, t: &ToolUi) {
     snap.extend(it);
 }
 
-pub(crate) fn notice(ui: &Ui, rpm: f64, feed: f64, flutes: Option<u32>, text: String) {
+pub(crate) fn notice(ui: &Ui, tool: &Arc<str>, rpm: f64, feed: f64, flutes: Option<u32>, text: String) {
     #[cfg(test)]
     NOTICE_BUILDS.with(|c| c.set(c.get() + 1));
-    set_notice(ui, Notice { rpm, feed, flutes, text: text.into() });
+    set_notice(ui, Notice { tool: Arc::clone(tool), rpm, feed, flutes, text: text.into() });
 }
 
 /// A new tool type seeds its own spindle rpm (a type with no spindle has
@@ -209,13 +230,13 @@ pub(crate) fn notice(ui: &Ui, rpm: f64, feed: f64, flutes: Option<u32>, text: St
 pub(crate) fn kind_switched(ui: &Ui, t: &ToolUi, rpm0: f64) {
     if t.rpm != rpm0 {
         let text = format!("Rpm set by tool type: {:.0}", t.rpm);
-        notice(ui, t.rpm, t.feed, t.flutes, text);
+        notice(ui, &owner(ui, t), t.rpm, t.feed, t.flutes, text);
     }
 }
 
 /// One row after the user edited its rpm (the feed as it was): keep the
 /// held value, or put the rpm back and say why.
-pub(crate) fn held_edit(ui: &Ui, choice: Held, before: (f64, f64, Option<u32>), row: &mut CuttingRow, u: Unit) {
+pub(crate) fn held_edit(ui: &Ui, who: &Arc<str>, choice: Held, before: (f64, f64, Option<u32>), row: &mut CuttingRow, u: Unit) {
     let (rpm0, feed0, z) = before;
     if row.rpm == rpm0 || row.feed != feed0 {
         return;
@@ -223,11 +244,32 @@ pub(crate) fn held_edit(ui: &Ui, choice: Held, before: (f64, f64, Option<u32>), 
     match apply(choice, before, row.rpm, z, Limits::default()) {
         Outcome::Done { feed, chip_load } => {
             row.feed = feed;
-            notice(ui, row.rpm, feed, z, line(choice, feed, chip_load, u));
+            notice(ui, who, row.rpm, feed, z, line(choice, feed, chip_load, u));
         }
         Outcome::Refused(why) => {
             row.rpm = rpm0;
-            notice(ui, rpm0, feed0, z, format!("Refused: {why}. The rpm stays."));
+            notice(ui, who, rpm0, feed0, z, format!("Refused: {why}. The rpm stays."));
+        }
+    }
+}
+
+/// The tool's own spindle rpm (the base row under the table) after the user
+/// edited it, with the draft's feed as it was: the same hold as a table row.
+/// A frame with no edit returns first and builds nothing.
+pub(crate) fn held_base(ui: &Ui, before: (f64, f64), t: &mut ToolUi, u: Unit) {
+    let (rpm0, feed0) = before;
+    if t.rpm == rpm0 || t.feed != feed0 {
+        return;
+    }
+    let (choice, who) = (held(ui), owner(ui, t));
+    match apply(choice, (rpm0, feed0, t.flutes), t.rpm, t.flutes, Limits::default()) {
+        Outcome::Done { feed, chip_load } => {
+            t.feed = feed;
+            notice(ui, &who, t.rpm, feed, t.flutes, line(choice, feed, chip_load, u));
+        }
+        Outcome::Refused(why) => {
+            t.rpm = rpm0;
+            notice(ui, &who, rpm0, feed0, t.flutes, format!("Refused: {why}. The rpm stays."));
         }
     }
 }
@@ -245,6 +287,7 @@ pub(crate) fn flutes_after(ui: &Ui, t: &mut ToolUi, z0: Option<u32>, u: Unit) {
 /// held value. One refused row puts the flute count back for all rows.
 pub(crate) fn held_flutes(ui: &Ui, t: &mut ToolUi, rows0: &[(f64, f64)], z0: Option<u32>, u: Unit) {
     let choice = held(ui);
+    let who = owner(ui, t);
     let z = t.flutes;
     let mut out = Vec::with_capacity(rows0.len());
     for &(rpm, feed) in rows0 {
@@ -253,7 +296,7 @@ pub(crate) fn held_flutes(ui: &Ui, t: &mut ToolUi, rows0: &[(f64, f64)], z0: Opt
             Outcome::Refused(why) => {
                 t.flutes = z0;
                 let at = rows0.first().copied().unwrap_or_default();
-                notice(ui, at.0, at.1, z0, format!("Refused: {why}. The flute count stays."));
+                notice(ui, &who, at.0, at.1, z0, format!("Refused: {why}. The flute count stays."));
                 return;
             }
         }
@@ -267,7 +310,7 @@ pub(crate) fn held_flutes(ui: &Ui, t: &mut ToolUi, rows0: &[(f64, f64)], z0: Opt
         row.feed = *f;
     }
     if let (Some(&(rpm, _)), Some(&(f, c))) = (rows0.first(), out.first()) {
-        notice(ui, rpm, f, z, line(choice, f, c, u));
+        notice(ui, &who, rpm, f, z, line(choice, f, c, u));
     }
 }
 

@@ -76,3 +76,23 @@ fn the_type_combo_switch_to_a_spinning_tool_seeds_the_rpm_and_the_line_shows_on_
     );
     assert!(library_window(&h).query_all_by_label_contains("hold does not apply").next().is_none(), "no reason on the page");
 }
+
+/// A notice of one tool does not show on another tool whose draft has the
+/// same rpm, feed and flute count (the common case of two default tools).
+#[test]
+fn a_notice_of_one_tool_is_not_shown_on_another_tool_with_the_same_numbers() {
+    let a = ToolUi { name: "Tool A".to_owned(), rpm: 10_000.0, feed: 900.0, flutes: Some(3), ..ToolUi::default() };
+    let b = ToolUi { name: "Tool B".to_owned(), ..a.clone() };
+    let ctx = egui::Context::default();
+    let (mut own, mut other) = (None, None);
+    let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
+        held::kind_switched(ui, &a, 0.0);
+        held::strip(ui, &a);
+        own = ui.data(|d| d.get_temp::<Notice>(held::notice_id())).map(|n| n.text.to_string());
+        held::strip(ui, &b);
+        other = ui.data(|d| d.get_temp::<Notice>(held::notice_id())).map(|n| n.text.to_string());
+    });
+    full.textures_delta.clear();
+    assert_eq!(own.as_deref(), Some("Rpm set by tool type: 10000"), "the tool that was edited keeps its notice");
+    assert_eq!(other, None, "another tool with the same numbers does not show it");
+}

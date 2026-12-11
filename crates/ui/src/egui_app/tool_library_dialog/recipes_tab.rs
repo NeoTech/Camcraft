@@ -46,7 +46,13 @@ const FLUTES: [u32; 7] = [1, 2, 3, 4, 5, 6, 8];
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     rows(ui, state);
     ui.separator();
+    // #6137: the base row's rpm keeps the held value too, as a table row does.
+    let (before, u) = ((state.tool_ui.rpm, state.tool_ui.feed), state.units());
     super::super::tool_settings_grid::cutting_base(ui, state);
+    // The choice is drawn for a rotating tool only: a lathe tool's rpm is never held.
+    if rotating(state.tool_ui.tool_kind()) {
+        held::held_base(ui, before, &mut state.tool_ui, u);
+    }
 }
 
 /// The per-material rows, with the derived line and the buttons for a
@@ -81,6 +87,7 @@ fn rows(ui: &mut Ui, state: &mut State) {
     // #6137: the held value; the row as it stands before this frame's edit.
     held::strip(ui, &state.tool_ui);
     let choice = held::held(ui);
+    let who = held::owner(ui, &state.tool_ui);
     let mut local = Vec::new();
     let before: &Vec<(f64, f64)> = match state.tool_library.as_mut() {
         Some(v) => {
@@ -96,7 +103,7 @@ fn rows(ui: &mut Ui, state: &mut State) {
         let line = lines.get(n).map_or("", String::as_str);
         super::recipes_speeds::cells(ui, row, diameter, flutes, u, line);
         if let Some(&(rpm, feed)) = before.get(n) {
-            held_edit(ui, choice, (rpm, feed, flutes), row, u);
+            held_edit(ui, &who, choice, (rpm, feed, flutes), row, u);
         }
     };
     // #4456: the Unknown row stays out of the table while the stock
