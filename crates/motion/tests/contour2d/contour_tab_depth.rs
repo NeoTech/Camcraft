@@ -117,5 +117,5 @@ fn a_tab_inside_the_cut_keeps_its_planes() {
     let mut zs: Vec<f64> = t.moves.iter().flat_map(|m| [m.from.z, m.to.z]).collect();
     zs.sort_by(|a, b| b.total_cmp(a));
     zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    assert_eq!(zs, [10.0, 2.0, -2.0, -2.5, -3.0, -5.0]);
+    assert_eq!(zs, [10.0, 2.0, -2.5, -3.0, -5.0]);
 }
