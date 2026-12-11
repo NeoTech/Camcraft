@@ -51,3 +51,38 @@ pub(super) fn take_rings(holes: &mut Vec<Hole>, rings: &[Counterbore]) -> (Vec<S
     *holes = kept;
     (taken, left)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geo2d::Point2;
+
+    fn hole(stepped: bool) -> Hole {
+        Hole { xy: Point2::new(1.0, 2.0), radius: 2.5, entry_z: 10.0, floor_z: 0.0, through: true, stepped }
+    }
+
+    fn ring(at_mouth: bool) -> Counterbore {
+        Counterbore { xy: Point2::new(1.0, 2.0), radius: 4.5, entry_z: 10.0, floor_z: 5.0, hole_radius: 2.5, at_mouth }
+    }
+
+    #[test]
+    fn a_ring_at_the_mouth_replaces_its_stepped_hole() {
+        let mut holes = vec![hole(false), hole(true)];
+        let (taken, left) = take_rings(&mut holes, &[ring(true)]);
+        assert_eq!((taken.len(), left.len()), (1, 0));
+        assert_eq!(holes.len(), 2);
+        assert_eq!((holes[1].radius, holes[1].floor_z, holes[1].stepped, holes[1].through), (4.5, 5.0, false, false));
+        assert_eq!(holes[0].radius, 2.5, "a plain hole passes untouched");
+    }
+
+    #[test]
+    fn a_far_end_ring_and_an_unread_ring_leave_the_list_named() {
+        let mut holes = vec![hole(true)];
+        let (taken, left) = take_rings(&mut holes, &[ring(false)]);
+        assert!(holes.is_empty() && taken.is_empty());
+        assert!(left[0].contains("does not open at its mouth"), "{left:?}");
+        let mut holes = vec![hole(true)];
+        let (_, left) = take_rings(&mut holes, &[]);
+        assert!(holes.is_empty() && left[0].contains("could not be read"), "{left:?}");
+    }
+}

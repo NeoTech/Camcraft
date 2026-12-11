@@ -86,6 +86,8 @@ pub use recognize::{recognize, recognize_cross};
 #[cfg(test)]
 mod tests_cavity;
 #[cfg(test)]
+mod tests_counterbore;
+#[cfg(test)]
 mod tests_opposite;
 #[cfg(test)]
 mod tests_punched_bar;
