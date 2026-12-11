@@ -23,7 +23,7 @@ class Release030BatchA(unittest.TestCase):
             "### Cards, folds and pills", "SolidCraft's panel host",
             "### In the viewport", "**The Display pill**", "**The hint line**",
             "**The heights key**", "**The Move types key**", "Feed, Plunge, Rapid",
-            "**Direction arrows**", "**The view cube**", "(+X, -Y, +Z)",
+            "**Direction arrows**", "**The view compass**", "(+X, -Y, +Z)",
             "4.5:1", "### Look and contrast",
         ):
             with self.subTest(fact=fact):
