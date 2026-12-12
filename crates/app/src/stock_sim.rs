@@ -109,7 +109,20 @@ fn simulate_program(
     } else {
         part_facets(world)?
     };
+    let plain = !walked.spanned && walked.left.is_none() && walked.held.is_plain_column();
     let (mut dev, display) = walked.held.verdict(&model_facets, tol)?;
+    // #2846: a clean column whose cell holds a wall is judged again on a
+    // finer lattice, with the moves that cut it. Only the one-frame column grid
+    // has them in its own frame; an op left out (a drill's flute, an
+    // electrode) can only hide a cut there, never invent one.
+    if plain {
+        let ops: Vec<SimOp> = planned
+            .iter()
+            .filter(|p| p.electrode.is_none() && !p.drill)
+            .map(|p| SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner })
+            .collect();
+        refine_walls(&mut dev, &display, &model_facets, &ops).map_err(|e| e.to_string())?;
+    }
     // #303: the op owns its break - a chamfer's or deburr's declared
     // bevel is part of the finished part, judged by its own depth.
     let breaks = breaks::program_breaks(world, &planned, walked.spanned, &walked.frame, &model_facets, tol);
