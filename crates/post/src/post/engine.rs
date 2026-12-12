@@ -626,7 +626,10 @@ pub fn run_program_with(
                 // the result, so their tolerance test stops the program
                 // before any offset is written. A script without the hook
                 // cannot report a size: the operation is refused by name,
-                // never posted as a centre alone.
+                // and its result is not written either - no offset is set
+                // from a centre whose size was never checked (a caller that
+                // keeps a warned program still gets no G10 from it).
+                let mut sized = true;
                 if let Some(sp) = f.size_props() {
                     if s.hook_exists("onProbeSize") {
                         s.set_properties(&merged(&base, &sp, pos))?;
@@ -637,9 +640,12 @@ pub fn run_program_with(
                              the size of a rectangular boss or pocket, so the probe operation is refused",
                             op_name(&base)
                         ));
+                        sized = false;
                     }
                 }
-                if !s.hook_exists("onProbeResult") {
+                if !sized {
+                    // Refused above: no result is written.
+                } else if !s.hook_exists("onProbeResult") {
                     warnings.push(
                         "probing: this post script does not define onProbeResult - it cannot set a \
                          work offset or stop on a probing result, so the probe operation is refused"

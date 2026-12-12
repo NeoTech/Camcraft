@@ -11,8 +11,9 @@
   a negative size, or a pocket with no room for the ball and its
   back-off on a probed axis are refused by name at generate time (as the
   bore radius is). The digest covers `size` only in the rectangular
-  modes. The project file writes `size` only when it is not `[0, 0]`.
-  An older file loads with `[0, 0]`.
+  modes. The project file writes `size` only when it is not `[0, 0]`
+  (a size kept after a switch to another mode stays in the file, so a
+  switch back keeps it). An older file loads with `[0, 0]`.
 - The touches follow the round modes. A rectangular boss is touched
   inward, with a rise to the safe plane between touches, as the Boss
   mode is. A rectangular pocket is entered once at its centre and touched
@@ -27,7 +28,12 @@
 - A new post hook `onProbeSize` gets the sizes. The engine calls it
   before `onProbeResult`, so the size test can end the program before
   the offset is written. A script without the hook refuses the operation
-  by name (a warning, so the post is blocked). Only `tormach.cps`
+  by name (a warning, so the post is blocked), and the engine then does
+  not call `onProbeResult` for that record: a caller that keeps a warned
+  program (the standalone `post` binary) still gets no offset from an
+  unchecked centre. On an inverted axis (`probeAxisInversion`) the mirror
+  swaps `hi` and `lo`, because the higher world trip is the lower one on
+  the controller; the span stays. Only `tormach.cps`
   defines it. The other probing posts (Fanuc, Haas, Sinumerik, Mazak,
   Doosan DNM, LinuxCNC, Mach4) refuse a rectangle by name.
 - On Tormach the size deviation goes to `#193` (X) and `#194` (Y), in

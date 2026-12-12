@@ -18,13 +18,14 @@
 //! `recorded_post_streams` (`RECTS`).
 //!
 //! Gate map (M4.4): covers assets/posts/tormach.cps (onProbeSize),
-//! post::probe_rec (SIZE), post::engine (the onProbeSize refusal).
+//! post::probe_rec and post::probe_size (SIZE), post::engine (the
+//! onProbeSize refusal), post::invert (the size pair on an inverted axis).
 
 use crate::linuxcnc_probe::{self, Config, Pt, Stop};
 use crate::recorded;
 
 use camcraft_post::machine::parse_mch;
-use camcraft_post::post::{cnc, engine, machine};
+use camcraft_post::post::{cnc, engine, invert, machine};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -198,11 +199,16 @@ fn every_other_post_refuses_a_rectangle_by_name() {
         }
         let cps = std::fs::read_to_string(&path).expect("post text");
         let name = path.display().to_string();
+        // A script error is a visible refusal too (a post whose probing
+        // hook throws, or that needs a machine profile).
         let Ok(out) = engine::run_with(&cps, &Value::Null, &stream, &Value::Null) else { continue };
         assert!(!out.warnings.is_empty(), "{name} must not post a rectangle without its size:\n{}", out.program);
-        if cps.contains("function onProbeMove") && cps.contains("function onProbeResult") && !cps.contains("function onProbeSize") {
+        let probes = cps.contains("function onProbeMove") && cps.contains("function onProbeResult");
+        if probes && !cps.contains("function onProbeSize") {
             probing += 1;
             assert!(out.warnings.iter().any(|w| w.contains("does not define onProbeSize")), "{name}: {:?}", out.warnings);
+            // The refused result is not written: no offset from an unchecked centre.
+            assert!(!out.program.contains("G10"), "{name} writes no offset:\n{}", out.program);
         }
     }
     assert!(probing >= 5, "the probing posts were read ({probing})");
@@ -212,8 +218,27 @@ fn every_other_post_refuses_a_rectangle_by_name() {
 fn a_size_that_names_a_foreign_measurement_is_refused() {
     let good = recorded::input("probe_t99_rect_boss_g55.cnc");
     assert!(cnc::parse(&good).is_ok());
-    for bad in ["SIZE 0 2 23050", "SIZE 0 0 23050", "SIZE 0 1 -5", "SIZE 0 1"] {
+    for bad in ["SIZE 0 2 23050", "SIZE 0 0 23050", "SIZE 0 1 -5", "SIZE 0 1", "2 SIZE 0 1 23050"] {
         let text = good.replace("SIZE 0 1 23050", bad);
         assert!(cnc::parse(&text).is_err(), "{bad} must be refused");
     }
+}
+
+/// On an inverted X the trip that is higher in the world is the lower
+/// one on the controller: the pair swaps, the span stays (#6144 review).
+#[test]
+fn an_inverted_axis_swaps_the_size_pair() {
+    let found = |recs: &[cnc::Record]| {
+        recs.iter()
+            .find_map(|r| match r {
+                cnc::Record::Found(f) => Some(f.axes.iter().map(|a| a.size.map(|s| (s.hi, s.lo, s.span))).collect::<Vec<_>>()),
+                _ => None,
+            })
+            .expect("a FOUND record")
+    };
+    let recs = recorded::input_records("probe_t99_rect_boss_g55.cnc");
+    let flip = invert::Flip { x: true, y: false, z: false };
+    let out = invert::translate_with(recs.clone(), flip, true).expect("probing mirrors");
+    assert_eq!(found(&recs), vec![Some((0, 1, 23.05)), Some((2, 3, 21.78))]);
+    assert_eq!(found(&out), vec![Some((1, 0, 23.05)), Some((2, 3, 21.78))]);
 }
