@@ -5,6 +5,7 @@
 #[path = "../ac_trunnion_support/mod.rs"]
 mod ac_trunnion_support;
 
+mod ab_air_cut_kit; // the TR210 air-cut tester kit (#5315)
 mod ab_trunnion_frame; // a turned or shifted setup's section through that pass
 mod ab_trunnion_opening_cut; // a solved section that opens with its plunge
 mod ab_trunnion_line_map; // a program line names its own record after the pass
