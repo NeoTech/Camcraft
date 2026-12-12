@@ -108,4 +108,8 @@ fn list_threads_is_read_only_and_an_unknown_model_is_refused_by_name() {
     let mut c = Client::new();
     let why = c.refused("list_threads", json!({ "model": "nothing" }));
     assert!(why.contains("no model named"), "{why}");
+
+    c.ok("set_stock", json!({ "box": { "dx": 30.0, "dy": 30.0, "dz": 10.0 } }));
+    let why = c.refused("list_threads", json!({ "model": camcraft_app::schema::STOCK_NAME }));
+    assert!(why.contains("is not a model"), "{why}");
 }

@@ -319,6 +319,7 @@ fn a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_chec
         })),
         ("hand", Box::new(|m: &mut Value| m["threads"][0]["hand"] = json!("sideways"))),
         ("extra", Box::new(|m: &mut Value| m["future_key"] = json!(1))),
+        ("extra find key", Box::new(|m: &mut Value| m["threads"][0]["future_key"] = json!(1))),
         ("unit", Box::new(|m: &mut Value| m["assumed_mm"] = json!(-1.0))),
         ("pitch", Box::new(|m: &mut Value| m["threads"][0]["pitch_mm"] = json!(-1.25))),
         ("starts", Box::new(|m: &mut Value| m["threads"][0]["starts"] = json!(65))),
