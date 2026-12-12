@@ -336,7 +336,11 @@ fn a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_chec
         ("many", Box::new(move |m: &mut Value| m["threads"] = long(4097, m["threads"][0].clone()))),
         ("causes", Box::new(move |m: &mut Value| m["threads"][0]["causes"] = long(4097, json!("z")))),
         ("unverified", Box::new(move |m: &mut Value| m["threads"][0]["unverified"] = long(4097, json!("z")))),
-        ("ranges", Box::new(move |m: &mut Value| m["threads"][0]["end_facets"] = long(4097, json!([0, 1])))),
+        ("ranges", Box::new(|m: &mut Value| {
+            let ranges: Vec<_> = (0..4097).map(|i| [2 * i, 2 * i + 1]).collect();
+            m["len"] = json!(2 * ranges.len());
+            m["threads"][0]["end_facets"] = json!(ranges);
+        })),
         ("not an object", Box::new(|m: &mut Value| *m = json!([1, 2, null, null, []]))),
         ("no list", Box::new(|m: &mut Value| drop(m.as_object_mut().map(|o| o.remove("threads"))))),
     ];
