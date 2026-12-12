@@ -2,9 +2,9 @@
 //! its closed rings down in place where the stay-down law proves it. The
 //! link word is in the digest, so the stamp of a stated Clearance, Retract
 //! or Keep down link never moves; the salt marks the Auto output, so a cache
-//! made by a build that read Auto as Clearance reads Stale once. An Auto op
-//! with tabs, an overlap, control-side compensation or a picked exit keeps
-//! its old stamp.
+//! made before the bounded descent and full stock-ceiling checks reads Stale.
+//! Auto with a picked exit is also salted because an older build could keep
+//! down on a band that did not contain the exit.
 //! Provenance: our own staleness design (`stamp`, the #3704 law); no vendor
 //! material.
 
@@ -13,23 +13,21 @@ use std::hash::Hasher;
 use super::OpParams;
 use crate::links::Link;
 
-/// Whether the op's level link is kept down by default (the same test as
-/// `machining2d::contour_stay_default`, without the ring-by-ring proof).
+/// Whether any build could generate this Auto op with an in-place descent.
 pub(super) fn applies(params: &OpParams) -> bool {
-    let OpParams::Contour { links, tab_count, picks, .. } = params else {
+    let OpParams::Contour { links, tab_count, .. } = params else {
         return false;
     };
     links.level == Link::Auto
         && *tab_count == 0
         && links.approach.overlap <= 0.0
         && !links.approach.compensation.in_control()
-        && picks.exit.is_empty()
 }
 
 /// Write the #6548 salt into `h` where [`applies`] holds.
 pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if applies(params) {
-        h.write(b"contour-stay-down-closed-6548");
+        h.write(b"contour-stay-down-closed-6548-v2");
     }
 }
 
@@ -70,8 +68,21 @@ mod tests {
             h.finish()
         };
         let empty = std::hash::DefaultHasher::new().finish();
-        assert_ne!(digest(&contour()), empty);
+        let mut old = std::hash::DefaultHasher::new();
+        old.write(b"contour-stay-down-closed-6548");
+        assert_ne!(digest(&contour()), old.finish(), "old Auto paths read stale");
+        assert_ne!(digest(&contour()), empty, "old unsalted Auto paths read stale");
+        let mut clearance = contour();
+        clearance.links_mut().unwrap().level = Link::Clearance;
+        assert_eq!(digest(&clearance), empty, "stated clearance keeps its stamp");
         assert_eq!(digest(&seed_params(OpType::Pocket.ordinal())), empty);
+
+        let mut picked_exit = contour();
+        if let OpParams::Contour { picks, .. } = &mut picked_exit {
+            use camcraft_motion::{geo2d::Point2, path_picks::PathPick};
+            picks.exit.push(PathPick::xy(Point2::new(1.0, 1.0)));
+        }
+        assert_ne!(digest(&picked_exit), empty, "old paths with a picked exit read stale");
     }
 
     #[test]

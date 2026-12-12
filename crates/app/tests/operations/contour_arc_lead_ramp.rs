@@ -22,6 +22,12 @@ impl Client {
     }
 
     fn ok(&mut self, name: &str, args: Value) -> Value {
+        let result = self.call(name, args);
+        assert_ne!(result["isError"], json!(true), "{name} refused: {result}");
+        result["structuredContent"].clone()
+    }
+
+    fn call(&mut self, name: &str, args: Value) -> Value {
         let id = self.next;
         self.next += 1;
         let msg = json!({
@@ -31,10 +37,9 @@ impl Client {
             "params": { "name": name, "arguments": args }
         });
         let reply = self.server.handle(&msg).expect("a request gets a response");
-        let result = &reply["result"];
+        let result = reply["result"].clone();
         assert!(result.is_object(), "tools/call answers with a result: {reply}");
-        assert_ne!(result["isError"], json!(true), "{name} refused: {result}");
-        result["structuredContent"].clone()
+        result
     }
 }
 
@@ -158,4 +163,18 @@ fn the_contour_level_link_words_are_accepted_through_the_patch() {
     for word in ["auto", "clearance", "retract", "keep_down"] {
         c.ok("edit_operation", json!({ "name": "C1", "params": { "links": { "level": word } } }));
     }
+}
+
+#[test]
+fn an_auto_contour_patch_refuses_an_invalid_ramp_angle() {
+    let mut c = setup_arc_ramp_job();
+    let edit = |angle| json!({
+        "name": "C1",
+        "params": { "links": { "level": "auto", "ramp_angle": angle } }
+    });
+    for angle in [269.0, 0.0] {
+        let result = c.call("edit_operation", edit(angle));
+        assert_eq!(result["isError"], json!(true), "Auto must refuse {angle}: {result}");
+    }
+    c.ok("edit_operation", edit(3.0));
 }

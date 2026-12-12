@@ -12,7 +12,7 @@ use camcraft_motion::approach::Approach;
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::links::{Link, Links};
+use camcraft_motion::links::{DEFAULT_RAMP_ANGLE, Link, Links};
 use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
 use camcraft_motion::path_picks::PathPicks;
 
@@ -22,6 +22,14 @@ const EPS: f64 = 1e-6;
 fn rect() -> Region {
     let pts = [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)];
     Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
+}
+
+fn bore() -> Region {
+    let points = (0..64).map(|i| {
+        let angle = f64::from(i) * std::f64::consts::TAU / 64.0;
+        Point2::new(8.0 * angle.cos(), 8.0 * angle.sin())
+    }).collect();
+    Region::new(vec![Loop::new(points).unwrap()]).unwrap()
 }
 
 /// Three levels (-2, -4, -6) under Top Z 0 around a 40 x 30 part.
@@ -47,7 +55,10 @@ fn params(asks: bool) -> ContourParams {
         helix_radius: 1.0,
         blend_turns: false,
         blend_radius: None,
-        links: Links { approach: Approach { stay_down_closed: asks, ..Approach::DEFAULT }, ..Links::PLANAR },
+        links: Links {
+            approach: Approach { stay_down_closed: asks, tool_flute: 30.0, ..Approach::DEFAULT },
+            ..Links::PLANAR
+        },
         picks: PathPicks::default(),
         stock_footprint: None,
     }
@@ -115,4 +126,97 @@ fn two_rings_keep_the_level_by_level_clearance_order() {
     let asked = contour(&region, &params(true)).expect("two separate rings, stay-down asked");
     let stated = contour(&region, &params(false)).expect("two separate rings, stored link");
     assert_eq!(asked.moves, stated.moves, "two rings are cut level by level, as the stored link cuts them");
+}
+
+fn assert_keeps_clearance(region: &Region, mut p: ContourParams) {
+    let automatic = contour(region, &p).expect("automatic level link");
+    p.links.approach.stay_down_closed = false;
+    let clearance = contour(region, &p).expect("stated clearance link");
+    assert_eq!(automatic.moves, clearance.moves, "Auto must keep the stated clearance moves");
+}
+
+#[test]
+fn auto_link_validation_refuses_invalid_ramp_angles() {
+    for angle in [0.0, -5.0, 90.0, 95.0, 269.0, f64::NAN, f64::INFINITY] {
+        let raw = Links { level: Link::Auto, ramp_angle: angle, ..Links::PLANAR };
+        let error = raw.validate().expect_err("the Auto command must refuse an invalid angle");
+        assert!(error.contains("ramp angle"), "{error}");
+    }
+}
+
+#[test]
+fn invalid_runtime_auto_ramp_angles_keep_clearance() {
+    // A direct generator caller can supply the internal Auto flag with
+    // Clearance, so the promotion must also validate the new link.
+    for angle in [269.0, 0.0, f64::NAN] {
+        let mut p = params(true);
+        p.links.ramp_angle = angle;
+        p.links.approach.center_cutting = false;
+        assert_keeps_clearance(&rect(), p);
+    }
+}
+
+#[test]
+fn unproved_helix_and_non_center_arc_keep_clearance() {
+    let region = bore();
+    let mut p = params(true);
+    (p.tool_diameter, p.bottom_z, p.stepdown) = (10.0, -20.0, 10.0);
+    p.side = Side::Inside;
+    p.links.approach.center_cutting = false;
+    p.links.approach.helix_angle = 2.0;
+    p.entry = Entry3D::Helix;
+    assert_eq!(p.links.helix_pitch, 0.0);
+    assert_keeps_clearance(&region, p.clone());
+
+    p.entry = Entry3D::Plunge;
+    p.links.transition = Some(Entry3D::Helix);
+    p.links.helix_pitch = 10.0;
+    assert_keeps_clearance(&region, p.clone());
+
+    p.links.transition = Some(Entry3D::Arc);
+    p.links.approach.arc_radius = 1.0;
+    assert_keeps_clearance(&region, p);
+}
+
+#[test]
+fn non_center_auto_ramps_use_at_most_the_default_angle() {
+    let region = rect();
+    for arm in [Entry3D::Plunge, Entry3D::Ramp] {
+        let mut p = params(true);
+        (p.bottom_z, p.stepdown) = (-20.0, 10.0);
+        p.links.approach.center_cutting = false;
+        p.links.transition = Some(arm);
+        p.links.ramp_angle = DEFAULT_RAMP_ANGLE;
+        let gentle = contour(&region, &p).expect("gentle Auto ramp");
+
+        p.links.ramp_angle = 89.0;
+        let steep = contour(&region, &p).expect("Auto clamps a steep angle for a non-centre-cutting tool");
+        assert_eq!(steep.moves, gentle.moves, "{arm:?} must use the gentler Auto descent");
+    }
+}
+
+#[test]
+fn auto_requires_flutes_to_reach_from_every_material_ceiling() {
+    let region = rect();
+    let mut p = params(true);
+    // Exactly enough flute for the configured top. Each competing top can
+    // independently make the same previously eligible descent too deep.
+    p.links.approach.tool_flute = p.top_z - p.bottom_z;
+    let at_limit = contour(&region, &p).expect("flutes exactly reach the bottom from the configured top");
+    assert_eq!(lifts_between_levels(&at_limit), 0);
+
+    let exact = p.links.approach.tool_flute;
+    for (stock_top, material_top, tool_flute) in [
+        (None, None, exact - 0.5),
+        (Some(2.0), None, exact),
+        (Some(-1.0), Some(2.0), exact),
+        (None, Some(f64::NAN), exact),
+        (None, None, f64::INFINITY),
+    ] {
+        let mut case = p.clone();
+        case.links.approach.stock_top = stock_top;
+        case.links.approach.material_top = material_top;
+        case.links.approach.tool_flute = tool_flute;
+        assert_keeps_clearance(&region, case);
+    }
 }

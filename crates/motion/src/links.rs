@@ -112,19 +112,16 @@ impl Links {
     }
 
     /// Does the ramp angle get read? A ramp transition reads it; so does
-    /// a keep-down level link (the contour's stay-down ramp along its
-    /// ring is the keep-down descent).
+    /// a Keep down or Auto level link, which can ramp along a contour ring.
     #[must_use]
     pub fn reads_ramp_angle(&self) -> bool {
-        self.transition == Some(Entry3D::Ramp) || self.level == Link::KeepDown
+        self.transition == Some(Entry3D::Ramp) || matches!(self.level, Link::KeepDown | Link::Auto)
     }
 
     /// Door sanity, shared by every generator's `validate` and the
     /// operation layer: `Err` names the field.
     pub fn validate(&self) -> Result<(), &'static str> {
-        if self.reads_ramp_angle()
-            && !(self.ramp_angle.is_finite() && self.ramp_angle > 0.0 && self.ramp_angle < 90.0)
-        {
+        if self.reads_ramp_angle() && !valid_ramp_angle(self.ramp_angle) {
             return Err("the ramp angle must be between 0 and 90 degrees");
         }
         if self.pass == Link::Auto {
@@ -144,6 +141,10 @@ impl Links {
     pub fn within_stay_down(&self, len: f64) -> bool {
         len.is_finite() && (self.max_stay_down <= 0.0 || len <= self.max_stay_down + 1e-9)
     }
+}
+
+pub(crate) fn valid_ramp_angle(angle: f64) -> bool {
+    angle > 0.0 && angle < 90.0
 }
 
 /// Why a keep-down link lifted, tallied per ladder so a pocket with a
