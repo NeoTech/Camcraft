@@ -148,6 +148,21 @@ pub struct FoundAxisRec {
     pub axis: usize,
     pub expected: f64,
     pub measures: Vec<u32>,
+    /// #6144: the size along the axis, when the op asks for it.
+    pub size: Option<SizeRec>,
+}
+
+/// #6144: a size read from two opposite trips on one axis. The found
+/// size deviation is `(trip hi - trip lo) - span`, `span` the nominal
+/// distance of the two trips: the stylus ball enters both trips alike
+/// and cancels out, and a positive deviation is a larger feature for a
+/// boss and for a pocket.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SizeRec {
+    /// The measurement whose nominal trip is the higher coordinate.
+    pub hi: u32,
+    pub lo: u32,
+    pub span: f64,
 }
 
 /// The probing result: set work offset `set_wcs` (0..=5, G54..G59) by
@@ -165,6 +180,9 @@ pub struct FoundRec {
 pub struct ProbeResult {
     pub set_wcs: Option<u8>,
     pub tol_mm: f64,
+    /// #6144: also find the size on each axis that two opposite
+    /// touches measure (a rectangular boss or pocket).
+    pub sizes: bool,
 }
 
 pub(super) const AXES: [&str; 3] = ["X", "Y", "Z"];
@@ -199,16 +217,40 @@ impl FoundRec {
         m.insert("Axes".into(), Value::Array(axes));
         m
     }
+
+    /// #6144: the size records, `None` when the op asks for no size.
+    #[must_use]
+    pub fn size_props(&self) -> Option<BTreeMap<String, Value>> {
+        let sizes: Vec<Value> = self
+            .axes
+            .iter()
+            .filter_map(|a| {
+                let s = a.size?;
+                Some(json!({"Axis": AXES.get(a.axis).copied().unwrap_or("X"), "Hi": s.hi, "Lo": s.lo, "Span": s.span}))
+            })
+            .collect();
+        if sizes.is_empty() {
+            return None;
+        }
+        let mut m = BTreeMap::new();
+        m.insert("command".into(), json!("ProbeSize"));
+        m.insert("SetWorkOffset".into(), self.set_wcs.map_or(json!(-1), |s| json!(s)));
+        m.insert("Tolerance".into(), json!(self.tol_mm));
+        m.insert("Sizes".into(), Value::Array(sizes));
+        Some(m)
+    }
 }
 
 /// The axes a path's measuring touches find, read off the touches: a
 /// measurement counts on the axis it travels along, and the expected
 /// value is the mean of the nominal trips (opposite touches average to
 /// the centre). Touches that do not sit on their move count nothing -
-/// the dump refuses them by name.
+/// the dump refuses them by name. With `sizes` (#6144), an axis of
+/// exactly two measurements also reads its size ([`SizeRec`]).
 #[must_use]
-pub fn found_axes(t: &Toolpath) -> Vec<FoundAxisRec> {
+pub fn found_axes(t: &Toolpath, sizes: bool) -> Vec<FoundAxisRec> {
     let mut out: Vec<FoundAxisRec> = Vec::new();
+    let mut trips: Vec<(usize, u32, f64)> = Vec::new();
     for p in t.probes.iter().filter(|p| p.is_sane(&t.moves)) {
         let (Some(k), Some(d), Some(m)) = (p.measure, p.direction(&t.moves), t.moves.get(p.index)) else {
             continue;
@@ -222,13 +264,23 @@ pub fn found_axes(t: &Toolpath) -> Vec<FoundAxisRec> {
             2
         };
         let v = [m.to.x, m.to.y, m.to.z][axis];
+        trips.push((axis, k, v));
         match out.iter_mut().find(|a| a.axis == axis) {
             Some(a) => {
                 let n = a.measures.len() as f64;
                 a.expected = (a.expected * n + v) / (n + 1.0);
                 a.measures.push(k);
             }
-            None => out.push(FoundAxisRec { axis, expected: v, measures: vec![k] }),
+            None => out.push(FoundAxisRec { axis, expected: v, measures: vec![k], size: None }),
+        }
+    }
+    if sizes {
+        for a in &mut out {
+            let on: Vec<(u32, f64)> = trips.iter().filter(|t| t.0 == a.axis).map(|t| (t.1, t.2)).collect();
+            if let [p, q] = on[..] {
+                let (hi, lo) = if p.1 >= q.1 { (p, q) } else { (q, p) };
+                a.size = Some(SizeRec { hi: hi.0, lo: lo.0, span: hi.1 - lo.1 });
+            }
         }
     }
     out.sort_by_key(|a| a.axis);
@@ -267,6 +319,9 @@ pub(super) fn write_found(f: &FoundRec) -> String {
         s.push_str(&format!(" AXIS {} {}", AXES.get(a.axis).copied().unwrap_or("X"), q(a.expected)));
         for k in &a.measures {
             s.push_str(&format!(" {k}"));
+        }
+        if let Some(z) = a.size {
+            s.push_str(&format!(" SIZE {} {} {}", z.hi, z.lo, q(z.span)));
         }
     }
     s.push('\n');
@@ -307,7 +362,7 @@ pub(super) fn parse_touch<'a>(it: &mut impl Iterator<Item = &'a str>) -> Result<
     Ok(TouchRec { target, expect, feed, measure })
 }
 
-/// `FOUND SET n|CONFIRM TOL tol (AXIS X|Y|Z expected k...)*`.
+/// `FOUND SET n|CONFIRM TOL tol (AXIS X|Y|Z expected k... [SIZE hi lo span])*`.
 pub(super) fn parse_found<'a>(it: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>) -> Result<FoundRec, String> {
     let set_wcs = match it.next() {
         Some("SET") => {
@@ -344,7 +399,21 @@ pub(super) fn parse_found<'a>(it: &mut std::iter::Peekable<impl Iterator<Item = 
         if measures.is_empty() {
             return Err(format!("FOUND AXIS {name} names no measurement"));
         }
-        axes.push(FoundAxisRec { axis, expected, measures });
+        let size = if it.peek() == Some(&"SIZE") {
+            it.next();
+            let mut k = || it.next().and_then(|t| t.parse::<u32>().ok());
+            let (Some(hi), Some(lo)) = (k(), k()) else {
+                return Err(format!("FOUND AXIS {name} SIZE needs two measurements"));
+            };
+            let span = um(it.next(), "FOUND SIZE span")?;
+            if hi == lo || !measures.contains(&hi) || !measures.contains(&lo) || span <= 0.0 {
+                return Err(format!("FOUND AXIS {name} SIZE needs two of its own measurements and a positive span"));
+            }
+            Some(SizeRec { hi, lo, span })
+        } else {
+            None
+        };
+        axes.push(FoundAxisRec { axis, expected, measures, size });
     }
     if axes.is_empty() {
         return Err("FOUND finds no axis".into());

@@ -50,9 +50,10 @@ centre is found on a vertical round wall".
 
 | Tab | Setting | Default |
 |---|---|---|
-| Geometry | Find | Face (Edge, Outside corner, Bore centre, Boss centre) |
+| Geometry | Find | Face (Edge, Outside corner, Bore centre, Boss centre, Rectangular boss / web, Rectangular pocket / slot) |
 | Geometry | Touch toward | -Z (a corner: X and Y touch directions, +Y for Y) |
 | Geometry | Radius (bore / boss) | 10 |
+| Geometry | Length in X / Width in Y (rectangle) | 0 / 0 (0 skips that axis) |
 | Geometry | Expected contact X / Y / Z | 0, 0, 0 (the pick sets it) |
 | Heights | Clearance (safe plane) | 25 above the stock top |
 | Passes | Approach clearance | 5 |
@@ -64,7 +65,14 @@ centre is found on a vertical round wall".
 | Machine | Tolerance | 0.5 |
 
 Each touch is a fast seek, a back-off and a slow measuring re-probe; a
-centre is the mean of opposite wall touches. The **Probe distance** is a
+centre is the mean of opposite wall touches. A **rectangular boss** (or a
+web) is touched inward from outside, two touches across X and two across
+Y; a **rectangular pocket** (or a slot) is entered at its centre and
+touched outward. A size of 0 skips its axis, so a web or a slot is
+probed in one axis only. A rectangle also gives the size error on each
+probed axis: the distance between the two trips less the nominal
+distance (the stylus ball cancels out). A positive value is a larger
+feature. The **Probe distance** is a
 search limit past the expected contact, not a destination: the probe
 stops where it touches, and alarms if nothing trips by then.
 
@@ -80,6 +88,13 @@ probing. The Heidenhain and Carvera posts refuse probing. A post script
 that cannot write a probing move is refused by name
 ("probing: this post script does not define onProbeMove - it cannot write
 a probing (skip) move, so the probe operation is refused").
+A rectangle's size errors are written by the Tormach post only: it keeps
+them in `#193` (X) and `#194` (Y), stops the program when one is past
+**Tolerance** before any offset is written, and shows them as `(DEBUG,
+PROBE X SIZE ERROR #193 MM)` lines in the program run. Every other post
+refuses a rectangle by name ("... does not define onProbeSize - it cannot
+report the size of a rectangular boss or pocket, so the probe operation
+is refused").
 
 **The guards.**
 
@@ -95,7 +110,9 @@ a probing (skip) move, so the probe operation is refused").
 clearance"; "probe feeds must be positive and the measuring feed no
 faster than the seek"; "an edge is probed along X or Y, not Z"; "a corner
 takes one X touch and one Y touch"; "a bore of radius ... mm has no room
-for a ... mm stylus ball and its back-off"; "the safe plane Z ... does not
+for a ... mm stylus ball and its back-off"; "a rectangular boss or
+pocket needs a size in X or in Y (0 skips an axis)"; "a pocket ... mm
+wide in X has no room for a ... mm stylus ball and its back-off"; "the safe plane Z ... does not
 clear the probed feature (top ...) by the stylus ball and the approach";
 "the probe tolerance must be positive"; "the work offset to set must be
 one of G54..G59".
