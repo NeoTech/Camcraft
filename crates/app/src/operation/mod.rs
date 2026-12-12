@@ -297,6 +297,7 @@ mod cross_traverse;
 mod cross_turret;
 mod drill_reach;
 mod bore_reach;
+mod bore_rings;
 use camcraft_motion::break_through;
 pub use bore_reach::DetectedHoles;
 pub use break_through::BELOW_STOCK_NOTE;

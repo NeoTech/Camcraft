@@ -3101,14 +3101,14 @@ impl State {
         // (#312), so a click and an agent store the same holes.
         match operation::detect_holes(&self.world, name, current, op.setup.as_deref(), &op.src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
-            Ok(operation::DetectedHoles { params, skipped, undersize }) => {
+            Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
                 if draft {
                     self.op_ui.params = params.clone();
                 }
                 self.pending.push_back(CommandKind::DetectedHoles {
                     name: name.to_string(),
                     params,
-                    notes: skipped.into_iter().chain(undersize).collect(),
+                    notes: skipped.into_iter().chain(undersize).chain(counterbores).collect(),
                 });
             }
         }
