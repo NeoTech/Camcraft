@@ -132,7 +132,7 @@ fn a_file_with_both_keys_never_says_the_retract_feed_version() {
 
 /// #5172: a spindle speed override on the operation steps the file above
 /// this step. The reader of #1449 alone (its newest version is 94) refuses
-/// v98 by its version, so it never drops the override and posts the tool's
+/// v99 by its version, so it never drops the override and posts the tool's
 /// speed. A file with all three keys must never say 93 or 94.
 #[test]
 fn a_spindle_override_steps_a_file_with_both_keys_above_v94_and_round_trips_all_three() {
@@ -143,7 +143,7 @@ fn a_spindle_override_steps_a_file_with_both_keys_above_v94_and_round_trips_all_
     assert_eq!(version(&strict), 94);
     h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "P1", Some(5400.0)).expect("override"));
     let text = project::save_text(&world).expect("save override");
-    assert_eq!(version(&text), 98, "the override steps above v94 (and above v95 to v97)");
+    assert_eq!(version(&text), 99, "the override steps above v94 (and above v95 to v98)");
     let held = |key: &str| text.matches(&format!("\"{key}\"")).count();
     assert_eq!((held("retract_feed"), held("predrilled_only"), held("spindle_rpm")), (1, 1, 1));
     let back = new_world();

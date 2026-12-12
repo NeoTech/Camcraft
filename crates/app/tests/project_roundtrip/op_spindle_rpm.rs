@@ -67,8 +67,9 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
     // The step stands above each version that a reader without the key
     // accepts: the unconditional version, the v89, v90 and v91 steps, the
     // v93 retract-feed step of #4719, the v94 step of #1449, the v95
-    // coarse_cause step of #4670, the v96 shared geometry step of #5985 and
-    // the v97 WCS-from-pivot step of #5455. Such a reader would ignore
+    // coarse_cause step of #4670, the v96 shared geometry step of #5985, the
+    // v97 WCS-from-pivot step of #5455 and the v98 floor stock step of
+    // #4718. Such a reader would ignore
     // `spindle_rpm` and post the tool's speed.
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::TRUNNION_MOUNT_PROJECT_VERSION) };
@@ -79,12 +80,13 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::COARSE_CAUSE_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::SHARED_GEOMETRY_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::WCS_FROM_PIVOT_PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::FLOOR_STOCK_PROJECT_VERSION) };
     const { assert!(project::NEWEST_PROJECT_VERSION >= OP_SPINDLE_RPM_PROJECT_VERSION) };
-    // The number on disk: 98, the step above #5455's 97.
-    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 98);
+    // The number on disk: 99, the step above #4718's 98.
+    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 99);
     let world = with_face(Some(4200.0));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), 98,"a file with an override never says a version that an older reader accepts");
+    assert_eq!(version(&text), 99, "a file with an override never says a version that an older reader accepts");
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
     let future = project::NEWEST_PROJECT_VERSION + 1;
     doc["version"] = future.into();
@@ -92,6 +94,36 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
         Err(project::ProjectError::UnsupportedVersion(v)) if v == future => {}
         other => panic!("expected UnsupportedVersion({future}), got {other:?}"),
     }
+}
+
+/// #4718 and #5172: a Pocket with floor stock (v98) and an override says
+/// v99, reads both back byte-identically, and says v98 again when the
+/// override is cleared.
+#[test]
+fn floor_stock_and_an_override_save_as_v99_and_clearing_the_override_returns_to_v98() {
+    let world = new_world();
+    let mut h = History::default();
+    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, Location::default());
+    h.execute(&world, stock.expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    let mut params = seed_params(OpType::Pocket.ordinal());
+    if let OpParams::Pocket { floor_stock, .. } = &mut params {
+        *floor_stock = 0.5;
+    }
+    let create = CreateOperation::with_spindle_rpm(&world, "F1", "EM-0400-2FL", SrcRef::Stock, params, Some(4800.0), false);
+    h.execute(&world, create.expect("create"));
+    let text = project::save_text(&world).expect("save");
+    assert_eq!(version(&text), u64::from(OP_SPINDLE_RPM_PROJECT_VERSION), "the override steps above floor stock");
+    let back = new_world();
+    project::open(&back, &text).expect("open");
+    assert_eq!(op_rpm(&back), Some(4800.0));
+    let e = model::find_by_name(&back, "F1").expect("op");
+    assert_eq!(model::operation_of(&back, &e).expect("operation").params.floor_stock(), Some(0.5));
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
+    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"));
+    let cleared = project::save_text(&world).expect("save cleared");
+    assert_eq!(version(&cleared), u64::from(project::FLOOR_STOCK_PROJECT_VERSION), "floor stock alone is v98");
 }
 
 /// v92 was the number of this step before #4719 took v93 and #1449 took
