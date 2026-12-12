@@ -91,10 +91,14 @@ impl core::fmt::Display for Warning {
                 f,
                 "finish envelope near move {at}: {gouge_mm:.4} mm gouge, {rest_mm:.4} mm rest"
             ),
-            Warning::RestUnjudged { at, cells: 0, claims: 0 } => write!(f, "bull-nose rest unmeasured from move {at}"),
+            Warning::RestUnjudged { at, cells: 0, claims: 0 } => write!(f, "flat or bull-nose rest unmeasured from move {at}"),
             Warning::RestUnjudged { at, cells, claims } => write!(
                 f,
                 "finish envelope from move {at}: hidden rest NOT JUDGED - the scan's budget ran out ({cells} cells, {claims} plane claims); material under an overhang may stand unreported"
+            ),
+            Warning::RestUnformed { at, mm } => write!(
+                f,
+                "{mm:.3} mm left near move {at} where the flat or bull-nose cannot form the model (a corner tighter than the cutter)"
             ),
             Warning::Scallop { at, mm, gate_mm } => write!(
                 f,

@@ -35,6 +35,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // The envelope's unjudged hidden half (M13.1) reads apart from
             // its measured numbers: "not judged" is not a deviation.
             Warning::RestUnjudged { .. } => (210, false),
+            // #1531: rest a flat or bull-nose cannot form, its own line.
+            Warning::RestUnformed { .. } => (234, false),
             // The scallop reading (M13.9): a quality note, its own line.
             Warning::Scallop { .. } => (211, false),
             // A probe's deep search limit (#570): advisory, its own line.
@@ -99,6 +101,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::NonFinite { at }
             | Warning::Envelope { at, .. }
             | Warning::RestUnjudged { at, .. }
+            | Warning::RestUnformed { at, .. }
             | Warning::Scallop { at, .. }
             | Warning::ProbeSearch { at, .. }
             | Warning::SinkerFinishOrder { at, .. }

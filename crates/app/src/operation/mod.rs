@@ -88,6 +88,9 @@ mod hole_digest;
 mod hole_openings;
 mod slot_fit;
 pub mod slot_floor;
+// #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.
+pub mod finish3d_tool;
+mod finish3d_shaped;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;

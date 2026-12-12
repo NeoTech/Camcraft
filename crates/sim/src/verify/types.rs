@@ -211,6 +211,11 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The stated stepdown of a flat or bull-nose Waterline (#1531): given,
+    /// law (f) measures that path's rest (`shaped_rest`) instead of
+    /// reporting it unmeasured. `None` - every other path - keeps every
+    /// verdict as it was.
+    pub level_stepdown: Option<f64>,
     /// The real stock where the prism footprint `stock` misses it (#5681,
     /// law (d4)): a thin flange or skirt between two footprint slices.
     /// `None` - every prism stock and every kind that names none - keeps
@@ -259,6 +264,7 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            level_stepdown: None,
             thin_stock: None,
         }
     }

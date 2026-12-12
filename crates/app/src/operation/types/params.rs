@@ -637,9 +637,11 @@ pub enum OpParams {
     /// Ball-nose surface finishing. The model is the finished
     /// surface. `Waterline`: each ring is the ball-center tangent
     /// locus of the forbidden region at its center plane, levels
-    /// stepped by the scallop law - `Δz = 2√(r·tol)` - so there is no
-    /// stepdown field: the tolerance IS the depth increment's author
-    /// (see [`crate::finishing3d`]). `Parallel`/`ParallelMulti`/
+    /// stepped by the scallop law - `Δz = 2√(r·tol)` - so a ball reads
+    /// no stepdown: the tolerance IS the depth increment's author
+    /// (see [`crate::finishing3d`]). A flat end mill or bull-nose cuts
+    /// the Waterline pattern only, at its stated `stepdown` (#1531,
+    /// `finishing3d::shaped_waterline`). `Parallel`/`ParallelMulti`/
     /// `Scallop`: a Z-following raster over the shallow terrain (once
     /// at the direction angle, crossed along the axes or the diagonals),
     /// then the same scallop ladder's rings on the steep flanks - the
@@ -738,6 +740,11 @@ pub enum OpParams {
         /// older operation; `false` cuts the shallow pass only and
         /// notes any steep flanks left uncut.
         waterlines: bool,
+        /// The Z step between levels, mm (#1531), read by the Waterline
+        /// pattern with a flat end mill or bull-nose, which needs it
+        /// stated. A ball's levels follow the scallop law, and a ball
+        /// refuses a stated one by name. `None` is every older file.
+        stepdown: Option<f64>,
         /// Where the nested offset loops start (#3362, the shared
         /// parameter of #3316): read by Contour and Flat only. `Auto`
         /// is every earlier file, byte for byte.

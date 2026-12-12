@@ -1781,6 +1781,28 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             super::predrilled_entry::say(&mut path, hole_notes);
             (region, path)
         }
+        // #1531: a flat end mill or bull-nose cuts the Waterline pattern
+        // with its own shape - whole Z-level loops at the stated stepdown,
+        // straight moves only, planned on the mesh the verdict reads
+        // (`finish3d_shaped`). Every other pattern refuses it by name.
+        OpParams::Finish3D { .. } if super::finish3d_tool::is_shaped(tool.kind) => {
+            let region = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
+            let unsupported = super::finish3d_shaped::Unsupported {
+                area_controls: face_band.is_some(),
+                picked_faces: finish_picks.is_some(),
+                avoid: avoid_spec.is_some(),
+                path_picks: !finishing3d::RasterSeam::of(&params.path_picks()).is_empty(),
+            };
+            let (solid_top, solid_fp) = if tool.center_cutting {
+                (f64::INFINITY, None)
+            } else {
+                super::plunge_solid::plunge_solid(stock_facets.as_deref(), m_gen, frame.as_ref())
+            };
+            let solid = camcraft_motion::plunge_law::Solid { top: solid_top, footprint: solid_fp.as_ref() };
+            let job = super::finish3d_shaped::Job { tool_name: &tool_name, tool: &tool, hl: &hl, stock_top: lk.approach.stock_top };
+            let path = super::finish3d_shaped::generate(&params, &job, unsupported, &material.facets, &solid)?;
+            (region, path)
+        }
         OpParams::Finish3D {
             pattern,
             direction_angle,
@@ -1800,8 +1822,16 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             gap_link,
             waterlines,
             pass_start,
+            stepdown,
             ..
         } => {
+            // #1531: a ball's levels follow the scallop law, never a
+            // stated stepdown.
+            if stepdown.is_some() && tool.kind == crate::tools::ToolKind::BallNose {
+                return Err(GenError::Invalid(format!(
+                    "3D Finish with the ball-nose '{tool_name}' spaces its levels by the scallop law - clear the stepdown, which only a flat end mill or bull-nose Waterline reads"
+                )));
+            }
             // Ball jurisdiction: the rings are the tangent locus of a
             // sphere. A flat-bottomed or torus-bottomed cutter's
             // forbidden set is not this facetwise support scan (the
@@ -4696,6 +4726,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // stepdown; None keeps the kinds that cut no levels
                 // silent.
                 plunge_stepdown: crate::cutting_rows::plunge_stepdown(&params),
+                // #1531: a flat or bull-nose Waterline's stated stepdown;
+                // only law (f)'s flat and bull-nose branch reads it.
+                level_stepdown: match &params {
+                    OpParams::Finish3D { stepdown, .. } => *stepdown,
+                    _ => None,
+                },
                 // #5681: law (d4) reads the 3D Pocket's real stock where
                 // the sliced footprint misses it.
                 thin_stock: judged_stock.zip(thin_missed.as_ref()).map(|(facets, missed)| verify::ThinStock {
@@ -5106,6 +5142,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // law, not to the column - so the law stays silent
                 // here.
                 plunge_stepdown: None,
+                level_stepdown: None,
                 thin_stock: None,
             };
             let mut warns = verify::verify_bodies(&path, &ctx_plane, &m_gen.bodies);

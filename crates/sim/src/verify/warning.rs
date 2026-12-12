@@ -95,6 +95,12 @@ pub enum Warning {
     /// Zero cells and claims mark the bull-nose sweep, which measures no
     /// rest. Reported at the first cutting move; holds the post.
     RestUnjudged { at: usize, cells: usize, claims: usize },
+    /// A flat or bull-nose Waterline leaves `mm` (worst) where its cutter
+    /// cannot form the model - a corner tighter than the cutter (#1531):
+    /// posed to touch the point, the cutter would enter the model. Measured
+    /// against this operation's own cuts, at the cutting move nearest it.
+    /// Holds the post.
+    RestUnformed { at: usize, mm: f64 },
     /// A 3-D finish's spacing left a scallop past tolerance (M13.9,
     /// the ridge flank law): `mm` standing outside every ball at a
     /// point the pass flanked, against the `gate_mm` the scan holds

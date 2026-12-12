@@ -39,6 +39,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::HolderHit { at, .. }
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
+        // #1531: the cutting move nearest the worst unformed rest.
+        | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
         | Warning::ProbeSearch { at, .. }
         | Warning::SinkerFinishOrder { at, .. }

@@ -656,6 +656,7 @@ impl ParamsDto {
                 fill_openings,
                 gap_link,
                 waterlines,
+                stepdown,
                 pass_start,
                 picks,
             } => ParamsDto::Finish3D {
@@ -680,6 +681,7 @@ impl ParamsDto {
                 fill_openings: *fill_openings,
                 gap_link: (*gap_link).into(),
                 waterlines: *waterlines,
+                stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: PathPicksDto::from_picks(picks),
             },
@@ -2168,6 +2170,7 @@ impl ParamsDto {
                 fill_openings,
                 gap_link,
                 waterlines,
+                stepdown,
                 pass_start,
                 picks,
             } => OpParams::Finish3D {
@@ -2192,6 +2195,7 @@ impl ParamsDto {
                 fill_openings: *fill_openings,
                 gap_link: (*gap_link).into(),
                 waterlines: *waterlines,
+                stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: picks.to_picks(),
             },
