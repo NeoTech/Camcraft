@@ -36,6 +36,8 @@ pub struct DeleteEntity {
     source: Option<crate::schema::ModelSource>,
     /// #3915: a `.sc` model comes back with its face names.
     source_faces: Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>>,
+    /// #6594: a STEP model comes back with its B-rep face table.
+    brep_faces: Option<std::sync::Arc<crate::geometry::brep_faces::BrepFaces>>,
     /// Non-`None` restores the `StockDef` component; `wcs` restores the
     /// `Wcs` tag. Together with the CAM components below they keep every
     /// kind of named entity undoable with its kind intact.
@@ -108,6 +110,7 @@ impl DeleteEntity {
             threads: crate::modeled_threads::raw(world, &entity),
             source: crate::model_source::of(world, &entity),
             source_faces: crate::source_faces::of(world, &entity),
+            brep_faces: crate::brep_faces::of(world, &entity),
             stock: model::stock_def_of(world, &entity),
             sketch: crate::sketch::sketch_of(world, &entity),
             stock_material: crate::stock_material::of_entity(world, &entity),
@@ -173,6 +176,7 @@ impl Command for DeleteEntity {
         crate::modeled_threads::put_raw(world, &entity, self.threads.as_ref());
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
+        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
         if let Some(shape) = &self.stock {
             entity
                 .entity_view(world)

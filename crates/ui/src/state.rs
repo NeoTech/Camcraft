@@ -3701,7 +3701,7 @@ impl State {
                 // this reset: a blank used to inherit the last document's
                 // script. The theme is NOT reset: it is the user's
                 // preference, not the document's (#877).
-                posting::post_set(&self.world, &PostRef::Builtin);
+                camcraft_app::post_source::reset(&self.world);
                 // #3644: the component table is the document's too; a
                 // blank holds no row of the last document (open clears it
                 // the same way).

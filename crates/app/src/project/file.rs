@@ -496,6 +496,11 @@ pub struct ProjectFile {
     /// falling back (`script_source`'s law).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<PostDto>,
+    /// #6542: who chose the document's post (`machine`, `user` or `default`). Written only
+    /// when it differs from what a file without the key reads as, so an older file saves
+    /// as it was; an older reader ignores the key and keeps the post.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_source: Option<String>,
     /// The post options (issue #34): absent is every default - what
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -588,17 +593,6 @@ pub struct PostOptionsDto {
         String,
         std::collections::BTreeMap<String, crate::post::options::OptionValue>,
     >,
-}
-
-/// The file mirror of the `PostRef` singleton (M3.3): exactly the two
-/// choices a document can carry beyond the default, each spelled for
-/// what it is - a registry name or a path, never one string standing
-/// ambiguously for both.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum PostDto {
-    Named(String),
-    File(String),
 }
 
 /// The file mirror of the `MachineDef` singleton: the parsed machine

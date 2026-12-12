@@ -35,4 +35,5 @@ mod contour_whole_no_floor;
 mod control_comp;
 mod lead_room;
 mod open_comp;
+mod seam_arc_lead;
 mod wear_comp;
