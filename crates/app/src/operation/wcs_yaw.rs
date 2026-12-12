@@ -394,6 +394,15 @@ fn rotate_params(r: &Rot2, params: &mut OpParams) {
                 h.xy = r.p2(h.xy);
             }
         }
+        // #6509: the kept run's two points enter `W_gen` with the chain.
+        OpParams::Trace { edge: Some(e), .. } => {
+            if let Some(k) = &mut e.keep {
+                for q in k.iter_mut() {
+                    let p = r.p2(Point2 { x: q[0], y: q[1] });
+                    *q = [p.x, p.y];
+                }
+            }
+        }
         _ => {}
     }
     // #3326 review: each start and exit pick is stated in Setup `S` and

@@ -186,7 +186,8 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb,
-                tilt, picks: _
+                tilt, picks: _,
+                edge: _,
             } => {
                 wh(h, *clearance_z);
                 wh(h, *top_z);

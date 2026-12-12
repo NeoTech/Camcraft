@@ -105,6 +105,7 @@ pub(super) fn drive_chains(
     setup: Option<&str>,
     items: &[GeoSel],
     kind: &str,
+    close_rings: bool,
 ) -> Result<Vec<Vec<Point3>>, GenError> {
     let mut out: Vec<Vec<Point3>> = Vec::new();
     for g in items {
@@ -129,10 +130,20 @@ pub(super) fn drive_chains(
                         "{label} is no longer in the model: re-pick it"
                     )));
                 };
-                let pts: Vec<Point3> = feature::chain_points(&features, &c)
+                let mut pts: Vec<Point3> = feature::chain_points(&features, &c)
                     .iter()
                     .map(|p| transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot))
                     .collect();
+                // #6509: `chain_points` drops a closed chain's closing
+                // vertex; a reader that tells a loop from a run by its
+                // ends gets the closing point back.
+                if close_rings
+                    && c.closed
+                    && pts.len() >= 3
+                    && let Some(&first) = pts.first()
+                {
+                    pts.push(first);
+                }
                 if pts.len() < 2 {
                     // A one-point chain cannot carry a pass: the
                     // kernel's refusal would speak of drive curves

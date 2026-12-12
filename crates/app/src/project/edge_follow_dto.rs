@@ -1,0 +1,93 @@
+//! File mirror of a Trace's edge-follow record (#6509).
+//! Provenance: our own project format.
+//!
+//! A file whose Trace states the record steps to
+//! [`EDGE_FOLLOW_PROJECT_VERSION`], so an older reader refuses it by
+//! version instead of dropping the record and posting the planar trace
+//! the author did not see. A file without one keeps its old version.
+
+use serde::{Deserialize, Serialize};
+
+use super::*;
+use crate::operation::{EdgeFollow, EdgeFollowSide};
+
+/// v98 (#6509), conditional: an operation states a Trace edge-follow
+/// record (`edge`). A v98 file has the current PROJECT_VERSION shape plus
+/// the key, and may also hold the v89 to v97 records (`apply.rs`). The step
+/// stands above v97 so that each reader of an earlier step refuses it.
+pub const EDGE_FOLLOW_PROJECT_VERSION: u32 = 98;
+const _: () = assert!(
+    EDGE_FOLLOW_PROJECT_VERSION > super::file::WCS_FROM_PIVOT_PROJECT_VERSION
+        && EDGE_FOLLOW_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION,
+    "the edge-follow step of #6509 must stand above every other conditional step"
+);
+// v98 is not the next ladder number. If PROJECT_VERSION moves, a v98 file
+// (the v88 shape plus the key) would read as the new version and skip its
+// migrations. Stop the build so that a person maps v98 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v98 (#6509) reads as the v88 shape: map the edge-follow step again when PROJECT_VERSION moves"
+);
+
+/// The side word of the file and of MCP.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EdgeSideDto {
+    #[default]
+    On,
+    Left,
+    Right,
+    Outside,
+    Inside,
+}
+
+/// The edge-follow record as the file states it (mm).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFollowDto {
+    /// The control point's distance from the tool axis.
+    #[serde(default)]
+    pub radial: f64,
+    /// The control point's height above the tool tip.
+    #[serde(default)]
+    pub depth: f64,
+    #[serde(default)]
+    pub side: EdgeSideDto,
+    /// The kept run: two plan points `[[x, y], [x, y]]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<[[f64; 2]; 2]>,
+}
+
+impl From<&EdgeFollow> for EdgeFollowDto {
+    fn from(e: &EdgeFollow) -> Self {
+        let side = match e.side {
+            EdgeFollowSide::On => EdgeSideDto::On,
+            EdgeFollowSide::Left => EdgeSideDto::Left,
+            EdgeFollowSide::Right => EdgeSideDto::Right,
+            EdgeFollowSide::Outside => EdgeSideDto::Outside,
+            EdgeFollowSide::Inside => EdgeSideDto::Inside,
+        };
+        Self { radial: e.radial, depth: e.depth, side, keep: e.keep }
+    }
+}
+
+impl From<&EdgeFollowDto> for EdgeFollow {
+    fn from(d: &EdgeFollowDto) -> Self {
+        let side = match d.side {
+            EdgeSideDto::On => EdgeFollowSide::On,
+            EdgeSideDto::Left => EdgeFollowSide::Left,
+            EdgeSideDto::Right => EdgeFollowSide::Right,
+            EdgeSideDto::Outside => EdgeFollowSide::Outside,
+            EdgeSideDto::Inside => EdgeFollowSide::Inside,
+        };
+        Self { radial: d.radial, depth: d.depth, side, keep: d.keep }
+    }
+}
+
+/// Whether any operation of the file states an edge-follow record.
+pub(super) fn holds_edge_follow(entities: &[EntityDto]) -> bool {
+    entities
+        .iter()
+        .filter_map(|entity| entity.operation.as_ref())
+        .any(|op| matches!(&op.params, ParamsDto::Trace { edge: Some(_), .. }))
+}

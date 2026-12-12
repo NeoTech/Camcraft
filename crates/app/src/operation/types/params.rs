@@ -595,6 +595,9 @@ pub enum OpParams {
         /// 3+2 index; see [`OpParams::Face`]'s field.
         tilt: Option<Tilt>,
         picks: crate::path_picks::PathPicks,
+        /// #6509: ride the picked 3D edges with a control point; `None`
+        /// is the planar trace.
+        edge: Option<super::EdgeFollow>,
     },
     /// Hole machining. The hole list is params data - recognized from the
     /// model by an action in the panel, or typed - so it is undoable,

@@ -3188,6 +3188,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         // not a boundary line). A V-bit cuts wider than the kerf's claim;
         // that tooling question is M10.1's.
         // #1869: a sketch pick rides its own analytic strokes.
+        // #6509: an edge-follow Trace rides its picked 3D chains with a
+        // control point; this slice refuses what it does not take yet.
+        OpParams::Trace { stepdown, feed, plunge_feed, climb, picks, edge: Some(e), .. } => {
+            let avoid = avoid_spec.as_ref().is_some_and(|s| !s.is_empty());
+            if let Some(why) = super::edge_trace_op::refusal(frame.is_some(), sketch_mark.is_some(), !picks.is_empty(), avoid) {
+                return Err(GenError::Invalid(why.into()));
+            }
+            let chains = drive_chains.take().ok_or_else(|| unreached("edge-follow chains"))??;
+            let n = super::edge_trace_op::TraceNumbers { stepdown: *stepdown, feed: *feed, plunge_feed: *plunge_feed, climb: *climb };
+            (Region::empty(), super::edge_trace_op::plan(&chains, e, &hl, &lk, &n)?)
+        }
         OpParams::Trace { stepdown, feed, plunge_feed, climb, picks, .. }
         | OpParams::Engrave { stepdown, feed, plunge_feed, climb, picks, .. } => {
             let trace = TraceParams {
@@ -4549,7 +4560,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let depth_law = match depth_law_of(&params, &src, part_solid) {
         // #1603: with no stock set up a whole-model pocket source is the
         // volume to remove (#12's reading does not apply): nothing to keep.
-        DepthLaw::Keep if !around_part => DepthLaw::None,
+        // #6509: an edge follow rides the part's own picked edges - the
+        // part is always there to keep.
+        DepthLaw::Keep if !around_part && !matches!(params, OpParams::Trace { edge: Some(_), .. }) => DepthLaw::None,
         law => law,
     };
     // #1607: an Engrave or Trace off the stock marks the setup's parts.
@@ -5299,6 +5312,9 @@ pub(super) fn depth_law_of(params: &OpParams, src: &SrcRef, part_solid: bool) ->
         OpParams::Bore { .. } | OpParams::Thread { .. } => DepthLaw::Contain,
         // #1595: a centreline cut on the finished part is a mark.
         // #1443: the V-carve enters the part the same way.
+        // #6509: an edge follow is no mark - its cut answers to the
+        // part's solid, nothing excused (the keep law).
+        OpParams::Trace { edge: Some(_), .. } => DepthLaw::Keep,
         OpParams::Engrave { .. } | OpParams::Trace { .. } | OpParams::VCarve { .. } => DepthLaw::Mark,
         _ => DepthLaw::None,
     }

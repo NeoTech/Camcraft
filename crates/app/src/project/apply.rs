@@ -7,6 +7,14 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
+    // #6509: the edge-follow step (v98) adds one Trace key to the current
+    // project shape; read it natively. Such a file may also hold the v89
+    // to v97 records, which the DTOs read natively too.
+    if file.version == super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION
+        && super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
     // project shape; read it natively. It stands above #5985's v96: such a
     // file may also hold the shared geometry rows, which the DTOs read

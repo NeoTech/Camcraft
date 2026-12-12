@@ -65,7 +65,13 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // them is v97.
     let holds_wcs_from_pivot =
         entities.iter().filter_map(|entity| entity.setup.as_ref()).any(|setup| setup.wcs_from_pivot.is_some());
-    if holds_wcs_from_pivot { geometry.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { geometry }
+    let pivot = if holds_wcs_from_pivot { geometry.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { geometry };
+    // #6509: a Trace edge-follow record steps above every other step.
+    if super::edge_follow_dto::holds_edge_follow(entities) {
+        pivot.max(super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION)
+    } else {
+        pivot
+    }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

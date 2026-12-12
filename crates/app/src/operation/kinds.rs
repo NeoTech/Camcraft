@@ -1025,6 +1025,7 @@ fn seed_trace(c: &Carried) -> OpParams {
         climb: c.climb,
         tilt: c.tilt,
         picks: crate::path_picks::PathPicks::default(),
+        edge: None,
     }
 }
 

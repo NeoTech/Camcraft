@@ -606,6 +606,9 @@ pub enum ParamsDto {
         tilt: Option<TiltDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #6509: the edge-follow record (v98).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edge: Option<super::edge_follow_dto::EdgeFollowDto>,
     },
     /// Declared at v10 with the drilling operation. The hole list is
     /// params data, not a live query: what recognition (or a typed edit)

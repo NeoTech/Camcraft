@@ -1775,6 +1775,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
             plunge_feed: 100.0,
             climb: true,
             picks: Default::default(),
+            edge: None,
         },
         stamp: None,
         setup: None,
@@ -3410,6 +3411,7 @@ fn straight_runs_face_their_material_and_trace_refuses_by_name() {
                 plunge_feed: 100.0,
                 climb: true,
                 picks: Default::default(),
+                edge: None,
             },
         )
         .expect("create"),

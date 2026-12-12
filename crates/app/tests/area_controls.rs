@@ -426,6 +426,7 @@ fn trace_params() -> OpParams {
         climb: true,
         tilt: None,
         picks: Default::default(),
+        edge: None,
     }
 }
 

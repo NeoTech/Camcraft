@@ -114,6 +114,7 @@ fn params(kind: OpType, climb: bool, depth: f64, stepdown: f64) -> OpParams {
             climb,
             tilt,
             picks: Default::default(),
+            edge: None,
         },
         _ => panic!("expected one of the mark kinds"),
     }

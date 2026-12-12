@@ -1037,6 +1037,7 @@ fn v5_roundtrips_retract_and_auto() {
                 plunge_feed: 300.0,
                 climb: true,
                 picks: Default::default(),
+                edge: None,
             },
         )
         .expect("trace"),

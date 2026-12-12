@@ -119,6 +119,7 @@ fn params_sanity_gates() {
         plunge_feed: 100.0,
         climb: true,
         picks: Default::default(),
+        edge: None,
     };
     assert!(up.is_sane());
     assert!(!depth_sane(&world, None, None, &up));

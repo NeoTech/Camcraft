@@ -1477,6 +1477,7 @@ impl ParamsDto {
                 climb,
                 tilt,
                 picks,
+                edge,
             } => ParamsDto::Trace {
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -1488,6 +1489,7 @@ impl ParamsDto {
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
                 picks: PathPicksDto::from_picks(picks),
+                edge: edge.as_ref().map(Into::into),
             },
             OpParams::Drill {
                 clearance_z,
@@ -2958,6 +2960,7 @@ impl ParamsDto {
                 climb,
                 tilt,
                 picks,
+                edge,
             } => OpParams::Trace {
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -2969,6 +2972,7 @@ impl ParamsDto {
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
                 picks: picks.to_picks(),
+                edge: edge.as_ref().map(Into::into),
             },
             ParamsDto::Drill {
                 clearance_z,
