@@ -101,17 +101,18 @@ fn a_tilthead_chain_turns_the_joint_angles() {
 
 #[test]
 fn the_chain_walk_turns_and_holds_in_joint_words() {
-    // The held law in the machine's own words, over main's canonical
-    // letters: the first lean solves fresh, an unposed cut reads
-    // vertical by the letter law and the head turns home in the
-    // joint words its solve gives, the next lean solves FROM the held
-    // joints (the check's JointTrack state), and the connector
-    // between two programs holds the joint words the last program
-    // ended holding - the same modal law the letters obey.
+    // The held law in the machine's own words, over THE one walk's
+    // letters (#5013): the first lean solves fresh, a cut that states
+    // no axis commands no rotary word and holds the letters AND the
+    // words (no leg), the next lean solves FROM the held joints (the
+    // check's JointTrack state), and the connector between two
+    // programs draws the section's upright return - the letters and
+    // the words turn home together (upright letters are their own
+    // joint words), as every post that tilts writes it
+    // (`uprightReturn`, #3477).
     let tr = Traverse::from_machine(&aouter_mirror());
     let mut t = posed_feed(10.0, 20.0);
-    // A feed that states no axis: the letters read vertical (the
-    // modal law with verify's reading), the head turns home.
+    // A feed that states no axis: the modal hold.
     t.moves.push(Move::new(MoveKind::Feed, p(10.0, 0.0, 0.0), p(20.0, 0.0, 0.0), Some(600.0)));
     // A second lean, solved from the held joints.
     t.moves.push(
@@ -126,47 +127,43 @@ fn the_chain_walk_turns_and_holds_in_joint_words() {
         {"name": "B", "direction": [0.0, 1.0, 0.0], "travel": [-120.0, 120.0], "parent": "A", "turnsPart": false},
     ]));
     let s1 = chain.solve([10.0, 20.0, 0.0], None, true).expect("the first pose");
-    let s_home = chain.solve([0.0, 0.0, 0.0], s1.held, true).expect("the home letters solve");
     let hold = &sc.segs[1];
-    assert_eq!(
-        hold.rot,
-        Some((s1.joints, s_home.joints)),
-        "the unposed cut turns home in the joint words: {:?}",
-        hold.rot
-    );
-    assert_eq!(s_home.joints, [0.0, 0.0, 0.0], "vertical letters are the home joints here");
-    let want = 60.0 * (s_home.joints[0] - s1.joints[0]).abs().max((s_home.joints[1] - s1.joints[1]).abs()) / 2000.0;
-    assert!((hold.rl - want).abs() < 1e-9, "the leg divides the held joint change: {}", hold.rl);
-    // The second lean's solve, from the held angles after the return.
-    let s2 = chain.solve([30.0, 25.0, 0.0], s_home.held, true).expect("the second pose");
+    assert_eq!(hold.abc.0, hold.abc.1, "the letters hold: {:?}", hold.abc);
+    assert_eq!(hold.rot, Some((s1.joints, s1.joints)), "the unposed cut holds its words: {:?}", hold.rot);
+    assert_eq!(hold.rl, 0.0, "no leg for a turn no word commands: {}", hold.rl);
+    // The second lean's solve, from the held angles.
+    let s2 = chain.solve([30.0, 25.0, 0.0], s1.held, true).expect("the second pose");
     let seg2 = &sc.segs[2];
-    assert_eq!(seg2.rot, Some((s_home.joints, s2.joints)), "{:?}", seg2.rot);
+    assert_eq!(seg2.rot, Some((s1.joints, s2.joints)), "{:?}", seg2.rot);
     assert!(
-        (seg2.rl - 60.0 * (s2.joints[0] - s_home.joints[0]).abs().max((s2.joints[1] - s_home.joints[1]).abs()) / 2000.0).abs() < 1e-9,
+        (seg2.rl - 60.0 * (s2.joints[0] - s1.joints[0]).abs().max((s2.joints[1] - s1.joints[1]).abs()) / 2000.0).abs() < 1e-9,
         "the leg divides the held joint change: {}",
         seg2.rl
     );
-    // Two programs: the connector holds the joint words the first
-    // program ended holding, and the second program's walk carries
-    // them.
+    // Two programs: the connector draws the upright return.
     let mut t2 = Toolpath::default();
     t2.moves.push(Move::new(MoveKind::Feed, p(50.0, 0.0, 0.0), p(60.0, 0.0, 0.0), Some(600.0)));
     let sc = script([("H", &t), ("H2", &t2)], &tr);
     let conn = &sc.segs[3];
     assert_eq!(conn.op, 1, "the connector arrives for the second op");
-    assert_eq!(conn.rot, Some((s2.joints, s2.joints)), "the held words: {:?}", conn.rot);
+    assert_eq!(conn.abc.1, [0.0; 3], "the letters return home: {:?}", conn.abc);
+    assert_eq!(conn.rot, Some((s2.joints, [0.0; 3])), "the words return home: {:?}", conn.rot);
     assert!(conn.rl == 0.0);
+    // The second program's unposed opening holds home.
+    assert_eq!(sc.segs[4].rot, Some(([0.0; 3], [0.0; 3])), "{:?}", sc.segs[4].rot);
 }
 
 #[test]
-fn two_programs_at_one_lean_hold_the_joint_words_through_the_connector() {
-    // The round-5 probe: two programs that end and start at the
-    // letters [10, 20] on the A-outer chain. The letters hold through
-    // the connector (`abc: (held, held)`), so the joint words hold
-    // too: the connector draws no turn and charges no rotary leg, op
-    // 2's first move solves to the joints the first program ended
-    // holding and charges no phantom leg (it was 0.59049 s), and the
-    // readout never leaves the solved joints.
+fn two_programs_at_one_lean_turn_home_and_back_in_joint_words() {
+    // The round-5 probe of #4500, on THE one walk (#5013): two
+    // programs that end and start at the letters [10, 20] on the
+    // A-outer chain. The NC writes the upright return at the section
+    // after a tilted section (`uprightReturn`, #3477), so the
+    // connector turns the letters and the joint words home, and op
+    // 2's first move turns back to the joints it solves fresh - a leg
+    // a word commands (A0 B0, then the lean), never a phantom. The
+    // hold law of #4500 still stands inside each program; the
+    // readout never shows an unsolved word.
     let tr = Traverse::from_machine(&aouter_mirror());
     let mut t2 = Toolpath::default();
     t2.moves.push(
@@ -175,24 +172,18 @@ fn two_programs_at_one_lean_hold_the_joint_words_through_the_connector() {
     );
     let joints = [10.628, 19.683, 0.0];
     let sc = script([("H", &posed_feed(10.0, 20.0)), ("H2", &t2)], &tr);
-    // The connector: the letters hold, the joint words hold, no leg.
+    // The connector: the upright return.
     let conn = &sc.segs[1];
     assert_eq!(conn.op, 1, "the connector arrives for the second op");
-    assert_eq!(conn.abc.0, [10.0, 20.0, 0.0], "the letters hold: {:?}", conn.abc);
-    assert_eq!(conn.abc.1, conn.abc.0);
-    assert_eq!(conn.rot, Some((joints, joints)), "the words hold: {:?}", conn.rot);
+    assert_eq!(conn.abc, ([10.0, 20.0, 0.0], [0.0; 3]), "the letters return home: {:?}", conn.abc);
+    assert_eq!(conn.rot, Some((joints, [0.0; 3])), "the words return home: {:?}", conn.rot);
     assert_eq!(conn.rl, 0.0);
-    // Op 2's first move: the same lean holds, no phantom rotary leg,
-    // and the block paces on its linear leg alone.
+    // Op 2's first move turns back to the lean, solved fresh: the
+    // same 0.59049 s leg the first program's opening lean charged.
     let seg = &sc.segs[2];
-    assert_eq!(seg.abc.0, seg.abc.1, "the letters hold: {:?}", seg.abc);
-    assert_eq!(seg.rot, Some((joints, joints)), "{:?}", seg.rot);
-    assert_eq!(seg.rl, 0.0, "no leg for a non-turn: {}", seg.rl);
-    // The readout holds the solved joints from the connector's start
-    // through the second program's first block and the end.
-    assert_eq!(sc.at(sc.cum[0]).rot, Some(joints));
-    let mid = (sc.cum[0] + sc.cum[1]) / 2.0;
-    assert_eq!(sc.at(mid).rot, Some(joints));
+    assert_eq!(seg.abc, ([0.0; 3], [10.0, 20.0, 0.0]), "{:?}", seg.abc);
+    assert_eq!(seg.rot, Some(([0.0; 3], joints)), "{:?}", seg.rot);
+    assert!((seg.rl - 0.59049).abs() < 1e-9, "the commanded turn back: {}", seg.rl);
     assert_eq!(sc.at(sc.total).rot, Some(joints));
 }
 

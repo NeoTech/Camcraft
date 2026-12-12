@@ -101,6 +101,9 @@ pub struct FieldPlay {
     moves_cut: usize,
     /// The layer mode (#2629, S3b): the twin-able ops' cut, off the field.
     layer: Option<cut::LayerMode>,
+    /// The mounted machine's stated rotary strokes (#5013): the chord
+    /// walk's branch read.
+    rotary_travel: crate::cl::RotaryTravel,
 }
 
 impl FieldPlay {
@@ -111,7 +114,7 @@ impl FieldPlay {
     pub fn from_seed(seed: impl Into<PlayInputs>) -> Result<Self, String> {
         let seed = seed.into();
         let index = seed.index();
-        let PlayInputs { stock_facets, ops: planned, cell, part, tol, rest: _, clock: _ } = seed;
+        let PlayInputs { stock_facets, ops: planned, cell, part, tol, rest: _, clock: _, rotary_travel } = seed;
         let stock = build_stock(&stock_facets, cell)?;
         let mut ops = Vec::with_capacity(planned.len());
         let mut total = 0usize;
@@ -154,6 +157,8 @@ impl FieldPlay {
             target_note,
             cell,
             tol: tol.unwrap_or(crate::stock_sim::DEV_TOL),
+            // #5013: the machine's strokes, the chord walk's branch read.
+            rotary_travel,
             frac: 0.0,
             partial: None,
             partial_bricks: HashSet::new(),

@@ -136,7 +136,7 @@ pub(super) fn acquit_reach_by_prior(
     // sweep's stock word) because law (c) had convicted it, and the
     // upright test below reads only the END pose - a return home from
     // a lean swings the holder through material outside this disc.
-    let turning = super::sweep::turning_moves(path);
+    let turning = super::sweep::turning_moves(path, &cx.rotary_travel);
     // Exact O(1) upper bound across the entire prior grid: when every finite
     // column in `prior` sits at or below `global_top` (and no column is
     // unknown or laid), any band at height >= global_top + z_tol clears all

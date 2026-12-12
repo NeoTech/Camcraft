@@ -164,7 +164,7 @@ pub(super) fn finish_envelope(
             && !nose_centers
             && let Some((facets, tol)) = cx.model.zip(cx.finish_tol)
         {
-            warns.extend(super::contact::posed_contact(path, facets, cx.tool, r, tol, cx.stock_to_leave));
+            warns.extend(super::contact::posed_contact(path, facets, cx.tool, r, tol, cx.stock_to_leave, &cx.rotary_travel));
         }
     }
 }

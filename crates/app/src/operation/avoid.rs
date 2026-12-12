@@ -204,12 +204,16 @@ pub(super) fn spec_of(
     clearance: f64,
     params: &OpParams,
     cutter: Cutter,
+    rotary_travel: crate::cl::RotaryTravel,
 ) -> AvoidSpec {
     let stl = stock_to_leave_of(params).max(0.0);
     AvoidSpec {
         items,
         cutter,
         clearance: clearance.max(0.0) + stl,
+        // #5013: the strokes the avoid law's letter walk prefers
+        // branches under - the mounted machine's own read.
+        rotary_travel,
     }
 }
 
@@ -381,7 +385,9 @@ fn avoid_problems(world: &World, script: Option<&ScriptOf<'_>>) -> Vec<String> {
         let geom = tool.geom();
         let holder = crate::tool_body::stack(&geom, body.as_ref()).with_neck(neck);
         let cutter = Cutter::of(&tool).with_body(&geom, &holder);
-        let spec = spec_of(items, op.area.do_not_touch.clearance, &op.params, cutter);
+        // #5013: the live gate's strokes, the mounted machine's own read.
+        let travel = crate::machine::of_setup(world, op.setup.as_deref()).1.as_ref().map_or(Default::default(), |m| m.rotary_travel());
+        let spec = spec_of(items, op.area.do_not_touch.clearance, &op.params, cutter, travel);
         if text.is_none() {
             problems.extend(clearance_problems(&cache.path, &spec).into_iter().map(|why| format!("{name}: {why}")));
         }

@@ -64,12 +64,17 @@ pub use touch::ProbeTouch;
 pub use rotary::{stamp_c, unwrap_near};
 pub use rotary_unwind::unwind_c;
 pub mod tilt_chain;
-pub use pose::{angles_to_axis, axis_to_angles, is_vertical, normalize_axis};
+pub use pose::{
+    angles_to_axis, axis_to_angles, is_vertical, letters, nearest_letters, nearest_letters_in_travel, normalize_axis,
+    pose_walk, RotaryTravel, Step,
+};
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod plane_tests;
+#[cfg(test)]
+mod pose_tests;
 #[cfg(test)]
 mod arc_floor_tests;
 #[cfg(test)]

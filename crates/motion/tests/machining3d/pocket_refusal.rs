@@ -201,7 +201,7 @@ fn a_level_do_not_touch_blocked_does_not_count_as_covered() {
         holder_len: 20.0,
     });
     let item = AvoidItem { label: "shield".into(), tris: box_facets([-12.0, -12.0, -20.0], [12.0, 12.0, -5.5]), edges: vec![] };
-    let spec = AvoidSpec { items: vec![item], cutter, clearance: 0.5 };
+    let spec = AvoidSpec::new(vec![item], cutter, 0.5);
     let path = pocket3d_avoid(&facets, &boundary(), &p, false, false, None, &spec).unwrap_or_else(|e| panic!("the levels above cut: {e}"));
     assert!(path.notes.iter().any(|n| n.starts_with("Do not touch")), "Z -6 and -8 are blocked: {:?}", path.notes);
     assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "Z -10 is named skipped: {:?}", path.notes);

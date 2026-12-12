@@ -333,7 +333,8 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
             flip: s.frame.flip,
         })
         .collect();
-    let mut findings = checks::verify_sections(&resolved, &target, &fixtures, spindle, tol);
+    let travel = prep.machine.as_ref().map_or(Default::default(), |m| m.rotary_travel());
+    let mut findings = checks::verify_sections(&resolved, &target, &fixtures, spindle, tol, travel);
     for (sec_idx, warns) in stock_warns {
         if let Some(sec) = resolved.get(sec_idx) { checks::push_warnings(sec, warns, &mut findings); }
     }

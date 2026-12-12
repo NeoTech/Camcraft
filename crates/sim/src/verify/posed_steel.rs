@@ -56,7 +56,7 @@
 //! design; no vendor source consulted.
 
 use super::upright::is_upright;
-use crate::cl::{MoveKind, Toolpath};
+use crate::cl::{MoveKind, Toolpath, angles_to_axis};
 use crate::fixture::{FixtureBox, FIXTURE_HIT_TOL};
 use crate::fixture_mesh::band_clear_of_box;
 use crate::geometry::Point3;
@@ -77,6 +77,7 @@ const ROUNDS: usize = 90;
 /// nothing or is not posed. `rapids` picks the move kinds judged: the
 /// rapids (law d2, reported as [`FixturePart::Rapid`]) or every other
 /// move (law c2).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn posed_hits(
     path: &Toolpath,
     tool: &ToolGeom,
@@ -85,8 +86,9 @@ pub(super) fn posed_hits(
     spindle: Option<(f64, f64)>,
     chord_tol: f64,
     rapids: bool,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Option<FixturePart>> {
-    sweep(path, tool, holder, fixtures, spindle, chord_tol, rapids, None)
+    sweep(path, tool, holder, fixtures, spindle, chord_tol, rapids, None, travel)
         .into_iter()
         .map(|v| match v {
             Verdict::Hit(p) => Some(p),
@@ -129,6 +131,7 @@ pub(super) fn sweep(
     chord_tol: f64,
     rapids: bool,
     frame: Option<&RotaryAxis>,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Verdict> {
     let mut out = vec![Verdict::NotPosed; path.moves.len()];
     if fixtures.is_empty() {
@@ -150,17 +153,33 @@ pub(super) fn sweep(
     stack.retain(|&(_, lo, hi, r)| hi - lo > 0.0 || !(lo.is_finite() && hi.is_finite() && r.is_finite()));
     let reach = stack.iter().map(|e| e.2).fold(0.0f64, |a, b| if b.is_finite() { a.max(b) } else { a });
     let tol = if chord_tol.is_finite() && chord_tol > 0.0 { chord_tol } else { 0.01 };
-    let upright = |a: Option<[f64; 3]>| a.is_none_or(|a| is_upright(&a));
-    let mut held: Option<[f64; 3]> = path.moves.first().and_then(|m| m.axis);
+    // Upright, read off the letters: no axis a NaN pair rebuilds, so a
+    // corrupt stated pose fails toward the tilted (enclosing) reading,
+    // as the axis always did.
+    let upright = |l: [f64; 3]| angles_to_axis(l).is_some_and(|a| is_upright(&a));
+    // The held letters, branch-continuous (#5013): THE one POSE walk,
+    // `cl::pose::pose_walk`, under the machine's stated strokes - the
+    // same branch law the replay, the post record and the travel
+    // check read, with the C live-tool words down (a C word is a
+    // spindle angle, not a lean). The first move starts on its own
+    // pose - no approach turn is invented for it.
+    let steps = crate::cl::pose_walk(&path.moves, &travel);
+    let mut prev: Option<[f64; 3]> = None;
     for (i, m) in path.moves.iter().enumerate() {
-        let from_pose = held;
-        let to_pose = m.axis.or(held);
-        held = to_pose;
+        // A stated axis that is no direction keeps the old fail-closed
+        // reading - NaN letters, no band; the corrupt pose is the
+        // travel check's to refuse by name.
+        let step = steps[i].to;
+        let corrupt = m.axis.is_some_and(|a| crate::cl::normalize_axis(a).is_none());
+        let to_pose = if corrupt { [f64::NAN; 3] } else { step };
+        let from_pose = prev.unwrap_or(step);
+        if to_pose.iter().all(|x| x.is_finite()) {
+            prev = Some(to_pose);
+        }
         if (m.kind == MoveKind::Rapid) != rapids || (upright(from_pose) && upright(to_pose)) {
             continue;
         }
-        let a = from_pose.unwrap_or([0.0, 0.0, 1.0]);
-        let b = to_pose.unwrap_or([0.0, 0.0, 1.0]);
+        let (a, b) = (from_pose, to_pose);
         let hit = |part: FixturePart| Verdict::Hit(if rapids { FixturePart::Rapid } else { part });
         // A move that is nowhere has no intervals: it fails closed on
         // the first band, as the NaN capsule did (no band: no steel).

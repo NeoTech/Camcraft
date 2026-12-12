@@ -125,7 +125,7 @@ fn a_tilted_face_between_closed_vise_jaws_posts() {
     let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     let wh = camcraft_app::verify::Workholding { turning: &turning, fixed: &fixed, axis: None };
     let p = path(&world);
-    let boxed = camcraft_app::verify::bands_vs_workholding(&p, &t.geom(), &wh, None, 0.01);
+    let boxed = camcraft_app::verify::bands_vs_workholding(&p, &t.geom(), &wh, None, 0.01, Default::default());
     assert!(!boxed.is_empty(), "the world box convicts the tilted pass");
     let problems = posting::verification_gate(&world);
     assert!(!struck(&problems), "the jaws' real steel stands 3 mm off the leaning cutter: {problems:?}");

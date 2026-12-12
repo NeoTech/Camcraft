@@ -100,6 +100,7 @@ pub(super) fn verify_sections(
     fixtures: &[FixtureBox],
     spindle: Option<(f64, f64)>,
     tol: f64,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<NcFinding> {
     let mut out = Vec::new();
     for s in sections {
@@ -112,14 +113,14 @@ pub(super) fn verify_sections(
             // #5883: the stack the CAM keep law reads - the judged tool's
             // tip with the same installed bands, never the stored cylinder.
             let cutter = installed_cutter(s.tool, &holder);
-            let law = SolidLaw { step: SOLID_STEP, allow: tol, hole_walls: false };
+            let law = SolidLaw { step: SOLID_STEP, allow: tol, hole_walls: false, travel };
             warns.extend(verify::solid_hits(&s.path, target, &cutter, &law));
         }
         if !fixtures.is_empty() {
             // #4824: an electrode reaches its farthest corner, a lollipop its pole.
             let steel = crate::undercut::fixture_geom(&installed.judged);
-            warns.extend(verify::bands_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, tol));
-            warns.extend(verify::rapids_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle));
+            warns.extend(verify::bands_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, tol, travel));
+            warns.extend(verify::rapids_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, travel));
         }
         push_warnings(s, warns, &mut out);
     }

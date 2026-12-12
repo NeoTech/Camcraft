@@ -183,13 +183,13 @@ fn feed_start_open_contour_zero_offset_feeds_from_the_material_top() {
 }
 
 fn protected_edge(x: f64) -> AvoidSpec {
-    AvoidSpec {
-        items: vec![AvoidItem {
+    AvoidSpec::new(
+        vec![AvoidItem {
             label: "protected edge".into(),
             tris: Vec::new(),
             edges: vec![([x, -10.0, -2.0], [x, 10.0, -2.0])],
         }],
-        cutter: Cutter::flat(&ToolGeom {
+        Cutter::flat(&ToolGeom {
             radius: 3.0,
             nose_radius: 0.0,
             flute_len: 8.0,
@@ -198,8 +198,8 @@ fn protected_edge(x: f64) -> AvoidSpec {
             holder_radius: 3.0,
             holder_len: 20.0,
         }),
-        clearance: 1.0,
-    }
+        1.0,
+    )
 }
 
 #[test]

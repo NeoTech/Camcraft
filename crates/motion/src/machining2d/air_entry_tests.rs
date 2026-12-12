@@ -213,7 +213,7 @@ fn avoid_try(items: Vec<crate::verify::AvoidItem>) -> Result<Toolpath, String> {
         holder_radius: 12.0,
         holder_len: 20.0,
     };
-    let spec = AvoidSpec { items, cutter: Cutter::flat(&geom), clearance: 1.0 };
+    let spec = AvoidSpec::new(items, Cutter::flat(&geom), 1.0);
     let (stock, band) = dog_bone();
     let side = StartSide { start: PassStart::Outside, stock: Some(stock), around_part: true };
     pocket_avoid_started_on(&band, &params(Entry3D::Arc, 0.0, 0.0), &spec, &CornerRelief::default(), &side).map_err(|e| e.to_string())
@@ -251,7 +251,7 @@ fn avoid_route_entry_plunges_in_air_clear_of_a_clamp() {
         holder_radius: 12.0,
         holder_len: 20.0,
     };
-    let spec = AvoidSpec { items: vec![clamp], cutter: Cutter::flat(&geom), clearance: 1.0 };
+    let spec = AvoidSpec::new(vec![clamp], Cutter::flat(&geom), 1.0);
     let hits = avoid_hits(&t, &spec, AVOID_VERIFY_TOL).unwrap_or_else(|e| panic!("verify: {e}"));
     assert!(hits.is_empty(), "the path touches the clamp: {hits:?}");
     // The clamp's keep-out covers the corner lead: the entry moves off the

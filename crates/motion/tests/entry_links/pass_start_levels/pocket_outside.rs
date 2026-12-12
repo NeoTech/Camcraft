@@ -201,13 +201,13 @@ fn lift_planes(path: &Toolpath) -> Vec<f64> {
 #[test]
 fn failed_ring_link_lifts_to_the_users_pass_plane() {
     let part = disc_part();
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "clamp".into(),
             tris: box_facets([-2.0, 20.0, -10.0], [2.0, 30.0, 5.0]),
             edges: vec![],
         }],
-        cutter: Cutter::flat(&ToolGeom {
+        Cutter::flat(&ToolGeom {
             radius: super::R,
             nose_radius: 0.0,
             flute_len: 10.0,
@@ -216,8 +216,8 @@ fn failed_ring_link_lifts_to_the_users_pass_plane() {
             holder_radius: 12.0,
             holder_len: 20.0,
         }),
-        clearance: 0.5,
-    };
+        0.5,
+    );
     for strategy in STRATEGIES {
         for pass in [Link::Clearance, Link::Retract, Link::KeepDown] {
             let mut p = pocket(strategy);

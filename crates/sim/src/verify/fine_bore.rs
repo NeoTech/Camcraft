@@ -180,7 +180,7 @@ mod tests {
             holder_radius: 22.0,
             holder_len: 30.0,
         };
-        let law = super::super::solid::SolidLaw { step: 0.25, allow: 0.01, hole_walls: false };
+        let law = super::super::solid::SolidLaw::new(0.25, 0.01, false);
         super::super::solid::solid_hits(path, facets, &super::super::probe::Cutter::flat(&geom), &law)
     }
 

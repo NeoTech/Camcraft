@@ -189,13 +189,13 @@ fn dogbone_start_side_lifts() {
 #[test]
 fn lift_reason_is_named() {
     let part = disc_part();
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "clamp".into(),
             tris: box_facets([-2.0, 20.0, -10.0], [2.0, 30.0, 5.0]),
             edges: vec![],
         }],
-        cutter: Cutter::flat(&ToolGeom {
+        Cutter::flat(&ToolGeom {
             radius: R,
             nose_radius: 0.0,
             flute_len: 10.0,
@@ -204,8 +204,8 @@ fn lift_reason_is_named() {
             holder_radius: 12.0,
             holder_len: 20.0,
         }),
-        clearance: 0.5,
-    };
+        0.5,
+    );
     let mut p = params();
     p.stepover = 2.0;
     for start in [PassStart::Inside, PassStart::Outside] {

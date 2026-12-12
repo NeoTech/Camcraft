@@ -64,7 +64,14 @@ pub fn op_hits(
     // above its neck start).
     let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
     let geom = crate::undercut::fixture_geom(&tool);
-    let mut hits = path_hits(path, (&geom, &holder), &wh, spindle, meshes);
+    // #5013: the strokes the steel laws' pose walk prefers branches
+    // under - the op's own setup's machine, the same read the post's
+    // walk makes.
+    let travel = crate::machine::of_setup(world, op.setup.as_deref())
+        .1
+        .as_ref()
+        .map_or(Default::default(), |m| m.rotary_travel());
+    let mut hits = path_hits(path, (&geom, &holder), &wh, spindle, meshes, travel);
     for w in operation::picked_tool_steel_hits(world, op, path, &tool, (turning, fixed))? {
         if !hits.contains(&w) { hits.push(w); }
     }
@@ -242,6 +249,8 @@ fn hit_message(hit: &Warning, names: &[String], can_be_joint: bool, saw_move: bo
 /// verdict ([`op_hits`]) and the generator's - its warnings and the
 /// link planner's re-judge (#339 slice 5) - all call this one law over
 /// the same inputs, so a routed link is judged exactly as it posts.
+/// `travel` is the mounted machine's stated rotary strokes (#5013):
+/// the laws' pose walk prefers the branch the NC commands.
 #[must_use]
 pub fn path_hits(
     path: &ClPath,
@@ -249,17 +258,18 @@ pub fn path_hits(
     wh: &crate::verify::Workholding<'_>,
     spindle: Option<(f64, f64)>,
     meshes: &[MeshedFixture],
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Warning> {
     // #339: each law's hits on a meshed fixture re-read against its
     // closed mesh - the mesh only ever acquits.
     let stack = crate::verify::steel_stack(geom, holder, spindle);
     let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol: operation::GOUGE_TOL };
-    let mut hits = crate::verify::mesh_refined(path, wh, &steel, false, |w| {
-        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, operation::GOUGE_TOL)
+    let mut hits = crate::verify::mesh_refined(path, wh, &steel, false, travel, |w| {
+        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, operation::GOUGE_TOL, travel)
     });
     // The spindle housing rides posed rapids too (M13.8 (1)).
-    hits.extend(crate::verify::mesh_refined(path, wh, &steel, true, |w| {
-        crate::verify::rapids_vs_workholding_held(path, geom, holder, w, spindle)
+    hits.extend(crate::verify::mesh_refined(path, wh, &steel, true, travel, |w| {
+        crate::verify::rapids_vs_workholding_held(path, geom, holder, w, spindle, travel)
     }));
     hits
 }

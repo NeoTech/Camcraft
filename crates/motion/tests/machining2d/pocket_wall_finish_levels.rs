@@ -119,9 +119,9 @@ fn region_2d() -> Region {
 
 /// A short protected pin in the pocket, clear of the measured walls.
 fn pin() -> AvoidSpec {
-    AvoidSpec {
-        items: vec![AvoidItem { label: "pin".into(), tris: box_facets([19.0, -1.0, -10.0], [21.0, 1.0, -3.0]), edges: vec![] }],
-        cutter: Cutter::flat(&ToolGeom {
+    AvoidSpec::new(
+        vec![AvoidItem { label: "pin".into(), tris: box_facets([19.0, -1.0, -10.0], [21.0, 1.0, -3.0]), edges: vec![] }],
+        Cutter::flat(&ToolGeom {
             radius: 0.5 * TOOL_2D,
             nose_radius: 0.0,
             flute_len: 8.0,
@@ -130,8 +130,8 @@ fn pin() -> AvoidSpec {
             holder_radius: 12.0,
             holder_len: 20.0,
         }),
-        clearance: 0.5,
-    }
+        0.5,
+    )
 }
 
 fn params_2d(strategy: PocketStrategy, climb: bool, blend: bool) -> PocketParams {

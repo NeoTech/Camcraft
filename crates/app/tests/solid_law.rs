@@ -272,7 +272,11 @@ fn the_solid_law_on_the_users_part_is_silent_and_cheap() {
     };
     let t = contour_on_part(&region, &m.facets, &p).expect("contour");
     let g = ToolGeom { radius: 5.0, nose_radius: 0.0, flute_len: 22.0, shank_radius: 5.0, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };
-    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: false };
+    let law = SolidLaw::new(
+        0.25,
+        0.01,
+        false,
+    );
     let t0 = std::time::Instant::now();
     let w = solid_hits(&t, &m.facets, &Cutter::flat(&g), &law);
     let solid = t0.elapsed();
@@ -309,3 +313,6 @@ fn the_solid_law_on_the_users_part_is_silent_and_cheap() {
     assert_eq!(w, Vec::new(), "{:?}", t.notes);
     assert_eq!(all, Vec::new(), "{:?}", t.notes);
 }
+
+
+

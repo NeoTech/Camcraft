@@ -1,7 +1,7 @@
 //! Law (c3) over one cut plane's samples (#5625) - the same reachable-set column as `sweep` (public G-code manuals' simultaneous linear and rotary blocks, behavior only), merged after every plane.
 
 use super::rest::Steps;
-use super::sweep::{Hidden, cells_hit, held_after, swing_cells, swing_hit};
+use super::sweep::{Hidden, cells_hit, held_letters, swing_cells, swing_hit};
 use super::turn_cells::Cell;
 use super::types::Warning;
 use crate::cl::{MoveKind, Toolpath};
@@ -22,22 +22,22 @@ impl ReachMemo {
 /// does not read (a rapid, a held pose, or every band upright).
 pub(super) fn prepare_turns(
     path: &Toolpath,
+    travel: &crate::cl::RotaryTravel,
     bands: &[(f64, f64, f64)],
     r: f64,
     grow: f64,
     chord_tol: f64,
 ) -> Vec<Option<Vec<Cell>>> {
-    let mut held = [0.0f64; 3];
+    // The held letters are THE one walk's (#5013), as every sweep
+    // reader threads them.
     let mut out = Vec::with_capacity(path.moves.len());
-    for m in &path.moves {
-        let next = held_after(m, held);
+    for (m, (held, next)) in path.moves.iter().zip(held_letters(path, travel)) {
         let cells = if m.kind != MoveKind::Rapid && held != next {
             let built = swing_cells(m, held, next, bands, r, grow, chord_tol);
             if built.is_empty() { None } else { Some(built) }
         } else {
             None
         };
-        held = next;
         out.push(cells);
     }
     out
@@ -80,6 +80,7 @@ pub(super) fn fold_sweep_samples(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn finish_sweep_hits(
     path: &Toolpath,
+    travel: &crate::cl::RotaryTravel,
     bands: &[(f64, f64, f64)],
     r: f64,
     (gouge_tol, grow): (f64, f64),
@@ -93,10 +94,8 @@ pub(super) fn finish_sweep_hits(
     hidden: &Hidden<'_>,
 ) -> Vec<Warning> {
     let mut warns = Vec::new();
-    let mut held = [0.0f64; 3];
     let mut reach = std::collections::HashMap::new();
-    for (i, m) in path.moves.iter().enumerate() {
-        let next = held_after(m, held);
+    for (i, (m, (held, next))) in path.moves.iter().zip(held_letters(path, travel)).enumerate() {
         if m.kind != MoveKind::Rapid && held != next && !shanked_part.contains(&i) {
             let mut part = hit.get(i).copied().flatten();
             if part.is_none() {
@@ -123,7 +122,6 @@ pub(super) fn finish_sweep_hits(
                 warns.push(Warning::SweepHit { at: i, part });
             }
         }
-        held = next;
     }
     warns
 }

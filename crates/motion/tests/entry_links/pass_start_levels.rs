@@ -166,9 +166,9 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 #[test]
 fn outside_band_with_a_do_not_touch_pin_cuts_no_move_at_full_width() {
     let (stock, part, reach) = band();
-    let spec = AvoidSpec {
-        items: vec![AvoidItem { label: "pin".into(), tris: box_facets([26.0, -3.0, -10.0], [30.0, 3.0, 5.0]), edges: vec![] }],
-        cutter: Cutter::flat(&ToolGeom {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem { label: "pin".into(), tris: box_facets([26.0, -3.0, -10.0], [30.0, 3.0, 5.0]), edges: vec![] }],
+        Cutter::flat(&ToolGeom {
             radius: R,
             nose_radius: 0.0,
             flute_len: 10.0,
@@ -177,8 +177,8 @@ fn outside_band_with_a_do_not_touch_pin_cuts_no_move_at_full_width() {
             holder_radius: 12.0,
             holder_len: 20.0,
         }),
-        clearance: 0.5,
-    };
+        0.5,
+    );
     let path = pocket_avoid_started(&reach, &params(), &spec, &CornerRelief::default(), PassStart::Outside).expect("plan");
     let hits = avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify");
     assert!(hits.is_empty(), "the pin is touched: {hits:?}");

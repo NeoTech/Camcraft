@@ -1361,6 +1361,10 @@ pub(crate) fn op_streams_through(
             stock_top_z,
             stock_bottom_z,
             stock_turn_radius,
+            // #5013: the machine's stated rotary strokes ride in - the
+            // letter walk prefers an in-stroke branch, and the machine
+            // check judges the same bands.
+            rotary_travel: machine.as_ref().map_or(Default::default(), |m| m.rotary_travel()),
             // The scallop reading (M13.9) is a quality note: shown on
             // the op, never a WARN record - a WARN record holds the
             // post, and a scallop is neither a gouge nor a collision.

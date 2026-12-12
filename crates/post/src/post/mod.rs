@@ -214,6 +214,12 @@ pub struct Dump<'a> {
     /// is the stream's silent default; any other choice rides a
     /// `PARAM AfterOperation`.
     pub after: AfterOperation,
+    /// The machine's stated rotary strokes (#5013), in the program
+    /// letters' own sense. The walk prefers an in-stroke branch when
+    /// it resolves a pose, so the NC commands a turn the machine can
+    /// make; unstated (the default), the walk resolves on letter
+    /// travel alone. The machine check judges the same strokes.
+    pub rotary_travel: crate::cl::RotaryTravel,
     /// The probing result (#108): `Some` for a Probe op, whose path
     /// carries touches - the stream then closes the section with a
     /// `FOUND` record built from the touches. None for every cutting op.
@@ -293,6 +299,7 @@ impl<'a> Default for Dump<'a> {
             probe_result: None,
             smoothing: None,
             css: None,
+            rotary_travel: crate::cl::RotaryTravel::unstated(),
         }
     }
 }
@@ -471,17 +478,15 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     let cycles: Vec<&CycleRec> = owned.iter().collect();
 
     let mut ci = 0usize;
-    // Whether the machine stands tilted entering this move: the
-    // letters are modal on the control, so a return to the Z column
-    // after a lean must be COMMANDED (explicit zero angles), or the
-    // machine runs the "upright" move under the old lean.
-    let mut tilted = false;
-    // #3300: the control's rotaries are not known until a move commands
-    // them. In a stream that leans, the first move that STATES the Z
-    // column commands the zero angles too, so the first tilted feed
-    // turns from a known angle. A stream that never leans stays silent.
-    let leans = t.moves.iter().any(|m| m.rotary.is_none() && m.axis.is_some_and(|a| !crate::cl::is_vertical(&a)));
-    let mut commanded = false;
+    // The commanded letters of every move: THE one walk (`cl::pose::letters`,
+    // #5013) - one state threads the path (the last commanded letters), so a
+    // stated axis, rapid or feed alike, the return-to-upright zeros (#3300)
+    // and the C live-tool zeros all resolve against the letters the machine
+    // holds, and the record commands the letters the replay turns and the
+    // travel check judges. The machine's stated strokes ride in
+    // (`Dump::rotary_travel`): the walk prefers an in-stroke branch, so the
+    // NC never commands a turn the machine cannot make while one exists.
+    let steps = crate::cl::letters(&t.moves, &d.rotary_travel);
     // Threading cycles (issue #34) bracket their passes: THREAD before
     // the span's first move, THREAD END after its last. A record that
     // does not sit on these moves is not trusted and not written - the
@@ -579,22 +584,11 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         // station's, fixed in the machine, so A/B hold zero. The C law
         // (`cl::stamp_c`) is section-scoped - the post disengages C at
         // the section's end - so no modal lean is left standing.
-        let abc = match (m.rotary, m.axis) {
-            (Some(c), _) => {
-                tilted = false;
-                Some([0.0, 0.0, c])
-            }
-            (None, Some(a)) if !crate::cl::is_vertical(&a) => {
-                tilted = true;
-                Some(crate::cl::axis_to_angles(a))
-            }
-            (None, Some(_)) if tilted || (leans && !commanded) => {
-                tilted = false;
-                Some([0.0, 0.0, 0.0])
-            }
-            _ => None,
-        };
-        commanded |= abc.is_some();
+        // The walk owns the letters (the step's `to`, #5013): a stated
+        // lean - rapid or feed alike - the return-to-upright zeros and
+        // the C zeros are the step's commanded letters; a move stating
+        // no axis commands nothing, the modal hold.
+        let abc = steps.get(mi).filter(|s| s.commanded).map(|s| s.to);
         out.push(Record::Move(MoveRec {
             kind: m.kind,
             x: m.to.x,

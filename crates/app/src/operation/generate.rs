@@ -114,6 +114,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         is_mill,
         machine_kind,
         machine_rotaries,
+        rotary_travel,
         spindle,
         fixtures,
         fixture_names,
@@ -176,7 +177,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // with a body, the same bands above the shank, never the cylinder
     // enclosing them (#842: drill reach and the cross drill too).
     let cutter = verify::Cutter::of(&tool).with_body(&geom, &holder);
-    let mut avoid_spec = avoid_ok.map(|(items, cl)| super::avoid::spec_of(items, cl, &params, cutter));
+    let mut avoid_spec = avoid_ok.map(|(items, cl)| super::avoid::spec_of(items, cl, &params, cutter, rotary_travel));
     // The probe (#108) cuts nothing: its own protected-move law judges
     // the stylus against the model, and no cutting law or region applies.
     if matches!(params, OpParams::Probe { .. }) {
@@ -4536,7 +4537,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         // posts exactly when the gate would pass it.
         let wh = verify::Workholding { turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis };
         super::fixture_route::plan_links(path, &steel, |p| {
-            !crate::fixture_struck::path_hits(p, (&steel_geom, &holder), &wh, spindle, mesh_steel).is_empty()
+            !crate::fixture_struck::path_hits(p, (&steel_geom, &holder), &wh, spindle, mesh_steel, rotary_travel).is_empty()
         })?
     } else {
         path
@@ -4704,6 +4705,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // stepdown; None keeps the kinds that cut no levels
                 // silent.
                 plunge_stepdown: crate::cutting_rows::plunge_stepdown(&params),
+                // #5013: the mounted machine's strokes - the letter
+                // walk behind every law prefers the branch the NC
+                // commands.
+                rotary_travel,
                 // #5681: law (d4) reads the 3D Pocket's real stock where
                 // the sliced footprint misses it.
                 thin_stock: judged_stock.zip(thin_missed.as_ref()).map(|(facets, missed)| verify::ThinStock {
@@ -4820,7 +4825,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // the revolved stock standing at each instant.
             super::turning_holder::judge(&params, &path, &meridian, lathe_body.as_deref(), &tool, &mut verify_prior, &mut warns)
                 .map_err(GenError::Invalid)?;
-            warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, rotary_axis, spindle, mesh_steel));
+            warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, rotary_axis, spindle, mesh_steel, rotary_travel));
             for w in super::turning_pick_steel::hits(
                 &params, &path, &material.facets, &tool, (&workholding.0, &workholding.1),
             ).map_err(GenError::Invalid)? {
@@ -5016,6 +5021,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     &cutter,
                     (tol, material.excess),
                     rotary_axis.as_ref(),
+                    rotary_travel,
                 );
             }
             // The all-air verdict (M13.8): a finish that provably cuts
@@ -5114,6 +5120,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // law, not to the column - so the law stays silent
                 // here.
                 plunge_stepdown: None,
+                rotary_travel,
                 thin_stock: None,
             };
             let mut warns = verify::verify_bodies(&path, &ctx_plane, &m_gen.bodies);
@@ -5173,6 +5180,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 rotary_axis,
                 spindle,
                 mesh_steel,
+                rotary_travel,
             ));
             if let Some(spec) = &avoid_spec {
                 let (av_warns, av_notes) = super::avoid::verify_avoid(&path, spec);
@@ -5209,13 +5217,14 @@ fn workholding_warnings(
     axis: Option<verify::RotaryAxis>,
     spindle: Option<(f64, f64)>,
     meshes: &[crate::fixture::MeshedFixture],
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Warning> {
     if all.is_empty() {
         return Vec::new();
     }
     let wh = verify::Workholding { turning, fixed, axis };
     // The post gate's own per-op law (#339 slice 5): one law, one verdict.
-    let warns = crate::fixture_struck::path_hits(path, (geom, holder), &wh, spindle, meshes);
+    let warns = crate::fixture_struck::path_hits(path, (geom, holder), &wh, spindle, meshes, travel);
     crate::fixture::log_mesh_refusals(meshes);
     warns
 }
@@ -5363,12 +5372,12 @@ pub(super) fn contain_into(
     params: &OpParams,
     bores: &[verify::ThreadBore],
 ) {
-    let law = verify::SolidLaw {
-        step: CONTAIN_STEP,
+    let law = verify::SolidLaw::new(
+        CONTAIN_STEP,
         // #864: less a coarse model's excess, while that is honest.
-        allow: verify::excess_floor_for(GOUGE_TOL, excess, file_tolerance).unwrap_or(GOUGE_TOL) + (-stl).max(0.0),
-        hole_walls: law == DepthLaw::Contain,
-    };
+        verify::excess_floor_for(GOUGE_TOL, excess, file_tolerance).unwrap_or(GOUGE_TOL) + (-stl).max(0.0),
+        law == DepthLaw::Contain,
+    );
     let holes = match params {
         OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.as_slice(),
         _ => &[],

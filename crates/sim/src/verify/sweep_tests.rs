@@ -164,3 +164,39 @@ fn a_swing_through_vertical_reads_no_floor_from_its_horizontal_ends() {
         }
     }
 }
+
+/// #5013, the letters one walk: the sweep's held letters thread
+/// EXACTLY the replay timeline's seg letters - the same modal law,
+/// the same branch choice, from home at the start. Two posed moves
+/// either side of a pole: every seg's (from, to) letter pair is the
+/// sweep's, so the mid-turn verdict judges the turn the replay
+/// draws and the NC commands.
+#[test]
+fn the_sweep_letters_are_the_replay_seg_letters() {
+    let axis1 = crate::cl::normalize_axis([0.001, 1.0, 0.0]).expect("a direction");
+    let axis2 = crate::cl::normalize_axis([-0.001, -1.0, 0.0]).expect("a direction");
+    let mut t = Toolpath::default();
+    t.moves.push(
+        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 0.0, 0.0), Some(1000.0))
+            .with_axis(axis1),
+    );
+    t.moves.push(Move::new(MoveKind::Rapid, Point3::new(10.0, 0.0, 0.0), Point3::new(12.0, 0.0, 0.0), None));
+    t.moves.push(
+        Move::new(MoveKind::Feed, Point3::new(12.0, 0.0, 0.0), Point3::new(20.0, 0.0, 0.0), Some(1000.0))
+            .with_axis(axis2),
+    );
+    let sc = crate::sim::script([("P", &t)], &crate::sim::Traverse::default());
+    let letters = held_letters(&t, &Default::default());
+    assert_eq!(letters.len(), 3, "one pair per move");
+    for (i, (seg, (from, to))) in sc.segs.iter().zip(&letters).enumerate() {
+        assert!(
+            from.iter().zip(seg.abc.0).all(|(a, b)| (a - b).abs() < 1e-9)
+                && to.iter().zip(seg.abc.1).all(|(a, b)| (a - b).abs() < 1e-9),
+            "move {i}: the sweep walks {from:?} -> {to:?}, the replay {:?} -> {:?}",
+            seg.abc.0,
+            seg.abc.1
+        );
+    }
+    // The rapid held the pose through the air, as the replay does.
+    assert!(letters[1].0 == letters[1].1 && letters[1].1 == letters[0].1, "the rapid broke the hold: {:?}", letters);
+}

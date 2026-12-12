@@ -272,6 +272,6 @@ pub fn run(world: &World, cell: f64, pose_tol: f64) -> (Stock, RotaryChordStats,
     let mut s = field_stock(world, cell);
     let op = [SimOp { moves: &moves, radius: R, ball: true, cone: None, corner: None }];
     let t0 = Instant::now();
-    let stats = s.simulate_rotary(&op, &ax, pose_tol).expect("the field chords the turn");
+    let stats = s.simulate_rotary(&op, &ax, pose_tol, Default::default()).expect("the field chords the turn");
     (s, stats, t0.elapsed())
 }

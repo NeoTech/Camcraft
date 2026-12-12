@@ -21,7 +21,7 @@
 //! through a Z window that is the union (a superset) of the two
 //! endpoints' windows. This law names what meets steel in between.
 
-use crate::cl::{Move, MoveKind, Toolpath, axis_to_angles, normalize_axis};
+use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 
 use super::rest::Steps;
@@ -71,6 +71,7 @@ pub(super) type Hidden<'a> =
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mid_turn_sweeps(
     path: &Toolpath,
+    travel: &crate::cl::RotaryTravel,
     bands: &[(f64, f64, f64)],
     r: f64,
     (gouge_tol, grow): (f64, f64),
@@ -89,14 +90,7 @@ pub(super) fn mid_turn_sweeps(
     // sweep; the three laws are pure, so asking early asks the same
     // answer the old lazy ask would have got.
     let mut reach: std::collections::HashMap<(u64, u64), (bool, Steps, bool)> = std::collections::HashMap::new();
-    // The held letters, exactly as `sim::script` threads them (the
-    // same modal law, the same canonical form): a path's first move
-    // turns FROM home - the cross-operation swing belongs to the
-    // document's replay timeline, not to one path's verdict, and the
-    // connector rapids between operations command no angle anyway.
-    let mut held = [0.0f64; 3];
-    for (i, m) in path.moves.iter().enumerate() {
-        let next = held_after(m, held);
+    for (i, (m, (held, next))) in path.moves.iter().zip(held_letters(path, travel)).enumerate() {
         if m.kind != MoveKind::Rapid
             && held != next
             && !shanked.contains(&i)
@@ -106,37 +100,45 @@ pub(super) fn mid_turn_sweeps(
         {
             warns.push(Warning::SweepHit { at: i, part });
         }
-        held = next;
     }
     warns
 }
 
-/// The held letters after move `m`, by the sweep's modal law: a rapid
-/// or an unreadable move holds, an
-/// unposed cut is home.
-pub(super) fn held_after(m: &Move, held: [f64; 3]) -> [f64; 3] {
-    if m.kind == MoveKind::Rapid || !(m.from.is_finite() && m.to.is_finite()) {
-        held
-    } else {
-        m.axis.and_then(normalize_axis).map_or([0.0; 3], axis_to_angles)
-    }
+/// The (from, to) letters of every move, threaded EXACTLY as
+/// `sim::script` threads them: THE one walk, `cl::pose::letters`
+/// (#5013), read into pairs. A path's first move turns FROM home - the
+/// cross-operation swing belongs to the document's replay timeline,
+/// not to one path's verdict - the stated axes (rapids included, as
+/// the NC commands their letters) take the walk's resolved branch, and
+/// a move stating nothing holds, so no swing is judged that the NC
+/// does not command. Home is where the replay's own first seg starts,
+/// so for a single path these are the replay timeline's own seg
+/// letters.
+pub(super) fn held_letters(path: &Toolpath, travel: &crate::cl::RotaryTravel) -> Vec<([f64; 3], [f64; 3])> {
+    let steps = crate::cl::pose_walk(&path.moves, travel);
+    path.moves
+        .iter()
+        .zip(&steps)
+        .scan([0.0f64; 3], |held, (m, step)| {
+            let from = *held;
+            let to = if m.is_finite() { step.to } else { *held };
+            *held = to;
+            Some((from, to))
+        })
+        .collect()
 }
 
 /// For each move of `path`: whether it is a cut that CHANGES the held
 /// pose - the moves the sweep reads unless law (c) already
 /// convicted them. A reader that removes a law-(c) conviction later
 /// must keep it on such a move: the conviction stood in for the sweep
-/// that was never asked (#5381 review).
-pub(super) fn turning_moves(path: &Toolpath) -> Vec<bool> {
-    let mut held = [0.0f64; 3];
+/// that was never asked (#5381 review). The held letters are THE one
+/// walk's (#5013), the same pairs every sweep reader threads.
+pub(super) fn turning_moves(path: &Toolpath, travel: &crate::cl::RotaryTravel) -> Vec<bool> {
     path.moves
         .iter()
-        .map(|m| {
-            let next = held_after(m, held);
-            let turns = m.kind != MoveKind::Rapid && held != next;
-            held = next;
-            turns
-        })
+        .zip(held_letters(path, travel))
+        .map(|(m, (held, next))| m.kind != MoveKind::Rapid && held != next)
         .collect()
 }
 

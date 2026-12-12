@@ -85,7 +85,7 @@ fn an_upright_retract_beside_a_tall_bolt_names_the_holder() {
         Workholding { turning: &[], fixed: &b, axis: None },
         Workholding { turning: &[], fixed: &b, axis: Some(axis) },
     ] {
-        assert_eq!(rapids_vs_workholding(&path, &tool(), &wh, None), hit(FixturePart::Holder));
+        assert_eq!(rapids_vs_workholding(&path, &tool(), &wh, None, Default::default()), hit(FixturePart::Holder));
     }
     // The bolt cut down to the holder's floor at the retract's foot is
     // flush contact: silent. A thousandth more is a crash.
@@ -155,7 +155,7 @@ fn a_ramp_judges_the_holder_top_at_its_high_end() {
     assert_eq!(bands_vs_fixtures(&path, &tool(), &[arm], None, 0.01), hit(FixturePart::Holder));
     let a = [arm];
     let wh = Workholding { turning: &a, fixed: &[], axis: None };
-    assert_eq!(bands_vs_workholding(&path, &tool(), &wh, None, 0.01), hit(FixturePart::Holder));
+    assert_eq!(bands_vs_workholding(&path, &tool(), &wh, None, 0.01, Default::default()), hit(FixturePart::Holder));
     // Run it the other way (descending): the same move, the same span.
     let down = feed(p(40.0, 0.0, 40.0), p(0.0, 0.0, 0.0));
     assert_eq!(bands_vs_fixtures(&down, &tool(), &[arm], None, 0.01), hit(FixturePart::Holder));
@@ -205,7 +205,7 @@ fn an_upright_rapid_reads_a_modelled_holder_bodys_bands() {
     assert_eq!(rapids_vs_fixtures(&path, &slim, &[bolt()]), Vec::new(), "the r5 cylinder clears the bolt");
     let body = HolderStack { bands: vec![HolderBand { above: 50.0, len: 40.0, r: 20.0 }], top: 90.0, neck: Vec::new() };
     assert_eq!(
-        rapids_vs_fixtures_held(&path, &slim, &body, &[bolt()], None),
+        rapids_vs_fixtures_held(&path, &slim, &body, &[bolt()], None, Default::default()),
         hit(FixturePart::Holder),
         "the body's r20 collar reaches the bolt"
     );

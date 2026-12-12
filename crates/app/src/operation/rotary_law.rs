@@ -45,7 +45,10 @@ pub(super) fn rotary_tolerance(params: &OpParams) -> Option<f64> {
 /// `excess` is the judged model's chord error past the import promise
 /// (`Material::excess`): each allowance shrinks by it while a positive
 /// one is left - past that the program gate refuses the operation
-/// (`fidelity_law::floor_of`), and the law reads untightened.
+/// (`fidelity_law::floor_of`), and the law reads untightened. The
+/// strokes are the mounted machine's stated rotary bands (#5013), the
+/// walk's branch read.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn rotary_into(
     warns: &mut Vec<Warning>,
     path: &crate::cl::Toolpath,
@@ -54,6 +57,7 @@ pub(super) fn rotary_into(
     cutter: &verify::Cutter,
     (tolerance, excess): (f64, f64),
     axis: Option<&crate::verify::RotaryAxis>,
+    rotary_travel: crate::cl::RotaryTravel,
 ) {
     let hits = match axis
         .map(|a| verify::RotaryAxis { origin: a.origin, dir: a.dir })
@@ -70,6 +74,9 @@ pub(super) fn rotary_into(
                 step: STEP,
                 allow: tightened(GOUGE_TOL, excess),
                 rapid_allow: tightened(tolerance.max(GOUGE_TOL), excess),
+                // #5013: the mounted machine's strokes - the walk
+                // prefers the branch the NC can command.
+                travel: rotary_travel,
             },
         ),
         None => {

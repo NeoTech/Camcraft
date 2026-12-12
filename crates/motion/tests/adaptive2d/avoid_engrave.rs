@@ -64,7 +64,7 @@ fn base_trace() -> TraceParams {
 #[test]
 fn empty_avoid_matches_plain_trace_exactly() {
     let reg = Region::new(vec![rect_loop(-20.0, -15.0, 20.0, 15.0)]).unwrap();
-    let empty = AvoidSpec { items: vec![], cutter: stepped_cutter(), clearance: 0.0 };
+    let empty = AvoidSpec::new(vec![], stepped_cutter(), 0.0);
     for climb in [true, false] {
         let mut p = base_trace();
         p.climb = climb;
@@ -85,15 +85,15 @@ fn trace_avoid_keeps_flutes_shank_holder_and_links_clear() {
     // Overhang at z in [18..25]: clears the z=-2..6 flute and z=6..16 shank,
     // but hits the z=16..36 holder (r=13) when passing near x=28.
     tris.extend(box_facets([33.0, -5.0, 18.0], [40.0, 5.0, 25.0]));
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "tower & holder ledge".into(),
             tris,
             edges: vec![([-25.0, -14.5, -1.0], [-15.0, -14.5, -1.0])],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
 
     for climb in [true, false] {
         let mut p = base_trace();
@@ -130,15 +130,15 @@ fn trace_avoid_rotates_closed_loop_seam_around_overhead_plunge_blocker() {
     // while at clearance_z=20 tool spans 20..58 (hits z=38..42 at `seam`).
     let reg = Region::new(vec![rect_loop(-20.0, -20.0, 20.0, 20.0)]).unwrap();
     let seam = reg.loops()[0].points()[0];
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "overhead bridge".into(),
             tris: box_facets([seam.x - 5.0, seam.y - 5.0, 38.0], [seam.x + 5.0, seam.y + 5.0, 42.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
 
     let plain = trace(&reg, &base_trace()).expect("plain trace");
     let plain_hits = avoid_hits(&plain, &spec, AVOID_VERIFY_TOL).expect("verify plain");
@@ -166,15 +166,15 @@ fn trace_avoid_trims_open_run_endpoints_under_overhead_clearance_blocker() {
     // the hold of the clearance plunge and retract. The planner must trim the
     // open run's blocked ends (`endpoints_blocked` -> `trim_open_run`).
     let reg = Region::new(vec![rect_loop(-20.0, -20.0, 20.0, 20.0)]).unwrap();
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "broken edge & overhead bridge".into(),
             tris: box_facets([3.0, 12.0, 38.0], [14.0, 28.0, 42.0]),
             edges: vec![([-2.0, 20.0, -1.0], [2.0, 20.0, -1.0])],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
 
     let path = trace_avoid(&reg, &base_trace(), &spec).expect("trace_avoid succeeds");
     let hits = avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify");
@@ -202,15 +202,15 @@ fn trace_avoid_trims_open_run_endpoints_under_overhead_clearance_blocker() {
 fn trace_avoid_notes_partial_level_block_and_refuses_total_block() {
     let reg = Region::new(vec![rect_loop(-10.0, -10.0, 10.0, 10.0)]).unwrap();
     // Covers all of [-10..10] up to z=-3.5. At z=-2.0, tip clears by 1.5 > 1.0; at z=-5.0, tip hits!
-    let partial = AvoidSpec {
-        items: vec![AvoidItem {
+    let partial = AvoidSpec::new(
+        vec![AvoidItem {
             label: "lower shelf".into(),
             tris: box_facets([-15.0, -15.0, -8.0], [15.0, 15.0, -3.5]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
     let mut p = base_trace();
     p.top_z = 0.0;
     p.bottom_z = -5.0;
@@ -224,15 +224,15 @@ fn trace_avoid_notes_partial_level_block_and_refuses_total_block() {
     );
 
     // Full block at all levels refuses naming the protected item.
-    let full = AvoidSpec {
-        items: vec![AvoidItem {
+    let full = AvoidSpec::new(
+        vec![AvoidItem {
             label: "total shield".into(),
             tris: box_facets([-25.0, -25.0, -10.0], [25.0, 25.0, 5.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 0.5,
-    };
+        stepped_cutter(),
+        0.5,
+    );
     let err = trace_avoid(&reg, &p, &full).expect_err("totally blocked engrave must refuse");
     assert!(format!("{err:?}").contains("total shield"), "expected item name in refusal: {err:?}");
 }

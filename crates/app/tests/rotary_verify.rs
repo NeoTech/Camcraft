@@ -314,7 +314,12 @@ fn a_full_turn_rotary_parallel_refuses_on_a_head_that_cannot_reach_under() {
     let world = world_with(Kind::Parallel, 12.4, op);
     let report = posting::verification_report(&world);
     let text = format!("{:?}", report.problems);
-    assert!(text.contains(": move ") && text.contains(" commands B ") && text.contains("the travel is -120.000..120.000"), "{text}");
+    // #5013: the check judges the letters the record COMMANDS - the
+    // walk's resolved branch. No branch of the full-turn wrap fits the
+    // head (the canonical B135 and the A-flip both leave the strokes),
+    // so the wrap stands on its nearest branch and the refusal names
+    // THAT letter: the A word the NC would carry.
+    assert!(text.contains(": move ") && text.contains(" commands A ") && text.contains("the travel is -120.000..120.000"), "{text}");
     blocks(&world, "rp-full");
 }
 

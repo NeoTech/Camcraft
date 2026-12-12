@@ -388,7 +388,7 @@ fn the_tool_tip_shape_is_read_exactly() {
         b.push(MoveKind::Plunge, p(x, 0.0, z), Some(100.0));
         b.finish()
     };
-    let law = SolidLaw { step: 0.25, allow: TOL, hole_walls: false };
+    let law = SolidLaw::new(0.25, TOL, false);
     let ball = Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None };
     let flat = Cutter { corner_r: 0.0, ..ball };
     // A wall at x 3 over a floor at z 0, its foot broken by a 1 mm 45-
@@ -428,7 +428,7 @@ fn the_tool_tip_shape_is_read_exactly() {
 
 #[test]
 fn degenerate_input_fails_closed_never_panics() {
-    let law = SolidLaw { step: 0.25, allow: TOL, hole_walls: false };
+    let law = SolidLaw::new(0.25, TOL, false);
     let c = Cutter { radius: R, corner_r: 0.0, tip_angle: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None };
     let mut b = camcraft_motion::cl::PathBuilder::new(Point3::new(50.0, 50.0, 30.0));
     b.push(MoveKind::Feed, Point3::new(60.0, 50.0, 30.0), Some(100.0));
@@ -454,7 +454,7 @@ fn a_cutter_wholly_inside_the_solid_is_found_by_parity() {
     // A tall block the whole stack fits inside: no facet crosses the
     // cutter, the ray parity says steel.
     let f = mesh(&vec![([-100.0, -100.0, -100.0], [100.0, 100.0, 200.0])]);
-    let law = SolidLaw { step: 0.25, allow: TOL, hole_walls: false };
+    let law = SolidLaw::new(0.25, TOL, false);
     let c = Cutter { radius: R, corner_r: 0.0, tip_angle: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None };
     let mut b = camcraft_motion::cl::PathBuilder::new(Point3::new(0.0, 0.0, 0.0));
     b.push(MoveKind::Feed, Point3::new(10.0, 0.0, 0.0), Some(100.0));

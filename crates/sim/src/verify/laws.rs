@@ -188,6 +188,7 @@ pub fn bands_vs_fixtures_held(
     fixtures: &[crate::fixture::FixtureBox],
     spindle: Option<(f64, f64)>,
     chord_tol: f64,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Warning> {
     let mut warns = Vec::new();
     if fixtures.is_empty() {
@@ -195,7 +196,7 @@ pub fn bands_vs_fixtures_held(
     }
     // The posed sweep (M13.8): a leaning move's real stack along its
     // real pose - [`super::posed_steel`]; it only ever ADDS a verdict.
-    let posed = super::posed_steel::posed_hits(path, tool, holder, fixtures, spindle, chord_tol, false);
+    let posed = super::posed_steel::posed_hits(path, tool, holder, fixtures, spindle, chord_tol, false, travel);
     // The spindle housing band rides on the holder's top: its bottom
     // offset is the holder's offset plus the holder length, so the stack
     // can never double-count a slice of air or gap over the tool. It is a
@@ -289,7 +290,7 @@ pub fn bands_vs_fixtures(
     spindle: Option<(f64, f64)>,
     chord_tol: f64,
 ) -> Vec<Warning> {
-    bands_vs_fixtures_held(path, tool, &HolderStack::cylinder(tool), fixtures, spindle, chord_tol)
+    bands_vs_fixtures_held(path, tool, &HolderStack::cylinder(tool), fixtures, spindle, chord_tol, Default::default())
 }
 
 /// [`rapids_vs_fixtures_held`] with the tool's own holder cylinder.
@@ -299,7 +300,7 @@ pub fn rapids_vs_fixtures_spindle(
     fixtures: &[crate::fixture::FixtureBox],
     spindle: Option<(f64, f64)>,
 ) -> Vec<Warning> {
-    rapids_vs_fixtures_held(path, tool, &HolderStack::cylinder(tool), fixtures, spindle)
+    rapids_vs_fixtures_held(path, tool, &HolderStack::cylinder(tool), fixtures, spindle, Default::default())
 }
 
 /// [`rapids_vs_fixtures`] with the machine's spindle housing band
@@ -315,6 +316,7 @@ pub fn rapids_vs_fixtures_held(
     holder: &HolderStack,
     fixtures: &[crate::fixture::FixtureBox],
     spindle: Option<(f64, f64)>,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Warning> {
     let mut warns = Vec::new();
     if fixtures.is_empty() {
@@ -322,7 +324,7 @@ pub fn rapids_vs_fixtures_held(
     }
     // The posed sweep (M13.8): a leaning rapid's whole stack - not
     // only its flute - along its real pose ([`super::posed_steel`]).
-    let posed = super::posed_steel::posed_hits(path, tool, holder, fixtures, spindle, 0.01, true);
+    let posed = super::posed_steel::posed_hits(path, tool, holder, fixtures, spindle, 0.01, true, travel);
     // The bands above the flute an upright rapid carries (#424), read
     // from the same `HolderStack` the posed sweep and (c2) take (#368).
     let upper = super::stack_span::upper_bands(tool, holder, spindle);

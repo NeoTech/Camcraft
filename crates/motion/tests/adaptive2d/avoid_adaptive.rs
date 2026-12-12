@@ -77,11 +77,11 @@ fn params_at(load: f64) -> PocketParams {
 
 /// A 36 x 16 mm channel with a pin that stands 2 mm over the top at its east end.
 fn channel_and_pin() -> (Region, AvoidSpec) {
-    let spec = AvoidSpec {
-        items: vec![AvoidItem { label: "east pin".into(), tris: box_facets([28.0, 5.0, -10.0], [33.0, 11.0, 2.0]), edges: vec![] }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+    let spec = AvoidSpec::new(
+        vec![AvoidItem { label: "east pin".into(), tris: box_facets([28.0, 5.0, -10.0], [33.0, 11.0, 2.0]), edges: vec![] }],
+        stepped_cutter(),
+        1.0,
+    );
     (rect(0.0, 0.0, 36.0, 16.0), spec)
 }
 
@@ -104,12 +104,12 @@ fn a_trochoidal_adaptive_keeps_the_full_tool_clear_of_a_protected_pin() {
 fn an_empty_avoid_gives_the_plain_trochoidal_path() {
     let (region, _) = channel_and_pin();
     let t = AdaptiveTrochParams::default();
-    let empty = AvoidSpec { items: vec![], cutter: stepped_cutter(), clearance: 1.0 };
-    let far = AvoidSpec {
-        items: vec![AvoidItem { label: "far block".into(), tris: box_facets([200.0, 200.0, -10.0], [210.0, 210.0, 2.0]), edges: vec![] }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+    let empty = AvoidSpec::new(vec![], stepped_cutter(), 1.0);
+    let far = AvoidSpec::new(
+        vec![AvoidItem { label: "far block".into(), tris: box_facets([200.0, 200.0, -10.0], [210.0, 210.0, 2.0]), edges: vec![] }],
+        stepped_cutter(),
+        1.0,
+    );
     let plain = adaptive_trochoidal_with(&region, &params(), &t).expect("plain trochoidal");
     assert_eq!(adaptive_trochoidal_avoid(&region, &params(), &t, &empty).expect("empty"), plain);
     assert_eq!(adaptive_trochoidal_avoid(&region, &params(), &t, &far).expect("far"), plain);
@@ -118,11 +118,11 @@ fn an_empty_avoid_gives_the_plain_trochoidal_path() {
 #[test]
 fn a_trochoidal_adaptive_with_no_room_left_is_refused_with_the_item_named() {
     let (region, _) = channel_and_pin();
-    let shield = AvoidSpec {
-        items: vec![AvoidItem { label: "full shield".into(), tris: box_facets([-5.0, -5.0, -10.0], [41.0, 21.0, 5.0]), edges: vec![] }],
-        cutter: stepped_cutter(),
-        clearance: 0.5,
-    };
+    let shield = AvoidSpec::new(
+        vec![AvoidItem { label: "full shield".into(), tris: box_facets([-5.0, -5.0, -10.0], [41.0, 21.0, 5.0]), edges: vec![] }],
+        stepped_cutter(),
+        0.5,
+    );
     let err = adaptive_trochoidal_avoid(&region, &params(), &AdaptiveTrochParams::default(), &shield)
         .expect_err("a covered channel must be refused");
     let msg = err.to_string();
@@ -143,11 +143,11 @@ fn a_spiral_adaptive_keeps_the_full_tool_clear_of_a_protected_pin_with_no_crossi
     assert!(path.notes.iter().any(|n| n.contains("Do not touch (east pin)")), "{:?}", path.notes);
 
     // A pin in the middle leaves a ring channel round it.
-    let mid = AvoidSpec {
-        items: vec![AvoidItem { label: "mid pin".into(), tris: box_facets([15.0, 6.0, -10.0], [21.0, 10.0, 2.0]), edges: vec![] }],
-        cutter: stepped_cutter(),
-        clearance: 0.5,
-    };
+    let mid = AvoidSpec::new(
+        vec![AvoidItem { label: "mid pin".into(), tris: box_facets([15.0, 6.0, -10.0], [21.0, 10.0, 2.0]), edges: vec![] }],
+        stepped_cutter(),
+        0.5,
+    );
     let wide = rect(-4.0, -12.0, 40.0, 28.0);
     let ring = adaptive_spiral_avoid(&wide, &spiral(), &mid, &CornerRelief::default()).expect("ring spiral");
     assert!(avoid_hits(&ring, &mid, AVOID_VERIFY_TOL).expect("verify").is_empty(), "the ring path touches the pin");
@@ -158,21 +158,21 @@ fn a_spiral_adaptive_keeps_the_full_tool_clear_of_a_protected_pin_with_no_crossi
 fn a_spiral_adaptive_with_no_keepout_on_the_region_is_the_plain_path() {
     let (region, _) = channel_and_pin();
     let none = CornerRelief::default();
-    let empty = AvoidSpec { items: vec![], cutter: stepped_cutter(), clearance: 1.0 };
-    let far = AvoidSpec {
-        items: vec![AvoidItem { label: "far block".into(), tris: box_facets([200.0, 200.0, -10.0], [210.0, 210.0, 2.0]), edges: vec![] }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+    let empty = AvoidSpec::new(vec![], stepped_cutter(), 1.0);
+    let far = AvoidSpec::new(
+        vec![AvoidItem { label: "far block".into(), tris: box_facets([200.0, 200.0, -10.0], [210.0, 210.0, 2.0]), edges: vec![] }],
+        stepped_cutter(),
+        1.0,
+    );
     let plain = pocket(&region, &spiral()).expect("plain spiral");
     assert_eq!(adaptive_spiral_avoid(&region, &spiral(), &empty, &none).expect("empty"), plain);
     assert_eq!(adaptive_spiral_avoid(&region, &spiral(), &far, &none).expect("far"), plain);
 
-    let shield = AvoidSpec {
-        items: vec![AvoidItem { label: "full shield".into(), tris: box_facets([-5.0, -5.0, -10.0], [41.0, 21.0, 5.0]), edges: vec![] }],
-        cutter: stepped_cutter(),
-        clearance: 0.5,
-    };
+    let shield = AvoidSpec::new(
+        vec![AvoidItem { label: "full shield".into(), tris: box_facets([-5.0, -5.0, -10.0], [41.0, 21.0, 5.0]), edges: vec![] }],
+        stepped_cutter(),
+        0.5,
+    );
     let msg = adaptive_spiral_avoid(&region, &spiral(), &shield, &none).expect_err("covered").to_string();
     assert!(msg.contains("full shield") && msg.contains("Do not touch"), "{msg}");
 }

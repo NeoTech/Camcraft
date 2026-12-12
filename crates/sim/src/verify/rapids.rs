@@ -98,7 +98,9 @@ pub(super) fn rapids_in_stock(
         return;
     }
     if !matches!(cx.mode, Mode::Revolve | Mode::Rotary) {
-        let poses = midpose::poses(path);
+        // The letters each rapid lerps between, branch-continuous as
+        // the replay holds them (#5013).
+        let letters = midpose::letter_poses(path, &cx.rotary_travel);
         let mut part = PartIndex::new();
         for (i, m) in path.moves.iter().enumerate() {
             if m.kind != MoveKind::Rapid {
@@ -153,7 +155,7 @@ pub(super) fn rapids_in_stock(
             if !bad {
                 continue;
             }
-            let pose = poses.get(i).copied().unwrap_or((m.axis, m.axis));
+            let pose = letters.get(i).copied().unwrap_or(([0.0; 3], [0.0; 3]));
             if rapids_posed::leaning(pose) && !rapids_posed::in_rest(m, i, pose, cx, rest, cutter, &mut part) {
                 continue; // the solid reading cleared what the column misread
             }

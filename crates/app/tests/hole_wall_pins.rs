@@ -40,7 +40,7 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 /// The containment law as the operation layer runs it; `axis` is whether
 /// the op declares the hole.
 fn contain(t: &Toolpath, part: &[Triangle], d: f64, axis: bool) -> Vec<Warning> {
-    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: true };
+    let law = SolidLaw::new(0.25, 0.01, true);
     let axes = if axis { vec![HoleAxis::vertical(C.0, C.1)] } else { Vec::new() };
     solid_hits_walled(t, part, &Cutter::flat(&mill(d)), &law, &axes)
 }

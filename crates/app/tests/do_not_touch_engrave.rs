@@ -221,14 +221,14 @@ fn engrave_do_not_touch_keeps_full_tool_clear_elevates_links_and_supports_tilted
     }
     let tool_ent = model::find_by_name(&world, "SteppedMill").expect("tool");
     let tool = model::tool_of(&world, &tool_ent).expect("tool def");
-    let spec = AvoidSpec {
-        items: vec![
+    let spec = AvoidSpec::new(
+        vec![
             AvoidItem { label: "tower".into(), tris: box_facets([-6.0, -8.0, 0.0], [14.0, 8.0, 24.0]), edges: vec![] },
             AvoidItem { label: "ledge".into(), tris: box_facets([34.0, -5.0, 0.0], [42.0, 5.0, 24.0]), edges: vec![] },
         ],
-        cutter: Cutter::of(&tool),
-        clearance: 2.0,
-    };
+        Cutter::of(&tool),
+        2.0,
+    );
     let hits = spec.hits_named(&cached.path, AVOID_VERIFY_TOL).expect("hits_named");
     assert!(hits.is_empty(), "every cut/plunge/link must clear tower and ledge: {hits:?}");
 

@@ -55,8 +55,9 @@ pub fn bands_vs_workholding(
     wh: &Workholding<'_>,
     spindle: Option<(f64, f64)>,
     chord_tol: f64,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Warning> {
-    bands_vs_workholding_held(path, tool, &HolderStack::cylinder(tool), wh, spindle, chord_tol)
+    bands_vs_workholding_held(path, tool, &HolderStack::cylinder(tool), wh, spindle, chord_tol, travel)
 }
 
 /// [`bands_vs_workholding`] with what stands above the shank stated
@@ -69,6 +70,7 @@ pub fn bands_vs_workholding_held(
     wh: &Workholding<'_>,
     spindle: Option<(f64, f64)>,
     chord_tol: f64,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Warning> {
     // Under the spindle C (#486): the pose the machine holds, and the
     // fixed steel read in the machine frame too ([`super::c_steel`]).
@@ -77,8 +79,8 @@ pub fn bands_vs_workholding_held(
         path,
         wh,
         false,
-        |boxes| bands_vs_fixtures_held(path, tool, holder, boxes, spindle, chord_tol),
-        |boxes, ax| sweep(path, tool, holder, boxes, spindle, chord_tol, false, Some(ax)),
+        |boxes| bands_vs_fixtures_held(path, tool, holder, boxes, spindle, chord_tol, travel),
+        |boxes, ax| sweep(path, tool, holder, boxes, spindle, chord_tol, false, Some(ax), travel),
     );
     merge(warns, &fixed_hits(path, tool, holder, wh.fixed, wh.axis.as_ref(), spindle, chord_tol, false))
 }
@@ -91,8 +93,9 @@ pub fn rapids_vs_workholding(
     tool: &ToolGeom,
     wh: &Workholding<'_>,
     spindle: Option<(f64, f64)>,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Warning> {
-    rapids_vs_workholding_held(path, tool, &HolderStack::cylinder(tool), wh, spindle)
+    rapids_vs_workholding_held(path, tool, &HolderStack::cylinder(tool), wh, spindle, travel)
 }
 
 /// [`rapids_vs_workholding`] with what stands above the shank stated
@@ -104,14 +107,15 @@ pub fn rapids_vs_workholding_held(
     holder: &HolderStack,
     wh: &Workholding<'_>,
     spindle: Option<(f64, f64)>,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<Warning> {
     let path = &*station_poses(path);
     let warns = judge(
         path,
         wh,
         true,
-        |boxes| rapids_vs_fixtures_held(path, tool, holder, boxes, spindle),
-        |boxes, ax| sweep(path, tool, holder, boxes, spindle, 0.01, true, Some(ax)),
+        |boxes| rapids_vs_fixtures_held(path, tool, holder, boxes, spindle, travel),
+        |boxes, ax| sweep(path, tool, holder, boxes, spindle, 0.01, true, Some(ax), travel),
     );
     merge(warns, &fixed_hits(path, tool, holder, wh.fixed, wh.axis.as_ref(), spindle, 0.01, true))
 }

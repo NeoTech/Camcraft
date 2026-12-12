@@ -119,7 +119,7 @@ fn two_blocks() -> AvoidSpec {
         holder_radius: 14.0,
         holder_len: 20.0,
     });
-    AvoidSpec { items: vec![AvoidItem { label: "blocks".into(), tris, edges: vec![] }], cutter, clearance: 1.0 }
+    AvoidSpec::new(vec![AvoidItem { label: "blocks".into(), tris, edges: vec![] }], cutter, 1.0)
 }
 
 /// Path A: the later clipped pieces of an avoid contour.
@@ -176,7 +176,7 @@ fn three_islands() -> Region {
 fn a_ring_after_a_failed_keep_down_link_names_its_dive_into_uncut_stock() {
     let links = Links { pass: Link::KeepDown, max_stay_down: 1.0, ..Links::PLANAR };
     let p = params(Entry3D::Arc, Lead::Arc { radius: 3.0 }, links);
-    let none = AvoidSpec { items: vec![], cutter: two_blocks().cutter, clearance: 0.0 };
+    let none = AvoidSpec::new(vec![], two_blocks().cutter, 0.0);
     let plain = contour(&three_islands(), &p).expect("a legal contour");
     let avoid = contour_avoid(&three_islands(), &p, &none).expect("a legal avoid contour");
     for (case, t) in [("arc keep-down", &plain), ("arc keep-down avoid", &avoid)] {

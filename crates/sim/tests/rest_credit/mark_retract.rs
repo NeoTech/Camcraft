@@ -58,7 +58,7 @@ fn line_then_lift(z: f64, lift_to: f64) -> Toolpath {
 }
 
 fn hits(path: &Toolpath, facets: &[Triangle], c: &Cutter) -> Vec<Warning> {
-    stack_hits(path, facets, c, &SolidLaw { step: 0.25, allow: 0.01, hole_walls: false })
+    stack_hits(path, facets, c, &SolidLaw::new(0.25, 0.01, false))
 }
 
 #[test]

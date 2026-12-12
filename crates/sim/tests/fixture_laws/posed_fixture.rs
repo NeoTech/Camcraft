@@ -150,7 +150,7 @@ fn a_posed_rapid_sweeps_its_spindle_nose_through_the_block() {
     assert!(rapids_vs_fixtures_spindle(&path, &tool(), &[deep_block(200.0)], SPINDLE).is_empty());
     // The split law carries the housing the same way.
     let wh = Workholding { turning: &[deep_block(0.0)], fixed: &[], axis: None };
-    assert!(!rapids_vs_workholding(&path, &tool(), &wh, SPINDLE).is_empty());
+    assert!(!rapids_vs_workholding(&path, &tool(), &wh, SPINDLE, Default::default()).is_empty());
 }
 
 /// The bar's axis: world x through the origin (the link's own).
@@ -171,23 +171,23 @@ fn a_fixed_table_is_judged_in_the_machine_frame() {
     let t = [table()];
     // Fixed: the rotary stands every pose upright above the bar - clean.
     let fixed = Workholding { turning: &[], fixed: &t, axis: Some(bar_axis()) };
-    let r = rapids_vs_workholding(&path, &tool(), &fixed, SPINDLE);
-    let b = bands_vs_workholding(&path, &tool(), &fixed, SPINDLE, 0.01);
+    let r = rapids_vs_workholding(&path, &tool(), &fixed, SPINDLE, Default::default());
+    let b = bands_vs_workholding(&path, &tool(), &fixed, SPINDLE, 0.01, Default::default());
     assert!(r.is_empty(), "a fixed table is clear in the machine frame: {r:?}");
     assert!(b.is_empty(), "a fixed table is clear in the machine frame: {b:?}");
     // Turning with the part (a chuck-mounted plate): the path frame
     // convicts, exactly as the old law does.
     let turning = Workholding { turning: &t, fixed: &[], axis: Some(bar_axis()) };
-    let r = rapids_vs_workholding(&path, &tool(), &turning, SPINDLE);
+    let r = rapids_vs_workholding(&path, &tool(), &turning, SPINDLE, Default::default());
     assert!(!r.is_empty(), "a turning box under the bar convicts the index");
     assert_eq!(r, rapids_vs_fixtures_spindle(&path, &tool(), &t, SPINDLE));
     assert_eq!(
-        bands_vs_workholding(&path, &tool(), &turning, SPINDLE, 0.01),
+        bands_vs_workholding(&path, &tool(), &turning, SPINDLE, 0.01, Default::default()),
         bands_vs_fixtures(&path, &tool(), &t, SPINDLE, 0.01)
     );
     // Fixed but no axis stated: no machine frame - the part-frame verdict.
     let blind = Workholding { turning: &[], fixed: &t, axis: None };
-    assert_eq!(rapids_vs_workholding(&path, &tool(), &blind, SPINDLE), r);
+    assert_eq!(rapids_vs_workholding(&path, &tool(), &blind, SPINDLE, Default::default()), r);
 }
 
 #[test]
@@ -199,7 +199,7 @@ fn a_fixed_box_the_machine_frame_tool_meets_still_convicts() {
     let path = link_under_the_bar();
     let above = [FixtureBox { min: Point3::new(-5.0, -8.0, 70.0), max: Point3::new(5.0, 8.0, 80.0) }];
     let fixed = Workholding { turning: &[], fixed: &above, axis: Some(bar_axis()) };
-    let r = rapids_vs_workholding(&path, &tool(), &fixed, None);
+    let r = rapids_vs_workholding(&path, &tool(), &fixed, None, Default::default());
     assert!(
         r.iter().any(|w| matches!(w, Warning::FixtureHit { fixture_part: FixturePart::Rapid, .. })),
         "the machine-frame holder through the fixed box must convict: {r:?}"
@@ -209,5 +209,5 @@ fn a_fixed_box_the_machine_frame_tool_meets_still_convicts() {
     let block = [FixtureBox { min: Point3::new(-5.0, -5.0, -20.0), max: Point3::new(5.0, 5.0, 0.0) }];
     let dip = Toolpath::new(vec![Move::new(MoveKind::Rapid, Point3::new(-20.0, 0.0, -5.0), Point3::new(20.0, 0.0, -5.0), None)]);
     let wh = Workholding { turning: &[], fixed: &block, axis: Some(bar_axis()) };
-    assert_eq!(rapids_vs_workholding(&dip, &tool(), &wh, None).len(), 1);
+    assert_eq!(rapids_vs_workholding(&dip, &tool(), &wh, None, Default::default()).len(), 1);
 }

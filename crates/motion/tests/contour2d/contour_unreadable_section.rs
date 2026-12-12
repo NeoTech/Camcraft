@@ -89,13 +89,13 @@ fn bore_with_open_sliver(sliver_lo: f64, sliver_hi: f64) -> (Vec<Triangle>, Vec<
 
 fn far_avoid_spec() -> AvoidSpec {
     let block = cube(Point3::new(80.0, 80.0, 0.0), Point3::new(90.0, 90.0, 15.0)).facets.to_vec();
-    AvoidSpec {
-        items: vec![AvoidItem {
+    AvoidSpec::new(
+        vec![AvoidItem {
             label: "distant fixture".into(),
             tris: block,
             edges: vec![],
         }],
-        cutter: Cutter::flat(&ToolGeom {
+        Cutter::flat(&ToolGeom {
             radius: 3.0,
             nose_radius: 0.0,
             flute_len: 20.0,
@@ -104,8 +104,8 @@ fn far_avoid_spec() -> AvoidSpec {
             holder_radius: 10.0,
             holder_len: 20.0,
         }),
-        clearance: 1.0,
-    }
+        1.0,
+    )
 }
 
 fn assert_unreadable_refusal(err: &GenError, expected_z: &str) {

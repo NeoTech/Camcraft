@@ -103,7 +103,7 @@ fn base_3d(strategy: PocketStrategy, entry: Entry3D, links: Links) -> Pocket3DPa
 #[test]
 fn empty_avoid_matches_plain_paths_exactly() {
     let reg = rect(-25.0, -20.0, 25.0, 20.0);
-    let empty = AvoidSpec { items: vec![], cutter: stepped_cutter(), clearance: 0.0 };
+    let empty = AvoidSpec::new(vec![], stepped_cutter(), 0.0);
 
     let p2d = base_2d(PocketStrategy::Waterline, Entry3D::Helix, Links::ROUGH3D);
     assert_eq!(pocket_avoid(&reg, &p2d, &empty).unwrap(), pocket(&reg, &p2d).unwrap());
@@ -121,15 +121,15 @@ fn pocket_avoid_all_strategies_entries_holder_and_edge() {
     // Tall pin on the center + elevated holder-height ledge (14..17 mm) on the east side + bare 3D edge on the west.
     let mut tris = box_facets([-3.0, -3.0, -10.0], [3.0, 3.0, 2.0]);
     tris.extend(box_facets([28.0, -10.0, 14.0], [34.0, 10.0, 17.0]));
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "pin & boss edge".into(),
             tris,
             edges: vec![([-22.0, -6.0, -2.5], [-22.0, 6.0, -2.5])],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
 
     let keep_down = Links {
         pass: Link::KeepDown,
@@ -181,15 +181,15 @@ fn pocket_avoid_all_strategies_entries_holder_and_edge() {
     }
 
     // Covering the entire pocket refuses cleanly naming the protected item.
-    let blocker = AvoidSpec {
-        items: vec![AvoidItem {
+    let blocker = AvoidSpec::new(
+        vec![AvoidItem {
             label: "full shield".into(),
             tris: box_facets([-40.0, -30.0, -10.0], [40.0, 30.0, 5.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 0.5,
-    };
+        stepped_cutter(),
+        0.5,
+    );
     let err = pocket_avoid(&reg, &base_2d(PocketStrategy::Waterline, Entry3D::Plunge, Links::PLANAR), &blocker)
         .expect_err("fully covered pocket must be refused");
     assert!(format!("{err:?}").contains("full shield"), "expected item name in error: {err:?}");
@@ -202,15 +202,15 @@ fn pocket3d_avoid_shell_rest_and_adaptive_stay_clear() {
     // Unprotected gently sloped step on the west side so shell lifting activates.
     facets.extend(box_facets([-28.0, -15.0, -8.0], [-14.0, 15.0, -5.0]));
 
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "protected pad".into(),
             tris: box_facets([-4.0, -4.0, -8.0], [4.0, 4.0, 1.0]),
             edges: vec![([15.0, -8.0, -4.0], [15.0, 8.0, -4.0])],
         }],
-        cutter: stepped_cutter(),
-        clearance: 0.8,
-    };
+        stepped_cutter(),
+        0.8,
+    );
 
     for (strategy, entry, rest, shell) in [
         (PocketStrategy::Waterline, Entry3D::Plunge, false, false),
@@ -258,15 +258,15 @@ fn pocket_avoid_keeps_final_clearance_lift_clear_of_overhead_obstacle() {
             corner_tris.extend(box_facets([x0, y0, 44.0], [x1, y1, 48.0]));
         }
     }
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "overhead bridge".into(),
             tris: corner_tris,
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
     let mut p = base_2d(
         PocketStrategy::Waterline,
         Entry3D::Plunge,
@@ -286,15 +286,15 @@ fn pocket_avoid_keeps_final_clearance_lift_clear_of_overhead_obstacle() {
 #[test]
 fn pocket_avoid_predrilled_and_rest_stay_clear() {
     let reg = rect(-30.0, -20.0, 30.0, 20.0);
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "protected pin".into(),
             tris: box_facets([-3.0, -3.0, -10.0], [3.0, 3.0, 2.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
     // Pre-drilled hole inside the protected pin must be ignored; safe hole at (-18, 0) stays usable.
     let mut p = base_2d(PocketStrategy::Waterline, Entry3D::Helix, Links::PLANAR);
     p.links.approach.predrilled = true;
@@ -310,15 +310,15 @@ fn pocket_avoid_predrilled_and_rest_stay_clear() {
 
     // Rest machining with Do not touch: previous 20 mm cutter left corner material;
     // protect the north-east corner so that corner is skipped while other corners cut clear.
-    let rest_spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let rest_spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "ne corner guard".into(),
             tris: box_facets([22.0, 12.0, -10.0], [31.0, 21.0, 2.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
     let rp = RestParams {
         source: RestSource::EnteredTool,
         previous_tool_diameter: 20.0,
@@ -333,15 +333,15 @@ fn pocket_avoid_predrilled_and_rest_stay_clear() {
     assert!(rest_hits.is_empty(), "rest pocket_avoid hit protected corner: {rest_hits:?}");
 
     // When all rest corners are protected, refusal names the protected item.
-    let all_guard = AvoidSpec {
-        items: vec![AvoidItem {
+    let all_guard = AvoidSpec::new(
+        vec![AvoidItem {
             label: "all corners".into(),
             tris: box_facets([-32.0, -22.0, -10.0], [32.0, 22.0, 2.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 0.5,
-    };
+        stepped_cutter(),
+        0.5,
+    );
     let err = rest_pocket_avoid_with_relief(&reg, &p_rest, &rp, &all_guard, &CornerRelief::default())
         .expect_err("fully protected rest pocket must refuse");
     assert!(format!("{err:?}").contains("all corners"), "expected protected label: {err:?}");
@@ -352,8 +352,8 @@ fn pocket_avoid_offset_rings_keep_down_never_crosses() {
     let reg = rect(-25.0, -25.0, 25.0, 25.0);
     // Overhead ledge sits clear of flutes at Z 17, but meets the wider shank/holder at Z 10 so
     // inner rings drop out between levels and Level 1's helix enters near a Level 0 helix ring.
-    let spec = AvoidSpec {
-        items: vec![
+    let spec = AvoidSpec::new(
+        vec![
             AvoidItem {
                 label: "center pin".into(),
                 tris: box_facets([-17.0, -17.0, 0.0], [17.0, 17.0, 22.0]),
@@ -365,9 +365,9 @@ fn pocket_avoid_offset_rings_keep_down_never_crosses() {
                 edges: vec![([18.0, -10.0, 12.0], [18.0, 10.0, 12.0])],
             },
         ],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
     let mut p = base_2d(
         PocketStrategy::OffsetRings,
         Entry3D::Helix,

@@ -30,7 +30,9 @@ pub fn rotary_pose_tol(cell: f64) -> f64 {
 
 /// Cut `op`'s moves `[a, a + moves.len())` of a rotary program through
 /// the chord pre-pass, turning from the pose held before `a` (see the
-/// module law). `all` is the op's whole program, `moves` the slice.
+/// module law). `all` is the op's whole program, `moves` the slice,
+/// `travel` the machine's stated rotary strokes the chord walk
+/// prefers branches under (#5013; unstated: letter travel alone).
 pub fn simulate_rotary_slice(
     stock: &mut Stock,
     op: &SimOp,
@@ -38,6 +40,7 @@ pub fn simulate_rotary_slice(
     a: usize,
     ax: &RotaryAxis,
     pose_tol: f64,
+    travel: crate::cl::RotaryTravel,
 ) -> Result<RotaryChordStats, StockError> {
     let held = all.get(..a).and_then(|before| before.iter().rev().find_map(|m| m.axis));
     let first = op.moves.first();
@@ -46,8 +49,8 @@ pub fn simulate_rotary_slice(
             let mut v: Vec<Move> = Vec::with_capacity(op.moves.len() + 1);
             v.push(Move { rotary: None, kind: MoveKind::Rapid, from: m0.from, to: m0.from, feed: None, arc: None, axis: Some(axis) });
             v.extend_from_slice(op.moves);
-            stock.simulate_rotary(&[SimOp { moves: &v, ..*op }], ax, pose_tol)
+            stock.simulate_rotary(&[SimOp { moves: &v, ..*op }], ax, pose_tol, travel)
         }
-        _ => stock.simulate_rotary(std::slice::from_ref(op), ax, pose_tol),
+        _ => stock.simulate_rotary(std::slice::from_ref(op), ax, pose_tol, travel),
     }
 }

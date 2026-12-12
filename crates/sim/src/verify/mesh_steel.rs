@@ -142,6 +142,7 @@ pub fn mesh_refined(
     wh: &Workholding<'_>,
     steel: &MeshSteel<'_>,
     rapids: bool,
+    travel: crate::cl::RotaryTravel,
     law: impl Fn(&Workholding<'_>) -> Vec<Warning>,
 ) -> Vec<Warning> {
     let joint = law(wh);
@@ -179,7 +180,7 @@ pub fn mesh_refined(
             }
         }
     }
-    let poses = move_poses(path);
+    let poses = move_poses(path, travel);
     for (fixed, b, f) in &meshed {
         let one = slice::from_ref(b);
         let sub = if *fixed {
@@ -219,29 +220,42 @@ pub fn mesh_refined(
 /// One move's pose and spindle C by the modal rule (the posed sweep's
 /// reading: a move stating none keeps the one held coming in), plus
 /// the C the PREVIOUS move stated when it ends where this one starts -
-/// the only C a turning move is known to start from.
+/// the only C a turning move is known to start from - and the
+/// branch-continuous letters the mid-move turn lerps between (#5013).
 #[derive(Clone, Copy, Debug)]
-struct MovePose {
+pub(super) struct MovePose {
     from: Option<[f64; 3]>,
     to: Option<[f64; 3]>,
     from_c: Option<f64>,
     to_c: Option<f64>,
     prev_c: Option<f64>,
+    /// The letters the move's turn lerps between - the one pose walk's
+    /// own pair, read here (and pinned by the one-walk class pin).
+    pub(super) la: [f64; 3],
+    pub(super) lb: [f64; 3],
 }
 
-fn move_poses(path: &Toolpath) -> Vec<MovePose> {
+pub(super) fn move_poses(path: &Toolpath, travel: crate::cl::RotaryTravel) -> Vec<MovePose> {
     let mut held: Option<[f64; 3]> = path.moves.first().and_then(|m| m.axis);
     let mut held_c: Option<f64> = path.moves.first().and_then(|m| m.rotary);
+    // The held letters, branch-continuous (#5013): THE one POSE walk,
+    // `cl::pose::pose_walk` - the same branch law the replay, the
+    // post record and the travel check read, with the C live-tool
+    // words down (a C word is a spindle angle, not a lean). The first
+    // stated pose keeps its canonical pair.
+    let letters = super::midpose::letter_poses(path, &travel);
     let mut prev: Option<&Move> = None;
     path.moves
         .iter()
-        .map(|m| {
+        .zip(&letters)
+        .map(|(m, step)| {
             let (from, from_c) = (held, held_c);
+            let (la, lb) = *step;
             held = m.axis.or(held);
             held_c = m.rotary.or(held_c);
             let prev_c = prev.filter(|p| p.to == m.from).and_then(|p| p.rotary);
             prev = Some(m);
-            MovePose { from, to: held, from_c, to_c: held_c, prev_c }
+            MovePose { from, to: held, from_c, to_c: held_c, la, lb, prev_c }
         })
         .collect()
 }
@@ -272,7 +286,7 @@ fn judge(
     if up(pose.from) && up(pose.to) {
         return judge_move(mesh, m, steel, rapids);
     }
-    mesh_posed::judge_posed(mesh, m, (pose.from, pose.to), steel, rapids, if fixed { axis } else { None })
+    mesh_posed::judge_posed(mesh, m, (pose.la, pose.lb), steel, rapids, if fixed { axis } else { None })
 }
 
 /// A struck band's report, named the way law (d2) names it since #424:

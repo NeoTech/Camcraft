@@ -364,9 +364,9 @@ degrees. It does not roll over at 360 and it does not take the short way.
 So each A word is the angle nearest to the last one, and the count goes on
 past 180 and past 360.
 
-![The A word of each line of the program: it stays between -85.708 and 265.687 degrees; the chart scale is not a machine limit, and the lines in G93 are marked below.](../../../guide-pictures/first-continuous-4axis-a-count.svg)
+![The A word of each line of the program: it stays between -85.707 and 265.687 degrees; the chart scale is not a machine limit, and the lines in G93 are marked below.](../../../guide-pictures/first-continuous-4axis-a-count.svg)
 
-In this program A stays between -85.708 and 265.687 degrees. A program
+In this program A stays between -85.707 and 265.687 degrees. A program
 that turns past a limit in a custom machine file is refused. The shipped
 file has no such A limit. The post does not write an unwind inside an
 operation.
@@ -434,7 +434,7 @@ and PathPilot versions, the program used, and what you observed:
 - At line 2686 the A position is 180. On the lines before it, A is
   183.75 and 182.334. On the next lines it goes down to 178.581 and
   176.25. It does not go through 0.
-- The A position stays between -85.708 and 265.687.
+- The A position stays between -85.707 and 265.687.
 - Line 255, `G93 G1 X-0.0005 Y0 Z0.3399 A8.194 F7.347`, takes about 8
   seconds.
 - After the program, the control is in `G94`.

@@ -36,7 +36,7 @@ fn cutter() -> Cutter {
 }
 
 fn law() -> SolidLaw {
-    SolidLaw { step: 0.25, allow: 0.01, hole_walls: false }
+    SolidLaw::new(0.25, 0.01, false)
 }
 
 /// A solid box as facet soup, outward CCW.
@@ -195,13 +195,13 @@ fn contact_claimed_along_a_leaning_cut_is_judged_at_mid_travel() {
     let tol = 0.05;
     // The full top: contact everywhere, no verdict.
     let full = box_facets([-40.0, -40.0, 0.0], [40.0, 40.0, 10.0]);
-    assert_eq!(posed_contact(&path, &full, &ball(), r, tol, 0.0), None);
+    assert_eq!(posed_contact(&path, &full, &ball(), r, tol, 0.0, &Default::default()), None);
     // The top dropped away under the middle (two blocks, a 20 mm gap
     // between them): both ends still touch, the middle stands over
     // air by the block height - rest the end-pose reading never sees.
     let mut split = box_facets([-40.0, -40.0, 0.0], [40.0, -10.0, 10.0]);
     split.extend(box_facets([-40.0, 10.0, 0.0], [40.0, 40.0, 10.0]));
-    let v = posed_contact(&path, &split, &ball(), r, tol, 0.0);
+    let v = posed_contact(&path, &split, &ball(), r, tol, 0.0, &Default::default());
     match v {
         Some(Warning::Envelope { at, rest_mm, .. }) => {
             assert_eq!(at, 1);

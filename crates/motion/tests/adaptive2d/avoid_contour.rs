@@ -100,7 +100,7 @@ fn assert_clean(path: &camcraft_motion::cl::Toolpath, spec: &AvoidSpec, label: &
 fn empty_avoid_matches_plain_contour_paths_exactly() {
     let reg = rect(-20.0, -20.0, 20.0, 20.0);
     let part = box_facets([-20.0, -20.0, -10.0], [20.0, 20.0, 0.0]);
-    let empty = AvoidSpec { items: vec![], cutter: stepped_cutter(), clearance: 0.0 };
+    let empty = AvoidSpec::new(vec![], stepped_cutter(), 0.0);
 
     let cp = base_contour(Side::Outside, Entry3D::Arc, Lead::Arc { radius: 3.0 }, Links::ROUGH3D);
     assert_eq!(contour_avoid(&reg, &cp, &empty).unwrap(), contour(&reg, &cp).unwrap());
@@ -133,15 +133,15 @@ fn contour_avoid_closed_partial_tabs_inside_whole_and_open_stay_clear() {
     // elevated holder ledge on north edge, and bare 3D edge near south lead-out.
     let mut tris = box_facets([27.0, -6.0, -10.0], [38.0, 6.0, 12.0]);
     tris.extend(box_facets([-4.0, 25.0, 6.0], [4.0, 34.0, 22.0]));
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "protected block".into(),
             tris,
             edges: vec![([-15.0, -25.0, -2.5], [15.0, -25.0, -2.5])],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
 
     let keep_down = Links { pass: Link::KeepDown, level: Link::KeepDown, ..Links::ROUGH3D };
     for (entry, lead, links, blend, tabs, label) in [
@@ -165,15 +165,15 @@ fn contour_avoid_closed_partial_tabs_inside_whole_and_open_stay_clear() {
 
     // Bore contour (Side::Inside) with protected island off-center inside bore.
     let bore_reg = rect(-25.0, -25.0, 25.0, 25.0);
-    let bore_spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let bore_spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "bore pin".into(),
             tris: box_facets([12.0, -4.0, -10.0], [18.0, 4.0, 8.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
     for entry in [Entry3D::Helix, Entry3D::Ramp, Entry3D::Plunge] {
         let p_in = base_contour(Side::Inside, entry, Lead::Linear { length: 3.0 }, Links::ROUGH3D);
         let path = contour_avoid(&bore_reg, &p_in, &bore_spec).unwrap_or_else(|e| panic!("inside {entry:?}: {e:?}"));
@@ -182,15 +182,15 @@ fn contour_avoid_closed_partial_tabs_inside_whole_and_open_stay_clear() {
 
     // Open chain & open run trimmed across protected pin mid-chain.
     let open_chain = vec![Point2::new(-30.0, 0.0), Point2::new(30.0, 0.0)];
-    let mid_spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let mid_spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "center post".into(),
             tris: box_facets([-4.0, -4.0, -10.0], [4.0, 4.0, 15.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
     let mut p_chain = base_contour(Side::Auto, Entry3D::Plunge, Lead::Linear { length: 4.0 }, Links::ROUGH3D);
     p_chain.retract_z = 8.0; // below post top 15 -> elevate_rapid_links must raise hop!
     let chain_path = contour_along_chain_avoid(&open_chain, &p_chain, &mid_spec).unwrap();
@@ -204,29 +204,29 @@ fn contour_avoid_closed_partial_tabs_inside_whole_and_open_stay_clear() {
 #[test]
 fn contour_avoid_refuses_unavoidable_control_and_blocked_pick_by_name() {
     let reg = rect(-20.0, -20.0, 20.0, 20.0);
-    let full = AvoidSpec {
-        items: vec![AvoidItem {
+    let full = AvoidSpec::new(
+        vec![AvoidItem {
             label: "full shield".into(),
             tris: box_facets([-40.0, -40.0, -10.0], [40.0, 40.0, 20.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 0.5,
-    };
+        stepped_cutter(),
+        0.5,
+    );
     let p = base_contour(Side::Outside, Entry3D::Plunge, Lead::Linear { length: 4.0 }, Links::PLANAR);
     let err = contour_avoid(&reg, &p, &full).expect_err("fully covered contour must refuse");
     assert!(format!("{err:?}").contains("full shield"), "{err:?}");
 
     // Partial overlap with G41 Control compensation must refuse rather than breaking closed ring.
-    let side_block = AvoidSpec {
-        items: vec![AvoidItem {
+    let side_block = AvoidSpec::new(
+        vec![AvoidItem {
             label: "side lug".into(),
             tris: box_facets([18.0, -5.0, -10.0], [30.0, 5.0, 10.0]),
             edges: vec![],
         }],
-        cutter: stepped_cutter(),
-        clearance: 1.0,
-    };
+        stepped_cutter(),
+        1.0,
+    );
     let mut p_ctrl = p.clone();
     p_ctrl.links.approach.compensation = Compensation::Control;
     // #3891: control compensation takes only the Perpendicular lead.

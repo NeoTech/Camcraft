@@ -303,15 +303,16 @@ fn a_playback_slice_turns_from_where_the_head_stood() {
         SimOp { moves: m, radius: R, ball: true, cone: None, corner: None }
     }
     let mut whole = field_stock(&world, cell);
-    simulate_rotary_slice(&mut whole, &op(&moves), &moves, 0, &ax, tol).expect("whole");
+    simulate_rotary_slice(&mut whole, &op(&moves), &moves, 0, &ax, tol, Default::default()).expect("whole");
     // Split where the pose changes, past the middle: the second
     // slice's first move turns, and must turn from the held pose.
     let k = (moves.len() / 2..moves.len())
         .find(|&k| moves[k].axis.is_some() && moves[k].axis != moves[k - 1].axis)
         .expect("a turn past the middle");
     let mut sliced = field_stock(&world, cell);
-    simulate_rotary_slice(&mut sliced, &op(&moves[..k]), &moves, 0, &ax, tol).expect("first slice");
-    simulate_rotary_slice(&mut sliced, &op(&moves[k..]), &moves, k, &ax, tol).expect("second slice");
+    simulate_rotary_slice(&mut sliced, &op(&moves[..k]), &moves, 0, &ax, tol, Default::default()).expect("first slice");
+    simulate_rotary_slice(&mut sliced, &op(&moves[k..]), &moves, k, &ax, tol, Default::default())
+        .expect("second slice");
     let n = (BAR_R / cell) as i32 + 1;
     let (mut checked, mut cut) = (0usize, 0usize);
     for i in -(HALF_L / cell) as i32..(HALF_L / cell) as i32 {

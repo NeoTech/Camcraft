@@ -30,6 +30,9 @@ impl PlaySeed {
             tol: Ok(tol),
             rest: Vec::new(),
             clock: crate::clock::monotonic,
+            // An NC playback binds no machine: the chord walk runs on
+            // letter travel alone (#5013).
+            rotary_travel: Default::default(),
         }))
     }
 }

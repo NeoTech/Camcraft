@@ -89,10 +89,10 @@ fn judge_in(path: &Toolpath, f: &MeshedFixture, fixed: bool, axis: Option<Rotary
     let t = tool();
     let stack = steel_stack(&t, &camcraft_tools::holder_profile::HolderStack::cylinder(&t), None);
     let steel = MeshSteel { fixtures: std::slice::from_ref(f), stack: &stack, chord_tol: 0.01 };
-    let mut boxed = bands_vs_workholding(path, &t, &wh, None, 0.01);
-    boxed.extend(rapids_vs_workholding(path, &t, &wh, None));
-    let mut meshed = mesh_refined(path, &wh, &steel, false, |w| bands_vs_workholding(path, &t, w, None, 0.01));
-    meshed.extend(mesh_refined(path, &wh, &steel, true, |w| rapids_vs_workholding(path, &t, w, None)));
+    let mut boxed = bands_vs_workholding(path, &t, &wh, None, 0.01, Default::default());
+    boxed.extend(rapids_vs_workholding(path, &t, &wh, None, Default::default()));
+    let mut meshed = mesh_refined(path, &wh, &steel, false, Default::default(), |w| bands_vs_workholding(path, &t, w, None, 0.01, Default::default()));
+    meshed.extend(mesh_refined(path, &wh, &steel, true, Default::default(), |w| rapids_vs_workholding(path, &t, w, None, Default::default())));
     (boxed, meshed)
 }
 
@@ -164,9 +164,9 @@ fn a_posed_rapid_kept_by_the_mesh_names_its_band() {
     let path = Toolpath::new(vec![
         Move::new(MoveKind::Rapid, p(-60.0, 0.0, 25.0), p(100.0, 0.0, 25.0), None).with_axis(pose(10.0, 0.0)),
     ]);
-    let boxed = rapids_vs_workholding(&path, &t, &wh, None);
+    let boxed = rapids_vs_workholding(&path, &t, &wh, None, Default::default());
     assert_eq!(hit_at(&boxed, 0), Some(FixturePart::Rapid), "the posed box law: {boxed:?}");
-    let meshed = mesh_refined(&path, &wh, &steel, true, |w| rapids_vs_workholding(&path, &t, w, None));
+    let meshed = mesh_refined(&path, &wh, &steel, true, Default::default(), |w| rapids_vs_workholding(&path, &t, w, None, Default::default()));
     assert_eq!(hit_at(&meshed, 0), Some(FixturePart::Shank), "the bar strikes the shank: {meshed:?}");
 }
 

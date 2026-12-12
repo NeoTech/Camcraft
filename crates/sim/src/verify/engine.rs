@@ -92,6 +92,7 @@ pub fn verify_bodies_with_prior<'a>(
             step: 0.0, // only straight rapids enter this check
             allow: cx.tightened(cx.gouge_tol),
             hole_walls: false,
+            travel: cx.rotary_travel,
         };
         warns.extend(super::solid::envelope_rapid_hits(path, facets, &cutter, &law, cx.finish_tol));
     }
@@ -113,7 +114,7 @@ pub fn verify_bodies_with_prior<'a>(
         && z_tol.is_finite()
         && z_tol >= 0.0
         && path.moves.iter().all(|m| m.rotary.is_none() && m.axis.is_none_or(|a| super::upright::is_upright(&a)))
-        && super::sweep::turning_moves(path).iter().all(|&t| !t)
+        && super::sweep::turning_moves(path, &cx.rotary_travel).iter().all(|&t| !t)
     {
         let min_above = cutter
             .shank_bands()

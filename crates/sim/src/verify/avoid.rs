@@ -41,9 +41,24 @@ pub struct AvoidSpec {
     pub cutter: Cutter,
     /// Required 3D Euclidean standoff (clearance + max(stock_to_leave, 0)), mm.
     pub clearance: f64,
+    /// The mounted machine's stated rotary strokes (#5013), in the
+    /// program letters' own sense: the letter walk behind the swing
+    /// intervals prefers an in-stroke branch exactly as the post's
+    /// record does. Unstated: letter travel alone.
+    pub rotary_travel: crate::cl::RotaryTravel,
 }
 
 impl AvoidSpec {
+    /// The machine-less spec (#5013): no rotary stroke stated, so the
+    /// keep-out letter walk resolves branches on letter travel alone,
+    /// exactly as before the travel law existed. A caller that holds a
+    /// mounted machine's strokes builds the literal with them instead,
+    /// so every future field is closed in this one place.
+    #[must_use]
+    pub fn new(items: Vec<AvoidItem>, cutter: Cutter, clearance: f64) -> Self {
+        Self { items, cutter, clearance, rotary_travel: crate::cl::RotaryTravel::unstated() }
+    }
+
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
@@ -140,7 +155,9 @@ impl AvoidSpec {
         let fl = self.cutter.flute_len;
         let sl = self.cutter.shank_len;
         let poses = midpose::poses(path);
-        // Every assembly point lies within this radius of the tip. Rotating it
+        // The letters the mid-move swings lerp, branch-continuous as
+        // the replay holds them (#5013).
+        let letters = midpose::letter_poses(path, &self.rotary_travel);        // Every assembly point lies within this radius of the tip. Rotating it
         // through at most `swing` radians moves it by at most `swing * reach`.
         let reach = atoms.iter().map(|a| a.z0.abs().max(a.z1.abs()).hypot(a.rho_max())).fold(0.0, f64::max);
         if !atoms.iter().all(|a| a.z0.is_finite() && a.z1.is_finite() && a.rho_max().is_finite()) || !reach.is_finite()
@@ -154,10 +171,10 @@ impl AvoidSpec {
                 continue;
             }
             let axis = poses.get(mi).and_then(|&(_, to)| to).and_then(normalize_axis).filter(|a| *a != [0.0, 0.0, 1.0]);
-            let mid = poses
+            let mid = letters
                 .get(mi)
-                .and_then(|&(f, t)| midpose::change(f, t))
-                .map(|(a, b)| midpose::intervals(m, a, b, reach, ARC_SAG))
+                .filter(|p| p.0 != p.1)
+                .map(|&(la, lb)| midpose::intervals(m, la, lb, reach, ARC_SAG))
                 .unwrap_or_default();
             // Sweep continuous 3D chords for every move (including XZ/YZ arcs) and
             // grow clearance by the exact arc-to-chord deviation bound so contacts
