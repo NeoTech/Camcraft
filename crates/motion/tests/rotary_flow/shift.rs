@@ -145,6 +145,9 @@ fn the_guard_still_refuses_a_plunge_through_an_overhang_with_a_shift() {
     let mut q = params(&tool, Some(0.9));
     q.clearance = 16.0;
     q.lateral_shift = 0.2;
+    // The overhang stands over the as-picked entry: the conventional
+    // walk of this band (#6288), so the program opens under it.
+    q.climb = false;
     let e = match rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()) {
         Ok(path) => panic!("the kernel posted a path through the overhang: {} moves", path.moves.len()),
         Err(e) => e,

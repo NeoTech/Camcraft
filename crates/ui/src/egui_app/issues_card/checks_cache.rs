@@ -1,6 +1,7 @@
 //! The Checks rows' cache (#5504, review of #5700; the #2238 frame-cost
 //! rule in `crates/ui/AGENTS.md`). The machine's limit check walks every
-//! move, so the rows are computed only when their inputs change. The key
+//! move and the collision row may run the stock sim (#6238), so the rows
+//! are computed only when their inputs change. The key
 //! is the inputs themselves, read cheaply each frame: for each operation
 //! its name, state word, stored generation stamp, warning counts and the
 //! live work offset the machine check judges it in (the WCS index, origin

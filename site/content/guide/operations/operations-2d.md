@@ -96,6 +96,24 @@ can have crossing sampled boundaries and be refused. Tiny grid aliases
 can also turn a real touch into a coincident-boundary refusal; this is
 not a guarantee that every true touch or nested curve will generate.
 
+## Floor stock
+
+On **Heights** in **Face**, **2D Contour** or **2D Pocket**, set **Floor
+stock** to adjust the last cutting level. A positive value leaves material
+above **Bottom Z** or **Cut Z**. A negative value cuts below that height
+where the part, stock and fixture checks permit it. Zero keeps the usual
+cutting levels. **Stock to leave** still sets the radial wall allowance.
+CamCraft refuses a last level at or above the operation's **Top Z**.
+For a nonzero **Face** allowance, turn on **Stage down to Cut Z** and set
+**Top Z** and **Stepdown**. **Top Z** gives CamCraft an explicit limit for
+the last cut. For a single-plane **Face** without **Top Z**, leave **Floor
+stock** at zero.
+
+Older projects and cut recipes with no saved **Floor stock** load with
+zero. A library containing any nonzero allowance uses cut recipe version
+2. An older CamCraft refuses the whole library while any recipe in it has
+a nonzero allowance. A library with only zero allowances uses version 1.
+
 ## Face
 
 <!-- catalog:examples:start -->
@@ -122,6 +140,7 @@ bound it to a smaller area.
 |---|---|---|
 | Heights | Cut Z | stock top + 0 |
 | Heights | Stage down to Cut Z (Top Z, Stepdown) | off: one level |
+| Heights | Floor stock | 0 |
 | Passes | Stepover (Y spacing) | 3 |
 | Passes | Holes | Lift over (or Cut across air, lift over islands; Cut straight through) |
 | Passes | Pass starts at | Auto, not used: the rows run edge to edge, so there is no inside or outside order |
@@ -272,6 +291,7 @@ tilted work offset, the preview can show a ride that Generate refuses.
 | Geometry | Side | Auto (Inside, Outside); Auto may resolve to Inside from the picked rings, and says so |
 | Heights | Retract (between passes) | stock top + 10 |
 | Heights | Stepdown | 5 |
+| Heights | Floor stock | 0 |
 | Passes | Stock to leave | 0 |
 | Passes | Tab count / width / height | 0 / 5 / 1 |
 | Lead in / Lead out | Lead in/out | Linear, length 8 (None, Arc, Tangential, Perpendicular) |
@@ -475,6 +495,7 @@ the heights from the stock, because a DXF profile has no model heights.
 | Passes | Optimal load (% of D) | about 14.6 (used by Offset rings) |
 | Passes | Pass starts at | Auto (Inside, Outside); used by Waterline and Offset rings |
 | Heights | Stepdown | 5 |
+| Heights | Floor stock | 0 |
 | Lead in / Lead out | Entry | Helix, radius 1 (Plunge, Ramp, Arc) |
 
 **A step too small to post.** The pass spacing (the stepover, or the step

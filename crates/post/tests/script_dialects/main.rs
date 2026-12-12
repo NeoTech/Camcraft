@@ -17,6 +17,7 @@ mod doosan_dnm_post;
 mod end_units;
 mod fanuc_aicc;
 mod fanuc_aicc_tcpm; // #3321: AICC off at the G43.4 arm and at G31
+mod fanuc_g43_z_word; // #6320: G43 H with its Z word in one block
 mod fanuc_manual_guide_blank;
 mod fanuc_mgi_blank;
 mod fanuc_post;
@@ -46,6 +47,7 @@ mod mazak_spindle_words;
 mod plasma_resume;
 mod sinumerik_810m_post;
 mod tinyg_realtime_comments;
+mod tip_comments; // #3372: the tool comment of a tip-formed tool says its tip
 mod tormach_coolant;
 mod tormach_post;
 mod tormach_same_tool;
