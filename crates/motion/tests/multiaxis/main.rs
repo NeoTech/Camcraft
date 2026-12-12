@@ -25,5 +25,6 @@ mod swarf_rapids;
 mod swarf_reentry;
 mod swarf_refused;
 mod swarf_ruled_flank;
+mod swarf_tube_posts;
 mod swarf_twisted;
 mod swarf_twisted_sweep;
