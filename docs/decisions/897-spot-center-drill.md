@@ -1,0 +1,58 @@
+## #897 - Spot drill and center drill kinds, spot to a diameter, drill cutting data (slice 1)
+
+**Decided (several choices, each with its reason and what was dropped):**
+
+1. **Two additive tool kinds, no new `Tool` field.** `SpotDrill` reads `tip_angle` as the point's
+   included angle. `CenterDrill` reads `tip_diameter` and `width` as its pilot (diameter, length) and
+   `tip_angle` as the countersink cone's included angle. This is the #3573 form (reamer and counterbore
+   reuse `tip_diameter` and `width`). *Why:* a new field would touch the stamp, `same_shape`, the DTO
+   and every `Tool` literal. *Dropped:* dedicated `pilot_d` and `pilot_len` fields (the research
+   comment's proposal). *Cost to change:* a later migration of those three keys.
+2. **The project file stays at its version.** The kind words `spot_drill` and `center_drill`, and the
+   cycle word `{"spot_to": {"mouth": mm}}`, are additive: an older build refuses them by name (serde
+   unknown variant), as it refuses `reamer` today. `PROJECT_VERSION` is not stepped. The tool library
+   file steps to version 10 (`SPOT_KINDS_VERSION`) only when it holds one of the new kinds, so an older
+   reader refuses the file by its version, as #3573 did with version 9.
+3. **Spot to a diameter is a cycle choice, not a new operation field.** `CycleChoice::SpotTo { mouth_um }`
+   (whole micrometres, like the fine-bore shift) is the Spot cycle, cut as deep as the point needs to
+   reach the stated mouth: `depth = mouth / 2 / tan(point / 2)` (`tools::spot_kinds::spot_depth`, a pure
+   function). *Why:* an `OpParams::Drill` field would break about 130 literal constructors and the
+   hand-kept stamp digests; a choice variant touches only the cycle's own sites, and the plain `Spot`
+   (2 mm dimple), `Drill`, and every posted program keep their bytes. *Dropped:* `spot_diameter` on
+   `OpParams::Drill` and `CycleParams`. A twist drill can also spot to a diameter (its point is the same
+   cone). A stated Bottom beside a stated mouth is refused (two depths), as is a mouth wider than the
+   tool, a depth past the flutes and a hole too shallow for the mouth - never silently shortened. A
+   mouth wider than the hole still raises the existing gouge warning on a model without a chamfer and
+   blocks the post; this slice adds no chamfer-band exemption (dropped: it would weaken that check).
+4. **One spot drill spots and chamfers as ONE tool number.** The 2D Chamfer accepts `SpotDrill`
+   (`tool_law::CHAMFER_2D`; its point is the same cone with no flat). The Deburr, V-carve and 5-axis
+   Deburr stay on `CONE` (Taper only). *Dropped:* letting two tool entries share a number.
+5. **The center drill is stored, shown and made over MCP, and refused by name in every cycle and
+   simulation.** No check reads its pilot and cone step yet, so a cycle would cut the pilot's length too
+   deep (the piloted-counterbore reason). `hole_kinds::cycle_refusal` and `simulation_refusal` say so.
+   Its stepped verification is the later slice of #897. *Dropped:* modelling it as a plain cone now.
+6. **Drill cutting data (`cutting_hole`, `tools::drill_data`).** A Drill operation's drill, spot drill
+   or center drill gets a spindle speed (cutting speed at the tool's diameter, window middle) and a feed
+   from feed per revolution at that diameter (a center drill: at its pilot). The numbers are our own
+   conservative values inside public handbook ranges (provenance in the module). A spot drill takes 0.8
+   of the drill feed, a carbide drill 0.8 of the HSS feed (own factors). The machine's spindle range
+   and its Z-axis feed ceiling hold the numbers (a drill feeds along Z; the milling table reads X and Y). Apply writes `feed` and `plunge_feed` (the same
+   number) and the tool's rpm as one undoable step. The tool needs a stated edge material; it needs no
+   flute count (drill feed is per revolution). `cutting::tabulated` stays the milling set, so the power
+   estimate still claims nothing for a drill. *Dropped:* seeding `tool_material` on the catalog drills
+   (it would change what every catalog drill reads); drilling power (a later slice).
+7. **No catalog rows, no tool-library row for the new kinds in this slice.** The shipped catalog
+   (`assets/tools/catalog.json`, 1884 lines) is over the 400-line size rule and cannot grow. The reader
+   accepts the new kind words. Recommended: a follow-up that adds the rows with their asset split.
+
+8. **A spot drill only spots.** `refuse_solid_cycle` (every axial and radial hole cycle) refuses a
+   `SpotDrill` on any cycle kind but Spot: Auto, Drill, Peck, Deep and Bore would cut a rigid point to
+   the hole's floor, past its flutes. The refusal names the Spot cycle and Spot to diameter. *Dropped:*
+   mapping Auto to Spot (it would silently choose a 2 mm dimple the user did not ask for).
+
+**Why:** the safety floor. Existing Drill operations and their posted programs stay byte-identical (no
+`GENERATOR_OUTPUT_VERSION` or salt change: no existing input's output moves); the new paths refuse by
+name where a check cannot read the tool.
+
+**Cost to change:** items 1 and 3 are file words (`spot_drill`, `center_drill`, `spot_to`); a rename
+needs a reader for the old word.

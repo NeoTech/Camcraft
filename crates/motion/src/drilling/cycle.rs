@@ -4,6 +4,7 @@ use super::hole::{
     auto_kind, peck_step, through_tip_run, CHIP_BREAK, CycleChoice, CycleParams, FIT_TOL, Hole, SPOT_DEPTH,
 };
 
+use super::spot_to::spot_to_bottom;
 use crate::cl::{lattice, Cycle, CycleKind, MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -61,6 +62,13 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
         0.0
     };
 
+    // #897: a stated bottom and a stated mouth disagree about the depth;
+    // neither is silently chosen.
+    if p.bottom_z.is_some() && matches!(p.cycle, CycleChoice::SpotTo { .. }) {
+        return Err(GenError::Invalid(
+            "spot to a diameter takes its depth from the tool's point - remove the stated bottom".into(),
+        ));
+    }
     let start_z = p.clearance_z.max(p.r_z);
     let hop = p.hop_z.unwrap_or(p.clearance_z).max(p.r_z);
     let mut b = PathBuilder::new(Point3::new(hs[0].xy.x, hs[0].xy.y, start_z));
@@ -79,6 +87,8 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
             // a pocket floor gets its dimple and not an air cut
             // (M8.3; the radial frame already read the mouth, cross.rs).
             None if matches!(p.cycle, CycleChoice::Spot) => (h.entry_z - SPOT_DEPTH).max(h.floor_z),
+            // #897: a stated mouth diameter sets the depth from the point.
+            None if matches!(p.cycle, CycleChoice::SpotTo { .. }) => spot_to_bottom(p.tool, p.cycle, h)?,
             None => floor_bottom,
         };
         // #261 part 2: every refusal about this hole points at its mouth.
@@ -269,6 +279,13 @@ pub(super) fn refuse_solid_cycle(tool: &crate::tools::Tool, kind: CycleKind, at:
     if let Some(why) = camcraft_tools::hole_kinds::cycle_refusal(tool) {
         return Err(GenError::invalid_at(why, at));
     }
+    // #897: a rigid spot point spots; Auto, a drill, a peck or a bore to the hole's floor is not its cut.
+    if tool.kind == crate::tools::ToolKind::SpotDrill && kind != CycleKind::Spot {
+        return Err(GenError::invalid_at(
+            format!("a spot drill only spots: use the Spot cycle or Spot to diameter, not a {kind:?} cycle, at ({}, {})", at.x, at.y),
+            at,
+        ));
+    }
     if tool.center_cutting
         || matches!(kind, CycleKind::Tap | CycleKind::FloatingTap | CycleKind::Bore | CycleKind::BackBore | CycleKind::Ream | CycleKind::FineBore)
     {
@@ -295,7 +312,7 @@ fn material_top(p: &CycleParams, i: usize, h: &Hole) -> f64 {
 pub(super) fn resolve_choice(p: &CycleParams) -> CycleKind {
     match p.cycle {
         CycleChoice::Auto => CycleKind::Drill, // never taken: drill() routes Auto through auto_kind
-        CycleChoice::Spot => CycleKind::Spot,
+        CycleChoice::Spot | CycleChoice::SpotTo { .. } => CycleKind::Spot,
         CycleChoice::Drill => CycleKind::Drill,
         CycleChoice::Peck => CycleKind::Peck,
         CycleChoice::Deep => CycleKind::Deep,

@@ -103,7 +103,7 @@ impl Cutter {
             ToolKind::BallNose => c.corner_r = c.radius,
             ToolKind::BullNose => c.corner_r = t.corner_r,
             ToolKind::Drill if (t.tip_angle - 180.0).abs() <= 1e-9 => {}
-            ToolKind::Drill | ToolKind::Taper => c.tip_angle = t.tip_angle,
+            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill => c.tip_angle = t.tip_angle,
             _ => {}
         }
         c.undercut = Undercut::of(t);

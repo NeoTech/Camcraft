@@ -49,6 +49,8 @@ fn every_tool_kind() -> Vec<ToolKind> {
         ToolKind::Laser,
         ToolKind::Reamer,
         ToolKind::Counterbore,
+        ToolKind::SpotDrill,
+        ToolKind::CenterDrill,
     ];
     for k in &all {
         match k {
@@ -77,7 +79,9 @@ fn every_tool_kind() -> Vec<ToolKind> {
             | ToolKind::FormMill
             | ToolKind::Laser
             | ToolKind::Reamer
-            | ToolKind::Counterbore => {}
+            | ToolKind::Counterbore
+            | ToolKind::SpotDrill
+            | ToolKind::CenterDrill => {}
         }
     }
     all
@@ -176,7 +180,7 @@ fn family_edges_spot_checks() {
     // The generators' shape doors, restated as family: ball finishing,
     // cone chamfering, the tap-form thread mill.
     assert_eq!(OpType::Finish3D.info().tool_kinds, tool_law::BALL);
-    assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CONE);
+    assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CHAMFER_2D);
     assert_eq!(OpType::Deburr.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Thread.info().tool_kinds, tool_law::THREAD_MILL);
     assert_eq!(OpType::Threading.info().tool_kinds, &[ToolKind::Thread]);

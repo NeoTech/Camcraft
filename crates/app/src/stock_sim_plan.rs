@@ -166,7 +166,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
                     ));
                 }
             }
-            crate::tools::ToolKind::Drill => {
+            crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill => {
                 if (tool.tip_angle - 180.0).abs() <= 1e-9 {
                     (None, false)
                 } else {
@@ -262,3 +262,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
     }
     Ok(planned)
 }
+
+#[cfg(test)]
+#[path = "stock_sim_plan_tests.rs"]
+mod tests;

@@ -120,6 +120,11 @@ pub enum CycleChoice {
     /// the hole list - there is no default. Make it with
     /// [`CycleChoice::fine_bore`]; never automatic.
     FineBore { shift_x_um: i32, shift_y_um: i32 },
+    /// Spot to a stated mouth diameter (#897): the [`CycleKind::Spot`]
+    /// cycle, cut as deep as the tool's point needs to reach that
+    /// diameter at the hole's mouth ([`CycleChoice::spot_to`]). Whole
+    /// micrometres, the form the choice stores; never automatic.
+    SpotTo { mouth_um: u32 },
 }
 
 /// Which reference point on a twist drill the through-hole `break_through`
@@ -232,7 +237,7 @@ pub fn through_tip_run(
     let clear = if through_clear.is_finite() { through_clear.max(0.0) } else { 0.0 };
     let non_drill_cycle = matches!(
         choice,
-        CycleChoice::Spot | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Ream
+        CycleChoice::Spot | CycleChoice::SpotTo { .. } | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Ream
     );
     let extra = match from {
         BreakThroughFrom::Tip => 0.0,

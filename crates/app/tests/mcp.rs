@@ -19,8 +19,7 @@
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
 
 mod common;
-#[path = "mcp/tips.rs"]
-mod tips;
+#[path = "mcp/tips.rs"] mod tips;
 // #1511: stock soft-jaw presets, by command, MCP and script.
 #[path = "mcp/soft_jaw_presets.rs"]
 mod soft_jaw_presets;
@@ -37,6 +36,7 @@ mod mcp_approach_distance;
 // #2443: the drill cycle word `deep` (G83).
 #[path = "mcp/drill_deep.rs"]
 mod drill_deep;
+#[path = "mcp/spot_drill_897.rs"] mod spot_drill_897; // #897
 // #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
 #[path = "mcp/drill_r_plane.rs"]
 mod drill_r_plane;

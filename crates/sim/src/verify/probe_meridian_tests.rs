@@ -21,6 +21,7 @@ fn cases() -> Vec<(&'static str, Tool)> {
         ("bull", mill(ToolKind::BullNose, 10.0, 2.0, 0.0, 20.0)),
         ("short bull", mill(ToolKind::BullNose, 10.0, 3.0, 0.0, 2.0)),
         ("drill", mill(ToolKind::Drill, 8.0, 0.0, 118.0, 30.0)),
+        ("spot drill", mill(ToolKind::SpotDrill, 6.0, 0.0, 90.0, 12.0)),
         ("flat-bottom drill", mill(ToolKind::Drill, 8.0, 0.0, 180.0, 30.0)),
         ("chamfer", mill(ToolKind::Taper, 10.0, 0.0, 90.0, 20.0)),
         ("tall cone", mill(ToolKind::Taper, 10.0, 0.0, 30.0, 5.0)),
