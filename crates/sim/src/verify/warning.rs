@@ -22,6 +22,11 @@ pub enum Warning {
     /// whether the offended material is the part/an island (never to be
     /// cut) rather than stock the op simply has not cleared yet.
     ShankHit { at: usize, part: bool },
+    /// #5645: move `at` was read by the enclosing column because the
+    /// tool axis is no direction, so the cylinder could not be judged.
+    /// `over_mm` is how far that column may stand past the cylinder.
+    /// It holds the post: an unreadable pose fails closed.
+    ShankEnclosure { at: usize, part: bool, over_mm: f64 },
     /// The assembly swept through material DURING a turn (M5.1 stage
     /// G): the move commands a new pose, and somewhere in the swing -
     /// with the table partway along and the head partway round, in

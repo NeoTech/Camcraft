@@ -29,6 +29,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         Warning::Crossing { .. }
         | Warning::Gouge { .. }
         | Warning::ShankHit { .. }
+        | Warning::ShankEnclosure { .. }
         | Warning::SweepHit { .. }
         | Warning::RapidInStock { .. }
         | Warning::RapidInPart { .. }
@@ -73,6 +74,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::Crossing { moves: [0, 1] },
         Warning::Gouge { at: 0 },
         Warning::ShankHit { at: 0, part: true },
+        Warning::ShankEnclosure { at: 0, part: false, over_mm: 1.0 },
         Warning::SweepHit { at: 0, part: false },
         Warning::RapidInStock { at: 0 },
         Warning::RapidInPart { at: 0 },
@@ -118,6 +120,7 @@ mod tests {
             Warning::Crossing { .. } => 0,
             Warning::Gouge { .. } => 1,
             Warning::ShankHit { .. } => 2,
+            Warning::ShankEnclosure { .. } => 32,
             Warning::SweepHit { .. } => 3,
             Warning::RapidInStock { .. } => 4,
             Warning::RapidInPart { .. } => 5,

@@ -216,6 +216,13 @@ pub struct VerifyContext<'a> {
     /// `None` - every prism stock and every kind that names none - keeps
     /// the law silent and every stored verdict byte-identical.
     pub thin_stock: Option<super::thin_stock::ThinStock<'a>>,
+    /// Every solid the corner-max [`Self::stock_top_z`] was raised over,
+    /// in the path's frame (#4816; #5645 review: the stock and the part,
+    /// not the stock alone). A stock conviction from that cap is dropped
+    /// only when the whole band disc stands above all of them, and each
+    /// is a closed shell. A miss of that reading keeps the hit. Empty
+    /// keeps the corner cap, the reading every upright call already had.
+    pub cap_solids: &'a [&'a [crate::geometry::Triangle]],
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -260,6 +267,7 @@ impl Default for VerifyContext<'_> {
             corner_reliefs: &[],
             plunge_stepdown: None,
             thin_stock: None,
+            cap_solids: &[],
         }
     }
 }
