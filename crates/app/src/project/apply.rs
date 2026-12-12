@@ -7,23 +7,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
-    // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
-    // project shape; read it natively. It stands above #5985's v96: such a
-    // file may also hold the shared geometry rows, which the DTOs read
-    // natively too.
-    if file.version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
-        && super::file::WCS_FROM_PIVOT_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #5985: the shared geometry step (v96) adds geometry rows to the
-    // current project shape; read them natively. Such a file may also hold
-    // the v91, v93, v94 and v95 records, which the DTOs read natively too.
-    if file.version == super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
-        && super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
+    // #5985 / #5455 / #6132: normalize conditional v96-v98 steps natively.
+    super::wcs_pick::normalize_conditional_versions(&mut file.version);
     // #4670: the coarse_cause step (v95) adds one optional key to EntityDto;
     // read it natively.
     if file.version == super::file::COARSE_CAUSE_PROJECT_VERSION
@@ -804,6 +789,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             corrupt(format!("unknown workpiece material {w:?}"))
         })?),
     };
+    let doc_work_offset = super::wcs_pick::parse_doc_work_offset(file.work_offset.as_deref()).map_err(corrupt)?;
     if file.active_setup.as_deref().is_some_and(str::is_empty) {
         return Err(corrupt(
             "the active setup names nothing - an empty setup name",
@@ -823,6 +809,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // legal: `setup::active`'s existence fallback is the same law the
     // live world uses mid-history, so the file reads as it was saved.
     crate::setup::set_active(world, file.active_setup);
+    crate::setup::set_document_work_offset(world, doc_work_offset);
     // Opening lands the post choice too - including the default, so a
     // stale singleton from the previous document can never leak in (the
     // units law again). Paths and registry names are landed as written,

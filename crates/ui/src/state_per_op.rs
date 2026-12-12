@@ -117,6 +117,8 @@ impl State {
                 if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
                     *self.status = format!("{} - WARNING: {line}", self.status);
                 }
+                let warnings: Vec<String> = files.iter().flat_map(|f| f.posted.warnings.iter().cloned()).collect();
+                self.append_post_warnings(warnings.iter().map(String::as_str));
                 if let Some(first) = files.into_iter().next() {
                     let p = first.posted;
                     self.post_view = Some(PostView {
@@ -153,6 +155,8 @@ impl State {
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
             *self.status = format!("{} - WARNING: {line}", self.status);
         }
+        let warnings: Vec<String> = files.iter().flat_map(|f| f.posted.warnings.iter().cloned()).collect();
+        self.append_post_warnings(warnings.iter().map(String::as_str));
         if let Some(first) = files.into_iter().next() {
             let p = first.posted;
             self.post_view = Some(PostView {
