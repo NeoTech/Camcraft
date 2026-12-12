@@ -39,8 +39,15 @@ fn wrapped_document_post_matches_the_setup_post() {
     regenerate(&world, &mut h);
     let verify = posting::verification_report(&world);
     assert!(verify.problems.is_empty(), "{:?}", verify.problems);
-    let refusal = posting::post_mounts(&world, &default_nc).expect_err("Fanuc refuses the wrap");
-    assert!(!default_nc.exists(), "a refusal writes no program");
+    // #5225: the one letter walk (#5013) turns the wrap past A +/-90 on
+    // its A-only branch (180 - A, B 0), never the canonical B 180. No
+    // block commands B, so the default post no longer refuses the wrap
+    // for a B word: it writes the same poses under TCP, A words only.
+    posting::post_mounts(&world, &default_nc).expect("Fanuc posts the A-only wrap");
+    let fanuc = executable_lines(&default_nc);
+    assert!(fanuc.iter().any(|line| line.starts_with("G43.4")), "the default post turns the wrap under TCP");
+    assert!(fanuc.iter().any(|line| line.split_whitespace().any(|word| word.starts_with('A'))));
+    assert!(!fanuc.iter().any(|line| line.split_whitespace().any(|word| word.starts_with('B'))), "no B word");
 
     h.execute(&world, CreateSetup::new(&world, Some("Wrap"), None).expect("create setup"));
     h.execute(&world, SetSetupPost::new(&world, "Wrap", Some(pathpilot)).expect("select setup PathPilot"));
@@ -51,7 +58,4 @@ fn wrapped_document_post_matches_the_setup_post() {
     assert!(document.iter().any(|line| line.starts_with("G93 G1")));
     assert!(document.iter().any(|line| line.split_whitespace().any(|word| word.starts_with('A'))));
     assert!(!document.iter().any(|line| line.split_whitespace().any(|word| word.starts_with('B'))));
-
-    assert!(refusal.contains("tilted move commands B - the machine states no B rotary"), "{refusal}");
-    assert!(refusal.contains("Fanuc") && refusal.contains("Tormach PathPilot"), "{refusal}");
 }
