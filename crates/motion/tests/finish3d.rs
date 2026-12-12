@@ -1261,6 +1261,59 @@ fn scallop_stepover_law_is_exact_and_total() {
     assert_eq!(scallop_stepover(3.0, f64::INFINITY), 0.0);
 }
 
+/// Issue #5907: `scallop_stepover` returns the small-cusp form
+/// `s = √(8·r·tol)`. This pins the error its doc comment now documents:
+/// the exact cusp `h = r − √(r² − s²/4)` that this stepover leaves on a
+/// flat floor is above `tol`, by the factors #5907 names, while the
+/// exact-law stepover `2·√(tol·(2r − tol))` leaves exactly `tol`. If a
+/// future change makes `scallop_stepover` the exact law, these
+/// assertions redden and the doc comment and the decision record move
+/// with them.
+#[test]
+fn scallop_stepover_small_cusp_form_leaves_a_cusp_above_tol() {
+    // (r, tol, the h/tol factor the small-cusp stepover leaves).
+    for (r, tol, cusp_ratio) in [
+        (1.0_f64, 0.01, 1.005_050_634),
+        (1.0, 0.1, 1.055_728_090),
+        (1.0, 0.25, 1.171_572_875),
+    ] {
+        let s = scallop_stepover(r, tol);
+        // The exact cusp height this stepover leaves on a flat floor.
+        let h = r - (r * r - s * s / 4.0).sqrt();
+        // The defect #5907 records: the cusp is above the tolerance.
+        assert!(
+            h > tol,
+            "tol/r = {} leaves cusp {} which is not above tol {}",
+            tol / r,
+            h,
+            tol
+        );
+        // The documented error factor.
+        assert!(
+            (h / tol - cusp_ratio).abs() <= 1e-6,
+            "tol/r = {}: cusp/tol = {}, expected about {}",
+            tol / r,
+            h / tol,
+            cusp_ratio
+        );
+        // The exact law leaves exactly tol, and is finer than this form.
+        let s_exact = 2.0 * (tol * (2.0 * r - tol)).sqrt();
+        let h_exact = r - (r * r - s_exact * s_exact / 4.0).sqrt();
+        assert!(
+            (h_exact - tol).abs() <= 1e-9,
+            "the exact stepover leaves {} not {}",
+            h_exact,
+            tol
+        );
+        assert!(
+            s_exact < s,
+            "the exact stepover {} should be finer than the small-cusp {}",
+            s_exact,
+            s
+        );
+    }
+}
+
 #[test]
 #[ignore = "verdict lane: envelope scan over the 12x96 dome - minutes in debug, seconds in release; run at milestone close with -- --ignored"]
 fn plateau_parallel_cuts_the_shelf_and_the_rings_take_the_walls() {
