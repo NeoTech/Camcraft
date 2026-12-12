@@ -23,6 +23,13 @@ constructor of the struct would have to set. The UI matches the words after the 
 Rough thus showed no skipped-levels note and no entry note at all. `multiaxis_rough_prev` now keeps
 the ladder's notes. Dropped: a change in `stamp_axes`, which other operations use.
 
+**After the merge of main (2026-12-12).** Main fixed the same gap two times: #6181 makes the stamp
+keep the base notes, and #6124 prepends them again in `multiaxis_rough_prev`. Thus Multi-Axis
+Rough showed each ladder note twice, and the pin read two skipped-levels notes. Chosen: the copy
+of the stamp only (#6181), because it covers each operation that stamps. Dropped: the copy in
+`multiaxis_rough_prev`. The refusal of #6124 (`open_side::uncut_beside`) finds its note with one
+copy too.
+
 **Not changed.** `optimize_feed` and the point of a drill or a taper tool still read a flat end.
 The level fit reads no tip cone, so this change does not add one.
 
