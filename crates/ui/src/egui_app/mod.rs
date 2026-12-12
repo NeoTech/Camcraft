@@ -268,6 +268,8 @@ mod mill2d_page;
 mod contour_finish_rows;
 // #1815: 2D Pocket's "Rest machining" group on the Passes tab.
 mod rest_pocket_page;
+// #2884: 2D Adaptive's "Rest machining" group on the Passes tab.
+mod rest_adaptive_page;
 mod mill3d_page;
 mod multiaxis_page;
 mod multiaxis_deburr_page;
@@ -499,6 +501,8 @@ mod sinker_pass_tests;
 mod sinker_machine_tests;
 #[cfg(test)]
 mod rest_pocket_tests;
+#[cfg(test)]
+mod rest_adaptive_tests;
 #[cfg(test)]
 mod predrilled_page_tests;
 
