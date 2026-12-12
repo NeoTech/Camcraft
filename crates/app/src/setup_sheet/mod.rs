@@ -46,8 +46,11 @@
 
 mod heights;
 mod operations;
+pub mod pdf;
+pub mod pdf_writer;
 mod predrilled;
 mod sections;
+mod steps;
 mod tools;
 
 use flecs_ecs::prelude::World;
