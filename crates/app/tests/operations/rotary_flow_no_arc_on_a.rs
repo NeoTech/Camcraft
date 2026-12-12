@@ -16,7 +16,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{Move, MoveKind};
-use camcraft_app::commands::{CreateOperation, GenerateOperation, History, SelectPost};
+use camcraft_app::commands::{CreateOperation, CreateSetup, GenerateOperation, History, SelectPost, SetSetupWcsFromPivot};
 use camcraft_app::geometry::feature;
 use camcraft_app::model;
 use camcraft_app::multiaxis::RotaryLinkStyle;
@@ -69,6 +69,11 @@ fn end_rings(world: &World) -> SrcRef {
 fn world() -> World {
     let world = rotary_bar::world_for_stated(Kind::Flow);
     let mut h = History::default();
+    // #5455: the bar's A line is the X axis through the WCS origin (the
+    // fixture's A states the line through the work offset origin), so the
+    // setup states its WCS origin on the pivot: [0, 0, 0].
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
     for (tag, style) in STYLES {
         let picks = end_rings(&world);
         let op = CreateOperation::new(&world, tag, "BN-0600", picks, flow(style)).expect("create");
