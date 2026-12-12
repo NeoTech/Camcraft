@@ -11,6 +11,13 @@ use super::scan::{level_region, push_walk};
 use super::grid::SupSet;
 use super::support::{build_sups, closest_pt_tri, column_clear, dist2_pt_tri};
 
+/// First vertex index `1..n` on a closed ring `poly` (`poly[n] == poly[0]`)
+/// whose plunge column is clear (#6306).
+pub(super) fn clear_entry_index(poly: &[Point2], mut blocked: impl FnMut(&Point2) -> bool) -> Option<usize> {
+    let n = poly.len().saturating_sub(1);
+    (1..n).find(|&i| !blocked(&poly[i]))
+}
+
 #[path = "rings_opening.rs"]
 mod opening;
 #[path = "rings_overhang.rs"]
@@ -411,15 +418,11 @@ pub(super) fn emit_rings_seamed(
                         return Err(s.blocked_start(z_tip));
                     }
                     let n = poly.len() - 1; // poly[n] == poly[0]
-                    let stride = (n / 256).max(1);
-                    for i in (stride..n).step_by(stride) {
-                        if !blocked(&poly[i]) {
-                            poly[..n].rotate_left(i);
-                            poly[n] = poly[0];
-                            entry = poly[0];
-                            walk = fit_arcs(&poly, chord_budget(p));
-                            break;
-                        }
+                    if let Some(i) = clear_entry_index(&poly, &blocked) {
+                        poly[..n].rotate_left(i);
+                        poly[n] = poly[0];
+                        entry = poly[0];
+                        walk = fit_arcs(&poly, chord_budget(p));
                     }
                 }
             }
