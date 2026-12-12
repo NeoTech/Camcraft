@@ -4229,6 +4229,8 @@ fn finish_params(top_z: f64, bottom_z: f64, tolerance: f64) -> OpParams {
         fill_openings: None,
         waterlines: true,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 

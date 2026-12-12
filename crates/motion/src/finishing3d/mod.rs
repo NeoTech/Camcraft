@@ -83,6 +83,7 @@
 //! The machinery lives in the per-domain files below; the M5.0.1 split is
 //! structure only - behaviour is byte-identical to the flat file it replaces.
 
+mod boundary_pass;
 mod center_cut;
 pub(crate) mod crease;
 mod deburr;
@@ -138,6 +139,7 @@ pub use params::{
     chord_budget, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
     WATERLINES_OFF_NOTE,
 };
+pub use boundary_pass::parallel_with_boundary;
 pub use center_cut::guard as center_cut_guard;
 pub use center_cut::guard_as as center_cut_guard_as;
 pub use center_cut::guard_shaped as center_cut_guard_shaped;
