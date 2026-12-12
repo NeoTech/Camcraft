@@ -11,6 +11,7 @@ mod linuxcnc_probe;
 mod air_test;
 mod mazak_sequence_labels;
 mod probe_dialects;
+mod probe_diameter;
 mod probe_g10_l20;
 mod probe_guard;
 mod probe_report;
