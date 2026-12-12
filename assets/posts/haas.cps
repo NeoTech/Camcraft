@@ -362,6 +362,7 @@ function retractHome(xyToo) {
     // Manual 2025, "Completion" blocks, pp. 202 and 204: G53 G49 Z0, then
     // G53 Y0). The next section's tool call writes G43 again.
     block(["G53", "G49", "G0", w("Z", machine.safeRetractZ)]);
+    zUp = true;
     if (xyToo) { aHome(); block(["G53", "G0", "Y0."]); }
     return;
   }
@@ -369,10 +370,14 @@ function retractHome(xyToo) {
   // M30 reads incremental (Haas Mill NGC Operator's Manual 2025, M88/M89
   // sample program, p. 449: G91 G28 Z0, then G90, then M30).
   block(["G91", "G28", "Z0"]);
+  zUp = true;
   if (xyToo) block(["G28", "X0", "Y0"]);
   block(["G90"]);
   if (xyToo) aHome();  // #1984: after G90, so the A word is absolute
 }
+// #4372: Z stands at its safe retract height (a Go home or a setup-change
+// lift); the next preamble opens the section and clears it.
+var zUp = false;
 function xyz(p) {
   if (indexed()) {  // #1984: the whole tip, turned into the indexed frame
     var q = tip(p.X, p.Y, p.Z);
@@ -1313,7 +1318,7 @@ function oWord() {
 // controls, so all three become spaces; printable ASCII only, capped at
 // 40 characters.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
   t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
@@ -1334,6 +1339,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
@@ -1344,9 +1352,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fn(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fn(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // The machine's inverted linear axes (#375): the engine has mirrored the
@@ -1537,6 +1547,12 @@ function startPreamble() {
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  // #4372 (the #4341 law): the safe-start block below cancels the length
+  // offset (G49) and T M6 follows. A Fanuc-family control can move Z on a
+  // G49 block with no axis word, so a later section first lifts Z by the
+  // safeRetract method, unless a Go home or a setup change already did.
+  if (secStarted > 0 && !zUp) retractHome(false);
+  zUp = false;
   // #1977: G94 (feed per minute) joins the safe-start block: a G93 or
   // G95 that an earlier program left modal never reads this program's F
   // words (Haas Mill NGC Operator's Manual 2025, G94 p. 386).

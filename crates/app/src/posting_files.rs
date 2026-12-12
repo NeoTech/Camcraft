@@ -60,6 +60,8 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     ("Mach3", AssetFile("mach3.cps")),
     ("Heidenhain Klartext", AssetFile("heidenhain-klartext.cps")),
     ("Fanuc Lathe", AssetFile("fanuc-lathe.cps")),
+    // #6330: Haas classic and NGC lathe post (drafted; requires air cut report before supported).
+    ("Haas Lathe", AssetFile("haas-lathe.cps")),
     ("Tormach PathPilot Lathe", AssetFile("tormach-lathe.cps")),
     // #671: the plasma dialect, from UM10720 §6-7 and the PathPilot
     // post guidelines; it serves plasma tables only (`PLASMA_POSTS`).
@@ -410,6 +412,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "richauto.cps") => Some(include_str!("../../../assets/posts/richauto.cps")),
         ("posts", "mach3.cps") => Some(include_str!("../../../assets/posts/mach3.cps")),
         ("posts", "fanuc-lathe.cps") => Some(include_str!("../../../assets/posts/fanuc-lathe.cps")),
+        ("posts", "haas-lathe.cps") => Some(include_str!("../../../assets/posts/haas-lathe.cps")),
         ("posts", "tormach-lathe.cps") => Some(include_str!("../../../assets/posts/tormach-lathe.cps")),
         ("posts", "tormach-plasma.cps") => Some(include_str!("../../../assets/posts/tormach-plasma.cps")),
         ("posts", "wire-iso.cps") => Some(include_str!("../../../assets/posts/wire-iso.cps")),

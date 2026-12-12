@@ -7,73 +7,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
-    // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
-    // project shape; read it natively. It stands above #5985's v96: such a
-    // file may also hold the shared geometry rows, which the DTOs read
-    // natively too.
-    if file.version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
-        && super::file::WCS_FROM_PIVOT_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #5985: the shared geometry step (v96) adds geometry rows to the
-    // current project shape; read them natively. Such a file may also hold
-    // the v91, v93, v94 and v95 records, which the DTOs read natively too.
-    if file.version == super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
-        && super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4670: the coarse_cause step (v95) adds one optional key to EntityDto;
-    // read it natively.
-    if file.version == super::file::COARSE_CAUSE_PROJECT_VERSION
-        && super::file::COARSE_CAUSE_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #1449: the pre-drilled only step (v94) adds one approach key to the
-    // current project shape; read it natively. Such a file may also hold
-    // the v93 retract-feed key, which the DTOs read natively too.
-    if file.version == super::file::PREDRILLED_ONLY_PROJECT_VERSION
-        && super::file::PREDRILLED_ONLY_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4596: the model group step adds group rows to the current project
-    // shape; read them natively.
-    if file.version == super::file::MODEL_GROUP_PROJECT_VERSION
-        && super::file::MODEL_GROUP_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4303: the finish step adds records to the current project shape.
-    // Read them natively, without sending the file through older migrations.
-    if file.version == super::file::CONTOUR_FINISH_PROJECT_VERSION
-        && super::file::CONTOUR_FINISH_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4719: the retract-feed step adds one optional key to the current
-    // project shape, which the DTOs read natively.
-    if file.version == super::file::RETRACT_FEED_PROJECT_VERSION
-        && super::file::RETRACT_FEED_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #3406: v86 adds spindle mode to the v85 shape; read the mode
-    // natively while retaining the existing migrations for older files.
-    if file.version == super::file::PART_IN_SPINDLE_PROJECT_VERSION
-        && super::file::PART_IN_SPINDLE_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #3592: v89 adds the setup's trunnion mount to the v88 shape; the keys
-    // are read natively.
-    if file.version == super::file::TRUNNION_MOUNT_PROJECT_VERSION
-        && super::file::TRUNNION_MOUNT_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
+    super::floor_stock_version::normalize_conditional_versions(&mut file);
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only

@@ -33,6 +33,10 @@ use std::path::Path;
 
 #[path = "posting_agie.rs"]
 pub mod agie;
+#[path = "posting_review.rs"]
+mod review;
+pub(crate) use review::review_problem_of;
+use review::review_problems;
 #[path = "posting_aliases.rs"]
 pub mod aliases;
 
@@ -55,7 +59,7 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 /// on one meridian, G18, G99, the face cycles. Everything else in
 /// `BUILTINS` is a milling dialect. The picker filters by the mounted
 /// machine's kind through [`post_serves`]; a mill-turn lists both.
-pub const LATHE_POSTS: &[&str] = &["Fanuc Lathe", "Tormach PathPilot Lathe"];
+pub const LATHE_POSTS: &[&str] = &["Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe"];
 
 /// The registry entries that speak PLASMA (#669): the torch words, no
 /// spindle and no Z depth. #671 ships the PathPilot plasma post for the
@@ -577,8 +581,8 @@ pub use mounts::{
 mod preview;
 pub use preview::{program_context, ProgramContext};
 pub use per_op::{
-    file_stem, post_per_op, post_per_op_for_post_with_options, post_per_op_script, post_per_op_script_with_options,
-    post_per_op_with_script_options, PostedFile,
+    file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
+    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile,
 };
 pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 
@@ -724,9 +728,8 @@ fn post_script_body_with(
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();
         return Err(format!(
-            "post blocked - {} warning(s): {}{hint}",
-            out.warnings.len(),
-            out.warnings.join("; ")
+            "post blocked - {}{hint}",
+            crate::post_refusal_groups::warning_list(&out.warnings)
         ));
     }
     let ops = records
@@ -1056,27 +1059,6 @@ fn fixture_problems(world: &World) -> Vec<String> {
     problems
 }
 
-/// Review refusal for one operation whose migration dropped un-carriable parameters (#1517).
-pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Option<String> {
-    let meta = model::operation_meta_of(world, entity);
-    if meta.needs_review.is_empty() {
-        return None;
-    }
-    let label = meta.label.unwrap_or_else(|| key.to_owned());
-    Some(format!(
-        "{label}: needs review before posting ({}) - inspect the operation and mark it reviewed",
-        meta.needs_review.join("; ")
-    ))
-}
-
-/// Every unsuppressed operation still carrying migration `needs_review` notes (#1517).
-fn review_problems(world: &World) -> Vec<String> {
-    crate::active_program::active(world)
-        .into_iter()
-        .filter_map(|(name, e)| review_problem_of(world, &name, &e))
-        .collect()
-}
-
 /// The fixture walk's verdict as data (#181), read by both the gate's
 /// strings and the MCP `get_fixture_findings` tool.
 #[derive(Debug, Default)]
@@ -1320,6 +1302,7 @@ pub(crate) fn op_streams_through(
         // name the first setup, as the setup sheet does).
         let op_kind = op.params.kind().to_string();
         let tool_kind = tool.kind.to_string();
+        let tip = camcraft_tools::tip_post::tip_comment(&tool); // #3372
         let setup_name = crate::setup::effective(world, setup).unwrap_or_default();
         // #630: a nose-centre turning path posts as the tool's control
         // point for its orientation (or is refused by name when the
@@ -1332,6 +1315,9 @@ pub(crate) fn op_streams_through(
             setup_name: &setup_name,
             tool_kind: &tool_kind,
             tool_corner_r: tool.corner_r,
+            tool_tip_form: tip.form,
+            tool_tip_diameter: tip.diameter,
+            tool_form_preset: tip.preset,
             tool_orientation,
             probe_result,
             op_name: &display_name,
