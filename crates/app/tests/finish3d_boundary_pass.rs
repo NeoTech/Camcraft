@@ -16,6 +16,7 @@
 //! block and tower fixtures; no vendor material consulted.
 
 mod common;
+#[allow(dead_code)] // the shared support module; this file uses its plate, not each helper
 mod do_not_touch_support;
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
