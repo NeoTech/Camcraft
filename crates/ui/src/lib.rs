@@ -129,6 +129,8 @@ pub mod points_pick;
 pub mod start_exit_pick;
 // #6098: the Geometry tab's hole pick (one hole in or out of the list).
 pub mod hole_pick;
+// #6099: modifier-click toggle and Select-all for geometry picks.
+pub mod geo_pick_toggle;
 pub mod wire_sync_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;

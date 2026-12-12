@@ -256,9 +256,8 @@ fn post_per_op_with(
             .map_err(|e| format!("{name}: post engine: {e}"))?;
         if !out.warnings.is_empty() {
             return Err(format!(
-                "post blocked - {name}: {} warning(s): {}",
-                out.warnings.len(),
-                out.warnings.join("; ")
+                "post blocked - {name}: {}",
+                crate::post_refusal_groups::warning_list(&out.warnings)
             ));
         }
         let line_pos = viewer_map(records, &out);
