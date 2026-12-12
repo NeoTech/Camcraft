@@ -282,6 +282,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
+    // #6120: indexable mill safety guards (lead angle, APMX, plunge, ramp angle).
+    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?;
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.
     let radial = super::radial_heights::resolve_radial(world, setup, Some(&op.src), &op.params)
@@ -470,7 +472,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
             if frame.is_some() {
                 return Err(GenError::Invalid(format!("{op_name}: {}", super::rest_op::tilted_refusal(p))));
             }
-            if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup) {
+            if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup, p) {
                 return Err(GenError::Invalid(format!("{op_name}: {why}")));
             }
             Some(crate::rest::stage_prior(world, op_name, setup, tool.diameter * 0.5).map(|p| if carried.distrust_prior { p.without_grid() } else { p }))
