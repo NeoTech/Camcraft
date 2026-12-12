@@ -24,13 +24,11 @@ use crate::geometry::Point3;
 use super::arc_proof::{ProofTally, bracket, judge, plain};
 use super::arc_touch::Touch;
 use super::arcs::{ARC_FIT_TOL, Seg};
+use super::seg_grid::{Cells, MAX_SIDE};
 
 /// Rounds the crossing law may refuse arcs in before the walk gives its
 /// arcs up wholesale (every round re-posts the walk).
 pub(super) const CROSS_ROUNDS: usize = 3;
-
-/// Cells per axis at most in the broad-phase grid.
-const MAX_SIDE: f64 = 1024.0;
 
 /// A fitted arc's identity on the posted path: its end, its centre as
 /// the move carries it (the 1 um lattice) and its sense, as bits.
@@ -201,22 +199,17 @@ pub(super) fn crossing_arcs(path: &Toolpath, keys: &HashSet<Key>, blends: &HashS
     }
     let (w, h) = ((hi.x - lo.x).max(1e-6), (hi.y - lo.y).max(1e-6));
     let cell = ((w * h / cs.len() as f64).sqrt() * 2.0).max(w / MAX_SIDE).max(h / MAX_SIDE).max(1e-6);
-    let (nx, ny) = ((w / cell).floor() as usize + 1, (h / cell).floor() as usize + 1);
-    let span = |c: &Chord| -> [usize; 4] {
-        let ix = |x: f64| (((x - lo.x) / cell).floor().max(0.0) as usize).min(nx - 1);
-        let iy = |y: f64| (((y - lo.y) / cell).floor().max(0.0) as usize).min(ny - 1);
-        [ix(c.a.x.min(c.b.x)), ix(c.a.x.max(c.b.x)), iy(c.a.y.min(c.b.y)), iy(c.a.y.max(c.b.y))]
-    };
-    let mut cells: Vec<Vec<usize>> = vec![Vec::new(); nx.saturating_mul(ny)];
+    // #5980: chords are binned column by column (`seg_grid::Cells`), not
+    // by their boxes - a long diagonal ring edge no longer fills a whole
+    // rectangle of cells that every arc chord inside it must test.
+    let grid = Cells::new(lo, w, h, cell);
+    let mut cells: Vec<Vec<usize>> = vec![Vec::new(); grid.len()];
     for (k, c) in cs.iter().enumerate().filter(|(_, c)| finite(c)) {
-        let [x0, x1, y0, y1] = span(c);
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                if let Some(cell) = cells.get_mut(y * nx + x) {
-                    cell.push(k);
-                }
+        grid.cover(c.a, c.b, |i| {
+            if let Some(cell) = cells.get_mut(i) {
+                cell.push(k);
             }
-        }
+        });
     }
     for (k, c) in cs.iter().enumerate() {
         let Some(own) = c.own else { continue };
@@ -224,16 +217,17 @@ pub(super) fn crossing_arcs(path: &Toolpath, keys: &HashSet<Key>, blends: &HashS
             hit.insert(own);
             continue;
         }
-        let [x0, x1, y0, y1] = span(c);
-        'cells: for y in y0..=y1 {
-            for x in x0..=x1 {
-                for &o in cells.get(y * nx + x).map(Vec::as_slice).unwrap_or(&[]) {
-                    if o != k && cs.get(o).is_some_and(|q| crosses(c, q) && !grazes(c, q) && !grazes(q, c)) {
-                        hit.insert(own);
-                        break 'cells;
-                    }
-                }
+        let mut found = false;
+        grid.cover(c.a, c.b, |i| {
+            if found {
+                return;
             }
+            found = cells.get(i).map(Vec::as_slice).unwrap_or(&[]).iter().any(|&o| {
+                o != k && cs.get(o).is_some_and(|q| crosses(c, q) && !grazes(c, q) && !grazes(q, c))
+            });
+        });
+        if found {
+            hit.insert(own);
         }
     }
     hit

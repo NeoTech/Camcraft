@@ -174,6 +174,7 @@ mod vcarve;
 mod vcarve_axis;
 mod vcarve_walk;
 mod waterscan;
+mod seg_grid;
 mod pocket_avoid;
 mod pocket_avoid_level;
 mod corner_relief;

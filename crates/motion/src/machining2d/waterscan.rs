@@ -4,7 +4,16 @@ use crate::geo2d::{Loop, Point2, Region};
 
 use super::face::GenError;
 use super::ring::dist;
+use super::seg_grid::SegGrid;
 use super::slots::chord_clears;
+
+#[cfg(test)]
+thread_local! {
+    /// Segments judged by [`chord_crosses_path`] on this thread: the work
+    /// count of the #5980 pinning test.
+    pub(super) static SEG_TESTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Does the open chord `a -> b` properly cross the path through `pts`
 /// (closed by a final segment back to `pts[0]` when `closed`)? Proper
 /// means strictly inside both segments - a chord meeting the path at a
@@ -23,6 +32,8 @@ pub(crate) fn chord_crosses_path(a: Point2, b: Point2, pts: &[Point2], closed: b
         return false;
     }
     let m = if closed { n } else { n - 1 };
+    #[cfg(test)]
+    SEG_TESTS.with(|c| c.set(c.get().saturating_add(m)));
     for i in 0..m {
         let (c, d) = (pts[i], pts[(i + 1) % n]);
         let s1 = ux * (c.y - a.y) - uy * (c.x - a.x);
@@ -135,6 +146,18 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
     // linked end up in separate passes and the caller hops between
     // them with a rapid, which cuts nothing. Cutting cannot create a
     // crossing (chord sets only shrink), so this converges.
+    // #5980: the ring test and the chain's own chords go through a
+    // segment grid (the same answers as the scan of every ring and every
+    // chord, without their rings-squared cost), and the candidates are
+    // the contiguous run of the neighbouring offsets (`loops` is sorted
+    // by descending offset), in the same order.
+    let grid = SegGrid::new(&loops);
+    let crosses_rings = |a: Point2, b: Point2| match &grid {
+        Some(g) => g.crosses(&loops, a, b),
+        None => loops.iter().any(|(_, l)| chord_crosses_path(a, b, l, true)),
+    };
+    let mut bins = grid.as_ref().map(SegGrid::chords);
+    let mut mine: Vec<(Point2, Point2)> = Vec::new();
     let mut used = vec![false; loops.len()];
     let mut chains: Vec<Vec<usize>> = Vec::new();
     for i in 0..loops.len() {
@@ -143,22 +166,26 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
         }
         used[i] = true;
         let mut chain = vec![i];
+        if let Some(b) = bins.as_mut() {
+            b.clear();
+        }
+        mine.clear();
         while let Some(&last) = chain.last() {
             let prev = loops[last].1[0];
             let last_k = loops[last].0;
-            let mine = chain_chords(&loops, &chain);
+            let from = loops.partition_point(|(k, _)| *k > last_k.saturating_add(1));
+            let to = loops.partition_point(|(k, _)| *k >= last_k.saturating_sub(1));
             let mut next = None;
-            for j in 0..loops.len() {
+            for j in from..to {
                 if used[j] || loops[j].0.abs_diff(last_k) > 1 {
                     continue;
                 }
                 let entry = loops[j].1[0];
-                if !chord_clears(center, prev, entry)
-                    || loops
-                        .iter()
-                        .any(|(_, l)| chord_crosses_path(prev, entry, l, true))
-                    || mine.iter().any(|&(a, b)| chord_crosses_path(prev, entry, &[a, b], false))
-                {
+                let crosses_mine = || match &bins {
+                    Some(b) => b.crosses(prev, entry),
+                    None => mine.iter().any(|&(a, b)| chord_crosses_path(prev, entry, &[a, b], false)),
+                };
+                if !chord_clears(center, prev, entry) || crosses_rings(prev, entry) || crosses_mine() {
                     continue;
                 }
                 next = Some(j);
@@ -166,6 +193,11 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
             }
             let Some(j) = next else { break };
             used[j] = true;
+            let entry = loops[j].1[0];
+            match bins.as_mut() {
+                Some(b) => b.push(prev, entry),
+                None => mine.push((prev, entry)),
+            }
             chain.push(j);
         }
         chains.push(chain);
@@ -178,8 +210,14 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
                 chords.push((ci, w, a, b));
             }
         }
+        // Chords are listed chain by chain: the pairs of `x` with another
+        // chain start past the end of its own chain's run (#5980).
+        let mut run_end = vec![chords.len(); chords.len()];
+        for x in (0..chords.len().saturating_sub(1)).rev() {
+            run_end[x] = if chords[x + 1].0 == chords[x].0 { run_end[x + 1] } else { x + 1 };
+        }
         'sweep: for x in 0..chords.len() {
-            for y in x + 1..chords.len() {
+            for y in run_end[x]..chords.len() {
                 if chords[x].0 == chords[y].0 {
                     continue;
                 }
