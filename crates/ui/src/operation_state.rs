@@ -45,6 +45,8 @@ pub struct OperationState {
     pub misfit: bool,
     /// Why the last generation failed, when `word` is `Failed`.
     pub failure: Option<String>,
+    /// The label of the page field that the failure names (#6442).
+    pub failure_field: Option<String>,
     /// Moves of the cached toolpath.
     pub moves: usize,
     /// All warnings of the cached toolpath: the one count of every surface.
@@ -75,6 +77,7 @@ impl OperationState {
         let misfit = misfit_why.is_some();
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
         let mut failure = None;
+        let mut failure_field = None;
         let word = if blocked.is_some() {
             Word::Blocked
         } else {
@@ -82,7 +85,10 @@ impl OperationState {
                 OpStatus::Never => Word::Never,
                 OpStatus::Stale => Word::Stale,
                 OpStatus::Failed => {
-                    failure = operation::failure_of(w, e).map(|f| f.message);
+                    if let Some(f) = operation::failure_of(w, e) {
+                        failure = Some(f.message);
+                        failure_field = f.field;
+                    }
                     Word::Failed
                 }
                 OpStatus::Ok if refusing > 0 => Word::PostRefused,
@@ -91,7 +97,7 @@ impl OperationState {
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, misfit, failure, moves, warnings, refusing, notes, skipped }
+        Self { word, blocked, misfit, failure, failure_field, moves, warnings, refusing, notes, skipped }
     }
 
     /// "93 warnings", "1 warning", or empty without any.

@@ -245,6 +245,7 @@ fn in_world(e: GenError, local: &[CrossHole], world: &[CrossHole]) -> GenError {
     match e {
         GenError::Invalid(s) => GenError::Invalid(fix(s)),
         GenError::Empty(s) => GenError::Empty(fix(s)),
+        GenError::Field { msg, field } => GenError::Field { msg: fix(msg), field },
         GenError::At { msg, at } => match shift {
             Some(d) => GenError::invalid_at(fix(msg), to_world(at, d)),
             None => GenError::Invalid(fix(msg)),

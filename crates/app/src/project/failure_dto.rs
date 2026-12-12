@@ -23,12 +23,15 @@ pub struct FailureDto {
     /// The refusal was about the program ahead (see `GenFailure::ahead`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ahead: bool,
+    /// The field of the operation page that the refusal names (#6442).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
 }
 
 impl FailureDto {
     #[must_use]
     pub fn from_failure(f: &GenFailure) -> Self {
-        Self { stamp: f.stamp.0, message: f.message.clone(), at: f.at, ahead: f.ahead }
+        Self { stamp: f.stamp.0, message: f.message.clone(), at: f.at, ahead: f.ahead, field: f.field.clone() }
     }
 
     /// The record, or a refusal of a spot that is not a finite point.
@@ -36,6 +39,15 @@ impl FailureDto {
         if self.at.is_some_and(|p| p.iter().any(|c| !c.is_finite())) {
             return Err(corrupt(format!("operation '{op}': the failure spot is not a finite point")));
         }
-        Ok(GenFailure { stamp: GenStamp(self.stamp), message: self.message.clone(), at: self.at, ahead: self.ahead })
+        if self.field.as_ref().is_some_and(|f| f.is_empty() || f.len() > 64) {
+            return Err(corrupt(format!("operation '{op}': the failure field is empty or too long")));
+        }
+        Ok(GenFailure {
+            stamp: GenStamp(self.stamp),
+            message: self.message.clone(),
+            at: self.at,
+            ahead: self.ahead,
+            field: self.field.clone(),
+        })
     }
 }

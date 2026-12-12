@@ -47,6 +47,9 @@ pub(crate) enum Fix {
     ChooseTool(String),
     /// Open the operation's page, where its warnings are.
     Open(String),
+    /// #6442: open the operation at the field its refusal names. Writes no
+    /// value; the user corrects the field and generates again.
+    Correct(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
     /// Open the "Post refused" details notice.
@@ -66,6 +69,7 @@ impl Fix {
             Fix::Regenerate(_) => "Regenerate",
             Fix::ChooseTool(_) => "Choose tool",
             Fix::Open(_) => "Show warnings",
+            Fix::Correct(_) => "Show field",
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ShowRefusal => "Show refusal",
             Fix::ToolLibrary(_) => "Open tool library",
@@ -91,7 +95,7 @@ impl IssueRow {
     /// The operation this row is about, when it is one's.
     pub(crate) fn operation(&self) -> Option<&str> {
         self.op.as_deref().or(match &self.fix {
-            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.as_str()),
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Correct(n) => Some(n.as_str()),
             Fix::ChooseMachine(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
@@ -111,7 +115,7 @@ impl IssueRow {
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
-            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
+            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) | Fix::Correct(_) => None,
         })
     }
 
@@ -161,7 +165,9 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         // with the generator's own reason; generating again is the fix.
         Word::Failed => {
             let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
-            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), Fix::Regenerate(name))
+            // #6442: a refusal that names its field opens the operation there.
+            let named = st.failure_field.is_some();
+            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), if named { Fix::Correct(name) } else { Fix::Regenerate(name) })
         }
         Word::Stale => {
             let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
