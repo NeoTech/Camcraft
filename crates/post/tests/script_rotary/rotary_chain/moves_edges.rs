@@ -3,7 +3,7 @@
 //! at the end, a pole pass on a head/table chain, and zero offsets with mixed signs.
 
 use camcraft_post::kinematics::{
-    orient_candidates, ChainPose, ChainSolver, KinematicsError, MoveInput, MoveLimits, Side,
+    orient_candidates, tool_axis_in_part, ChainPose, ChainSolver, KinematicsError, MoveInput, MoveLimits, Side,
 };
 use camcraft_post::machine::RotarySignConvention;
 
@@ -180,4 +180,26 @@ fn zero_offsets_and_mixed_signs_inside_a_move() {
     assert!((s.angles[0] - 15.0).abs() < 1e-7 && (s.angles[1] - 10.0).abs() < 1e-7, "{s:?}");
     let sol = sv.solve_move(&s, &mv(u0, u1, 1.0, 1000.0), &limits()).expect("through the pole");
     assert!((sol.end.angles[0] + 5.0).abs() < 1e-7 && (sol.end.angles[1] - 10.0).abs() < 1e-7, "{sol:?}");
+}
+
+/// Beside the pole the turn is held, and the tilt must be solved for the held turn. C travel is
+/// (170, 190) with no modal pose, so the hold 0 is outside travel and the held C is 170. The tool
+/// axis is at polar ρ with sin ρ = 0.9e-3 (under `pole_sin_tol` 1e-3), azimuth 0. With the tilt
+/// solved for C 170, `c = Rz(170) u` has y = sin ρ sin 170, and B rotates the rest onto z: the
+/// posed axis is sin ρ · sin 170 ≈ 0.17 ρ off u. With the tilt solved for C 0 (exact, B = −ρ) and
+/// C then moved to 170, the posed axis is u turned 170 deg about z: 2 sin ρ sin 85 ≈ 1.99 ρ off,
+/// twice the pole tolerance.
+#[test]
+fn beside_the_pole_the_tilt_is_solved_for_the_held_turn_inside_travel() {
+    let mut sp = bc_table();
+    sp.rotaries[1].travel = Some((170.0, 190.0));
+    sp.pole_sin_tol = 1e-3;
+    let rho = 0.9e-3f64.asin();
+    let u = unit_from_polar(rho.to_degrees(), 0.0);
+    let mut sv = ChainSolver::new(chain(&sp));
+    let p = sv.solve_pose([0.0; 3], u, 0.0).expect("pose beside the pole");
+    assert!(p.at_pole && (p.angles[1] - 170.0).abs() < 1e-9, "{p:?}");
+    let got = tool_axis_in_part(&chain(&sp), [p.angles[0].to_radians(), p.angles[1].to_radians()]);
+    let off = (got[0] * u[0] + got[1] * u[1] + got[2] * u[2]).clamp(-1.0, 1.0).acos();
+    assert!(off <= rho, "the posed axis is {off} rad off, more than the pole tolerance {rho} rad: {p:?}");
 }
