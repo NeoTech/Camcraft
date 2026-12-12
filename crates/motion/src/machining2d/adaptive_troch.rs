@@ -32,7 +32,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 
 use super::adaptive::{Spine, medial_spine, widest_point};
-use super::adaptive_troch_check::{cleanup_engagement_note, plan_cleanup_checked};
+use super::adaptive_troch_check::{cleanup_engagement_note, plan_cleanup_checked, run_outside};
 use super::adaptive_troch_clean::emit_cleanup;
 use super::adaptive_troch_lanes::{clearance, narrow_err, plan_all_lanes, rest_share, straightened, trochoid_params};
 use super::face::GenError;
@@ -60,7 +60,7 @@ const CONFINE_TOL: f64 = 2e-3;
 pub const REST_MAX: f64 = 0.25;
 
 /// ... when it is more than this share.
-const REST_NOTE: f64 = 0.005;
+pub(super) const REST_NOTE: f64 = 0.005;
 
 /// Clear `region` with trochoidal loops (see the module law). `p` is the
 /// Trochoidal parameters exposed under 2D Adaptive when `Method = Trochoidal`
@@ -361,16 +361,13 @@ pub(super) fn cut_lane(center: &Region, chain: &[Point2], b: f64, p: &PocketPara
 }
 
 /// The first cutter-centre point of a cutting move of `path` outside
-/// `center` (grown by [`CONFINE_TOL`]), if any.
+/// `center` (grown by [`CONFINE_TOL`]), if any. Each move is read along
+/// its whole run, not only at its chord ends (#3705).
 pub(super) fn confined(path: &Toolpath, center: &Region) -> Result<Option<Point3>, GenError> {
     let grown = center.offset(CONFINE_TOL)?;
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        for (a, b) in m.segments3(0.01) {
-            for q in [a, b] {
-                if !grown.contains(Point2::new(q.x, q.y)) {
-                    return Ok(Some(q));
-                }
-            }
+        if let Some(q) = run_outside(&grown, &m.segments3(0.01))? {
+            return Ok(Some(q));
         }
     }
     Ok(None)

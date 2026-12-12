@@ -233,3 +233,33 @@ fn lane_model(layouts: &[LaneLayout]) -> Result<Toolpath, GenError> {
     bld.push(MoveKind::Rapid, Point3::new(at.x, at.y, hop), None);
     Ok(bld.finish())
 }
+
+/// The first point of the chained cutter-centre segments `segs` (one
+/// move) outside `grown`, if any: the segment ends first, then the whole
+/// run. A straight feed between two held ends can still cross a part
+/// that the area lacks, for example a 'Do not touch' keep-out (#3705);
+/// the point given is the middle of the first stretch outside.
+pub(super) fn run_outside(grown: &Region, segs: &[(Point3, Point3)]) -> Result<Option<Point3>, GenError> {
+    let flat = |q: Point3| Point2::new(q.x, q.y);
+    if let Some(q) = segs.iter().flat_map(|&(a, b)| [a, b]).find(|q| !grown.contains(flat(*q))) {
+        return Ok(Some(q));
+    }
+    let Some(&(first, _)) = segs.first() else {
+        return Ok(None);
+    };
+    let run: Vec<Point2> = std::iter::once(flat(first)).chain(segs.iter().map(|&(_, b)| flat(b))).collect();
+    let outside = grown.clip_polyline(&run, false)?;
+    let Some((p, q)) = outside.first().and_then(|s| Some((*s.first()?, *s.last()?))) else {
+        return Ok(None);
+    };
+    let mid = Point2::new(0.5 * (p.x + q.x), 0.5 * (p.y + q.y));
+    // The height of the segment that the middle lies on (the nearest one).
+    let along = |(a, b): (Point3, Point3)| {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 { (((mid.x - a.x) * dx + (mid.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let at = Point3::new(a.x + t * dx, a.y + t * dy, a.z + t * (b.z - a.z));
+        ((at.x - mid.x).hypot(at.y - mid.y), at)
+    };
+    Ok(segs.iter().map(|&s| along(s)).min_by(|x, y| x.0.total_cmp(&y.0)).map(|(_, at)| at))
+}
