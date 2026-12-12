@@ -1,5 +1,5 @@
 // Provenance: issues #1922 and #3184 and the repository's post-merge workflow
-// contract; GitHub's public Actions documentation (concurrency groups).
+// contract; GitHub's public Actions documentation (concurrency groups, queue).
 use std::{fs, path::Path};
 
 fn workflow() -> String {
@@ -51,6 +51,9 @@ fn post_merge_reports_one_at_a_time_with_full_history() {
         .expect("the report job has its own concurrency");
     assert_eq!(report.get(at + 1).map(String::as_str), Some("      group: post-merge-report"), "{report:#?}");
     assert_eq!(report.get(at + 2).map(String::as_str), Some("      cancel-in-progress: false"), "{report:#?}");
+    // #6112: by default a group keeps one waiting job and a third one cancels
+    // it. A cancelled report leaves its red run with no report.
+    assert_eq!(report.get(at + 3).map(String::as_str), Some("      queue: max"), "{report:#?}");
     assert!(
         report.iter().any(|line| line.trim() == "fetch-depth: 0"),
         "the report job checks out the full history: {report:#?}"

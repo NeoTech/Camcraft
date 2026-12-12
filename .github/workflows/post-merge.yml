@@ -10,6 +10,11 @@
 # another run and nothing is cancelled, so a red run names exactly its own
 # commit. Runs can finish out of order: the report job runs one at a time and
 # skips a commit older than the last reported one (post-merge-report.sh).
+# Waiting report jobs stay in a queue (#6112, `queue: max`): GitHub's default
+# keeps one waiting job in a group and cancels it when a third one arrives.
+# Accepted delay (#6112): the verdict and report jobs of an older run wait for
+# a free camcraft-post-merge runner like each other job, so lanes of newer runs
+# can start first. Read the runs, not only the rolling issue.
 # A cut does not stop this gate (#5684): main keeps merging and testing while
 # one runner with camcraft-cut runs the cut gate.
 # A push whose commit changes only docs or process paths (site/, docs/, *.md,
@@ -225,10 +230,15 @@ jobs:
     runs-on: [self-hosted, camcraft-post-merge]
     timeout-minutes: 10
     # Runs finish out of order (#3184): one report at a time, so two reports
-    # never read and write the rolling issue's order marker at once.
+    # never read and write the rolling issue's order marker at once. queue: max
+    # (#6112) keeps each waiting report: without it a third report cancels the
+    # waiting one, the run reads cancelled and a red result is not reported.
+    # GitHub holds up to 100 waiting jobs in a group; cancel-in-progress must
+    # stay false with it.
     concurrency:
       group: post-merge-report
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       issues: write
