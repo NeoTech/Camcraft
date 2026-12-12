@@ -3391,6 +3391,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             }
                         }
                     }
+                    if let Ok(top) = super::material::section(&m_gen.facets, &m_gen.bodies, cp.top_z)
+                        && let Some(note) = machining2d::chamfer_partial_loop_note(&top, region.loops(), &runs)
+                        && !path.notes.contains(&note)
+                    {
+                        path.notes.push(note);
+                    }
                     (region, path)
                 }
                 _ => {
@@ -3402,7 +3408,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         m_gen,
                         frame.as_ref(),
                     )?;
-                    let path = machining2d::chamfer_picked(&region, &cp, *tolerance, picks, d * 1.5)?;
+                    let mut path = machining2d::chamfer_picked(&region, &cp, *tolerance, picks, d * 1.5)?;
+                    if let Some(note) = super::chamfer_note::chamfer_ride_note(cp.top_z, &params, m_gen, frame.as_ref())
+                        && !path.notes.contains(&note)
+                    {
+                        path.notes.push(note);
+                    }
                     (region, path)
                 }
             }
