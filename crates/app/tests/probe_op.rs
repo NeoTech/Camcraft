@@ -14,6 +14,8 @@
 //! motion::probing, post::probe_rec, cl::touch.
 
 mod common;
+#[path = "probe_op/rect.rs"]
+mod rect; // #6144: the rectangular boss and pocket modes
 
 use flecs_ecs::prelude::World;
 
@@ -41,6 +43,7 @@ fn cycle(mode: ProbeMode, dir: ProbeDir, dir_y: ProbeDir, target: Point3, radius
         dir_y,
         target,
         radius,
+        size: [0.0, 0.0],
         ball_diameter: 4.0,
         approach: 5.0,
         overtravel: 5.0,
@@ -156,7 +159,7 @@ fn bore_centre_posts_g31_skips_on_the_generic_dialect() {
         rpm: 0.0,
         clearance_z: 50.0,
         retract_z: 50.0,
-        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: Some(1), tol_mm: 0.5 }),
+        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: Some(1), tol_mm: 0.5, sizes: false }),
         ..post::Dump::default()
     };
     let recs = post::dump(&t, &d);
@@ -203,6 +206,7 @@ fn face_params(_top: Height) -> OpParams {
             dir_y: ProbeDir::YPos,
             target: [0.0; 3],
             radius: 0.0,
+            size: [0.0, 0.0],
             approach: 5.0,
             overtravel: 5.0,
             backoff: 1.0,
@@ -396,7 +400,7 @@ fn the_posted_g31_z_is_the_tip_at_the_expected_contact() {
             tool_diameter: 4.0,
             clearance_z: 50.0,
             retract_z: 50.0,
-            probe_result: result.then_some(post::probe_rec::ProbeResult { set_wcs: Some(0), tol_mm: 0.5 }),
+            probe_result: result.then_some(post::probe_rec::ProbeResult { set_wcs: Some(0), tol_mm: 0.5, sizes: false }),
             ..post::Dump::default()
         };
         let stream = cnc::serialize(&post::dump(t, &d));

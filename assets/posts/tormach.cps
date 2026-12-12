@@ -1627,6 +1627,39 @@ function onProbeRetreat() {
   block(["G90"]);
 }
 function nextO() { probeIf += 1; return "o" + probeIf; }  // unique per test block
+// #6144: a rectangular boss or pocket also reads its size on each axis
+// from two opposite trips. #(193+i) = [[#hi-#lo]-span] is the found size
+// less the nominal, in the program's unit: the stylus ball enters both
+// trips alike and cancels out, and a positive value is a larger feature.
+// The engine calls this before onProbeResult, so a size past the
+// tolerance ends the program (MSG + M2, as a centre deviation does)
+// before any offset is written. The value is shown in the program run
+// only (#<_task> EQ 1, as #4521 guards the offset write).
+function onProbeSize() {
+  if (missingEntryA) return; // the refused section did not measure a trip
+  var p = properties;
+  var sizes = p.Sizes || [];
+  var dev = 193;
+  for (var i = 0; i < sizes.length; i++) {
+    var s = sizes[i];
+    var ai = probeAxis(s.Axis);
+    var hi = "#" + (probeBase + 3 * s.Hi + ai);
+    var lo = "#" + (probeBase + 3 * s.Lo + ai);
+    block(["#" + (dev + i) + "=[[" + hi + "-" + lo + "]-" + fu(s.Span) + "]"]);
+    var o = nextO();
+    block([o, "if", "[[#<_task> EQ 1] AND [ABS[#" + (dev + i) + "] GT " + fu(p.Tolerance) + "]]"]);
+    block(["(MSG, PROBE " + s.Axis + " SIZE OUT OF TOLERANCE)"]);
+    block(["M2"]);
+    block([o, "endif"]);
+  }
+  if (sizes.length === 0) return;
+  var t = nextO();
+  block([t, "if", "[#<_task> EQ 1]"]);
+  for (var d = 0; d < sizes.length; d++) {
+    block(["(DEBUG, PROBE " + sizes[d].Axis + " SIZE ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
+  }
+  block([t, "endif"]);
+}
 function onProbeResult() {
   if (missingEntryA) return; // the refused section did not measure a trip
   var p = properties;
