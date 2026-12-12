@@ -72,6 +72,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // #6030: the station budget stopped before this rapid was
             // judged. It holds the post, and it is not a stock hit.
             Warning::RapidNotJudged { .. } => (233, false),
+            // #5566: Groove tool running a thread pattern - advisory.
+            Warning::GrooveThreadPattern { .. } => (234, false),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -108,7 +110,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::EntryStandIn { at, .. }
             | Warning::PlungeIntoStock { at }
             | Warning::StandInDive { at, .. }
-            | Warning::EngagementExceeded { at, .. } => *at,
+            | Warning::EngagementExceeded { at, .. }
+            | Warning::GrooveThreadPattern { at } => *at,
         }
     }
     let mut lines: Vec<(String, Option<usize>)> = Vec::new();

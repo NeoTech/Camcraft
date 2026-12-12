@@ -172,6 +172,10 @@ impl core::fmt::Display for Warning {
                 "clean-up engagement measured {measured_deg:.1} deg from move {at}, above the {limit_deg:.1} deg limit - \
                  reduce optimal load or increase the engagement limit (the post is not held: the risk is the tool load)"
             ),
+            Warning::GrooveThreadPattern { at } => write!(
+                f,
+                "move {at}: a Groove tool runs a thread pattern (the post is not held: the cut is verified against the groove tool shape)"
+            ),
         }
     }
 }

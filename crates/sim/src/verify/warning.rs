@@ -202,6 +202,11 @@ pub enum Warning {
     /// gouge): shown on the operation and status line; does not hold the
     /// post.
     EngagementExceeded { at: usize, measured_deg: f64, limit_deg: f64 },
+    /// #5566: a Lathe Threading operation uses a Groove tool (e.g. for
+    /// helical oil grooves) instead of a V-form threading insert. Advisory:
+    /// gouge and collision checks stay in force using the real groove tool
+    /// shape, so the post is not held by this notice alone.
+    GrooveThreadPattern { at: usize },
 }
 
 impl Warning {
@@ -223,7 +228,8 @@ impl Warning {
                 | Warning::EntryStandIn { .. }
                 | Warning::PlungeIntoStock { .. }
                 | Warning::StandInDive { .. }
-                | Warning::EngagementExceeded { .. })
+                | Warning::EngagementExceeded { .. }
+                | Warning::GrooveThreadPattern { .. })
     }
 
     /// The envelope report's unjudged hidden half, as the warning that
