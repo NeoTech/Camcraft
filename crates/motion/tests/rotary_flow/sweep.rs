@@ -48,6 +48,9 @@ fn a_radial_plunge_through_an_overhang_is_refused_by_name() {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     q.clearance = 16.0;
+    // The overhang stands over the as-picked entry: the conventional
+    // walk of this band (#6288), so the program opens under it.
+    q.climb = false;
     let got = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default());
     let e = match got {
         Ok(path) => panic!(

@@ -17,6 +17,7 @@
 //! envelope scan rides the heavy lane.
 
 mod bands;
+mod cut_sense;
 mod fixture;
 mod guides;
 mod lobes;
@@ -25,4 +26,5 @@ mod seams;
 mod shift;
 mod spiral_band;
 mod spiral_rotors;
+mod stock_exit;
 mod sweep;

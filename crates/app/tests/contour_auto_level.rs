@@ -13,6 +13,10 @@
 //! rule of published machining practice. No vendor material consulted.
 
 mod common;
+#[path = "contour_auto_level/floor_stock.rs"]
+mod floor_stock;
+#[path = "contour_auto_level/floor_stock_preview.rs"]
+mod floor_stock_preview;
 #[path = "contour_auto_level/chamfer.rs"]
 mod chamfer;
 
@@ -112,6 +116,7 @@ fn top_face(world: &World, z: f64) -> Vec<GeoSel> {
 /// Side Auto, model top to model bottom.
 fn auto() -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(30.0),
@@ -297,4 +302,23 @@ fn auto_refuses_mixed_island_and_larger_bore_rims_at_same_z() {
         err.contains("different sides"),
         "expected named refusal for mixed sides, got: {err}"
     );
+}
+
+#[test]
+fn legacy_zero_floor_path_and_stamp() {
+    let (world, mut history) = world_with(block());
+    let picks = top_face(&world, 10.0);
+    let (_, warnings) = generate(&world, &mut history, picks).expect("legacy contour");
+    assert_eq!(gouges(&warnings), 0, "{warnings:?}");
+    let op = camcraft_app::project::collect(&world).entities.into_iter()
+        .find(|entity| entity.name == "C").and_then(|entity| entity.operation).expect("saved contour");
+    // These records are from the generated cache on base e3e8b30d4.
+    let expected: Vec<camcraft_app::project::MoveDto> =
+        serde_json::from_str(include_str!("contour_auto_level/legacy_zero_moves.json")).expect("base moves");
+    assert_eq!(op.cache.expect("saved cache").moves, expected, "zero floor stock changed the moves");
+    // GenStamp includes machine-width hash inputs and GENERATOR_OUTPUT_VERSION
+    // (moved 3 -> 6 on main). The pin is from 64-bit little-endian Rust.
+    // The move comparison runs on all targets.
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    assert_eq!(op.stamp, Some(5_143_491_907_814_453_895), "zero floor stock changed the stamp");
 }

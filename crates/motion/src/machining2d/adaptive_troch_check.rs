@@ -111,7 +111,7 @@ fn nearest_feed(path: &Toolpath, q: Point3) -> Option<usize> {
 }
 
 /// XY distance from `q` to the segment `a`-`b`.
-fn seg_dist(q: Point3, a: Point3, b: Point3) -> f64 {
+pub(super) fn seg_dist(q: Point3, a: Point3, b: Point3) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
     let t = if len2 > 1e-18 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
