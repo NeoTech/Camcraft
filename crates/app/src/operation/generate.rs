@@ -1387,10 +1387,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 lk = pp.links;
                 path = adaptive(&pp)?;
             }
-            // #1446 / #3355: the rest pass keeps its own order; a pass
-            // start choice is named as not used, never dropped silently.
-            if rest.is_some() && *pass_start != machining2d::PassStart::Auto {
-                super::predrilled_entry::say(&mut path, vec![machining2d::PASS_START_REST_NOTE.to_owned()]);
+            // #1446 / #3355 / #3696: name ignored pass-start and entry choices.
+            if rest.is_some() {
+                super::rest_op::say_adaptive_rest_ignored(&mut path, *pass_start, *entry);
             }
             super::predrilled_entry::say(&mut path, hole_notes);
             relief_zones = zones;
@@ -4984,6 +4983,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #3849: trochoidal clean-up passes that still exceed the
             // engagement limit - advisory (verified path, load risk).
             warns.extend(cleanup_engagement_warning(&path));
+            warns.extend(super::rest_op::rest_material_left_warning(&path));
             // #3748: a selected entry that is not the recommended Arc on a
             // start-side pass - one advisory warning, the entry kept.
             let advice = entry_not_recommended(&path);
