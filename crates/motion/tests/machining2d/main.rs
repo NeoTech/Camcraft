@@ -12,6 +12,7 @@ mod face_blend;
 mod face_concave_holes;
 mod face_holes;
 mod face_keep;
+mod face_stage;
 mod face_start_exit;
 mod golden_undercut;
 mod headless_bin;

@@ -27,6 +27,21 @@ pub(super) struct Level<'p> {
 }
 
 impl Level<'_> {
+    /// A lower level can only cut where the previous level had access.
+    /// A shrinking keep-out can reopen a column of uncut stock and make
+    /// the bite deeper than the stepdown. An obstructed level also cannot
+    /// certify the lower rapid stop, even if the keep-outs are nested.
+    pub fn cleared_above(&self, previous: Option<&(f64, Level<'_>)>) -> Result<Option<f64>, GenError> {
+        let Some((z, above)) = previous else { return Ok(None) };
+        if !above.keepout.is_empty() {
+            if !above.keepout.difference(&self.keepout)?.is_empty() {
+                return Err(GenError::Invalid("Face keep-out reopens material skipped by the previous level".into()));
+            }
+            return Ok(None);
+        }
+        Ok(self.keepout.is_empty().then_some(*z))
+    }
+
     /// True when the row-end step at `x` from row `y0` to row `y1` stays
     /// out of the keep-out. The test box holds the sharp step and the
     /// blended semicircle on either side of it.

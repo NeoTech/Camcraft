@@ -9,9 +9,9 @@ use crate::path_picks::PathPicks;
 
 use super::blend::{Turn, plan_reversals};
 use super::face_holes::{self, FaceHoles};
+use super::face_stage::{drop_to, feed_stop, levels, link};
 use super::{face_keep, face_raster};
 pub use super::face_keep::FaceKeep;
-use super::levels::cut_levels_under;
 // The enum moved to its own module (#261 part 2); every
 // `super::face::GenError` path keeps working through this re-export.
 pub use super::gen_error::GenError;
@@ -22,9 +22,8 @@ pub use super::gen_error::GenError;
 /// stock is drawn in). Rows band the footprint's Y extent at `stepover`,
 /// centered a tool radius in from each edge so the full width is covered;
 /// X runs overrun the bbox by a radius for clean entry and exit. Passes
-/// snake back and forth at each cut depth - in the single-level default
-/// rapids appear only at the two ends, matching how facers actually run;
-/// staged facing adds the level-to-level lift through clearance.
+/// snake back and forth at each cut depth, with a lift through clearance
+/// between levels and across obstacles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceParams {
     pub tool_diameter: f64,
@@ -35,11 +34,9 @@ pub struct FaceParams {
     pub clearance_z: f64,
     /// The finished surface height.
     pub cut_z: f64,
-    /// First cut level for staged facing. `None` - the default, and what
-    /// every pre-stepdown file carries - faces in one level at `cut_z`.
+    /// Top Z for depth staging. With no Top Z, a stepdown uses the stock top.
     pub top_z: Option<f64>,
-    /// Level spacing while staging; must be positive when `top_z` is
-    /// set, ignored otherwise.
+    /// Maximum depth per pass when present; must be positive.
     pub stepdown: Option<f64>,
     pub feed: f64,
     pub plunge_feed: f64,
@@ -63,10 +60,8 @@ pub struct FaceParams {
     /// air, or ignored - the pre-M13.11 band serpentine. A region with
     /// no holes faces the same under every law.
     pub holes: FaceHoles,
-    /// The stock top in the facer's frame (#2004), read only when
-    /// staging: stock over `top_z` keeps a level at `top_z`, so the first
-    /// bite is never deeper than one stepdown. `None` is Top Z as the
-    /// stock top (no level there). A runtime value: never saved.
+    /// The stock top in the facer's frame, used to bound the first cut and
+    /// set the feed height. This runtime value is never saved.
     pub stock_top: Option<f64>,
 }
 
@@ -117,11 +112,9 @@ impl FaceParams {
     }
 }
 
-/// Serpentine face passes over `region`. One level at `p.cut_z` when
-/// `p.top_z` is `None` - the legacy facing, unchanged to the byte - or a
-/// staged descent through `cut_levels_under(top_z, stock_top, cut_z,
-/// stepdown)` when it is set: the rows are computed once and run at every level, each level
-/// entered from the clearance plane the same way the single level was.
+/// Serpentine face passes over `region`. A stepdown limits the depth of
+/// each cut using Top Z and the stock top. Entries rapid to a feed height
+/// when the material height is known, then plunge at the requested feed.
 /// A stepover wider than the tool leaves an uncut band between rows -
 /// visible in the path, never silently smoothed over, and never a crash:
 /// facing simply cuts where it passes. With `p.blend_turns` each row-end
@@ -202,10 +195,7 @@ pub fn face_picked(
     let r = p.tool_diameter * 0.5;
     let mut ys = band(lo.y, hi.y, r, p.stepover)?;
     let (x_in, x_out) = (lo.x - r, hi.x + r);
-    let zs = match (p.top_z, p.stepdown) {
-        (Some(t), Some(s)) => cut_levels_under(t, p.stock_top, p.cut_z, s)?,
-        _ => vec![p.cut_z],
-    };
+    let zs = levels(p)?;
 
     // Rows are the same at every level, so the reversal plan is too:
     // decided once, its refusals stated once.
@@ -257,15 +247,22 @@ pub fn face_picked(
             "the rows leave {area:.2} mm^2 beside the bridged holes unfaced - no row runs tangent to them; a smaller stepover, or cutting through the holes, reaches it"
         ));
     }
+    if p.top_z.is_none() && zs.len() > 1 {
+        b.note("facing staged from the stock top by the stepdown: no Top Z was set, so the stock top is the first level's top");
+    }
     let mut lifted = false;
     let mut tally = face_keep::Tally::default();
-    for &z in &zs {
+    let mut previous: Option<(f64, face_keep::Level<'_>)> = None;
+    for z in zs {
         // #3343: the rows of this level, cut short at the protected keep-out.
         let Some(lv) = face_keep::level(keep, z, &rows, &pieces, (entry, ys[0]), &mut tally)? else {
+            previous = None;
             continue;
         };
         raster.held(&lv.pieces, z)?; // #3326: the picks, on the cut rows
         let (ex, ey) = lv.start;
+        let above = lv.cleared_above(previous.as_ref())?;
+        let stop = feed_stop(p, z, above);
         if tally.levels > 1 {
             // New material is engaged from the air, never from under:
             // lift to clearance and re-enter above the row's start.
@@ -273,7 +270,7 @@ pub fn face_picked(
             b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
         }
         b.push(MoveKind::Rapid, Point3::new(ex, ey, p.clearance_z), None);
-        b.push(MoveKind::Plunge, Point3::new(ex, ey, z), Some(p.plunge_feed));
+        drop_to(&mut b, Point3::new(ex, ey, z), p, stop);
         let pieces = lv.pieces.as_ref();
         for (i, y) in ys.iter().enumerate() {
             let (forward, ccw) = (raster.forward(i), raster.ccw(i));
@@ -284,7 +281,7 @@ pub fn face_picked(
                     // Across a bridged hole (or onto a row whose start
                     // was clipped): the level link, through clearance.
                     lifted = true;
-                    link(&mut b, Point3::new(x0, *y, z), p);
+                    link(&mut b, Point3::new(x0, *y, z), p, stop);
                 }
                 b.push(MoveKind::Feed, Point3::new(x1, *y, z), Some(p.feed));
             }
@@ -298,7 +295,7 @@ pub fn face_picked(
                     // reversal to ride, the link takes the tool over.
                     lifted = true;
                     if let Some(&(x0, _)) = pieces[i + 1].first() {
-                        link(&mut b, Point3::new(x0, y1, z), p);
+                        link(&mut b, Point3::new(x0, y1, z), p, stop);
                     }
                 } else if let Some(turn) = turns.get(i).copied().flatten() {
                     // Blended reversal: the step's own endpoints, one
@@ -326,6 +323,7 @@ pub fn face_picked(
                 }
             }
         }
+        previous = Some((z, lv));
     }
     if lifted && !forbidden.is_empty() {
         b.note("facing rows lifted over the region's holes at the clearance plane");
@@ -341,16 +339,6 @@ pub fn face_picked(
         return Err(GenError::Invalid("path left the finite horizon".into()));
     }
     Ok(path)
-}
-
-/// The facer's link from where the path stands to `to` on the cut
-/// level: up to the clearance plane, across at it, and down at the
-/// plunge feed - the level-to-level lift, used across a bridged hole.
-fn link(b: &mut PathBuilder, to: Point3, p: &FaceParams) {
-    let at = b.at();
-    b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
-    b.push(MoveKind::Rapid, Point3::new(to.x, to.y, p.clearance_z), None);
-    b.push(MoveKind::Plunge, to, Some(p.plunge_feed));
 }
 
 /// Row centers banding [a + r, b - r]: start at the low edge's coverage

@@ -55,7 +55,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             *stepdown = None;
                         }
                     }
-                    hint(ui, "depth staging: off faces in one pass; on steps down from Top Z to the adjusted cut level");
+                    hint(ui, "A stepdown uses Top Z when set, or the stock top when Top Z is empty, then stages to the adjusted cut level.");
                     if staged {
                         height_editor(
                             ui,
