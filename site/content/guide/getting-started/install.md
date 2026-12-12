@@ -5,26 +5,49 @@ weight = 1
 aliases = ["guide/install/"]
 +++
 
-Releases are published on the
-[GitHub releases page](https://github.com/NeoTech/Camcraft/releases). Each
-release carries builds for Windows x64, Linux x86_64, macOS (Apple Silicon)
-and Arch Linux.
+## Which file do I download?
+
+Download the [latest release](https://github.com/NeoTech/Camcraft/releases/latest)
+for your computer. **You do not need a GitHub account to download.** Ignore the
+`Source code` archives at the bottom of the release page.
 
 ## Windows
 
-- **Portable zip:** unzip it anywhere and run `camcraft-ui.exe`.
-- **Installer** (`camcraft-<version>-win-x64-setup.exe`): installs for the
-  current user, without an administrator prompt.
+1. Download `camcraft-<version>-win-x64-setup.exe`.
+2. Double-click the downloaded file. If Windows SmartScreen warns about an
+   unrecognized app, click **More info → Run anyway** (pre-1.0 builds are not
+   yet signed).
+3. Follow the installer (installs for the current user, no administrator prompt)
+   and launch **CamCraft** from the Start menu.
 
 If the app closes at startup, the display freezes, or you need to report a
 problem, see [Windows troubleshooting](@/guide/reference/windows-troubleshooting.md).
 
+## macOS
+
+1. Download `camcraft-<version>-macos-arm64.dmg` (for Apple Silicon Macs).
+2. Open the `.dmg` file and drag `CamCraft.app` to **Applications**.
+3. Open **CamCraft** from Applications. If macOS Gatekeeper blocks an ad hoc
+   release, first try to open the app, then go to **System Settings → Privacy &
+   Security** and choose **Open Anyway**. See
+   [Apple's first-launch instructions](https://support.apple.com/en-us/102445).
+
 ## Linux
 
-- **DEB or RPM:** install the package and start **CamCraft** from the
+1. Download the `.AppImage` file (or `.deb` on Ubuntu/Debian).
+2. For **AppImage:** run `chmod +x ./camcraft-*.AppImage` and start it directly
+   (nothing is installed). For **`.deb`:** install the package and launch
+   **CamCraft** from your application menu (or run `camcraft`).
+
+## Other formats
+
+- **Windows portable zip:** unzip it anywhere and run `camcraft-ui.exe`.
+- **macOS portable zip:** `camcraft-<version>-macos-arm64.zip` holds
+  `CamCraft.app`. The app runs from `CamCraft.app/Contents/MacOS/camcraft-ui`
+  (`camcraft-cli` and `post` sit in the same `MacOS` folder).
+- **Linux RPM:** install the `.rpm` package and start **CamCraft** from the
   application menu, or run `camcraft`.
-- **TAR.GZ:** extract it and run `./camcraft-ui` from the extracted folder.
-- **AppImage:** `chmod +x` the file and run it; nothing is installed.
+- **Linux TAR.GZ:** extract it and run `./camcraft-ui` from the extracted folder.
 - **Snap:** `sudo snap install --dangerous ./camcraft-*.snap`, then run
   `camcraft`.
 - **Flatpak:** `flatpak install --user ./camcraft-*.flatpak`, then
@@ -33,23 +56,7 @@ problem, see [Windows troubleshooting](@/guide/reference/windows-troubleshooting
 - **Arch Linux:** install the `pkg.tar.zst` from the release, or build the
   recipe in the repository's `aur/` folder with `makepkg -si`.
 
-## macOS
-
-Open the DMG and drag `CamCraft.app` to Applications, or extract the ZIP.
-Releases built with Developer ID credentials are signed and notarized.
-Other builds use ad hoc signing. If macOS 15 or later blocks an ad hoc
-release, first try to open the app. If you trust the download, go to
-**System Settings → Privacy & Security** and choose **Open Anyway**.
-See [Apple's first-launch instructions](https://support.apple.com/en-us/102445).
-
-The app runs from `CamCraft.app/Contents/MacOS/camcraft-ui`. The
-command-line tool (`camcraft-cli`) and the post processor (`post`) sit in
-the same `MacOS` folder. The release files are for Apple Silicon Macs:
-`camcraft-<version>-macos-arm64.dmg` (the disk image) and
-`camcraft-<version>-macos-arm64.zip` (the portable archive, which holds
-`CamCraft.app`).
-
-## What is in the archives
+### What is in the archives
 
 The portable archives carry the desktop app (`camcraft-ui`), the
 command-line tool (`camcraft-cli`), the standalone post processor (`post`),
@@ -68,3 +75,5 @@ cargo build --release -p camcraft-post --bin post          # standalone post pro
 
 The command line is described, with runnable examples, in
 [Command line](@/guide/automate/cli.md).
+
+Next: [Your first part](@/guide/getting-started/first-run.md).
