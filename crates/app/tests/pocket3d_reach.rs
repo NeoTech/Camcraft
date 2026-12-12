@@ -296,6 +296,7 @@ fn faced_reach_world_custom(
             plunge_feed: 300.0,
             climb: true,
             picks: Default::default(),
+            floor_stock: 0.0,
         };
         let face_src = if let Some((x0, x1, y0, y1)) = face_box {
             history.execute(

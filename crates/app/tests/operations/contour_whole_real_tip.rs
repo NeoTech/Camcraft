@@ -115,6 +115,7 @@ fn contour_op() -> OpParams {
         finish: None,
         finish_feed: None,
         picks: Default::default(),
+        floor_stock: 0.0,
     }
 }
 
