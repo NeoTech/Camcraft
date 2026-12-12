@@ -16,14 +16,18 @@ in the `import_model` answer show it. No version step of the project file.
    `finish` pushes them. Pins: `a_file_that_needs_a_budget_retry_gives_finds_for_the_final_mesh`
    and `a_file_with_two_solids_gives_each_find_the_facet_offset_of_its_solid`
    (each facet of each range lies in the crest-root band and the extent of its
-   own find; the second solid is the same file moved 100 mm in X, so a missing
+   own find; the pin moves the second solid in X, so a missing
    offset puts the ranges on the wrong solid).
-3. **A scan never refuses an import and never reads as "no threads".** A sheet,
-   an open mesh, a mesh the detector refuses, the face budget and a cancel
-   give `NotChecked(reason)` for that part of the file; the finds of the parts
-   that were scanned are kept; one note says so. Pins: the four
-   `scan_tests` in `threads.rs` and `a_sheet_is_not_checked_and_the_import_says_so_once`.
-   A file with several solids and one unscanned part is `NotChecked`, not complete.
+3. **An unfinished scan reports what it could not check.** A sheet,
+   an open mesh, a mesh the detector refuses, exceeding the face budget or
+   cancelling the scan gives `NotChecked(reason)`. The import keeps earlier
+   finds and adds one note. The individual scan failures have these pins.
+   `a_cancelled_scan_says_so_and_never_reads_as_no_threads`,
+   `an_open_mesh_is_not_checked_and_earlier_finds_are_kept`,
+   `a_scan_over_the_face_budget_is_not_checked`,
+   `a_mesh_that_the_detector_refuses_is_named_and_never_refuses_the_import`,
+   and `a_sheet_is_not_checked_and_the_import_says_so_once`.
+   A file with several solids and one unscanned part reports `NotChecked`.
 4. **Class B1 and B2 (plan 6.5).** `classify` gives the class B2 reason (no
    bore can be built: cut by another feature, end not buildable, profile not
    measured, cone entry and blind thread "not built yet") and the class B1
@@ -33,41 +37,43 @@ in the `import_model` answer show it. No version step of the project file.
    for each cause and each end kind. A B2 reason beats a B1 one. The public
    plate model reads as two M8x1.25 finds, class B2 "cut by another feature",
    as the plan said it would (`the_plate_gives_two_m8x1_25_finds_cut_by_a_counterbore`).
-   The detector reads the counterbore end of each plate thread as a general
-   face, so the find says `through: false` (not true, as the plan's measuring
-   script had it); the class B2 reason is the same either way.
+   The same pin checks that the detector reads the counterbore end of each
+   plate thread as a general face and reports `through: false`.
 5. **The match to the tables is not saved.** `ModeledThread::new` makes the
    fit, the label and the cause from the measurement with `thread_table::fit`.
    A record read from a file is matched again, so a table fix reaches saved
    projects and the file holds no spec to keep in step.
-6. **The record is stamped with the revision and the facet count it was landed
-   with** (`ModeledThreads { rev, len, record }`, the `brep_faces` and
-   `source_faces` pattern). Other facets landing later make it stale: the
-   zones stay, `ranges_valid` is false and `list_threads` says "not
-   replaceable, model changed since detection". The import, `UpdateModel`, the
-   duplicate and the undo of a delete write it. `UpdateModel` drops the old
-   record unless the call states a new one (`with_threads`), so a re-import never
-   keeps the finds of other facets; `keeping_fidelity()` (the repair) keeps it
-   stale, as plan 5.4 says. A copy of a stale record stays stale.
+6. **The stamp records the mesh revision and the facet count.** The
+   `brep_faces` and `source_faces` records use the same pattern. After a facet
+   edit keeps a record, `list_threads` reports false for `ranges_valid` and
+   `replaceable`. It reports "model changed since detection" when the find
+   has no class B2 reason. The pin is
+   `list_threads_says_a_thread_is_replaceable_only_while_its_ranges_are_true`.
+   A re-import sets or clears the record through `with_threads`.
+   `keeping_fidelity()` keeps it stale during a repair, as plan 5.4 says.
+   A copy of a stale record stays stale. Undo restores the previous record.
 7. **The project file keeps it** under `modeled_threads` (rev, len, the
    measurement of each find, the facet ranges, the unit that was assumed for a
    file with no unit, and the reason when not checked). The key is lenient and
-   has no version step (plan 5.5): an older reader drops it and reads the model
-   as "threads not checked". The loader drops, with a logged note, a record
-   with a number that is not valid, an axis that is not a unit direction, a hand
-   that is not right or left, a text too long, a range outside the saved facet
-   count, an unknown key or a value that does not read (pins in
-   `the_record_rides_the_project_file_and_a_record_that_is_not_valid_is_dropped`).
+   has no version step (plan 5.5). In a current reader, a STEP model without
+   a usable record reads as "threads not checked". The loader drops a malformed
+   record and logs a note. It checks numeric fields, the axis magnitude,
+   handedness, text and list lengths, facet ranges and field names. A record
+   must be an object with a list of finds. The extent must produce a finite
+   depth, and facet ranges must be ordered and disjoint. The pins are
+   `the_record_rides_the_project_file_stale_or_not_and_keeps_the_assumed_unit`
+   and `a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_checked`.
 8. **`list_threads`** is on the read-only list. It answers `checked`:
    `complete`, `not_checked` (a scan that did not finish, or STEP text with no
    record) or `not_applicable` (no STEP text). It lists the finds and no
    callouts: the callout record is slice S6a. `import_model` answers
    `modeled_threads` (a count) and, when the scan did not finish,
    `threads_not_checked`. The scripting `cam.import` result is not changed.
-9. **File-size rule.** `step.rs` was at 400 lines; its header comment is
-   shortened (no code change) to hold the rule. The wiring in the large files
-   (`entity.rs`, `apply.rs`, `update_model.rs`, `tools.rs`, `mod.rs`) is net
-   zero lines by the same kind of edit.
+9. **Separate STEP import records.** The thread scan and the B-rep face
+   table from #6639 travel as separate optional fields. The merge keeps both
+   fields in the import result and both writes in the landing and undo commands.
+   The STEP mesh is shared, so the two records can use the facet indices of the
+   same final mesh. The tools remain separate because either record can be absent.
 
 **Why.** The plan (6.1, 5.2, 5.5, 6.7) wants the scan once on the final mesh,
 the finds as a record, the guard to read zones whatever the facets are, and a
@@ -79,13 +85,15 @@ the matched spec (it would need a name lookup and would go stale with the
 tables). A version step for the key (plan 5.5: lenient). A `scan: bool` switch
 for the "bit-identical with and without detection" pin: the pin compares the
 facets with the kernel's own meshes (`the_facets_are_the_kernels_own_with_the_scan_or_without_it`);
-the scan takes shared references only.
+the scan takes shared references only. Combining thread and B-rep metadata in
+one optional field would tie their availability together.
 
 **Cost to change.** The match windows are `thread_table_fit.rs` constants (S1).
 The class texts are one function (`classify`) and its tests. The key can be
 widened later because an unknown key reads as a dropped record, never a refusal.
 
-**Not exercised here.** No UI shows the record (S9). No toolpath, post, stock
-simulation or gouge check reads it (S4 and S8). Open and partial solids
-(`partial_mesh`) are reached through the open-mesh arm only by a unit test
-that opens a mesh by hand, because the kernel refuses the bent-weights fixture.
+**Not exercised here.** This slice exposes the record through MCP. The UI
+record display belongs to S9. S4 and S8 cover its use in toolpath safety and
+hole recognition. The record's UI and scripting re-import and fixture landing
+paths have no direct pin. A unit test opens the second of two meshes by hand
+to exercise the open-mesh scan and confirm that the first mesh's finds stay.

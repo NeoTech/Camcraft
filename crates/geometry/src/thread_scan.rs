@@ -91,10 +91,11 @@ pub fn ranges_of(indices: &[usize]) -> Vec<Range<usize>> {
     out
 }
 
-/// Whether every range is a non-empty range inside `len` facets.
+/// Whether the ranges are non-empty, ordered, disjoint, and inside `len` facets.
 #[must_use]
 pub fn ranges_fit(ranges: &[Range<usize>], len: usize) -> bool {
     ranges.iter().all(|r| r.start < r.end && r.end <= len)
+        && ranges.windows(2).all(|pair| pair[0].end <= pair[1].start)
 }
 
 #[cfg(test)]
@@ -116,5 +117,12 @@ mod tests {
         assert!(!ranges_fit(&empty, 4));
         let reversed: Vec<_> = std::iter::once(std::ops::Range { start: 3, end: 1 }).collect();
         assert!(!ranges_fit(&reversed, 4));
+    }
+
+    #[test]
+    fn ranges_fit_accepts_adjacent_ranges_and_refuses_overlap_or_disorder() {
+        assert!(ranges_fit(&[0..2, 2..4], 4));
+        assert!(!ranges_fit(&[0..2, 1..4], 4));
+        assert!(!ranges_fit(&[2..4, 0..2], 4));
     }
 }

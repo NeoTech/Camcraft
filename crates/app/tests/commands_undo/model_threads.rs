@@ -312,6 +312,11 @@ fn a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_chec
         ("axis", Box::new(|m: &mut Value| m["threads"][0]["axis_dir"] = json!([0.0, 0.0, 0.0]))),
         ("range", Box::new(|m: &mut Value| m["threads"][1]["thread_facets"] = json!([[0, 4_000_000_000_u64]]))),
         ("empty range", Box::new(|m: &mut Value| m["threads"][1]["end_facets"] = json!([[3, 3]]))),
+        ("overlapping ranges", Box::new(|m: &mut Value| m["threads"][1]["end_facets"] = json!([[0, 2], [1, 3]]))),
+        ("facet count overflow", Box::new(|m: &mut Value| {
+            m["len"] = json!(usize::MAX);
+            m["threads"][0]["thread_facets"] = json!([[0, usize::MAX], [0, usize::MAX]]);
+        })),
         ("hand", Box::new(|m: &mut Value| m["threads"][0]["hand"] = json!("sideways"))),
         ("extra", Box::new(|m: &mut Value| m["future_key"] = json!(1))),
         ("unit", Box::new(|m: &mut Value| m["assumed_mm"] = json!(-1.0))),
@@ -320,6 +325,10 @@ fn a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_chec
         ("order", Box::new(|m: &mut Value| m["threads"][0]["major_mm"] = json!(3.0))),
         ("huge", Box::new(|m: &mut Value| m["threads"][0]["major_mm"] = json!(1.0e300))),
         ("extent", Box::new(|m: &mut Value| m["threads"][0]["top"] = json!(-5.0))),
+        ("depth overflow", Box::new(|m: &mut Value| {
+            m["threads"][0]["bottom"] = json!(-1.0e308);
+            m["threads"][0]["top"] = json!(1.0e308);
+        })),
         ("minor", Box::new(|m: &mut Value| m["threads"][0]["minor_mm"] = json!(0.0))),
         ("text", Box::new(|m: &mut Value| m["threads"][0]["causes"] = json!(["x".repeat(2000)]))),
         ("reason", Box::new(|m: &mut Value| m["not_checked"] = json!("y".repeat(20_000)))),

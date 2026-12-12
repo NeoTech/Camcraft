@@ -114,7 +114,12 @@ impl FoundDto {
         if !(norm > 0.5 && norm < 2.0) {
             return Err("has an axis that is not a unit direction");
         }
-        if !(self.minor_mm > 0.0 && self.major_mm >= self.minor_mm && self.major_mm <= DIAMETER_MAX_MM && self.bottom <= self.top) {
+        if !(self.minor_mm > 0.0
+            && self.major_mm >= self.minor_mm
+            && self.major_mm <= DIAMETER_MAX_MM
+            && self.bottom <= self.top
+            && (self.top - self.bottom).is_finite())
+        {
             return Err("has a diameter or an extent that is not valid");
         }
         if self.pitch_mm.is_some_and(|p| p <= 0.0) || self.starts > 64 {
@@ -135,7 +140,7 @@ impl FoundDto {
                 return Err("holds too many facet ranges");
             }
             let out: Vec<_> = r.iter().map(|p| p[0]..p[1]).collect();
-            if ranges_fit(&out, len) { Ok(out) } else { Err("names facets that the record's own facet count does not have") }
+            if ranges_fit(&out, len) { Ok(out) } else { Err("has invalid, overlapping, or out-of-order facet ranges") }
         };
         Ok(FoundThread {
             solid: self.solid,
@@ -175,8 +180,7 @@ impl ModeledThreadsDto {
     }
 
     /// The record, matched to the tables again, or `None` with a logged note
-    /// naming `owner`: a number that is not valid, a text that is too long,
-    /// or a facet range outside the record's own facet count.
+    /// naming `owner`: a number, text, or facet range that fails validation.
     #[must_use]
     pub fn to_record(&self, owner: &str) -> Option<ThreadRecord> {
         let dropped = |why: &str| {

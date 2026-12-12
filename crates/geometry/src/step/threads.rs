@@ -22,7 +22,7 @@ use crate::thread_scan::{FoundThread, ScanHand, ScanState, ThreadScan, ranges_of
 /// The scan of `read`'s file, stored on it, with one note when the scan did
 /// not run to its end.
 pub(super) fn attach(mut read: StepMesh, import: &StepModel, meshes: &[(String, MachiningMesh)], stop: &CancelToken) -> StepMesh {
-    let scan = scan(import, meshes, stop);
+    let scan = scan(import, meshes, DetectLimits::default(), stop);
     if let ScanState::NotChecked(why) = &scan.state {
         read.notes.push(format!("STEP: the modeled threads were not checked ({why})"));
     }
@@ -32,7 +32,7 @@ pub(super) fn attach(mut read: StepMesh, import: &StepModel, meshes: &[(String, 
 
 /// Scan every solid of the file. The facet index of a solid starts where the
 /// facets of the solids before it end (the order of `finish`).
-pub(super) fn scan(import: &StepModel, meshes: &[(String, MachiningMesh)], stop: &CancelToken) -> ThreadScan {
+fn scan(import: &StepModel, meshes: &[(String, MachiningMesh)], limits: DetectLimits, stop: &CancelToken) -> ThreadScan {
     let mut finds = Vec::new();
     let mut unchecked: Vec<String> = Vec::new();
     if !import.sheets.is_empty() {
@@ -45,7 +45,7 @@ pub(super) fn scan(import: &StepModel, meshes: &[(String, MachiningMesh)], stop:
         let Some(solid) = import.solids.get(i) else {
             continue; // a sheet: named above
         };
-        match thread_detect::detect_step(solid, mesh, DetectLimits::default(), stop) {
+        match thread_detect::detect_step(solid, mesh, limits, stop) {
             Ok(Detection::Complete(list)) => finds.extend(list.iter().map(|f| found(i, start, f, mesh))),
             Ok(Detection::NotChecked(why)) => {
                 let cancelled = why == NotChecked::Cancelled;
@@ -279,6 +279,15 @@ mod scan_tests {
         (import, meshes)
     }
 
+    fn two_plates() -> (StepModel, Vec<(String, MachiningMesh)>) {
+        let (mut first, mut meshes) = plate();
+        let (mut second, mut second_meshes) = plate();
+        first.solids.append(&mut second.solids);
+        second_meshes[0].0 = "solid #2".to_owned();
+        meshes.append(&mut second_meshes);
+        (first, meshes)
+    }
+
     fn not_checked(scan: &ThreadScan) -> &str {
         match &scan.state {
             ScanState::NotChecked(why) => why,
@@ -289,29 +298,40 @@ mod scan_tests {
     #[test]
     fn the_plate_scan_is_complete_with_the_two_threads() {
         let (import, meshes) = plate();
-        let scan = scan(&import, &meshes, &CancelToken::new());
+        let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
         assert_eq!(scan.state, ScanState::Complete);
         assert_eq!(scan.finds.len(), 2);
     }
 
     #[test]
     fn a_cancelled_scan_says_so_and_never_reads_as_no_threads() {
-        let (import, meshes) = plate();
+        let (import, meshes) = two_plates();
         let stop = CancelToken::new();
         stop.cancel();
-        let scan = scan(&import, &meshes, &stop);
-        assert!(not_checked(&scan).contains("cancelled"), "{scan:?}");
+        let scan = scan(&import, &meshes, DetectLimits::default(), &stop);
+        assert_eq!(not_checked(&scan), "solid #1: the scan was cancelled");
         assert!(scan.finds.is_empty());
     }
 
     #[test]
-    fn an_open_mesh_is_not_checked() {
-        let (import, mut meshes) = plate();
-        meshes[0].1.triangles.pop();
-        meshes[0].1.tri_face.pop();
-        let scan = scan(&import, &meshes, &CancelToken::new());
+    fn an_open_mesh_is_not_checked_and_earlier_finds_are_kept() {
+        let (import, mut meshes) = two_plates();
+        meshes[1].1.triangles.pop();
+        meshes[1].1.tri_face.pop();
+        let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
         let why = not_checked(&scan);
-        assert!(why.starts_with("solid #1: the mesh is open"), "{why}");
+        assert!(why.starts_with("solid #2: the mesh is open"), "{why}");
+        assert_eq!(scan.finds.len(), 2);
+        assert!(scan.finds.iter().all(|find| find.solid == 0));
+    }
+
+    #[test]
+    fn a_scan_over_the_face_budget_is_not_checked() {
+        let (import, meshes) = plate();
+        let limits = DetectLimits { max_fit_faces: 0 };
+        let scan = scan(&import, &meshes, limits, &CancelToken::new());
+        let why = not_checked(&scan);
+        assert!(why.ends_with("faces would enter the helix fit, over the budget of 0"), "{why}");
         assert!(scan.finds.is_empty());
     }
 
@@ -319,7 +339,7 @@ mod scan_tests {
     fn a_mesh_that_the_detector_refuses_is_named_and_never_refuses_the_import() {
         let (import, mut meshes) = plate();
         meshes[0].1.tri_face.pop();
-        let scan = scan(&import, &meshes, &CancelToken::new());
+        let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
         let why = not_checked(&scan);
         assert!(why.starts_with("solid #1: the detector refused the mesh"), "{why}");
         assert!(scan.finds.is_empty());
@@ -329,6 +349,7 @@ mod scan_tests {
     fn the_unit_that_was_assumed_is_kept_with_the_scan() {
         let (mut import, meshes) = plate();
         import.assumed_mm = Some(25.4);
-        assert_eq!(scan(&import, &meshes, &CancelToken::new()).assumed_mm, Some(25.4));
+        let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
+        assert_eq!(scan.assumed_mm, Some(25.4));
     }
 }
