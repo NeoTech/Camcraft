@@ -96,7 +96,7 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
         .with_size(Vec2::new(1366.0, 768.0))
         .build_ui_state(frame, ShellUi::seeded());
     h.run();
-    for tab in ["Setup", "2D", "3D", "Drill", "Multi-axis", "Simulate", "Post"] {
+    for tab in ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"] {
         h.get_by_role_and_label(Role::Tab, tab);
     }
     h.get_by_role_and_label(Role::Tab, "Simulate").click();
