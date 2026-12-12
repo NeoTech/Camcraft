@@ -1,5 +1,5 @@
 {
-  "version": 88,
+  "version": 97,
   "machine": {
     "path": "built-in: Tormach 770MX + microARC 4",
     "machine": {
@@ -19634,6 +19634,11 @@
         "post": {
           "named": "Tormach PathPilot"
         },
+        "wcs_from_pivot": [
+          0.0,
+          0.0,
+          0.0
+        ],
         "order": 0
       }
     },

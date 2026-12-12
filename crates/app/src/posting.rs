@@ -978,6 +978,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #804: before a work-turning A indexes, the retracted tool tip
     // clears what the stock, parts and turning fixtures sweep about it.
     problems.extend(index_swing::index_swing_problems(world));
+    // #5455: a swing about a WCS origin nobody placed on the pivot: refused.
+    problems.extend(swing_pivot::not_stated(world));
     // #1107: ... and the work it sweeps clears the face the rotary
     // stands on and the fixed fixtures over its length.
     let standing = swing_standing::standing_problems(world);
@@ -1024,11 +1026,9 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
-    // #5455: a swing judged about a WCS origin nobody placed on the pivot,
     // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
     // a spindle housing the fixture check could not judge.
     let not_judged = [
-        swing_pivot::not_stated(world),
         pattern::not_judged(world),
         crate::part_in_spindle::not_judged(world),
         crate::fixture_struck::housing_not_judged(world),
