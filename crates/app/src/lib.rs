@@ -72,6 +72,8 @@ pub mod mesh_open;
 pub mod mesh_solids;
 // #3915: the SolidCraft face names of a model's facets.
 pub mod source_faces;
+// #6594: the B-rep faces and edges behind a STEP model's facets.
+pub mod brep_faces;
 pub mod model_vouch;
 pub mod operation;
 pub mod op_time;
