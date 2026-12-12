@@ -43,6 +43,11 @@ fn run(p: &FaceParams) -> Toolpath {
     face_over(&plate(), p, 0.0, None).expect("a face path")
 }
 
+fn refuses(p: &FaceParams, reason: &str) {
+    let err = face_over(&plate(), p, 0.0, None).expect_err("unsafe Face must refuse");
+    assert_eq!(err, GenError::Invalid(reason.into()));
+}
+
 /// The Z of each level a feed move cuts at, in order, once each.
 fn levels(t: &Toolpath) -> Vec<f64> {
     let mut zs: Vec<f64> = Vec::new();
@@ -86,16 +91,18 @@ fn one_level_plunge_stops_over_the_stock_not_the_clearance_plane() {
 
 #[test]
 fn unknown_stock_keeps_the_whole_drop_at_plunge_feed() {
-    let t = run(&p(Some(0.5), None));
-    assert_eq!(levels(&t), vec![0.0], "no stock top: no staging");
-    assert_eq!(plunges(&t), vec![(26.0, 0.0)], "no stock top: the drop starts at the clearance plane");
+    let t = run(&p(None, None));
+    assert_eq!(levels(&t), vec![0.0]);
+    assert_eq!(plunges(&t), vec![(26.0, 0.0)]);
 }
 
 #[test]
 fn stock_within_one_stepdown_stays_one_level() {
-    let t = run(&p(Some(1.5), Some(1.0)));
-    assert_eq!(levels(&t), vec![0.0]);
-    assert!(!t.notes.iter().any(|n| n.contains("staged from the stock top")));
+    for stock in [0.75, 1.0] {
+        let t = run(&p(Some(1.0), Some(stock)));
+        assert_eq!(levels(&t), vec![0.0]);
+        assert!(!t.notes.iter().any(|n| n.contains("staged from the stock top")));
+    }
 }
 
 #[test]
@@ -110,21 +117,94 @@ fn a_set_top_z_without_stock_feeds_later_levels_from_the_level_above() {
 
 #[test]
 fn a_keepout_on_the_level_feeds_from_the_stock_top_not_the_level_above() {
-    // A keep-out in the middle cuts rows short, so the level above need not
-    // have cut where this level plunges: every drop stops over the stock.
-    let at = |_z: f64| -> Result<Region, GenError> {
-        Ok(Region::new(vec![Loop::new(vec![
-            Point2::new(-2.0, -2.0),
-            Point2::new(2.0, -2.0),
-            Point2::new(2.0, 2.0),
-            Point2::new(-2.0, 2.0),
-        ])
-        .unwrap()])
-        .unwrap())
-    };
+    let at = |_z: f64| Ok(center_keepout());
     let keep = FaceKeep { names: "box".into(), at: &at };
     let t = face_over_kept(&plate(), &p(Some(0.5), Some(1.0)), 0.0, None, Some(&keep)).expect("a path");
     let ps = plunges(&t);
     assert!(ps.len() >= 2, "{ps:?}");
     assert!(ps.iter().all(|&(from, _)| from == 3.0), "every drop stops at stock top + 2: {ps:?}");
+}
+
+fn center_keepout() -> Region {
+    Region::new(vec![Loop::new(vec![
+        Point2::new(-2.0, -2.0),
+        Point2::new(2.0, -2.0),
+        Point2::new(2.0, 2.0),
+        Point2::new(-2.0, 2.0),
+    ])
+    .unwrap()])
+    .unwrap()
+}
+
+#[test]
+fn a_lower_level_cannot_reopen_stock_that_the_previous_level_skipped() {
+    let at = |z: f64| Ok(if z == 7.0 { center_keepout() } else { Region::empty() });
+    let keep = FaceKeep { names: "box".into(), at: &at };
+    let err = face_over_kept(&plate(), &p(Some(3.0), Some(10.0)), 0.0, None, Some(&keep))
+        .expect_err("a shrinking keep-out can reopen a full step of uncleared stock");
+    assert_eq!(err, GenError::Invalid("Face keep-out reopens material skipped by the previous level".into()));
+}
+
+#[test]
+fn a_stepdown_with_neither_stock_nor_top_refuses() {
+    refuses(&p(Some(0.5), None), "Face stepdown needs a stock top or an explicit Top Z");
+}
+
+#[test]
+fn a_top_below_stock_must_still_obey_the_first_stepdown() {
+    let mut q = p(Some(1.0), Some(8.0));
+    q.top_z = Some(4.0);
+    refuses(&q, "Face stock above Top Z exceeds the first stepdown");
+    q.stock_top = Some(5.0);
+    assert_eq!(levels(&run(&q)), vec![4.0, 3.0, 2.0, 1.0, 0.0]);
+}
+
+#[test]
+fn auto_staging_refuses_a_first_cut_at_or_above_clearance() {
+    for stock in [6.0, 10.0] {
+        let q = FaceParams { clearance_z: 5.0, ..p(Some(1.0), Some(stock)) };
+        refuses(&q, "clearance plane not above the first cut level");
+    }
+}
+
+#[test]
+fn auto_staging_checks_the_material_even_when_the_first_cut_is_below_clearance() {
+    let mut q = FaceParams { clearance_z: 5.5, ..p(Some(1.0), Some(6.0)) };
+    refuses(&q, "Face clearance plane below the staged material top");
+    q.clearance_z = 6.0;
+    let t = run(&q);
+    assert_eq!(levels(&t), vec![5.0, 4.0, 3.0, 2.0, 1.0, 0.0]);
+    assert_eq!(plunges(&t)[0], (6.0, 5.0));
+}
+
+#[test]
+fn face_ladder_cannot_lose_a_level_to_tolerance_or_post_rounding() {
+    for stock in [0.5000000001, 0.5003] {
+        refuses(&p(Some(0.5), Some(stock)), "Face levels are too close to post as distinct heights");
+    }
+    let q = FaceParams { clearance_z: 1.005, ..p(Some(1.5), Some(1.0)) };
+    let t = run(&q);
+    assert_eq!(levels(&t), vec![0.0]);
+    assert_eq!(plunges(&t), vec![(1.005, 0.0)]);
+    let q = FaceParams { clearance_z: 0.005, ..p(Some(1.5), Some(0.0)) };
+    refuses(&q, "Face levels are too close to post as distinct heights");
+    assert_eq!(plunges(&run(&FaceParams { clearance_z: 0.01, ..q })), vec![(0.01, 0.0)]);
+}
+
+#[test]
+fn stepdown_must_advance_at_the_actual_coordinate_without_a_deeper_bite() {
+    let stock = 1e16;
+    for step in [1.0, 1.5] {
+        let q = FaceParams { clearance_z: stock + 8.0, cut_z: stock - 10.0, ..p(Some(step), Some(stock)) };
+        refuses(&q, "Face stepdown cannot advance by the requested depth at this Z");
+    }
+}
+
+#[test]
+fn face_depth_inputs_refuse_non_finite_values_and_a_span_that_overflows() {
+    refuses(&p(Some(f64::NAN), Some(1.0)), "parameters must be finite");
+    refuses(&p(Some(0.5), Some(f64::INFINITY)), "parameters must be finite");
+    refuses(&p(Some(0.0), Some(1.0)), "stepdown must be positive");
+    let q = FaceParams { clearance_z: f64::MAX, cut_z: -f64::MAX, ..p(Some(1.0), Some(f64::MAX)) };
+    refuses(&q, "Face stepdown material span must be finite");
 }

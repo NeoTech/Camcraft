@@ -14,6 +14,14 @@ use crate::tools::catalog;
 
 const TOOL: &str = "EM-1000-4FL";
 
+thread_local! {
+    static SKIP_FACE_FEED_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn skip_salt() -> bool {
+    SKIP_FACE_FEED_SALT.with(std::cell::Cell::get)
+}
+
 fn world() -> World {
     let world = crate::world::new_world();
     let mut h = History::default();

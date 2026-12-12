@@ -4,15 +4,86 @@
 //! public machining handbooks (stepped depth cuts, rapid to a feed
 //! height over the material); our own model.
 
-use super::face::FaceParams;
+use super::face::{FaceParams, GenError, MAX_PASSES, pass_budget};
 use crate::cl::{MoveKind, PathBuilder};
 use crate::geometry::Point3;
 
-/// Stock stands over the face by more than one stepdown, so a stepdown
-/// with no Top Z stages from the stock top (#6549). A stock top at or
-/// under the face, or an unknown one, keeps the one level.
-pub(super) fn auto_staged(p: &FaceParams, stepdown: f64) -> bool {
-    stepdown > 0.0 && p.stock_top.is_some_and(|t| t.is_finite() && t - p.cut_z > stepdown)
+// Match the separation margin used by `ring_zig` for surviving post
+// rounding. Four-decimal inch words are 0.00254 mm per axis. The margin
+// exceeds a whole rounding cell, even when the working frame is tilted.
+const MIN_LEVEL_GAP: f64 = 0.01;
+const STEP_ROUNDOFF: f64 = 1e-12;
+
+const FIRST_LEVEL_CLEARANCE: &str = "clearance plane not above the first cut level";
+
+/// Bound the first bite by the material top and every later bite by the
+/// preceding cut. The validated explicit Top Z is the bound if stock is
+/// unknown. With stock above Top Z, retain the first cut at Top Z only
+/// when that bite fits the stepdown (#2004).
+pub(super) fn levels(p: &FaceParams) -> Result<Vec<f64>, GenError> {
+    let Some(step) = p.stepdown else {
+        if p.clearance_z <= p.cut_z {
+            return Err(GenError::Invalid(FIRST_LEVEL_CLEARANCE.into()));
+        }
+        return Ok(vec![p.cut_z]);
+    };
+    let material = match (p.top_z, p.stock_top) {
+        (Some(top), Some(stock)) => top.max(stock),
+        (Some(top), None) | (None, Some(top)) => top,
+        (None, None) => return Err(GenError::Invalid("Face stepdown needs a stock top or an explicit Top Z".into())),
+    };
+    let span = material - p.cut_z;
+    if !span.is_finite() {
+        return Err(GenError::Invalid("Face stepdown material span must be finite".into()));
+    }
+    pass_budget("stepdown", span.max(0.0), step)?;
+    let mut z = if let Some(top) = p.top_z.filter(|&top| top < material) {
+        if material - top - step > step * STEP_ROUNDOFF {
+            return Err(GenError::Invalid("Face stock above Top Z exceeds the first stepdown".into()));
+        }
+        top
+    } else {
+        next_level(material, p.cut_z, step)?
+    };
+    if p.clearance_z <= z {
+        return Err(GenError::Invalid(FIRST_LEVEL_CLEARANCE.into()));
+    }
+    if p.clearance_z < material {
+        return Err(GenError::Invalid("Face clearance plane below the staged material top".into()));
+    }
+    check_level_gap(p.clearance_z, z)?;
+    let mut zs = Vec::new();
+    for _ in 0..MAX_PASSES as usize {
+        zs.push(z);
+        if z == p.cut_z {
+            return Ok(zs);
+        }
+        let next = next_level(z, p.cut_z, step)?;
+        check_level_gap(z, next)?;
+        z = next;
+    }
+    Err(GenError::Invalid("Face stepdown needs too many passes".into()))
+}
+
+fn next_level(z: f64, bottom: f64, step: f64) -> Result<f64, GenError> {
+    if z - bottom - step <= step * STEP_ROUNDOFF {
+        return Ok(bottom);
+    }
+    let next = z - step;
+    let bite = z - next;
+    // Allow ordinary subtraction roundoff relative to the requested bite,
+    // while refusing a rung that stalls or jumps at a large absolute Z.
+    if !next.is_finite() || bite <= 0.0 || bite - step > step * STEP_ROUNDOFF {
+        return Err(GenError::Invalid("Face stepdown cannot advance by the requested depth at this Z".into()));
+    }
+    Ok(next)
+}
+
+fn check_level_gap(upper: f64, lower: f64) -> Result<(), GenError> {
+    if upper - lower < MIN_LEVEL_GAP {
+        return Err(GenError::Invalid("Face levels are too close to post as distinct heights".into()));
+    }
+    Ok(())
 }
 
 /// Where the plunge to level `z` stops being a rapid (#6549): the plunge
@@ -27,9 +98,6 @@ pub(super) fn feed_stop(p: &FaceParams, z: f64, above: Option<f64>) -> f64 {
         (None, Some(t)) => t,
         (None, None) => return p.clearance_z,
     };
-    if !mat.is_finite() {
-        return p.clearance_z;
-    }
     (mat.max(z) + crate::approach::DEFAULT_PLUNGE_HEIGHT).min(p.clearance_z)
 }
 
