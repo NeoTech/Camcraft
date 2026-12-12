@@ -121,4 +121,3 @@ pub(super) fn drop_to(b: &mut PathBuilder, to: Point3, p: &FaceParams, stop: f64
     }
     b.push(MoveKind::Plunge, to, Some(p.plunge_feed));
 }
-

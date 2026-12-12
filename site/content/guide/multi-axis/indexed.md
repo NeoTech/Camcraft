@@ -112,7 +112,9 @@ clearance height is only 10 mm along that axis.
 The saved operation now sets the clearance height to 34 mm and Top Z to
 30 mm, with a 1.5 mm stepdown. In the operation's height reference, the
 highest corner of the stock is at 31.114 mm. The first cut removes at most
-1.114 mm of stock, and the clearance height is above that corner.
+1.114 mm of stock, and the clearance height is above that corner. The
+regenerated path still has **51 gouge warnings** where it crosses the
+protected finish surface.
 
 For a machining setup, set the clearance height above the stock and all
 fixtures. Align the tilted plane and its origin with the intended face,

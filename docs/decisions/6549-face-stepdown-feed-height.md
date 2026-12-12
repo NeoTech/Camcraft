@@ -32,6 +32,11 @@
 4. The project stamp writes a scoped Face salt. The pin
    `the_6549_salt_moves_a_face_stamp_and_no_other_kind` compares the old and
    new stamp for Face and an unrelated 3D Pocket.
+5. In the indexed guide, raise clearance and Top Z while keeping the stock
+   and stepdown. This keeps the first pass within the selected stepdown.
+   The guide identifies the screenshot as historical and shows the
+   regenerated warning count beside it. The saved setup and warning count
+   are pinned in `site/tests/test_guide_images.py`.
 
 **Why.** MCP and saved files can provide a stepdown alone. The stock top
 gives Face the material bound needed to honor it. A rounded-away level or
@@ -42,6 +47,8 @@ A feed height shortens the feed move through air above the material.
 with a sufficient stock bound. Using a configurable plunge height would
 add an approach parameter to the Face API and its callers. Guessing a depth
 when both height inputs are absent could exceed the requested stepdown.
+Increasing the indexed guide's stepdown would remove the original depth
+limit from the example.
 
 **Cost to change.** The level and feed-height rules live in `face_stage.rs`
 and the keep-out comparison lives in `face_keep.rs`. A change to generated
