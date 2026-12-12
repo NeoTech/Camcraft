@@ -37,6 +37,8 @@ pub mod model_link_watch;
 mod model_link_tests;
 #[cfg(test)]
 mod launch_file_tests;
+#[cfg(test)]
+mod law_floor_stock_tests;
 
 pub mod actions;
 pub mod play_precalc;
@@ -79,6 +81,8 @@ pub mod headless_gpu;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless_open;
 pub mod interact;
+mod interact_heights;
+mod state_history;
 pub(crate) mod sketch_overlay;
 mod height_display;
 mod height_memo;

@@ -155,6 +155,7 @@ pub fn ball(d: f64) -> Tool {
         diameter: d,
         corner_r: d * 0.5,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),
@@ -180,6 +181,7 @@ pub fn ball(d: f64) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 

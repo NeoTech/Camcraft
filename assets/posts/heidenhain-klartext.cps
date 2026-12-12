@@ -224,6 +224,11 @@ function onParameter(name, value) {
     case "PartShift":
       section.PartShift = turnNumbers(name, value, 3);
       return;
+    // #3372: a flat or ball tipped chamfer mill or a form mill - this
+    // post's TOOL DEF states one diameter and corner radius, not a tip.
+    case "ToolTipForm": case "ToolTipDiameter": case "ToolFormPreset":
+      refuse("a tip-formed tool (" + name + " " + value + ") is not supported: this post's TOOL DEF states only a diameter and a corner radius");
+      return;
     case "OperationKind":
     case "RetractPlane": case "TopOfStock":
     // #2769: the stock's shape describes the box already stated; this
