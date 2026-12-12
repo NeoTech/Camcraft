@@ -1838,13 +1838,16 @@ pub struct KindInfo {
 /// family sections and the page's type combo quote the same table the
 /// tree and the sheet already read - no second truth. `Family` (the
 /// two machine kinds, M5.2 stage A) is derived, not stored: Turning is
-/// the lathe's work, the four mill sections are the mill's, and a
+/// the lathe's work, the five mill sections are the mill's, and a
 /// mill-turn admits both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Mill2D,
     Mill3D,
     Drilling,
+    /// The probe's work (#6648): measuring cycles of a stylus that cuts
+    /// nothing and never spins (#6552) - not a hole cycle.
+    Probing,
     MultiAxis,
     Turning,
     /// The plasma table's work (#670): the torch's 2D through-cuts.
@@ -1863,10 +1866,11 @@ impl Section {
     /// The catalog's order, which is the ribbon's: the sections appear
     /// left to right in exactly this sequence, each one's kinds in the
     /// registry's own order (the row order is the product order).
-    pub const ORDER: [Section; 10] = [
+    pub const ORDER: [Section; 11] = [
         Section::Mill2D,
         Section::Mill3D,
         Section::Drilling,
+        Section::Probing,
         Section::MultiAxis,
         Section::Turning,
         Section::Plasma,
@@ -1882,6 +1886,7 @@ impl Section {
             Section::Mill2D => "Milling 2D",
             Section::Mill3D => "Milling 3D",
             Section::Drilling => "Drilling",
+            Section::Probing => "Probing",
             Section::MultiAxis => "Multi-axis",
             Section::Turning => "Turning",
             Section::Plasma => "Plasma",
@@ -1938,7 +1943,7 @@ impl Section {
 /// shows when any of its kinds is admitted by [`KindInfo::admits`] -
 /// the mill document's ribbon never shows a Turning section, a
 /// lathe's shows Drilling (the axial Drill, M13.5 A) and Turning, and
-/// a mill-turn shows all five. This is the hiding law's data (M6.2) -
+/// a mill-turn shows all six. This is the hiding law's data (M6.2) -
 /// the ribbon's darkening (M3.2 E) is retired because cells for work
 /// the steel cannot spin should not be there to darken. The command
 /// door's `family_gate` reads the same per-kind word.
@@ -2572,7 +2577,7 @@ impl KindInfo {
             // the stylus path (`operation::probe_op`), the cutting
             // laws stand down the way they do for the centre-line ride.
             mode: Mode::Engrave,
-            section: Section::Drilling,
+            section: Section::Probing,
             seed: seed_probe,
             tool_kinds: tk::PROBE,
         },
