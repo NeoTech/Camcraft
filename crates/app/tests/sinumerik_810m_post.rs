@@ -127,6 +127,10 @@ fn builtin_registration_and_machine_offer() {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, LoadMachine::builtin(&world, MACHINE_NAME).expect("mounts"));
+    // #6542: the mount selects the machine's post; a hand pick of Fanuc is kept and offered over.
+    assert_eq!(posting::post_of(&world), PostRef::Named(POST_NAME.into()));
+    assert!(posting::post_offer(&world).is_none());
+    h.execute(&world, camcraft_app::commands::SelectPost::new(&world, PostRef::Builtin).expect("pick Fanuc"));
     let offer = posting::post_offer(&world).expect("VMC-200 offers Siemens 810M");
     assert_eq!((&offer.post, offer.why), (&PostRef::Named(POST_NAME.into()), OfferWhy::Machine));
 }

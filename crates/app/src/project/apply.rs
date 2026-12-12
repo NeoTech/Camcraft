@@ -709,6 +709,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 .ok_or_else(|| corrupt(format!("unknown wcs-rotation choice {w:?}")))?,
         },
     };
+    // #6542: who chose the document's post; an unknown word reads as the inferred source.
+    let doc_post_source = super::post_source_dto::read(file.post_source.as_deref(), &super::post_source_dto::doc_ref(file.post.clone()));
     let mut doc_script = crate::schema::PostScriptOptions {
         by_post: file
             .post_options
@@ -830,17 +832,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // refusal is the net (`script_source` reads both, and both refuse
     // by name when gone).
     crate::posting::post_options_set(world, post_options);
+    crate::post_source::document_set(world, doc_post_source);
     crate::setup_post_options::script_document_set(world, doc_script);
     crate::posting::program_info_set(world, program);
-    crate::posting::post_set(
-        world,
-        &match file.post {
-            // #3537: a hidden alias name reads as the registry name it selects.
-            Some(PostDto::Named(name)) => crate::posting::aliases::current_ref(crate::schema::PostRef::Named(name)),
-            Some(PostDto::File(path)) => crate::schema::PostRef::File(path),
-            None => crate::schema::PostRef::Builtin,
-        },
-    );
+    crate::posting::post_set(world, &super::post_source_dto::doc_ref(file.post));
     // The theme is not the document's (#877): opening leaves the user's
     // preference as it is, whatever an older file's `theme` key says.
     // Opening lands the pins too - including the empty default, so a
@@ -1127,6 +1122,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     part_alignment,
                     machine,
                     post: sdto.post.as_ref().map(SetupPostDto::to_ref),
+                    // #6542: absent in every earlier file - a post of its own reads as a user pick.
+                    post_source: super::post_source_dto::setup(&sdto.post, sdto.post_source.as_deref()),
                     relative_to: sdto.relative_to.clone(),
                     stock_source,
                     post_options,

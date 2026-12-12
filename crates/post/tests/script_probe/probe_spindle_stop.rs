@@ -1,5 +1,6 @@
 //! #574: a touch probe section states its spindle stopped. After the
-//! probe's tool change and length offset, and before its first move,
+//! probe's tool change, and before its first move - a length-offset
+//! block with an axis word is a move (#6510 review) -
 //! every built-in mill post writes its dialect's spindle-stop word (M5 -
 //! Mazak too since #1411) - so a control whose tool change leaves the spindle
 //! turning (a manual change, a same-tool continuation) still brings the
@@ -87,15 +88,18 @@ fn is_motion(ws: &[String]) -> bool {
     })
 }
 
-/// (index of the last tool-change / length-offset block, index of the
-/// first motion block after it) in the program's lines. A `G53` block is
+/// (index of the tool-change block, index of the first motion block
+/// after it) in the program's lines. The span starts at the tool change
+/// itself, not at the length offset: a length-offset block that carries
+/// an axis word (Fanuc's `G00 G43 H99 Z50.`, #6320) is the section's
+/// first move and must follow the stop (#6510 review). A `G53` block is
 /// a straight-up retract in machine coordinates (Tormach's lift after the
 /// tool change, #1596), not the section's first move.
 fn preamble_span(stem: &str, lines: &[Vec<String>]) -> (usize, usize) {
     let anchor = lines
         .iter()
-        .rposition(|ws| ws.iter().any(|w| w == "T99" || w == "G43" || w == "H99" || w == "D99"))
-        .unwrap_or_else(|| panic!("{stem}: no tool change / length offset block"));
+        .position(|ws| ws.iter().any(|w| w == "T99"))
+        .unwrap_or_else(|| panic!("{stem}: no tool change block"));
     let first = (anchor + 1..lines.len())
         .find(|&i| is_motion(&lines[i]) && !lines[i].iter().any(|w| w == "G53"))
         .unwrap_or_else(|| panic!("{stem}: no motion after the tool change"));

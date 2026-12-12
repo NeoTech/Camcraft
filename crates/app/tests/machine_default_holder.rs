@@ -293,6 +293,7 @@ fn the_shipped_tormach_mills_state_their_mount() {
         ("tormach-770mx", "BT30", "BT30 ER20"),
         ("tormach-770mx-ml", "BT30", "BT30 ER20"),
         ("tormach-770mx-microarc4", "BT30", "BT30 ER20"),
+        ("tormach-770mx-microarc4-right", "BT30", "BT30 ER20"),
         ("tormach-1100mx", "BT30", "BT30 ER20"),
         ("tormach-1500mx", "BT30", "BT30 ER20"),
         ("tormach-770m", "TTS", "TTS ER20"),

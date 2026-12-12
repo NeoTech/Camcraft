@@ -2,16 +2,17 @@
 //! Sutherland-Hodgman polygon clipping. The cone/cylinder polyhedra
 //! enclose the real tool; support offsets enclose its complete sweep.
 //! Only the finite triangular prism of the requested chamfer is excused,
-//! and for a stretch that rides through a joint of its run (#5636) the
-//! prisms of the joined neighbours, never deeper than any of their
-//! chamfer planes.
+//! and for a stretch that rides through a joint of its run (#5636, #5943)
+//! the joined removal region in `deburr_region`.
 //! Provenance: elementary convex geometry and our own chamfer model.
 
 use crate::geometry::{Point3, Triangle};
 
 use super::avoid::{shank_hits_at, Shank};
 use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
-use super::facet_clip::{all_inside, covered_by_union, intersection, Plane};
+use super::deburr_region::BreakRegion;
+use super::deburr_station::Turn;
+use super::facet_clip::{intersection, Plane};
 
 const SIDES: usize = 32;
 const EPS: f64 = 1e-9;
@@ -73,13 +74,13 @@ pub(super) fn air_height(lean: &Lean, shank: Option<&Shank>, facets: &[Triangle]
 
 /// One break of the run that a joined stretch may also enter: the
 /// chamfer plane and the whole edge of a segment, in travel order.
-/// `joined` says that the next entry goes on from this one at their
-/// common vertex (`deburr_ride`).
+/// `joint` gives the turn kind into the next entry at their common
+/// vertex (`deburr_ride`).
 #[derive(Clone, Copy)]
 pub(super) struct Near {
     pub cr: Cross,
     pub edge: (Point3, Point3),
-    pub joined: bool,
+    pub joint: Option<Turn>,
 }
 
 /// Cut, entry and exit are checked separately with one constant pose.
@@ -289,86 +290,4 @@ fn in_section(q: Point3, cr: &Cross, s: f64, (p, end): (Point3, Point3)) -> Opti
 /// part of the requested chamfer and receives no exemption.
 fn in_break(q: Point3, cr: &Cross, s: f64, edge: (Point3, Point3)) -> bool {
     in_section(q, cr, s, edge).is_some_and(|(inside, along, len)| inside && along >= -EPS && along <= len + EPS)
-}
-
-/// The removal region of a joined stretch (#5636): the convex `above`
-/// halfspaces (not deeper than any neighbour chamfer plane) intersected with
-/// the non-convex union of each neighbour's finite removal prism and each
-/// joined corner zone. Proving `poly` is covered by subtracting every convex
-/// piece guarantees no obstacle interior spanning across an opening can be
-/// excused merely because its vertices touch wall prisms.
-struct BreakRegion {
-    above: Vec<Plane>,
-    pieces: Vec<Vec<Plane>>,
-}
-
-impl BreakRegion {
-    fn new(s: f64, near: &[Near]) -> Option<Self> {
-        let mut above = Vec::with_capacity(near.len());
-        let mut segs = Vec::with_capacity(near.len());
-        for k in near {
-            let (p, end) = k.edge;
-            let t = unit(sub(end, p))?;
-            let depth = k.cr.depth(s);
-            let chord = k.cr.chord(s);
-            let spread = 0.5 * chord / depth;
-            if ![depth, chord, spread].iter().all(|v| v.is_finite() && *v > 0.0) {
-                return None;
-            }
-            let neg_n = scale(k.cr.n, -1.0);
-            let below_plane = Plane { n: neg_n, d: dot(neg_n, p) + depth + EPS };
-            above.push(below_plane);
-            let n3 = add(k.cr.c, scale(k.cr.n, spread));
-            let n4 = add(scale(k.cr.c, -1.0), scale(k.cr.n, spread));
-            let section = [
-                below_plane,
-                Plane { n: k.cr.n, d: dot(k.cr.n, p) + EPS },
-                Plane { n: n3, d: dot(n3, p) + EPS },
-                Plane { n: n4, d: dot(n4, p) + EPS },
-            ];
-            segs.push((p, end, t, chord, section));
-        }
-        let mut pieces = Vec::with_capacity(near.len() * 3);
-        for &(p, end, t, _, section) in &segs {
-            let neg_t = scale(t, -1.0);
-            let mut prism = Vec::with_capacity(6);
-            prism.extend_from_slice(&section);
-            prism.push(Plane { n: neg_t, d: dot(neg_t, p) + EPS });
-            prism.push(Plane { n: t, d: dot(t, end) + EPS });
-            pieces.push(prism);
-        }
-        // Each joined corner ends one chord from the vertex, as the declared
-        // cap does (`cl::EdgeBreakVolume`), so a sharp reversal has no tongue.
-        // A wrapped closed span sets `joined` on its last entry too.
-        if near.len() >= 2 {
-            for (i, k) in near.iter().enumerate() {
-                if !k.joined {
-                    continue;
-                }
-                let j = (i + 1) % near.len();
-                let (_, end0, t0, chord0, sec0) = segs[i];
-                let (p1, _, t1, _, sec1) = segs[j];
-                let far = chord0 + EPS;
-                let neg_t0 = scale(t0, -1.0);
-                let neg_t1 = scale(t1, -1.0);
-                let slab = [
-                    Plane { n: neg_t0, d: dot(neg_t0, end0) + EPS },
-                    Plane { n: t0, d: dot(t0, end0) + far },
-                    Plane { n: t1, d: dot(t1, p1) + EPS },
-                    Plane { n: neg_t1, d: dot(neg_t1, p1) + far },
-                ];
-                for sec in [sec0, sec1] {
-                    let mut corner = Vec::with_capacity(8);
-                    corner.extend_from_slice(&sec);
-                    corner.extend_from_slice(&slab);
-                    pieces.push(corner);
-                }
-            }
-        }
-        Some(Self { above, pieces })
-    }
-
-    fn covers(&self, poly: &[Point3]) -> bool {
-        all_inside(poly, &self.above) == Some(true) && covered_by_union(poly, &self.pieces)
-    }
 }

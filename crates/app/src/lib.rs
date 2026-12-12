@@ -72,6 +72,8 @@ pub mod mesh_open;
 pub mod mesh_solids;
 // #3915: the SolidCraft face names of a model's facets.
 pub mod source_faces;
+// #6594: the B-rep faces and edges behind a STEP model's facets.
+pub mod brep_faces;
 pub mod model_vouch;
 pub mod operation;
 pub mod op_time;
@@ -80,6 +82,9 @@ pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #2070: the user post store and the read-only post preview service.
+pub mod post_preview;
+pub mod post_store;
 // #6239: the line on the old NC file in a post refusal.
 pub mod post_refusal_note;
 // #2950: the browser's own .mch and .cps files, kept for the session.
@@ -150,6 +155,8 @@ pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
+// #4476: hole patterns on the stock - the door of MCP and the Stock page.
+pub mod hole_pattern_op;
 mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;
@@ -158,6 +165,8 @@ pub mod setup_offsets;
 pub mod setup_align;
 // #343: each setup's own machine and post, and the one-mount law.
 pub mod setup_mount;
+// #6542: where a setup's post came from (machine, user or default).
+pub mod post_source;
 // #2410: the router options that a machine kind offers (UI and MCP).
 pub mod router_offer;
 // #870: the WCS origin said in words ("top of stock, front-left corner").

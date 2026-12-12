@@ -26,6 +26,7 @@ mod comp;
 mod cycle;
 mod edge_break;
 mod edge_volume;
+mod edge_volume_joint;
 mod frame;
 mod jet;
 mod moves;
@@ -65,3 +66,5 @@ pub use pose::{angles_to_axis, axis_to_angles, is_vertical, normalize_axis};
 mod tests;
 #[cfg(test)]
 mod plane_tests;
+#[cfg(test)]
+mod arc_chord_tests;
