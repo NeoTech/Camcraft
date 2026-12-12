@@ -66,6 +66,8 @@ pub struct GenJob {
     pub(super) picked_region: Option<Result<Region, GenError>>,
     pub(super) contour_sel:
         Option<Result<super::selection::SelectionGeometry, GenError>>,
+    /// #5621: the picked edge's own Z under each open 2D Chamfer run of `contour_sel`.
+    pub(super) chamfer_edge_z: Vec<Option<f64>>,
     /// #1864: resolved DXF sketch chains for `2D Contour` (takes precedence over
     /// `contour_sel` / `picked_region` when `src` selects sketch entities).
     pub(super) sketch_contour:
@@ -386,6 +388,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         (OpParams::LaserProfile(_), src @ SrcRef::Entity(_)) => super::laser_sketch::whole_profile(world, src),
         _ => None,
     };
+    let chamfer_edge_z = match (&op.params, &op.src, &contour_sel) {
+        (OpParams::Chamfer2D { .. }, SrcRef::Selection(items), Some(Ok((_, runs, _)))) => super::chamfer_edge_z::of_runs(world, setup, items, runs),
+        _ => Vec::new(),
+    };
     let slot_bound = match (&op.params, &op.src) {
         (OpParams::Slot { .. }, SrcRef::Selection(items)) if !items.is_empty() => Some(super::slot_pick::slot_bound_of(world, setup, items)),
         (OpParams::TrochoidalSlot { .. }, SrcRef::Selection(items)) if sketch_slot => Some(super::slot_pick::slot_bound_of(world, setup, items)),
@@ -588,6 +594,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         section_z,
         picked_region,
         contour_sel,
+        chamfer_edge_z,
         sketch_contour,
         sketch_mark,
         drive_chains,

@@ -33,7 +33,7 @@ pub(super) use super::layout::{
     hint, list_row, list_row_truncated, prop_row, radio_pair, small_button, small_button_enabled, text_row,
 };
 pub(super) use super::lead_page;
-pub(super) use super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
+pub(super) use super::op_tabs::{SEC_ACCURACY, SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
 pub(super) use super::params_page::Cx;
 
 /// Lead in/out combo items - the whole `Lead` vocabulary, index order
