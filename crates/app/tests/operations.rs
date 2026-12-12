@@ -21,6 +21,9 @@ mod finish_entry_refusal;
 mod hole_over_opening;
 #[path = "operations/coaxial_hole.rs"]
 mod coaxial_hole;
+// #4855: the swarf kinds' tolerance has a stated upper bound.
+#[path = "operations/swarf_tolerance_bound.rs"]
+mod swarf_tolerance_bound;
 #[path = "operations/chord_tolerance.rs"]
 mod chord_tolerance;
 #[path = "operations/flecs_module.rs"]
@@ -38,6 +41,9 @@ mod contour_finish;
 // #5978: a 2D Contour tab taller than the cut depth is refused.
 #[path = "operations/contour_tab_depth.rs"]
 mod contour_tab_depth;
+// #2539: the whole-model twin of `real_tip_contour.rs`.
+#[path = "operations/contour_whole_real_tip.rs"]
+mod contour_whole_real_tip;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 #[path = "operations/thread_bore_mouth.rs"]

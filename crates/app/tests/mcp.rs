@@ -130,6 +130,9 @@ mod multiaxis_deburr_rotary;
 // #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
 #[path = "mcp/multiaxis_deburr_range.rs"]
 mod multiaxis_deburr_range;
+// #4855: the swarf tolerance range listed.
+#[path = "mcp/swarf_tolerance_range.rs"]
+mod swarf_tolerance_range;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;

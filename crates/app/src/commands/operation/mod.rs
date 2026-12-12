@@ -25,6 +25,7 @@ mod meta;
 mod recipe;
 mod record_failure;
 mod regenerate;
+mod setup_order;
 
 pub(in crate::commands) use create::append_position;
 pub(in crate::commands) use gates::sketch_gate;
@@ -40,3 +41,4 @@ pub(crate) use geometry::valid_pick;
 pub use record_failure::RecordGenerationFailure;
 pub use meta::{MarkOperationReviewed, RenameOperation, ReorderOperation};
 pub use recipe::ApplyCutRecipe;
+pub use setup_order::ReorderSetup;

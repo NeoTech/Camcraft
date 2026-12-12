@@ -102,6 +102,7 @@ mod fold_card;
 mod fold_shots;
 mod issues_shots;
 mod double_click_pick;
+mod pick_toggle_deselect;
 mod compass;
 mod page_layout_fold;
 mod issues_card;
