@@ -853,13 +853,6 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                         && m.ends_with("no safe cutting room remains")
                             )
                     };
-                    // #4308: open runs take the finish sequence alone;
-                    // rings and runs in one pick list are not banded yet.
-                    if finish.is_some() && !runs.is_empty() && !region.is_empty() {
-                        return Err(GenError::Invalid(
-                            "the finish sequence cuts picked closed rings or picked open runs, not the two in one operation; pick one kind, or turn the finish sequence off".into(),
-                        ));
-                    }
                     let rings = |cp: &ContourParams| {
                         if region.is_empty() {
                             Ok(Toolpath::new(Vec::new()))
@@ -925,10 +918,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     let part_at = |z: f64| if keep_parts.is_empty() { Ok(None) } else { cut(&keep_parts, &[], z) };
                     let banded = finish.is_some() && !runs.is_empty();
                     if let Some(f) = finish.as_ref().filter(|_| banded) {
-                        // #4308: every run at one radial band, then the
-                        // next band. The gate above leaves no rings, no
+                        // #4308: every ring and run at one radial band,
+                        // then the next band. The finish gate leaves no
                         // tabs, no 'Do not touch' and no control comp here.
-                        path = machining2d::contour_finish_each(&cp, f, *finish_feed, |bp| {
+                        let run_band = |bp: &ContourParams| {
                             let mut band = Toolpath::new(Vec::new());
                             for run in &runs {
                                 let next = if part_solid {
@@ -946,7 +939,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                 }
                             }
                             Ok(band)
-                        })?;
+                        };
+                        path = if region.is_empty() {
+                            machining2d::contour_finish_each(&cp, f, *finish_feed, run_band)?
+                        } else {
+                            // The rings are planned band by band as above,
+                            // so their cross-band lead fence stays (#4303).
+                            let part = part_solid.then_some((&m_gen.facets[..], &m_gen.bodies[..]));
+                            machining2d::contour_finish_rings_runs(&region, part, &cp, f, *finish_feed, run_band)?
+                        };
                     }
                     let multi_items = !region.is_empty() || runs.len() > 1;
                     for run in runs.iter().filter(|_| !banded) {
@@ -1199,7 +1200,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 ),
                 (Some(r), Some(spec)) => machining2d::rest_pocket_avoid_with_relief(&region, pp, r, spec, corner_relief),
                 (None, Some(spec)) => {
-                    machining2d::pocket_avoid_entered_started(&region, pp, &holes, spec, corner_relief, *pass_start)
+                    machining2d::pocket_avoid_entered_started_on(
+                        &region,
+                        pp,
+                        &holes,
+                        spec,
+                        corner_relief,
+                        &super::pass_start_stock::pocket(*pass_start, stock_region.as_ref(), frame.as_ref(), stock_facets.as_deref(), &src, &params, &material),
+                    )
                 }
                 (Some(r), None) if from_ops => {
                     machining2d::rest_pocket_previous_with_relief(&region, pp, r, ahead_cols.as_ref(), corner_relief)
@@ -2150,7 +2158,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 .ok_or_else(|| unreached("multi-axis deburr params"))?;
             let obstacles = super::multiaxis_deburr_op::obstacle_facets(&fixture_names, &fixtures, mesh_steel, yaw_ctx.as_ref().map(|(yw, _)| yw), frame.as_ref());
             let bands = super::multiaxis_deburr_op::tool_bands(&steel_geom, &holder, spindle);
-            let path = super::multiaxis_deburr_op::ride(&m_gen.facets, &kp, &finishing3d::DeburrEdges { include, exclude }, &obstacles, &bands)?;
+            let path = super::multiaxis_deburr_op::ride(&m_gen.facets, &kp, &cutter, &finishing3d::DeburrEdges { include, exclude }, &obstacles, &bands)?;
             super::plunge_solid::audit_posed(
                 "Multi-Axis Deburr", tool.center_cutting, stock_facets.as_deref(), m_gen, frame.as_ref(), &path, d * 0.5,
             )?;
@@ -2956,6 +2964,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 Some(ls) => crate::multiaxis::axis_stated::judged_any_scoped(&material.facets, ls)?,
                 None => crate::multiaxis::axis::fit(&material.facets)?,
             };
+            // #6076: the sides' notes, closure and pose-safe walk (`side_chains::prepare`).
+            let (chains, side_notes) = super::side_chains::prepare(chains, &ax, d * 0.5);
             let axis = crate::multiaxis::AxisControl {
                 lead_deg: *lead_deg,
                 lag_deg: *lag_deg,
@@ -2999,7 +3009,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                      machine whose C turns without limit"
                 )));
             }
-            let path = crate::multiaxis::rotary_flow(&chains, &material.facets, &ax, &fp, &axis)?;
+            let mut path = crate::multiaxis::rotary_flow(&chains, &material.facets, &ax, &fp, &axis)?;
+            path.notes.extend(side_notes); // #6076: the sides and their closure, after the kernel's
             super::plunge_solid::audit_posed(
                 "Rotary Flow", tool.center_cutting, stock_facets.as_deref(), m_gen, frame.as_ref(), &path, d * 0.5,
             )?;
@@ -4656,6 +4667,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 )
                 .then_some(&material.facets[..])
                 .or((depth_law == DepthLaw::Section).then_some(&material.facets[..])),
+                // #5617: setup stock solid for milling hidden-rest (when its fidelity is known).
+                stock_model: judged_stock.filter(|_| stock_fidelity_known),
                 tool: &geom,
                 // The op's real tip for the solid law (M13.7).
                 cutter: Some(cutter),
@@ -5073,6 +5086,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // The local facets: the path is local here, and
                 // the depth law reads the part in the same frame.
                 model: (depth_law == DepthLaw::Section).then_some(&m_gen.facets[..]),
+                stock_model: None,
                 tool: &geom,
                 // The op's real tip for the solid law (M13.7).
                 cutter: Some(cutter),

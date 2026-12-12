@@ -48,6 +48,7 @@ pub(super) fn judge(
     cx: &VerifyContext,
     rest: &Rest,
     chord_tol: f64,
+    acquit_ceiling: Option<f64>,
     warns: &mut Vec<Warning>,
     stats: &mut ReachStats,
 ) {
@@ -139,6 +140,7 @@ pub(super) fn judge(
         r,
         kerf_tol,
         grow,
+        acquit_ceiling,
         &points,
         &hits,
         warns,

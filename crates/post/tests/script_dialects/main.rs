@@ -30,10 +30,13 @@ mod grbl_reverse_spindle;
 mod haas_classic_control;
 mod haas_feed_decimal_point;
 mod haas_feed_refusal;
+mod haas_lathe_dialect;
+mod haas_lathe_refusals;
 mod haas_source_header; // the program names its source project, its sha256 and the post
 mod heidenhain_arc_centre;
 mod heidenhain_block_form;
 mod heidenhain_helix;
+mod klartext_header_wrap;
 mod lathe_gcode_system;
 mod lathe_live_feed_cap;
 mod lathe_post_refusals;
@@ -43,12 +46,15 @@ mod mach4_feed_decimals;
 mod mach4_post;
 mod mach4_safe_start;
 mod mazak_feed_mode;
+mod mazak_guards;
 mod mazak_spindle_words;
 mod plasma_resume;
 mod sinumerik_810m_post;
 mod tinyg_realtime_comments;
+mod tip_comments; // #3372: the tool comment of a tip-formed tool says its tip
 mod tormach_coolant;
 mod tormach_post;
 mod tormach_same_tool;
+mod tormach_same_tool_spindle; // #6139: the same tool, speed and direction run on
 mod tormach_stop_tool;
 mod tormach_traverse_clearance;

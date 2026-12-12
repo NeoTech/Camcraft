@@ -23,6 +23,7 @@ pub(super) fn close_moves(
     r: f64,
     kerf_tol: f64,
     grow: f64,
+    acquit_ceiling: Option<f64>,
     points: &[Vec<(Point2, f64)>],
     hits: &[MoveHits],
     warns: &mut Vec<Warning>,
@@ -30,12 +31,28 @@ pub(super) fn close_moves(
     shanked_part: &mut Vec<usize>,
 ) {
     let cap = SolidCap::of(cx.cap_solids, cx.model_excess);
+    // #6433: the lowest start of a band wider than the tool.
+    let min_above = groups
+        .iter()
+        .flatten()
+        .filter(|b| b.2 > 0.0 && b.1 > r)
+        .map(|b| b.0)
+        .fold(f64::INFINITY, f64::min);
     for (i, m) in path.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid {
             continue;
         }
         let pts = &points[i];
         let lean = m.axis.filter(|a| !is_upright(a));
+        // #6433: an upright move whose wider bands all stay at or above the
+        // prior ceiling. A leaning move is never acquitted.
+        let acquitted_by_prior = lean.is_none()
+            && acquit_ceiling.is_some_and(|ceil| {
+                min_above.is_finite()
+                    && pts
+                        .iter()
+                        .all(|&(_, z)| z.is_finite() && z + min_above >= ceil)
+            });
         let mut reported: Option<bool> = None;
         let mut enclosure: Option<(bool, f64)> = None;
         for (bands, band_hits) in groups.iter().zip(hits[i].groups.iter()) {
@@ -48,7 +65,12 @@ pub(super) fn close_moves(
                     continue;
                 };
                 let mut hit = band_hit;
+                // The overhang backstop adds a stock conviction only where
+                // no sample of any plane hit. Skip it only when
+                // `acquit_reach_by_prior` will unconditionally acquit this
+                // whole move against the same prior grid (#6433).
                 if matches!(hit, Slot::Open)
+                    && !acquitted_by_prior
                     && pts.iter().any(|&(p, z)| {
                         let (upto, partial) = reach_cut(m, i, p, z);
                         let (pc, h0) = (

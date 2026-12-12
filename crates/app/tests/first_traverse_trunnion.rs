@@ -96,6 +96,7 @@ fn face() -> OpParams {
         cut_z: Height::fixed(9.0),
         top_z: None,
         stepdown: None,
+        floor_stock: 0.0,
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
