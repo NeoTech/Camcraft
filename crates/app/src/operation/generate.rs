@@ -1801,6 +1801,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             gap_link,
             waterlines,
             pass_start,
+            boundary_pass,
+            boundary_feed,
             ..
         } => {
             // Ball jurisdiction: the rings are the tangent locus of a
@@ -1928,6 +1930,16 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let link_ceil = super::finish_links::LinkCeiling::of(&mut verify_prior, d * 0.5, stock_top_z);
             let run = |fp: &Finish3DParams| -> Result<Toolpath, GenError> {
                 let whole = match fp.pattern {
+                // #5591: the boundary pass rides the plain Parallel raster;
+                // a start or exit pick would move the corner it starts at.
+                _ if *boundary_pass && !seam.is_empty() => {
+                    return Err(GenError::Invalid(
+                        "the 3D Finish boundary pass starts at the raster's own first corner - clear the start and exit points, or turn the boundary pass off".into(),
+                    ));
+                }
+                _ if *boundary_pass => {
+                    finishing3d::parallel_with_boundary(drive, fp, *direction_angle, boundary_feed.unwrap_or(*feed))?
+                }
                 _ if !seam.is_empty() => {
                     let (t, ends) = finishing3d::finish_seamed(drive, fp, *direction_angle, &seam)?;
                     seamed_ends.set(ends);

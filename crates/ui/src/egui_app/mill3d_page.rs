@@ -159,7 +159,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, pass_start, picks: _,
+            chord_tolerance, pass_start, picks: _, boundary_pass, boundary_feed,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -399,6 +399,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
                 prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
                 check_row(ui, "Climb milling", climb);
+                super::finish3d_boundary_row::rows(ui, u, *pattern, boundary_pass, boundary_feed, *feed);
             }
         }
         _ => {}

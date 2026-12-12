@@ -152,6 +152,8 @@ fn finish() -> OpParams {
         gap_link: camcraft_app::finishing3d::GapLink::Jump,
         waterlines: true,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 

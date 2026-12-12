@@ -87,6 +87,8 @@ fn finish(chord_tolerance: Option<f64>, top: f64, bottom: f64, stepover: Option<
         gap_link: camcraft_app::finishing3d::GapLink::Jump,
         waterlines: true,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 

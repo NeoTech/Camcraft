@@ -236,6 +236,8 @@ pub(super) fn build_3d_world() -> World {
         waterlines: true,
         pass_start: camcraft_app::machining2d::PassStart::Auto,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     });
     world
 }
