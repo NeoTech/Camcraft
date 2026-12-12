@@ -203,13 +203,15 @@ pub(super) fn apply_add(
 }
 
 /// Build the `EditOperationParams` command for `edit_operation`, including
-/// the `#3476` wrapped-kind suggestion on error (#5802).
+/// the `#3476` wrapped-kind suggestion on error (#5802). `spindle_rpm` is
+/// the override that the same call sets or clears (#5172); `None` keeps it.
 pub(super) fn build_edit_patch(
     env: &Env,
     current: &OpParams,
     name: &str,
     key: &str,
     patch: &Value,
+    spindle_rpm: Option<Option<f64>>,
 ) -> Result<EditOperationParams, String> {
     let named_entry = patch.as_object().is_some_and(|p| p.contains_key("entry"));
     let next = super::edit::patched(current, patch).map_err(|error| {
@@ -233,5 +235,9 @@ pub(super) fn build_edit_patch(
         format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
     })?;
     super::stepover_unread::refuse_unread(&next, patch)?;
-    EditOperationParams::with_named_entry(&env.world, key, next, named_entry).map_err(cmd_err)
+    match spindle_rpm {
+        Some(rpm) => EditOperationParams::with_params_and_spindle_rpm(&env.world, key, next, rpm, named_entry),
+        None => EditOperationParams::with_named_entry(&env.world, key, next, named_entry),
+    }
+    .map_err(cmd_err)
 }

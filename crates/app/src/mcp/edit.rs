@@ -8,7 +8,8 @@
 
 #[path = "edit_params.rs"]
 mod params;
-use params::{fields_of, merged_key_context};
+use params::{corner_relief_kept, fields_of, merged_key_context, opt_in_kept, pass_start_kept, split_spindle_rpm};
+pub(super) use params::merge;
 
 use super::nested_keys::lost;
 use super::tools::{opt_str, req_str};
@@ -148,60 +149,6 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     Ok(next)
 }
 
-fn probe_kept(key: &str, fields: &Map<String, Value>, k: &str, val: Value) -> bool {
-    let mut probe = fields.clone();
-    probe.insert(k.to_owned(), val);
-    project::params_from_json(&json!({ key: probe }))
-        .map(|p| fields_of(&p).contains_key(k))
-        .unwrap_or(false)
-}
-
-/// True when `key` has an opt-in field `k`: a true (boolean) or positive
-/// (number) probe survives the typed round-trip. A boolean flag must come
-/// back `true`. A misspelled key never does.
-fn opt_in_kept(key: &str, fields: &Map<String, Value>, k: &str, boolean: bool) -> bool {
-    let mut probe = fields.clone();
-    probe.insert(
-        k.to_owned(),
-        if boolean { Value::Bool(true) } else { Value::from(1.0) },
-    );
-    project::params_from_json(&json!({ key: probe }))
-        .map(|p| {
-            let back = fields_of(&p);
-            if boolean {
-                back.get(k) == Some(&Value::Bool(true))
-            } else {
-                back.contains_key(k)
-            }
-        })
-        .unwrap_or(false)
-}
-
-fn corner_relief_kept(key: &str, fields: &Map<String, Value>) -> bool {
-    probe_kept(key, fields, "corner_relief", json!({ "kind": "dogbone" }))
-}
-
-/// True when the kind `key` has the `pass_start` field (#3316): a value
-/// off `auto` survives the typed round-trip.
-fn pass_start_kept(key: &str, fields: &Map<String, Value>) -> bool {
-    probe_kept(key, fields, "pass_start", json!("outside"))
-}
-
-pub(super) fn merge(target: &mut Value, patch: &Value) {
-    match (target, patch) {
-        (Value::Object(t), Value::Object(p)) => {
-            for (k, v) in p {
-                if v.is_null() {
-                    t.remove(k);
-                } else {
-                    merge(t.entry(k.clone()).or_insert(Value::Null), v);
-                }
-            }
-        }
-        (t, p) => *t = p.clone(),
-    }
-}
-
 pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let catalog = opt_str(a, "catalog")?;
     let (default_name, tool) = match (catalog, a.get("definition")) {
@@ -280,15 +227,24 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         // an explicit params patch below still wins.
         crate::cutting_rows::seed_feed_for_tool(&env.world, &mut params, &t);
     }
-    let named_entry = a.get("params").and_then(Value::as_object).is_some_and(|p| p.contains_key("entry"));
+    let mut spindle_rpm = None;
+    let mut named_entry = false;
     if let Some(patch) = a.get("params") {
-        params = patched(&params, patch)?;
-        super::stepover_unread::refuse_unread(&params, patch)?;
+        let (rpm, rest) = split_spindle_rpm(patch)?;
+        spindle_rpm = rpm.flatten();
+        named_entry = rest.as_object().is_some_and(|p| p.contains_key("entry"));
+        if !rest.as_object().is_some_and(|m| m.is_empty()) {
+            params = patched(&params, &rest)?;
+            super::stepover_unread::refuse_unread(&params, &rest)?;
+        }
     }
-    let cmd = CreateOperation::with_named_entry(&env.world, &name, tool, src, params, named_entry).map_err(cmd_err)?;
+    let cmd = CreateOperation::with_spindle_rpm(&env.world, &name, tool, src, params, spindle_rpm, named_entry).map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
+    if let Some(rpm) = spindle_rpm {
+        out["spindle_rpm"] = json!(rpm);
+    }
     if let Some(act) = after {
         out["after"] = json!(act);
     }
@@ -306,15 +262,29 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     }
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
-    let pcmd = patch
-        .map(|p| super::program_entry_tools::build_edit_patch(env, &op.params, name, &key, p))
-        .transpose()?;
+    // #5172: a patch of only `spindle_rpm` keeps the stamp; any other field
+    // goes through the params edit door with the override beside it.
+    let pcmd = match patch {
+        None => None,
+        Some(p) => {
+            let (spindle_rpm, rest) = split_spindle_rpm(p)?;
+            if rest.as_object().is_some_and(|m| m.is_empty())
+                && let Some(next_rpm) = spindle_rpm
+            {
+                Some(EditOperationParams::with_spindle_rpm(&env.world, &key, next_rpm).map_err(cmd_err)?)
+            } else {
+                Some(super::program_entry_tools::build_edit_patch(env, &op.params, name, &key, &rest, spindle_rpm)?)
+            }
+        }
+    };
     super::program_entry_tools::apply_edit(env, pcmd, &key, after)?;
     let updated = model::operation_of(&env.world, &e);
     let params = updated.as_ref().map(|o| project::params_to_json(&o.params));
+    let status = crate::operation::status_of(&env.world, &e);
     let mut out = json!({
         "operation": key,
-        "status": "stale",
+        "status": crate::script::api::st_str(status),
+        "spindle_rpm": updated.as_ref().and_then(|o| o.spindle_rpm),
         "params": params,
         "after": updated.as_ref().map(|o| o.after),
     });

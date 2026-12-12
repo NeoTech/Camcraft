@@ -20,6 +20,7 @@ mod gates;
 mod gates_heights;
 mod generate;
 mod geometry;
+mod spindle_gate;
 mod meta;
 mod recipe;
 mod record_failure;
