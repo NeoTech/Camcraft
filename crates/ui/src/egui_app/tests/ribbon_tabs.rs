@@ -205,7 +205,8 @@ fn at_600_points_every_milling_tab_is_reachable() {
 #[test]
 fn at_600_points_every_mill_turning_tab_is_reachable() {
     use camcraft_app::machine::Kind;
-    assert_eq!(tabs_for(Kind::MillTurn).len(), 8);
+    // #6648: the Probe tab joined the mill-turn's row (8 -> 9).
+    assert_eq!(tabs_for(Kind::MillTurn).len(), 9);
     every_tab_is_reachable(Kind::MillTurn, 600.0);
     assert!(every_tab_is_reachable(Kind::MillTurn, 360.0) > 0, "some tab moved into the overflow list");
 }
