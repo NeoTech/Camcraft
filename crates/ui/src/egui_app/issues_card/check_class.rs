@@ -120,7 +120,7 @@ mod tests {
             Warning::Crossing { .. } => 0,
             Warning::Gouge { .. } => 1,
             Warning::ShankHit { .. } => 2,
-            Warning::ShankEnclosure { .. } => 31,
+            Warning::ShankEnclosure { .. } => 32,
             Warning::SweepHit { .. } => 3,
             Warning::RapidInStock { .. } => 4,
             Warning::RapidInPart { .. } => 5,
