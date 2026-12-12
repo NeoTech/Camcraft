@@ -12,14 +12,15 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use crate::egui_app::test_harness::Harness;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, ImportModel, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, ImportModel, SetSetupMachine, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
+use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
+use camcraft_app::stock_sim::CARRY_MACHINE_CHANGE_REFUSAL;
 
 use crate::state::State;
 
@@ -138,17 +139,20 @@ fn picking_what_setup1_leaves_shows_the_incoming_stock_and_undoes() {
 
 #[test]
 fn a_refused_carry_disables_the_option_with_its_reason() {
+    // #404: Setup2 turns the part over (a different hold carries by
+    // default) on its own machine - the body never crosses a machine
+    // change (any turn carries since #5435).
     let mut state = two_setups();
-    let skew = AlignPartToSetup::angles(&state.world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees about Z");
-    state.history.execute(&state.world, skew);
+    let flip = AlignPartToSetup::preset(&state.world, "Setup2", AlignPreset::FlipX).expect("flip");
+    state.history.execute(&state.world, flip);
+    let other = SetSetupMachine::builtin(&state.world, "Setup2", "Tormach 770M").expect("Setup2's own machine");
+    state.history.execute(&state.world, other);
     let mut h = harness(state);
     h.run();
     let carried =
         h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some("What Setup1 leaves behind"));
-    assert!(carried.accesskit_node().is_disabled(), "a turn the lattice cannot carry cannot be picked");
-    assert!(h.query_by_label_contains(CARRY_TURN_REFUSAL).is_some(), "the reason is named on the page");
-    // #866: the page says which turn and what to do about it.
-    assert!(h.query_by_label_contains("'Setup2' holds the part turned X 0°, Y 0°, Z 30° from how 'Setup1' holds it").is_some());
+    assert!(carried.accesskit_node().is_disabled(), "a carry across a machine change cannot be picked");
+    assert!(h.query_by_label_contains(CARRY_MACHINE_CHANGE_REFUSAL).is_some(), "the reason is named on the page");
     assert!(h.query_by_label_contains("To go on, choose \"Its own stock\" for this setup").is_some(), "what to do");
     h.get_by_label("Its own stock (the Stock node)").click();
     h.run();
