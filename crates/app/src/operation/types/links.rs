@@ -4,7 +4,7 @@
 //! parameter model over standard CAM link strategies (`camcraft_motion`'s
 //! `links.rs` names the sources); no vendor material.
 
-use crate::links::{FeedStart, Links};
+use crate::links::{FeedStart, Link, Links};
 
 use super::params::OpParams;
 
@@ -92,7 +92,8 @@ impl OpParams {
     /// Whether the operation's `links` values and feed-start target are sane.
     #[must_use]
     pub(super) fn links_sane(&self) -> bool {
-        self.links().is_none_or(|l| l.validate().is_ok()) && self.feed_start_refusal().is_none()
+        self.links().is_none_or(|l| l.validate().is_ok() && (l.level != Link::Auto || matches!(self, Self::Contour { .. })))
+            && self.feed_start_refusal().is_none()
     }
 
     /// Only 2D Contour and Pocket apply a stated feed start; only 2D Pocket
@@ -107,6 +108,13 @@ impl OpParams {
         }
         if !matches!(self, Self::Pocket { .. }) {
             links.approach.retract_feed = None;
+        }
+        // #6548: the Auto level link steps closed 2D Contour rings down in
+        // place where proved, and lifts to clearance elsewhere; the
+        // generators read Clearance and the flag.
+        links.approach.stay_down_closed = links.level == Link::Auto && matches!(self, Self::Contour { .. });
+        if links.level == Link::Auto {
+            links.level = Link::Clearance;
         }
         links
     }
