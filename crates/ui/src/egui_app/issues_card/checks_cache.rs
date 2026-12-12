@@ -1,6 +1,7 @@
 //! The Checks rows' cache (#5504, review of #5700; the #2238 frame-cost
 //! rule in `crates/ui/AGENTS.md`). The machine's limit check walks every
-//! move, so the rows are computed only when their inputs change. The key
+//! move and the collision row may run the stock sim (#6238), so the rows
+//! are computed only when their inputs change. The key
 //! is the inputs themselves, read cheaply each frame: for each operation
 //! its name, state word, stored generation stamp, warning counts and the
 //! live work offset the machine check judges it in (the WCS index, origin
@@ -79,6 +80,9 @@ pub(crate) struct ChecksCache {
     /// The Stale rows' warning lines (#6185): the same owner, no new field
     /// on `State`.
     pub(crate) stale_lines: super::stale_lines::StaleLines,
+    /// The trunnion and rotary refusal rows (#6185): one slot, replaced when
+    /// the edit revision moves.
+    pub(crate) setup_refusals: super::setup_refusals::SetupRefusals,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,

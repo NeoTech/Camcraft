@@ -5,7 +5,9 @@
 //! never shown as passed: a check passes only when it judged every
 //! operation (each has a current toolpath) and found nothing. The results
 //! read the warnings that each generation stored on its toolpath (the same
-//! laws the post gate runs) and the machine's limit check
+//! laws the post gate runs), the gate's stock-sim clause for a collision
+//! row that would pass (#6238: a gouge only the sim finds is stored on no
+//! toolpath) and the machine's limit check
 //! (`posting::machine_checks`, the status line's machine vote). The post
 //! gate itself stays the one binding verdict; this tab never lifts it.
 //! Provenance: our own code, specced from the revD mockups of 2026-11-29
@@ -149,6 +151,31 @@ fn from_hits(check: Check, hits: &[String], p: &Paths, what: &str) -> CheckRow {
     }
 }
 
+/// #6238: a collision row that would pass is judged by the post gate's
+/// stock-sim clause too (`posting::sim_clause`, the same run the gate
+/// reads), as the stored warnings never carry a gouge only the sim finds.
+/// A refusal the sim could not judge did not run; any other refusal (a
+/// gouge, a cut into a kept part) fails the row with the gate's own text.
+/// The sim runs only here, when every operation is judged and clean, and
+/// only when the cached rows' inputs change (`checks_cache`).
+fn with_sim(state: &State, row: CheckRow) -> CheckRow {
+    if row.verdict != Verdict::Passed {
+        return row;
+    }
+    let check = row.check;
+    let sim = camcraft_app::posting::sim_clause(&state.world);
+    match sim.problem {
+        Some(p) if p.starts_with(camcraft_app::posting::NOT_JUDGED) => {
+            CheckRow { check, verdict: Verdict::DidNotRun, cause: format!("The post gate refuses: {p}.") }
+        }
+        Some(p) => CheckRow { check, verdict: Verdict::Failed, cause: format!("The post gate refuses: {p}.") },
+        None => match sim.not_judged {
+            Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
+            None => row,
+        },
+    }
+}
+
 /// The machine travel row: the machine's limit check over the program.
 fn travel_row(state: &State, p: &Paths) -> CheckRow {
     let check = Check::Travel;
@@ -200,7 +227,7 @@ fn setups_without_machine(state: &State) -> (usize, usize) {
 /// The three rows, in order.
 pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
     let p = paths(state);
-    let collision = from_hits(Check::Collision, &p.collision, &p, "collision");
+    let collision = with_sim(state, from_hits(Check::Collision, &p.collision, &p, "collision"));
     let travel = travel_row(state, &p);
     let fixture = if p.fixture.is_empty() && setups_without_machine(state).0 > 0 {
         CheckRow { check: Check::Fixture, verdict: Verdict::DidNotRun, cause: "No machine: no fixture to check against.".to_owned() }

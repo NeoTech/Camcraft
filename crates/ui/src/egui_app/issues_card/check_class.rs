@@ -62,7 +62,8 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::EntryStandIn { .. }
         | Warning::PlungeIntoStock { .. }
         | Warning::StandInDive { .. }
-        | Warning::EngagementExceeded { .. } => CheckClass::Advisory,
+        | Warning::EngagementExceeded { .. }
+        | Warning::RestMaterialLeft { .. } => CheckClass::Advisory,
     }
 }
 
@@ -105,6 +106,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::StandInDive { at: 0, dives: 1 },
         Warning::RapidNotJudged { at: 0 },
         Warning::RestUnformed { at: 0, mm: 0.4 },
+        Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
     ]
 }
 
@@ -149,6 +151,7 @@ mod tests {
             Warning::StandInDive { .. } => 29,
             Warning::RapidNotJudged { .. } => 30,
             Warning::RestUnformed { .. } => 31,
+            Warning::RestMaterialLeft { .. } => 32,
         }
     }
 

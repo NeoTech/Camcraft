@@ -234,6 +234,7 @@ The program starts in inches, changes to T1 and makes the first index:
 (Tormach 770MX + microARC 4)
 G20 G17 G90 G91.1 G94 G40 G49 G80
 G64 P0.001
+(SETUP: Setup1)
 (OPERATION: Flat A-90 - SLOT - G54)
 G17 G90 G54 G40 G49 G80
 (T1 EM 1/4 - FLAT END MILL D0.25)

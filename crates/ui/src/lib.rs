@@ -37,6 +37,8 @@ pub mod model_link_watch;
 mod model_link_tests;
 #[cfg(test)]
 mod launch_file_tests;
+#[cfg(test)]
+mod law_floor_stock_tests;
 
 pub mod actions;
 pub mod play_precalc;
@@ -79,6 +81,8 @@ pub mod headless_gpu;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless_open;
 pub mod interact;
+mod interact_heights;
+mod state_history;
 pub(crate) mod sketch_overlay;
 mod height_display;
 mod height_memo;
@@ -108,6 +112,8 @@ pub mod path_lines;
 // #2261: the filled direction arrows of a cached path.
 mod path_arrows;
 pub(crate) mod path_overlay;
+// #6441: the stale-path read behind the heights key's label.
+mod path_stale;
 pub mod overlay_parts;
 pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;
