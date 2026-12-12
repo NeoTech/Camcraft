@@ -85,7 +85,13 @@ fn add_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let cmd = CreateSetup::new(&env.world, opt_str(a, "name")?, opt_str(a, "datum_from")?).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     env.history.execute(&env.world, cmd);
-    Ok(json!({ "setup": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }))
+    Ok(json!({
+        "setup": name,
+        "active": setup::active(&env.world),
+        "setups": setup::names(&env.world),
+        "stock_source": crate::setup_stock::effective(&env.world, &name).map(crate::setup_stock::StockSource::word),
+        "stock_source_description": crate::setup_stock::describe(&env.world, &name),
+    }))
 }
 
 fn activate_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -253,7 +259,7 @@ fn set_setup_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
     Ok(json!({
         "setup": name,
         "post": own.as_ref().map(crate::posting::post_ref_label),
-        "own_post": own.is_some(),
+        "own_post": own.is_some(), "post_source": crate::post_source::view(w, Some(name.as_str())),
         "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(w, Some(&name))),
     }))
 }
@@ -308,7 +314,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let post_offer = super::post_offer_view::offer_view(&env.world, offered.as_deref());
     Ok(json!({
         "setup": target,
-        "post_offer": post_offer,
+        "post_offer": post_offer, "post_source": crate::post_source::view(&env.world, offered.as_deref()), "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(&env.world, offered.as_deref())),
         "machine": m.as_ref().map(|m| m.model.clone()),
         "path": (!path.is_empty()).then_some(path),
         // #828: the holder system and the holder new tools start with.

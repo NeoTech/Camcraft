@@ -61,15 +61,24 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         coarse
     };
     // #5455: a setup that states its WCS origin from its rotary pivot steps
-    // above shared geometry: a file with it is v97.
+    // above shared geometry (v97).
     let holds_wcs_from_pivot =
         entities.iter().filter_map(|entity| entity.setup.as_ref()).any(|setup| setup.wcs_from_pivot.is_some());
-    let wcs = if holds_wcs_from_pivot { geometry.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { geometry };
+    let pivot =
+        if holds_wcs_from_pivot { geometry.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { geometry };
+    // #4718: nonzero floor stock steps above each earlier conditional step,
+    // the WCS-from-pivot step included: a file with all of them is v98.
+    let holds_floor_stock = entities
+        .iter()
+        .filter_map(|entity| entity.operation.as_ref())
+        .any(|operation| operation.params.has_nonzero_floor_stock());
+    let floor = if holds_floor_stock { pivot.max(FLOOR_STOCK_PROJECT_VERSION) } else { pivot };
     // #5172: a per-operation spindle speed override steps above every other
-    // step: a file with it is v98, whatever other keys it holds.
+    // step, floor stock included: a file with it is v99, whatever other keys
+    // it holds.
     let holds_op_spindle_rpm =
         entities.iter().filter_map(|entity| entity.operation.as_ref()).any(|op| op.spindle_rpm.is_some());
-    if holds_op_spindle_rpm { wcs.max(super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION) } else { wcs }
+    if holds_op_spindle_rpm { floor.max(super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION) } else { floor }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

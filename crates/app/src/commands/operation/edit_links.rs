@@ -1,19 +1,14 @@
-//! Operation tool and source link retargeting (`EditOperationLinks`).
-//!
-//! Provenance: our own domain model, split from `commands/operation/edit.rs`
-//! to keep source files under 400 lines.
+//! Operation tool/source link retargeting command (split from `commands/operation/edit.rs`).
 
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{self, SrcRef};
+use crate::operation::SrcRef;
 use crate::schema::Operation;
 
 use super::edit::validate_spindle_rpm;
-use super::gates::{
-    area_gate, heights_gate, rotary_radial_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate,
-};
+use super::gates::{area_gate, heights_gate, rotary_radial_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
 
 /// Retarget an operation (tool or source). Same staleness story as a
 /// parameter edit: the cache survives, the stamp drops.
@@ -35,6 +30,9 @@ impl EditOperationLinks {
         };
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        if let Some(why) = prev.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         let mut next = Operation {
             stamp: None,
             ..prev.clone()
@@ -51,6 +49,9 @@ impl EditOperationLinks {
                 // seeds the op's milling feed; #2598: a Drill or Thread
                 // op takes the new tool's stated feed (same undo step).
                 if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
+                    // #5172: a tool that spins no spindle drops the
+                    // operation's speed override; a spinning tool must
+                    // accept the override that the operation keeps.
                     if !crate::posting::spins_spindle(t.kind) {
                         next.spindle_rpm = None;
                     } else if let Some(rpm) = next.spindle_rpm {
@@ -90,7 +91,7 @@ impl EditOperationLinks {
             rotary_radial_gate(world, prev.setup.as_deref(), &src, &next.params)?;
             area_gate(world, prev.setup.as_deref(), &src, &next.params)?;
             if !next.area.do_not_touch.is_empty()
-                && let Some(why) = operation::avoid_overlap_issue(
+                && let Some(why) = crate::operation::avoid_overlap_issue(
                     world,
                     &next.area.do_not_touch.picks,
                     Some(&src),

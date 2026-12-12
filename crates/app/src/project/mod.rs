@@ -109,10 +109,18 @@ mod area;
 pub use area::*;
 mod file;
 pub use file::*;
-// #5172: the per-operation spindle speed step (v98).
+mod floor_stock_version;
+pub use floor_stock_version::FLOOR_STOCK_PROJECT_VERSION;
+mod corner_relief_dto;
+pub use corner_relief_dto::*;
+// #5172: the per-operation spindle speed step (v99).
 mod op_spindle_version;
 pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 mod pick_dto;
+mod post_source_dto;
+mod wcs_flip_dto;
+pub use wcs_flip_dto::WcsFlipDto;
+pub use post_source_dto::PostDto;
 pub use pick_dto::*;
 mod params;
 pub use params::*;

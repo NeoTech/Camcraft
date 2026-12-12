@@ -411,15 +411,11 @@ pub(super) fn emit_rings_seamed(
                         return Err(s.blocked_start(z_tip));
                     }
                     let n = poly.len() - 1; // poly[n] == poly[0]
-                    let stride = (n / 256).max(1);
-                    for i in (stride..n).step_by(stride) {
-                        if !blocked(&poly[i]) {
-                            poly[..n].rotate_left(i);
-                            poly[n] = poly[0];
-                            entry = poly[0];
-                            walk = fit_arcs(&poly, chord_budget(p));
-                            break;
-                        }
+                    if let Some(i) = (1..n).find(|&i| !blocked(&poly[i])) {
+                        poly[..n].rotate_left(i);
+                        poly[n] = poly[0];
+                        entry = poly[0];
+                        walk = fit_arcs(&poly, chord_budget(p));
                     }
                 }
             }

@@ -239,10 +239,14 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         }
     }
     let cmd = CreateOperation::with_spindle_rpm(&env.world, &name, tool, src, params, spindle_rpm, named_entry).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
+    super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
     if let Some(rpm) = spindle_rpm {
         out["spindle_rpm"] = json!(rpm);
+    }
+    if let Some(act) = after {
+        out["after"] = json!(act);
     }
     clearance_warning(env, &name, &mut out);
     Ok(out)
@@ -251,47 +255,38 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
 pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     let key = find_op(env, name)?;
-    let patch = a.get("params").ok_or("\"params\" is required")?;
+    let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
+    let patch = a.get("params");
+    if patch.is_none() && after.is_none() {
+        return Err("\"params\" or \"after\" is required".into());
+    }
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
-    let (spindle_rpm, rest) = split_spindle_rpm(patch)?;
-    let rest_empty = rest.as_object().is_some_and(|m| m.is_empty());
-    let named_entry = rest.as_object().is_some_and(|p| p.contains_key("entry"));
-    if rest_empty && let Some(next_rpm) = spindle_rpm {
-        let cmd = EditOperationParams::with_spindle_rpm(&env.world, &key, next_rpm).map_err(cmd_err)?;
-        env.history.execute(&env.world, cmd);
-    } else {
-        let next = patched(&op.params, &rest).map_err(|error| {
-            // #3476: suggest only a lossless, matching-kind patch that the edit door accepts.
-            // Constructing the command validates it; only history.execute changes the job.
-            let tagged = project::params_to_json(&op.params);
-            let Some(fields) = tagged.as_object().and_then(|t| t.keys().next())
-                .and_then(|kind| rest.as_object().filter(|p| p.len() == 1)?.get(kind))
-                .filter(|fields| fields.is_object()) else { return error; };
-            let Ok(next) = patched(&op.params, fields) else { return error; };
-            let explicit_entry = fields.as_object().is_some_and(|p| p.contains_key("entry"));
-            if EditOperationParams::with_named_entry(&env.world, &key, next, explicit_entry).is_err() {
-                return error;
+    // #5172: a patch of only `spindle_rpm` keeps the stamp; any other field
+    // goes through the params edit door with the override beside it.
+    let pcmd = match patch {
+        None => None,
+        Some(p) => {
+            let (spindle_rpm, rest) = split_spindle_rpm(p)?;
+            if rest.as_object().is_some_and(|m| m.is_empty())
+                && let Some(next_rpm) = spindle_rpm
+            {
+                Some(EditOperationParams::with_spindle_rpm(&env.world, &key, next_rpm).map_err(cmd_err)?)
+            } else {
+                Some(super::program_entry_tools::build_edit_patch(env, &op.params, name, &key, &rest, spindle_rpm)?)
             }
-            let call = json!({ "name": name, "params": fields });
-            format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
-        })?;
-        super::stepover_unread::refuse_unread(&next, &rest)?;
-        let cmd = match spindle_rpm {
-            Some(next_rpm) => EditOperationParams::with_params_and_spindle_rpm(&env.world, &key, next, next_rpm, named_entry),
-            None => EditOperationParams::with_named_entry(&env.world, &key, next, named_entry),
         }
-        .map_err(cmd_err)?;
-        env.history.execute(&env.world, cmd);
-    }
-    let live_op = model::operation_of(&env.world, &e);
-    let params = live_op.as_ref().map(|o| project::params_to_json(&o.params));
+    };
+    super::program_entry_tools::apply_edit(env, pcmd, &key, after)?;
+    let updated = model::operation_of(&env.world, &e);
+    let params = updated.as_ref().map(|o| project::params_to_json(&o.params));
     let status = crate::operation::status_of(&env.world, &e);
     let mut out = json!({
         "operation": key,
         "status": crate::script::api::st_str(status),
-        "spindle_rpm": live_op.and_then(|o| o.spindle_rpm),
+        "spindle_rpm": updated.as_ref().and_then(|o| o.spindle_rpm),
         "params": params,
+        "after": updated.as_ref().map(|o| o.after),
     });
     clearance_warning(env, &key, &mut out);
     Ok(out)
@@ -356,7 +351,7 @@ fn history_state(env: &Env) -> Value {
 }
 
 pub(super) fn undo(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    if !env.history.undo(&env.world) {
+    if !env.history.try_undo(&env.world)? {
         return Err("nothing to undo".into());
     }
     let mut out = history_state(env);
