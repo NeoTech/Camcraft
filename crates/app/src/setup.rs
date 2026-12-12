@@ -335,3 +335,12 @@ pub fn next_setup_name(world: &World) -> Option<String> {
         .then_some(name)
     })
 }
+
+/// The non-empty pallet name a setup sits on (#5556), or `None` when unstated.
+#[must_use]
+pub fn pallet(world: &World, name: &str) -> Option<String> {
+    def_of(world, name)
+        .and_then(|d| d.pallet)
+        .map(|p| p.trim().to_owned())
+        .filter(|p| !p.is_empty())
+}

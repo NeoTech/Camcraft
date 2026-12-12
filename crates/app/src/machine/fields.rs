@@ -173,7 +173,7 @@ pub(crate) fn heads(v: &Value) -> Vec<String> {
 /// stations, Coolant codes, Live-tool codes, Units.
 #[must_use]
 pub fn groups(raw: &Value) -> Vec<FieldGroup> {
-    use FieldKind::{Number as N, Text as T};
+    use FieldKind::{Bool as B, Number as N, Text as T};
     let s = |x: &str| x.to_owned();
     let mut out = Vec::new();
 
@@ -186,6 +186,7 @@ pub fn groups(raw: &Value) -> Vec<FieldGroup> {
     if let Some(f) = g.group.fields.last_mut() {
         f.choices = post_choices(raw, &f.value);
     }
+    g.add(s("Pallet changer"), s("controller.pallet_changer (true/false)"), s("/controller/pallet_changer"), B, &[s("controller.pallet_changer")]);
     out.push(g.group);
 
     let axes = axes_with_pointers(raw);

@@ -74,6 +74,8 @@ pub mod setup_trunnion;
 // #5455: a setup's stated WCS origin from its rotary pivot.
 pub mod setup_wcs_pivot;
 pub mod setup_workholding;
+// #5556: a setup's pallet name for pallet-changer M60 transitions.
+pub mod setup_pallet;
 pub mod sheet_job;
 // #3406: part-in-spindle mode and table tool stations.
 pub mod part_in_spindle;
@@ -200,6 +202,7 @@ pub use setup_nose::SetSetupNoseToAxis;
 pub use setup_trunnion::SetSetupTrunnion;
 pub use setup_wcs_pivot::SetSetupWcsFromPivot;
 pub use setup_workholding::SetSetupWorkholdingRpm;
+pub use setup_pallet::SetSetupPallet;
 pub use sheet_job::SetSheetJob;
 pub use part_in_spindle::{SetPartInSpindle, SetTableStation};
 pub use face_to_size::{FaceToSize, FaceToSizeSpec};

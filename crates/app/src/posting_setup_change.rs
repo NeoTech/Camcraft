@@ -50,22 +50,29 @@ fn stop_of(world: &World) -> Option<AfterOperation> {
     }
 }
 
-/// Fold the setup-change stops into `afters` (the program's posted
-/// after-actions, `program_entry::posted_afters`). Returns, per operation
-/// that ends a setup, the name of the setup its mount runs next - what
-/// [`ask`] writes into its stream. `by_post` groups the mounts as the
-/// post that reads the streams does (`setup_mount::program_mounts`). A
-/// Go home at a setup change is refused by name.
+#[derive(Default)]
+pub(super) struct Changes {
+    pub(super) setup: HashMap<String, String>,
+    pub(super) pallet: HashMap<String, String>,
+}
+
+/// Fold the setup-change stops and pallet changes (#5556) into `afters`
+/// (the program's posted after-actions, `program_entry::posted_afters`).
+/// Returns, per operation that ends a setup, the name of the setup its
+/// mount runs next and any pallet change - what [`ask`] writes into its
+/// stream. A Go home at a setup or pallet change is refused by name.
 pub(super) fn fold(
     world: &World,
     ops: &[(String, Entity)],
     afters: &mut HashMap<String, AfterOperation>,
     by_post: bool,
-) -> Result<HashMap<String, String>, String> {
-    let mut out = HashMap::new();
-    let Some(stop) = stop_of(world) else {
+) -> Result<Changes, String> {
+    let mut out = Changes::default();
+    let o = crate::setup_post_options::in_force(world);
+    if o.per_op || o.between_setups == BetweenSetups::FilePerSetup {
         return Ok(out);
-    };
+    }
+    let stop = stop_of(world);
     // Each op's effective setup and the mount (one file) it posts in,
     // program order.
     let mounts = crate::setup_mount::program_mounts(world, by_post);
@@ -88,38 +95,54 @@ pub(super) fn fold(
         if next == setup {
             continue;
         }
+        let pallet_now = crate::setup::pallet(world, setup);
+        let pallet_next = crate::setup::pallet(world, next);
+        let pallet_change = pallet_now != pallet_next;
+        if stop.is_none() && !pallet_change {
+            continue;
+        }
         let now = afters.get(name).copied().unwrap_or_default();
-        let merged = match (now, stop) {
-            (AfterOperation::GoHome, _) => {
-                let label = model::operation_label(world, name, e);
-                return Err(format!(
-                    "{label} ends with Go home, and the program changes to setup '{next}' after it, which needs a pause for the re-clamp - \
-                     the post writes one after-action there: set the operation to Pause (M0), or choose Run straight on or One file per setup under Between setups"
-                ));
-            }
-            (AfterOperation::ProgramStop, _) | (_, AfterOperation::ProgramStop) => AfterOperation::ProgramStop,
-            _ => stop,
-        };
-        afters.insert(name.clone(), merged);
-        out.insert(name.clone(), next.clone());
+        if now == AfterOperation::GoHome {
+            let label = model::operation_label(world, name, e);
+            return Err(format!(
+                "{label} ends with Go home, and the program changes to setup '{next}' after it, which needs a pause for the re-clamp - \
+                 the post writes one after-action there: set the operation to Pause (M0), or choose Run straight on or One file per setup under Between setups"
+            ));
+        }
+        if let Some(stop) = stop {
+            let merged = match now {
+                AfterOperation::ProgramStop => AfterOperation::ProgramStop,
+                _ => stop,
+            };
+            afters.insert(name.clone(), merged);
+        }
+        out.setup.insert(name.clone(), next.clone());
+        if pallet_change {
+            out.pallet.insert(name.clone(), pallet_next.unwrap_or_default());
+        }
     }
     Ok(out)
 }
 
-/// Write the setup change into the stream of the operation `name` that
-/// ends a setup: `PARAM SetupChange "<next setup>"`, just ahead of its
+/// Write the setup/pallet change into the stream of the operation `name`
+/// that ends a setup: `PARAM SetupChange "<next setup>"` and optional
+/// `PARAM PalletChange "<next pallet>"`, just ahead of its
 /// `PARAM AfterOperation` (the engine reads the pair), else ahead of its
 /// section.
-pub(super) fn ask(changes: &HashMap<String, String>, name: &str, records: &mut Vec<Record>) {
-    let Some(next) = changes.get(name) else {
-        return;
-    };
+pub(super) fn ask(changes: &Changes, name: &str, records: &mut Vec<Record>) {
     let at = records
         .iter()
         .position(|r| matches!(r, Record::Param { name, .. } if name == "AfterOperation"))
         .or_else(|| records.iter().position(|r| matches!(r, Record::Section { begin: true })))
         .unwrap_or(records.len());
-    records.insert(at, Record::Param { name: "SetupChange".into(), value: json!(next) });
+    let mut offset = 0;
+    if let Some(next) = changes.setup.get(name) {
+        records.insert(at + offset, Record::Param { name: "SetupChange".into(), value: json!(next) });
+        offset += 1;
+    }
+    if let Some(next_pallet) = changes.pallet.get(name) {
+        records.insert(at + offset, Record::Param { name: "PalletChange".into(), value: json!(next_pallet) });
+    }
 }
 
 /// The program's mounts split one per setup when the between-setups

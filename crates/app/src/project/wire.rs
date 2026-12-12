@@ -104,6 +104,7 @@ pub fn collect(world: &World) -> ProjectFile {
                         trunnion_pivot: d.trunnion_pivot,
                         work_datum: d.work_datum,
                         wcs_from_pivot: d.wcs_from_pivot,
+                        pallet: d.pallet.clone(),
                         order: d.order,
                     })
             } else {

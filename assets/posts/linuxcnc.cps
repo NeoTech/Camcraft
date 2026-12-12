@@ -124,6 +124,7 @@ var hopZ = null;           // #1028: the section's RetractPlane (its hop), null 
 var clearZ = null;         // #1614: the section's ClearancePlane, null when unstated
 var afterAsk = "";         // the section's PARAM AfterOperation, none when unstated
 var setupNext = "";        // the section's PARAM SetupChange: the setup the program changes to after it
+var palletNext = null;     // #5556: the section's PARAM PalletChange: next setup's pallet (null when none)
 var coolant = "";          // the M-code this section started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
 var sectionOpen = false;   // preamble written (a legacy .cl carries no SECTION)
@@ -549,6 +550,7 @@ function onParameter(name, value) {
   if (name === "Coolant") { coolantAsk = String(value || "flood"); return; }
   if (name === "AfterOperation") { afterAsk = String(value || ""); return; }
   if (name === "SetupChange") { setupNext = clean(value); return; }
+  if (name === "PalletChange") { palletNext = clean(value); return; }
   if (name === "WorkOffset" && value) wcsWord = offsetWord(value);
   else if (name === "OriginX" && has(value)) orgX = Number(value);
   else if (name === "OriginY" && has(value)) orgY = Number(value);
@@ -687,13 +689,30 @@ function endPreamble() {
 function afterOp() {
   var ask = afterAsk;
   var next = setupNext;
+  var pallet = palletNext;
   afterAsk = "";
   setupNext = "";
+  palletNext = null;
+  if (ask === "home") {
+    msg("a trip home is asked after the operation" + inOp() + " - the LinuxCNC post does not write one (the G28/G30 positions are the control's settings); set it to Pause (M0) or Continue");
+    return;
+  }
+  if (pallet !== null) {
+    if (typeof machine === "undefined" || !machine.palletChanger) {
+      msg("a pallet change is asked" + (next ? " before setup '" + next + "'" : "") + inOp() + " - the machine does not state controller.pallet_changer: true");
+      return;
+    }
+    liftZ();
+    var label = next ? next : "";
+    if (pallet) label = label ? label + " (pallet " + pallet + ")" : "pallet " + pallet;
+    if (label) block(["(MSG, PALLET CHANGE - NEXT: " + label + ")"]);
+    block(["M60"]);
+    loadedTool = null;       // the operator/shuttle stops at M60
+    return;
+  }
   if (!ask) return;
   if (ask !== "optional-stop" && ask !== "stop") {
-    msg(ask === "home"
-      ? "a trip home is asked after the operation" + inOp() + " - the LinuxCNC post does not write one (the G28/G30 positions are the control's settings); set it to Pause (M0) or Continue"
-      : "unknown after-operation ask " + ask);
+    msg("unknown after-operation ask " + ask);
     return;
   }
   if (next) {

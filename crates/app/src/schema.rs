@@ -599,6 +599,9 @@ pub struct SetupDef {
     pub trunnion_pivot: Option<[f64; 3]>,
     pub work_datum: Option<crate::setup_trunnion::WorkDatum>,
     pub wcs_from_pivot: Option<[f64; 3]>,
+    /// #5556: the pallet this setup sits on (e.g. `"1"` or `"A"`); consecutive
+    /// setups on different pallets trigger a pallet change (`M60` on LinuxCNC).
+    pub pallet: Option<String>,
     pub order: Option<u32>,
 }
 

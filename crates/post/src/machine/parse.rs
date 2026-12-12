@@ -87,6 +87,16 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
             ));
         }
     };
+    // #5556: optional pallet changer capability (`M60`).
+    m.pallet_changer = match v.pointer("/controller/pallet_changer") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(serde_json::Value::Bool(b)) => Some(*b),
+        Some(x) => {
+            return Err(format!(
+                "machine file: controller.pallet_changer must be true or false, not {x}"
+            ));
+        }
+    };
 
     m.post = super::post_name::parse_post_name(&v).map_err(|e| format!("machine file: controller.post: {e}"))?;
 

@@ -298,6 +298,11 @@ pub struct Machine {
     /// by name; `Bake` works on every machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordinate_rotation: Option<bool>,
+    /// #5556: whether the machine has a pallet changer (`controller.pallet_changer`),
+    /// e.g. LinuxCNC `M60` pallet shuttle between setups on different pallets.
+    /// Absent or false keeps a pallet change refused by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pallet_changer: Option<bool>,
     /// Installed controller and NC software release, exactly as recorded at the machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_identity: Option<super::ControllerIdentity>,

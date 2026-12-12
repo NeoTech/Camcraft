@@ -238,6 +238,11 @@ pub fn mirror(m: &crate::machine::Machine) -> Value {
     {
         o.insert("coordinateRotation".to_owned(), json!(true));
     }
+    if m.pallet_changer == Some(true)
+        && let Some(o) = out.as_object_mut()
+    {
+        o.insert("palletChanger".to_owned(), json!(true));
+    }
     if let Some(o) = out.as_object_mut() {
         super::machine_rotary::mirror_controller(m, o);
         super::machine_installation::mirror(m, o);
@@ -394,6 +399,12 @@ pub(super) fn flatten(m: &Value) -> Value {
         // whose lengths this door does not scale - a post then refuses
         // a marking-head mark by name.
         "markingHead": get(m, &["markingHead"]).filter(|h| h.is_object()).cloned().unwrap_or(Value::Null),
+        // #5556: whether the machine states a pallet changer (`controller.pallet_changer`).
+        "palletChanger": get(m, &["palletChanger"])
+            .or_else(|| get(m, &["controller", "pallet_changer"]))
+            .or_else(|| get(m, &["pallet_changer"]))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     });
     super::machine_installation::script_props(m, &mut props);
     props

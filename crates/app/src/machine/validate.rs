@@ -361,6 +361,15 @@ fn controller(v: &Value, out: &mut Vec<Refusal>) {
             format!("{x} must be true or false"),
         ));
     }
+    if let Some(x) = v
+        .pointer("/controller/pallet_changer")
+        .filter(|x| !x.is_null() && !x.is_boolean())
+    {
+        out.push(Refusal::new(
+            "controller.pallet_changer",
+            format!("{x} must be true or false"),
+        ));
+    }
     let Some(parts) = v.pointer("/controller/synced_configuration/parts").filter(|p| !p.is_null()) else {
         return;
     };
