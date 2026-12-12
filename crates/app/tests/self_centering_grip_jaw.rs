@@ -240,7 +240,14 @@ fn parallels_are_refused_under_a_grip_jaw_vise() {
     let np = fitted(&plain, &mut hp, &row(SC80));
     let ng = fitted(&gripped, &mut hg, &grip(&row(SC80), 3.0, 1.5));
     let under = |vise: String| AccessoryPlacement::UnderStockInVise { vise, above: 2.0 };
-    assert!(InsertAccessory::new(&plain, &par, None, under(np)).is_ok(), "a stepless vise takes parallels");
+    let cmd = InsertAccessory::new(&plain, &par, None, under(np)).expect("a stepless vise takes parallels");
+    let name = cmd.name().to_owned();
+    hp.execute(&plain, cmd);
+    let e = model::find_by_name(&plain, &name).expect("parallels");
+    let pair = model::entity_world_aabb(&plain, &e).expect("box");
+    let s = model::stock_world_aabb_for(&plain, None).expect("stock");
+    // #6129: its origin is midway between the jaws, not on a fixed face.
+    assert!((pair.min.y + pair.max.y - s.min.y - s.max.y).abs() < 1e-9, "centred under the stock: {pair:?} {s:?}");
     let err = InsertAccessory::new(&gripped, &par, None, under(ng)).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(err.contains("grip-jaw vise") && err.contains("parallels do not go under it"), "refused by name: {err}");
 }

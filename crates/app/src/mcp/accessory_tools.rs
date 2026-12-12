@@ -201,7 +201,7 @@ fn s_add() -> Value {
                 "description": "Where the accessory frame's origin goes [x, y, z] mm (default the origin)." },
             "rotation": { "type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
                 "description": "Unit quaternion [x, y, z, w] (default none)." },
-            "under_stock_in_vise": { "type": "string", "description": "Parallels only: a built-in vise's fixture name; fit the parallels under the stock in it (ignores position/rotation and the height)." },
+            "under_stock_in_vise": { "type": "string", "description": "Parallels only: a built-in vise's fixture name; fit the parallels centred under the stock in it (ignores position/rotation and the height). Refused when the stock is not between the vise's jaws." },
             "fit_to_stock": { "type": "boolean", "description": "Lathe chucks only: close the chuck on the setup's round stock (ignores position/rotation and the grip or collet bore)." },
             "above": { "type": "number", "description": "With under_stock_in_vise: how far the stock's top stands over the jaws, mm (default 6.35)." },
             "steps": { "type": "integer", "minimum": 1, "description": "step_block: the step count." },

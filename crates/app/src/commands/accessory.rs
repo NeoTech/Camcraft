@@ -124,7 +124,7 @@ fn fit_under_stock(
     let pose = model::transform_of(world, &entity).unwrap_or_default();
     let stock = model::stock_world_aabb_for(world, setup)
         .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?;
-    let fit = accessory::fit_parallels(&pose, vp.jaw_height, vp.opening, &stock, thickness, above)
+    let fit = accessory::fit_parallels(&pose, &vp, &stock, thickness, above)
         .map_err(|e| CommandError::Invalid(format!("parallels in '{vise}': {e}")))?;
     let fitted = Accessory::Parallels { height: fit.height, thickness, length, spacing: fit.spacing };
     let lift = MoveFixture::locating(world, vise, fit.vise)?;

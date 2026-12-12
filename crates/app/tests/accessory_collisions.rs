@@ -170,3 +170,63 @@ fn parallels_fitted_under_the_stock_lift_it_over_the_jaws() {
     let e = InsertAccessory::new(&world, &par, None, fit).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.contains("not a built-in vise"), "{e}");
 }
+
+/// A 100 x 60 x 20 stock and a vise turned 90 degrees about Z by hand: the
+/// screw runs along world x, the fixed jaw face stands at `face_x`, and the
+/// jaw width is centred at `along` in world y.
+fn turned_vise(face_x: f64, along: f64, opening: f64) -> (flecs_ecs::prelude::World, History, String) {
+    let (world, mut history) = face_world(20.0, 19.5);
+    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+    let p = vise::size("6 in").expect("6 in").half_open().with_opening(opening);
+    let q = std::f64::consts::FRAC_1_SQRT_2;
+    let at = Location { pos: Point3::new(face_x, along, 0.0), rot: [0.0, 0.0, q, q] };
+    let cmd = InsertVise::new(&world, &p, None, VisePlacement::At(at)).expect("vise");
+    let name = cmd.name().to_owned();
+    history.execute(&world, cmd);
+    (world, history, name)
+}
+
+fn under(vise: &str) -> AccessoryPlacement {
+    AccessoryPlacement::UnderStockInVise { vise: vise.to_owned(), above: 0.25 * IN }
+}
+
+/// #6129: the pair stands centred under the stock, not at the vise's own
+/// jaw centre or at half the jaw opening, so a through drill is clear.
+#[test]
+fn parallels_in_a_turned_vise_are_centred_under_the_stock() {
+    let par = Accessory::default_of("parallels").expect("parallels");
+    // Jaws closed on the stock and 30 mm off along the jaws; then the same
+    // with the moving jaw still 40 mm open.
+    for (along, opening) in [(30.0, 100.0), (30.0, 140.0), (-25.0, 100.0)] {
+        let (world, mut history, vise_name) = turned_vise(-50.0, along, opening);
+        let cmd = InsertAccessory::new(&world, &par, None, under(&vise_name)).expect("fits");
+        let name = cmd.name().to_owned();
+        history.execute(&world, cmd);
+        let pb = model::entity_world_aabb(&world, &model::find_by_name(&world, &name).expect("parallels")).expect("box");
+        assert!((pb.min.x + 50.0).abs() < 1e-9 && (pb.max.x - 50.0).abs() < 1e-9, "under both stock faces: {pb:?}");
+        assert!((pb.min.y + pb.max.y).abs() < 1e-9, "centred along the jaws: {pb:?}");
+        for x in [-40.0, 0.0, 40.0] {
+            let drill = vec![Move::new(MoveKind::Plunge, Point3::new(x, 0.0, 25.0), Point3::new(x, 0.0, -3.0), Some(100.0))];
+            assert_eq!(hits(&world, drill), Vec::<usize>::new(), "a through drill at x {x} is clear");
+        }
+    }
+}
+
+/// #6129: a vise that does not have the stock between its jaws gets no
+/// parallels - a pair placed there would stand where no steel can.
+#[test]
+fn parallels_are_refused_when_the_stock_is_not_between_the_jaws() {
+    let par = Accessory::default_of("parallels").expect("parallels");
+    for (face_x, along, opening, want) in [
+        // Turned about its own origin: the fixed jaw cuts through the stock.
+        (0.0, 30.0, 60.0, "into the fixed jaw"),
+        // The opening is narrower than the stock.
+        (-50.0, 0.0, 60.0, "into the moving jaw"),
+        // The jaws stand beside the stock.
+        (-50.0, 200.0, 100.0, "beside the jaws"),
+    ] {
+        let (world, _history, vise_name) = turned_vise(face_x, along, opening);
+        let e = InsertAccessory::new(&world, &par, None, under(&vise_name)).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(e.contains(want), "{want}: {e:?}");
+    }
+}
