@@ -78,23 +78,29 @@ fn invalid(msg: String) -> StockError {
 /// The tool's twin, or its refusal by name.
 fn twin_tool(tool: &SdfTool) -> Result<TwinTool, StockError> {
     let name = match tool {
-        SdfTool::Ball { .. } | SdfTool::Flat { .. } => None,
-        SdfTool::Shanked { .. } => Some("shanked ball"),
-        SdfTool::Taper { .. } => Some("taper"),
-        SdfTool::Drill { .. } => Some("drill"),
-        SdfTool::BullNose { .. } => Some("bull nose"),
+        SdfTool::Ball { .. }
+        | SdfTool::Flat { .. }
+        | SdfTool::Shanked { .. }
+        | SdfTool::Taper { .. }
+        | SdfTool::Drill { .. }
+        | SdfTool::BullNose { .. } => None,
+        // (an undercut: the level move's XY foot is not its nearest pose)
         SdfTool::Dovetail { .. } => Some("dovetail"),
         SdfTool::Lathe { .. } => Some("lathe"),
     };
     if let Some(n) = name {
         return Err(invalid(format!(
-            "the {n} tool has no f32 twin; only the ball and the flat end mill cut here"
+            "the {n} tool has no f32 twin; the ball, flat, shanked ball, taper, drill and bull nose cut here"
         )));
     }
     // The f64 gate checks the sizes (positive, finite) by name.
     match tool_kind(tool)? {
         ToolKind::Ball(r) => Ok(TwinTool::Ball { r }),
         ToolKind::Flat { r, flank } => Ok(TwinTool::Flat { r, flank }),
+        ToolKind::Shanked { r, shank } => Ok(TwinTool::Shanked { r, shank }),
+        ToolKind::Taper { r, cot } => Ok(TwinTool::Taper { r, cot }),
+        ToolKind::Drill { r, cot, flank } => Ok(TwinTool::Drill { r, cot, flank }),
+        ToolKind::Bull { r, corner, flank } => Ok(TwinTool::Bull { r, corner, flank }),
         _ => Err(invalid("the tool has no f32 twin".into())),
     }
 }
@@ -188,9 +194,11 @@ pub fn twin_work(moves: &[Move], tool: &SdfTool, meta: &LatticeMeta) -> Result<T
         }
         for &(p, q, extra) in &pieces {
             let sw = chord_sweep(&kind, up, p, q)?;
+            // the ball's and the shanked ball's chord is the CENTER path,
+            // every other tool's the TIP path (as `chord_sweep`)
             let (a, b) = match tt {
-                TwinTool::Ball { r } => ([p.x, p.y, p.z + r], [q.x, q.y, q.z + r]),
-                TwinTool::Flat { .. } => ([p.x, p.y, p.z], [q.x, q.y, q.z]),
+                TwinTool::Ball { r } | TwinTool::Shanked { r, .. } => ([p.x, p.y, p.z + r], [q.x, q.y, q.z + r]),
+                _ => ([p.x, p.y, p.z], [q.x, q.y, q.z]),
             };
             let n = u32::try_from(chords.len()).map_err(|_| invalid("too many chords in one batch".into()))?;
             chords.push(TwinChord { a, b, tool: tt, extra });

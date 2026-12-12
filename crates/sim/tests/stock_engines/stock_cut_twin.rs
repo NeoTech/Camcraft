@@ -73,6 +73,11 @@ fn arc_program() -> Vec<Move> {
 
 const BALL: SdfTool = SdfTool::Ball { r: 2.5 };
 const FLAT: SdfTool = SdfTool::Flat { r: 3.0, flank: 10.0 };
+// #2628: the other tools of revolution and the shanked ball
+const TAPER: SdfTool = SdfTool::Taper { r: 6.0, cot: 0.5 }; // a wide (127 degree) V-bit: enough deep cells
+const DRILL: SdfTool = SdfTool::Drill { r: 2.5, cot: 0.6, flank: 10.0 }; // about 118 degrees
+const BULL: SdfTool = SdfTool::BullNose { r: 3.0, corner: 1.0, flank: 10.0 };
+const SHANKED: SdfTool = SdfTool::Shanked { r: 2.5, shank: 10.0 };
 
 /// The f64 reference: the field's own cut, packed (f64 -> f32 rounds
 /// to nearest, which keeps order, so the one-sided bound stays exact).
@@ -133,6 +138,26 @@ fn the_flat_twin_never_removes_more_than_the_f64_cut() {
     parity(FLAT);
 }
 
+#[test]
+fn the_taper_twin_never_removes_more_than_the_f64_cut() {
+    parity(TAPER);
+}
+
+#[test]
+fn the_drill_twin_never_removes_more_than_the_f64_cut() {
+    parity(DRILL);
+}
+
+#[test]
+fn the_bull_twin_never_removes_more_than_the_f64_cut() {
+    parity(BULL);
+}
+
+#[test]
+fn the_shanked_twin_never_removes_more_than_the_f64_cut() {
+    parity(SHANKED);
+}
+
 /// The largest arc margin (`TwinChord::extra`) of the twin's chords
 /// for `moves`: the lag under the true arc is at most twice it.
 fn arc_slack(tool: &SdfTool, moves: &[Move]) -> f32 {
@@ -156,6 +181,16 @@ fn the_ball_twin_never_removes_more_than_the_f64_cut_of_an_arc() {
 fn the_flat_twin_never_removes_more_than_the_f64_cut_of_an_arc() {
     let moves = arc_program();
     parity_on(FLAT, &moves, arc_slack(&FLAT, &moves));
+}
+
+/// #2628: the arc margin bounds a pose's offset in the plane, which
+/// holds for every upright tool, so the other tools cut arcs too.
+#[test]
+fn the_other_twins_never_remove_more_than_the_f64_cut_of_an_arc() {
+    let moves = arc_program();
+    for tool in [TAPER, DRILL, BULL, SHANKED] {
+        parity_on(tool, &moves, arc_slack(&tool, &moves));
+    }
 }
 
 /// A level arc's pieces keep the sagitta budget: their margin is at
@@ -275,7 +310,8 @@ fn gpu_fixture(tool: SdfTool, name: &str, moves: &[Move], what: &str) -> String 
          # of crates/sim/tests/stock_engines/stock_cut_twin.rs, for the GPU kernel parity of #2627.\n\
          # Written by the_gpu_kernel_fixtures_match_the_twin; CAMCRAFT_BLESS=1 writes it again.\n\
          # f32 values are hex bit patterns. grid: dims cell cap. item: a b r flank margin\n\
-         # ball base lo hi. twin: FNV-1a 64 of the twin layer's bits (slot order, LE).\n\
+         # kind base lo hi cot corner shank. twin: FNV-1a 64 of the twin layer's bits\n\
+         # (slot order, LE).\n\
          # t: slot step from the last t line, f64 reference (texels off the floor).\n"
     );
     let [dx, dy, dz] = meta.dims;
@@ -285,16 +321,19 @@ fn gpu_fixture(tool: SdfTool, name: &str, moves: &[Move], what: &str) -> String 
         let v3 = |p: [f32; 3]| format!("{} {} {}", h(p[0]), h(p[1]), h(p[2]));
         let i3 = |p: [i64; 3]| format!("{} {} {}", p[0], p[1], p[2]);
         s += &format!(
-            "item {} {} {} {} {} {} {} {} {}\n",
+            "item {} {} {} {} {} {} {} {} {} {} {} {}\n",
             v3(t.a),
             v3(t.b),
             h(t.r),
             h(t.flank),
             h(t.margin),
-            u8::from(t.ball),
+            t.kind,
             i3(it.base.map(i64::from)),
             i3(it.lo.map(i64::from)),
             i3(it.hi.map(i64::from)),
+            h(t.cot),
+            h(t.corner),
+            h(t.shank),
         );
     }
     s += &format!("twin {fnv:016x}\n");
@@ -322,6 +361,12 @@ fn the_gpu_kernel_fixtures_match_the_twin() {
         (FLAT, "cut_twin_flat_2627", &lines, "the first three moves"),
         (BALL, "cut_twin_ball_arc_2628", &arcs, "the four XY arcs of arc_program"),
         (FLAT, "cut_twin_flat_arc_2628", &arcs, "the four XY arcs of arc_program"),
+        // #2628: the other tools on the same three lines (the bull's
+        // level and plunge closed forms and its ramp's golden section)
+        (TAPER, "cut_twin_taper_2628", &lines, "the first three moves"),
+        (DRILL, "cut_twin_drill_2628", &lines, "the first three moves"),
+        (BULL, "cut_twin_bull_2628", &lines, "the first three moves"),
+        (SHANKED, "cut_twin_shanked_2628", &lines, "the first three moves"),
     ] {
         let path = format!("{}/../gpu/tests/fixtures/{name}.txt", env!("CARGO_MANIFEST_DIR"));
         let text = gpu_fixture(tool, name, moves, what);
@@ -365,10 +410,9 @@ fn degenerate_input_refuses_with_a_clean_error() {
 #[test]
 fn every_other_tool_refuses_by_name() {
     let ok = [feed(p(2.0, 2.0, 5.0), p(9.0, 2.0, 5.0))];
-    refusal(&ok, &SdfTool::Shanked { r: 2.0, shank: 10.0 }, "shanked ball");
-    refusal(&ok, &SdfTool::Taper { r: 2.0, cot: 1.0 }, "taper");
-    refusal(&ok, &SdfTool::Drill { r: 2.0, cot: 0.6, flank: 10.0 }, "drill");
-    refusal(&ok, &SdfTool::BullNose { r: 3.0, corner: 1.0, flank: 10.0 }, "bull nose");
+    // #2628: an undercut, whose nearest pose on a level move is not the
+    // XY foot; the lathe is the field's own sweep
+    refusal(&ok, &SdfTool::Dovetail { r: 3.0, cot: 0.5, corner: 0.5, flank: 6.0 }, "dovetail");
 }
 
 /// The one-batch twin of the moves before `k` of each span, merged: the
@@ -436,9 +480,9 @@ fn an_op_without_a_twin_stays_on_the_field_by_name() {
     assert!(matches!(layer_tool(&ball, &stock), Ok(SdfTool::Ball { .. })));
     let flat = SimOp { ball: false, ..ball };
     assert!(matches!(layer_tool(&flat, &stock), Ok(SdfTool::Flat { .. })));
+    // #2628: a bull nose has a twin now
     let bull = SimOp { corner: Some(0.5), ..flat };
-    let err = layer_tool(&bull, &stock).expect_err("a bull nose").to_string();
-    assert!(err.contains("bull nose"), "{err}");
+    assert!(matches!(layer_tool(&bull, &stock), Ok(SdfTool::BullNose { .. })));
     // #2628: an XY arc has a twin now; an XZ arc stays on the field
     let xy = arc_program();
     assert!(matches!(layer_tool(&SimOp { moves: &xy, ..ball }, &stock), Ok(SdfTool::Ball { .. })));

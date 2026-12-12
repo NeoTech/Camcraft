@@ -36,7 +36,10 @@ pub use adapter::{device, device_for_test};
 pub use binning::{bin_twin, pad_boxes, plan, CellLists, GridSpec, PaddedBoxes, Plan};
 #[cfg(not(target_arch = "wasm32"))]
 pub use binning_gpu::{bin_facets, bin_on};
-pub use cut::{cut_cpu, cut_cpu_onto, CutGrid, CutInput, CutItem, CUT_BRICK, MAX_CUT_TEXELS};
+pub use cut::{
+    cut_cpu, cut_cpu_onto, CutGrid, CutInput, CutItem, CUT_BRICK, KIND_BALL, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_SHANKED,
+    KIND_TAPER, MAX_CUT_TEXELS,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use cut_gpu::{CutError, CutErrorKind, CutKernel, CUT_WAIT, ITEMS_PER_DISPATCH};
 #[cfg(not(target_arch = "wasm32"))]
