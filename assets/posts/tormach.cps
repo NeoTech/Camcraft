@@ -1658,6 +1658,26 @@ function onProbeResult() {
       block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
     }
   }
+  // #6143: a bore or a boss also reports its diameter error on each axis
+  // that two opposite touches measure, in the next #19n after the
+  // deviations: the trip span (High - Low) minus the nominal span. The
+  // nominal trips stand a ball diameter inside a bore's walls and outside
+  // a boss's, so the ball drops out and the value is the measured diameter
+  // minus the nominal one, in the program's unit. Reported only: no
+  // tolerance test, no offset write.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = probeAxis(z.Axis);
+    sizeVar.push(dev + axes.length + s);
+    block(["#" + sizeVar[s] + "=[[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]-" + fu(z.Span) + "]"]);
+  }
+  function sizeReports() {
+    for (var r = 0; r < sizes.length; r++) {
+      block(["(DEBUG, PROBE " + sizes[r].Axis + " DIA ERROR #" + sizeVar[r] + (inch ? " IN" : " MM") + ")"]);
+    }
+  }
   if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
     // in unrotated systems. With an XY rotation (R of G10 L2, parameter
@@ -1693,6 +1713,7 @@ function onProbeResult() {
       // in the program's own unit (the G20/G21 onOpen wrote).
       block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
     }
+    sizeReports();
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
@@ -1700,6 +1721,13 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
+    if (sizes.length > 0) {
+      // #4521: the preview interpreter has no trips, so its report is not shown.
+      var m = nextO();
+      block([m, "if", "[#<_task> EQ 1]"]);
+      sizeReports();
+      block([m, "endif"]);
+    }
     block(["(MSG, CHECK PROBE RESULT #" + dev + "..)"]);
     block(["M0"]);
     loadedTool = null;       // a probe check gives the operator access to the tool
