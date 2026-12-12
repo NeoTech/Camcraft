@@ -21,12 +21,16 @@
 //! the part, an edge the kerf never reaches - each is refused by name.
 
 mod emit;
+mod path_rules;
 mod plan;
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
+use crate::sheet::rules::PathRules;
 use crate::sheet::{nest, ContourFinish, Voice};
+
+pub use path_rules::rules_door;
 
 /// The tabs of a jet cut and the most one operation lays: the shared
 /// sheet tabs (#4585), under the name this module always gave them.
@@ -158,16 +162,33 @@ impl WaterjetParams {
 /// said in the notes): each lead and each lit move is judged against
 /// that part, never skipped.
 pub fn waterjet_profile(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &WaterjetParams) -> Result<Toolpath, GenError> {
+    waterjet_profile_ruled(loops, chains, part, p, &PathRules::default())
+}
+
+/// [`waterjet_profile`] under the path rules and action points (#5052):
+/// their feed factors slow the jet over the stretches they name. A THC
+/// lock, a named signal and any rule under G41/G42 are refused by name
+/// ([`rules_door`]).
+pub fn waterjet_profile_ruled(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    part: &Region,
+    p: &WaterjetParams,
+    rules: &PathRules,
+) -> Result<Toolpath, GenError> {
     p.door()?;
+    rules_door(rules, p.voice, p.control_comp)?;
     if loops.is_empty() && chains.is_empty() {
         return Err(GenError::Empty(format!("{}: no contour to cut", p.voice.who)));
     }
     let contours = nest::contours(loops, chains, part, p.voice)?;
     let order = nest::cut_order(&contours);
-    emit::cut(&contours, &order, part, p)
+    emit::cut(&contours, &order, part, p, rules)
 }
 
 #[cfg(test)]
 mod nest_part_tests;
+#[cfg(test)]
+mod rules_tests;
 #[cfg(test)]
 mod tests;

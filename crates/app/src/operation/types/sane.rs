@@ -144,16 +144,9 @@ impl OpParams {
                     let control = p.comp == super::PlasmaComp::Control;
                     p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
                 }),
-            OpParams::WaterjetProfile(p) => p
-                .tabs
-                .as_ref()
-                .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}"))),
-            OpParams::LaserProfile(p) => p
-                .tabs
-                .as_ref()
-                .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}"))),
+            // #5052: the tabs, the finish and the path rules, by name.
+            OpParams::WaterjetProfile(p) => p.refusal(),
+            OpParams::LaserProfile(p) => p.refusal(),
             // #4587: a band or a dwell the mark cannot mean.
             OpParams::CenterPunch(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }

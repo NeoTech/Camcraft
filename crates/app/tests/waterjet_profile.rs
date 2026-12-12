@@ -82,6 +82,7 @@ fn waterjet_op() -> WaterjetOp {
         linearize: None,
         picks: Default::default(),
         finish: Default::default(),
+        rules: Default::default(),
     }
 }
 
@@ -357,4 +358,20 @@ fn corner_loops_and_the_overcut_edit_undo_generate_and_round_trip() {
     assert!(why.contains("Waterjet Profile: the overcut must be zero or more"), "{why}");
     let why = refused(WaterjetOp { control_comp: true, finish, ..waterjet_op() });
     assert!(why.contains("Waterjet Profile: corner loops and the overcut are cut on the computer's kerf offset"), "{why}");
+}
+
+/// #5052: the path rules are in the op's stamp - a rule edit reads the
+/// cached cut stale - and an op with no rule keeps the stamp it had.
+#[test]
+fn waterjet_path_rules_enter_the_stamp_only_when_set() {
+    use camcraft_app::sheet::rules::{CornerRule, PathRules};
+    let (world, _) = waterjet_doc();
+    let src = SrcRef::Entity("plate".into());
+    let st = |p: WaterjetOp| camcraft_app::operation::current_stamp(&world, NOZZLE, &src, &OpParams::WaterjetProfile(p), "Jet1", None).expect("stamps");
+    let corner = |feed: f64| PathRules { corner: Some(CornerRule { angle: 100.0, feed, before: 1.0, after: 1.0, thc_lock: false }), ..PathRules::default() };
+    let plain = st(waterjet_op());
+    assert_eq!(plain, st(WaterjetOp { rules: PathRules::default(), ..waterjet_op() }));
+    let half = st(WaterjetOp { rules: corner(0.5), ..waterjet_op() });
+    assert_ne!(plain, half, "setting a rule must read the cut stale");
+    assert_ne!(half, st(WaterjetOp { rules: corner(0.4), ..waterjet_op() }), "a rule's factor is in the stamp");
 }

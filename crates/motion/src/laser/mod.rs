@@ -20,8 +20,9 @@
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
+use crate::sheet::rules::PathRules;
 use crate::sheet::{ContourFinish, Voice};
-use crate::waterjet::{waterjet_profile, WaterjetParams};
+use crate::waterjet::{waterjet_profile_ruled, WaterjetParams};
 
 pub use crate::waterjet::{AutoTabs, JetTabs, LeadShape, OpenSide, TabOverride};
 
@@ -108,8 +109,15 @@ impl LaserParams {
 /// empty region the part is read from the closed contours by nesting
 /// parity and judged all the same (#4802, said in the notes).
 pub fn laser_profile(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &LaserParams) -> Result<Toolpath, GenError> {
+    laser_profile_ruled(loops, chains, part, p, &PathRules::default())
+}
+
+/// [`laser_profile`] under the path rules and action points (#5052):
+/// their feed factors slow the beam; a THC lock, a named signal and any
+/// rule under G41/G42 are refused by name in the laser's voice.
+pub fn laser_profile_ruled(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &LaserParams, rules: &PathRules) -> Result<Toolpath, GenError> {
     p.door()?;
-    let mut path = waterjet_profile(loops, chains, part, &p.as_sheet())?;
+    let mut path = waterjet_profile_ruled(loops, chains, part, &p.as_sheet(), rules)?;
     path.notes.push(format!(
         "laser: requested power {:.1} % of the source's maximum at {:.0} mm/min",
         p.power, p.feed

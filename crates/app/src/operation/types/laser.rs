@@ -9,7 +9,9 @@
 //! The kerf side, lead and tab types are the waterjet's: the same rules.
 
 use super::height::Height;
-use super::waterjet::{JetLead, JetSide, JetTabsOp};
+use super::waterjet::{sheet_rules_refusal, JetLead, JetSide, JetTabsOp};
+use crate::sheet::rules::PathRules;
+use camcraft_motion::sheet::Voice;
 use crate::path_picks::PathPicks;
 
 /// The laser profile's parameters.
@@ -51,9 +53,23 @@ pub struct LaserOp {
     /// Corner loops at the sharp outside corners, and the overcut past
     /// the start of each closed contour, mm (#4584).
     pub finish: crate::sheet::ContourFinish,
+    /// The path rules and action points (#5052): feed factors only - a
+    /// THC lock or a named signal is refused by name. Default none.
+    pub rules: PathRules,
 }
 
 impl LaserOp {
+    /// The command door's refusal by name: the tabs, the finish, then
+    /// the path rules (#5052). `None` when all are sane.
+    #[must_use]
+    pub fn refusal(&self) -> Option<String> {
+        self.tabs
+            .as_ref()
+            .and_then(|t| t.refusal(Voice::LASER))
+            .or_else(|| self.finish.refusal_under(self.control_comp).map(|why| format!("Laser Profile: {why}")))
+            .or_else(|| sheet_rules_refusal(&self.rules, Voice::LASER, self.control_comp))
+    }
+
     /// Structural sanity (no world): every number finite and in range.
     /// The motion crate's door repeats the refusals by name at
     /// generation; this is the command door's yes / no.
@@ -75,5 +91,6 @@ impl LaserOp {
             && self.tabs.as_ref().is_none_or(JetTabsOp::is_sane)
             && self.picks.refusal().is_none()
             && self.finish.refusal().is_none()
+            && sheet_rules_refusal(&self.rules, Voice::LASER, self.control_comp).is_none()
     }
 }

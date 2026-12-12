@@ -15,7 +15,7 @@ use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
-use crate::waterjet::{waterjet_profile, LeadShape, OpenSide, WaterjetParams};
+use crate::waterjet::{waterjet_profile_ruled, LeadShape, OpenSide, WaterjetParams};
 
 use super::kinds::Carried;
 use super::material::FOOTPRINT_SAMPLES;
@@ -45,6 +45,7 @@ pub(super) fn seed_waterjet_profile(c: &Carried) -> OpParams {
         linearize: None,
         picks: crate::path_picks::PathPicks::default(),
         finish: crate::sheet::ContourFinish::default(),
+        rules: crate::sheet::rules::PathRules::default(),
     })
 }
 
@@ -121,6 +122,7 @@ pub(super) fn generate_waterjet(
         Some(geom) => geom,
         None => (base()?.loops().to_vec(), Vec::new()),
     };
-    let path = waterjet_profile(&loops, &chains, &part, &p)?;
+    // #5052: the path rules slow the jet where they hold.
+    let path = waterjet_profile_ruled(&loops, &chains, &part, &p, &op.rules)?;
     Ok((path, Vec::new()))
 }

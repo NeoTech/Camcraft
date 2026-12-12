@@ -210,3 +210,13 @@ fn signal_spans_round_trip_through_the_dump() {
     let back = text::from_text(&dump).unwrap();
     assert_eq!(back.plasma, path.plasma);
 }
+
+/// #5052: the shared lay keeps plasma's note words - an action point that
+/// runs past its torch off says so, and the summary counts the THC locks.
+#[test]
+fn plasma_rule_notes_keep_their_words_after_the_shared_lay() {
+    let a = ActionPoint { at: Point2::new(50.0, 0.0), length: 1000.0, feed: 0.5, thc_lock: false, signal: None };
+    let path = cut(PathRules { actions: vec![a], ..PathRules::default() }).unwrap();
+    assert!(path.notes.iter().any(|n| n.starts_with("plasma: action point A1 runs past the torch off of contour C2")), "{:?}", path.notes);
+    assert!(path.notes.iter().any(|n| n.starts_with("plasma: path rules - 0 corner(s) found") && n.ends_with("the THC locked over 0 piece(s)")), "{:?}", path.notes);
+}

@@ -11,7 +11,7 @@ use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::slice;
 use crate::geometry::Triangle;
-use crate::laser::{laser_profile, LaserParams, LeadShape, OpenSide};
+use crate::laser::{laser_profile_ruled, LaserParams, LeadShape, OpenSide};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
@@ -44,6 +44,7 @@ pub(super) fn seed_laser_profile(c: &Carried) -> OpParams {
         linearize: None,
         picks: crate::path_picks::PathPicks::default(),
         finish: crate::sheet::ContourFinish::default(),
+        rules: crate::sheet::rules::PathRules::default(),
     })
 }
 
@@ -119,6 +120,7 @@ pub(super) fn generate_laser(
         Some(geom) => geom,
         None => (base()?.loops().to_vec(), Vec::new()),
     };
-    let path = laser_profile(&loops, &chains, &part, &p)?;
+    // #5052: the path rules slow the beam where they hold.
+    let path = laser_profile_ruled(&loops, &chains, &part, &p, &op.rules)?;
     Ok((path, Vec::new()))
 }
