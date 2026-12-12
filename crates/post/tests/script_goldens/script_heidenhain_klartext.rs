@@ -274,3 +274,6 @@ mod smoothing_tests;
 
 #[path = "../klartext/tnc640_tests.rs"]
 mod tnc640_tests;
+
+#[path = "../klartext/turned_setup_tests.rs"]
+mod turned_setup_tests;
