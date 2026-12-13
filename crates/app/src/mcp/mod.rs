@@ -81,6 +81,7 @@ mod post_offer_view;
 // #3915: what a re-import moved, in the `import_model` answer.
 mod reimport_changes;
 mod render;
+mod simulate_gcode;
 mod selection;
 mod setup_tools;
 // #3915: SolidCraft face names on features and picks.

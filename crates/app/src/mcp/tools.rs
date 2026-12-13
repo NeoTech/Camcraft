@@ -55,6 +55,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "verify", description: "Verify the job without posting: per-operation status and findings (op, move index, kind, message, whether it blocks the post) plus the program-level post gate. \"ok\" is true only when the post would write: every operation fresh, the gate passed, and no operation's own warning blocking the post (those operations are listed under \"held_by\").", schema: s_opt_name, run: job::verify },
     Tool { name: "post", description: "Post the program to an NC file through a post processor (a built-in name or a .cps path; default the document's own). Returns the written files, or refuses with the reasons. between_setups chooses what the program does at a setup change (pause by default).", schema: s_post, run: super::post_tools::post },
     Tool { name: "render_stock", description: "Render the program's simulated stock as a PNG (an image content block), painted by deviation class (clean, rest, gouge, unjudged), optionally with the toolpath over it; plus rest and gouge volume and the bounds of the stock and the rest. Generate first.", schema: render::schema, run: render::render_stock },
+    Tool { name: "simulate_gcode", description: "Simulate an external NC / G-code file against the document's stock, setup, and tools, returning section counts, deviation summary, and 1-based line-numbered findings.", schema: super::simulate_gcode::schema, run: super::simulate_gcode::run },
 ];
 
 /// Every row: this table, then the setup furniture's (#181), then the
