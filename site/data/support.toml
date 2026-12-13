@@ -1,0 +1,21 @@
+# Accepted machine/post support tier reports (#5162).
+#
+# A maintainer adds rows only in a pull request. Open GitHub issues do not
+# change this file or the published support tiers.
+#
+# Fields per [[report]] entry:
+#   post           - shipped post name (from crates/app/src/posting_files.rs BUILTINS)
+#   machine        - machine name, or "" when the report is about the control only
+#   control_model  - controller model
+#   nc_software    - NC software name and version
+#   feature        - one of: 3-axis-contour, 3d, drill, tap, probe, 4-axis,
+#                    5-axis, turning, wire-2-axis, wire-taper, plasma, other
+#   tier           - one of: Pending, Native, Platinum, Gold, Silver, Bronze, Borked
+#   evidence       - one of: simulator, air-cut, measured-part
+#   release        - CamCraft release version
+#   cps_sha256     - lowercase hex SHA-256 of the .cps file at the time of the report
+#   tester         - reporter / tester handle
+#   notes          - options tested (e.g. through-spindle coolant)
+#   older          - optional bool (true when superseded by a newer .cps)
+
+report = []
