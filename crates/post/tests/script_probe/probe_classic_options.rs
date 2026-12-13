@@ -149,3 +149,12 @@ fn a_stream_with_no_section_end_still_switches_the_probe_off_before_m30() {
     let closed = engine::run_with(HAAS, &vf7(), STREAM, &classic()).expect("the closed section posts");
     assert_eq!(*p, closed.program);
 }
+
+#[test]
+fn classic_control_defaults_probe_skip_alarm_to_mcode() {
+    let mut o = classic();
+    o.as_object_mut().expect("object").remove("probeSkipAlarm");
+    let out = engine::run_with(HAAS, &vf7(), STREAM, &o).expect("classic posts with default probeSkipAlarm");
+    assert!(out.program.contains("M79"), "expected M79 in:\n{}", out.program);
+    assert!(!out.program.contains("NO CONTACT"), "unexpected NO CONTACT in:\n{}", out.program);
+}

@@ -1215,6 +1215,9 @@ function coolantFor(ask) {
 //    blast are not in the classic M-code list. M8/M9, M88/M89 and M83/M84
 //    are in it.
 // Sources and what stays unconfirmed: docs/decisions/5083-haas-classic-control.md.
+function probeMcode() {
+  return optStr("probeSkipAlarm", classic() ? "mcode" : "position") === "mcode";
+}
 function classic() {
   var c = optStr("control", "machine");
   if (c === "machine") return typeof machine !== "undefined" && machine.haasControl === "classic";
@@ -2223,7 +2226,7 @@ function onProbeMove() {
   probeSeat();               // #1028
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   probeArm();
-  var mcode = optStr("probeSkipAlarm", "position") === "mcode";
+  var mcode = probeMcode();
   block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), f, mcode ? "M79" : ""]);
   // #5629: the touch ends where the stylus tripped, which only the control knows (anywhere the trip
   // check accepts), so the end stays unknown (block() cleared it): no section links from here, nor from
@@ -2275,7 +2278,7 @@ function onProbeGuard() {
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   probeArm();
   // The probeSkipAlarm option mcode: M78, the control alarms on a trip.
-  var mcode = optStr("probeSkipAlarm", "position") === "mcode";
+  var mcode = probeMcode();
   block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), f, mcode ? "M78" : ""]);
   planEnd = planAt(p.X, p.Y, p.Z);  // a trip alarms (M78, or the check below), so a run on ends at the target
   if (mcode) return;
