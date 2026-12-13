@@ -177,6 +177,13 @@ fn the_continuous_4axis_part_posts_its_wrapped_program() {
         panic!("{PROJECT} is stale; regenerate with WRITE_GOLDEN=1: {e}")
     });
     let nc = std::fs::read_to_string(&golden).expect("the example program");
+    let loaded = camcraft_app::world::new_world();
+    ok(project::load_noted(&loaded, &repo(PROJECT)), "load the example project");
+    assert_eq!(
+        post(&loaded, "committed").program,
+        nc,
+        "{PROGRAM} must match what {PROJECT} posts byte for byte (#3063)"
+    );
     let lines: Vec<&str> = nc.lines().collect();
     assert!(nc.starts_with("(Tormach 770MX + microARC 4)\nG20 "), "an inch PathPilot program: {nc}");
     assert_eq!(lines[lines.len() - 2..], ["G53 G0 Z0", "M30"], "{nc}");
