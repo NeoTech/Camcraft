@@ -291,6 +291,26 @@ pub fn run_program_with(
                     let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
                     warnings.push(format!("{who}is wire EDM work, but this post script does not declare wireEdm - use a wire EDM post"));
                 }
+                if name == "EdmCondition"
+                    && let Some(id) = value.as_str()
+                {
+                        let is_example = mch
+                            .get("edm")
+                            .and_then(|e| e.get("conditions"))
+                            .and_then(Value::as_array)
+                            .and_then(|cs| {
+                                cs.iter().find(|c| c.get("id").and_then(Value::as_str) == Some(id))
+                            })
+                            .and_then(|c| c.get("notes").and_then(Value::as_str))
+                            .is_some_and(|n| n.trim_start().to_ascii_uppercase().starts_with("EXAMPLE"));
+                        if is_example {
+                            let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                            let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+                            warnings.push(format!(
+                                "{who}uses EXAMPLE condition {id} - replace it with your control's condition table before cutting"
+                            ));
+                        }
+                }
                 // A sinker burn (#542) through a script that does not
                 // serve a sinker would post the burn as a cutting plunge.
                 if name == "SinkerCondition" && !serves_sinker {

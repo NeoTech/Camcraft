@@ -16,8 +16,10 @@
     ] } },
   "edm": {
     "lower_guide_z": 0.0, "upper_guide_z": 130.0,
+    "example_guides": true,
     "max_taper_deg": 25.0,
     "awt": true,
+    "example_awt": true,
     "conditions": [
       { "id": "C110", "name": "Rough cut (example)", "role": "rough", "gap": 0.04, "wire_diameter": 0.25,
         "notes": "EXAMPLE - not a Sodick figure; replace with the row of your control's condition table" },

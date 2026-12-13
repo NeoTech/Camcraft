@@ -60,6 +60,10 @@ pub struct Edm {
     /// Wire: automatic wire threading. Unstated = not claimed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub awt: Option<bool>,
+    #[serde(default)]
+    pub example_guides: bool,
+    #[serde(default)]
+    pub example_awt: bool,
     /// Wire: the work cut submerged or not (#1499). Unstated = set at
     /// the control, nothing posted.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -90,12 +94,14 @@ pub struct Edm {
 }
 
 /// The keys only a wire machine states.
-pub const WIRE_KEYS: [&str; 9] = [
+pub const WIRE_KEYS: [&str; 11] = [
     "lower_guide_z",
     "upper_guide_z",
     "max_taper_deg",
     "wire_diameters",
     "awt",
+    "example_guides",
+    "example_awt",
     "taper_angle",
     "tank",
     "flushing",
@@ -295,6 +301,16 @@ pub(super) fn parse_edm(v: Option<&Value>, f: f64, k: Option<Kind>) -> Result<Op
         None | Some(Value::Null) => {}
         Some(Value::Bool(b)) => e.awt = Some(*b),
         Some(x) => return Err(format!("machine file: edm.awt must be true or false, not {x}")),
+    }
+    match v.get("example_guides") {
+        None | Some(Value::Null) => {}
+        Some(Value::Bool(b)) => e.example_guides = *b,
+        Some(x) => return Err(format!("machine file: edm.example_guides must be true or false, not {x}")),
+    }
+    match v.get("example_awt") {
+        None | Some(Value::Null) => {}
+        Some(Value::Bool(b)) => e.example_awt = *b,
+        Some(x) => return Err(format!("machine file: edm.example_awt must be true or false, not {x}")),
     }
     match v.get("pickup") {
         None | Some(Value::Null) => {}

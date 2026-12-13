@@ -168,6 +168,9 @@ function machineOk() {
     return false;
   }
   awt = !!(m.edm && m.edm.awt === true);
+  if (awt && m.edm && m.edm.example_awt === true) {
+    note("WARNING MACHINE edm.awt IS AN EXAMPLE VALUE - REPLACE IT WITH YOUR MACHINE'S AWT SETTING BEFORE CUTTING");
+  }
   var need = REQUIRED.concat(awt ? AWT_REQUIRED : []);
   var ok = true;
   for (var i = 0; i < need.length; i++) {
@@ -281,6 +284,9 @@ function onSection() {
     }
     note("TAPER " + trim(Number(taper).toFixed(3)) + " DEG BY ANGLE WORD - XY ON THE PROGRAMMED PLANE Z" + (has(plane) ? trim(fu(plane)) : "?") + ", CORNERS " + corner.toUpperCase());
   } else if (taper !== 0 || fourAxis !== "") {
+    if (machine && machine.edm && machine.edm.example_guides === true) {
+      note("WARNING MACHINE edm.lower_guide_z AND edm.upper_guide_z ARE EXAMPLE VALUES - REPLACE THEM WITH YOUR MACHINE'S GUIDE HEIGHTS BEFORE CUTTING");
+    }
     for (var i = 0; i < TAPER_REQUIRED.length; i++) {
       if (code(TAPER_REQUIRED[i]) === null) {
         refuse("tcode" + TAPER_REQUIRED[i] + opName, who() + (fourAxis !== "" ? "is a 4-axis cut" : "is tapered") + ", and machine " + machineName() + " states no edm.codes." + TAPER_REQUIRED[i] + (TAPER_REQUIRED[i] === "uv" ? " (nor an angle-word taper, edm.taper_angle)" : "") + " - the wire post never invents an EDM code");
