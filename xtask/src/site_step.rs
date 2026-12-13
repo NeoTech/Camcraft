@@ -39,6 +39,7 @@ pub const INPUTS: &[&str] = &[
     "crates/app/src/operation/job.rs",
     "crates/app/src/cli.rs",
     "crates/app/src/posting_files.rs",
+    "crates/app/src/posting_agie.rs",
     "crates/app/src/posting_sim.rs",
     "crates/app/src/stock_sim_rotary.rs",
     "crates/app/tests/first_4axis_part_right_side.rs",

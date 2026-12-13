@@ -3,6 +3,10 @@
 # A maintainer adds rows only in a pull request. Open GitHub issues do not
 # change this file or the published support tiers.
 #
+# Append [[report]] tables below as reports are accepted (this file starts empty,
+# so all shipped posts default to Pending; do not declare `report = []` when
+# adding [[report]] entries, as TOML forbids mutating a static array).
+#
 # Fields per [[report]] entry:
 #   post           - shipped post name (from crates/app/src/posting_files.rs BUILTINS)
 #   machine        - machine name, or "" when the report is about the control only
@@ -15,7 +19,20 @@
 #   release        - CamCraft release version
 #   cps_sha256     - lowercase hex SHA-256 of the .cps file at the time of the report
 #   tester         - reporter / tester handle
-#   notes          - options tested (e.g. through-spindle coolant)
+#   notes          - options tested (e.g. through-spindle coolant); Native also
+#                    requires noting that the maintainers cut a measured part
 #   older          - optional bool (true when superseded by a newer .cps)
-
-report = []
+#
+# Example:
+# [[report]]
+# post = "LinuxCNC"
+# machine = ""
+# control_model = "Mesa 7i76e"
+# nc_software = "LinuxCNC 2.9"
+# feature = "3-axis-contour"
+# tier = "Silver"
+# evidence = "air-cut"
+# release = "0.1.0"
+# cps_sha256 = "<64-char sha256 of assets/posts/linuxcnc.cps>"
+# tester = "@example"
+# notes = "air cut above stock, spindle off"

@@ -15,7 +15,9 @@ G-code viewer.
 The post is chosen on the **Post** page: a setup can pick its own, and a
 setup that picks none uses the document's. Select a post for your machine
 kind and control. The scripts below are in `assets/posts/`; machine
-filenames are in `assets/machines/`.
+filenames are in `assets/machines/`. See
+[post support tiers](@/guide/check-and-post/support-tiers.md) for the current
+accepted tier of each shipped post.
 A machine template is a starting point, not proof of the installed control
 or machine configuration. Check its travel, tools and clearance before use.
 

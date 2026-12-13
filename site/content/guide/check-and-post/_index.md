@@ -13,6 +13,7 @@ before posting.
 [Posting](@/guide/check-and-post/posting.md) explains the post processors
 and the [verification checks](@/guide/check-and-post/posting.md#what-is-checked-before-anything-is-written)
 that must pass before CamCraft writes a program. Choose the appropriate
-[machine type](@/guide/check-and-post/machines.md) and post for the job.
-If a check refuses the program, read the
+[machine type](@/guide/check-and-post/machines.md) and post for the job,
+and check [post support tiers](@/guide/check-and-post/support-tiers.md) for
+accepted controller and machine reports. If a check refuses the program, read the
 [refusal](@/guide/reference/refusals.md) before trying again.

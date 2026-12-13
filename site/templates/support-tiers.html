@@ -1,0 +1,86 @@
+{#- Shipped post support tiers rendered from site/data/support.toml (#5162). Provenance: our own template. -#}
+{% extends "page.html" %}
+{% block page_body %}
+{{ page.content | safe }}
+{% set support = load_data(path="data/support.toml") %}
+{% set reports = support?.report or [] %}
+<h2 id="shipped-posts">Shipped posts</h2>
+<table id="shipped-posts-table">
+  <thead>
+    <tr>
+      <th>Post</th>
+      <th>Current tier</th>
+      <th>Current reports</th>
+      <th>Older reports</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for post_name in page.extra.posts %}
+    {% set current_rows = [r for r in reports if r.post == post_name and not (r?.older or false)] %}
+    {% set older_rows = [r for r in reports if r.post == post_name and (r?.older or false)] %}
+    {% set current_tiers = [r.tier for r in current_rows] %}
+    <tr>
+      <td>{{ post_name }}</td>
+      <td>
+        {%- if current_rows | length == 0 -%}Pending
+        {%- elif "Borked" in current_tiers -%}Borked
+        {%- elif "Bronze" in current_tiers -%}Bronze
+        {%- elif "Silver" in current_tiers -%}Silver
+        {%- elif "Gold" in current_tiers -%}Gold
+        {%- elif "Platinum" in current_tiers -%}Platinum
+        {%- elif "Native" in current_tiers -%}Native
+        {%- else -%}Pending
+        {%- endif -%}
+      </td>
+      <td>
+        {%- if current_rows | length == 0 -%}0
+        {%- else -%}{{ current_rows | length }} ({% for r in current_rows %}{% if not loop.first %}, {% endif %}{{ r.tier }}: {{ r.feature }}{% endfor %})
+        {%- endif -%}
+      </td>
+      <td>{{ older_rows | length }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<h2 id="accepted-reports">Accepted reports</h2>
+{% if reports | length == 0 %}
+<p>No accepted support reports are recorded yet. Every shipped post defaults to <strong>Pending</strong>.</p>
+{% else %}
+<table id="accepted-reports-table">
+  <thead>
+    <tr>
+      <th>Post</th>
+      <th>Status</th>
+      <th>Tier</th>
+      <th>Machine</th>
+      <th>Control</th>
+      <th>NC software</th>
+      <th>Feature</th>
+      <th>Evidence</th>
+      <th>Release</th>
+      <th>Tester</th>
+      <th>Notes</th>
+      <th>CPS SHA-256</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in reports %}
+    <tr>
+      <td>{{ r.post }}</td>
+      <td>{% if r?.older or false %}Older{% else %}Current{% endif %}</td>
+      <td>{{ r.tier }}</td>
+      <td>{% if r.machine %}{{ r.machine }}{% else %}Control only{% endif %}</td>
+      <td>{{ r.control_model }}</td>
+      <td>{{ r.nc_software }}</td>
+      <td>{{ r.feature }}</td>
+      <td>{{ r.evidence }}</td>
+      <td>{{ r.release }}</td>
+      <td>{{ r.tester }}</td>
+      <td>{{ r.notes }}</td>
+      <td><code>{{ r.cps_sha256 }}</code></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock page_body %}
