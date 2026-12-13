@@ -143,6 +143,8 @@ pub const COOLANT_KINDS: [&str; 5] = ["Flood", "Mist", "Air", "Through-spindle",
 pub struct Machine {
     pub model: String,
     pub vendor: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pallet_changer: bool,
     pub spindle_min: Option<f64>,
     pub spindle_max: Option<f64>,
     /// In X, Y, Z order (the file's `coordinate` index decides);

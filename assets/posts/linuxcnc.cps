@@ -124,6 +124,8 @@ var hopZ = null;           // #1028: the section's RetractPlane (its hop), null 
 var clearZ = null;         // #1614: the section's ClearancePlane, null when unstated
 var afterAsk = "";         // the section's PARAM AfterOperation, none when unstated
 var setupNext = "";        // the section's PARAM SetupChange: the setup the program changes to after it
+var palletAsk = "";        // #5556: the section's PARAM Pallet
+var lastPallet = "";       // #5556: previous section's pallet
 var coolant = "";          // the M-code this section started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
 var sectionOpen = false;   // preamble written (a legacy .cl carries no SECTION)
@@ -544,6 +546,7 @@ function onParameter(name, value) {
   if (name === "Coolant") { coolantAsk = String(value || "flood"); return; }
   if (name === "AfterOperation") { afterAsk = String(value || ""); return; }
   if (name === "SetupChange") { setupNext = clean(value); return; }
+  if (name === "Pallet") { palletAsk = clean(value); return; }
   if (name === "WorkOffset" && value) wcsWord = offsetWord(value);
   else if (name === "OriginX" && has(value)) orgX = Number(value);
   else if (name === "OriginY" && has(value)) orgY = Number(value);
@@ -695,8 +698,24 @@ function afterOp() {
   loadedTool = null;         // the operator may remove the tool at either stop
 }
 
-function onSection() { seatKnown = false; startPreamble(); }
-function onSectionEnd() { endPreamble(); wcsFlip = ""; hopZ = null; clearZ = null; }  // #1028: the next section states its own hop
+function onSection() {
+  seatKnown = false;
+  if (palletAsk !== "") {
+    var hasPalletChanger = !!(machine && (machine.palletChanger === true || (machine.capabilities && machine.capabilities.pallet_changer === true)));
+    if (!hasPalletChanger) {
+      msg("pallet '" + palletAsk + "' is asked" + inOp() + ", but the machine file does not state a pallet changer (general.pallet_changer: true)");
+    } else if (lastPallet !== "" && palletAsk !== lastPallet) {
+      if (spindleOn) { block(["M5"]); spindleOn = false; }
+      if (coolant !== "") { block(["M9"]); coolant = ""; }
+      liftZ();
+      block(["(MSG, PALLET CHANGE: " + palletAsk + ")"]);
+      block(["M60"]);
+    }
+    lastPallet = palletAsk;
+  }
+  startPreamble();
+}
+function onSectionEnd() { endPreamble(); wcsFlip = ""; hopZ = null; clearZ = null; palletAsk = ""; }  // #1028: the next section states its own hop
 
 // ------------------------------------------------------------ 3 axes only
 // A tilted record (an A, B or C word) has no axis to go to on this

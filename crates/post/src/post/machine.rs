@@ -312,6 +312,7 @@ pub(super) fn flatten(m: &Value) -> Value {
     let mut props = json!({
         "name": get(m, &["name"]).and_then(Value::as_str).unwrap_or(""),
         "capabilities": get(m, &["capabilities"]).cloned().unwrap_or_else(|| json!({})),
+        "palletChanger": get(m, &["general", "pallet_changer"]).and_then(Value::as_bool).unwrap_or(false),
         "rapidRate": f64::max(rapid, axes_rapid),
         "feedRateMax": feed,
         "spindleMax": spindle,
