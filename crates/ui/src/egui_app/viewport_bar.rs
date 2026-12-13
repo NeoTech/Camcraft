@@ -55,6 +55,8 @@ pub(crate) enum Nav {
     Paths,
     /// The dimmed world origin axes.
     Axes,
+    /// Toggle simulation of the active operation (#5525).
+    Simulate,
     /// Viewport picks may reach the far side of the part (#692). Off by
     /// default; when on, a click sends `through: true`.
     PickThrough,
@@ -76,7 +78,7 @@ pub(crate) enum Nav {
 
 /// The buttons in bar order. `NAV_COUNT` sizes the ribbon, and a test checks
 /// the two agree.
-pub(crate) const NAV_COUNT: usize = 13;
+pub(crate) const NAV_COUNT: usize = 14;
 pub(crate) const NAVS: [Nav; NAV_COUNT] = [
     Nav::Frame,
     Nav::Iso,
@@ -84,6 +86,7 @@ pub(crate) const NAVS: [Nav; NAV_COUNT] = [
     Nav::Display,
     Nav::Paths,
     Nav::Axes,
+    Nav::Simulate,
     Nav::PickThrough,
     Nav::Move,
     Nav::Rotate,
@@ -158,6 +161,13 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
         Nav::Display => state.display_menu_open = !state.display_menu_open,
         Nav::Paths => state.toggle_all_toolpaths(),
         Nav::Axes => state.show_world_axes = !state.show_world_axes,
+        Nav::Simulate => {
+            if state.sim.is_some() {
+                state.sim = None;
+            } else {
+                state.sim = Some(crate::state::Sim::new());
+            }
+        }
         Nav::PickThrough => {
             state.pick_through = !state.pick_through;
             state.status = pick_through_label(state.pick_through).to_string();
@@ -231,6 +241,7 @@ pub(crate) fn draw(
             Nav::Display => state.display_menu_open,
             Nav::Paths => state.show_all_paths,
             Nav::Axes => state.show_world_axes,
+            Nav::Simulate => state.sim.is_some(),
             Nav::PickThrough => state.pick_through,
             Nav::Move => state.move_handles,
             Nav::Rotate => state.rotate_handles,

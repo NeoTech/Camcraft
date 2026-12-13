@@ -77,6 +77,7 @@ pub(crate) fn label(kind: Nav) -> &'static str {
         Nav::Orbit => "Orbit tool",
         Nav::Pan => "Pan tool",
         Nav::Zoom => "Zoom tool",
+        Nav::Simulate => "Simulate",
     }
 }
 
@@ -175,5 +176,6 @@ pub(crate) fn tooltip(kind: Nav, state: &State) -> String {
                 "Zoom: click to latch\nDrag to move the camera closer or farther.".to_owned()
             }
         }
+        Nav::Simulate => "Simulate: start or stop simulation of the active operation.".to_owned(),
     }
 }

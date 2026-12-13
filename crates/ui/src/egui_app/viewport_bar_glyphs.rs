@@ -219,5 +219,14 @@ pub(super) fn draw(
                 s,
             );
         }
+        Nav::Simulate => {
+            let c = r.center();
+            let tri = [
+                c + egui::vec2(-3.5, -5.0),
+                c + egui::vec2(5.0, 0.0),
+                c + egui::vec2(-3.5, 5.0),
+            ];
+            ui.painter().add(egui::Shape::convex_polygon(tri.to_vec(), s.color, egui::Stroke::NONE));
+        }
     }
 }
