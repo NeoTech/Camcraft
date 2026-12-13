@@ -5,6 +5,24 @@ weight = 1
 aliases = ["guide/install/"]
 +++
 
+## Which file do I download?
+
+Go to the [latest release](https://github.com/NeoTech/Camcraft/releases/latest).
+You do not need a GitHub account to download. Ignore the **Source code**
+archives at the bottom of the page.
+
+1. **Windows:** download `camcraft-<version>-win-x64-setup.exe`, double-click
+   it, and follow the installer. If Windows SmartScreen appears, click
+   **More info** and then **Run anyway**.
+2. **macOS:** download `camcraft-<version>-macos-universal.dmg`, open it, and
+   drag **CamCraft** to **Applications**. If macOS Gatekeeper blocks the first
+   launch, right-click **CamCraft** in **Applications** and choose **Open**.
+3. **Linux:** download `camcraft-<version>-linux-x86_64.AppImage`, run
+   `chmod +x camcraft-*.AppImage`, and run it (or download the `.deb` on
+   Ubuntu/Debian).
+
+## Other formats
+
 Releases are published on the
 [GitHub releases page](https://github.com/NeoTech/Camcraft/releases). Each
 release carries builds for Windows x64, Linux x86_64, macOS (universal, Apple

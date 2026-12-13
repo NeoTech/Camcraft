@@ -34,6 +34,18 @@ text, assets or post processors were used.
 
 ![CamCraft main window: the model browser on the left, a 3D viewport in the middle showing a block with a round hole on a vise, and the WCS (G54) properties panel on the right.](screenshot.png)
 
+## Download
+
+Get the [latest release](https://github.com/NeoTech/Camcraft/releases/latest) (you do not need a GitHub account):
+
+| Your computer | Download this file | What to do with it |
+|---|---|---|
+| Windows | `camcraft-<version>-win-x64-setup.exe` | Double-click and follow the installer (if SmartScreen appears, click **More info → Run anyway**). |
+| macOS | `camcraft-<version>-macos-universal.dmg` | Open the `.dmg` and drag **CamCraft** to **Applications** (if Gatekeeper blocks it, right-click → **Open**). |
+| Linux | `camcraft-<version>-linux-x86_64.AppImage` (or `.deb`) | `chmod +x` and run the AppImage, or install the `.deb` on Ubuntu/Debian. |
+
+Ignore the `Source code` archives at the bottom of the release. [Other formats and building from source](site/content/guide/getting-started/install.md).
+
 ## What it does
 
 - **Import** STL, OBJ and STEP models; repair meshes (weld vertices, fill
