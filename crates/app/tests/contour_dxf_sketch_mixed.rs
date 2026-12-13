@@ -184,3 +184,93 @@ fn nested_loops_from_separate_sketches_keep_their_side_when_only_reverse_changes
         assert!(radii.iter().all(|r| (r - 12.0).abs() < 0.02), "{op}: ring cut Outside at R12, got {radii:?}");
     }
 }
+
+fn signed_area_of_moves<'a>(moves: impl Iterator<Item = &'a camcraft_app::cl::Move>) -> f64 {
+    moves
+        .map(|m| m.from.x * m.to.y - m.to.x * m.from.y)
+        .sum::<f64>()
+        * 0.5
+}
+
+#[test]
+fn per_chain_reverse_override_flips_cut_direction_for_that_chain_only() {
+    let (_dir, world, mut history) =
+        sheet_world("climb-pin", &[("rect.dxf", rect_dxf()), ("ring.dxf", ring_dxf())]);
+    let rect = only_chain(&world, "rect");
+    let ring = only_chain(&world, "ring");
+    let picks = vec![
+        GeoSel { entity: "rect".into(), feature: FeatureSel::SketchChain(rect) },
+        GeoSel { entity: "ring".into(), feature: FeatureSel::SketchChain(ring) },
+    ];
+    let mut params = contour_params();
+    if let OpParams::Contour { chain_overrides, .. } = &mut params {
+        *chain_overrides = vec![ChainOverride {
+            entity: "ring".into(),
+            chain: ring,
+            side: None,
+            reverse: true,
+        }];
+    }
+    run(&world, &mut history, CreateOperation::new(&world, "SplitClimb", TOOL, SrcRef::Selection(picks), params), "create split climb");
+    run(&world, &mut history, GenerateOperation::new(&world, "SplitClimb"), "generate split climb");
+
+    let op_e = model::find_by_name(&world, "SplitClimb").expect("op");
+    let tp = model::toolpath_of(&world, &op_e).expect("toolpath");
+    let rect_area = signed_area_of_moves(tp.path.moves.iter().filter(|m| {
+        m.kind == MoveKind::Feed && (m.from.x < 10.0 || m.from.x > 110.0 || m.from.y < 10.0 || m.from.y > 70.0)
+    }));
+    let ring_area = signed_area_of_moves(tp.path.moves.iter().filter(|m| {
+        m.kind == MoveKind::Feed && (m.from.x - 60.0).hypot(m.from.y - 40.0) < 15.0
+    }));
+    assert!(rect_area.abs() > 10.0, "expected rect feed moves, got area {rect_area}");
+    assert!(ring_area.abs() > 10.0, "expected ring feed moves, got area {ring_area}");
+    assert!(
+        rect_area * ring_area < 0.0,
+        "expected opposite winding for reversed ring vs unreversed rect: rect={rect_area}, ring={ring_area}"
+    );
+}
+
+#[test]
+fn per_chain_boundary_side_limits_inside_and_outside_chains() {
+    let (_dir, world, mut history) =
+        sheet_world("boundary-pin", &[("rect.dxf", rect_dxf()), ("ring.dxf", ring_dxf())]);
+    let rect = only_chain(&world, "rect");
+    let ring = only_chain(&world, "ring");
+    let picks = vec![
+        GeoSel { entity: "rect".into(), feature: FeatureSel::SketchChain(rect) },
+        GeoSel { entity: "ring".into(), feature: FeatureSel::SketchChain(ring) },
+    ];
+    let mut params = contour_params();
+    if let OpParams::Contour { chain_overrides, .. } = &mut params {
+        *chain_overrides = vec![
+            ChainOverride {
+                entity: "rect".into(),
+                chain: rect,
+                side: Some(operation::ChainSide::Inside),
+                reverse: false,
+            },
+            ChainOverride {
+                entity: "ring".into(),
+                chain: ring,
+                side: Some(operation::ChainSide::Outside),
+                reverse: false,
+            },
+        ];
+    }
+    run(&world, &mut history, CreateOperation::new(&world, "BoundarySide", TOOL, SrcRef::Selection(picks), params.clone()), "create boundary side");
+    let area = AreaControls { offset: 1.0, ..AreaControls::default() };
+    run(&world, &mut history, EditOperationParams::with_area(&world, "BoundarySide", params, area), "boundary edit");
+    run(&world, &mut history, GenerateOperation::new(&world, "BoundarySide"), "generate boundary side");
+
+    let op_e = model::find_by_name(&world, "BoundarySide").expect("op");
+    let tp = model::toolpath_of(&world, &op_e).expect("toolpath");
+    let feed_xs: Vec<f64> = tp.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.x).collect();
+    assert!(!feed_xs.is_empty(), "expected feed moves");
+    // Inside rect (0..120) with R2 tool keeps rect feed moves inside [0, 120].
+    assert!(
+        feed_xs.iter().all(|&x| x >= -0.05 && x <= 120.05),
+        "expected all feed moves inside rect boundary 0..120, got min={:?} max={:?}",
+        feed_xs.iter().copied().fold(f64::INFINITY, f64::min),
+        feed_xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+    );
+}
