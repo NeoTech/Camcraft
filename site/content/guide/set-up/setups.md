@@ -94,6 +94,23 @@ Read the import summary for skipped DXF items.
 
 Two drawing faults no longer cost the whole outline. A repeated polyline
 vertex (a zero-length segment) is skipped and counted in the import summary
+
+## Insert single-line text
+
+On the **Stock** page, open **DXF profiles** and choose **Add text…** to
+place a single-line stroke profile on the active setup's stock top for
+**Engrave**:
+
+- **Text:** characters to insert (capital letters, digits, spaces, and
+  `- _ . : / # + = ( )`).
+- **Cap height** and **Letter spacing:** character height and spacing in
+  the document's units.
+- **Stock X**, **Stock Y**, and **Angle (deg):** baseline start position
+  and rotation on the stock top. Choose **Pick on stock** and click the
+  top face of the stock to set **Stock X** and **Stock Y** directly.
+
+Choose **Insert text** to place the profile, or **Cancel** to discard the
+form. The automation equivalent is `insert_text` (MCP).
 as "zero-length polyline segment", where it used to refuse the drawing. A
 line or arc whose ends lie within the join tolerance is refused by name on
 its own, and its neighbours join only where their own ends lie within the
