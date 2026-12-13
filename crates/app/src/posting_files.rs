@@ -89,6 +89,10 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     // #4081: Grbl 1.1 laser mode (S as power, M3 pierce, M4 cut), from the
     // public Grbl wiki; it serves laser cutters only. Not verified on a control.
     ("Grbl 1.1 Laser", AssetFile("grbl-laser.cps")),
+    // Brother CNC-A00 (TC-31A/22A/S2A family, 2001): G77 synchro tapping with
+    // I/J, G100 tool change, no unit word and no plane word. Local only -
+    // the upstream route is the owner's decision.
+    ("Brother A00 (CNC-A00)", AssetFile("brother-a00.cps")),
 ];
 
 /// The built-in machine LIBRARY (M3.3 stage C), checker grammar - the
@@ -430,6 +434,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "g-edm.cps") => Some(include_str!("../../../assets/posts/g-edm.cps")),
         ("posts", "sinker-iso.cps") => Some(include_str!("../../../assets/posts/sinker-iso.cps")),
         ("posts", "grbl-laser.cps") => Some(include_str!("../../../assets/posts/grbl-laser.cps")),
+        ("posts", "brother-a00.cps") => Some(include_str!("../../../assets/posts/brother-a00.cps")),
         ("machines", "vmc.mch") => Some(include_str!("../../../assets/machines/vmc.mch")),
         ("machines", "fehlmann-picomax55.mch") => Some(include_str!("../../../assets/machines/fehlmann-picomax55.mch")),
         ("machines", "tilthead.mch") => Some(include_str!("../../../assets/machines/tilthead.mch")),

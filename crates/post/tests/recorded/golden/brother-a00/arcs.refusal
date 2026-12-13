@@ -1,0 +1,2 @@
+; brother-a00.cps refused arcs: 1 warning(s), the program is never released
+warning: an arc in the XZ plane - this control has no G18/G19 plane selection and this post does not write G102/G103 or G202/G203; refusing rather than posting another plane's arc

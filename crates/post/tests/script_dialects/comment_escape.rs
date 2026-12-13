@@ -116,7 +116,13 @@ fn hostile_names_post_well_formed_comments_in_every_mill_dialect() {
             _ => "(- MSG, Mill A B*)",
         };
         // #4531: the Mazak ISO tape code has upper case letters only.
-        let iso = |s: &str| if stem == "mazak" { s.to_uppercase() } else { s.to_string() };
+        // The Brother A00 keeps no lowercase character and stores a colon as a
+        // capital O, so that post writes upper case with the colon spelled out.
+        let iso = |s: &str| match stem {
+            "mazak" => s.to_uppercase(),
+            "brother-a00" => s.replace(": ", " - ").replace(':', " - ").to_uppercase(),
+            _ => s.to_string(),
+        };
         assert!(nc.lines().any(|l| l == iso(header)), "{stem}: no {header:?}\n{nc}");
         assert!(nc.contains(&iso("OPERATION: Op 1 debug*")), "{stem}:\n{nc}");
         assert!(nc.contains(&iso("SETUP: Set up 1")), "{stem}:\n{nc}");
@@ -359,7 +365,13 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
         }
         let out = result.unwrap_or_else(|e| panic!("{stem}: {e}"));
         // #4531: the Mazak ISO tape code has upper case letters only.
-        let iso = |s: &str| if stem == "mazak" { s.to_uppercase() } else { s.to_string() };
+        // The Brother A00 keeps no lowercase character and stores a colon as a
+        // capital O, so that post writes upper case with the colon spelled out.
+        let iso = |s: &str| match stem {
+            "mazak" => s.to_uppercase(),
+            "brother-a00" => s.replace(": ", " - ").replace(':', " - ").to_uppercase(),
+            _ => s.to_string(),
+        };
         let note = &iso(note);
         let line = out.program.lines().find(|l| l.contains(note.as_str()))
             .unwrap_or_else(|| panic!("{stem}: full bound absent\n{}", out.program));
