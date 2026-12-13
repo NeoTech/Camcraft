@@ -37,9 +37,9 @@ pub fn scan_folder<F: AsRef<str>>(dir: &Path, ext: &str, table: &[(&'static str,
         Ok(l) => l,
         Err(why) => return FolderScan { problem: Some(why), ..FolderScan::default() },
     };
-    let has = |n: &str| list.names.iter().any(|f| f.eq_ignore_ascii_case(n));
+    let has = |n: &str| list.names.iter().any(|f| f == n);
     let present = table.iter().filter(|(_, f)| has(f.as_ref())).map(|(n, _)| *n).collect();
-    let known = |n: &str| table.iter().any(|(_, f)| f.as_ref().eq_ignore_ascii_case(n)) || hidden.iter().any(|h| h.as_ref().eq_ignore_ascii_case(n));
+    let known = |n: &str| table.iter().any(|(_, f)| f.as_ref() == n) || hidden.iter().any(|h| h.as_ref() == n);
     let extra = list
         .names
         .iter()
@@ -47,4 +47,21 @@ pub fn scan_folder<F: AsRef<str>>(dir: &Path, ext: &str, table: &[(&'static str,
         .map(|n| (Path::new(n).file_stem().and_then(std::ffi::OsStr::to_str).unwrap_or(n).to_owned(), dir.join(n)))
         .collect();
     FolderScan { present, extra, problem: None, skipped: list.skipped }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scan_folder;
+
+    #[test]
+    fn table_match_is_exact_case() {
+        let dir = std::env::temp_dir().join(format!("camcraft-2500-scan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("FANUC.cps"), "").unwrap();
+        let scan = scan_folder(&dir, "cps", &[("Fanuc", "fanuc.cps")], &[]);
+        assert!(scan.present.is_empty(), "FANUC.cps must not match fanuc.cps: {:?}", scan.present);
+        assert_eq!(scan.extra.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
