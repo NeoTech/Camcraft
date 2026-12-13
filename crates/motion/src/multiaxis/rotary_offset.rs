@@ -399,6 +399,7 @@ fn develop_about(
     // part is - the refusal keeps its words and drops the moves.
     let mut base = machining3d::pocket3d_air_split(&wrap, &one_lap, &rect, air_above, Some((period, 2.0 * pad)), &q)
         .map_err(GenError::without_ghost)?;
+    rewrite_skipped_levels_note(&mut base.notes);
     base.notes.extend(laid_clip);
     Ok((base, Developed { ax, e1, e2, rho_ref, r }))
 }
@@ -436,5 +437,45 @@ fn normalize(v: &Point3) -> Option<Point3> {
         None
     } else {
         Some(Point3::new(v.x / l, v.y / l, v.z / l))
+    }
+}
+
+/// Rotary Offset runs the 3D Pocket ladder in wrap space, where each
+/// level's height is a radius about the bar's axis rather than Z (#6183).
+fn rewrite_skipped_levels_note(notes: &mut [String]) {
+    const MARKER: &str = "Material stays at these levels: ";
+    for note in notes {
+        if !note.starts_with(machining3d::SKIPPED_LEVELS) {
+            continue;
+        }
+        let body = note.strip_prefix("3D Pocket").unwrap_or(note.as_str());
+        let rewritten = if let Some((head, tail)) = body.split_once(MARKER) {
+            format!("Rotary Offset{head}{MARKER}{}", tail.replace('Z', "R"))
+        } else {
+            format!("Rotary Offset{body}")
+        };
+        *note = rewritten;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rewrite_skipped_levels_note;
+
+    #[test]
+    fn skipped_levels_note_writes_radii_instead_of_z() {
+        let mut notes = vec![
+            format!(
+                "{} for the 6 mm tool and 0.5 mm stock to leave. Material stays at these levels: Z12.5, Z10",
+                crate::machining3d::SKIPPED_LEVELS
+            ),
+            "unrelated note Z1".to_string(),
+        ];
+        rewrite_skipped_levels_note(&mut notes);
+        assert_eq!(
+            notes[0],
+            "Rotary Offset skipped levels that are too narrow for the 6 mm tool and 0.5 mm stock to leave. Material stays at these levels: R12.5, R10"
+        );
+        assert_eq!(notes[1], "unrelated note Z1");
     }
 }
