@@ -1,7 +1,7 @@
 //! Fidelity refusal and program verdicts. Provenance: our own laws from maintainer decisions #864 and #2996.
 
 use super::report::within;
-use super::{Coarse, TOO_COARSE, chord_of, coarse_source, excess, file_tolerance_of, is_unknown};
+use super::{Coarse, TOO_COARSE, chord_of, coarse_source, excess, file_tolerance_of, is_unknown, too_coarse_for};
 use crate::model;
 use crate::operation::{SrcRef, fidelity_law};
 use crate::schema::Operation;
@@ -63,7 +63,10 @@ pub fn op_problem(world: &World, name: &str, op: &Operation) -> Option<String> {
         file_tolerance && fidelity_law::widens(&op.params),
     )
     .is_none()
-    .then(|| format!("{name}: model '{model}' was {TOO_COARSE} ({said})"))
+    .then(|| {
+        let msg = too_coarse_for(file_tolerance);
+        format!("{name}: model '{model}' was {msg} ({said})")
+    })
 }
 
 /// The program gate's clause: one line per operation of the program that

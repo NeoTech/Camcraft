@@ -63,6 +63,20 @@ use crate::stock::StockShape;
 /// this general refusal advice names both causes.
 pub const TOO_COARSE: &str = "imported too coarsely to verify; re-import with a larger STEP facet budget, or export the file again with a tighter tolerance";
 
+/// Refusal wording when the cause is file tolerance, a face evaluation cap,
+/// or an unmeasured curved face — where a larger STEP facet budget cannot help (#1592, #2733).
+pub const TOO_COARSE_FILE_TOLERANCE: &str = "imported too coarsely to verify due to the file's surface tolerance, a face evaluation cap, or an unmeasured face; export the file again with a tighter tolerance";
+
+/// Pick the refusal wording that advises only what helps (#4670).
+#[must_use]
+pub const fn too_coarse_for(file_tolerance: bool) -> &'static str {
+    if file_tolerance {
+        TOO_COARSE_FILE_TOLERANCE
+    } else {
+        TOO_COARSE
+    }
+}
+
 /// The chord a mesh of unknown fidelity carries (#1056), mm: far past any
 /// verdict tolerance, so every law refuses rather than tightens, and small
 /// enough that no arithmetic on it overflows to a non-finite "no excess".
@@ -311,3 +325,23 @@ mod law;
 mod report;
 pub use law::{gate_problems, op_problem, program_tol, verdict_tol};
 pub use report::{facts, facts_with_cause, summary, summary_with_cause};
+
+#[cfg(test)]
+mod tests {
+    use super::{TOO_COARSE, TOO_COARSE_FILE_TOLERANCE, too_coarse_for};
+
+    #[test]
+    fn capped_or_unmeasured_face_refusal_does_not_advise_facet_budget() {
+        let msg = too_coarse_for(true);
+        assert_eq!(msg, TOO_COARSE_FILE_TOLERANCE);
+        assert!(!msg.contains("facet budget"), "must not advise facet budget: {msg}");
+        assert!(msg.contains("face evaluation cap") || msg.contains("unmeasured face"));
+    }
+
+    #[test]
+    fn budget_limited_refusal_advises_facet_budget() {
+        let msg = too_coarse_for(false);
+        assert_eq!(msg, TOO_COARSE);
+        assert!(msg.contains("facet budget"), "must advise facet budget: {msg}");
+    }
+}
