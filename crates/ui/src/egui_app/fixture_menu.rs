@@ -136,7 +136,7 @@ pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: R
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, live, label));
                     if let Some(why) = why { resp.on_disabled_hover_text(why) } else { resp }
                 });
-                if resp.as_ref().is_some_and(egui::Response::hovered) {
+                if live && resp.as_ref().is_some_and(egui::Response::hovered) {
                     p.rect_filled(r, 0.0, pal.field_hover);
                 }
                 p.text(
