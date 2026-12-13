@@ -302,3 +302,28 @@ pub(super) fn number_if_changed(state: &State, name: &str) -> Option<CommandKind
         number: want,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn number_if_changed_uses_next_free_for_skipping_reserved_pockets() {
+        let mut state = State::default();
+        let m = camcraft_app::machine::parse_mch(
+            r#"{"general":{"kind":"mill"},"tooling":{"reserved_tools":[{"number":1,"name":"probe"}]}}"#,
+        )
+        .expect("mill with T1 reserved");
+        let load = camcraft_app::commands::LoadMachine::new(&state.world, "m.mch".into(), Some(m)).expect("load");
+        state.history.execute(&state.world, load);
+        let expected = camcraft_app::tool_numbers::next_free_for(&state.world, "EM-1", state.tool_ui.tool_kind())
+            .expect("next_free_for");
+        state.tool_ui.number = expected;
+        assert!(number_if_changed(&state, "EM-1").is_none());
+        state.tool_ui.number = expected + 1;
+        assert!(matches!(
+            number_if_changed(&state, "EM-1"),
+            Some(CommandKind::SetToolNumber { number: Some(n), .. }) if n == expected + 1
+        ));
+    }
+}
