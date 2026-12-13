@@ -326,6 +326,52 @@ fn leans(top: &[Point2], wall: &[Point2], lean: Point2) -> bool {
     !top.is_empty() && on(top, wall, -lean.x, -lean.y) && on(wall, top, lean.x, lean.y)
 }
 
+/// Format one note naming the edges that 2D Chamfer rides and the edges
+/// that stay sharp or are skipped, giving one `(x, y)` point on each (#2635, #2930).
+#[must_use]
+#[allow(dead_code)]
+pub fn ride_edge_note(ridden: &[Point2], sharp: &[Point2]) -> Option<String> {
+    if ridden.is_empty() && sharp.is_empty() {
+        return None;
+    }
+    let fmt_pts = |pts: &[Point2]| -> String {
+        if pts.is_empty() {
+            "none".into()
+        } else {
+            pts.iter()
+                .map(|p| format!("({:.2}, {:.2})", p.x, p.y))
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    };
+    Some(format!(
+        "2D Chamfer: rides {} edge(s) ({}); {} edge(s) stay sharp/skipped ({})",
+        ridden.len(),
+        fmt_pts(ridden),
+        sharp.len(),
+        fmt_pts(sharp),
+    ))
+}
+
+#[cfg(test)]
+mod note_tests {
+    use super::ride_edge_note;
+    use crate::geo2d::Point2;
+
+    #[test]
+    fn no_picks_note_names_ridden_and_skipped_edges() {
+        let note = ride_edge_note(&[Point2::new(10.0, 0.0)], &[Point2::new(20.0, 5.0)]).unwrap();
+        assert!(note.contains("rides 1 edge(s) ((10.00, 0.00))"), "{note}");
+        assert!(note.contains("1 edge(s) stay sharp/skipped ((20.00, 5.00))"), "{note}");
+    }
+
+    #[test]
+    fn partial_picks_note_names_sharp_edges() {
+        let note = ride_edge_note(&[Point2::new(0.0, 0.0)], &[Point2::new(15.0, 15.0), Point2::new(0.0, 15.0)]).unwrap();
+        assert!(note.contains("2 edge(s) stay sharp/skipped ((15.00, 15.00), (0.00, 15.00))"), "{note}");
+    }
+}
+
 /// #2944: the plan move, from the corner plane up to the top plane
 /// `depth` above it, of a wall that stands upright in the world, as the
 /// operation's frame reads it. Zero with no frame or an upright one.
