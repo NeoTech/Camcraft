@@ -14,18 +14,15 @@
 //! #3025 and #4493; the window is SolidCraft's public kit component (MIT
 //! OR Apache-2.0 at the pinned rev; decision 655). Our own wording.
 
-use camcraft_app::commands::{color_vision_of, theme_of};
-use camcraft_app::schema::ColorVision;
-use camcraft_app::view::{Antialias, LineWidth, UiScale};
-use egui::{ComboBox, Ui};
+use camcraft_app::view::{Antialias, LineWidth};
+use egui::Ui;
 use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
 use solidcraft_ui_kit::{Icon, settings_page};
 
 use super::layout;
 use super::settings_graphics as graphics;
-use super::settings_rows::row;
 use crate::shortcut_keys::command_key_for;
-use crate::state::{CommandKind, State};
+use crate::state::State;
 
 /// The window title and its AccessKit name.
 pub(crate) const TITLE: &str = "Settings";
@@ -222,7 +219,7 @@ type Draw = fn(&mut Ui, &mut State);
 /// The pages, in `Section` order. A page icon the CamCraft icon set does
 /// not hold yet paints nothing.
 const PAGES: &[Page<State>] = &[
-    page(Section::Appearance, "prefs_appearance", |ui, s| settings_page(ui, |ui| appearance(ui, s)), appearance_defaults),
+    page(Section::Appearance, "prefs_appearance", |ui, s| settings_page(ui, |ui| super::settings_appearance::draw(ui, s)), super::settings_appearance::defaults),
     page(Section::Graphics, "prefs_graphics", |ui, s| settings_page(ui, |ui| graphics::page(ui, s)), graphics::defaults),
     page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
@@ -241,94 +238,6 @@ const PAGES: &[Page<State>] = &[
     page(Section::About, "prefs_about", |ui, _| super::settings_about::draw(ui), |_| {}),
 ];
 
-/// Theme and colour vision. A pick runs the same `SelectTheme` /
-/// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
-/// once (`State::settings_pick`).
-fn appearance(ui: &mut Ui, state: &mut State) {
-    let theme = theme_of(&state.world);
-    let vision = color_vision_of(&state.world);
-    let mut chose: Option<CommandKind> = None;
-    let mut chose_theme: Option<usize> = None;
-    let options = state.theme_options();
-    let selected = state.theme_selection_text();
-    let help = "The colours of the whole application.";
-    row(ui, THEME, Some(help), |ui| {
-        layout::prop_row_hint(ui, THEME, help, |ui| {
-            let r = ComboBox::from_id_salt("settings-theme").selected_text(selected).show_ui(ui, |ui| {
-                for (k, (label, cmd)) in options.iter().enumerate() {
-                    let current = matches!(cmd, CommandKind::SelectTheme(r) if *r == theme);
-                    let why = if state.browser_build { crate::browser_files::refusal(cmd, false) } else { None };
-                    let r = ui.add_enabled(why.is_none(), egui::Button::selectable(current, label.as_str()));
-                    let r = match why {
-                        Some(why) => r.on_disabled_hover_text(why),
-                        None => r,
-                    };
-                    if r.clicked() && !current {
-                        chose_theme = Some(k);
-                    }
-                }
-            });
-            layout::name_by_row(ui, r.response);
-        });
-    });
-    let help = "Remap the colours for a colour-vision deficiency.";
-    row(ui, COLOR_VISION, Some(help), |ui| {
-        layout::prop_row_hint(ui, COLOR_VISION, help, |ui| {
-            let r = ComboBox::from_id_salt("settings-vision").selected_text(vision.label()).show_ui(ui, |ui| {
-                for mode in ColorVision::ALL {
-                    if ui.selectable_label(mode == vision, mode.label()).clicked() && mode != vision {
-                        chose = Some(CommandKind::SelectColorVision(mode));
-                    }
-                }
-            });
-            layout::name_by_row(ui, r.response);
-        });
-    });
-    let appearance = state.icon_appearance;
-    let mut icon_appearance = None;
-    let help = "Show CamCraft's icons in role colour or monochrome.";
-    row(ui, ICON_APPEARANCE, Some(help), |ui| {
-        layout::prop_row_hint(ui, ICON_APPEARANCE, help, |ui| {
-            let r = ComboBox::from_id_salt("settings-icon-appearance")
-                .selected_text(appearance.label())
-                .show_ui(ui, |ui| {
-                    for mode in camcraft_app::prefs::IconAppearance::ALL {
-                        if ui.selectable_label(mode == appearance, mode.label()).clicked() && mode != appearance {
-                            icon_appearance = Some(mode);
-                        }
-                    }
-                });
-            layout::name_by_row(ui, r.response);
-        });
-    });
-    ui_scale_row(ui, state);
-    if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
-        state.settings_pick(cmd);
-    }
-    if let Some(cmd) = chose {
-        state.settings_pick(cmd);
-    }
-    if let Some(appearance) = icon_appearance {
-        state.set_icon_appearance(appearance);
-    }
-}
-
-/// Restore page defaults on Appearance: the Dark theme, no colour-vision
-/// remap and a 100 % UI scale.
-fn appearance_defaults(state: &mut State) {
-    let d = camcraft_app::prefs::ViewPrefs::default();
-    if theme_of(&state.world) != d.theme {
-        state.settings_pick(CommandKind::SelectTheme(d.theme));
-    }
-    if color_vision_of(&state.world) != d.color_vision {
-        state.settings_pick(CommandKind::SelectColorVision(d.color_vision));
-    }
-    state.set_icon_appearance(d.icon_appearance);
-    if state.ui_scale != UiScale::default() {
-        state.select_ui_scale(UiScale::default());
-    }
-}
-
 /// #6440: the UI scale hint names the command key of this platform (`Cmd` on
 /// macOS, `Ctrl` elsewhere), the key `ui_scale::frame` reads.
 pub(crate) fn ui_scale_hint_for(macos: bool) -> String {
@@ -336,34 +245,6 @@ pub(crate) fn ui_scale_hint_for(macos: bool) -> String {
     format!(
         "The size of the whole application: text, icons and spacing. {key}+Plus, {key}+Minus and {key}+0 change it too."
     )
-}
-
-/// The hint of this platform, built once (the platform never changes).
-fn ui_scale_hint() -> &'static str {
-    static HINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    HINT.get_or_init(|| ui_scale_hint_for(cfg!(target_os = "macos")))
-}
-
-/// #4563: the UI scale. A pick is a per-user view setting (never a
-/// command); the shell zooms egui to it (`ui_scale.rs`).
-fn ui_scale_row(ui: &mut Ui, state: &mut State) {
-    let mut chose = None;
-    let hint = ui_scale_hint();
-    row(ui, UI_SCALE, Some(hint), |ui| {
-        layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
-            let r = ComboBox::from_id_salt("settings-ui-scale").selected_text(state.ui_scale.word()).show_ui(ui, |ui| {
-                for s in UiScale::ALL {
-                    if ui.selectable_label(s == state.ui_scale, s.word()).clicked() && s != state.ui_scale {
-                        chose = Some(s);
-                    }
-                }
-            });
-            layout::name_by_row(ui, r.response);
-        });
-    });
-    if let Some(s) = chose {
-        state.select_ui_scale(s);
-    }
 }
 
 /// The startup update check (#2428).

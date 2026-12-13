@@ -19,8 +19,8 @@ use solidcraft_ui_kit::{Row as KitRow, Status, TreeAction};
 
 use super::browser_kit_fonts::weights_bound;
 use super::browser_tree::Leaf;
-use super::icon_badge_layout::{BADGE_EDGE, BADGE_START};
-use super::icons::{Icon, IconPaint, IconSet};
+use super::browser_glyph;
+use super::icons::IconSet;
 use super::tree_rows::{Kind, Row, has_eye};
 use super::tree_state::Tone;
 
@@ -234,7 +234,10 @@ pub(crate) fn show_with_menus(
     };
     let mut drawn = Drawn { rects: vec![None; rows.len()], labels: vec![None; rows.len()], area: Rect::NOTHING };
     let top = ui.cursor().min;
-    let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden)).collect();
+    let inks: Vec<egui::Color32> = rows
+        .iter()
+        .map(|row| browser_glyph::ink(ui.ctx(), row.selected, row.hidden))
+        .collect();
     let keys_free = ui.memory(|m| m.focused().is_none());
     let mut opened: Vec<Act> = Vec::new();
     let out = Browser::new(browser, Style::default(), SCOPE).accept(&accept).keyboard(keys_free).scroll(false).show(ui, |list| {
@@ -305,7 +308,14 @@ pub(crate) fn show_with_menus(
                         info
                     });
                 }
-                paint_glyph(list.ui(), icons, row, out.label_rect, rect, inks.get(ix).copied());
+                browser_glyph::paint(
+                    list.ui(),
+                    icons,
+                    row,
+                    out.label_rect,
+                    rect,
+                    inks.get(ix).copied(),
+                );
                 name_controls(list.ui(), row, *id, &out, rect);
             }
         }
@@ -326,50 +336,6 @@ pub(crate) fn show(
     icons: Option<&IconSet>,
 ) -> (Drawn, Vec<Act>) {
     show_with_menus(ui, browser, rows, leaves, setups, icons, &|_| Vec::new())
-}
-
-/// The ink of a row glyph: the kit row's own label ink (the selection's
-/// accent ink, dim for a hidden row, else the body text).
-pub(crate) fn glyph_ink(ctx: &egui::Context, selected: bool, dim: bool) -> egui::Color32 {
-    let t = solidcraft_theme::Tokens::get();
-    if selected {
-        solidcraft_theme::TabAccent::current(ctx).ink
-    } else if dim {
-        t.text_dim
-    } else {
-        t.text
-    }
-}
-
-/// CamCraft's row glyph in the kit's icon slot: 16 points, left of the
-/// label (the kit lays the slot out and paints nothing there for
-/// `HOST_GLYPH`). Kept until the row glyphs are kit masters (#5889).
-fn paint_glyph(ui: &mut Ui, icons: Option<&IconSet>, row: &Row, label: Option<Rect>, rect: Rect, ink: Option<egui::Color32>) {
-    let (Some(icon), Some(label), Some(ink)) = (row.icon, label, ink) else { return };
-    let badge = row.state.as_ref().and_then(|state| match state.word {
-        "never" => Some(Icon::BadgeNever),
-        "stale" => Some(Icon::BadgeStale),
-        "current" => Some(Icon::BadgeOk),
-        "refused" | "failed" | "incomplete" | "review" | "blocked" => Some(Icon::BadgeWarning),
-        _ => None,
-    });
-    let paint = IconPaint::choose(!row.hidden && !row.selected, ink);
-    let Some(glyph) = icons.and_then(|s| s.paint(ui.ctx(), icon, 16.0, paint, badge.is_some())) else {
-        return;
-    };
-    let at = Rect::from_min_size(pos2(label.left() - 21.0, rect.center().y - 8.0), vec2(16.0, 16.0));
-    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-    let painter = ui.painter().with_clip_rect(ui.clip_rect().intersect(rect));
-    painter.image(glyph.texture.id(), at, uv, glyph.tint);
-    if let Some(icon) = badge
-        && let Some(glyph) = icons.and_then(|s| s.paint(ui.ctx(), icon, 9.0, paint, false))
-    {
-        let at = Rect::from_min_size(
-            at.min + vec2(BADGE_START as f32, BADGE_START as f32),
-            vec2(BADGE_EDGE as f32, BADGE_EDGE as f32),
-        );
-        painter.image(glyph.texture.id(), at, uv, glyph.tint);
-    }
 }
 
 /// Accessible names for the kit row's eye and a model group's fold arrow

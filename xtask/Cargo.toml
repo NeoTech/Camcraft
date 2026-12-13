@@ -16,6 +16,6 @@ regex = "1"
 # images - the masters are shapes only (the lint refuses anything else).
 resvg = { version = "=0.45.1", default-features = false }
 # The same XML parser resvg already brings in. Check roles before resolving paint.
-roxmltree = "0.20"
+roxmltree = "=0.20.0"
 # Inline the actual PNG proof sizes in a portable review page.
-base64 = "0.22"
+base64 = "=0.22.1"

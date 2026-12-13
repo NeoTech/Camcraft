@@ -2,9 +2,9 @@
 //! 32 px PNGs, recolored to white line art and loaded as egui textures.
 //!
 //! Provenance: the loader is our own, ported from the retired imgui
-//! icons.rs. The chrome glyphs are Tabler Icons (MIT, see
-//! assets/ui/LICENSES.md), unmodified except channel order; the
-//! operation glyphs (#661) are our own drawings, SVG masters under
+//! icons.rs. The legacy chrome glyphs are Tabler Icons (MIT, see
+//! assets/ui/LICENSES.md); the migrated Setup chrome and all operation
+//! glyphs (#661) are our own drawings, SVG masters under
 //! assets/ui/svg/ rasterised by `cargo xtask icons`, as are the tool-kind,
 //! tree-row, status-badge and action glyphs since #661 slice 2 (AGENTS.md clean-room:
 //! never any HSMWorks or other CAM product's asset).
@@ -203,7 +203,7 @@ icon_table! {
     // drawn from what the operation does. 2D milling:
     Face => "op-face", "icon-face";
     Contour => "op-contour", "icon-contour", colour;
-    Pocket => "op-pocket", "icon-pocket";
+    Pocket => "op-pocket", "icon-pocket", colour;
     Adaptive2D => "op-adaptive2d", "icon-adaptive2d";
     Offset2D => "op-offset2d", "icon-offset2d";
     Slot => "op-slot", "icon-slot";
@@ -236,20 +236,20 @@ icon_table! {
     /// mark at its centre.
     CenterPunch => "op-center-punch", "icon-center-punch";
     // Holes and probing:
-    Drill => "op-drill", "icon-drill";
+    Drill => "op-drill", "icon-drill", colour;
     Bore => "op-bore", "icon-bore";
     Thread => "op-thread", "icon-thread";
     /// The touch probe (#108): a stylus over its ball.
     Probe => "op-probe", "icon-probe";
     // 3D milling:
-    Pocket3D => "op-pocket3d", "icon-pocket3d";
-    Finish3D => "op-finish3d", "icon-finish3d";
+    Pocket3D => "op-pocket3d", "icon-pocket3d", colour;
+    Finish3D => "op-finish3d", "icon-finish3d", colour;
     // Multi-axis: the dome with the ball leaning on its normal; the
     // swarf blade with the tool lying on it; the rotary bar with the
     // tool riding outside it on the radial.
     Contour5D => "op-contour5d", "icon-contour5d";
     Parallel5D => "op-parallel5d", "icon-parallel5d";
-    Swarf => "op-swarf", "icon-swarf";
+    Swarf => "op-swarf", "icon-swarf", colour;
     AdvancedSwarf => "op-advanced-swarf", "icon-advanced-swarf";
     RotaryContour => "op-rotary-contour", "icon-rotary-contour";
     RotaryParallel => "op-rotary-parallel", "icon-rotary-parallel";
@@ -263,7 +263,7 @@ icon_table! {
     RotaryGuided => "op-rotary-guided", "icon-rotary-guided";
     MultiAxisRough => "op-multiaxis-rough", "icon-multiaxis-rough";
     Flow5D => "op-flow5d", "icon-flow5d";
-    MultiAxisContour => "op-multiaxis-contour", "icon-multiaxis-contour";
+    MultiAxisContour => "op-multiaxis-contour", "icon-multiaxis-contour", colour;
     // Turning: the chuck block at the left, the bar, an insert or blade.
     Facing => "op-facing", "icon-facing";
     ProfileRough => "op-profile-rough", "icon-profile-rough";
@@ -306,7 +306,7 @@ icon_table! {
     // knocked-out mark, painted small over an op row's glyph.
     BadgeNever => "badge-never", "icon-badge-never", colour;
     BadgeOk => "badge-ok", "icon-badge-ok", colour;
-    BadgeStale => "badge-stale", "icon-badge-stale", colour;
+    BadgeStale => "badge-stale", "icon-badge-stale", colour, small;
     BadgeWarning => "badge-warning", "icon-badge-warning", colour;
     // Tool kinds (#661 section 4), one per `ToolKind`, drawn from the
     // cutter's silhouette: mill tools hang from a solid holder block,
@@ -314,7 +314,7 @@ icon_table! {
     ToolEndMill => "tool-end-mill", "icon-tool-end-mill";
     ToolBallNose => "tool-ball-nose", "icon-tool-ball-nose";
     ToolBullNose => "tool-bull-nose", "icon-tool-bull-nose";
-    ToolDrill => "tool-drill", "icon-tool-drill";
+    ToolDrill => "tool-drill", "icon-tool-drill", colour;
     ToolTap => "tool-tap", "icon-tool-tap";
     ToolBoringBar => "tool-boring-bar", "icon-tool-boring-bar";
     ToolTurningInsert => "tool-turning-insert", "icon-tool-turning-insert";

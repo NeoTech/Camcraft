@@ -1,4 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
   <title>3D Pocket</title>
-  <path d="M2.25 6H5.25V9.75H7.5V13.5H9.75V17.25H14.25V13.5H16.5V9.75H18.75V6H21.75V21.75H2.25Z"/><path d="M10.12 1.5V13.5A1.88 1.88 0 0 0 13.88 13.5V1.5"/>
+  <path data-role="face-light" d="M3 7H6V10.5H9V14H12V17.5H16V21H3Z" />
+  <path data-role="face-mid" d="M16 17.5H21V21H16Z" />
+  <path data-role="face-dark" d="M12 14H16V17.5H12ZM9 10.5H13V14H9ZM6 7H10V10.5H6Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M3 7H6V10.5H9V14H12V17.5H21V21H3ZM9 10.5H13M12 14H16" />
+  <path data-role="action" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" d="M14.25 2.75V11.7A1.75 1.75 0 0 0 17.75 11.7V2.75M5.25 5.5L8.25 2.75M8.25 2.75L11.25 5.5" />
 </svg>

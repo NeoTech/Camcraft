@@ -8,6 +8,8 @@ use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{Options, Tree};
 use roxmltree::{Document, Node};
 
+use crate::icon_palette;
+
 pub(crate) const GRID: u32 = 24;
 const NS: &str = "http://www.w3.org/2000/svg";
 const DASH: &str = "1.5 2.5";
@@ -26,6 +28,7 @@ pub(crate) enum Paint {
 pub(crate) enum Probe {
     Machining,
     MachiningDark,
+    Status,
 }
 
 impl Paint {
@@ -39,28 +42,29 @@ impl Paint {
         }
     }
 
-    fn fill(self, role: &str, tool: bool) -> &'static str {
+    fn fill(self, role: &str, tool: bool) -> String {
         match (self, role, tool) {
-            (Self::Mono(_), _, _) => "none",
-            (_, "face-light", _) => "#cbd5e1",
-            (_, "face-mid", _) => "#94a3b8",
-            (_, "face-dark", _) => "#64748b",
-            (_, "accent", true) => "#f59e0b",
-            (_, "accent-dark", true) => "#d97706",
-            (_, "accent", false) => "#3b82f6",
-            (_, "accent-dark", false) => "#1d4ed8",
-            _ => "none", // Stroke-only roles do not add a fill.
+            (Self::Mono(_), _, _) => "none".into(),
+            (_, "face-light", _) => "#cbd5e1".into(),
+            (_, "face-mid", _) => "#94a3b8".into(),
+            (_, "face-dark", _) => "#64748b".into(),
+            (_, "accent", true) => icon_palette::hex(icon_palette::TOOL),
+            (_, "accent-dark", true) => icon_palette::hex(icon_palette::TOOL_DARK),
+            (_, "accent", false) => icon_palette::hex(icon_palette::MACHINING),
+            (_, "accent-dark", false) => icon_palette::hex(icon_palette::MACHINING_DARK),
+            _ => "none".into(), // Stroke-only roles do not add a fill.
         }
     }
 
-    fn ink(self, role: &str) -> &'static str {
+    fn ink(self, role: &str) -> String {
         match (self, role) {
-            (Self::Mono(ink), _) => ink,
-            (_, "action") => "#3b82f6",
-            (_, "status") => "#f59e0b",
-            (_, "guide") => "#8c96a4",
-            (Self::Dark, _) => "#cbd5e1",
-            (Self::Light, _) => "#334155",
+            (Self::Mono(ink), _) => (*ink).into(),
+            (_, "action") => icon_palette::hex(icon_palette::MACHINING),
+            (Self::Dark, "status") => icon_palette::hex(icon_palette::STATUS_DARK),
+            (Self::Light, "status") => icon_palette::hex(icon_palette::STATUS_LIGHT),
+            (_, "guide") => "#8c96a4".into(),
+            (Self::Dark, _) => "#cbd5e1".into(),
+            (Self::Light, _) => "#334155".into(),
         }
     }
 }
@@ -279,6 +283,7 @@ fn probe_colour(n: Node<'_, '_>, probe: Option<(Probe, bool)>) -> Option<&'stati
     let matches = match target {
         Probe::Machining => role == "action" || (role == "accent" && machining),
         Probe::MachiningDark => role == "accent-dark" && machining,
+        Probe::Status => role == "status",
     };
     matches.then_some(if white { "#ffffff" } else { "#000000" })
 }
@@ -294,18 +299,19 @@ fn element(n: Node<'_, '_>, paint: Paint, probe: Option<(Probe, bool)>, out: &mu
     let probed = probe_colour(n, probe);
     for a in n.attributes().filter(|a| !a.name().starts_with("data-")) {
         let value = match role {
-            Some(role) if a.value() == "currentColor" => probed.unwrap_or_else(|| paint.ink(role)),
+            Some(role) if a.value() == "currentColor" => {
+                probed.map(str::to_owned).unwrap_or_else(|| paint.ink(role))
+            }
             Some(role) if a.name() == "fill" && is_fill(role) => continue,
-            _ => a.value(),
+            _ => a.value().to_owned(),
         };
-        attribute(out, a.name(), value);
+        attribute(out, a.name(), &value);
     }
     if let Some(role) = role.filter(|r| is_fill(r)) {
-        attribute(
-            out,
-            "fill",
-            probed.unwrap_or_else(|| paint.fill(role, n.attribute("data-accent") == Some("tool"))),
-        );
+        let fill = probed
+            .map(str::to_owned)
+            .unwrap_or_else(|| paint.fill(role, n.attribute("data-accent") == Some("tool")));
+        attribute(out, "fill", &fill);
     }
     if n.children().any(|c| c.is_element()) {
         out.push('>');

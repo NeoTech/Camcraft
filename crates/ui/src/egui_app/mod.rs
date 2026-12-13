@@ -49,6 +49,7 @@ mod report_scrub;
 mod status_alert;
 mod stock_info;
 mod browser_open;
+mod browser_glyph;
 mod donate;
 // #2384: the Home button and the recent projects start page.
 pub(crate) mod home;
@@ -56,6 +57,7 @@ mod tips;
 // #2428: top-band Settings dropdown and startup update-available notice.
 mod settings_about;
 mod settings_drop;
+mod settings_appearance;
 pub(crate) mod settings_graphics;
 pub(crate) mod settings_moved;
 // #5957: a Settings row as the kit's settings search sees it.
@@ -90,6 +92,7 @@ pub mod cvd;
 mod app_icon;
 mod icon_badge_layout;
 mod icon_cache;
+mod icon_palette_generated;
 mod icons;
 mod op_icons;
 mod tool_icons;

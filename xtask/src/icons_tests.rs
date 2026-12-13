@@ -4,6 +4,8 @@
 //! Provenance: our own pipeline (docs/decisions/661-icon-set.md).
 
 use crate::icon_badge;
+use crate::icon_palette;
+use crate::icon_review;
 use crate::icon_svg::{self, Paint};
 use crate::icons::{self, PNG_PX};
 
@@ -35,7 +37,10 @@ fn lint_refuses_raster_scripts_text_and_external_refs() {
         "<style>path{}</style>",
     ] {
         let svg = CLEAN.replace("</svg>", &format!("{bad}</svg>"));
-        assert!(icon_svg::master(&svg, true).is_err(), "lint let through {bad}");
+        assert!(
+            icon_svg::master(&svg, true).is_err(),
+            "lint let through {bad}"
+        );
     }
 }
 
@@ -51,14 +56,18 @@ fn lint_refuses_off_grid_sizes_caps_and_weights() {
         r#"data-role="geometry" data-dash="true" stroke-dasharray="1.5 2.5""#,
     );
     for svg in [off_grid, sized, butt, weight, untagged, dash_on_geometry] {
-        assert!(icon_svg::master(&svg, true).is_err(), "lint let through {svg}");
+        assert!(
+            icon_svg::master(&svg, true).is_err(),
+            "lint let through {svg}"
+        );
     }
 }
 
 #[test]
 fn render_draws_ink_on_the_32_px_grid() {
     let master = icon_svg::master(CLEAN, true).expect("clean master");
-    let pm = icon_svg::render(&icon_svg::resolve(&master, Paint::Dark), PNG_PX).expect("clean master renders");
+    let pm = icon_svg::render(&icon_svg::resolve(&master, Paint::Dark), PNG_PX)
+        .expect("clean master renders");
     assert_eq!((pm.width(), pm.height()), (PNG_PX, PNG_PX));
     // The horizontal line through the centre is inked; a corner is not.
     let alpha = |x: u32, y: u32| pm.pixel(x, y).map(|p| p.alpha()).unwrap_or(0);
@@ -78,6 +87,96 @@ fn committed_icon_pngs_match_their_svg_masters() {
 }
 
 #[test]
+fn the_legacy_and_semantic_masters_keep_one_complete_inventory() {
+    let root = crate::root();
+    let slots = icons::inventory(&root).expect("icon inventory");
+    assert_eq!(slots.len(), 113);
+    assert_eq!(
+        slots.iter().filter(|slot| !slot.colour).count(),
+        83,
+        "the remaining slots keep their mono fallback"
+    );
+    let semantic = slots
+        .iter()
+        .filter(|slot| slot.colour)
+        .map(|slot| slot.stem.clone())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(semantic.len(), 30, "the #6646 pilot stays bounded");
+    let legacy = crate::icon_legacy::masters(&root, &semantic).expect("legacy inventory");
+    assert!(
+        legacy.len() >= 80,
+        "the legacy lint and drift path lost its masters"
+    );
+    assert!(
+        semantic.len() + legacy.len() >= 110,
+        "the registered SVG set is incomplete"
+    );
+}
+
+#[test]
+fn small_variants_are_named_and_limited_to_proven_failures() {
+    let root = crate::root();
+    let small = icons::inventory(&root)
+        .expect("icon inventory")
+        .into_iter()
+        .filter(|slot| slot.small)
+        .map(|slot| slot.stem)
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(
+        small,
+        std::collections::BTreeSet::from(["badge-stale".to_owned(), "tree-wcs".to_owned(),])
+    );
+    for stem in ["badge-stale", "tree-wcs"] {
+        assert!(
+            root.join("assets/ui/svg/small")
+                .join(format!("{stem}.svg"))
+                .is_file()
+        );
+    }
+}
+
+#[test]
+fn icon_review_and_sheet_render_the_migrated_pilot() {
+    let root = crate::root();
+    let art = icons::artwork(&root, None).expect("semantic artwork");
+    let out = std::env::temp_dir().join(format!("camcraft-icon-review-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    icon_review::html(&art, &out).expect("review pages render");
+    icon_review::sheet(&art, &out.join("sheet.png"), None, 1, true).expect("contact sheet renders");
+    for name in [
+        "icon-review.html",
+        "icon-map.html",
+        "icon-review.png",
+        "sheet.png",
+    ] {
+        assert!(out.join(name).is_file(), "{name} is missing");
+    }
+    std::fs::remove_dir_all(&out).expect("remove review directory");
+}
+
+#[test]
+fn badge_status_palette_clears_light_and_dark_contrast() {
+    let luminance = |rgb: [u8; 3]| {
+        let channel = |v: u8| {
+            let v = f64::from(v) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2])
+    };
+    let ratio = |a: [u8; 3], b: [u8; 3]| {
+        let a = luminance(a);
+        let b = luminance(b);
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    };
+    assert!(ratio(icon_palette::STATUS_DARK, [30, 32, 38]) >= 3.0);
+    assert!(ratio(icon_palette::STATUS_LIGHT, [244, 245, 247]) >= 3.0);
+}
+
+#[test]
 fn palette_resolution_is_mono_first_and_keeps_the_mask_transparent() {
     let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
       <defs><mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
@@ -92,23 +191,35 @@ fn palette_resolution_is_mono_first_and_keeps_the_mask_transparent() {
         (Paint::Dark, [203, 213, 225], [245, 158, 11, 255]),
         (Paint::Light, [51, 65, 85], [245, 158, 11, 255]),
     ] {
-        let pm = icon_svg::render(&icon_svg::resolve(&master, mode), 24).expect("both modes rasterize");
+        let pm =
+            icon_svg::render(&icon_svg::resolve(&master, mode), 24).expect("both modes rasterize");
         let pixel = |x, y| {
             let p = pm.pixel(x, y).expect("pixel within proof");
             [p.red(), p.green(), p.blue(), p.alpha()]
         };
         let edge = pixel(12, 3);
         assert!(edge[3] >= 100, "the antialiased thin edge has coverage");
-        let unpremultiply =
-            |component: u8| ((u16::from(component) * 255 + u16::from(edge[3]) / 2) / u16::from(edge[3])) as i16;
-        let observed = edge[..3].iter().map(|c| unpremultiply(*c)).collect::<Vec<_>>();
+        let unpremultiply = |component: u8| {
+            ((u16::from(component) * 255 + u16::from(edge[3]) / 2) / u16::from(edge[3])) as i16
+        };
+        let observed = edge[..3]
+            .iter()
+            .map(|c| unpremultiply(*c))
+            .collect::<Vec<_>>();
         let expected = edge_colour.iter().map(|c| *c as i16).collect::<Vec<_>>();
         assert!(
-            observed.iter().zip(&expected).all(|(a, b)| (a - b).abs() <= 2),
+            observed
+                .iter()
+                .zip(&expected)
+                .all(|(a, b)| (a - b).abs() <= 2),
             "{observed:?} resolves to {expected:?}"
         );
         assert_eq!(pixel(7, 9), body_colour);
-        assert_eq!(pixel(12, 12), [0; 4], "a knockout must not paint the background");
+        assert_eq!(
+            pixel(12, 12),
+            [0; 4],
+            "a knockout must not paint the background"
+        );
     }
 }
 
@@ -116,7 +227,10 @@ fn palette_resolution_is_mono_first_and_keeps_the_mask_transparent() {
 fn badge_keep_mask_cuts_the_parent_not_the_panel() {
     let pm = icon_badge::badge_mask(32).expect("parent keep mask rasterizes");
     assert_eq!(pm.pixel(25, 25).expect("badge centre").alpha(), 0);
-    assert_eq!(pm.pixel(12, 12).expect("unaffected upper left").alpha(), 255);
+    assert_eq!(
+        pm.pixel(12, 12).expect("unaffected upper left").alpha(),
+        255
+    );
 }
 
 /// The contact sheet names each icon (#661 slice 2): stems wrap at '-' into lines the narrow cell
@@ -131,7 +245,10 @@ fn sheet_labels_wrap_stems_and_keep_the_family() {
     );
     assert_eq!(label_lines("op-drill", 10), ["op-drill"]);
     assert_eq!(label_lines("tool-drill", 10), ["tool-drill"]);
-    assert_eq!(label_lines("op-trochoidal-slot", 10), ["op", "trochoidal", "slot"]);
+    assert_eq!(
+        label_lines("op-trochoidal-slot", 10),
+        ["op", "trochoidal", "slot"]
+    );
     for c in "abcdefghijklmnopqrstuvwxyz0123456789-".chars() {
         assert!(!pixels(&c.to_string()).is_empty(), "'{c}' draws nothing");
     }

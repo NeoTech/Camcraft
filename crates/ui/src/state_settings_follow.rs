@@ -4,7 +4,7 @@
 //! under the 400-line rule.
 //! Provenance: our own code, moved unchanged.
 
-use super::SettingValues;
+use super::types::SettingValues;
 
 /// Move each setting of `base` that changed between `seen` and `now`.
 pub(super) fn follow(base: &mut SettingValues, seen: &SettingValues, now: &SettingValues) {

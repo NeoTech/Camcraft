@@ -12,7 +12,6 @@
 use std::path::PathBuf;
 
 use camcraft_app::commands::{color_vision_of, theme_of};
-use camcraft_app::prefs::IconAppearance;
 use camcraft_app::schema::{ColorVision, ThemeRef};
 use camcraft_app::view::{self, Antialias, LineWidth};
 use camcraft_app::prefs;
@@ -187,63 +186,6 @@ fn layout_window_about() {
 }
 
 #[test]
-fn appearance_picks_show_at_once_are_kept_on_apply_and_reset() {
-    let _g = snapshot_guard();
-    let _restore = RestoreDark;
-    let dir = temp_dir("look");
-    let mut h = open_on(&dir, Section::Appearance);
-    assert_eq!(combo_value(&h, settings::THEME).as_deref(), Some("Dark"));
-    assert_eq!(combo_value(&h, settings::ICON_APPEARANCE).as_deref(), Some("Colour"));
-    h.get_by_role_and_label(Role::ComboBox, settings::ICON_APPEARANCE)
-        .click();
-    h.run();
-    h.get_by_label("Monochrome").click();
-    h.run_steps(2);
-    assert_eq!(
-        h.state().state.icon_appearance,
-        IconAppearance::Monochrome,
-        "shown at once"
-    );
-    assert_eq!(
-        prefs::load(&dir.join(prefs::FILE_NAME)).0.icon_appearance,
-        IconAppearance::Colour,
-        "held until Apply"
-    );
-    h.get_by_role_and_label(Role::ComboBox, settings::COLOR_VISION).click();
-    h.run();
-    h.get_by_label(ColorVision::Protan.label()).click();
-    h.run_steps(3);
-    assert_eq!(color_vision_of(&h.state().state.world), ColorVision::Protan, "shown at once");
-    assert_ne!(prefs::load(&dir.join(prefs::FILE_NAME)).0.color_vision, ColorVision::Protan, "held until Apply");
-    h.get_by_role_and_label(Role::ComboBox, settings::THEME).click();
-    h.run();
-    h.get_by_label("Light").click();
-    h.run_steps(3);
-    let light = ThemeRef::Named("light".into());
-    assert_eq!(theme_of(&h.state().state.world), light);
-    press(&mut h, settings::APPLY);
-    assert_eq!(prefs::load(&dir.join(prefs::FILE_NAME)).0.theme, light, "kept on Apply");
-    assert_eq!(
-        prefs::load(&dir.join(prefs::FILE_NAME)).0.icon_appearance,
-        IconAppearance::Monochrome,
-        "the icon appearance is kept on Apply"
-    );
-    assert!(h.state().state.settings.open, "Apply keeps the window open");
-    press(&mut h, settings::RESET);
-    press(&mut h, settings::OK);
-    assert!(!window_open(&h), "OK closes the window");
-    assert_eq!(theme_of(&h.state().state.world), ThemeRef::Dark);
-    assert_eq!(color_vision_of(&h.state().state.world), ColorVision::Off);
-    let saved = prefs::load(&dir.join(prefs::FILE_NAME)).0;
-    assert_eq!((saved.theme, saved.color_vision), (ThemeRef::Dark, ColorVision::Off));
-    assert_eq!(
-        saved.icon_appearance,
-        IconAppearance::Colour,
-        "page reset restores Colour"
-    );
-}
-
-#[test]
 fn graphics_reset_restores_the_line_width_and_the_antialiasing() {
     let dir = temp_dir("gfx");
     let file = dir.join(view::FILE_NAME);
@@ -413,5 +355,7 @@ mod snapshot;
 mod search;
 #[path = "settings_window/failures.rs"]
 mod failures;
+#[path = "settings_window/icon_appearance.rs"]
+mod icon_appearance;
 #[path = "settings_window/kit_pages.rs"]
 mod kit_pages;

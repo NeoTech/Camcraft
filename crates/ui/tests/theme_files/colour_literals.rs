@@ -76,7 +76,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// choice. A colour array declared in a table file is a row of that table.
 #[rustfmt::skip]
 const ALLOWED_ARRAYS: &[(&str, usize, &str)] = &[
-    ("egui_app/icon_cache.rs", 2, "keep: old baked machining RGB pairs are subtracted from the generated PNG before a theme accent is applied (#6646)"),
+    ("egui_app/icon_palette_generated.rs", 4, "keep: generated baked RGB values are subtracted from committed icon pixels before a theme or colour-vision accent is applied (#6646)"),
 ];
 
 /// The token-table files: their rows are the colours, not literals.

@@ -6,12 +6,12 @@ use std::{fmt::Write as _, fs, path::Path};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use resvg::tiny_skia::{Color, Pixmap, PixmapPaint, Rect, Transform};
 
-use crate::icon_badge_layout::{BADGE_EDGE, BADGE_START, ROW_EDGE};
 use crate::icon_badge;
+use crate::icon_badge_layout::{BADGE_EDGE, BADGE_START, ROW_EDGE};
 use crate::icon_svg;
 use crate::icons::{Artwork, BATCHES};
 
-const SIZES: [u32; 3] = [12, 16, 24];
+const SIZES: [u32; 4] = [9, 12, 16, 24];
 const MODES: [(&str, [u8; 3], usize); 4] = [
     ("Dark monochrome", [0x1e, 0x20, 0x26], 0),
     ("Dark colour", [0x1e, 0x20, 0x26], 1),
@@ -59,7 +59,13 @@ fn operation_family(stem: &str) -> usize {
 
 fn order(art: &[Artwork]) -> Vec<&Artwork> {
     let mut items: Vec<_> = art.iter().collect();
-    items.sort_by_key(|a| (a.slot.batch(), operation_family(&a.slot.stem), a.slot.stem.as_str()));
+    items.sort_by_key(|a| {
+        (
+            a.slot.batch(),
+            operation_family(&a.slot.stem),
+            a.slot.stem.as_str(),
+        )
+    });
     items
 }
 
@@ -67,8 +73,12 @@ fn stamp(art: &Artwork, size: u32, mode: usize) -> Result<Pixmap, String> {
     let (_, _, paint) = MODES[mode];
     let mut pixmap = icon_svg::render(art.view(paint, size), size)?;
     if paint == 0 {
-        let ink: [u8; 3] = if mode < 2 { [212, 218, 227] } else { [45, 51, 61] };
-        for p in pixmap.data_mut().chunks_exact_mut(4) {
+        let ink: [u8; 3] = if mode < 2 {
+            [212, 218, 227]
+        } else {
+            [45, 51, 61]
+        };
+        for p in pixmap.data_mut().as_chunks_mut::<4>().0 {
             let a = u16::from(p[3]);
             for (channel, ink) in p[..3].iter_mut().zip(ink) {
                 *channel = ((u16::from(ink) * a + 127) / 255) as u8;
@@ -91,7 +101,13 @@ fn blit(to: &mut Pixmap, from: &Pixmap, x: u32, y: u32) {
 
 fn overlay(op: &Artwork, badge: &Artwork, mode: usize, keep: &Pixmap) -> Result<Pixmap, String> {
     let mut parent = stamp(op, ROW_EDGE, mode)?;
-    for (p, k) in parent.data_mut().chunks_exact_mut(4).zip(keep.pixels()) {
+    for (p, k) in parent
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(keep.pixels())
+    {
         for c in p {
             *c = ((u16::from(*c) * u16::from(k.alpha()) + 127) / 255) as u8;
         }
@@ -115,7 +131,11 @@ fn proofs(art: &[Artwork]) -> Result<Vec<(&Artwork, &Artwork)>, String> {
             .iter()
             .find(|a| a.slot.stem == name)
             .ok_or_else(|| format!("missing badge proof parent {name}"))?;
-        out.extend(art.iter().filter(|a| a.slot.batch() == 0).map(|badge| (op, badge)));
+        out.extend(
+            art.iter()
+                .filter(|a| a.slot.batch() == 0)
+                .map(|badge| (op, badge)),
+        );
     }
     Ok(out)
 }
@@ -144,21 +164,31 @@ pub(crate) fn sheet(
     let chosen = px.map(|s| [s]);
     let sizes = chosen.as_ref().map_or(&SIZES[..], |s| &s[..]);
     let gap = 6;
-    let band_w = sizes.iter().map(|s| *s + gap).sum::<u32>() + BADGE_EDGE + gap * 2;
+    let band_w = sizes.iter().map(|s| *s + gap).sum::<u32>();
     let pad = 5;
     let cell_w = band_w * 2 + 3 * pad;
-    let band_h = sizes.iter().copied().max().unwrap_or(24).max(BADGE_START + BADGE_EDGE) + 2 * pad;
+    let band_h = sizes
+        .iter()
+        .copied()
+        .max()
+        .unwrap_or(24)
+        .max(BADGE_START + BADGE_EDGE)
+        + 2 * pad;
     let labels_h = 3 + 2 * crate::icon_font::LINE;
     let cell_h = labels_h + 2 * (band_h + pad);
     let cols = 4;
     let ordered = order(art);
-    let pairs = if include_badges { proofs(art)? } else { Vec::new() };
+    let pairs = if include_badges {
+        proofs(art)?
+    } else {
+        Vec::new()
+    };
     let rows = (ordered.len() as u32).div_ceil(cols) + (pairs.len() as u32).div_ceil(cols);
     let keep = icon_badge::badge_mask(ROW_EDGE)?;
     let width = cell_w * cols;
     let mut base = Pixmap::new(width, cell_h * rows + 18).ok_or("cannot allocate review sheet")?;
     base.fill(Color::from_rgba8(38, 40, 45, 255));
-    let sizes_text = px.map_or_else(|| "12 16 24".to_owned(), |px| px.to_string());
+    let sizes_text = px.map_or_else(|| "9 12 16 24".to_owned(), |px| px.to_string());
     label(
         &mut base,
         &format!("dark above light - mono left / colour right - {sizes_text} px"),
@@ -170,7 +200,12 @@ pub(crate) fn sheet(
         let (x0, y0) = origin(i);
         let max = ((cell_w - 2 * pad) / crate::icon_font::ADVANCE) as usize;
         for (line, text) in crate::icon_font::label_lines(name, max).iter().enumerate() {
-            label(&mut base, text, x0 + pad, y0 + 2 + line as u32 * crate::icon_font::LINE);
+            label(
+                &mut base,
+                text,
+                x0 + pad,
+                y0 + 2 + line as u32 * crate::icon_font::LINE,
+            );
         }
         for (mode, &(_, ground, _)) in MODES.iter().enumerate() {
             let (x, y) = (
@@ -190,9 +225,6 @@ pub(crate) fn sheet(
     };
     for (i, icon) in ordered.iter().enumerate() {
         let mut samples = Vec::new();
-        if icon.slot.batch() == 0 && px.is_none() {
-            samples.push((BADGE_EDGE, all_modes(&mut |mode| stamp(icon, BADGE_EDGE, mode))?));
-        }
         for &size in sizes {
             samples.push((size, all_modes(&mut |mode| stamp(icon, size, mode))?));
         }
@@ -207,7 +239,8 @@ pub(crate) fn sheet(
         );
         plot(next_row + i as u32, &name, &[sample]);
     }
-    let mut out = Pixmap::new(width * zoom, base.height() * zoom).ok_or("cannot enlarge review sheet")?;
+    let mut out =
+        Pixmap::new(width * zoom, base.height() * zoom).ok_or("cannot enlarge review sheet")?;
     for y in 0..out.height() {
         for x in 0..out.width() {
             let ix = ((y * out.width() + x) * 4) as usize;
@@ -215,7 +248,8 @@ pub(crate) fn sheet(
             out.data_mut()[ix..ix + 4].copy_from_slice(&base.data()[src..src + 4]);
         }
     }
-    out.save_png(path).map_err(|e| format!("{}: {e}", path.display()))
+    out.save_png(path)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn inline_png(out: &mut String, image: &Pixmap, alt: &str) -> Result<(), String> {
@@ -239,7 +273,11 @@ fn review_grid(art: &[Artwork]) -> Result<String, String> {
     );
     let keep = icon_badge::badge_mask(ROW_EDGE)?;
     for (op, badge) in proofs(art)? {
-        let _ = write!(body, "<article><h3>{} + {}</h3>", op.slot.stem, badge.slot.stem);
+        let _ = write!(
+            body,
+            "<article><h3>{} + {}</h3>",
+            op.slot.stem, badge.slot.stem
+        );
         for (mode, &(name, _, _)) in MODES.iter().enumerate() {
             let _ = write!(body, r#"<span class="sample mode-{mode}" title="{name}">"#);
             inline_png(&mut body, &overlay(op, badge, mode, &keep)?, name)?;
@@ -285,16 +323,20 @@ fn review_grid(art: &[Artwork]) -> Result<String, String> {
             );
             last = Some(group);
         }
-        let small = if s.small { " <small>+ small</small>" } else { "" };
-        let _ = write!(body, r#"<tr><th scope="row"><code>{}</code>{small}</th>"#, s.stem);
+        let small = if s.small {
+            " <small>+ small</small>"
+        } else {
+            ""
+        };
+        let _ = write!(
+            body,
+            r#"<tr><th scope="row"><code>{}</code>{small}</th>"#,
+            s.stem
+        );
         for mode in 0..MODES.len() {
             for size in [9, 12, 16, 24] {
                 let _ = write!(body, r#"<td class="sample mode-{mode}">"#);
-                if size != 9 || batch == 0 {
-                    inline_png(&mut body, &stamp(icon, size, mode)?, "")?;
-                } else {
-                    body.push_str("&ndash;");
-                }
+                inline_png(&mut body, &stamp(icon, size, mode)?, "")?;
                 body.push_str("</td>");
             }
         }
@@ -306,7 +348,7 @@ fn review_grid(art: &[Artwork]) -> Result<String, String> {
 
 fn map(art: &[Artwork]) -> String {
     let mut out = String::from(
-        r#"<p>Every registered <code>Icon</code> slot uses an original CamCraft SVG master. File stems, enum variants and base texture keys remain unchanged. Each master bakes to a monochrome PNG plus dark and light role-colour PNGs. Viewport controls painted in code are outside this inventory.</p>
+        r#"<p>The rows below are the registered <code>Icon</code> slots migrated to the semantic colour path. File stems, enum variants and base texture keys remain unchanged. Each migrated master bakes to a monochrome PNG plus dark and light role-colour PNGs. Mono-only slots keep the legacy SVG-to-PNG checks and remain in the generated manifest.</p>
 <p>Optional <code>assets/ui/svg/small</code> drawings replace their matching master at 16 px and below. The runtime uses the active CamCraft theme's dark/light mode and keeps monochrome for tinted states. Status text remains authoritative.</p>
 <div class="scroll"><table><thead><tr><th>Family</th><th>Variant</th><th>Master</th><th>Texture key</th><th>Small</th></tr></thead><tbody>"#,
     );
@@ -332,7 +374,7 @@ pub(crate) fn html(art: &[Artwork], out: &Path) -> Result<(), String> {
     let grid = review_grid(art)?;
     let inventory = map(art);
     for (file, title, body) in [
-        ("icon-review-109.html", "CamCraft icon review", grid),
+        ("icon-review.html", "CamCraft icon review", grid),
         ("icon-map.html", "CamCraft icon map", inventory),
     ] {
         let path = out.join(file);
@@ -343,5 +385,8 @@ pub(crate) fn html(art: &[Artwork], out: &Path) -> Result<(), String> {
         fs::write(&path, html).map_err(|e| format!("{}: {e}", path.display()))?;
         println!("icons: wrote {}", path.display());
     }
+    let sheet = out.join("icon-review.png");
+    self::sheet(art, &sheet, None, 2, true)?;
+    println!("icons: wrote {}", sheet.display());
     Ok(())
 }

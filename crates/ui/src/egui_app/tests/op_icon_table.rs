@@ -69,156 +69,7 @@ fn every_tool_kind_has_its_own_svg_mastered_icon() {
 }
 
 #[test]
-fn icon_cache_uses_the_user_appearance_but_keeps_forced_monochrome_states() {
-    let ctx = egui::Context::default();
-    theme::apply_to(&ctx, &theme::Tokens::DARK);
-    let icons = IconSet::load(&ctx);
-    let colour = crate::egui_app::icons::IconPaint::choose(true, egui::Color32::WHITE);
-    let forced = crate::egui_app::icons::IconPaint::choose(false, egui::Color32::WHITE);
-    let colour_id = icons
-        .paint(&ctx, Icon::Stock, 16.0, colour, false)
-        .expect("colour asset")
-        .texture
-        .id();
-    let forced_id = icons
-        .paint(&ctx, Icon::Stock, 16.0, forced, false)
-        .expect("mono asset")
-        .texture
-        .id();
-    assert_ne!(colour_id, forced_id);
-    icons.set_appearance(camcraft_app::prefs::IconAppearance::Monochrome);
-    let now = icons
-        .paint(&ctx, Icon::Stock, 16.0, colour, false)
-        .expect("mono fallback")
-        .texture
-        .id();
-    assert_eq!(
-        now, forced_id,
-        "the user preference switches a normal icon to the mono texture"
-    );
-    assert_eq!(
-        now,
-        icons
-            .paint(&ctx, Icon::Stock, 16.0, colour, false)
-            .expect("cached")
-            .texture
-            .id()
-    );
-}
-
-#[test]
-fn icon_cache_keeps_non_pilot_icons_on_their_mono_artwork() {
-    let ctx = egui::Context::default();
-    theme::apply_to(&ctx, &theme::Tokens::DARK);
-    let icons = IconSet::load(&ctx);
-    let requested_colour = crate::egui_app::icons::IconPaint::choose(true, egui::Color32::WHITE);
-    let forced_mono = crate::egui_app::icons::IconPaint::choose(false, egui::Color32::WHITE);
-    let colour_request = icons
-        .paint(&ctx, Icon::Face, 16.0, requested_colour, false)
-        .expect("Face mono fallback")
-        .texture
-        .id();
-    let mono_request = icons
-        .paint(&ctx, Icon::Face, 16.0, forced_mono, false)
-        .expect("forced Face mono")
-        .texture
-        .id();
-    assert_eq!(colour_request, mono_request);
-}
-
-#[test]
-fn icon_cache_rebuilds_colour_assets_when_the_theme_palette_changes() {
-    let ctx = egui::Context::default();
-    theme::apply_to(&ctx, &theme::Tokens::DARK);
-    let icons = IconSet::load(&ctx);
-    let paint = crate::egui_app::icons::IconPaint::choose(true, egui::Color32::WHITE);
-    let blue = icons
-        .paint(&ctx, Icon::Contour, 24.0, paint, false)
-        .expect("blue colour asset")
-        .texture
-        .id();
-
-    let mut green = theme::Tokens::DARK;
-    green.accent = egui::Color32::from_rgb(36, 128, 67);
-    green.accent_hover = egui::Color32::from_rgb(80, 190, 110);
-    icons.set_theme(&green, camcraft_app::schema::ColorVision::Off);
-    let recoloured = icons
-        .paint(&ctx, Icon::Contour, 24.0, paint, false)
-        .expect("green colour asset")
-        .texture
-        .id();
-    assert_ne!(blue, recoloured, "a theme accent change gets a new colour texture");
-    assert_eq!(
-        recoloured,
-        icons
-            .paint(&ctx, Icon::Contour, 24.0, paint, false)
-            .expect("cached green asset")
-            .texture
-            .id(),
-        "the same palette remains cached"
-    );
-
-    icons.set_appearance(camcraft_app::prefs::IconAppearance::Monochrome);
-    let mono = icons
-        .paint(&ctx, Icon::Contour, 24.0, paint, false)
-        .expect("mono asset")
-        .texture
-        .id();
-    green.accent = egui::Color32::from_rgb(120, 40, 180);
-    green.accent_hover = egui::Color32::from_rgb(180, 100, 230);
-    icons.set_theme(&green, camcraft_app::schema::ColorVision::Off);
-    assert_eq!(
-        mono,
-        icons
-            .paint(&ctx, Icon::Contour, 24.0, paint, false)
-            .expect("cached mono asset")
-            .texture
-            .id(),
-        "monochrome rendering does not depend on the accent palette"
-    );
-}
-
-#[test]
-fn icon_cache_rekeys_colour_assets_when_colour_vision_changes_but_keeps_mono() {
-    use camcraft_app::schema::ColorVision;
-
-    let ctx = egui::Context::default();
-    theme::apply_to(&ctx, &theme::Tokens::DARK);
-    let icons = IconSet::load(&ctx);
-    let colour = crate::egui_app::icons::IconPaint::choose(true, egui::Color32::WHITE);
-    let off = icons
-        .paint(&ctx, Icon::Contour, 24.0, colour, false)
-        .expect("Off colour asset")
-        .texture
-        .id();
-
-    icons.set_theme(&theme::Tokens::DARK, ColorVision::Protan);
-    let protan = icons
-        .paint(&ctx, Icon::Contour, 24.0, colour, false)
-        .expect("Protan colour asset")
-        .texture
-        .id();
-    assert_ne!(off, protan);
-
-    icons.set_appearance(camcraft_app::prefs::IconAppearance::Monochrome);
-    let mono = icons
-        .paint(&ctx, Icon::Contour, 24.0, colour, false)
-        .expect("mono asset")
-        .texture
-        .id();
-    icons.set_theme(&theme::Tokens::DARK, ColorVision::Tritan);
-    assert_eq!(
-        mono,
-        icons
-            .paint(&ctx, Icon::Contour, 24.0, colour, false)
-            .expect("cached mono asset")
-            .texture
-            .id()
-    );
-}
-
-#[test]
-fn setup_and_browser_preview_enables_exactly_the_selected_twenty_three_assets() {
+fn pilot_enables_the_exact_thirty_asset_issue_scope() {
     use std::collections::BTreeSet;
 
     let actual = Icon::ALL
@@ -240,6 +91,13 @@ fn setup_and_browser_preview_enables_exactly_the_selected_twenty_three_assets() 
         "file-plus",
         "folder-open",
         "op-contour",
+        "op-multiaxis-contour",
+        "op-drill",
+        "op-finish3d",
+        "op-pocket",
+        "op-pocket3d",
+        "op-swarf",
+        "tool-drill",
         "tools",
         "tree-fixture",
         "tree-machine",
@@ -252,6 +110,33 @@ fn setup_and_browser_preview_enables_exactly_the_selected_twenty_three_assets() 
         "view-theme",
     ]);
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn original_twelve_icon_pilot_is_inside_the_colour_scope() {
+    use std::collections::BTreeSet;
+
+    let colour = Icon::ALL
+        .iter()
+        .filter(|icon| icon.supports_colour())
+        .map(|icon| icon.file())
+        .collect::<BTreeSet<_>>();
+    for stem in [
+        "tool-drill",
+        "op-drill",
+        "tree-stock",
+        "tree-wcs",
+        "badge-stale",
+        "act-post",
+        "op-pocket",
+        "op-contour",
+        "op-pocket3d",
+        "op-finish3d",
+        "op-swarf",
+        "op-multiaxis-contour",
+    ] {
+        assert!(colour.contains(stem), "{stem} is missing from the pilot");
+    }
 }
 
 #[test]
@@ -313,6 +198,7 @@ fn browser_operation_icon_gets_a_nine_pixel_badge_with_eight_pixel_offset() {
         let stale = crate::egui_app::tree_state::RowState {
             word: "stale",
             tone: crate::egui_app::tree_state::Tone::Warn,
+            badge: Some(Icon::BadgeStale),
             hover: "2D Contour".into(),
         };
         let with_badge = rects(tokens, Some(stale));
@@ -384,5 +270,17 @@ fn status_badge_follows_the_row_status() {
         (Word::Blocked, Some(Status::Error)),
     ] {
         assert_eq!(status_of(row_tone(word)), mark, "{word:?}");
+    }
+    for (word, icon) in [
+        (Word::Never, Icon::BadgeNever),
+        (Word::UpToDate, Icon::BadgeOk),
+        (Word::Stale, Icon::BadgeStale),
+        (Word::Review, Icon::BadgeWarning),
+        (Word::Failed, Icon::BadgeWarning),
+        (Word::PostRefused, Icon::BadgeWarning),
+        (Word::Blocked, Icon::BadgeWarning),
+    ] {
+        let state = crate::egui_app::tree_state::row_state(word, "proof");
+        assert_eq!(state.badge, Some(icon), "{word:?}");
     }
 }

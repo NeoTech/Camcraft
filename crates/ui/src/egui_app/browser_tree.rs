@@ -271,6 +271,7 @@ fn setup_children(
         row.state = Some(RowState {
             word: "not set",
             tone: Tone::Warn,
+            badge: None,
             hover: "No machine: travel and fixture checks do not run. Click to choose one.".to_owned(),
         });
     }

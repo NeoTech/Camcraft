@@ -14,10 +14,16 @@ pub(crate) fn build(root: &Path) -> Result<String, String> {
         let stem = slot.stem.as_str();
         let name = format!("{stem}.png");
         if !slot.colour {
+            let master = root.join("assets/ui/svg").join(format!("{stem}.svg"));
+            let master = if master.is_file() {
+                format!("assets/ui/svg/{stem}.svg")
+            } else {
+                "-".to_owned()
+            };
             writeln!(
                 out,
-                "{}\t{}\t{}\tmono-only\tbase\t-\tassets/ui/{}\t-\t-\t-",
-                slot.variant, slot.stem, slot.key, name
+                "{}\t{}\t{}\tmono-only\tbase\t{}\tassets/ui/{}\t-\t-\t-",
+                slot.variant, slot.stem, slot.key, master, name
             )
             .map_err(|e| e.to_string())?;
             continue;

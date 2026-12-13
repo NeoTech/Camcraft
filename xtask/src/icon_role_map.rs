@@ -6,16 +6,18 @@ use roxmltree::Document;
 
 use crate::icon_svg::{self, Probe};
 
-/// Red carries machining/action contribution and green carries
-/// machining-dark contribution. Blue is reserved for a future role.
+/// Red carries machining/action contribution, green carries machining-dark
+/// contribution, and blue carries status contribution.
 pub(crate) fn role_map(doc: &Document<'_>) -> Result<Pixmap, String> {
     let contribution = |role| -> Result<Vec<u8>, String> {
         let black = icon_svg::render(&icon_svg::resolve_probe(doc, Some((role, false))), 32)?;
         let white = icon_svg::render(&icon_svg::resolve_probe(doc, Some((role, true))), 32)?;
         Ok(black
             .data()
-            .chunks_exact(4)
-            .zip(white.data().chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(white.data().as_chunks::<4>().0.iter())
             .map(|(b, w)| {
                 b[..3]
                     .iter()
@@ -28,13 +30,16 @@ pub(crate) fn role_map(doc: &Document<'_>) -> Result<Pixmap, String> {
     };
     let primary = contribution(Probe::Machining)?;
     let dark = contribution(Probe::MachiningDark)?;
+    let status = contribution(Probe::Status)?;
     let mut map = Pixmap::new(32, 32).ok_or("cannot allocate an icon role map")?;
-    for (pixel, (primary, dark)) in map
+    for (pixel, ((primary, dark), status)) in map
         .data_mut()
-        .chunks_exact_mut(4)
-        .zip(primary.into_iter().zip(dark))
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(primary.into_iter().zip(dark).zip(status))
     {
-        pixel.copy_from_slice(&[primary, dark, 0, 255]);
+        pixel.copy_from_slice(&[primary, dark, status, 255]);
     }
     Ok(map)
 }
@@ -42,6 +47,7 @@ pub(crate) fn role_map(doc: &Document<'_>) -> Result<Pixmap, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::icon_palette;
     use crate::icon_svg::{Paint, master, render, resolve};
 
     const MASTER: &str = r#"
@@ -50,6 +56,7 @@ mod tests {
   <path data-role="accent" data-accent="machining" d="M3 5h12v12H3z"/>
   <path data-role="accent-dark" data-accent="machining" d="M15 5h6v12h-6z"/>
   <path data-role="action" stroke="currentColor" stroke-width="1.875" stroke-linecap="round" stroke-linejoin="round" d="M2 19l20-4"/>
+  <circle data-role="status" stroke="currentColor" stroke-width="1.875" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="1"/>
   <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M2 2h20"/>
 </svg>
 "#;
@@ -61,17 +68,21 @@ mod tests {
         old: [u8; 3],
         target: Pixmap,
     ) {
-        for (pixel, (mask, expected)) in source.data().chunks_exact(4).zip(
+        for (pixel, (mask, expected)) in source.data().as_chunks::<4>().0.iter().zip(
             roles
                 .data()
-                .chunks_exact(4)
-                .zip(target.data().chunks_exact(4)),
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(target.data().as_chunks::<4>().0.iter()),
         ) {
             for channel in 0..3 {
                 let contribution = mask[if matches!(probe, Probe::Machining) {
                     0
-                } else {
+                } else if matches!(probe, Probe::MachiningDark) {
                     1
+                } else {
+                    2
                 }];
                 let rebuilt = (i32::from(pixel[channel])
                     + (255 - i32::from(old[channel])) * i32::from(contribution) / 255)
@@ -104,9 +115,27 @@ mod tests {
             base.clone(),
             &roles,
             Probe::Machining,
-            [59, 130, 246],
+            icon_palette::MACHINING,
             primary,
         );
-        assert_reconstructs(base, &roles, Probe::MachiningDark, [29, 78, 216], dark);
+        assert_reconstructs(
+            base.clone(),
+            &roles,
+            Probe::MachiningDark,
+            icon_palette::MACHINING_DARK,
+            dark,
+        );
+        let status = render(
+            &icon_svg::resolve_probe(&doc, Some((Probe::Status, true))),
+            32,
+        )
+        .expect("status probe");
+        assert_reconstructs(
+            base,
+            &roles,
+            Probe::Status,
+            icon_palette::STATUS_DARK,
+            status,
+        );
     }
 }

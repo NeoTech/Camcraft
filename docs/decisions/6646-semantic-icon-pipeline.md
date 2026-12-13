@@ -1,232 +1,161 @@
-## #6646 - Semantic icon pipeline
-
-### PR intent
-
-`feat(ui): add semantic colour icon pipeline`
-
-Base `main` at `2b473cab06b8764609653cea78d0c205e93e7f84`.
-Branch `issue/6646-semantic-icon-pipeline`.
-The PR stays a draft until the final gate and independent review complete.
+## #6646 - Generate monochrome and colour icon textures from semantic SVG roles
 
 ### What was decided
 
-The #6646 PR carries the infrastructure and one shared runtime policy:
+The semantic icon PR keeps the public `Icon` identifiers and the existing
+monochrome fallback. It adds a build-time role resolver, committed generated
+PNG assets, and one runtime upload policy.
 
-- `cargo xtask icons` parses one 24 by 24 semantic SVG master and renders
-  mono, dark, light, semantic role-mask, and optional small PNG assets.
-- The parser validates roles, accents, same-file masks, live-area bounds, and
-  the accepted optical weights: spatial geometry 1, action/status 1.25, guide
-  0.625; flat geometry 1.5, action/status 1.875, guide 0.9375.
-- CamCraft embeds the generated PNGs. It does not parse or rasterize SVG at
-  runtime.
-- Each role-mask PNG packs the machining/action contribution in red and the
-  machining-dark contribution in green. The generator computes the
-  anti-aliased contribution by differential white/black raster renders.
-- At upload, Colour mode applies the active theme `accent_hover` to the
-  primary machining/action contribution and `accent` to machining-dark.
-  Neutral faces, outlines, guides, tool colours, and status colours stay in
-  the prepared base PNG.
-- `IconSet` lazily caches the prepared texture by icon, paint mode, theme,
-  size class, badge-knockout state, and resolved accent RGB values.
-- A theme palette change clears the colour cache and lazily uploads only the
-  icons requested by the new theme. Monochrome cache entries do not depend
-  on the palette.
-- Every CamCraft PNG consumer uses one paint policy. Colour is the default.
-  The Settings > Appearance > Icon appearance row can select Monochrome.
-- The preference persists in `prefs.json`. It is not a project command and
-  is not undoable.
-- Missing colour assets keep the monochrome mask fallback. Tooltips,
-  accessible names, disabled states, and no-GPU fallbacks keep their
-  existing behaviour.
-- Badge composition keeps the 9 px badge overlay and transparent separation
-  mask.
-- The pipeline includes deterministic `--check`, a seven-batch production
-  path, and the 112-slot current-main review sheet. The added `Panels` and
-  `Theme` masters complete the Setup ribbon's View group.
+`cargo xtask icons` now does both jobs:
 
-The full local artwork redraw is held as a stacked follow-up. It belongs to
-the remaining #5889 and #661 migration, not to the infrastructure review.
-Before the #6646 PR is opened, split the engine and preference changes from the
-bulk SVG/PNG redraw, and keep only the approved pilot assets required to prove
-the resolver.
+- It keeps the original SVG lint, raster, and PNG drift check for every
+  legacy master that has not migrated.
+- It validates the migrated semantic masters, then writes mono, dark, light,
+  small, knockout, role-mask, and manifest outputs.
+- It writes the shared baked-palette constants into the UI crate. This keeps
+  the generator and the runtime subtraction colours in one source of truth.
+- `--check` covers every registered SVG master, generated PNG, the manifest,
+  and the generated UI palette.
 
-### Pull request boundary
+The colour scope contains 30 unique assets. It starts with the approved
+Setup and Browser set and completes the issue's 12-icon pilot:
 
-The #6646 PR is one infrastructure PR:
+1. Setup chrome: New, Open, Model, Save, Undo, Redo, Setups, Stock, Work
+   Offset, Tools, Panels, Theme, Generate, and Post.
+2. Browser rows: Model, Fixture, Operations group, and Machine.
+3. Status: Never, OK, Stale, and Warning.
+4. Pilot operation and tool art: Drill tool, Drill, Pocket, Contour,
+   3D Pocket, 3D Finish, Swarf, and Multi-axis Contour.
 
-- `xtask` semantic role validation, deterministic rendering, role masks, the
-  generated manifest, the review matrix, and the drift checks.
-- The palette-aware `IconSet`, the shared consumer policy, the global
-  Colour/Monochrome preference, and theme plus colour-vision invalidation.
-- The 23-asset Setup and Browser pilot:
-  New, Open, Model, Save, Setups, Stock, Work Offset, Tools, Undo, Redo,
-  Panels, Theme, Model row, Fixture, Operations group, Machine, Post, Contour
-  profile, Never, OK, Stale, Warning, and Generate fallback.
-- Save As reuses Save. Model groups reuse Operations group. The 13 Setup
-  buttons therefore use 12 assets.
-- Pinning tests, the 16 px operation plus 9 px badge overlay test, the
-  generated-asset manifest, and `docs/decisions/6646-semantic-icon-pipeline.md`.
-- No unrelated dependency, G-code, geometry, post, or viewport-control change.
+Save also serves Save As. The Operations group serves model groups. The
+remaining 83 `Icon` slots keep their monochrome asset. All 112 SVG masters
+remain covered. The `trash` PNG remains a legacy PNG-only exception and is
+still in the manifest.
 
-Every icon outside the 23 included masters keeps its existing monochrome PNG
-as a supported `MonoOnly` fallback. The resolver and runtime must not require
-dark, light, or role-mask files for a `MonoOnly` slot.
+The semantic role mask packs:
 
-The full local redraw is a stacked follow-up for #5889 and #661. It replaces
-the remaining 89 slots in bounded family commits:
+- red: machining action and machining accent;
+- green: machining-dark accent;
+- blue: status ink.
 
-1. badges, chrome, actions, and browser objects;
-2. operation-section tabs and tool kinds;
-3. operation families and the four registered small variants.
+The UI composes these roles into premultiplied pixels once per uploaded
+texture. It does not parse or rasterize SVG at runtime.
 
-The follow-up records only artwork migration. It reuses the infrastructure
-from #6646 and does not change the icon cache contract.
+Colour mode uses the active theme accents. A colour-vision remap selects the
+existing CamCraft semantic warning and error inks once, then prepares
+different RGB bytes. Monochrome bytes do not change. The cache key includes
+the resolved palette, paint mode, size class, base/small variant, and badge
+knockout. Hover, selected, hidden, disabled, and focus remain draw-time state.
 
-The combined full-icon worktree is therefore not the #6646 PR. It is the
-prototype. Before the first push, the #6646 infrastructure and its 23-asset
-Setup/Browser pilot must be isolated on the claimed issue branch. The complete
-artwork set remains held on a separate local or stacked branch until the
-infrastructure review is clean.
+Status ink now has separate dark and light baked values. Both clear the 3:1
+non-text contrast floor. The colour-vision ink also clears that floor on the
+built-in dark and light grounds.
+
+The 16 px operation plus 9 px badge overlay uses a generated keep mask. The
+mask changes RGB and alpha together, so a knocked-out pixel cannot carry
+colour above zero alpha. The badge uses the same mask geometry as the review
+proof and the UI.
+
+Two small masters are registered:
+
+- `tree-wcs`: the 16 px review joined the three Work Offset arrowheads. The
+  small drawing opens the origin and keeps the three axes distinct.
+- `badge-stale`: the 9 px review narrowed the clock cutout. The small
+  drawing widens that cutout.
+
+The other named pilot candidates, `op-pocket`, `op-pocket3d`, and
+Multi-axis Contour, keep their base drawings. Their native 12 px greyscale proofs remain
+distinct from their neighbours, so they did not meet the rule for a new
+small concept.
+
+The review output contains:
+
+- mono and colour;
+- dark and light surfaces;
+- 9, 12, 16, and 24 px;
+- grouped neighbours and a greyscale toggle;
+- operation plus badge proofs;
+- an inventory map;
+- a portable PNG contact sheet.
+
+`--review` and the full `--sheet` command now use the migrated set and run in
+the process test.
 
 ### Why
 
-#6646 defines the semantic resolver, generated asset model, runtime cache,
-consumer paint policy, and verification gates. The issue says that the
-infrastructure work does not replace the icon redraw work.
+The first 23-asset slice proved the Setup and Browser boundary but did not
+close #6646. The seven missing assets were the rest of the issue's named
+12-icon pilot. Keeping `Fixes #6646` is correct only when those assets also
+use the semantic path. This record therefore describes the completed
+30-asset scope, not a deferred pilot.
 
-Putting 100-plus redesigned masters and 300-plus generated binaries into the
-engine PR would obscure the API, cache, theme, and preference review. A
-stacked artwork PR gives reviewers a small infrastructure diff and a separate
-visual migration diff. It also keeps the existing mono path available while
-colour artwork moves family by family.
+The issue's 1.25, 2, and 2.5 unit strokes were a provisional authoring
+hierarchy. At the committed 32 px raster and the 12-16 px display sizes,
+those weights crowded the 3D faces and hid small geometry. Spatial masters
+use 50 percent optical weights: guide 0.625, geometry 1, action/status 1.25.
+Flat controls use 75 percent: guide 0.9375, geometry 1.5, action/status 1.875.
+The parser pins those values, and the native-size review matrix checks the
+result.
 
-### Proposed PR commit plan
+The ground-colour separation disc was dropped. A disc depends on the row
+ground and can leave an opaque halo on another surface. The transparent keep
+mask removes the parent pixels instead. It keeps the row behind the badge
+visible and provides the same separation in mono and colour modes.
 
-1. `feat(ui): add semantic icon resolver and generated variants`
-   - `xtask` parser, linter, resolver, role-mask generator, manifest-facing
-     inventory, deterministic build/check, review sheet, and pipeline tests.
-2. `feat(ui): add cached colour icon paint`
-   - `IconPaint`, theme-derived role composition, light/dark texture cache,
-     small variants, badge mask, colour fallback, and shared consumer wiring.
-3. `feat(ui): add icon appearance preference`
-   - `IconAppearance`, `prefs.json`, Settings > Appearance row, Apply/Cancel/
-     restore behaviour, and persistence tests.
-4. `assets(ui): add semantic pilot icon masters`
-   - the 23 confirmed Setup and Browser pilot assets, including the Contour
-     operation row and Stale badge required by the 16 px plus 9 px proof.
-     The full artwork set stays in the stacked migration branch.
-5. `test(ui): pin icon pipeline and user preference`
-   - if the test-only changes cannot join the code commits cleanly.
+Pre-rendered colour-vision PNG families were considered and dropped. The
+role masks already preserve the anti-aliased semantic contribution. The UI
+reuses that prepared contribution at upload time, so a remap does not need a
+runtime SVG parser or a larger embedded asset matrix.
 
-### Before the draft PR opens
+The original artwork record names the migrated Setup chrome as CamCraft
+artwork. The `trash` PNG and Report banner remain Tabler artwork. The site
+copies keep byte parity with the app assets and use the same licence file.
 
-- Make non-pilot slots explicit `MonoOnly` entries. `cargo xtask icons --check`
-  must allow the legacy mono fallback and reject a missing required colour
-  output only for migrated slots.
-- Add the generated manifest and pin each master, paint mode, variant, size
-  class, palette role, and output path.
-- Add colour-vision mode to the icon cache key and palette invalidation path.
-  Test a change from Off to each remap with prepared pixels and no raster work.
-- Keep the real 16 px Contour operation plus 9 px Stale badge composition
-  test on both dark and light surfaces, with the transparent separation disc.
-- Add explicit tests for selected, hover, disabled, missing-asset, and painted
-  fallback behaviour.
-- Split `xtask/src/icon_svg.rs`; the new source file is 469 lines and exceeds
-  the 400-line rule.
-- Rebuild the isolated #6646 branch, run `cargo xtask icons --check`, the
-  focused tests, the full UI library suite, the quick gate, the light lane,
-  clippy, and launch a fresh executable.
-- Re-read the issue claim and exact remote head immediately before the push.
-  The expected remote must still be absent.
-- Open the PR as a draft. The title is
-  `feat(ui): add semantic colour icon pipeline`.
+### Broader migration
 
-### Draft PR body
+The semantic engine and the completed pilot do not replace the remaining
+artwork migration. Future bounded slices can use the same contract:
 
-The PR body will contain:
+1. section tabs and tool kinds;
+2. operation families;
+3. remaining actions and browser rows;
+4. legacy PNG cleanup only after all consumers leave `MonoOnly`.
 
-- what changed;
-- the 23-asset Setup and Browser pilot;
-- the role-mask and cache-key design;
-- the colour/monochrome and theme/colour-vision behaviour;
-- every gate and pinning test with its result;
-- what was not exercised: no machining output, geometry, post, or viewport
-  control changed; the full artwork migration stays in a stacked PR;
-- `Changelog: Add semantic colour icons with theme-aware accents and a Colour/Monochrome preference.`;
-- `Effort: high`;
-- `Fixes #6646`.
-
-### What was considered and dropped
-
-- One PR containing the engine and every redesigned icon was dropped for
-  review scope. The binary asset count hides whether the engine behaviour is
-  correct.
-- Runtime SVG parsing was dropped. It adds per-frame work and makes `resvg`
-  a UI dependency.
-- Runtime blue-pixel replacement was dropped. Anti-aliasing and overlapping
-  semantic layers make colour replacement depend on hidden SVG paint order.
-- Runtime rerasterization for a theme change was dropped. Generated role
-  masks retain the needed contribution while the renderer still uploads one
-  prepared texture per used icon.
-- Recolouring monochrome PNGs at draw time was dropped. It cannot preserve
-  stepped face shading or multiple semantic colours.
-- A separate cache entry for hover, focus, selected, or disabled state was
-  dropped. Those states remain draw-time transforms.
-- Reusing the SolidCraft kit's artwork was dropped. CamCraft keeps its own
-  original master set.
-
-### Gate plan
-
-- `cargo xtask icons`
-- `cargo xtask icons --check`
-- `cargo test -p camcraft-app --test view_prefs`
-- `cargo test -p xtask --bin xtask icons_tests`
-- `cargo test -p camcraft-ui --lib`
-- `cargo xtask gate quick`
-- `cargo xtask gate light`
-- `cargo clippy -p camcraft-app -p camcraft-ui --all-targets -- -D warnings`
-
-The PR body will name the 9 px badge overlay test, the 12/16/24 px review
-matrix, the Settings preference test, and the no-runtime-SVG check. A 3D
-geometry or post-output suite is not expected because this change does not
-alter machining output.
+Each slice must keep the full legacy lint and drift checks until its own
+master migrates. A slice must add a small master only after its base master
+fails the native 9, 12, or 16 px matrix.
 
 ### Verification
 
-- `cargo xtask icons --check`: 0 breaches.
-- `camcraft-app` preference suite: 20 passed.
-- `camcraft-ui` library suite: 3,016 passed and 19 existing ignored.
-- Focused tests pass for:
-  - the exact 23 colour slots;
-  - `MonoOnly` fallback;
-  - theme and colour-vision cache invalidation;
-  - Colour/Monochrome persistence;
-  - the 16 px Contour plus 9 px Stale badge overlay on light and dark;
-  - Panels and Theme ribbon mappings;
-  - every workspace ribbon glyph;
-  - role-mask reconstruction.
-- `cargo clippy -p camcraft-app -p camcraft-ui --all-targets -- -D warnings`
-  passes.
-- The quick gate ran 894 steps. The icon and UI policy failures were fixed and
-  pass on retry. Two untouched xtask policy tests remain red in the single
-  aggregate binary:
-  `release_tests::windows::package_stages_and_zips_on_windows`, and
-  `site_step_tests::each_path_that_a_site_test_names_is_an_input`.
-- The light lane passed its build, motion steps, and MCP step. Two untouched
-  pocket-reading tests remain red:
-  `pocket_pass_start` golden output, and the old 3D Pocket readings.
-- The site step skipped because Zola 0.23.6 is not on `PATH`; that skip is not
-  a pass.
+- `cargo xtask icons`: writes 211 PNG outputs.
+- `cargo xtask icons --check`: 0 breaches across semantic and legacy masters.
+- `cargo xtask icons --review <dir>`: writes the HTML review, map, and PNG
+  contact sheet.
+- `cargo xtask icons --sheet <png>`: renders the full migrated review.
+- The 13 focused `xtask` icon tests pass.
+- The 22 `camcraft-app` preference tests pass.
+- The full `camcraft-ui` library suite passes: 3,113 tests, 20 ignored.
+- The full `xtask` suite passes 450 tests. The pre-existing Windows package
+  fixture remains red because this machine's `Expand-Archive` overload does
+  not match the test.
+- The site icon byte and licence parity test passes.
+- Strict clippy passes for `xtask`, `camcraft-app`, and `camcraft-ui`.
+- The 898-step quick gate runs. Its icon, UI, and colour-literal steps pass.
+  Three unrelated steps remain red: the waterjet lead-plan test, the
+  guided example catalog, and the Windows package fixture. The site step
+  skips because Zola is not on `PATH`.
+- The light lane passes the motion and MCP steps. It keeps the existing
+  `pocket_pass_start` and `offset_pass_start` readings red; no icon or UI
+  test is in either failing step.
 
-### Cost to change later
+### What it would cost to change later
 
-Changing the semantic roles or cache key is cheap while the resolver and
-assets stay in one build pipeline. It becomes expensive after independent
-consumers assume a hardcoded mode or after generated assets are consumed
-outside CamCraft.
+Changing a semantic role, packed role channel, or baked palette requires a
+coordinated update to the parser, generated masks, generated UI constants,
+runtime arithmetic, and committed PNGs. That cost stays explicit in the
+drift check.
 
-Changing the theme palette is local if each role remains stable. Changing a
-role name requires updating SVG masters, the resolver, tests, and generated
-assets together. Splitting the artwork after the engine merges creates a
-small review sequence but requires the mono fallback to remain until each
-family lands.
+Changing one theme accent remains local. Changing a small-variant rule
+requires a new native-size proof and an update to the manifest and review
+sheet. Migrating the remaining mono-only slots becomes a sequence of artwork
+changes without another runtime or cache contract change.

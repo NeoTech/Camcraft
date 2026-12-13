@@ -23,6 +23,7 @@ pub enum Tone {
 pub struct RowState {
     pub word: &'static str,
     pub tone: Tone,
+    pub badge: Option<super::icons::Icon>,
     /// Hover text of the whole row: the operation's kind, never a reason.
     pub hover: String,
 }
@@ -69,7 +70,12 @@ pub(crate) fn row_tone(word: crate::operation_state::Word) -> Tone {
 /// The reason of a refusal does not: failure texts are told in the Issues
 /// card only (owner, 7 Dec; #5887).
 pub(crate) fn row_state(word: crate::operation_state::Word, kind: &str) -> RowState {
-    RowState { word: row_tag(word), tone: row_tone(word), hover: kind.to_owned() }
+    RowState {
+        word: row_tag(word),
+        tone: row_tone(word),
+        badge: Some(row_state_glyph(word)),
+        hover: kind.to_owned(),
+    }
 }
 
 /// The setup hint at the foot of the Browser (revD, #5498): shown while the

@@ -10,14 +10,17 @@ use regex::Regex;
 use resvg::tiny_skia::Pixmap;
 
 use crate::icon_badge;
+use crate::icon_legacy;
 use crate::icon_manifest;
-use crate::icon_review;
+use crate::icon_palette;
 use crate::icon_role_map;
+pub(crate) use crate::icon_run::run;
 use crate::icon_svg::{self, Paint};
 
 pub(crate) const PNG_PX: u32 = 32;
 const TOLERANCE: u8 = 8;
 const MANIFEST: &str = "assets/ui/icon-manifest.tsv";
+const RUNTIME_PALETTE: &str = "crates/ui/src/egui_app/icon_palette_generated.rs";
 
 pub(crate) const BATCHES: [(&str, &str); 7] = [
     ("badges", "Status badges"),
@@ -147,10 +150,11 @@ pub(crate) fn artwork(root: &Path, batch: Option<usize>) -> Result<Vec<Artwork>,
     let dir = root.join("assets/ui/svg");
     let slots = inventory(root)?;
     if batch.is_none() {
-        check_inventory(&dir, slots.iter().filter(|slot| slot.colour))?;
+        check_inventory(&dir, slots.iter().filter(|slot| slot.colour), false)?;
         check_inventory(
             &dir.join("small"),
             slots.iter().filter(|slot| slot.colour && slot.small),
+            true,
         )?;
     }
     let mut artwork = Vec::new();
@@ -171,8 +175,8 @@ pub(crate) fn artwork(root: &Path, batch: Option<usize>) -> Result<Vec<Artwork>,
             standard,
             small,
         };
-        for px in if badge { &[9][..] } else { &[12, 16, 24][..] } {
-            let stamp = icon_svg::render(item.view(0, *px), *px)?;
+        for px in [9, 12, 16, 24] {
+            let stamp = icon_svg::render(item.view(0, px), px)?;
             let ink: Vec<_> = stamp.pixels().iter().map(|p| p.alpha()).collect();
             if stamp.pixels().iter().all(|p| p.alpha() == 0) {
                 return Err(format!("{}: no monochrome ink at {px} px", item.slot.stem));
@@ -184,7 +188,7 @@ pub(crate) fn artwork(root: &Path, batch: Option<usize>) -> Result<Vec<Artwork>,
                     item.slot.stem
                 );
             }
-            if let Some(other) = silhouettes.insert((*px, ink), item.slot.stem.clone()) {
+            if let Some(other) = silhouettes.insert((px, ink), item.slot.stem.clone()) {
                 return Err(format!(
                     "{} and {other} have identical monochrome alpha rasters at {px} px",
                     item.slot.stem
@@ -196,7 +200,11 @@ pub(crate) fn artwork(root: &Path, batch: Option<usize>) -> Result<Vec<Artwork>,
     Ok(artwork)
 }
 
-fn check_inventory<'a>(dir: &Path, slots: impl Iterator<Item = &'a Slot>) -> Result<(), String> {
+fn check_inventory<'a>(
+    dir: &Path,
+    slots: impl Iterator<Item = &'a Slot>,
+    reject_extra: bool,
+) -> Result<(), String> {
     let expected = slots
         .map(|s| format!("{}.svg", s.stem))
         .collect::<BTreeSet<_>>();
@@ -215,6 +223,14 @@ fn check_inventory<'a>(dir: &Path, slots: impl Iterator<Item = &'a Slot>) -> Res
             "{}: missing colour masters {:?}",
             dir.display(),
             missing,
+        ));
+    }
+    let extra = files.difference(&expected).collect::<Vec<_>>();
+    if reject_extra && !extra.is_empty() {
+        return Err(format!(
+            "{}: unregistered semantic masters {:?}",
+            dir.display(),
+            extra,
         ));
     }
     Ok(())
@@ -268,10 +284,18 @@ fn bake(root: &Path, batch: Option<usize>) -> Result<Vec<(PathBuf, Pixmap)>, Str
             icon_badge::badge_mask(PNG_PX)?,
         ));
     }
+    if batch.is_none() {
+        let semantic = inventory(root)?
+            .into_iter()
+            .filter(|slot| slot.colour)
+            .map(|slot| slot.stem)
+            .collect::<BTreeSet<_>>();
+        images.extend(icon_legacy::bake(root, &semantic)?);
+    }
     Ok(images)
 }
 
-fn build(root: &Path, batch: Option<usize>) -> Result<usize, String> {
+pub(crate) fn build(root: &Path, batch: Option<usize>) -> Result<usize, String> {
     let images = bake(root, batch)?;
     for (path, pm) in &images {
         let dir = path
@@ -284,6 +308,8 @@ fn build(root: &Path, batch: Option<usize>) -> Result<usize, String> {
     if batch.is_none() {
         fs::write(root.join(MANIFEST), icon_manifest::build(root)?)
             .map_err(|e| format!("{}: {e}", root.join(MANIFEST).display()))?;
+        fs::write(root.join(RUNTIME_PALETTE), icon_palette::runtime_source())
+            .map_err(|e| format!("{}: {e}", root.join(RUNTIME_PALETTE).display()))?;
     }
     Ok(images.len())
 }
@@ -332,62 +358,17 @@ pub(crate) fn check(root: &Path) -> Result<Vec<String>, String> {
             }
         }
     }
-    Ok(bad)
-}
-
-fn batch_index(value: &str) -> Result<usize, String> {
-    BATCHES
-        .iter()
-        .position(|(slug, _)| *slug == value)
-        .ok_or_else(|| format!("unknown icon batch '{value}'"))
-}
-
-pub(crate) fn run(root: &Path, args: &[String]) -> Result<i32, String> {
-    match args {
-        [] => {
-            println!("icons: wrote {} PNGs", build(root, None)?);
-            Ok(0)
-        }
-        [flag] if flag == "--check" => {
-            let bad = check(root)?;
-            for b in &bad {
-                println!("{b}");
-            }
-            println!("icons: {} breach(es)", bad.len());
-            Ok(i32::from(!bad.is_empty()))
-        }
-        [flag, batch] if flag == "--batch" => {
-            println!("icons: wrote {} PNGs for {batch}", build(root, Some(batch_index(batch)?))?);
-            Ok(0)
-        }
-        [flag, out, options @ ..] if flag == "--sheet" => {
-            let mut batch = None;
-            let mut px = None;
-            let mut zoom = 2;
-            for pair in options.chunks(2) {
-                match pair {
-                    [flag, value] if flag == "--batch" => batch = Some(batch_index(value)?),
-                    [flag, value] if flag == "--px" || flag == "--zoom" => {
-                        let n = value.parse::<u32>().map_err(|_| format!("{flag} needs a positive number"))?;
-                        if flag == "--px" && (9..=96).contains(&n) {
-                            px = Some(n);
-                        } else if flag == "--zoom" && (1..=4).contains(&n) {
-                            zoom = n;
-                        } else {
-                            return Err(format!("{flag} is out of range (px: 9..96, zoom: 1..4)"));
-                        }
-                    }
-                    _ => return Err(format!("invalid sheet option: {}", pair.join(" "))),
-                }
-            }
-            icon_review::sheet(&artwork(root, batch)?, Path::new(out), px, zoom, batch.is_none())?;
-            println!("icons: wrote {out}");
-            Ok(0)
-        }
-        [flag, out] if flag == "--review" => {
-            icon_review::html(&artwork(root, None)?, Path::new(out))?;
-            Ok(0)
-        }
-        _ => Err("usage: cargo xtask icons [--check | --batch <name> | --sheet <png> [--batch <name>] [--px N] [--zoom N] | --review <dir>]".into()),
+    let palette_path = root.join(RUNTIME_PALETTE);
+    match fs::read_to_string(&palette_path) {
+        Err(error) => bad.push(format!(
+            "{}: missing or unreadable ({error})",
+            palette_path.display()
+        )),
+        Ok(actual) if actual != icon_palette::runtime_source() => bad.push(format!(
+            "{}: differs from the baked icon palette - run `cargo xtask icons`",
+            palette_path.display()
+        )),
+        Ok(_) => {}
     }
+    Ok(bad)
 }

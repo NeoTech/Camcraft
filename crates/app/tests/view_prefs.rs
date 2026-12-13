@@ -18,12 +18,14 @@
 use std::path::PathBuf;
 
 use camcraft_app::commands::{check_theme, color_vision_of, color_vision_set, theme_of};
-use camcraft_app::prefs::{self, FILE_NAME, FORMAT, IconAppearance, ViewPrefs};
+use camcraft_app::prefs::{self, FILE_NAME, FORMAT, ViewPrefs};
 use camcraft_app::schema::{ColorVision, ThemeRef};
 use camcraft_app::world::new_world as world;
 
 #[path = "view_prefs/regenerate_linked.rs"]
 mod regenerate_linked;
+#[path = "view_prefs/icon_appearance.rs"]
+mod icon_appearance;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {
@@ -48,41 +50,6 @@ fn the_preferences_survive_a_restart() {
     prefs::save(&path, &ViewPrefs::default()).expect("save");
     let text = std::fs::read_to_string(&path).expect("written");
     assert!(text.contains(FORMAT) && !text.contains("theme") && !text.contains("colorVision"), "{text}");
-}
-
-#[test]
-fn no_file_is_a_quiet_default_start() {
-    let (p, note) = prefs::load(&dir("none").join(FILE_NAME));
-    assert_eq!(p, ViewPrefs::default());
-    assert_eq!(note, None, "a first run says nothing");
-}
-
-#[test]
-fn icon_appearance_survives_and_unknown_values_fall_back_alone() {
-    let path = dir("icon-appearance").join(FILE_NAME);
-    let chosen = ViewPrefs {
-        icon_appearance: IconAppearance::Monochrome,
-        ..ViewPrefs::default()
-    };
-    prefs::save(&path, &chosen).expect("save");
-    let (back, note) = prefs::load(&path);
-    assert_eq!(back.icon_appearance, IconAppearance::Monochrome);
-    assert_eq!(note, None);
-    assert!(
-        std::fs::read_to_string(&path)
-            .expect("read")
-            .contains("\"iconAppearance\": \"monochrome\""),
-        "the explicit user choice rides prefs.json"
-    );
-    std::fs::write(
-        &path,
-        r#"{"format":"camcraft-prefs/1","iconAppearance":"neon","colorVision":"tritan"}"#,
-    )
-    .expect("write unknown value");
-    let (back, note) = prefs::load(&path);
-    assert_eq!(back.icon_appearance, IconAppearance::Colour);
-    assert_eq!(back.color_vision, ColorVision::Tritan, "the other setting survives");
-    assert!(note.expect("note").contains("icon appearance 'neon' is not known"));
 }
 
 #[test]
