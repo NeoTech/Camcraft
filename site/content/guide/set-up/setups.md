@@ -85,6 +85,17 @@ later. A build that reads only version 70 or earlier refuses a newer file
 instead of opening the setup without its profiles. Keep an older copy
 when you need to return to an older build.
 
+## Single-line text on the Stock page
+
+The **Stock** page includes a single-line text form for engraving or tracing
+open stroke characters directly on the setup's stock top:
+
+1. Enter the **Text** string, **Cap height** (mm), and **Letter spacing**.
+2. Set the placement with **Stock X**, **Stock Y**, and **Angle (deg)**, or
+   click **Pick on stock** and click in the viewport to place the origin.
+3. Click **Insert text** to add the single-line strokes to the setup (one undo
+   step), or **Cancel** to close the form without inserting.
+
 ## Typed text as outline shapes
 
 Outline text makes closed letter shapes in a **TrueType** font. It is
