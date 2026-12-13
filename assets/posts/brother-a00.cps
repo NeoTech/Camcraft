@@ -156,17 +156,6 @@ declaredOptions = {
     ],
     default: "6000",
   },
-  safeRetract: {
-    type: "enum",
-    title: "Safe retract method",
-    group: "Machine",
-    description: "The retract written before a setup-change stop and at program end. G91 G28 is the reference return the Z word cancels the length offset with (manual 4.2 Note 4) and is the default; G53 is the machine-coordinate form this machine's own programs use (park.NC) and needs the machine definition's safe retract Z",
-    choices: [
-      { id: "G28", title: "G91 G28 (reference return)" },
-      { id: "G53", title: "G53 (machine coordinates)" },
-    ],
-    default: "G28",
-  },
   // ---- the owner's own wiring, declared and off unless configured
   probeToleranceCheck: { type: "boolean", title: "Probe tolerance alarm (IF/GOTO)", group: "Probing", description: "Write the out-of-tolerance check as a macro branch. Tape run on this control executes no macro branch (no IF, no sub-program, no loop), so turn this off for a program you will drip-feed: the result is still committed to the work offset and the deviation is left in #190.. for the operator's screen. The check's GOTO labels live in N9000-N9940, so a program numbered every-block past N9000 would collide with them - keep sequence numbers off or sparse in a probing program", default: true },
   probeAssertions: { type: "boolean", title: "Probe contact assertions (M320/M321)", group: "Probing", description: "Write the control's own contact assertions: M320 after a touch (the stylus must be touching), M321 after a protected move and after a back-off (it must be clear). The A00 documents M320/M321 as the measurement device's sensor on/off and every program this machine already runs asserts with them; a machine with no measurement device fitted sets this off", default: true },
@@ -637,12 +626,13 @@ function spindleStopped(what) { // true: refused, nothing is posted
 // tool at the commanded Z afterwards, with the spindle command executed
 // simultaneously at step (4) - so the change, the Z reposition, the
 // length offset and the spindle start share this one block (D-005). X/Y are
-// NOT in it: their target is the section's first motion, which this hook
-// does not see. The reposition is made instead by the first traverse,
-// which rapids X/Y at the same stated clearance height - never across the
-// part. Z is the section's clearance (its ClearancePlane, else its
-// RetractPlane, never below the first move's own Z); without one the
-// change is refused rather than guessed.
+// IN it when the section's opening move states them: the table is then
+// positioned during the change, at maximum Z - the fast and the safe place for
+// it - and the first traverse finds it already there. A section whose first
+// record states no X/Y (a cycle, a probe) hands over nothing rather than the
+// previous section's last position. Z is the section's clearance (its
+// ClearancePlane, else its RetractPlane, never below the first move's own Z);
+// without one the change is refused rather than guessed.
 function traverseZ(z) {
   var c = has(clearZ) ? clearZ : (has(hopZ) ? hopZ : null);
   if (c === null) return null;
@@ -682,15 +672,18 @@ function toolChange() {
   }
   block(words);
   g43Z = c;
+  lastSeatZ = c; // the height the G100 block went to (g43Z_last())
   g100Seat = (pendingXY && has(pendingXY.x) && has(pendingXY.y))
     ? { x: Number(pendingXY.x), y: Number(pendingXY.y), z: c }
     : null;
   xyUnknown = true; // the first traverse states its height again
+  pendingXY = null; // spent: the next section states its own first X/Y
   toolWait = false;
 }
 // Any later block that moves leaves the G100/G43 height: the first
 // traverse states its own again. One rule for every writer.
 var MOVE_CODES = { G00: 1, G01: 1, G02: 1, G03: 1, G28: 1, G30: 1, G31: 1, G53: 1, G91: 1,
+  G131: 1, G132: 1, // the A00's two measuring feeds move the tool like any other
   G73: 1, G77: 1, G78: 1, G80: 1, G81: 1, G82: 1, G83: 1, G85: 1, G86: 1, G87: 1, G89: 1, G100: 1 };
 function spendG43(words) {
   if (g43Z === null) return;
@@ -735,9 +728,10 @@ function xyFirst(x, y, z, descend) {
 // ------------------------------------------------------- the retract
 // The owner's footer (2026-12-12): ONE `G100` block does the whole retract.
 // G100 is the non-stop ATC cycle - it stops the spindle, takes Z to the top and
-// then positions to the X/Y in the same block at absolute coordinates. So there
-// is no G91, no G28, no bare G49 and nothing after it but M30. `parkX`/`parkY`
-// are the parking position in the frame the program runs in (owner: X240).
+// then positions to the X/Y in the same block. So there is no G91, no G28, no
+// bare G49 and nothing after it but M30. `parkX`/`parkY` are MACHINE coordinates
+// (owner's value for this machine: X-240) and the block names G53 so they cannot
+// be read in whatever work offset happens to be modal.
 function retractHome(xyToo) {
   var park = optInt("parkX", -240);
   if (park !== 0) {
@@ -752,7 +746,9 @@ function retractHome(xyToo) {
     if (m5Pending) { block(["M5"]); m5Pending = false; }
     // No park position configured: retract Z to a safe height and stay put.
     var z = (typeof machine !== "undefined" && machine) ? machine.safeRetractZ : null;
-    if (has(z)) block(["G00", "Z" + fu(z)]);
+    // safeRetractZ is a MACHINE coordinate (#495): written without G53 it would be
+    // read in the work frame and drive the tool to wherever the offset puts it.
+    if (has(z)) block(["G53", "G00", "Z" + fu(z)]);
     else msg("no parkX and no machine.safeRetractZ - the program ends wherever Z is, which the owner must not get");
   }
   xyUnknown = true;
@@ -830,6 +826,7 @@ function probeLabel() {
 function onProbe() {
   // PROBE <um>: the measurement ask. It carries the budget only; the
   // touches and the commit follow as TOUCH / RETREAT / GUARD / FOUND.
+  if (has(properties.X) && has(properties.Y)) pendingXY = { x: properties.X, y: properties.Y };
   startPreamble();
 }
 function onProbeMove() {
@@ -1085,6 +1082,7 @@ function onToolChange(number, name) {
   spindleOn = false;
 }
 function onSection() {
+  pendingXY = null; // nothing carries over from the last section's last move
   // Deliberately no startPreamble() here: the preamble opens at the first move,
   // because the G100 tool-change block carries that move's X/Y (owner's rule) and
   // the coordinates are only known in the move hook.
@@ -1166,6 +1164,9 @@ function cycleSeat(p) {
 // (P), G87 back bore (Q, P), G77 synchro tap (I/J, Q, S) - and G84, which
 // this post never writes (D-004).
 function onCycle() {
+  // A cycle record may be the section's first motion: it states the hole, so the
+  // G100 block can carry that X/Y instead of inheriting nothing.
+  if (has(properties.X) && has(properties.Y)) pendingXY = { x: properties.X, y: properties.Y };
   startPreamble();
   var p = properties;
   var ms = has(p.P) ? Math.round(p.P * 1000) : 0; // P is seconds in the stream
@@ -1190,6 +1191,10 @@ function onCycle() {
   }
   var lead = "";
   if (p.CycleType === "TAP") {
+    if (typeof machine !== "undefined" && machine && machine.rigidTapping === false) {
+      msg("a synchro tap on a machine whose definition says the spindle cannot rigid-tap - refused, not posted as a cycle the machine does not have");
+      return;
+    }
     if (p.TappingMode === "floating") {
       msg("a floating tap holder - this post writes the A00's synchro tapping cycle (G77) only; the owner's machine rigid-taps");
       return;
@@ -1398,6 +1403,12 @@ function onCircular() {
     var a1 = Math.atan2(p.Y - cy, p.X - cx);
     var sweep = p.CircularDirection === "CW" ? a0 - a1 : a1 - a0;
     if (sweep < 0) sweep += 2 * Math.PI;
+    if (sweep >= 2 * Math.PI - 1e-6) {
+      // R states which side of a semicircular alternative the arc takes; a full
+      // turn has none, so it is I/J only: refused, not posted as a wrong arc.
+      msg("a full circle with useRadiusArcs - an R word cannot state a 360-degree arc; turn useRadiusArcs off for this program");
+      return;
+    }
     block([g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), "R" + fu(sweep > Math.PI ? -rad : rad), fwd]);
     return;
   }
@@ -1428,7 +1439,9 @@ function onClose() {
   endUnitsNote();
   // No bare G49 (manual 4.2 Note 3): the Z reference return cancels the
   // length offset itself (Note 4), so the retract is the cancel.
-  if (homedAt < 0 || linesWritten() > homedAt) retractHome(true);
+  // A program that never opened a section moved nothing: it gets no G100 at a tape
+  // end that has no preamble (no G90/G94/work offset) in front of it.
+  if (secStarted > 0 && (homedAt < 0 || linesWritten() > homedAt)) retractHome(true);
   block(["M30"]);
   emit("%");
 }
