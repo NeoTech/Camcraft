@@ -38,6 +38,7 @@ impl State {
         theme_files::install();
         let (stored, note) = prefs::load(&path);
         self.prefs_store = Some(path);
+        self.icon_appearance = stored.icon_appearance;
         self.import_tool_holders = !stored.skip_tool_holders;
         self.ai_chat.offline_only = stored.ai_offline_only;
         self.component_lib.custom = stored.component_library_dir.map(PathBuf::from);
@@ -93,6 +94,7 @@ impl State {
         let now = ViewPrefs {
             theme: theme_of(&self.world),
             color_vision: color_vision_of(&self.world),
+            icon_appearance: self.icon_appearance,
             skip_tool_holders: !self.import_tool_holders,
             ai_offline_only: self.ai_chat.offline_only,
             cadmpeg_path: stated.cadmpeg_path,
@@ -168,6 +170,17 @@ impl State {
         if changed {
             self.persist_prefs();
         }
+    }
+
+    /// Select how every CamCraft PNG icon is painted. The setting is
+    /// presentation state: it is persisted per user and never on history.
+    pub(crate) fn set_icon_appearance(&mut self, next: camcraft_app::prefs::IconAppearance) {
+        if self.icon_appearance == next {
+            return;
+        }
+        self.icon_appearance = next;
+        *self.status = format!("icon appearance: {}", next.label());
+        self.persist_prefs();
     }
 
     /// #5957: put a theme and colour-vision pair back as one (the Settings

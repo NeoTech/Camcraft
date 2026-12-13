@@ -88,6 +88,8 @@ mod post_script_options;
 mod program_info;
 pub mod cvd;
 mod app_icon;
+mod icon_badge_layout;
+mod icon_cache;
 mod icons;
 mod op_icons;
 mod tool_icons;

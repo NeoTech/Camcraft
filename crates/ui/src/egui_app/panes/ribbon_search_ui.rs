@@ -250,9 +250,12 @@ fn results(
                     let ink = pal.text;
                     let paint = move |p: &egui::Painter, r: Rect, opacity: f32| {
                         let tint = ink.gamma_multiply(opacity);
-                        if let Some(tex) = icons.and_then(|s| glyph.and_then(|g| s.texture(g))) {
+                        let paint = crate::egui_app::icons::IconPaint::choose(hit.live, tint);
+                        if let Some(image) = icons
+                            .and_then(|s| glyph.and_then(|g| s.paint(p.ctx(), g, r.width(), paint, false)))
+                        {
                             let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-                            p.image(tex.id(), Rect::from_center_size(r.center(), Vec2::splat(r.width())), uv, tint);
+                            p.image(image.texture.id(), Rect::from_center_size(r.center(), Vec2::splat(r.width())), uv, image.tint);
                         }
                     };
                     let mut item = MenuItem::new(&id, &hit.name, Icon::Paint(&paint));

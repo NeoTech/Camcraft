@@ -51,9 +51,7 @@ fn the_plasma_profile_shows_on_a_plasma_tables_ribbon_only() {
     assert!(icon_of(Cmd::Create(plasma)).is_some());
     for group in ribbon_plan(Kind::Plasma, &[]) {
         for cell in group.cells {
-            if !matches!(cell, Cmd::View | Cmd::Theme) {
-                assert!(icon_of(cell).is_some(), "{cell:?} in '{}' has no glyph", group.title);
-            }
+            assert!(icon_of(cell).is_some(), "{cell:?} in '{}' has no glyph", group.title);
         }
     }
 

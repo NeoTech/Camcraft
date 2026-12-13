@@ -42,6 +42,7 @@ pub(crate) const PREFIX: &str = "settings";
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
+pub(crate) const ICON_APPEARANCE: &str = "Icon appearance";
 /// #4563: the zoom of the whole UI.
 pub(crate) const UI_SCALE: &str = "UI scale";
 /// The Graphics rows (#2958; they were in the Display menu, #2818).
@@ -282,12 +283,32 @@ fn appearance(ui: &mut Ui, state: &mut State) {
             layout::name_by_row(ui, r.response);
         });
     });
+    let appearance = state.icon_appearance;
+    let mut icon_appearance = None;
+    let help = "Show CamCraft's icons in role colour or monochrome.";
+    row(ui, ICON_APPEARANCE, Some(help), |ui| {
+        layout::prop_row_hint(ui, ICON_APPEARANCE, help, |ui| {
+            let r = ComboBox::from_id_salt("settings-icon-appearance")
+                .selected_text(appearance.label())
+                .show_ui(ui, |ui| {
+                    for mode in camcraft_app::prefs::IconAppearance::ALL {
+                        if ui.selectable_label(mode == appearance, mode.label()).clicked() && mode != appearance {
+                            icon_appearance = Some(mode);
+                        }
+                    }
+                });
+            layout::name_by_row(ui, r.response);
+        });
+    });
     ui_scale_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.settings_pick(cmd);
     }
     if let Some(cmd) = chose {
         state.settings_pick(cmd);
+    }
+    if let Some(appearance) = icon_appearance {
+        state.set_icon_appearance(appearance);
     }
 }
 
@@ -301,6 +322,7 @@ fn appearance_defaults(state: &mut State) {
     if color_vision_of(&state.world) != d.color_vision {
         state.settings_pick(CommandKind::SelectColorVision(d.color_vision));
     }
+    state.set_icon_appearance(d.icon_appearance);
     if state.ui_scale != UiScale::default() {
         state.select_ui_scale(UiScale::default());
     }

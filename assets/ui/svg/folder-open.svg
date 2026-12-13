@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>Open Model</title>
+  <path data-role="face-dark" d="M3.5 6H9.2L11.2 8.2H19V18.5H3.5Z" />
+  <path data-role="face-light" d="M3.5 18.5L6.2 11.2H20.5L18.2 18.5Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M3.5 18.5V6H9.2L11.2 8.2H19V11.2" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M3.5 18.5L6.2 11.2H20.5L18.2 18.5Z" />
+</svg>

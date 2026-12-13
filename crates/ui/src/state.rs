@@ -2140,6 +2140,9 @@ pub struct State {
     /// Where the theme and colour-vision preferences (#877) are written
     /// back; `None` (every headless State) keeps them in memory only.
     pub prefs_store: Option<PathBuf>,
+    /// #6646: per-user colour or monochrome PNG selection. This is
+    /// presentation state, never document state or undoable.
+    pub icon_appearance: camcraft_app::prefs::IconAppearance,
     /// #889: the Tool library page's "Import tool holders" - a per-user
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
@@ -2700,6 +2703,7 @@ impl State {
             recent_store: None,
             view_store: None,
             prefs_store: None,
+            icon_appearance: camcraft_app::prefs::IconAppearance::Colour,
             import_tool_holders: true,
             check_for_updates: true,
             viewport_toolbar: None,

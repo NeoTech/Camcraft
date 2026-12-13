@@ -19,7 +19,7 @@ use std::sync::Arc;
 use egui::mutex::Mutex;
 use egui::{Button, ColorImage, Context, Id, Image, Response, ScreenshotCallback, TextEdit, Ui, Vec2};
 
-use super::icons::{Icon, IconSet};
+use super::icons::{Icon, IconPaint, IconSet};
 use crate::state::State;
 
 /// The repository's blank-issue page: prefill only works on the blank
@@ -159,10 +159,10 @@ fn taken_shot(ctx: &Context) -> Option<Arc<ColorImage>> {
 /// when it is not (the Debug info door's degrade law). Both answer to
 /// "Report an issue" - the name the issue forms promise.
 pub(super) fn button(ui: &mut Ui, icons: Option<&IconSet>) -> Response {
-    let resp = match icons.and_then(|s| s.texture(Icon::Report)) {
-        Some(tex) => {
-            let ink = ui.visuals().text_color();
-            let glyph = Image::new(tex).fit_to_exact_size(Vec2::splat(16.0)).tint(ink);
+    let paint = IconPaint::choose(ui.is_enabled(), ui.visuals().text_color());
+    let resp = match icons.and_then(|s| s.paint(ui.ctx(), Icon::Report, 16.0, paint, false)) {
+        Some(image) => {
+            let glyph = Image::new(&image.texture).fit_to_exact_size(Vec2::splat(16.0)).tint(image.tint);
             ui.add(Button::image(glyph).frame(false)).on_hover_text("Report an issue")
         }
         None => ui.small_button("Report an issue"),

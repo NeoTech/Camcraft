@@ -91,6 +91,13 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
+    if let Some(set) = icons {
+        set.set_appearance(state.icon_appearance);
+        set.set_theme(
+            &theme::current(),
+            camcraft_app::commands::color_vision_of(&state.world),
+        );
+    }
     // #5268: the kit's widget registry holds one frame (no growth).
     super::layout::kit_frame_start();
     // Ephemeral hover clears every frame before anything recomputes it (the

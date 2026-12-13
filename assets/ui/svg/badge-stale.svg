@@ -1,4 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
   <title>Stale</title>
-  <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 1.5A10.5 10.5 0 1 0 12 22.5A10.5 10.5 0 1 0 12 1.5ZM10.12 5.25H13.88V11.25H18V15H10.12Z"/>
+  <defs>
+    <mask id="cc-badge-stale-mark" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+      <rect x="0" y="0" width="24" height="24" fill="white" />
+      <path stroke="black" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" d="M12 6.7V12H17.6" />
+    </mask>
+  </defs>
+  <circle data-role="status" stroke="currentColor" stroke-width="1.875" stroke-linecap="round" stroke-linejoin="round" fill="currentColor" cx="12" cy="12" r="8.75" mask="url(#cc-badge-stale-mark)" />
 </svg>

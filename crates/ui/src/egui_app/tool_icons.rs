@@ -9,7 +9,7 @@ use camcraft_app::tools::{Tool, ToolKind};
 use egui::{ComboBox, Image, Ui, Vec2};
 use flecs_ecs::prelude::World;
 
-use super::icons::{Icon, IconSet};
+use super::icons::{Icon, IconPaint, IconSet};
 use super::layout::CTRL_W;
 
 /// The tool kind's glyph. Exhaustive on purpose: a new `ToolKind` without
@@ -63,13 +63,13 @@ pub(crate) fn picker_item_icon(tool: Option<&Tool>) -> Option<Icon> {
 /// up - the text beside it still names the tool.
 pub(crate) fn glyph(ui: &mut Ui, icon: Icon) {
     let Some(set) = IconSet::from_ctx(ui.ctx()) else { return };
-    if let Some(tex) = set.texture(icon) {
-        let ink = ui.visuals().text_color();
+    let paint = IconPaint::choose(ui.is_enabled(), ui.visuals().text_color());
+    if let Some(image) = set.paint(ui.ctx(), icon, 16.0, paint, false) {
         ui.add(
-            Image::new(tex)
+            Image::new(&image.texture)
                 .fit_to_exact_size(Vec2::splat(16.0))
-                .tint(ink)
-                .alt_text(tex.name()),
+                .tint(image.tint)
+                .alt_text(icon.name()),
         );
     }
 }

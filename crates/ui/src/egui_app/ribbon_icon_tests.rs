@@ -1,8 +1,8 @@
 //! Issue #207: on a fresh install (no pins) every ribbon cell wore its
 //! glyph except the operation-section doors and the machine door, so the
 //! whole Create run read as text - "missing icons" on Windows and Fedora.
-//! Every cell of every workspace's ribbon now names a glyph, except the
-//! View and Theme doors (lists captioned by their own words).
+//! Every cell of every workspace's ribbon now names a glyph, including the
+//! View and Theme doors.
 //! Provenance: our own tests over our own ribbon.
 
 use super::panes::{Cmd, icon_of, ribbon_plan};
@@ -21,9 +21,6 @@ fn every_ribbon_cell_of_every_workspace_wears_a_glyph() {
         assert_eq!(camcraft_app::machine::kind_of(&state.world), kind, "{machine} mounted");
         for group in ribbon_plan(kind, &[]) {
             for cell in group.cells {
-                if matches!(cell, Cmd::View | Cmd::Theme) {
-                    continue;
-                }
                 assert!(
                     icon_of(cell).is_some(),
                     "{machine}: the {:?} cell in '{}' has no glyph",
@@ -33,4 +30,12 @@ fn every_ribbon_cell_of_every_workspace_wears_a_glyph() {
             }
         }
     }
+}
+
+#[test]
+fn view_and_theme_doors_use_their_semantic_icons() {
+    use crate::egui_app::icons::Icon;
+
+    assert_eq!(icon_of(Cmd::View), Some(Icon::Panels));
+    assert_eq!(icon_of(Cmd::Theme), Some(Icon::Theme));
 }

@@ -9,7 +9,7 @@
 
 use egui::{Button, Color32, CornerRadius, FontId, Image, Pos2, Rect, RichText, Sense, Ui, Vec2};
 
-use crate::egui_app::icons::{Icon, IconSet};
+use crate::egui_app::icons::{Icon, IconPaint, IconSet};
 use crate::egui_app::theme::{self, Tokens};
 use crate::state::State;
 
@@ -51,8 +51,12 @@ pub(super) fn quick_actions(ui: &mut Ui, state: &mut State, bar: Rect, slots: &[
             Some(why) => why.to_owned(),
             None => tip_of(q.cmd, state).split('\t').next().unwrap_or_default().to_owned(),
         };
-        let button = match icons.and_then(|s| s.texture(q.icon)) {
-            Some(t) => Button::image(Image::new(t).fit_to_exact_size(Vec2::splat(16.0)).tint(ink)).frame(false),
+        let paint = IconPaint::choose(live, ink);
+        let button = match icons.and_then(|s| s.paint(ui.ctx(), q.icon, 16.0, paint, false)) {
+            Some(image) => Button::image(
+                Image::new(&image.texture).fit_to_exact_size(Vec2::splat(16.0)).tint(image.tint),
+            )
+            .frame(false),
             None => Button::new(RichText::new(q.short).color(ink)).frame(false),
         };
         // A child at the slot: the button allocates nothing in the bar's

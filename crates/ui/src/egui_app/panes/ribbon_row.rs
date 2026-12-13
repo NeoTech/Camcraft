@@ -13,7 +13,7 @@ use camcraft_app::operation;
 use crate::ribbon_tabs::WorkTab;
 use crate::state::State;
 
-use crate::egui_app::icons::IconSet;
+use crate::egui_app::icons::{IconPaint, IconSet};
 use crate::egui_app::painted::UV_FULL;
 use crate::egui_app::theme::Tokens;
 
@@ -352,11 +352,12 @@ fn act(ui: &Ui, state: &mut State, base: egui::Id, plan: &[Group], drawn: &RowDr
 /// The bundled PNG glyph at the kit's icon place (#5889 P1 bridge): 26
 /// points, 16 below a labelled button's top, centred in a compact one.
 fn paint_glyph(ui: &Ui, pal: &Tokens, icons: Option<&IconSet>, c: Cmd, whole: Rect, labels: bool, en: bool) {
-    let Some(tex) = icon_of(c).and_then(|i| icons.and_then(|s| s.texture(i))) else {
+    let ink = if en { pal.ribbon_ink } else { pal.ribbon_ink.gamma_multiply(0.35) };
+    let paint = IconPaint::choose(en, ink);
+    let Some(glyph) = icon_of(c).and_then(|i| icons.and_then(|s| s.paint(ui.ctx(), i, ICON_PX, paint, false))) else {
         return;
     };
     let y = if labels { whole.top() + ICON_TOP } else { whole.center().y };
     let r = Rect::from_center_size(egui::Pos2::new(whole.center().x, y), Vec2::splat(ICON_PX));
-    let ink = if en { pal.ribbon_ink } else { pal.ribbon_ink.gamma_multiply(0.35) };
-    ui.painter().image(tex.id(), r, UV_FULL, ink);
+    ui.painter().image(glyph.texture.id(), r, UV_FULL, glyph.tint);
 }

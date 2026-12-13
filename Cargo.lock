@@ -7136,8 +7136,10 @@ checksum = "0637d3a5566a82fa5214bae89087bc8c9fb94cd8e8a3c07feb691bb8d9c632db"
 name = "xtask"
 version = "0.31.0"
 dependencies = [
+ "base64 0.22.1",
  "regex",
  "resvg",
+ "roxmltree",
 ]
 
 [[package]]

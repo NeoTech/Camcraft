@@ -1,4 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <title>Post</title>
-  <path d="M14.25 2.25H6A1.5 1.5 0 0 0 4.5 3.75V20.25A1.5 1.5 0 0 0 6 21.75H12M14.25 2.25L18.75 6.75V11.25M14.25 2.25V6.75H18.75"/><path stroke-width="1.5" d="M7.5 9.75H12M7.5 13.5H10.5"/><path d="M14.25 17.25H21.75M18.75 14.25L21.75 17.25L18.75 20.25"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>Post (3D batch)</title>
+  <defs>
+    <mask id="cc-act-post-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+      <rect x="0" y="0" width="24" height="24" fill="white" />
+      <path stroke="black" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M11 13H20.5M17 9.5L20.5 13L17 16.5" />
+    </mask>
+  </defs>
+  <g mask="url(#cc-act-post-gap)">
+    <path data-role="face-light" d="M9.5 3H4.75A1.5 1.5 0 0 0 3.25 4.5V19.5A1.5 1.5 0 0 0 4.75 21H12.25A1.5 1.5 0 0 0 13.75 19.5V7.25Z" />
+    <path data-role="face-mid" d="M9.5 3V7.25H13.75Z" />
+    <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M9.5 3H4.75A1.5 1.5 0 0 0 3.25 4.5V19.5A1.5 1.5 0 0 0 4.75 21H12.25A1.5 1.5 0 0 0 13.75 19.5V7.25Z" />
+    <path data-role="guide" stroke="currentColor" stroke-width="0.9375" stroke-linecap="round" stroke-linejoin="round" d="M9.5 3V7.25H13.75M6.25 11H10.25M6.25 15H8.75" />
+  </g>
+  <path data-role="action" stroke="currentColor" stroke-width="1.875" stroke-linecap="round" stroke-linejoin="round" d="M11 13H20.5M17 9.5L20.5 13L17 16.5" />
 </svg>

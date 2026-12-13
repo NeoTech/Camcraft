@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>Tool Library</title>
+  <defs>
+    <mask id="cc-chrome-tools-cross" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+      <rect x="0" y="0" width="24" height="24" fill="white" />
+      <path stroke="black" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" d="M5.7 5.7L18.1 18.1" />
+    </mask>
+  </defs>
+  <g mask="url(#cc-chrome-tools-cross)">
+    <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M5.2 18.8L14 10M14 10A3.2 3.2 0 0 0 18.5 5.8L16.7 7.6L15.1 7.2L14.7 5.6L16.5 3.8A3.2 3.2 0 0 0 12.3 8.3" />
+  </g>
+  <path data-role="accent" data-accent="tool" d="M4.8 6.6L6.6 4.8L10.6 8.8L8.8 10.6Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M4.8 6.6L6.6 4.8L19 17.2L17.2 19Z" />
+</svg>

@@ -183,18 +183,19 @@ pub(super) fn tab_bar(ui: &mut Ui, kind: OpType, open: &mut usize, pal: &Tokens)
             } else if resp.hovered() {
                 painter.rect_filled(rect, radius, pal.field_hover);
             }
-            if let Some(set) = crate::egui_app::icons::IconSet::from_ctx(ui.ctx())
-                && let Some(tex) = set.texture(sec_icon(i))
+            let paint = super::icons::IconPaint::choose(!sel, ink);
+            if let Some(set) = super::icons::IconSet::from_ctx(ui.ctx())
+                && let Some(icon) = set.paint(ui.ctx(), sec_icon(i), icon_px, paint, false)
             {
                 let icon_rect = egui::Rect::from_center_size(
                     egui::Pos2::new(rect.left() + pad_x + icon_px * 0.5, rect.center().y),
                     Vec2::splat(icon_px),
                 );
                 painter.image(
-                    tex.id(),
+                    icon.texture.id(),
                     icon_rect,
                     egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
-                    ink,
+                    icon.tint,
                 );
             }
             painter.galley(

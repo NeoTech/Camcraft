@@ -27,6 +27,7 @@ use camcraft_app::prefs;
 pub struct SettingValues {
     theme: ThemeRef,
     color_vision: ColorVision,
+    icon_appearance: camcraft_app::prefs::IconAppearance,
     ui_scale: UiScale,
     line_width: LineWidth,
     antialias: Antialias,
@@ -197,6 +198,7 @@ impl State {
         SettingValues {
             theme: theme_of(&self.world),
             color_vision: color_vision_of(&self.world),
+            icon_appearance: self.icon_appearance,
             ui_scale: self.ui_scale,
             line_width: self.line_width,
             antialias: self.antialias,
@@ -243,7 +245,13 @@ impl State {
             (v.ui_scale, v.line_width, v.antialias, v.ground_shadow, v.ambient_occlusion, v.show_gizmo_names)
         };
         let prefs = |v: &SettingValues| {
-            (v.import_tool_holders, v.ai_offline_only, v.check_for_updates, v.viewport_toolbar.clone())
+            (
+                v.icon_appearance,
+                v.import_tool_holders,
+                v.ai_offline_only,
+                v.check_for_updates,
+                v.viewport_toolbar.clone(),
+            )
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -252,6 +260,7 @@ impl State {
         self.ground_shadow = s.ground_shadow;
         self.ambient_occlusion = s.ambient_occlusion;
         self.show_gizmo_names = s.show_gizmo_names;
+        self.icon_appearance = s.icon_appearance;
         self.import_tool_holders = s.import_tool_holders;
         self.ai_chat.offline_only = s.ai_offline_only;
         self.check_for_updates = s.check_for_updates;
@@ -400,7 +409,7 @@ fn follow(base: &mut SettingValues, seen: &SettingValues, now: &SettingValues) {
         )*};
     }
     moved!(
-        theme, color_vision, ui_scale, line_width, antialias, ground_shadow, ambient_occlusion, show_gizmo_names,
+        theme, color_vision, icon_appearance, ui_scale, line_width, antialias, ground_shadow, ambient_occlusion, show_gizmo_names,
         import_tool_holders, ai_offline_only, check_for_updates, viewport_toolbar, cadmpeg
     );
 }

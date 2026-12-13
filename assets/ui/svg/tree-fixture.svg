@@ -1,4 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
   <title>Fixture</title>
-  <path d="M2.25 21H21.75"/><rect x="3" y="6.75" width="3.75" height="14.25" rx="0.75"/><rect x="13.5" y="6.75" width="3.75" height="14.25" rx="0.75"/><path d="M17.25 14.25H21.38M21.38 11.25V17.25"/><path stroke-width="1.5" d="M6.75 8.25H13.5V12.75H6.75"/>
+  <path data-role="face-light" d="M11.4 4.2L13.82 5.6L6.72 9.7L4.3 8.3Z" />
+  <path data-role="face-dark" d="M13.82 5.6L13.82 10.4L6.72 14.5L6.72 9.7Z" />
+  <path data-role="face-light" d="M13.82 10.4L16.25 11.8L9.15 15.9L6.72 14.5Z" />
+  <path data-role="face-light" d="M16.25 7L18.67 8.4L11.57 12.5L9.15 11.1Z" />
+  <path data-role="face-mid" d="M4.3 8.3L6.72 9.7L6.72 14.5L9.15 15.9L9.15 11.1L11.57 12.5L11.57 19.7L4.3 15.5Z" />
+  <path data-role="face-dark" d="M11.57 12.5L18.67 8.4L18.67 15.6L11.57 19.7Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M11.4 4.2L13.82 5.6L13.82 10.4L16.25 11.8L16.25 7L18.67 8.4L18.67 15.6L11.57 19.7L4.3 15.5L4.3 8.3Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M4.3 8.3L6.72 9.7L6.72 14.5L9.15 15.9L9.15 11.1L11.57 12.5L18.67 8.4M11.57 12.5L11.57 19.7" />
+  <path data-role="action" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" d="M15.12 14.05L17.2 15.25" />
 </svg>

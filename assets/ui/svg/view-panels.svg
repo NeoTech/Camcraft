@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>Panels</title>
+  <path data-role="face-light" d="M4 5H10V19H4Z" />
+  <path data-role="face-mid" d="M11.5 5H20V10.8H11.5Z" />
+  <path data-role="accent" data-accent="machining" d="M11.5 12.5H20V19H11.5Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M4 5H20V19H4ZM10.8 5V19M10.8 11.6H20" />
+</svg>

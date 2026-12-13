@@ -88,11 +88,18 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
         ui.horizontal(|ui| {
             ui.add_space(BAND_BAR_W + ui.spacing().item_spacing.x);
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
+            let paint = super::super::icons::IconPaint::choose(true, ink);
             if let Some(set) = super::super::icons::IconSet::from_ctx(ui.ctx())
-                && let Some(tex) = set.texture(super::super::tree_state::row_state_glyph(b.state))
+                && let Some(image) = set.paint(
+                    ui.ctx(),
+                    super::super::tree_state::row_state_glyph(b.state),
+                    14.0,
+                    paint,
+                    false,
+                )
             {
                 let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0));
-                ui.painter().image(tex.id(), rect, uv, ink);
+                ui.painter().image(image.texture.id(), rect, uv, image.tint);
             }
             if let Some(busy) = &b.busy {
                 ui.label(RichText::new(busy).color(pal.accent).strong());

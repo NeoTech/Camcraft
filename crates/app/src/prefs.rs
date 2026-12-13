@@ -42,11 +42,42 @@ pub const FILE_NAME: &str = "prefs.json";
 /// The format tag the file carries; any other tag is refused.
 pub const FORMAT: &str = "camcraft-prefs/1";
 
+/// The raster variant the CamCraft icon renderer uses. The SVG source and
+/// semantic roles remain the same; the file only names the person's display
+/// choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IconAppearance {
+    #[default]
+    Colour,
+    Monochrome,
+}
+
+impl IconAppearance {
+    pub const ALL: [Self; 2] = [Self::Colour, Self::Monochrome];
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Colour => "Colour",
+            Self::Monochrome => "Monochrome",
+        }
+    }
+
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Colour => "colour",
+            Self::Monochrome => "monochrome",
+        }
+    }
+}
+
 /// What the user chose for the screen.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewPrefs {
     pub theme: ThemeRef,
     pub color_vision: ColorVision,
+    pub icon_appearance: IconAppearance,
     /// #889: the tool library import leaves the file's holder bodies
     /// out (the page's "Import tool holders" unticked). `false` = take them.
     pub skip_tool_holders: bool,
@@ -82,6 +113,7 @@ impl Default for ViewPrefs {
         Self {
             theme: ThemeRef::Dark,
             color_vision: ColorVision::Off,
+            icon_appearance: IconAppearance::Colour,
             skip_tool_holders: false,
             ai_offline_only: false,
             cadmpeg_path: None,
@@ -115,6 +147,8 @@ struct OnDisk {
     theme: Option<ThemeOnDisk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     color_vision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon_appearance: Option<String>,
     /// #889: written only when false (holders left out of an import).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     import_tool_holders: Option<bool>,
@@ -163,6 +197,8 @@ impl ViewPrefs {
         };
         let color_vision =
             (self.color_vision != ColorVision::Off).then(|| vision_word(self.color_vision).to_owned());
+        let icon_appearance =
+            (self.icon_appearance == IconAppearance::Monochrome).then(|| self.icon_appearance.word().to_owned());
         let skip_tool_holders = self.skip_tool_holders;
         let import_tool_holders = skip_tool_holders.then_some(false);
         let ai_offline_only = self.ai_offline_only.then_some(true);
@@ -173,6 +209,7 @@ impl ViewPrefs {
             format: FORMAT.to_owned(),
             theme,
             color_vision,
+            icon_appearance,
             import_tool_holders,
             ai_offline_only,
             cadmpeg_path,
@@ -223,6 +260,19 @@ impl ViewPrefs {
                 }
             },
         };
+        let icon_appearance = match disk.icon_appearance.as_deref() {
+            None => IconAppearance::Colour,
+            Some(w) => match IconAppearance::ALL
+                .into_iter()
+                .find(|appearance| appearance.word() == w)
+            {
+                Some(appearance) => appearance,
+                None => {
+                    notes.push(format!("icon appearance '{w}' is not known - using colour"));
+                    IconAppearance::Colour
+                }
+            },
+        };
         let skip_tool_holders = disk.import_tool_holders == Some(false);
         let ai_offline_only = disk.ai_offline_only == Some(true);
         // #1873: a blank path is "not set", never a program named "".
@@ -253,6 +303,7 @@ impl ViewPrefs {
             Self {
                 theme,
                 color_vision,
+                icon_appearance,
                 skip_tool_holders,
                 ai_offline_only,
                 cadmpeg_path,

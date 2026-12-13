@@ -69,6 +69,13 @@ mod heavy_plan_tests;
 #[cfg(test)]
 mod heavy_tests;
 mod icon_font;
+#[path = "../../crates/ui/src/egui_app/icon_badge_layout.rs"]
+mod icon_badge_layout;
+mod icon_review;
+mod icon_badge;
+mod icon_manifest;
+mod icon_role_map;
+mod icon_svg;
 mod icons;
 mod json;
 mod known_fail;

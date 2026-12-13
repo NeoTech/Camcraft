@@ -36,6 +36,7 @@ use super::colour_scan::{count, count_arrays};
 /// a theme, with the reason.
 #[rustfmt::skip]
 const ALLOWED: &[(&str, usize, &str)] = &[
+    ("egui_app/icon_cache.rs", 1, "keep: the full-colour texture uses untinted white; the baked source roles are generated asset data (#6646)"),
     ("egui_app/panes/app_bar.rs", 1, "keep: the untinted multiplier of the logo image (#5232); the Donate ink is the theme's on-accent ink"),
     ("egui_app/theme/verdict.rs", 15, "keep: the verdict palette table (#1120: ours, held to the colour-vision gate, no theme key)"),
     ("egui_app/viewport_layout.rs", 1, "keep: the colour only measures text, it is not drawn"),
@@ -74,7 +75,9 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// verdict palettes, so a new row needs a reason that is not a theme
 /// choice. A colour array declared in a table file is a row of that table.
 #[rustfmt::skip]
-const ALLOWED_ARRAYS: &[(&str, usize, &str)] = &[];
+const ALLOWED_ARRAYS: &[(&str, usize, &str)] = &[
+    ("egui_app/icon_cache.rs", 2, "keep: old baked machining RGB pairs are subtracted from the generated PNG before a theme accent is applied (#6646)"),
+];
 
 /// The token-table files: their rows are the colours, not literals.
 const TABLES: &[&str] = &["egui_app/theme/line_inks.rs", "egui_app/theme/verdict.rs"];

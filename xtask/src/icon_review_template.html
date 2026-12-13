@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}} &mdash; GPT62SOL</title>
+<script>
+  (() => {
+    const param = new URLSearchParams(window.location.search).get("clawpilotTheme");
+    const theme =
+      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+:root { --proof-dark: #1e2026; --proof-light: #f4f5f7; }
+body { margin: 0; padding: 24px; background: var(--cp-bg); color: var(--cp-text); font: 1rem/1.45 "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif; }
+main { max-width: 1400px; margin: auto; }
+header, article { border: 1px solid var(--cp-border); border-radius: 16px; background: var(--cp-surface); padding: 16px; }
+h1, h2, h3 { margin: 0; }
+h1 { font-size: 1.65rem; }
+h2 { font-size: 1.2rem; margin-top: 24px; }
+h3 { font-size: 0.9rem; margin-bottom: 8px; }
+a { color: var(--cp-link); }
+nav { display: flex; flex-wrap: wrap; gap: 16px; }
+code { font-family: Consolas, "Courier New", Courier, monospace; }
+small, .eyebrow { color: var(--cp-text-muted); }
+.eyebrow { margin: 0 0 4px; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--cp-border); border-radius: 10px; background: var(--cp-surface); }
+.overlays { display: grid; grid-template-columns: repeat(auto-fit, minmax(218px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.overlays .sample { display: inline-grid; place-items: center; width: 36px; height: 36px; margin-right: 4px; border-radius: 10px; }
+.scroll { overflow: auto; border: 1px solid var(--cp-border); border-radius: 16px; }
+table { border-collapse: collapse; width: 100%; background: var(--cp-surface); }
+th, td { border-bottom: 1px solid var(--cp-border); padding: 4px 8px; text-align: left; }
+thead, .group { background: var(--cp-surface-soft); }
+td.sample { min-width: 24px; text-align: center; }
+.sample img { vertical-align: middle; }
+.mode-0, .mode-1 { background: var(--proof-dark); color: var(--proof-light); }
+.mode-2, .mode-3 { background: var(--proof-light); color: var(--proof-dark); }
+main:has(#grey:checked) :is(.mode-1,.mode-3) img { filter: grayscale(1); }
+</style>
+</head>
+<body><main>
+<header>
+  <p class="eyebrow">GPT62SOL &middot; Local production proof</p>
+  <h1>{{title}} &mdash; {{count}} slots</h1>
+  <nav aria-label="Icon deliverables"><a href="icon-review-109.html">Review sheet</a><a href="icon-map.html">Icon map</a><a href="icon-review-109.png">PNG contact sheet</a></nav>
+</header>
+{{body}}
+</main></body>
+</html>

@@ -1,4 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <title>Contour</title>
-  <rect x="7.5" y="7.5" width="9" height="9" rx="1.12"/><rect stroke-width="1.5" x="3.75" y="3.75" width="16.5" height="16.5" rx="3.75"/><circle fill="currentColor" stroke="none" cx="3.75" cy="12" r="2.06"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>Contour (3D)</title>
+  <defs>
+    <mask id="cc-op-contour-occlude" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+      <rect x="0" y="0" width="24" height="24" fill="white" />
+      <path fill="black" stroke="black" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M12 5.5L16.68 8.2L16.68 14.6L12 17.3L7.32 14.6L7.32 8.2Z" />
+    </mask>
+  </defs>
+  <path data-role="action" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" mask="url(#cc-op-contour-occlude)" d="M3.51 13L12 8.1L20.49 13" />
+  <path data-role="face-light" d="M12 5.5L16.68 8.2L12 10.9L7.32 8.2Z" />
+  <path data-role="face-mid" d="M7.32 8.2L12 10.9L12 17.3L7.32 14.6Z" />
+  <path data-role="face-dark" d="M12 10.9L16.68 8.2L16.68 14.6L12 17.3Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M12 5.5L16.68 8.2L16.68 14.6L12 17.3L7.32 14.6L7.32 8.2Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M7.32 8.2L12 10.9L16.68 8.2M12 10.9L12 17.3" />
+  <path data-role="action" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" d="M20.49 13L12 17.9L6.26 14.59M7.91 16.04L6.26 14.59L9.46 14.34" />
 </svg>
