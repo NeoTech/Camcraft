@@ -9,6 +9,9 @@
 
 use super::fields::*;
 
+#[path = "mill2d_roughing_arm.rs"]
+mod mill2d_roughing_arm;
+
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
@@ -331,92 +334,6 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         // Strategy combo retired - the kind IS the strategy, so the
         // choice that would undo the name is not offered. Adaptive
         // shows the engagement door; Offset has none to show.
-        OpParams::Adaptive2D {
-            links,
-            stepover,
-            stock_to_leave,
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            stepdown,
-            feed,
-            plunge_feed,
-            climb,
-            entry,
-            helix_radius,
-            optimal_load, method, troch, blend_turns, blend_radius,
-            rest: _, // #1446: no rows on this page yet; the draft keeps the value
-            corner_relief,
-            tilt,
-            pass_start, picks: _,
-        } => roughing2d_pane(
-            ui,
-            world,
-            op_ctx.as_deref(),
-            u,
-            tab,
-            "adaptive",
-            stepover,
-            stock_to_leave,
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            stepdown,
-            feed,
-            plunge_feed,
-            climb,
-            entry,
-            helix_radius,
-            Some(optimal_load), Some((method, troch)),
-            links, (blend_turns, blend_radius),
-            corner_relief,
-            tilt,
-            Some(pass_start),
-        ),
-        OpParams::Offset2D {
-            links,
-            stepover,
-            stock_to_leave,
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            stepdown,
-            feed,
-            plunge_feed,
-            climb,
-            entry,
-            helix_radius, blend_turns, blend_radius,
-            corner_relief,
-            tilt,
-            pass_start, picks: _,
-        } => roughing2d_pane(
-            ui,
-            world,
-            op_ctx.as_deref(),
-            u,
-            tab,
-            "offset",
-            stepover,
-            stock_to_leave,
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            stepdown,
-            feed,
-            plunge_feed,
-            climb,
-            entry,
-            helix_radius,
-            None, None,
-            links, (blend_turns, blend_radius),
-            corner_relief,
-            tilt,
-            Some(pass_start),
-        ),
-        _ => {}
+        _ => mill2d_roughing_arm::fields(ui, world, cx, u, tab, params),
     }
 }
