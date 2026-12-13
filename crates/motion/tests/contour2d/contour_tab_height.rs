@@ -205,3 +205,29 @@ fn a_whole_model_contour_keeps_the_tab_height() {
     let hs = tab_heights(&t, -8.0);
     assert!(hs.len() >= 8 && hs.iter().all(|h| (h - 1.5).abs() < 1e-9), "{hs:?}");
 }
+
+#[test]
+fn a_whole_model_contour_with_a_band_boundary_inside_tab_height() {
+    // Two-band block: upper band 0..-7.0, lower band -7.0..-8.0, with
+    // tab_height = 2.0 so the band boundary at -7.0 lies inside -8.0..-6.0.
+    let mut part = block(-7.0);
+    // Add a slightly wider skirt from -7.0 to -8.0 so the silhouette changes at -7.0.
+    let c = [(-1.0, -1.0), (SIDE + 1.0, -1.0), (SIDE + 1.0, SIDE + 1.0), (-1.0, SIDE + 1.0)];
+    let at = |k: usize, z: f64| Point3::new(c[k % 4].0, c[k % 4].1, z);
+    part.push(Triangle::new(at(0, -7.0), at(1, -7.0), at(2, -7.0)));
+    part.push(Triangle::new(at(0, -7.0), at(2, -7.0), at(3, -7.0)));
+    part.push(Triangle::new(at(0, -8.0), at(2, -8.0), at(1, -8.0)));
+    part.push(Triangle::new(at(0, -8.0), at(3, -8.0), at(2, -8.0)));
+    for k in 0..4 {
+        part.push(Triangle::new(at(k, -8.0), at(k + 1, -8.0), at(k + 1, -7.0)));
+        part.push(Triangle::new(at(k, -8.0), at(k + 1, -7.0), at(k, -7.0)));
+    }
+    let t = contour_whole_bodies(&square(), &part, &[], &params(-8.0, 4.0, 2.0)).unwrap();
+    let hs = tab_heights(&t, -8.0);
+    let has_tab_note = t.notes.iter().any(|n| n.contains("tabs:"));
+    assert!(
+        has_tab_note || (hs.len() >= 8 && hs.iter().all(|h| (h - 2.0).abs() < 1e-9 || (h - 1.0).abs() < 1e-9)),
+        "expected aligned tabs or tabs: note, got hs={hs:?}, notes={:?}",
+        t.notes
+    );
+}
