@@ -79,6 +79,20 @@ pub(crate) fn name_skips(notes: &mut [String], operation: &str) {
     }
 }
 
+/// #6183: Rotary Offset runs the level ladder in wrap space, where each
+/// level's height is a radius `R` about the bar axis rather than `Z`.
+pub(crate) fn name_skips_radial(notes: &mut [String], operation: &str) {
+    name_skips(notes, operation);
+    for n in notes {
+        if n.starts_with(operation) && n.contains(SKIPPED_WORDS) {
+            if let Some((head, tail)) = n.split_once("Material stays at these levels: ") {
+                let renamed = tail.replace('Z', "R");
+                *n = format!("{head}Material stays at these levels: {renamed}");
+            }
+        }
+    }
+}
+
 /// The cutter-centre area of the level at `z` whose target (read at
 /// `z - axial_leave`) is `target`: the flat law, and where it leaves no
 /// room and the tool has a corner radius, the law of its true tip.
@@ -299,5 +313,18 @@ mod tests {
         assert_eq!(mm(14.1), "14.1");
         assert_eq!(mm(-2.25), "-2.25");
         assert_eq!(mm(-0.0001), "0");
+    }
+
+    #[test]
+    fn rotary_offset_skipped_levels_note_writes_radii_as_r() {
+        let mut notes = vec![format!(
+            "{} for the 6 mm tool and 0 mm stock to leave. Material stays at these levels: Z12.5, Z10",
+            super::SKIPPED_LEVELS
+        )];
+        super::name_skips_radial(&mut notes, "Rotary Offset");
+        assert_eq!(
+            notes[0],
+            "Rotary Offset skipped levels that are too narrow for the 6 mm tool and 0 mm stock to leave. Material stays at these levels: R12.5, R10"
+        );
     }
 }
