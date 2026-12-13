@@ -1,7 +1,7 @@
 +++
 title = "Post support tiers"
 description = "Accepted support tier for each shipped post processor, rendered from support.toml."
-weight = 40
+weight = 4
 template = "support-tiers.html"
 
 [extra]
