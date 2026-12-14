@@ -477,8 +477,9 @@ LICENSE (verbatim):
 `solidcraft-ui-kit`, `solidcraft-theme` and `solidcraft-look` come from
 SolidCraft (https://github.com/tangency-labs/solidcraft), rev
 feb7a6ceaafe7c436fd439ac3932cfeb60b3b636, unchanged, as a git dependency
-(the same rev as the egui family above, #658). No source is copied into this
-repository. Decision: `RECOMMENDED.md`, entry "#655 - Use the SolidCraft UI kit from a pinned git revision".
+(the same rev as the egui family above, #658). No source of the kit is copied
+into this repository (the navigation presets are: their own section below).
+Decision: `RECOMMENDED.md`, entry "#655 - Use the SolidCraft UI kit from a pinned git revision".
 
 Licence. At this rev the SolidCraft workspace `Cargo.toml` states
 `license = "MIT OR Apache-2.0"`, and each SolidCraft crate below takes it from
@@ -660,6 +661,57 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## SolidCraft navigation presets (crates/ui/src/nav_preset.rs, crates/ui/src/egui_app/settings_navigation.rs)
+
+Source copied and adapted from SolidCraft
+(https://github.com/tangency-labs/solidcraft), not a dependency:
+
+- `crates/ui-egui/src/prefs.rs`: `NavButton`, `NavKeys`, `NavBinding`,
+  `bind`, `NavPreset`, `NavPreset::mode`, `nav_preset`, and the Fusion,
+  Onshape, SolidWorks, Creo, Inventor, Blender and Tinkercad rows of
+  `NAV_PRESETS`;
+- `crates/ui-egui/src/prefs/navigation.rs`: `mapping_rows` and the shape of
+  the preferences page.
+
+The commit that was read at the time of the port was not recorded. The
+parts above were compared with rev feb7a6ceaafe7c436fd439ac3932cfeb60b3b636
+(the rev of the UI kit above), which has them.
+
+Changes: CamCraft's own mapping is added as the default preset; the
+presets with two-button chords or Alt+left drags, the per-button overrides
+and the middle double-click settings are left out; SolidWorks has no
+right-drag orbit; the left-drag flag and the viewport hint line are new; the
+help and legend texts are edited.
+
+Licence. SolidCraft's code is `MIT OR Apache-2.0`, at the user's option;
+CamCraft takes these parts under MIT. No SolidCraft brand material (name,
+logo, app icon, icon artwork) is used. The product names name the mouse
+mapping that a preset follows and are trademarks of their owners.
+
+MIT (verbatim):
+
+    MIT License
+
+    Copyright (c) 2026 SolidCraft contributors
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
 
 ## CamCraft logotype (assets/logo/)
 
