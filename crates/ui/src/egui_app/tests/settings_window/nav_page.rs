@@ -22,8 +22,7 @@ fn a_preset_pick_shows_at_once_is_kept_on_apply_and_restored() {
     apply(&mut h);
     assert_eq!(view::load(&file).0.navigation, "solidworks", "kept on Apply");
     assert!(h.state().state.pending.is_empty(), "a preset is a setting, never a command");
-    nav::defaults(&mut h.state_mut().state);
-    h.run_steps(2);
+    press(&mut h, settings::RESET);
     assert_eq!(h.state().state.navigation, view::DEFAULT_NAVIGATION, "Restore page defaults");
     apply(&mut h);
     assert_eq!(view::load(&file).0.navigation, view::DEFAULT_NAVIGATION);
