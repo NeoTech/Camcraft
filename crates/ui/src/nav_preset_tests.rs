@@ -79,6 +79,23 @@ fn the_other_presets_match_their_tables() {
 }
 
 #[test]
+fn the_hint_line_names_each_presets_own_orbit_and_pan() {
+    for (id, want) in [
+        ("camcraft", "Mouse: left pick/orbit · middle orbit · right pan · wheel zoom · F fit"),
+        ("fusion", "Mouse: left pick · right orbit · middle pan · wheel zoom · F fit"),
+        ("right-drag-orbit", "Mouse: left pick · right orbit · middle pan · wheel zoom · F fit"),
+        ("solidworks", "Mouse: left pick · middle orbit · Ctrl+middle pan · wheel zoom (reversed) · F fit"),
+        ("creo", "Mouse: left pick · middle orbit · Shift+middle pan · wheel zoom · F fit"),
+        ("inventor", "Mouse: left pick · right orbit · middle pan · wheel zoom · F fit"),
+        ("blender", "Mouse: left pick · middle orbit · Shift+middle pan · wheel zoom · F fit"),
+        ("tinkercad", "Mouse: left pick · right orbit · middle pan · wheel zoom · F fit"),
+    ] {
+        assert_eq!(nav_preset(id).id, id, "{id} is in the list");
+        assert_eq!(nav_preset(id).hint_line(), want, "{id}");
+    }
+}
+
+#[test]
 fn ids_and_labels_are_unique_and_every_preset_has_a_legend() {
     for (i, a) in NAV_PRESETS.iter().enumerate() {
         for b in NAV_PRESETS.iter().skip(i + 1) {

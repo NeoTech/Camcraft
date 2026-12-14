@@ -40,3 +40,27 @@ fn a_kept_preset_loads_and_an_unknown_one_reads_as_the_default() {
     st.load_view_from(&file);
     assert_eq!(st.navigation, view::DEFAULT_NAVIGATION);
 }
+
+/// No row of any preset's legend is cut off in the window.
+#[test]
+fn every_legend_row_is_painted_whole() {
+    fn elided(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| elided(s, out)),
+            egui::Shape::Text(t) if t.galley.elided => out.push(t.galley.text().to_owned()),
+            _ => {}
+        }
+    }
+    let dir = temp_dir("navigation-legend");
+    let mut h = open_on(&dir, Section::Navigation);
+    for preset in crate::nav_preset::NAV_PRESETS {
+        h.state_mut().state.navigation = preset.id.to_owned();
+        h.run_steps(3);
+        let mut cut = Vec::new();
+        h.output().shapes.iter().for_each(|s| elided(&s.shape, &mut cut));
+        for (_, action) in preset.mapping_rows() {
+            assert!(h.query_all_by_label(&action).next().is_some(), "{}: {action:?} is drawn", preset.id);
+            assert!(!cut.contains(&action), "{}: {action:?} is cut off", preset.id);
+        }
+    }
+}

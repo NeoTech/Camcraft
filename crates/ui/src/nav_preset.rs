@@ -57,6 +57,11 @@ impl NavKeys {
     pub const CTRL: NavKeys = NavKeys { shift: false, ctrl: true, alt: false };
     pub const SHIFT_CTRL: NavKeys = NavKeys { shift: true, ctrl: true, alt: false };
 
+    /// How many keys the binding needs.
+    fn count(self) -> u8 {
+        u8::from(self.shift) + u8::from(self.ctrl) + u8::from(self.alt)
+    }
+
     /// All of these keys are held (Ctrl is Cmd on macOS).
     #[must_use]
     pub fn held(self, m: Modifiers) -> bool {
@@ -114,6 +119,30 @@ impl NavPreset {
         if self.reverse_drag_zoom { -1.0 } else { 1.0 }
     }
 
+    /// The viewport's hint line: what orbits and what pans under this
+    /// preset, each by its binding with the fewest keys (the Settings page
+    /// lists them all), then the wheel.
+    #[must_use]
+    pub fn hint_line(&self) -> String {
+        let way = |mode: DragMode, word: &str| {
+            let b = self.bindings.iter().filter(|b| b.mode == mode).min_by_key(|b| b.keys.count())?;
+            let mut keys = String::new();
+            for (held, name) in [(b.keys.ctrl, "Ctrl+"), (b.keys.shift, "Shift+"), (b.keys.alt, "Alt+")] {
+                if held {
+                    keys.push_str(name);
+                }
+            }
+            Some(format!("{keys}{} {word}", b.button.label().to_lowercase()))
+        };
+        let left = if self.left_drag_orbits { "left pick/orbit" } else { "left pick" };
+        let wheel = if self.reverse_zoom { "wheel zoom (reversed)" } else { "wheel zoom" };
+        let mut parts = vec![left.to_owned()];
+        parts.extend(way(DragMode::Orbit, "orbit"));
+        parts.extend(way(DragMode::Pan, "pan"));
+        parts.extend([wheel.to_owned(), "F fit".to_owned()]);
+        format!("Mouse: {}", parts.join(" · "))
+    }
+
     /// The legend of the Settings section: each binding as its keys and
     /// button, then the wheel and the left click.
     #[must_use]
@@ -144,7 +173,7 @@ impl NavPreset {
         if self.left_drag_orbits {
             rows.push((vec!["Left drag".to_owned()], "Orbit".to_owned()));
         }
-        let wheel = if self.reverse_zoom { "Zoom toward the cursor (roll back to zoom in)" } else { "Zoom toward the cursor" };
+        let wheel = if self.reverse_zoom { "Roll back to zoom in" } else { "Zoom toward the cursor" };
         rows.push((vec!["Wheel".to_owned()], wheel.to_owned()));
         rows.push((vec!["Left click".to_owned()], "Select".to_owned()));
         rows

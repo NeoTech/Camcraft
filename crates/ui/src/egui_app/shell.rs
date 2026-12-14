@@ -964,6 +964,7 @@ fn viewport_panel(
         let furn = super::viewport_layout::furniture_with_bar(
             ui.ctx(),
             resp.rect,
+            &crate::nav_preset::nav_preset(&state.navigation).hint_line(),
             !empty,
             hud.as_ref().map(|h| h.compass),
             &font,

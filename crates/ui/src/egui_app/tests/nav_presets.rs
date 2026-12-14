@@ -7,6 +7,7 @@
 //! Provenance: our own tests over the presets ported from SolidCraft.
 //! Gate map: covers ui::nav_preset, the press arms of ui::egui_app::shell, app::view's navigation key.
 
+use super::structural::painted;
 use super::*;
 use camcraft_app::view;
 
@@ -103,4 +104,19 @@ fn a_cad_preset_left_drag_does_not_orbit_and_does_not_pick() {
     h.run_steps(2);
     assert_eq!(h.state().state.cam.yaw, yaw0, "the camera stayed");
     assert!(h.state().state.pending.is_empty(), "a drag is not a click: {:?}", h.state().state.pending);
+}
+
+#[test]
+fn the_hint_line_follows_the_preset() {
+    let shown = |h: &Harness<'static, ShellUi>, line: &str| painted(h).iter().any(|(t, _)| t == line);
+    let legend = crate::egui_app::viewport_layout::LEGEND;
+    let mut h = shell_harness();
+    h.run();
+    assert!(shown(&h, legend), "the default preset keeps its line");
+    for preset in crate::nav_preset::NAV_PRESETS.iter().skip(1) {
+        h.state_mut().state.navigation = preset.id.to_owned();
+        h.run();
+        assert!(shown(&h, &preset.hint_line()), "{}: the hint line is painted", preset.id);
+        assert!(!shown(&h, legend), "{}: not the default's line", preset.id);
+    }
 }

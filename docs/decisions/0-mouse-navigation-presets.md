@@ -32,6 +32,10 @@ SolidCraft's UI kit.
   zoom out. **Creo:** a Ctrl+middle zoom drag zooms in on a drag down.
 - **A latched nav tool** (the viewport bar's Orbit, Pan, Zoom) still owns
   the drag whatever the preset, and its zoom keeps up-zooms-in.
+- **The viewport's hint line follows the preset.** It names one way to orbit
+  and one to pan, each the binding with the fewest keys, so the line stays
+  short; the Settings page lists every binding. The default's line is
+  unchanged.
 - **The trackpad and touch paths are unchanged.**
 
 **Dropped.** The presets that need two-button chords (CATIA, NX, FreeCAD)
