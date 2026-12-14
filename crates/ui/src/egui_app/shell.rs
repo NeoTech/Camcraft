@@ -573,15 +573,8 @@ fn viewport_panel(
                     state.drag = Some(tool);
                 }
             } else {
-                // The navigation preset maps the button and the keys held
-                // at the press to the drag; the drag keeps that mode until
-                // its button is released. A button the preset leaves off
-                // the camera starts nothing.
                 let nav = crate::nav_preset::nav_preset(&state.navigation);
-                if mid_press && let Some(mode) = nav.mode(crate::nav_preset::NavButton::Middle, keys) {
-                    state.drag = Some(mode);
-                }
-                if right_press && let Some(mode) = nav.mode(crate::nav_preset::NavButton::Right, keys) {
+                if let Some(mode) = nav.pressed(mid_press, right_press, keys) {
                     state.drag = Some(mode);
                 }
                 // #1198 b: a press on a move ball starts the body drag and is

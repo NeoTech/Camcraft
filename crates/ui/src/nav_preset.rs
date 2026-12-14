@@ -107,6 +107,16 @@ impl NavPreset {
         self.bindings.iter().find(|b| b.button == button && b.keys.held(mods)).map(|b| b.mode)
     }
 
+    /// The drag that a press starts, by the button and the keys held at the
+    /// press; the drag keeps that mode until its button is released. `None`
+    /// for a button that the preset leaves off the camera. The right button
+    /// wins when both go down in one frame.
+    #[must_use]
+    pub fn pressed(&self, middle: bool, right: bool, mods: Modifiers) -> Option<DragMode> {
+        let on = |down: bool, button| if down { self.mode(button, mods) } else { None };
+        on(right, NavButton::Right).or_else(|| on(middle, NavButton::Middle))
+    }
+
     /// The sign of one wheel notch: positive zooms in on a roll away.
     #[must_use]
     pub const fn wheel_sign(&self) -> f32 {

@@ -79,6 +79,17 @@ fn the_other_presets_match_their_tables() {
 }
 
 #[test]
+fn a_press_starts_the_mapped_drag_and_the_right_button_wins() {
+    let p = nav_preset("fusion");
+    assert_eq!(p.pressed(false, false, NONE), None);
+    assert_eq!(p.pressed(true, false, NONE), Some(DragMode::Pan));
+    assert_eq!(p.pressed(true, true, NONE), Some(DragMode::Orbit), "the right button wins");
+    let p = nav_preset("solidworks");
+    assert_eq!(p.pressed(false, true, NONE), None, "off the camera");
+    assert_eq!(p.pressed(true, true, NONE), Some(DragMode::Orbit), "the middle button still drags");
+}
+
+#[test]
 fn the_hint_line_names_each_presets_own_orbit_and_pan() {
     for (id, want) in [
         ("camcraft", "Mouse: left pick/orbit · middle orbit · right pan · wheel zoom · F fit"),
