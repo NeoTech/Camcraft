@@ -5,7 +5,8 @@
 //! never on the undo history.
 //!
 //! Provenance: after SolidCraft's Preferences › Navigation page
-//! (tangency-labs/solidcraft, Apache-2.0, `crates/ui-egui/src/prefs/navigation.rs`);
+//! (tangency-labs/solidcraft, MIT OR Apache-2.0, taken under MIT:
+//! assets/ui/LICENSES.md), `crates/ui-egui/src/prefs/navigation.rs`;
 //! the legend is the SolidCraft UI kit's `settings_mouse_mapping`. No
 //! HSMWorks material.
 

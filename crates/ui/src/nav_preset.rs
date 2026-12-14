@@ -11,8 +11,8 @@
 //! space bends into an orbit) is a preset like the others and the default,
 //! so a view file without a choice keeps the hands it always had.
 //!
-//! Provenance: ported from SolidCraft (tangency-labs/solidcraft,
-//! Apache-2.0), `crates/ui-egui/src/prefs.rs` (`NavButton`, `NavKeys`,
+//! Provenance: ported from SolidCraft (tangency-labs/solidcraft, MIT OR
+//! Apache-2.0, taken under MIT: assets/ui/LICENSES.md), `crates/ui-egui/src/prefs.rs` (`NavButton`, `NavKeys`,
 //! `NavBinding`, `NavPreset`, `NAV_PRESETS`, `nav_preset`), whose table is
 //! written from the public navigation documentation of each product. The
 //! presets that need two-button chords (CATIA, NX, FreeCAD) or Alt+left

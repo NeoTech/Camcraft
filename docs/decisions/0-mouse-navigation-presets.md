@@ -6,7 +6,8 @@ the default), Fusion, Onshape, SolidWorks, Creo, Inventor, Blender and
 Tinkercad. A preset is an ordered list of (button, keys, mode) bindings,
 most specific first, plus a wheel direction and a zoom-drag direction. The
 table, its types and the legend are ported from SolidCraft
-(tangency-labs/solidcraft, Apache-2.0: `crates/ui-egui/src/prefs.rs`,
+(tangency-labs/solidcraft, MIT OR Apache-2.0, taken under MIT with its notice
+in `assets/ui/LICENSES.md`: `crates/ui-egui/src/prefs.rs`,
 `prefs/navigation.rs`); the legend widget is the pinned SolidCraft UI kit's
 `settings_mouse_mapping`. The choice is kept in `view.json` as the preset id
 (`navigation`), like the display mode, outside the project and the undo
