@@ -16,7 +16,9 @@
 //! with the maintainers' permission, decision 655); no vendor material.
 
 use egui::{Color32, Id, Pos2, Rect, Ui, Vec2, pos2};
-use solidcraft_ui_kit::app_bar::{self, AppBar, BarAction, BarButton, Handles, Pill, Report};
+use solidcraft_ui_kit::app_bar::{
+    self, AppBar, BarAction, BarButton, Handles, Offers, Report, Version,
+};
 use solidcraft_ui_kit::app_bar_items::{Layout, Placement, Zone};
 use camcraft_ui_kit::window_chrome::TitleBar;
 
@@ -26,7 +28,7 @@ use crate::egui_app::{browser_open, donate, home, settings_drop};
 use crate::state::State;
 
 use super::app_bar_row::start_row;
-use super::app_bar_controls;
+use super::{app_bar_controls, app_bar_extras};
 use solidcraft_ui_kit::{Menu as KitMenu, MenuAnchor};
 
 use super::menu_bar::{MENU_GAP, MENU_PAD};
@@ -35,15 +37,13 @@ use super::table::Menu;
 
 /// The app's name beside its mark.
 pub(in crate::egui_app) const NAME: &str = "CamCraft";
-/// The kit's Feedback button: its AccessKit name and its hover text.
-pub(in crate::egui_app) const FEEDBACK: &str = "Feedback";
+/// The kit's report button: its AccessKit name and hover text.
+pub(in crate::egui_app) const FEEDBACK: &str = "Report";
 const FEEDBACK_TIP: &str = "Report an issue or request a feature";
 /// The Help button: its AccessKit name and hover text.
 pub(in crate::egui_app) const HELP: &str = "Help";
-/// Help opens the rendered user guide on the docs site (#5986).
-pub(in crate::egui_app) const HELP_URL: &str = "https://neotech.github.io/Camcraft/guide/";
-/// The × of the Donate pill.
-pub(in crate::egui_app) const HIDE_DONATE: &str = "Hide Donate";
+/// Help opens the CamCraft website.
+pub(in crate::egui_app) const HELP_URL: &str = "https://www.camcraft.cc/";
 /// The File button's AccessKit name: the other menus say "menu" too.
 pub(in crate::egui_app) const FILE_MENU: &str = "File menu";
 
@@ -53,10 +53,8 @@ const DONATE_ID: &str = "donate";
 /// (8) and the layout gap (4) that the kit puts before the next item.
 const FILE_TAIL: f32 = 12.0;
 
-/// The kit's saved-layout list: the File button at the left, Home and the
-/// kit's quick slots hidden (the app draws them after the menus), and the
-/// right end as Donate, Feedback, Help, Settings (revD: Help, Settings
-/// at the edge). Built each frame; the bar saves nothing.
+/// The kit's saved layout in the approved left-to-right order. The app owns
+/// the quick actions, tabs, update pill and assistant drawing.
 fn kit_layout() -> Layout {
     let at = |id: &str, zone, shown| Placement { id: id.to_owned(), zone, shown };
     Layout {
@@ -64,9 +62,12 @@ fn kit_layout() -> Layout {
             at("home", Zone::Start, true),
             at("file", Zone::Start, true),
             at("donate", Zone::End, true),
-            at("report", Zone::End, true),
-            at("help", Zone::End, true),
+            at("discord", Zone::End, true),
+            at("assistant", Zone::End, true),
             at("settings", Zone::End, true),
+            at("help", Zone::End, true),
+            at("report", Zone::End, true),
+            at("version", Zone::End, true),
         ],
     }
 }
@@ -90,33 +91,13 @@ const fn button<'a>(id: &'a str, icon: &'a str, tip: &'a str) -> BarButton<'a> {
     BarButton { id, icon, tip, enabled: true, narrow: false, wide_only: false }
 }
 
-/// The Donate link pill (#5547): a normal control, not a primary. It wears
-/// the bar's own raised control shade (`AppBar::open`) with the bar's text,
-/// the pair the kit paints (it paints the label in the bar text, not in
-/// `ink`; the pale `field_bg` of the light theme read 1.21:1 under it). The
-/// accent fill stays with the one primary action of a surface (Generate on
-/// the operation page).
-fn donate_pill(pal: &Tokens, labelled: bool) -> Pill<'static> {
-    Pill {
-        id: DONATE_ID,
-        icon: "heart",
-        label: donate::DONATE,
-        // The pill's label is in the kit's semibold face too.
-        labelled,
-        tip: donate::TIP,
-        hide_tip: "Hide the Donate link until the next start",
-        name: donate::DONATE,
-        hide_name: HIDE_DONATE,
-        fill: theme::app_bar(pal).open,
-        ink: theme::app_bar(pal).text,
-    }
-}
-
 /// The application bar over the ribbon.
 pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     crate::egui_app::layout::ensure_kit_icons();
     donate::poll(ui.ctx(), state);
+    app_bar_extras::poll_links(ui.ctx(), state);
     poll_help(ui.ctx(), state);
+    crate::egui_app::update_notice::take_browser_result(ui.ctx(), state);
     let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
     let skin = theme::app_bar(pal);
     ui.painter().rect_filled(rect, 0.0, skin.fill);
@@ -134,9 +115,14 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     let mark = move |p: &egui::Painter, at: Pos2| paint_mark(p, at, logo.as_ref(), accent);
     let mut pills = Vec::new();
     let has_font = has_name_font(ui.ctx());
-    if !donate_hidden(ui.ctx()) {
-        pills.push(donate_pill(pal, has_font));
+    if !app_bar_extras::donate_hidden(ui.ctx()) {
+        pills.push(app_bar_extras::donate_pill(pal, has_font));
     }
+    if !app_bar_extras::discord_hidden(ui.ctx()) {
+        pills.push(app_bar_extras::discord_pill());
+    }
+    let update = crate::egui_app::update_notice::visible_update(state).cloned();
+    let version_text = format!("v{}", crate::build_info::VERSION);
     let file_id = file_popup_id(ui);
     let layout = kit_layout();
     let data = AppBar {
@@ -152,16 +138,36 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         quick: 0,
         help: button("help", "help", HELP),
         settings: button("settings", "settings", settings_drop::TIP),
-        report: Report { label: FEEDBACK, tip: FEEDBACK_TIP, icon_only: true },
+        report: Report { label: FEEDBACK, tip: FEEDBACK_TIP, icon_only: false },
         pills,
         search: false,
         search_shortcut: None,
-        assistant: false,
-        version: None,
+        assistant: true,
+        version: Some(Version { text: &version_text, url: app_bar_extras::VERSION_URL }),
         handles: HANDLES,
     };
-    let out = app_bar::show(ui, &data, title_bar.content, title_bar.content);
-    name_kit_widgets(ui);
+    let offers = Offers {
+        update: update
+            .as_ref()
+            .map(|release| app_bar_extras::update_width(ui.ctx(), release)),
+        managed: None,
+    };
+    let out = app_bar::show_with_offers(
+        ui,
+        &data,
+        title_bar.content,
+        title_bar.content,
+        offers,
+    );
+    let settings_visible = out.edit_items.iter().any(|item| item.id == "settings");
+    let version_visible = out.edit_items.iter().any(|item| item.id == "version");
+    app_bar_extras::name_kit_widgets(
+        ui,
+        &version_text,
+        settings_visible,
+        version_visible,
+        out.overflow_button.is_some(),
+    );
     // The app's part of the start zone runs from the kit's File button to
     // the first item right of it (the Donate pill included).
     let right = out
@@ -177,7 +183,18 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     }
     let mut toggle_file = false;
     let mut help_at = None;
-    for action in out.actions {
+    let offer = out.offer;
+    let offer_labeled = out.offer_labeled;
+    let assistant = out.assistant;
+    let mut overflow_items = out.overflow_items;
+    for item in &mut overflow_items {
+        if item.id == "assistant" {
+            item.label = app_bar_extras::ASSISTANT.to_owned();
+            item.icon = "assistant".to_owned();
+        }
+    }
+    let overflow = app_bar::overflow_menu(ui.ctx(), &overflow_items, out.overflow_button);
+    for action in out.actions.into_iter().chain(overflow) {
         match action {
             BarAction::Home => home::open(state),
             BarAction::File { .. } => toggle_file = true,
@@ -185,9 +202,33 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
             BarAction::Help { x } => help_at = Some(x),
             BarAction::Report => state.report_open = !state.report_open,
             BarAction::Pill { id } if id == DONATE_ID => donate::open(ui, state),
-            BarAction::HidePill { id } if id == DONATE_ID => hide_donate(ui.ctx()),
+            BarAction::Pill { id } if id == "discord" => app_bar_extras::open_discord(ui, state),
+            BarAction::HidePill { id } if id == DONATE_ID => {
+                app_bar_extras::hide_donate(ui.ctx());
+            }
+            BarAction::HidePill { id } if id == "discord" => {
+                app_bar_extras::hide_discord(ui.ctx());
+            }
+            BarAction::Version => app_bar_extras::open_version(ui, state),
+            BarAction::App { id } if id == "assistant" => {
+                state.layout_request =
+                    Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
+            }
             _ => {}
         }
+    }
+    if let (Some(update), true) = (update.as_ref(), offer.is_positive()) {
+        app_bar_extras::update_button(
+            ui,
+            state,
+            offer,
+            offer_labeled,
+            update,
+            pal,
+        );
+    }
+    if let Some(assistant) = assistant {
+        app_bar_extras::assistant_button(ui, state, assistant, pal);
     }
     file_menu(ui, state, out.file, toggle_file);
     help_menu(ui, state, rect, help_at);
@@ -196,18 +237,6 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     {
         app_bar_controls::run_action(state, ui.ctx(), action);
     }
-}
-
-/// The kit names its File button "File" and gives its gear no name; the
-/// shell's tests and screen readers find them as "File menu" and
-/// "Settings". The ids are the kit's own (`ui.scope_id()` salts).
-fn name_kit_widgets(ui: &Ui) {
-    let ctx = ui.ctx();
-    ctx.accesskit_node_builder(ui.scope_id().with(("ab", "file")), |b| b.set_label(FILE_MENU));
-    ctx.accesskit_node_builder(ui.scope_id().with("sc_prefs_button"), |b| {
-        b.set_role(egui::accesskit::Role::Button);
-        b.set_label(settings_drop::SETTINGS);
-    });
 }
 
 /// The kit paints the name in its semibold family. A context without that
@@ -276,22 +305,9 @@ fn bar_menu(ui: &Ui, state: &mut State, id: Id, anchor: Rect, toggle: bool, buil
     }
 }
 
-/// Help > User guide: the guide in a browser tab.
+/// Help > CamCraft website: open the approved project site.
 pub(super) fn open_guide(ui: &Ui, state: &State) {
     browser_open::open(ui, state.browser_build, "help-browser", help_result_id(), HELP_URL);
-}
-
-fn donate_hidden_id() -> Id {
-    Id::unique("camcraft-app-bar-donate-hidden")
-}
-
-/// The pill's × hides it until the next start: view state, no setting.
-fn donate_hidden(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(donate_hidden_id())).unwrap_or(false)
-}
-
-fn hide_donate(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(donate_hidden_id(), true));
 }
 
 fn help_result_id() -> Id {
@@ -343,7 +359,8 @@ fn paint_mark(p: &egui::Painter, at: Pos2, logo: Option<&egui::TextureHandle>, a
 
 #[cfg(test)]
 mod donate_pill_tests {
-    use super::{Tokens, donate_pill};
+    use super::Tokens;
+    use super::app_bar_extras::donate_pill;
     use crate::egui_app::{contrast, theme};
 
     /// #5547: the Donate pill is not a second primary. It never wears the

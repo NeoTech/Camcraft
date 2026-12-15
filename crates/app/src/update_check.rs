@@ -1,9 +1,9 @@
 //! Startup GitHub release update check (#2428 Part B).
 //!
-//! Checks `api.github.com/repos/NeoTech/Camcraft/releases/latest` at most once
-//! every 24 hours when enabled by the user's `prefs.json` setting. Silent on
-//! offline, timeout, rate limit, or parse errors; never collects telemetry or
-//! credentials; disabled in the browser (`wasm32`) build.
+//! Checks `api.github.com/repos/NeoTech/Camcraft/releases/latest` once when the
+//! native app starts and update checks are enabled. A GitHub API rate limit falls
+//! back to the public latest-release redirect. It never collects telemetry or
+//! credentials and it is disabled in the browser (`wasm32`) build.
 //!
 //! Provenance: our own client over the public GitHub Releases REST API docs
 //! and the Semantic Versioning 2.0.0 specification; no vendor material consulted.
@@ -15,11 +15,12 @@ use url::Url;
 pub const LATEST_RELEASE_API_URL: &str =
     "https://api.github.com/repos/NeoTech/Camcraft/releases/latest";
 
+/// Public latest-release page, used when GitHub rate-limits the REST endpoint.
+pub const LATEST_RELEASE_PAGE_URL: &str =
+    "https://github.com/NeoTech/Camcraft/releases/latest";
+
 /// Canonical base URL for release-notes pages on GitHub.
 pub const RELEASES_TAG_BASE: &str = "https://github.com/NeoTech/Camcraft/releases/tag/";
-
-/// Minimum interval between automatic startup checks (24 hours in seconds).
-pub const CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
 
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
@@ -135,22 +136,6 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     cand_tuple > cur_tuple || (cand_tuple == cur_tuple && cur.pre.is_some())
 }
 
-/// Return `true` when automatic checking is enabled and at least 24 hours
-/// have elapsed since `last_check_utc` (or no previous check was recorded).
-#[must_use]
-pub fn should_check_now(check_for_updates: bool, last_check_utc: Option<u64>, now_utc: u64) -> bool {
-    if !check_for_updates {
-        return false;
-    }
-    match last_check_utc {
-        None => true,
-        Some(last) => {
-            now_utc.saturating_sub(last) >= CHECK_INTERVAL_SECS
-                || last.saturating_sub(now_utc) > CHECK_INTERVAL_SECS
-        }
-    }
-}
-
 /// Current UTC time as whole seconds since the Unix epoch (native only).
 #[cfg(not(target_arch = "wasm32"))]
 #[must_use]
@@ -215,10 +200,65 @@ pub fn parse_latest_release(current_version: &str, body: &str) -> Result<Option<
     Ok(Some(ReleaseInfo { version, release_notes_url }))
 }
 
+/// Parse the public latest-release page's redirect and compare its tag with
+/// `current_version`.
+pub fn parse_latest_release_redirect(
+    current_version: &str,
+    location: &str,
+) -> Result<Option<ReleaseInfo>, String> {
+    if !is_safe_release_url(location) {
+        return Err(String::from("latest release redirect is not a CamCraft release URL"));
+    }
+    let url = Url::parse(location).map_err(|_| String::from("latest release redirect is invalid"))?;
+    if url.query().is_some() || url.fragment().is_some() {
+        return Err(String::from("latest release redirect has a query or fragment"));
+    }
+    let tag = url
+        .path_segments()
+        .and_then(|mut segments| segments.next_back())
+        .filter(|tag| !tag.is_empty())
+        .ok_or_else(|| String::from("latest release redirect has no version tag"))?;
+    let Some(parsed) = parse_semver(tag) else {
+        return Err(format!("latest release redirect tag '{tag}' is not a semantic version"));
+    };
+    if !is_newer_version(current_version, tag) {
+        return Ok(None);
+    }
+    let version = parsed.canonical_core();
+    Ok(Some(ReleaseInfo {
+        version,
+        release_notes_url: sanitize_release_url(Some(location), tag),
+    }))
+}
+
 /// Query GitHub Releases for a version newer than `current_version` (native only).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn fetch_latest_release(current_version: &str) -> Result<Option<ReleaseInfo>, String> {
-    fetch_latest_release_from(LATEST_RELEASE_API_URL, current_version)
+    fetch_latest_release_with_fallback_from(
+        LATEST_RELEASE_API_URL,
+        LATEST_RELEASE_PAGE_URL,
+        current_version,
+    )
+}
+
+/// Query `api_url`, then use `page_url` when GitHub rate-limits the API.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn fetch_latest_release_with_fallback_from(
+    api_url: &str,
+    page_url: &str,
+    current_version: &str,
+) -> Result<Option<ReleaseInfo>, String> {
+    match fetch_latest_release_from(api_url, current_version) {
+        Ok(info) => Ok(info),
+        Err(error)
+            if error.ends_with("HTTP 403") || error.ends_with("HTTP 429") =>
+        {
+            fetch_latest_release_page_from(page_url, current_version).map_err(|fallback| {
+                format!("{error}; latest release page fallback failed: {fallback}")
+            })
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Query `api_url` for a release JSON payload and compare it against `current_version`.
@@ -232,6 +272,18 @@ pub fn fetch_latest_release_from(
         .build()
         .map_err(|e| format!("HTTP runtime unavailable: {e}"))?;
     runtime.block_on(fetch_latest_release_async(api_url, current_version))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn fetch_latest_release_page_from(
+    page_url: &str,
+    current_version: &str,
+) -> Result<Option<ReleaseInfo>, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("HTTP runtime unavailable: {e}"))?;
+    runtime.block_on(fetch_latest_release_page_async(page_url, current_version))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -281,4 +333,45 @@ async fn fetch_latest_release_async(
     let text = std::str::from_utf8(&bytes)
         .map_err(|_| String::from("release response was not UTF-8"))?;
     parse_latest_release(current_version, text)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn fetch_latest_release_page_async(
+    page_url: &str,
+    current_version: &str,
+) -> Result<Option<ReleaseInfo>, String> {
+    let is_loopback = Url::parse(page_url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.eq_ignore_ascii_case("localhost") || h == "127.0.0.1"))
+        .unwrap_or(false);
+    let mut builder = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(TOTAL_TIMEOUT)
+        .user_agent(concat!("camcraft/", env!("CARGO_PKG_VERSION")));
+    if is_loopback {
+        builder = builder.no_proxy();
+    }
+    let client = builder
+        .build()
+        .map_err(|_| String::from("release page HTTP client unavailable"))?;
+    let response = client
+        .get(page_url)
+        .send()
+        .await
+        .map_err(|_| String::from("release page could not be reached"))?;
+    let status = response.status();
+    if !status.is_redirection() {
+        return Err(format!(
+            "latest release page returned HTTP {}",
+            status.as_u16()
+        ));
+    }
+    let location = response
+        .headers()
+        .get(reqwest::header::LOCATION)
+        .ok_or_else(|| String::from("latest release page has no redirect"))?
+        .to_str()
+        .map_err(|_| String::from("latest release redirect is not text"))?;
+    parse_latest_release_redirect(current_version, location)
 }

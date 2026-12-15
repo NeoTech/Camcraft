@@ -409,6 +409,7 @@ mod menu_acts;
 mod app_bar;
 mod app_bar_caption;
 mod app_bar_documents;
+mod app_bar_extras;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
 mod ai_chat;
 // #2011: EDM tool visibility matches selectable machine kinds.

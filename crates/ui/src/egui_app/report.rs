@@ -17,9 +17,8 @@
 use std::sync::Arc;
 
 use egui::mutex::Mutex;
-use egui::{Button, ColorImage, Context, Id, Image, Response, ScreenshotCallback, TextEdit, Ui, Vec2};
+use egui::{ColorImage, Context, Id, ScreenshotCallback, TextEdit};
 
-use super::icons::{Icon, IconSet};
 use crate::state::State;
 
 /// The repository's blank-issue page: prefill only works on the blank
@@ -153,22 +152,6 @@ pub(crate) fn request_screenshot(ctx: &Context) {
 fn taken_shot(ctx: &Context) -> Option<Arc<ColorImage>> {
     let mailbox = ctx.data(|data| data.get_temp::<ShotMailbox>(shot_key()))?;
     mailbox.lock().take()
-}
-
-/// The status strip's door: the glyph when the icon set is up, the words
-/// when it is not (the Debug info door's degrade law). Both answer to
-/// "Report an issue" - the name the issue forms promise.
-pub(super) fn button(ui: &mut Ui, icons: Option<&IconSet>) -> Response {
-    let resp = match icons.and_then(|s| s.texture(Icon::Report)) {
-        Some(tex) => {
-            let ink = ui.visuals().text_color();
-            let glyph = Image::new(tex).fit_to_exact_size(Vec2::splat(16.0)).tint(ink);
-            ui.add(Button::image(glyph).frame(false)).on_hover_text("Report an issue")
-        }
-        None => ui.small_button("Report an issue"),
-    };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Report an issue"));
-    resp
 }
 
 /// The window: a title field and the two kinds. One press opens the

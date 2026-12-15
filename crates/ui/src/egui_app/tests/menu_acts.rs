@@ -1,7 +1,7 @@
 //! #5959: each kind of kit menu row of the app bar runs what the old row
-//! ran - Help > Tips and Keyboard shortcuts, the kit Help button's User
-//! guide, File settings and Quit, and Home. The File and Help popups do not
-//! leave the old menu-bar controls in the title bar.
+//! ran: the single Help website row, File settings and Quit, and Home. The
+//! File and Help popups do not leave the old menu-bar controls in the title
+//! bar.
 //! Gate map: covers ui::egui_app::panes (menu_rows, menu_bar, app_bar,
 //! app_bar_row).
 //! Provenance: our own tests over our own menus; no vendor material.
@@ -62,31 +62,33 @@ fn pick(h: &mut H, title: &str, via: Option<&str>, row: &str) {
 }
 
 #[test]
-fn help_menu_rows_open_tips_and_the_shortcuts_window() {
+fn help_menu_contains_only_the_camcraft_website() {
     let mut h = shell_harness();
     h.run();
-    pick(&mut h, "Help", None, "Tips");
-    assert!(run_until(&mut h, |h| h.state().state.tips_open), "Help > Tips opens the Tips window");
-    h.state_mut().state.tips_open = false;
-    h.run();
-    pick(&mut h, "Help", None, "Keyboard shortcuts");
-    assert!(run_until(&mut h, |h| h.state().state.shortcuts_open), "Help > Keyboard shortcuts opens its window");
+    h.get_by_role_and_label(Role::Button, panes::HELP).click();
+    assert!(
+        run_until(&mut h, |h| h.query_by_role_and_label(Role::Button, "CamCraft website").is_some()),
+        "Help shows the website row"
+    );
+    assert!(h.query_by_role_and_label(Role::Button, "Tips").is_none());
+    assert!(h.query_by_role_and_label(Role::Button, "Keyboard shortcuts").is_none());
+    assert!(h.query_by_role_and_label(Role::Button, "User guide").is_none());
 }
 
 /// The kit Help button's User guide row opens the guide; in the browser
 /// build the link is the page's own new tab, so the test reads it.
 #[test]
-fn the_help_button_user_guide_row_opens_the_guide() {
+fn the_help_button_website_row_opens_the_camcraft_site() {
     let mut h = shell_harness();
     h.state_mut().state.browser_build = true;
     h.run();
-    let before = tops(&h, Role::Button, "User guide");
+    let before = tops(&h, Role::Button, "CamCraft website");
     h.get_by_role_and_label(Role::Button, panes::HELP).click();
-    pick_new(&mut h, Role::Button, "User guide", &before);
+    pick_new(&mut h, Role::Button, "CamCraft website", &before);
     let opened = |h: &H| {
         h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::OpenUrl(open) if open.url == panes::HELP_URL))
     };
-    assert!(run_until(&mut h, opened), "Help > User guide opens {}", panes::HELP_URL);
+    assert!(run_until(&mut h, opened), "Help > CamCraft website opens {}", panes::HELP_URL);
 }
 
 #[test]
@@ -126,7 +128,7 @@ fn opening_help_closes_the_file_popup() {
     let mut h = shell_harness();
     h.run();
     let before_quit = tops(&h, Role::Button, "Quit");
-    let before_tips = tops(&h, Role::Button, "Tips");
+    let before_website = tops(&h, Role::Button, "CamCraft website");
     h.get_by_role_and_label(Role::Button, panes::FILE_MENU).click();
     assert!(
         run_until(&mut h, |h| tops(h, Role::Button, "Quit")
@@ -136,9 +138,9 @@ fn opening_help_closes_the_file_popup() {
     );
     h.get_by_role_and_label(Role::Button, panes::HELP).click();
     assert!(
-        run_until(&mut h, |h| tops(h, Role::Button, "Tips")
+        run_until(&mut h, |h| tops(h, Role::Button, "CamCraft website")
             .iter()
-            .any(|top| !before_tips.contains(top))),
+            .any(|top| !before_website.contains(top))),
         "Help opens"
     );
     assert_eq!(tops(&h, Role::Button, "Quit"), before_quit, "File closes");

@@ -128,15 +128,13 @@ fn escape_closes_the_top_window_and_leaves_the_one_under_it() {
 }
 
 #[test]
-fn a_closed_window_opens_again_from_its_door() {
+fn a_closed_window_opens_again_from_its_state() {
     let mut h = opened(Win::Tips);
     press(&mut h, egui::Key::Escape);
     assert!(!Win::Tips.is_open(&h));
-    h.get_by_role_and_label(Role::Button, "Help").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tips").click();
+    Win::Tips.set(&mut h, true);
     h.run_steps(3);
-    assert!(window_rect(&h, "Tips").is_some(), "Help > Tips opens the window again");
+    assert!(window_rect(&h, "Tips").is_some(), "the window state opens it again");
 }
 
 #[test]

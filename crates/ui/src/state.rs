@@ -2182,7 +2182,7 @@ pub struct State {
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
     pub import_tool_holders: bool,
-    /// #2428: check GitHub for a newer release once per day on startup.
+    /// #2428: check GitHub for a newer release when the app starts.
     pub check_for_updates: bool,
     /// #6721: regenerate the operations a linked model's re-import left
     /// Stale (`model_link_watch`). A per-user preference, off by default.

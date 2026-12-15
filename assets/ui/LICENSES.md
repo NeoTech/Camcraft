@@ -509,6 +509,7 @@ SolidCraft records the original implementation as VectorCraft's
 `crates/ui-egui/src/titlebar.rs` (MIT OR Apache-2.0). The adapted files are
 `crates/ui-kit/src/window_chrome.rs` and
 `crates/ui-kit/src/window_chrome/caption.rs`, plus
+`crates/ui-kit/src/window_chrome/native.rs`,
 `crates/ui/src/egui_app/shell_window/native_frame.rs` and its `frame`,
 `helpers`, and `hit` modules. CamCraft kept the pure metrics, layout, actions,
 hit geometry, DPI calculation, main-window procedure, resize hits, caption
@@ -516,8 +517,15 @@ messages, title-bar geometry, and taskbar adjustment. It removed pop-out
 registration, class-icon handling, smooth-drag preference, recovery machinery,
 painting, and the application UI, and added checked egui-point and physical-
 pixel conversion. The recorded permission for this UI reuse applies as
-stated above. No SolidCraft branding, artwork, theme, icons, or complete
-application-bar UI enters CamCraft through this adaptation.
+stated above. No SolidCraft branding, theme, or complete application-bar UI
+enters CamCraft through this adaptation. One explicit service-mark exception
+uses the exact Discord path from
+`crates/look/icons/design/svg/flat/discord.svg` at commit
+`f6c96216790db2919f160f531981975550bf5c6c`. It is stored in
+`crates/ui/src/egui_app/layout/kit_icons.rs` with the recorded maintainer
+permission for CamCraft to reuse the SolidCraft UI. It is the Discord service
+mark, not the SolidCraft name, logo, app icon, or brand kit. The other
+CamCraft title-bar glyphs remain original strokes.
 
 Packages that this kit adds to `Cargo.lock`, with the `license` value that
 each `Cargo.toml` states at the locked version:
