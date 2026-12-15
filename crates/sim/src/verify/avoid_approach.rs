@@ -118,7 +118,7 @@ mod tests {
             holder_len: 20.0,
             body: None,
             neck: None,
-            undercut: None,
+            undercut: None, outline: None,
         };
         AvoidSpec { items: vec![AvoidItem { label: "tower face #1".into(), tris: vec![t], edges: vec![] }], cutter, clearance }
     }

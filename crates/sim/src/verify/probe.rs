@@ -13,6 +13,9 @@ use super::body_bands::{BodyBands, NeckBands};
 #[path = "probe_frame.rs"]
 mod probe_frame;
 pub(super) use probe_frame::Frame;
+#[path = "probe_outline.rs"]
+mod probe_outline;
+pub use probe_outline::Outline;
 use crate::tools::{Tool, ToolGeom, ToolKind};
 
 /// The tool assembly: the cutting atom (radius, corner, point cone)
@@ -43,6 +46,11 @@ pub struct Cutter {
     /// undercut law reads the head and neck from it. `None` is every
     /// other tool, as always.
     pub undercut: Option<Undercut>,
+    /// A meridian cutter's drawn outline (#3370): a form mill or a flat-
+    /// or ball-tip taper. Its atoms stand in for the tip and flute atoms,
+    /// and its pilot band is steel that does not cut. `None` is every
+    /// other tool, as always.
+    pub outline: Option<Outline>,
 }
 
 impl Cutter {
@@ -62,6 +70,7 @@ impl Cutter {
             body: None,
             neck: None,
             undercut: None,
+            outline: None,
         }
     }
 
@@ -107,6 +116,7 @@ impl Cutter {
             _ => {}
         }
         c.undercut = Undercut::of(t);
+        c.outline = Outline::of(t);
         c
     }
 
@@ -122,12 +132,12 @@ impl Cutter {
     pub fn judged(g: &ToolGeom, real: Option<Self>) -> Self {
         let flat = Self::flat(g);
         match real {
-            Some(c) if Self { corner_r: 0.0, tip_angle: 0.0, body: None, neck: None, undercut: None, ..c } == flat => {
+            Some(c) if Self { corner_r: 0.0, tip_angle: 0.0, body: None, neck: None, undercut: None, outline: None, ..c } == flat => {
                 // #1444: a head rides only while it is this geometry's.
                 let fits = |u: &Undercut| {
                     (u.r - g.radius).abs() <= 1e-9 && (u.height - g.flute_len).abs() <= 1e-9 && (u.neck_r - g.shank_radius).abs() <= 1e-9
                 };
-                let c = Self { undercut: c.undercut.filter(fits), ..c };
+                let c = Self { undercut: c.undercut.filter(fits), outline: c.outline.filter(|o| o.fits(g.radius, g.flute_len)), ..c };
                 let fits = c.body.is_some_and(|b| {
                     let top = g.flute_len + g.shank_len + g.holder_len;
                     let stack = HolderStack { bands: b.bands().to_vec(), top, neck: Vec::new() };
@@ -141,11 +151,25 @@ impl Cutter {
         }
     }
 
+    /// The sag of the outline's concave split (#3370), for the tests.
+    #[cfg(test)]
+    pub(super) const OUTLINE_SAG: f64 = probe_outline::SAG;
+
+    /// Top of the pilot band (#3370): steel at the tip that does not
+    /// cut, so its contact with the part is a collision; 0 for none.
+    #[must_use]
+    pub fn pilot_top(&self) -> f64 {
+        self.outline.map_or(0.0, |o| o.pilot_top())
+    }
+
     /// Height above the tip where the cutting profile first reaches
     /// its full radius: the tip atom's top (ball/bull corner, point
     /// cone), 0 for a square end or a stack that describes no tool.
     #[must_use]
     pub fn tip_height(&self) -> f64 {
+        if self.outline.is_some() {
+            return probe_outline::rise_to(&self.atoms(), self.radius).unwrap_or(0.0);
+        }
         self.atoms().first().filter(|a| !a.is_flat()).map_or(0.0, |a| a.z1)
     }
 
@@ -159,6 +183,9 @@ impl Cutter {
     pub fn lift_at(&self, rho: f64) -> f64 {
         if !(rho.is_finite() && rho > 0.0) {
             return 0.0;
+        }
+        if self.outline.is_some() {
+            return probe_outline::rise_to(&self.atoms(), rho).unwrap_or(0.0);
         }
         let Some(a) = self.atoms().into_iter().next() else { return 0.0 };
         let s = match a.prof {
@@ -175,6 +202,7 @@ impl Cutter {
                 if e <= 0.0 { 0.0 } else if e >= rad { sc } else { sc - (rad * rad - e * e).max(0.0).sqrt() }
             }
             Prof::Ball(r) => if rho >= r { r } else { r - (r * r - rho * rho).max(0.0).sqrt() },
+            Prof::Frus { r0, k } => if k > 0.0 { (rho - r0) / k } else { 0.0 },
         };
         if s.is_finite() { s.clamp(0.0, a.z1.max(0.0)) } else { 0.0 }
     }
@@ -189,19 +217,26 @@ impl Cutter {
         }
         let fl = self.flute_len;
         let mut v = Vec::with_capacity(4);
-        let mut z = 0.0;
+        let mut z: f64 = 0.0;
         let tan_half = (self.tip_angle.to_radians() * 0.5).tan();
         let cr = if self.corner_r.is_finite() { self.corner_r.clamp(0.0, r) } else { 0.0 };
         // #1444: an undercut head is its own atom. The disc is the
         // square flute atom below; the frustum and the ball replace it
         // (the ball whole, over the neck's start: the atoms are a
         // union, and the neck leaves the ball inside it).
+        let form = self.outline.and_then(|o| o.atoms());
         let head = self.undercut.and_then(|u| match u.head {
             Head::Disc => None,
             Head::Dove { cot, corner_r } => Some(dove_atoms(r, fl, cot, corner_r)),
             Head::Ball => Some(vec![Atom { z0: 0.0, z1: 2.0 * r, prof: Prof::Ball(r), cap: false }]),
         });
-        if let Some(atoms) = head {
+        if let Some(atoms) = form {
+            // #3370: the outline; a flute band past its top, if any.
+            for a in atoms {
+                z = z.max(a.z1);
+                v.push(a);
+            }
+        } else if let Some(atoms) = head {
             for a in atoms {
                 if a.z1 > a.z0 {
                     v.push(a);
@@ -266,6 +301,8 @@ pub(super) enum Prof {
     Zone { rc: f64, sc: f64, rad: f64 },
     /// Lollipop head (#1444): the whole ball of radius r over [0, 2r].
     Ball(f64),
+    /// Frustum of a meridian outline (#3370): rho = r0 + k s.
+    Frus { r0: f64, k: f64 },
 }
 
 fn dove_atoms(r: f64, fl: f64, cot: f64, corner_r: f64) -> Vec<Atom> {
@@ -319,6 +356,7 @@ impl Atom {
                 (rc + (rad * rad - e * e).max(0.0).sqrt()).max(0.0)
             }
             Prof::Ball(r) => (2.0 * r * s - s * s).max(0.0).sqrt(),
+            Prof::Frus { r0, k } => (r0 + k * s).max(0.0),
         }
     }
 
@@ -329,6 +367,7 @@ impl Atom {
         match self.prof {
             Prof::Flat(_) | Prof::Bull { .. } | Prof::Cone { .. } => self.rho(hi),
             Prof::Dove { .. } => self.rho(lo),
+            Prof::Frus { .. } => self.rho(lo).max(self.rho(hi)),
             Prof::Zone { rc, sc, rad } => {
                 let eq = self.z0 + sc;
                 if lo <= eq && eq <= hi { (rc + rad).max(0.0) } else { self.rho(lo).max(self.rho(hi)) }
@@ -345,6 +384,7 @@ impl Atom {
             Prof::Flat(r) | Prof::Cone { r, .. } | Prof::Dove { r, .. } | Prof::Ball(r) => r,
             Prof::Bull { flat, cr } => flat + cr,
             Prof::Zone { rc, rad, .. } => (rc + rad).max(0.0),
+            Prof::Frus { .. } => self.rho(self.z0).max(self.rho(self.z1)),
         }
     }
 

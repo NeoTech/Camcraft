@@ -226,7 +226,9 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
     // the edge never passed the finish surface - but steel rubbing the
     // part, said as such (ShankHit on the part), and said once.
     let fl = cutter.flute_len;
-    let (edge, body): (Vec<_>, Vec<_>) = atoms.iter().copied().partition(|a| a.z0 < fl);
+    // #3370: a pilot band is steel too; its contact is no cut.
+    let pilot = cutter.pilot_top();
+    let (edge, body): (Vec<_>, Vec<_>) = atoms.iter().copied().partition(|a| a.z0 < fl && !(pilot > 0.0 && a.z1 <= pilot + 1e-9));
     // The pose along each move by the modal rule (M13.7, mid-move):
     // a move whose pose CHANGES is also judged at the poses between
     // its ends, interval by interval; every other move pays nothing.
