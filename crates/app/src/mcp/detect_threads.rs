@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use super::setup_tools::{cmd_err, obj};
 use super::tools::{Tool, req_str};
-use crate::commands::DetectThreads;
+use crate::detect_threads_cmd::DetectThreads;
 use crate::geometry::import::{self, Format, step_budget};
 use crate::model;
 use crate::modeled_threads::{self, ThreadRecord};

@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::Client;
+use crate::Client;
 use serde_json::{Value, json};
 
 const PLATE: &str = "plate/interface_plate_y.step";
