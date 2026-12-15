@@ -99,7 +99,7 @@ fn start_tip_is_nonblocking_and_opt_out_survives_restart() {
     assert!(h.query_by_role_and_label(Role::Window, "Tips").is_none());
     let version = h.state().state.doc_version;
     let history = h.state().state.history.done_len();
-    // The kit's page has no slot for the opt-out: it lives in Help > Tips.
+    // Open the in-app Tips window to reach the opt-out.
     h.state_mut().state.tips_open = true;
     h.run_steps(3);
     let boxes: Vec<_> = h.query_all_by_role_and_label(Role::CheckBox, "Don't show again").map(|n| n.rect()).collect();
@@ -120,10 +120,8 @@ fn start_tip_is_nonblocking_and_opt_out_survives_restart() {
     super::super::super::home::at_start(&mut next.state_mut().state, &[]);
     next.run_steps(3);
     assert!(!tip_shown(&next));
-    // The manual door still works after opting out.
-    next.get_by_role_and_label(Role::Button, "Help").click();
-    next.run_steps(2);
-    next.get_by_role_and_label(Role::Button, "Tips").click();
+    // The Tips window can still be opened explicitly after opting out.
+    next.state_mut().state.tips_open = true;
     next.run_steps(3);
     assert!(next.query_by_role_and_label(Role::Window, "Tips").is_some());
     std::fs::remove_dir_all(dir).unwrap();
@@ -202,14 +200,12 @@ fn assert_tips_window_contents(h: &Harness<'static, ShellUi>) {
 }
 
 #[test]
-fn help_opens_the_tips_window_without_changing_the_document() {
+fn the_tips_window_opens_without_changing_the_document() {
     let mut h = shell_harness();
     h.run();
     let version = h.state().state.doc_version;
     let history = h.state().state.history.done_len();
-    h.get_by_role_and_label(Role::Button, "Help").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tips").click();
+    h.state_mut().state.tips_open = true;
     h.run_steps(3);
     assert!(h.query_by_role_and_label(Role::Window, "Tips").is_some());
     assert_tips_window_contents(&h);
@@ -218,7 +214,7 @@ fn help_opens_the_tips_window_without_changing_the_document() {
 }
 
 #[test]
-fn help_tips_window_matches_the_screens_os() {
+fn tips_window_matches_the_screens_os() {
     for os in [
         egui::os::OperatingSystem::Mac,
         egui::os::OperatingSystem::Windows,
@@ -227,9 +223,7 @@ fn help_tips_window_matches_the_screens_os() {
         let mut h = shell_harness();
         h.ctx.set_os(os);
         h.run();
-        h.get_by_role_and_label(Role::Button, "Help").click();
-        h.run_steps(2);
-        h.get_by_role_and_label(Role::Button, "Tips").click();
+        h.state_mut().state.tips_open = true;
         h.run_steps(3);
         assert!(
             h.query_by_role_and_label(Role::Window, "Tips").is_some(),

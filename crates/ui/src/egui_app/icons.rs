@@ -25,7 +25,7 @@ use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 /// names the kit asks for. They are not textures of this set: their SVG
 /// masters (Tabler geometry, assets/ui/LICENSES.md) are in
 /// `layout/kit_icons.rs`, and `ensure_kit_icons` installs them into the kit.
-pub(crate) const KIT_GLYPHS: [&str; 19] = [
+pub(crate) const KIT_GLYPHS: [&str; 23] = [
     "chevron",
     "chevron_right",
     "home",
@@ -46,6 +46,10 @@ pub(crate) const KIT_GLYPHS: [&str; 19] = [
     "delete",
     "copy",
     "status_pin",
+    "discord",
+    "assistant",
+    "update",
+    "plus",
 ];
 pub(crate) use super::layout::ensure_kit_icons;
 
@@ -197,7 +201,7 @@ icon_table! {
     Fixture => "tree-fixture", "icon-fixture";
     /// The status strip's Debug info door (#157).
     DebugInfo => "act-debug-info", "icon-debug-info";
-    /// The status strip's Report door (#1696): the flag on its pole.
+    /// The title bar's Report control (#1696): the flag on its pole.
     Report => "act-report", "icon-report";
     /// A setup: the setup sheet with its origin corner.
     Setup => "tree-setup", "icon-setup";

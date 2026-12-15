@@ -54,6 +54,13 @@ const WARNING: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64
 const DELETE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M12 18L52 18M26 18L26 11L38 11L38 18M17 18L20 54L44 54L47 18M27 28L27 44M37 28L37 44" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const COPY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M22 22L50 22L50 52L22 52Z M14 42L14 12L42 12" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const STATUS_PIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 54L32 36M20 36L44 36L40 14L24 14Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+/// Discord service mark copied with the recorded maintainer permission from
+/// SolidCraft `crates/look/icons/design/svg/flat/discord.svg` at
+/// `f6c96216790db2919f160f531981975550bf5c6c`.
+const DISCORD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Discord</title><path d="M41.009 7.743C40.384 8.853 39.822 10.002 39.312 11.176C34.462 10.449 29.522 10.449 24.659 11.176C24.162 10.002 23.587 8.853 22.962 7.743C18.405 8.522 13.964 9.887 9.752 11.815C1.404 24.182 -0.855 36.231 0.268 48.114C5.157 51.726 10.632 54.483 16.465 56.244C17.780 54.483 18.941 52.607 19.937 50.654C18.048 49.952 16.223 49.071 14.474 48.050C14.934 47.718 15.380 47.374 15.814 47.042C26.063 51.866 37.933 51.866 48.195 47.042C48.629 47.399 49.076 47.744 49.535 48.050C47.787 49.084 45.962 49.952 44.060 50.667C45.055 52.619 46.217 54.496 47.532 56.257C53.364 54.496 58.840 51.751 63.729 48.139C65.056 34.355 61.457 22.408 54.219 11.827C50.020 9.900 45.579 8.534 41.022 7.769L41.009 7.743ZM21.366 40.800C18.214 40.800 15.597 37.941 15.597 34.406C15.597 30.870 18.112 27.999 21.354 27.999C24.596 27.999 27.174 30.883 27.123 34.406C27.072 37.929 24.583 40.800 21.366 40.800ZM42.630 40.800C39.465 40.800 36.874 37.941 36.874 34.406C36.874 30.870 39.388 27.999 42.630 27.999C45.872 27.999 48.438 30.883 48.387 34.406C48.336 37.929 45.847 40.800 42.630 40.800Z" fill="currentColor" fill-rule="nonzero"/></svg>"#;
+const ASSISTANT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M28 10L34 25L49 31L34 37L28 52L22 37L7 31L22 25Z" stroke="currentColor" stroke-width="4" stroke-linejoin="round" fill="none"/><path d="M48 8L51 16L59 19L51 22L48 30L45 22L37 19L45 16Z" fill="currentColor"/></svg>"#;
+const UPDATE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M14 34A18 18 0 1 1 20 47M14 34L14 20M14 34L28 34" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const PLUS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 16L32 48M16 32L48 32" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none"/></svg>"#;
 
 /// CamCraft's kit icon data: one colour role (`line`, the stroke of both
 /// masters) and the masters. The role's light and dark values only
@@ -85,6 +92,10 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[16], "flat", DELETE),
         (KIT_GLYPHS[17], "flat", COPY),
         (KIT_GLYPHS[18], "flat", STATUS_PIN),
+        (KIT_GLYPHS[19], "flat", DISCORD),
+        (KIT_GLYPHS[20], "flat", ASSISTANT),
+        (KIT_GLYPHS[21], "flat", UPDATE),
+        (KIT_GLYPHS[22], "flat", PLUS),
     ],
     aliases: &[],
     icon_accents: &[],
@@ -129,6 +140,66 @@ mod tests {
                 assert!(inked >= 16, "{name} (dark {dark}) paints {inked} pixels of 256");
             }
         }
+    }
+
+    #[test]
+    fn the_document_tab_plus_glyph_resolves_and_paints() {
+        ensure_installed();
+        let resolved = icons::resolve("plus");
+        assert!(!resolved.placeholder, "plus resolves to a master");
+        let document = icons::doc_for(resolved.master, 16).expect("plus has a master");
+        let look = Look::themed(
+            true,
+            resolved.accent,
+            solidcraft_theme::ColorVision::default(),
+        );
+        let pixels = icons::render(document, look, 16).expect("plus renders");
+        assert!(
+            pixels
+                .pixels()
+                .iter()
+                .filter(|pixel| pixel.alpha() > 0)
+                .count()
+                >= 16,
+            "plus paints visible pixels"
+        );
+    }
+
+    #[test]
+    fn the_discord_glyph_matches_solidcraft_bounds() {
+        ensure_installed();
+        let resolved = icons::resolve("discord");
+        let document = icons::doc_for(resolved.master, 16).expect("discord has a master");
+        let look = Look::themed(
+            true,
+            resolved.accent,
+            solidcraft_theme::ColorVision::default(),
+        );
+        let pixels = icons::render(document, look, 16).expect("discord renders");
+        let center = &pixels.pixels()[8 * 16 + 8];
+        assert!(
+            center.alpha() > 0,
+            "the Discord silhouette has a filled centre"
+        );
+        let mut min = (u32::MAX, u32::MAX);
+        let mut max = (0, 0);
+        for (index, pixel) in pixels.pixels().iter().enumerate() {
+            if pixel.alpha() == 0 {
+                continue;
+            }
+            let x = index as u32 % 16;
+            let y = index as u32 / 16;
+            min.0 = min.0.min(x);
+            min.1 = min.1.min(y);
+            max.0 = max.0.max(x);
+            max.1 = max.1.max(y);
+        }
+        let width = max.0 - min.0 + 1;
+        let height = max.1 - min.1 + 1;
+        assert!(
+            width >= 15 && height >= 11,
+            "the Discord mark fills the same icon box as SolidCraft: {width}x{height}"
+        );
     }
 
     /// Every textured mesh (not the font atlas) that the frame painted.

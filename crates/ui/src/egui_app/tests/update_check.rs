@@ -202,6 +202,38 @@ fn background_outcome_updates_timestamp_silently_and_shows_available_update() {
 }
 
 #[test]
+fn a_failed_background_check_does_not_postpone_the_next_launch() {
+    let _g = snapshot_guard();
+    let store = temp_store("failed-rx");
+    let mut h = shell_harness();
+    h.state_mut().state.load_prefs_from(store.clone());
+    let previous = 1_795_348_555;
+    h.state_mut().state.last_update_check_utc = Some(previous);
+    h.state_mut().state.persist_prefs();
+
+    let (tx, rx) = mpsc::channel();
+    h.state_mut().state.install_update_rx_for_test(rx);
+    tx.send(CheckOutcome {
+        checked_at_utc: None,
+        update: None,
+    })
+    .expect("send failed outcome");
+    h.run_steps(2);
+
+    assert_eq!(
+        h.state().state.last_update_check_utc,
+        Some(previous),
+        "a failed request is not a completed update check"
+    );
+    assert_eq!(
+        prefs::load(&store).0.last_update_check_utc,
+        Some(previous),
+        "the previous successful check remains the persisted timestamp"
+    );
+    assert!(h.state().state.update_available.is_none());
+}
+
+#[test]
 fn the_update_toast_closes_for_this_session() {
     let _g = snapshot_guard();
     let mut h = shell_harness();

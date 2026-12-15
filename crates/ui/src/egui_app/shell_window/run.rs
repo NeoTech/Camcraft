@@ -34,7 +34,7 @@ pub(crate) fn run_windowed(pick: gpu::GpuPick, want: Option<String>, mcp_port: O
     shell.state.set_ai_wake(std::sync::Arc::new(move || {
         let _ = ai_proxy.send_event(());
     }));
-    // #2428: check GitHub for a newer release once per day on native startup.
+    // #2428: check GitHub for a newer release once on every native startup.
     let update_proxy = event_loop.create_proxy();
     shell.state.start_update_check(std::sync::Arc::new(move || {
         let _ = update_proxy.send_event(());

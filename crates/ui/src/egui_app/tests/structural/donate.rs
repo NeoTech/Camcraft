@@ -112,8 +112,12 @@ fn layout_donate_top_right() {
         harness.run_steps(3);
         let rect = harness.get_by_label("Donate").rect();
         assert!(
-            rect.left() > width * 0.75,
-            "Donate stays in the right quarter at {width}"
+            rect.left() > width * 0.5,
+            "Donate stays in the right half at {width}"
+        );
+        assert!(
+            rect.right() <= harness.get_by_label("Discord").rect().left() + 1.0,
+            "Discord follows Donate at {width}"
         );
         // #5232: a pill in the application bar, the window's top row.
         let bar = panes::menu_bar_h(&theme::current());

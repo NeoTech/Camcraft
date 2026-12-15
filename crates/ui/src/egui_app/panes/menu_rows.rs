@@ -32,14 +32,8 @@ pub(super) enum Act {
     Queue(Box<CommandKind>),
     /// A row that shows the state in force: a pick changes nothing.
     Nothing,
-    /// Help > Tips.
-    Tips,
-    /// Help > Keyboard shortcuts.
-    Shortcuts,
-    /// Help > User guide (a browser tab).
+    /// Help > CamCraft website.
     Guide,
-    /// The More menu's Home row.
-    Home,
     /// View > Theme > More themes…: the Settings window's full list (#5964).
     MoreThemes,
 }
@@ -88,10 +82,7 @@ impl Rows {
             Some(Act::Layout(r)) => state.layout_request = Some(r),
             Some(Act::PanelSetups) => state.panel_setups_open = true,
             Some(Act::Queue(k)) => state.pending.push_back(*k),
-            Some(Act::Tips) => state.tips_open = true,
-            Some(Act::Shortcuts) => state.shortcuts_open = true,
             Some(Act::Guide) => super::app_bar::open_guide(ui, state),
-            Some(Act::Home) => crate::egui_app::home::toggle(state),
             Some(Act::MoreThemes) => {
                 crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Appearance);
             }
@@ -183,9 +174,9 @@ fn cmd_item(rows: &mut Rows, state: &State, c: Cmd, menu_text: Option<&str>) -> 
     }
 }
 
-/// The Help rows, in the kit's Help button and in the Help menu (#4498).
+/// The one Help row requested for the application bar.
 pub(super) fn help_items(rows: &mut Rows) -> Vec<Item> {
-    vec![rows.item("Tips", Act::Tips), rows.item("Keyboard shortcuts", Act::Shortcuts), rows.item("User guide", Act::Guide)]
+    vec![rows.item("CamCraft website", Act::Guide)]
 }
 
 #[cfg(test)]

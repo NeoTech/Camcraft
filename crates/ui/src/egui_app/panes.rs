@@ -30,7 +30,9 @@ use egui::Ui;
 use crate::state::State;
 
 mod app_bar;
+mod app_bar_controls;
 mod app_bar_doc;
+mod app_bar_extras;
 mod app_bar_row;
 mod cmd;
 mod gates;
@@ -72,15 +74,18 @@ pub(super) use ribbon_search_ui::{FOLD_NAME, OPEN_NAME, SEARCH_NAME, take_key as
 #[cfg(test)]
 pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
 #[cfg(test)]
-pub(super) use app_bar::{FEEDBACK, FILE_MENU, HELP, HELP_URL, HIDE_DONATE, NAME};
+pub(super) use app_bar::{FEEDBACK, FILE_MENU, HELP, HELP_URL, NAME};
 #[cfg(test)]
-pub(super) use app_bar_doc::{CLOSE_TAB, QUICK, document_name, tab_fill};
+pub(super) use app_bar_doc::{CLOSE_TAB, MORE_TABS, NEW_TAB, QUICK, document_name, tab_fill};
 #[cfg(test)]
-pub(super) use app_bar_row::MORE;
+pub(super) use app_bar_extras::{DISCORD_URL, VERSION_URL};
 #[cfg(test)]
-pub(super) use menu_bar::{MENU_GAP, MENU_TYPE, menu_cmds, ribbon_cmds};
+pub(super) use app_bar_extras::HIDE_DONATE;
 #[cfg(test)]
-pub(super) use view_menus::{COLOUR_VISION, dots};
+#[cfg(test)]
+pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
+#[cfg(test)]
+pub(super) use view_menus::dots;
 pub(super) use table::TABLE;
 
 pub(super) use run::run_cmd;

@@ -210,15 +210,14 @@ impl State {
         true
     }
 
-    /// #2428: spawn the once-per-day GitHub release check on native desktop startup.
+    /// #2428: check for a GitHub release once on each native desktop startup.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn start_update_check(&mut self, wake: crate::update_check::WakeFn) {
         if self.browser_build {
             return;
         }
-        self.update_watcher.spawn_if_due(
+        self.update_watcher.spawn_at_launch(
             self.check_for_updates,
-            self.last_update_check_utc,
             crate::build_info::VERSION,
             wake,
         );
