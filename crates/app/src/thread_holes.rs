@@ -109,3 +109,7 @@ pub fn held_by(threads: &[ThreadAt], hole: &Hole) -> Vec<u32> {
         .map(|t| t.id)
         .collect()
 }
+
+#[cfg(test)]
+#[path = "thread_holes_tests.rs"]
+mod tests;

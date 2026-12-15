@@ -68,6 +68,7 @@ fn a_thread_mill_can_still_be_made_on_the_hole_group_of_a_modeled_thread() {
     // S4 changes no group, so a change of this word is a change of detection.
     assert_eq!(d["groups"][gi]["hole_type"], json!("through"), "the hole stays in the group it was in: {d}");
     eprintln!("group of the thread hole: {} {}", d["groups"][gi]["diameter"], d["groups"][gi]["suggested_operation"]);
+    c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("add_tool", json!({ "catalog": "TMS-0600-P050-150" }));
     let made = c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Thread", "tool": "TMS-0600-P050-150" }] }));
     let created = &made["created"][0];

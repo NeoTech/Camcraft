@@ -1,0 +1,94 @@
+lanes: winbuild skipped: command needs a POSIX shell
+lanes: worker #6374 S4 tests2: running on kerf-5 (here mode), log /Volumes/1TB SSD/camcraft-worktrees/issue-6374-s4/s4-tests2.log
+lanes: lanes-kerf-5-worker__6374_S4_tests2-20261215-201132 started on kerf (pid 1704399, log /home/qsmits/build/camcraft-logs/lanes-kerf-5-worker__6374_S4_tests2-20261215-201132.log)
+lanes: lanes-kerf-5-worker__6374_S4_tests2-20261215-201132 still running on kerf (3m16s)
+lanes: worker #6374 S4 tests2: kerf-5 released, exit 0
+d?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `iter` is never read
+   --> vendor/flecs_ecs/src/core/utility/traits/query_api.rs:676:9
+    |
+676 |         iter.callback_ctx = core::ptr::null_mut();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: value assigned to `iter` is never read
+   --> vendor/flecs_ecs/src/core/utility/traits/query_api.rs:766:9
+    |
+766 |         iter.callback = None;
+    |         ^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: value assigned to `iter` is never read
+   --> vendor/flecs_ecs/src/core/utility/traits/query_api.rs:767:9
+    |
+767 |         iter.callback_ctx = core::ptr::null_mut();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: value assigned to `iter` is never read
+   --> vendor/flecs_ecs/src/core/utility/traits/query_api.rs:825:9
+    |
+825 |         iter.callback = None;
+    |         ^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: value assigned to `iter` is never read
+   --> vendor/flecs_ecs/src/core/utility/traits/query_api.rs:826:9
+    |
+826 |         iter.callback_ctx = core::ptr::null_mut();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: `flecs_ecs` (lib) generated 8 warnings (run `cargo fix --lib -p flecs_ecs` to apply 2 suggestions)
+warning: constant evaluation is taking a long time
+   --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/intrinsics/fallback.rs:207:24
+   ::: /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/intrinsics/fallback.rs:210:25
+    |
+    = note: the const evaluator is currently interpreting this expression
+   ::: /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/intrinsics/fallback.rs:220:1
+    |
+    = note: in this macro invocation
+help: the constant being evaluated
+   --> crates/app/src/operation/first_traverse_entry.rs:117:1
+    |
+117 | const SHIPPED_TRUNNION_INDEX_DIGESTS: &[(&str, usize, [u8; 32])] =
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: this warning originates in the macro `impl_funnel_shifts` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: constant evaluation is taking a long time
+   --> crates/app/src/operation/first_traverse_entry.rs:167:18
+    |
+167 |         let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+    |                  ^^^^^^^^^^^^^^^^^ the const evaluator is currently interpreting this expression
+    |
+help: the constant being evaluated
+   --> crates/app/src/operation/first_traverse_entry.rs:117:1
+    |
+117 | const SHIPPED_TRUNNION_INDEX_DIGESTS: &[(&str, usize, [u8; 32])] =
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `camcraft-app` (lib) generated 2 warnings
+   Compiling camcraft-app v0.32.0 (/home/qsmits/build/camcraft-5/crates/app)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.57s
+     Running tests/mcp_doc_drift.rs (target/debug/deps/mcp_doc_drift-10ae2bff8f84b865)
+
+running 9 tests
+test the_scanner_finds_a_tool_call_and_a_table_name ... ok
+test the_drift_suite_maps_the_tool_table_catalog_and_prompt_context ... ok
+test the_gap_scanner_distinguishes_identifiers_from_prose_and_other_sections ... ok
+test the_committed_reference_matches_the_live_tool_table ... ok
+test every_live_tool_is_in_the_guide_and_the_local_prompt ... ok
+test the_local_prompt_json_context_carries_the_shared_rules ... ok
+test the_skill_links_the_generated_reference_and_local_prompt ... ok
+test the_known_gaps_name_no_shipped_tool ... ok
+test every_tool_named_in_the_agent_docs_is_live ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
