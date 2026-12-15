@@ -126,6 +126,8 @@ pub mod linked_model_update;
 pub mod model_link_rebase;
 // #1339: a person vouches for a mesh of unknown fidelity.
 pub mod vouch_fidelity;
+// #6374: a fresh record of the modeled threads of a STEP model.
+pub mod detect_threads;
 // #547: a sinker electrode generated from a cavity's picked faces.
 pub mod electrode;
 
@@ -186,6 +188,7 @@ pub use linked_model_update::LinkedModelUpdate;
 pub use model_link_rebase::RebaseModelLinks;
 pub use repair_model::RepairModel;
 pub use vouch_fidelity::VouchModelFidelity;
+pub use detect_threads::DetectThreads;
 pub use ribbon_pins::SetRibbonPins;
 pub use select_entity::SelectEntity;
 pub use set_stock::SetStock;
