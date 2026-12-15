@@ -108,27 +108,27 @@ pub(crate) fn toggle_deviate(state: &mut State) {
     state.field_view = None; // either way, the old traced stock retires
     if state.program_sim.is_some() {
         state.program_sim = None;
-        state.status = String::from("deviate off");
+        *state.status = String::from("deviate off");
         return;
     }
     match camcraft_app::stock_sim::simulate_document(&state.world) {
         Ok(sim) => {
-            let u = state.units();
-            state.status = deviate_readout(&sim.dev, u);
+            let u = state.units(); state.clear_reason("Deviate");
+            *state.status = deviate_readout(&sim.dev, u);
             // The machine's vote joins the verdict when a machine is
             // mounted (stage C) - the clause law lives in `machine_vote`.
             if let Some(vote) = machine_vote(&state.world) {
-                state.status += &vote;
+                *state.status += &vote;
             }
             if let Some(note) = camcraft_app::stock_sim::carry_engine_note() {
-                state.status += &format!(" - {note}"); // #1168: never silent
+                *state.status += &format!(" - {note}"); // #1168: never silent
             }
             state.program_sim = Some(sim);
             state.doc_version += 1; // the sheet is a new GPU part
         }
         Err(err) => {
             state.program_sim = None;
-            state.status = format!("deviate refused: {err}");
+            state.fail("Deviate", "deviate refused", err.to_string());
         }
     }
 }
@@ -169,7 +169,7 @@ fn walk_whole_program(state: &mut State) {
     match camcraft_app::stock_view::field_view(&state.world) {
         Ok(fv) => {
             if let Some(note) = &fv.target_note {
-                state.status += &format!(" | traced stock unjudged: {note}");
+                *state.status += &format!(" | traced stock unjudged: {note}");
             }
             state.field_view = Some(Ok(std::sync::Arc::new(fv)));
             // The viewer's mesh rides the same view (M13.1 owed): one
@@ -319,7 +319,7 @@ pub(crate) fn toggle_projection(state: &mut State) {
         ProjectionMode::Perspective => ProjectionMode::Orthographic,
         ProjectionMode::Orthographic => ProjectionMode::Perspective,
     };
-    state.status = match state.cam.projection {
+    *state.status = match state.cam.projection {
         ProjectionMode::Perspective => "perspective projection".to_owned(),
         ProjectionMode::Orthographic => "orthographic projection".to_owned(),
     };
@@ -397,44 +397,31 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     let toolless = camcraft_app::operation::KindInfo::ALL.get(kind).is_some_and(|k| !k.mounts_tool());
     let picked = if toolless { Some(String::new()) } else { fitting.last().cloned().or_else(|| state.tool_names().pop()) };
     let Some(tool) = picked else {
-        state.status = String::from("cannot add an operation: no tool in the document");
+        *state.status = String::from("cannot add an operation: no tool in the document");
         return;
     };
     let label = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map_or("Operation", |k| k.label);
     let Some(name) = state.next_operation_name(label) else {
-        state.status = format!("cannot add an operation: no free name for {label}");
+        *state.status = format!("cannot add an operation: no free name for {label}");
         return;
     };
     let mut params = quick_params(kind);
-    // #535 / #2011: a quick-add wire contour picks the first condition compatible
-    // with its mounted wire tool (falling back to the first stated condition so the
-    // command refuses with a helpful message if none match).
-    let active_setup = camcraft_app::setup::active(&state.world);
-    if let camcraft_app::operation::OpParams::WireContour(w) = &mut params {
-        let conds = camcraft_app::operation::wire_op::conditions_of(&state.world, active_setup.as_deref());
-        w.condition = conds
-            .iter()
-            .find(|id| {
-                let mut probe = w.clone();
-                probe.condition.clone_from(id);
-                camcraft_app::operation::wire_op::condition_of(&state.world, active_setup.as_deref(), &tool, &probe).is_ok()
-            })
-            .cloned()
-            .or_else(|| conds.into_iter().next())
-            .unwrap_or_default();
-    }
-    // M11.3: the seed helix radius follows the op's tool (0.4 x radius).
+    // #6882: the one seed chain and the one wire condition seed, through
+    // the app's doors - MCP `add_operation` applies the same two, so both
+    // doors give the same operation for the same request. (#535 / #2011:
+    // a quick-add wire contour picks the first condition compatible with
+    // its mounted wire tool, falling back to the first stated condition so
+    // the command refuses with a helpful message if none match; M11.3,
+    // #3475, #1531 and #890: each seed acts only on the kinds it speaks
+    // to.)
     if let Some(t) = camcraft_app::model::find_by_name(&state.world, &tool)
         .and_then(|e| camcraft_app::model::tool_of(&state.world, &e))
     {
-        camcraft_app::operation::seed_helix_for_tool(&mut params, t.diameter);
-        // #3475: a new Slot is at least as wide as its tool.
-        camcraft_app::operation::seed_slot_for_tool(&mut params, t.diameter);
-        // #890: and its feed, from the tool's row for the document material.
-        camcraft_app::cutting_rows::seed_feed_for_tool(&state.world, &mut params, &t);
+        camcraft_app::operation::seed_for_tool(&state.world, &mut params, &t);
     }
+    camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,

@@ -14,9 +14,13 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use egui::{Rect, Ui, pos2, vec2};
 use solidcraft_ui_kit::browser::{Browser, BrowserState, Dragged, Drops, Event, Node, NodeId, NodeMenu, Rename, Selectable, Style, Zone};
-use solidcraft_ui_kit::{Row as KitRow, Status, TreeAction};
+use solidcraft_ui_kit::menu::Item;
+use solidcraft_ui_kit::{Row as KitRow, Status};
 
 use super::browser_kit_fonts::weights_bound;
+use super::browser_live::{CANCEL_GEN, RowActions, SHOW_ISSUES};
+#[cfg(test)]
+pub(crate) use super::browser_live::{cancel_label, show_issues_label};
 use super::browser_tree::Leaf;
 use super::icons::IconSet;
 use super::tree_rows::{Kind, Row, has_eye};
@@ -36,14 +40,6 @@ const SCOPE: u64 = 5952;
 /// The icon name of a row whose glyph CamCraft paints into the kit's icon
 /// slot. The kit set does not know it, so the kit paints nothing there.
 const HOST_GLYPH: &str = "camcraft_row_glyph";
-/// The trailing action of a refused row: "Show in Issues".
-const SHOW_ISSUES: &str = "browser:show-issues:";
-
-/// The accessible name and tooltip of a refused row's action (#5887's
-/// "Show <operation> in Issues").
-pub(crate) fn show_issues_label(name: &str) -> String {
-    format!("Show {name} in Issues")
-}
 
 /// What the user did on the rows this frame, by row index.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,12 +48,18 @@ pub(crate) enum Act {
     Eye(usize),
     Activate(usize),
     Fold(usize, bool),
+    /// A secondary click or Shift+F10 on a row that has a menu: the kit
+    /// opens it; CamCraft notes which target it is for.
     Menu(usize),
+    /// The item `id` of row `ix`'s menu was picked (`browser_menu`).
+    MenuItem(usize, String),
     /// Drop `source` before `target` (`after`: after it).
     Move { source: usize, target: usize, after: bool },
     /// F2 or a slower second click on a renamable row's name.
     Rename(usize),
     ShowIssues(usize),
+    /// #6955: Cancel on a row in work.
+    CancelGeneration(usize),
 }
 
 /// The rows as drawn this frame: each row's screen rect (`None` off screen).
@@ -191,13 +193,15 @@ pub(crate) fn status_of(tone: Tone) -> Option<Status> {
 
 /// Draw the rows through the kit. `setups` names the setup of each
 /// operation and entry row (a drag lands only within its own setup).
-pub(crate) fn show(
+/// `menus` builds the items of a row's menu, called only while it is open.
+pub(crate) fn show_with_menus(
     ui: &mut Ui,
     browser: &mut BrowserState,
     rows: &[Row],
     leaves: &[Leaf],
     setups: &HashMap<usize, Option<String>>,
     icons: Option<&IconSet>,
+    menus: &dyn Fn(usize) -> Vec<Item>,
 ) -> (Drawn, Vec<Act>) {
     if !weights_bound(ui.ctx()) {
         return (Drawn { rects: Vec::new(), labels: Vec::new(), area: Rect::NOTHING }, Vec::new());
@@ -208,18 +212,8 @@ pub(crate) fn show(
     let setup_of: HashMap<NodeId, Option<&str>> =
         setups.iter().filter_map(|(ix, s)| ids.get(*ix).map(|id| (*id, s.as_deref()))).collect();
     let tips: Vec<String> = rows.iter().zip(leaves).map(|(row, leaf)| row_tip(row, leaf)).collect();
-    let targets: Vec<String> = keys.iter().map(|k| format!("{SHOW_ISSUES}{k}")).collect();
-    let labels: Vec<String> = rows.iter().map(|row| show_issues_label(&row.label)).collect();
-    let actions: Vec<Vec<TreeAction<'_>>> = rows
-        .iter()
-        .zip(targets.iter().zip(&labels))
-        .map(|(row, (target, label))| match &row.state {
-            Some(st) if st.tone == Tone::Refused => {
-                vec![TreeAction { icon: "row_warning", hover_only: false, label, reason: None, target }]
-            }
-            _ => Vec::new(),
-        })
-        .collect();
+    let owned = RowActions::new(rows, &keys);
+    let actions = owned.of(rows);
     let accept = |d: &Dragged, target: NodeId, _zone: Zone| {
         d.class == OP_DRAG
             && setup_of.get(&target).is_some_and(|t| d.ids.iter().all(|id| *id != target && setup_of.get(id) == Some(t)))
@@ -228,6 +222,7 @@ pub(crate) fn show(
     let top = ui.cursor().min;
     let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden)).collect();
     let keys_free = ui.memory(|m| m.focused().is_none());
+    let mut opened: Vec<Act> = Vec::new();
     let out = Browser::new(browser, Style::default(), SCOPE).accept(&accept).keyboard(keys_free).scroll(false).show(ui, |list| {
         for (ix, (row, leaf)) in rows.iter().zip(leaves).enumerate() {
             let (Some(id), Some(key), Some(acts), Some(tip)) = (ids.get(ix), keys.get(ix), actions.get(ix), tips.get(ix)) else { continue };
@@ -254,10 +249,11 @@ pub(crate) fn show(
                 radio_hint: "Make this the active setup",
                 status: state.and_then(|s| status_of(s.tone)),
                 secondary: if state.is_some() { "" } else { &row.suffix },
-                count: word_on_row(state),
+                count: row.live.as_deref().unwrap_or_else(|| word_on_row(state)),
                 actions: acts,
                 ..Default::default()
             };
+            let build = || menus(ix);
             let out = list.row(Node {
                 id: *id,
                 key,
@@ -266,10 +262,17 @@ pub(crate) fn show(
                 rename: if matches!(leaf, Leaf::ModelGroup(_)) { Rename::Host } else { Rename::Never },
                 drag: op.then_some(OP_DRAG),
                 drops: Drops { before: op, into: op },
-                menu: if has_menu(leaf) { NodeMenu::Host } else { NodeMenu::None },
+                menu: if has_menu(leaf) { NodeMenu::Items(&build) } else { NodeMenu::None },
                 click_folds: matches!(row.kind, Kind::Parent(_)),
                 ..Default::default()
             });
+            if has_menu(leaf)
+                && out.response.as_ref().is_some_and(|r| {
+                    r.secondary_clicked() || (r.has_focus() && r.ctx.input(|i| i.modifiers.shift && i.key_pressed(egui::Key::F10)))
+                })
+            {
+                opened.push(Act::Menu(ix));
+            }
             if let Some(rect) = out.rect.filter(|_| out.response.is_some()) {
                 if let Some(slot) = drawn.rects.get_mut(ix) {
                     *slot = Some(rect);
@@ -281,7 +284,7 @@ pub(crate) fn show(
                     // The kit row reports no accessible name; CamCraft's
                     // automation and tests find a row by "Browser: <name>",
                     // its state word as the value (#5498).
-                    let word = state.map(|s| s.word.to_owned());
+                    let word = row.live.clone().or_else(|| state.map(|s| s.word.to_owned()));
                     response.widget_info(|| {
                         let mut info = egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Browser: {}", row.label));
                         info.current_text_value = word.clone();
@@ -294,8 +297,21 @@ pub(crate) fn show(
         }
     });
     drawn.area = Rect::from_min_max(top, pos2(ui.max_rect().right(), top.y + out.content_height.max(0.0))).intersect(ui.clip_rect());
-    let acts = out.events.into_iter().filter_map(|e| act(e, &index)).collect();
+    let acts = opened.into_iter().chain(out.events.into_iter().filter_map(|e| act(e, &index))).collect();
     (drawn, acts)
+}
+
+/// The rows without menus (the tests that read the rows only).
+#[cfg(test)]
+pub(crate) fn show(
+    ui: &mut Ui,
+    browser: &mut BrowserState,
+    rows: &[Row],
+    leaves: &[Leaf],
+    setups: &HashMap<usize, Option<String>>,
+    icons: Option<&IconSet>,
+) -> (Drawn, Vec<Act>) {
+    show_with_menus(ui, browser, rows, leaves, setups, icons, &|_| Vec::new())
 }
 
 /// The ink of a row glyph: the kit row's own label ink (the selection's
@@ -349,13 +365,14 @@ fn act(event: Event, index: &HashMap<NodeId, usize>) -> Option<Act> {
         Event::Fold { id, open } => ix(&id).map(|i| Act::Fold(i, open)),
         Event::Eye { id, .. } => ix(&id).map(Act::Eye),
         Event::Activate(id) => ix(&id).map(Act::Activate),
-        Event::Menu { id, .. } => ix(&id).map(Act::Menu),
         Event::RenameRequested(id) => ix(&id).map(Act::Rename),
         Event::Move { ids, target, zone, .. } => {
             let source = ids.first().and_then(ix)?;
             Some(Act::Move { source, target: ix(&target)?, after: zone == Zone::Into })
         }
+        Event::Action { id, action, .. } if action.starts_with(CANCEL_GEN) => ix(&id).map(Act::CancelGeneration),
         Event::Action { id, action, .. } if action.starts_with(SHOW_ISSUES) => ix(&id).map(Act::ShowIssues),
+        Event::Action { id, action, .. } => ix(&id).map(|i| Act::MenuItem(i, action)),
         _ => None,
     }
 }

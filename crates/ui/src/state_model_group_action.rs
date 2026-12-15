@@ -52,7 +52,7 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.doc_version = self.doc_version.wrapping_add(1);
                 let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
-                self.status = super::super::locate_ui::with_warning(
+                *self.status = super::super::locate_ui::with_warning(
                     format!("aligned model group {label}: {count} member(s) at setup Z=0"),
                     warning,
                 );
