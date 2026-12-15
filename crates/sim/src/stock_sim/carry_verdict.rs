@@ -84,6 +84,7 @@ fn merge(top: Deviation, bot: Deviation) -> Deviation {
         dev,
         rest_cells: top.rest_cells + bot.rest_cells,
         gouge_cells: top.gouge_cells + bot.gouge_cells,
+        unjudged_cells: top.unjudged_cells + bot.unjudged_cells,
         rest_volume: top.rest_volume + bot.rest_volume,
         gouge_volume: top.gouge_volume + bot.gouge_volume,
         max_rest,

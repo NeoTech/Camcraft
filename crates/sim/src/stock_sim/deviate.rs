@@ -20,6 +20,9 @@ pub struct Deviation {
     pub dev: Vec<f64>,
     pub rest_cells: usize,
     pub gouge_cells: usize,
+    /// Columns left NaN because one height cannot judge them (#7089):
+    /// an edge or an overhang. Not a gouge and not a clean bill.
+    pub unjudged_cells: usize,
     pub rest_volume: f64,
     pub gouge_volume: f64,
     pub max_rest: f64,
@@ -60,6 +63,7 @@ pub fn deviate(dex: &Dexel, facets: &[Triangle], tol: f64) -> Result<Deviation, 
         dev: vec![f64::NAN; dex.nx * dex.ny],
         rest_cells: 0,
         gouge_cells: 0,
+        unjudged_cells: 0,
         rest_volume: 0.0,
         gouge_volume: 0.0,
         max_rest: 0.0,
@@ -221,6 +225,16 @@ impl Dexel {
 /// tolerance field edit re-color columns another op authored. 10 um is
 /// the finest scallop the shipped lattice can resolve visually.
 pub const DEV_TOL: f64 = 0.01;
+
+/// The post line for columns left unjudged at a part edge or an
+/// overhang (#7089). `None` when every column the check could judge
+/// was judged.
+#[must_use]
+pub fn unjudged_edge_line(cells: usize) -> Option<String> {
+    (cells > 0).then(|| {
+        format!("not judged: the column model cannot judge {cells} cell(s) at a part edge or overhang")
+    })
+}
 
 /// One run of the program sim: the per-column verdict and the sheet
 /// that paints it. Held by the UI as view state (the `Sim`/`PostView`

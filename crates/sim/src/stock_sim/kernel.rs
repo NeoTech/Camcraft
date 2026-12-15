@@ -114,6 +114,44 @@ pub fn part_surface(
     out
 }
 
+/// Facet heights covering `(x, y)`, highest first. Heights within
+/// `tol` of a higher one are the same skin. A vertical facet covers
+/// no point. One height is the column's part top; a second is a skin
+/// the column cannot see through (an underside, a shelf).
+pub(super) fn covering_heights(facets: &[Triangle], x: f64, y: f64, tol: f64) -> Vec<f64> {
+    let tol = tol.max(0.0);
+    let mut zs = Vec::new();
+    for t in facets {
+        let (a, b, c) = (t.a, t.b, t.c);
+        if !(a.is_finite() && b.is_finite() && c.is_finite()) {
+            continue;
+        }
+        let det = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        if det.abs() <= f64::EPSILON {
+            continue;
+        }
+        let u = ((x - a.x) * (c.y - a.y) - (y - a.y) * (c.x - a.x)) / det;
+        let v = ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / det;
+        if u < -1e-9 || v < -1e-9 || u + v > 1.0 + 1e-9 {
+            continue;
+        }
+        let z = a.z + u * (b.z - a.z) + v * (c.z - a.z);
+        if z.is_finite() {
+            zs.push(z);
+        }
+    }
+    zs.sort_by(f64::total_cmp);
+    zs.reverse();
+    let mut skins = Vec::new();
+    for z in zs {
+        match skins.last() {
+            Some(h) if *h - z <= tol => {}
+            _ => skins.push(z),
+        }
+    }
+    skins
+}
+
 /// The sim's verdict, all measured against the model's own surface:
 /// rest (material still standing above where the part says it must
 /// not), gouge (material removed from below it), and the gross number

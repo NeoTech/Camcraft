@@ -39,6 +39,7 @@ pub(crate) fn deviate_field(f: &SdfField, facets: &[Triangle], tol: f64) -> Resu
         dev: vec![f64::NAN; lat.nx * lat.ny],
         rest_cells: 0,
         gouge_cells: 0,
+        unjudged_cells: 0,
         rest_volume: 0.0,
         gouge_volume: 0.0,
         max_rest: 0.0,

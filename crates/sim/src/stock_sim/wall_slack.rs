@@ -38,9 +38,20 @@
 //! - **Paid only on a candidate.** The ring is read only when a column
 //!   already reads below the centre's top by more than `tol`; a clean
 //!   program costs nothing extra.
+//! - **An edge or an overhang is not judged** (#7089). A candidate the
+//!   slack does not absolve, whose column sits more than `tol` below
+//!   every facet covering that point, and which stands within 1 mm of
+//!   open air, is not a gouge. One height cannot tell a pass in the
+//!   air under a lip from a cut, so the column is NaN and counted, and
+//!   the post says it was not judged. A cut that stays above the
+//!   lowest skin, an interior through-cut, and a wall the slack does
+//!   not cover, still convict at the centre's own depth. The reach
+//!   stays 1 mm on a coarse cell too: four cells of the program
+//!   lattice is about half a tool radius, and that band would leave a
+//!   real through-cut along the edge unjudged.
 
 use super::deviate::Deviation;
-use super::kernel::part_surface;
+use super::kernel::{covering_heights, part_surface};
 
 use crate::geometry::{Point3, Triangle};
 
@@ -94,6 +105,23 @@ fn lowest_near(
     lo
 }
 
+/// Open air within `reach` of `(x, y)`: a sample the part does not
+/// cover. The ring is the wall slack's eight directions.
+fn beside_air(facets: &[Triangle], x: f64, y: f64, reach: f64, tol: f64) -> bool {
+    let d = reach * std::f64::consts::FRAC_1_SQRT_2;
+    let ring = [
+        (reach, 0.0),
+        (-reach, 0.0),
+        (0.0, reach),
+        (0.0, -reach),
+        (d, d),
+        (d, -d),
+        (-d, d),
+        (-d, -d),
+    ];
+    ring.into_iter().any(|(dx, dy)| covering_heights(facets, x + dx, y + dy, tol).is_empty())
+}
+
 /// Settle the candidates on `d` (the lattice `(x0, y0)` with `d`'s own
 /// cell and size): a candidate within `d.tol` of the lowest part top
 /// near it is clean, its deviation the clamped `sim - lowest` (never
@@ -112,6 +140,19 @@ pub(super) fn settle(d: &mut Deviation, facets: &[Triangle], x0: f64, y0: f64, p
             if let Some(slot) = d.dev.get_mut(c.k) {
                 *slot = if near.is_finite() { near.min(0.0) } else { 0.0 };
             }
+            continue;
+        }
+        // #7089: below every skin and within 1 mm of the silhouette,
+        // one height is not a verdict. Interior through-cuts, and a
+        // through-cut farther than 1 mm from open air, stay gouges.
+        let skins = covering_heights(facets, c.at.x, c.at.y, d.tol);
+        let under = skins.last().is_some_and(|z| c.sim < z - d.tol);
+        let reach = 1.0;
+        if skins.len() >= 2 && under && beside_air(facets, c.at.x, c.at.y, reach, d.tol) {
+            if let Some(slot) = d.dev.get_mut(c.k) {
+                *slot = f64::NAN;
+            }
+            d.unjudged_cells += 1;
             continue;
         }
         if let Some(slot) = d.dev.get_mut(c.k) {

@@ -123,16 +123,18 @@ fn judge_clause(world: &World) -> SimClause {
                     u.suffix(),
                     crate::stock_source::gouge_hint(world, dev.max_gouge_at).unwrap_or_default() // #1094
                 )),
-                not_judged: inherited,
+                not_judged: noted(inherited, dev.unjudged_cells),
             }
         }
         // #2308: a cut too shallow for the sim's lattice (a part added
         // after generation under a stock-source chamfer, by 0.05 mm) reads
         // clean, so the kept parts are judged again live here too - once
         // every op is covered, as in the not-judged arm.
-        Ok((_, inherited)) => SimClause {
+        // #7089: edge and overhang cells the column cannot judge ride the
+        // visible line, and they are not a gouge.
+        Ok((dev, inherited)) => SimClause {
             problem: if uncovered(world).is_none() { kept_moved(world) } else { None },
-            not_judged: inherited,
+            not_judged: noted(inherited, dev.unjudged_cells),
         },
         Err(reason) => {
             let line = format!("{NOT_JUDGED}: {reason}");
@@ -152,6 +154,17 @@ fn judge_clause(world: &World) -> SimClause {
                 not_judged: Some(line),
             }
         }
+    }
+}
+
+/// The visible note: a reason the whole program was not judged, and
+/// (#7089) the cells one column height cannot judge.
+fn noted(inherited: Option<String>, unjudged_cells: usize) -> Option<String> {
+    let edge = crate::stock_sim::unjudged_edge_line(unjudged_cells);
+    match (inherited, edge) {
+        (Some(a), Some(b)) => Some(format!("{a}; {b}")),
+        (Some(a), None) | (None, Some(a)) => Some(a),
+        (None, None) => None,
     }
 }
 
