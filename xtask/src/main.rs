@@ -10,6 +10,7 @@ mod artifacts_tests;
 #[cfg(test)]
 mod asset_tests;
 mod assets;
+mod boundary;
 mod braces;
 mod budget;
 mod build_stop;
@@ -198,15 +199,8 @@ fn root() -> PathBuf {
 fn run(args: &[String]) -> Result<i32, String> {
     match args.first().map(String::as_str) {
         Some("gate") => gate(&root(), &parse_gate(&args[1..])?),
-        Some("decisions") => {
-            let version = match args.get(1..) {
-                Some([flag, v]) if flag == "--version" => v.clone(),
-                Some([v]) if !v.starts_with('-') => v.clone(),
-                _ => return Err(format!("decisions needs --version X.Y.Z\n{USAGE}")),
-            };
-            println!("{}", decisions::collect(&root(), &version)?);
-            Ok(0)
-        }
+        Some("decisions") => decisions::run(&root(), &args[1..]),
+        Some("boundary") => boundary::run(&root(), &args[1..]),
         Some("contributors") => contributors::run(&root(), &args[1..]),
         Some("icons") => icons::run(&root(), &args[1..]),
         Some("logo") => logo::run(&root(), &args[1..]),
@@ -299,7 +293,7 @@ fn gate(root: &Path, g: &GateArgs) -> Result<i32, String> {
                 quick::Quick::Batch(f) => {
                     println!("shared crate / workspace touched ({f}): quick falls back to batch");
                     run.lanes = true;
-                    plan::batch(root)
+                    boundary::with(plan::batch(root))
                 }
             }
         }

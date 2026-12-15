@@ -39,6 +39,7 @@ usage:
                                                     print the table for the release PR body, name the
                                                     slow steps when the cut passes the threshold (#5347)
   cargo xtask process-bump                         PROCESS_VERSION + 1, the one writer of that file (#1153)
+  cargo xtask boundary [--list] [--lower]          the front-end bypass counts against xtask/boundary-baseline.txt: fail on a rise (#6886)
   cargo xtask package [--version X.Y.Z] [--out dist] [--bin-dir target/release] [--dry-run]
                                                    stage the Windows portable tree and write camcraft-<ver>-win-x64.zip
                                                    (no bump/commit/build; version defaults to post.exe --version;

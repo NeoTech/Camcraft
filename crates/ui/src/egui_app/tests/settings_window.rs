@@ -359,3 +359,5 @@ mod failures;
 mod icon_appearance;
 #[path = "settings_window/kit_pages.rs"]
 mod kit_pages;
+#[path = "settings_window/toolbar_page.rs"]
+mod toolbar_page;
