@@ -1,0 +1,3 @@
+lanes: winbuild skipped: command needs a POSIX shell
+lanes: worker #6374 S4 tests3: running on kerf (here mode), log /Volumes/1TB SSD/camcraft-worktrees/issue-6374-s4/s4-tests3.log
+lanes: lanes-kerf-worker__6374_S4_tests3-20261215-201830 started on kerf (pid 1713648, log /home/qsmits/build/camcraft-logs/lanes-kerf-worker__6374_S4_tests3-20261215-201830.log)
