@@ -53,7 +53,9 @@ var machineGood = false;
 var refused = {};
 
 // ------------------------------------------------------------ helpers
-function has(v) { return v !== null && v !== undefined && isFinite(v); }
+// #5085 (the #3265 law): a number only - the global isFinite would read ""
+// as 0, true as 1 and "0x1A" as 26.
+function has(v) { return typeof v === "number" && isFinite(v); }
 // A coordinate keeps its decimal point, as the other wire posts write it.
 function fu(v) {
   var s = Number(inch ? v / 25.4 : v).toFixed(inch ? 4 : 3).replace(/0+$/, "");
@@ -158,7 +160,11 @@ function onParameter(name, value) {
   }
   else if (name === "WireSide") side = clean(value);
   else if (name === "AfterOperation") afterOp = String(value);
-  else if (name === "WireTaper") taper = has(value) ? Number(value) : NaN;
+  else if (name === "WireTaper") {
+    taper = has(value) ? Number(value) : NaN;
+    // #5085: a taper that is no number is named as such, not as "is tapered".
+    if (taper !== taper) refuse("nfWireTaper" + opName, who() + "PARAM WireTaper is not a finite number (" + (value === null || value === undefined ? "null" : value === "" ? "an empty text" : clean(value)) + ") - refused, the G-EDM wire post writes no cut from it");
+  }
   else if (name === "WireFourAxis") fourAxis = clean(value);
   else if (name === "WireU" || name === "WireV") leaning = true;
   else if (name === "WireAngle") {
@@ -205,6 +211,8 @@ function onSection() {
   if (fourAxis !== "") {
     refuse("four" + opName, who() + "is a 4-axis cut - the G-EDM wire post writes a vertical 2-axis cut only (no U V words)");
     ok = false;
+  } else if (taper !== taper) {
+    ok = false; // refused by name in onParameter (#5085)
   } else if (taper !== 0) {
     refuse("taper" + opName, who() + "is tapered - the G-EDM wire post writes a vertical 2-axis cut only (no U V words)");
     ok = false;

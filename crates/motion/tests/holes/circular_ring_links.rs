@@ -20,7 +20,8 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{CircularParams, PassStart, circular};
+use camcraft_motion::machining2d::{CircularParams, PassStart, circular, entry_warnings};
+use camcraft_motion::plunge_law::into_solid_at;
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 const C: Point2 = Point2 { x: 30.0, y: 30.0 };
@@ -331,6 +332,81 @@ fn a_circular_ring_link_that_lifts_names_its_reason() {
     assert!(low_traverses(&t).is_empty(), "every traverse must ride over the stock");
     let warns = judge(&t);
     assert!(warns.is_empty(), "the lifted links verify clean: {warns:?}");
+}
+
+/// The move indices of the axial plunges between two rings of one level:
+/// the re-entries after a lifted flat ring link.
+fn lifted_link_plunges(path: &Toolpath) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (_, arcs) in ring_arcs_by_level(path) {
+        let (rings, _) = arcs.as_chunks::<2>();
+        for pair in rings.windows(2) {
+            let from = pair[0][1].0 + 1;
+            for (i, m) in path.moves[from..pair[1][0].0].iter().enumerate() {
+                if m.kind == MoveKind::Plunge && m.to.z < m.from.z {
+                    out.push(from + i);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// #5581: the plunge that replaces the selected Helix or Ramp after a lifted
+/// flat ring link, where it enters a column no earlier cut cleared, is a
+/// stand-in entry into uncut stock: the op warns once and counts each one,
+/// never a note only.
+#[test]
+fn a_lifted_circular_ring_link_plunging_into_stock_warns() {
+    for entry in [Entry3D::Helix, Entry3D::Ramp] {
+        for pass_start in [PassStart::Auto, PassStart::Inside, PassStart::Outside] {
+            for fraction in [0.95, 1.0] {
+                let mut p = params(entry, Links::PLANAR, false);
+                p.pass_start = pass_start;
+                p.stepover = fraction * R_TOOL;
+                let path = circular(&disk(10.0), &p).expect("a legal hole");
+                let case = format!("{entry:?}/{pass_start:?}/{fraction}");
+                let into_stock = lifted_link_plunges(&path)
+                    .into_iter()
+                    .filter(|&i| {
+                        let m = &path.moves[i];
+                        into_solid_at(&path.moves[..i], Point2::new(m.to.x, m.to.y), m.to.z, TOP, R_TOOL)
+                    })
+                    .count();
+                assert!(into_stock > 0, "{case}: the fixture must plunge into uncut stock");
+                let at = path.moves.iter().position(|m| m.kind != MoveKind::Rapid).unwrap_or(0);
+                assert_eq!(
+                    entry_warnings(&path, false),
+                    vec![Warning::EntryStandIn { at, entries: into_stock }],
+                    "{case}: {:?}",
+                    path.notes
+                );
+            }
+        }
+    }
+}
+
+/// #5581: a tool that is not centre-cutting never takes that plunge: the
+/// lifted ring links re-enter by a named helix, so no note names a plunge
+/// and no stand-in entry is warned.
+#[test]
+fn a_non_centre_cutting_tool_never_plunges_at_a_lifted_ring_link() {
+    for entry in [Entry3D::Helix, Entry3D::Ramp] {
+        for fraction in [0.95, 1.0] {
+            let mut links = Links::PLANAR;
+            links.approach.center_cutting = false;
+            let mut p = params(entry, links, false);
+            p.stepover = fraction * R_TOOL;
+            let case = format!("{entry:?}/{fraction}");
+            let path = circular(&disk(10.0), &p).expect("a legal hole");
+            let helix = path.notes.iter().any(|n| n.contains("not centre-cutting") && n.ends_with("helix entry instead"));
+            assert!(helix, "{case}: the lifted links re-enter by a named helix: {:?}", path.notes);
+            assert_eq!(lifted_link_plunges(&path), Vec::<usize>::new(), "{case}: no plunge between rings");
+            let named = path.notes.iter().filter(|n| n.contains("plunged into material at the plunge feed")).count();
+            assert_eq!(named, 0, "{case}: no lifted ring link names a plunge: {:?}", path.notes);
+            assert_eq!(entry_warnings(&path, false), Vec::new(), "{case}: no stand-in entry is warned");
+        }
+    }
 }
 
 /// Each axial re-entry after a lifted flat ring link names the substitute.

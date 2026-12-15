@@ -49,10 +49,14 @@ fn remember(ui: &Ui, r: &Response) {
 }
 
 fn label_cell(ui: &mut Ui, label: &str) -> Response {
-    let h = ui.spacing().interact_size.y;
     let available = (ui.available_width() - ui.spacing().item_spacing.x).max(0.0);
     // Share spare width with labels while keeping a compact control reachable.
     let width = (available * 0.5).max(LABEL_W).min((available - CTRL_W).max(0.0));
+    label_cell_w(ui, label, width)
+}
+
+fn label_cell_w(ui: &mut Ui, label: &str, width: f32) -> Response {
+    let h = ui.spacing().interact_size.y;
     ui.allocate_ui_with_layout(Vec2::new(width, h), Layout::left_to_right(Align::Center), |ui| {
         ui.set_min_width(width);
         ui.add(Label::new(label).truncate())
@@ -80,6 +84,30 @@ pub fn prop_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> 
         named_by(ui, lab.id, |ui| ui.with_layout(Layout::right_to_left(Align::Center), add).inner)
     })
     .inner
+}
+
+/// [`prop_row`] for a row of several controls `ctrl_w` wide in all (#5502:
+/// a height row's reference and offset): the label takes the rest of the
+/// row. Every control `add` draws is named by the label, as in `prop_row`.
+pub fn prop_row_wide<R>(ui: &mut Ui, label: &str, ctrl_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        let width = (ui.available_width() - ui.spacing().item_spacing.x - ctrl_w).max(0.0);
+        let lab = label_cell_w(ui, label, width);
+        remember(ui, &lab);
+        named_by(ui, lab.id, |ui| ui.with_layout(Layout::right_to_left(Align::Center), add).inner)
+    })
+    .inner
+}
+
+/// A small result line under a [`prop_row_wide`] row, at the indent of its
+/// control column (`ctrl_w` wide), in `ink` (#5502: a height's resolved Z).
+/// It wraps; it is never cut.
+pub fn row_result(ui: &mut Ui, text: &str, ink: egui::Color32, ctrl_w: f32) {
+    ui.horizontal(|ui| {
+        let indent = (ui.available_width() - ctrl_w).max(0.0);
+        ui.add_space(indent);
+        ui.add(Label::new(RichText::new(text).small().color(ink)).wrap());
+    });
 }
 
 /// [`prop_row`] with its help as the label's hover tooltip.

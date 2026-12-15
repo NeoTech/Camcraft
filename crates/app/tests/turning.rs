@@ -42,6 +42,8 @@ mod turning_face_approach;
 mod turning_face_seed;
 #[path = "turning/form.rs"]
 mod turning_form;
+#[path = "turning/final_picks.rs"]
+mod final_picks;
 #[path = "turning/hidden_floor.rs"]
 mod turning_hidden_floor;
 #[path = "turning/holder.rs"]

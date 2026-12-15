@@ -14,6 +14,7 @@ use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::path_picks::{PathPicks, PickRole};
+use crate::sheet::corner::Detour;
 use crate::sheet::lead_plan::ContourLeads;
 
 use crate::sheet::laws::{cover_law, kerf_law};
@@ -46,6 +47,8 @@ pub(super) struct Plan {
     pub(super) n_out: usize,
     pub(super) lap: f64,
     pub(super) under: Option<Contour>,
+    /// The corner loops of the ride (#4584), for the path rules.
+    pub(super) detours: Vec<Detour>,
 }
 
 /// Does the small-hole rule cut `c`: a hole under the threshold
@@ -160,12 +163,12 @@ fn plan_closed(c: &Contour, p: &PlasmaParams, (ask, leads): (Ask, ContourLeads),
                 "plasma: {label} (small hole) rides the computer's kerf offset - its rule has no lead-out to carry the G40 cancel"
             ));
         }
-        return Ok(vec![Plan { pierce: cpt, lit, small: Some(p.small_hole_feed), comp: None, n_in: 1, n_out: 0, lap: lap(&ring), under: None }]);
+        return Ok(vec![Plan { pierce: cpt, lit, small: Some(p.small_hole_feed), comp: None, n_in: 1, n_out: 0, lap: lap(&ring), under: None, detours: Vec::new() }]);
     }
     // #4586: the start (a pick, a corner, the plate edge or the longest
     // edge) and the leads in the contour's own styles.
     let seated = Seat { c, ring: &ring, p, leads, ask, ground, label }.lay(notes)?;
-    Ok(vec![Plan { pierce: seated.pierce, lit: seated.lit, small: None, comp: seated.comp, n_in: seated.n_in, n_out: seated.n_out, lap: lap(&ring), under: None }])
+    Ok(vec![Plan { pierce: seated.pierce, lit: seated.lit, small: None, comp: seated.comp, n_in: seated.n_in, n_out: seated.n_out, lap: lap(&ring), under: None, detours: seated.detours }])
 }
 
 /// #4586: an edge start pierces no cut on the plate. An open run has no
@@ -236,7 +239,7 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
             }
             notes.push(format!("plasma: open run C{} is cut on its centre line - no kerf side, no leads, not judged by the kerf law", id_of[k]));
             let lit = c.pts[1..].iter().copied().map(Piece::Line).collect();
-            plans.push((k, Plan { pierce: c.pts[0], lit, small: None, comp: None, n_in: 0, n_out: 0, lap: 0.0, under: None }));
+            plans.push((k, Plan { pierce: c.pts[0], lit, small: None, comp: None, n_in: 0, n_out: 0, lap: 0.0, under: None, detours: Vec::new() }));
             continue;
         }
         // One door for each closed contour, tabbed or not (#4585, #4586).
@@ -266,6 +269,7 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
             small: q.small.is_some(),
             lap: q.lap,
             contour: q.under.as_ref().unwrap_or(&cs[*k]),
+            detours: &q.detours,
         })
         .collect();
     let marked = path_rules::lay(&planned, p, &mut notes)?;

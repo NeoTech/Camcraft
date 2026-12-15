@@ -20,7 +20,7 @@
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
-use crate::sheet::Voice;
+use crate::sheet::{ContourFinish, Voice};
 use crate::waterjet::{waterjet_profile, WaterjetParams};
 
 pub use crate::waterjet::{AutoTabs, JetTabs, LeadShape, OpenSide, TabOverride};
@@ -59,6 +59,9 @@ pub struct LaserParams {
     /// How much coarser than the importer's promise the model is, mm
     /// (#1053).
     pub model_excess: f64,
+    /// Corner loops and the overcut of each closed contour with no
+    /// tabs (#4584).
+    pub finish: ContourFinish,
 }
 
 impl LaserParams {
@@ -83,6 +86,7 @@ impl LaserParams {
             cut_z: self.cut_z,
             model_excess: self.model_excess,
             voice: Voice::LASER,
+            finish: self.finish,
         }
     }
 

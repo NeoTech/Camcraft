@@ -115,6 +115,8 @@ mod lathe_assembly_sleeve_tests;
 mod lathe_assembly_chain_tests;
 #[cfg(test)]
 mod lathe_assembly_side_tests;
+#[cfg(test)]
+mod lathe_assembly_overhang_tests;
 // #3643: a component body from a STEP, STL or OBJ file, placed by its
 // own mounting frame (MCS or MCS_INSERT), never smaller than the steel.
 pub mod mesh_body;

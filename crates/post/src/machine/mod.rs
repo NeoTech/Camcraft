@@ -24,12 +24,14 @@ pub use installation::{
 };
 mod no_spindle;
 mod parse;
+mod parse_parts;
 mod plasma;
 mod post_name;
 mod waterjet;
 pub use waterjet::waterjet_refusals;
 mod laser;
 pub use laser::laser_refusals;
+mod limits;
 mod rows;
 mod stated_travel;
 mod swing;
@@ -62,6 +64,8 @@ pub use urdf::{urdf_refusals, urdf_text_refusals, UrdfJointMap, UrdfRootFrame, U
 
 mod check;
 mod judge;
+mod span;
+pub use span::Extent;
 pub use check::{spindle_range_warning, MachineCheck, SourceLocation, REPORT_CAP, SPINDLE_FIX};
 // Shared with the app-specific plasma, waterjet, EDM and posted-lathe checks.
 pub use judge::{fine_bore_gate, move_extremes, say, slowest_axis, tap_gate};

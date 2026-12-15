@@ -84,10 +84,12 @@ fn the_hsk_a63_hydraulic_entries_are_listed_and_no_earlier_entry_moves() {
 /// 45-degree flare up to the 26 mm collar of the Ø63 flange.
 #[test]
 fn the_hsk_a63_hydraulic_outline_is_one_straight_body() {
+    assert!((HYDRAULIC_MARGIN - 2.0).abs() < 1e-9, "HYDRAULIC_MARGIN must be 2.0 mm, got {HYDRAULIC_MARGIN}");
     let e = find("HSK-A63 Hydraulic 12 mm").expect("an entry");
+    assert!((e.body_r() - 18.0).abs() < 1e-9, "HSK-A63 Hydraulic 12 mm body_r must be 18.0 mm, got {}", e.body_r());
     let (nose, gauge) = (30.0, 120.0);
     let got: Vec<(f64, f64)> = e.points(nose, gauge - nose).expect("draws").iter().map(|p| (p.z, p.r)).collect();
-    let (br, fr, front) = (16.0 + HYDRAULIC_MARGIN, 31.5, gauge - 26.0);
+    let (br, fr, front) = (18.0, 31.5, gauge - 26.0);
     let want = [(nose, 0.0), (nose, br), (front - (fr - br), br), (front, fr), (gauge, fr), (gauge, 0.0)];
     assert_eq!(got.len(), want.len(), "{got:?}");
     for (g, w) in got.iter().zip(want) {

@@ -24,9 +24,12 @@
 //! #3329 (`start_exit_shared/finish3d.rs`): app::operation (generate,
 //! the 3D Finish arm; pick_kinds) and motion::finishing3d (finish_seam).
 //! Gate map (#3325, `start_exit_shared/trace.rs`, `engrave.rs`): covers
-//! app::operation (generate: the Trace/Engrave arm; pick_kinds),
+//! app::operation (generate: Trace, Engrave and Chamfer; pick_kinds),
 //! app::commands (EditOperationParams), app::mcp (tools schema,
 //! edit_operation), motion::machining2d (trace_picks).
+//! Gate map (#3325, `start_exit_shared/offset2d.rs`): covers
+//! app::operation (generate: the 2D Offset arm, pick_kinds), app::mcp
+//! (edit_operation, undo), motion::machining2d (offset_picks).
 
 // #3333: the sinker kinds' orbit picks and side-move picks.
 #[path = "start_exit_shared/sinker.rs"]
@@ -70,13 +73,40 @@ fn job() -> Server {
     s
 }
 
-/// The maintainer's case (#1448, 2026-11-22): a start point on a 2D
-/// Offset. It is refused, and the refusal names the kind and says why.
+#[test]
+fn chamfer_edit_takes_picks_and_undo_restores_them() {
+    let mut s = job();
+    let (err, reply) = call(&mut s, "add_tool", json!({ "catalog": "CM-0600-90" }));
+    assert!(!err, "{reply}");
+    let (err, reply) = call(&mut s, "add_operation", json!({
+        "kind": "2D Chamfer", "tool": "CM-0600-90", "name": "Bevel"
+    }));
+    assert!(!err, "{reply}");
+    let (err, reply) = call(&mut s, "edit_operation", json!({
+        "name": "Bevel", "params": { "minimum_cone_radius": 0.25, "picks": { "start": [[17.25, 3.0]] } }
+    }));
+    let message = reply.to_string();
+    assert!(err && message.contains("start point") && message.contains("zero tip offset"), "{message}");
+
+    let (err, reply) = call(&mut s, "edit_operation", json!({
+        "name": "Bevel", "params": { "picks": { "start": [[17.25, 3.0]], "exit": [[17.25, 3.0]] } }
+    }));
+    assert!(!err, "{reply}");
+    let held = |s: &mut Server| call(s, "get_job", json!({})).1.to_string();
+    assert!(held(&mut s).contains("17.25"));
+    assert!(!call(&mut s, "undo", json!({})).0);
+    assert!(!held(&mut s).contains("17.25"));
+    assert!(!call(&mut s, "redo", json!({})).0);
+    assert!(held(&mut s).contains("17.25"));
+}
+
+/// A pick on a kind that does not take it yet is refused, and the refusal
+/// names the kind and says why (#1448).
 #[test]
 fn a_pick_on_a_kind_that_does_not_take_it_names_the_kind_and_the_reason() {
     let mut s = job();
     // #3325: the Trace takes its picks now (`start_exit_shared/trace.rs`).
-    for (kind, label) in [("2D Offset", "2D Offset"), ("2D Pocket", "2D Pocket")] {
+    for (kind, label) in [("2D Pocket", "2D Pocket"), ("Circular", "Circular")] {
         let (err, r) = call(&mut s, "add_operation", json!({ "kind": kind, "tool": "EM-1000-4FL", "name": "Op" }));
         assert!(!err, "{kind}: {r}");
         for (role, what) in [("start", "start point"), ("exit", "exit point")] {
@@ -106,10 +136,12 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             OpType::Finish3D => assert_eq!(cap, PickCapability::Raster, "the 3D finish takes a raster corner"),
             // #3329: the Deburr's chain cut first and its chain cut last.
             OpType::Deburr => assert_eq!(cap, PickCapability::Chain, "the deburr takes an edge chain pick"),
-            // #3325: the Trace and Engrave loops cut first and cut last.
-            OpType::Trace | OpType::Engrave => assert_eq!(cap, PickCapability::Chain, "{} takes a pick on one of its loops", k.label),
-            // #3329: the 3D Pocket's descent place and the end of its last pass.
-            OpType::Pocket3D => assert_eq!(cap, PickCapability::Region, "the 3D pocket takes a region pick"),
+            // #3325: these closed loops cut first and last.
+            OpType::Trace | OpType::Engrave | OpType::Chamfer2D => {
+                assert_eq!(cap, PickCapability::Chain, "{} takes a pick on one of its loops", k.label);
+            }
+            // #3329, #3325: the descent place and the end of the last pass.
+            OpType::Pocket3D | OpType::Offset2D => assert_eq!(cap, PickCapability::Region, "{} takes a region pick", k.label),
             OpType::WireContour => assert_eq!(cap, PickCapability::Threading, "the wire takes its threading point"),
             // #3334: the pierce and the torch-off place on a closed contour.
             OpType::PlasmaProfile => assert_eq!(cap, PickCapability::Ring, "the plasma profile takes a ring pick"),
@@ -125,7 +157,10 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             | OpType::TaperTurning
             | OpType::MultiPassTurning
             | OpType::GrooveRough
-            | OpType::GrooveFinish => {
+            | OpType::GrooveFinish
+            | OpType::Part
+            | OpType::FormTurning
+            | OpType::BoringTurning => {
                 assert_eq!(cap, PickCapability::Meridian, "{} takes a lathe-plane pick", k.label)
             }
             // #3325: both slot kinds take endpoint picks.
@@ -220,6 +255,14 @@ fn the_mcp_doors_name_the_pick_fields_and_the_kinds_that_take_them() {
     assert!(text.contains("start_exit"), "each kind says if it takes a pick: {text:.400}");
 }
 
+#[test]
+fn final_turning_kinds_take_start_and_exit_picks() {
+    for ty in [OpType::Part, OpType::FormTurning, OpType::BoringTurning] {
+        let kind = KindInfo::ALL.iter().find(|k| k.ty == ty).expect("turning kind");
+        assert_eq!(kind.pick(), PickCapability::Meridian, "{}", kind.label);
+    }
+}
+
 // #3330: the 5-Axis Contour takes a start and an exit pick.
 #[path = "start_exit_shared/contour5d.rs"]
 mod contour5d;
@@ -247,3 +290,7 @@ mod engrave;
 // #3329: the 3D Pocket takes a start and an exit pick.
 #[path = "start_exit_shared/pocket3d.rs"]
 mod pocket3d;
+
+// #3325: the 2D Offset takes a start and an exit pick.
+#[path = "start_exit_shared/offset2d.rs"]
+mod offset2d;

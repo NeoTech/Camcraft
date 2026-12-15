@@ -7,11 +7,9 @@
 //! `SyncDocumentComponent`). The user library file is not the document:
 //! "Save to My library" and "Delete from My library" write the file
 //! (`component_library::store`) and have no undo, as a machine file.
-//! Frame cost (`crates/ui/AGENTS.md`): the library file is read when the
-//! window opens or after a write of it, never on a still frame
-//! (`library_loads`).
-//! Provenance: our own view state and handlers over our own commands; no
-//! HSMWorks material involved.
+//! Frame cost (`crates/ui/AGENTS.md`): the library file is read when the window
+//! opens or after a write of it, never on a still frame (`library_loads`).
+//! Provenance: our own view state and handlers over our own commands; no HSMWorks material.
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -58,6 +56,8 @@ pub struct ComponentsView {
     pub selected: Option<String>,
     /// The document row the action buttons act on.
     pub doc_selected: Option<String>,
+    /// #6294: the library row whose delete waits for the kit prompt's named confirm.
+    pub delete_ask: Option<String>,
 }
 
 /// The editor draft of one document component: what the user typed,
@@ -201,7 +201,7 @@ impl State {
             self.doc_version += 1;
         }
         match out {
-            Ok(msg) => self.status = msg,
+            Ok(msg) => *self.status = msg,
             Err(e) => self.refuse(ErrorScope::Tool, e),
         }
     }
@@ -221,8 +221,7 @@ impl State {
         if ta::component(&self.world, id).is_some() {
             return Err(format!("the document holds the tool component '{id}' already - use Sync from library"));
         }
-        let add = UpsertDocumentComponent::new(&self.world, entry.component.clone(), entry.geometry.clone())
-            .map_err(|e| e.to_string())?;
+        let add = UpsertDocumentComponent::with_row(&self.world, entry.into_row()).map_err(|e| e.to_string())?;
         self.history.begin_group(format!("Add tool component {id}"));
         self.history.execute(&self.world, add);
         let lib = self.component_library();
@@ -253,15 +252,11 @@ impl State {
     }
 
     /// A document row copies whole - its cutter facts and running data
-    /// too - under the new id, with no library link; a library entry has
-    /// no such facts.
+    /// too - under the new id, with no library link.
     fn copy_as_user(&mut self, id: &str) -> Result<String, String> {
         let row = match ta::component(&self.world, id) {
             Some(row) => row,
-            None => {
-                let e = self.library_copy(id)?;
-                DocumentComponent::new(e.component, e.geometry)
-            }
+            None => self.library_copy(id)?.into_row(),
         };
         let kind = kind_word(&row.component);
         let new_id = self.free_user_id(row.component.name(), kind);

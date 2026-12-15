@@ -317,7 +317,7 @@ fn first_router_part_guide_and_navigation_links_exist_and_resolve() {
         "8.3",
         "AbsCntr = Off",
         "C.A.D Thickness",
-        "#1902",
+        "Screenshot checklist",
     ] {
         assert!(guide.contains(required), "{guide_rel} missing '{required}'");
     }

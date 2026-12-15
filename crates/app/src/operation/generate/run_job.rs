@@ -27,6 +27,10 @@ pub fn job_engine(job: &GenJob) -> PlannerEngine {
 pub fn run_job_on(mut job: GenJob, engine: PlannerEngine) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #3035: a job cancelled before it starts, or during its rest
     // simulation, builds no path (`camcraft_motion::cancel`).
+    // #4444: the two cancel points below are the job's own two progress
+    // steps; they give no percentage alone. A generator with levels or
+    // lines adds its own count, and only that makes a percentage.
+    camcraft_motion::progress::expect_job(2);
     camcraft_motion::cancel::check()?;
     // #3035: the rest grid's stock simulation, on this (the job's) thread.
     job.settle_prior();

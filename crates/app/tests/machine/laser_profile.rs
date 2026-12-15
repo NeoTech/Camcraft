@@ -74,6 +74,7 @@ pub(super) fn laser_op() -> LaserOp {
         pierce_time: 0.4,
         linearize: None,
         picks: Default::default(),
+        finish: Default::default(),
     }
 }
 
@@ -194,4 +195,35 @@ fn the_op_round_trips_byte_identically() {
     let _ = std::fs::remove_file(&file);
     assert!(first.contains("\"laser_profile\"") && first.contains("\"power\": 65.5"), "the words are written");
     assert_eq!(first, second, "byte-identical");
+}
+
+/// #4584: the laser cut takes corner loops and the contour overcut
+/// through the commands and the project file, in the laser's voice.
+#[test]
+fn corner_loops_and_the_overcut_edit_generate_and_round_trip() {
+    use camcraft_app::sheet::{ContourFinish, CornerLoops, LoopShape};
+    let (world, mut h) = laser_doc();
+    cut(&world, &mut h, OpParams::LaserProfile(laser_op()));
+    let finish = ContourFinish { corner_loops: Some(CornerLoops { min_angle: 60.0, size: 1.0, shape: LoopShape::Arc }), overcut: 0.5 };
+    let p1 = OpParams::LaserProfile(LaserOp { finish, ..laser_op() });
+    h.execute(&world, EditOperationParams::new(&world, "Laser1", p1.clone()).expect("edit"));
+    let stamp = |finish| {
+        let p = OpParams::LaserProfile(LaserOp { finish, ..laser_op() });
+        camcraft_app::operation::current_stamp(&world, HEAD, &SrcRef::Entity("plate".into()), &p, "Laser1", None).map(|g| g.0).expect("stamp")
+    };
+    assert_ne!(stamp(ContourFinish::default()), stamp(finish), "the stamp digests the loops and the overcut");
+    h.execute(&world, GenerateOperation::new(&world, "Laser1").expect("generates"));
+    let notes = path(&world).notes;
+    assert!(notes.iter().any(|n| n.starts_with("laser: ") && n.contains("takes 4 corner loop(s) in the scrap (arc")), "{notes:?}");
+    assert!(notes.iter().any(|n| n.starts_with("laser: ") && n.contains("is cut on 0.500 mm past its start (overcut)")), "{notes:?}");
+    let file = std::env::temp_dir().join(format!("camcraft_laser_finish_{}.ccam", std::process::id()));
+    camcraft_app::project::save(&world, &file).expect("save");
+    let again = new_world();
+    camcraft_app::project::load(&again, &file).expect("load");
+    let _ = std::fs::remove_file(&file);
+    let loaded = model::find_by_name(&again, "Laser1").and_then(|e| model::operation_of(&again, &e)).map(|o| o.params);
+    assert_eq!(loaded, Some(p1));
+    let op = OpParams::LaserProfile(LaserOp { finish: ContourFinish { corner_loops: Some(CornerLoops { size: 0.0, ..finish.corner_loops.expect("loops") }), ..finish }, ..laser_op() });
+    let why = format!("{:?}", EditOperationParams::new(&world, "Laser1", op).err().expect("refused"));
+    assert!(why.contains("Laser Profile: the corner loop size must be a positive number"), "{why}");
 }

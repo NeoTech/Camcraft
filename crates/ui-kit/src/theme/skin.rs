@@ -17,6 +17,8 @@ use solidcraft_theme::Tokens as Sc;
 
 use super::Tokens;
 
+mod accent_fill;
+
 /// The warning ink on a light ground (#655, sn3ro's pre-check on #4245):
 /// SolidCraft's light `surface_ink`, the orange family of egui's warning,
 /// 5.4:1 on the light panel (egui's orange read 2.2:1 there).
@@ -49,6 +51,15 @@ const fn mix(a: Color32, b: Color32, num: u16) -> Color32 {
     }
     Color32::from_rgb(ch(a.r(), b.r(), num), ch(a.g(), b.g(), num), ch(a.b(), b.b(), num))
 }
+
+/// The ribbon geometry of the built-in tables: the SolidCraft kit ribbon's
+/// own numbers (#5889; crates/ui pins them against the kit): the tab row,
+/// the labelled button's height and widest width. The card is 116 points.
+pub const REVD_TAB_ROW: f32 = 30.0;
+pub const REVD_CELL_H: f32 = 60.0;
+pub const REVD_CELL_W: f32 = 76.0;
+/// The kit's labelled group (86) less its button (60): the label row.
+pub const REVD_LABEL_ROW: f32 = 26.0;
 
 /// Map SolidCraft palette `sc` onto CamCraft's token names. `base` is the
 /// classic table of the same ground: it gives every CAM-only colour and
@@ -91,6 +102,18 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.radius_widget = sc.radius_sm / 2;
     // SolidCraft's window surface (`Container`, `Surface::Window`).
     t.radius_window = sc.radius_xl;
+    // #5889: the ribbon card is the kit ribbon's: the tab row (30), the
+    // labelled button (60 tall, 76 wide at most, a 26-point icon) and the
+    // group label row under it (26), 116 points in all. The ribbon draws
+    // with the kit's constants; these tokens say the same numbers.
+    t.ribbon_tab_h = REVD_TAB_ROW;
+    t.ribbon_cell_top_gap = 0.0;
+    t.cell_h = REVD_CELL_H;
+    t.cell_w = REVD_CELL_W;
+    t.glyph_px = 26.0;
+    t.ribbon_caption_gap = 0.0;
+    t.ribbon_caption_row_h = REVD_LABEL_ROW;
+    t.ribbon_bottom_gap = 0.0;
     t.radius_menu = sc.radius_md;
     t
 }
@@ -111,9 +134,9 @@ impl Tokens {
 }
 
 /// The ink of text on an accent fill (a selected operation tab):
-/// SolidCraft's `on_accent` (white) on the built-in tables. It reads 3:1
-/// there (3.54:1 dark, 4.39:1 light), the bold-label tier, so a label in
-/// this ink is drawn in the semibold face (`op_tabs::accent_label`). A
+/// SolidCraft's `on_accent` (white) on the built-in tables. Painted on
+/// [`Tokens::accent_fill`] it reads the 4.5:1 body tier (#5546; on the
+/// bare accent it would read 3.54:1 dark, 4.39:1 light). A
 /// theme file gets the better of white and black on its own accent
 /// (`contrast::on_fill`), which clears the 4.5:1 body tier on any fill.
 #[must_use]
@@ -137,14 +160,23 @@ pub struct WindowChrome {
     pub popup_shadow: egui::Shadow,
 }
 
-/// [`WindowChrome`] for the two built-in tables; `None` for a theme file,
-/// which keeps egui's own shadows and the table's border.
+/// The SolidCraft palette that table `t` wears as it is: the palette of
+/// its ground for the two built-in tables, the kit theme's own palette for
+/// a kit built-in theme (#5964), `None` for a theme file.
+#[must_use]
+pub fn solidcraft_palette(t: &Tokens) -> Option<Sc> {
+    if t.is_built_in() {
+        Some(if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() })
+    } else {
+        crate::theme_files::kit_palette_of(t)
+    }
+}
+
+/// [`WindowChrome`] for the built-in tables and the kit's themes; `None`
+/// for a theme file, which keeps egui's own shadows and the table's border.
 #[must_use]
 pub fn window_chrome(t: &Tokens) -> Option<WindowChrome> {
-    if !t.is_built_in() {
-        return None;
-    }
-    let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
+    let sc = solidcraft_palette(t)?;
     let menu = egui::Shadow {
         offset: [0, sc.space_14 as i8],
         blur: (sc.space_24 + sc.space_12) as u8,
@@ -164,12 +196,12 @@ pub struct AppBar {
 }
 
 /// The menu bar's inks for table `t`: SolidCraft's app bar for the two
-/// built-in tables; a theme file keeps the strip ground and its own text,
-/// as before the skin (the file format has no app bar keys).
+/// built-in tables and the kit's themes; a theme file keeps the strip
+/// ground and its own text, as before the skin (the file format has no app
+/// bar keys).
 #[must_use]
 pub fn app_bar(t: &Tokens) -> AppBar {
-    if t.is_built_in() {
-        let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
+    if let Some(sc) = solidcraft_palette(t) {
         AppBar { fill: sc.app_bar, text: sc.app_bar_text, hover: sc.app_bar_hover, open: sc.app_bar_tab_active }
     } else {
         AppBar { fill: t.strip_fill(), text: t.text, hover: t.field_hover, open: t.field_active }
@@ -208,6 +240,10 @@ pub fn kit_palette(t: &Tokens) -> Sc {
     k.on_accent = on_accent(t);
     k.form_ink = t.text;
     k.form_dim = t.text_dim;
+    // A theme file has no card fill of its own: SolidCraft's default for a
+    // theme file that omits it, from the ink above and the built-in
+    // `dialog_body` of this ground (no CamCraft surface draws it yet, #5956).
+    k.card_fill = k.derived_card_fill();
     k.font_label = t.font_label;
     k.space_14 = t.style(&egui::Style::default()).spacing.icon_width;
     k.radius_sm = t.radius_widget.min((0.3 * k.space_14).round() as u8);
@@ -216,14 +252,17 @@ pub fn kit_palette(t: &Tokens) -> Sc {
 
 /// Publish the theme to SolidCraft's kit (its per-thread state): dark or
 /// light from the ground. A built-in table draws with SolidCraft's own
-/// palette; a theme file publishes its whole palette (`kit_palette`), so
+/// palette; a kit theme publishes the kit's palette of that theme as it is
+/// (#5964); a theme file publishes its whole palette (`kit_palette`), so
 /// each colour that it gives the native controls reaches the kit controls
 /// too. The kit controls CamCraft draws then match the table on screen.
 pub fn publish(t: &Tokens) {
     let dark = !crate::contrast::light_ground(t.ink);
     solidcraft_theme::set_dark(dark);
-    solidcraft_theme::set_accent(None);
-    let custom = (!t.is_built_in()).then(|| solidcraft_theme::Custom { dark, tokens: kit_palette(t) });
+    let custom = (!t.is_built_in()).then(|| solidcraft_theme::Custom {
+        dark,
+        tokens: crate::theme_files::kit_palette_of(t).unwrap_or_else(|| kit_palette(t)),
+    });
     solidcraft_theme::set_custom(custom);
 }
 
@@ -253,7 +292,9 @@ mod tests {
             assert_eq!(t.overlay_panel, c.overlay_panel);
             assert_eq!(t.control_height, c.control_height);
             assert_eq!(t.row_height, c.row_height);
-            assert_eq!(t.cell_h, c.cell_h);
+            // #5889: the ribbon card is the kit ribbon's, 116 points tall.
+            assert_eq!(t.cell_h, REVD_CELL_H);
+            assert!((crate::theme::ribbon_h(&t) - 116.0).abs() < f32::EPSILON);
         }
     }
 
@@ -273,12 +314,11 @@ mod tests {
 
     #[test]
     fn text_on_the_accent_reads_at_the_tier_of_its_face() {
-        // Built-in: white on the accent is a semibold label, the 3:1 tier
-        // (the face is pinned in `op_tabs::accent_tests`). It stays under
-        // 4.5:1, so a regular face would fail: the face is not optional.
+        // Built-in: white on the accent fill is body text, the 4.5:1 tier
+        // (#5546: the labels are 12.5 to 13 point, not large text).
         for t in [Tokens::DARK, Tokens::LIGHT] {
-            let r = crate::contrast::ratio(on_accent(&t), t.accent);
-            assert!(r >= crate::contrast::DIM, "text on the accent reads {r:.2}:1");
+            let r = crate::contrast::ratio(on_accent(&t), t.accent_fill());
+            assert!(r >= crate::contrast::BODY, "text on the accent fill reads {r:.2}:1");
         }
         // A theme file: the better of white and black, the body tier.
         for base in [Tokens::DARK, Tokens::LIGHT] {
@@ -295,7 +335,6 @@ mod tests {
     fn publish_follows_the_ground() {
         publish(&Tokens::LIGHT);
         assert!(!solidcraft_theme::is_dark());
-        assert_eq!(solidcraft_theme::accent(), None);
         assert_eq!(solidcraft_theme::custom(), None);
         let mut file = Tokens::DARK;
         file.accent = Color32::from_rgb(200, 90, 40);
@@ -303,6 +342,7 @@ mod tests {
         assert!(solidcraft_theme::is_dark());
         assert_eq!(Sc::get().accent, file.accent);
         assert_eq!(Sc::get().form_primary_fill, file.accent);
+        assert_eq!(Sc::get().card_fill, kit_palette(&file).derived_card_fill());
         publish(&Tokens::DARK);
         assert_eq!(solidcraft_theme::custom(), None);
     }

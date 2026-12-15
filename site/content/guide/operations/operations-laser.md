@@ -52,7 +52,12 @@ outline that frees the part. The cut follows the same rules as the
 [Waterjet Profile](@/guide/operations/operations-waterjet.md).
 
 **Picks:** the closed contours and open runs to cut, on the Geometry tab.
-Without picks it cuts the through-silhouette of the model.
+Without picks it cuts the through-silhouette of the model. A whole placed
+DXF profile also works as the source: every chain of the sketch is read
+through its placement, the kerf stands on the waste side (outside the
+outline, inside a hole), and the holes are cut first. A ring that is not
+valid is refused by name. Picked chains of a DXF profile are still refused
+by name.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -80,6 +85,19 @@ With a spacing, no cut between two tabs is longer than the spacing: if a
 tab must move off a corner, CamCraft adds one more tab.
 A tab position holds the contour nearest its X, Y. A contour override
 gives the contour nearest its point its own automatic tabs, or none.
+**Suppress an automatic tab** (Passes tab) leaves out the automatic tab
+nearest a point you give, within the tab width plus the kerf radius; the
+other tabs keep their places. A point that names no automatic tab, or two
+points that name the same one, are refused by name. MCP `edit_operation`
+sets the list with `{"tabs": {"suppress": [[x, y]]}}`.
+
+**Corner loops and overcut.** As on [Plasma Profile](@/guide/operations/operations-plasma.md),
+an outside corner that turns the cut by a stated angle or more can get a
+triangle or arc loop in the scrap, and **overcut** cuts each closed contour on
+past its start. They are set through MCP (`corner_loops` and `overcut`), are
+refused with **In control** compensation, and are judged against the part
+and its neighbours with the kerf. A loop with no room is shortened, or
+refused by name.
 
 **Power.** The power is a percent of the source's maximum: more than 0
 and at most 100. The page names a power out of that range, and the

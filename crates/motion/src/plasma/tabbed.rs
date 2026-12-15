@@ -68,6 +68,10 @@ pub(super) fn plan(seat: &Seat<'_>, gaps: &[Gap], notes: &mut Vec<String>) -> Re
     if !ccw {
         runs.reverse();
     }
+    if !p.finish.is_plain() {
+        // #4584: said, not dropped in silence.
+        notes.push(format!("plasma: {label} (tabbed) takes no corner loops and no overcut - each stretch ends beside a tab"));
+    }
     let mut out = Vec::with_capacity(runs.len());
     for (j, run) in runs.iter().enumerate() {
         if run.len() < 2 {
@@ -78,7 +82,7 @@ pub(super) fn plan(seat: &Seat<'_>, gaps: &[Gap], notes: &mut Vec<String>) -> Re
         // The path rules read this stretch's corners on the part contour
         // under it, as an open run.
         let under = Contour::run(tabs::under(&c.pts, run, ccw));
-        out.push(Plan { pierce: done.pierce, lit: done.lit, small: None, comp: None, n_in: done.n_in, n_out: done.n_out, lap: 0.0, under: Some(under) });
+        out.push(Plan { pierce: done.pierce, lit: done.lit, small: None, comp: None, n_in: done.n_in, n_out: done.n_out, lap: 0.0, under: Some(under), detours: Vec::new() });
     }
     notes.push(format!(
         "plasma: {label} is held by {} tab(s) - cut as {} stretch(es), the torch struck once for each, led in and out straight",

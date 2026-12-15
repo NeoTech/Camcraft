@@ -38,6 +38,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         power,
         pierce_time,
         linearize, picks: _,
+        finish: _,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Laser head", kerf, "the laser head's diameter", 0.2, |ui, v| num(ui, u, v));

@@ -105,6 +105,7 @@ fn fine_kerf_laser_and_plasma_refuse_a_thin_neighbour_between_quarter_mm_samples
         clearance_z: 5.0,
         cut_z: 0.0,
         model_excess: 0.0,
+        finish: Default::default(),
     };
     let err = laser_profile(std::slice::from_ref(&main), &[], &part, &laser_p)
         .expect_err("fine-kerf laser cut must refuse crossing a thin neighbour")
@@ -132,6 +133,7 @@ fn fine_kerf_laser_and_plasma_refuse_a_thin_neighbour_between_quarter_mm_samples
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     };
     let err = plasma_profile(&[main], &[], &part, &plasma_p)
         .expect_err("fine-kerf plasma cut must refuse crossing a thin neighbour")

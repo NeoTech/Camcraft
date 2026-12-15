@@ -1,4 +1,4 @@
-//! The Trace and Engrave Start point / Exit point groups (#3325), driven
+//! The Trace, Engrave and Chamfer Start point / Exit point groups (#3325), driven
 //! through the real page code: both groups sit on the tab where they said
 //! "Not taken" before, typed in model X and Y; a switch seeds a point,
 //! Clear puts the automatic choice back, and Apply commits through the
@@ -10,10 +10,10 @@ use super::*;
 use crate::egui_app::op_tabs::has_section;
 use crate::egui_app::start_exit_rows::NOT_TAKEN;
 
-fn check_chain_kind_states_and_clears_start_and_exit(label: &str) {
+fn check_chain_kind_states_and_clears_start_and_exit(label: &str, tool: &str) {
     let params = crate::operations::retype(&face(), kind(label));
     let ty = params.kind();
-    let mut state = opened(params);
+    let mut state = crate::egui_app::dialog_tests::opened_with(params, tool);
     state.op_tab = if has_section(ty, SEC_LEADS) { SEC_LEADS } else { SEC_GEO };
     let mut harness = page(state);
     harness.run();
@@ -54,10 +54,29 @@ fn check_chain_kind_states_and_clears_start_and_exit(label: &str) {
 
 #[test]
 fn the_trace_states_and_clears_its_start_and_exit() {
-    check_chain_kind_states_and_clears_start_and_exit("Trace");
+    check_chain_kind_states_and_clears_start_and_exit("Trace", "EM-0400-2FL");
 }
 
 #[test]
 fn the_engrave_states_and_clears_its_start_and_exit() {
-    check_chain_kind_states_and_clears_start_and_exit("Engrave");
+    check_chain_kind_states_and_clears_start_and_exit("Engrave", "EM-0400-2FL");
+}
+
+#[test]
+fn the_chamfer_states_and_clears_its_start_and_exit() {
+    check_chain_kind_states_and_clears_start_and_exit("2D Chamfer", "CM-0600-90");
+}
+
+/// #3325: the 2D Offset's rows, on its Lead tab, with the viewport pick.
+#[test]
+fn the_offset_states_and_clears_its_start_and_exit() {
+    check_chain_kind_states_and_clears_start_and_exit("2D Offset", "EM-0600-4FL");
+    let params = crate::operations::retype(&face(), kind("2D Offset"));
+    assert_eq!(crate::start_exit_pick::pick_tab(&params), Some(SEC_LEADS), "the Offset takes a viewport pick");
+    let mut state = crate::egui_app::dialog_tests::opened_with(params, "EM-0600-4FL");
+    state.op_tab = SEC_LEADS;
+    let mut harness = page(state);
+    harness.run();
+    assert_eq!(harness.query_all_by_label("Pick start").count(), 1);
+    assert_eq!(harness.query_all_by_label("Pick exit").count(), 1);
 }

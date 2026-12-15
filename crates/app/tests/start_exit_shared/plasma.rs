@@ -80,6 +80,7 @@ fn plasma_op(picks: PathPicks) -> PlasmaOp {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     }
 }
 

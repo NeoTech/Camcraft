@@ -26,7 +26,7 @@ mod plan;
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
-use crate::sheet::{nest, Voice};
+use crate::sheet::{nest, ContourFinish, Voice};
 
 /// The tabs of a jet cut and the most one operation lays: the shared
 /// sheet tabs (#4585), under the name this module always gave them.
@@ -90,6 +90,9 @@ pub struct WaterjetParams {
     /// or [`Voice::LASER`] when the laser profile rides this generator
     /// (#4081).
     pub voice: Voice,
+    /// Corner loops and the overcut of each closed contour with no
+    /// tabs (#4584).
+    pub finish: ContourFinish,
 }
 
 impl WaterjetParams {
@@ -130,6 +133,7 @@ impl WaterjetParams {
                 self.clearance_z, self.cut_z
             ));
         }
+        self.finish.door(self.control_comp, self.voice)?;
         if self.control_comp {
             let r = self.kerf * 0.5;
             for (end, len) in [("in", self.lead_in), ("out", self.lead_out)] {

@@ -190,6 +190,7 @@ fn direct_params(stepdown: f64, leave: f64) -> ContourParams {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 

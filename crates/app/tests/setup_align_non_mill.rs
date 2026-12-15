@@ -112,6 +112,7 @@ fn plasma_params() -> OpParams {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     })
 }
 

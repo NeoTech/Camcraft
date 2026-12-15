@@ -151,10 +151,20 @@ pub(crate) fn resolve_axis(
     params: &OpParams,
     facets: &[crate::geometry::Triangle],
 ) -> Option<ResolvedAxis> {
+    // Rotary Flow judges through the scoped conflict detector (#2772):
+    // its band contact is the radial ball drop, proved against every
+    // facet, so a freeform with a stated axis resolves here and the
+    // verify frame reads the same line the generator turned about.
+    // Every other rotary kind keeps the whole-model revolution gate.
+    let flow = matches!(params, OpParams::RotaryFlow { .. });
     let (line, source) = match axis_lines(world, setup, params).transpose().ok()? {
         Some(lines) => {
             let axes: Vec<_> = lines.iter().map(|(_, line)| *line).collect();
-            let line = crate::multiaxis::axis_stated::holds_any(facets, &axes)?;
+            let line = if flow {
+                crate::multiaxis::axis_stated::holds_any_scoped(facets, &axes)?
+            } else {
+                crate::multiaxis::axis_stated::holds_any(facets, &axes)?
+            };
             let source = if op_stated(params).is_some() {
                 AxisSource::Stated
             } else {

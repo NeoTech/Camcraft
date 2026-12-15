@@ -87,7 +87,10 @@ fn the_view_is_the_ground_under_the_cards() {
     let cut = view_lens::decide(sh.state.viewport_rect, sh.state.ground_rect, extent);
     assert!(cut.has_lens(), "the target made for the ground takes the lens");
     let uv = view_lens::uv(cut);
-    assert!(uv.min.x > 0.0 && uv.max.x < 1.0 && uv.min.y > 0.0 && uv.max.y <= 1.0, "the view's part: {uv:?}");
+    // The side cards cut the view's part at the left and right; at the top
+    // the view starts where the ground does (#5232: no panel margin above
+    // the cards, and the view has no tab bar).
+    assert!(uv.min.x > 0.0 && uv.max.x < 1.0 && uv.min.y >= 0.0 && uv.max.y <= 1.0, "the view's part: {uv:?}");
 }
 
 /// The slab is behind the Properties card (the widened frustum's ray
@@ -155,20 +158,17 @@ fn the_separator_draws_nothing_in_the_gap_at_rest() {
         img.as_raw(),
     );
     let y = view.body.center().y;
-    // From the left card's edge to the view's image: gap, then the margin.
-    let (from, to) = (left.card.max.x + 1.0, h.state().state.viewport_rect.0[0] - 1.0);
-    assert!(to - from > gap, "the span holds the gap and the viewport's margin");
+    // From the left card's edge to the view: the gap. #5229: the view is
+    // no card, so no margin of its own follows the gap.
+    let (from, to) = (left.card.max.x + 1.0, view.card.min.x - 1.0);
+    assert!(to - from >= gap - 3.0, "the span is the gap: {from}..{to}");
     let mut x = from;
     while x < to {
         let c = px(&img, x.floor(), y.floor());
-        if x < view.card.min.x {
-            // The gap: the card's soft shadow may darken it, a separator
-            // bar would lighten it.
-            let dark = c.r() <= ground.r() && c.g() <= ground.g() && c.b() <= ground.b();
-            assert!(dark, "pixel x={x} y={y} is lighter than the ground: {c:?}");
-        } else {
-            assert_eq!(c, ground, "pixel x={x} y={y} of the viewport's margin is not the ground");
-        }
+        // The gap: the card's soft shadow may darken it, a separator bar
+        // would lighten it.
+        let dark = c.r() <= ground.r() && c.g() <= ground.g() && c.b() <= ground.b();
+        assert!(dark, "pixel x={x} y={y} is lighter than the ground: {c:?}");
         x += 1.0;
     }
 }
@@ -193,4 +193,33 @@ fn the_separator_draws_on_hover() {
         img.as_raw(),
     );
     assert_ne!(px(&img, at.x.floor(), at.y.floor()), ground, "the hovered separator draws");
+}
+
+/// #5229: the view is no card. It is the ground's room that the docked
+/// cards leave: right of the Browser card and its gap, left of the
+/// Properties card and its gap, the full height of the cards; a floating
+/// card floats over it and takes none of it.
+#[test]
+fn the_view_takes_the_room_the_docked_cards_leave() {
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1366.0, 768.0))
+        .build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(3);
+    let d = &h.state().dock;
+    let (b, p, v) = (
+        d.rect_of(&Tab::Browser).expect("Browser"),
+        d.rect_of(&Tab::Properties).expect("Properties"),
+        d.rect_of(&Tab::Viewport).expect("the view"),
+    );
+    let gap = super::super::workspace::CARD_GAP;
+    assert!((v.left() - (b.right() + gap)).abs() < 1.0, "the view starts a gap right of Browser: {v:?} {b:?}");
+    assert!((v.right() - (p.left() - gap)).abs() < 1.0, "the view ends a gap left of Properties: {v:?} {p:?}");
+    assert!((v.top() - b.top()).abs() < 1.0 && (v.bottom() - b.bottom()).abs() < 1.0, "the cards' height: {v:?} {b:?}");
+    let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
+    assert!(v.expand(1.0).contains(egui::pos2(x0, y0)) && v.expand(1.0).contains(egui::pos2(x1, y1)), "the 3D view draws in the room");
+    let at = egui::Rect::from_min_size(v.center(), egui::vec2(300.0, 200.0));
+    h.state_mut().dock.float(Tab::DebugInfo, Some(at));
+    h.run_steps(3);
+    let after = h.state().dock.rect_of(&Tab::Viewport).expect("the view");
+    assert_eq!(after, v, "a floating card takes no room from the view");
 }

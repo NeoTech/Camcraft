@@ -313,6 +313,17 @@ impl ChangeTool {
         {
             return Err(CommandError::Invalid(msg));
         }
+        // #3643: a bar overhang in the tool's stack is read only by the
+        // lathe resolver of a turning tool; any other kind would save a
+        // project that does not open again.
+        if next.kind != crate::tools::ToolKind::Turning && crate::tool_assembly::states_bar_overhang(world, &entity) {
+            return Err(CommandError::Invalid(format!(
+                "tool '{name}': its assembly states the overhang of a bar in a bore, which only a turning tool \
+                 resolves - a {} cannot hold it; seat the bar on its bore stop (clear the overhang) or detach the \
+                 assembly first",
+                next.kind
+            )));
+        }
         // #3475: a smaller cutter never strands a slot; a wider one can.
         if next.diameter > prev.diameter
             && let Some(msg) = crate::operation::tool_gate::resize_refusal(world, name, next.diameter)

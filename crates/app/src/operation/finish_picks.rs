@@ -38,7 +38,9 @@ const AREA_EPS: f64 = 1e-6;
 pub(super) enum Picked {
     /// The picked faces' facets, as indices into the picked model's
     /// facet list, and the labels of the picks that are not faces.
-    Faces { facets: Vec<u32>, faces: usize, others: Vec<String> },
+    /// `open`: the footprint may grow past its open edges (#5181: a 3D
+    /// Pocket whose Boundary settings are not edited).
+    Faces { facets: Vec<u32>, faces: usize, others: Vec<String>, open: bool },
     /// The selection cannot limit the path; the reason, said by name.
     Unusable(String),
 }
@@ -47,10 +49,11 @@ pub(super) enum Picked {
 /// other kind and source (the whole-model read, untouched).
 pub(super) fn picks_of(world: &World, op: &Operation) -> Option<Result<Picked, GenError>> {
     let SrcRef::Selection(items) = &op.src else { return None };
-    matches!(op.params, OpParams::Finish3D { .. } | OpParams::Pocket3D { .. }).then(|| resolve(world, items, kind_of(&op.params)))
+    let open = matches!(op.params, OpParams::Pocket3D { .. }) && !op.area.has_boundary_edits();
+    matches!(op.params, OpParams::Finish3D { .. } | OpParams::Pocket3D { .. }).then(|| resolve(world, items, kind_of(&op.params), open))
 }
 
-fn resolve(world: &World, items: &[GeoSel], kind: &str) -> Result<Picked, GenError> {
+fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool) -> Result<Picked, GenError> {
     let Some(first) = items.first() else {
         return Ok(Picked::Unusable("the selection is empty".into()));
     };
@@ -92,7 +95,7 @@ fn resolve(world: &World, items: &[GeoSel], kind: &str) -> Result<Picked, GenErr
     if faces == 0 {
         return Ok(Picked::Unusable(format!("{} is not a face", list(&others))));
     }
-    Ok(Picked::Faces { facets, faces, others })
+    Ok(Picked::Faces { facets, faces, others, open })
 }
 
 fn list(labels: &[String]) -> String {
@@ -109,6 +112,10 @@ fn list(labels: &[String]) -> String {
 pub(super) struct Limit {
     pub(super) footprint: Option<Region>,
     pub(super) note: Option<String>,
+    /// #5181: the lowest Z of the picked faces, where the footprint may
+    /// grow past its open edges (`open_edge::past_open_picks`); None
+    /// where it stays as picked.
+    pub(super) open_floor: Option<f64>,
 }
 
 /// A selection that cannot limit the path. The 3D Finish says so in a
@@ -125,6 +132,7 @@ fn whole(kind: &str, reason: &str, refuse: bool) -> Result<Limit, GenError> {
         note: Some(format!(
             "{kind} machines the whole model: {reason}, so the selection cannot limit the path - pick faces the tool sees from above, or set a machining boundary"
         )),
+        open_floor: None,
     })
 }
 
@@ -132,12 +140,13 @@ fn whole(kind: &str, reason: &str, refuse: bool) -> Result<Limit, GenError> {
 /// job's own frame, +Z the tool axis). No selection limits nothing and
 /// says nothing.
 pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangle], kind: &str, refuse: bool) -> Result<Limit, GenError> {
-    let Some(picks) = picks else { return Ok(Limit { footprint: None, note: None }) };
-    let (facets, faces, others) = match picks? {
+    let Some(picks) = picks else { return Ok(Limit { footprint: None, note: None, open_floor: None }) };
+    let (facets, faces, others, open) = match picks? {
         Picked::Unusable(reason) => return whole(kind, &reason, refuse),
-        Picked::Faces { facets, faces, others } => (facets, faces, others),
+        Picked::Faces { facets, faces, others, open } => (facets, faces, others, open),
     };
     let mut loops = Vec::with_capacity(facets.len());
+    let mut floor = f64::INFINITY;
     for i in facets {
         let Some(t) = material.get(i as usize) else {
             return Err(GenError::Invalid(format!("{kind}: a picked face is no longer in the model: re-pick it")));
@@ -151,6 +160,7 @@ pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangl
         let pts = if twice > 0.0 { vec![a, b, c] } else { vec![a, c, b] };
         if let Ok(l) = Loop::new(pts) {
             loops.push(l);
+            floor = floor.min(t.a.z).min(t.b.z).min(t.c.z);
         }
     }
     if loops.is_empty() {
@@ -162,7 +172,8 @@ pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangl
         return whole(kind, "the picked faces bound no area", refuse);
     }
     let note = (!others.is_empty()).then(|| format!("{kind} keeps to the picked faces; {} is not a face and does not limit the path", list(&others)));
-    Ok(Limit { footprint: Some(footprint), note })
+    let open_floor = (open && floor.is_finite()).then_some(floor);
+    Ok(Limit { footprint: Some(footprint), note, open_floor })
 }
 
 /// The 3D Pocket's region kept to the picked faces (#5184): the model's

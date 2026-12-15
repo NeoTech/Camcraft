@@ -42,8 +42,9 @@ pub struct TabOverrideOp {
 /// Tabs left as uncut gaps: the width (mm), `count` manual tabs with one
 /// position each (world X, Y, near a closed contour), the automatic tabs
 /// of each outer contour by count or by spacing (#4585), and the
-/// contours that take their own. The plasma, laser and waterjet profiles
-/// keep the same record.
+/// contours that take their own. `suppress` (#5169) leaves out the
+/// automatic tab nearest each world X, Y. The plasma, laser and waterjet
+/// profiles keep the same record.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct JetTabsOp {
     pub count: u32,
@@ -51,6 +52,7 @@ pub struct JetTabsOp {
     pub at: Vec<[f64; 2]>,
     pub auto: Option<AutoTabs>,
     pub overrides: Vec<TabOverrideOp>,
+    pub suppress: Vec<[f64; 2]>,
 }
 
 impl JetTabsOp {
@@ -63,6 +65,7 @@ impl JetTabsOp {
             at: self.at.iter().map(|p| Point2::new(p[0], p[1])).collect(),
             auto: self.auto,
             overrides: self.overrides.iter().map(|o| TabOverride { near: Point2::new(o.near[0], o.near[1]), auto: o.auto }).collect(),
+            suppress: self.suppress.iter().map(|p| Point2::new(p[0], p[1])).collect(),
         }
     }
 
@@ -73,10 +76,11 @@ impl JetTabsOp {
         self.to_sheet().door(voice).err().map(|e| e.to_string())
     }
 
-    /// Does a tab or an override state a world X, Y of the source contour?
+    /// Does a tab, an override or a suppression state a world X, Y of the
+    /// source contour?
     #[must_use]
     pub fn carries_xy(&self) -> bool {
-        !self.at.is_empty() || !self.overrides.is_empty()
+        !self.at.is_empty() || !self.overrides.is_empty() || !self.suppress.is_empty()
     }
 
     /// Structural sanity (no world): the generator's door, yes / no.
@@ -121,6 +125,9 @@ pub struct WaterjetOp {
     pub linearize: Option<f64>,
     /// The operation's start and exit picks (#3339).
     pub picks: PathPicks,
+    /// Corner loops at the sharp outside corners, and the overcut past
+    /// the start of each closed contour, mm (#4584).
+    pub finish: crate::sheet::ContourFinish,
 }
 
 impl WaterjetOp {
@@ -143,5 +150,6 @@ impl WaterjetOp {
             && self.linearize.is_none_or(pos)
             && self.tabs.as_ref().is_none_or(JetTabsOp::is_sane)
             && self.picks.refusal().is_none()
+            && self.finish.refusal().is_none()
     }
 }

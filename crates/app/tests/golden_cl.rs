@@ -114,6 +114,7 @@ fn contour_disc_hole_matches_golden() {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     let t = contour(&region, &p).unwrap();
     assert!(t.has_arcs(), "a fine polygon bore rim must fit to arcs");
@@ -152,6 +153,7 @@ fn contour_tangential_lead_matches_golden() {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     let t = contour(&region, &p).unwrap();
     assert!(t.has_arcs());
@@ -261,6 +263,7 @@ fn contour_plate_with_hole_matches_golden() {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     let t = contour(&plate_with_hole(), &p).unwrap();
     write_golden("contour_plate_with_hole.cl", &gen_to_cltext(&t));
@@ -324,6 +327,7 @@ fn contour_plate_with_hole_blended_matches_golden() {
         blend_turns: true, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     let t = contour(&plate_with_hole(), &p).unwrap();
     let sharp = contour(&plate_with_hole(), &ContourParams { blend_turns: false, ..p }).unwrap();
@@ -1070,6 +1074,7 @@ fn plasma_plate_with_holes_matches_golden() {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     };
     let path = plasma_profile(&loops, &[], &part, &p).unwrap();
     let text = gen_to_cltext(&path);
@@ -1116,6 +1121,7 @@ fn waterjet_tabbed_plate_with_holes_matches_golden() {
         cut_z: 6.0,
         model_excess: 0.0,
         voice: camcraft_motion::sheet::Voice::WATERJET,
+        finish: Default::default(),
     };
     let path = waterjet_profile(&loops, &[], &part, &p).unwrap();
     assert!(path.notes.iter().any(|n| n.contains("3 hole(s), 2 tab(s)), 5 pierce(s)")), "{:?}", path.notes);

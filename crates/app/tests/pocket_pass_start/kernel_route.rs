@@ -206,6 +206,70 @@ fn kernel_route_refuses_what_the_recipe_does_not_plan() {
     assert_eq!(check_engine(OpType::Pocket, PlannerEngine::New), Ok(()), "the 2D Pocket passes under new");
 }
 
+/// #1449 / #5702: a typed pre-drilled hole that ends above the deepest cut
+/// is refused with the numbers on both planner routes. The kernel route
+/// once skipped the depth check and returned a path.
+#[test]
+fn kernel_route_refuses_a_typed_hole_above_the_deepest_cut() {
+    let (world, mut h) = block_world();
+    block_op(&world, &mut h, "T1", Entry3D::Helix, PocketStrategy::Waterline);
+    let mut op = op_of(&world, "T1");
+    if let Some(l) = op.params.links_mut() {
+        l.approach.predrilled = true;
+        // Open to Z 17 only; the pocket floor is at Z 10.
+        l.approach.typed_hole = Some(camcraft_app::links::TypedHole { x: 0.0, y: 0.0, diameter: 10.0, bottom_z: 17.0, exists: true });
+    }
+    for engine in [PlannerEngine::Old, PlannerEngine::New] {
+        let e = generate_on(&world, &op, "T1", engine).expect_err("a typed hole above the deepest cut is refused");
+        assert!(e.to_string().contains("is open only to Z 17.000 - above the deepest cut at Z 10.000"), "{engine:?}: {e}");
+    }
+}
+
+/// #5781 / #5702: the typed point is a world point on the kernel route
+/// too. Under a WCS yaw the first descent below the top of the block is
+/// down the hole at the typed world place, on both planner routes, never
+/// at its place in the turned planning frame. Only the order of the yaw
+/// conversion ahead of the kernel branch in `generate` once held this.
+#[test]
+fn kernel_route_keeps_a_typed_hole_at_its_world_place_under_a_wcs_yaw() {
+    const TOP: f64 = 20.0;
+    for (ox, oy, deg) in [(0.0, 0.0, 90.0), (5.0, -3.0, 90.0), (2.0, 1.0, -30.0)] {
+        let (world, mut h) = block_world();
+        let rot = camcraft_app::geometry::quat_from_euler(0.0, 0.0, f64::to_radians(deg));
+        let at = Location { pos: Point3::new(ox, oy, TOP), rot };
+        h.execute(&world, camcraft_app::commands::SetWcsOrigin::new(&world, at).expect("yaw the WCS"));
+        block_op(&world, &mut h, "T1", Entry3D::Helix, PocketStrategy::Waterline);
+        let mut op = op_of(&world, "T1");
+        if let Some(l) = op.params.links_mut() {
+            l.approach.predrilled = true;
+            // Open to the pocket floor (Z 10), off the centre: under a turn
+            // of 90 degrees its place in the planning frame is X0 Y3.
+            l.approach.typed_hole = Some(camcraft_app::links::TypedHole { x: 3.0, y: 0.0, diameter: 10.0, bottom_z: 10.0, exists: true });
+        }
+        for engine in [PlannerEngine::Old, PlannerEngine::New] {
+            let (path, _) = generate_on(&world, &op, "T1", engine).unwrap_or_else(|e| panic!("{engine:?} origin ({ox}, {oy}) yaw {deg}: plans: {e}"));
+            let first = path.moves.iter().find(|m| m.kind != camcraft_app::cl::MoveKind::Rapid && m.to.z < TOP - 1e-6);
+            let at = |p: Point3, (x, y): (f64, f64)| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6;
+            let case = format!("{engine:?} origin ({ox}, {oy}) yaw {deg}");
+            assert!(first.is_some(), "{case}: the path cuts");
+            // The bug: X3 Y0 taken as a point of the turned frame lands at
+            // origin + R(yaw) (3, 0) in the world.
+            let (s, c) = f64::to_radians(deg).sin_cos();
+            let turned = (ox + 3.0 * c, oy + 3.0 * s);
+            assert!(!first.is_some_and(|m| at(m.to, turned)), "{case}: never down at the turned place {turned:?}");
+            // The kernel may refuse the hole by name (its leads check) and
+            // take the asked helix; else it goes down the hole.
+            let refused = path.notes.iter().any(|n| n.contains("a try of the pre-drilled hole was refused by its check"));
+            assert!(
+                first.is_some_and(|m| at(m.to, (3.0, 0.0))) || (engine == PlannerEngine::New && refused),
+                "{case}: the first descent is down the hole at world X3 Y0: {:?}, notes {:?}",
+                first.map(|m| m.to),
+                path.notes
+            );
+        }
+    }
+}
+
 /// #3753 (slice 2): under "new" the path kernel plans rest machining of the
 /// 2D Pocket from the entered previous tool. The path cuts only the rest
 /// area, the status line names the kernel and the trusted previous tool,

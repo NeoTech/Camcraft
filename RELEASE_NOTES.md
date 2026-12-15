@@ -1,3 +1,246 @@
+# CamCraft 0.30.0 (clean-room implementation)
+
+Released 2026-12-06.
+
+## Breaking
+This release has breaking changes. **The project file format step stays at
+version 88, and a file that uses a new feature now says version 89, 90, 91,
+93 or 94.** 0.30.0 opens the files of 0.29.0 and older: a file of an older
+version steps up and keeps its content. A project that uses none of the new
+features is still saved as version 88, and 0.29.0 opens it. A project that
+uses one of them is saved at the version of that feature. 0.29.0 and older
+builds refuse such a file by its version, and do not drop the new data
+without a message. Version 92 is not used: a v92 file is refused.
+- **v89: trunnion pivot and work datum of a setup** (#3592, PR #5007). A
+  setup can state where its AC trunnion A pivot stands and the point its
+  work offset is set on (Setup > Machine, MCP `set_setup_trunnion`). The
+  Mach4 post writes the program from that datum. A single file refuses
+  setups that share one work offset with different resolved datum shifts.
+  A file without the mount keeps version 88.
+- **v90: the 2D Contour finish sequence** (#4303, PR #5044). A 2D Contour
+  can hold a finish sequence (rough, finishing and spring bands) and a
+  finish feed. A file without them keeps its version.
+- **v91: persistent model groups** (#4596, PR #4654). The Browser can keep
+  groups of part models, with membership and group visibility. A file
+  without a group keeps its version.
+- **v93: retract feed on the 2D Pocket** (#4719, PR #5217). A 2D Pocket can
+  feed its vertical retracts at a stated Retract feed rate before the
+  rapid. A file without the value keeps its version.
+- **v94: "Pre-drilled only" on the 2D Pocket** (#1449, PR #5477). The new
+  choice refuses the operation by name where no proved pre-drilled hole
+  serves a level or a piece of the pocket, or where a pass start would feed
+  the cutter into uncut stock. The tool never enters material by a helix, a
+  ramp or a plunge that no proved hole serves. An operation without the
+  choice is unchanged. A file without the choice keeps its version.
+- **Posted A/B words** (PR #5014). The posted A and B words take the branch
+  nearest the held letters and inside the stated rotary strokes. The replay
+  and the checks read the same letters. A program near a rotary pole can
+  post different A or B words than before. The travel check refuses a
+  resolved branch that the machine cannot reach, by name.
+
+A minor release headlined by **a new application look** (SolidCraft panel
+cards, an application bar and ribbon tabs, a Display pill, an Issues card
+and a Move types key), **background generation with progress and Cancel**
+and **a stored Failed state** for an operation, **the 2D Contour finish
+sequence**, **pre-drilled entry on the 2D Pocket, 3D Pocket, 2D Adaptive and
+Slot**, **start and exit points on more operations** (Engrave, Trace,
+Chamfer, Face, Drill, Bore, Thread and the lathe kinds), **plasma, laser and
+waterjet profile tabs and scrap loops**, **persistent model groups**, **the
+Center Punch operation for plasma**, **Haas indexed A and G93 milling**,
+**the Heidenhain Klartext and DIN/ISO helix output**, **the Grbl 1.1 laser
+post** and **many safety refusals by name**. 277 pull requests merged
+since 0.29.0. All 277 have their own merge commit in `git log --first-parent
+--format=%s v0.29.0..release/v0.30.0` (a "Merge pull request #N" subject).
+By the title prefix of the 277 PRs: 103 `fix`, 100 `feat`, 34 `docs`, 14
+`test`, 13 `chore`, 4 `refactor`, 4 `perf`, 1 `ci`, 1 `build`, 1 `revert`
+and 2 with no prefix. The file CHANGELOG.md has one row for each PR that
+changes behaviour.
+
+## Upgrade notes
+- Save a project in 0.30.0 only when each person who opens it also has
+  0.30.0, if the project uses a feature of "Breaking". Older builds refuse
+  the file by its version.
+- A project without a new feature posts as before. The exceptions are the
+  posted A/B words (PR #5014) and the posts in "Changes to posted G-code".
+- A tap into a hole that no earlier operation has drilled is refused at
+  generate, with the minor diameter in the message.
+- A 2D Pocket and a 3D Pocket with an open side now cut past the open edge.
+  Such a floor was cut before with uncut material in the corner (#5181).
+- A 3D Pocket with a face selection clears only the picked faces. A
+  selection that cannot limit the operation is refused by name.
+- A stated feed-start height is refused on operation kinds that do not read
+  it (#5098).
+- Two part-in-spindle setups that post one work offset (or one G43 H
+  register) from different zeros or stick-outs are refused by name (#5124,
+  #5198).
+- A holder-fit or tool-fit warning can appear on the Geometry tab for a 2D
+  Pocket that the tool cannot enter (#3859).
+- A project with a changed linked model file opens in a headless run.
+  Save As into another folder keeps each relative model link on the same
+  file.
+
+## Changes to posted G-code
+These change the program that an existing project posts, or stop a post that
+went through before.
+- **Haas:** the first move after a tool change, and at program start, lifts
+  to the machine's safe Z, moves X/Y there and then brings Z down. A machine
+  file with no safe Z keeps the clearance-first order (#5209). Work offsets
+  7-105 write as G154 P1-P99 on a line of their own (#1979). An A about X is
+  indexed between operations (3+1) with M11/M10 under the new "Use rotary
+  brake codes" option, and a wrapped A posts in G93 inverse time (#5190,
+  #5196). A left-hand tap posts as G74 under M4 (#5137). A below-step feed
+  is refused and never written as F0 (#3695). Seven opt-in probing options
+  exist for a classic control (#5604). A classic control is chosen for the
+  VF-7 Classic template (#5083).
+- **Heidenhain:** the DIN/ISO post writes a helix as polar `G12`/`G13`
+  blocks, and Klartext writes it as `CC` + `CP IPA IZ DR`, in place of a
+  refusal (#5192, #5166). Klartext serves the TNC 640 on a manual tool
+  change machine and accepts each iTNC 530 release from NC 340422 (#5462,
+  #5408). The iTNC 530 NC 340420 writes the G62 word only with software
+  option 2 (#5417). A machine file can state a verified manual tool change
+  (#5258).
+- **Tormach:** a section that omits its first A angle after an index is
+  refused unless it declares fixed vertical milling (#2493).
+- **Wire EDM:** the wire ISO, Sodick LN2W and G-EDM posts refuse a text
+  value for a wire number by name (#3265, #5085).
+- **Grbl family, TinyG and G-EDM:** comments no longer carry `?`, `!`, `~`,
+  `%` or non-ASCII characters from user names and notes (#5444, #5472,
+  #5421, #5443).
+- **LinuxCNC and Tormach:** probe G10 L20 writes and DEBUG lines are guarded
+  in preview mode (#4521, #2682).
+- **Part-in-spindle:** a program says that contact with the collet nose and
+  the neighbouring table tools was not checked (#5722).
+- **5-axis:** the non-RTCP AC trunnion pass refuses by name a simultaneous
+  section whose work offset origin is not at the world origin (#5223).
+- **New posts and machines:** a Grbl 1.1 Laser post and a laser machine
+  template (PR #5380), indexed A milling for the generic grblHAL four-axis
+  machine (#714), the Haas VF-2 with HRT210 and the Maxicam S0609 router
+  (#5204).
+- **G-code reader:** P on a FANUC, LinuxCNC or Tormach G84 reads as the tap
+  dwell (#5072, #5195, #5183). An indexed A axis about X can be read
+  (#5091).
+
+## Highlights
+- Workspace: SolidCraft panel cards, folded cards as pills, an application
+  bar with menus and quick actions, ribbon tabs with a command search, a
+  Display pill, an Issues card with one fix button for each item, a Move
+  types key card, a status bar with units, work offset and post chips, and
+  Settings > About (#5229, #5232, #5233, #5231, #5503, #5505, #5499, #5500,
+  #5202).
+- Background generation with a live progress overlay and a Cancel that stops
+  the worker, "Regenerate all stale" in the background, and a stored Failed
+  state for an operation (#4444, #4480, #5466).
+- 2D Contour finish sequence on closed rings, picked open runs and
+  whole-model and stock sources (#4303, #4308); start points on the end of
+  an open run.
+- Pre-drilled entry: 2D Pocket (typed point, "Pre-drilled only"), 3D Pocket,
+  2D Adaptive spiral and Slot, and a setup sheet line that tells the
+  operator to drill the entry holes first (#1449).
+- Start and exit points on Engrave, Trace, Chamfer, Face, Drill, Bore,
+  Thread, Parting, Form Turning, Boring, Groove, Taper Turning and
+  Multi-Pass Turning, with a viewport pick for the first four (#3325,
+  #3331, #1448).
+- Plasma, laser and waterjet profiles: holding tabs by count or spacing,
+  tab suppression, loops in the scrap at sharp outside corners, a whole
+  placed DXF profile, and a plasma page for path rules and action points
+  (#5055, #4585, #4584).
+- Center Punch operation for plasma setups (#4587).
+- Persistent model groups, a right-click Duplicate with linked copies,
+  Stock Fit to Models that applies the drafted stock, and typed-text
+  profiles for Engrave (#4596, #5127, #2679).
+- Rotary Flow on parts that are not shapes of revolution, a miter-cut
+  cylinder, and a stated rotation axis shown in the rotary editors (#2772,
+  #4250).
+- Slot: a round-bottom slot with a ball end mill and a "Floor radius"
+  (#4741). Soft-jaw presets (#1511). Hole-through-pocket-floor reading
+  (#5182).
+- Tools: HSK, shrink-fit and hydraulic holders, STEP/STL/OBJ component
+  bodies, a movable My library, a left-hand tap hint, and filtered pickers
+  (#3919, #5396, #5392).
+- Simulation and verify: URDF machine models in `camcraft-sim check`, an
+  indexed A check, joint angles in the tilt-head replay, a finite replay
+  timeline and a column-hull stock carry (#2593, #5091, #4500, #5675).
+- MCP: `turn_part`, `list_tool_catalog` filters, `list_tips`,
+  `set_tool_component_mesh` and `set_setup_trunnion` (#5627, #3030, #3592).
+- STEP import: the worst-gap vertex in a refusal, a cancel inside pcurve
+  making, a faster deviation sweep and a looser edge fit (#4542, #5267).
+
+## Known issues
+Each `P1` and `P2` issue that is open at 2026-12-06T03:31Z and is not on the
+cut list. Their fixes ship in a later minor.
+- #3750 Shared ring planning
+- #3752 Shared Pocket rings and links
+- #3756 Shared Bore rings and links
+- #3934 Outside paths follow stock and part
+- #5153 Faster cut gates
+- #5448 Shank above flutes is not judged
+- #5455 Index swing uses wrong rotary pivot
+- #5594 Haas probe arming and linked operations
+- #5608 Pocket Auto frees outer stock strip
+- #5611 Contour tabs measured below stock
+- #5612 Pocket Ramp lacks default angle
+- #5614 Tool number exceeds machine limit
+- #5616 Unrelated model moves cylinder alignment
+- #5618 Finish waterline plunges after refused ramp
+- #5625 Finish area exhausts memory
+- #5640 Tilted Pocket boundary and pick limits
+- #5641 Pocket and Contour start from stock top
+- #5643 Whole-part 5-axis Contour misses window
+- #5671 Adaptive engagement and entry breakout
+- #5680 Pocket rapid lift through previous stock
+- #5681 Adaptive air entry misses thin flange
+- #5698 Rising helix shank check uses arc-end Z
+- #5730 Substituted Pocket plunge is a note only
+- #5747 Tool-change approach misses protected items
+- #5749 Shipped machine tool-number limits missing
+- #5767 PICOMAX check accepts travel beyond stroke
+- #5769 Fixture edit leaves first traverse check stale
+- #5770 In-app NC simulation misses rapid through stock
+- #5773 Fixture check omits permitted contour deviation
+- #5781 Typed pre-drilled entry moves under WCS yaw
+- #1448 Start and exit picks
+- #3325 2D ring and chain picks
+- #3327 Adaptive start and exit picks
+- #3330 Multi-axis start and exit picks
+- #3753 Shared rest and Zigzag rings
+- #3754 Shared Adaptive fallback and 3D levels
+- #3933 Constant-engagement Pocket spiral
+- #4023 Path-kernel parent
+- #4819 Side-branch clippy import
+- #5727 Cut tag review and stale hold wording
+
+## Process changes
+`PROCESS_VERSION` went from 173 to 186 (pinned issue #681):
+- 174: the `camcraft-mcp` skill has a Center Punch section (PR #5197,
+  #5113).
+- 175: the `coor`, `second-session` and `start-orchestrator` skills: a
+  filtered monitor only, a direct ASK route and a machine-local setup text
+  (PR #5211, #5220).
+- 176: the rework of `AGENTS.md`, the agents and the skills: a stated goal
+  for the swarm, one `issue-worker` agent, the `agent-startup` and
+  `self-assess-compute` skills, reviews that count by evidence, and six
+  merge conditions (PR #5253, #5275).
+- 177: the heavy plan and the release scheduling run the geometry sweep at
+  release (PR #5308, #5045).
+- 178: the gate skill documents the macOS compiler cache checks (PR #5324,
+  #5222).
+- 179: the rule "Maintainer bulk merge" (PR #5363, #5360).
+- 180: `AGENTS.md` is a small core, and the detail rules are in
+  `docs/process/` (PR #5389, #5362).
+- 181: `xtask` builds without sccache when its server does not answer (PR
+  #5453, #5432).
+- 182: the eight rules of 2026-12-03 and the contributor rules for the path
+  kernel on `main` (PR #5474, #5374, #5411).
+- 183: the two D2 points of the path-kernel switch (PR #5527, #5476).
+- 184: two named collaborators merge an ordinary outside pull request in
+  person (PR #5570, #5542).
+- 185: public user manuals of other CAM and sheet-cutting products are
+  clean-room references for behaviour only (PR #5589, #5575).
+- 186: the next pull request merges when a post-merge runner is free while
+  earlier runs are in progress (PR #5670, #5483).
+
+---
+
 # CamCraft 0.29.0 (clean-room implementation)
 
 Released 2026-12-02.
