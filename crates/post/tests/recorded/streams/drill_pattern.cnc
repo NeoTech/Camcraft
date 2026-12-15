@@ -1,21 +1,16 @@
-; A hole pattern handed over back to back: the holes of one operation arrive as
-; consecutive CYCLE records with no rapid between them, which is what a producer
-; that leaves the positioning to the post writes. The post seats the cycle on the
-; section's retract plane (40) and carries all three holes in one group, re-stating
-; only what changes - the third hole's depth.
-; AT is the 0-based index of the cycle's first chain move in this stream.
-PARAM StartX 20
-PARAM StartY 20
-PARAM StartZ 50
+; HSMW-CNC v1
+PARAM StartX 20.000000
+PARAM StartY 20.000000
+PARAM StartZ 50.000000
 PARAM OperationName Pattern
-PARAM ToolDiameter 8
-PARAM SpindleSpeed 1500
-PARAM WorkOffset 1
-PARAM OriginX 0
-PARAM OriginY 0
-PARAM OriginZ 0
-PARAM ClearancePlane 50
-PARAM RetractPlane 40
+PARAM ToolDiameter 8.000000
+PARAM SpindleSpeed 1500.000000
+PARAM WorkOffset 1.000000
+PARAM OriginX 0.000000
+PARAM OriginY 0.000000
+PARAM OriginZ 0.000000
+PARAM ClearancePlane 50.000000
+PARAM RetractPlane 40.000000
 PARAM ToolKind Spot drill
 TOOL 16 SPOT-8
 SECTION

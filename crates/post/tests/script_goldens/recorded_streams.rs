@@ -5,9 +5,11 @@
 //! the script suites posting a stream nothing writes any more. The two
 //! streams motion generates (probe, drill_retract) are guarded on app's
 //! side (`crates/app/tests/recorded_post_streams.rs`, the one crate that
-//! sees both motion and post); the one hand-written stream
-//! (`full_circle_raw`, a single 360-degree arc record the dump never
-//! writes) is guarded by parsing and writing back unchanged.
+//! sees both motion and post); the hand-written streams (`full_circle_raw`,
+//! a single 360-degree arc record, and `drill_pattern`, a hole pattern handed
+//! over as consecutive cycle records - the two shapes the dump never writes)
+//! are guarded by parsing, writing back unchanged, and holding the one record
+//! each of them exists for.
 //!
 //! Also guarded: every shipped post script has its suite, and the stream
 //! directory holds exactly the recorded cases.
@@ -311,6 +313,42 @@ fn full_circle_raw_stream_parses_and_round_trips() {
         .collect();
     let full = moves.windows(2).any(|w| w[1].center.is_some() && (w[0].x, w[0].y, w[0].z) == (w[1].x, w[1].y, w[1].z));
     assert!(full, "the stream carries a 360-degree arc record");
+}
+
+/// The second hand-written stream, guarded the same way: it parses, the
+/// writer gives back exactly the recorded text, and it still holds the one
+/// record it exists for - a hole pattern handed over back to back. That
+/// means two cycle records with no *positioning* between them: the only
+/// motion between them is each cycle's own plunge, so the post is the thing
+/// that seats the next hole, never a rapid the producer wrote. That shape is
+/// what makes a post emit a bare modal repeat (`X.. Y..` inside a group), so
+/// an edit that slipped a rapid between the holes would leave the modal
+/// repeat and its hop law (crates/post/tests/script_cycles) untested while
+/// the golden still matched.
+#[test]
+fn drill_pattern_stream_parses_and_round_trips() {
+    let path = recorded::stream_path("drill_pattern");
+    let text = std::fs::read_to_string(&path).expect("the hand-written stream").replace("\r\n", "\n");
+    let recs = cnc::parse(&text).expect("the hand-written stream parses");
+    assert_eq!(cnc::serialize(&recs), text, "the hand-written stream is in the writer's canonical form");
+    let cycles: Vec<usize> = recs
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| matches!(r, cnc::Record::Cycle(_)))
+        .map(|(i, _)| i)
+        .collect();
+    assert!(cycles.len() >= 2, "the stream carries the hole pattern as cycle records, got {}", cycles.len());
+    let positioned = cycles.windows(2).find_map(|w| {
+        recs[w[0] + 1..w[1]]
+            .iter()
+            .position(|r| matches!(r, cnc::Record::Move(m) if m.kind != MoveKind::Plunge))
+            .map(|at| w[0] + 1 + at)
+    });
+    assert!(
+        positioned.is_none(),
+        "the holes are handed over back to back: no positioning between two cycles, found one at record {:?}",
+        positioned
+    );
 }
 
 #[test]

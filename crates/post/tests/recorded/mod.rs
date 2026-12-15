@@ -34,6 +34,10 @@ pub const CASES: [&str; 13] = [
     "drill_full_diameter",
     // A hole pattern handed over back to back (#994/#1028 seat): the holes of one
     // operation arrive as consecutive cycle records, so one block carries them all.
+    // Hand-written, not generated: the post seats the cycle on the section's retract
+    // plane (40) and re-states only what changes - the third hole's depth. Guarded by
+    // `recorded_streams::drill_pattern_stream_parses_and_round_trips`, which also keeps
+    // the two cycles adjacent: separating them would leave the modal repeat untested.
     "drill_pattern",
     "tool_change",
     "rotary",
