@@ -33,8 +33,7 @@ fn call(world: &World, history: &mut History, name: &str, args: Value) -> (bool,
 fn plate_without_record() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let (failed, out) = call(&world, &mut h, "import_model", json!({ "path": plate(), "name": "part" }));
-    assert!(!failed, "{out}");
+    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
     let e = model::find_by_name(&world, "part").expect("the model");
     put_raw(&world, &e, None);
     assert!(matches!(read(&world, &e), Read::Missing));

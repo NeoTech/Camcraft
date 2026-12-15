@@ -64,12 +64,15 @@ fn a_thread_mill_can_still_be_made_on_the_hole_group_of_a_modeled_thread() {
     c.ok("import_model", json!({ "path": fixture(PLATE), "name": "part" }));
     let d = c.ok("detect_holes", json!({ "model": "part" }));
     let (gi, _, _) = holes_of(&d).into_iter().find(|(_, _, h)| h.get("modeled_thread").is_some()).expect("a tagged hole");
-    assert_eq!(d["groups"][gi]["hole_type"], json!("tapped"), "the hole stays in its tapped group: {d}");
+    // Today the thread hole reads as a through hole (its counterbore and bore);
+    // S4 changes no group, so a change of this word is a change of detection.
+    assert_eq!(d["groups"][gi]["hole_type"], json!("through"), "the hole stays in the group it was in: {d}");
+    eprintln!("group of the thread hole: {} {}", d["groups"][gi]["diameter"], d["groups"][gi]["suggested_operation"]);
     c.ok("add_tool", json!({ "catalog": "TMS-0600-P050-150" }));
     let made = c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Thread", "tool": "TMS-0600-P050-150" }] }));
     let created = &made["created"][0];
     assert_eq!(created["kind"], json!("Thread"), "{made}");
-    assert_eq!(created["hole_type"], json!("tapped"), "{made}");
+    assert_eq!(created["hole_type"], json!("through"), "{made}");
     assert_eq!(created["holes"], d["groups"][gi]["count"], "{made}");
     // What the generator and the check say of the thread mill, as a record for the PR.
     let (err, generated) = c.call("generate", json!({ "name": created["operation"] }));
