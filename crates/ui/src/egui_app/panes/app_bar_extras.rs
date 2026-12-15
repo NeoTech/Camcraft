@@ -244,4 +244,3 @@ pub(super) fn assistant_button(ui: &mut Ui, state: &mut State, rect: Rect, pal: 
         state.layout_request = Some(LayoutRequest::Toggle(Panel::AiChat));
     }
 }
-
