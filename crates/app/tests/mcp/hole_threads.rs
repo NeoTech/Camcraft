@@ -69,16 +69,20 @@ fn a_thread_mill_can_still_be_made_on_the_hole_group_of_a_modeled_thread() {
     assert_eq!(d["groups"][gi]["hole_type"], json!("through"), "the hole stays in the group it was in: {d}");
     eprintln!("group of the thread hole: {} {}", d["groups"][gi]["diameter"], d["groups"][gi]["suggested_operation"]);
     c.ok("set_stock", json!({ "from_model": "part" }));
+    c.ok("add_tool", json!({ "catalog": "DR-0680" }));
     c.ok("add_tool", json!({ "catalog": "TM-0600-P125" }));
-    let made = c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125" }] }));
+    // The usual order: a drill opens the hole, then the thread mill cuts it.
+    let drill = c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
+    assert_eq!(drill["created"][0]["kind"], json!("Drill"), "{drill}");
+    let made = c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
     let created = &made["created"][0];
     assert_eq!(created["kind"], json!("Thread"), "{made}");
     assert_eq!(created["hole_type"], json!("through"), "{made}");
     assert_eq!(created["holes"], d["groups"][gi]["count"], "{made}");
-    // What the generator and the check say of the thread mill, as a record for the PR.
-    let (err, generated) = c.call("generate", json!({ "name": created["operation"] }));
+    // What the generator and the check say, as a record for the PR: no check is changed here.
+    let (err, generated) = c.call("generate", json!({}));
     eprintln!("generate (refused {err}): {generated}");
-    let (err, verified) = c.call("verify", json!({ "name": created["operation"] }));
+    let (err, verified) = c.call("verify", json!({}));
     eprintln!("verify (refused {err}): {verified}");
 }
 
