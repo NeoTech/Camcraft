@@ -236,7 +236,10 @@ fn fig8_stock_flush_with_the_part_never_floods_it() {
         let texts: Vec<String> = warnings.iter().map(ToString::to_string).collect();
         let gouges: Vec<&String> = texts.iter().filter(|w| w.contains("cuts past the finish surface")).collect();
         assert!(gouges.is_empty(), "{start:?}: the part is cut: {} gouge(s), first {:?}", gouges.len(), gouges.first());
-        assert!(warnings.iter().all(|w| !w.blocks_post()), "{start:?}: a warning holds the post: {texts:?}");
+        // #7377: an Adaptive area cut by the Offset rings holds the post; no other finding may.
+        use camcraft_app::verify::{FallbackCause, Warning};
+        let ring = |w: &Warning| matches!(w, Warning::StrategyFallback { cause: FallbackCause::Adaptive, .. });
+        assert!(warnings.iter().all(|w| !w.blocks_post() || ring(w)), "{start:?}: a warning holds the post: {texts:?}");
         let near = path
             .moves
             .iter()
