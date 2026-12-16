@@ -3,12 +3,13 @@
 //! contour (path A), or a later ring after a keep-down link that failed
 //! (path B), by an axial plunge into stock that the level has not cut
 //! names that plunge as a stand-in dive - an `entry:` note and one
-//! `StandInDive` warning - never a silent plunge.
+//! `StandInDive` warning - never a silent plunge. On path B the asked Arc
+//! enters the ring where it fits, so no dive is left there.
 //! Provenance: our own tests over the plunge law (`plunge_law::
 //! column_cleared`) and the stand-in dive rule of #5730; no vendor
 //! material consulted.
 //!
-//! Gate map: covers camcraft_motion::machining2d (contour_link, contour_avoid_piece, contour_avoid_emit, entry_warn).
+//! Gate map: covers camcraft_motion::machining2d (contour_link, contour_avoid_piece, contour_avoid_emit, entry_warn, contour_entry).
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
@@ -166,16 +167,36 @@ fn three_islands() -> Region {
 }
 
 /// Path B: an outside Arc contour whose keep-down ring link fails (the
-/// rings stand further apart than the stay-down limit).
+/// rings stand further apart than the stay-down limit). Each later ring is
+/// entered by the asked arc, as the retract links enter it; a later ring
+/// with no room for the arc dives under a note that names that dive (the
+/// arc's own "grazing dive there instead", or a stand-in) - never a silent
+/// plunge into uncut stock.
 #[test]
 fn a_ring_after_a_failed_keep_down_link_names_its_dive_into_uncut_stock() {
     let links = Links { pass: Link::KeepDown, max_stay_down: 1.0, ..Links::PLANAR };
-    let t = contour(&three_islands(), &params(Entry3D::Arc, Lead::Arc { radius: 3.0 }, links)).expect("a legal contour");
-    assert!(assert_named("arc keep-down", &t) > 0, "the later rings dive into uncut stock: {:?}", t.notes);
-    let reg = three_islands();
+    let p = params(Entry3D::Arc, Lead::Arc { radius: 3.0 }, links);
     let none = AvoidSpec { items: vec![], cutter: two_blocks().cutter, clearance: 0.0 };
-    let t = contour_avoid(&reg, &params(Entry3D::Arc, Lead::Arc { radius: 3.0 }, links), &none).expect("a legal avoid contour");
-    assert!(assert_named("arc keep-down avoid", &t) > 0, "the later rings dive into uncut stock: {:?}", t.notes);
+    let plain = contour(&three_islands(), &p).expect("a legal contour");
+    let avoid = contour_avoid(&three_islands(), &p, &none).expect("a legal avoid contour");
+    for (case, t) in [("arc keep-down", &plain), ("arc keep-down avoid", &avoid)] {
+        assert!(t.notes.iter().any(|n| n.starts_with("link: the tool lifted")), "{case}: the keep-down link fails: {:?}", t.notes);
+        for d in later_dives(t) {
+            let at = format!("({:.3}, {:.3})", d.x, d.y);
+            let arc_named = |n: &String| n.starts_with("entry: no arc fits beside the wall at the lead-in") && n.contains(&at);
+            assert!(
+                t.notes.iter().any(|n| (is_stand_in_dive(n) && n.contains(&at)) || arc_named(n)),
+                "{case}: the axial dive at {d:?} into uncut stock is named by no note: {:?}",
+                t.notes
+            );
+        }
+        // The later rings take the asked arc: one descent along a path (the
+        // arc, as chords where its plane is oblique) per ring and level.
+        let sloped = |m: &camcraft_motion::cl::Move| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9;
+        let arcs = (0..t.moves.len()).filter(|&i| sloped(&t.moves[i]) && (i == 0 || !sloped(&t.moves[i - 1]))).count();
+        assert!(arcs >= 3 * 2, "{case}: each ring of each level enters by the arc ({arcs}): {:?}", t.notes);
+        assert!(t.is_chained() && t.all_finite(), "{case}: the motion is kept");
+    }
 }
 
 /// Control: the asked Plunge is not a stand-in - its dives post no
@@ -187,4 +208,37 @@ fn an_asked_plunge_names_no_stand_in_dive() {
     assert!(!later_dives(&t).is_empty(), "the plunge dives at each later ring");
     assert!(!t.notes.iter().any(|n| is_stand_in_dive(n)), "{:?}", t.notes);
     assert!(!entry_warnings(&t, false).iter().any(|w| matches!(w, Warning::StandInDive { .. })));
+}
+
+/// #6262: the wall arc's own drop at the next level plunges from the stock
+/// top to the floor just cut, at the new arc's start. That column is not
+/// the foot of the level above, so the plunge is into uncut stock and is
+/// a named stand-in dive, not a silent one.
+#[test]
+fn wall_arc_next_level_drop_names_its_dive_into_uncut_stock() {
+    let links = Links { pass: Link::KeepDown, max_stay_down: 1.0, ..Links::PLANAR };
+    let t = contour(&three_islands(), &params(Entry3D::Arc, Lead::Arc { radius: 3.0 }, links)).expect("a legal contour");
+    let mut drops = Vec::new();
+    for (i, m) in t.moves.iter().enumerate() {
+        let axial = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) < 1e-9 && m.arc.is_none();
+        if m.kind != MoveKind::Plunge || !axial || m.to.z >= -1e-6 {
+            continue;
+        }
+        let xy = Point2::new(m.to.x, m.to.y);
+        if !column_cleared(&t.moves[..i], xy, m.to.z, R) {
+            drops.push(m.to);
+        }
+    }
+    assert!(!drops.is_empty(), "the next level's wall arc drops into uncut stock");
+    for d in &drops {
+        let at = format!("({:.3}, {:.3})", d.x, d.y);
+        assert!(
+            t.notes.iter().any(|n| is_stand_in_dive(n) && n.contains(&at)),
+            "the wall-arc drop at {d:?} names no stand-in: {:?}",
+            t.notes
+        );
+    }
+    let w = entry_warnings(&t, false);
+    assert!(w.iter().any(|w| matches!(w, Warning::StandInDive { .. })), "one StandInDive warning: {w:?}");
+    assert!(t.is_chained() && t.all_finite(), "the motion is kept");
 }
