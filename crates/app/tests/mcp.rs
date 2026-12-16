@@ -131,6 +131,9 @@ mod part_in_spindle;
 mod setup_guide;
 #[path = "mcp/sheet_report.rs"]
 mod sheet_report;
+// #7284: the stateless nest_sheet MCP tool over the geometry nesting solver.
+#[path = "mcp/nest_sheet.rs"]
+mod nest_sheet;
 // #4303: the 2D Contour finish sequence and finish feed.
 #[path = "mcp/contour_finish.rs"]
 mod contour_finish;
