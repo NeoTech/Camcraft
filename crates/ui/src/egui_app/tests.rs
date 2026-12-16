@@ -130,6 +130,10 @@ mod guided_setup_layout;
 mod work_envelope;
 // #2632: the operator-side arrow and text of the work envelope.
 mod operator_side;
+// #6868: the generated machine model of a 3-axis mill in the viewport.
+mod machine_view;
+mod machine_view_display;
+mod machine_view_shots;
 mod lathe_gizmo;
 // #2172: the bodies stand on the floor of the work envelope.
 mod floor;
@@ -290,6 +294,8 @@ mod setup_picks_disarm;
 mod points_vertex_pick;
 // #1171: real clicks state a wire sync pair.
 mod wire_sync_viewport;
+// #6918: a real click on a face sets the Tilted plane's A and B.
+mod tilt_face_pick;
 // #1448: real viewport clicks pick the Contour's start and exit points.
 mod start_exit_viewport;
 mod one_wcs;
@@ -298,9 +304,9 @@ mod wcs_page_picks;
 // #343: the per-setup browser tree.
 mod setup_tree;
 mod mcp_live;
-// #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
-mod ui_link;
+mod ui_link; // #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
 // #389: per-setup post options and the tool-list export.
+mod post_process_window;
 mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
 mod machine_named_post;
@@ -3280,7 +3286,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     harness.run_steps(2);
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     let reason = format!(
-        "No drill, tap, boring bar, reamer or counterbore in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
+        "No drill, tap, boring bar, reamer, counterbore or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
     );
     {
         let st = &harness.state().state;

@@ -83,6 +83,7 @@ pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;
 mod post_dialog_tabs;
+pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_options;
 mod post_pick;
 mod post_script_options;
@@ -93,8 +94,7 @@ mod icons;
 mod op_icons;
 mod tool_icons;
 mod layout;
-// #5228: the workspace layout seam - the only home of the dock engine.
-pub(crate) mod workspace;
+pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
 // #1531: the 3D Finish Waterline's stepdown row.
@@ -215,6 +215,8 @@ mod setup_align_pick;
 pub(crate) use setup_align_pick::align_text;
 // #330: the Setups page's lay-on-a-plane row.
 mod model_align_row;
+// #6918: the Tilted plane group's Pick a face row.
+mod tilt_pick_row;
 mod setup_plane_pick;
 mod setup_axis_pick;
 mod setup_orient_pick;
