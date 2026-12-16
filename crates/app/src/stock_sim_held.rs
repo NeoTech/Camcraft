@@ -289,18 +289,21 @@ impl Held {
     }
 
     /// The verdict and the tops the viewer draws (a carried body's
-    /// `display`: a column cut through is air, not a sheet).
-    pub(crate) fn verdict(self, facets: &[Triangle], tol: f64) -> Result<(Deviation, Dexel), String> {
+    /// `display`: a column cut through is air, not a sheet), with a
+    /// carried body's lowest floor (#7379; a plain grid has none: its
+    /// floor is its stock's bottom).
+    pub(crate) fn verdict(self, facets: &[Triangle], tol: f64) -> Result<(Deviation, Dexel, Option<f64>), String> {
         match self {
             Held::Plain(Stock::Column(d)) => {
                 let dev = crate::stock_sim::deviate(&d, facets, tol).map_err(|e| e.to_string())?;
-                Ok((dev, d))
+                Ok((dev, d, None))
             }
             Held::Plain(Stock::Field(_)) => Err(PLAIN_FIELD_REFUSAL.into()),
             Held::Carried(c) => {
                 let body = c.into_body()?;
                 let dev = body.deviate(facets, tol).map_err(|e| e.to_string())?;
-                Ok((dev, body.display()))
+                let floor = body.bounds().map(|(lo, _)| lo.z);
+                Ok((dev, body.display(), floor))
             }
         }
     }
