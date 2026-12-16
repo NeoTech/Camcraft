@@ -152,3 +152,63 @@ fn trochoidal_refuses_a_forced_start_by_name() {
     let Some(why) = trochoidal_pass_start_refusal(AdaptiveMethod::Trochoidal, PassStart::Inside) else { panic!("refused") };
     assert!(why.contains("Pass starts at Inside") && why.contains("Trochoidal"), "{why}");
 }
+
+/// #7377 pin, the control 2 T pocket of the issue (bar X-50..50 Y20..50,
+/// stem X-15..15 Y-50..20, depth 4, D8, helix D6, load 0.2) with the star
+/// cell forced off (#7376 would find it): the HSM plan falls back to the
+/// Offset rings, and the note names the area, counted once - the count
+/// the op's warning reads, and that warning holds the post (sim's
+/// `StrategyFallback` pin, `adaptive_fallback_holds_the_post`).
+#[test]
+fn t_pocket_without_a_star_cell_falls_back_to_rings_named_once() {
+    use crate::machining2d::rings_fallbacks;
+    let outline = t_outline();
+    let p = PocketParams { tool_diameter: 8.0, stepover: 1.6, top_z: 0.0, bottom_z: -4.0, stepdown: 4.0, helix_radius: 3.0, optimal_load: 0.2, ..params() };
+    super::super::adaptive::STAR_OFF.with(|off| off.set(true));
+    let planned = pocket_started(&reg(vec![outline]), &p, &[], &CornerRelief::default(), PassStart::Auto);
+    super::super::adaptive::STAR_OFF.with(|off| off.set(false));
+    let Ok(t) = planned else { panic!("T pocket: {planned:?}") };
+    assert_eq!(rings_fallbacks(&t.notes), 1, "the rings cut the T, named once: {:?}", t.notes);
+    assert!(t.notes.iter().any(|n| n.ends_with(&format!("{RINGS_FALLBACK}this pocket instead"))), "{:?}", t.notes);
+    // The reading behind the hold: the rings slot through uncut stock at
+    // the full tool width (both flanks in stock), far over the load 0.2.
+    assert!(full_width_feeds(&t, &reg(vec![t_outline()]), 4.0) > 0, "the rings open full width");
+}
+
+fn t_outline() -> Loop {
+    let t_pocket = [(-15.0, -50.0), (15.0, -50.0), (15.0, 20.0), (50.0, 20.0), (50.0, 50.0), (-50.0, 50.0), (-50.0, 20.0), (-15.0, 20.0)];
+    let Ok(outline) = Loop::new(t_pocket.iter().map(|&(x, y)| Point2::new(x, y)).collect()) else { panic!("loop") };
+    outline
+}
+
+/// How many feed moves cut with stock on both flanks (0.9 r either side
+/// of the cutter, the #7161 meter), on a 0.5 mm grid of `pocket` that
+/// every move before them cut away (the entry helix too).
+fn full_width_feeds(t: &Toolpath, pocket: &Region, r: f64) -> usize {
+    let h = 0.5;
+    let n = (110.0 / h) as usize;
+    let cell = |q: Point2| (((q.x + 55.0) / h) as usize).min(n - 1) * n + (((q.y + 55.0) / h) as usize).min(n - 1);
+    let mut stock: Vec<bool> = (0..n * n).map(|k| pocket.contains(Point2::new((k / n) as f64 * h - 55.0, (k % n) as f64 * h - 55.0))).collect();
+    let mut full = 0;
+    let k = (r / h).ceil() as i64;
+    for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.to.z < -3.9) {
+        let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
+        let len = (b.x - a.x).hypot(b.y - a.y);
+        let steps = (len / h).ceil().max(1.0) as usize;
+        let along: Vec<Point2> = (0..=steps).map(|i| Point2::new(a.x + (b.x - a.x) * i as f64 / steps as f64, a.y + (b.y - a.y) * i as f64 / steps as f64)).collect();
+        // Both flanks against the stock as the move starts.
+        if len > h && m.from.z < -3.9 {
+            let (nx, ny) = (-(b.y - a.y) / len * 0.9 * r, (b.x - a.x) / len * 0.9 * r);
+            let flank = |q: &Point2| stock[cell(Point2::new(q.x + nx, q.y + ny))] && stock[cell(Point2::new(q.x - nx, q.y - ny))];
+            full += usize::from(along.iter().skip(1).any(flank));
+        }
+        for q in &along {
+            for (dx, dy) in (-k..=k).flat_map(|dx| (-k..=k).map(move |dy| (dx, dy))) {
+                if (dx as f64 * h).hypot(dy as f64 * h) <= r {
+                    stock[cell(Point2::new(q.x + dx as f64 * h, q.y + dy as f64 * h))] = false;
+                }
+            }
+        }
+    }
+    full
+}

@@ -116,10 +116,11 @@ fallback level (and area).
 Read the operation's warnings and path notes: the notes name each area
 and why the adaptive planner could not cut it. For example, an offset
 shell keeps Offset rings because the adaptive plan's lifted returns are
-proved on a plane. The fallback warning is advisory: **the post is not
-held**, because the rings still undergo verification. A collision or
-gouge warning still blocks posting. To change the plan, inspect the named
-area and adjust its strategy or parameters, then regenerate.
+proved on a plane. The fallback warning **holds the post**: the rings do
+not keep the optimal load and open with a cut at the full tool width. To
+post, inspect the named area and change the tool or the parameters until
+the Adaptive plan cuts it, or cut the area with an Offset rings strategy
+and a feed for a full-width cut, then regenerate.
 
 **Links beside leftover stock.** Where an earlier operation left stock on a
 wall (for example a stock to leave, or a tool too wide for a corner), a

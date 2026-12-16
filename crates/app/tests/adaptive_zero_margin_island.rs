@@ -98,11 +98,17 @@ fn dist_to_island(x: f64, y: f64) -> f64 {
     }
 }
 
-/// The verify findings other than the advisory Adaptive fallback to the
-/// Offset rings (#3035): what "verify is clean" means here.
+/// The verify findings other than the Adaptive fallback to the Offset
+/// rings (#3035): what "verify is clean" means here.
 fn binding(ver: &Value) -> Vec<&Value> {
     let all = ver["findings"].as_array().expect("verify lists its findings");
     all.iter().filter(|x| x["kind"] != json!("strategy_fallback")).collect()
+}
+
+/// Whether verify lists the Adaptive fallback to the rings, which holds
+/// the post (#7377: the rings keep no load).
+fn held(ver: &Value) -> bool {
+    ver["findings"].as_array().is_some_and(|all| all.iter().any(|x| x["kind"] == json!("strategy_fallback")))
 }
 
 #[test]
@@ -111,7 +117,7 @@ fn zero_margin_adaptive_around_island_names_uncut_stock_corners() {
     add_adaptive_mcp(&mut s, &mut id, "flange");
     let generated = call(&mut s, &mut id, "generate", json!({}));
     let ver = call(&mut s, &mut id, "verify", json!({}));
-    assert_eq!(ver["ok"], json!(true), "{ver}");
+    assert_eq!(ver["ok"], json!(!held(&ver)), "only the ring fallback holds: {ver}");
     assert_eq!(binding(&ver), Vec::<&Value>::new(), "{ver}");
 
     let rendered = call(&mut s, &mut id, "render_stock", json!({ "width": 160, "height": 120 }));
@@ -144,7 +150,7 @@ fn check_extension_clears_corners(tag: &str, source: &str) {
     );
     let generated = call(&mut s, &mut id, "generate", json!({}));
     let ver = call(&mut s, &mut id, "verify", json!({}));
-    assert_eq!(ver["ok"], json!(true), "{tag}: verify must be clean: {ver}");
+    assert_eq!(ver["ok"], json!(!held(&ver)), "{tag}: verify must be clean but for the ring fallback: {ver}");
     assert_eq!(binding(&ver), Vec::<&Value>::new(), "{tag}: no findings: {ver}");
 
     // Extension cleared all stock corners: no corner/narrow-band note emitted.
@@ -163,8 +169,16 @@ fn check_extension_clears_corners(tag: &str, source: &str) {
     );
 
     let nc = dir.join("out.nc");
-    let posted = call(&mut s, &mut id, "post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
-    assert!(posted["lines"].as_u64().is_some_and(|n| n > 0), "{tag}: {posted}");
+    let args = json!({ "output": nc.display().to_string(), "post": "Fanuc" });
+    if held(&ver) {
+        id += 1;
+        let msg = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": "post", "arguments": args } });
+        let reply = s.handle(&msg).expect("request gets response");
+        assert_eq!(reply["result"]["isError"], json!(true), "{tag}: #7377 the ring fallback holds the post: {reply}");
+    } else {
+        let posted = call(&mut s, &mut id, "post", args);
+        assert!(posted["lines"].as_u64().is_some_and(|n| n > 0), "{tag}: {posted}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -206,7 +220,7 @@ fn extension_with_top_allowance_keeps_island_untouched_and_clears_corners() {
 
     let op_e = model::find_by_name(&world, "Rough").expect("op");
     let tp = model::toolpath_of(&world, &op_e).expect("cached");
-    // #3035: only the advisory fallback to the rings.
+    // #3035: only the fallback to the rings (#7377: it holds the post).
     assert!(
         tp.warnings.iter().all(|w| matches!(w, camcraft_app::verify::Warning::StrategyFallback { .. })),
         "verify must be clean: {:?}",
@@ -238,6 +252,11 @@ fn extension_with_top_allowance_keeps_island_untouched_and_clears_corners() {
     let dir = std::env::temp_dir().join(format!("camcraft-2438-top17-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let nc = dir.join("out.nc");
-    posting::post_setup(&world, &nc).expect("clean program posts");
+    if tp.warnings.is_empty() {
+        posting::post_setup(&world, &nc).expect("clean program posts");
+    } else {
+        let held = posting::post_setup(&world, &nc).expect_err("#7377: the ring fallback holds the post");
+        assert!(held.contains("fell back to Offset rings"), "{held}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

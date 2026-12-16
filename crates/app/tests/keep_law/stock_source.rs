@@ -23,13 +23,13 @@ fn over_the_part(t: &Toolpath) -> Vec<Point3> {
 fn stock_source_goes_around((label, params): Kind, rotated: bool) {
     let (world, mut h) = job(Some(block_with_boss()), rotated);
     let warns = generated(&world, &mut h, SrcRef::Stock, params, AreaControls::default());
-    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
+    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post() && !ring_hold(w)).collect();
     assert!(blocking.is_empty(), "{label} rotated {rotated}: {blocking:?}");
     let e = model::find_by_name(&world, "P1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     let over = over_the_part(&tp.path);
     assert!(over.is_empty(), "{label} rotated {rotated}: {} feed point(s) over the part, first {:?}", over.len(), over.first());
-    assert_posts(&world, &format!("stock-around-{label}-{rotated}"));
+    assert_posts(&world, &format!("stock-around-{label}-{rotated}"), &warns);
 }
 
 mod a_stock_source_clearing_goes_around_the_part_and_posts {
@@ -95,9 +95,9 @@ fn stock_cut_stops_on_the_part((label, params): Kind, rotated: bool) {
     let block = Mesh::from_facets(cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 10.0)).facets.to_vec());
     let (world, mut h) = job(Some(block), rotated);
     let warns = generated(&world, &mut h, SrcRef::Stock, params, AreaControls::default());
-    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
+    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post() && !ring_hold(w)).collect();
     assert!(blocking.is_empty(), "{label} rotated {rotated}: {blocking:?}");
-    assert_posts(&world, &format!("stock-legal-{label}-{rotated}"));
+    assert_posts(&world, &format!("stock-legal-{label}-{rotated}"), &warns);
 }
 
 mod a_stock_source_cut_that_stops_on_the_part_stays_clean_and_posts {

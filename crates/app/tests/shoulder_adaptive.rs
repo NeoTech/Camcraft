@@ -275,15 +275,15 @@ fn fig8_bottom_face_outside_containment_generates_and_stops_at_face() {
     h.execute(&world, camcraft_app::commands::GenerateOperation::new(&world, "Adp1").expect("generate"));
     let e = model::find_by_name(&world, "Adp1").expect("op");
     let cached = model::toolpath_of(&world, &e).expect("cached");
-    // #3035: only the advisory fallback to the rings, which posts.
+    // #3035: only the fallback to the rings; #7377: it holds the post.
     assert!(
         cached.warnings.iter().all(|w| matches!(w, camcraft_app::verify::Warning::StrategyFallback { .. })),
         "verifies clean: {:?}",
         cached.warnings
     );
     assert!(!cached.path.moves.is_empty());
-    let posted = camcraft_app::posting::post_setup_unwritten(&world).expect("posts clean");
-    assert!(!posted.program.is_empty());
+    let held = camcraft_app::posting::post_setup_unwritten(&world).expect_err("#7377: the ring fallback holds the post");
+    assert!(held.contains("fell back to Offset rings"), "{held}");
 
     let part_outline = entity_outline(&world, &name);
     let op_val = model::operation_of(&world, &e).expect("op");
@@ -448,9 +448,9 @@ fn outside_containment_air_band_fixture_blocks_post() {
     assert!(cached.warnings.iter().any(|w| matches!(w, Warning::FixtureHit { .. })), "fixture hit: {:?}", cached.warnings);
     assert!(camcraft_app::posting::post_setup_unwritten(&world).is_err(), "post gate must block air-band fixture hit");
 
-    // Move the fixture clear and regenerate: verification and post gate both pass.
+    // Move the fixture clear and regenerate: only the ring fallback holds (#7377).
     h.execute(&world, MoveFixture::new(&world, "Clamp", Location { pos: Point3::new(100.0, 0.0, 0.0), ..Default::default() }).expect("move"));
     assert!(camcraft_app::posting::verification_gate(&world).is_empty(), "moved fixture clears live gate");
     h.execute(&world, GenerateOperation::new(&world, "Adp1").expect("regenerate"));
-    assert!(!camcraft_app::posting::post_setup_unwritten(&world).expect("clear fixture posts").program.is_empty());
+    assert!(camcraft_app::posting::post_setup_unwritten(&world).expect_err("#7377: the ring fallback holds the post").contains("1 warning(s): Adp1: Adaptive fell back"));
 }

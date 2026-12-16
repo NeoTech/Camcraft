@@ -511,12 +511,15 @@ The post is a gate. It writes the program only when all of these hold:
   the part, no move strikes a fixture, and no move exceeds a limit the
   mounted machine states, such as axis travel or spindle speed.
 
-An Adaptive fallback to **Offset rings** raises a visible advisory
-warning with the number of affected areas. For example, one area the
-planner could not cut adaptively appears as "Adaptive fell back to
-Offset rings on 1 area". Read the toolpath notes for each area and its
-reason. This warning does not hold the post because the rings are
-verified; collision and gouge warnings still block it.
+An Adaptive fallback to **Offset rings** raises a warning with the
+number of affected areas, and it holds the post. For example, one area
+the planner could not cut adaptively appears as "Adaptive fell back to
+Offset rings on 1 area". The rings do not keep the optimal load: they
+open with a cut at the full tool width, at the feed set for the Adaptive
+load. Read the toolpath notes for each area and its reason. To post,
+change the area or the tool until the Adaptive plan cuts it, or cut the
+area with a Pocket operation and a feed for a full-width cut. A
+"Pass starts at" fallback on a Pocket or Offset operation stays advisory.
 
 For part-source Engrave and Trace, simulation accepts the intended mark
 only on the selected part or parts. Neighbouring parts remain subject to

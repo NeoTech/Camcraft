@@ -304,7 +304,7 @@ fn v63_uncarriable_params_mark_needs_review_and_block_posting() {
     let post_err2 = posting::post_setup(&w_reloaded, &nc).expect_err("reloaded needs_review still blocks");
     assert!(post_err2.contains("P1") && post_err2.to_ascii_lowercase().contains("review"));
     h.execute(&w_rest, MarkOperationReviewed::new(&w_rest, "P1").expect("mark reviewed"));
-    posting::post_setup(&w_rest, &nc).expect("reviewed op posts cleanly");
+    assert!(posting::post_setup(&w_rest, &nc).err().is_none_or(|e| e.contains("fell back to Offset rings") && !e.to_ascii_lowercase().contains("review")), "#7377: only a ring fallback may hold");
     h.undo(&w_rest);
     assert!(posting::post_setup(&w_rest, &nc).is_err(), "undo restores needs_review");
     let _ = std::fs::remove_file(&nc);
@@ -355,11 +355,11 @@ fn v63_uncarriable_params_mark_needs_review_and_block_posting() {
     assert!(!err, "mark_operation_reviewed: {rev}");
     let (err, rev2) = mcp_call(&mut s, 7, "mark_operation_reviewed", json!({ "name": "P1" }));
     assert!(err, "already reviewed refuses by name: {rev2}");
-    let (err, ver2) = mcp_call(&mut s, 8, "verify", json!({}));
-    assert!(!err && ver2["ok"] == json!(true), "verify ok after review: {ver2}");
+    let (err, ver2) = mcp_call(&mut s, 8, "verify", json!({})); // #7377: only a ring fallback may hold
+    let held = !err && ver2["ok"] == json!(false) && ver2["findings"].as_array().is_some_and(|fs| fs.iter().all(|f| f["kind"] == json!("strategy_fallback")));
     let (err, post_ok) = mcp_call(&mut s, 9, "post", json!({ "output": nc_mcp.to_string_lossy() }));
     let _ = std::fs::remove_file(&nc_mcp);
-    assert!(!err, "MCP post succeeds after review: {post_ok}");
+    assert_eq!(err, held, "MCP post succeeds after review unless the ring fallback holds it: {post_ok}");
 }
 
 #[test]

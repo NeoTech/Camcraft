@@ -158,10 +158,20 @@ fn generate(aligned: bool, params: &OpParams, area_of: impl Fn(GeoSel) -> (SrcRe
     let entity = model::find_by_name(&world, "Cut").expect("op");
     let cached = model::toolpath_of(&world, &entity).expect("a path in the cache");
     assert!(!cached.path.moves.is_empty(), "the cut contains moves");
-    assert!(!cached.warnings.iter().any(|w| w.blocks_post()), "unsafe path: {:?}", cached.warnings);
+    // #7377: an Adaptive area cut by the Offset rings holds the post (the
+    // rings keep no load); no other finding may. Held, the program text is
+    // the refusal, which names the same moves on both documents.
+    let ring_hold = |w: &camcraft_app::verify::Warning| {
+        matches!(w, camcraft_app::verify::Warning::StrategyFallback { cause: camcraft_app::verify::FallbackCause::Adaptive, .. })
+    };
+    assert!(!cached.warnings.iter().any(|w| w.blocks_post() && !ring_hold(w)), "unsafe path: {:?}", cached.warnings);
     let sim = camcraft_app::stock_sim::simulate_document(&world).expect("the turned part is judged");
     assert_eq!(sim.dev.gouge_cells, 0, "gouge {} at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
-    let nc = posting::post_setup_unwritten(&world).expect("a clean turned path posts").program;
+    let nc = match posting::post_setup_unwritten(&world) {
+        Ok(posted) => posted.program,
+        Err(held) if cached.warnings.iter().any(ring_hold) => held,
+        Err(e) => panic!("a clean turned path posts: {e}"),
+    };
     (cached.path, nc)
 }
 

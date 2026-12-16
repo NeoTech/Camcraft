@@ -1,7 +1,8 @@
 //! Issue #3035: an Adaptive operation whose planner hands an area to the
 //! Offset rings says so as a toolpath warning, not only in the notes. The
-//! op reports `warnings` > 0, the text counts the areas, and the post is
-//! not held (the rings are verified like any other path). The fixture is
+//! op reports `warnings` > 0 and the text counts the areas. #7377: the
+//! post is held - the rings keep no load and open with a full-width cut -
+//! and the text says what the user must do. The fixture is
 //! the cheap channel of `shoulder_adaptive`: the band round the user's
 //! "Milling-test" part, which the planner refuses as too narrow and long.
 //! #3380: the same fallback in a 3+2 setup (a tilt index, the tilted arm
@@ -45,6 +46,14 @@ fn channel_job_tilted(tilt: Option<Tilt>) -> (Toolpath, Vec<camcraft_app::verify
     let a = AreaControls { containment: Some(Containment::Outside), extension: 4.0, ..Default::default() };
     operation::generate(&world, &op(src, p, a), "").expect("generates")
 }
+/// The Adaptive fallback text from the first cut `at` (#7377).
+fn held_text(at: usize) -> String {
+    format!(
+        "Adaptive fell back to Offset rings on 1 area from move {at}: the rings do not keep the optimal load and open with a full-width cut, \
+         so the post is held - the notes name each area and why; to post, change the area or the tool until the Adaptive plan cuts it, \
+         or cut it with a Pocket operation and a feed for a full-width cut"
+    )
+}
 
 #[test]
 fn an_adaptive_fallback_to_offset_rings_is_a_warning() {
@@ -57,13 +66,13 @@ fn an_adaptive_fallback_to_offset_rings_is_a_warning() {
     assert_eq!(fallback.len(), 1, "one fallback warning: {texts:?}\nnotes {:?}", t.notes);
     let text = fallback[0].to_string();
     assert!(text.contains("1 area") && text.contains("Adaptive"), "{text}");
-    // #3542: the Adaptive text does not change, byte for byte.
+    // #7377: the text says the post is held and what to change.
     let at = t.moves.iter().position(|m| m.kind != camcraft_app::cl::MoveKind::Rapid).unwrap_or(0);
     assert_eq!(
         text,
-        format!("Adaptive fell back to Offset rings on 1 area from move {at}: the notes name each one and why (the post is not held: the rings are verified)")
+        held_text(at)
     );
-    assert!(!fallback[0].blocks_post(), "the rings are verified; the post is not held: {text}");
+    assert!(fallback[0].blocks_post(), "#7377: the rings keep no load, the post is held: {text}");
     assert_eq!(warns.len(), 1, "no other warning: {texts:?}");
 }
 
@@ -87,7 +96,29 @@ fn an_adaptive_fallback_in_a_tilted_setup_is_a_warning_too() {
     let at = t.moves.iter().position(|m| m.kind != camcraft_app::cl::MoveKind::Rapid).unwrap_or(0);
     assert_eq!(
         fallback[0].to_string(),
-        format!("Adaptive fell back to Offset rings on 1 area from move {at}: the notes name each one and why (the post is not held: the rings are verified)")
+        held_text(at)
     );
-    assert!(!fallback[0].blocks_post(), "advisory in a tilted setup too");
+    assert!(fallback[0].blocks_post(), "held in a tilted setup too");
+}
+
+/// #7377 pin: the note the control 2 T pocket writes on its ring fallback
+/// (motion's `t_pocket_without_a_star_cell_falls_back_to_rings_named_once`,
+/// star cell forced off) gives a warning that holds the post and names
+/// what to do - the rings open with a full-width slot at the Adaptive
+/// feed (#7113), five times the load 0.2. The pass-start cause (rings the
+/// user chose, in another order) stays advisory.
+#[test]
+fn adaptive_fallback_holds_the_post() {
+    use camcraft_app::operation::strategy_fallback;
+    use camcraft_app::verify::{FallbackCause, Warning};
+    let note = "adaptive: the HSM plan would reach 9 passes a level by retract hops (over 8); a trochoid its medial line is degenerate - Offset rings cut this pocket instead";
+    let path = Toolpath { notes: vec![note.to_owned()], ..Default::default() };
+    let w = strategy_fallback(&path).expect("the ring fallback posts a warning");
+    assert_eq!(w, Warning::StrategyFallback { at: 0, areas: 1, cause: FallbackCause::Adaptive });
+    assert!(w.blocks_post(), "{w}");
+    assert_eq!(w.to_string(), held_text(0));
+    let guard = camcraft_app::machining2d::StartSide::from(camcraft_app::machining2d::PassStart::Outside).fallback_note(1.0);
+    let pass_start = strategy_fallback(&Toolpath { notes: vec![guard], ..Default::default() }).expect("a guard fallback");
+    assert!(matches!(pass_start, Warning::StrategyFallback { cause: FallbackCause::PassStart, .. }), "{pass_start:?}");
+    assert!(!pass_start.blocks_post(), "{pass_start}");
 }

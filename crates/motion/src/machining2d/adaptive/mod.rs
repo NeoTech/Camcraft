@@ -70,6 +70,8 @@ mod route;
 mod slit;
 mod spiral;
 mod star;
+#[cfg(test)]
+pub(crate) use star::STAR_OFF;
 mod tidy;
 mod troch_plan;
 mod trochoid;

@@ -66,7 +66,7 @@ fn clears_around_the_part(kind: OpParams, label: &str, clear: f64) {
     assert_eq!(warns.len(), usize::from(areas > 0), "{label}: only the fallback is reported: {warns:?}");
     assert!(warns.iter().all(|w| {
         matches!(w, camcraft_app::verify::Warning::StrategyFallback { areas: n, .. } if *n == areas)
-            && !w.blocks_post()
+            && w.blocks_post()
     }), "{label}: unexpected warnings: {warns:?}");
     let mut outside = 0usize;
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed) {

@@ -148,7 +148,7 @@ impl core::fmt::Display for Warning {
             ),
             Warning::StrategyFallback { at, areas, cause: FallbackCause::Adaptive } => write!(
                 f,
-                "Adaptive fell back to Offset rings on {areas} area{} from move {at}: the notes name each one and why (the post is not held: the rings are verified)",
+                "Adaptive fell back to Offset rings on {areas} area{} from move {at}: the rings do not keep the optimal load and open with a full-width cut, so the post is held - the notes name each area and why; to post, change the area or the tool until the Adaptive plan cuts it, or cut it with a Pocket operation and a feed for a full-width cut",
                 if *areas == 1 { "" } else { "s" }
             ),
             Warning::StrategyFallback { at, areas, cause: FallbackCause::PassStart } => write!(

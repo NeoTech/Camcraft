@@ -61,15 +61,24 @@ fn protected_spiral(tag: &str, plate: [f64; 4], load: Option<f64>) -> (std::path
         "picks": [{ "model": "tower", "id": tower_top_face }, { "model": "tower", "id": tower_edge }]
     }));
     let generated = c.ok("generate", json!({ "name": op }));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
     let ver = c.ok("verify", json!({}));
-    assert_eq!(ver["ok"], json!(true), "{ver}");
+    // #7377: an Adaptive area cut by the Offset rings holds the post (the
+    // op reads "unsafe"); no other finding may.
+    let held = ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("strategy_fallback")));
+    assert_eq!(generated["generated"][0]["status"], json!(if held { "unsafe" } else { "ok" }), "{generated}");
+    assert_eq!(ver["ok"], json!(!held), "{ver}");
     assert!(
         !ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
         "no avoid_hit finding: {ver}"
     );
-    let posted = c.ok("post", json!({ "output": dir.join("protected.nc").display().to_string(), "post": "Fanuc" }));
-    assert!(posted["lines"].as_u64().is_some_and(|n| n > 0), "{posted}");
+    let post = json!({ "output": dir.join("protected.nc").display().to_string(), "post": "Fanuc" });
+    if held {
+        let err = c.refused("post", post);
+        assert!(err.contains("fell back to Offset rings") && !err.contains("avoid"), "{err}");
+    } else {
+        let posted = c.ok("post", post);
+        assert!(posted["lines"].as_u64().is_some_and(|n| n > 0), "{posted}");
+    }
     assert_ne!(saved_path(&mut c, &dir, "protected", &op), plain, "the protection must change the path");
     (dir, c, op, plain)
 }

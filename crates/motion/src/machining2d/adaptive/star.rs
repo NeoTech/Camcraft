@@ -233,10 +233,22 @@ pub(super) fn wide_enough(center: &Region, half: f64) -> Result<bool, GenError> 
 /// (1.4 D wide).
 pub(super) const STAR_WIDTH_PER_R: f64 = 2.8;
 
+#[cfg(test)]
+thread_local! {
+    /// Test-only (#7377): no star cell on this thread, so a pin keeps the
+    /// growth rings' path (and its fallback) when a later fix (#7376)
+    /// finds the cell.
+    pub(crate) static STAR_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The star cell the morph spiral runs over, when the whole center area
 /// is one, seen from the seed, and wide enough ([`wide_enough`]);
 /// `None` sends the plan to the growth rings or the engagement fronts.
 pub(super) fn star_cell(center: &Region, s: &super::AdaptiveSpec) -> Result<Option<Star>, GenError> {
+    #[cfg(test)]
+    if STAR_OFF.with(std::cell::Cell::get) {
+        return Ok(None);
+    }
     let rho_c = corner_radius(center, s.r);
     let radii: Vec<f64> = (0..12).map(|k| rho_c * 1.6f64.powi(k)).collect();
     let orbit = (s.seed, orbit_radius(s));

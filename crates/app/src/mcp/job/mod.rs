@@ -299,14 +299,15 @@ mod tests {
     }
 
     /// #3542: the pass-start cause keeps the MCP kind `strategy_fallback`
-    /// and stays advisory; only its message names the other cause.
+    /// and stays advisory; only its message names the other cause. #7377:
+    /// the Adaptive cause holds the post.
     #[test]
     fn a_pass_start_fallback_keeps_the_strategy_fallback_kind() {
-        for cause in [FallbackCause::Adaptive, FallbackCause::PassStart] {
+        for (cause, holds) in [(FallbackCause::Adaptive, true), (FallbackCause::PassStart, false)] {
             let f = finding("op", &Warning::StrategyFallback { at: 3, areas: 1, cause });
             assert_eq!(f["kind"], "strategy_fallback", "{f}");
             assert_eq!(f["move"], 3, "{f}");
-            assert_eq!(f["blocks_post"], false, "{f}");
+            assert_eq!(f["blocks_post"], holds, "{f}");
         }
     }
 }

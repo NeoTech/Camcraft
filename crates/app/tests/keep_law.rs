@@ -155,12 +155,23 @@ fn assert_post_refused(world: &World, tag: &str, by_op: bool) {
     assert!(!out.exists(), "{tag}: blocked output is never written");
 }
 
-fn assert_posts(world: &World, tag: &str) {
+fn assert_posts(world: &World, tag: &str, warns: &[Warning]) {
     let out = nc(tag);
     let _ = std::fs::remove_file(&out);
+    if warns.iter().any(ring_hold) {
+        let held = posting::post_setup(world, &out).expect_err("#7377: the ring fallback holds the post");
+        assert!(held.contains("fell back to Offset rings"), "{tag}: {held}");
+        return;
+    }
     posting::post_setup(world, &out).unwrap_or_else(|e| panic!("{tag}: a legal program posts: {e}"));
     assert!(out.exists(), "{tag}: the program was written");
     let _ = std::fs::remove_file(&out);
+}
+
+/// #7377: an Adaptive area cut by the Offset rings holds the post (the
+/// rings keep no load); it is the one holding finding these cases allow.
+fn ring_hold(w: &Warning) -> bool {
+    matches!(w, Warning::StrategyFallback { cause: camcraft_app::verify::FallbackCause::Adaptive, .. })
 }
 
 fn whole() -> SrcRef {
@@ -224,9 +235,9 @@ mod a_whole_model_extension_keeps_the_part_and_posts {
     fn stays_clear((label, params): Kind, rotated: bool) {
         let (world, mut h) = job(Some(block_with_boss()), rotated);
         let warns = generated(&world, &mut h, whole(), params, extension_5());
-        let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
+        let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post() && !ring_hold(w)).collect();
         assert!(blocking.is_empty(), "{label} extension rotated {rotated}: {blocking:?}");
-        assert_posts(&world, &format!("ext-legal-{label}-{rotated}"));
+        assert_posts(&world, &format!("ext-legal-{label}-{rotated}"), &warns);
     }
 
     #[test]
@@ -255,9 +266,9 @@ mod a_whole_model_extension_keeps_the_part_and_posts {
 fn legal_whole_model_posts((label, params): Kind, rotated: bool) {
     let (world, mut h) = job(Some(block_with_boss()), rotated);
     let warns = generated(&world, &mut h, whole(), params, AreaControls::default());
-    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
+    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post() && !ring_hold(w)).collect();
     assert!(blocking.is_empty(), "{label} rotated {rotated}: {blocking:?}");
-    assert_posts(&world, &format!("legal-{label}-{rotated}"));
+    assert_posts(&world, &format!("legal-{label}-{rotated}"), &warns);
 }
 
 // 2D Adaptive cuts two levels, the last on the block's top: around the

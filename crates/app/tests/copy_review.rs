@@ -79,7 +79,11 @@ fn pasted_legacy_operation_requires_review_after_source_deletion() {
         &world,
         MarkOperationReviewed::new(&world, "Copy").expect("review copy"),
     );
-    posting::post_setup(&world, &nc).expect("reviewed copy posts");
+    // #7377: reviewed, the copy is held only by its Adaptive ring
+    // fallback, or posts.
+    if let Err(held) = posting::post_setup(&world, &nc) {
+        assert!(held.contains("fell back to Offset rings") && !held.to_lowercase().contains("review"), "{held}");
+    }
     history.undo(&world);
     assert!(
         posting::post_setup(&world, &nc).is_err(),

@@ -150,5 +150,10 @@ fn an_area_operation_round_its_island_stays_current_after_save_and_reopen() {
         let entity = model::find_by_name(&reopened, name).expect("operation");
         assert_eq!(operation::status_of(&reopened, &entity), OpStatus::Ok, "{name}: a whole layer's cache went stale");
     }
-    assert!(!post_now(&reopened).expect("whole layers post").is_empty());
+    // #7377: an Adaptive area cut by the Offset rings holds the post;
+    // nothing else may.
+    match post_now(&reopened) {
+        Ok(nc) => assert!(!nc.is_empty()),
+        Err(held) => assert!(held.contains("fell back to Offset rings"), "{held}"),
+    }
 }

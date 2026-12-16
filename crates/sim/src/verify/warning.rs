@@ -179,10 +179,11 @@ pub enum Warning {
     UndercutLift { at: usize },
     /// An Adaptive op whose planner gave `areas` areas (a pocket, a 3-D
     /// level) to the Offset rings (#3035), from the first cut at `at`.
-    /// The notes name each one. Advisory: the rings are verified like any
-    /// path, so the post is not held - but the strategy the user asked for
-    /// did not cut those areas, and the op says so. `cause` (#3542): the
-    /// Adaptive plan, or a "Pass starts at" side cut in the Auto order.
+    /// The notes name each one. `cause` (#3542): the Adaptive plan, or a
+    /// "Pass starts at" side cut in the Auto order. #7377: the Adaptive
+    /// cause holds the post - the rings keep no load and open with a
+    /// full-width slot (5x the load at the Adaptive feed); the pass-start
+    /// cause stays advisory (rings the user chose, cut in another order).
     StrategyFallback {
         at: usize,
         areas: usize,
@@ -243,16 +244,16 @@ pub enum Warning {
 impl Warning {
     /// Whether this warning holds the post: every kind but the advisory
     /// readings - the scallop (M13.9), the probe search, the sinker
-    /// order, the undersize drill, the strategy fallback, the flute
-    /// reach (#3525) and the plunge depth (#3679) - which name a risk
-    /// the collision laws alone decide.
+    /// order, the undersize drill, the pass-start fallback (#7377: the
+    /// Adaptive fallback holds), the flute reach (#3525) and the plunge
+    /// depth (#3679) - which name a risk the collision laws alone decide.
     #[must_use]
     pub fn blocks_post(&self) -> bool {
         !matches!(self, Warning::Scallop { .. }
                 | Warning::ProbeSearch { .. }
                 | Warning::SinkerFinishOrder { .. }
                 | Warning::DrillUndersize { .. }
-                | Warning::StrategyFallback { .. }
+                | Warning::StrategyFallback { cause: FallbackCause::PassStart, .. }
                 | Warning::FluteShort { .. }
                 | Warning::PlungeTooDeep { .. }
                 | Warning::EntryNotRecommended { .. }

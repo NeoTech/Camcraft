@@ -7,7 +7,7 @@
 //! Provenance: our own code over our own warning kinds; no HSMWorks
 //! material.
 
-use camcraft_app::verify::Warning;
+use camcraft_app::verify::{FallbackCause, Warning};
 
 /// What a stored warning means for the Checks tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +50,9 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         // #6030: the station budget stopped before the rapid was probed;
         // not a stock hit, but it holds the post.
         Warning::NonFinite { .. }
+        // #7377: Adaptive's Offset rings keep no load (a full-width
+        // opening slot): no check may pass until the user changes the op.
+        | Warning::StrategyFallback { cause: FallbackCause::Adaptive, .. }
         | Warning::RestUnjudged { .. }
         | Warning::EnvelopeUnjudged { .. }
         | Warning::RapidNotJudged { .. } => {
@@ -59,7 +62,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::ProbeSearch { .. }
         | Warning::SinkerFinishOrder { .. }
         | Warning::DrillUndersize { .. }
-        | Warning::StrategyFallback { .. }
+        | Warning::StrategyFallback { cause: FallbackCause::PassStart, .. }
         | Warning::FluteShort { .. }
         | Warning::PlungeTooDeep { .. }
         | Warning::EntryNotRecommended { .. }
@@ -102,6 +105,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::DrillUndersize { at: 0, hole_mm: 6.0, drill_mm: 5.0 },
         Warning::UndercutLift { at: 0 },
         Warning::StrategyFallback { at: 0, areas: 1, cause: FallbackCause::Adaptive },
+        Warning::StrategyFallback { at: 0, areas: 1, cause: FallbackCause::PassStart },
         Warning::FluteShort { at: 0, flute_mm: 10.0, depth_mm: 12.0 },
         Warning::PlungeTooDeep { at: 0, mm: 5.0, limit_mm: 2.0 },
         Warning::EntryNotRecommended { at: 0, entry: AdvisedEntry::Plunge, inside: true },
