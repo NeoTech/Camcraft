@@ -303,6 +303,7 @@ mod undercut;
 mod plunge_depth;
 // #5681: law (d4), descents into thin stock the prism footprint misses.
 mod thin_stock;
+pub mod air_only;
 pub use thin_stock::ThinStock;
 mod upright;
 mod workholding;
