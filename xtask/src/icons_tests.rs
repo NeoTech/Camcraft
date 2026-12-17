@@ -90,10 +90,10 @@ fn committed_icon_pngs_match_their_svg_masters() {
 fn the_legacy_and_semantic_masters_keep_one_complete_inventory() {
     let root = crate::root();
     let slots = icons::inventory(&root).expect("icon inventory");
-    assert_eq!(slots.len(), 113);
+    assert_eq!(slots.len(), 115);
     assert_eq!(
         slots.iter().filter(|slot| !slot.colour).count(),
-        83,
+        85,
         "the remaining slots keep their mono fallback"
     );
     let semantic = slots
