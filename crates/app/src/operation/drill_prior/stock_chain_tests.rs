@@ -25,24 +25,26 @@ fn yaw_mask(world: &World, name: &str, mask: Arc<PriorState>, frame: WcsYaw) -> 
     let op = model::operation_of(world, &entity).unwrap();
     let mut material = material_of(world, None, &op.src).unwrap();
     let mut prior = Some(Ok(mask));
-    frame.enter(
-        &mut material,
-        &mut None,
-        &mut None,
-        &mut None,
-        &mut None,
-        &mut None,
-        &mut None,
-        &mut None,
-        &mut None,
-        &mut prior,
-        &mut [],
-        &mut [],
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut None,
-        &mut op.params.clone(),
-    ).unwrap();
+    frame
+        .enter(
+            &mut material,
+            &mut None,
+            &mut None,
+            &mut None,
+            &mut None,
+            &mut None,
+            &mut None,
+            &mut None,
+            &mut None,
+            &mut prior,
+            &mut [],
+            &mut [],
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut None,
+            &mut op.params.clone(),
+        )
+        .unwrap();
     prior.unwrap().unwrap()
 }
 

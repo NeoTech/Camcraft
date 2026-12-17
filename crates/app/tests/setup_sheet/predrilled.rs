@@ -190,7 +190,9 @@ fn a_hole_the_tool_does_not_fit_gives_no_entry_position() {
     let text = sheet((10.0, 2.0, "DR-0400"), true, true);
     assert_eq!(
         under_pocket(&text),
-        vec!["      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled or milled hole - the entry of the operation stands"],
+        vec![
+            "      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled or milled hole - the entry of the operation stands"
+        ],
         "{text}"
     );
 }

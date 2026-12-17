@@ -107,7 +107,10 @@ fn the_3d_pocket_takes_the_proof_on_its_plain_ladder_only() {
     let (holes, notes) = rough3d(false, &plain, &drills, &[], 2.0, || Some(&g), false);
     assert!(holes.is_empty() && notes.is_empty(), "off: {notes:?}");
     let (holes, notes) = rough3d(true, &plain, &drills, &[], 2.0, || Some(&g), false);
-    assert_eq!((holes, notes), proved_holes(&drills, &[], 2.0, Some(&g), false));
+    assert_eq!(
+        (holes, notes),
+        proved_holes(&drills, &[], 2.0, Some(&g), false)
+    );
     let (holes, _) = rough3d(true, &plain, &drills, &[], 2.0, || Some(&g), false);
     assert_eq!(holes.len(), 1);
     let shell = [(true, "the offset shells"), (true, "rest roughing")];
@@ -176,7 +179,10 @@ fn the_adaptive_spiral_takes_the_pockets_proof_unchanged() {
     assert_eq!(adaptive_unread(false, false, false), None);
     for (g, r) in [(grid(Some((3.0, 5.0))), 3.0), (grid(None), 3.0), (grid(Some((3.0, 5.0))), 2.0)] {
         let d = [drill(r, 5.0)];
-        assert_eq!(proved_for_adaptive(None, &d, &[], 2.0, Some(&g), false), proved_holes(&d, &[], 2.0, Some(&g), false));
+        assert_eq!(
+            proved_for_adaptive(None, &d, &[], 2.0, Some(&g), false),
+            proved_holes(&d, &[], 2.0, Some(&g), false)
+        );
     }
 }
 
@@ -192,7 +198,8 @@ fn an_adaptive_plan_that_does_not_read_holes_gets_none_and_says_which() {
     ] {
         let unread = adaptive_unread(rest, troch, avoid);
         assert_eq!(unread, Some(word));
-        let (holes, notes) = proved_for_adaptive(unread, &[drill(3.0, 5.0)], &[], 2.0, Some(&g), false);
+        let (holes, notes) =
+            proved_for_adaptive(unread, &[drill(3.0, 5.0)], &[], 2.0, Some(&g), false);
         assert!(holes.is_empty(), "a proved hole is still not handed to a plan that would not seat on it");
         assert_eq!(notes, vec![format!("entry: pre-drilled entry is not read by the 2D Adaptive {word} yet - the asked entry stands")]);
     }
