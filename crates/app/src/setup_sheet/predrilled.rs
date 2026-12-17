@@ -107,7 +107,7 @@ fn starters(world: &World, name: &str, target: Option<&String>, need: f64) -> Ve
             });
         };
         if let Some(mill) = mills.iter().find(|m| m.name == n) {
-            for h in operation::milled_holes::opened(std::slice::from_ref(mill)) {
+            for h in mill.opened() {
                 add(h.at.x, h.at.y, h.tip, h.radius * 2.0, true);
             }
         } else if let Some((_, drill)) = drills.iter().find(|(source, _)| source == &n) {

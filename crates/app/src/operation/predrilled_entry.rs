@@ -9,9 +9,9 @@
 //!   stated size, so a hole the grid's cells cannot resolve is never
 //!   counted as wide enough. A hole that a Bore or a Circular ahead
 //!   opened with a flat end mill (#6483) is a candidate too: its size is
-//!   read from that operation's own cut moves ([`super::milled_holes`]);
+//!   read from that operation's own cut moves ([`crate::machining2d::opened_milled_holes`]);
 //! - the grid holds no material over the tool's disc plus clearance
-//!   above the depth the hole is counted to; that depth is the deeper of
+//!   above the depth the hole is counted to; that depth is the shallower of
 //!   the grid's reading and the drill's point cone at the disc's radius
 //!   (a drill-point cone counts only where it is wider than the disc).
 //!
@@ -105,7 +105,7 @@ pub(super) fn proved_holes(
     let mut holes = drilled(drills);
     let mut notes = Vec::new();
     for op in milled {
-        let opened = super::milled_holes::opened(std::slice::from_ref(op));
+        let opened = op.opened();
         if opened.is_empty() {
             let why = if op.flat {
                 "the outer cutting arcs do not cover a full circle"

@@ -5,7 +5,7 @@
 //! cutter's radius. The width is read from the operation's own cut moves
 //! (the stated size the hole proof needs), never from the stock grid:
 //! a grid cell cannot prove a width. The stock grid then proves that
-//! the hole is open, in [`super::predrilled_entry::proved_holes`].
+//! the hole is open before the planner can use it.
 //!
 //! A hole is read only where the cutter's centre went a full turn at the
 //! outermost radius about one centre. A cut of chords, a part circle and
@@ -18,7 +18,6 @@
 
 use crate::cl::{ArcPlane, Move, MoveKind};
 use crate::geo2d::Point2;
-use crate::rest::MilledAhead;
 use std::f64::consts::TAU;
 
 /// Two arc centres closer than this (mm) are one hole.
@@ -30,10 +29,10 @@ const TURN_EPS: f64 = 1e-6;
 
 /// One milled round hole: its centre, its radius, and the deepest plane
 /// at which the cutter covered the entire outermost circle.
-pub(crate) struct Opened {
-    pub(crate) at: Point2,
-    pub(crate) radius: f64,
-    pub(crate) tip: f64,
+pub struct Opened {
+    pub at: Point2,
+    pub radius: f64,
+    pub tip: f64,
 }
 
 /// One cutting XY arc: centre, radius, swept angle, highest Z.
@@ -117,41 +116,40 @@ fn full_depth(mut rim: Vec<&Turn>) -> Option<f64> {
     rim.get(first).map(|t| t.z)
 }
 
-/// Every round hole the milling operations ahead opened.
-pub(crate) fn opened(milled: &[MilledAhead]) -> Vec<Opened> {
+/// Candidate openings cut by one flat end mill of the given radius.
+/// The caller must independently verify remaining stock at each centre.
+pub fn opened(moves: &[Move], radius: f64) -> Vec<Opened> {
     let mut out = Vec::new();
-    for op in milled
-        .iter()
-        .filter(|op| op.flat && op.radius.is_finite() && op.radius > 0.0)
-    {
-        let turns: Vec<Turn> = op.moves.iter().filter_map(turn).collect();
-        let mut centres: Vec<Point2> = Vec::new();
-        for t in &turns {
-            if !centres
-                .iter()
-                .any(|c| (c.x - t.c.x).hypot(c.y - t.c.y) <= SAME_CENTRE)
-            {
-                centres.push(t.c);
-            }
+    if !radius.is_finite() || radius <= 0.0 {
+        return out;
+    }
+    let turns: Vec<Turn> = moves.iter().filter_map(turn).collect();
+    let mut centres: Vec<Point2> = Vec::new();
+    for t in &turns {
+        if !centres
+            .iter()
+            .any(|c| (c.x - t.c.x).hypot(c.y - t.c.y) <= SAME_CENTRE)
+        {
+            centres.push(t.c);
         }
-        for c in centres {
-            let about = || {
-                turns
-                    .iter()
-                    .filter(|t| (c.x - t.c.x).hypot(c.y - t.c.y) <= SAME_CENTRE)
-            };
-            let outer = about().map(|t| t.r).fold(0.0_f64, f64::max);
-            let rim = about().filter(|t| t.r >= outer - SAME_RADIUS).collect();
-            if let Some(tip) = full_depth(rim)
-                && (outer + op.radius).is_finite()
-            {
-                // `+ 0.0`: a centre of -0.0 is named as 0.000.
-                out.push(Opened {
-                    at: Point2::new(c.x + 0.0, c.y + 0.0),
-                    radius: outer + op.radius,
-                    tip,
-                });
-            }
+    }
+    for c in centres {
+        let about = || {
+            turns
+                .iter()
+                .filter(|t| (c.x - t.c.x).hypot(c.y - t.c.y) <= SAME_CENTRE)
+        };
+        let outer = about().map(|t| t.r).fold(0.0_f64, f64::max);
+        let rim = about().filter(|t| t.r >= outer - SAME_RADIUS).collect();
+        if let Some(tip) = full_depth(rim)
+            && (outer + radius).is_finite()
+        {
+            // `+ 0.0`: a centre of -0.0 is named as 0.000.
+            out.push(Opened {
+                at: Point2::new(c.x + 0.0, c.y + 0.0),
+                radius: outer + radius,
+                tip,
+            });
         }
     }
     out

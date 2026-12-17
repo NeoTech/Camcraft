@@ -96,6 +96,16 @@ pub struct MilledAhead {
     pub moves: Vec<Move>,
 }
 
+impl MilledAhead {
+    /// Only a flat end mill credits the full cutter width at its tip.
+    pub(crate) fn opened(&self) -> Vec<crate::machining2d::MilledHole> {
+        if !self.flat {
+            return Vec::new();
+        }
+        crate::machining2d::opened_milled_holes(&self.moves, self.radius)
+    }
+}
+
 /// Every Bore and Circular operation ahead of `name` in its setup that
 /// has cut. Keep unsupported tools for diagnostics only.
 pub fn milled_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<MilledAhead> {

@@ -312,7 +312,6 @@ pub(crate) use drill_prior::reads_prior;
 mod plunge_solid;
 mod predrilled_typed;
 pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
-pub(crate) mod milled_holes;
 mod predrilled_entry;
 pub(crate) use predrilled_entry::CLEARANCE as ENTRY_CLEARANCE;
 pub mod rest_op;
