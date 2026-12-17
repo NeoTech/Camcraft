@@ -25,7 +25,8 @@ fn arc(from: Point3, to: Point3, centre: Point2) -> Move {
 /// to `tip`, then one flat turn at `tip`; `halves` half turns go down.
 fn helix(cx: f64, r: f64, tip: f64, halves: usize) -> Vec<Move> {
     let c = Point2::new(cx, 0.0);
-    let at = |k: usize, z: f64| Point3::new(if k % 2 == 0 { cx + r } else { cx - r }, 0.0, z);
+    let at =
+        |k: usize, z: f64| Point3::new(if k.is_multiple_of(2) { cx + r } else { cx - r }, 0.0, z);
     let step = (25.0 - tip) / halves as f64;
     let mut out: Vec<Move> = (0..halves)
         .map(|k| {
