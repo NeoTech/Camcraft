@@ -277,7 +277,7 @@ fn old_prefs_and_view_files_load_with_the_same_values() {
     h.state_mut().state.load_view_from(&dir.join(view::FILE_NAME));
     h.run();
     let st = &h.state().state;
-    assert_eq!(color_vision_of(&st.world), ColorVision::Protan);
+    assert_eq!(color_vision_of(&st.session_prefs), ColorVision::Protan);
     assert!(!st.check_for_updates);
     assert_eq!((st.line_width, st.antialias), (LineWidth::Bold, Antialias::Off));
     h.get_by_role_and_label(Role::Button, SETTINGS).click();

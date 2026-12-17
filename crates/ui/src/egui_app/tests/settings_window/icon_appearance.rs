@@ -41,7 +41,7 @@ fn appearance_picks_show_at_once_are_kept_on_apply_and_reset() {
     harness.get_by_label(ColorVision::Protan.label()).click();
     harness.run_steps(3);
     assert_eq!(
-        color_vision_of(&harness.state().state.world),
+        color_vision_of(&harness.state().state.session_prefs),
         ColorVision::Protan,
         "shown at once"
     );
@@ -57,7 +57,7 @@ fn appearance_picks_show_at_once_are_kept_on_apply_and_reset() {
     harness.get_by_label("Light").click();
     harness.run_steps(3);
     let light = ThemeRef::Named("light".into());
-    assert_eq!(theme_of(&harness.state().state.world), light);
+    assert_eq!(theme_of(&harness.state().state.session_prefs), light);
     press(&mut harness, settings::APPLY);
     assert_eq!(
         prefs::load(&dir.join(prefs::FILE_NAME)).0.theme,
@@ -76,9 +76,9 @@ fn appearance_picks_show_at_once_are_kept_on_apply_and_reset() {
     press(&mut harness, settings::RESET);
     press(&mut harness, settings::OK);
     assert!(!window_open(&harness), "OK closes the window");
-    assert_eq!(theme_of(&harness.state().state.world), ThemeRef::Dark);
+    assert_eq!(theme_of(&harness.state().state.session_prefs), ThemeRef::Dark);
     assert_eq!(
-        color_vision_of(&harness.state().state.world),
+        color_vision_of(&harness.state().state.session_prefs),
         ColorVision::Off
     );
     let saved = prefs::load(&dir.join(prefs::FILE_NAME)).0;

@@ -36,6 +36,8 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const APPLY: &str = "Apply";
 /// The prefix of the names the kit's window publishes (`settings:ok`, ...).
 pub(crate) const PREFIX: &str = "settings";
+/// The width of an Appearance dropdown, at least (it grows to its longest row).
+pub(super) const DROP_W: f32 = 160.0;
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
