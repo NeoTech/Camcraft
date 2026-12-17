@@ -28,8 +28,15 @@ impl Sweep {
             Some(arc) if arc.plane.is_xy() => (arc.center, "helix"),
             Some(_) => return None,
             None => {
-                let kind = if a.x == b.x && a.y == b.y { "plunge" } else { "ramp" };
-                (Point2::new(a.x * 0.5 + b.x * 0.5, a.y * 0.5 + b.y * 0.5), kind)
+                let kind = if a.x == b.x && a.y == b.y {
+                    "plunge"
+                } else {
+                    "ramp"
+                };
+                (
+                    Point2::new(a.x * 0.5 + b.x * 0.5, a.y * 0.5 + b.y * 0.5),
+                    kind,
+                )
             }
         };
         let dist = |p: Point3| (p.x - at.x).hypot(p.y - at.y);
@@ -49,13 +56,16 @@ impl Sweep {
         // the grid. A sampled rest grid cannot supply this proof.
         let r = self.reach;
         let q = self.at;
-        if !(q.x - r >= grid.x0 && q.x + r <= grid.x0 + grid.cell * grid.nx as f64
-            && q.y - r >= grid.y0 && q.y + r <= grid.y0 + grid.cell * grid.ny as f64)
+        if !(q.x - r >= grid.x0
+            && q.x + r <= grid.x0 + grid.cell * grid.nx as f64
+            && q.y - r >= grid.y0
+            && q.y + r <= grid.y0 + grid.cell * grid.ny as f64)
         {
             return false;
         }
         let padded = r + grid.cell * std::f64::consts::FRAC_1_SQRT_2;
-        super::prior_surface(&Columns::of_grid(grid), q, padded).is_some_and(|top| top.is_finite() && top <= z)
+        super::prior_surface(&Columns::of_grid(grid), q, padded)
+            .is_some_and(|top| top.is_finite() && top <= z)
     }
 }
 
@@ -75,13 +85,25 @@ pub fn check(
     for (i, m) in path.moves.iter().enumerate() {
         let p = m.to;
         let refuse = |why: &str| {
-            (p, format!(
-                "Air Only refused move {} at X {:.4} Y {:.4} Z {:.4} mm: {why}",
-                i + 1, p.x, p.y, p.z
-            ))
+            (
+                p,
+                format!(
+                    "Air Only refused move {} at X {:.4} Y {:.4} Z {:.4} mm: {why}",
+                    i + 1,
+                    p.x,
+                    p.y,
+                    p.z
+                ),
+            )
         };
-        if !m.is_finite() || m.axis.is_some() || m.rotary.is_some() || !(radius.is_finite() && radius > 0.0) {
-            return Err(refuse("use an upright path and a finite positive tool diameter"));
+        if !m.is_finite()
+            || m.axis.is_some()
+            || m.rotary.is_some()
+            || !(radius.is_finite() && radius > 0.0)
+        {
+            return Err(refuse(
+                "use an upright path and a finite positive tool diameter",
+            ));
         }
         // CL splits vertical arcs at their Z extrema. No descending
         // move, even a rapid or the last leg of a link, is exempt.
@@ -89,7 +111,13 @@ pub fn check(
             continue;
         }
         let Some(((lo, hi), pad)) = stock.zip(allowance).filter(|((l, h), gap)| {
-            l.is_finite() && h.is_finite() && h.x > l.x && h.y > l.y && h.z > l.z && gap.is_finite() && *gap >= 0.0
+            l.is_finite()
+                && h.is_finite()
+                && h.x > l.x
+                && h.y > l.y
+                && h.z > l.z
+                && gap.is_finite()
+                && *gap >= 0.0
         }) else {
             return Err(refuse("set stock with known bounds and mesh accuracy"));
         };
@@ -97,7 +125,9 @@ pub fn check(
             continue;
         }
         let Some(sweep) = Sweep::of(m, radius) else {
-            return Err(refuse("cannot prove this arc clear. Use a vertical entry outside the stock"));
+            return Err(refuse(
+                "cannot prove this arc clear. Use a vertical entry outside the stock",
+            ));
         };
         if sweep.outside(lo, hi, pad) || prior.is_some_and(|g| sweep.cleared(g, p.z)) {
             continue;
@@ -109,14 +139,28 @@ pub fn check(
                 let cell = auto_cell(radius, hi.x - lo.x + 2.0 * pad, hi.y - lo.y + 2.0 * pad);
                 let grid = match prior {
                     Some(g) => g.clone(),
-                    None => Dexel::block(lo.x - pad, lo.y - pad, hi.x + pad, hi.y + pad, hi.z + pad, cell)
-                        .map_err(|e| refuse(&format!("cannot bound the stock: {e}")))?,
+                    None => Dexel::block(
+                        lo.x - pad,
+                        lo.y - pad,
+                        hi.x + pad,
+                        hi.y + pad,
+                        hi.z + pad,
+                        cell,
+                    )
+                    .map_err(|e| refuse(&format!("cannot bound the stock: {e}")))?,
                 };
                 replay = Some(grid);
             }
             if let Some(grid) = &mut replay {
-                let op = SimOp { moves: &path.moves[start..i], radius, ball: false, cone: None, corner: None };
-                simulate_sure(grid, &[op]).map_err(|e| refuse(&format!("cannot prove prior cuts: {e}")))?;
+                let op = SimOp {
+                    moves: &path.moves[start..i],
+                    radius,
+                    ball: false,
+                    cone: None,
+                    corner: None,
+                };
+                simulate_sure(grid, &[op])
+                    .map_err(|e| refuse(&format!("cannot prove prior cuts: {e}")))?;
                 start = i;
                 if sweep.cleared(grid, p.z) {
                     continue;
