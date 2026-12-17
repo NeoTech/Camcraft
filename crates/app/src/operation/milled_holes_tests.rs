@@ -27,7 +27,7 @@ fn helix(cx: f64, r: f64, tip: f64, halves: usize) -> Vec<Move> {
 }
 
 fn milled(tool_r: f64, moves: Vec<Move>) -> MilledAhead {
-    MilledAhead { radius: tool_r, moves }
+    MilledAhead { name: "B1".into(), flat: true, radius: tool_r, moves }
 }
 
 /// A 40 x 40 block, top Z 25, cell 0.1, the disc of radius `r` about the
@@ -97,7 +97,7 @@ fn the_outermost_circle_must_be_whole_and_each_centre_is_its_own_hole() {
 fn a_milled_hole_that_the_stock_proves_open_is_handed_over_to_the_stock_depth() {
     let g = grid(4.6, 5.0);
     let (holes, notes) = proved_holes(&[], &[milled(3.0, helix(0.0, 1.6, 5.0, 8))], 4.0, Some(&g), false);
-    assert!(notes.is_empty(), "{notes:?}");
+    assert!(notes.iter().any(|n| n.contains("the milled hole at (0.000, 0.000) is 9.200 mm across")) && !notes.iter().any(|n| n.contains("not used")), "{notes:?}");
     assert_eq!(holes.len(), 1);
     assert!((holes[0].floor - 5.0).abs() < 1e-9, "a flat cutter has no point cone: {}", holes[0].floor);
 }
@@ -135,9 +135,52 @@ fn a_pilot_under_a_proved_milled_hole_is_not_named() {
     let bore = [milled(3.0, helix(0.0, 1.6, 5.0, 8))];
     let (holes, notes) = proved_holes(std::slice::from_ref(&pilot), &bore, 4.0, Some(&g), false);
     assert_eq!(holes.len(), 1);
-    assert!(notes.is_empty(), "the wider hole serves the centre: {notes:?}");
+    assert!(notes.iter().any(|n| n.contains("the milled hole at (0.000, 0.000) is 9.200 mm across")) && !notes.iter().any(|n| n.contains("not used")), "the wider hole serves the centre: {notes:?}");
     // Without the bore the pilot is named, as before.
     let (holes, notes) = proved_holes(&[pilot], &[], 4.0, Some(&g), false);
     assert!(holes.is_empty());
     assert!(notes.iter().any(|n| n.contains("the drilled hole at (0.000, 0.000) is 3.000 mm across")), "{notes:?}");
+}
+
+#[test]
+fn the_rim_needs_distinct_angles_even_across_the_zero_ray() {
+    let c = Point2::new(0.0, 0.0);
+    let at = |deg: f64| {
+        let a = deg.to_radians();
+        Point3::new(1.6 * a.cos(), 1.6 * a.sin(), 5.0)
+    };
+    let half = arc(at(60.0), at(-120.0), c);
+    let other = arc(at(-120.0), at(60.0), c);
+    let overlap = arc(at(90.0), at(-90.0), c);
+    let reverse = Move { arc: Some(ArcMove::xy(c, false)), ..other };
+    for duplicate in [half, overlap, reverse] {
+        let op = milled(3.0, vec![half, duplicate]);
+        assert!(opened(std::slice::from_ref(&op)).is_empty());
+        // Even a completely clear stock grid cannot replace a missing rim.
+        let (holes, notes) = proved_holes(&[], &[op], 4.0, Some(&grid(5.0, 5.0)), false);
+        assert!(holes.is_empty());
+        assert!(notes.iter().any(|n| n.contains("full circle")), "{notes:?}");
+    }
+    for moves in [vec![other, half], vec![overlap, half, other], vec![reverse, other]] {
+        assert_eq!(opened(&[milled(3.0, moves)]).len(), 1);
+    }
+}
+
+#[test]
+fn neither_the_stock_nor_the_bore_alone_can_prove_the_available_depth() {
+    for (stock_z, tip) in [(12.0, 5.0), (5.0, 12.0)] {
+        let op = milled(3.0, helix(0.0, 1.6, tip, 8));
+        let (holes, _) = proved_holes(&[], &[op], 4.0, Some(&grid(4.6, stock_z)), false);
+        assert_eq!(holes.len(), 1);
+        assert!((holes[0].floor - 12.0).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn an_ineligible_cutter_is_named_even_on_an_open_column() {
+    let mut op = milled(3.0, helix(0.0, 1.6, 5.0, 8));
+    op.flat = false;
+    let (holes, notes) = proved_holes(&[], &[op], 4.0, Some(&grid(4.6, 5.0)), false);
+    assert!(holes.is_empty());
+    assert!(notes.iter().any(|n| n.contains("B1") && n.contains("not a flat end mill")), "{notes:?}");
 }

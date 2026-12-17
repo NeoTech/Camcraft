@@ -279,7 +279,7 @@ fn the_pre_drilled_switch_carries_a_descriptive_tooltip() {
         walk(&clipped.shape, &mut painted);
     }
     assert!(
-        painted.iter().any(|s| s.contains("pre-drilled hole") && s.contains("drilling operation")),
+        painted.iter().any(|s| s.contains("pre-drilled hole") && s.contains("drilling operation") && s.contains("Bore") && s.contains("Circular")),
         "hovering the pre-drilled switch must explain what it does, got: {painted:?}"
     );
     assert!(

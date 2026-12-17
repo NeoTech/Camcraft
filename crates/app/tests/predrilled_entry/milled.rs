@@ -86,3 +86,169 @@ fn a_bore_narrower_than_the_tool_plus_clearance_keeps_the_asked_helix_and_says_s
     assert!(noted(&t, "the milled hole at (0.000, 0.000) is 4.100 mm across"), "{:?}", t.notes);
     assert!(noted(&t, "the drilled hole at (0.000, 0.000) is 4.000 mm across"), "no proved hole: the pilot is named too");
 }
+
+fn bore_at(x: f64, y: f64, floor: f64) -> OpParams {
+    let mut op = bore(3.0);
+    if let OpParams::Bore { holes, .. } = &mut op {
+        holes[0].xy = Point2::new(x, y);
+        holes[0].floor_z = floor;
+    }
+    op
+}
+
+#[test]
+fn a_yawed_bore_keeps_its_world_centre_even_with_an_opening_at_the_wrong_xy() {
+    for decoy in [false, true] {
+        let (world, mut h) = world();
+        let rot = camcraft_app::geometry::quat_from_euler(0.0, 0.0, std::f64::consts::FRAC_PI_2);
+        let at = Location { pos: Point3::new(0.0, 0.0, TOP), rot };
+        h.execute(&world, camcraft_app::commands::SetWcsOrigin::new(&world, at).expect("yaw"));
+        create(&world, &mut h, "B1", "EM-0400-2FL", bore_at(5.0, 0.0, FLOOR));
+        generate(&world, &mut h, "B1");
+        if decoy {
+            // World (0,5) becomes (5,0) in the planning frame. This
+            // opening reaches the first level only.
+            create(&world, &mut h, "B2", "EM-0400-2FL", bore_at(0.0, 5.0, 14.0));
+            generate(&world, &mut h, "B2");
+        }
+        create(&world, &mut h, "P1", "EM-0400-2FL", only(waterline(pocket(true))));
+        let t = generate(&world, &mut h, "P1");
+        let entry = t.moves.iter().find(|m| m.kind == MoveKind::Plunge && (m.to.z - FLOOR).abs() < 1e-6).expect("floor entry");
+        assert!((entry.to.x - 5.0).hypot(entry.to.y) < 1e-6, "{entry:?}");
+        assert!(noted(&t, "the milled hole at (5.000, 0.000)"), "{:?}", t.notes);
+    }
+}
+
+#[test]
+fn pre_drilled_only_refuses_a_milled_hole_that_cannot_serve_the_floor() {
+    for op in [bore_at(0.0, 0.0, 14.0), bore(2.05)] {
+        let (world, mut h) = world();
+        create(&world, &mut h, "B1", "EM-0400-2FL", op);
+        generate(&world, &mut h, "B1");
+        create(&world, &mut h, "P1", "EM-0400-2FL", only(waterline(pocket(true))));
+        let why = GenerateOperation::new(&world, "P1").err().expect("refused").to_string();
+        assert!(why.contains("entry refused: pre-drilled only is on"), "{why}");
+        assert!(why.contains("above this level at Z 12.000") || why.contains("4.100 mm across"), "{why}");
+        let e = model::find_by_name(&world, "P1").expect("pocket");
+        assert!(model::toolpath_of(&world, &e).is_none());
+    }
+}
+
+#[test]
+fn a_circular_cut_also_serves_a_pre_drilled_only_entry() {
+    let (world, mut h) = world();
+    let circular = OpParams::Circular {
+        pass_start: Default::default(),
+        links: Links::PLANAR,
+        center: Point2::new(0.0, 0.0),
+        radius: 3.0,
+        vault: false,
+        stepover: 1.0,
+        stock_to_leave: 0.0,
+        clearance_z: Height::fixed(TOP + 15.0),
+        retract_z: None,
+        top_z: Height::fixed(TOP),
+        bottom_z: Height::fixed(FLOOR),
+        stepdown: 1.0,
+        feed: 500.0,
+        plunge_feed: 150.0,
+        climb: true,
+        entry: Entry3D::Helix,
+        helix_radius: 1.0,
+        tilt: None,
+        picks: Default::default(),
+    };
+    create(&world, &mut h, "C1", "EM-0400-2FL", circular);
+    generate(&world, &mut h, "C1");
+    create(&world, &mut h, "P1", "EM-0400-2FL", only(waterline(pocket(true))));
+    let t = generate(&world, &mut h, "P1");
+    assert_eq!(centre_plunges(&t), vec![16.0, FLOOR]);
+    assert!(noted(&t, "the milled hole at (0.000, 0.000) is 6.000 mm across"), "{:?}", t.notes);
+}
+
+const PILOT: &str = "DR-0300";
+const OPENER: &str = "EM-0600-4FL";
+const ROUGHER: &str = "EM-0800-4FL";
+
+fn roughing_job(pilot: bool) -> (World, History) {
+    let (world, mut h) = world();
+    for name in [PILOT, OPENER, ROUGHER] {
+        let (_, tool) = catalog().into_iter().find(|(n, _)| *n == name).expect("catalog");
+        h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    }
+    if pilot {
+        create(&world, &mut h, "D1", PILOT, drill(FLOOR, 1.5));
+        generate(&world, &mut h, "D1");
+    }
+    create(&world, &mut h, "B1", OPENER, bore(4.6));
+    generate(&world, &mut h, "B1");
+    create(&world, &mut h, "P1", ROUGHER, only(waterline(pocket(true))));
+    let t = generate(&world, &mut h, "P1");
+    assert_eq!(centre_plunges(&t), vec![16.0, FLOOR]);
+    assert!(noted(&t, "the milled hole at (0.000, 0.000) is 9.200 mm across"), "{:?}", t.notes);
+    (world, h)
+}
+
+#[test]
+fn the_sheet_reports_the_opener_with_and_without_a_pilot() {
+    for pilot in [true, false] {
+        let (world, _h) = roughing_job(pilot);
+        let sheet = camcraft_app::setup_sheet::render(&world, None).expect("sheet");
+        let entries: Vec<_> = sheet.lines().filter(|l| l.contains("hole D ")).collect();
+        assert_eq!(entries.len(), 1, "{sheet}");
+        assert!(entries[0].contains("X 0.000  Y 0.000  to Z 12.000  hole D 9.200 by B1 (EM-0600-4FL)"), "{sheet}");
+    }
+}
+
+/// Replay the posted blocks, not the operation moves or the planner's stock.
+/// Check each descent before applying it, so it cannot clear its own column.
+#[test]
+fn linuxcnc_rougher_descends_only_through_air_left_by_the_bore() {
+    use camcraft_app::post::options::OptionValue;
+    use camcraft_app::stock_sim::Dexel;
+    use camcraft_gcode::{Dialect, ParseOptions, parse_with};
+
+    let (world, _h) = roughing_job(true);
+    let post = include_str!("../../../../assets/posts/linuxcnc.cps");
+    let nc = std::env::temp_dir().join(format!("camcraft-milled-replay-{}.nc", std::process::id()));
+    let options = std::collections::BTreeMap::from([("retractMode".into(), OptionValue::Str("g28".into()))]);
+    let posted = posting::post_script_with_script_options(&world, &nc, post, Some(&options)).expect("LinuxCNC");
+    let _ = std::fs::remove_file(nc);
+    let mut opts = ParseOptions { dialect: Dialect::linuxcnc(), ..Default::default() };
+    opts.dialect.initial_position = Point3::new(0.0, 0.0, 40.0);
+    opts.references.g28 = Some(opts.dialect.initial_position);
+    opts.references.g53_origin = Some(Point3::ZERO);
+    let program = parse_with(&posted.program, &opts).expect("parse the posted program");
+    let number = |name| camcraft_app::tool_numbers::number_of(&world, name).expect("tool number");
+    let (pilot, opener, rougher) = (number(PILOT), number(OPENER), number(ROUGHER));
+    let mut grid = Dexel::block(-20.0, -20.0, 20.0, 20.0, TOP, 0.1).expect("stock");
+    let mut levels = Vec::new();
+    for s in &program.sections {
+        for m in &s.toolpath.moves {
+            if s.tool_number == Some(pilot) {
+                grid.subtract_cone(m, 1.5, 1.0 / 59_f64.to_radians().tan(), 0.01);
+            } else if s.tool_number == Some(opener) {
+                grid.subtract(m, 3.0, 0.01);
+            } else if s.tool_number == Some(rougher) {
+                if m.to.z < m.from.z && m.to.z < TOP {
+                    assert!(m.arc.is_none() && m.from.x.hypot(m.from.y) < 1e-6 && m.to.x.hypot(m.to.y) < 1e-6, "{m:?}");
+                    for y in 0..grid.ny {
+                        for x in 0..grid.nx {
+                            let p = grid.center(x, y);
+                            if p.x.hypot(p.y) <= 4.1 {
+                                assert!(grid.top_at(y * grid.nx + x) <= m.to.z + 1e-6, "stock at {p:?} before {m:?}");
+                            }
+                        }
+                    }
+                    if m.kind != MoveKind::Rapid {
+                        levels.push(m.to.z);
+                    }
+                }
+                grid.subtract(m, 4.0, 0.01);
+            } else {
+                assert_eq!(m.kind, MoveKind::Rapid, "unexpected tool");
+            }
+        }
+    }
+    assert_eq!(levels, vec![16.0, FLOOR]);
+}
