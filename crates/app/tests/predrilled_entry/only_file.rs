@@ -84,9 +84,11 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     // #5172: the spindle override step (v101) stands above the edge-follow
     // step and is the newest step.
     const { assert!(project::OP_SPINDLE_RPM_PROJECT_VERSION > project::EDGE_FOLLOW_PROJECT_VERSION) };
-    // #7127: the manual-load tool step (v102) stands above it and is the newest.
+    // #7127: the manual-load tool step (v102) stands above it.
     const { assert!(project::MANUAL_LOAD_PROJECT_VERSION > project::OP_SPINDLE_RPM_PROJECT_VERSION) };
-    assert_eq!(project::NEWEST_PROJECT_VERSION, project::MANUAL_LOAD_PROJECT_VERSION);
+    // #6481: a reader without the strict descent policy must refuse its files.
+    const { assert!(project::AIR_ONLY_PROJECT_VERSION > project::MANUAL_LOAD_PROJECT_VERSION) };
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::AIR_ONLY_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);
