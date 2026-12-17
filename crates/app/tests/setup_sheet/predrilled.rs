@@ -1,4 +1,4 @@
-//! #1449: the setup sheet tells the operator to drill the entry holes of
+//! #1449: the setup sheet tells the operator to make the entry holes of
 //! an operation with pre-drilled entry first. It names each position the
 //! current toolpath plunges down, the level reached there, and the
 //! drilling operation and drill diameter behind the hole. A toolpath
@@ -190,7 +190,7 @@ fn a_hole_the_tool_does_not_fit_gives_no_entry_position() {
     let text = sheet((10.0, 2.0, "DR-0400"), true, true);
     assert_eq!(
         under_pocket(&text),
-        vec!["      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled hole - the entry of the operation stands"],
+        vec!["      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled or milled hole - the entry of the operation stands"],
         "{text}"
     );
 }
@@ -201,7 +201,7 @@ fn a_toolpath_that_is_not_current_gives_no_entry_position() {
     assert_eq!(
         under_pocket(&text),
         vec![
-            "      PRE-DRILLED ENTRY: drill the entry holes before this operation runs",
+            "      PRE-DRILLED ENTRY: make the entry holes before this operation runs",
             "      ! the entry positions are not known - the toolpath is not current; generate the operation",
         ],
         "{text}"
