@@ -301,3 +301,21 @@ fn an_ineligible_cutter_is_named_even_on_an_open_column() {
         "{notes:?}"
     );
 }
+
+#[test]
+fn a_deeper_partial_lap_does_not_extend_a_complete_shallow_rim() {
+    let mut moves = helix(0.0, 1.6, 14.0, 8);
+    moves.push(arc(
+        Point3::new(1.6, 0.0, 5.0),
+        Point3::new(-1.6, 0.0, 5.0),
+        Point2::new(0.0, 0.0),
+    ));
+    let op = milled(3.0, moves);
+    let rim = opened(std::slice::from_ref(&op));
+    assert_eq!(rim.len(), 1);
+    assert_eq!(rim[0].tip, 14.0);
+    // A deeper open grid does not certify the missing half of the rim.
+    let (holes, _) = proved_holes(&[], &[op], 4.0, Some(&grid(4.6, 5.0)), false);
+    assert_eq!(holes.len(), 1);
+    assert_eq!(holes[0].floor, 14.0);
+}
