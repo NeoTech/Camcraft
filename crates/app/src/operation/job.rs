@@ -512,7 +512,11 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         && op.params.links().is_some_and(|l| l.approach.predrilled);
     let drills_ahead =
         if turned || predrilled { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
-    let milled_ahead = if predrilled { crate::rest::milled_ahead(world, op_name, setup) } else { Vec::new() };
+    let milled_ahead = if predrilled {
+        crate::rest::milled_ahead(world, op_name, setup)
+    } else {
+        Vec::new()
+    };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.

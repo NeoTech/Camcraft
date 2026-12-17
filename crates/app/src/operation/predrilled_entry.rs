@@ -81,7 +81,13 @@ fn drilled(drills: &[DrillAhead]) -> Vec<Drilled> {
             let at = Point2::new(m.to.x, m.to.y);
             match out.iter_mut().find(|h| (h.at.x - at.x).hypot(h.at.y - at.y) <= SAME_HOLE && h.radius == d.radius) {
                 Some(h) => h.tip = h.tip.min(m.to.z),
-                None => out.push(Drilled { at, radius: d.radius, tip: m.to.z, cot: d.cone.unwrap_or(0.0).max(0.0), how: "drilled" }),
+                None => out.push(Drilled {
+                    at,
+                    radius: d.radius,
+                    tip: m.to.z,
+                    cot: d.cone.unwrap_or(0.0).max(0.0),
+                    how: "drilled",
+                }),
             }
         }
     }
@@ -176,7 +182,11 @@ pub(super) fn proved_holes(
             ))),
         }
     }
-    notes.extend(left.into_iter().filter(|(at, _)| !out.iter().any(|p| same(p.at, *at))).map(|(_, n)| n));
+    notes.extend(
+        left.into_iter()
+            .filter(|(at, _)| !out.iter().any(|p| same(p.at, *at)))
+            .map(|(_, n)| n),
+    );
     (out, notes)
 }
 
@@ -253,7 +263,9 @@ pub(super) fn setup_notes(
             {
                 *n = match labels.get(&format!("{at})")) {
                     Some(Some(label)) => format!("{prefix}{label}{rest}"),
-                    _ => format!("{prefix}an unresolved Setup position (rounded generation XY {at})){rest}"),
+                    _ => format!(
+                        "{prefix}an unresolved Setup position (rounded generation XY {at})){rest}"
+                    ),
                 };
                 break;
             }

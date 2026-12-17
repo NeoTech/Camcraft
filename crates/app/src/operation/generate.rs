@@ -1109,14 +1109,28 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )?;
             // #1449: the holes the program ahead proves open, when asked.
             let (holes, hole_notes) = if lk.approach.predrilled {
-                super::predrilled_entry::proved_holes(&drills_ahead, &milled_ahead, d * 0.5, verify_prior.get(), frame.is_some())
+                super::predrilled_entry::proved_holes(
+                    &drills_ahead,
+                    &milled_ahead,
+                    d * 0.5,
+                    verify_prior.get(),
+                    frame.is_some(),
+                )
             } else {
                 (Vec::new(), Vec::new())
             };
             let yaw_now = yaw_ctx.as_ref().map(|(yw, _)| *yw);
             let mut hole_notes = hole_notes;
-            if let Some(yw) = yaw_now && lk.approach.predrilled {
-                super::predrilled_entry::setup_notes(&mut hole_notes, yw, &drills_ahead, &milled_ahead, &lk.approach);
+            if let Some(yw) = yaw_now
+                && lk.approach.predrilled
+            {
+                super::predrilled_entry::setup_notes(
+                    &mut hole_notes,
+                    yw,
+                    &drills_ahead,
+                    &milled_ahead,
+                    &lk.approach,
+                );
             }
             // #1449: "pre-drilled only" with no proved hole is refused
             // here, with the reason each hole was left out.
@@ -1222,14 +1236,24 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 pp.links.approach.stock_top = Some(m);
                 lk = pp.links;
             }
-            let mut path = pocket(&pp).map_err(|e| super::predrilled_entry::with_limits(e, &hole_notes))?;
+            let mut path = pocket(&pp)
+                .map_err(|e| super::predrilled_entry::with_limits(e, &hole_notes))?;
             if let Some(m) = carry_need!(&relieved_region, &path) {
                 pp.links.approach.material_top = Some(m);
                 lk = pp.links;
-                path = pocket(&pp).map_err(|e| super::predrilled_entry::with_limits(e, &hole_notes))?;
+                path = pocket(&pp)
+                    .map_err(|e| super::predrilled_entry::with_limits(e, &hole_notes))?;
             }
-            if let Some(yw) = yaw_now && pp.links.approach.predrilled {
-                super::predrilled_entry::setup_notes(&mut path.notes, yw, &drills_ahead, &milled_ahead, &pp.links.approach);
+            if let Some(yw) = yaw_now
+                && pp.links.approach.predrilled
+            {
+                super::predrilled_entry::setup_notes(
+                    &mut path.notes,
+                    yw,
+                    &drills_ahead,
+                    &milled_ahead,
+                    &pp.links.approach,
+                );
             }
             super::predrilled_entry::say(&mut path, hole_notes);
             // #1449: a typed hole that ends above the deepest cut.
@@ -1371,7 +1395,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let (holes, hole_notes) = if lk.approach.predrilled {
                 let trochoidal = *method == machining2d::AdaptiveMethod::Trochoidal;
                 let unread = super::predrilled_entry::adaptive_unread(rest.is_some(), trochoidal, avoid_spec.is_some());
-                super::predrilled_entry::proved_for_adaptive(unread, &drills_ahead, &milled_ahead, d * 0.5, verify_prior.get(), frame.is_some())
+                super::predrilled_entry::proved_for_adaptive(
+                    unread,
+                    &drills_ahead,
+                    &milled_ahead,
+                    d * 0.5,
+                    verify_prior.get(),
+                    frame.is_some(),
+                )
             } else {
                 (Vec::new(), Vec::new())
             };
@@ -1683,8 +1714,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 (*shell, "the offset shells"),
                 (*rest_rough, "rest roughing"),
             ];
-            let (holes, hole_notes) =
-                super::predrilled_entry::rough3d(lk.approach.predrilled, &unread, &drills_ahead, &milled_ahead, d * 0.5, || verify_prior.get(), frame.is_some());
+            let (holes, hole_notes) = super::predrilled_entry::rough3d(
+                lk.approach.predrilled,
+                &unread,
+                &drills_ahead,
+                &milled_ahead,
+                d * 0.5,
+                || verify_prior.get(),
+                frame.is_some(),
+            );
             let ladder = |pp: &Pocket3DParams| match &avoid_spec {
                 spec if !seam.is_empty() => {
                     machining3d::pocket3d_picked(&material.facets, &region, air_stock, pp, *shell, mask, spec.as_ref(), &seam)
@@ -3150,7 +3188,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #1449: the holes the program ahead proves open, when asked;
             // the round floor's centre-line rows keep their own entry.
             let (holes, mut hole_notes) = if lk.approach.predrilled {
-                super::predrilled_entry::proved_holes(&drills_ahead, &milled_ahead, d * 0.5, verify_prior.get(), frame.is_some())
+                super::predrilled_entry::proved_holes(
+                    &drills_ahead,
+                    &milled_ahead,
+                    d * 0.5,
+                    verify_prior.get(),
+                    frame.is_some(),
+                )
             } else {
                 (Vec::new(), Vec::new())
             };
@@ -4524,8 +4568,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // the routed links and the verdicts judge the rapid the viewport
     // draws. The seed is in the path's own (3+2 or yaw) frame.
     let mut path = path;
-    if let Some((yw, _)) = &yaw_ctx && lk.approach.predrilled && !matches!(params, OpParams::Pocket { .. }) {
-        super::predrilled_entry::setup_notes(&mut path.notes, *yw, &drills_ahead, &milled_ahead, &lk.approach);
+    if let Some((yw, _)) = &yaw_ctx
+        && lk.approach.predrilled
+        && !matches!(params, OpParams::Pocket { .. })
+    {
+        super::predrilled_entry::setup_notes(
+            &mut path.notes,
+            *yw,
+            &drills_ahead,
+            &milled_ahead,
+            &lk.approach,
+        );
     }
     path.seat_approach(Point3::new(0.0, 0.0, hl.clearance));
     let (region, path, relief_zones) = if let Some((yw, saved)) = yaw_ctx {
