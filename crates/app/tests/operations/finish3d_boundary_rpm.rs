@@ -1,8 +1,9 @@
 //! #6684: the 3D Finish boundary pass's own spindle speed. On the 20 x 20
 //! x 10 mm block of #5591, a stated `boundary_rpm` changes the speed
 //! before the pass's first cutting move and back to the operation's own
-//! before the move after the pass; the default post writes both changes
-//! with their dwell. Absent, every path and stamp stays what it was; an
+//! after the pass's retract, off the surface (the rpm makes the pass take
+//! the raster's retract hop to the first line); the default post writes
+//! both changes with their dwell. Absent, every path and stamp stays what it was; an
 //! rpm with the pass off is inert. An rpm outside the mounted machine's
 //! spindle range is refused by name at generate time, and an rpm that is
 //! not a positive number is refused by its field name.
@@ -86,9 +87,15 @@ fn a_stated_rpm_runs_the_pass_at_its_speed_and_the_lines_at_the_tools() {
     let last = path.moves.iter().rposition(in_pass).expect("the boundary pass");
     assert!(path.moves[..first].iter().all(|m| m.kind == MoveKind::Rapid), "the change is before the first cut");
     assert!(in_pass(&path.moves[first]) || path.moves[first].kind == MoveKind::Plunge, "the first cut enters the pass: {:?}", path.moves[first]);
+    // The change back waits for the pass's retract: the move after the
+    // first rapid past the pass, so it and its dwell stand off the surface.
+    let retract = last + 1 + path.moves[last + 1..].iter().position(|m| m.kind == MoveKind::Rapid).expect("the pass retracts");
     let changes: Vec<(usize, Option<f64>)> = path.spindle.iter().map(|c| (c.at, c.rpm)).collect();
-    assert_eq!(changes, [(first, Some(PASS_RPM)), (last + 1, None)], "the pass's speed, then the operation's own");
+    assert_eq!(changes, [(first, Some(PASS_RPM)), (retract + 1, None)], "the pass's speed, then the operation's own");
     assert!(path.spindle.iter().all(|c| c.from == path.moves[c.at].from), "each change sits on its move");
+    let pass_end = path.moves[last].to.z;
+    assert!(path.spindle[1].from.z > pass_end + 1e-3, "the change back is off the surface: {:?} at the pass end z {pass_end}", path.spindle[1]);
+    assert!(!path.moves[last + 1..=retract].iter().any(in_pass), "no cut of the pass after the change back");
 
     // The posted program (the default Fanuc post): the tool's S, the pass's
     // S with its dwell, then the tool's again with its dwell.
@@ -98,6 +105,17 @@ fn a_stated_rpm_runs_the_pass_at_its_speed_and_the_lines_at_the_tools() {
     assert_eq!(words.len(), 5, "{}", posted.program);
     assert_eq!((words[1], words[2], words[4]), ("S9000 M3", "G4 P2000", "G4 P2000"), "{}", posted.program);
     assert_eq!(words[0], words[3], "back to the tool's speed: {}", posted.program);
+
+    // The dwell of the change back runs above the pass's last point, not
+    // on the finished wall: the last Z word before its S line.
+    let lines: Vec<&str> = posted.program.lines().collect();
+    let back = lines.iter().enumerate().filter(|(_, l)| l.starts_with('S')).nth(2).expect("the change back").0;
+    let z = lines[..back]
+        .iter()
+        .rev()
+        .find_map(|l| l.split_whitespace().find_map(|w| w.strip_prefix('Z')).and_then(|v| v.parse::<f64>().ok()))
+        .expect("a Z before the change back");
+    assert!(z > pass_end + 1e-3, "the posted G4 after the pass stands at Z{z}, the pass ends at Z{pass_end}: {}", posted.program);
 }
 
 #[test]
@@ -109,7 +127,19 @@ fn absent_keeps_every_path_and_stamp_and_an_rpm_with_the_pass_off_is_inert() {
     op.params = params(true, Some(PASS_RPM));
     let (rpm_stamp, rpm) = (stamp(&world, &op), generate(&world, &op));
     assert_ne!(auto_stamp, rpm_stamp, "a stated rpm moves the stamp");
-    assert_eq!(auto.moves, rpm.moves, "the rpm changes no move");
+    // The rpm changes the link alone: the straight feed from the pass to
+    // the first line becomes the raster's own retract hop, so that the
+    // change back stands in air. The pass and the lines keep every move.
+    let (a, b) = (auto.moves.iter().rposition(in_pass).unwrap(), rpm.moves.iter().rposition(in_pass).unwrap());
+    assert_eq!((a, &auto.moves[..=a]), (b, &rpm.moves[..=b]), "the pass keeps its moves");
+    assert_eq!(auto.moves[a + 1].kind, MoveKind::Feed, "without the rpm the pass links straight: {:?}", auto.moves[a + 1]);
+    assert_eq!(rpm.moves[b + 1].kind, MoveKind::Rapid, "with the rpm the pass retracts: {:?}", rpm.moves[b + 1]);
+    assert!(rpm.moves.ends_with(&auto.moves[a + 2..]), "the lines keep their moves");
+    assert!(
+        rpm.notes.iter().any(|n| n.ends_with("retracts (the pass's own spindle speed changes in air)")),
+        "the note says why the link retracts: {:?}",
+        rpm.notes
+    );
     op.params = params(false, None);
     let (off_stamp, off) = (stamp(&world, &op), generate(&world, &op));
     op.params = params(false, Some(PASS_RPM));

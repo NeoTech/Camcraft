@@ -120,6 +120,7 @@ The table describes events, rather than a requirement to call every row.
 | Plasma THC lock | `onThcOff()` starts the height-control lock before its first motion. `onThcOn()` ends the lock after its last motion. Both hooks take no arguments. |
 | Plasma named signal | `onSignalOn()` starts the signal before its first motion. `onSignalOff()` ends it after its last motion. Both hooks take no arguments; the name is in `properties.Signal`. |
 | Waterjet jet | `onJetOn()` and `onJetOff()`: the jet opens before the next motion record and closes after the previous one, under the section's `WATERJET` header. |
+| `SPINDLE` | `onSpindleChange(rpm)`: the spindle speed changes inside an operation (the 3D Finish boundary pass's own rpm, then back to the section's speed). It runs before the next motion record. `rpm` is a finite positive number, and `properties.SpindleSpeed` holds the same speed. The script writes the S word and any wait for the speed. The engine refuses the operation by name when the script has no `onSpindleChange`. |
 | Program end | `onClose()` |
 
 Only literal `false` from `onCommand` filters that motion or cycle.

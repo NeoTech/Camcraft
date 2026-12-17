@@ -26,11 +26,19 @@ operation's rpm override) then cannot leave a stale number in a cached path.
 
 **3. Where the changes stand.** The pass's speed before the path's first
 cutting move (the plunge into the pass, so the spindle reaches the speed in
-air), and the operation's own before the move after the pass's last cutting
-move (the link to the first raster line). They are computed after the clip
-and the link certify, on the final moves. When the end of the pass cannot be
-found, the operation is refused by name instead of running the pass's speed
-into the raster.
+air), and the operation's own after the pass's retract: before the move
+after the first rapid past the pass's last cutting move, so the S word and
+its dwell stand off the surface (a dwell at the pass's last point would mark
+the finished wall, and the speed would change under load; review of #7505).
+The pass alone links to the first line by one straight feed where the sweep
+clears it, which leaves no such move; so a stated rpm makes the pass take the
+raster's own retract hop to the first line instead (`retract_link` of
+`parallel_with_boundary_plan`), and the boundary-pass note says why. Without
+an rpm the path keeps its straight link. The changes are computed after the
+clip and the link certify, on the final moves. When the end of the pass
+cannot be found, or a later step leaves the pass linked to the first raster
+line without a retract, the operation is refused by name instead of running
+the pass's speed into the raster or changing it on the surface.
 
 **4. The posts.** A new hook `onSpindleChange(rpm)`. Fanuc (`G4 P` in ms),
 LinuxCNC and Grbl (`G4 P` in seconds) write `S<rpm> M3` (M4 on a reversed
