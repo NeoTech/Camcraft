@@ -21,7 +21,7 @@ use flecs_ecs::prelude::{Entity, World};
 use super::mm;
 use crate::cl::{Move, MoveKind};
 use crate::model;
-use crate::operation::{self, OpParams, OpStatus, OpType};
+use crate::operation::{self, OpParams, OpStatus};
 use crate::setup;
 
 /// Two XY positions closer than this (mm) are the same hole - the
@@ -40,7 +40,7 @@ struct Starter {
     x: f64,
     y: f64,
     diameter: f64,
-    tip: f64,
+    floor: f64,
     milled: bool,
     by: String,
     tool: String,
@@ -79,8 +79,10 @@ fn descents(moves: &[Move]) -> Vec<Descent> {
 
 /// Keep the depths distinct. A wide counterbore must not take credit for
 /// a deeper entry served by a smaller hole.
-fn starters(world: &World, name: &str, target: Option<&String>) -> Vec<Starter> {
+fn starters(world: &World, name: &str, target: Option<&String>, need: f64) -> Vec<Starter> {
     let mut out = Vec::new();
+    let drills: Vec<_> =
+        crate::rest::named_drills_ahead(world, name, target.map(String::as_str)).collect();
     let mills = crate::rest::milled_ahead(world, name, target.map(String::as_str));
     for (n, e) in setup::operation_order(world) {
         if n == name {
@@ -93,11 +95,11 @@ fn starters(world: &World, name: &str, target: Option<&String>) -> Vec<Starter> 
             continue;
         }
         let by = model::operation_label(world, &n, &e);
-        let mut add = |x, y, tip, diameter, milled| {
+        let mut add = |x, y, floor, diameter, milled| {
             out.push(Starter {
                 x,
                 y,
-                tip,
+                floor,
                 diameter,
                 milled,
                 by: by.clone(),
@@ -108,18 +110,10 @@ fn starters(world: &World, name: &str, target: Option<&String>) -> Vec<Starter> 
             for h in operation::milled_holes::opened(std::slice::from_ref(mill)) {
                 add(h.at.x, h.at.y, h.tip, h.radius * 2.0, true);
             }
-        } else if op.params.kind() == OpType::Drill {
-            let Some(diameter) = model::find_by_name(world, &op.tool)
-                .and_then(|t| model::tool_of(world, &t))
-                .map(|t| t.diameter)
-                .filter(|d| d.is_finite() && *d > 0.0)
-            else {
-                continue;
-            };
-            if let Some(path) = model::toolpath_of(world, &e) {
-                for d in descents(&path.path.moves) {
-                    add(d.x, d.y, d.z, diameter, false);
-                }
+        } else if let Some((_, drill)) = drills.iter().find(|(source, _)| source == &n) {
+            let cone = drill.cone.unwrap_or(0.0).max(0.0);
+            for d in descents(&drill.moves) {
+                add(d.x, d.y, d.z + need * cone, drill.radius * 2.0, false);
             }
         }
     }
@@ -150,13 +144,23 @@ pub(super) fn render_predrilled(
         );
         return;
     };
-    let holes = starters(world, name, target);
+    let need = model::operation_of(world, entity)
+        .and_then(|op| model::find_by_name(world, &op.tool))
+        .and_then(|t| model::tool_of(world, &t))
+        .map_or(f64::INFINITY, |t| {
+            t.diameter * 0.5 + operation::ENTRY_CLEARANCE
+        });
+    let holes = starters(world, name, target, need);
     let entries: Vec<(Descent, &Starter)> = descents(&path.path.moves)
         .into_iter()
         .filter_map(|d| {
             holes
                 .iter()
-                .filter(|h| same(h.x, h.y, d.x, d.y) && h.tip <= d.z + 1e-9)
+                .filter(|h| {
+                    same(h.x, h.y, d.x, d.y)
+                        && h.diameter * 0.5 >= need - 1e-9
+                        && h.floor <= d.z + 1e-6
+                })
                 .max_by(|a, b| a.diameter.total_cmp(&b.diameter))
                 .map(|h| (d, h))
         })

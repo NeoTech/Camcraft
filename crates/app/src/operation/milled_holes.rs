@@ -28,15 +28,15 @@ const SAME_RADIUS: f64 = 1e-6;
 /// Slack (rad) on the full turn.
 const TURN_EPS: f64 = 1e-6;
 
-/// One milled round hole: its centre, its radius, and the lowest point
-/// of the cutter's tip on the outermost circle.
+/// One milled round hole: its centre, its radius, and the deepest plane
+/// at which the cutter covered the entire outermost circle.
 pub(crate) struct Opened {
     pub(crate) at: Point2,
     pub(crate) radius: f64,
     pub(crate) tip: f64,
 }
 
-/// One cutting XY arc: centre, radius, swept angle, lowest Z.
+/// One cutting XY arc: centre, radius, swept angle, highest Z.
 struct Turn {
     c: Point2,
     r: f64,
@@ -65,7 +65,9 @@ fn turn(m: &Move) -> Option<Turn> {
     let start = (p.y - arc.center.y)
         .atan2(p.x - arc.center.x)
         .rem_euclid(TAU);
-    let z = m.from.z.min(m.to.z);
+    // A descending arc covers its entire interval only down to its
+    // shallower endpoint. The finishing lap reaches the bore floor.
+    let z = m.from.z.max(m.to.z);
     (r.is_finite()
         && r > 0.0
         && sweep.is_finite()
@@ -103,6 +105,18 @@ fn full_turn<'a>(rim: impl Iterator<Item = &'a Turn>) -> bool {
     missing + (TAU - covered_to) <= TURN_EPS
 }
 
+/// Coverage increases monotonically toward the top. Find the deepest
+/// complete rim, without lending a shallow lap's width to a deeper
+/// partial turn. A helical pass contributes each completed arc.
+fn full_depth(mut rim: Vec<&Turn>) -> Option<f64> {
+    rim.sort_unstable_by(|a, b| a.z.total_cmp(&b.z));
+    let first = rim.partition_point(|t| {
+        let n = rim.partition_point(|arc| arc.z <= t.z);
+        !full_turn(rim[..n].iter().copied())
+    });
+    rim.get(first).map(|t| t.z)
+}
+
 /// Every round hole the milling operations ahead opened.
 pub(crate) fn opened(milled: &[MilledAhead]) -> Vec<Opened> {
     let mut out = Vec::new();
@@ -127,9 +141,10 @@ pub(crate) fn opened(milled: &[MilledAhead]) -> Vec<Opened> {
                     .filter(|t| (c.x - t.c.x).hypot(c.y - t.c.y) <= SAME_CENTRE)
             };
             let outer = about().map(|t| t.r).fold(0.0_f64, f64::max);
-            let rim = || about().filter(|t| t.r >= outer - SAME_RADIUS);
-            let tip = rim().map(|t| t.z).fold(f64::INFINITY, f64::min);
-            if full_turn(rim()) && tip.is_finite() && (outer + op.radius).is_finite() {
+            let rim = about().filter(|t| t.r >= outer - SAME_RADIUS).collect();
+            if let Some(tip) = full_depth(rim)
+                && (outer + op.radius).is_finite()
+            {
                 // `+ 0.0`: a centre of -0.0 is named as 0.000.
                 out.push(Opened {
                     at: Point2::new(c.x + 0.0, c.y + 0.0),

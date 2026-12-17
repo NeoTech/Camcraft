@@ -205,6 +205,72 @@ pub(super) fn rough3d<'a>(
     proved_holes(drills, milled, tool_r, prior(), posed)
 }
 
+/// The planner and stock proof work in the generation frame. Match
+/// each note once to its original centre before turning it back to Setup
+/// coordinates. Do not rotate the rounded text or feed a replacement
+/// back into a second match when one centre rotates onto another.
+pub(super) fn setup_notes(
+    notes: &mut [String],
+    yaw: super::wcs_yaw::WcsYaw,
+    drills: &[DrillAhead],
+    milled: &[MilledAhead],
+    approach: &Approach,
+) {
+    use crate::geometry::Point3;
+    let xy = |p: Point2| format!("({:.3}, {:.3})", p.x, p.y);
+    let mut labels = std::collections::HashMap::new();
+    let centres = drilled(drills).into_iter().map(|d| d.at).chain(
+        milled
+            .iter()
+            .flat_map(|op| &op.moves)
+            .filter_map(|m| m.arc.map(|a| a.center)),
+    );
+    for at in centres {
+        let p = yaw.exit_point(Point3::new(at.x, at.y, 0.0));
+        let setup = xy(Point2::new(p.x + 0.0, p.y + 0.0));
+        labels.insert(xy(at), setup.clone());
+        labels.insert(xy(Point2::new(at.x + 0.0, at.y + 0.0)), setup);
+    }
+    if let Some(h) = approach.typed_hole {
+        labels.insert(xy(yaw.enter_xy(h.at())), xy(h.at()));
+    }
+    for n in notes {
+        for prefix in [
+            "entry: the milled hole at ",
+            "entry: the drilled hole at ",
+            "entry: down the pre-drilled hole at ",
+        ] {
+            if let Some(tail) = n.strip_prefix(prefix)
+                && let Some((at, rest)) = tail.split_once(')')
+                && let Some(label) = labels.get(&format!("{at})"))
+            {
+                *n = format!("{prefix}{label}{rest}");
+                break;
+            }
+        }
+    }
+}
+
+/// A strict planner refusal discards the path. Keep the candidate
+/// location, width and available depth with the level-specific reason.
+pub(super) fn with_limits(
+    err: crate::machining2d::GenError,
+    notes: &[String],
+) -> crate::machining2d::GenError {
+    err.map_msg(|mut why| {
+        if why.contains(camcraft_motion::approach::PREDRILLED_ONLY_REFUSAL) {
+            for n in notes
+                .iter()
+                .filter(|n| n.starts_with("entry: the milled hole at "))
+            {
+                why.push_str(". ");
+                why.push_str(n.strip_prefix("entry: ").unwrap_or(n));
+            }
+        }
+        why
+    })
+}
+
 /// The notes laid on the generated path, each once.
 pub(super) fn say(path: &mut Toolpath, notes: Vec<String>) {
     for n in notes {

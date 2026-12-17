@@ -53,15 +53,35 @@ const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 /// the meridian law reads it without the column grid (the prior plan's
 /// facing-only rule is unchanged).
 pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<DrillAhead> {
+    named_drills_ahead(world, name, setup)
+        .map(|(_, drill)| drill)
+        .collect()
+}
+
+/// Preserve source identity on the setup sheet, including the same drill
+/// point convention used to limit the generation depth.
+pub(crate) fn named_drills_ahead(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+) -> impl Iterator<Item = (String, DrillAhead)> {
     ahead_of(world, name, setup, true)
         .into_iter()
         .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
-        .map(|a| DrillAhead {
-            radius: a.radius,
-            cone: if a.flat_drill { None } else { a.cone.or(Some(STANDARD_POINT_COT)) },
-            moves: a.moves,
+        .map(|a| {
+            (
+                a.name,
+                DrillAhead {
+                    radius: a.radius,
+                    cone: if a.flat_drill {
+                        None
+                    } else {
+                        a.cone.or(Some(STANDARD_POINT_COT))
+                    },
+                    moves: a.moves,
+                },
+            )
         })
-        .collect()
 }
 
 /// A Bore or Circular operation ahead that has cut
