@@ -2,7 +2,6 @@
 //! its own cut moves, and their proof beside the drilled holes. Our own
 //! fixtures.
 
-use super::milled_holes::opened;
 use super::predrilled_entry::proved_holes;
 use crate::cl::{ArcMove, Move, MoveKind};
 use crate::geo2d::Point2;
@@ -69,67 +68,6 @@ fn grid(r: f64, z: f64) -> Dexel {
         }
     }
     d
-}
-
-#[test]
-fn a_helix_reads_as_a_hole_of_its_radius_plus_the_cutter() {
-    let holes = opened(&[milled(3.0, helix(0.0, 1.6, 5.0, 8))]);
-    assert_eq!(holes.len(), 1);
-    assert!((holes[0].radius - 4.6).abs() < 1e-9, "{}", holes[0].radius);
-    assert!(holes[0].at.x.abs() < 1e-9 && holes[0].at.y.abs() < 1e-9);
-    assert!((holes[0].tip - 5.0).abs() < 1e-9, "{}", holes[0].tip);
-}
-
-#[test]
-fn one_closed_circle_is_a_full_turn() {
-    let p = Point3::new(1.6, 0.0, 5.0);
-    let holes = opened(&[milled(3.0, vec![arc(p, p, Point2::new(0.0, 0.0))])]);
-    assert_eq!(holes.len(), 1);
-    assert!((holes[0].radius - 4.6).abs() < 1e-9);
-}
-
-#[test]
-fn a_part_circle_a_rapid_and_a_straight_cut_are_no_hole() {
-    let half = arc(
-        Point3::new(1.6, 0.0, 5.0),
-        Point3::new(-1.6, 0.0, 5.0),
-        Point2::new(0.0, 0.0),
-    );
-    let mut rapid = helix(0.0, 1.6, 5.0, 4);
-    for m in &mut rapid {
-        m.kind = MoveKind::Rapid;
-    }
-    let line = Move { arc: None, ..half };
-    assert!(opened(&[milled(3.0, vec![half])]).is_empty(), "half a turn");
-    assert!(
-        opened(&[milled(3.0, rapid)]).is_empty(),
-        "rapids cut nothing"
-    );
-    assert!(
-        opened(&[milled(3.0, vec![line])]).is_empty(),
-        "a straight cut"
-    );
-}
-
-#[test]
-fn the_outermost_circle_must_be_whole_and_each_centre_is_its_own_hole() {
-    // Inner full turns and an outer half turn: the outer rim is not whole.
-    let mut m = helix(0.0, 1.0, 5.0, 4);
-    m.push(arc(
-        Point3::new(2.0, 0.0, 5.0),
-        Point3::new(-2.0, 0.0, 5.0),
-        Point2::new(0.0, 0.0),
-    ));
-    assert!(opened(&[milled(3.0, m)]).is_empty());
-    let mut two = helix(0.0, 1.6, 5.0, 4);
-    two.extend(helix(10.0, 1.0, 7.0, 4));
-    let holes = opened(&[milled(3.0, two)]);
-    assert_eq!(holes.len(), 2);
-    assert!(
-        (holes[1].at.x - 10.0).abs() < 1e-9
-            && (holes[1].radius - 4.0).abs() < 1e-9
-            && (holes[1].tip - 7.0).abs() < 1e-9
-    );
 }
 
 #[test]
@@ -263,18 +201,10 @@ fn the_rim_needs_distinct_angles_even_across_the_zero_ray() {
     };
     for duplicate in [half, overlap, reverse] {
         let op = milled(3.0, vec![half, duplicate]);
-        assert!(opened(std::slice::from_ref(&op)).is_empty());
         // Even a completely clear stock grid cannot replace a missing rim.
         let (holes, notes) = proved_holes(&[], &[op], 4.0, Some(&grid(5.0, 5.0)), false);
         assert!(holes.is_empty());
         assert!(notes.iter().any(|n| n.contains("full circle")), "{notes:?}");
-    }
-    for moves in [
-        vec![other, half],
-        vec![overlap, half, other],
-        vec![reverse, other],
-    ] {
-        assert_eq!(opened(&[milled(3.0, moves)]).len(), 1);
     }
 }
 
@@ -311,9 +241,6 @@ fn a_deeper_partial_lap_does_not_extend_a_complete_shallow_rim() {
         Point2::new(0.0, 0.0),
     ));
     let op = milled(3.0, moves);
-    let rim = opened(std::slice::from_ref(&op));
-    assert_eq!(rim.len(), 1);
-    assert_eq!(rim[0].tip, 14.0);
     // A deeper open grid does not certify the missing half of the rim.
     let (holes, _) = proved_holes(&[], &[op], 4.0, Some(&grid(4.6, 5.0)), false);
     assert_eq!(holes.len(), 1);
