@@ -311,6 +311,17 @@ pub const PREDRILLED_ONLY_NEEDS_ENTRY: &str =
     "pre-drilled only needs pre-drilled entry - turn pre-drilled entry on, or turn pre-drilled only off";
 
 impl OpParams {
+    /// Keep starter collection and the dependent operation's stamp in sync.
+    pub(super) fn reads_starters(&self) -> bool {
+        matches!(
+            self,
+            Self::Pocket { .. }
+                | Self::Pocket3D { .. }
+                | Self::Adaptive2D { .. }
+                | Self::Slot { .. }
+        ) && self.links().is_some_and(|l| l.approach.predrilled)
+    }
+
     /// "Pre-drilled only" where it would be a silently dropped choice:
     /// on a kind other than the 2-D Pocket, or without pre-drilled entry.
     pub(crate) fn predrilled_only_refusal(&self) -> Option<&'static str> {

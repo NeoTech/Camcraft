@@ -106,11 +106,16 @@ impl MilledAhead {
     }
 }
 
-/// Every Bore and Circular operation ahead of `name` in its setup that
-/// has cut. Keep unsupported tools for diagnostics only.
-pub fn milled_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<MilledAhead> {
+/// The same eligibility and program order feed generation and its stamp.
+/// The stamp reads only tool metadata, never copies cached moves.
+fn starter_mills(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+    with_moves: bool,
+) -> impl Iterator<Item = MilledAhead> {
     use crate::operation::OpType;
-    ahead_of(world, name, setup, true)
+    ahead_of(world, name, setup, with_moves)
         .into_iter()
         .filter(|a| a.cut && matches!(a.kind, OpType::Bore | OpType::Circular))
         .map(|a| MilledAhead {
@@ -119,5 +124,27 @@ pub fn milled_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Mille
             radius: a.radius,
             moves: a.moves,
         })
-        .collect()
+}
+
+/// Every Bore and Circular operation ahead of `name` in its setup that
+/// has cut. Keep unsupported tools for diagnostics only.
+pub fn milled_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<MilledAhead> {
+    starter_mills(world, name, setup, true).collect()
+}
+
+/// The prior digest already records the order, paths and diameters.
+/// Only consumers of starter holes need to know which of these cutters
+/// are flat end mills (#6483). With none eligible the stamp is unchanged.
+pub(crate) fn stamp_starters(
+    h: &mut impl std::hash::Hasher,
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+) {
+    for (index, mill) in starter_mills(world, name, setup, false).enumerate() {
+        if mill.flat {
+            h.write_u8(b'M');
+            h.write_u64(index as u64);
+        }
+    }
 }

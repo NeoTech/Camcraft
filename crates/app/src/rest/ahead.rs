@@ -202,14 +202,6 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
         h.write_u64(a.path);
         h.write(&a.radius.to_bits().to_le_bytes());
         h.write_u8(u8::from(a.ball));
-        // A change of tool kind can remove a starter hole even at the
-        // same diameter and with the same cached path (#6483).
-        if matches!(
-            a.kind,
-            crate::operation::OpType::Bore | crate::operation::OpType::Circular
-        ) {
-            h.write_u8(u8::from(a.flat_mill));
-        }
         // The cone's slope is part of the atom the grid depends
         // on, so a re-coned chamfer mill churns the stamp.
         match a.cone {

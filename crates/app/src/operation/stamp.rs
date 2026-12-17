@@ -504,6 +504,9 @@ fn stamp_full(
         h.write_u8(b'R');
         h.write_u64(digest);
     }
+    if params.reads_starters() {
+        crate::rest::stamp_starters(&mut h, world, op_name, setup);
+    }
     super::tap_pair::stamp_into(&mut h, world, op_name, tool_name, params, setup); // #6125
     // M3.2 B what-the-program-clamps-to is deliberately NOT here.
     // Workholding - user fixtures and the machine-derived table and
