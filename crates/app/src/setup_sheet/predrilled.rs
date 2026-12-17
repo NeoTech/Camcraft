@@ -140,7 +140,7 @@ pub(super) fn render_predrilled(
         .flatten();
     let Some(path) = current else {
         out.push_str(
-            "      PRE-DRILLED ENTRY: drill the entry holes before this operation runs\n      ! the entry positions are not known - the toolpath is not current; generate the operation\n",
+            "      PRE-DRILLED ENTRY: make the entry holes before this operation runs\n      ! the entry positions are not known - the toolpath is not current; generate the operation\n",
         );
         return;
     };
@@ -167,7 +167,7 @@ pub(super) fn render_predrilled(
         .collect();
     if entries.is_empty() {
         out.push_str(
-            "      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled hole - the entry of the operation stands\n",
+            "      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled or milled hole - the entry of the operation stands\n",
         );
         return;
     }

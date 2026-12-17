@@ -219,6 +219,14 @@ pub(super) fn setup_notes(
     use crate::geometry::Point3;
     let xy = |p: Point2| format!("({:.3}, {:.3})", p.x, p.y);
     let mut labels = std::collections::HashMap::new();
+    // Two distinct points can round to the same planner text but to
+    // different Setup coordinates. Never choose between them by order.
+    let mut record = |planned: String, setup: String| {
+        let label = labels.entry(planned).or_insert_with(|| Some(setup.clone()));
+        if label.as_ref() != Some(&setup) {
+            *label = None;
+        }
+    };
     let centres = drilled(drills).into_iter().map(|d| d.at).chain(
         milled
             .iter()
@@ -228,11 +236,11 @@ pub(super) fn setup_notes(
     for at in centres {
         let p = yaw.exit_point(Point3::new(at.x, at.y, 0.0));
         let setup = xy(Point2::new(p.x + 0.0, p.y + 0.0));
-        labels.insert(xy(at), setup.clone());
-        labels.insert(xy(Point2::new(at.x + 0.0, at.y + 0.0)), setup);
+        record(xy(at), setup.clone());
+        record(xy(Point2::new(at.x + 0.0, at.y + 0.0)), setup);
     }
     if let Some(h) = approach.typed_hole {
-        labels.insert(xy(yaw.enter_xy(h.at())), xy(h.at()));
+        record(xy(yaw.enter_xy(h.at())), xy(h.at()));
     }
     for n in notes {
         for prefix in [
@@ -242,9 +250,11 @@ pub(super) fn setup_notes(
         ] {
             if let Some(tail) = n.strip_prefix(prefix)
                 && let Some((at, rest)) = tail.split_once(')')
-                && let Some(label) = labels.get(&format!("{at})"))
             {
-                *n = format!("{prefix}{label}{rest}");
+                *n = match labels.get(&format!("{at})")) {
+                    Some(Some(label)) => format!("{prefix}{label}{rest}"),
+                    _ => format!("{prefix}an unresolved Setup position (rounded generation XY {at})){rest}"),
+                };
                 break;
             }
         }
