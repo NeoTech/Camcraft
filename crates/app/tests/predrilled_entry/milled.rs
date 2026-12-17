@@ -359,42 +359,5 @@ fn the_sheet_reports_the_bore_when_the_wider_drill_only_reached_the_floor_at_its
 #[path = "milled_replay.rs"]
 mod replay;
 
-#[test]
-fn narrowing_the_bore_invalidates_the_pocket_and_refuses_strict_regeneration() {
-    use camcraft_app::operation::{OpStatus, status_of};
-
-    let (world, mut h) = world();
-    create(&world, &mut h, "B1", "EM-0400-2FL", bore(3.0));
-    generate(&world, &mut h, "B1");
-    let params = only(waterline(pocket(true)));
-    create(&world, &mut h, "P1", "EM-0400-2FL", params);
-    let path = generate(&world, &mut h, "P1");
-    assert_eq!(centre_plunges(&path), vec![16.0, FLOOR]);
-    let pocket = model::find_by_name(&world, "P1").expect("pocket");
-    let edit = EditOperationParams::new(&world, "B1", bore(2.05)).expect("narrow the bore");
-    h.execute(&world, edit);
-    // The pocket depends on the cached moves, which change at regeneration.
-    let opener = model::find_by_name(&world, "B1").expect("bore");
-    assert_eq!(status_of(&world, &opener), OpStatus::Stale);
-    let error = posting::program_ops(&world).expect_err("stale bore");
-    assert!(
-        error.contains("B1: inputs moved since generation"),
-        "{error}"
-    );
-    generate(&world, &mut h, "B1");
-    assert_eq!(status_of(&world, &pocket), OpStatus::Stale);
-    let error = posting::program_ops(&world).expect_err("stale pocket");
-    assert!(
-        error.contains("P1: inputs moved since generation"),
-        "{error}"
-    );
-    let why = GenerateOperation::new(&world, "P1")
-        .err()
-        .expect("narrow bore must refuse the plunge")
-        .to_string();
-    assert!(
-        why.contains("entry refused: pre-drilled only is on") && why.contains("4.100 mm across"),
-        "{why}"
-    );
-    assert_eq!(status_of(&world, &pocket), OpStatus::Stale);
-}
+#[path = "milled_edits.rs"]
+mod edits;
