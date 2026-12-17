@@ -1179,6 +1179,13 @@ pub(crate) fn op_streams_through(
         let (name, e) = (&unit.name, &unit.entity);
         let op = model::operation_of(world, e)
             .ok_or_else(|| format!("{name}: lost its operation"))?;
+        // #6481: a controller blend can round the corner between an air
+        // plunge and its lead, or leave material in a column credited here.
+        if op.params.links().is_some_and(|l| l.approach.air_only)
+            && crate::setup_post_options::of(world, op.setup.as_deref()).smoothing
+        {
+            return Err(format!("{name}: turn off setup smoothing before posting. Air Only requires the proved entry path"));
+        }
         let cache = model::toolpath_of(world, e)
             .ok_or_else(|| format!("{name}: lost its toolpath"))?;
         if let OpParams::WireContour(p) = &op.params {

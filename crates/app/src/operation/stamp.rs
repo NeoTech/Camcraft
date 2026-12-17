@@ -321,6 +321,11 @@ fn stamp_full(
         h.write_u8(b'R');
         h.write_u64(digest);
     }
+    // #6481: a change to controller compensation or an unsupported
+    // cutter can withdraw prior credit even if its CL did not change.
+    if params.links().is_some_and(|l| l.approach.air_only) {
+        h.write_u8(u8::from(super::drill_prior::air_prior_supported(world, op_name, setup)));
+    }
     super::tap_pair::stamp_into(&mut h, world, op_name, tool_name, params, setup); // #6125
     // M3.2 B what-the-program-clamps-to is deliberately NOT here.
     // Workholding - user fixtures and the machine-derived table and

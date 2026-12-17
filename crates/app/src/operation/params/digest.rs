@@ -286,6 +286,10 @@ impl OpParams {
                 if a.predrilled_only {
                     h.write_u8(0xCF);
                 }
+                // A cached path without this proof cannot serve Air only.
+                if a.air_only {
+                    h.write_u8(0xDC);
+                }
                 // #3745: the approach distance outside the stock - bytes
                 // only when it differs from the default, so every earlier
                 // approach keeps its digest.
