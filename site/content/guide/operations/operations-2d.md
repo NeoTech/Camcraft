@@ -1127,8 +1127,9 @@ uncut), a flat end mill or bull-nose on a round floor, a floor radius
 smaller than the ball radius, a floor radius smaller than half the slot
 width, and a slot too shallow for its round floor.
 
-With **Entry positions (pre-drilled)** on, a Slot can plunge through a
-hole opened by an earlier Drill, Bore or Circular operation in the setup.
+With **Entry positions (pre-drilled)** on, a Slot plunges down a hole
+if an earlier Drill, Bore or Circular operation in the setup opened it
+and the tool has enough clearance to reach the level.
 Otherwise your chosen Entry method applies and a note explains why.
 See [Pre-drilled entry](#pre-drilled-entry).
 
