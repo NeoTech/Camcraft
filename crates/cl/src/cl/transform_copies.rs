@@ -79,6 +79,7 @@ fn append(mut joined: Toolpath, next: Toolpath, link_z: f64) -> Toolpath {
         c.last = c.last.saturating_add(base);
         c
     }));
+    joined.spindle.extend(next.spindle.into_iter().map(|c| crate::cl::SpindleChange { at: c.at.saturating_add(base), ..c }));
     joined.breaks.extend(next.breaks);
     joined.skipped = joined.skipped.saturating_add(next.skipped);
     for note in next.notes {

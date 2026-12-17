@@ -62,6 +62,11 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
     if !t.all_finite() {
         return Err("path carries a non-finite coordinate".into());
     }
+    // #6684: the line grammar has no spindle change; dropping one would
+    // run the boundary pass at the tool's speed without a word.
+    if !t.spindle.is_empty() {
+        return Err("path changes the spindle speed inside the operation, which the CL text cannot state".into());
+    }
     let version = if !t.is_prismatic() {
         4
     } else if t.plasma.is_some() {

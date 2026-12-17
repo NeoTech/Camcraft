@@ -165,6 +165,7 @@ mod thread_infeed_dto;
 pub use thread_infeed_dto::{DepthScheduleDto, InfeedMethodDto, ThreadInfeedDto};
 pub use thread_dto::{PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPassesDto};
 mod touch_dto;
+mod spindle_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
 // #6509: the Trace's edge-follow record and its v98 step.

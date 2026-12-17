@@ -135,6 +135,7 @@ fn finish_top_op() -> Operation {
         picks: Default::default(),
         boundary_pass: false,
         boundary_feed: None,
+        boundary_rpm: None,
     };
     Operation {
         tool: TOOL.into(),

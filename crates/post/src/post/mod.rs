@@ -75,6 +75,7 @@ pub mod arc_guard;
 pub mod cut_resume;
 mod repeat_move;
 pub mod section_mode;
+mod spindle_change;
 pub mod table_station;
 pub mod tap_hand;
 pub mod tilt_chain;
@@ -515,6 +516,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     if d.probe_result.is_some() && touches.is_empty() {
         out.push(Record::Warn { text: "probing: the probe path carries no touch - refused".into() });
     }
+    // #6684: the spindle speed changes inside the operation.
+    let spindle = spindle_change::trusted(t, d.op_name, &mut out);
+    let mut si = 0usize;
     let order = program::program_order(t, &mut out);
     let anchors: Vec<usize> = order.iter().map(|(mi, _, _)| *mi).collect();
     let mut lit_next = 0usize;
@@ -529,6 +533,10 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         // #4583: the THC locks and signals that open at this move.
         if let Some(p) = plasma.filter(|_| k == 0 || anchors[k - 1] < mi) {
             out.extend(cnc_signal::signals_at(p, mi, false).into_iter().map(Record::Signal));
+        }
+        while si < spindle.len() && spindle[si].at <= mi {
+            out.push(spindle_change::record(&spindle[si], d.rpm, d.op_name));
+            si += 1;
         }
         while ci < cycles.len() && cycles[ci].first_move <= mi {
             out.push(Record::Cycle(cycles[ci].clone()));

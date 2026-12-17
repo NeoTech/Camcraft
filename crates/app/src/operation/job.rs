@@ -230,6 +230,14 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // Loaded Left/Right rows cannot fall back to ordinary solid contouring.
     super::contour_chain_rows::generation_check(world, &op.src, &op.params)?;
     let setup = op.setup.as_deref();
+    // #6684: the boundary pass's own rpm outside the mounted machine's
+    // spindle range is refused here, in the machine check's words.
+    if let Some(rpm) = super::finish3d_boundary::rpm(&op.params)
+        && let Some(m) = crate::machine::of_setup(world, setup).1
+        && let Some(why) = crate::machine::spindle_change_problem(&m, op_name, rpm)
+    {
+        return Err(GenError::Invalid(why));
+    }
     // #326: an op this slice has not verified in an aligned setup is
     // refused by name here, at the one door every generation passes -
     // never cut in the unaligned frame.

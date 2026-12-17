@@ -28,6 +28,7 @@ fn dive(z0: f64, z1: f64) -> Toolpath {
         breaks: Vec::new(),
         plasma: None,
         skipped: 0,
+        spindle: Vec::new(),
     }
 }
 
@@ -97,6 +98,7 @@ fn feed_dive(z0: f64, z1: f64) -> Toolpath {
         breaks: Vec::new(),
         plasma: None,
         skipped: 0,
+        spindle: Vec::new(),
     }
 }
 
@@ -199,6 +201,7 @@ fn pass_in_front(x0: f64) -> Toolpath {
         breaks: Vec::new(),
         plasma: None,
         skipped: 0,
+        spindle: Vec::new(),
     }
 }
 

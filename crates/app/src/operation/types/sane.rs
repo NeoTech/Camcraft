@@ -605,6 +605,7 @@ impl OpParams {
                 fill_openings,
                 chord_tolerance,
                 boundary_feed,
+                boundary_rpm,
                 stepdown,
                 ..
             } => {
@@ -616,6 +617,8 @@ impl OpParams {
                     // #5591: a stated boundary feed is a feed - finite and
                     // positive, or absent (the operation's feed).
                     && boundary_feed.is_none_or(pos)
+                    // #6684: a stated boundary rpm is a speed.
+                    && boundary_rpm.is_none_or(pos)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
                     && stepover.is_none_or(pos)
                     // #4627: a stated chord tolerance is a spacing like

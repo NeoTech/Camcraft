@@ -318,6 +318,7 @@ fn finish_parallel() -> OpParams {
         picks: Default::default(),
         boundary_pass: false,
         boundary_feed: None,
+        boundary_rpm: None,
     }
 }
 

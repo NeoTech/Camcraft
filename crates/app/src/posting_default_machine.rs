@@ -195,6 +195,12 @@ pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, En
             }
         }
         let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        // #6684: each spindle change inside the operation, judged like the tool's rpm.
+        for rpm in cache.path.spindle.iter().filter_map(|c| c.rpm) {
+            if let Some(msg) = crate::machine::spindle_change_problem(m, name, rpm) {
+                say(msg);
+            }
+        }
         for (i, mv) in cache.path.moves.iter().enumerate() {
             let Some(feed) = mv.feed else { continue };
             let d = [mv.to.x - mv.from.x, mv.to.y - mv.from.y, mv.to.z - mv.from.z];

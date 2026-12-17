@@ -28,6 +28,7 @@ function onCyclePoint() {}
 function onCycleEnd() {}
 function onDwell() {}
 function onSpindleSpeed() {}
+function onSpindleChange() {}
 function onRadiusCompensation() {}
 function onThreadCycle() {}
 function onThreadCycleEnd() {}

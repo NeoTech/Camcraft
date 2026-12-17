@@ -57,6 +57,9 @@ mod shaped_waterline;
 // #5591: the 3D Finish boundary pass, on the shared Do-not-touch plate.
 #[path = "operations/finish3d_boundary_pass.rs"]
 mod finish3d_boundary_pass;
+// #6684: the boundary pass's own spindle speed.
+#[path = "operations/finish3d_boundary_rpm.rs"]
+mod finish3d_boundary_rpm;
 #[allow(dead_code)] // the shared support module; the boundary pass uses its plate, not each helper
 #[path = "do_not_touch_support/mod.rs"]
 mod do_not_touch_support;
@@ -4269,6 +4272,7 @@ fn finish_params(top_z: f64, bottom_z: f64, tolerance: f64) -> OpParams {
         picks: Default::default(),
         boundary_pass: false,
         boundary_feed: None,
+        boundary_rpm: None,
     }
 }
 
