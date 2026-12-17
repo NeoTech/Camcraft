@@ -58,7 +58,6 @@ pub(crate) fn zones_for_op(world: &World, op: &Operation, op_name: &str) -> Vec<
                 &mut job.slot_bound,
                 &mut job.prior,
                 &mut job.drills_ahead,
-                &mut job.milled_ahead,
                 &mut job.keep_parts,
                 &mut job.neighbour_parts,
                 &mut job.area,
@@ -67,6 +66,10 @@ pub(crate) fn zones_for_op(world: &World, op: &Operation, op_name: &str) -> Vec<
             .is_err()
     {
         return Vec::new();
+    }
+    if let Some(yw) = yaw {
+        // Match the starter-hole frame used by generation.
+        yw.enter_milled(&mut job.milled_ahead);
     }
     let area_ctx = match job.area.take().transpose() {
         Ok(a) => a,

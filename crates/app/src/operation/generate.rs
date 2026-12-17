@@ -329,12 +329,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 &mut slot_bound,
                 &mut prior,
                 &mut drills_ahead,
-                &mut milled_ahead,
                 &mut keep_parts,
                 &mut neighbour_parts,
                 &mut area,
                 &mut params,
             )?;
+            // #6483: keep milled openings aligned with the drills in enter.
+            yw.enter_milled(&mut milled_ahead);
             Some((yw, saved))
         }
         None => None,

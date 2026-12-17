@@ -218,7 +218,22 @@ pub(crate) fn op_applies(kind: crate::machine::Kind, params: &OpParams) -> bool 
     }
 }
 
+fn rotate_moves(r: &Rot2, moves: &mut [Move]) {
+    for m in moves {
+        *m = r.mv_xy(m);
+    }
+}
+
 impl WcsYaw {
+    /// Carry Bore and Circular into the same frame as the drills in
+    /// [`Self::enter`]. Call both before reading any starter holes.
+    pub(super) fn enter_milled(self, milled: &mut [crate::rest::MilledAhead]) {
+        let r = Rot2::new(self.origin, -self.yaw_rad);
+        for op in milled {
+            rotate_moves(&r, &mut op.moves);
+        }
+    }
+
     /// Read active Z-yaw from the setup's WCS when eligible for this operation.
     pub(super) fn from_world(world: &World, setup: Option<&str>, kind: crate::machine::Kind, params: &OpParams) -> Option<Self> {
         if !op_applies(kind, params) {
@@ -263,8 +278,7 @@ impl WcsYaw {
         drive_chains: &mut Option<Result<Vec<Vec<Point3>>, GenError>>,
         slot_bound: &mut Option<Result<SlotBound, GenError>>,
         prior: &mut Option<Result<Arc<crate::rest::PriorState>, GenError>>,
-        drills_ahead: &mut [crate::rest::DrillAhead],
-        milled_ahead: &mut [crate::rest::MilledAhead],
+        drills_ahead: &mut Vec<crate::rest::DrillAhead>,
         keep_parts: &mut Vec<Triangle>,
         neighbour_parts: &mut Vec<Triangle>,
         area: &mut Option<Result<AreaCtx, GenError>>,
@@ -321,14 +335,8 @@ impl WcsYaw {
             let rot_dex = dex.rotated_z_conservative(o2, -self.yaw_rad)?;
             *ps = Arc::new(crate::rest::PriorState { grid: Some(rot_dex), digest: ps.digest });
         }
-        for moves in drills_ahead
-            .iter_mut()
-            .map(|d| &mut d.moves)
-            .chain(milled_ahead.iter_mut().map(|b| &mut b.moves))
-        {
-            for m in moves {
-                *m = r.mv_xy(m);
-            }
+        for d in drills_ahead {
+            rotate_moves(&r, &mut d.moves);
         }
         if let Some(Ok(ctx)) = area {
             if let Some(s) = &mut ctx.stock {
