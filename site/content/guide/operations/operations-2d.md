@@ -601,10 +601,10 @@ Each missed corner is named once, even across several levels. The
 material remains at that corner. Inspect the path and change the tool,
 boundary or relief choice as needed; regenerate and verify before posting.
 
-**Entry positions (pre-drilled)** (Lead in / Lead out tab): the switch's
-hover text says that the tool plunges straight down a pre-drilled hole
-from an earlier drilling operation in this setup when the hole clears the
-tool to that level; other levels keep the Entry method above it.
+On the **Lead in / Lead out** tab, turn on **Entry positions (pre-drilled)**
+to plunge through a hole opened by an earlier Drill, Bore or Circular
+operation in the same setup. See [Pre-drilled entry](#pre-drilled-entry)
+for clearance and depth requirements.
 
 **Edit-time tool fit warning:** when a 2D Pocket's tool has no position
 inside the exact region that Generate will cut (after subtracting tool
@@ -688,20 +688,29 @@ under about 84 degrees). 3D Pocket reads the same law on its picked faces.
 
 ### Pre-drilled entry
 
-With **Entry positions (pre-drilled)** on, the 2D Pocket, 2D Adaptive,
-3D Pocket and Slot plunge straight down a hole that a Drill operation
-ahead of them in the same setup made. Any other kind refuses the switch by
-name. The hole is used only when it is proved:
+With **Entry positions (pre-drilled)** on, 2D Pocket, 2D Adaptive,
+3D Pocket and Slot can plunge straight down a starter hole. CamCraft
+checks the cuts made earlier in the same setup.
 
-- the drilled hole is at least the tool diameter plus 0.1 mm on each side;
-- the stock left by the program ahead is open under the tool disc, down to
-  the level that is entered;
-- the cone of the drill point counts only where it is wider than the disc.
+- **Drill** supplies the hole centre and drill diameter. The drill point
+  limits how deep the tool can go with clearance.
+- **Bore** and **Circular** must use a flat end mill. Its cutting arcs
+  must cover the whole outer circle around the hole centre. Cutting the
+  same half twice leaves a gap. A path made of straight segments does
+  not qualify. The hole diameter equals the diameter of the cutter's
+  circular path plus the cutter diameter. A pilot hole is optional.
 
-An unproved hole is never read as air. Where no hole is proved (no Drill
-ahead, a drill too narrow, a hole that stops above the level, a tool that
-is not centre-cutting, a 3+2 pose), the Entry method that you chose
-stands, and a note on the path says why.
+The hole must give at least 0.1 mm clearance on each side of the tool.
+CamCraft also checks that the stock left by earlier operations is clear
+under the tool and its clearance down to the entry level. For example, an
+8 mm tool needs at least 8.2 mm. A 3 mm pilot enlarged to 9.2 mm by a
+6 mm end mill meets the width requirement. If only the pilot reaches the
+next level, the 8 mm tool cannot enter there through that hole.
+
+If no hole qualifies, the path keeps your chosen Entry method and a note
+explains why. This also applies to a tool that is not centre-cutting or
+a 3+2 pose. With **Pre-drilled only** on, 2D Pocket refuses a level that
+has no usable hole. A hole opened by a pocket is not detected.
 
 - **2D Pocket:** the proved hole that the cut can leave is used; each level
   plunges down it.
@@ -721,7 +730,7 @@ stands, and a note on the path says why.
   plan without crossing a planned pass. **Pass starts at** Inside or
   Outside, and the levels that an HSM plan serves, keep their own entry.
 
-**A typed entry point (2D Pocket).** A hole that no Drill made can be
+**A typed entry point (2D Pocket).** A hole that CamCraft cannot detect can be
 stated by hand, through MCP `edit_operation` with
 `links.approach.predrilled_point` (`x`, `y`, `diameter`, `bottom_z` and
 `hole_exists`). The point is accepted only with the explicit choice
@@ -732,8 +741,8 @@ generate, the point is refused with the numbers when the diameter is below
 the tool diameter plus 0.1 mm on each side, when its centre lies outside
 the region that the pocket cuts, when `bottom_z` is above the deepest cut,
 when the pocket is 3+2 posed, or when its plunge column enters a **Do not
-touch** keep-out. A point that passes joins the holes of the Drills ahead;
-the path has one note that names the point and says that it rides your
+touch** keep-out. A point that passes joins the detected holes.
+The path has one note that names the point and says that it rides your
 choice, because no operation proves it. Editing the point makes the path
 stale.
 
@@ -781,8 +790,8 @@ pass steps down by itself and the toolpath shows a named advisory
 warning.
 
 With **Entry positions (pre-drilled)** on, the Spiral plan can start at a
-proved drilled hole of an earlier Drill operation in the setup; see
-[Pre-drilled entry](#pre-drilled-entry).
+hole opened by an earlier Drill, Bore or Circular operation in the setup.
+See [Pre-drilled entry](#pre-drilled-entry).
 
 **Method** chooses Spiral or Trochoidal. Trochoidal follows the pocket's
 medial lanes, including parallel branches around islands, then cleans up
@@ -1118,10 +1127,10 @@ uncut), a flat end mill or bull-nose on a round floor, a floor radius
 smaller than the ball radius, a floor radius smaller than half the slot
 width, and a slot too shallow for its round floor.
 
-With **Entry positions (pre-drilled)** on, a Slot plunges down a hole that
-a Drill ahead of it in the same setup proves open; otherwise the Entry
-method that you asked for stands, and a note says why. See
-[Pre-drilled entry](#pre-drilled-entry).
+With **Entry positions (pre-drilled)** on, a Slot can plunge through a
+hole opened by an earlier Drill, Bore or Circular operation in the setup.
+Otherwise your chosen Entry method applies and a note explains why.
+See [Pre-drilled entry](#pre-drilled-entry).
 
 **Extend past A** and **Extend past B** run the pass beyond each end,
 along the slot's length. Values must be finite and non-negative.

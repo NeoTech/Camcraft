@@ -223,8 +223,8 @@ level's own cut; else the ring keeps the entry above. The rings of these
 levels are posted as fitted arcs, not as many short lines.
 
 With **Entry positions (pre-drilled)** on, each level of the plain ladder
-plunges straight down a proved hole of a Drill ahead in the same setup;
-see [Pre-drilled entry](@/guide/operations/operations-2d.md#pre-drilled-entry).
+can use a hole opened by an earlier Drill, Bore or Circular operation
+in the same setup. See [Pre-drilled entry](@/guide/operations/operations-2d.md#pre-drilled-entry).
 
 ![CamCraft 3D pocket roughing waterline levels clearing stock above a curved dome surface](../../../images/guide/op-3d-pocket-roughing.png)
 
