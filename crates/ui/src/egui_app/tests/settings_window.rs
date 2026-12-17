@@ -186,37 +186,6 @@ fn layout_window_about() {
 }
 
 #[test]
-fn appearance_picks_show_at_once_are_kept_on_apply_and_reset() {
-    let _g = snapshot_guard();
-    let _restore = RestoreDark;
-    let dir = temp_dir("look");
-    let mut h = open_on(&dir, Section::Appearance);
-    assert_eq!(combo_value(&h, settings::THEME).as_deref(), Some("Dark"));
-    h.get_by_role_and_label(Role::ComboBox, settings::COLOR_VISION).click();
-    h.run();
-    h.get_by_label(ColorVision::Protan.label()).click();
-    h.run_steps(3);
-    assert_eq!(color_vision_of(&h.state().state.session_prefs), ColorVision::Protan, "shown at once");
-    assert_ne!(prefs::load(&dir.join(prefs::FILE_NAME)).0.color_vision, ColorVision::Protan, "held until Apply");
-    h.get_by_role_and_label(Role::ComboBox, settings::THEME).click();
-    h.run();
-    h.get_by_label("Light").click();
-    h.run_steps(3);
-    let light = ThemeRef::Named("light".into());
-    assert_eq!(theme_of(&h.state().state.session_prefs), light);
-    press(&mut h, settings::APPLY);
-    assert_eq!(prefs::load(&dir.join(prefs::FILE_NAME)).0.theme, light, "kept on Apply");
-    assert!(h.state().state.settings.open, "Apply keeps the window open");
-    press(&mut h, settings::RESET);
-    press(&mut h, settings::OK);
-    assert!(!window_open(&h), "OK closes the window");
-    assert_eq!(theme_of(&h.state().state.session_prefs), ThemeRef::Dark);
-    assert_eq!(color_vision_of(&h.state().state.session_prefs), ColorVision::Off);
-    let saved = prefs::load(&dir.join(prefs::FILE_NAME)).0;
-    assert_eq!((saved.theme, saved.color_vision), (ThemeRef::Dark, ColorVision::Off));
-}
-
-#[test]
 fn graphics_reset_restores_the_line_width_and_the_antialiasing() {
     let dir = temp_dir("gfx");
     let file = dir.join(view::FILE_NAME);
@@ -386,6 +355,8 @@ mod snapshot;
 mod search;
 #[path = "settings_window/failures.rs"]
 mod failures;
+#[path = "settings_window/icon_appearance.rs"]
+mod icon_appearance;
 #[path = "settings_window/kit_pages.rs"]
 mod kit_pages;
 #[path = "settings_window/toolbar_page.rs"]

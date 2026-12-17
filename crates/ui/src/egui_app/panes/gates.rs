@@ -305,9 +305,8 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         // The stock glyph, reused (RECOMMENDED.md's no-new-asset law):
         // what the cell shows IS the judged stock.
         Cmd::Deviate => Some(Icon::Stock),
-        // The Theme door follows the View door: a list door captioned by
-        // its own word (no fitting glyph in the bundled set).
-        Cmd::View | Cmd::Theme => None,
+        Cmd::View => Some(Icon::Panels),
+        Cmd::Theme => Some(Icon::Theme),
         // Menu and keyboard only (#4484): no ribbon cell, no glyph.
         Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
     }

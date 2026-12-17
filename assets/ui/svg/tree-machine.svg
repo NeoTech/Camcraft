@@ -1,4 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
   <title>Machine</title>
-  <path d="M2.25 21H21.75M4.5 21V3H15V9H9.75"/><path d="M12.38 9V12.75"/><path d="M8.25 16.5H20.25V21"/><rect fill="currentColor" x="11.25" y="13.88" width="3.75" height="2.62"/>
+  <path data-role="face-mid" d="M4.21 5.15L13.39 10.45V12.35L7.33 8.85V13.65L15.47 18.35V20.75L4.21 14.25Z"/>
+  <path data-role="face-light" d="M4.21 5.15L7.5 3.25L16.68 8.55L13.39 10.45ZM7.33 13.65L10.62 11.75L18.76 16.45L15.47 18.35Z"/>
+  <path data-role="face-dark" d="M7.33 8.85L10.62 6.95V11.75L7.33 13.65ZM13.39 10.45L16.68 8.55V10.45L13.39 12.35ZM15.47 18.35L18.76 16.45V18.85L15.47 20.75Z"/>
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M4.21 5.15L7.5 3.25L16.68 8.55V10.45L13.39 12.35L10.62 10.75V11.75L18.76 16.45V18.85L15.47 20.75L4.21 14.25Z"/>
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M4.21 5.15L13.39 10.45L16.68 8.55M7.33 8.85V13.65L15.47 18.35L18.76 16.45"/>
+  <path data-role="action" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" d="M14.45 11.85V14.2"/>
 </svg>

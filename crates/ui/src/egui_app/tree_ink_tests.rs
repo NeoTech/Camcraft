@@ -7,7 +7,7 @@
 //! theme slots, so the panel the tree sits on is the table's own fill.
 //! Provenance: our own tests over our own palettes and the kit's tokens.
 
-use super::browser_kit::glyph_ink;
+use super::browser_glyph::ink as glyph_ink;
 use super::contrast;
 use super::theme::{self, Tokens};
 

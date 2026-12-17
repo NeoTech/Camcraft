@@ -1,4 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <title>Drill</title>
-  <rect fill="currentColor" x="6.75" y="1.5" width="10.5" height="3" rx="0.75"/><path d="M10.5 4.5V8.25H9V17.25L12 21.75L15 17.25V8.25H13.5V4.5"/><path stroke-width="1.5" d="M9 12L15 14.25"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>Drill tool</title>
+  <path data-role="accent" data-accent="tool" d="M8.25 4.75H15.75V14.9L12 21.2L8.25 14.9Z" />
+  <path data-role="accent-dark" data-accent="tool" d="M12 4.75H15.75V14.9L12 21.2Z" />
+  <rect data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" x="7.25" y="2.5" width="9.5" height="2.5" rx="0.75" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.75V14.9L12 21.2L15.75 14.9V4.75M8.4 9.2L15.6 12.1M8.5 13.1L14.9 15.1" />
 </svg>

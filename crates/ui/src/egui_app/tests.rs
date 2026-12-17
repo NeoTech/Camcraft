@@ -265,6 +265,7 @@ mod finish3d_boundary_rows; // #5591: the boundary pass rows of the 3D Finish Fe
 mod adaptive3d_method;
 // #661: every operation kind wears its own SVG-mastered glyph.
 mod op_icon_table;
+mod icon_cache_policy;
 mod tool_icon_wiring;
 // #330: a clicked tilted face is turned flat onto the plane.
 mod plane_face_lay;

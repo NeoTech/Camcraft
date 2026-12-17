@@ -1,4 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
   <title>Pocket</title>
-  <path d="M2.25 8.25H6.75V18H17.25V8.25H21.75V21H2.25Z"/><path d="M10.12 1.5V15.75H13.88V1.5"/>
+  <path data-role="face-light" d="M3 8H7V17.5H17V8H21V21H3Z" />
+  <path data-role="face-mid" d="M3 8L6 5H10V8H7V17.5L3 21Z" />
+  <path data-role="face-dark" d="M17 8H21V21H17Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M3 8H7V17.5H17V8H21V21H3ZM3 8L6 5H10M21 8L18 5H14" />
+  <path data-role="action" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" d="M10.25 2.75V13.7A1.75 1.75 0 0 0 13.75 13.7V2.75M6.5 14.5H17.5M6.5 14.5L8.25 12.75M17.5 14.5L15.75 12.75" />
 </svg>

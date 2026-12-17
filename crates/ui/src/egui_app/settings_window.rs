@@ -14,18 +14,15 @@
 //! #3025 and #4493; the window is SolidCraft's public kit component (MIT
 //! OR Apache-2.0 at the pinned rev; decision 655). Our own wording.
 
-use camcraft_app::commands::{color_vision_of, theme_of};
-use camcraft_app::schema::ColorVision;
-use camcraft_app::view::{Antialias, UiScale};
+use camcraft_app::view::Antialias;
 use egui::Ui;
 use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
 use solidcraft_ui_kit::{Icon, settings_page};
 
 use super::layout;
 use super::settings_graphics as graphics;
-use super::settings_rows::row;
 use crate::shortcut_keys::command_key_for;
-use crate::state::{CommandKind, State};
+use crate::state::State;
 
 /// The window title and its AccessKit name.
 pub(crate) const TITLE: &str = "Settings";
@@ -40,10 +37,11 @@ pub(crate) const APPLY: &str = "Apply";
 /// The prefix of the names the kit's window publishes (`settings:ok`, ...).
 pub(crate) const PREFIX: &str = "settings";
 /// The width of an Appearance dropdown, at least (it grows to its longest row).
-const DROP_W: f32 = 160.0;
+pub(super) const DROP_W: f32 = 160.0;
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
+pub(crate) const ICON_APPEARANCE: &str = "Icon appearance";
 /// #4563: the zoom of the whole UI.
 pub(crate) const UI_SCALE: &str = "UI scale";
 /// The Graphics rows (#2958; they were in the Display menu, #2818).
@@ -225,7 +223,7 @@ type Draw = fn(&mut Ui, &mut State);
 /// The pages, in `Section` order. A page icon the CamCraft icon set does
 /// not hold yet paints nothing.
 const PAGES: &[Page<State>] = &[
-    page(Section::Appearance, "prefs_appearance", |ui, s| settings_page(ui, |ui| appearance(ui, s)), appearance_defaults),
+    page(Section::Appearance, "prefs_appearance", |ui, s| settings_page(ui, |ui| super::settings_appearance::draw(ui, s)), super::settings_appearance::defaults),
     page(Section::Graphics, "prefs_graphics", |ui, s| settings_page(ui, |ui| graphics::page(ui, s)), graphics::defaults),
     page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
@@ -244,73 +242,6 @@ const PAGES: &[Page<State>] = &[
     page(Section::About, "prefs_about", |ui, _| super::settings_about::draw(ui), |_| {}),
 ];
 
-/// Theme and colour vision. A pick runs the same `SelectTheme` /
-/// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
-/// once (`State::settings_pick`).
-fn appearance(ui: &mut Ui, state: &mut State) {
-    let theme = theme_of(&state.session_prefs);
-    let vision = color_vision_of(&state.session_prefs);
-    let mut chose: Option<CommandKind> = None;
-    let mut chose_theme: Option<usize> = None;
-    let options = state.theme_options();
-    let selected = state.theme_selection_text();
-    let help = "The colours of the whole application.";
-    row(ui, THEME, Some(help), |ui| {
-        layout::prop_row_hint(ui, THEME, help, |ui| {
-            let r = layout::kit_menu(ui, "settings-theme", &selected, DROP_W, |ui| {
-                for (k, (label, cmd)) in options.iter().enumerate() {
-                    let current = matches!(cmd, CommandKind::SelectTheme(r) if *r == theme);
-                    let why = if state.browser_build { crate::browser_files::refusal(cmd, false) } else { None };
-                    let r = ui.add_enabled(why.is_none(), egui::Button::selectable(current, label.as_str()));
-                    let r = match why {
-                        Some(why) => r.on_disabled_hover_text(why),
-                        None => r,
-                    };
-                    if r.clicked() && !current {
-                        chose_theme = Some(k);
-                    }
-                }
-            });
-            layout::name_by_row(ui, r);
-        });
-    });
-    let help = "Remap the colours for a colour-vision deficiency.";
-    row(ui, COLOR_VISION, Some(help), |ui| {
-        layout::prop_row_hint(ui, COLOR_VISION, help, |ui| {
-            let rows: Vec<(ColorVision, String, Option<&str>)> =
-                ColorVision::ALL.into_iter().map(|m| (m, m.label().to_owned(), None)).collect();
-            let mut mode = vision;
-            let r = layout::kit_choice(ui, "settings-vision", &mut mode, &rows, DROP_W);
-            if mode != vision {
-                chose = Some(CommandKind::SelectColorVision(mode));
-            }
-            layout::name_by_row(ui, r);
-        });
-    });
-    ui_scale_row(ui, state);
-    if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
-        state.settings_pick(cmd);
-    }
-    if let Some(cmd) = chose {
-        state.settings_pick(cmd);
-    }
-}
-
-/// Restore page defaults on Appearance: the Dark theme, no colour-vision
-/// remap and a 100 % UI scale.
-fn appearance_defaults(state: &mut State) {
-    let d = camcraft_app::prefs::ViewPrefs::default();
-    if theme_of(&state.session_prefs) != d.theme {
-        state.settings_pick(CommandKind::SelectTheme(d.theme));
-    }
-    if color_vision_of(&state.session_prefs) != d.color_vision {
-        state.settings_pick(CommandKind::SelectColorVision(d.color_vision));
-    }
-    if state.ui_scale != UiScale::default() {
-        state.select_ui_scale(UiScale::default());
-    }
-}
-
 /// #6440: the UI scale hint names the command key of this platform (`Cmd` on
 /// macOS, `Ctrl` elsewhere), the key `ui_scale::frame` reads.
 pub(crate) fn ui_scale_hint_for(macos: bool) -> String {
@@ -318,34 +249,6 @@ pub(crate) fn ui_scale_hint_for(macos: bool) -> String {
     format!(
         "The size of the whole application: text, icons and spacing. {key}+Plus, {key}+Minus and {key}+0 change it too."
     )
-}
-
-/// The hint of this platform, built once (the platform never changes).
-fn ui_scale_hint() -> &'static str {
-    static HINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    HINT.get_or_init(|| ui_scale_hint_for(cfg!(target_os = "macos")))
-}
-
-/// #4563: the UI scale. A pick is a per-user view setting (never a
-/// command); the shell zooms egui to it (`ui_scale.rs`).
-fn ui_scale_row(ui: &mut Ui, state: &mut State) {
-    let mut chose = None;
-    let hint = ui_scale_hint();
-    row(ui, UI_SCALE, Some(hint), |ui| {
-        layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
-            let rows: Vec<(UiScale, String, Option<&str>)> =
-                UiScale::ALL.into_iter().map(|s| (s, s.word().to_owned(), None)).collect();
-            let mut pick = state.ui_scale;
-            let r = layout::kit_choice(ui, "settings-ui-scale", &mut pick, &rows, DROP_W);
-            if pick != state.ui_scale {
-                chose = Some(pick);
-            }
-            layout::name_by_row(ui, r);
-        });
-    });
-    if let Some(s) = chose {
-        state.select_ui_scale(s);
-    }
 }
 
 /// The startup update check (#2428).

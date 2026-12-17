@@ -80,11 +80,12 @@ fn kind_icon(ui: &mut Ui, op: &Operation, pal: &Tokens) {
     let kind = op.params.kind();
     let name = format!("Type: {kind}");
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+    let paint = super::super::icons::IconPaint::choose(true, pal.text);
     if let Some(set) = super::super::icons::IconSet::from_ctx(ui.ctx())
-        && let Some(tex) = set.texture(super::super::op_icons::op_icon(kind))
+        && let Some(image) = set.paint(ui.ctx(), super::super::op_icons::op_icon(kind), 16.0, paint, false)
     {
         let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0));
-        ui.painter().image(tex.id(), rect, uv, pal.text);
+        ui.painter().image(image.texture.id(), rect, uv, image.tint);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
     resp.on_hover_text(name);

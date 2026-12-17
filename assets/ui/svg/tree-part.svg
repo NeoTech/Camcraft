@@ -1,4 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
   <title>Part</title>
-  <path d="M3 21V8L7 4H14V11H21V17L17 21Z"/><path d="M3 8H10V15H17V21M10 8L14 4M10 15L14 11M17 15L21 11"/>
+  <path data-role="face-light" d="M12 3.2L16.16 5.6L7.84 10.4L3.69 8Z" />
+  <path data-role="face-dark" d="M16.16 5.6L16.16 9.2L7.84 14L7.84 10.4Z" />
+  <path data-role="face-light" d="M16.16 9.2L20.31 11.6L12 16.4L7.84 14Z" />
+  <path data-role="face-mid" d="M3.69 8L7.84 10.4L7.84 14L12 16.4L12 20.2L3.69 15.4Z" />
+  <path data-role="face-dark" d="M12 16.4L20.31 11.6L20.31 15.4L12 20.2Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M12 3.2L16.16 5.6L16.16 9.2L20.31 11.6L20.31 15.4L12 20.2L3.69 15.4L3.69 8Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M3.69 8L7.84 10.4L16.16 5.6M7.84 10.4L7.84 14L12 16.4L20.31 11.6M7.84 14L16.16 9.2M12 16.4L12 20.2" />
 </svg>

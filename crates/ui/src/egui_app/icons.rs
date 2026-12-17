@@ -2,9 +2,9 @@
 //! 32 px PNGs, recolored to white line art and loaded as egui textures.
 //!
 //! Provenance: the loader is our own, ported from the retired imgui
-//! icons.rs. The chrome glyphs are Tabler Icons (MIT, see
-//! assets/ui/LICENSES.md), unmodified except channel order; the
-//! operation glyphs (#661) are our own drawings, SVG masters under
+//! icons.rs. The legacy chrome glyphs are Tabler Icons (MIT, see
+//! assets/ui/LICENSES.md); the migrated Setup chrome and all operation
+//! glyphs (#661) are our own drawings, SVG masters under
 //! assets/ui/svg/ rasterised by `cargo xtask icons`, as are the tool-kind,
 //! tree-row, status-badge and action glyphs since #661 slice 2 (AGENTS.md clean-room:
 //! never any HSMWorks or other CAM product's asset).
@@ -18,7 +18,7 @@
 //! never the whole ribbon - and every consumer must degrade to its
 //! painted fallback, never to nothing.
 
-use egui::{ColorImage, Context, TextureHandle, TextureOptions};
+pub(crate) use super::icon_cache::{IconPaint, IconSet};
 
 /// The glyphs that SolidCraft's kit paints inside its own controls (#655,
 /// #5268): the drop-down chevron and the closed disclosure chevron, by the
@@ -52,13 +52,96 @@ pub(crate) const KIT_GLYPHS: [&str; 21] = [
 ];
 pub(crate) use super::layout::ensure_kit_icons;
 
-/// One table row per slot: the variant, its PNG stem under assets/ui/
-/// (an `op-*` stem has an SVG master under assets/ui/svg/), and its egui
-/// texture key - stable per slot, never reused for other pixels (a rename
-/// would alias old uploads). The table lives once; the enum, `ALL`, the
-/// bytes and the keys are all generated from it.
+/// One table row names the variant, PNG stem, stable texture key and whether
+/// the slot has migrated colour assets. `small` is valid only after `colour`.
+macro_rules! icon_raster {
+    ($file:literal, $mode:expr, $small:expr, [colour, small]) => {
+        match $mode {
+            0 => Some(if $small {
+                include_bytes!(concat!(
+                    "../../../../assets/ui/icon-variants/small/mono/",
+                    $file,
+                    ".png"
+                ))
+                .as_slice()
+            } else {
+                include_bytes!(concat!("../../../../assets/ui/", $file, ".png")).as_slice()
+            }),
+            1 => Some(if $small {
+                include_bytes!(concat!(
+                    "../../../../assets/ui/icon-variants/small/dark/",
+                    $file,
+                    ".png"
+                ))
+                .as_slice()
+            } else {
+                include_bytes!(concat!("../../../../assets/ui/icon-variants/dark/", $file, ".png")).as_slice()
+            }),
+            2 => Some(if $small {
+                include_bytes!(concat!(
+                    "../../../../assets/ui/icon-variants/small/light/",
+                    $file,
+                    ".png"
+                ))
+                .as_slice()
+            } else {
+                include_bytes!(concat!("../../../../assets/ui/icon-variants/light/", $file, ".png")).as_slice()
+            }),
+            _ => None,
+        }
+    };
+    ($file:literal, $mode:expr, $small:expr, [colour]) => {
+        match $mode {
+            0 => Some(include_bytes!(concat!("../../../../assets/ui/", $file, ".png")).as_slice()),
+            1 => Some(include_bytes!(concat!("../../../../assets/ui/icon-variants/dark/", $file, ".png")).as_slice()),
+            2 => Some(include_bytes!(concat!("../../../../assets/ui/icon-variants/light/", $file, ".png")).as_slice()),
+            _ => None,
+        }
+    };
+    ($file:literal, $mode:expr, $small:expr, []) => {
+        match $mode {
+            0 => Some(include_bytes!(concat!("../../../../assets/ui/", $file, ".png")).as_slice()),
+            _ => None,
+        }
+    };
+}
+
+macro_rules! icon_roles {
+    ($file:literal, $small:expr, [colour, small]) => {
+        Some(if $small {
+            include_bytes!(concat!(
+                "../../../../assets/ui/icon-variants/small/roles/",
+                $file,
+                ".png"
+            ))
+            .as_slice()
+        } else {
+            include_bytes!(concat!("../../../../assets/ui/icon-variants/roles/", $file, ".png")).as_slice()
+        })
+    };
+    ($file:literal, $small:expr, [colour]) => {
+        Some(include_bytes!(concat!("../../../../assets/ui/icon-variants/roles/", $file, ".png")).as_slice())
+    };
+    ($file:literal, $small:expr, []) => {
+        None
+    };
+}
+
+macro_rules! has_colour {
+    ([colour, small]) => {
+        true
+    };
+    ([colour]) => {
+        true
+    };
+    ([]) => {
+        false
+    };
+}
+
+/// One row per slot: stable variant, PNG/SVG stem and base texture key.
 macro_rules! icon_table {
-    ($( $(#[$m:meta])* $v:ident => $file:literal, $key:literal; )*) => {
+    ($( $(#[$m:meta])* $v:ident => $file:literal, $key:literal $(, $flag:ident)*; )*) => {
         /// One bundled glyph. The ribbon is the first consumer; the
         /// browser tree pass added slots here, not elsewhere.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -66,22 +149,33 @@ macro_rules! icon_table {
 
         impl Icon {
             /// Every slot, ribbon order - the table and the store share this list.
+            #[allow(dead_code)]
             pub(crate) const ALL: &'static [Icon] = &[ $( Icon::$v, )* ];
 
-            fn png(self) -> &'static [u8] {
+            pub(super) fn png(self, mode: usize, small: bool) -> Option<&'static [u8]> {
                 match self {
-                    $( Icon::$v => include_bytes!(concat!("../../../../assets/ui/", $file, ".png")), )*
+                    $(Icon::$v => icon_raster!($file, mode, small, [$($flag),*]),)*
                 }
             }
 
-            /// The PNG stem under assets/ui/ (pinned by the structural tests:
-            /// every operation glyph is an `op-*` file with an SVG master).
+            pub(super) fn roles(self, small: bool) -> Option<&'static [u8]> {
+                match self {
+                    $(Icon::$v => icon_roles!($file, small, [$($flag),*]),)*
+                }
+            }
+
+            pub(super) fn supports_colour(self) -> bool {
+                match self {
+                    $(Icon::$v => has_colour!([$($flag),*]),)*
+                }
+            }
+
             #[cfg(test)]
             pub(crate) fn file(self) -> &'static str {
                 match self { $( Icon::$v => $file, )* }
             }
 
-            fn name(self) -> &'static str {
+            pub(crate) fn name(self) -> &'static str {
                 match self { $( Icon::$v => $key, )* }
             }
         }
@@ -89,28 +183,30 @@ macro_rules! icon_table {
 }
 
 icon_table! {
-    New => "file-plus", "icon-new";
-    OpenModel => "folder-open", "icon-open-model";
-    OpenProject => "file-import", "icon-open-project";
-    Save => "device-floppy", "icon-save";
+    New => "file-plus", "icon-new", colour;
+    OpenModel => "folder-open", "icon-open-model", colour;
+    OpenProject => "file-import", "icon-open-project", colour;
+    Save => "device-floppy", "icon-save", colour;
     // #5232: Donate and Home moved to the application bar, which draws
     // the kit's glyphs (`layout/kit_icons.rs`); their PNG slots are gone.
     // The CamCraft actions and tree rows (#661 slice 2): original SVG
     // masters too - `act-*` for the actions, `tree-*` for the browser's
     // setup rows.
     /// A program page with the arrow out of it.
-    Post => "act-post", "icon-post";
+    Post => "act-post", "icon-post", colour;
     /// The isometric block with its hidden edges dashed: raw material.
-    Stock => "tree-stock", "icon-stock";
+    Stock => "tree-stock", "icon-stock", colour;
     /// The origin dot and its X/Y arrows.
-    WorkOffset => "tree-wcs", "icon-work-offset";
-    Tools => "tools", "icon-tools";
+    WorkOffset => "tree-wcs", "icon-work-offset", colour, small;
+    Tools => "tools", "icon-tools", colour;
+    Panels => "view-panels", "icon-panels", colour;
+    Theme => "view-theme", "icon-theme", colour;
     // The operation glyphs (#661): one per `OpType`, every one an
     // original SVG master in assets/ui/svg/ - a cutter and its path,
     // drawn from what the operation does. 2D milling:
     Face => "op-face", "icon-face";
-    Contour => "op-contour", "icon-contour";
-    Pocket => "op-pocket", "icon-pocket";
+    Contour => "op-contour", "icon-contour", colour;
+    Pocket => "op-pocket", "icon-pocket", colour;
     Adaptive2D => "op-adaptive2d", "icon-adaptive2d";
     Offset2D => "op-offset2d", "icon-offset2d";
     Slot => "op-slot", "icon-slot";
@@ -143,20 +239,20 @@ icon_table! {
     /// mark at its centre.
     CenterPunch => "op-center-punch", "icon-center-punch";
     // Holes and probing:
-    Drill => "op-drill", "icon-drill";
+    Drill => "op-drill", "icon-drill", colour;
     Bore => "op-bore", "icon-bore";
     Thread => "op-thread", "icon-thread";
     /// The touch probe (#108): a stylus over its ball.
     Probe => "op-probe", "icon-probe";
     // 3D milling:
-    Pocket3D => "op-pocket3d", "icon-pocket3d";
-    Finish3D => "op-finish3d", "icon-finish3d";
+    Pocket3D => "op-pocket3d", "icon-pocket3d", colour;
+    Finish3D => "op-finish3d", "icon-finish3d", colour;
     // Multi-axis: the dome with the ball leaning on its normal; the
     // swarf blade with the tool lying on it; the rotary bar with the
     // tool riding outside it on the radial.
     Contour5D => "op-contour5d", "icon-contour5d";
     Parallel5D => "op-parallel5d", "icon-parallel5d";
-    Swarf => "op-swarf", "icon-swarf";
+    Swarf => "op-swarf", "icon-swarf", colour;
     AdvancedSwarf => "op-advanced-swarf", "icon-advanced-swarf";
     RotaryContour => "op-rotary-contour", "icon-rotary-contour";
     RotaryParallel => "op-rotary-parallel", "icon-rotary-parallel";
@@ -170,7 +266,7 @@ icon_table! {
     RotaryGuided => "op-rotary-guided", "icon-rotary-guided";
     MultiAxisRough => "op-multiaxis-rough", "icon-multiaxis-rough";
     Flow5D => "op-flow5d", "icon-flow5d";
-    MultiAxisContour => "op-multiaxis-contour", "icon-multiaxis-contour";
+    MultiAxisContour => "op-multiaxis-contour", "icon-multiaxis-contour", colour;
     // Turning: the chuck block at the left, the bar, an insert or blade.
     Facing => "op-facing", "icon-facing";
     ProfileRough => "op-profile-rough", "icon-profile-rough";
@@ -184,43 +280,44 @@ icon_table! {
     MultiPassTurning => "op-multipass-turning", "icon-multipass-turning";
     FormTurning => "op-form-turning", "icon-form-turning";
     BoringTurning => "op-boring-turning", "icon-boring-turning";
-    Undo => "arrow-back-up", "icon-undo";
-    Redo => "arrow-forward-up", "icon-redo";
+    Undo => "arrow-back-up", "icon-undo", colour;
+    Redo => "arrow-forward-up", "icon-redo", colour;
     Delete => "trash", "icon-delete";
     /// A raster path with its arrowhead and a spark: make the toolpath.
-    Generate => "act-generate", "icon-generate";
+    Generate => "act-generate", "icon-generate", colour;
     FrameAll => "act-frame-all", "icon-frame-all";
     Toolpaths => "act-show-paths", "icon-toolpaths";
     /// The machined part: the block with a bore in its face.
-    Model => "tree-part", "icon-model";
+    Model => "tree-part", "icon-model", colour;
+    #[allow(dead_code)]
     EyeOff => "act-hide-paths", "icon-eye-off";
     /// The play mark with speed lines: run the move simulation.
     Simulate => "act-simulate", "icon-simulate";
     /// The vise: two jaws over the bed, the part between, the screw bar.
-    Fixture => "tree-fixture", "icon-fixture";
+    Fixture => "tree-fixture", "icon-fixture", colour;
     /// The status strip's Debug info door (#157).
     DebugInfo => "act-debug-info", "icon-debug-info";
     /// The status strip's Report door (#1696): the flag on its pole.
     Report => "act-report", "icon-report";
     /// A setup: the setup sheet with its origin corner.
-    Setup => "tree-setup", "icon-setup";
+    Setup => "tree-setup", "icon-setup", colour;
     /// The machine: column, head and spindle over the table.
-    Machine => "tree-machine", "icon-machine";
+    Machine => "tree-machine", "icon-machine", colour;
     /// A setup's Operations node: the folder with a toolpath in it.
-    OpGroup => "tree-op-group", "icon-op-group";
+    OpGroup => "tree-op-group", "icon-op-group", colour;
     // Operation status badges (#661 section 7): solid shapes with a
     // knocked-out mark, painted small over an op row's glyph.
-    BadgeNever => "badge-never", "icon-badge-never";
-    BadgeOk => "badge-ok", "icon-badge-ok";
-    BadgeStale => "badge-stale", "icon-badge-stale";
-    BadgeWarning => "badge-warning", "icon-badge-warning";
+    BadgeNever => "badge-never", "icon-badge-never", colour;
+    BadgeOk => "badge-ok", "icon-badge-ok", colour;
+    BadgeStale => "badge-stale", "icon-badge-stale", colour, small;
+    BadgeWarning => "badge-warning", "icon-badge-warning", colour;
     // Tool kinds (#661 section 4), one per `ToolKind`, drawn from the
     // cutter's silhouette: mill tools hang from a solid holder block,
     // lathe tools run left from a solid tool-post block at the right.
     ToolEndMill => "tool-end-mill", "icon-tool-end-mill";
     ToolBallNose => "tool-ball-nose", "icon-tool-ball-nose";
     ToolBullNose => "tool-bull-nose", "icon-tool-bull-nose";
-    ToolDrill => "tool-drill", "icon-tool-drill";
+    ToolDrill => "tool-drill", "icon-tool-drill", colour;
     ToolTap => "tool-tap", "icon-tool-tap";
     ToolBoringBar => "tool-boring-bar", "icon-tool-boring-bar";
     ToolTurningInsert => "tool-turning-insert", "icon-tool-turning-insert";
@@ -264,83 +361,4 @@ icon_table! {
     SecLeads => "sec-leads", "icon-sec-leads";
     SecFeeds => "sec-feeds", "icon-sec-feeds";
     SecMachine => "sec-machine", "icon-sec-machine";
-}
-
-/// Upload edge: 2x the token's `glyph_px` (20 display px at the dark
-/// defaults - the painted path reads the token, not this number) for
-/// clean minification on the button glyphs.
-const UPLOAD_PX: u32 = 40;
-
-/// Loaded icon set: one handle per slot, parallel to [`Icon::ALL`], with
-/// `None` where a glyph failed to decode. A headless frame never builds
-/// one at all, so every consumer takes `Option<&IconSet>`.
-#[derive(Clone)]
-pub(crate) struct IconSet {
-    handles: Vec<Option<TextureHandle>>,
-}
-
-/// Where `load` leaves a copy of the set (the handles are shared, not the
-/// pixels) for panes that are not handed one: the property pages draw the
-/// tool kind glyphs through it (#661).
-fn ctx_key() -> egui::Id {
-    egui::Id::unique("camcraft-icon-set")
-}
-
-impl IconSet {
-    /// Decode, recolor and register every bundled glyph. Called once,
-    /// lazily, from the first GPU-backed frame.
-    pub(crate) fn load(ctx: &Context) -> Self {
-        let handles = Icon::ALL
-            .iter()
-            .map(|icon| match Self::upload(ctx, *icon) {
-                Ok(handle) => Some(handle),
-                Err(err) => {
-                    diag_warn!("icon {icon:?} unavailable: {err}");
-                    None
-                }
-            })
-            .collect();
-        let set = IconSet { handles };
-        ctx.data_mut(|d| d.insert_temp(ctx_key(), std::sync::Arc::new(set.clone())));
-        set
-    }
-
-    /// The set `load` built for this context (`None` before the first
-    /// GPU-backed frame, and headless): every caller degrades to its text.
-    pub(crate) fn from_ctx(ctx: &Context) -> Option<std::sync::Arc<IconSet>> {
-        ctx.data(|d| d.get_temp(ctx_key()))
-    }
-
-    fn upload(ctx: &Context, icon: Icon) -> Result<TextureHandle, String> {
-        let img = image::load_from_memory(icon.png())
-            .map_err(|e| e.to_string())?
-            .into_rgba8();
-        let small = image::imageops::resize(
-            &img,
-            UPLOAD_PX,
-            UPLOAD_PX,
-            image::imageops::FilterType::Lanczos3,
-        );
-        // Tabler strokes are black with alpha coverage; the chrome is dark,
-        // so repaint every pixel white and let the alpha do the drawing.
-        let mut rgba = small.to_vec();
-        for px in rgba.as_chunks_mut::<4>().0 {
-            px[0] = 255;
-            px[1] = 255;
-            px[2] = 255;
-        }
-        let color_image = ColorImage::from_rgba_unmultiplied([UPLOAD_PX as usize; 2], &rgba);
-        Ok(ctx.load_texture(
-            icon.name(),
-            color_image,
-            TextureOptions::default(),
-        ))
-    }
-
-    /// Texture for a slot (`None` after a failed decode; every consumer
-    /// must degrade to its painted fallback, never to nothing).
-    pub(crate) fn texture(&self, icon: Icon) -> Option<&TextureHandle> {
-        let i = Icon::ALL.iter().position(|s| *s == icon)?;
-        self.handles.get(i)?.as_ref()
-    }
 }

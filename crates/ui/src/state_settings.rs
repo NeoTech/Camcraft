@@ -11,12 +11,9 @@
 //! Provenance: our own wiring of the kit's public `Host` trait (MIT OR
 //! Apache-2.0 at the pinned rev; decision 655) over our own setters.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use camcraft_app::commands::{color_vision_of, theme_of};
-use camcraft_app::schema::{ColorVision, ThemeRef};
-use camcraft_app::update_check::ReleaseInfo;
-use camcraft_app::view::{Antialias, LineWidth, UiScale};
 use solidcraft_ui_kit::prefs_window;
 
 use super::{CommandKind, ErrorScope, State};
@@ -25,99 +22,10 @@ use camcraft_app::prefs;
 #[path = "state_settings_follow.rs"]
 mod follow;
 use follow::follow;
-
-/// Every setting that a page of the Settings window changes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SettingValues {
-    theme: ThemeRef,
-    color_vision: ColorVision,
-    ui_scale: UiScale,
-    line_width: LineWidth,
-    antialias: Antialias,
-    ground_shadow: bool,
-    ambient_occlusion: bool,
-    show_gizmo_names: bool,
-    import_tool_holders: bool,
-    ai_offline_only: bool,
-    check_for_updates: bool,
-    regenerate_linked: bool,
-    viewport_toolbar: Option<Vec<String>>,
-    /// The held cadmpeg path change (`None`: the file's path stands).
-    cadmpeg: Option<Option<String>>,
-}
-
-/// What Cancel puts back: the values, and the update notice that turning
-/// the update check off hides.
-#[derive(Clone, Debug)]
-pub struct SettingsSnapshot {
-    values: SettingValues,
-    update_notice: Option<ReleaseInfo>,
-    /// The cadmpeg path the file stated when the snapshot was taken: a
-    /// partly failed Apply can have written a new one.
-    cadmpeg_file: Option<String>,
-}
-
-/// The hold on the per-user files while the Settings window is open: a
-/// write asked for meanwhile is noted, and done at Apply, OK or Cancel.
-#[derive(Debug, Default)]
-pub struct PrefsHold {
-    on: bool,
-    /// A field of the window holds the keys (the cadmpeg path): the
-    /// window's search leaves them and Esc does not close the window.
-    pub(crate) keys: bool,
-    /// The field that holds the keys drew this frame; when it did not
-    /// (another page is shown), it holds them no longer.
-    pub(crate) keys_drawn: bool,
-    /// The cadmpeg path being typed, not yet kept: it is kept when the
-    /// field is left, the page changes, or OK / Apply is pressed, and it
-    /// goes with the window on Cancel.
-    pub(crate) cadmpeg_draft: Option<String>,
-    /// What Cancel puts back: the kit's snapshot, with each setting that
-    /// changed from outside the window (a shortcut, a menu) moved along,
-    /// so Cancel takes back only what the window changed.
-    base: Option<SettingValues>,
-    /// The settings as the window last left them.
-    seen: Option<SettingValues>,
-    prefs: AtomicBool,
-    view: AtomicBool,
-    cadmpeg: Option<Option<String>>,
-    /// This window wrote a cadmpeg path into the file in an Apply that did
-    /// not finish (another file was refused): Cancel writes the old one
-    /// back. A path another writer put there is never touched.
-    wrote_cadmpeg: bool,
-}
-
-impl PrefsHold {
-    /// True (and the write noted) while the files are held.
-    pub(super) fn skip_prefs(&self) -> bool {
-        if self.on {
-            self.prefs.store(true, Ordering::Relaxed);
-        }
-        self.on
-    }
-
-    pub(super) fn skip_view(&self) -> bool {
-        if self.on {
-            self.view.store(true, Ordering::Relaxed);
-        }
-        self.on
-    }
-
-    /// Hold a checked cadmpeg path change; false when nothing is held.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn hold_cadmpeg(&mut self, path: Option<String>) -> bool {
-        if self.on {
-            self.cadmpeg = Some(path);
-        }
-        self.on
-    }
-
-    /// The held cadmpeg path change, if one is held.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn cadmpeg(&self) -> Option<&Option<String>> {
-        self.cadmpeg.as_ref()
-    }
-}
+#[path = "state_settings_types.rs"]
+mod types;
+use types::SettingValues;
+pub use types::{PrefsHold, SettingsSnapshot};
 
 impl State {
     /// Hold the per-user files (the window is open).
@@ -205,6 +113,7 @@ impl State {
         SettingValues {
             theme: theme_of(&self.session_prefs),
             color_vision: color_vision_of(&self.session_prefs),
+            icon_appearance: self.icon_appearance,
             ui_scale: self.ui_scale,
             line_width: self.line_width,
             antialias: self.antialias,
@@ -252,7 +161,14 @@ impl State {
             (v.ui_scale, v.line_width, v.antialias, v.ground_shadow, v.ambient_occlusion, v.show_gizmo_names)
         };
         let prefs = |v: &SettingValues| {
-            (v.import_tool_holders, v.ai_offline_only, v.check_for_updates, v.regenerate_linked, v.viewport_toolbar.clone())
+            (
+                v.icon_appearance,
+                v.import_tool_holders,
+                v.ai_offline_only,
+                v.check_for_updates,
+                v.regenerate_linked,
+                v.viewport_toolbar.clone(),
+            )
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -261,6 +177,7 @@ impl State {
         self.ground_shadow = s.ground_shadow;
         self.ambient_occlusion = s.ambient_occlusion;
         self.show_gizmo_names = s.show_gizmo_names;
+        self.icon_appearance = s.icon_appearance;
         self.import_tool_holders = s.import_tool_holders;
         self.ai_chat.offline_only = s.ai_offline_only;
         self.check_for_updates = s.check_for_updates;

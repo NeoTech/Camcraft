@@ -1,4 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <title>Work Offset</title>
-  <path d="M5.25 18.75H20.25M5.25 18.75V3.75"/><path d="M17.25 15.75L20.25 18.75L17.25 21.75M2.25 6.75L5.25 3.75L8.25 6.75"/><path stroke-width="1.5" d="M5.25 18.75L12.75 11.25"/><circle fill="currentColor" stroke="none" cx="5.25" cy="18.75" r="2.25"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>Work Offset (3D)</title>
+  <circle data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="14.75" r="1.75" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M12 12.95L12 3.95M10 6.15L12 3.95L14 6.15" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M13.56 15.65L20.49 19.65M17.99 20.05L20.49 19.65L19.49 17.35" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M10.44 15.65L3.51 19.65M6.01 20.05L3.51 19.65L4.51 17.35" />
 </svg>

@@ -4,7 +4,7 @@
 //! under the 400-line rule.
 //! Provenance: our own code, moved unchanged.
 
-use super::SettingValues;
+use super::types::SettingValues;
 
 /// Move each setting of `base` that changed between `seen` and `now`.
 pub(super) fn follow(base: &mut SettingValues, seen: &SettingValues, now: &SettingValues) {
@@ -16,7 +16,7 @@ pub(super) fn follow(base: &mut SettingValues, seen: &SettingValues, now: &Setti
         )*};
     }
     moved!(
-        theme, color_vision, ui_scale, line_width, antialias, ground_shadow, ambient_occlusion, show_gizmo_names,
+        theme, color_vision, icon_appearance, ui_scale, line_width, antialias, ground_shadow, ambient_occlusion, show_gizmo_names,
         import_tool_holders, ai_offline_only, check_for_updates, regenerate_linked, viewport_toolbar, cadmpeg
     );
 }

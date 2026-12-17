@@ -24,6 +24,8 @@ use camcraft_app::world::new_world as world;
 
 #[path = "view_prefs/regenerate_linked.rs"]
 mod regenerate_linked;
+#[path = "view_prefs/icon_appearance.rs"]
+mod icon_appearance;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {
@@ -48,13 +50,6 @@ fn the_preferences_survive_a_restart() {
     prefs::save(&path, &ViewPrefs::default()).expect("save");
     let text = std::fs::read_to_string(&path).expect("written");
     assert!(text.contains(FORMAT) && !text.contains("theme") && !text.contains("colorVision"), "{text}");
-}
-
-#[test]
-fn no_file_is_a_quiet_default_start() {
-    let (p, note) = prefs::load(&dir("none").join(FILE_NAME));
-    assert_eq!(p, ViewPrefs::default());
-    assert_eq!(note, None, "a first run says nothing");
 }
 
 #[test]

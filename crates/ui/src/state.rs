@@ -2166,6 +2166,9 @@ pub struct State {
     /// Where the theme and colour-vision preferences (#877) are written
     /// back; `None` (every headless State) keeps them in memory only.
     pub prefs_store: Option<PathBuf>,
+    /// #6646: per-user colour or monochrome PNG selection. This is
+    /// presentation state, never document state or undoable.
+    pub icon_appearance: camcraft_app::prefs::IconAppearance,
     /// #6893: the theme and colour vision in force - the session's, never a world's.
     pub session_prefs: camcraft_app::prefs::SessionPrefs,
     /// #6303: the reason of the last preferences write that failed, `Some`
@@ -2729,6 +2732,7 @@ impl State {
             recent_store: None,
             view_store: None,
             prefs_store: None,
+            icon_appearance: camcraft_app::prefs::IconAppearance::Colour,
             session_prefs: camcraft_app::prefs::SessionPrefs::default(),
             prefs_save_failure: None,
             import_tool_holders: true,
