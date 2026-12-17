@@ -81,22 +81,26 @@ pub fn simulate_document(
 
 /// Check the program against the part, reporting explicitly acknowledged
 /// incoming stock deficits separately when their columns are unchanged.
+/// #7192: with the worst convicted column's reach into the part, so the
+/// refusal states the overcut, not only the height of the column cut.
 pub(crate) fn simulate_for_post(
     world: &flecs_ecs::prelude::World,
-) -> Result<(Deviation, Option<String>), String> {
-    let ProgramRead { dev, inherited, .. } = simulate_program(world, true)?;
-    Ok((dev, inherited))
+) -> Result<(Deviation, Option<String>, Overcut), String> {
+    let ProgramRead { dev, inherited, reach, .. } = simulate_program(world, true)?;
+    Ok((dev, inherited, reach))
 }
 
 /// What one walk of the program reads: the verdict, the grid it was read
 /// on, the incoming-stock note (post only), the off-part measure
-/// (document only) and the bottom of the stock the verdict reads (#7379).
+/// (document only), the bottom of the stock the verdict reads (#7379)
+/// and the overcut (post only, #7192).
 struct ProgramRead {
     dev: Deviation,
     display: Dexel,
     inherited: Option<String>,
     off: Option<OffPart>,
     floor: Option<f64>,
+    reach: Overcut,
 }
 
 fn simulate_program(
@@ -157,8 +161,10 @@ fn simulate_program(
     // #7052: what stands where the model has no surface, judged against
     // the model's lowest point - the document verdict only.
     let off = if for_post { None } else { Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?) };
+    // #7192: the gate's refusal states how far its worst column reaches.
+    let reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
     let inherited = bores::join(inherited, bores::credit_note(world, &credited));
-    Ok(ProgramRead { dev, display, inherited, off, floor })
+    Ok(ProgramRead { dev, display, inherited, off, floor, reach })
 }
 
 /// The kinds the column verdict cannot judge, refused by name before
