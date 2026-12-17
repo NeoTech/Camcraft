@@ -16,7 +16,7 @@ fn changing_only_the_openers_kind_invalidates_the_pocket() {
     let mut tool = model::find_by_name(&world, OPENER)
         .and_then(|e| model::tool_of(&world, &e))
         .expect("opener");
-    tool.kind = ToolKind::Counterbore;
+    tool.kind = ToolKind::BullNose;
     h.execute(
         &world,
         ChangeTool::new(&world, OPENER, tool).expect("change kind"),
