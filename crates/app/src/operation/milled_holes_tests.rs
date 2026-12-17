@@ -319,3 +319,24 @@ fn a_deeper_partial_lap_does_not_extend_a_complete_shallow_rim() {
     assert_eq!(holes.len(), 1);
     assert_eq!(holes[0].floor, 14.0);
 }
+
+#[test]
+fn ambiguous_rounded_generation_coordinates_never_pick_a_setup_label_by_order() {
+    use super::predrilled_entry::setup_notes;
+    use super::wcs_yaw::WcsYaw;
+    use crate::links::Approach;
+
+    // Both X positions print as 2.000, but after a 45 degree turn
+    // their Setup coordinates print as 1.414 and 1.415 respectively.
+    for pair in [[1.99951, 2.00049], [2.00049, 1.99951]] {
+        let ops = pair.map(|x| milled(3.0, helix(x, 1.6, 5.0, 4)));
+        let mut notes = ["entry: the milled hole at (2.000, 0.000) is 9.200 mm across".to_string()];
+        let yaw = WcsYaw {
+            origin: [0.0, 0.0],
+            yaw_rad: std::f64::consts::FRAC_PI_4,
+        };
+        setup_notes(&mut notes, yaw, &[], &ops, &Approach::DEFAULT);
+        assert!(notes[0].contains("unresolved Setup position"), "{notes:?}");
+        assert!(notes[0].contains("9.200 mm across"), "{notes:?}");
+    }
+}
