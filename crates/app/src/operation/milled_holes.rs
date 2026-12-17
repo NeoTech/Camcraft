@@ -19,6 +19,7 @@
 use crate::cl::{ArcPlane, Move, MoveKind};
 use crate::geo2d::Point2;
 use crate::rest::MilledAhead;
+use std::f64::consts::TAU;
 
 /// Two arc centres closer than this (mm) are one hole.
 const SAME_CENTRE: f64 = 1e-3;
@@ -29,16 +30,17 @@ const TURN_EPS: f64 = 1e-6;
 
 /// One milled round hole: its centre, its radius, and the lowest point
 /// of the cutter's tip on the outermost circle.
-pub(super) struct Opened {
-    pub(super) at: Point2,
-    pub(super) radius: f64,
-    pub(super) tip: f64,
+pub(crate) struct Opened {
+    pub(crate) at: Point2,
+    pub(crate) radius: f64,
+    pub(crate) tip: f64,
 }
 
 /// One cutting XY arc: centre, radius, swept angle, lowest Z.
 struct Turn {
     c: Point2,
     r: f64,
+    start: f64,
     sweep: f64,
     z: f64,
 }
@@ -46,40 +48,94 @@ struct Turn {
 /// The XY arc of a cutting move; a closed circle sweeps a full turn.
 fn turn(m: &Move) -> Option<Turn> {
     let arc = m.arc.filter(|a| a.plane == ArcPlane::Xy)?;
-    if m.kind == MoveKind::Rapid {
+    if m.kind == MoveKind::Rapid || !m.from.z.is_finite() || !m.to.z.is_finite() {
         return None;
     }
-    let closed = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9;
+    let closed = m.to.x == m.from.x && m.to.y == m.from.y;
     let (r, sweep) = if closed {
-        ((m.from.x - arc.center.x).hypot(m.from.y - arc.center.y), std::f64::consts::TAU)
+        (
+            (m.from.x - arc.center.x).hypot(m.from.y - arc.center.y),
+            TAU,
+        )
     } else {
         arc.radius_sweep(m.from, m.to)
     };
+    // Express either cutting direction as an increasing angular interval.
+    let p = if arc.ccw { m.from } else { m.to };
+    let start = (p.y - arc.center.y)
+        .atan2(p.x - arc.center.x)
+        .rem_euclid(TAU);
     let z = m.from.z.min(m.to.z);
-    (r.is_finite() && r > 0.0 && sweep.is_finite() && sweep > 0.0 && z.is_finite() && arc.center.x.is_finite() && arc.center.y.is_finite())
-        .then_some(Turn { c: arc.center, r, sweep, z })
+    (r.is_finite()
+        && r > 0.0
+        && sweep.is_finite()
+        && sweep > 0.0
+        && start.is_finite()
+        && arc.center.x.is_finite()
+        && arc.center.y.is_finite())
+    .then_some(Turn {
+        c: arc.center,
+        r,
+        start,
+        sweep,
+        z,
+    })
+}
+
+/// Split at zero and measure the union. Retracing an arc contributes no
+/// new coverage, even when the cutter traverses it in reverse.
+fn full_turn<'a>(rim: impl Iterator<Item = &'a Turn>) -> bool {
+    let mut spans = Vec::new();
+    for t in rim {
+        let end = t.start + t.sweep;
+        spans.push((t.start, end.min(TAU)));
+        if end > TAU {
+            spans.push((0.0, end - TAU));
+        }
+    }
+    spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let mut covered_to = 0.0_f64;
+    let mut missing = 0.0;
+    for (a, b) in spans {
+        missing += (a - covered_to).max(0.0);
+        covered_to = covered_to.max(b);
+    }
+    missing + (TAU - covered_to) <= TURN_EPS
 }
 
 /// Every round hole the milling operations ahead opened.
-pub(super) fn opened(milled: &[MilledAhead]) -> Vec<Opened> {
+pub(crate) fn opened(milled: &[MilledAhead]) -> Vec<Opened> {
     let mut out = Vec::new();
-    for op in milled {
+    for op in milled
+        .iter()
+        .filter(|op| op.flat && op.radius.is_finite() && op.radius > 0.0)
+    {
         let turns: Vec<Turn> = op.moves.iter().filter_map(turn).collect();
         let mut centres: Vec<Point2> = Vec::new();
         for t in &turns {
-            if !centres.iter().any(|c| (c.x - t.c.x).hypot(c.y - t.c.y) <= SAME_CENTRE) {
+            if !centres
+                .iter()
+                .any(|c| (c.x - t.c.x).hypot(c.y - t.c.y) <= SAME_CENTRE)
+            {
                 centres.push(t.c);
             }
         }
         for c in centres {
-            let about = || turns.iter().filter(|t| (c.x - t.c.x).hypot(c.y - t.c.y) <= SAME_CENTRE);
+            let about = || {
+                turns
+                    .iter()
+                    .filter(|t| (c.x - t.c.x).hypot(c.y - t.c.y) <= SAME_CENTRE)
+            };
             let outer = about().map(|t| t.r).fold(0.0_f64, f64::max);
             let rim = || about().filter(|t| t.r >= outer - SAME_RADIUS);
-            let swept: f64 = rim().map(|t| t.sweep).sum();
             let tip = rim().map(|t| t.z).fold(f64::INFINITY, f64::min);
-            if swept >= std::f64::consts::TAU - TURN_EPS && tip.is_finite() {
+            if full_turn(rim()) && tip.is_finite() && (outer + op.radius).is_finite() {
                 // `+ 0.0`: a centre of -0.0 is named as 0.000.
-                out.push(Opened { at: Point2::new(c.x + 0.0, c.y + 0.0), radius: outer + op.radius, tip });
+                out.push(Opened {
+                    at: Point2::new(c.x + 0.0, c.y + 0.0),
+                    radius: outer + op.radius,
+                    tip,
+                });
             }
         }
     }

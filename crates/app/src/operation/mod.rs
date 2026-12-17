@@ -313,7 +313,7 @@ mod plunge_solid;
 mod predrilled_typed;
 pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
 mod predrilled_entry;
-mod milled_holes;
+pub(crate) mod milled_holes;
 pub mod rest_op;
 pub use rest_op::REST_PREDRILLED;
 pub use predrilled_entry::{PREDRILLED_ONLY_NEEDS_ENTRY, PREDRILLED_ONLY_POCKET_ONLY};

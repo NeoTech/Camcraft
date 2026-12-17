@@ -263,7 +263,8 @@ impl WcsYaw {
         drive_chains: &mut Option<Result<Vec<Vec<Point3>>, GenError>>,
         slot_bound: &mut Option<Result<SlotBound, GenError>>,
         prior: &mut Option<Result<Arc<crate::rest::PriorState>, GenError>>,
-        drills_ahead: &mut Vec<crate::rest::DrillAhead>,
+        drills_ahead: &mut [crate::rest::DrillAhead],
+        milled_ahead: &mut [crate::rest::MilledAhead],
         keep_parts: &mut Vec<Triangle>,
         neighbour_parts: &mut Vec<Triangle>,
         area: &mut Option<Result<AreaCtx, GenError>>,
@@ -320,8 +321,12 @@ impl WcsYaw {
             let rot_dex = dex.rotated_z_conservative(o2, -self.yaw_rad)?;
             *ps = Arc::new(crate::rest::PriorState { grid: Some(rot_dex), digest: ps.digest });
         }
-        for d in drills_ahead {
-            for m in &mut d.moves {
+        for moves in drills_ahead
+            .iter_mut()
+            .map(|d| &mut d.moves)
+            .chain(milled_ahead.iter_mut().map(|b| &mut b.moves))
+        {
+            for m in moves {
                 *m = r.mv_xy(m);
             }
         }

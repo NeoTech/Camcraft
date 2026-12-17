@@ -22,6 +22,7 @@ pub(super) struct Ahead {
     path: u64,
     pub(super) radius: f64,
     pub(super) ball: bool,
+    pub(super) flat_mill: bool,
     /// Cot of the half-angle, Some for a chamfer mill (M2.4 B) and a
     /// twist drill's point (#89 review: a pilot's cone stands):
     /// the rest grid must sweep the same cone the program sim does, or
@@ -145,6 +146,9 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             kind: op.params.kind(),
             path: if cut { sig } else { 0 },
             radius: tool.as_ref().map_or(0.0, |t| t.diameter * 0.5),
+            flat_mill: tool
+                .as_ref()
+                .is_some_and(|t| t.kind == crate::tools::ToolKind::EndMill),
             ball: tool
                 .as_ref()
                 .is_some_and(|t| t.kind == crate::tools::ToolKind::BallNose),
@@ -198,6 +202,14 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
         h.write_u64(a.path);
         h.write(&a.radius.to_bits().to_le_bytes());
         h.write_u8(u8::from(a.ball));
+        // A change of tool kind can remove a starter hole even at the
+        // same diameter and with the same cached path (#6483).
+        if matches!(
+            a.kind,
+            crate::operation::OpType::Bore | crate::operation::OpType::Circular
+        ) {
+            h.write_u8(u8::from(a.flat_mill));
+        }
         // The cone's slope is part of the atom the grid depends
         // on, so a re-coned chamfer mill churns the stamp.
         match a.cone {

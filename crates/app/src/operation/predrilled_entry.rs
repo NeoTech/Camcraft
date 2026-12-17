@@ -103,15 +103,29 @@ pub(super) fn proved_holes(
     posed: bool,
 ) -> (Vec<PreHole>, Vec<String>) {
     let mut holes = drilled(drills);
-    holes.extend(super::milled_holes::opened(milled).into_iter().map(|o| Drilled {
-        at: o.at,
-        radius: o.radius,
-        tip: o.tip,
-        cot: 0.0,
-        how: "milled",
-    }));
     let mut notes = Vec::new();
-    if holes.is_empty() {
+    for op in milled {
+        let opened = super::milled_holes::opened(std::slice::from_ref(op));
+        if opened.is_empty() {
+            let why = if op.flat {
+                "the outer cutting arcs do not cover a full circle"
+            } else {
+                "the tool is not a flat end mill"
+            };
+            notes.push(format!(
+                "entry: Bore or Circular '{}' gives no entry hole because {why}",
+                op.name
+            ));
+        }
+        holes.extend(opened.into_iter().map(|o| Drilled {
+            at: o.at,
+            radius: o.radius,
+            tip: o.tip,
+            cot: 0.0,
+            how: "milled",
+        }));
+    }
+    if holes.is_empty() && milled.is_empty() {
         notes.push(
             "entry: pre-drilled entry is on, but no drilling operation ahead of this operation in its setup has made a hole - the asked entry stands"
                 .to_string(),
@@ -146,6 +160,12 @@ pub(super) fn proved_holes(
             Some(top) if top.is_finite() => {
                 // The point cone is full width only above tip + r cot.
                 let floor = top.max(h.tip + need * h.cot);
+                if how == "milled" {
+                    notes.push(format!(
+                        "entry: the milled hole at ({x:.3}, {y:.3}) is {:.3} mm across - stock and tip limit entry to Z {floor:.3}",
+                        h.radius * 2.0
+                    ));
+                }
                 match out.iter_mut().find(|p| same(p.at, h.at)) {
                     Some(p) => p.floor = p.floor.min(floor),
                     None => out.push(PreHole { at: h.at, floor }),
