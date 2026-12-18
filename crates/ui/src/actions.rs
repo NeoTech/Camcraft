@@ -325,6 +325,10 @@ pub(crate) fn toggle_projection(state: &mut State) {
 /// `State::pane_target`, which validates it each frame. A surface that also changes
 /// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
+    // A browser retarget changes the geometric subject. A held preview
+    // belongs to its press-time target, so it never follows the new row.
+    crate::move_drag::cancel(state);
+    crate::turn_drag::cancel(state);
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
     // #6571: the Post node opens the Post process window.
