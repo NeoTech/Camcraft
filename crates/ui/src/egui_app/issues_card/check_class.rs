@@ -56,6 +56,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
             CheckClass::Unjudged
         }
         Warning::Scallop { .. }
+        | Warning::BeyondReach { .. }
         | Warning::ProbeSearch { .. }
         | Warning::SinkerFinishOrder { .. }
         | Warning::DrillUndersize { .. }
@@ -113,6 +114,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::RestUnformed { at: 0, mm: 0.4 },
         Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
         Warning::EnvelopeUnjudged { at: 0, why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused },
+        Warning::BeyondReach { at: 0, mm: 6.0, x: 1.0, y: -10.0 },
     ]
 }
 
@@ -160,6 +162,7 @@ mod tests {
             Warning::RestUnformed { .. } => 31,
             Warning::RestMaterialLeft { .. } => 33,
             Warning::EnvelopeUnjudged { .. } => 34,
+            Warning::BeyondReach { .. } => 35,
         }
     }
 

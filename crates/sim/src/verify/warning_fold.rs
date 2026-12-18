@@ -37,6 +37,7 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #1531: the cutting move nearest the worst unformed rest.
         | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
+        | Warning::BeyondReach { at, .. }
         | Warning::ProbeSearch { at, .. }
         | Warning::SinkerFinishOrder { at, .. }
         | Warning::DrillUndersize { at, .. }
@@ -118,6 +119,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::EnvelopeUnjudged { .. } => (236, false),
             // The scallop reading (M13.9): a quality note, its own line.
             Warning::Scallop { .. } => (211, false),
+            // Material beyond an upright ball's reach: advisory, its own line.
+            Warning::BeyondReach { .. } => (237, false),
             // A probe's deep search limit (#570): advisory, its own line.
             Warning::ProbeSearch { .. } => (214, false),
             // A sinker finish out of order (#543): advisory, its own line.
@@ -189,6 +192,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::EnvelopeUnjudged { at, .. }
             | Warning::RestUnformed { at, .. }
             | Warning::Scallop { at, .. }
+            | Warning::BeyondReach { at, .. }
             | Warning::ProbeSearch { at, .. }
             | Warning::SinkerFinishOrder { at, .. }
             | Warning::DrillUndersize { at, .. }
