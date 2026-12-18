@@ -76,10 +76,14 @@ mod carry_boundary_prune;
 mod carry_verdict;
 mod carry_exact;
 mod carry_history;
+mod carry_reach;
+mod carry_spans;
+mod carry_memory;
 mod carry_profile;
 mod carry_capsule;
 // #874: the side-on quarter turns.
 mod carry_side;
+mod carry_tilt;
 mod columns;
 mod cut;
 mod dexel;
@@ -171,6 +175,7 @@ pub use carried_boundary_scan::{
 };
 pub use carried_scan_work::{ScanWork, SCAN_WORK_BUDGET};
 pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
+pub use carry_tilt::{TiltTurn, FIELD_TILT_CARRY_REFUSAL};
 pub use at_start::{first_level_top, region_top, ProgramAhead, StockAtStart};
 pub use columns::Columns;
 pub use partial::{clamp_frac, partial_move, PartialCut};

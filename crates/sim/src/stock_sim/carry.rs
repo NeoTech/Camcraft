@@ -17,8 +17,8 @@
 //!   maps every column centre onto a column centre of an image lattice
 //!   exactly. Such a carry moves numbers between cells and loses
 //!   nothing. A side-on quarter turn is `carry_side`'s (#874); a turn
-//!   off the quarter (30 degrees about Z) would need a re-sample at an
-//!   angle, and is refused by name ([`CARRY_TURN_REFUSAL`]), never guessed.
+//!   off the quarter (30 degrees about Z) is read again at its angle by
+//!   `carry_tilt` (#5435), never guessed.
 //! - **Two sides.** A column holds material from its floor up to its
 //!   top. Upright cuts only lower tops; a flip swaps the sides
 //!   (`top' = tz - floor`, `floor' = tz - top`). A column cut through
@@ -177,6 +177,8 @@ pub struct Body {
     pub dex: Dexel,
     pub(super) floor: Vec<f64>,
     floor_judged: bool,
+    /// The bodies kept before reads along a new tool axis (`carry_memory`).
+    pub(super) memory: Vec<super::carry_memory::Kept>,
 }
 
 impl Body {
@@ -191,7 +193,7 @@ impl Body {
         let floor = (0..dex.nx * dex.ny).map(|k| {
             if dex.top_at(k).is_finite() { dex.stock_floor_at(k).unwrap_or(z) } else { f64::INFINITY }
         }).collect();
-        Body { dex, floor, floor_judged: false }
+        Body { dex, floor, floor_judged: false, memory: Vec::new() }
     }
 
     /// A body whose floor is the lowest surface of a stock mesh (the
@@ -233,7 +235,7 @@ impl Body {
             }
         }
         let floor = bottom_surface(facets, &dex).into_iter().map(|b| if b.is_finite() { b } else { f64::INFINITY }).collect();
-        Body { dex, floor, floor_judged: false }
+        Body { dex, floor, floor_judged: false, memory: Vec::new() }
     }
 
     /// The floor under column `k` (`+inf`: no material).
@@ -293,7 +295,7 @@ impl Body {
         if floor.len() != dex.nx * dex.ny {
             return Err(format!("a body of {} floors on a {}x{} lattice", floor.len(), dex.nx, dex.ny));
         }
-        Ok(Body { dex, floor, floor_judged })
+        Ok(Body { dex, floor, floor_judged, memory: Vec::new() })
     }
 
     /// The same body seen through `turn`: its lattice re-indexed onto
@@ -344,7 +346,7 @@ impl Body {
         dex.history = d.history.as_ref().map(|h| std::sync::Arc::new(
             h.turned(super::carry_exact::Frame::lattice(turn))
         ));
-        Ok(Body { dex, floor, floor_judged: self.floor_judged || turn.flips() })
+        Ok(Body { dex, floor, floor_judged: self.floor_judged || turn.flips(), memory: Vec::new() })
     }
 
     /// The tops as the eye should draw them: a column with no material
