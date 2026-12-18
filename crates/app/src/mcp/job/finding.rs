@@ -41,6 +41,7 @@ pub(in crate::mcp) fn finding(op: &str, w: &Warning) -> Value {
         Warning::PlungeIntoStock { at } => ("plunge_into_stock", *at),
         Warning::StandInDive { at, .. } => ("stand_in_dive", *at),
         Warning::EngagementExceeded { at, .. } => ("engagement_exceeded", *at),
+        Warning::GrooveThreadPattern { at } => ("groove_thread_pattern", *at),
         Warning::RestMaterialLeft { at, .. } => ("rest_material_left", *at),
     };
     json!({

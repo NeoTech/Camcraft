@@ -62,6 +62,8 @@ mod turning_stock_approach;
 mod turning_thread;
 #[path = "turning/thread_fit.rs"]
 mod turning_thread_fit;
+#[path = "turning/thread_groove.rs"]
+mod turning_thread_groove;
 #[path = "turning/thread_helical.rs"]
 mod turning_thread_helical;
 #[path = "turning/thread_infeed.rs"]
