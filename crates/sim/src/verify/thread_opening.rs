@@ -232,7 +232,7 @@ pub(super) fn mouth_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap
 
 #[cfg(test)]
 #[path = "thread_opening_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "thread_opening_mouth_tests.rs"]

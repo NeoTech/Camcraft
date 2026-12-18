@@ -69,7 +69,7 @@ pub(super) const RIM: f64 = 5.0;
 /// the top face carries triangles in the crest's path with no rim vertex.
 const RING: f64 = 5.25;
 
-pub(super) fn mouth_bore() -> ThreadBore {
+pub(in crate::verify) fn mouth_bore() -> ThreadBore {
     ThreadBore { xy: Point2::new(0.0, 0.0), minor: RIM, major: RIM + 0.5413, top: 20.0, exit: None, opening_floor: Some(10.0), insert: None }
 }
 
@@ -77,7 +77,7 @@ pub(super) fn mouth_bore() -> ThreadBore {
 /// Z 10 at its centre; closed and wound by each face's outward normal.
 /// Returns the facets and the index of one top-face triangle on the
 /// [`RING`] with no vertex on the rim.
-pub(super) fn mouth_plate() -> (Vec<Triangle>, usize) {
+pub(in crate::verify) fn mouth_plate() -> (Vec<Triangle>, usize) {
     let mut tris = Vec::new();
     let mut rimless = None;
     let mut tri = |a: Point3, b: Point3, c: Point3, want: Point3| {
