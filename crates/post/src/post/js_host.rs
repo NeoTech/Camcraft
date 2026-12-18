@@ -116,6 +116,9 @@ function onPartUnloading() { writeComment("PART UNLOAD"); }
 function onPartTransfer() {
   writeComment("PART TRANSFER " + properties.From + "->" + properties.To);
 }
+// #4599 d: the mark of this default. A hand-off (steps 1-4 of a pick-off)
+// is refused by the engine while it stands: a transfer is never a comment.
+onPartTransfer._camcraftDefault = true;
 // The measurement ask of the same family (M5.3 D): the default states
 // the budget as a comment - which probe protocol measures to it (an
 // RS238 hand check, a macro cycle, a laser) is the override's
@@ -163,6 +166,7 @@ pub const HOOKS: &[&str] = &[
     "onPartLoading",
     "onPartUnloading",
     "onPartTransfer",
+    "onPartRelease",
     "onProbe",
     "onProbeMove",
     "onProbeRetreat",

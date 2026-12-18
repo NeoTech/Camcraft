@@ -332,6 +332,46 @@ const _: () = assert!(
     "v97 (#5455) reads as the v88 shape: map the WCS-from-pivot step againwhen PROJECT_VERSION moves"
 );
 
+/// v104 (#4599), conditional: a setup states the work spindle it runs on
+/// (`spindle`; absent is the first work spindle, what every older file
+/// ran on), or the file holds a Transfer operation (`transfer`, with its
+/// optional part-off cut `part_off`). Older readers must refuse these
+/// files rather than drop the key and post a sub-spindle setup on the
+/// main spindle, or drop the hand-off between the setups. Files without
+/// these keys keep the version they would write without them. A v104 file
+/// is the `PROJECT_VERSION` shape plus these keys (and any of the v86,
+/// v89, v90, v91, v93, v94, v95, v96, v97, v98, v99, v100, v101 and v102
+/// records it holds), so this build reads it as that version (`apply.rs`),
+/// and an older reader refuses it. A save writes the highest step a file
+/// holds, so the step stands above every other conditional step: a reader
+/// whose newest step is v103 or lower then refuses a sub-spindle file that
+/// also holds one of those records, rather than read it and drop the
+/// spindle. It was v87, v88, v89, v92, v94 and v95 until the ladder and
+/// main's #3592, #4303, #4596, #4719, #1449, #4670, #5985, #5455, #4718,
+/// #6132, #6509 and #5172 steps took or passed those numbers. Main gave
+/// v102 to #7127 (the manual-load tool) and the #5626 branch records v103
+/// (the ramp limit); this step stands above them so that the merges keep
+/// unique numbers in any order.
+pub const SUB_SPINDLE_PROJECT_VERSION: u32 = 104;
+const _: () = assert!(
+    SUB_SPINDLE_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > WCS_FROM_PIVOT_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > DOC_WORK_OFFSET_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > super::manual_load_version::MANUAL_LOAD_PROJECT_VERSION,
+    "the sub-spindle step of #4599 must stand above every other conditional step"
+);
+const _: () = assert!(
+    PROJECT_VERSION < SUB_SPINDLE_PROJECT_VERSION,
+    "v104 is the sub-spindle step of #4599: step it past PROJECT_VERSION, or fold the sub-spindle keys into the unconditional ladder"
+);
+
 /// v93 (#4719), conditional: a 2D Pocket states an explicit vertical retract
 /// feed. An older reader must refuse the file rather than silently dropping
 /// the retract feed and posting rapid vertical retracts. Unset (`None`) keeps
@@ -415,7 +455,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry)))
+    let manual = super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry)));
+    if SUB_SPINDLE_PROJECT_VERSION > manual { SUB_SPINDLE_PROJECT_VERSION } else { manual }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

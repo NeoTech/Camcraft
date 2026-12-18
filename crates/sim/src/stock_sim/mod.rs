@@ -159,6 +159,8 @@ mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
 mod sure;
 mod tiles;
+// #4599 part c: the kept piece handed to a second work spindle.
+mod transfer_carry;
 mod wall_slack;
 
 pub use backend::{Backend, Stock, FIELD_BAND, FIELD_VERDICT_EPS, LATHE_COLUMN_REFUSAL};
@@ -216,3 +218,4 @@ pub use scan::{
     envelope_scan_within, EnvelopeReport,
 };
 pub use scan_hidden::{HiddenRest, ScanBudget};
+pub use transfer_carry::{deepest as deepest_cut, Handover, SEVER_TOL};

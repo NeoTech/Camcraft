@@ -32,3 +32,4 @@ mod tool_number_max;
 mod tool_reservations;
 mod tool_reservations_cli;
 mod vendor_mch_cli;
+mod work_spindles;

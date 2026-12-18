@@ -105,6 +105,7 @@ pub fn collect(world: &World) -> ProjectFile {
                         work_datum: d.work_datum,
                         wcs_from_pivot: d.wcs_from_pivot,
                         order: d.order,
+                        spindle: d.spindle.clone(),
                     })
             } else {
                 None
@@ -232,7 +233,7 @@ pub fn collect(world: &World) -> ProjectFile {
         .collect();
     let doc_work_offset = crate::setup::document_work_offset(world)
         .map(crate::project::work_offset_text);
-    let base_version = super::part_in_spindle_wire::written_version(&entities);
+    let base_version = super::sub_spindle_wire::written_version(&entities);
     let version = if doc_work_offset.is_some() {
         base_version.max(super::file::DOC_WORK_OFFSET_PROJECT_VERSION)
     } else {

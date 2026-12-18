@@ -76,6 +76,10 @@ mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_for_tool, seed_params};
+// #4599 b2: the Transfer operation's checks and work-spindle numbers.
+pub mod transfer;
+// #4599 b3: the part-off cut a Transfer owns, as the Part it generates.
+pub mod transfer_cut;
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;

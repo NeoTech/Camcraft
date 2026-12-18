@@ -218,7 +218,7 @@ pub fn apply(records: Vec<Record>, s: &Script) -> Result<Vec<Record>, PostError>
                  for a mirrored work offset - probe in a setup without a flip, or clear the flip on the WCS page"
             )));
         }
-        let rules = Rules { probing: false, helix: true, cause: "a flipped WCS axis" };
+        let rules = Rules { probing: false, helix: true, lathe: false, cause: "a flipped WCS axis" };
         let mut mirrored = translate_rules(chunk, Flip { x: flip[0], y: flip[1], z: false }, rules)
             .map_err(|why| PostError::Refused(format!("{what}: {}", why.join("; "))))?;
         // #2476: one reflection conjugates rotation: F R(a) F = R(-a).

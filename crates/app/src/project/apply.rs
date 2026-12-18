@@ -12,6 +12,14 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     ));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
+    // #4599: v104 adds the setup work spindle and the Transfer operation
+    // (with its part-off cut) to the PROJECT_VERSION shape - plus the
+    // part-in-spindle mode when the file holds one; read them natively too.
+    if file.version == super::file::SUB_SPINDLE_PROJECT_VERSION
+        && super::file::SUB_SPINDLE_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only
@@ -1031,6 +1039,12 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(why) = sdto.workholding_max_rpm.and_then(crate::setup_workholding::invalid) {
                     return Err(corrupt(format!("setup '{}': {why}", dto.name)));
                 }
+                // #4599: an empty or malformed spindle id is a corrupt file.
+                if let Some(id) = sdto.spindle.as_deref()
+                    && let Some(why) = crate::setup_spindle::invalid_id(id)
+                {
+                    return Err(corrupt(format!("setup '{}': spindle {why}", dto.name)));
+                }
                 // #3070: likewise a sheet job no command would accept.
                 if let Some(why) = sdto.sheet_job.as_ref().and_then(crate::sheet_job::invalid) {
                     return Err(corrupt(format!("setup '{}': {why}", dto.name)));
@@ -1079,6 +1093,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     wcs_from_pivot: sdto.wcs_from_pivot,
                     // #3447: absent in every earlier file - name order.
                     order: sdto.order,
+                    // #4599: absent in every earlier file - the first work spindle.
+                    spindle: sdto.spindle.clone(),
                 });
             }
         }

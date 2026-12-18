@@ -170,6 +170,7 @@ impl EditOperationParams {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, prev.setup.as_deref(), &params)?;
+        crate::operation::transfer_cut::door(name, &params).map_err(CommandError::Invalid)?; // #4599 b3
         if !params.is_sane() {
             return Err(CommandError::Invalid(super::field_refusal::unusable(&params)));
         }
@@ -208,6 +209,7 @@ impl EditOperationParams {
         // #532 / #2011: an edited wire cut still agrees with its wire tool
         // and states a condition with spark gap < wire radius.
         wire_gate(world, prev.setup.as_deref(), &prev.tool, &params)?;
+        crate::operation::transfer::door(world, name, prev.setup.as_deref(), &params).map_err(CommandError::Invalid)?;
         let area = area.unwrap_or_else(|| prev.area.clone());
         if !area.do_not_touch.is_default() {
             super::do_not_touch::validate_do_not_touch(
@@ -338,6 +340,10 @@ impl ChangeOperationKind {
         tool_gate(world, &params, &prev.tool)?;
         slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
         wire_gate(world, prev.setup.as_deref(), &prev.tool, &params)?;
+        // #4600: the kept-override law names the number the user must clear,
+        // so on a retype it fires before the transfer's own doors.
+        super::spindle_gate::kept_override_gate(world, &prev, &params)?;
+        crate::operation::transfer::door(world, name, prev.setup.as_deref(), &params).map_err(CommandError::Invalid)?;
         area_gate(world, prev.setup.as_deref(), &prev.src, &params)?;
         // The area controls ride the retype when the new kind has an
         // area (M11.5); a kind without one keeps the identity, never
@@ -356,7 +362,6 @@ impl ChangeOperationKind {
         } else {
             operation::AreaControls::default()
         };
-        super::spindle_gate::kept_override_gate(world, &prev, &params)?;
         let next = Operation { params, stamp: None, area, ..prev.clone() };
         Ok(ChangeOperationKind { name: name.to_string(), prev, next })
     }

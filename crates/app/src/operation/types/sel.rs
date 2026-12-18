@@ -390,6 +390,8 @@ pub enum OpType {
     /// area (see [`crate::multiaxis::rotary_guided`]). Appended: stored
     /// kind ids never move.
     RotaryGuided,
+    /// Transfer (#4599 b2): the part handed to another work spindle (see [`super::TransferOp`]).
+    Transfer,
 }
 
 impl core::fmt::Display for OpType {

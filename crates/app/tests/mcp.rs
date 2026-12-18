@@ -31,6 +31,10 @@ mod thread_external;
 mod soft_jaw_presets;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
+#[path = "mcp/transfer.rs"]
+mod transfer;
+#[path = "mcp/setup_spindle.rs"]
+mod setup_spindle;
 #[path = "mcp/cutting_default_machine.rs"]
 mod cutting_default_machine;
 #[path = "mcp/background_generate.rs"]

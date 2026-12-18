@@ -278,7 +278,7 @@ pub fn apply(records: Vec<Record>, s: &mut Script) -> Result<Vec<Record>, PostEr
             out.extend(laid);
             continue;
         }
-        let rules = Rules { probing: false, helix: false, cause: "a +X table station" };
+        let rules = Rules { probing: false, helix: false, lathe: false, cause: "a +X table station" };
         let mirrored = translate_rules(laid, Flip { x: true, y: false, z: false }, rules)
             .map_err(|why| PostError::Refused(why.join("; ")))?;
         out.extend(mirrored);

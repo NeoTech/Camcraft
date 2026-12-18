@@ -1243,6 +1243,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
                 });
             }
         }
+        // #4599 b2: a transfer states no height.
+        operation::OpParams::Transfer(_) => {}
         // Parting draws one plane: the parting station itself, the
         // kerf's only promise (M5.2 C). Its Top of Part bound is a
         // sanity gate on the parameter, not geometry - the column the

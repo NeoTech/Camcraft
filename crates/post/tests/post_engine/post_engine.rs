@@ -796,9 +796,9 @@ fn dump_brackets_the_section_with_the_feeder() {
 #[test]
 fn part_transfer_roundtrips_and_strays_refuse() {
     for recs in [
-        vec![Record::Transfer { from: 1, to: 2 }],
-        vec![Record::Transfer { from: 2, to: 1 }],
-        vec![Record::Transfer { from: 3, to: 17 }],
+        vec![Record::Transfer { from: 1, to: 2, hand: None }],
+        vec![Record::Transfer { from: 2, to: 1, hand: None }],
+        vec![Record::Transfer { from: 3, to: 17, hand: None }],
     ] {
         let text = cnc::serialize(&recs);
         assert_eq!(cnc::parse(&text).expect("own output must parse"), recs);
@@ -888,7 +888,7 @@ fn dump_places_the_handoff_after_the_cut_before_the_unload() {
     let unload = at(&|r| matches!(r, Record::Part { loading: false, .. }));
     let close = recs.iter().rposition(|r| matches!(r, Record::Section { begin: false })).expect("close");
     assert!(load < move_ && move_ < hand && hand < unload && unload < close, "LOAD..cut..TRANSFER..UNLOAD: {recs:?}");
-    assert_eq!(recs[hand], Record::Transfer { from: 1, to: 2 }, "the app's one handoff convention");
+    assert_eq!(recs[hand], Record::Transfer { from: 1, to: 2, hand: None }, "the app's one handoff convention");
     // The flag off writes no handoff at all - the byte-identity the
     // goldens keep watching.
     let d2 = Dump { part_transfer: false, ..d };

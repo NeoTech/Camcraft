@@ -93,6 +93,7 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::trunnion_tools::TOOLS)
         .chain(super::thread_infeed_tools::TOOLS)
         .chain(super::workholding_tools::TOOLS)
+        .chain(super::spindle_tools::TOOLS)
         .chain(super::sheet_job_tools::TOOLS)
         .chain(super::sheet_report_tools::TOOLS)
         .chain(super::setup_guide_tools::TOOLS)

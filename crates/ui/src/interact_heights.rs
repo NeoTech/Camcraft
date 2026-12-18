@@ -106,6 +106,8 @@ pub(crate) fn hop_height(draft: &OpParams) -> Option<Height> {
         // The probe travels at its clearance plane only (#108), and
         // so does the torch between contours (#670).
         | operation::OpParams::Probe { .. }
+        // #4599 b2: a transfer moves no tool.
+        | operation::OpParams::Transfer(_)
         | operation::OpParams::PlasmaProfile(_)
         // #4587: the center punch travels at its clearance plane only.
         | operation::OpParams::CenterPunch(_)
