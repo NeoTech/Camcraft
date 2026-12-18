@@ -40,6 +40,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | RichAuto DSP A11 | `richauto.cps` | RichAuto DSP A11 router | None dedicated |
 | Mach3 | `mach3.cps` | Mach3 Mill | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch`; select the post manually and check the installed control |
 | Centroid CNC12 Mill | `centroid-mill.cps` | Centroid CNC12 / Acorn 3-axis mill (state: drafted; not verified on a machine) | None dedicated; generic `3axis-vmc.mch` template |
+| Brother CNC-A00 | `brother-a00.cps` | Brother CNC-A00, the macro-less older control of the TC-31A/22A/S2A family (state: drafted; arcs, the `G100` tool change and `G82` run on a TC-S2A, synchro tapping and the modal repeat not yet verified) | None dedicated |
 | Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
 | Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
@@ -90,6 +91,15 @@ path in the label. Check this path when two scripts have similar names.
   `centroid-lathe.cps` are in state **drafted**. A user with a Centroid CNC12
   or Acorn machine runs an air cut above the stock and files a machine support
   report. The state changes to **supported** only after that report.
+- **Brother CNC-A00:** `brother-a00.cps` is in state **drafted**. The control
+  has no unit word and no plane word, so the post writes neither: a document
+  in the other unit, an XZ/YZ arc and a rotary move are refused by name rather
+  than written as a `G20`, a `G18` or an `A` the control does not read. Tapping
+  is `G77` after an `M241`-`M250` tap-time-constant code, never `G84`; a
+  floating tap holder and a tap above the machine's tap table are refused.
+  Arcs, the `G100` tool change with its `G43 H`, the `G53 G100` park and a `G82`
+  dwell were run on a TC-S2A. Synchro tapping, the modal repeat of a cycle
+  group and `G98`'s initial point have not been run on a machine yet.
 - **Tormach milling:** consecutive sections that use the same loaded tool
   skip the repeated G30/M6. Tool compensation and safe clearance still
   apply. A separate program starts without a known loaded tool.

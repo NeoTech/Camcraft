@@ -1,0 +1,2 @@
+; brother-a00.cps refused rotary: 1 warning(s), the program is never released
+warning: a move that commands A/B/C - no 4th axis is fitted to this machine and none is planned; the whole move is refused, not just its rotary words

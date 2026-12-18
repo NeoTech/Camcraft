@@ -402,10 +402,15 @@ fn the_synthesized_stream_locks_the_tool_and_spindle_words() {
         // cycles, no spindle reverse); its G55 stands.
         // #710: grblHAL has no G84, so its golden drops only the tap;
         // TinyG the same (its drill chains post as plain moves).
+        // Brother TC-S2A: the synth stream taps at S12000, above the
+        // machine's 6000 rpm tap maximum, so the post refuses that tap by
+        // name (the 6000 rpm time-constant table has no row above it) and
+        // the golden is the G55 stream without it.
         let stream = match cps_stem {
             "carvera" => synth_stream_with("G55", false),
             // #1914: one work origin (the pendant zero), no tap.
             "richauto" => synth_stream_with("G54", false),
+            "brother-a00" => synth_stream_with("G55", false),
             "grblhal" | "tinyg" | "linuxcnc" | "grbl" | "fluidnc" | "mach3" => synth_stream_with("G55", false),
             _ => synth_stream(),
         };
