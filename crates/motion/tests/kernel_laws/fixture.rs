@@ -163,6 +163,10 @@ pub fn pin(kind: &str, slot: bool, table: &[Row], cases: Vec<(String, Toolpath, 
             (name, r)
         })
         .collect();
+    pin_readings(kind, slot, table, &read);
+}
+
+pub fn pin_readings(kind: &str, slot: bool, table: &[Row], read: &[(String, Readings)]) {
     let got: Vec<(String, String, String)> = read
         .iter()
         .map(|(n, r)| (n.clone(), r.row(), r.breaks(slot)))
@@ -173,13 +177,13 @@ pub fn pin(kind: &str, slot: bool, table: &[Row], cases: Vec<(String, Toolpath, 
         .collect();
     if got != want {
         let mut text = String::new();
-        for ((n, row, b), (_, r)) in got.iter().zip(&read) {
+        for ((n, row, b), (_, r)) in got.iter().zip(read) {
             text.push_str(&format!("    (\"{n}\",\n     \"{row}\",\n     \"{b}\"),\n"));
             text.push_str(&format!(
                 "    // places: lifts {:?} over {:?} full {:?} entries {:?} fallbacks {:?}\n",
-                r.lifts.places, r.over.places, r.full_width.places, r.entries, r.fallbacks
+                r.lifts.places, r.over, r.full_width.places, r.entries, r.fallbacks
             ));
         }
-        panic!("{kind}: the readings of the old planner differ from the pinned table:\n{text}");
+        panic!("{kind}: the law readings differ from the pinned table:\n{text}");
     }
 }

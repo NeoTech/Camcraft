@@ -191,9 +191,11 @@ fn an_entry_in_a_hole_and_in_a_cleared_column() {
 fn a_full_width_slot_reads_180_degrees() {
     let p = Path::at(-30.0, 0.0).plunge().feed(30.0, 0.0, Z).path;
     let r = measure(&p, &spec()).expect("measure");
-    assert_eq!((r.over.count, r.full_width.count), (1, 1));
+    assert_eq!((r.over.len(), r.full_width.count), (1, 1));
     assert!(r.worst_deg > 179.0, "worst {}", r.worst_deg);
     let at = r.full_width.places[0];
+    let over = r.over[0];
+    assert_eq!((over.move_idx, over.at, over.deg), (p.moves.len() - 1, at, 180.0));
     // The first place: the centre on the stock edge, where the whole
     // front half of the rim meets the stock.
     assert!((-20.0..20.0).contains(&at.x), "the place is in the stock: {at:?}");
@@ -208,7 +210,7 @@ fn a_side_cut_reads_its_engagement() {
     let p = Path::at(-30.0, 11.0).plunge().feed(30.0, 11.0, Z).path;
     let r = measure(&p, &spec()).expect("measure");
     assert!((55.0..70.0).contains(&r.worst_deg), "worst {}", r.worst_deg);
-    assert_eq!((r.over.count, r.full_width.count), (0, 0));
+    assert_eq!((r.over.len(), r.full_width.count), (0, 0));
 }
 
 #[test]
@@ -340,7 +342,7 @@ fn the_walk_decides_over_on_the_snapped_angle() {
             s.limit_deg = limit;
             let r = measure(&p, &s).expect("measure");
             let want = is_over_raw(worst, limit);
-            assert_eq!(r.over.count, usize::from(want), "y {y}: worst {worst} limit {limit}");
+            assert_eq!(r.over.len(), usize::from(want), "y {y}: worst {worst} limit {limit}");
             if want != is_over(worst, limit) {
                 splits += 1;
             }

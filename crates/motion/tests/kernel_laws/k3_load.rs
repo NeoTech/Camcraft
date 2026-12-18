@@ -129,9 +129,9 @@ fn kernel_load_control_round_the_disc_and_the_dog_bone() {
                     ctl.over().iter().any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
                         || links.over().iter().any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
                 };
-                let unnamed: Vec<&Point2> = r.over.places.iter().filter(|q| !named(q)).collect();
+                let unnamed: Vec<&Point2> = r.over.iter().map(|f| &f.at).filter(|q| !named(q)).collect();
                 eprintln!("  unnamed over moves at {:?}", unnamed.iter().take(6).collect::<Vec<_>>());
-                rows.push([r.over.count as u32, r.worst_deg.round() as u32, unnamed.len() as u32]);
+                rows.push([r.over.len() as u32, r.worst_deg.round() as u32, unnamed.len() as u32]);
             }
             got.push((pname, sname, rows[0], rows[1]));
         }
@@ -167,7 +167,7 @@ fn every_over_move_on_the_outside_rows_is_named() {
                 ctl.over().iter().any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
                     || links.over().iter().any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
             };
-            let unnamed: Vec<&Point2> = r.over.places.iter().filter(|q| !named(q)).collect();
+            let unnamed: Vec<&Point2> = r.over.iter().map(|f| &f.at).filter(|q| !named(q)).collect();
             for q in unnamed.iter().take(8) {
                 let cut_near: Vec<(f64, f64)> = ctl
                     .readings()
