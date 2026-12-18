@@ -154,6 +154,8 @@ mod scan_arc;
 mod scan_hidden;
 mod scan_hidden_solid;
 mod scan_hidden_stock;
+// #7409: the rotary ball kinds' envelope against the part grown by their allowance.
+mod scan_leave;
 mod scan_near;
 // The reach of an upright ball under the part's own roof.
 mod scan_reach;
@@ -219,3 +221,4 @@ pub use scan::{
 };
 pub use scan_reach::envelope_scan_upright;
 pub use scan_hidden::{HiddenRest, ScanBudget};
+pub use scan_leave::envelope_scan_leave;

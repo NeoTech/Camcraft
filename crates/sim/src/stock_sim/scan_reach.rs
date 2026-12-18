@@ -44,7 +44,7 @@ pub fn envelope_scan_upright(
     reach: f64,
 ) -> Result<EnvelopeReport, StockError> {
     let reach = (upright(moves) && reach > 0.0).then_some(reach);
-    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0), stock, reach)
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock, reach)
 }
 
 /// The hidden half's two readings, each the worst depth and its XY:
