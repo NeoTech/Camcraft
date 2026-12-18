@@ -24,16 +24,16 @@ pub(super) const PREDRILLED_GROUP: &str = "Entry positions (pre-drilled)";
 /// The label of the "only" switch, as the tab's structural tests find it.
 pub(super) const PREDRILLED_ONLY: &str = "Pre-drilled only";
 
-const SWITCH_TIP: &str = "Plunge straight down a pre-drilled hole from an earlier drilling operation in this setup when the hole clears the tool to that level; other levels keep the Entry method above";
+const SWITCH_TIP: &str = "Plunge straight down a pre-drilled hole from an earlier drilling operation or a Bore or Circular with a flat end mill in this setup when the hole clears the tool to that level. Other levels keep the Entry method above";
 
 /// The header tip while "Pre-drilled only" is on: no fallback to the Entry.
-const SWITCH_TIP_ONLY: &str = "Plunge straight down a pre-drilled hole from an earlier drilling operation in this setup when the hole clears the tool to that level; with Pre-drilled only on, a level that no such hole serves is refused";
+const SWITCH_TIP_ONLY: &str = "Plunge straight down a pre-drilled hole from an earlier drilling operation or a Bore or Circular with a flat end mill in this setup when the hole clears the tool to that level. With Pre-drilled only on, a level that no such hole serves is refused";
 
 /// What the group does while "Pre-drilled only" is off: the fallback.
-pub(super) const FALLBACK_CONSEQUENCE: &str = "the tool goes straight down a hole that a drilling operation ahead of this pocket in its setup has made - only where the hole is wider than the tool with clearance and the stock shows it open to the level; every other level keeps the Entry above, named in the status";
+pub(super) const FALLBACK_CONSEQUENCE: &str = "use a hole from a drilling operation ahead of this pocket or from an earlier Bore or Circular with a flat end mill in this setup. The tool plunges only if the hole is wider than the tool with clearance and the stock shows it open to the level. Every other level keeps the Entry above, named in the status";
 
 /// What the group does while "Pre-drilled only" is on: no fallback.
-const STRICT_ENTRY: &str = "the tool goes straight down a hole that a drilling operation ahead of this pocket in its setup has made - only where the hole is wider than the tool with clearance and the stock shows it open to the level";
+const STRICT_ENTRY: &str = "use a hole from a drilling operation ahead of this pocket or from an earlier Bore or Circular with a flat end mill in this setup. The tool plunges only if the hole is wider than the tool with clearance and the stock shows it open to the level";
 
 const ONLY_TIP: &str = "Never enter material by the Entry method above: a level or a piece of the pocket that no proved pre-drilled hole serves stops the operation with a named refusal";
 

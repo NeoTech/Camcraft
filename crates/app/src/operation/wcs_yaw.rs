@@ -219,7 +219,22 @@ pub(crate) fn op_applies(kind: crate::machine::Kind, params: &OpParams) -> bool 
     }
 }
 
+fn rotate_moves(r: &Rot2, moves: &mut [Move]) {
+    for m in moves {
+        *m = r.mv_xy(m);
+    }
+}
+
 impl WcsYaw {
+    /// Carry Bore and Circular into the same frame as the drills in
+    /// [`Self::enter`]. Call both before reading any starter holes.
+    pub(super) fn enter_milled(self, milled: &mut [crate::rest::MilledAhead]) {
+        let r = Rot2::new(self.origin, -self.yaw_rad);
+        for op in milled {
+            rotate_moves(&r, &mut op.moves);
+        }
+    }
+
     /// Read active Z-yaw from the setup's WCS when eligible for this operation.
     pub(super) fn from_world(world: &World, setup: Option<&str>, kind: crate::machine::Kind, params: &OpParams) -> Option<Self> {
         if !op_applies(kind, params) {
@@ -318,9 +333,7 @@ impl WcsYaw {
             *ps = Arc::new(crate::rest::PriorState { grid: Some(rot_dex), digest: ps.digest });
         }
         for d in drills_ahead {
-            for m in &mut d.moves {
-                *m = r.mv_xy(m);
-            }
+            rotate_moves(&r, &mut d.moves);
         }
         if let Some(Ok(ctx)) = area {
             if let Some(s) = &mut ctx.stock {

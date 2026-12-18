@@ -7,9 +7,11 @@
 //! - the drill's own diameter is at least the pocket tool's plus the
 //!   clearance on each side ([`CLEARANCE`]) - checked on the drill's
 //!   stated size, so a hole the grid's cells cannot resolve is never
-//!   counted as wide enough;
+//!   counted as wide enough. A hole that a Bore or a Circular ahead
+//!   opened with a flat end mill (#6483) is a candidate too: its size is
+//!   read from that operation's own cut moves ([`crate::machining2d::opened_milled_holes`]);
 //! - the grid holds no material over the tool's disc plus clearance
-//!   above the depth the hole is counted to; that depth is the deeper of
+//!   above the depth the hole is counted to; that depth is the shallower of
 //!   the grid's reading and the drill's point cone at the disc's radius
 //!   (a drill-point cone counts only where it is wider than the disc).
 //!
@@ -35,7 +37,7 @@ use crate::geo2d::Point2;
 use crate::links::Approach;
 use crate::machining2d::PreHole;
 use crate::operation::OpParams;
-use crate::rest::DrillAhead;
+use crate::rest::{DrillAhead, MilledAhead};
 use crate::stock_sim::{Columns, Dexel};
 
 /// Radial clearance (mm) a pre-drilled hole must give the tool on each
@@ -50,13 +52,20 @@ pub(super) const ROUND_FLOOR_NOTE: &str =
 /// Two hole centres closer than this (mm) are one hole.
 const SAME_HOLE: f64 = 1e-3;
 
-/// One drilled hole read off a drill's moves: its centre, the drill's
-/// radius, the lowest point the tip reached, the point's cotangent.
+/// One hole read off the moves of an operation ahead: its centre, its
+/// radius, the lowest point the tip reached, the point's cotangent (0
+/// for a flat end mill), and the word the notes name it by.
 struct Drilled {
     at: Point2,
     radius: f64,
     tip: f64,
     cot: f64,
+    how: &'static str,
+}
+
+/// Are two hole centres one hole?
+fn same(a: Point2, b: Point2) -> bool {
+    (a.x - b.x).hypot(a.y - b.y) <= SAME_HOLE
 }
 
 /// Every hole the drills ahead made: the XY of each vertical cutting
@@ -72,7 +81,13 @@ fn drilled(drills: &[DrillAhead]) -> Vec<Drilled> {
             let at = Point2::new(m.to.x, m.to.y);
             match out.iter_mut().find(|h| (h.at.x - at.x).hypot(h.at.y - at.y) <= SAME_HOLE && h.radius == d.radius) {
                 Some(h) => h.tip = h.tip.min(m.to.z),
-                None => out.push(Drilled { at, radius: d.radius, tip: m.to.z, cot: d.cone.unwrap_or(0.0).max(0.0) }),
+                None => out.push(Drilled {
+                    at,
+                    radius: d.radius,
+                    tip: m.to.z,
+                    cot: d.cone.unwrap_or(0.0).max(0.0),
+                    how: "drilled",
+                }),
             }
         }
     }
@@ -80,13 +95,43 @@ fn drilled(drills: &[DrillAhead]) -> Vec<Drilled> {
 }
 
 /// The proved holes for a pocket tool of radius `tool_r`, and the notes
-/// naming every hole left out. `prior` is the grid the program ahead
+/// naming every hole left out. `milled` is the Bore and Circular
+/// operations ahead (#6483). `prior` is the grid the program ahead
 /// leaves (`None`: nothing ahead could be read - nothing is proved);
 /// `posed` is a 3+2 frame, whose path the column grid does not read.
-pub(super) fn proved_holes(drills: &[DrillAhead], tool_r: f64, prior: Option<&Dexel>, posed: bool) -> (Vec<PreHole>, Vec<String>) {
-    let holes = drilled(drills);
+/// A hole left out is not named where a proved hole has its centre: a
+/// pilot that a later operation opened wider is served by the wider hole.
+pub(super) fn proved_holes(
+    drills: &[DrillAhead],
+    milled: &[MilledAhead],
+    tool_r: f64,
+    prior: Option<&Dexel>,
+    posed: bool,
+) -> (Vec<PreHole>, Vec<String>) {
+    let mut holes = drilled(drills);
     let mut notes = Vec::new();
-    if holes.is_empty() {
+    for op in milled {
+        let opened = op.opened();
+        if opened.is_empty() {
+            let why = if op.flat {
+                "the outer cutting arcs do not cover a full circle"
+            } else {
+                "the tool is not a flat end mill"
+            };
+            notes.push(format!(
+                "entry: Bore or Circular '{}' gives no entry hole because {why}",
+                op.name
+            ));
+        }
+        holes.extend(opened.into_iter().map(|o| Drilled {
+            at: o.at,
+            radius: o.radius,
+            tip: o.tip,
+            cot: 0.0,
+            how: "milled",
+        }));
+    }
+    if holes.is_empty() && milled.is_empty() {
         notes.push(
             "entry: pre-drilled entry is on, but no drilling operation ahead of this operation in its setup has made a hole - the asked entry stands"
                 .to_string(),
@@ -98,35 +143,50 @@ pub(super) fn proved_holes(drills: &[DrillAhead], tool_r: f64, prior: Option<&De
         return (Vec::new(), notes);
     }
     let need = tool_r + CLEARANCE;
-    let mut out = Vec::new();
+    let mut out: Vec<PreHole> = Vec::new();
+    let mut left: Vec<(Point2, String)> = Vec::new();
     for h in holes {
-        let (x, y) = (h.at.x, h.at.y);
+        let (x, y, how) = (h.at.x, h.at.y, h.how);
         if !(need.is_finite() && h.radius >= need - 1e-9) {
-            notes.push(format!(
-                "entry: the drilled hole at ({x:.3}, {y:.3}) is {:.3} mm across - under the {:.3} mm the {:.3} mm tool needs with {CLEARANCE:.3} mm clearance a side; not used",
+            left.push((h.at, format!(
+                "entry: the {how} hole at ({x:.3}, {y:.3}) is {:.3} mm across - under the {:.3} mm the {:.3} mm tool needs with {CLEARANCE:.3} mm clearance a side; not used",
                 h.radius * 2.0,
                 need * 2.0,
                 tool_r * 2.0
-            ));
+            )));
             continue;
         }
         let Some(dex) = prior else {
-            notes.push(format!(
-                "entry: the drilled hole at ({x:.3}, {y:.3}) cannot be proved open - the stock the program ahead leaves cannot be read; not used"
-            ));
+            left.push((h.at, format!(
+                "entry: the {how} hole at ({x:.3}, {y:.3}) cannot be proved open - the stock the program ahead leaves cannot be read; not used"
+            )));
             continue;
         };
         match crate::verify::prior_surface(&Columns::of_grid(dex), h.at, need) {
             Some(top) if top.is_finite() => {
                 // The point cone is full width only above tip + r cot.
-                let cone_floor = h.tip + need * h.cot;
-                out.push(PreHole { at: h.at, floor: top.max(cone_floor) });
+                let floor = top.max(h.tip + need * h.cot);
+                if how == "milled" {
+                    notes.push(format!(
+                        "entry: the milled hole at ({x:.3}, {y:.3}) is {:.3} mm across - stock and tip limit entry to Z {floor:.3}",
+                        h.radius * 2.0
+                    ));
+                }
+                match out.iter_mut().find(|p| same(p.at, h.at)) {
+                    Some(p) => p.floor = p.floor.min(floor),
+                    None => out.push(PreHole { at: h.at, floor }),
+                }
             }
-            _ => notes.push(format!(
-                "entry: the drilled hole at ({x:.3}, {y:.3}) cannot be proved open - the stock grid is unreadable there; not used"
-            )),
+            _ => left.push((h.at, format!(
+                "entry: the {how} hole at ({x:.3}, {y:.3}) cannot be proved open - the stock grid is unreadable there; not used"
+            ))),
         }
     }
+    notes.extend(
+        left.into_iter()
+            .filter(|(at, _)| !out.iter().any(|p| same(p.at, *at)))
+            .map(|(_, n)| n),
+    );
     (out, notes)
 }
 
@@ -141,6 +201,7 @@ pub(super) fn rough3d<'a>(
     on: bool,
     unread: &[(bool, &str)],
     drills: &[DrillAhead],
+    milled: &[MilledAhead],
     tool_r: f64,
     prior: impl FnOnce() -> Option<&'a Dexel>,
     posed: bool,
@@ -151,7 +212,85 @@ pub(super) fn rough3d<'a>(
     if let Some((_, what)) = unread.iter().find(|(runs, _)| *runs) {
         return (Vec::new(), vec![format!("entry: pre-drilled entry is not read with {what} on the 3D Pocket yet - the asked entry stands")]);
     }
-    proved_holes(drills, tool_r, prior(), posed)
+    proved_holes(drills, milled, tool_r, prior(), posed)
+}
+
+/// The planner and stock proof work in the generation frame. Match
+/// each note once to its original centre before turning it back to Setup
+/// coordinates. Do not rotate the rounded text or feed a replacement
+/// back into a second match when one centre rotates onto another.
+pub(super) fn setup_notes(
+    notes: &mut [String],
+    yaw: super::wcs_yaw::WcsYaw,
+    drills: &[DrillAhead],
+    milled: &[MilledAhead],
+    approach: &Approach,
+) {
+    use crate::geometry::Point3;
+    let xy = |p: Point2| format!("({:.3}, {:.3})", p.x, p.y);
+    let mut labels = std::collections::HashMap::new();
+    // Two distinct points can round to the same planner text but to
+    // different Setup coordinates. Never choose between them by order.
+    let mut record = |planned: String, setup: String| {
+        let label = labels.entry(planned).or_insert_with(|| Some(setup.clone()));
+        if label.as_ref() != Some(&setup) {
+            *label = None;
+        }
+    };
+    let centres = drilled(drills).into_iter().map(|d| d.at).chain(
+        milled
+            .iter()
+            .flat_map(|op| &op.moves)
+            .filter_map(|m| m.arc.map(|a| a.center)),
+    );
+    for at in centres {
+        let p = yaw.exit_point(Point3::new(at.x, at.y, 0.0));
+        let setup = xy(Point2::new(p.x + 0.0, p.y + 0.0));
+        record(xy(at), setup.clone());
+        record(xy(Point2::new(at.x + 0.0, at.y + 0.0)), setup);
+    }
+    if let Some(h) = approach.typed_hole {
+        record(xy(yaw.enter_xy(h.at())), xy(h.at()));
+    }
+    for n in notes {
+        for prefix in [
+            "entry: the milled hole at ",
+            "entry: the drilled hole at ",
+            "entry: down the pre-drilled hole at ",
+        ] {
+            if let Some(tail) = n.strip_prefix(prefix)
+                && let Some((at, rest)) = tail.split_once(')')
+            {
+                *n = match labels.get(&format!("{at})")) {
+                    Some(Some(label)) => format!("{prefix}{label}{rest}"),
+                    _ => format!(
+                        "{prefix}an unresolved Setup position (rounded generation XY {at})){rest}"
+                    ),
+                };
+                break;
+            }
+        }
+    }
+}
+
+/// A strict planner refusal discards the path. Keep the candidate
+/// location, width and available depth with the level-specific reason.
+pub(super) fn with_limits(
+    err: crate::machining2d::GenError,
+    notes: &[String],
+) -> crate::machining2d::GenError {
+    err.map_msg(|mut why| {
+        if why.contains(camcraft_motion::approach::PREDRILLED_ONLY_REFUSAL) {
+            for n in notes
+                .iter()
+                .filter(|n| n.starts_with("entry: the milled hole at "))
+            {
+                why.push_str(". ");
+                why.push_str(n.strip_prefix("entry: ").unwrap_or(n));
+            }
+        }
+        why
+    })
 }
 
 /// The notes laid on the generated path, each once.
@@ -172,6 +311,17 @@ pub const PREDRILLED_ONLY_NEEDS_ENTRY: &str =
     "pre-drilled only needs pre-drilled entry - turn pre-drilled entry on, or turn pre-drilled only off";
 
 impl OpParams {
+    /// Keep starter collection and the dependent operation's stamp in sync.
+    pub(super) fn reads_starters(&self) -> bool {
+        matches!(
+            self,
+            Self::Pocket { .. }
+                | Self::Pocket3D { .. }
+                | Self::Adaptive2D { .. }
+                | Self::Slot { .. }
+        ) && self.links().is_some_and(|l| l.approach.predrilled)
+    }
+
     /// "Pre-drilled only" where it would be a silently dropped choice:
     /// on a kind other than the 2-D Pocket, or without pre-drilled entry.
     pub(crate) fn predrilled_only_refusal(&self) -> Option<&'static str> {
@@ -221,6 +371,7 @@ pub(super) fn adaptive_unread(rest: bool, trochoidal: bool, avoid: bool) -> Opti
 pub(super) fn proved_for_adaptive(
     unread: Option<&str>,
     drills: &[DrillAhead],
+    milled: &[MilledAhead],
     tool_r: f64,
     prior: Option<&Dexel>,
     posed: bool,
@@ -229,6 +380,6 @@ pub(super) fn proved_for_adaptive(
         Some(plan) => {
             (Vec::new(), vec![format!("entry: pre-drilled entry is not read by the 2D Adaptive {plan} yet - the asked entry stands")])
         }
-        None => proved_holes(drills, tool_r, prior, posed),
+        None => proved_holes(drills, milled, tool_r, prior, posed),
     }
 }

@@ -446,17 +446,20 @@ operation lines do not add up to the row until you generate it again.
 Over MCP, `get_job` gives each current operation `est_s`, `est_cut_s` and
 `est_rapid_s` in seconds.
 
-Under the row of an operation with **Entry positions (pre-drilled)** on,
-the sheet tells the operator to drill the entry holes first. With a
-current toolpath that goes down drilled holes, it lists each entry: its
-position, the lowest Z of the plunge there, the drill's diameter and the
-name and tool of the Drill operation. If the path goes down no drilled hole
-(for example the drill is too narrow), the sheet says so and that the
-entry of the operation stands. If the toolpath is not current, the sheet
-says the entry positions are not known: generate the operation. The
-positions are the places where a straight feed descent of the operation
-meets one of an earlier Drill operation in the same setup, within 0.001 mm.
-An operation without the switch prints nothing.
+With **Entry positions (pre-drilled)** on, check the starter holes under
+the operation row before you run the job. For a Drill followed by a Bore,
+drill the entry holes first and then enlarge them to the diameter shown.
+The sheet lists each entry's XY
+position, lowest plunge Z, hole diameter, and the operation and tool that
+opened the hole. For example, if a Bore uses a 6 mm end mill to enlarge a
+3 mm pilot to 9.2 mm for an 8 mm tool, the sheet lists the 9.2 mm hole
+and the 6 mm end mill. The same information appears without a pilot.
+
+The sheet matches straight feed descents to holes opened by earlier Drill,
+Bore or Circular operations in the same setup, within 0.001 mm in XY.
+It reports when no hole matches. If the path is out of date, generate
+the operation to see the entry positions. With the switch off, the sheet
+omits these lines.
 
 For which unit and zero every number uses, see
 [Units and coordinates](@/guide/reference/units-and-coordinates.md).
