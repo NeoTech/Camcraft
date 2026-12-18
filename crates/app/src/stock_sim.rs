@@ -50,6 +50,10 @@ pub use held::{engine_from_switch as carry_engine_from_switch, engine_note as ca
 
 use crate::geometry::Triangle;
 
+#[path = "stock_sim_gouge_cell.rs"]
+mod gouge_cell;
+pub(crate) use gouge_cell::GougeCell;
+
 #[path = "stock_grid.rs"]
 mod grid;
 #[path = "stock_sim_incoming.rs"]
@@ -85,22 +89,27 @@ pub fn simulate_document(
 /// refusal states the overcut, not only the height of the column cut.
 pub(crate) fn simulate_for_post(
     world: &flecs_ecs::prelude::World,
-) -> Result<(Deviation, Option<String>, Overcut), String> {
-    let ProgramRead { dev, inherited, reach, .. } = simulate_program(world, true)?;
-    Ok((dev, inherited, reach))
+) -> Result<(Deviation, Option<String>, PostGouge), String> {
+    let ProgramRead { dev, inherited, gouge, .. } = simulate_program(world, true)?;
+    Ok((dev, inherited, gouge))
+}
+
+pub(crate) struct PostGouge {
+    pub reach: Overcut,
+    pub cell: Option<GougeCell>,
 }
 
 /// What one walk of the program reads: the verdict, the grid it was read
 /// on, the incoming-stock note (post only), the off-part measure
 /// (document only), the bottom of the stock the verdict reads (#7379)
-/// and the overcut (post only, #7192).
+/// and the overcut with cell info (post only, #7192).
 struct ProgramRead {
     dev: Deviation,
     display: Dexel,
     inherited: Option<String>,
     off: Option<OffPart>,
     floor: Option<f64>,
-    reach: Overcut,
+    gouge: PostGouge,
 }
 
 fn simulate_program(
@@ -121,7 +130,7 @@ fn simulate_program(
     // earlier setups left, carried through the transform between them
     // (`carry`); two setups holding it alike keep the M3.2 A clip. The
     // verdict is read in the frame of the setup the program ends in.
-    let walked = carry::walk(world, &planned, None)?;
+    let mut walked = carry::walk(world, &planned, None, for_post)?;
     let model_facets = if walked.spanned {
         crate::setup_align::parts_facets_in(world, walked.frame.as_deref())
     } else {
@@ -134,27 +143,31 @@ fn simulate_program(
         frame: &walked.frame,
         tol,
     };
+    let trace_cell = for_post && walked.spanned;
+    let mut underside = gouge_cell::Underside::default();
+    let mut bottom_credits = Vec::new();
     let (mut dev, display, floor) = walked.held.verdict_with_credits(
         &model_facets,
         tol,
-        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets),
-        |d, dex, flipped| carry_credits::credit_face(&scope, true, d, dex, flipped),
+        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &mut walked.bore_credits),
+        |d, dex, flipped| {
+            carry_credits::credit_face(&scope, true, d, dex, flipped, &mut bottom_credits);
+            if trace_cell {
+                underside.record(d, dex);
+            }
+        },
     )?;
     // #7379: the bottom of the stock this verdict reads - the carried
     // body's, else the stock of the block the plain grid was built from
     // (`origin`: a clip changes `frame` and keeps the grid's bottom).
     let floor = floor.or_else(|| crate::model::stock_world_aabb_for(world, walked.origin.as_deref()).map(|b| b.min.z));
-    // #7091: a column in a through bore's chord band is air, though the
-    // mesh's chord of the bore's wall stands in it - named, not judged.
-    let credited = if dev.gouge_cells > 0 {
-        credit_through_bores(&mut dev, &display, &model_facets, &bores::through_bores(&model_facets))
-    } else {
-        Vec::new()
-    };
-    // #320: a gouge on a block a later setup set aside for a new one.
-    if let Some(left) = &walked.left {
-        carry::fold_left(&mut dev, left);
+    walked.bore_credits.extend(bottom_credits);
+    // Keep the #7091 single-setup check on the verdict's display lattice.
+    if !walked.spanned {
+        bores::credit_face(&mut dev, &display, &model_facets, &mut walked.bore_credits);
     }
+    // #320: a gouge on a block a later setup set aside for a new one.
+    let left_wins = walked.left.as_ref().is_some_and(|left| left.fold_into(&mut dev));
     let inherited = if for_post && !walked.spanned && carry_engine() == Backend::Column {
         incoming::report(world, walked.frame.as_deref(), &planned, &display, &mut dev)
     } else {
@@ -164,9 +177,17 @@ fn simulate_program(
     // the model's lowest point - the document verdict only.
     let off = if for_post { None } else { Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?) };
     // #7192: the gate's refusal states how far its worst column reaches.
-    let reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
-    let inherited = bores::join(inherited, bores::credit_note(world, &credited));
-    Ok(ProgramRead { dev, display, inherited, off, floor, reach })
+    let mut reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
+    let cell = (trace_cell && dev.gouge_cells > 0).then(|| {
+        if let Some(left) = walked.left && (left.reach.depth > reach.depth || (reach.at.is_none() && left_wins)) {
+            reach = left.reach;
+            return left.cell;
+        }
+        let at = reach.at.map(|p| underside.point(p, &dev, &display)).or(dev.max_gouge_at);
+        GougeCell { at, frame: walked.frame, ops: walked.block_start..planned.len(), size: dev.cell }
+    });
+    let inherited = bores::join(inherited, bores::credit_note(world, &walked.bore_credits));
+    Ok(ProgramRead { dev, display, inherited, off, floor, gouge: PostGouge { reach, cell } })
 }
 
 /// The kinds the column verdict cannot judge, refused by name before
