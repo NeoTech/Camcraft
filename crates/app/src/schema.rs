@@ -704,6 +704,10 @@ pub struct OperationMeta {
     pub label: Option<String>,
     pub order: Option<u32>,
     pub needs_review: Vec<String>,
+    /// True only for the leading operation created by
+    /// `SetSetupProbeWorkOffset` (#6645), so user-created `Probe` ops
+    /// are never claimed, blocked, or deleted by the setup toggle.
+    pub setup_work_offset_probe: bool,
 }
 
 /// A standalone Pause or Home entry in the operation list (#155): an

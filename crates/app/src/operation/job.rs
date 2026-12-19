@@ -285,7 +285,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // setup resolve verbatim. A tilt that states no direction reads the
     // setup resolve here and is refused by `checked_frame` just below.
     let fold_frame = opframe.checked_frame().ok().flatten();
-    let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
+    let mut hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
     // #6120: indexable mill safety guards (lead angle, APMX, plunge, ramp angle).
     super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?;
@@ -597,9 +597,55 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
 
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
+    let mut params = super::waterjet_recipe::resolved(world, op, &tool, &hs)?;
+    let is_setup_probe = !op_name.is_empty()
+        && model::find_by_name(world, op_name)
+            .is_some_and(|e| model::operation_meta_of(world, &e).setup_work_offset_probe);
+    if is_setup_probe
+        && let OpParams::Probe { target, .. } = &mut params
+    {
+        if let Some(incoming) = &carried.incoming {
+            if carried.distrust_prior {
+                return Err(GenError::Invalid(format!(
+                    "{op_name}: setup-managed 'Probe work offset' cannot use declared stock beyond carried stock from '{}'",
+                    incoming.origin.as_deref().unwrap_or("prior setup")
+                )));
+            }
+            let ((bmin, bmax), dexel) = crate::rest::carried_stock_body(
+                world,
+                op_name,
+                setup,
+                tool.diameter * 0.5,
+                incoming.block,
+            )
+            .map_err(|e| GenError::Invalid(format!("{op_name}: {e}")))?
+            .ok_or_else(|| {
+                GenError::Invalid(format!(
+                    "{op_name}: setup-managed 'Probe work offset' has no verified incoming carried stock"
+                ))
+            })?;
+            let cx = 0.5 * (bmin.x + bmax.x);
+            let cy = 0.5 * (bmin.y + bmax.y);
+            let top_z = crate::stock_sim::Columns::of_grid(&dexel)
+                .top_over(crate::geo2d::Point2::new(cx, cy))
+                .filter(|z| z.is_finite() && *z > bmin.z)
+                .ok_or_else(|| {
+                    GenError::Invalid(format!(
+                        "{op_name}: incoming carried stock has no solid top surface at probe center ({cx:.2}, {cy:.2})"
+                    ))
+                })?;
+            *target = [cx, cy, top_z];
+            hs.clearance = hs.clearance.max(top_z + 25.0);
+        } else {
+            let stock_box = model::stock_world_aabb_for(world, setup)
+                .ok_or_else(|| GenError::Invalid(format!("{op_name}: no stock: set up stock first")))?;
+            *target = model::anchor_point(&stock_box, [1, 1, 2]);
+            hs.clearance = hs.clearance.max(target[2] + 25.0);
+        }
+    }
     Ok(GenJob {
         op_name: op_name.to_owned(),
-        params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
+        params,
         tool,
         body,
         neck,

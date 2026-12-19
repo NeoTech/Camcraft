@@ -704,6 +704,11 @@ pub enum CommandKind {
     SetDocumentWorkOffset {
         slot: Option<usize>,
     },
+    /// #6645: toggle a setup's leading Probe work-offset operation.
+    SetSetupProbeWorkOffset {
+        setup: Option<String>,
+        enabled: bool,
+    },
     /// Turn the part in a setup (#326): about X, then Y, then Z, degrees,
     /// about `pivot` (#606: the setup's WCS origin, or the centre of the
     /// parts' bounds - the presets'). All zero is "As modelled".
@@ -3485,10 +3490,15 @@ impl State {
             *self.status = format!("copy failed: '{name}' is not an operation");
             return;
         };
+        let meta = model::operation_meta_of(&self.world, &entity);
+        if meta.setup_work_offset_probe {
+            *self.status = format!("copy refused: '{name}' is managed by Setup 'Probe work offset'");
+            return;
+        }
         let label = model::operation_label(&self.world, name, &entity);
         self.operation_clipboard = Some(OperationClipboard {
             label: label.clone(), operation,
-            needs_review: model::operation_meta_of(&self.world, &entity).needs_review,
+            needs_review: meta.needs_review,
         });
         *self.status = format!("copied operation {label}");
     }
@@ -4287,6 +4297,24 @@ impl State {
             }
             CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
             CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
+            CommandKind::SetSetupProbeWorkOffset { setup, enabled } => {
+                match camcraft_app::commands::SetSetupProbeWorkOffset::run(
+                    &self.world,
+                    &mut self.history,
+                    setup.as_deref(),
+                    enabled,
+                ) {
+                    Ok(setup_name) => {
+                        self.doc_version += 1;
+                        *self.status = if enabled {
+                            format!("{setup_name} probe work offset enabled")
+                        } else {
+                            format!("{setup_name} probe work offset disabled")
+                        };
+                    }
+                    Err(err) => self.refuse(ErrorScope::Setup, format!("probe work offset not changed: {err}")),
+                }
+            }
             k @ (CommandKind::AlignPart { .. }
             | CommandKind::TurnPart { .. }
             | CommandKind::LayPartOnPlane { .. }

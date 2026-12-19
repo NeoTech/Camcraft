@@ -129,6 +129,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 label: op_meta.label,
                 order: op_meta.order,
                 needs_review: op_meta.needs_review,
+                setup_work_offset_probe: op_meta.setup_work_offset_probe,
                 tool: op.tool,
                 src: match &op.src {
                     SrcRef::Stock => SrcDto::Stock,

@@ -6,7 +6,7 @@
 //! does not delete, activation is inert, and moving an operation keeps
 //! its stamp and lets the staleness machinery answer.
 //!
-//! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::operation, app::posting, app::rest, app::schema, app::setup, geometry::geometry::stock, tools::tools, app::world.
+//! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::operation, app::posting, app::project, app::rest, app::schema, app::setup, geometry::geometry::stock, tools::tools, app::world.
 
 #[path = "setups/guided.rs"]
 mod guided;
@@ -16,6 +16,9 @@ mod trunnion_mount;
 // #5455: a setup's WCS origin from its rotary pivot.
 #[path = "setups/wcs_from_pivot.rs"]
 mod wcs_from_pivot;
+// #6645: setup "Probe work offset" choice adds/removes a leading Probe op.
+#[path = "setups/probe_work_offset.rs"]
+mod probe_work_offset;
 
 use flecs_ecs::prelude::World;
 

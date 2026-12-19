@@ -5,10 +5,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
-    // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
-    // and #7127's v102 read natively.
-    file.version = super::manual_load_version::read_natively(super::op_spindle_version::read_natively(
-        super::tip_form_read_version(file.version),
+    // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101,
+    // #7127's v102, and #6645's v103 read natively.
+    file.version = super::setup_probe_wire::read_natively(super::manual_load_version::read_natively(
+        super::op_spindle_version::read_natively(super::tip_form_read_version(file.version)),
     ));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
@@ -960,11 +960,16 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     suppressed: odto.suppressed,
                     spindle_rpm: odto.spindle_rpm,
                 });
-                if odto.label.is_some() || odto.order.is_some() || !odto.needs_review.is_empty() {
+                if odto.label.is_some()
+                    || odto.order.is_some()
+                    || !odto.needs_review.is_empty()
+                    || odto.setup_work_offset_probe
+                {
                     entity.entity_view(world).set(OperationMeta {
                         label: odto.label,
                         order: odto.order,
                         needs_review: odto.needs_review,
+                        setup_work_offset_probe: odto.setup_work_offset_probe,
                     });
                 }
                 if let Some(cache) = decoded_cache {
