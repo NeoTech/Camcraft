@@ -84,7 +84,7 @@ fn solid_law() -> SolidLaw {
 }
 
 fn rotary_law() -> RotaryLaw {
-    RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: 0.05 }
+    RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: 0.05, flute_allow: 0.05 }
 }
 
 /// The fitted axis of a turned bar about world Z through the origin.

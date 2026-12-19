@@ -93,6 +93,8 @@ pub(super) fn rotary_into(
                 step: STEP,
                 allow: tightened(GOUGE_TOL, excess),
                 rapid_allow: tightened(tolerance.max(GOUGE_TOL), excess),
+                // #7575: the flute against the part, on the same budget.
+                flute_allow: tightened(tolerance.max(GOUGE_TOL), excess),
             },
         ),
         None => {
@@ -114,3 +116,7 @@ pub(super) fn rotary_into(
 #[cfg(test)]
 #[path = "rotary_law_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rotary_law_flute_tests.rs"]
+mod flute_tests;

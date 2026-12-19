@@ -37,7 +37,7 @@ fn finding(z: f64) -> (bool, f64, f64) {
     let m = Move { rotary: None, kind: MoveKind::Feed, from: Point3::new(-1.0, 0.0, z), to: Point3::new(1.0, 0.0, z), feed: Some(300.0), arc: None, axis: Some([0.0, 0.0, 1.0]) };
     let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
     let ax = RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] };
-    let law = RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: 0.1 };
+    let law = RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: 0.1, flute_allow: 0.01 };
     let w = rotary_hits(&path, &ax, Some(&bar(10.0)), &bar(6.0), &cutter(), &law);
     let [Warning::ShankHit { part, point: Some(p), short_mm, .. }] = w.as_slice() else {
         panic!("one named shank finding: {w:?}");

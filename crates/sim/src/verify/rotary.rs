@@ -19,7 +19,12 @@
 //! as the controller lerps them ([`crate::cl::pose`]). A cutting
 //! sample first CARVES: on every ray its flute (the ball, the flute
 //! cylinder above it) enters below `M` and leaves at or beyond it,
-//! `M` drops to where the flute entered - never below `P`. A flute
+//! `M` drops to where the flute entered - never below `P`. The same
+//! carve reads the flute against `P` itself (#7575): the flute shrunk
+//! by `flute_allow` entering the part on any ray - the flute more than
+//! `flute_allow` deep along the face's normal, whatever the face - is a
+//! [`Warning::Gouge`], whatever the pose (a lateral shift, a lean, a
+//! side contact). A flute
 //! buried along its ray (cut deeper than its length) carves nothing,
 //! so the shank behind it meets what stands. Then the shank and
 //! holder bands are checked: a band entering below `M` (less `allow`)
@@ -40,6 +45,13 @@
 //! enclosing solids when checking (a bull or point cone as its
 //! cylinder) and their enclosed ones when carving (a bull's flat
 //! core, a cone not at all) - both directions err toward a warning.
+//! The flute read (#7575) reads the carving solids, so there it is the
+//! other way: a bull's corner and a cone's flank are not judged against
+//! the part, a wall is seen only where a ray falls inside the shrunk
+//! flute's reach past it (up to the budget plus one pitch is missed),
+//! a flute thinner than the budget plus half a pitch can pass between
+//! rays, and the off-diagonal pose sweep reads no flute (decision
+//! file 7575).
 //!
 //! The field itself (cells, carve, conviction and the spot each
 //! conviction names) is [`super::rotary_field`].
@@ -75,6 +87,9 @@ pub struct RotaryLaw {
     pub allow: f64,
     /// Penetration excused for a rapid's flute, mm (the finish budget).
     pub rapid_allow: f64,
+    /// Penetration excused for a cut's flute into the part, mm (#7575:
+    /// the finish budget - the cut may stand that far off the model).
+    pub flute_allow: f64,
 }
 
 /// Turn fractions sampled on a move that changes pose (endpoints
@@ -103,7 +118,10 @@ pub fn rotary_hits(
     let Some(mut f) = Field::build(ax, stock, part, law.cell) else {
         return unjudged(first_cut, EnvelopeUnjudgedWhy::ScanRefused);
     };
-    if atoms.is_empty() || !(law.step.is_finite() && law.step > 0.0) {
+    // #7575: a flute budget that is no number is a law that cannot judge
+    // the flute, the same as a dead step (#7156's rule).
+    let bad_budget = !(law.flute_allow.is_finite() && law.flute_allow >= 0.0);
+    if atoms.is_empty() || !(law.step.is_finite() && law.step > 0.0) || bad_budget {
         return unjudged(first_cut, EnvelopeUnjudgedWhy::Unjudgeable);
     }
     let fl = cutter.flute_len;
@@ -128,12 +146,13 @@ pub fn rotary_hits(
         let air = m.kind == MoveKind::Rapid;
         let allow = if air { law.rapid_allow } else { law.allow };
         let mut hit: Option<Hit> = None;
+        let mut gouge = false;
         let k0 = usize::from(i != 0);
         for k in k0..=n {
             let s = k as f64 / n as f64;
             let (tip, a) = (lerp(from, m.to, s), pose(from_pose, to_pose, s));
             if !air {
-                f.carve(&atoms, tip, a, fl);
+                gouge |= f.carve(&atoms, tip, a, fl, law.flute_allow);
             }
             if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
                 hit = Some(hit.map_or(h, |prev| prev.join(h)));
@@ -159,6 +178,11 @@ pub fn rotary_hits(
                 let spot = h.named();
                 out.push(Warning::ShankHit { at: i, part: h.part, point: Some(spot.point), short_mm: spot.short_mm })
             }
+            // #7575: the flute in the part. A band hit on the same move
+            // keeps its named finding, in stock too (a shank or holder
+            // crash outranks the gouge, which shows once it is cleared);
+            // a flute gouge outranks the pose-sweep finding (all block).
+            (false, None, _) if gouge => out.push(Warning::Gouge { at: i }),
             (false, None, Some(part)) => out.push(Warning::SweepHit { at: i, part }),
             _ => {}
         }
@@ -187,3 +211,7 @@ fn dist(a: Point3, b: Point3) -> f64 {
 #[cfg(test)]
 #[path = "rotary_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rotary_flute_tests.rs"]
+mod flute_tests;
