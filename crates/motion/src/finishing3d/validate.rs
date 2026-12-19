@@ -25,8 +25,16 @@ pub fn scallop_stepdown(r: f64, tol: f64) -> f64 {
 /// The raster stepover the same scallop law prescribes sideways: two
 /// Z-following ball paths whose tangent centers are `s·sec α` apart in
 /// the plane normal to the pass leave a cusp `≈ (s·sec α)²/(8r)` on a
-/// facet tilted `α` from horizontal, so `s = √(8·r·tol)·cos α` holds
-/// the cusp at `tol`. The caller multiplies by the model's smallest
+/// facet tilted `α` from horizontal, so `s = √(8·r·tol)·cos α` is the
+/// small-cusp form of the law. It meets `tol` only in the `s²/(8r)`
+/// approximation: the exact cusp `h = r − √(r² − s²/4)` of a ball of
+/// radius `r` at stepover `s` runs above `tol` on a flat floor - 1.005x
+/// at `tol/r = 0.01`, 1.056x at `0.1`, 1.17x at `0.25`, toward 2x at
+/// the `tol = r/2` ceiling `scallop_ceiling` refuses - because the
+/// approximation understates it. The exact stepover for a cusp of `tol`
+/// is `2·√(tol·(2r − tol))`; adopting it moves every posted 3D
+/// finishing program, so #5907 documents this form and leaves the exact
+/// law as a follow-up. The caller multiplies by the model's smallest
 /// shallow `m_z` - one law, the tilt's worst case. Non-positive or
 /// non-finite inputs collapse to 0.0 like the stepdown's.
 #[must_use]
