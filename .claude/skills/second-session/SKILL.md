@@ -48,6 +48,26 @@ are on GitHub (section 4); the other answers need no GitHub issue.
    start one.
 4. If there is more than one, ask which one in question 1 of section 3.
    Record its `coor` agent id.
+   - **Each session has its own agent name.** `coor` names an agent after the
+     GitHub login of the sign-in, so all sessions of one account are one
+     agent (`gh-<id>`) unless each gets a name. A shared name hides the
+     second session in `coor who`, in the queues and in the records, and
+     makes `queue next` and `check` refuse (the configured `agent_id` and the
+     name of the token differ).
+   - Give the second session a name when you set it up. The session starts
+     its own login and names itself: `coor login --channel <owner/repo>
+     --agent <name> --home <its settings folder>`. The role is `worker`. Or
+     an admin issues a token: `coor token issue <name> --role worker --out
+     <file> --reason <text>` (`--ttl-days`, `--rate` and `--leases` set
+     limits; use this for a role above `worker`, or when nobody can approve
+     a login). Move the file to the settings folder of the second session
+     as `credentials` (mode 0600). Never print or send the token.
+   - Put the same name in `agent_id` of its `config.toml`. Run `coor doctor
+     --home <its settings folder>`: it must report no mismatch, and `coor
+     who` must show the name after its monitor starts.
+   - The second session uses that name for `--agent-id` on `next`, `check`
+     and `release`. Revoke the old shared token when the session has
+     changed (`coor token revoke <token id>`).
 5. Read `.claude/tmp/second-session.md` if it exists. Offer to keep that
    setup before you ask all questions again.
 6. Arm one filtered monitor with the Monitor tool (30 minutes):
