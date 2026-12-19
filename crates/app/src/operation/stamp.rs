@@ -58,6 +58,8 @@ thread_local! {
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test seam (#5617): digest as a document saved before the hidden-rest salt did.
     static SKIP_HIDDEN_REST_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam: digest as a document saved before the upright-reach salt did.
+    static SKIP_UPRIGHT_REACH_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -77,6 +79,16 @@ fn skip_hidden_rest_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_hidden_rest_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_upright_reach_salt() -> bool {
+    SKIP_UPRIGHT_REACH_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_upright_reach_salt() -> bool {
     false
 }
 
@@ -180,6 +192,15 @@ fn stamp_full(
         && !skip_hidden_rest_salt()
     {
         h.write(b"finish-envelope-hidden-rest-stock-5617");
+    }
+    // A ball's hidden rest beyond its upright reach (a closed cross bore, an
+    // undercut) no longer holds the post: it is named as an advisory
+    // (`stock_sim::scan_reach`). A cache saved before can hold the old blocking
+    // Envelope warning, so it reads Stale until regenerated: every milling
+    // Envelope kind, the verify's scope (a multi-axis pass may stand upright).
+    // Rotary passes and turning noses keep the old law and their stamps.
+    if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning && !skip_upright_reach_salt() {
+        h.write(b"finish-envelope-upright-reach");
     }
     // #7461: the thread-wall grant is the cutting edge's on a cutting arc
     // only. An internal thread cached before it may hold a shank, holder,
@@ -378,3 +399,6 @@ mod thin_stock_tests;
 #[cfg(test)]
 #[path = "stamp_5617_tests.rs"]
 mod hidden_rest_5617_tests;
+#[cfg(test)]
+#[path = "stamp_upright_reach_tests.rs"]
+mod upright_reach_tests;

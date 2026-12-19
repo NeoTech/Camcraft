@@ -282,15 +282,17 @@ mod tests {
         let top = part_surface(&part, x0, y0, cell, nx, ny);
         let whole = hidden_rest(
             &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
-            ScanBudget::SHIPPED, None, Some(&stock),
+            ScanBudget::SHIPPED, None, Some(&stock), None,
         )
-        .expect("whole");
+        .expect("whole")
+        .rest;
         let tight = ScanBudget { cells: 300, claims: 600, work: usize::MAX };
         let banded = hidden_rest(
             &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
-            tight, None, Some(&stock),
+            tight, None, Some(&stock), None,
         )
-        .expect("banded");
+        .expect("banded")
+        .rest;
         assert!((whole.0 - 0.7).abs() < 1e-9, "residual thickness 0.7 mm, got {}", whole.0);
         assert_eq!(banded.0.to_bits(), whole.0.to_bits(), "bit-for-bit parity");
         assert_eq!((banded.1.x, banded.1.y), (whole.1.x, whole.1.y));
