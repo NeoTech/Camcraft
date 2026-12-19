@@ -13,9 +13,9 @@
 //! - a stated line the model's faces disagree with refuses by name,
 //!   never a silent fall back to the fit: a revolve placed off the
 //!   line is told its own axis and the acts that fix it, and the
-//!   reporter's helical rotor on a stated A keeps the radial kinds
-//!   locked (the radial drop, a separate slice of this issue, is the
-//!   coming answer for that work);
+//!   reporter's helical rotor on a stated A keeps Rotary Contour
+//!   locked, while Rotary Parallel plans its proved radial-drop wrap
+//!   passes there (#7175);
 //! - the anchor is the work offset's own position: a moved offset
 //!   moves the stated line with it, and the refusal says so;
 //! - nothing stated keeps today's free fit and its own refusal words
@@ -358,19 +358,35 @@ fn the_millturns_stated_c_carries_the_standing_bar() {
 }
 
 #[test]
-fn the_screw_rotor_on_a_stated_line_is_refused_by_name() {
+fn the_screw_rotor_on_a_stated_line_plans_proved_passes_and_names_its_rest() {
     // The reporter's part: clamped ON the stated A line, its lobes
-    // helical. The radial raster would gouge on helical lobes (the
-    // decision doc's law), so the disagreement refusal keeps the kind
-    // locked - the radial drop, a separate slice of this issue, is the
-    // coming answer. No path is cached.
-    let world = world_on(screw(2.0), parallel(None), Some(MICROARC));
-    let err = generate(&world).expect_err("the radial kinds stay locked on helical lobes");
-    assert!(err.contains("disagree with the stated rotary line (A)"), "{err}");
-    assert!(err.contains("share no rotation axis"), "{err}");
-    assert!(err.contains("not supported yet (#2772)"), "{err}");
-    let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(model::toolpath_of(&world, &e).is_none(), "no path is cached for a refused op");
+    // helical. #7175: Rotary Parallel plans the radial-drop wrap passes
+    // and Rotary Contour (slice 2) the radial-drop rings, every move
+    // proved by the swept-ball guard. Neither is posted silently: the
+    // verify names the rest left (2.2 mm read for both) and blocks the
+    // post - an empty list would pass `all` and prove nothing - and it
+    // finds no gouge.
+    let rest_only = |w: &camcraft_app::verify::Warning| {
+        matches!(w, camcraft_app::verify::Warning::Envelope { gouge_mm, .. } if *gouge_mm == 0.0)
+    };
+    for (op, kind) in [(parallel(None), "Rotary Parallel"), (contour(None), "Rotary Contour")] {
+        let world = world_on(screw(2.0), op, Some(MICROARC));
+        generate(&world).unwrap_or_else(|e| panic!("{kind} plans the proved passes: {e}"));
+        let e = model::find_by_name(&world, "OP").expect("op");
+        let cached = model::toolpath_of(&world, &e).expect("a cached path");
+        let planned = format!("{kind}: the model is not a shape of revolution");
+        assert!(cached.path.notes.iter().any(|n| n.contains(&planned)), "{:?}", cached.path.notes);
+        let blocking: Vec<_> = cached.warnings.iter().filter(|w| w.blocks_post()).collect();
+        assert!(
+            blocking.iter().any(|w| matches!(
+                w,
+                camcraft_app::verify::Warning::Envelope { gouge_mm, rest_mm, .. } if *gouge_mm == 0.0 && *rest_mm > 1.0
+            )),
+            "{kind}: the verify must name the rest and block the post: {:?}",
+            cached.warnings
+        );
+        assert!(blocking.iter().all(|w| rest_only(w)), "{kind}: only rest blocks the post, never a gouge: {:?}", cached.warnings);
+    }
 }
 
 #[test]
