@@ -77,10 +77,10 @@ pub(crate) use plan::{bull_corner, pilot_pass, plan_program, plan_program_until_
 pub fn simulate_document(
     world: &flecs_ecs::prelude::World,
 ) -> Result<ProgramSim, String> {
-    let (dev, display, _, off, _) = simulate_program(world, false)?;
+    let ProgramRead { dev, display, off, floor: stock_floor, .. } = simulate_program(world, false)?;
     let surface = display.surface(&color_classes(&dev));
     let off_part = off.ok_or("the off-part measure was not taken")?;
-    Ok(ProgramSim { dev, surface, off_part })
+    Ok(ProgramSim { dev, surface, off_part, stock_floor })
 }
 
 /// Check the program against the part, reporting explicitly acknowledged
@@ -90,7 +90,7 @@ pub fn simulate_document(
 pub(crate) fn simulate_for_post(
     world: &flecs_ecs::prelude::World,
 ) -> Result<(Deviation, Option<String>, PostGouge), String> {
-    let (dev, _, inherited, _, gouge) = simulate_program(world, true)?;
+    let ProgramRead { dev, inherited, gouge, .. } = simulate_program(world, true)?;
     Ok((dev, inherited, gouge))
 }
 
@@ -99,14 +99,23 @@ pub(crate) struct PostGouge {
     pub cell: Option<GougeCell>,
 }
 
-/// The verdict, the grid it was read on, the incoming-stock note, the
-/// off-part measure (document only) and the overcut (post only, #7192).
-type ProgramVerdict = (Deviation, Dexel, Option<String>, Option<OffPart>, PostGouge);
+/// What one walk of the program reads: the verdict, the grid it was read
+/// on, the incoming-stock note (post only), the off-part measure
+/// (document only), the bottom of the stock the verdict reads (#7379)
+/// and the overcut with cell info (post only, #7192).
+struct ProgramRead {
+    dev: Deviation,
+    display: Dexel,
+    inherited: Option<String>,
+    off: Option<OffPart>,
+    floor: Option<f64>,
+    gouge: PostGouge,
+}
 
 fn simulate_program(
     world: &flecs_ecs::prelude::World,
     for_post: bool,
-) -> Result<ProgramVerdict, String> {
+) -> Result<ProgramRead, String> {
     let planned = plan_program(world)?;
     wire::refuse_wire_cuts(world)?;
     waterjet::refuse_waterjet_cuts(world)?;
@@ -137,7 +146,7 @@ fn simulate_program(
     let trace_cell = for_post && walked.spanned;
     let mut underside = gouge_cell::Underside::default();
     let mut bottom_credits = Vec::new();
-    let (mut dev, display) = walked.held.verdict_with_credits(
+    let (mut dev, display, floor) = walked.held.verdict_with_credits(
         &model_facets,
         tol,
         |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &mut walked.bore_credits),
@@ -148,6 +157,10 @@ fn simulate_program(
             }
         },
     )?;
+    // #7379: the bottom of the stock this verdict reads - the carried
+    // body's, else the stock of the block the plain grid was built from
+    // (`origin`: a clip changes `frame` and keeps the grid's bottom).
+    let floor = floor.or_else(|| crate::model::stock_world_aabb_for(world, walked.origin.as_deref()).map(|b| b.min.z));
     walked.bore_credits.extend(bottom_credits);
     // Keep the #7091 single-setup check on the verdict's display lattice.
     if !walked.spanned {
@@ -173,7 +186,8 @@ fn simulate_program(
         let at = reach.at.map(|p| underside.point(p, &dev, &display)).or(dev.max_gouge_at);
         GougeCell { at, frame: walked.frame, ops: walked.block_start..planned.len(), size: dev.cell }
     });
-    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &walked.bore_credits)), off, PostGouge { reach, cell }))
+    let inherited = bores::join(inherited, bores::credit_note(world, &walked.bore_credits));
+    Ok(ProgramRead { dev, display, inherited, off, floor, gouge: PostGouge { reach, cell } })
 }
 
 /// The kinds the column verdict cannot judge, refused by name before
