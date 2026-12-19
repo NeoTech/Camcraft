@@ -9,10 +9,10 @@ use egui::Ui;
 
 use super::super::layout;
 use super::super::settings_rows::row;
-use super::{COLOR_VISION, DROP_W, ICON_APPEARANCE, THEME, UI_SCALE, ui_scale_hint_for};
+use super::{COLOR_VISION, DROP_W, ICON_APPEARANCE, REOPEN_LAST_PROJECT, THEME, UI_SCALE, ui_scale_hint_for};
 use crate::state::{CommandKind, State};
 
-/// Draw theme, colour vision, icon appearance and UI scale.
+/// Draw theme, colour vision, icon appearance, UI scale and the reopen check.
 /// A theme or colour-vision pick runs the same `SelectTheme` /
 /// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
 /// once (`State::settings_pick`).
@@ -72,6 +72,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         });
     });
     ui_scale_row(ui, state);
+    reopen_last_project_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.settings_pick(cmd);
     }
@@ -96,6 +97,21 @@ pub(super) fn defaults(state: &mut State) {
     state.set_icon_appearance(d.icon_appearance);
     if state.ui_scale != UiScale::default() {
         state.select_ui_scale(UiScale::default());
+    }
+    if !state.reopen_last_project {
+        state.reopen_last_project = true;
+        state.persist_prefs();
+    }
+}
+
+fn reopen_last_project_row(ui: &mut Ui, state: &mut State) {
+    let mut on = state.reopen_last_project;
+    let changed = solidcraft_ui_kit::checkbox(ui, REOPEN_LAST_PROJECT, &mut on)
+        .on_hover_text("Reopen the project that was open at the last clean quit when starting without a file")
+        .changed();
+    if changed {
+        state.reopen_last_project = on;
+        state.persist_prefs();
     }
 }
 

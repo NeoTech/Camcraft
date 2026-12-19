@@ -56,6 +56,8 @@ pub(crate) const BACKEND: &str = "Backend";
 pub(crate) const SAMPLES: &str = "Sample counts";
 /// The Updates row (#2428; it was the Settings dropdown's one row).
 pub(crate) const CHECK_FOR_UPDATES: &str = "Check for updates";
+/// #7552: reopen the project that was open at the last clean quit.
+pub(crate) const REOPEN_LAST_PROJECT: &str = "Reopen the last project at start";
 
 /// One section of the window, in list order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
