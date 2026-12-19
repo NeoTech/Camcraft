@@ -285,7 +285,24 @@ an upright Z part axis and a horizontal X part axis.
 | Heights | Clearance Z / Top Z / Bottom Z | mapped onto stations along the fitted axis: Top where the run starts, Bottom where it ends |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
+| Lead in / Lead out | Lead in/out / Lead arc radius | None: a radial plunge in and a radial lift out (Tangential seeds a 2 mm radius) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+
+**Lead in / Lead out.** With **Lead in/out** set to **Tangential**, each
+pass (each ring on Rotary Contour) that a radial plunge enters runs onto
+the part along a half circle of the **Lead arc radius**, tangent to the
+pass at its start. Each pass that a radial lift leaves runs off along the
+mirrored half circle. The circle lies in the plane of the pass and the
+radial, so the plunge stops two radii off the part. The tool holds one pose
+through the lead, so the rotary does not turn. Every lead is checked against
+the part with the same ball-clearance check as the passes, and it must stay
+under the retract radius. With a **Stock to leave** on Rotary Parallel, the
+check reads the ball grown by it, so a lead keeps the allowance too. A lead that fails either check is left out: that
+pass keeps its plunge or lift, and a note names the pass and the reason. The
+notes also count the leads written. A link that is not radial takes no lead,
+for example the axial links of a standing part without radial heights. A
+radius that is not a number above 0 is refused by name. **None** is the
+program without leads, unchanged.
 
 **Resolved rotation axis.** On the **Passes** tab, Rotary Contour, Rotary
 Parallel, Rotary Offset, Rotary Flow and Rotary Guided show **Resolved rotation axis**

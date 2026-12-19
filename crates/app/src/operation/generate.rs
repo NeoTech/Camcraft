@@ -2607,6 +2607,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let path = super::plunge_solid::guard_posed(
                 kind, tool.center_cutting, tool.kind == crate::tools::ToolKind::BallNose, stock_facets.as_deref(), m_gen, frame.as_ref(), &fp, run,
             )?;
+            // #7479: the tangential lead-in and lead-out, proven against the
+            // part grown by the stock to leave; off hands the path back untouched.
+            let path = match &params {
+                OpParams::RotaryContour { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. } => {
+                    crate::multiaxis::rotary_lead_posed(path, &material.facets, &ax, (d * 0.5, leave, &cutter), *pass_lead, chord_tolerance.unwrap_or(*tolerance), kind)?
+                }
+                _ => path,
+            };
             // Issue #33: on the spindle's C the path states its angle.
             let path = super::rotary_gate::stamp_spindle_c(
                 path,

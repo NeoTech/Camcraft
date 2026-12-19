@@ -248,6 +248,7 @@ fn wrap_world_with(pivot: bool) -> World {
     let world = build_with(pivot);
     let mut h = History::default();
     let wrap = OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.5,
         chord_tolerance: None,
         stepover: Some(3.0),

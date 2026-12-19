@@ -967,6 +967,11 @@ pub enum ParamsDto {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #7479, additive (no version step, the serde-default law): the
+        /// tangential lead of each pass. Absent (every older file) is off;
+        /// written only when a lead is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pass_lead: Option<RotaryLeadDto>,
         /// #2772 parts 1-2 (v81): the op's own stated rotation axis,
         /// a direction through the setup's work offset origin that
         /// overrides the machine's stated rotary line. Absent is what
@@ -1010,6 +1015,11 @@ pub enum ParamsDto {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #7479, additive (no version step, the serde-default law): the
+        /// tangential lead of each pass. Absent (every older file) is off;
+        /// written only when a lead is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pass_lead: Option<RotaryLeadDto>,
         /// #2772 parts 1-2 (v81): the op's own stated rotation axis -
         /// see `RotaryContour`'s `stated_axis`.
         #[serde(default, skip_serializing_if = "Option::is_none")]

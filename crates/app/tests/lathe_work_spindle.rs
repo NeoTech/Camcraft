@@ -324,6 +324,7 @@ fn live_tool_and_turning_sections_pass_the_lathe_door() {
     let bar = revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)], 16);
     h.execute(&world, ImportModel::from_mesh("bar", bar));
     let wrap = OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.05,
         chord_tolerance: None,
         clearance_z: Height::fixed(40.0),

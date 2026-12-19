@@ -77,6 +77,7 @@ enum Kind {
 fn params(kind: Kind, clearance: f64) -> OpParams {
     match kind {
         Kind::Contour => OpParams::RotaryContour {
+            pass_lead: Default::default(),
             tolerance: 0.1,
             chord_tolerance: None,
             clearance_z: Height::fixed(clearance),
@@ -99,6 +100,7 @@ fn params(kind: Kind, clearance: f64) -> OpParams {
         // The crown and upper flanks: a laid bar's passes stay on the
         // half the head can reach from above (B never past +-90).
         Kind::Parallel => OpParams::RotaryParallel {
+            pass_lead: Default::default(),
             tolerance: 0.1,
             chord_tolerance: None,
             stepover: Some(2.0),
@@ -311,7 +313,7 @@ fn a_full_turn_rotary_parallel_refuses_on_a_head_that_cannot_reach_under() {
     else {
         unreachable!("the parallel params")
     };
-    let op = OpParams::RotaryParallel { tolerance, chord_tolerance: None, stepover, clearance_z, retract_z, top_z, bottom_z: Height::fixed(-6.2), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0 };
+    let op = OpParams::RotaryParallel { pass_lead: Default::default(), tolerance, chord_tolerance: None, stepover, clearance_z, retract_z, top_z, bottom_z: Height::fixed(-6.2), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0 };
     let world = world_with(Kind::Parallel, 12.4, op);
     let report = posting::verification_report(&world);
     let text = format!("{:?}", report.problems);

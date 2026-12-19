@@ -346,6 +346,7 @@ fn rotary_twins_stamp_apart_and_with_their_stepover() {
     // digest as the number 0 - the raster kinds' split, ride again.
     let world = crate::world::new_world();
     let contour = OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.05,
         chord_tolerance: None,
         clearance_z: Height::fixed(25.0),
@@ -366,6 +367,7 @@ fn rotary_twins_stamp_apart_and_with_their_stepover() {
         picks: Default::default(),
     };
     let parallel = |stepover: Option<f64>| OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.05,
         chord_tolerance: None,
         stepover,

@@ -137,6 +137,7 @@ fn parallel(stated_axis: Option<[f64; 3]>) -> OpParams {
 /// #3674 ran the moved part at 100.
 fn parallel_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
     OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         stepover: Some(2.0),
@@ -169,6 +170,7 @@ fn contour(stated_axis: Option<[f64; 3]>) -> OpParams {
 /// so its case stands higher.
 fn contour_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
     OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         clearance_z: Height::fixed(clearance),

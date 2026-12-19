@@ -189,6 +189,10 @@ impl OpParams {
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
                 crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)
             }
+            // #7479: a tangential lead radius that is not finite or not
+            // above 0, in the lead law's own words.
+            OpParams::RotaryContour { pass_lead, .. } => lead_refusal(pass_lead, "Rotary Contour"),
+            OpParams::RotaryParallel { pass_lead, .. } => lead_refusal(pass_lead, "Rotary Parallel"),
             _ => None,
         }
     }
@@ -1638,5 +1642,15 @@ impl OpParams {
                 "a {height:.3} mm microlift would feed {who} return above the clearance plane - at most {room:.3} mm (the clearance above the top) fits; use the Retract return to hop higher"
             )
         })
+    }
+}
+
+/// #7479: the rotary pass lead's door, the message without the error's
+/// own prefix.
+fn lead_refusal(lead: &crate::multiaxis::RotaryLead, kind: &str) -> Option<String> {
+    match lead.validate(kind) {
+        Ok(()) => None,
+        Err(crate::machining2d::GenError::Invalid(why)) => Some(why),
+        Err(e) => Some(e.to_string()),
     }
 }

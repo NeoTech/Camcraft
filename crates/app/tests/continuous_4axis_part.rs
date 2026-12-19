@@ -110,6 +110,7 @@ fn build_with(flute_in: f64) -> World {
     // Rotary Parallel reads its heights as radii about the bar's axis.
     // Rotary Parallel reads its heights as radii about the bar's axis.
     let wrap = OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.02 * IN,
         chord_tolerance: None,
         stepover: Some(0.1 * IN),

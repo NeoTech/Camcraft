@@ -5663,6 +5663,7 @@ fn freeform_box() -> camcraft_app::geometry::Mesh {
 
 fn rotary_contour_params(top_z: f64, bottom_z: f64) -> OpParams {
     OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         clearance_z: Height::fixed(25.0),
@@ -5686,6 +5687,7 @@ fn rotary_contour_params(top_z: f64, bottom_z: f64) -> OpParams {
 
 fn rotary_parallel_params(top_z: f64, bottom_z: f64) -> OpParams {
     OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         stepover: Some(2.0),
