@@ -13,6 +13,7 @@ pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
     installation::g_code_system(m)?;
     // #7321: the same for the Grbl sender (`controller.grbl_control`).
     installation::grbl_control(m)?;
+    installation::pallet_changer(m)?;
     let has_facts = installation::FACT_KEYS
         .iter()
         .any(|key| m.pointer(key).is_some_and(|v| !v.is_null()));
@@ -86,6 +87,10 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(b) = m.spindle_orientation {
         out.entry("spindle").or_insert_with(|| json!({}))["orientation"] = json!(b);
     }
+    // #5556: pallet changer capability; absent when false. One key.
+    if m.pallet_changer {
+        out.entry("general").or_insert_with(|| json!({}))["pallet_changer"] = json!(true);
+    }
 }
 
 /// The stated spindle orientation capability (#6316): the mirror's key,
@@ -142,6 +147,11 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     }
     if let Some(control) = m.pointer("/controller/haas_control").filter(|v| !v.is_null()) {
         props["haasControl"] = control.clone();
+    }
+    // #5556: the one key, general.pallet_changer. checked_input already
+    // refused a top-level key and a value that is not true or false.
+    if matches!(installation::pallet_changer(m), Ok(true)) {
+        props["palletChanger"] = serde_json::json!(true);
     }
     if let Some(system) = m.pointer("/controller/g_code_system").filter(|v| !v.is_null()) {
         props["gCodeSystem"] = system.clone();

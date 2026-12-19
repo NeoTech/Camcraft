@@ -147,6 +147,12 @@ The post reads these control and tooling settings from the machine file.
   uses NGC.
 - `controller.work_offset_max` is the last preset row of the control. The
   post refuses a higher work offset and names the setup.
+- `general.pallet_changer` is true or false. True means the machine has a
+  two-pallet shuttle. The LinuxCNC post then writes M60 between two sections
+  that name different pallets, after the retract, and only for those two
+  names. A value that is not true or false is refused by name. A program
+  that names a third pallet, or that names a pallet on only some sections,
+  is refused by name. The post reads the pallet from the program stream.
 - `tooling.marking_head` states the marking head of a plasma, waterjet or
   laser machine: `{ "dx": 2.0, "dy": -1.0, "on_code": 110, "off_code": 111 }`.
   `dx` and `dy` are the position of the marking head from the cutting head,

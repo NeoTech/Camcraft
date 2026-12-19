@@ -40,6 +40,10 @@ pub struct Script {
     /// `PARAM AfterOperation`. Without it a section asking a stop or a
     /// trip home is refused by name - the script would run straight on.
     after_modes: bool,
+    /// The `palletChange = true` manifest flag (#5556): the script reads
+    /// `PARAM Pallet`. Without it a named pallet is refused by name -
+    /// the script would cut the next section on the loaded pallet.
+    pallet_change: bool,
     /// Explicit floating-holder tapping, rather than legacy rigid TAP (#51).
     floating_tapping: bool,
     /// The `fineBoring = true` manifest flag (#1445): the script writes
@@ -135,6 +139,7 @@ impl Script {
             coolant_modes: false,
             live_tooling: false,
             after_modes: false,
+            pallet_change: false,
             floating_tapping: false,
             fine_boring: false,
             axis_inversion: false,
@@ -166,6 +171,10 @@ impl Script {
             .unwrap_or(false);
         s.after_modes = s
             .eval("typeof afterModes !== \"undefined\" && afterModes === true")
+            .map(|v| is_true(&v))
+            .unwrap_or(false);
+        s.pallet_change = s
+            .eval("typeof palletChange !== \"undefined\" && palletChange === true")
             .map(|v| is_true(&v))
             .unwrap_or(false);
         s.floating_tapping = s
@@ -375,6 +384,12 @@ impl Script {
     /// `PARAM AfterOperation` and writes the stop or home (#110).
     pub fn reads_after_operation(&self) -> bool {
         self.after_modes
+    }
+
+    /// True when the script declares `palletChange = true` - it reads
+    /// `PARAM Pallet` and writes the pallet change (#5556).
+    pub fn reads_pallet(&self) -> bool {
+        self.pallet_change
     }
 
     pub fn voices_floating_tapping(&self) -> bool {

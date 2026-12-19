@@ -58,6 +58,18 @@ pub struct PostOutput {
     pub swallowed: usize,
 }
 
+/// A stated pallet name (#5556). Blank and null are unstated. `0` counts.
+fn stated_pallet(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::String(s) if s.is_empty() => None,
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        other => Some(other.to_string()),
+    }
+}
+
 /// Post a stream text with one script. The machine value is the raw
 /// `.mch` JSON (flattened here); pass `Value::Null` for none.
 pub fn run(cps: &str, mch: &Value, stream: &str) -> Result<PostOutput, PostError> {
@@ -284,6 +296,18 @@ pub fn run_program_with(
                     warnings.push(format!(
                         "{who}asks {} after it, but this post script does not declare afterModes (it does not read PARAM AfterOperation) - set the operation to Continue or use a post that reads it",
                         super::AfterOperation::describe_word(value.as_str().unwrap_or(""))
+                    ));
+                }
+                // A named pallet (#5556) through a script that does not read
+                // PARAM Pallet would cut the next section on the loaded pallet.
+                if name == "Pallet"
+                    && !s.reads_pallet()
+                    && let Some(pallet) = stated_pallet(value)
+                {
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+                    warnings.push(format!(
+                        "{who}names pallet {pallet}, but this post script does not declare palletChange (it does not read PARAM Pallet) - use a post that reads it"
                     ));
                 }
                 // A C-axis live-tool section (issue #33) posted through a
