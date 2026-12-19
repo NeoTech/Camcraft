@@ -20,8 +20,14 @@ use egui_kittest::kittest::Queryable;
 const TOOL: &str = "EM-0400-2FL";
 
 /// A mill with a table, one faced operation, a clamp the face does not touch, and
-/// (when `ghost`) a tagged model with no facets.
+/// (when `ghost`) a tagged model with no facets. The mill states its spindle
+/// body, so the #7058 housing line stays out of these rows.
 fn job(machine: bool, ghost: bool) -> State {
+    job_with(machine, ghost, true)
+}
+
+/// As `job`; `housing` says whether the mill states its spindle body (#7058).
+fn job_with(machine: bool, ghost: bool, housing: bool) -> State {
     let mut state = State::new();
     let (w, hist) = (&state.world, &mut state.history);
     hist.execute(w, SetStock::new(w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
@@ -29,7 +35,13 @@ fn job(machine: bool, ghost: bool) -> State {
     hist.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
     if machine {
         let axis = |name: &str| AxisLimits { name: name.into(), travel: Some((-1000.0, 1000.0)), ..Default::default() };
-        let mill = Machine { kind: Some("mill".into()), axes: vec![axis("X"), axis("Y"), axis("Z")], ..Default::default() };
+        let mill = Machine {
+            kind: Some("mill".into()),
+            axes: vec![axis("X"), axis("Y"), axis("Z")],
+            spindle_d: housing.then_some(60.0),
+            spindle_len: housing.then_some(120.0),
+            ..Default::default()
+        };
         hist.execute(w, LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"));
     }
     hist.execute(w, CreateSetup::new(w, None, None).expect("setup"));
@@ -198,4 +210,20 @@ fn the_checks_tab_paints_partly_checked_with_the_count_and_never_passed() {
     assert!(texts.iter().any(|t| t.ends_with("partly checked")), "{texts:?}");
     assert!(texts.iter().any(|t| t == "(2 of 3 bodies checked)"), "{texts:?}");
     assert!(!texts.iter().any(|t| t.ends_with("\u{2714} passed") && t.contains("Fixture")), "{texts:?}");
+}
+
+/// #7058 with #6372: a skipped body and a spindle housing that was not
+/// checked. The row stays "partly checked" with the skipped body first, and
+/// carries the housing line as a note: never "passed", and no cause lost.
+#[test]
+fn a_skipped_body_and_an_unchecked_housing_keep_both_causes() {
+    let mut state = job_with(true, true, false);
+    let Some(line) = camcraft_app::fixture_struck::housing_not_judged(&state.world) else {
+        panic!("a mill with no spindle body leaves the housing not judged")
+    };
+    let row = fixture_row(&mut state);
+    assert_eq!(row.verdict, Verdict::Partial, "{}", row.cause);
+    assert_eq!(row.verdict.word(), "partly checked");
+    assert!(row.cause.starts_with("Not checked: ghost (no geometry to read)."), "the skipped body first: {}", row.cause);
+    assert!(row.cause.ends_with(&format!(" Note: {line}.")), "the housing line as a note: {}", row.cause);
 }

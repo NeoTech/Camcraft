@@ -282,7 +282,12 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
         Some(cause) if fixture.verdict == Verdict::Passed => CheckRow { verdict: Verdict::Partial, cause, ..fixture },
         _ => fixture,
     };
-    (vec![collision, travel, fixture], cover)
+    let mut rows = vec![collision, travel, fixture];
+    // #7058: the housing gap, in the app's own line (post, verify, MCP).
+    // After the #6372 step, so a row with a skipped body keeps "partly
+    // checked" and its cause, and gets the housing line as a note.
+    super::housing_note::apply(&mut rows, camcraft_app::fixture_struck::housing_not_judged(&state.world).as_deref());
+    (rows, cover)
 }
 
 /// The tab's label: "Checks", or "Checks · 1 failed".
