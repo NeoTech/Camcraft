@@ -3,12 +3,12 @@
 
 use egui::{Rect, Ui, pos2, vec2};
 
-use super::icon_badge_layout::{BADGE_EDGE, BADGE_START};
-use super::icons::{IconPaint, IconSet};
-use super::tree_rows::Row;
+use super::super::icons::icon_badge_layout::{BADGE_EDGE, BADGE_START};
+use super::super::icons::{IconPaint, IconSet};
+use super::super::tree_rows::Row;
 
 /// The kit row's own ink: selection, dim, or body text.
-pub(super) fn ink(ctx: &egui::Context, selected: bool, dim: bool) -> egui::Color32 {
+pub(in crate::egui_app) fn ink(ctx: &egui::Context, selected: bool, dim: bool) -> egui::Color32 {
     let tokens = solidcraft_theme::Tokens::get();
     if selected {
         solidcraft_theme::TabAccent::current(ctx).ink

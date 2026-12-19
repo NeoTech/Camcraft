@@ -7,9 +7,9 @@ use camcraft_app::schema::ColorVision;
 use camcraft_app::view::UiScale;
 use egui::Ui;
 
-use super::layout;
-use super::settings_rows::row;
-use super::settings_window::{COLOR_VISION, DROP_W, ICON_APPEARANCE, THEME, UI_SCALE, ui_scale_hint_for};
+use super::super::layout;
+use super::super::settings_rows::row;
+use super::{COLOR_VISION, DROP_W, ICON_APPEARANCE, THEME, UI_SCALE, ui_scale_hint_for};
 use crate::state::{CommandKind, State};
 
 /// Draw theme, colour vision, icon appearance and UI scale.

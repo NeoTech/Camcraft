@@ -10,12 +10,12 @@ use camcraft_app::prefs::IconAppearance;
 use camcraft_app::schema::ColorVision;
 use egui::{Color32, Context, TextureHandle};
 
-use super::colorvision;
-use super::contrast;
+use super::super::colorvision;
+use super::super::contrast;
 use super::icon_badge_layout::{BADGE_EDGE, ROW_EDGE};
 use super::icon_palette_generated::{MACHINING, MACHINING_DARK, STATUS_DARK, STATUS_LIGHT};
-use super::icons::Icon;
-use super::theme::Tokens;
+use super::Icon;
+use super::super::theme::Tokens;
 
 const SOURCE_EDGE: u32 = 32;
 
@@ -169,7 +169,7 @@ impl IconSet {
     pub(crate) fn load(ctx: &Context) -> Self {
         let set = Self {
             runtime: Arc::new(Mutex::new(Runtime {
-                palette: IconPalette::from_theme(&super::theme::current(), ColorVision::Off),
+                palette: IconPalette::from_theme(&super::super::theme::current(), ColorVision::Off),
                 handles: HashMap::new(),
             })),
             colour: Arc::new(AtomicBool::new(true)),

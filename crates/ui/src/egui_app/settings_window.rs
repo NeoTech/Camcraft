@@ -24,6 +24,9 @@ use super::settings_graphics as graphics;
 use crate::shortcut_keys::command_key_for;
 use crate::state::State;
 
+#[path = "settings_appearance.rs"]
+mod settings_appearance;
+
 /// The window title and its AccessKit name.
 pub(crate) const TITLE: &str = "Settings";
 /// The kit's Restore Defaults for the page shown (our catalog's words,
@@ -37,7 +40,7 @@ pub(crate) const APPLY: &str = "Apply";
 /// The prefix of the names the kit's window publishes (`settings:ok`, ...).
 pub(crate) const PREFIX: &str = "settings";
 /// The width of an Appearance dropdown, at least (it grows to its longest row).
-pub(super) const DROP_W: f32 = 160.0;
+const DROP_W: f32 = 160.0;
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
@@ -226,7 +229,7 @@ type Draw = fn(&mut Ui, &mut State);
 /// The pages, in `Section` order. A page icon the CamCraft icon set does
 /// not hold yet paints nothing.
 const PAGES: &[Page<State>] = &[
-    page(Section::Appearance, "prefs_appearance", |ui, s| settings_page(ui, |ui| super::settings_appearance::draw(ui, s)), super::settings_appearance::defaults),
+    page(Section::Appearance, "prefs_appearance", |ui, s| settings_page(ui, |ui| settings_appearance::draw(ui, s)), settings_appearance::defaults),
     page(Section::Graphics, "prefs_graphics", |ui, s| settings_page(ui, |ui| graphics::page(ui, s)), graphics::defaults),
     page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {

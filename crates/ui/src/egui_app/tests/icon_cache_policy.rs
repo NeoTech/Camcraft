@@ -176,11 +176,11 @@ fn icon_cache_rekeys_colour_assets_when_colour_vision_changes_but_keeps_mono() {
 fn xtask_badge_geometry_matches_the_ui_constants() {
     let source = include_str!("../../../../../xtask/src/icon_badge_layout.rs");
     for (name, value) in [
-        ("ROW_EDGE", crate::egui_app::icon_badge_layout::ROW_EDGE),
-        ("BADGE_EDGE", crate::egui_app::icon_badge_layout::BADGE_EDGE),
+        ("ROW_EDGE", crate::egui_app::icons::icon_badge_layout::ROW_EDGE),
+        ("BADGE_EDGE", crate::egui_app::icons::icon_badge_layout::BADGE_EDGE),
         (
             "BADGE_START",
-            crate::egui_app::icon_badge_layout::BADGE_START,
+            crate::egui_app::icons::icon_badge_layout::BADGE_START,
         ),
     ] {
         assert!(

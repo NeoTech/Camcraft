@@ -18,7 +18,13 @@
 //! never the whole ribbon - and every consumer must degrade to its
 //! painted fallback, never to nothing.
 
-pub(crate) use super::icon_cache::{IconPaint, IconSet};
+#[path = "icon_badge_layout.rs"]
+pub(super) mod icon_badge_layout;
+#[path = "icon_cache.rs"]
+mod icon_cache;
+#[path = "icon_palette_generated.rs"]
+mod icon_palette_generated;
+pub(crate) use icon_cache::{IconPaint, IconSet};
 
 /// The glyphs that SolidCraft's kit paints inside its own controls (#655,
 /// #5268): the drop-down chevron and the closed disclosure chevron, by the

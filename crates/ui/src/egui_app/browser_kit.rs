@@ -22,10 +22,12 @@ use super::browser_live::{CANCEL_GEN, RowActions, SHOW_ISSUES};
 #[cfg(test)]
 pub(crate) use super::browser_live::{cancel_label, show_issues_label};
 use super::browser_tree::Leaf;
-use super::browser_glyph;
 use super::icons::IconSet;
 use super::tree_rows::{Kind, Row, has_eye};
 use super::tree_state::Tone;
+
+#[path = "browser_glyph.rs"]
+pub(super) mod browser_glyph;
 
 /// Every row is one kind of item to the kit, so its keyboard cursor walks
 /// them all (arrows, Enter, F2), also the rows out of view (the kit scrolls
