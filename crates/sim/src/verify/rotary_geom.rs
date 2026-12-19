@@ -98,6 +98,34 @@ impl Shape {
     }
 }
 
+impl Shape {
+    /// The height of the piece's lowest point along the tool axis `a`.
+    pub(super) fn foot(&self, a: V3) -> f64 {
+        match *self {
+            Shape::Cyl { p0, .. } => dot(p0, a),
+            Shape::Sph { c, r } => dot(c, a) - r,
+        }
+    }
+
+    /// #7575: the piece shrunk by `by` - the points that stand `by` or
+    /// more inside it: a ball's radius less `by`, a cylinder's radius
+    /// less `by` and, where its foot is a free face (`free_foot`, the
+    /// flat bottom of a flat or bull core), the foot raised by `by`. A
+    /// foot that joins the piece below (the flute cylinder on the ball's
+    /// centre) and the top (the shank goes on there) stay: the union of
+    /// the shrunk pieces is the shrunk flute, or holds it. `None` when
+    /// nothing that deep is left.
+    pub(super) fn shrunk(&self, by: f64, free_foot: bool) -> Option<Shape> {
+        match *self {
+            Shape::Sph { c, r } => (r > by).then_some(Shape::Sph { c, r: r - by }),
+            Shape::Cyl { p0, ax, len, r } => {
+                let lift = if free_foot { by } else { 0.0 };
+                (r > by && len > lift).then_some(Shape::Cyl { p0: add_s(p0, ax, lift), ax, len: len - lift, r: r - by })
+            }
+        }
+    }
+}
+
 fn clip(lo: f64, hi: f64) -> Option<(f64, f64)> {
     let lo = lo.max(0.0);
     (hi > lo && lo.is_finite() && hi.is_finite()).then_some((lo, hi))
