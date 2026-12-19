@@ -89,6 +89,7 @@ mod dexel_arc;
 // #541: the sinker electrode's box atom.
 mod dexel_box;
 mod dexel_bull;
+mod dexel_tip;
 // #1152: the sinker body electrode's outline atom.
 mod dexel_outline;
 mod deviate;
@@ -160,6 +161,7 @@ mod scan_near;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
 mod sure;
+mod taper_tip;
 mod tiles;
 mod wall_slack;
 
@@ -181,6 +183,7 @@ pub(crate) use cut::{check_ops, subtract_moves};
 pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};
 pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
+pub use taper_tip::{TaperTip, FIELD_TIP_REFUSAL};
 pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
