@@ -674,6 +674,8 @@ pub fn run_program_with(
                 s.set_properties(&merged(&base, &p, pos))?;
                 s.call("onProbe", "")?;
             }
+            // #6684: a speed change inside the section.
+            Record::Spindle { rpm } => super::spindle_change::fire(&mut s, &mut base, pos, *rpm, &mut warnings)?,
         }
         let after = s.out_len()?;
         for line in before..after {
@@ -725,7 +727,7 @@ pub fn run_program_with(
 }
 
 /// Params + this record's properties + the live position keys.
-fn merged(
+pub(super) fn merged(
     base: &BTreeMap<String, Value>,
     rec: &BTreeMap<String, Value>,
     pos: (f64, f64, f64),

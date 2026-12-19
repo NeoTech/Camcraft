@@ -36,6 +36,7 @@ mod plane;
 mod pose;
 mod rotary;
 mod rotary_unwind;
+mod spindle;
 pub mod sheet_report;
 pub mod sheet_report_write;
 pub mod text;
@@ -63,6 +64,7 @@ pub use torch::{parse_header as parse_plasma_header, parse_off as parse_torch_of
 pub use touch::ProbeTouch;
 pub use rotary::{stamp_c, unwrap_near};
 pub use rotary_unwind::unwind_c;
+pub use spindle::{all_sane as spindle_changes_sane, carried as spindle_changes_carried, SpindleChange};
 pub mod tilt_chain;
 pub use pose::{angles_to_axis, axis_to_angles, is_vertical, normalize_axis, tilt_letters};
 

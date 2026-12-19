@@ -817,6 +817,11 @@ pub enum OpParams {
         /// #5591: the boundary pass's cutting feed (mm/min); `None` is
         /// the operation's `feed`. Read only with `boundary_pass`.
         boundary_feed: Option<f64>,
+        /// #6684: the boundary pass's spindle speed (rpm); `None` is
+        /// the tool's. The path then changes the speed at the pass's
+        /// start and back to the tool's before the first raster line.
+        /// Read only with `boundary_pass`.
+        boundary_rpm: Option<f64>,
     },
     /// Deburr (M2.5 E B): the cone-ruled edge break in 3D. The ONE
     /// authored number is `width` - the chamfer's chord across the

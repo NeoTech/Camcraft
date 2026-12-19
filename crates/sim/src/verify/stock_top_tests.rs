@@ -65,6 +65,7 @@ fn dive_at(x: f64, z1: f64, axis: Option<[f64; 3]>) -> Toolpath {
         breaks: Vec::new(),
         plasma: None,
         skipped: 0,
+        spindle: Vec::new(),
     }
 }
 

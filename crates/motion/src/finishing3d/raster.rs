@@ -194,7 +194,7 @@ pub(super) fn raster_pass_seamed(
     }
     match boundary {
         None => emit_runs(b, p, r, sups, &runs, continuing),
-        Some(ask) => boundary_pass::emit(b, p, r, sups, &pass, &runs, ask.feed, continuing),
+        Some(ask) => boundary_pass::emit(b, p, r, sups, &pass, &runs, ask.feed, continuing, ask.retract_link),
     }
     Ok(ends)
 }

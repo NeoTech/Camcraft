@@ -10,7 +10,7 @@ use crate::project;
 
 /// Top-level fields that every kind carrying them asks to be positive
 /// (`OpParams::is_sane` and the nested kinds' own doors).
-const POSITIVE: [&str; 7] = [
+const POSITIVE: [&str; 8] = [
     "stepdown",
     "stepover",
     "feed",
@@ -18,6 +18,7 @@ const POSITIVE: [&str; 7] = [
     "tolerance",
     "helix_radius",
     "boundary_feed",
+    "boundary_rpm",
 ];
 
 /// Top-level fields that every kind carrying them asks to be 0 or more.

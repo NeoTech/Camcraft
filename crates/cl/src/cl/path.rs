@@ -14,6 +14,7 @@ use super::moves::{lattice, Move, MoveKind};
 use super::plane::{z_extrema, ArcPlane};
 use super::arc_floor::arc_under_floor;
 use super::cycle::Cycle;
+use super::spindle::SpindleChange;
 
 #[path = "path_approach.rs"]
 mod approach;
@@ -59,6 +60,10 @@ pub struct Toolpath {
     /// The edge stretches that the generator skipped as out of reach
     /// (#5942). More than 0 means that the path is incomplete.
     pub skipped: u32,
+    /// The spindle speed changes inside the operation (#6684,
+    /// [`SpindleChange`]), in move order: empty for every path that runs
+    /// at one speed - the tool's, written once for the section.
+    pub spindle: Vec<SpindleChange>,
 }
 
 impl Toolpath {
@@ -73,6 +78,7 @@ impl Toolpath {
             breaks: Vec::new(),
             plasma: None,
             skipped: 0,
+            spindle: Vec::new(),
         }
     }
 
@@ -424,6 +430,7 @@ impl PathBuilder {
             breaks: Vec::new(),
             plasma: None,
             skipped: 0,
+            spindle: Vec::new(),
         }
     }
 }

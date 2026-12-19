@@ -113,7 +113,7 @@ impl OpParams {
                 gap_link,
                 waterlines,
                 stepdown,
-                chord_tolerance, pass_start, picks: _, boundary_pass, boundary_feed,
+                chord_tolerance, pass_start, picks: _, boundary_pass, boundary_feed, boundary_rpm,
             } => {
                 // v16: the pattern chooses a different kinematic (and
                 // the raster fields only answer to Parallel), so they
@@ -239,6 +239,12 @@ impl OpParams {
                             w(h, *f);
                         }
                         None => h.write_u8(0),
+                    }
+                    // #6684: only a stated rpm digests, so every pass
+                    // at the tool's speed keeps its stamp.
+                    if let Some(r) = boundary_rpm {
+                        h.write_u8(0x53);
+                        w(h, *r);
                     }
                 }
                 // #1531: only a stated stepdown digests, so every older

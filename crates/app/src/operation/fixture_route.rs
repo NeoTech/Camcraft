@@ -264,6 +264,11 @@ fn splice(mut path: Toolpath, swaps: Vec<(usize, usize, Vec<Move>)>) -> Toolpath
         c.first = index.get(c.first).copied().unwrap_or(c.first);
         c.last = index.get(c.last).copied().unwrap_or(c.last);
     }
+    // #6684: a spindle change keeps its move (an index past the end stays
+    // off its move, and the post refuses it by name).
+    for c in &mut path.spindle {
+        c.at = index.get(c.at).copied().unwrap_or(usize::MAX);
+    }
     path.moves = moves;
     path
 }

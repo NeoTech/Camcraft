@@ -202,6 +202,13 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // (#565); every cutter is, by its own override or tool rpm (#5172).
         let rpm = posting::posted_rpm_for(&op, &tool);
         out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
+        // #6684: each spindle change inside the operation (the 3D Finish
+        // boundary pass's own rpm) is judged against the same range.
+        for rpm in cache.path.spindle.iter().filter_map(|c| c.rpm) {
+            if let Some(msg) = spindle_change_problem(machine, name, rpm) {
+                say(&mut out, msg);
+            }
+        }
         if let Some(msg) = turning_max_rpm_problem(name, &op, &tool, rpm) {
             say(&mut out, msg);
         }

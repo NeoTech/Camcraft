@@ -48,6 +48,8 @@ declaredOptions = {
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
   // #2769: off by default - a control without Manual Guide i can alarm on G1902.
   manualGuideBlank: { type: "boolean", title: "Manual Guide i blank (G1902 / G1900)", group: "Header & comments", description: "Write the setup's stock as a Manual Guide i blank block before the first operation - only for a control with Manual Guide i. Series 30i background simulation ignores G20/G21; confirm the control unit setting", default: false },
+  // #6684: the wait for a spindle speed changed inside an operation.
+  spindleChangeDwell: { type: "integer", title: "Spindle change dwell (ms)", group: "Behavior", description: "The dwell written after a spindle speed change inside an operation, so the spindle reaches the new speed before the next move", min: 0, max: 60000, default: 2000 },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
   safeRetract: {
     type: "enum",
@@ -758,6 +760,24 @@ function onSpindleSpeed() {
   if (typeof machine !== "undefined" && machine.spindleMax > 0 && sRpm > machine.spindleMax) {
     msg("spindle rpm over machine maximum");
   }
+}
+
+// #6684: a spindle speed change inside the operation (the 3D Finish
+// boundary pass's own rpm): the S word with the running direction, then
+// a dwell for the new speed - the control does not hold the next block
+// until the speed is reached. Before the spindle runs, the new speed
+// waits for the spindle start.
+function onSpindleChange(rpm) {
+  var want = Number(rpm) || 0;
+  if (!(want > 0)) { msg("spindle change to " + rpm + " rpm is not a speed - refused"); return; }
+  sRpm = want;
+  if (typeof machine !== "undefined" && machine.spindleMax > 0 && sRpm > machine.spindleMax) {
+    msg("spindle rpm over machine maximum");
+  }
+  if (!spindleOn) { spindleWait = true; return; }
+  block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]);
+  var ms = optInt("spindleChangeDwell", 2000);
+  if (ms > 0) block(["G4", "P" + ms]);
 }
 
 function onToolChange(number, name) {

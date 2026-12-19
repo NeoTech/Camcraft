@@ -25,8 +25,12 @@ pub fn elevate_rapid_links(
     padded.clearance = avoid.clearance + extra_pad.max(0.0);
     let mut out = Vec::with_capacity(path.moves.len());
     let mut notes = Vec::new();
+    // #6684: where each source move starts in `out`, so a spindle change
+    // keeps its move when a link grows into three.
+    let mut starts = Vec::with_capacity(path.moves.len());
 
     for m in &path.moves {
+        starts.push(out.len());
         let is_upright = m.axis.is_none();
         let dxy = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
         if m.kind != MoveKind::Rapid || !is_upright || dxy <= 1e-6 {
@@ -43,6 +47,7 @@ pub fn elevate_rapid_links(
             breaks: Vec::new(),
             plasma: None,
             skipped: 0,
+            spindle: Vec::new(),
         };
         let hits = match padded.hits_named(&seg_only, AVOID_VERIFY_TOL) {
             Ok(h) => h,
@@ -113,6 +118,11 @@ pub fn elevate_rapid_links(
         }
     }
     path.moves = out;
+    for c in &mut path.spindle {
+        if let Some(&at) = starts.get(c.at) {
+            c.at = at;
+        }
+    }
     path.notes.extend(notes.clone());
     notes
 }

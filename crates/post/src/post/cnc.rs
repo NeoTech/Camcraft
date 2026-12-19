@@ -121,6 +121,11 @@ pub enum Record {
     /// closed after the previous one. A script without the jet hooks is
     /// refused by name.
     Jet(super::cnc_jet::JetRec),
+    /// A spindle speed change inside the section (#6684): the spindle
+    /// runs at `rpm` from the next motion record on. A script without
+    /// `onSpindleChange` is refused by name - the S word left out runs
+    /// the cut at the speed before it.
+    Spindle { rpm: f64 },
 }
 
 /// One feed/rapid/plunge/arc record. Coordinates are millimeters
@@ -326,6 +331,7 @@ impl Record {
             Record::Plasma(p) => p.label(),
             Record::Torch(t) => t.label(),
             Record::Mark => "mark".to_owned(),
+            Record::Spindle { rpm } => format!("spindle {rpm:.0} rpm"),
             Record::Signal(g) => g.label(),
             Record::Waterjet(w) => w.label(),
             Record::Jet(j) => j.label(),
@@ -517,6 +523,7 @@ pub fn serialize(records: &[Record]) -> String {
             Record::Plasma(p) => s.push_str(&p.line()),
             Record::Torch(t) => s.push_str(&t.line()),
             Record::Mark => s.push_str("MARK\n"),
+            Record::Spindle { rpm } => s.push_str(&format!("SPINDLE {}\n", milli_units(*rpm))),
             Record::Signal(g) => s.push_str(&g.line()),
             Record::Waterjet(w) => s.push_str(&w.line()),
             Record::Jet(j) => s.push_str(&j.line()),
@@ -1107,6 +1114,10 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 } else {
                     Record::Torch(super::cnc_torch::parse_torch(words).map_err(fail)?)
                 });
+            }
+            "SPINDLE" => {
+                out.push(super::spindle_change::parse(it).map_err(fail)?);
+                in_section = true;
             }
             "MARK" => {
                 if line.trim() != "MARK" {

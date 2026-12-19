@@ -246,6 +246,7 @@ pub fn pocket3d_air_split(
         breaks: Vec::new(),
         plasma: None,
         skipped: 0,
+        spindle: Vec::new(),
     };
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));
@@ -398,6 +399,7 @@ pub(super) fn run_rest_with(
         breaks: Vec::new(),
         plasma: None,
         skipped: 0,
+        spindle: Vec::new(),
     };
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

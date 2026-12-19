@@ -750,6 +750,9 @@ pub enum ParamsDto {
         boundary_pass: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         boundary_feed: Option<f64>,
+        /// #6684 the boundary pass's own rpm: absent is the tool's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        boundary_rpm: Option<f64>,
     },
     /// Declared at v48 with the deburr ride (M2.5 E B). `Deburr`'s
     /// automatic snake_case tag IS the clean word - no rename needed -
