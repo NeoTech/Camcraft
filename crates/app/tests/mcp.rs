@@ -87,6 +87,7 @@ mod op_type_fields;
 // #4081: the Laser Profile over MCP.
 #[path = "mcp/laser_profile.rs"]
 mod laser_profile;
+#[path = "mcp/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: Rotary Flow's lead over MCP.
 // #6462: Rotary Guided over MCP.
 #[path = "mcp/rotary_guided.rs"]
 mod rotary_guided;

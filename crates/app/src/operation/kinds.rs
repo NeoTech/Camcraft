@@ -1743,6 +1743,7 @@ fn seed_rotary_flow(c: &Carried) -> OpParams {
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,
+        pass_lead: crate::multiaxis::RotaryLead::None,
         stated_axis: None,
     }
 }

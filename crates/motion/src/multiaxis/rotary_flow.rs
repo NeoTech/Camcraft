@@ -311,6 +311,9 @@ pub(super) fn flow_core(
     let air = air.map(|s| Air::new(ax, &basis, s, c));
     let mut cur = Cursor { opened: false, prev_last: None };
     let mut prev_dir: Option<(f64, f64)> = None;
+    // #6762 part 1b: each lead also reads the real tool's column - the
+    // ball, the shank and the holder above it - as Rotary Guided's do.
+    ld = ld.with_column(super::rotary_lead::Body::of(p.tool));
     for k in 0..tracks.len() - 1 {
         ld.band(k + 1);
         let a = &tracks[k];

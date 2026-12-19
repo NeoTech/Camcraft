@@ -271,7 +271,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             lead_deg,
             lag_deg,
             max_tilt_deg,
-            stated_axis,
+            pass_lead, stated_axis,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -322,6 +322,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them stay within it");
                 hint(ui, "the guides: each side is the picked edge chains joined end to end - Side A, Side B on the Geometry tab; the whole picks of a side wrap the part, a partial side falls back to the band between the sides as picked (the notes say so)");
             }
+            if tab == SEC_LEADS { super::rotary_guided_page::pass_lead_editor(ui, u, pass_lead); } // #6762 part 1b
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
                 prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));

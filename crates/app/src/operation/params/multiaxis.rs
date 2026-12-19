@@ -248,6 +248,7 @@ impl OpParams {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
             } => {
                 w(h, *tolerance);
@@ -276,6 +277,12 @@ impl OpParams {
                 wh_opt(h, *retract_z);
                 for v in [*lead_deg, *lag_deg, *max_tilt_deg] {
                     w(h, v);
+                }
+                // #6762 part 1b: a lead edit regenerates; off adds no
+                // bytes, so every op without one keeps its hash.
+                if let Some(radius) = pass_lead.radius() {
+                    h.write(b"rotary-flow-tangential-lead");
+                    w(h, radius);
                 }
                 if let Some(v) = stated_axis {
                     h.write(b"rotary-op-stated-axis");
@@ -323,6 +330,7 @@ impl OpParams {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
             } => {
                 w(h, *tolerance);
@@ -343,6 +351,12 @@ impl OpParams {
                     h.write(b"rotary-guided-window");
                     w(h, *a);
                     w(h, *b);
+                }
+                // #6762 part 2: a lead edit regenerates; off adds no
+                // bytes, so every op without one keeps its hash.
+                if let Some(radius) = pass_lead.radius() {
+                    h.write(b"rotary-guided-tangential-lead");
+                    w(h, radius);
                 }
                 if let Some(v) = stated_axis {
                     h.write(b"rotary-op-stated-axis");

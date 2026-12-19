@@ -35,6 +35,7 @@ mod flecs_module;
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]
 mod rotary_flow_spiral;
+#[path = "operations/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: Rotary Flow's tangential lead.
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
 mod rotary_guided;
@@ -7442,6 +7443,7 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
+        pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis: None,
         stock_to_leave: 0.0,
         stepdown: None,

@@ -1530,6 +1530,12 @@ pub enum ParamsDto {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #6762 part 1b, additive (no version step-up, the GapLink
+        /// law): the tangential lead, `{"tangential": {"radius": r}}`.
+        /// Absent (every older file) is off - the radial plunge and
+        /// lift. Written only when a lead is on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pass_lead: Option<RotaryLeadDto>,
         /// #2772 parts 1-2 (v79): the op's own stated rotation axis -
         /// see `RotaryContour`'s `stated_axis`.
         #[serde(default, skip_serializing_if = "Option::is_none")]

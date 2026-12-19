@@ -418,6 +418,7 @@ impl ParamsDto {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
                 link_style,
                 lateral_shift,
@@ -435,6 +436,8 @@ impl ParamsDto {
                 lead_deg: *lead_deg,
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
+                // #6762 part 1b: off stays off the file.
+                pass_lead: RotaryLeadDto::of(*pass_lead),
                 stated_axis: *stated_axis,
                 link_style: (*link_style).into(),
                 // #6037: 0 stays off the file (every older file's read).
@@ -1950,6 +1953,7 @@ impl ParamsDto {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
                 link_style,
                 lateral_shift,
@@ -1967,6 +1971,7 @@ impl ParamsDto {
                 lead_deg: *lead_deg,
                 lag_deg: *lag_deg,
                 max_tilt_deg: *max_tilt_deg,
+                pass_lead: pass_lead.map_or(crate::multiaxis::RotaryLead::None, RotaryLeadDto::lead),
                 stated_axis: *stated_axis,
                 link_style: (*link_style).into(),
                 lateral_shift: lateral_shift.unwrap_or(0.0),

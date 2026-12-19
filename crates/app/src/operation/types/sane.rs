@@ -185,6 +185,10 @@ impl OpParams {
             OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => crate::machining2d::stock_to_leave_refusal(*stock_to_leave)
                 .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
+            // #6762 part 2: the tangential lead radius, in the kernel's words.
+            OpParams::RotaryGuided { pass_lead, .. } => pass_lead.validate("Rotary Guided").err().map(|e| e.to_string()),
+            // #6762 part 1b: Rotary Flow's, the same way.
+            OpParams::RotaryFlow { pass_lead, .. } => pass_lead.validate("Rotary Flow").err().map(|e| e.to_string()),
             // #5639: the lean and the tilt cap, by field, range and value.
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
                 crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)
@@ -952,6 +956,7 @@ impl OpParams {
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
+                pass_lead,
                 stated_axis,
             } => {
                 let angle = |v: &f64| v.is_finite() && v.abs() <= 90.0;
@@ -964,6 +969,8 @@ impl OpParams {
                     && retract_z.is_none_or(|r| r.is_sane())
                     && pos(*feed)
                     && pos(*plunge_feed)
+                    // #6762 part 1b: a tangential radius finite and above 0.
+                    && pass_lead.validate("").is_ok()
                     && angle(lead_deg)
                     && angle(lag_deg)
                     && *max_tilt_deg > 0.0
