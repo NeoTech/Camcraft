@@ -591,9 +591,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 climb: *climb,
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
                 holes: *holes,
-                // #2004 review: stock over the face's Top keeps the
-                // level at Top (a first bite of at most one stepdown).
-                stock_top: lk.approach.stock_top,
+                stock_top: lk.approach.stock_top, // #2004; #6549: `settle` below reads the stock left
             };
             // M13.11: under the cut-across law the facer needs to know
             // which holes of its region hold material standing above
@@ -631,22 +629,21 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let keep = avoid_spec
                 .as_ref()
                 .map(|spec| machining2d::FaceKeep { names: spec.names_list(), at: &keep_at });
-            let path = boundary_turn::face_over_back(&laid, &fparams, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
             // M11.3 owed: the facer enters a radius off the footprint -
             // from air over the stock's edge; over the stock (an inner
             // patch) the entry runs on along its row out to air, or the
             // op is refused by name. A centre-cutting tool reads nothing.
-            let path = if tool.center_cutting {
-                path
-            } else {
-                super::plunge_solid::face_air_entry(
-                    path,
-                    (stock_facets.as_deref(), m_gen, frame.as_ref()),
-                    band.as_deref().unwrap_or(&[]),
-                    |lead| boundary_turn::face_over_back(&laid, &fparams, lead, solid.as_ref(), turn, keep.as_ref(), picks),
-                    d * 0.5,
-                )?
-            };
+            // #6549: staged from the stock that earlier ops left (#5641) under the whole path, run-on included.
+            let (reach, grow) = (super::top_stock::face_reach(&laid, turn, d)?, d * 0.5 + (d * 0.5).max(*stepover * 0.5));
+            let path = super::top_stock::settle_face_top(&reach, grow, lk.approach.stock_top, |r| remaining_top!(r), |top| {
+                let fp = FaceParams { stock_top: top, ..fparams };
+                let path = boundary_turn::face_over_back(&laid, &fp, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
+                if tool.center_cutting {
+                    return Ok(path);
+                }
+                let lead = |lead| boundary_turn::face_over_back(&laid, &fp, lead, solid.as_ref(), turn, keep.as_ref(), picks);
+                super::plunge_solid::face_air_entry(path, (stock_facets.as_deref(), m_gen, frame.as_ref()), band.as_deref().unwrap_or(&[]), lead, d * 0.5)
+            })?;
             (region, path)
         }
         OpParams::Contour {
