@@ -2587,13 +2587,20 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )
             .transpose()
             .map_err(|e| GenError::Invalid(format!("{kind}: {e}")))?;
-            let ax = match &lines {
-                Some(ls) => crate::multiaxis::axis_stated::judged_any(&material.facets, ls)?,
-                None => crate::multiaxis::axis::fit(&material.facets)?,
-            };
+            // #7175: `wrap` is Rotary Parallel's fallback to the proved
+            // wrap passes on a part that is no revolve about the line.
+            let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref(), is_contour)?;
             let picked = super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?;
+            if wrap && picked.is_some() {
+                return Err(GenError::Invalid(
+                    "Rotary Parallel: picked faces are not read yet on a part that is not a shape of revolution about the stated rotary line (#7175) - set the geometry to the whole model".into(),
+                ));
+            }
             let run = |q: &Finish3DParams| if is_contour {
                 crate::multiaxis::rotary_contour_stated(&material.facets, ax, q, &axis, radial.into())
+            } else if wrap {
+                // #7409 on the wrap passes: the grown ball, as below (0: the kind as it was).
+                crate::multiaxis::rotary_parallel_wrap_leave(&material.facets, stock_facets.as_deref(), &ax, &tool, q, &axis, radial.into(), leave)
             } else {
                 // #7409: the stock to leave plans a grown ball (0: the kind as it was).
                 crate::multiaxis::rotary_parallel_leave(&material.facets, stock_facets.as_deref(), picked.as_deref(), ax, q, &axis, radial.into(), leave)
