@@ -138,7 +138,10 @@ fn the_default_plan_cuts_each_earlier_file_byte_for_byte() {
     assert_eq!(got.len(), BEFORE.len());
     for ((name, debug), (want_name, want)) in got.iter().zip(BEFORE) {
         assert_eq!(*name, want_name);
-        assert_eq!(fnv(debug), want, "the {name} cut changed under the default plan: {debug}");
+        // The fingerprints predate the path's lost-coverage list (#7072); a
+        // waterjet cut takes no lost note, so its empty list is left out.
+        let earlier = debug.replacen(", lost: []", "", 1);
+        assert_eq!(fnv(&earlier), want, "the {name} cut changed under the default plan: {debug}");
     }
     // The fixtures reach the rules they name.
     let has = |name: &str, words: &str| got.iter().any(|(n, d)| *n == name && d.contains(words));
@@ -149,7 +152,7 @@ fn the_default_plan_cuts_each_earlier_file_byte_for_byte() {
     // recorded on the same code.
     let laser = laser_cut(&beam(LeadPlan::default()));
     assert!(laser.contains("requested power 80.0 %"), "{laser}");
-    assert_eq!(fnv(&laser), 0x3caf_f9ec_fba7_142e, "the laser cut changed under the default plan: {laser}");
+    assert_eq!(fnv(&laser.replacen(", lost: []", "", 1)), 0x3caf_f9ec_fba7_142e, "the laser cut changed under the default plan: {laser}");
 }
 
 #[test]

@@ -184,7 +184,7 @@ pub(super) fn raster_pass_seamed(
     };
     let runs: Vec<Vec<(Point2, f64)>> = passes.into_iter().flatten().collect();
     if trimmed.get() > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "raster: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
             trimmed.get()
         ));
@@ -315,7 +315,7 @@ pub(super) fn note_waterlines_off(
 ) {
     let steep = count_steep_flanks(facets, p.bottom_z, p.top_z, r);
     if steep > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "{WATERLINES_OFF_NOTE} {steep} steep flank facet(s) (>45 deg) left uncut - raster passes only, leaving steep material or large scallops for downstream rest or a waterline pass"
         ));
     }
