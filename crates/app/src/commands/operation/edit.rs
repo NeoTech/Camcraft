@@ -305,6 +305,17 @@ impl ChangeOperationKind {
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let mut params = operation::retype_params(&prev.params, kind);
+        // #6481: a change of strategy must never relax a strict entry.
+        if prev.params.links().is_some_and(|l| l.approach.air_only) {
+            match &mut params {
+                OpParams::Pocket { links, .. } | OpParams::Adaptive2D { links, .. } | OpParams::Pocket3D { links, .. } => {
+                    links.approach.air_only = true;
+                }
+                _ => return Err(CommandError::Invalid(format!(
+                    "'{name}' requires Air only. Choose 2D Pocket, 2D Adaptive or 3D Pocket, or turn off Air only first."
+                ))),
+            }
+        }
         // #3475: a Slot made by the retype holds the op's own tool.
         if let Some(t) = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e)) {
             operation::seed_slot_for_tool(&mut params, t.diameter);

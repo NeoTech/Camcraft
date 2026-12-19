@@ -403,6 +403,11 @@ const _: () = assert!(
 /// this const and [`NEWEST_PROJECT_VERSION`], and call sites read
 /// `PROJECT_VERSION` again.
 pub const TIP_FORM_PROJECT_VERSION: u32 = 79;
+/// #6481: older readers would drop Air only and permit a descent into stock.
+/// Only files that request the policy require v103. The shape remains v88.
+pub const AIR_ONLY_PROJECT_VERSION: u32 = 103;
+const _: () = assert!(AIR_ONLY_PROJECT_VERSION > super::MANUAL_LOAD_PROJECT_VERSION && PROJECT_VERSION == 88);
+
 /// The newest version this build reads, including conditional steps.
 pub const NEWEST_PROJECT_VERSION: u32 = {
     let ordinary = if TIP_FORM_PROJECT_VERSION > PROJECT_VERSION { TIP_FORM_PROJECT_VERSION } else { PROJECT_VERSION };
@@ -415,7 +420,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry)))
+    let spindle_rpm = super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry));
+    let manual = super::manual_load_version::newest_with(spindle_rpm);
+    if AIR_ONLY_PROJECT_VERSION > manual { AIR_ONLY_PROJECT_VERSION } else { manual }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

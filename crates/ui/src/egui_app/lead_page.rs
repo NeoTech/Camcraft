@@ -129,6 +129,20 @@ fn entry_group(ui: &mut Ui, u: Unit, tag: &str, entry: &mut Entry3D, helix_radiu
     if e_idx != before {
         *entry = entry_of(e_idx);
     }
+    // #6481: a constraint on all entries, including later links.
+    if matches!(tag, "p" | "adaptive" | "p3") {
+        let a = &mut links.approach;
+        check_row(ui, "Air only", &mut a.air_only)
+            .on_hover_text("Require 0.1 mm of clearance around the cutter throughout every descent.");
+        if a.air_only {
+            let text = if a.predrilled_only || a.typed_hole.is_some() {
+                "Turn off Pre-drilled only and clear any typed hole before you apply Air only."
+            } else {
+                "Descend only outside the stock or in a cleared column. Any unproved descent stops generation."
+            };
+            consequence(ui, text);
+        }
+    }
     // #3748: every type stays selectable; a type that is not the
     // recommended Arc on an Inside or Outside pass says why, next to the
     // selector (the same text as the op's warning).

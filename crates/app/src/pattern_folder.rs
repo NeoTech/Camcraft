@@ -158,6 +158,10 @@ pub fn member_problem(world: &World, op: &str, entity: &Entity) -> Option<String
     if operation.params.kind().info().family() != Family::Mill {
         return Some(format!("'{op}' is not milling work - only milling operations can be patterned"));
     }
+    // A translated entry has no proof at the new location (#6481).
+    if operation.params.links().is_some_and(|l| l.approach.air_only) {
+        return Some(format!("'{op}' uses Air Only. Generate each copy as a separate operation to check its entries"));
+    }
     if matches!(operation.params, OpParams::Probe { .. }) {
         return Some(format!("'{op}' is a probe - its touch sets the work offset, so it cannot be copied"));
     }

@@ -82,6 +82,9 @@ pub struct ApproachDto {
     /// older reader would drop it and lose the refusal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub predrilled_only: Option<bool>,
+    /// A strict descent policy requires a reader that enforces it (#6481).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub air_only: Option<bool>,
     /// Cutter compensation in the control (M13.11): written only when
     /// on; absent is in computer, every earlier file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -225,6 +228,7 @@ fn build_approach_dto(a: &Approach, diff_against: Option<&Approach>) -> Approach
         arc_xy: flag(a.arc_xy, diff_against.map(|d| d.arc_xy)),
         predrilled: flag(a.predrilled, diff_against.map(|d| d.predrilled)),
         predrilled_only: flag(a.predrilled_only, diff_against.map(|d| d.predrilled_only)),
+        air_only: flag(a.air_only, diff_against.map(|d| d.air_only)),
         control_comp: comp(Compensation::Control),
         wear_comp: comp(Compensation::Wear),
         start_point: None,
@@ -276,6 +280,7 @@ pub fn approach_from_dto(d: Option<&ApproachDto>) -> Approach {
         arc_xy: d.arc_xy.unwrap_or(a.arc_xy),
         predrilled: d.predrilled.unwrap_or(a.predrilled),
         predrilled_only: d.predrilled_only.unwrap_or(a.predrilled_only),
+        air_only: d.air_only.unwrap_or(a.air_only),
         compensation: if d.control_comp == Some(true) {
             Compensation::Control
         } else if d.wear_comp == Some(true) {

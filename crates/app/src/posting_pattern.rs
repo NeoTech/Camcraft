@@ -101,6 +101,19 @@ fn refusal(world: &World, (name, def, posted): &Active, all: &[Active], ops: &[(
     }
     // The posted members stand together, in folder order (the row law).
     let at = ops.iter().position(|(n, _)| *n == posted[0]);
+    // A sure grid credits the original cuts, never a translated copy.
+    // A folder can omit those cuts without suppressing its members.
+    if def.disabled_instances.contains(&1)
+        && let Some(i) = at
+        && let Some((later, _)) = ops.iter().skip(i + posted.len()).find(|(_, e)| {
+            model::operation_of(world, e).is_some_and(|op| op.params.links().is_some_and(|l| l.approach.air_only))
+                && crate::program_entry::effective_setup(world, e) == home
+        })
+    {
+        return Some(format!(
+            "{folder}: enable copy 1 before posting '{later}'. Its Air Only proof assumes the original cuts"
+        ));
+    }
     let together = at.is_some_and(|i| ops.get(i..i + posted.len()).is_some_and(|s| s.iter().map(|(n, _)| n).eq(posted.iter())));
     if !together {
         return Some(format!(

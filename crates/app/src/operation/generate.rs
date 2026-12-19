@@ -100,6 +100,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut stock_aabb,
         stock_cover_allowance,
         mut stock_cover_carried,
+        air_only_box,
         analytic_stock,
         stock_fidelity_known,
         mut section_z,
@@ -312,6 +313,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let d = tool.diameter;
     // #760: carry pure Z-rotated WCS into the generator frame before reading
     // stock projections and 2D/3D geometry; restored to Setup S after `match`.
+    // The final Air Only audit reads the routed path back in setup coordinates.
+    let setup_stock = stock_aabb;
     let yaw_ctx = match wcs_yaw {
         Some(yw) => {
             verify_prior.set_yaw(yw.origin, -yw.yaw_rad);
@@ -5268,6 +5271,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             super::flute_law::name_first(&params, &mut path, &mut warns, &geom, &tool_name, stock_top_z);
             if let Some(why) = super::turning_pick_verdict::refusal(&params, &path, &warns, &material.facets) {
                 return Err(GenError::Invalid(why));
+            }
+            // #6481: check every descent after both fixture and avoid routing,
+            // including the rapids and restarts that no entry planner sees.
+            if lk.approach.air_only {
+                let prior = if air_only_box { verify_prior.sure() } else { None };
+                let flat = tool.kind == K::EndMill && tool.corner_r == 0.0;
+                verify::air_only::check(&path, d * 0.5, setup_stock, stock_cover_allowance, prior, flat)
+                    .map_err(|(at, msg)| GenError::invalid_at(msg, at).with_ghost(&path))?;
             }
             Ok((path, warns))
         }

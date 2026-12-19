@@ -54,6 +54,8 @@ pub struct GenJob {
     pub(super) stock_aabb: Option<(Point3, Point3)>,
     /// Declared stock mesh error; None cannot prove an axial drop is in air.
     pub(super) stock_cover_allowance: Option<f64>,
+    /// A box seed bounds the whole of each cell, even along its edges.
+    pub(super) air_only_box: bool,
     /// A contour in a setup entered with carried stock (#5438): the facets
     /// its dive cover hulls in place of `stock_facets` - the judged stock
     /// and the uncut incoming block, in the frame of `stock_facets`.
@@ -458,6 +460,15 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_aabb = Some(aabb);
         analytic_stock = true;
     }
+    let air_only = op.params.links().is_some_and(|l| l.approach.air_only);
+    if air_only && (carried.incoming.is_some() || frame.is_some()) {
+        return Err(GenError::Invalid(
+            "Air Only needs upright milling in one setup. Use an untilted operation without carried stock.".into(),
+        ));
+    }
+    let air_only_box = air_only
+        && crate::stock_sim::stock_box_xy(world, setup).is_some()
+        && super::drill_prior::air_prior_supported(world, op_name, setup);
     let carried_overhang = carried.overhang;
     let prior_staged = match &op.params {
         OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. } => {
@@ -614,6 +625,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_aabb,
         stock_cover_allowance,
         stock_cover_carried,
+        air_only_box,
         analytic_stock,
         stock_fidelity_known:crate::model_fidelity::stock_fidelity_known(world, setup),
         section_z,
