@@ -5,12 +5,12 @@ weight = 1
 aliases = ["guide/setups/"]
 +++
 
-A setup is one way the part is held on one machine: its stock, its work
-offset, its machine and post, its fixtures and the tools it uses. A new
-document has no setups yet: its one stock and one work offset act as the
-first setup. Click **Create first setup** (Setup > Setups) to make it
-explicit, and **New setup** to add more, for example to flip the part and
-machine the other side.
+A setup holds the stock, work offset, machine, post, fixtures and tools
+for one clamping. **Create first setup** (Setup > Setups) makes the document's
+stock and work offset an explicit setup. **New setup** adds another. An empty
+setup with no inherited machine uses the Machines Library's **Set as default** machine.
+Failed and suppressed operations count. **Issues** explains skipped or refused
+defaults while the setup is in the open project and has no machine.
 
 ## The setup in the browser
 
