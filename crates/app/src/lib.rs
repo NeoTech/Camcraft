@@ -26,6 +26,8 @@ pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
+// #6896: the export writers that the UI and MCP share.
+pub mod export_files;
 // #7054: the document copy a post runs on off the window's thread.
 pub mod document_copy;
 pub mod fixture;
@@ -94,6 +96,8 @@ pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #6896: one post orchestration for per-op and per-mount posts.
+pub mod post_run;
 // #5859: the read-back of a posted program as structured findings.
 pub mod posting_readback;
 // #2070: the user post store and the read-only post preview service.
