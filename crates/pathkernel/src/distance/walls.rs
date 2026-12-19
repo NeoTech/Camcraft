@@ -253,14 +253,20 @@ impl Walls {
         &self.edges
     }
 
-    /// An upper bound of g: the largest root length plus the diagonal of
-    /// the box of the walls (each point sees its last bend).
+    /// An upper bound of g. The last bend of a point is a root, and the
+    /// point lies in the box of the walls, so g is at most the largest
+    /// `d(root)` plus the distance from that root to the farthest corner.
+    /// That is at most the largest root length plus the diagonal
+    /// (`docs/decisions/7783-dist-front-bound.md`).
     pub(super) fn reach_bound(&self) -> f64 {
         let (mut lo, mut hi) = (Point2::new(f64::MAX, f64::MAX), Point2::new(f64::MIN, f64::MIN));
         for &[p, _] in &self.edges {
             (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(p.x), lo.y.min(p.y), hi.x.max(p.x), hi.y.max(p.y));
         }
-        let far = self.roots.iter().map(|r| r.d).fold(0.0, f64::max);
-        far + dist(lo, hi)
+        let corners = [Point2::new(lo.x, lo.y), Point2::new(lo.x, hi.y), Point2::new(hi.x, lo.y), Point2::new(hi.x, hi.y)];
+        self.roots.iter().fold(0.0_f64, |bound, r| {
+            let far = corners.iter().fold(0.0_f64, |m, c| m.max(dist(r.at, *c)));
+            bound.max(r.d + far)
+        })
     }
 }

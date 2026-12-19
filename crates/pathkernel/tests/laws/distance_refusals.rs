@@ -2,7 +2,7 @@
 //! (`docs/design/path-kernel-k0-rev3.md` 4.2 and 8.1), each forced here by
 //! its own input. A refusal names only finite numbers.
 
-use super::boundary_field::{S4, STEP, TOL, control1, control4, p, pick, pocket, poly};
+use super::boundary_field::{S4, STEP, TOL, circle, control1, control4, p, pick, pocket, poly};
 use super::common::{square_region, tool};
 use super::distance_field::{RHO0, input};
 use camcraft_pathkernel::distance::{
@@ -69,6 +69,23 @@ fn distance_field_refuses_a_region_that_is_not_planar() {
     .unwrap();
     let s = pick(&control4(), p(S4.0, S4.1), 3.0);
     named(&distance_field(&chains, &s, &input(STEP, RHO0)).unwrap_err(), DIST_NOT_PLANAR);
+}
+
+#[test]
+fn distance_field_accepts_two_round_islands_within_the_work_bound() {
+    // #7783. The diagonal bound put this entry about 3% over MAX_DIST_WORK
+    // (124 fronts estimated, 65 made). The constant stays; the front count
+    // uses the per-root corner bound.
+    assert_eq!(MAX_DIST_WORK, 2.0e9);
+    let r = pocket(poly(&[(-50.0, -40.0), (50.0, -40.0), (50.0, 40.0), (-50.0, 40.0)]), vec![circle(p(-15.0, 8.0), 8.0), circle(p(18.0, -6.0), 7.0)]);
+    let mut lens: Vec<usize> = r.planar().unwrap().center().loops().iter().map(|l| l.points().len()).collect();
+    lens.sort_unstable();
+    assert_eq!(lens, vec![4, 1440, 1440], "the clearing region of the issue");
+    let at = p(40.4503, -21.7711);
+    let v = distance_field(&r, &pick(&r, at, 3.0), &input(STEP, 4.0)).unwrap();
+    let f = v.out().unwrap();
+    assert_eq!(f.at(), at);
+    assert_eq!(f.fronts().len(), 65, "the fronts the stage makes at this entry");
 }
 
 #[test]

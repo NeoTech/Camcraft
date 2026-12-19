@@ -107,17 +107,19 @@
 **Waits for the maintainer.** The PR stays a draft until his answer.
 
 1. `MAX_DIST_WORK = 2e9` (`distance::MAX_DIST_WORK`): the work bound of
-   `DIST_TOO_MANY`, the upper bound of the front count (from the largest
+   `DIST_TOO_MANY`, the upper bound of the front count (the per-root corner
+   bound of `docs/decisions/7783-dist-front-bound.md`, at most the largest
    root length plus the diagonal of the walls) times the roots times the
    roots and the edges, and the same count in the path search. No file
    gives the number. Pinned by
    `distance_field_refuses_more_work_than_its_bound_before_any_front`
    (control 4 at the step 1.6 is under it, at 0.002 over it; the law reads
    the constant). Dropped: the 2e8 of `MAX_SEED_WORK` (a2): control 4 at
-   the step 1.6 reads about 5.8e8 units (111 fronts by the bound x 1441
-   roots x 3601 roots and edges), so it would be refused. With 2e9,
-   control 4 runs down to the step 0.5 (1.8e9) and is refused at 0.4
-   (2.3e9); the field of control 4 at 1.6 takes 3.3 s in release.
+   the step 1.6 reads about 5.8e8 units (111 fronts by the diagonal bound
+   x 1441 roots x 3601 roots and edges), so it would be refused. With 2e9
+   and that diagonal bound, control 4 runs down to the step 0.5 (1.8e9)
+   and is refused at 0.4 (2.3e9); the field of control 4 at 1.6 takes 3.3 s
+   in release.
 2. The largest g of control 4 is 86.738 (on the outer wall, on the line
    from S through the pin centre: the cut locus), so the fronts of 4.2
    ("up to the largest g") run 21.6 .. 85.6, 41 fronts. Design 6.4
