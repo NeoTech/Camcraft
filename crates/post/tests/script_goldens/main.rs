@@ -17,6 +17,7 @@ mod script_centroid_dry_run;
 #[path = "script_centroid/refusals.rs"]
 mod script_centroid_refusals;
 mod script_doosan_dnm;
+mod script_doosan_puma_lathe;
 mod script_fanuc;
 mod script_fanuc_lathe;
 mod script_fluidnc;

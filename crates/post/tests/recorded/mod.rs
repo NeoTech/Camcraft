@@ -224,6 +224,7 @@ pub const NO_MILL_DRILL_CYCLE: [&str; 14] = [
     "agie-native",
     "brother-hs-wire",
     "centroid-lathe",
+    "doosan-puma-lathe",
     "fanuc-lathe",
     "g-edm",
     "grbl-laser",
