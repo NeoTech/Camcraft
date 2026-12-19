@@ -41,6 +41,7 @@ fn dive_at(x: f64) -> Toolpath {
         threads: Vec::new(),
         probes: Vec::new(),
         breaks: Vec::new(),
+        spindle: Vec::new(),
         plasma: None,
         skipped: 0,
     }
