@@ -120,6 +120,7 @@ mod tool_library_tools;
 mod tools;
 mod wcs_circle;
 mod measure_tools;
+mod nest_tools;
 mod vise_tools;
 mod accessory_tools;
 mod plate_tools;
