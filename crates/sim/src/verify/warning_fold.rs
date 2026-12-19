@@ -47,6 +47,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #3679: the feed plunge deeper than one stepdown below the
         // uncut floor.
         | Warning::PlungeTooDeep { at, .. } => [Some(*at), None],
+        // #5447: the feed that goes down steeper than the tool's ramp limit.
+        | Warning::RampTooSteep { at, .. } => [Some(*at), None],
         // #3748: the first cut of the selected entry.
         | Warning::EntryNotRecommended { at, .. }
         // #3884: the plunge is the user's entry; its first cut.
@@ -169,6 +171,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // #5645: the column reading, when the axis is no direction.
             // Its own line: the words differ from a cylinder collision.
             Warning::ShankEnclosure { part, .. } => (235, *part),
+            // #5447: a feed down steeper than the tool's ramp limit -
+            // a tool note, its own line (advisory), clear of 236.
+            Warning::RampTooSteep { .. } => (237, false),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -205,6 +210,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::StrategyFallback { at, .. }
             | Warning::FluteShort { at, .. }
             | Warning::PlungeTooDeep { at, .. }
+            | Warning::RampTooSteep { at, .. }
             | Warning::EntryNotRecommended { at, .. }
             | Warning::EntryStandIn { at, .. }
             | Warning::PlungeIntoStock { at }

@@ -226,6 +226,13 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The tool's maximum ramp angle in degrees (#5447), the steepest a
+    /// feed may go down into stock: the ramp law (d5) judges every
+    /// descending feed against it. `None` - a tool that states no
+    /// limit, and every context that reads none - keeps the law silent
+    /// and every stored verdict byte-identical, the same discipline as
+    /// `plunge_stepdown`.
+    pub max_ramp_deg: Option<f64>,
     /// The stated stepdown of a flat or bull-nose Waterline (#1531): given,
     /// law (f) measures that path's rest (`shaped_rest`) instead of
     /// reporting it unmeasured. `None` - every other path - keeps every
@@ -288,6 +295,7 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            max_ramp_deg: None,
             level_stepdown: None,
             thin_stock: None,
             cap_solids: &[],

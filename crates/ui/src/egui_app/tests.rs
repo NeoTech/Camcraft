@@ -5341,3 +5341,5 @@ mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
 mod stepdown_row;
+// #5447: before/after evidence of the tool library editor's Details tab.
+mod tool_editor_shots;

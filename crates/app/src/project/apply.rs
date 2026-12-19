@@ -5,6 +5,15 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
+    // #5447: the ramp-limit step (v103) adds one warning tag to the cached
+    // paths; read it natively. It stands above every earlier conditional
+    // step (#7127's v102 included): such a file may also hold the records
+    // of each earlier step, which the DTOs read natively too.
+    if file.version == super::ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION
+        && super::ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
     // and #7127's v102 read natively.
     file.version = super::manual_load_version::read_natively(super::op_spindle_version::read_natively(

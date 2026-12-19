@@ -4907,10 +4907,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // about the spindle its kernel fitted.
                 lathe_axis: super::turning_axis::lathe_axis_of(&params, &geom, &material.facets),
                 corner_reliefs: &relief_zones,
-                // #3679: the plunge depth law reads the op's own
-                // stepdown; None keeps the kinds that cut no levels
-                // silent.
+                // #3679: the plunge depth law reads the op's own stepdown; None keeps the kinds that cut no levels silent.
                 plunge_stepdown: crate::cutting_rows::plunge_stepdown(&params),
+                max_ramp_deg: tool.catalog.max_ramp_deg, // #5447: the ramp law reads the tool's own maximum ramp angle; a tool that states none keeps it silent.
                 // #1531: a flat or bull-nose Waterline's stated stepdown;
                 // only law (f)'s flat and bull-nose branch reads it.
                 level_stepdown: match &params {
@@ -4936,11 +4935,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             );
             // #1091, #5448: a dive or a band law (c4) held under the stock's highest point, re-read under the tool and the band.
             super::stock_top_law::acquit_both(&path, &ctx, &material, judged_stock.filter(|_| stock_fidelity_known), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &mut warns);
-            // The program ahead cut too (#96 review): a convicted dive
-            // and feed plunge are re-read on the sure prior grid (#6260).
-            // The verifier re-reads law (c)'s own reach warnings before
-            // joining the laws above.
+            // The program ahead cut too (#96 review): a convicted dive, feed plunge and steep entry (#5447) are re-read on the
+            // sure prior grid (#6260). The verifier re-reads law (c)'s own reach warnings before joining the laws above.
             super::prior_reread::acquit_dives(&path, &mut verify_prior, geom.radius, &mut warns);
+            super::prior_reread::acquit_ramps(&path, &ctx, &mut verify_prior, &mut warns);
             // #1444: an undercut answers to the part's solid with the
             // cutter's real head and neck (a stock source: the kept
             // parts, below), and its Z-move and neck convictions are
@@ -5341,6 +5339,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // law, not to the column - so the law stays silent
                 // here.
                 plunge_stepdown: None,
+                max_ramp_deg: None, // #5447: world-Z descents too, silent here as above.
                 level_stepdown: None,
                 thin_stock: None,
                 cap_solids: &super::stock_top_law::cap_solids(cap_stock.as_deref(), &m_gen.facets), // #4816, #5645: the solids under the corner cap

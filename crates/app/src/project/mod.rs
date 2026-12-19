@@ -121,6 +121,9 @@ pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 // #7127: the manual-load tool step (v102).
 mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
+// #5447: the ramp-limit step (v103).
+mod ramp_limit_version;
+pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
