@@ -229,6 +229,7 @@ pub const NO_MILL_DRILL_CYCLE: [&str; 14] = [
     "grbl-laser",
     "haas-lathe",
     "sinker-iso",
+    "sinumerik-lathe",
     "sodick-ln2w",
     "sodick-wire",
     "tormach-lathe",
@@ -332,7 +333,7 @@ pub const SYNTHETIC_MARKER: &str = "synthetic program, posted for syntax conform
 /// Prefix `out` with [`SYNTHETIC_MARKER`] in the dialect's comment form.
 pub fn with_synthetic_marker(stem: &str, out: &str) -> String {
     match stem {
-        "sinumerik" | "heidenhain" | "centroid-mill" | "centroid-lathe" => format!("; {SYNTHETIC_MARKER}\n{out}"),
+        "sinumerik" | "sinumerik-lathe" | "heidenhain" | "centroid-mill" | "centroid-lathe" => format!("; {SYNTHETIC_MARKER}\n{out}"),
         _ => format!("({SYNTHETIC_MARKER})\n{out}"),
     }
 }
