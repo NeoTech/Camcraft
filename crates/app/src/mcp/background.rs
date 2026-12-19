@@ -159,14 +159,14 @@ impl Server {
             };
             // Other calls can delete or re-create operations while a worker runs.
             // Retain names only and resolve the current entity at each use.
-            let Some(entity) = model::find_by_name(&self.env.world, &name) else {
+            let Some(entity) = model::find_by_name(self.env.session.world(), &name) else {
                 continue;
             };
-            if run.unnamed && crate::operation::status_of(&self.env.world, &entity) == OpStatus::Ok {
+            if run.unnamed && crate::operation::status_of(self.env.session.world(), &entity) == OpStatus::Ok {
                 continue;
             }
             run.current.clone_from(&name);
-            let staged = match StagedGeneration::new(&self.env.world, &name) {
+            let staged = match StagedGeneration::new(self.env.session.world(), &name) {
                 Ok(s) => s,
                 Err(e) => {
                     // A refusal at staging lands as each other refusal.
@@ -229,7 +229,8 @@ impl Server {
     /// changed while it ran is discarded by name (#2257).
     fn land(&mut self, run: &mut Running, outcome: Outcome, background: bool) -> Result<(), Value> {
         let name = run.current.clone();
-        match jobs::land(&self.env.world, &mut self.env.history, &run.job, outcome, background) {
+        let (world, history) = self.env.session.parts();
+        match jobs::land(world, history, &run.job, outcome, background) {
             Landed::Written => {}
             // A cancelled call gets no answer (MCP); `advance` stops.
             Landed::Cancelled => return Ok(()),
@@ -242,7 +243,7 @@ impl Server {
                 return Ok(());
             }
         }
-        let Some(entity) = model::find_by_name(&self.env.world, &name) else {
+        let Some(entity) = model::find_by_name(self.env.session.world(), &name) else {
             return Err(answer(&run.id, tool_err(&format!("generate: {name} - the operation no longer exists"))));
         };
         run.done.push(api::op_view(&self.env, &name, &entity, false));

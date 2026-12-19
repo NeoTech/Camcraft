@@ -307,8 +307,9 @@ pub fn answer_live_with(
         gate: None,
     };
     let reply = server.handle_line(line);
-    *history = std::mem::take(&mut server.env.history);
-    LiveAnswer { reply, tool, doc_stamp: server.env.doc_stamp.take() }
+    let (_, lent, _, doc_stamp) = server.env.session.into_parts();
+    *history = lent;
+    LiveAnswer { reply, tool, doc_stamp }
 }
 
 /// The live refusals that come before any dispatch: a tool the live
@@ -326,14 +327,12 @@ fn refuse_before_dispatch(msg: &Value, name: &str, args: &Value, options: &LiveO
 
 /// The session state of one live call against the caller's document.
 fn live_env(world: &World, history: History, doc_path: Option<&Path>, options: &LiveOptions) -> Env {
+    let session = crate::session::Session::from_parts(world.clone(), history, doc_path.map(Path::to_path_buf), options.doc_stamp.clone());
     Env {
-        world: world.clone(),
-        history,
+        session,
         logs: Vec::new(),
         errors: Vec::new(),
-        doc_path: doc_path.map(Path::to_path_buf),
         doc_read_only: options.read_only,
-        doc_stamp: options.doc_stamp.clone(),
         posted: None,
         last_value: Value::Null,
         selection: options.selection.clone(),

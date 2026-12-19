@@ -74,7 +74,7 @@ pub(super) fn render_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
         Some(Value::Bool(b)) => *b,
         Some(other) => return Err(format!("\"toolpath\" must be a boolean, got {other}")),
     };
-    let w = &env.world;
+    let w = env.session.world();
     let sim = crate::stock_sim::simulate_document(w).map_err(|e| format!("no stock simulation to render: {e}"))?;
     let floor = crate::model::stock_world_aabb_for(w, crate::setup::active(w).as_deref()).map(|b| b.min.z);
     let tris = scene(&sim.surface, floor, sim.dev.cell);

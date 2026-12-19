@@ -94,11 +94,11 @@ fn thread_json(t: &ModeledThread, ranges_valid: bool) -> Value {
 
 fn list_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
-    let entity = model::find_by_name(&env.world, name).ok_or_else(|| format!("list_threads: no model named {name:?}"))?;
-    if !model::is_model(&env.world, &entity) {
+    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("list_threads: no model named {name:?}"))?;
+    if !model::is_model(env.session.world(), &entity) {
         return Err(format!("list_threads: {name:?} is not a model"));
     }
-    Ok(match crate::modeled_threads::read(&env.world, &entity) {
+    Ok(match crate::modeled_threads::read(env.session.world(), &entity) {
         Read::NotStep => json!({
             "model": name, "checked": "not_applicable", "threads": [],
             "reason": "the model has no STEP text: only a STEP import is scanned for modeled threads",

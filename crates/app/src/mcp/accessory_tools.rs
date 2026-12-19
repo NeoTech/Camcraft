@@ -133,11 +133,11 @@ fn add_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, Stri
         let rot = opt_nums::<4>(args, "rotation")?.unwrap_or(IDENTITY_Q);
         AccessoryPlacement::At(Location { pos: point(pos), rot })
     };
-    let cmd = InsertAccessory::new(&env.world, &params, target.as_deref(), placement).map_err(cmd_err)?;
+    let cmd = InsertAccessory::new(env.session.world(), &params, target.as_deref(), placement).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     let shown = cmd.params().map(view);
     let loc = cmd.location();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let mut out = loc_view(&loc);
     out["fixture"] = json!(name);
     out["setup"] = json!(target);
@@ -147,14 +147,14 @@ fn add_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, Stri
 
 fn set_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(args, "name")?;
-    let current = model::find_by_name(&env.world, name)
-        .and_then(|e| fixture::def_of(&env.world, &e))
+    let current = model::find_by_name(env.session.world(), name)
+        .and_then(|e| fixture::def_of(env.session.world(), &e))
         .and_then(|d| d.accessory)
         .ok_or_else(|| format!("'{name}' is not a built-in accessory"))?;
     let params = with_dims(current, args)?;
-    let cmd = SetAccessory::new(&env.world, name, params).map_err(cmd_err)?;
+    let cmd = SetAccessory::new(env.session.world(), name, params).map_err(cmd_err)?;
     let shown = cmd.params().map(view);
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "fixture": name, "accessory": shown }))
 }
 

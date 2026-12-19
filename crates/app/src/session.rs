@@ -65,6 +65,20 @@ impl Session {
         }
     }
 
+    /// A session over a document that exists already: the live MCP call
+    /// takes the window's world and history for one line and gives them
+    /// back with [`Session::into_parts`]. No content changes, so the
+    /// revision is the history's own.
+    pub(crate) fn from_parts(world: World, history: History, path: Option<PathBuf>, stamp: Option<DiskStamp>) -> Self {
+        Self { world, history, path, stamp }
+    }
+
+    /// The world, the history, the file and the stamp, for the owner that
+    /// lent them to [`Session::from_parts`].
+    pub(crate) fn into_parts(self) -> (World, History, Option<PathBuf>, Option<DiskStamp>) {
+        (self.world, self.history, self.path, self.stamp)
+    }
+
     #[must_use]
     pub fn world(&self) -> &World {
         &self.world
@@ -100,6 +114,18 @@ impl Session {
     /// Redo one step; `false` when nothing was redone (the revision stays).
     pub fn redo(&mut self) -> bool {
         self.history.redo(&self.world)
+    }
+
+    /// Undo one step, or name why the top step cannot be undone. The
+    /// revision moves only when a step was undone.
+    pub fn try_undo(&mut self) -> Result<bool, &'static str> {
+        self.history.try_undo(&self.world)
+    }
+
+    /// Undo the steps of the open group and close it; `false` when no
+    /// group was open.
+    pub fn rollback_group(&mut self) -> bool {
+        self.history.rollback_group(&self.world)
     }
 
     /// The content revision now.
