@@ -86,14 +86,17 @@ fn a_tilthead_chain_turns_the_joint_angles() {
 
 #[test]
 fn the_chain_walk_holds_and_returns_home_in_joint_words() {
-    // The held law in the machine's own words: a leaning feed solves
-    // from the held joints (the check's JointTrack state), the modal
-    // law's upright return turns home from the joint words the
-    // machine stood at, and the connector between two programs holds
-    // those words while the next program's walk starts fresh.
+    // The held law in the machine's own words, on THE one walk
+    // (#5013): a leaning feed solves from the held joints (the
+    // check's JointTrack state), a move that states no axis commands
+    // nothing and holds its words (the NC writes no rotary word
+    // there), and the section's upright return - drawn in the
+    // connector between two programs - turns home from the joint
+    // words the machine stood at, so the next program's walk starts
+    // fresh at home.
     let tr = Traverse::from_machine(&aouter_mirror());
     let mut t = posed_feed(10.0, 20.0);
-    // A feed that states no axis: the upright return (the modal law).
+    // A feed that states no axis: the modal hold.
     t.moves.push(Move::new(MoveKind::Feed, p(10.0, 0.0, 0.0), p(20.0, 0.0, 0.0), Some(600.0)));
     // A second lean, solved from the held joints.
     t.moves.push(
@@ -109,32 +112,35 @@ fn the_chain_walk_holds_and_returns_home_in_joint_words() {
     let s1 = chain.solve([10.0, 20.0, 0.0], None, true).expect("the first pose");
     let s2 = chain.solve([30.0, 25.0, 0.0], s1.held, true).expect("the second pose");
     let sc = script([("H", &t)], &tr);
+    // The unposed feed holds the letters and the words: no turn, no leg.
+    let held = &sc.segs[1];
+    assert_eq!(held.abc, ([10.0, 20.0, 0.0], [10.0, 20.0, 0.0]));
+    assert_eq!(held.rot, Some((s1.joints, s1.joints)), "{:?}", held.rot);
+    assert!(held.rl == 0.0);
     // The second lean's solve, from the held angles: the same
-    // `Chain::solve` the check runs, from the upright return's words.
+    // `Chain::solve` the check runs, from the held words.
     let seg2 = &sc.segs[2];
-    assert_eq!(seg2.rot, Some(([0.0; 3], s2.joints)), "{:?}", seg2.rot);
+    assert_eq!(seg2.rot, Some((s1.joints, s2.joints)), "{:?}", seg2.rot);
+    let turn = (s2.joints[0] - s1.joints[0]).abs().max((s2.joints[1] - s1.joints[1]).abs());
     assert!(
-        (seg2.rl - 60.0 * s2.joints[0].abs().max(s2.joints[1].abs()) / 2000.0).abs() < 1e-9,
+        (seg2.rl - 60.0 * turn / 2000.0).abs() < 1e-9,
         "the leg divides the held joint change: {}",
         seg2.rl
     );
-    // Two programs: the connector holds the joint words (no turn),
-    // and the next program's unposed opening feed returns home in
-    // them - the joint delta, not the letters'.
+    // Two programs: the connector draws the section's upright return
+    // (the letters and the words go home together - upright letters
+    // are their own joint words), and the next program's unposed
+    // opening feed holds home.
     let mut t2 = Toolpath::default();
     t2.moves.push(Move::new(MoveKind::Feed, p(50.0, 0.0, 0.0), p(60.0, 0.0, 0.0), Some(600.0)));
     let sc = script([("H", &t), ("H2", &t2)], &tr);
     let conn = &sc.segs[3];
     assert_eq!(conn.op, 1, "the connector arrives for the second op");
-    assert_eq!(conn.rot, Some((s2.joints, s2.joints)), "the held words: {:?}", conn.rot);
-    assert!(conn.rl == 0.0);
-    let ret = &sc.segs[4];
-    assert_eq!(ret.rot, Some((s2.joints, [0.0; 3])), "the return turn: {:?}", ret.rot);
-    assert!(
-        (ret.rl - 60.0 * s2.joints[0].abs().max(s2.joints[1].abs()) / 2000.0).abs() < 1e-9,
-        "the return leg divides the joint change: {}",
-        ret.rl
-    );
+    assert_eq!(conn.abc, (sc.segs[2].abc.1, [0.0; 3]), "the letters return home: {:?}", conn.abc);
+    assert_eq!(conn.rot, Some((s2.joints, [0.0; 3])), "the return turn: {:?}", conn.rot);
+    let opening = &sc.segs[4];
+    assert_eq!(opening.rot, Some(([0.0; 3], [0.0; 3])), "home holds: {:?}", opening.rot);
+    assert!(opening.rl == 0.0);
 }
 
 #[test]

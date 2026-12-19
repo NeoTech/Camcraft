@@ -132,11 +132,11 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 
 /// A pin that stands over the top in the east end of the 36 x 16 channel.
 fn pin() -> AvoidSpec {
-    AvoidSpec {
-        items: vec![AvoidItem { label: "east pin".into(), tris: box_facets([28.0, 5.0, -10.0], [33.0, 11.0, 2.0]), edges: vec![] }],
-        cutter: cutter(),
-        clearance: 1.0,
-    }
+    AvoidSpec::new(
+        vec![AvoidItem { label: "east pin".into(), tris: box_facets([28.0, 5.0, -10.0], [33.0, 11.0, 2.0]), edges: vec![] }],
+        cutter(),
+        1.0,
+    )
 }
 
 /// The three laws of a 2D cancel point, for one generator:
@@ -179,11 +179,11 @@ fn a_2d_contour_cancels_at_each_ring_of_each_level() {
 #[test]
 fn a_2d_contour_with_a_protected_item_cancels_at_each_ring_of_each_level() {
     let reg = rect(0.0, 0.0, 36.0, 16.0);
-    let spec = AvoidSpec {
-        items: vec![AvoidItem { label: "far pin".into(), tris: box_facets([80.0, 80.0, -10.0], [85.0, 85.0, 2.0]), edges: vec![] }],
-        cutter: cutter(),
-        clearance: 1.0,
-    };
+    let spec = AvoidSpec::new(
+        vec![AvoidItem { label: "far pin".into(), tris: box_facets([80.0, 80.0, -10.0], [85.0, 85.0, 2.0]), edges: vec![] }],
+        cutter(),
+        1.0,
+    );
     cancels_at_each_boundary("contour avoid", 3, || contour_avoid(&reg, &contour_params(), &spec));
 }
 

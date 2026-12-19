@@ -106,6 +106,11 @@ pub struct PlayInputs {
     pub rest: Vec<String>,
     /// The host's clock (see [`Clock`]).
     pub clock: Clock,
+    /// The mounted machine's stated rotary strokes (#5013), in the
+    /// program letters' own sense: the rotary slices' chord walk
+    /// prefers an in-stroke branch exactly as the post's record does.
+    /// Unstated (no machine): letter travel alone.
+    pub rotary_travel: crate::cl::RotaryTravel,
 }
 
 impl PlayInputs {

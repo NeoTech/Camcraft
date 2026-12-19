@@ -155,7 +155,7 @@ fn misses(f: &Stock, cs: &[(Point3, [f64; 3])], margin: f64) -> (usize, f64) {
 #[test]
 fn the_stated_flute_shift_bounds_the_chorded_sweep_both_ways() {
     let mut f = bar();
-    let stats = f.simulate_rotary(&op(&program()), &axis(), POSE_TOL).expect("the field chords the turn");
+    let stats = f.simulate_rotary(&op(&program()), &axis(), POSE_TOL, Default::default()).expect("the field chords the turn");
     let cs = samples();
     let eps = ref_err() + FIELD_VERDICT_EPS;
     let bound = stats.center_sag + stats.flute_shift + eps;
@@ -178,9 +178,9 @@ fn the_stated_flute_shift_bounds_the_chorded_sweep_both_ways() {
 #[test]
 fn an_enforced_flute_tolerance_buys_the_flank_its_class() {
     const FLUTE_TOL: f64 = 0.05;
-    let free = bar().simulate_rotary(&op(&program()), &axis(), POSE_TOL).expect("unbounded");
+    let free = bar().simulate_rotary(&op(&program()), &axis(), POSE_TOL, Default::default()).expect("unbounded");
     let mut f = bar();
-    let stats = f.simulate_rotary_bounded(&op(&program()), &axis(), POSE_TOL, Some(FLUTE_TOL)).expect("bounded");
+    let stats = f.simulate_rotary_bounded(&op(&program()), &axis(), POSE_TOL, Some(FLUTE_TOL), Default::default()).expect("bounded");
     println!(
         "flute bound (enforced {FLUTE_TOL}): {} sub-chords (unbounded {}), flute shift {:.3e} (unbounded {:.3e})",
         stats.sub_chords, free.sub_chords, stats.flute_shift, free.flute_shift
@@ -197,7 +197,7 @@ fn an_enforced_flute_tolerance_buys_the_flank_its_class() {
 
 #[test]
 fn the_flute_law_refuses_nonsense_and_caps_by_name() {
-    let base = ChordLaw { r: R, shank: 50.0, pose_tol: POSE_TOL, ball: false, flute_tol: Some(0.0), reach: None };
+    let base = ChordLaw { r: R, shank: 50.0, pose_tol: POSE_TOL, ball: false, flute_tol: Some(0.0), reach: None, travel: Default::default() };
     assert!(rotary_chords_law(&program(), &axis(), &base).is_err(), "a zero flute tolerance is refused");
     let nan = ChordLaw { flute_tol: Some(f64::NAN), ..base };
     assert!(rotary_chords_law(&program(), &axis(), &nan).is_err(), "a NaN flute tolerance is refused");
@@ -210,4 +210,7 @@ fn the_flute_law_refuses_nonsense_and_caps_by_name() {
     let want = (50.0f64 + R) * 2.0 * (0.5 * st.half_angle).sin();
     assert!((st.flute_shift - want).abs() <= 1e-12, "{} vs {want}", st.flute_shift);
 }
+
+
+
 

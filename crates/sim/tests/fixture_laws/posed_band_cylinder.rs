@@ -57,9 +57,9 @@ fn a_fixed_clamp_half_a_millimetre_under_the_holder_is_clear_at_any_lean() {
     let steel = clamp(29.5);
     let wh = Workholding { turning: &[], fixed: &steel, axis: Some(rotary_x()) };
     for deg in [0.01, 0.5, 5.0, 40.0, -40.0] {
-        let cut = bands_vs_workholding(&run(MoveKind::Feed, deg), &tool, &wh, None, 0.01);
+        let cut = bands_vs_workholding(&run(MoveKind::Feed, deg), &tool, &wh, None, 0.01, Default::default());
         assert!(cut.is_empty(), "feed leaning {deg} deg: {cut:?}");
-        let rapid = rapids_vs_workholding(&run(MoveKind::Rapid, deg), &tool, &wh, None);
+        let rapid = rapids_vs_workholding(&run(MoveKind::Rapid, deg), &tool, &wh, None, Default::default());
         assert!(rapid.is_empty(), "rapid leaning {deg} deg: {rapid:?}");
     }
 }
@@ -72,9 +72,9 @@ fn a_fixed_clamp_reaching_into_the_holder_convicts_at_any_lean() {
     let steel = clamp(30.5);
     let wh = Workholding { turning: &[], fixed: &steel, axis: Some(rotary_x()) };
     for deg in [0.01, 0.5, 5.0, 40.0, -40.0] {
-        let cut = bands_vs_workholding(&run(MoveKind::Feed, deg), &tool, &wh, None, 0.01);
+        let cut = bands_vs_workholding(&run(MoveKind::Feed, deg), &tool, &wh, None, 0.01, Default::default());
         assert_eq!(cut, vec![Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder }], "feed leaning {deg} deg");
-        let rapid = rapids_vs_workholding(&run(MoveKind::Rapid, deg), &tool, &wh, None);
+        let rapid = rapids_vs_workholding(&run(MoveKind::Rapid, deg), &tool, &wh, None, Default::default());
         assert_eq!(rapid, vec![Warning::FixtureHit { at: 0, fixture_part: FixturePart::Rapid }], "rapid leaning {deg} deg");
     }
 }

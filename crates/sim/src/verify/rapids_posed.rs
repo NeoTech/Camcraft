@@ -40,14 +40,14 @@
 //! (Ericson, "Real-Time Collision Detection", public material). Our
 //! own design; no vendor material consulted.
 
-use super::midpose::{self, Pose};
+use super::midpose;
 use super::probe::{Cutter, Frame};
 use super::rest::Rest;
 use super::solid_index::SolidIndex;
 use super::types::VerifyContext;
 
 use super::upright::is_upright;
-use crate::cl::{normalize_axis, Move};
+use crate::cl::{angles_to_axis, normalize_axis, Move};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -69,9 +69,11 @@ impl<'a> PartIndex<'a> {
 }
 
 /// Whether the move's held or stated pose leans off the upright: only
-/// such a rapid earns the second reading.
-pub(super) fn leaning(pose: (Pose, Pose)) -> bool {
-    let lean = |a: Pose| a.and_then(normalize_axis).is_some_and(|a| !is_upright(&a));
+/// such a rapid earns the second reading. The letters read upright off
+/// the axis they rebuild; a pair that rebuilds none is leaning - fail
+/// toward the tilted (enclosing) reading.
+pub(super) fn leaning(pose: ([f64; 3], [f64; 3])) -> bool {
+    let lean = |l: [f64; 3]| !angles_to_axis(l).is_some_and(|a| is_upright(&a));
     lean(pose.0) || lean(pose.1)
 }
 
@@ -83,7 +85,7 @@ pub(super) fn leaning(pose: (Pose, Pose)) -> bool {
 pub(super) fn in_rest<'a>(
     m: &Move,
     i: usize,
-    pose: (Pose, Pose),
+    pose: ([f64; 3], [f64; 3]),
     cx: &VerifyContext<'a>,
     rest: &Rest<'_, 'a>,
     cutter: &Cutter,
@@ -98,14 +100,16 @@ pub(super) fn in_rest<'a>(
     }
     let reach = atoms.iter().map(|a| a.z1).fold(0.0, f64::max);
     let up = [0.0, 0.0, 1.0];
-    let a0 = pose.0.and_then(normalize_axis).unwrap_or(up);
-    let a1 = pose.1.and_then(normalize_axis).unwrap_or(up);
+    let (la, lb) = pose;
+    let a0 = angles_to_axis(la).unwrap_or(up);
+    let a1 = angles_to_axis(lb).unwrap_or(up);
     // The pieces the stack is swept along, each under one pose: the
     // whole move under its end pose, and - when the pose changes -
-    // the controller's intervals between the two.
+    // the controller's intervals between the two (branch-continuous
+    // letters, #5013).
     let mut pieces: Vec<(Point3, Point3, [f64; 3])> = vec![(m.from, m.to, a1)];
-    if let Some((fa, fb)) = midpose::change(pose.0, pose.1) {
-        pieces.extend(midpose::intervals(m, fa, fb, reach, cx.gouge_tol).into_iter().map(|iv| (iv.p0, iv.p1, iv.am)));
+    if la != lb {
+        pieces.extend(midpose::intervals(m, la, lb, reach, cx.gouge_tol).into_iter().map(|iv| (iv.p0, iv.p1, iv.am)));
     }
     // The part: the rapid starts where the cut ended, so it is granted
     // the cut's own budget (the finish tolerance where one is judged)

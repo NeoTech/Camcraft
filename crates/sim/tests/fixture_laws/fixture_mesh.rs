@@ -86,10 +86,10 @@ fn judge(path: &Toolpath, f: &MeshedFixture) -> (Vec<Warning>, Vec<Warning>) {
     let stack = steel_stack(&t, &camcraft_tools::holder_profile::HolderStack::cylinder(&t), None);
     let fixtures = std::slice::from_ref(f);
     let steel = MeshSteel { fixtures, stack: &stack, chord_tol: 0.01 };
-    let mut boxed = bands_vs_workholding(path, &t, &wh, None, 0.01);
-    boxed.extend(rapids_vs_workholding(path, &t, &wh, None));
-    let mut meshed = mesh_refined(path, &wh, &steel, false, |w| bands_vs_workholding(path, &t, w, None, 0.01));
-    meshed.extend(mesh_refined(path, &wh, &steel, true, |w| rapids_vs_workholding(path, &t, w, None)));
+    let mut boxed = bands_vs_workholding(path, &t, &wh, None, 0.01, Default::default());
+    boxed.extend(rapids_vs_workholding(path, &t, &wh, None, Default::default()));
+    let mut meshed = mesh_refined(path, &wh, &steel, false, Default::default(), |w| bands_vs_workholding(path, &t, w, None, 0.01, Default::default()));
+    meshed.extend(mesh_refined(path, &wh, &steel, true, Default::default(), |w| rapids_vs_workholding(path, &t, w, None, Default::default())));
     (boxed, meshed)
 }
 
@@ -179,9 +179,9 @@ fn a_rapid_kept_by_the_mesh_names_its_band_like_law_d2() {
     let fixtures = [vise, bar];
     let steel = MeshSteel { fixtures: &fixtures, stack: &stack, chord_tol: 0.01 };
     let path = Toolpath::new(vec![Move::new(MoveKind::Rapid, p(-60.0, 0.0, 25.0), p(100.0, 0.0, 25.0), None)]);
-    let boxed = rapids_vs_workholding(&path, &t, &wh, None);
+    let boxed = rapids_vs_workholding(&path, &t, &wh, None, Default::default());
     assert_eq!(hit_at(&boxed, 0), Some(FixturePart::Rapid), "the vise box's flute disc: {boxed:?}");
-    let meshed = mesh_refined(&path, &wh, &steel, true, |w| rapids_vs_workholding(&path, &t, w, None));
+    let meshed = mesh_refined(&path, &wh, &steel, true, Default::default(), |w| rapids_vs_workholding(&path, &t, w, None, Default::default()));
     assert_eq!(hit_at(&meshed, 0), Some(FixturePart::Shank), "the bar strikes the shank: {meshed:?}");
 }
 
@@ -242,8 +242,8 @@ fn unpaired_boxes_keep_the_box_verdict_and_posed_moves_are_read() {
     let table = [FixtureBox { min: p(-100.0, -100.0, -1000.0), max: p(100.0, 100.0, 30.0) }];
     let wh = Workholding { turning: &[], fixed: &table, axis: None };
     let steel = MeshSteel { fixtures: std::slice::from_ref(&f), stack: &stack, chord_tol: 0.01 };
-    let law = |w: &Workholding<'_>| bands_vs_workholding(&upright, &t, w, None, 0.01);
-    assert_eq!(mesh_refined(&upright, &wh, &steel, false, law), law(&wh));
+    let law = |w: &Workholding<'_>| bands_vs_workholding(&upright, &t, w, None, 0.01, Default::default());
+    assert_eq!(mesh_refined(&upright, &wh, &steel, false, Default::default(), law), law(&wh));
 }
 
 /// A closed UV sphere: `lat` x `lon` quads on one shared vertex grid,

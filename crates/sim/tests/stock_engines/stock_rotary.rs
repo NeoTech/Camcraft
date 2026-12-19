@@ -175,12 +175,12 @@ fn law_top(cs: &[(Point3, [f64; 3])], x: f64, y: f64) -> (f64, bool) {
 #[test]
 fn the_column_arm_refuses_a_rotary_program_by_name() {
     let mut c = bar(Backend::Column);
-    let e = c.simulate_rotary(&op(&program()), &axis(), POSE_TOL).expect_err("no turning sweep on the column");
+    let e = c.simulate_rotary(&op(&program()), &axis(), POSE_TOL, Default::default()).expect_err("no turning sweep on the column");
     assert!(e.to_string().contains(ROTARY_COLUMN_REFUSAL), "{e}");
     let mut f = bar(Backend::Field { band: FIELD_BAND });
-    assert!(f.simulate_rotary(&op(&program()), &axis(), 0.0).is_err(), "a zero tolerance is refused by name");
+    assert!(f.simulate_rotary(&op(&program()), &axis(), 0.0, Default::default()).is_err(), "a zero tolerance is refused by name");
     let bad = RotaryAxis { origin: Point3::ZERO, dir: [0.0, 0.0, 0.0] };
-    assert!(f.simulate_rotary(&op(&program()), &bad, POSE_TOL).is_err(), "a degenerate axis is refused by name");
+    assert!(f.simulate_rotary(&op(&program()), &bad, POSE_TOL, Default::default()).is_err(), "a degenerate axis is refused by name");
     // A turn too fine to chord within the cap refuses, never coarsens.
     let e = rotary_chords(&program(), &axis(), R, 1.0e3, 1e-10, true).expect_err("the cap");
     assert!(e.to_string().contains(&MAX_SUBCHORDS.to_string()), "{e}");
@@ -195,7 +195,7 @@ fn the_column_arm_refuses_a_rotary_program_by_name() {
 fn the_field_reads_the_groove_the_radial_law_sweeps() {
     let mut f = bar(Backend::Field { band: FIELD_BAND });
     let t0 = std::time::Instant::now();
-    let stats = f.simulate_rotary(&op(&program()), &axis(), POSE_TOL).expect("the field chords the turn");
+    let stats = f.simulate_rotary(&op(&program()), &axis(), POSE_TOL, Default::default()).expect("the field chords the turn");
     let wall = t0.elapsed();
     let bound = stats.center_sag + FIELD_VERDICT_EPS;
     println!(
@@ -280,3 +280,7 @@ fn the_field_reads_the_groove_the_radial_law_sweeps() {
     assert_eq!(worst_sign, 0.0);
     assert!(checked > 5_000, "fixture: the scan must cover the groove");
 }
+
+
+
+

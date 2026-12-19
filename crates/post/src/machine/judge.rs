@@ -73,45 +73,50 @@ pub fn say(out: &mut MachineCheck, s: String) {
     }
 }
 
-/// The tool-pose gate (M5.1 stage A; #797): what a move leaning its tool
-/// to the unit `axis` asks of the machine's rotaries, one sentence per
+/// The tool-pose gate (M5.1 stage A; #797): what the move whose walk
+/// resolved to the letter angles `letters` (degrees, #5013 - the
+/// letters the record commands, the RESOLVED branch, never a canonical
+/// re-derivation) asks of the machine's rotaries, one sentence per
 /// thing it cannot give. Empty when the machine holds the pose.
 ///
 /// A machine whose ONLY rotary is about X (a 4th-axis table) is judged
 /// through the tool axis: [`x_rotary_problem`]. Every other machine is
-/// judged on the joint angles of its nest (#4417, `tilt_chain`): the
-/// canonical letters, except on an A-and-B chain whose outer rotary is
-/// A, each by its own name - a machine whose tilt lives under another
-/// letter (an A trunnion asked for a B turn) is refused by name too.
+/// judged on the joint angles of its nest (#4417, `tilt_chain`), solved
+/// from the walk's letters (#5013 - the words the record commands, the
+/// RESOLVED branch, never a canonical re-derivation): except on an
+/// A-and-B chain whose outer rotary is A, each by its own name - a
+/// machine whose tilt lives under another letter (an A trunnion asked
+/// for a B turn) is refused by name too.
 pub(super) fn pose_problems(
     machine: &Machine,
     i: usize,
-    axis: [f64; 3],
+    letters: [f64; 3],
     track: &mut super::tilt_chain::JointTrack,
     mv: &crate::cl::Move,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    if !super::can_tilt(machine) {
+    let stands_off_home = letters.iter().any(|v| v.abs() > 1e-9);
+    if stands_off_home && !super::can_tilt(machine) {
         out.push(format!("move {i} tilts the tool; {} states no tilting rotary", machine.model));
     }
-    let [da, db, dc] = crate::cl::axis_to_angles(axis);
+    let [da, db, dc] = letters;
     if let Some(ax) = only_x_rotary(machine) {
         out.extend(x_rotary_problem(machine, ax, i, [da, db, dc]));
         return out;
     }
-    // #4417: the angles the rotaries hold for the machine's own nest,
-    // chosen from the held angles - the words a G43.4 post writes
-    // (`post::tilt_chain`), not the letters.
+    // #4417, #5013: the angles the rotaries hold for the machine's own
+    // nest, chosen from the held angles - the words a G43.4 post writes
+    // (`post::tilt_chain`), from the walk's letters, not re-derived
+    // from the axis. A rapid is not a cut.
     let tilt_pair = track.has_pair();
-    let [da, db, dc] = match track.step(mv) {
-        None => [da, db, dc],
-        Some(Ok(step)) => {
+    let [da, db, dc] = match track.step_letters(letters, mv.kind != crate::cl::MoveKind::Rapid) {
+        Ok(step) => {
             if let Some(why) = step.broken {
                 out.push(format!("move {i}: {why}"));
             }
             step.joints
         }
-        Some(Err(why)) => {
+        Err(why) => {
             out.push(format!("move {i}: {why}"));
             return out;
         }

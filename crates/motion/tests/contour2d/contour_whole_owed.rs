@@ -245,7 +245,7 @@ fn the_protected_contour_laps_the_deeper_island_once_per_level() {
     let far = |x: f64, y: f64| Point3::new(x, y, 0.0);
     let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 3.0, shank_len: 40.0, holder_radius: 20.0, holder_len: 60.0 };
     let tris = vec![Triangle::new(far(200.0, 200.0), far(210.0, 200.0), far(200.0, 210.0))];
-    let spec = AvoidSpec { items: vec![AvoidItem { label: "far face".into(), tris, edges: vec![] }], cutter: Cutter::flat(&tool), clearance: 1.0 };
+    let spec = AvoidSpec::new(vec![AvoidItem { label: "far face".into(), tris, edges: vec![] }], Cutter::flat(&tool), 1.0);
     let p = super::contour_whole::params(15.0, 0.0, 2.0);
     let (path, _) = contour_whole_bodies_with_avoid(&top_reg, &f, &[], &p, &spec, &mut Ok).expect("protected contour");
     for z in [13.0, 11.0, 9.0, 7.0, 5.0, 3.0, 1.0, 0.0] {

@@ -53,6 +53,12 @@ pub struct Traverse {
     pub xy: f64,
     pub z: f64,
     pub rot: [RotRate; 3],
+    /// The machine's stated rotary strokes (#5013), in the program
+    /// letters' own sense: the replay's letter walk prefers an
+    /// in-stroke branch exactly as the post's does, so the timeline
+    /// turns the branch the NC can command. Unstated (no machine, or
+    /// a file that states no stroke): letter travel alone.
+    pub rotary_travel: crate::cl::RotaryTravel,
     /// The machine's two-rotary tilt chain (#4500): an A-about-X and a
     /// B-about-Y pair with their nest words, read from the same
     /// rotaries the strokes ride in. Its solve turns the stream pose's
@@ -78,6 +84,7 @@ impl Default for Traverse {
             xy: 6000.0,
             z: 4000.0,
             rot: [RotRate::default(); 3],
+            rotary_travel: crate::cl::RotaryTravel::unstated(),
             chain: crate::cl::tilt_chain::Chain::default(),
         }
     }
@@ -86,6 +93,12 @@ impl Default for Traverse {
 fn rate(v: Option<&Value>) -> Option<f64> {
     let v = v?.as_f64()?;
     (v.is_finite() && v > 0.0).then_some(v)
+}
+
+/// A rotary sign-convention word that reads the control's angle word
+/// negated: the mirror's own snake word and the legacy camel form.
+fn table_rh_word(w: &str) -> bool {
+    w.eq_ignore_ascii_case("table_rh") || w.eq_ignore_ascii_case("tablerh")
 }
 
 /// The RS-274 rotary address as its timeline slot: A turns about X,
@@ -113,6 +126,23 @@ impl Traverse {
     #[must_use]
     pub fn from_machine(m: &Value) -> Self {
         let mut t = Self::default();
+        // #5013: the stated rotary strokes, read from the same entries
+        // the rates ride in, turned into the program letters' own
+        // bands. The app feeds this the machine's own mirror
+        // (`posting::machine_value`), whose `travel` is an array
+        // `[lo, hi]` and whose `signConvention` sits on each rotary
+        // (`machine_rotary.rs`); a raw `.mch` tree states the object
+        // form and the kinematics/controller pointers, so both shapes
+        // are read. A machine whose convention reads its words
+        // sign-flipped (`post::machine`'s table_rh law) has its band
+        // flip with the words, so the replay's walk prefers the branch
+        // the NC can command.
+        let machine_flip = m
+            .get("signConvention")
+            .or_else(|| m.pointer("/kinematics/default/sign_convention"))
+            .or_else(|| m.pointer("/controller/sign_convention"))
+            .and_then(Value::as_str)
+            .is_some_and(table_rh_word);
         for r in m
             .get("kinematics")
             .and_then(|k| k.get("static"))
@@ -133,6 +163,27 @@ impl Traverse {
                 normal: sp.and_then(|s| rate(s.get("normal"))),
                 rapid: sp.and_then(|s| rate(s.get("rapid"))),
             };
+            let flip = r
+                .get("signConvention")
+                .or_else(|| r.get("sign_convention"))
+                .and_then(Value::as_str)
+                .map(table_rh_word)
+                .unwrap_or(machine_flip);
+            let band = || -> Option<(f64, f64)> {
+                let tr = r.get("travel")?;
+                let (lo, hi) = if let Some(a) = tr.as_array() {
+                    (a.first()?.as_f64()?, a.get(1)?.as_f64()?)
+                } else {
+                    (tr.get("min")?.as_f64()?, tr.get("max")?.as_f64()?)
+                };
+                Some(if flip { (-hi, -lo) } else { (lo, hi) })
+            };
+            let band = band();
+            match i {
+                0 => t.rotary_travel.a = band,
+                1 => t.rotary_travel.b = band,
+                _ => {}
+            }
         }
         // #4500: the tilt chain the SAME entries state - an A-about-X
         // and a B-about-Y pair, with the parent and turns-part words
@@ -682,11 +733,16 @@ pub(crate) fn script_capped<'a>(
     let mut sc = Script::default();
     let mut cum: f64 = 0.0;
     let mut last: Option<Point3> = None;
-    // The letters the controller is holding when this move's block is
-    // read (M5.1 stage G): canonical form, home vertical, stated by
-    // each cut move's axis and unchanged through rapids and op
-    // connectors - the same modal law the post writes A/B/C words by
-    // and `verify` reads an unposed move as vertical with.
+    // The letters the machine holds as the stream runs. Each
+    // operation's commanded letters are THE one walk (`cl::pose::letters`,
+    // #5013); between operations the state is the NC's own truth - the
+    // section's upright return hands the machine home (the modal
+    // contract the post's upright_after_tilt law stands on), so the
+    // connector between two programs draws that return turn and every
+    // operation's walk starts fresh, the same fresh walk the post's
+    // per-section dump and the per-path laws read. A stream that never
+    // leaned holds home through every connector and every block, as it
+    // always did.
     let mut held = [0.0f64; 3];
     // #4500: the machine's JOINT words alongside them - the same solve
     // the post's `chainAngles` and the travel check run over the
@@ -724,8 +780,12 @@ pub(crate) fn script_capped<'a>(
         if let Some(prev) = last
             && prev != path_start
         {
-            // The connector commands no angle: the head holds its
-            // pose through the air (the modal law, once more).
+            // The connector the machine makes between programs: a rapid
+            // from where the last one ended, attributed to the operation
+            // it arrives for (its tool is in the spindle). The section's
+            // upright return turns the rotaries home inside it (the
+            // modal contract, #5013) - drawn here, so the timeline ends
+            // the operation the way the NC ends it.
             let secs = tr.rapid_secs(delta(prev, path_start));
             let Some(next) = finite_sum(cum, secs) else {
                 stop_unbounded(&mut sc, name, first_seg);
@@ -740,15 +800,29 @@ pub(crate) fn script_capped<'a>(
                 dwell: 0.0,
                 feed: None,
                 op: oi,
-                abc: (held, held),
+                abc: (held, [0.0; 3]),
                 pl: secs,
                 rl: 0.0,
-                rot: (tr.chain.has_pair() && words_ok).then_some((words, words)),
+                // #4500: the words turn home with the letters (upright
+                // letters are their own joint words).
+                rot: (tr.chain.has_pair() && words_ok).then_some((words, [0.0; 3])),
                 work: None,
             });
             cum = next;
             sc.cum.push(cum);
         }
+        // The upright return handed the machine home: this operation's
+        // walk starts where the post's and the laws' walks start (#5013).
+        // Upright letters ARE their joint words (`Chain::solve` hands an
+        // upright pose back unchanged), so the words return with them;
+        // their solve status rides on, as #4500's hold rule carries it.
+        held = [0.0; 3];
+        words = [0.0; 3];
+        // The commanded POSE of every move, THE one walk (#5013): the
+        // same `cl::pose::pose_walk` the verdict laws, the stock
+        // chords and the sweep read - the C live-tool words down, the
+        // tool's own orientation the stated axis's branch.
+        let steps = crate::cl::pose_walk(&t.moves, &tr.rotary_travel);
         // One seg per move, index-aligned with the move list; each seg
         // carries its move's dwell (#5675: travel and dwell join the
         // sum in machine order, so a stop keeps a chronological prefix).
@@ -759,7 +833,7 @@ pub(crate) fn script_capped<'a>(
         let mut chain_held: Option<[f64; 2]> = None;
         let mut warned_refusal = false;
         let mut here = path_start;
-        for (k, m) in t.moves.iter().enumerate() {
+        for (k, (m, step)) in t.moves.iter().zip(&steps).enumerate() {
             if sc.segs.len() >= cap {
                 sc.truncated = true;
                 break;
@@ -774,23 +848,15 @@ pub(crate) fn script_capped<'a>(
                 (here, here)
             };
             here = to;
-            // The letters this move ends holding (the modal law with
-            // verify's reading: a rapid commands no angle and keeps
-            // the held pose; a cut that states one turns to it; a cut
-            // that states none is vertical, which is what law (c)
-            // already cuts it as). A corrupt move's axis is a non-
-            // direction - vertical is the honest read of that too.
-            let next = if m.is_finite() {
-                match m.kind {
-                    MoveKind::Rapid => held,
-                    MoveKind::Feed | MoveKind::Plunge => m
-                        .axis
-                        .and_then(crate::cl::normalize_axis)
-                        .map_or([0.0; 3], crate::cl::axis_to_angles),
-                }
-            } else {
-                held
-            };
+            // The letters this move ends holding: the walk's POSE step
+            // (#5013) - a stated axis, rapid or feed alike, commands
+            // its resolved branch and the seg turns to it; a move
+            // stating nothing commands nothing and holds, as the NC's
+            // modal words read. The C live-tool words stay down here
+            // (`pose_walk`): a C word is a spindle angle, not a lean,
+            // and the tool's own orientation is the stated axis's
+            // branch - never the record's vacuous upright zeros.
+            let next = step.to;
             // #4500: the machine's joint words for this move - the same
             // `Chain::solve` the prelude's `chainAngles` and the travel
             // check run over the commanded letters. A machine without a
@@ -799,9 +865,11 @@ pub(crate) fn script_capped<'a>(
             // the letters for the leg's time, but stays REFUSED in the
             // cache: the words carry their solve status with them, so a
             // repeat of the refused pose never dresses it in joint
-            // words again. A rapid or a corrupt move commands no angle:
-            // the words hold, as the letters do.
-            let (jnext, words1, words1_ok) = if !m.is_finite() || m.kind == MoveKind::Rapid {
+            // words again. A corrupt move commands no angle: the words
+            // hold, as the letters do. A stated-axis rapid commands its
+            // letters (#5013) and solves as the post's chain does - a
+            // rapid is not a cut, so no branch break is asked of it.
+            let (jnext, words1, words1_ok) = if !m.is_finite() {
                 ((tr.chain.has_pair() && words_ok).then_some(words), words, words_ok)
             } else if m.rotary.is_some() || !tr.chain.has_pair() {
                 (None, next, words_ok)
@@ -814,7 +882,7 @@ pub(crate) fn script_capped<'a>(
                 // s where the letters held [10, 20]).
                 (words_ok.then_some(words), words, words_ok)
             } else {
-                match tr.chain.solve(next, chain_held, true) {
+                match tr.chain.solve(next, chain_held, m.kind != MoveKind::Rapid) {
                     Ok(s) => {
                         chain_held = s.held;
                         (Some(s.joints), s.joints, true)
@@ -885,641 +953,16 @@ pub(crate) fn script_capped<'a>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::cl::{Cycle, CycleKind};
-    use crate::geo2d::Point2;
+#[path = "sim_unit_tests.rs"]
+mod tests;
 
-    fn p(x: f64, y: f64, z: f64) -> Point3 {
-        Point3::new(x, y, z)
-    }
+#[cfg(test)]
+#[path = "sim_timeline_unit_tests.rs"]
+mod timeline_unit_tests;
 
-    fn near(a: Point3, b: Point3, tol: f64) -> bool {
-        (a.x - b.x).abs() < tol && (a.y - b.y).abs() < tol && (a.z - b.z).abs() < tol
-    }
-
-    #[test]
-    fn rapid_secs_take_the_slowest_axis() {
-        let tr = Traverse {
-            xy: 6000.0,
-            z: 4000.0,
-            ..Default::default()
-        };
-        // 60 mm XY arrives at 0.6 s; the 10 mm Z leg at 0.15 s - the
-        // move is over at 0.6.
-        assert!((tr.rapid_secs(delta(p(0.0, 0.0, 0.0), p(60.0, 0.0, -10.0))) - 0.6).abs() < 1e-9);
-        // A pure-Z move is paced by Z alone.
-        assert!((tr.rapid_secs(delta(p(0.0, 0.0, 0.0), p(0.0, 0.0, 40.0))) - 0.6).abs() < 1e-9);
-        assert_eq!(tr.rapid_secs(delta(p(5.0, 5.0, 5.0), p(5.0, 5.0, 5.0))), 0.0);
-    }
-
-    #[test]
-    fn feed_time_is_distance_over_feed() {
-        let tr = Traverse::default();
-        let m = Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(30.0, 0.0, 0.0), Some(500.0));
-        let (pl, rl) = move_legs(&m, &tr, [0.0; 3]);
-        assert!((pl.max(rl) - 3.6).abs() < 1e-9); // 30 mm at 500 mm/min
-        // A feed move that lost its feed word falls back to G0 pace.
-        let lost = Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(60.0, 0.0, 0.0), None);
-        let (pl, rl) = move_legs(&lost, &tr, [0.0; 3]);
-        assert!((pl.max(rl) - 0.6).abs() < 1e-9);
-    }
-
-    #[test]
-    fn script_runs_a_path_end_to_end() {
-        let tr = Traverse::default();
-        let mut t = Toolpath::default();
-        t.moves.push(Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(10.0, 0.0, 10.0), None));
-        t.moves.push(Move::new(
-            MoveKind::Plunge,
-            p(10.0, 0.0, 10.0),
-            p(10.0, 0.0, 0.0),
-            Some(100.0),
-        ));
-        t.moves.push(Move::new(
-            MoveKind::Feed,
-            p(10.0, 0.0, 0.0),
-            p(20.0, 0.0, 0.0),
-            Some(600.0),
-        ));
-        let sc = script([("C1", &t)], &tr);
-        assert_eq!(sc.ops.len(), 1);
-        assert_eq!(sc.segs.len(), 3);
-        assert!(near(sc.at(0.0).pos, p(0.0, 0.0, 10.0), 1e-12));
-        assert_eq!(sc.at(0.0).op, Some(0));
-        assert!(!sc.at(0.0).done);
-        // Mid-plunge is halfway down, and says its feed.
-        let plunge = sc.segs[1].secs; // 60 s·mm/100 mm = 6.0
-        assert!((plunge - 6.0).abs() < 1e-9);
-        let f = sc.at(sc.cum[0] + plunge / 2.0);
-        assert!((f.pos.z - 5.0).abs() < 1e-9);
-        assert!(matches!(f.readout, Readout::Feed(v) if (v - 100.0).abs() < 1e-9));
-        // The whole thing, then past the end.
-        let e = sc.at(sc.total + 1.0);
-        assert!(near(e.pos, p(20.0, 0.0, 0.0), 1e-9));
-        assert!(e.done);
-        assert_eq!(e.readout, Readout::Idle);
-    }
-
-    #[test]
-    fn windows_never_overlap_and_boundaries_are_continuous() {
-        // The cum[i] contract at(): at a boundary t == cum[i], the
-        // next segment's from wins - and chaining makes that equal
-        // the previous segment's to.
-        let tr = Traverse::default();
-        let mut t = Toolpath::default();
-        t.moves.push(Move::new(MoveKind::Rapid, p(0.0, 0.0, 5.0), p(30.0, 0.0, 5.0), None));
-        t.moves.push(Move::new(
-            MoveKind::Feed,
-            p(30.0, 0.0, 5.0),
-            p(30.0, 40.0, 5.0),
-            Some(1000.0),
-        ));
-        let sc = script([("A", &t)], &tr);
-        let b = sc.at(sc.cum[0] - 1e-12);
-        let c = sc.at(sc.cum[0]);
-        assert!(near(b.pos, c.pos, 1e-6), "the boundary stands in one place");
-        assert!(matches!(c.readout, Readout::Feed(_)), "after the boundary it cuts");
-    }
-
-    #[test]
-    fn connector_rapids_join_operations() {
-        let tr = Traverse::default();
-        let mut a = Toolpath::default();
-        a.moves.push(Move::new(
-            MoveKind::Feed,
-            p(0.0, 0.0, 0.0),
-            p(10.0, 0.0, 0.0),
-            Some(1000.0),
-        ));
-        let mut b = Toolpath::default();
-        b.moves.push(Move::new(
-            MoveKind::Feed,
-            p(50.0, 0.0, 0.0),
-            p(60.0, 0.0, 0.0),
-            Some(1000.0),
-        ));
-        let sc = script([("A", &a), ("B", &b)], &tr);
-        assert_eq!(sc.segs.len(), 3); // move, connector, move
-        assert_eq!(sc.segs[1].op, 1); // connector arrives for B
-        assert_eq!(sc.segs[1].feed, None);
-        assert!((sc.segs[1].secs - 0.4).abs() < 1e-9); // 40 mm XY at 6000
-        assert_eq!(sc.at(0.0).op, Some(0));
-        assert_eq!(sc.at(sc.total - 1e-9).op, Some(1));
-    }
-
-    #[test]
-    fn dwell_sits_after_the_move_that_reaches_bottom() {
-        let tr = Traverse::default();
-        let mut t = Toolpath::default();
-        t.moves.push(Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(0.0, 0.0, 10.0), None));
-        t.moves.push(Move::new(
-            MoveKind::Plunge,
-            p(0.0, 0.0, 10.0),
-            p(0.0, 0.0, -5.0),
-            Some(100.0),
-        ));
-        t.moves.push(Move::new(
-            MoveKind::Rapid,
-            p(0.0, 0.0, -5.0),
-            p(0.0, 0.0, 10.0),
-            None,
-        ));
-        t.cycles.push(Cycle {
-            kind: CycleKind::Drill,
-            xy: Point2::new(0.0, 0.0),
-            r_z: 10.0,
-            bottom_z: -5.0,
-            entry_z: 0.0,
-            peck: 0.0,
-            dwell: 1.0,
-            first_move: 0,
-        });
-        let sc = script([("D1", &t)], &tr);
-        assert!((sc.segs[1].dwell - 1.0).abs() < 1e-12);
-        // The dwell window belongs to the plunge's end: at its middle
-        // the tool stands at the bottom and the readout says DWELL.
-        let mid = sc.cum[1] - sc.segs[1].dwell / 2.0;
-        let f = sc.at(mid);
-        assert!(near(f.pos, p(0.0, 0.0, -5.0), 1e-12));
-        assert!(matches!(f.readout, Readout::Dwell(v) if (v - 1.0).abs() < 1e-12));
-        // And it shifted the retract's whole window later.
-        assert!(sc.cum[2] > sc.cum[1]);
-    }
-
-    #[test]
-    fn arc_positions_are_exact_on_the_circle() {
-        let tr = Traverse::default();
-        let mut t = Toolpath::default();
-        // Quarter ccw arc, r = 10 about the origin, from +X to +Y.
-        let m = Move::new(
-            MoveKind::Feed,
-            p(10.0, 0.0, 0.0),
-            p(0.0, 10.0, 0.0),
-            Some(100.0 * 10.0 * PI / 2.0), // arc length × 100: secs = 0.6
-        )
-        .with_arc(Point2::new(0.0, 0.0), true);
-        let (pl, rl) = move_legs(&m, &tr, [0.0; 3]);
-        assert!((pl.max(rl) - 0.6).abs() < 1e-9);
-        t.moves.push(m);
-        let sc = script([("A", &t)], &tr);
-        let a = sc.at(0.0);
-        let m2 = sc.at(0.3);
-        let b = sc.at(0.6);
-        assert!(near(a.pos, p(10.0, 0.0, 0.0), 1e-9));
-        assert!(
-            near(m2.pos, p(10.0 / 2f64.sqrt(), 10.0 / 2f64.sqrt(), 0.0), 1e-9),
-            "the halfway point is 45 degrees, not a chord midpoint"
-        );
-        assert!(near(b.pos, p(0.0, 10.0, 0.0), 1e-9));
-        // The circle: every sample keeps its radius.
-        for k in 0..=10 {
-            let r = sc.at(0.6 * k as f64 / 10.0);
-            let rr = (r.pos.x * r.pos.x + r.pos.y * r.pos.y).sqrt();
-            assert!((rr - 10.0).abs() < 1e-9);
-        }
-    }
-
-    #[test]
-    fn thread_dip_playback_interpolates_radius_at_interior_points() {
-        for ccw in [false, true] {
-            let from = p(5.6, 0.0, 20.0);
-            let to = p(-5.9, 0.0, 19.0);
-            let arc = Some(ArcMove::xy(Point2::new(0.0, 0.0), ccw));
-            for f in [0.25, 0.5, 0.75] {
-                let q = point_along(from, to, arc, f);
-                let radius = 5.6 + 0.3 * f;
-                let angle = if ccw { PI * f } else { -PI * f };
-                assert!(near(q, p(radius * angle.cos(), radius * angle.sin(), 20.0 - f), 1e-10),
-                    "playback must agree with the posted linear radius ramp at {f}: {q:?}");
-            }
-            assert!(near(point_along(from, to, arc, 0.5),
-                p(0.0, if ccw { 5.75 } else { -5.75 }, 19.5), 1e-10));
-        }
-    }
-
-    #[test]
-    fn empty_and_pathological_input_stay_calm() {
-        let tr = Traverse::default();
-        let s = script([], &tr);
-        assert_eq!(s.total, 0.0);
-        assert_eq!(s.at(1.0).readout, Readout::Idle);
-        assert!(s.at(1.0).done);
-        let empty = Toolpath::default();
-        assert!(script([("E", &empty)], &tr).segs.is_empty());
-        // Non-finite moves stand in as no motion: the position never
-        // goes NaN, no time passes, nothing panics.
-        let mut bad = Toolpath::default();
-        bad.moves.push(Move::new(
-            MoveKind::Rapid,
-            p(1.0, 2.0, 3.0),
-            p(f64::NAN, 0.0, 0.0),
-            None,
-        ));
-        bad.moves.push(Move::new(
-            MoveKind::Feed,
-            p(f64::NAN, 0.0, 0.0),
-            p(1.0, 2.0, 3.0),
-            Some(100.0),
-        ));
-        let sc = script([("X", &bad)], &tr);
-        assert_eq!(sc.segs.len(), 2); // alignment kept: one seg per move
-        assert_eq!(sc.segs[0].secs, 0.0);
-        assert_eq!(sc.total, 0.0);
-        let f = sc.at(1e9);
-        assert!(near(f.pos, p(1.0, 2.0, 3.0), 1e-12));
-        assert!(f.done);
-        // A path starting nowhere finite is left out entirely, loudly.
-        let mut rot = Toolpath::default();
-        rot.moves.push(Move::new(
-            MoveKind::Feed,
-            p(f64::NAN, 0.0, 0.0),
-            p(1.0, 1.0, 0.0),
-            Some(100.0),
-        ));
-        let sc = script([("R", &rot)], &tr);
-        assert!(sc.is_empty());
-        assert_eq!(sc.at(0.0).readout, Readout::Idle);
-    }
-
-    #[test]
-    fn traverse_reads_the_machine_file() {
-        let m: Value =
-            serde_json::from_str(include_str!("../../../assets/machines/3axis-vmc.mch")).unwrap();
-        let tr = Traverse::from_machine(&m);
-        assert_eq!(
-            tr,
-            Traverse {
-                xy: 6000.0,
-                z: 4000.0,
-                rot: [RotRate::default(); 3],
-                chain: crate::cl::tilt_chain::Chain::default(),
-            }
-        );
-        assert_eq!(Traverse::from_machine(&Value::Null), Traverse::default());
-    }
-
-    // ---- M5.1 stage G: the kinematic timeline ----------------------------
-
-    #[test]
-    fn a_tilthead_file_turns_the_rotary_slots() {
-        // The parts-tree machine: A and B state 5000 deg/min rapid,
-        // 2000 normal, through the mirror's rotary speeds block -
-        // parsed here in the same static grammar the mirror emits.
-        let m = serde_json::json!({
-            "kinematics": { "static": { "axes": [], "rotaries": [
-                {"letter": "A", "type": "rotary", "direction": [1.0, 0.0, 0.0],
-                 "speeds": {"normal": 2000.0, "rapid": 5000.0}},
-                {"letter": "B", "type": "rotary", "direction": [0.0, 1.0, 0.0],
-                 "speeds": {"normal": 2000.0, "rapid": 5000.0}},
-                {"letter": "U", "type": "rotary"},
-            ] } }
-        });
-        let tr = Traverse::from_machine(&m);
-        assert_eq!(tr.rot[0].rapid, Some(5000.0));
-        assert_eq!(tr.rot[0].normal, Some(2000.0));
-        assert_eq!(tr.rot[1].rapid, Some(5000.0), "B turns too");
-        assert_eq!(tr.rot[2], RotRate::default(), "no C on this head");
-    }
-
-    #[test]
-    fn a_rapid_never_turns_the_head() {
-        // The modal law the post writes by and stamp.rs keeps: an A/B/C
-        // word rides the CUT block that changes the pose, never a G0 -
-        // even a rapid whose cache entry carries an axis (which the
-        // generators never write, but the timeline must not invent a
-        // turn from) turns nothing and takes only its linear time.
-        let tr = Traverse {
-            rot: [
-                RotRate::default(),
-                RotRate {
-                    normal: Some(2000.0),
-                    rapid: Some(5000.0),
-                },
-                RotRate::default(),
-            ],
-            ..Default::default()
-        };
-        let mut t = Toolpath::default();
-        t.moves.push(
-            Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(30.0, 0.0, 10.0), None)
-                .with_axis(crate::cl::angles_to_axis([0.0, 90.0, 0.0]).unwrap()),
-        );
-        let sc = script([("A", &t)], &tr);
-        assert!((sc.segs[0].secs - 0.3).abs() < 1e-9, "a rapid turns nothing");
-        assert_eq!(sc.segs[0].abc, ([0.0; 3], [0.0; 3]));
-        assert!(sc.segs[0].rl == 0.0);
-        assert_eq!(sc.at(0.15).axis, [0.0, 0.0, 1.0], "the pose never left home");
-    }
-
-    #[test]
-    fn the_head_turns_on_the_move_that_commands_it() {
-        // The post's own motion model (fanuc_post's RTCP test): the
-        // letters ride the block of the move that changes them, so a
-        // coordinated G1 that ends posed 90 deg of B spends its turn
-        // leg at the NORMAL rate - 90 deg at 2000 deg/min is 2.7 s,
-        // pacing the whole move if the linear legs are quicker.
-        let tr = Traverse {
-            rot: [
-                RotRate::default(),
-                RotRate {
-                    normal: Some(2000.0),
-                    rapid: Some(5000.0),
-                },
-                RotRate::default(),
-            ],
-            ..Default::default()
-        };
-        let mut t = Toolpath::default();
-        t.moves.push(
-            Move::new(
-                MoveKind::Feed,
-                p(0.0, 0.0, 0.0),
-                p(30.0, 0.0, 0.0),
-                Some(6000.0),
-            )
-            .with_axis(crate::cl::angles_to_axis([0.0, 90.0, 0.0]).unwrap()),
-        );
-        let sc = script([("A", &t)], &tr);
-        assert!((sc.segs[0].secs - 2.7).abs() < 1e-9, "the head paced the line");
-        // Each family runs its own clock: the XY legs need 0.3 s of
-        // the 2.7 s the head takes, so halfway through their leg the
-        // table is at x = 15, and from 0.3 s on the position HOLDS at
-        // the endpoint while B keeps turning - arrival, then a wait
-        // for the slowest axis, exactly as the real axes do.
-        let q = sc.at(0.15);
-        assert!((q.pos.x - 15.0).abs() < 1e-9, "the linear legs pace themselves");
-        assert!(
-            (q.axis[0] - (90.0f64 * (0.15 / 2.7)).to_radians().sin()).abs() < 1e-12,
-            "the head barely started"
-        );
-        let f = sc.at(0.5);
-        assert!((f.pos.x - 30.0).abs() < 1e-9, "the fast legs hold");
-        let g = sc.at(2.7 * 0.5);
-        assert!((g.axis[0] - (45.0f64).to_radians().sin()).abs() < 1e-9, "B at 45 mid-turn");
-        assert!((g.axis[2] - (45.0f64).to_radians().cos()).abs() < 1e-9);
-        let e = sc.at(2.7);
-        assert!(
-            e.axis[0] > 1.0 - 1e-12 && e.axis[1].abs() < 1e-12 && e.axis[2].abs() < 1e-12,
-            "the endpoint pose is the commanded one: {:?}",
-            e.axis
-        );
-    }
-
-    #[test]
-    fn prismatic_programs_never_learn_the_head_moved() {
-        // Stage G's purity law, the same shape every earlier stage
-        // kept: no letters, no turn legs, no frame tilt - the axis
-        // reads EXACTLY home through a whole 2.5-D program, and the
-        // timelines are what they always were.
-        let tr = Traverse {
-            rot: [
-                RotRate {
-                    normal: Some(2000.0),
-                    rapid: Some(5000.0),
-                },
-                RotRate::default(),
-                RotRate::default(),
-            ],
-            ..Default::default()
-        };
-        let mut t = Toolpath::default();
-        t.moves.push(Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(0.0, 0.0, 2.0), None));
-        t.moves.push(Move::new(
-            MoveKind::Feed,
-            p(0.0, 0.0, 2.0),
-            p(20.0, 0.0, 2.0),
-            Some(1000.0),
-        ));
-        t.moves.push(Move::new(
-            MoveKind::Feed,
-            p(20.0, 0.0, 2.0),
-            p(20.0, 10.0, 2.0),
-            Some(1000.0),
-        ));
-        let sc = script([("P", &t)], &tr);
-        for k in 0..=20 {
-            let f = sc.at(sc.total * k as f64 / 20.0);
-            assert_eq!(f.axis, [0.0, 0.0, 1.0], "a prismatic frame tilted at t={k}");
-        }
-        // The totals are the M1.6 arithmetic, untouched by the
-        // rotary rates the same machine states: 8 mm Z rapid at 4000,
-        // 20 mm and 10 mm feeds at 1000.
-        let want = 60.0 * 8.0 / 4000.0 + 60.0 * 20.0 / 1000.0 + 60.0 * 10.0 / 1000.0;
-        assert!((sc.total - want).abs() < 1e-9);
-    }
-
-    #[test]
-    fn an_unposed_cut_sends_the_letters_home() {
-        // The modal law the post writes and verify reads: a cut that
-        // states no axis IS vertical to the machine model - so the
-        // move after a tilted row turns back through the head's leg,
-        // and the turn is paced (and a pose change between the two
-        // is what the sweep law of stage G's verify half exists for).
-        let tr = Traverse {
-            rot: [
-                RotRate::default(),
-                RotRate {
-                    normal: Some(3000.0),
-                    rapid: None,
-                },
-                RotRate::default(),
-            ],
-            ..Default::default()
-        };
-        let mut t = Toolpath::default();
-        t.moves.push(
-            Move::new(
-                MoveKind::Feed,
-                p(0.0, 0.0, 0.0),
-                p(10.0, 0.0, 0.0),
-                Some(1000.0),
-            )
-            .with_axis(crate::cl::angles_to_axis([0.0, 60.0, 0.0]).unwrap()),
-        );
-        t.moves.push(Move::new(
-            MoveKind::Rapid,
-            p(10.0, 0.0, 0.0),
-            p(10.0, 5.0, 0.0),
-            None,
-        ));
-        t.moves.push(Move::new(
-            MoveKind::Feed,
-            p(10.0, 5.0, 0.0),
-            p(20.0, 5.0, 0.0),
-            Some(1000.0),
-        ));
-        let sc = script([("P", &t)], &tr);
-        // The letters ride an axis round-trip (60 deg -> vector ->
-        // letters), so they speak with float accents: tolerance in,
-        // exactness out of the comparison.
-        let close = |a: [f64; 3], b: [f64; 3]| {
-            a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9)
-        };
-        assert_eq!(sc.segs[0].abc.0, [0.0; 3], "home at the start of program");
-        assert!(close(sc.segs[0].abc.1, [0.0, 60.0, 0.0]));
-        // The rapid carries the tilt (post modal: no new word).
-        assert!(close(sc.segs[1].abc.0, [0.0, 60.0, 0.0]) && sc.segs[1].abc.0 == sc.segs[1].abc.1);
-        // The unposed cut returns home: 60 deg back at 3000 is 1.2 s,
-        // inside the 0.6 s of 10 mm at 1000 - the turn paces it.
-        assert!(close(sc.segs[2].abc.0, [0.0, 60.0, 0.0]));
-        assert_eq!(sc.segs[2].abc.1, [0.0; 3], "home is home, exactly");
-        assert!((sc.segs[2].secs - 1.2).abs() < 1e-9, "the way home was the slow leg");
-    }
-
-    #[test]
-    fn leg_windows_meet_at_the_boundary_letters() {
-        // Continuity, frame by frame: the pose at the last breath of
-        // one seg is the pose at the first of the next, across turns,
-        // holds, and resets - the chain a real controller walks.
-        let tr = Traverse {
-            rot: [
-                RotRate::default(),
-                RotRate {
-                    normal: Some(2000.0),
-                    rapid: Some(2000.0),
-                },
-                RotRate::default(),
-            ],
-            ..Default::default()
-        };
-        let mut t = Toolpath::default();
-        t.moves.push(
-            Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(5.0, 0.0, 0.0), Some(500.0))
-                .with_axis(crate::cl::angles_to_axis([30.0, 30.0, 0.0]).unwrap()),
-        );
-        t.moves.push(Move::new(
-            MoveKind::Rapid,
-            p(5.0, 0.0, 0.0),
-            p(5.0, 0.0, 8.0),
-            None,
-        ));
-        t.moves.push(Move::new(
-            MoveKind::Feed,
-            p(5.0, 0.0, 8.0),
-            p(9.0, 0.0, 8.0),
-            Some(500.0),
-        ));
-        let sc = script([("C", &t)], &tr);
-        for i in 0..sc.segs.len() - 1 {
-            let a = sc.at(sc.cum[i] - 1e-9);
-            let b = sc.at(sc.cum[i]);
-            let d = (a.axis[0] * b.axis[0]
-                + a.axis[1] * b.axis[1]
-                + a.axis[2] * b.axis[2])
-                .clamp(-1.0, 1.0)
-                .acos()
-                .to_degrees();
-            assert!(d < 0.01, "the head jumped {d} deg across the seg boundary {i}");
-        }
-        // And every frame states a UNIT vector - the contract pose.rs
-        // demands of any axis the stream carries.
-        for k in 0..=40 {
-            let f = sc.at(sc.total * k as f64 / 40.0);
-            let len = f.axis[0] * f.axis[0] + f.axis[1] * f.axis[1] + f.axis[2] * f.axis[2];
-            assert!((len - 1.0).abs() < 1e-12, "a non-unit axis at t={k}");
-        }
-    }
-
-    /// The hand-built segs for the work-line test below: straight
-    /// prismatic moves with the stated letters, rotary leg and work
-    /// line (the builder writes the same shape).
-    fn wseg(op: usize, secs: f64, dwell: f64, abc: ([f64; 3], [f64; 3]), rl: f64, work: Option<WorkTurn>) -> Seg {
-        Seg {
-            from: p(10.0 * op as f64, 0.0, 10.0),
-            to: p(10.0 * (op + 1) as f64, 0.0, 10.0),
-            arc: None,
-            secs,
-            dwell,
-            feed: Some(600.0),
-            op,
-            abc,
-            pl: secs,
-            rl,
-            rot: None,
-            work,
-        }
-    }
-
-    #[test]
-    fn script_at_rides_the_work_line_and_none_outside_it() {
-        use crate::machine_view::frame_turn;
-        // The seeded rotary axis line: an A rotary through the WCS
-        // origin - the value shell::sim_script feeds the builder.
-        let a_line = WorkTurn { origin: [0.0, 0.0, 0.0], dir: [1.0, 0.0, 0.0] };
-        let mut sc = Script {
-            ops: vec!["turning".to_owned(), "drill".to_owned()],
-            ..Script::default()
-        };
-        // Op 0 turns the work: a 2 s move tilting the head to -Y (the
-        // A letter runs the whole rotary leg), then a 1 s dwell.
-        sc.segs = vec![
-            // Op 0 turns the work: a 2 s move tilting the head to -Y
-            // (the A letter runs the whole rotary leg), then a 1 s
-            // dwell.
-            wseg(0, 2.0, 1.0, ([0.0; 3], [90.0, 0.0, 0.0]), 2.0, Some(a_line)),
-            // Op 1 is prismatic: no work line anywhere in it.
-            wseg(1, 1.0, 0.0, ([90.0, 0.0, 0.0], [90.0, 0.0, 0.0]), 0.0, None),
-        ];
-        sc.cum = vec![3.0, 4.0];
-        // The stand runs past the last window: the past-window arm is
-        // reachable before the final stand this way.
-        sc.total = 4.5;
-
-        // The empty script stands nowhere and carries no line - all
-        // three of its entry arms say None.
-        let e = Script::default();
-        assert_eq!(e.at(0.0).work, None);
-        assert_eq!(e.at(99.0).work, None);
-        assert_eq!(e.at(f64::NAN).work, None);
-
-        // Before the first window: the start of the rotary op, its
-        // line already stated.
-        assert_eq!(sc.at(-1.0).work, Some(a_line));
-        assert_eq!(sc.at(0.0).work, Some(a_line));
-
-        // Mid-move: the seeded line rides the frame, origin and dir
-        // exactly as seeded, and the turn angle read off the frame's
-        // axis follows the pose about it - a quarter turn split over
-        // the move, growing toward the commanded 90 deg.
-        let m1 = sc.at(1.0);
-        assert_eq!(m1.work, Some(a_line));
-        assert_eq!(m1.work.unwrap().origin, [0.0; 3]);
-        assert_eq!(m1.work.unwrap().dir, [1.0, 0.0, 0.0]);
-        let g1 = frame_turn(&a_line, m1.axis).unwrap();
-        let m2 = sc.at(1.5);
-        assert_eq!(m2.work, Some(a_line));
-        let g2 = frame_turn(&a_line, m2.axis).unwrap();
-        assert!((g1 + std::f64::consts::FRAC_PI_4).abs() < 1e-12, "{g1}");
-        assert!((g2 + 3.0 * std::f64::consts::FRAC_PI_8).abs() < 1e-12, "{g2}");
-        assert!(g1.abs() < g2.abs(), "the turn follows the pose at the playhead");
-
-        // The dwell window: the move's line still rides the frame,
-        // and the pose has arrived at its commanded tilt.
-        let d = sc.at(2.5);
-        assert_eq!(d.readout, Readout::Dwell(1.0));
-        assert_eq!(d.work, Some(a_line));
-        let gd = frame_turn(&a_line, d.axis).unwrap();
-        assert!((gd + std::f64::consts::FRAC_PI_2).abs() < 1e-12, "{gd}");
-
-        // The prismatic op's window: no work line mid-move.
-        assert_eq!(sc.at(3.5).work, None);
-
-        // The past-window arm: the last seg's own line (None here -
-        // op 1 is prismatic), still not the final stand.
-        let w = sc.at(4.2);
-        assert!(!w.done);
-        assert_eq!(w.work, None);
-
-        // Past the end: the final stand carries the last seg's line,
-        // None on this prismatic program - and a non-finite t walks
-        // the same arm.
-        assert!(sc.at(5.0).done);
-        assert_eq!(sc.at(5.0).work, None);
-        assert!(sc.at(f64::NAN).done);
-        assert_eq!(sc.at(f64::NAN).work, None);
-    }
-}
+#[cfg(test)]
+#[path = "sim_branch_unit_tests.rs"]
+mod branch_unit_tests;
 
 #[cfg(test)]
 #[path = "sim_tests.rs"]

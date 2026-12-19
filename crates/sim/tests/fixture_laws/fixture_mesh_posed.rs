@@ -89,10 +89,10 @@ fn judge_in(path: &Toolpath, f: &MeshedFixture, fixed: bool, axis: Option<Rotary
     let t = tool();
     let stack = steel_stack(&t, &camcraft_tools::holder_profile::HolderStack::cylinder(&t), None);
     let steel = MeshSteel { fixtures: std::slice::from_ref(f), stack: &stack, chord_tol: 0.01 };
-    let mut boxed = bands_vs_workholding(path, &t, &wh, None, 0.01);
-    boxed.extend(rapids_vs_workholding(path, &t, &wh, None));
-    let mut meshed = mesh_refined(path, &wh, &steel, false, |w| bands_vs_workholding(path, &t, w, None, 0.01));
-    meshed.extend(mesh_refined(path, &wh, &steel, true, |w| rapids_vs_workholding(path, &t, w, None)));
+    let mut boxed = bands_vs_workholding(path, &t, &wh, None, 0.01, Default::default());
+    boxed.extend(rapids_vs_workholding(path, &t, &wh, None, Default::default()));
+    let mut meshed = mesh_refined(path, &wh, &steel, false, Default::default(), |w| bands_vs_workholding(path, &t, w, None, 0.01, Default::default()));
+    meshed.extend(mesh_refined(path, &wh, &steel, true, Default::default(), |w| rapids_vs_workholding(path, &t, w, None, Default::default())));
     (boxed, meshed)
 }
 
@@ -126,6 +126,22 @@ fn a_tilted_pass_and_index_down_the_vise_gap_is_clean() {
     }
     assert!(meshed.is_empty(), "the jaws' real steel is nowhere near: {meshed:?}");
     assert_eq!(f.refusal(), None);
+}
+
+/// The same lean down the gap, then a move whose stated axis is no
+/// direction (#5013): the walk holds the lean's letters, so only the
+/// move's own axis shows the corrupt pose. The mesh leaves it unjudged
+/// and the box's conviction stands - never acquitted under the held pose.
+#[test]
+fn a_no_direction_pose_keeps_the_box_conviction() {
+    let f = fixture(vise());
+    let mut corrupt = feed(p(0.0, 0.0, 25.0), p(20.0, 0.0, 25.0));
+    corrupt.axis = Some([f64::NAN, 0.0, 1.0]); // a corrupt cache: `with_axis` refuses it
+    let path = Toolpath::new(vec![feed(p(-40.0, 0.0, 25.0), p(0.0, 0.0, 25.0)).with_axis(pose(10.0, 20.0)), corrupt]);
+    let (boxed, meshed) = judge(&path, &f);
+    assert!(hit_at(&boxed, 1).is_some(), "the box convicts the corrupt pose: {boxed:?}");
+    assert_eq!(hit_at(&meshed, 0), None, "the lean itself is clear: {meshed:?}");
+    assert!(hit_at(&meshed, 1).is_some(), "unjudged, the box hit stands: {meshed:?}");
 }
 
 /// The same index in place, swung about A to 40 deg: the flute and
@@ -164,9 +180,9 @@ fn a_posed_rapid_kept_by_the_mesh_names_its_band() {
     let path = Toolpath::new(vec![
         Move::new(MoveKind::Rapid, p(-60.0, 0.0, 25.0), p(100.0, 0.0, 25.0), None).with_axis(pose(10.0, 0.0)),
     ]);
-    let boxed = rapids_vs_workholding(&path, &t, &wh, None);
+    let boxed = rapids_vs_workholding(&path, &t, &wh, None, Default::default());
     assert_eq!(hit_at(&boxed, 0), Some(FixturePart::Rapid), "the posed box law: {boxed:?}");
-    let meshed = mesh_refined(&path, &wh, &steel, true, |w| rapids_vs_workholding(&path, &t, w, None));
+    let meshed = mesh_refined(&path, &wh, &steel, true, Default::default(), |w| rapids_vs_workholding(&path, &t, w, None, Default::default()));
     assert_eq!(hit_at(&meshed, 0), Some(FixturePart::Shank), "the bar strikes the shank: {meshed:?}");
 }
 

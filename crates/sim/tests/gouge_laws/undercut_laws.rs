@@ -225,7 +225,7 @@ fn an_unknown_prior_height_keeps_the_conviction() {
 fn graze(x: f64, under: f64, cutter: &Cutter) -> Vec<Warning> {
     let block: Vec<Triangle> = cube(Point3::new(0.0, -5.0, under), Point3::new(10.0, 5.0, under + 5.0)).facets.to_vec();
     let path = Toolpath::new(vec![mv(MoveKind::Feed, (x, -20.0, 0.0), (x, 20.0, 0.0))]);
-    solid_hits(&path, &block, cutter, &SolidLaw { step: 0.25, allow: 0.01, hole_walls: false })
+    solid_hits(&path, &block, cutter, &SolidLaw::new(0.25, 0.01, false))
 }
 
 #[test]
@@ -258,7 +258,7 @@ fn the_solid_law_reads_a_lollipop_as_a_whole_ball() {
 fn pass_wall(x: f64, cutter: &Cutter) -> Vec<Warning> {
     let wall: Vec<Triangle> = cube(Point3::new(0.0, -5.0, -5.0), Point3::new(10.0, 5.0, 20.0)).facets.to_vec();
     let path = Toolpath::new(vec![mv(MoveKind::Feed, (x, -20.0, 0.0), (x, 20.0, 0.0))]);
-    solid_hits(&path, &wall, cutter, &SolidLaw { step: 0.25, allow: 0.01, hole_walls: false })
+    solid_hits(&path, &wall, cutter, &SolidLaw::new(0.25, 0.01, false))
 }
 
 #[test]
@@ -279,7 +279,7 @@ fn a_head_standing_under_its_roof_is_contact_and_one_lifted_into_it_is_a_gouge()
     // The block hangs from Z 6: exactly the T-slot head's top face.
     let real = Cutter::of(&tslot());
     let roof: Vec<Triangle> = cube(Point3::new(0.0, -5.0, 6.0), Point3::new(10.0, 5.0, 11.0)).facets.to_vec();
-    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: false };
+    let law = SolidLaw::new(0.25, 0.01, false);
     let under = |z: f64| Toolpath::new(vec![mv(MoveKind::Feed, (-20.0, 0.0, z), (-9.0, 0.0, z))]);
     assert!(solid_hits(&under(0.0), &roof, &real, &law).is_empty(), "the head's top touches the roof");
     assert_eq!(solid_hits(&under(0.1), &roof, &real, &law), vec![Warning::Gouge { at: 0 }], "0.1 mm into the roof");

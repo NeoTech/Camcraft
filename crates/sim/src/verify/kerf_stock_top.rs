@@ -94,7 +94,7 @@ pub fn acquit_kerf_by_stock_top(
     // The highest material the solids allow over q: no facet over it, none.
     let solid_top = |q: Point2| top_under(solids, q, q, e + z_tol).map_or(f64::NEG_INFINITY, |t| t + e);
     // #5695: where a stock word not law (c4)'s is law (c)'s own (module doc).
-    let turning = super::sweep::turning_moves(path);
+    let turning = super::sweep::turning_moves(path, &cx.rotary_travel);
     let law_c = |at: usize, m: &crate::cl::Move| {
         !stands_down(cx)
             && !wide.is_empty()

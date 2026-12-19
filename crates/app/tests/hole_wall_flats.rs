@@ -237,7 +237,7 @@ fn thread_solid(model_hole: &[P2], minor: f64) -> usize {
         climb: true,
     })
     .expect("thread mill");
-    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: true };
+    let law = SolidLaw::new(0.25, 0.01, true);
     let mesh = part(model_hole);
     let w = solid_hits_walled(&path, &mesh.facets, &Cutter::of(&thread_tool()), &law, &[HoleAxis::vertical(0.0, 0.0)]);
     gouges(&w)

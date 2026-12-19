@@ -99,7 +99,7 @@ pub(super) fn judge(
             }
         })
         .collect();
-    let turns = super::sweep_batch::prepare_turns(path, &bands, r, grow, chord_tol);
+    let turns = super::sweep_batch::prepare_turns(path, &cx.rotary_travel, &bands, r, grow, chord_tol);
     let mut reach = super::sweep_batch::ReachMemo::new();
     let mut discs = DiscIndex::new(
         build_discs(path, &points, &groups, r, kerf_tol, grow, cx.stock_top_z),
@@ -163,6 +163,7 @@ pub(super) fn judge(
     let columns = super::hidden_span::Columns::new(None);
     warns.extend(super::sweep_batch::finish_sweep_hits(
         path,
+        &cx.rotary_travel,
         &bands,
         r,
         (kerf_tol, grow),

@@ -80,15 +80,15 @@ fn assert_world_keeps_hit(world: &flecs_ecs::prelude::World, angle: f64, check_y
         stack: &stack,
         chord_tol: 0.01,
     };
-    let boxed = rapids_vs_workholding(&path, &tool, &wh, None);
+    let boxed = rapids_vs_workholding(&path, &tool, &wh, None, Default::default());
     assert!(
         boxed
             .iter()
             .any(|w| matches!(w, Warning::FixtureHit { .. }))
     );
     assert_eq!(
-        mesh_refined(&path, &wh, &steel, true, |w| rapids_vs_workholding(
-            &path, &tool, w, None
+        mesh_refined(&path, &wh, &steel, true, Default::default(), |w| rapids_vs_workholding(
+            &path, &tool, w, None, Default::default()
         )),
         boxed
     );
@@ -282,8 +282,8 @@ fn step_reference_profile_keeps_collision_results_through_library_and_undo() {
             chord_tol: 0.01,
         };
         assert!(
-            mesh_refined(&path, &wh, &steel, true, |w| {
-                rapids_vs_workholding(&path, &tool, w, None)
+            mesh_refined(&path, &wh, &steel, true, Default::default(), |w| {
+                rapids_vs_workholding(&path, &tool, w, None, Default::default())
             })
             .is_empty(),
             "derivation must not add a false collision beside unchanged STEP steel"

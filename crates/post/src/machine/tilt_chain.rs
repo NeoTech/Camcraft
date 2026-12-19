@@ -63,12 +63,21 @@ impl JointTrack {
             return None;
         }
         let axis = mv.axis.filter(|a| !crate::cl::is_vertical(a))?;
-        let letters = crate::cl::axis_to_angles(axis);
-        let step = self.chain.solve(letters, self.held, mv.kind != MoveKind::Rapid);
+        Some(self.step_letters(crate::cl::axis_to_angles(axis), mv.kind != MoveKind::Rapid))
+    }
+
+    /// The joint solution of a pose the record commands (#5013): the
+    /// letters the post's letter walk RESOLVED - the words the record
+    /// carries, never a canonical re-derivation of the move's axis. One
+    /// state with the prelude's `chainAngles`: the same [`Chain::solve`]
+    /// on the same letters, so the check judges the joint solution the
+    /// post writes after a branch change too.
+    pub fn step_letters(&mut self, letters: [f64; 3], cut: bool) -> Result<Step, String> {
+        let step = self.chain.solve(letters, self.held, cut);
         if let Ok(s) = &step {
             self.held = s.held;
         }
-        Some(step)
+        step
     }
 }
 

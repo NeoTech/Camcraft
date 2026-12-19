@@ -123,7 +123,7 @@ pub(super) fn fixed_hits(
             continue;
         };
         let one = Toolpath::new(vec![mm]);
-        out[i] = match sweep(&one, tool, holder, fixed, spindle, chord_tol, rapids, None).first() {
+        out[i] = match sweep(&one, tool, holder, fixed, spindle, chord_tol, rapids, None, crate::cl::RotaryTravel::unstated()).first() {
             Some(Verdict::Clear) => None,
             Some(Verdict::Hit(p)) => Some(*p),
             // A constant +X pose is always posed and always judged; any

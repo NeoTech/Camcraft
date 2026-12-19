@@ -38,7 +38,7 @@ fn pass() -> Toolpath {
 }
 
 fn hits(tool: &Tool, clearance: f64, x: f64, z: f64) -> Vec<Warning> {
-    let spec = AvoidSpec { items: vec![y_edge(x, z)], cutter: Cutter::of(tool), clearance };
+    let spec = AvoidSpec::new(vec![y_edge(x, z)], Cutter::of(tool), clearance);
     avoid_hits(&pass(), &spec, AVOID_VERIFY_TOL).expect("verify runs")
 }
 
@@ -72,7 +72,7 @@ fn a_lollipop_ball_keeps_its_clearance_from_a_protected_item() {
 #[test]
 fn a_dovetail_keep_out_covers_the_rim_over_the_z_range() {
     let keep = |z: f64| {
-        let spec = AvoidSpec { items: vec![y_edge(0.0, z)], cutter: Cutter::of(&dovetail()), clearance: 1.5 };
+        let spec = AvoidSpec::new(vec![y_edge(0.0, z)], Cutter::of(&dovetail()), 1.5);
         spec.keepout_region(0.0, 8.0, AVOID_PAD).expect("keepout")
     };
     // The rim passes height 7 when the tip is at 7: the head top is not the rim.

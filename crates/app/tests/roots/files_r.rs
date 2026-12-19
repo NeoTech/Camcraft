@@ -25,6 +25,8 @@ mod f0_regression_models;
 mod f0_remachining;
 #[path = "../repair_model.rs"]
 mod f0_repair_model;
+#[path = "../replay_strokes.rs"]
+mod f0_replay_strokes;
 #[path = "../rest_across_setups.rs"]
 mod f0_rest_across_setups;
 #[path = "../rest_adaptive_op.rs"]

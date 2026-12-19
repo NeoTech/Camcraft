@@ -345,13 +345,13 @@ fn the_protected_contour_names_the_left_stock_too() {
     let f = stepped(&[(30.0, 10.0), (15.0, 25.0)]);
     let top_reg = slice::slice(&f, 25.0 - 1e-3).expect("top slice");
     let far = |x: f64, y: f64| Point3::new(x, y, 0.0);
-    let spec = AvoidSpec {
-        items: vec![AvoidItem {
+    let spec = AvoidSpec::new(
+        vec![AvoidItem {
             label: "far face".into(),
             tris: vec![Triangle::new(far(200.0, 200.0), far(210.0, 200.0), far(200.0, 210.0))],
             edges: vec![],
         }],
-        cutter: Cutter::flat(&ToolGeom {
+        Cutter::flat(&ToolGeom {
             radius: 5.0,
             nose_radius: 0.0,
             flute_len: 30.0,
@@ -360,8 +360,8 @@ fn the_protected_contour_names_the_left_stock_too() {
             holder_radius: 20.0,
             holder_len: 60.0,
         }),
-        clearance: 1.0,
-    };
+        1.0,
+    );
     let (path, _) = contour_whole_bodies_with_avoid(&top_reg, &f, &[], &params(25.0, 5.0, 10.0), &spec, &mut Ok)
         .expect("protected contour");
     assert_eq!(gap_notes(&path).len(), 1, "{:?}", path.notes);

@@ -80,14 +80,14 @@ fn wcs_yaw_rotates_avoid_spec_into_wgen_and_restores_saved_s() {
         Point3::new(50.0, 6.0, 24.0),
     );
     let edge = ([38.0, -6.0, 24.0], [50.0, 6.0, 24.0]);
-    let orig_spec = crate::verify::AvoidSpec {
-        items: vec![crate::verify::AvoidItem { label: "tower face".into(), tris: vec![tri], edges: vec![edge] }],
-        cutter: crate::verify::Cutter {
+    let orig_spec = crate::verify::AvoidSpec::new(
+        vec![crate::verify::AvoidItem { label: "tower face".into(), tris: vec![tri], edges: vec![edge] }],
+        crate::verify::Cutter {
             radius: 3.0, corner_r: 0.0, tip_angle: 0.0, flute_len: 15.0, shank_radius: 6.0,
             shank_len: 12.0, holder_radius: 14.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None,
         },
-        clearance: 1.5,
-    };
+        1.5,
+    );
     let mut avoid_spec = Some(orig_spec.clone());
     let mut mat = super::Material {
         facets: Vec::new(),

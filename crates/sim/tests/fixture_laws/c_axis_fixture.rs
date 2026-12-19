@@ -80,9 +80,9 @@ fn fixed_hits(path: &Toolpath, block: FixtureBox, rapids: bool, axis: Option<Rot
     let b = [block];
     let wh = Workholding { turning: &[], fixed: &b, axis };
     if rapids {
-        rapids_vs_workholding(path, &tool(), &wh, None)
+        rapids_vs_workholding(path, &tool(), &wh, None, Default::default())
     } else {
-        bands_vs_workholding(path, &tool(), &wh, None, 0.01)
+        bands_vs_workholding(path, &tool(), &wh, None, 0.01, Default::default())
     }
 }
 
@@ -158,7 +158,7 @@ fn steel_riding_the_part_meets_the_pose_the_turn_passes_through() {
     let j = [diagonal_jaw()];
     for axis in [Some(spindle()), None] {
         let wh = Workholding { turning: &j, fixed: &[], axis };
-        let w = bands_vs_workholding(&path, &tool(), &wh, None, 0.01);
+        let w = bands_vs_workholding(&path, &tool(), &wh, None, 0.01, Default::default());
         assert!(!w.is_empty(), "the jaw on the diagonal must convict the turn (axis {axis:?})");
     }
 }
@@ -171,7 +171,7 @@ fn steel_riding_the_part_off_the_turns_reach_stays_clear() {
     let far = [FixtureBox { min: Point3::new(c - 1.5, c - 1.5, -1.5), max: Point3::new(c + 1.5, c + 1.5, 1.5) }];
     let path = quarter_turn(MoveKind::Feed, 0.0, 0.0);
     let wh = Workholding { turning: &far, fixed: &[], axis: Some(spindle()) };
-    let w = bands_vs_workholding(&path, &tool(), &wh, None, 0.01);
+    let w = bands_vs_workholding(&path, &tool(), &wh, None, 0.01, Default::default());
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -198,7 +198,7 @@ fn a_path_stamped_before_486_is_read_at_the_pose_its_c_states() {
     }
     let j = [diagonal_jaw()];
     let wh = Workholding { turning: &j, fixed: &[], axis: Some(spindle()) };
-    assert!(!bands_vs_workholding(&path, &tool(), &wh, None, 0.01).is_empty());
+    assert!(!bands_vs_workholding(&path, &tool(), &wh, None, 0.01, Default::default()).is_empty());
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn fixed_steel_under_a_c_no_line_places_fails_closed() {
     // The same steel riding the part needs no line: clear.
     let f = [far];
     let wh = Workholding { turning: &f, fixed: &[], axis: Some(spindle()) };
-    assert!(bands_vs_workholding(&path, &tool(), &wh, None, 0.01).is_empty());
+    assert!(bands_vs_workholding(&path, &tool(), &wh, None, 0.01, Default::default()).is_empty());
 }
 
 #[test]

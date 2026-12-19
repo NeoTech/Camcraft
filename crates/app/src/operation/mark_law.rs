@@ -240,12 +240,12 @@ pub(super) fn mark_surface_into(
     part: bool,
     reread_deep: &mut dyn FnMut(&mut Vec<Warning>),
 ) -> Marked {
-    let law = verify::SolidLaw {
-        step: STEP,
+    let law = verify::SolidLaw::new(
+        STEP,
         // #864: less a coarse model's excess, while that is honest.
-        allow: verify::excess_floor_for(GOUGE_TOL, excess, file_tolerance).unwrap_or(GOUGE_TOL),
-        hole_walls: false,
-    };
+        verify::excess_floor_for(GOUGE_TOL, excess, file_tolerance).unwrap_or(GOUGE_TOL),
+        false,
+    );
     let budget = if budget.is_finite() { budget.max(0.0) } else { 0.0 };
     let is_gouge = |w: &Warning| matches!(w, Warning::Gouge { .. });
     // The edge against the part lowered by the budget. The stack's
