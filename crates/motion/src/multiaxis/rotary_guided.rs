@@ -50,6 +50,7 @@ use super::rotary_flow_pass::{CHORD_CAP, boxes_of};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_flow_unwrap::{self, TAU};
 use super::rotary_guided_band::{Band, Tally};
+use super::rotary_guided_extent::{radius_within, span};
 use super::rotary_guided_family::{Field, family};
 use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
@@ -117,6 +118,8 @@ pub struct RotaryGuidedParams<'a> {
     /// pass whose ball-centre radius lies within it are cut, and a
     /// re-entry takes a Lift link (#6466). `None`: no limit.
     pub radial_band: Option<(f64, f64)>,
+    /// The tangential lead where a Lift hop joins a pass (#6762, `Leads`).
+    pub pass_lead: super::rotary_lead::RotaryLead,
 }
 
 impl RotaryGuidedParams<'_> {
@@ -133,40 +136,9 @@ impl RotaryGuidedParams<'_> {
             climb: self.climb,
             link_style: RotaryLinkStyle::Lift,
             lateral_shift: self.lateral_shift,
-            // #6762: Rotary Guided takes the shared lead in its own slice.
             pass_lead: super::rotary_lead::RotaryLead::None,
         }
     }
-}
-
-/// The station of `q` along the axis.
-fn along(ax: &Axis, q: Point3) -> f64 {
-    (q - ax.origin).dot(ax.dir)
-}
-
-/// The axial span of a mesh's vertices, when it has one.
-fn span(ax: &Axis, t: &[Triangle]) -> Option<(f64, f64)> {
-    let (lo, hi) = t
-        .iter()
-        .flat_map(|f| [f.a, f.b, f.c])
-        .map(|q| along(ax, q))
-        .filter(|s| s.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| (l.min(s), h.max(s)));
-    (lo <= hi).then_some((lo, hi))
-}
-
-/// The largest vertex radius of the facets whose axial span meets
-/// `[a, b]`.
-fn radius_within(ax: &Axis, facets: &[Triangle], a: f64, b: f64) -> f64 {
-    let mut out = 0.0f64;
-    for f in facets {
-        let s = [along(ax, f.a), along(ax, f.b), along(ax, f.c)];
-        if s.iter().copied().fold(f64::INFINITY, f64::min) > b || s.iter().copied().fold(f64::NEG_INFINITY, f64::max) < a {
-            continue;
-        }
-        out = out.max(rotary_flow_unwrap::mesh_radius(ax, std::slice::from_ref(f)));
-    }
-    out
 }
 
 /// The refusals of this kind's own numbers and of a tilted pose.
@@ -201,7 +173,7 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
     if p.max_passes == Some(0) {
         return Err(GenError::Invalid(format!("{KIND} needs a pass cap of at least 1")));
     }
-    Ok(())
+    p.pass_lead.validate(KIND)
 }
 
 /// The Rotary Guided program over `facets` about the stated axis `ax`:
@@ -317,10 +289,11 @@ pub fn rotary_guided(
         links: p.links,
         climb: p.climb,
         hop,
+        lead: (p.pass_lead, super::rotary_lead::Body::of(p.tool)),
         tol,
         band: &band,
     };
-    let Linked { last, capped, lone, splits, top, notes: link_notes, stops } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
+    let Linked { last, capped, lone, splits, top, notes: mut link_notes, stops, leads } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
         return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
             "{KIND} found no solid station under its passes - the area holds only air"
@@ -328,7 +301,7 @@ pub fn rotary_guided(
     };
     // The exit feeds out along the last radial to clearance (#6323's
     // law): the last centre stands under stock never cut there.
-    emit.retract(l, p.clearance)?;
+    link_notes.extend(super::rotary_guided_link::exit(leads, &mut emit, l, p.clearance)?);
     let mut notes: Vec<String> = shift_note_as(KIND, p.lateral_shift).into_iter().collect();
     let gaps = band.span.gaps(&fam.offs);
     let spread = if fam.uniform {
