@@ -22,7 +22,10 @@ pub(crate) struct SettingValues {
     pub(crate) ai_offline_only: bool,
     pub(crate) check_for_updates: bool,
     pub(crate) regenerate_linked: bool,
+    pub(crate) debug_v2_paths: bool,
+    pub(crate) debug_op_graph: bool,
     pub(crate) viewport_toolbar: Option<Vec<String>>,
+    pub(crate) mouse_mapping: Option<String>,
     pub(crate) cadmpeg: Option<Option<String>>,
 }
 

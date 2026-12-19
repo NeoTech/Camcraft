@@ -31,6 +31,8 @@ mod f0_do_not_touch_finish3d;
 mod f0_do_not_touch_project;
 #[path = "../docs_troubleshooting.rs"]
 mod f0_docs_troubleshooting;
+#[path = "../document_copy.rs"]
+mod f0_document_copy;
 #[path = "../doosan_dnm_a_state.rs"]
 mod f0_doosan_dnm_a_state;
 #[path = "../drill_prior_kinds.rs"]
@@ -203,6 +205,8 @@ mod f0_holder_library;
 mod f0_holder_reference;
 #[path = "../hole_feed_rating.rs"]
 mod f0_hole_feed_rating;
+#[path = "../hole_kind_pick_door.rs"]
+mod f0_hole_kind_pick_door;
 #[path = "../hole_wall_flats.rs"]
 mod f0_hole_wall_flats;
 #[path = "../hole_wall_pins.rs"]

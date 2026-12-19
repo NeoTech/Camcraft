@@ -308,6 +308,6 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         Cmd::View => Some(Icon::Panels),
         Cmd::Theme => Some(Icon::Theme),
         // Menu and keyboard only (#4484): no ribbon cell, no glyph.
-        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
+        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Measure | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
     }
 }

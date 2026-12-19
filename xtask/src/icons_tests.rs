@@ -90,10 +90,10 @@ fn committed_icon_pngs_match_their_svg_masters() {
 fn the_legacy_and_semantic_masters_keep_one_complete_inventory() {
     let root = crate::root();
     let slots = icons::inventory(&root).expect("icon inventory");
-    assert_eq!(slots.len(), 115);
+    assert_eq!(slots.len(), 109);
     assert_eq!(
         slots.iter().filter(|slot| !slot.colour).count(),
-        85,
+        79,
         "the remaining slots keep their mono fallback"
     );
     let semantic = slots
@@ -104,11 +104,11 @@ fn the_legacy_and_semantic_masters_keep_one_complete_inventory() {
     assert_eq!(semantic.len(), 30, "the #6646 pilot stays bounded");
     let legacy = crate::icon_legacy::masters(&root, &semantic).expect("legacy inventory");
     assert!(
-        legacy.len() >= 80,
+        legacy.len() >= 74,
         "the legacy lint and drift path lost its masters"
     );
     assert!(
-        semantic.len() + legacy.len() >= 110,
+        semantic.len() + legacy.len() >= 104,
         "the registered SVG set is incomplete"
     );
 }

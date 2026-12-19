@@ -30,12 +30,6 @@ Setup	tree-setup	icon-setup	colour	base	assets/ui/svg/tree-setup.svg	assets/ui/t
 Stock	tree-stock	icon-stock	colour	base	assets/ui/svg/tree-stock.svg	assets/ui/tree-stock.png	assets/ui/icon-variants/dark/tree-stock.png	assets/ui/icon-variants/light/tree-stock.png	assets/ui/icon-variants/roles/tree-stock.png
 WorkOffset	tree-wcs	icon-work-offset	colour	base	assets/ui/svg/tree-wcs.svg	assets/ui/tree-wcs.png	assets/ui/icon-variants/dark/tree-wcs.png	assets/ui/icon-variants/light/tree-wcs.png	assets/ui/icon-variants/roles/tree-wcs.png
 WorkOffset	tree-wcs	icon-work-offset	colour	small	assets/ui/svg/small/tree-wcs.svg	assets/ui/icon-variants/small/mono/tree-wcs.png	assets/ui/icon-variants/small/dark/tree-wcs.png	assets/ui/icon-variants/small/light/tree-wcs.png	assets/ui/icon-variants/small/roles/tree-wcs.png
-SecFeeds	sec-feeds	icon-sec-feeds	mono-only	base	assets/ui/svg/sec-feeds.svg	assets/ui/sec-feeds.png	-	-	-
-SecGeometry	sec-geometry	icon-sec-geometry	mono-only	base	assets/ui/svg/sec-geometry.svg	assets/ui/sec-geometry.png	-	-	-
-SecHeights	sec-heights	icon-sec-heights	mono-only	base	assets/ui/svg/sec-heights.svg	assets/ui/sec-heights.png	-	-	-
-SecLeads	sec-leads	icon-sec-leads	mono-only	base	assets/ui/svg/sec-leads.svg	assets/ui/sec-leads.png	-	-	-
-SecMachine	sec-machine	icon-sec-machine	mono-only	base	assets/ui/svg/sec-machine.svg	assets/ui/sec-machine.png	-	-	-
-SecPasses	sec-passes	icon-sec-passes	mono-only	base	assets/ui/svg/sec-passes.svg	assets/ui/sec-passes.png	-	-	-
 ToolBallNose	tool-ball-nose	icon-tool-ball-nose	mono-only	base	assets/ui/svg/tool-ball-nose.svg	assets/ui/tool-ball-nose.png	-	-	-
 ToolBoringBar	tool-boring-bar	icon-tool-boring-bar	mono-only	base	assets/ui/svg/tool-boring-bar.svg	assets/ui/tool-boring-bar.png	-	-	-
 ToolBullNose	tool-bull-nose	icon-tool-bull-nose	mono-only	base	assets/ui/svg/tool-bull-nose.svg	assets/ui/tool-bull-nose.png	-	-	-
