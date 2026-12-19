@@ -123,7 +123,10 @@ impl ChainSolver {
         let u = normalize_finite(axis, "part tool axis")?;
         let turn = self.chain.turn_index();
         let tilt = 1 - turn;
+        // At the pole the turn is free: it keeps the modal angle, or the nearest angle in travel.
+        // The tilt is solved for that held turn, so the posed axis is within the pole tolerance.
         let hold_cmd = self.modal.map_or(0.0, |m| m[turn]);
+        let hold_cmd = self.chain.rotaries[turn].travel.map_or(hold_cmd, |(lo, hi)| hold_cmd.clamp(lo, hi));
         let cands = orient_candidates(&self.chain, u, self.phi_of(turn, hold_cmd))?;
 
         let reference = self.modal.unwrap_or([0.0, 0.0]);
@@ -136,8 +139,7 @@ impl ChainSolver {
             for i in 0..2 {
                 let r = &self.chain.rotaries[i];
                 per_axis[i] = if cand.at_pole && i == turn {
-                    // At the pole the turn is free: keep the hold, or the nearest angle in travel.
-                    vec![r.travel.map_or(hold_cmd, |(lo, hi)| hold_cmd.clamp(lo, hi))]
+                    vec![hold_cmd]
                 } else {
                     turns(self.command_of(i, cand.phi[i]), r.travel, self.modal.map(|m| m[i]))
                 };
