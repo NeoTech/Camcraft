@@ -148,6 +148,21 @@ fn absent_keeps_every_path_and_stamp_and_an_rpm_with_the_pass_off_is_inert() {
     assert_eq!((off.moves, off.spindle), (inert.moves, inert.spindle), "an inert rpm changes nothing");
 }
 
+/// The rpm and the stepdown stand side by side in the digest: the same
+/// number in one or in the other is two different operations.
+#[test]
+fn an_rpm_and_a_stepdown_of_the_same_number_have_their_own_stamps() {
+    let (world, mut h) = document();
+    let mut op = operation_with(&world, &mut h, params(true, Some(5.0)));
+    let rpm = stamp(&world, &op);
+    op.params = params(true, None);
+    let OpParams::Finish3D { stepdown, .. } = &mut op.params else {
+        panic!("expected the 3D Finish seed");
+    };
+    *stepdown = Some(5.0);
+    assert_ne!(rpm, stamp(&world, &op), "a rpm of 5 is not a stepdown of 5");
+}
+
 #[test]
 fn an_rpm_outside_the_machines_range_is_refused_by_name_at_generate() {
     let (world, mut h) = document();

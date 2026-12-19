@@ -52,6 +52,14 @@ Adding the hook to the other posts is a per-dialect follow-up.
 range is refused at generate time (`collect_job`), and the program's machine
 check (mounted and default machine) holds the post with the same words.
 
+**5a. The holder tilt (#5623), added at the merge of `main` by `m3-jay`
+(account `mkinney`), 2026-12-19.** The holder tilt runs after the changes are
+placed, and a lean builds a new path from fresh moves. That path starts with
+no change, so the pass would run at the tool's speed without a message. A
+lean of a path with a spindle change is refused by name; a path that stays
+upright keeps its changes. Dropped: to carry the changes onto the leaned
+moves, which needs its own tests of the posted 5-axis program.
+
 **6. Not in this slice.** The CL text (`.cl`) has no spindle-change line; it
 refuses a path with one by name rather than drop it. The egui page has no
 "Boundary rpm" row yet: the field is set through `edit_operation` /

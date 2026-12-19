@@ -170,6 +170,15 @@ pub fn upright_tilt(
     if !leaned {
         return Ok(path.clone());
     }
+    // #6684: the posed path is built from fresh moves, so a spindle change
+    // would be lost without a word: refused by name.
+    if !path.spindle.is_empty() {
+        return Err(GenError::Invalid(
+            "the holder tilt must lean the tool, and a leaned path cannot change the spindle speed inside the \
+             operation - clear the boundary pass rpm, use a longer tool, or turn the holder tilt off"
+                .into(),
+        ));
+    }
     for p in poses.iter_mut().filter(|p| p.is_none()) {
         *p = Some(UP);
     }

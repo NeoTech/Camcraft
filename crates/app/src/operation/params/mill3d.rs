@@ -249,9 +249,10 @@ impl OpParams {
                         None => h.write_u8(0),
                     }
                     // #6684: only a stated rpm digests, so every pass
-                    // at the tool's speed keeps its stamp.
+                    // at the tool's speed keeps its stamp. Its tag is its
+                    // own: 0x53 is the stepdown's, which follows it.
                     if let Some(r) = boundary_rpm {
-                        h.write_u8(0x53);
+                        h.write_u8(0x55);
                         w(h, *r);
                     }
                 }

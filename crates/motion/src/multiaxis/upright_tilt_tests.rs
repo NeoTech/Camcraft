@@ -6,7 +6,7 @@
 //! three classes are pinned at the end: the turn out of air, the run's
 //! start point, and the rate of the whole axis.
 
-use crate::cl::{Move, MoveKind, Toolpath};
+use crate::cl::{Move, MoveKind, SpindleChange, Toolpath};
 use crate::geometry::{Point3, Triangle};
 
 use super::super::avoid::{flute_hits_at, shank_hits_at, Shank};
@@ -97,6 +97,24 @@ fn beside_a_wall_the_tool_leans_the_least_that_clears_about_the_ball_centre() {
         assert!(clear(c, a, &facets), "the pose clears at {t:.2} deg");
         assert!(!clear(c, pose_of(t - 0.5, -90f64.to_radians()), &facets), "{t:.2} deg is within half a degree of the least");
     }
+}
+
+/// #6684: a lean builds new moves, so a spindle change inside the path
+/// would be lost: it refuses by name. A path that stays upright keeps it.
+#[test]
+fn a_lean_refuses_a_spindle_change_and_an_upright_path_keeps_it() {
+    let facets = floor_and_wall(30.0);
+    let with_change = |tips: &[Point3]| {
+        let mut t = path(tips);
+        t.spindle = vec![SpindleChange::before(&t.moves, 1, Some(9000.0)).expect("a change before the cut")];
+        t
+    };
+    let leans = [p(-20.0, -20.0, 0.0), p(-20.0, 15.0, 0.0), p(20.0, 15.0, 0.0)];
+    assert!(upright_tilt(&path(&leans), &facets, R, &TOOL, 30.0, INSET).is_ok(), "the case: it leans without a change");
+    let err = upright_tilt(&with_change(&leans), &facets, R, &TOOL, 30.0, INSET).unwrap_err().to_string();
+    assert!(err.contains("holder tilt") && err.contains("clear the boundary pass rpm"), "{err}");
+    let upright = with_change(&[p(-20.0, -20.0, 0.0), p(20.0, -20.0, 0.0)]);
+    assert_eq!(upright_tilt(&upright, &facets, R, &TOOL, 30.0, INSET).unwrap(), upright, "the change stays on its move");
 }
 
 #[test]
