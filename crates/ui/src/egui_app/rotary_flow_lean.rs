@@ -40,7 +40,10 @@ pub(crate) const LEAN_OFF: &str = "off while a lateral shift is set: lean or shi
 /// The line under the rows of a project that states both.
 pub(crate) const BOTH: &str = "lead/lag and shift both set: generate refuses this - set one of them to 0";
 
-/// The lateral shift row and its reason line.
+/// The lateral shift row and its reason line. The page draws this row
+/// through here and nowhere else: the hint is the line `multiaxis_page`
+/// held before #7342, plus the one-rotary note, so a page that also drew
+/// its own "Lateral shift" row would bind two fields to one value.
 pub(super) fn shift_row(ui: &mut Ui, u: Unit, shift: &mut f64, lead: f64, lag: f64) {
     let lock = lean_lock(lead, lag, *shift);
     ui.add_enabled_ui(!lock.shift_off, |ui| prop_row(ui, "Lateral shift", |ui| num(ui, u, shift)));

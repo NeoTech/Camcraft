@@ -8,6 +8,7 @@
 //! kind's own module names its sources); no vendor material or text.
 
 use super::fields::*;
+use camcraft_app::operation::{AutoField, OpType, SeedInputs, auto_seed};
 
 /// #7409: the radial stock to leave of the rotary ball kinds (Rotary
 /// Parallel, Rotary Flow, Rotary Guided), one row for all three.
@@ -17,8 +18,10 @@ pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
 }
 
 /// #7470: Rotary Flow's radial stepdown and the cap on its levels.
-pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>) {
-    auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0, |ui, s| num(ui, u, s));
+pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, kind: OpType, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>) {
+    // The seed is the law's, as every other Auto row's is (#6888): the row
+    // keeps #7470's own 1.0 mm, it just reads it from the law now.
+    auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", auto_seed(kind, AutoField::RotaryRadialStepdown, SeedInputs::new()), |ui, s| num(ui, u, s));
     hint(ui, "rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially. A level skips moves outside the stock and, with no lead or lag, the moves the level above already cut. Needs the setup's stock and the Lift link style");
     if stepdown.is_none() {
         *max_passes = None; // a cap caps the stepdown's levels only
@@ -65,6 +68,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
     let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let kind = params.kind();
     // The open draft's own stated rotation axis (#2772): the radial rows'
     // echo resolves about the same judged axis the generators turn about.
     // Read before the match - the arms borrow the draft's fields mutably.
@@ -98,6 +102,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             rotary_editor(
                 ui,
+                kind,
                 world,
                 op_ctx.as_deref(),
                 u,
@@ -151,6 +156,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             rotary_editor(
                 ui,
+                kind,
                 world,
                 op_ctx.as_deref(),
                 u,

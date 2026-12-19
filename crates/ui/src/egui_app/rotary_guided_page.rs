@@ -16,6 +16,7 @@ const WINDOW_SEED: [f64; 2] = [-10.0, 10.0];
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
+    let kind = params.kind();
     let OpParams::RotaryGuided {
         tolerance,
         stepover,
@@ -47,7 +48,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Lateral shift", |ui| num(ui, u, lateral_shift));
         hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X). Needs a stated axis; the heights stay the radial component");
         super::rotary_page::leave_row(ui, u, stock_to_leave);
-        auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
+        auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", auto_seed(kind, AutoField::Stepover, SeedInputs::new().tolerance(*tolerance)), |ui, s| {
             num(ui, u, s)
         });
         hint(ui, "Auto: from cusp height and tool by the scallop law. Stated: the largest distance between neighbouring passes' ball centres, at every station; the passes are spaced unevenly");

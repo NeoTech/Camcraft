@@ -26,6 +26,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
     let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let kind = params.kind();
     match params {
         OpParams::Drill {
             clearance_z,
@@ -90,7 +91,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 group(ui, LEVELS, None, |ui| {
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "drill.retract");
                     hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "drill.bottom");
-                    break_through_row(ui, u, break_through, &drill_default(u));
+                    break_through_row(ui, u, kind, break_through, &drill_default(u));
                     let lathe = setup_mount::kind_of_setup(world, op_ctx.as_deref()) == Kind::Lathe && cross.is_empty();
                     let idle = break_through_from_idle(lathe, bottom_z.is_some(), holes, cross, cycle, cx.tool);
                     break_through_from_row(ui, break_through_from, idle);
@@ -182,7 +183,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 group(ui, LEVELS, None, |ui| {
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "bore.retract");
                     hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "bore.bottom");
-                    break_through_row(ui, u, break_through, &drill_default(u));
+                    break_through_row(ui, u, kind, break_through, &drill_default(u));
                     if helical {
                         prop_row_hint(ui, "Helix pitch", "Z per turn of the helix", |ui| num(ui, u, stepdown));
                     } else {
@@ -248,7 +249,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "thread.retract");
                     hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "thread.bottom");
                     if !*external {
-                        break_through_row(ui, u, break_through, "one pitch");
+                        break_through_row(ui, u, kind, break_through, "one pitch");
                     }
                 });
             }
@@ -281,8 +282,8 @@ fn drill_default(u: Unit) -> String {
 /// #1557: how far past a through hole's floor the cut runs - the kind's
 /// default until stated; generation says it and refuses it below an
 /// unmodelled stock bottom.
-fn break_through_row(ui: &mut Ui, u: Unit, v: &mut Option<f64>, default: &str) {
-    auto_opt(ui, "Break-through", "Default", v, default, camcraft_app::drilling::THROUGH_CLEAR, |ui, x| num(ui, u, x));
+fn break_through_row(ui: &mut Ui, u: Unit, kind: OpType, v: &mut Option<f64>, default: &str) {
+    auto_opt(ui, "Break-through", "Default", v, default, auto_seed(kind, AutoField::BreakThrough, SeedInputs::new()), |ui, x| num(ui, u, x));
     hint(ui, "how far a through hole runs past the part bottom; checked against the stock bottom");
 }
 
