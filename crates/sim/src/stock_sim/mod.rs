@@ -191,7 +191,7 @@ pub use wall_anchor::{models_a_bevel, on_walls};
 pub use mark::{credit_marks, Mark};
 // The floor a mark must leave on the part's underside (#1595).
 pub use crate::verify::MARK_FLOOR;
-pub use cut_twin::{cell_cut, from_ordered_bits, ordered_bits, TileChord, TwinChord, TwinTool, TWIN_ULPS};
+pub use cut_twin::{cell_cut, from_ordered_bits, ordered_bits, TileChord, TwinChord, TwinTool, TWIN_TILT_ULPS, TWIN_ULPS, UP32};
 pub use cut_twin_work::{
     run_twin, run_twin_items_onto, twin_cut, twin_items, twin_refusal, twin_work, TwinItem, TwinWork, WorkItem,
     ARC_TWIN_SAG_CELLS, TWIN_MAX_CELLS_PER_CHORD,
@@ -206,6 +206,7 @@ pub use field_floor::{ColumnSpan, FloorRead};
 pub use field_batch::CutStats;
 pub use field_blade::{LatheProfile, CROWN_SAG_TOL};
 pub use field_cut::SdfTool;
+pub use field_undercut::undercut_layer_pieces;
 pub use field_lathe::{LatheAxis, MERIDIAN_TOL};
 pub use lathe_plan::LathePlan;
 pub use rotary_slice::{rotary_pose_tol, simulate_rotary_slice};

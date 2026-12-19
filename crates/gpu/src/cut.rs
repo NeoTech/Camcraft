@@ -53,6 +53,10 @@ pub const KIND_TAPER: u32 = 2;
 pub const KIND_DRILL: u32 = 3;
 pub const KIND_BULL: u32 = 4;
 pub const KIND_SHANKED: u32 = 5;
+pub const KIND_DOVE: u32 = 6;
+
+/// The upright tool axis.
+pub const CUT_UP: [f32; 3] = [0.0, 0.0, 1.0];
 
 /// One unit of kernel work: one chord against one brick.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -76,6 +80,9 @@ pub struct CutItem {
     pub corner: f32,
     /// Shank length above the center (shanked ball); `0` otherwise.
     pub shank: f32,
+    /// The unit tool axis (#2628 S4): exactly [`CUT_UP`] upright, which
+    /// keeps the upright laws bit for bit.
+    pub axis: [f32; 3],
     /// The brick origin's lattice offset in cells (may be negative
     /// when the brick starts before the lattice).
     pub base: [i32; 3],
@@ -133,6 +140,10 @@ impl CutItem {
         if !extra_ok {
             return Err(bad(format!("item {n} has the cot {}, corner {} and shank {}: not tool sizes", self.cot, self.corner, self.shank)));
         }
+        let len2: f32 = self.axis.iter().map(|v| v * v).sum();
+        if !(self.axis.iter().all(|v| v.is_finite()) && (len2 - 1.0).abs() <= 1e-5) {
+            return Err(bad(format!("item {n} has the axis {:?}: not a unit direction", self.axis)));
+        }
         match self.kind {
             KIND_FLAT if self.flank <= 0.0 => return Err(bad(format!("item {n} is a flat end mill with no flank"))),
             KIND_TAPER | KIND_DRILL if self.cot <= 0.0 => return Err(bad(format!("item {n} is a taper or drill with no cone"))),
@@ -144,7 +155,22 @@ impl CutItem {
                 )));
             }
             KIND_SHANKED if self.shank <= 0.0 => return Err(bad(format!("item {n} is a shanked ball with no shank"))),
-            KIND_FLAT | KIND_BALL | KIND_TAPER | KIND_DRILL | KIND_BULL | KIND_SHANKED => {}
+            // the rules of `field_solid::tool_kind`: the corner arc ends
+            // under the flank's top, and the head's top radius, its corner
+            // arc included (a rounded head is wider at the top than the
+            // sharp cone of the same slope), stays open
+            KIND_DOVE
+                if !(self.flank > 0.0
+                    && self.corner <= self.r
+                    && self.corner * (1.0 + self.cot / 1.0_f32.hypot(self.cot)) <= self.flank + 1e-6
+                    && self.r - self.corner + self.corner * (1.0_f32.hypot(self.cot) + self.cot) - self.flank * self.cot > 0.0) =>
+            {
+                return Err(bad(format!(
+                    "item {n} is a dovetail of radius {}, slope {}, corner {} and flank {}: not a head that narrows to a top",
+                    self.r, self.cot, self.corner, self.flank
+                )));
+            }
+            KIND_FLAT | KIND_BALL | KIND_TAPER | KIND_DRILL | KIND_BULL | KIND_SHANKED | KIND_DOVE => {}
             k => return Err(bad(format!("item {n} has the tool code {k}: not a tool the kernel cuts"))),
         }
         for (a, dim) in dims.into_iter().enumerate() {
