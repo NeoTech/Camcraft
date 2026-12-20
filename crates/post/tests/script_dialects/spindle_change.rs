@@ -138,7 +138,7 @@ fn the_dump_refuses_a_change_off_its_move_by_name() {
     let records = dump(&t, &d);
     assert!(spindle_records(&records).is_empty(), "{records:?}");
     assert!(
-        records.iter().any(|r| matches!(r, Record::Warn { text } if text == "operation Finish: its spindle speed changes do not sit on their moves - refused; generate it again")),
+        records.iter().any(|r| matches!(r, Record::Warn { text, .. } if text == "operation Finish: its spindle speed changes do not sit on their moves - refused; generate it again")),
         "{records:?}"
     );
 }

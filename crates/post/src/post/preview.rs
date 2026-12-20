@@ -48,6 +48,7 @@ function onThcOff() {}
 function onThcOn() {}
 function onSignalOn() {}
 function onSignalOff() {}
+function onTorchDwell() {}
 function onComment() {}
 function onClose() {}
 "#;

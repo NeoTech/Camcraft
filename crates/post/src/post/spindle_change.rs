@@ -51,6 +51,7 @@ pub(super) fn trusted<'t>(t: &'t Toolpath, op_name: &str, out: &mut Vec<Record>)
     }
     out.push(Record::Warn {
         text: format!("operation {op_name}: its spindle speed changes do not sit on their moves - refused; generate it again"),
+        info: None,
     });
     &[]
 }
@@ -60,7 +61,7 @@ pub(super) fn trusted<'t>(t: &'t Toolpath, op_name: &str, out: &mut Vec<Record>)
 pub(super) fn record(c: &SpindleChange, section_rpm: f64, op_name: &str) -> Record {
     match c.rpm.unwrap_or(section_rpm) {
         rpm if rpm.is_finite() && rpm > 0.0 => Record::Spindle { rpm },
-        rpm => Record::Warn { text: format!("operation {op_name}: a spindle change back to {rpm} rpm is not a speed - refused") },
+        rpm => Record::Warn { text: format!("operation {op_name}: a spindle change back to {rpm} rpm is not a speed - refused"), info: None },
     }
 }
 
