@@ -60,23 +60,25 @@ pub fn effective_setup(world: &World, entity: &Entity) -> Option<String> {
     setup::effective(world, declared_setup(world, entity).as_deref())
 }
 
-/// Every operation AND entry in list order: setup rank, then position,
+/// Every operation AND entry in list order: setup rank, then the marking
+/// pass ahead of the rest (#1447; an entry is never one), then position,
 /// then key - `setup::operation_order`'s exact sort, entries included.
 /// On a document without entries it IS that order.
 #[must_use]
 pub fn sequence(world: &World) -> Vec<(String, Entity)> {
     let order = setup::names(world);
-    let mut rows: Vec<(usize, u32, String, Entity)> = model::named_entities(world)
+    let mut rows: Vec<((usize, u8, u32), String, Entity)> = model::named_entities(world)
         .into_iter()
         .filter(|(_, e)| is_sequenced(world, e))
         .map(|(n, e)| {
             let declared = declared_setup(world, &e);
             let position = model::operation_meta_of(world, &e).order.unwrap_or(u32::MAX);
-            (setup::rank(&order, declared.as_deref()), position, n, e)
+            let phase = crate::marking_first::run_phase(world, &e);
+            ((setup::rank(&order, declared.as_deref()), phase, position), n, e)
         })
         .collect();
-    rows.sort_by_key(|(r, position, _, _)| (*r, *position)); // stable: key order breaks ties
-    rows.into_iter().map(|(_, _, n, e)| (n, e)).collect()
+    rows.sort_by_key(|(key, _, _)| *key); // stable: key order breaks ties
+    rows.into_iter().map(|(_, n, e)| (n, e)).collect()
 }
 
 /// The list row's words for an entry's action.

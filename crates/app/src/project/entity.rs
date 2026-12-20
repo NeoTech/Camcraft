@@ -451,6 +451,10 @@ pub struct OperationDto {
     /// non-empty blocks posting until reviewed and cleared.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs_review: Vec<String>,
+    /// A jet op's marking pass (#1447); absent reads false. A file that
+    /// states one steps to v104 (`marking_version.rs`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marking: bool,
     pub tool: String,
     pub src: SrcDto,
     pub params: ParamsDto,

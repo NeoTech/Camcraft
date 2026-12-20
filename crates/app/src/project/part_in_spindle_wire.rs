@@ -92,7 +92,9 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let manual = super::manual_load_version::written(spindle, holds_manual_load);
     // #6137: a tool that states a maximum chip load steps above it (v103).
     let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
-    super::max_chip_load_version::written(manual, holds_chip_load)
+    let chip = super::max_chip_load_version::written(manual, holds_chip_load);
+    // #1447: a jet op's marking pass steps above it (v104).
+    super::marking_version::written(chip, super::marking_version::holds_marking(entities))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any
