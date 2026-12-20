@@ -198,25 +198,27 @@ pub fn rank(order: &[String], declared: Option<&str>) -> usize {
     }
 }
 
-/// Every operation in program order: setup rank, then explicit position,
-/// then stable key. Older operations without a position retain name order. THE
+/// Every operation in program order: setup rank, then the marking pass
+/// ahead of the cuts (#1447, `marking_first::run_phase`), then explicit
+/// position, then stable key. Older operations without a position retain name order. THE
 /// sequence - see the module header; `posting::program_ops`,
 /// `rest::ahead_of`, `stock_sim::simulate_document`,
 /// `machine::check_document` and `RegenerateAll` all walk this.
 #[must_use]
 pub fn operation_order(world: &World) -> Vec<(String, flecs_ecs::prelude::Entity)> {
     let order = names(world);
-    let mut ops: Vec<(usize, u32, String, flecs_ecs::prelude::Entity)> = model::named_entities(world)
+    let mut ops: Vec<((usize, u8, u32), String, flecs_ecs::prelude::Entity)> = model::named_entities(world)
         .into_iter()
         .filter(|(_, e)| model::is_operation(world, e))
         .map(|(n, e)| {
             let declared = model::operation_of(world, &e).and_then(|o| o.setup);
             let position = model::operation_meta_of(world, &e).order.unwrap_or(u32::MAX);
-            (rank(&order, declared.as_deref()), position, n, e)
+            let phase = crate::marking_first::run_phase(world, &e);
+            ((rank(&order, declared.as_deref()), phase, position), n, e)
         })
         .collect();
-    ops.sort_by_key(|(r, position, _, _)| (*r, *position)); // stable: key order breaks ties
-    ops.into_iter().map(|(_, _, n, e)| (n, e)).collect()
+    ops.sort_by_key(|(key, _, _)| *key); // stable: key order breaks ties
+    ops.into_iter().map(|(_, n, e)| (n, e)).collect()
 }
 
 /// Does an operation with this declared setup machine in `target`? The

@@ -704,6 +704,9 @@ pub struct OperationMeta {
     pub label: Option<String>,
     pub order: Option<u32>,
     pub needs_review: Vec<String>,
+    /// A marking pass (#1447): a jet op that runs before every cut of its
+    /// setup (`marking_first`). Only a jet kind may carry it.
+    pub marking: bool,
 }
 
 /// A standalone Pause or Home entry in the operation list (#155): an

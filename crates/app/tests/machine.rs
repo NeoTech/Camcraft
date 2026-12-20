@@ -60,6 +60,9 @@ mod laser_lead_plan;
 // #5858: the Laser Profile over a directly prepared profile.
 #[path = "machine/laser_prepared.rs"]
 mod laser_prepared;
+// #1447: a Laser Profile's marking pass runs and posts before the cuts.
+#[path = "machine/laser_marking_first.rs"]
+mod laser_marking_first;
 // #3406: part-in-spindle mode and table tool stations on a mill.
 #[path = "machine/part_in_spindle.rs"]
 mod part_in_spindle;

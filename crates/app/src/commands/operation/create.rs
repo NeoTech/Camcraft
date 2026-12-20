@@ -216,7 +216,7 @@ impl CreateOperation {
             .map_or_else(Default::default, |m| crate::operation::CoolantMode::machine_default(&m.coolants));
         let cmd = CreateOperation {
             name: name.to_string(),
-            meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new() },
+            meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new(), marking: false },
             reordered,
             operation: Operation {
                 tool: tool.to_string(),
@@ -313,7 +313,7 @@ impl PasteOperation {
         Ok(Self {
             name: name.to_owned(),
             operation,
-            meta: OperationMeta { label: None, order: Some(order), needs_review },
+            meta: OperationMeta { label: None, order: Some(order), needs_review, marking: false },
             reordered,
         })
     }

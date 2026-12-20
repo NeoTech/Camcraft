@@ -22,6 +22,8 @@ mod generate;
 mod geometry;
 mod spindle_gate;
 mod meta;
+// #1447: a jet op's marking pass.
+mod marking;
 // #6883: the params patch of the create and edit doors.
 pub(crate) mod params_patch;
 mod recipe;
@@ -44,5 +46,6 @@ pub use geometry::SetOperationGeometry;
 pub(crate) use geometry::valid_pick;
 pub use record_failure::{record_refusal, GenRead, RecordGenerationFailure};
 pub use meta::{MarkOperationReviewed, RenameOperation, ReorderOperation};
+pub use marking::SetOperationMarking;
 pub use recipe::ApplyCutRecipe;
 pub use setup_order::ReorderSetup;
