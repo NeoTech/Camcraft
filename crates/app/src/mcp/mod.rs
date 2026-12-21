@@ -86,6 +86,8 @@ mod order_tools;
 // #1447: a jet op's marking pass.
 mod marking_tool;
 mod program_entry_tools;
+// #6133: suppress / unsuppress an operation, as the GUI's right-click row.
+mod op_suppress_tools;
 // #3012: pattern folders (linear and grid copies at the post).
 mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
@@ -105,6 +107,8 @@ mod post_options_tools;
 mod output_schemas;
 mod post_tools;
 mod post_offer_view;
+// #6885: what a machine mount leaves unfit, in the `load_machine` answer.
+mod switch_findings_view;
 // #7729: the controller's probe log, imported onto its probe operation.
 mod probe_import_tools;
 // #3915: what a re-import moved, in the `import_model` answer.
