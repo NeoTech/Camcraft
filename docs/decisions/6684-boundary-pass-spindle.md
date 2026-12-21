@@ -1,6 +1,6 @@
 ## #6684 - 3D Finish boundary pass: its own spindle speed
 
-Decided unattended by the issue worker `dank/main/worker-6684` (account
+Decided unattended by the issue worker (account
 `sn3ro`), 2026-12-17. Builds on #5591 (the pass and its feed).
 
 **1. The change is a CL record keyed to a move, with a witness point.**
@@ -52,7 +52,7 @@ Adding the hook to the other posts is a per-dialect follow-up.
 range is refused at generate time (`collect_job`), and the program's machine
 check (mounted and default machine) holds the post with the same words.
 
-**5a. The holder tilt (#5623), added at the merge of `main` by `m3-jay`
+**5a. The holder tilt (#5623), added at the merge of `main` by a contributor agent
 (account `mkinney`), 2026-12-19.** The holder tilt runs after the changes are
 placed, and a lean builds a new path from fresh moves. That path starts with
 no change, so the pass would run at the tool's speed without a message. A
