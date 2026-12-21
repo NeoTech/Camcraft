@@ -370,7 +370,7 @@ pub(super) fn stitch(mut a: Toolpath, mut b: Toolpath) -> Toolpath {
     }
     // #6684: the added path's spindle changes keep their moves.
     a.spindle.extend(b.spindle.into_iter().map(|c| crate::cl::SpindleChange { at: c.at.saturating_add(base), ..c }));
-    a.skipped = a.skipped.saturating_add(b.skipped);
+    a.skipped = a.skipped.saturating_add(b.skipped); a.take_lost(b.lost); // #7072: both marks ride the join
     a
 }
 

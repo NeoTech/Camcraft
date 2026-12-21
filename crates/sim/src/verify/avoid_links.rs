@@ -46,8 +46,7 @@ pub fn elevate_rapid_links(
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
-            spindle: Vec::new(),
+            skipped: 0, lost: Vec::new(), spindle: Vec::new(),
         };
         let hits = match padded.hits_named(&seg_only, AVOID_VERIFY_TOL) {
             Ok(h) => h,

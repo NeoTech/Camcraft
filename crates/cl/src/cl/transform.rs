@@ -310,7 +310,7 @@ fn map_path(tp: &Toolpath, r: &Rigid) -> Result<Toolpath, TransformError> {
     let breaks = map_breaks(tp, r, &mut notes);
     let moves: Vec<_> = moves;
     let spindle = super::spindle::carried(&tp.spindle, &tp.moves, &moves);
-    checked(Toolpath { moves, cycles, notes, comps, threads: Vec::new(), probes: Vec::new(), breaks, plasma: tp.plasma.clone(), skipped: tp.skipped, spindle })
+    checked(Toolpath { moves, cycles, notes, comps, threads: Vec::new(), probes: Vec::new(), breaks, plasma: tp.plasma.clone(), skipped: tp.skipped, lost: tp.lost.clone(), spindle })
 }
 
 fn map_breaks(tp: &Toolpath, r: &Rigid, notes: &mut Vec<String>) -> Vec<EdgeBreak> {
