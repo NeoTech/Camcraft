@@ -52,14 +52,17 @@ merged earlier (PR #5339).
    `set_operation_coolant`. A paste does not copy the flag:
    `PasteOperation` copies the op and not its meta, as it already does for
    the label. This slice adds no UI checkbox.
-5. **File format: the conditional v104 step.** Without a version, an old
+5. **File format: the conditional v105 step.** Without a version, an old
    reader would ignore the unknown key, post the cuts first and lose the flag
    on the next save. So a file with a marking pass is written at
-   `MARKING_PROJECT_VERSION` (104), above #6137's v103, in the
-   `max_chip_load_version.rs` pattern. A file without one keeps the version
-   it had. No golden file changes and no existing file changes. This build
-   reads v104 natively. A compile-time assert stops the build if
-   `PROJECT_VERSION` moves away from 88.
+   `MARKING_PROJECT_VERSION` (105), above #7882's v104 (contour tab
+   positions), in the `max_chip_load_version.rs` pattern. A file that holds
+   both a marking pass and stated tab positions is written at v105. A file
+   without a marking pass keeps the version it had. No golden file changes
+   and no existing file changes. This build reads v105 natively. A
+   compile-time assert stops the build if `PROJECT_VERSION` moves away from
+   88. (The PR first took v104; #7956 took it on main first, so the step
+   moved to v105.)
 
 **Why not a field on each op struct.** Three structs, three DTOs, and every
 struct literal (tests and UI) would need the field. Nothing in the motion

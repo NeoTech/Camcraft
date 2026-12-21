@@ -1,7 +1,8 @@
 //! #1447: marking first - a Laser Profile flagged as a marking pass runs,
 //! and posts, before a cut that stands ahead of it in the list; the flag
 //! is one undo step, its refusals name the op, and it survives a save and
-//! reopen at the v104 file step (a file without one keeps its version).
+//! reopen at the v105 file step (a file without one keeps its version),
+//! also beside #7882's v104 tab positions.
 //! Commands that pin positions count them without the phase, a move across
 //! the marking line is refused by name, and a refused load keeps the world.
 //!
@@ -11,7 +12,7 @@
 //! Gate map (#1447): covers app::marking_first, app::setup::operation_order
 //! and app::program_entry::sequence (the marking phase),
 //! app::commands::operation::marking (SetOperationMarking),
-//! app::project::marking_version (MARKING_PROJECT_VERSION),
+//! app::project::marking_version (MARKING_PROJECT_VERSION, over CONTOUR_TAB_PROJECT_VERSION),
 //! app::program_entry::positions, app::commands::operation::meta
 //! (ReorderOperation), app::project::refuse_before_land.
 
@@ -26,6 +27,8 @@ use camcraft_app::schema::Operation;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::units::{self, Unit};
+use camcraft_app::geo2d::Point2;
+use camcraft_app::path_picks::PathPick;
 use camcraft_app::{model, posting, program_entry, project, setup};
 use camcraft_tools::laser::laser_tool;
 
@@ -87,7 +90,7 @@ fn a_marking_pass_posts_before_the_cut_that_stands_ahead_of_it() {
 }
 
 #[test]
-fn the_flag_is_refused_by_name_and_survives_a_save_at_v104() {
+fn the_flag_is_refused_by_name_and_survives_a_save_at_v105() {
     let (world, mut h) = cut_then_mark();
     let plain: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("saves")).expect("json");
     assert!(plain["version"].as_u64().is_some_and(|v| v < u64::from(project::MARKING_PROJECT_VERSION)), "{}", plain["version"]);
@@ -103,8 +106,42 @@ fn the_flag_is_refused_by_name_and_survives_a_save_at_v104() {
     let saved: serde_json::Value = serde_json::from_str(&text).expect("json");
     assert_eq!(saved["version"].as_u64(), Some(u64::from(project::MARKING_PROJECT_VERSION)));
     let again = camcraft_app::world::new_world();
-    project::open(&again, &text).expect("a v104 file opens");
+    project::open(&again, &text).expect("a v105 file opens");
     assert_eq!(names(setup::operation_order(&again)), ["Mark", "Cut"], "the flag survives the reopen");
+}
+
+#[test]
+fn a_file_with_a_marking_pass_and_stated_tabs_saves_at_v105_and_round_trips() {
+    // #1447 over #7882: stated tab positions step a file to v104, a marking
+    // pass to v105. A file with both saves at the higher step, and the
+    // reopen keeps the flag and the positions. (`Tabs` becomes a Contour in
+    // place, as `turn_into_pocket` does, since the laser machine takes none.)
+    const { assert!(project::MARKING_PROJECT_VERSION > project::CONTOUR_TAB_PROJECT_VERSION) };
+    let (world, mut h) = cut_then_mark();
+    let src = SrcRef::Entity("plate".into());
+    h.execute(&world, CreateOperation::new(&world, "Tabs", HEAD, src, OpParams::LaserProfile(laser_op())).expect("op"));
+    h.execute(&world, SetOperationMarking::new(&world, "Mark", true).expect("marks"));
+    let entity = model::find_by_name(&world, "Tabs").expect("the op");
+    let op = model::operation_of(&world, &entity).expect("an operation");
+    let mut params = retype_params(&op.params, OpType::Contour.ordinal());
+    if let OpParams::Contour { tab_count, .. } = &mut params {
+        *tab_count = 1;
+    }
+    params.path_picks_mut().expect("a contour has picks").tabs = vec![PathPick::xy(Point2::new(10.0, -20.0))];
+    entity.entity_view(&world).set(Operation { params, stamp: None, ..op });
+    let tabs = |w: &World| -> Vec<Point2> {
+        let e = model::find_by_name(w, "Tabs").expect("the contour");
+        model::operation_of(w, &e).expect("op").params.path_picks().tabs.iter().map(|k| k.xy).collect()
+    };
+    let text = project::save_text(&world).expect("saves");
+    let saved: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(saved["version"].as_u64(), Some(u64::from(project::MARKING_PROJECT_VERSION)), "both steps: the higher one");
+    assert!(text.contains("\"marking\"") && text.contains("\"tabs\""), "both keys are written");
+    let again = camcraft_app::world::new_world();
+    project::open(&again, &text).expect("a v105 file with tab positions opens");
+    assert_eq!(names(setup::operation_order(&again))[0], "Mark", "the flag survives the reopen");
+    assert_eq!(tabs(&again), vec![Point2::new(10.0, -20.0)], "the positions survive the reopen");
+    assert_eq!(project::save_text(&again).expect("resaves"), text, "the reopened file resaves unchanged");
 }
 
 /// `Mark` turned into a Pocket in place, the way a kind change leaves the
@@ -121,7 +158,7 @@ fn turn_into_pocket(world: &World, name: &str) {
 #[test]
 fn a_stale_flag_on_a_milling_op_is_not_saved() {
     // #1447: the flag acts on a jet op only, and only there is it saved. A
-    // flag left on an op whose kind became a mill writes no key and no v104,
+    // flag left on an op whose kind became a mill writes no key and no v105,
     // so the file stays one this build can reopen.
     let (world, mut h) = cut_then_mark();
     h.execute(&world, SetOperationMarking::new(&world, "Mark", true).expect("marks"));
@@ -136,7 +173,7 @@ fn a_stale_flag_on_a_milling_op_is_not_saved() {
 #[test]
 fn a_file_that_flags_a_milling_op_is_refused_as_corrupt_on_load() {
     // #1447: this build never writes the flag on a mill, so a hand-edited or
-    // foreign v104 file that does is refused by the op's name - before the
+    // foreign v105 file that does is refused by the op's name - before the
     // first world write (#7822): the open document keeps its units and rows.
     let (world, _h) = cut_then_mark();
     turn_into_pocket(&world, "Mark");
