@@ -71,7 +71,7 @@ impl ReorderOperation {
     pub fn new(world: &World, key: &str, target: &str, after: bool) -> Result<Self, CommandError> {
         // #155: a Pause / Home entry reorders like an operation, and
         // every position is counted over the list it stands in.
-        use crate::program_entry::{effective_setup, is_sequenced, sequence};
+        use crate::program_entry::{effective_setup, is_sequenced, positions};
         let source = model::find_by_name(world, key)
             .filter(|e| is_sequenced(world, e))
             .ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
@@ -83,7 +83,18 @@ impl ReorderOperation {
         if source_setup != target_setup {
             return Err(CommandError::Invalid("operations can only be reordered within one setup".into()));
         }
-        let original: Vec<String> = sequence(world)
+        // #1447: a marking pass runs before the other rows of its setup
+        // whatever their positions, so a move across that line would
+        // change nothing that runs - refused by name, not a silent no-op.
+        let marking = |e: &flecs_ecs::prelude::Entity| crate::marking_first::run_phase(world, e) == crate::marking_first::MARKING;
+        if marking(&source) != marking(&destination) {
+            let pass = if marking(&source) { key } else { target };
+            return Err(CommandError::Invalid(format!(
+                "'{pass}' is a marking pass, which runs before the other operations of its setup - clear its marking flag to move '{key}' past '{target}'"
+            )));
+        }
+        // #1447: counted over the stored positions, not the marking phase.
+        let original: Vec<String> = positions(world)
             .into_iter()
             .filter(|(_, e)| effective_setup(world, e) == source_setup)
             .map(|(name, _)| name)

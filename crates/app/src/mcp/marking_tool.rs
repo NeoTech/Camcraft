@@ -16,7 +16,7 @@ use crate::script::Env;
 use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool { name: "set_operation_marking", description: "Flag a Laser Profile, Plasma Profile or Waterjet Profile operation as a marking pass (marking: true), or clear the flag. A marking pass runs before every other operation of its setup, so the sheet is marked while it is still whole; its place in the list is kept for when the flag is cleared. Refused by name, changing nothing: another kind, or a flag the operation already has. Saved with the project. Answers with that setup's operations in program order. One undo step.", schema: s_marking, run: set_operation_marking },
+    Tool { name: "set_operation_marking", description: "Flag a Laser Profile, Plasma Profile or Waterjet Profile operation as a marking pass (marking: true), or clear the flag. A marking pass runs before every other operation of its setup, so the sheet is marked while it is still whole; its place in the list is kept for when the flag is cleared. Refused by name, changing nothing: another kind, or a flag the operation already has. Saved with the project; get_job shows it on each operation as marking. reorder_operation refuses by name a move past a marking pass of the same setup, which would change nothing that runs. Answers with that setup's operations in program order. One undo step.", schema: s_marking, run: set_operation_marking },
 ];
 
 fn set_operation_marking(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {

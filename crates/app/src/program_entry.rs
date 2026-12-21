@@ -66,6 +66,19 @@ pub fn effective_setup(world: &World, entity: &Entity) -> Option<String> {
 /// On a document without entries it IS that order.
 #[must_use]
 pub fn sequence(world: &World) -> Vec<(String, Entity)> {
+    walk(world, true)
+}
+
+/// The rows in their stored position order: [`sequence`] without the
+/// marking phase (#1447). A command that rewrites `OperationMeta::order`
+/// counts positions over this walk, so the phase sort never lands in the
+/// stored positions and clearing a flag gives back the user's order.
+#[must_use]
+pub fn positions(world: &World) -> Vec<(String, Entity)> {
+    walk(world, false)
+}
+
+fn walk(world: &World, phased: bool) -> Vec<(String, Entity)> {
     let order = setup::names(world);
     let mut rows: Vec<((usize, u8, u32), String, Entity)> = model::named_entities(world)
         .into_iter()
@@ -73,7 +86,7 @@ pub fn sequence(world: &World) -> Vec<(String, Entity)> {
         .map(|(n, e)| {
             let declared = declared_setup(world, &e);
             let position = model::operation_meta_of(world, &e).order.unwrap_or(u32::MAX);
-            let phase = crate::marking_first::run_phase(world, &e);
+            let phase = if phased { crate::marking_first::run_phase(world, &e) } else { crate::marking_first::CUT };
             ((setup::rank(&order, declared.as_deref()), phase, position), n, e)
         })
         .collect();

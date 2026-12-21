@@ -2,6 +2,8 @@
 //! and posts, before a cut that stands ahead of it in the list; the flag
 //! is one undo step, its refusals name the op, and it survives a save and
 //! reopen at the v104 file step (a file without one keeps its version).
+//! Commands that pin positions count them without the phase, a move across
+//! the marking line is refused by name, and a refused load keeps the world.
 //!
 //! Provenance: our own tests over our own fixtures (the shipped Grbl laser
 //! template and the holed plate of `laser_profile.rs`).
@@ -9,17 +11,21 @@
 //! Gate map (#1447): covers app::marking_first, app::setup::operation_order
 //! and app::program_entry::sequence (the marking phase),
 //! app::commands::operation::marking (SetOperationMarking),
-//! app::project::marking_version (MARKING_PROJECT_VERSION).
+//! app::project::marking_version (MARKING_PROJECT_VERSION),
+//! app::program_entry::positions, app::commands::operation::meta
+//! (ReorderOperation), app::project::refuse_before_land.
 
 use flecs_ecs::prelude::*;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetOperationMarking, SetStock,
+    AddProgramEntry, AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, ReorderOperation,
+    SetOperationMarking, SetStock,
 };
-use camcraft_app::operation::{retype_params, LaserOp, OpParams, OpType, SrcRef};
+use camcraft_app::operation::{retype_params, AfterOperation, LaserOp, OpParams, OpType, SrcRef};
 use camcraft_app::schema::Operation;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
+use camcraft_app::units::{self, Unit};
 use camcraft_app::{model, posting, program_entry, project, setup};
 use camcraft_tools::laser::laser_tool;
 
@@ -130,7 +136,8 @@ fn a_stale_flag_on_a_milling_op_is_not_saved() {
 #[test]
 fn a_file_that_flags_a_milling_op_is_refused_as_corrupt_on_load() {
     // #1447: this build never writes the flag on a mill, so a hand-edited or
-    // foreign v104 file that does is refused by the op's name.
+    // foreign v104 file that does is refused by the op's name - before the
+    // first world write (#7822): the open document keeps its units and rows.
     let (world, _h) = cut_then_mark();
     turn_into_pocket(&world, "Mark");
     let mut saved: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("saves")).expect("json");
@@ -138,6 +145,47 @@ fn a_file_that_flags_a_milling_op_is_refused_as_corrupt_on_load() {
     let entities = saved["entities"].as_array_mut().expect("entities");
     let op = entities.iter_mut().find(|e| e["name"] == "Mark").expect("the op entity");
     op["operation"]["marking"] = serde_json::json!(true);
-    let why = project::open(&camcraft_app::world::new_world(), &saved.to_string()).expect_err("a flagged mill is corrupt").to_string();
+    let open = camcraft_app::world::new_world();
+    units::set(&open, Unit::Inches);
+    let _kept = model::spawn(&open, "Keep");
+    let before = project::save_text(&open).expect("snapshot of the open document");
+    let why = project::open_noted(&open, &saved.to_string()).expect_err("a flagged mill is corrupt").to_string();
     assert!(why.contains("'Mark' states a marking pass"), "{why}");
+    assert_eq!(units::of(&open), Unit::Inches, "a refused load keeps the units");
+    assert_eq!(project::save_text(&open).expect("after the refusal"), before, "a refused load keeps every row");
+}
+
+/// The list rows of the first setup, Pause / Home entries included.
+fn rows(world: &World) -> Vec<String> {
+    names(program_entry::sequence(world))
+}
+
+#[test]
+fn a_new_op_and_an_entry_keep_the_users_order_under_a_marking_pass() {
+    // #1447: commands that pin positions count them without the phase, so
+    // clearing the flag gives back the order the user built.
+    let (world, mut h) = cut_then_mark();
+    h.execute(&world, SetOperationMarking::new(&world, "Mark", true).expect("marks"));
+    let src = SrcRef::Entity("plate".into());
+    h.execute(&world, CreateOperation::new(&world, "Cut2", HEAD, src, OpParams::LaserProfile(laser_op())).expect("op"));
+    h.execute(&world, AddProgramEntry::new(&world, AfterOperation::ProgramStop, Some("Cut")).expect("an entry"));
+    assert_eq!(rows(&world), ["Mark", "Cut", "Pause1", "Cut2"], "the marking pass runs first");
+    h.execute(&world, SetOperationMarking::new(&world, "Mark", false).expect("clears"));
+    assert_eq!(rows(&world), ["Cut", "Pause1", "Mark", "Cut2"], "the user's order comes back");
+}
+
+#[test]
+fn a_reorder_among_the_cuts_keeps_the_marking_line_and_a_move_across_it_is_refused() {
+    let (world, mut h) = cut_then_mark();
+    let src = SrcRef::Entity("plate".into());
+    h.execute(&world, CreateOperation::new(&world, "Cut2", HEAD, src, OpParams::LaserProfile(laser_op())).expect("op"));
+    h.execute(&world, SetOperationMarking::new(&world, "Mark", true).expect("marks"));
+    for (key, target) in [("Cut", "Mark"), ("Mark", "Cut2")] {
+        let why = ReorderOperation::new(&world, key, target, false).err().expect("across the marking line").to_string();
+        assert!(why.contains("'Mark' is a marking pass") && why.contains("clear its marking flag"), "{why}");
+    }
+    h.execute(&world, ReorderOperation::new(&world, "Cut2", "Cut", false).expect("among the cuts"));
+    assert_eq!(rows(&world), ["Mark", "Cut2", "Cut"]);
+    h.execute(&world, SetOperationMarking::new(&world, "Mark", false).expect("clears"));
+    assert_eq!(rows(&world), ["Cut2", "Cut", "Mark"], "the move landed in the stored positions only");
 }

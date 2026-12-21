@@ -7,11 +7,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
     // and #7127's v102, #6137's v103 and #1447's v104 read natively.
-    file.version = super::marking_version::read_natively(super::max_chip_load_version::read_natively(
-        super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::tip_form_read_version(
-            file.version,
-        ))),
-    ));
+    let v = super::op_spindle_version::read_natively(super::tip_form_read_version(file.version));
+    file.version = super::marking_version::read_natively(super::max_chip_load_version::read_natively(super::manual_load_version::read_natively(v)));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
@@ -941,7 +938,6 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 let odto = dto
                     .operation
                     .ok_or_else(|| corrupt("operation entity without a definition"))?;
-                super::marking_version::check(&dto.name, &odto)?;
                 let decoded_cache = super::cache_codec::decode_cache(&odto, &dto.name)?;
                 let src = match &odto.src {
                     SrcDto::Stock => SrcRef::Stock,
@@ -964,8 +960,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 });
                 if odto.label.is_some() || odto.order.is_some() || !odto.needs_review.is_empty() || odto.marking {
                     entity.entity_view(world).set(OperationMeta {
-                        label: odto.label,
-                        order: odto.order,
+                        label: odto.label, order: odto.order,
                         needs_review: odto.needs_review,
                         marking: odto.marking,
                     });

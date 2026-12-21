@@ -1,6 +1,6 @@
 ## #1447 - marking first on the jet kinds (one slice)
 
-Taken unattended by worker-1447a (Autonomous Work Law). This slice covers
+Taken unattended under the Autonomous Work Law. This slice covers
 the issue's "Marking first" only. Common-line toolpaths, the nest option and
 the MCP option on a nest wait on #2160 and #2161. The common-line kernel
 merged earlier (PR #5339).
@@ -38,6 +38,14 @@ merged earlier (PR #5339).
    does, so the stamp of each moved op (which reads the ops ahead of it)
    goes stale. The post then refuses with "regenerate before posting"
    until the ops are generated again. It never posts the old order.
+   Commands that rewrite the stored positions (a new op, a Pause / Home
+   entry, a reorder, a pattern folder) count them over
+   `program_entry::positions`, the walk without the run phase, so the
+   phase sort never lands in `order`. `ReorderOperation` refuses by name a
+   move across the marking line of a setup, which would change nothing
+   that runs. The post gate's sheet phase (`posting_marks::phase_of`)
+   reads the same flag: a marking Plasma Profile marks and does not cut,
+   so a Center Punch after it is no refusal.
 4. **How it is set.** It is set by one undoable command,
    `SetOperationMarking`, and the MCP tool `set_operation_marking`
    (`{ name, marking }`), in the same way as `mark_operation_reviewed` and

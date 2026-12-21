@@ -39,6 +39,8 @@ fn refuse_operation_record(dto: &EntityDto) -> Result<(), ProjectError> {
     let Some(op) = &dto.operation else {
         return Ok(());
     };
+    // #1447: a marking pass on a kind that cannot mark.
+    super::marking_version::check(&dto.name, op)?;
     if let Some(f) = &op.failure {
         f.to_failure(&dto.name)?;
     }
