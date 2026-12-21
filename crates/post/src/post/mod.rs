@@ -78,6 +78,7 @@ pub mod arc_guard;
 pub mod cut_resume;
 mod repeat_move;
 pub mod section_mode;
+mod comment_params;
 mod spindle_change;
 pub mod table_station;
 pub mod tap_hand;
@@ -338,7 +339,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     }
     out.push(Record::Param { name: "OperationName".into(), value: json!(d.op_name) });
     out.push(Record::Param { name: "ToolDiameter".into(), value: json!(d.tool_diameter) });
-    comment_params(d, &mut out);
+    comment_params::comment_params(d, &mut out);
     out.push(Record::Param { name: "SpindleSpeed".into(), value: json!(d.rpm) });
     // #931: the stream carries the 1-based offset index; the post maps
     // it to its word (and the engine refuses one it cannot express).
@@ -701,33 +702,6 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     }
     out.push(Record::Section { begin: false });
     out
-}
-
-/// The commentary PARAMs (#257): optional, each written only when
-/// stated, so a stream without them reads exactly as before and a
-/// script that does not know them ignores them.
-fn comment_params(d: &Dump, out: &mut Vec<Record>) {
-    let texts = [
-        ("OperationKind", d.op_kind),
-        ("SetupName", d.setup_name),
-        ("ToolKind", d.tool_kind),
-        ("ToolTipForm", d.tool_tip_form),
-        ("ToolFormPreset", d.tool_form_preset),
-    ];
-    for (name, v) in texts {
-        if !v.is_empty() {
-            out.push(Record::Param { name: name.into(), value: json!(v) });
-        }
-    }
-    if d.tool_corner_r.is_finite() && d.tool_corner_r > 0.0 {
-        out.push(Record::Param { name: "ToolCornerRadius".into(), value: json!(d.tool_corner_r) });
-    }
-    if d.tool_tip_diameter.is_finite() && d.tool_tip_diameter > 0.0 {
-        out.push(Record::Param { name: "ToolTipDiameter".into(), value: json!(d.tool_tip_diameter) });
-    }
-    if let Some(q) = d.tool_orientation {
-        out.push(Record::Param { name: "ToolOrientation".into(), value: json!(q) });
-    }
 }
 
 /// The exclusive move index at which cycle `ci`'s chain group ends:

@@ -236,29 +236,19 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // Loaded Left/Right rows cannot fall back to ordinary solid contouring.
     super::contour_chain_rows::generation_check(world, &op.src, &op.params)?;
     let setup = op.setup.as_deref();
-    // #6684: the boundary pass's own rpm outside the mounted machine's
-    // spindle range is refused here, in the machine check's words.
-    if let Some(rpm) = super::finish3d_boundary::rpm(&op.params)
-        && let Some(m) = crate::machine::of_setup(world, setup).1
-        && let Some(why) = crate::machine::spindle_change_problem(&m, op_name, rpm)
-    {
-        return Err(GenError::Invalid(why));
-    }
-    // #326: an op this slice has not verified in an aligned setup is
-    // refused by name here, at the one door every generation passes -
-    // never cut in the unaligned frame.
-    if let Some(why) = crate::setup_align::generation_problem(world, op) {
-        return Err(GenError::Invalid(why));
-    }
-    // #1510: a milling WCS whose Z is tilted off the machine's would
-    // cut the part as it lies, not as the WCS shows - refused by name.
-    if let Some(why) = crate::setup_wcs_tilt::generation_problem(world, op) {
-        return Err(GenError::Invalid(why));
-    }
-    // #1862: an operation on a DXF profile, or a 3D kind in a setup
-    // whose model is virtual, is refused by name - never cut for want
-    // of a solid to check against.
-    if let Some(why) = crate::sketch_model::generation_problem(world, op) {
+    // At the one door every generation passes, each refused by name, in
+    // this order: (#6684) a boundary pass rpm outside the machine's spindle
+    // range; (#326) an op this slice has not verified in an aligned setup -
+    // never cut in the unaligned frame; (#1510) a milling WCS whose Z is
+    // tilted off the machine's, which would cut the part as it lies, not as
+    // the WCS shows; (#1862) an op on a DXF profile, or a 3D kind in a setup
+    // whose model is virtual - never cut for want of a solid to check against.
+    let boundary_rpm = super::finish3d_boundary::rpm(&op.params);
+    let refusal = crate::machine::setup_spindle_change_problem(world, setup, op_name, boundary_rpm)
+        .or_else(|| crate::setup_align::generation_problem(world, op))
+        .or_else(|| crate::setup_wcs_tilt::generation_problem(world, op))
+        .or_else(|| crate::sketch_model::generation_problem(world, op));
+    if let Some(why) = refusal {
         return Err(GenError::Invalid(why));
     }
     // #763: the one machining-frame seam. Built before the first read;

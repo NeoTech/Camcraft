@@ -68,18 +68,7 @@ pub struct Toolpath {
 
 impl Toolpath {
     pub fn new(moves: Vec<Move>) -> Self {
-        Toolpath {
-            moves,
-            cycles: Vec::new(),
-            notes: Vec::new(),
-            comps: Vec::new(),
-            threads: Vec::new(),
-            probes: Vec::new(),
-            breaks: Vec::new(),
-            plasma: None,
-            skipped: 0,
-            spindle: Vec::new(),
-        }
+        Toolpath { moves, ..Toolpath::default() }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -420,17 +409,6 @@ impl PathBuilder {
     }
 
     pub fn finish(self) -> Toolpath {
-        Toolpath {
-            moves: self.moves,
-            cycles: self.cycles,
-            notes: self.notes,
-            comps: self.comps,
-            threads: Vec::new(),
-            probes: Vec::new(),
-            breaks: Vec::new(),
-            plasma: None,
-            skipped: 0,
-            spindle: Vec::new(),
-        }
+        Toolpath { moves: self.moves, cycles: self.cycles, notes: self.notes, comps: self.comps, ..Toolpath::default() }
     }
 }

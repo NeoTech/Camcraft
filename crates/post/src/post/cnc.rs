@@ -14,6 +14,10 @@ use crate::cl::{ArcPlane, CompSide, CycleKind, MoveKind};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+#[path = "cnc_words.rs"]
+mod words;
+use words::{cycle_kind, param_value};
+
 /// One named `PARAM`, a `WARN` line, the tool block, a section
 /// boundary, a motion record, or a cycle.
 #[derive(Clone, Debug, PartialEq)]
@@ -1164,36 +1168,4 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
         }
     }
     Ok(out)
-}
-
-fn cycle_kind(name: &str) -> Option<CycleKind> {
-    Some(match name.to_ascii_uppercase().as_str() {
-        "SPOT" => CycleKind::Spot,
-        "DRILL" => CycleKind::Drill,
-        "PECK" => CycleKind::Peck,
-        "DEEP" => CycleKind::Deep,
-        "TAP" => CycleKind::Tap,
-        "FLOATINGTAP" => CycleKind::FloatingTap,
-        "BORE" => CycleKind::Bore,
-        "BACKBORE" => CycleKind::BackBore,
-        "REAM" => CycleKind::Ream,
-        "FINEBORE" => CycleKind::FineBore,
-        _ => return None,
-    })
-}
-
-fn param_value(v: &str) -> Value {
-    let t = v.trim();
-    if t.eq_ignore_ascii_case("true") {
-        return json!(true);
-    }
-    if t.eq_ignore_ascii_case("false") {
-        return json!(false);
-    }
-    if let Ok(n) = t.parse::<f64>()
-        && n.is_finite()
-    {
-        return json!(n);
-    }
-    json!(t.trim_matches('"'))
 }

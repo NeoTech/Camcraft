@@ -48,6 +48,12 @@ not hold the next block until the new speed is reached. Every other post
 does not define the hook, and the engine refuses the operation by name.
 Adding the hook to the other posts is a per-dialect follow-up.
 
+**4a. The feed is not scaled with the rpm.** The pass cuts at
+`boundary_feed` (or the operation's `feed`) as the user set it, so a boundary
+rpm changes the chip load of the pass: set `boundary_feed` together with
+`boundary_rpm` (review of #7505). Dropped: to recompute the feed from the
+chip load, which needs the tool's flute count and its own decision.
+
 **5. The machine range.** A stated rpm outside the mounted machine's spindle
 range is refused at generate time (`collect_job`), and the program's machine
 check (mounted and default machine) holds the post with the same words.

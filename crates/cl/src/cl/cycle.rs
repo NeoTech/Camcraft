@@ -74,3 +74,17 @@ pub struct Cycle {
     /// reach law's warning points a panel at.
     pub first_move: usize,
 }
+
+/// The CL text spelling of each kind (`text.rs`), read and written.
+pub(super) const CYCLE_KINDS: [(&str, CycleKind); 10] = [
+    ("Spot", CycleKind::Spot),
+    ("Drill", CycleKind::Drill),
+    ("Peck", CycleKind::Peck),
+    ("Deep", CycleKind::Deep),
+    ("Tap", CycleKind::Tap),
+    ("FloatingTap", CycleKind::FloatingTap),
+    ("Bore", CycleKind::Bore),
+    ("BackBore", CycleKind::BackBore),
+    ("Ream", CycleKind::Ream),
+    ("FineBore", CycleKind::FineBore),
+];
