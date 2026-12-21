@@ -89,7 +89,7 @@ use flecs_ecs::prelude::World;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::cl::{ArcPlane, Cycle, CycleKind, Move, MoveKind, Toolpath, lattice};
-use crate::drilling::{CrossHole, CycleChoice, Hole};
+use crate::drilling::{CrossHole, Hole};
 use crate::geo2d::Point2;
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
 use crate::machining2d::{Lead, PocketStrategy, Side};
@@ -123,7 +123,10 @@ mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod max_chip_load_version;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
-// #1447: a jet op's marking pass step (v104).
+// #7882: the contour tab position step (v104).
+mod contour_tab_version;
+pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
+// #1447: a jet op's marking pass step (v105).
 mod marking_version;
 pub use marking_version::MARKING_PROJECT_VERSION;
 mod pick_dto;
