@@ -23,7 +23,10 @@
   155 minutes, because a rippled mesh has many small gaps and each run has its own plunge.
 - **Known limit.** On a 50 mm relief with grooves, 589 of the 909 new runs took off less than the tolerance, because a
   neighbouring line had already cut there. To leave them out, a line must read its neighbours, and then the raster window
-  must march those too. That is a separate change.
+  must march those too. That is a separate change: #8126.
+- **How "no cut below the model" is measured in the pins.** `deepest` (`raster_strips_tests.rs`) takes the ball's
+  distance to the facets along every move that is not a rapid: feeds, plunges and links, at 0.1 mm steps.
+  Rapids stay at the clearance plane and are not sampled.
 - **What it does not do.** Ground beside a steep wall where the ball rests on the wall or on its rim still gets no
   raster sample (the 45 degree split, #36), and the raster patterns' rings still ride no opening (#5696). The other
   families on the same march (Radial, Spiral, Contour, Project, Flow) and Swarf are unchanged.
