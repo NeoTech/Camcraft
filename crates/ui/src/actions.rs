@@ -262,13 +262,13 @@ pub use crate::program_readout::deviate_readout; // moved: this file stays withi
 /// (ephemeral, like the camera itself - no command; `target` and `dist`
 /// survive, so orienting never pans or zooms).
 pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
-    state.cam = state.cam.toward(d);
+    state.cam = crate::view_clear::toward(state, d);
 }
 
 /// View: the true isometric (`ISO_YAW`, `ISO_PITCH`) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
+    state.cam = crate::view_clear::oriented(state, crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
 }
 
 /// View: flip perspective and orthographic (parallel) projection
