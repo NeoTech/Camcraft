@@ -90,7 +90,7 @@ fn finish() -> Finish3DParams {
 fn spec(tris: Vec<Triangle>, clearance: f64) -> AvoidSpec {
     let g = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 30.0, shank_radius: R, shank_len: 30.0, holder_radius: 10.0, holder_len: 20.0 };
     let items = if tris.is_empty() { Vec::new() } else { vec![AvoidItem { label: "patch".into(), tris, edges: Vec::new() }] };
-    AvoidSpec { items, cutter: Cutter { corner_r: R, ..Cutter::flat(&g) }, clearance }
+    AvoidSpec::new(items, Cutter { corner_r: R, ..Cutter::flat(&g) }, clearance)
 }
 
 fn plan(avoid: Option<&AvoidSpec>, s: f64) -> Toolpath {

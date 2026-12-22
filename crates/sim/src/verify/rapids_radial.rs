@@ -58,7 +58,7 @@ use super::midpose::{self, Pose};
 use super::rest::Rest;
 use super::types::{VerifyContext, Warning};
 
-use crate::cl::{normalize_axis, Move, MoveKind, Toolpath};
+use crate::cl::{angles_to_axis, normalize_axis, Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -96,6 +96,9 @@ pub(super) fn radial_rapids(path: &Toolpath, cx: &VerifyContext, rest: &Rest, wa
     let top = cx.stock_top_z + cx.band_growth() - tol;
     let disc = (r - cx.tightened(cx.gouge_tol.max(0.0))).max(0.5 * r);
     let poses = midpose::poses(path);
+    // The letters each rapid lerps between, branch-continuous as the
+    // replay holds them (#5013).
+    let letters = midpose::letter_poses(path, &cx.rotary_travel);
     let kerfs = kerfs(path, &poses, body, r + tol, cx.gouge_tol.max(1e-3));
     let solid = cx.stock.unwrap_or(cx.region).bounds();
     let ring = rings(disc);
@@ -104,16 +107,24 @@ pub(super) fn radial_rapids(path: &Toolpath, cx: &VerifyContext, rest: &Rest, wa
         if !(m.from.is_finite() && m.to.is_finite()) {
             continue; // non-finite moves are NonFinite's word
         }
-        let Some((Some(a0), Some(a1))) = poses.get(i).map(|p| (unit(p.0), unit(p.1))) else {
+        if m.axis.is_some_and(|a| crate::cl::normalize_axis(a).is_none()) {
+            warns.push(Warning::RapidInStock { at: i }); // no direction: no body to clear
+            continue;
+        }
+        let Some(&(la, lb)) = letters.get(i) else {
             warns.push(Warning::RapidInStock { at: i }); // no direction: no body to clear
             continue;
         };
+        if angles_to_axis(la).is_none() || angles_to_axis(lb).is_none() {
+            warns.push(Warning::RapidInStock { at: i }); // no direction: no body to clear
+            continue;
+        }
         // The rapid's swept box: the tip's line, padded by the body
         // every way (the pose may lean anywhere in between).
         let (lo, hi) = boxed(m.from, m.to, body + r + tol);
         let upto = kerfs.partition_point(|c| c.at < i);
         let near: Vec<&Kerf> = kerfs[..upto].iter().rev().filter(|c| overlaps(c.lo, c.hi, lo, hi)).collect();
-        let ivs = midpose::intervals(m, a0, a1, body, cx.gouge_tol);
+        let ivs = midpose::intervals(m, la, lb, body, cx.gouge_tol);
         let first = ivs.first().map(|iv| (iv.p0, iv.a0));
         let mut samples = first.into_iter().chain(ivs.iter().flat_map(|iv| [(iv.pm, iv.am), (iv.p1, iv.a1)]));
         let bad = samples.any(|(tip, a)| {

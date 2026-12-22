@@ -357,7 +357,7 @@ fn stated_tabs_on_an_open_run_or_beside_do_not_touch_are_refused_by_name() {
     assert!(m.contains("stated tab positions are not taken on an open run"), "{m}");
     let geom = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 8.0, shank_radius: 5.5, shank_len: 10.0, holder_radius: 14.0, holder_len: 20.0 };
     let pin = AvoidItem { label: "pin".into(), tris: block(-1.0), edges: vec![] };
-    let spec = AvoidSpec { items: vec![pin], cutter: Cutter::flat(&geom), clearance: 1.0 };
+    let spec = AvoidSpec::new(vec![pin], Cutter::flat(&geom), 1.0);
     let m = refusal(contour_avoid(&square(), &params(1, &[(12.0, 0.0)]), &spec));
     assert!(m.contains("stated tab positions are not taken beside 'Do not touch' items"), "{m}");
     // The count law keeps its paths there.

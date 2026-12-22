@@ -353,7 +353,7 @@ mod tests {
         let g = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 4.0, shank_len: 25.0, holder_radius: 10.0, holder_len: 20.0 };
         let tri = Triangle::new(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0));
         let item = AvoidItem { label: "a".into(), tris: vec![tri], edges: Vec::new() };
-        let spec = |clearance: f64| AvoidSpec { items: vec![item.clone()], cutter: Cutter::flat(&g), clearance };
+        let spec = |clearance: f64| AvoidSpec::new(vec![item.clone()], Cutter::flat(&g), clearance);
         let law = |a: &AvoidSpec, r: f64| super::super::rotary_keepout::Keepout::of(a, r, &|t| t.to_vec()).map(|k| k.law());
         let (r, s) = (3.0, 1.0);
         let (Some(real), Some(grown)) = (law(&spec(1.5), r), law(&grown_keepout(&spec(1.5), s), r + s)) else { panic!("an item is protected") };

@@ -40,7 +40,7 @@ fn groove() -> Stock {
         .collect();
     let ax = RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] };
     let op = [SimOp { moves: &moves, radius: 3.0, ball: true, cone: None, corner: None }];
-    stock.simulate_rotary(&op, &ax, 1e-3).expect("the groove cuts");
+    stock.simulate_rotary(&op, &ax, 1e-3, camcraft_sim::cl::RotaryTravel::unstated()).expect("the groove cuts");
     stock
 }
 

@@ -295,7 +295,7 @@ mod tests {
             holder_radius: 10.0,
             holder_len: 30.0,
         };
-        let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: true };
+        let law = SolidLaw::new(0.25, 0.01, true);
         let hole = HoleAxis::declared(0.0, 0.0, 4.5, 10.0);
         let gouges = |x: f64, z: f64, mesh: &[Triangle]| {
             let feed = Move::new(MoveKind::Feed, Point3::new(x, -1.0, z), Point3::new(x, 1.0, z), Some(300.0));

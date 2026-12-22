@@ -321,13 +321,13 @@ fn keep_down_level_link_with_ramp_to_depth_and_helix_feeds_to_departed_switch_he
 /// The one place this suite builds an `AvoidSpec`, so a field added to or removed
 /// from the struct on main is followed here once.
 fn outer_edge_avoid() -> AvoidSpec {
-    AvoidSpec {
-        items: vec![AvoidItem {
+    AvoidSpec::new(
+        vec![AvoidItem {
             label: "outer edge".into(),
             tris: Vec::new(),
             edges: vec![([60.0, 0.0, -5.0], [60.0, 30.0, -5.0])],
         }],
-        cutter: Cutter::flat(&ToolGeom {
+        Cutter::flat(&ToolGeom {
             radius: 3.0,
             nose_radius: 0.0,
             flute_len: 12.0,
@@ -336,6 +336,6 @@ fn outer_edge_avoid() -> AvoidSpec {
             holder_radius: 3.0,
             holder_len: 20.0,
         }),
-        clearance: 1.0,
-    }
+        1.0,
+    )
 }

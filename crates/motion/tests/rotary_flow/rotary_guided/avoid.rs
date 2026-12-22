@@ -38,11 +38,11 @@ fn spec(items: Vec<(&str, Vec<Triangle>)>) -> AvoidSpec {
 }
 
 pub(super) fn spec_at(items: Vec<(&str, Vec<Triangle>)>, clearance: f64) -> AvoidSpec {
-    AvoidSpec {
-        items: items.into_iter().map(|(l, tris)| AvoidItem { label: l.into(), tris, edges: Vec::new() }).collect(),
-        cutter: Cutter::of(&ball(6.0)),
+    AvoidSpec::new(
+        items.into_iter().map(|(l, tris)| AvoidItem { label: l.into(), tris, edges: Vec::new() }).collect(),
+        Cutter::of(&ball(6.0)),
         clearance,
-    }
+    )
 }
 
 pub(super) fn guide() -> Vec<Point3> {

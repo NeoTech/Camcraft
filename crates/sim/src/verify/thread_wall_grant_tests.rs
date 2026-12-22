@@ -19,7 +19,7 @@ use crate::geometry::Point3;
 /// judged at Z 12..20, under the mouth, so only the wall can excuse it.
 fn run(flute: f64, shank: (f64, f64), holder: (f64, f64), m: Move) -> Vec<Warning> {
     let (faces, _) = mouth_plate();
-    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: false };
+    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: false, travel: crate::cl::RotaryTravel::unstated() };
     let geom = ToolGeom {
         radius: 2.25,
         nose_radius: 0.0,

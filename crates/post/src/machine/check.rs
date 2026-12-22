@@ -194,12 +194,32 @@ impl MachineCheck {
     ) {
         let name = source_name(source);
         let lathe = kind(Some(machine)) == Kind::Lathe;
-        // #4417: the held angles of this path, as the post keeps them.
+        // The commanded letters of every move: THE one walk (#5013), under
+        // THIS machine's stated strokes - the check judges the letters the
+        // post writes (the walk's resolved branch), never a canonical
+        // re-derivation the record does not carry. A stated-axis rapid
+        // commands letters exactly as a stated-axis cut does; a move
+        // stating no axis commands nothing and holds.
+        let steps = crate::cl::letters(&path.moves, &machine.rotary_travel());
+        // A cut whose letters the stroke pushed off the near branch takes
+        // the far branch inside the part (an A wrap at the end of its stroke
+        // turns a whole revolution back in one feed): refused by name, by the
+        // same rule the post record warns by (`cl::turn_backs`, #5013).
+        // Its end word can lie inside the stroke, so the pose judgment
+        // below - which reads `step.to` - cannot see it.
+        let mut turn_backs = crate::cl::turn_backs(&path.moves, &steps).into_iter().peekable();
+        // #4417: the held angles of this path, as the post keeps them -
+        // stepped from the walk's letters, so the joints it judges and
+        // the prelude's `chainAngles` solve read the same words.
         let mut track = super::tilt_chain::JointTrack::new(machine);
         // Off the slides, or any lean or C turn in the path: the
         // slowest-axis feed rule for all of it (#6981).
         let slowest = !on_slides || super::path_posed(&path.moves);
         for (i, mv) in path.moves.iter().enumerate() {
+            let step = &steps[i];
+            if let Some(tb) = turn_backs.next_if(|tb| tb.index == i) {
+                say(self, format!("{name}: {}", tb.refusal()));
+            }
             // Pose (M5.1 stage A): a move that leans the tool asks
             // the machine to hold an angle, and the machine answers
             // with its rotaries - by name, never silently. Absence
@@ -213,13 +233,29 @@ impl MachineCheck {
                 if let Some(msg) = c_letter_problem(machine, i, c) {
                     say(self, format!("{name}: {msg}"));
                 }
-            } else if let Some(a) = mv.axis
-                && !crate::cl::is_vertical(&a)
-            {
-                // The letters (or, on a 4th-axis table, the angle about
-                // X, #797) name what the rotaries must hold (`judge`).
-                for msg in pose_problems(machine, i, a, &mut track, mv) {
-                    say(self, format!("{name}: {msg}"));
+            } else if let Some(a) = mv.axis {
+                if crate::cl::normalize_axis(a).is_none() {
+                    // A stated pose that is no direction (a corrupt
+                    // cache) is refused by name - never passed as a
+                    // hold the machine can keep (#5013).
+                    say(self, format!("{name}: move {i} states a tool pose that is no direction - refused"));
+                } else if !crate::cl::is_vertical(&a) {
+                    // The letters the walk commands for this tilt
+                    // (the RESOLVED branch, #5013; on a 4th-axis table
+                    // the angle about X they hold, #797) name what the
+                    // rotaries must hold (`judge`), through the nest's
+                    // own joint state (#4417).
+                    for msg in pose_problems(machine, i, step.to, &mut track, mv) {
+                        say(self, format!("{name}: {msg}"));
+                    }
+                } else if step.commanded && step.to.iter().any(|v| v.abs() > 1e-9) {
+                    // A return-to-upright block that commanded a BRANCH
+                    // (a swing off home - #3300's zeros resolve to home
+                    // itself, the machine's own rest, and are not
+                    // judged); the swing is judged like any turn.
+                    for msg in pose_problems(machine, i, step.to, &mut track, mv) {
+                        say(self, format!("{name}: {msg}"));
+                    }
                 }
             }
             // Feed: only stated feeds check against stated ceilings, each

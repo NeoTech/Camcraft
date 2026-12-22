@@ -186,13 +186,13 @@ fn dogbone_start_side_lifts() {
 
 /// The clamp of the fixture cases: a box 4 x 10 in the band above the disc.
 fn clamp_spec() -> AvoidSpec {
-    AvoidSpec {
-        items: vec![AvoidItem {
+    AvoidSpec::new(
+        vec![AvoidItem {
             label: "clamp".into(),
             tris: box_facets([-2.0, 20.0, -10.0], [2.0, 30.0, 5.0]),
             edges: vec![],
         }],
-        cutter: Cutter::flat(&ToolGeom {
+        Cutter::flat(&ToolGeom {
             radius: R,
             nose_radius: 0.0,
             flute_len: 10.0,
@@ -201,8 +201,8 @@ fn clamp_spec() -> AvoidSpec {
             holder_radius: 12.0,
             holder_len: 20.0,
         }),
-        clearance: 0.5,
-    }
+        0.5,
+    )
 }
 
 /// The disc in the box with the clamp of [`clamp_spec`], from `start`.

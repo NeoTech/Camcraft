@@ -177,7 +177,7 @@ mod part_message {
     }
 
     fn law() -> SolidLaw {
-        SolidLaw { step: 0.25, allow: 0.01, hole_walls: false }
+        SolidLaw::new(0.25, 0.01, false)
     }
 
     fn assert_part_message(warnings: &[Warning], at: usize) {

@@ -157,7 +157,7 @@ fn the_mouth_grant_is_the_cutting_edges_on_the_arc_only() {
     use super::super::types::{ToolGeom, Warning};
     use crate::cl::{Move, MoveKind, Toolpath};
     let (faces, _) = mouth_plate();
-    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: false };
+    let law = SolidLaw::new(0.25, 0.01, false);
     let run = |flute: f64, shank: (f64, f64), holder: (f64, f64), m: Move| {
         let geom = ToolGeom {
             radius: 2.25, nose_radius: 0.0, flute_len: flute,

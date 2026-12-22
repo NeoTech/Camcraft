@@ -276,6 +276,8 @@ mod rest;
 mod slab;
 #[cfg(test)]
 mod slab_tests;
+#[cfg(test)]
+mod one_walk_tests;
 // #3615: the exact Y-slab point-location index over a cached slice.
 mod slice_index;
 #[cfg(test)]

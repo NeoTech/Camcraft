@@ -156,6 +156,7 @@ fn an_adaptive_spiral_keepout_names_a_piece_narrower_than_the_tool() {
         }],
         cutter: small_cutter(),
         clearance: 0.2,
+        rotary_travel: camcraft_motion::cl::RotaryTravel::unstated(),
     };
     let path = adaptive_spiral_avoid(&both, &adaptive(), &spec, &CornerRelief::default())
         .expect("the wide piece still cuts around the pin");
@@ -190,6 +191,7 @@ fn a_pocket_keepout_names_a_piece_narrower_than_the_tool() {
         }],
         cutter: small_cutter(),
         clearance: 0.2,
+        rotary_travel: camcraft_motion::cl::RotaryTravel::unstated(),
     };
     let p = PocketParams { bottom_z: -0.5, stepdown: 0.5, ..pocket_params() };
     // A non-empty AvoidSpec takes `pocket_avoid_seated_on`, not plain

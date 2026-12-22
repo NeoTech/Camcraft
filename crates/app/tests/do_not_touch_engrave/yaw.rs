@@ -104,14 +104,14 @@ fn engrave_do_not_touch_with_turned_wcs_keeps_full_tool_clear() {
         let cached = model::toolpath_of(&world, &op_ent).expect("cached");
         let tool_ent = model::find_by_name(&world, "SteppedMill").expect("tool");
         let tool = model::tool_of(&world, &tool_ent).expect("tool def");
-        let spec = AvoidSpec {
-            items: vec![
+        let spec = AvoidSpec::new(
+            vec![
                 AvoidItem { label: "tower".into(), tris: box_facets([-6.0, -8.0, 0.0], [14.0, 8.0, 24.0]), edges: vec![] },
                 AvoidItem { label: "ledge".into(), tris: box_facets([34.0, -5.0, 0.0], [42.0, 5.0, 24.0]), edges: vec![] },
             ],
-            cutter: Cutter::of(&tool),
-            clearance: 2.0,
-        };
+            Cutter::of(&tool),
+            2.0,
+        );
         let hits = spec.hits_named(&cached.path, AVOID_VERIFY_TOL).expect("hits_named");
         assert!(hits.is_empty(), "{tag}: world-space avoid hits: {hits:?}");
 

@@ -138,6 +138,9 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         tol: Err("no part model: the play seed plays material, not a verdict".to_owned()),
         rest: Vec::new(),
         clock: monotonic,
+        // The seed has no machine and refuses indexed A moves: no stroke
+        // is stated, the chord walk runs on letter travel alone (#5013).
+        rotary_travel: Default::default(),
     };
     Ok(PlaySeed { inputs, lines })
 }

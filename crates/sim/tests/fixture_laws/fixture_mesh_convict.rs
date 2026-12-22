@@ -105,10 +105,10 @@ fn judge(path: &Toolpath, f: &MeshedFixture) -> (Vec<Warning>, Vec<Warning>) {
     let t = tool();
     let st = stack(&t);
     let steel = MeshSteel { fixtures: std::slice::from_ref(f), stack: &st, chord_tol: 0.01 };
-    let mut boxed = bands_vs_workholding(path, &t, &wh, None, 0.01);
-    boxed.extend(rapids_vs_workholding(path, &t, &wh, None));
-    let mut meshed = mesh_refined(path, &wh, &steel, false, |w| bands_vs_workholding(path, &t, w, None, 0.01));
-    meshed.extend(mesh_refined(path, &wh, &steel, true, |w| rapids_vs_workholding(path, &t, w, None)));
+    let mut boxed = bands_vs_workholding(path, &t, &wh, None, 0.01, Default::default());
+    boxed.extend(rapids_vs_workholding(path, &t, &wh, None, Default::default()));
+    let mut meshed = mesh_refined(path, &wh, &steel, false, Default::default(), |w| bands_vs_workholding(path, &t, w, None, 0.01, Default::default()));
+    meshed.extend(mesh_refined(path, &wh, &steel, true, Default::default(), |w| rapids_vs_workholding(path, &t, w, None, Default::default())));
     (boxed, meshed)
 }
 

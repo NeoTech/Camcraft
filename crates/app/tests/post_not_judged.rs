@@ -102,6 +102,12 @@ fn lathe_mesh() -> Mesh {
 /// WARN records, which is not what this suite tests). The sim refuses
 /// on the rotary clause before it ever asks for a stock.
 fn rotary_world() -> World {
+    rotary_world_on(Some(36000.0))
+}
+
+/// The Rotary Contour wrap on the B-carries-A tilt head, its A and B
+/// strokes stated as ±`stroke` (None: the shipped -120..120).
+fn rotary_world_on(stroke: Option<f64>) -> World {
     let world = new_world();
     let mut history = History::default();
     add_tool(&world, &mut history, "BN-0600");
@@ -138,7 +144,7 @@ fn rotary_world() -> World {
     // name (`rotary_verify`). This suite tests the not-judged line, so it
     // mounts the same head with B carrying A: the letters are its joint
     // angles and the wrap stays on one branch.
-    mount_b_carries_a(&world, &mut history);
+    mount_b_carries_a(&world, &mut history, stroke);
     // ...with G54 above the bar, so the program's Z reads below the
     // table plane (the tilt suite's parked-anchor reasoning, done with
     // the work offset; the -500..500 band of #457 holds either way).
@@ -169,6 +175,25 @@ fn a_rotary_program_posts_with_the_visible_not_judged_line() {
     assert!(path.exists());
     let text = std::fs::read_to_string(&path).expect("written");
     assert_eq!(text, posted.program, "the line rides the report, never the NC text");
+    let _ = std::fs::remove_file(&path);
+}
+
+/// The same wrap at the head's shipped -120..120 (#5013): the walk keeps
+/// its branch past the A pole until the A stroke ends inside the cut,
+/// where the only in-stroke branch is a 180 deg B flip in one feed. The
+/// check refuses it by name and the post is held. (`main` posts its
+/// canonical letters here, which flip B at the pole itself.)
+#[test]
+fn the_wrap_at_the_shipped_stroke_takes_no_far_branch_in_the_cut() {
+    let world = rotary_world_on(None);
+    let report = posting::verification_report(&world);
+    assert!(
+        report.problems.iter().any(|p| p.contains("RC1: move") && p.contains("takes the far branch inside a cut")),
+        "refused by name: {:?}",
+        report.problems
+    );
+    let path = tmp_nc("rotary-shipped");
+    assert!(posting::post_setup(&world, &path).is_err(), "the post is held");
     let _ = std::fs::remove_file(&path);
 }
 
@@ -222,7 +247,7 @@ fn tilted_world() -> World {
 
 /// The shipped tilt head with its two rotaries' names and axes swapped:
 /// B carries A (#4417).
-fn mount_b_carries_a(world: &World, history: &mut History) {
+fn mount_b_carries_a(world: &World, history: &mut History, stroke: Option<f64>) {
     let asset = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/tilthead.mch");
     let text = std::fs::read_to_string(asset).expect("read tilthead");
     let mut v: serde_json::Value = serde_json::from_str(&text).expect("tilthead is JSON");
@@ -234,6 +259,14 @@ fn mount_b_carries_a(world: &World, history: &mut History) {
     b["axis"] = aa;
     a["name"] = bn;
     a["axis"] = ba;
+    // At the shipped -120..120 the wrap takes the far branch inside the
+    // cut, refused by name (#5013, pinned below); the not-judged line is
+    // tested on a stroke that counts on.
+    if let Some(s) = stroke {
+        let on = serde_json::json!({ "min": -s, "max": s });
+        a["travel"] = on.clone();
+        a["parts"][0]["travel"] = on;
+    }
     let path = std::env::temp_dir().join(format!("camcraft-notjudged-b-carries-a-{}.mch", std::process::id()));
     std::fs::write(&path, v.to_string()).expect("write machine");
     history.execute(world, LoadMachine::from_file(world, &path).expect("mount"));

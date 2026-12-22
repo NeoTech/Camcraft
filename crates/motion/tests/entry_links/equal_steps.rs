@@ -169,13 +169,13 @@ fn a_pocket_with_keepouts_and_relief_cuts_the_levels_of_its_mode() {
     let plan = pocket_relief_plan(&reg, 6.0, 0.0, &relief).expect("relief plan");
     assert!(!plan.reliefs.is_empty());
     // A remote protected edge selects the keep-out ladder without blocking a cut.
-    let avoid = AvoidSpec {
-        items: vec![AvoidItem {
+    let avoid = AvoidSpec::new(
+        vec![AvoidItem {
             label: "remote edge".into(),
             tris: vec![],
             edges: vec![([100.0, 100.0, BOTTOM], [100.0, 101.0, TOP])],
         }],
-        cutter: Cutter::flat(&ToolGeom {
+        Cutter::flat(&ToolGeom {
             radius: 3.0,
             nose_radius: 0.0,
             flute_len: 8.0,
@@ -184,8 +184,8 @@ fn a_pocket_with_keepouts_and_relief_cuts_the_levels_of_its_mode() {
             holder_radius: 12.0,
             holder_len: 20.0,
         }),
-        clearance: 1.0,
-    };
+        1.0,
+    );
     assert!(!avoid.is_empty());
     two_modes("pocket with keep-outs and relief", |equal| {
         let path = pocket_avoid_with_relief(

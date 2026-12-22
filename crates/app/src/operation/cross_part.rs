@@ -39,7 +39,7 @@ const STEP: f64 = 0.25;
 const ROUNDS: usize = 24;
 
 fn law(excess: f64) -> verify::SolidLaw {
-    verify::SolidLaw { step: STEP, allow: super::fidelity_law::tightened(GOUGE_TOL, excess), hole_walls: true }
+    verify::SolidLaw::new(STEP, super::fidelity_law::tightened(GOUGE_TOL, excess), true)
 }
 
 /// The cross holes' axes, whose round walls the solid law excuses

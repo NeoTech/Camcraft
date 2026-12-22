@@ -11,7 +11,7 @@
 //!
 //! Gate map (#7156): covers camcraft_sim::verify (solid, rotary).
 
-use camcraft_sim::cl::{Move, MoveKind, Toolpath};
+use camcraft_sim::cl::{Move, MoveKind, RotaryTravel, Toolpath};
 use camcraft_sim::geometry::{Point3, Triangle};
 use camcraft_sim::verify::{
     Cutter, EnvelopeUnjudgedWhy, RotaryAxis, RotaryLaw, SolidLaw, ToolGeom, rotary_hits, solid_hits,
@@ -80,11 +80,11 @@ fn box_mesh(lo: Point3, hi: Point3) -> Vec<Triangle> {
 }
 
 fn solid_law() -> SolidLaw {
-    SolidLaw { step: 0.25, allow: 0.01, hole_walls: false }
+    SolidLaw { step: 0.25, allow: 0.01, hole_walls: false, travel: RotaryTravel::unstated() }
 }
 
 fn rotary_law() -> RotaryLaw {
-    RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: 0.05 }
+    RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: 0.05, travel: RotaryTravel::unstated() }
 }
 
 /// The fitted axis of a turned bar about world Z through the origin.

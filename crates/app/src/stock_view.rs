@@ -46,6 +46,9 @@ pub fn field_view(world: &flecs_ecs::prelude::World) -> Result<FieldView, String
 pub fn field_view_with(world: &flecs_ecs::prelude::World, texels: f64) -> Result<FieldView, String> {
     let (mut stock, planned, cell) = display_parts(world, texels)?;
     let pose_tol = crate::stock_sim::rotary_pose_tol(cell);
+    // #5013: the mounted machine's strokes ride into the chord walk,
+    // the same branch read the post record makes.
+    let travel = crate::machine::of(world).1.as_ref().map_or(Default::default(), |m| m.rotary_travel());
     for p in &planned {
         // #1444: an undercut cutter removes its true head and neck.
         if let Some(u) = &p.undercut {
@@ -62,7 +65,7 @@ pub fn field_view_with(world: &flecs_ecs::prelude::World, texels: f64) -> Result
         // `stock_sim::lathe`).
         let cut = match (&p.rotary, &p.lathe) {
             (_, Some(l)) => stock.simulate_lathe_profile(&p.moves, &l.profile, &l.axis),
-            (Some(ax), None) => crate::stock_sim::simulate_rotary_slice(&mut stock, &op, &p.moves, 0, ax, pose_tol).map(|_| ()),
+            (Some(ax), None) => crate::stock_sim::simulate_rotary_slice(&mut stock, &op, &p.moves, 0, ax, pose_tol, travel).map(|_| ()),
             (None, None) => {
                 if p.drill {
                     stock.simulate_drill_display(std::slice::from_ref(&op))

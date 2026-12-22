@@ -278,6 +278,21 @@ impl Machine {
             .unwrap_or(RotarySignConvention::ToolRh)
     }
 
+    /// The machine's stated rotary strokes as the letter walk reads
+    /// them (#5013): the letters' own bands. A `TableRh` axis reads
+    /// its words sign-flipped (`judge`'s travel check), so its band
+    /// flips with them; an unstated stroke stays unstated - the walk
+    /// then resolves on letter travel alone.
+    #[must_use]
+    pub fn rotary_travel(&self) -> crate::cl::RotaryTravel {
+        let of = |letter: char| -> Option<(f64, f64)> {
+            let ax = self.axes.iter().find(|a| a.rotary && a.name.eq_ignore_ascii_case(&letter.to_string()))?;
+            let (lo, hi) = ax.travel?;
+            Some(if self.effective_sign_convention(Some(ax)) == RotarySignConvention::TableRh { (-hi, -lo) } else { (lo, hi) })
+        };
+        crate::cl::RotaryTravel { a: of('A'), b: of('B') }
+    }
+
     /// Sanity checks for trunnion fields (used by `Machine::is_sane`).
     pub(super) fn trunnion_sane(&self) -> bool {
         let vec_ok = |v: Option<[f64; 3]>| v.is_none_or(|p| p.iter().all(|x| x.is_finite()));

@@ -73,7 +73,7 @@ mod tests {
         // A plate far down the axis that no link comes near.
         let far = Triangle::new(Point3::new(-200.0, 0.0, 0.0), Point3::new(-201.0, 0.0, 0.0), Point3::new(-200.0, 1.0, 0.0));
         let item = AvoidItem { label: "plate".into(), tris: vec![far], edges: Vec::new() };
-        let spec = AvoidSpec { items: vec![item], cutter: Cutter::flat(&g), clearance: 1.0 };
+        let spec = AvoidSpec::new(vec![item], Cutter::flat(&g), 1.0);
         let keep = Keepout::of(&spec, 3.0, &|t| t.to_vec()).expect("an item is protected");
         let pass: Vec<Point3> = (0..8).map(|k| f64::from(k) * 0.05).map(|th| Point3::new(10.0, 13.0 * th.cos(), 13.0 * th.sin())).collect();
         let plan = |c: &AxisControl, keep: Option<&Keepout>| {

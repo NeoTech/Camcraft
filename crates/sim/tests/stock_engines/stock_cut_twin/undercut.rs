@@ -116,6 +116,7 @@ fn undercut_play() -> FieldPlay {
         part: None,
         tol: Ok(0.01),
         rest: Vec::new(),
+        rotary_travel: Default::default(),
         clock: || std::time::Duration::ZERO,
     };
     FieldPlay::from_seed(inputs).expect("the playback builds")

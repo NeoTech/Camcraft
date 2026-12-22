@@ -216,6 +216,7 @@ fn a_playback_hands_the_turning_op_to_the_layer() {
         part: None,
         tol: Ok(0.01),
         rest: Vec::new(),
+        rotary_travel: Default::default(),
         clock: || std::time::Duration::ZERO,
     };
     let mut play = FieldPlay::from_seed(inputs).expect("the playback builds");

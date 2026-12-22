@@ -231,6 +231,8 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The machine's stated rotary strokes (#5013): `letter_poses` walks the branch the NC commands.
+    pub rotary_travel: crate::cl::RotaryTravel,
     /// #5811: the op's source is open drawn centre-line chains, so the
     /// path runs the drawing's own centre-lines. Two runs may cross each
     /// other - a plus-shaped slot, a grid of oil grooves, a slot with a
@@ -305,6 +307,7 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            rotary_travel: crate::cl::RotaryTravel::unstated(),
             open_centerline: false,
             level_stepdown: None,
             thin_stock: None,

@@ -48,7 +48,7 @@ fn a_rounded_dovetail_flank_gouges_the_24mm_slot_and_cuts_wider_in_field_stock()
     let base = cutter(ToolKind::Dovetail, 19.05, 9.525, 8.0, 30.0, 60.0);
     let wall = dovetail_slot_wall();
     let path = Toolpath::new(vec![mv(MoveKind::Feed, (-15.0, 2.475, FLOOR), (40.0, 2.475, FLOOR))]);
-    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: false };
+    let law = SolidLaw::new(0.25, 0.01, false);
 
     // Sharp cone matches the 30-degree wall cleanly.
     assert!(solid_hits(&path, &wall, &Cutter::of(&base), &law).is_empty());

@@ -37,7 +37,10 @@ impl PlaySeed {
         let tol = crate::model_fidelity::program_tol(world);
         let rest = rest.into_iter().map(|(name, _)| name).collect();
         let ops = planned.into_iter().map(op_plan).collect();
-        Ok(PlaySeed(PlayInputs { stock_facets, ops, cell, part, tol, rest, clock: crate::clock::monotonic }))
+        // #5013: the mounted machine's strokes ride into the playback,
+        // the chord walk's branch read.
+        let rotary_travel = crate::machine::of(world).1.as_ref().map_or(Default::default(), |m| m.rotary_travel());
+        Ok(PlaySeed(PlayInputs { stock_facets, ops, cell, part, tol, rest, clock: crate::clock::monotonic, rotary_travel }))
     }
 
     /// The move table the transport maps onto (cheap; no field built).

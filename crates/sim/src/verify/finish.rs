@@ -242,7 +242,7 @@ pub(super) fn finish_envelope(
             && !nose_centers
             && let Some((facets, tol)) = cx.model.zip(cx.finish_tol)
         {
-            warns.extend(super::contact::posed_contact(path, facets, cx.tool, r, tol, cx.stock_to_leave));
+            warns.extend(super::contact::posed_contact(path, facets, cx.tool, r, tol, cx.stock_to_leave, &cx.rotary_travel));
         }
     }
 }
@@ -273,7 +273,8 @@ fn bullnose_gouge(
     }
     let mut model = SolidIndex::build(facets).ok_or(unjudged(EnvelopeUnjudgedWhy::ScanRefused))?;
     let allow = cx.tightened(tol);
-    for (at, (m, (from, to))) in path.moves.iter().zip(midpose::poses(path)).enumerate() {
+    let letters = midpose::letter_poses(path, &cx.rotary_travel);
+    for (at, ((m, (from, to)), lt)) in path.moves.iter().zip(midpose::poses(path)).zip(letters).enumerate() {
         if m.kind == MoveKind::Rapid {
             continue;
         }
@@ -283,7 +284,7 @@ fn bullnose_gouge(
         // #7520: a leaning pose is swept on the real cutter too - the rim
         // and the corner of a tilted flat tool - or it is not judged.
         if !from.as_ref().is_none_or(is_upright) || !to.as_ref().is_none_or(is_upright) {
-            match super::posed_gouge::leaning_hits(&mut model, m, from, to, &atoms, allow) {
+            match super::posed_gouge::leaning_hits(&mut model, m, from, to, lt, &atoms, allow) {
                 Ok(true) => return Ok(Some(at)),
                 Ok(false) => continue,
                 Err(why) => return Err((at, why)),

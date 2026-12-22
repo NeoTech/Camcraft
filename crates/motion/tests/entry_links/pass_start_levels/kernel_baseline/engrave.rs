@@ -47,16 +47,16 @@ pub(super) fn trace_params() -> TraceParams {
 #[test]
 fn kernel_baseline_engrave() {
     let reg = region(vec![rect(-28.0, -12.0, -12.0, 12.0), rect(12.0, -12.0, 28.0, 12.0)]);
-    let tower = AvoidSpec {
-        items: vec![AvoidItem {
+    let tower = AvoidSpec::new(
+        vec![AvoidItem {
             label: "tower".into(),
             tris: box_facets([-4.0, -15.0, -6.0], [4.0, 15.0, 12.0]),
             edges: vec![([-25.0, -14.5, -1.0], [-15.0, -14.5, -1.0])],
         }],
-        cutter: cutter(),
-        clearance: 1.0,
-    };
-    let empty = AvoidSpec { items: vec![], cutter: cutter(), clearance: 0.0 };
+        cutter(),
+        1.0,
+    );
+    let empty = AvoidSpec::new(vec![], cutter(), 0.0);
     let conventional = TraceParams { climb: false, ..trace_params() };
     for (case, spec, p) in
         [("avoid_climb", &tower, trace_params()), ("avoid_conventional", &tower, conventional), ("avoid_empty", &empty, trace_params())]

@@ -318,7 +318,7 @@ fn a_full_turn_rotary_parallel_refuses_on_a_head_that_cannot_reach_under() {
     let world = world_with(Kind::Parallel, 12.4, op);
     let report = posting::verification_report(&world);
     let text = format!("{:?}", report.problems);
-    assert!(text.contains(": move ") && text.contains(" commands B ") && text.contains("the travel is -120.000..120.000"), "{text}");
+    assert!(text.contains(": move ") && text.contains(" commands A ") && text.contains("the travel is -120.000..120.000"), "#5013: the check judges the COMMANDED letters; no branch of the wrap fits (B135 and the A-flip both leave the strokes), so the refusal names the nearest branch's A word: {text}");
     blocks(&world, "rp-full");
 }
 

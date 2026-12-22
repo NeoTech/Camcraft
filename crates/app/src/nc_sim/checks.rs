@@ -110,6 +110,7 @@ pub(super) fn verify_sections(
     (fixtures, meshes): (&[FixtureBox], &[MeshedFixture]),
     spindle: Option<(f64, f64)>,
     tol: f64,
+    travel: crate::cl::RotaryTravel,
 ) -> Vec<NcFinding> {
     let mut out = Vec::new();
     for s in sections {
@@ -122,16 +123,18 @@ pub(super) fn verify_sections(
             // #5883: the stack the CAM keep law reads - the judged tool's
             // tip with the same installed bands, never the stored cylinder.
             let cutter = installed_cutter(s.tool, &holder);
-            let law = SolidLaw { step: SOLID_STEP, allow: tol, hole_walls: false };
+            let law = SolidLaw { step: SOLID_STEP, allow: tol, hole_walls: false, travel };
             warns.extend(verify::solid_hits(&s.path, target, &cutter, &law));
         }
         if !fixtures.is_empty() {
             // #4824: an electrode reaches its farthest corner, a lollipop its pole.
             let steel = crate::undercut::fixture_geom(&installed.judged);
             // #7191: the post gate's law - a closed mesh can clear a box hit.
-            // No NC move is posed or rotary, so no axis and no fixed steel.
+            // No NC move is posed, so no axis and no fixed steel; the
+            // rotary travel still reaches the turning laws (#5013).
             let wh = verify::Workholding { turning: fixtures, fixed: &[], axis: None };
-            warns.extend(crate::fixture_struck::path_hits_at(&s.path, (&steel, &holder), &wh, spindle, meshes, tol));
+            let tool = (&steel, &holder);
+            warns.extend(crate::fixture_struck::path_hits_at(&s.path, tool, &wh, spindle, meshes, tol, travel));
         }
         push_warnings(s, warns, &mut out);
     }

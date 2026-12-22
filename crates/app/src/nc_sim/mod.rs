@@ -335,7 +335,7 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
         .collect();
     // #7191: the caller's own boxes have no mesh, so they stay boxes.
     let meshes = if opts.fixtures.is_some() { Vec::new() } else { crate::fixture::meshes_for(world, setup) };
-    let mut findings = checks::verify_sections(&resolved, &target, (&fixtures, &meshes), spindle, tol);
+    let mut findings = checks::verify_sections(&resolved, &target, (&fixtures, &meshes), spindle, tol, prep.machine.as_ref().map_or(Default::default(), |m| m.rotary_travel()));
     for (sec_idx, warns) in stock_warns {
         if let Some(sec) = resolved.get(sec_idx) { checks::push_warnings(sec, warns, &mut findings); }
     }

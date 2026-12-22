@@ -173,6 +173,8 @@ pub(crate) fn copy_finish_problems(
         level_stepdown: *stepdown,
         thin_stock: None,
         cap_solids: &[],
+        // #5013: the mounted machine's strokes, as `generate` gives every law.
+        rotary_travel: job.rotary_travel,
         open_centerline: false,
     };
     crate::verify::verify_finish_envelope(shifted_path, &ctx)
@@ -191,7 +193,7 @@ fn resolve_copy1_scope(
 ) -> Result<Option<Region>, GenError> {
     let area = job.area.take().transpose()?;
     let avoid_spec = match job.avoid.take().transpose()? {
-        Some((items, clearance)) => Some(super::avoid::spec_of(items, clearance, &job.params, cutter)),
+        Some((items, clearance)) => Some(super::avoid::spec_of(items, clearance, &job.params, cutter, job.rotary_travel)),
         None => None,
     };
     let mut forbidden = Vec::new();

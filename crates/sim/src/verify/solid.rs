@@ -35,6 +35,7 @@ use super::upright::is_upright;
 use super::warning::{unjudged, EnvelopeUnjudgedWhy};
 use crate::cl::{MoveKind, Toolpath, normalize_axis};
 use crate::geometry::{Point3, Triangle};
+mod law; // `SolidLaw::new` (the 400-line law)
 
 /// How the solid law samples and what it excuses.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,6 +55,11 @@ pub struct SolidLaw {
     /// #1205). The arc-sample widening on the declared wall is the
     /// sampler, not a cut (#7027). With no holes named nothing is excused.
     pub hole_walls: bool,
+    /// The mounted machine's stated rotary strokes (#5013), in the
+    /// program letters' own sense: the letter walk behind the stack
+    /// intervals prefers an in-stroke branch exactly as the post's
+    /// record does. Unstated: letter travel alone.
+    pub travel: crate::cl::RotaryTravel,
 }
 
 /// Sagitta of the chords an XY arc is swept along, mm; every atom is
@@ -230,7 +236,8 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
     // The pose along each move by the modal rule (M13.7, mid-move):
     // a move whose pose CHANGES is also judged at the poses between
     // its ends, interval by interval; every other move pays nothing.
-    let poses = midpose::poses(path);
+    // The letters lerp branch-continuous as the replay holds (#5013).
+    let letters = midpose::letter_poses(path, &law.travel);
     let reach = atoms.iter().map(|a| a.z1).fold(0.0, f64::max);
     let stopped = super::fine_bore::stopped_rapids(path, cutter.radius, cutter.shank_radius);
     let mut out = Vec::new();
@@ -242,10 +249,10 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
             continue; // the NonFinite law owns it
         }
         let axis = m.axis.and_then(normalize_axis).filter(|a| !is_upright(a));
-        let mid = poses
+        let mid = letters
             .get(i)
-            .and_then(|&(f, t)| midpose::change(f, t))
-            .map(|(a, b)| midpose::intervals(m, a, b, reach, ARC_SAG))
+            .filter(|p| p.0 != p.1)
+            .map(|&(la, lb)| midpose::intervals(m, la, lb, reach, ARC_SAG))
             .unwrap_or_default();
         let from_cut = i.checked_sub(1).and_then(|j| path.moves.get(j)).is_some_and(|c| c.kind != MoveKind::Rapid && c.to == m.from);
         // #4684: an envelope rapid out of a cut, under the pose that

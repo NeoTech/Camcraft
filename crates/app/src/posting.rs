@@ -42,6 +42,9 @@ pub mod aliases;
 
 #[path = "posting_waterjet.rs"]
 mod waterjet;
+#[path = "posting_viewer_map.rs"]
+mod viewer_map;
+use viewer_map::viewer_map;
 
 #[path = "posting_files.rs"]
 mod files;
@@ -708,44 +711,6 @@ fn post_script_body_with(
     })
 }
 
-/// Program line -> world position: the dump emits one Move record per path move
-/// ([`post::dump`]), so the k-th Move record is the k-th global move -
-/// the same counter that seats cycles' `first_move` stream-global
-/// above. Move coordinates are pre-origin-shift world millimeters (the
-/// script applies the origin, M1.7b's law) - the very numbers the
-/// viewport draws, so a highlighted line and a highlighted move cannot
-/// disagree.
-fn viewer_map(records: &[cnc::Record], out: &engine::PostOutput) -> Vec<Option<[f64; 3]>> {
-    // A cycle's anchor counts Move records alone (`join_streams`, #5800):
-    // a probe's touch, retreat and protected move resolve below by their
-    // own records, and are not in this list.
-    let moves: Vec<[f64; 3]> = records
-        .iter()
-        .filter_map(|r| match r {
-            cnc::Record::Move(m) => Some([m.x, m.y, m.z]),
-            _ => None,
-        })
-        .collect();
-    let mut line_pos = vec![None; out.program.lines().count()];
-    for info in &out.line_map {
-        let Some(rec) = info.record.filter(|i| *i < records.len()) else {
-            continue; // header lines carry no record; a broken map must not panic
-        };
-        let pos = match &records[rec] {
-            cnc::Record::Move(m) => Some([m.x, m.y, m.z]),
-            cnc::Record::Touch(t) => Some(t.expect),
-            cnc::Record::Retreat(t) => Some(t.expect),
-            cnc::Record::Guard(g) => Some(g.to),
-            cnc::Record::Cycle(c) => moves.get(c.first_move).copied(),
-            _ => None,
-        };
-        if let Some(slot) = line_pos.get_mut(info.line) {
-            *slot = pos;
-        }
-    }
-    line_pos
-}
-
 /// The program in posting order: every operation entity, document
 /// order, validated the way posting validates - all generated, all
 /// fresh, or a refusal naming the op. `stream_records` walks on it;
@@ -1331,6 +1296,8 @@ pub(crate) fn op_streams_through(
             stock_top_z,
             stock_bottom_z,
             stock_turn_radius,
+            // #5013: the machine's strokes - the walk prefers an in-stroke branch; the check judges the same bands.
+            rotary_travel: machine.as_ref().map_or(Default::default(), |m| m.rotary_travel()),
             // The scallop reading (M13.9) is a quality note: shown on
             // the op, never a WARN record - a WARN record holds the
             // post, and a scallop is neither a gouge nor a collision.

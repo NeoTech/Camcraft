@@ -21,7 +21,7 @@ use super::probe::{Atom, Frame};
 use super::solid_index::SolidIndex;
 use super::warning::EnvelopeUnjudgedWhy;
 
-use crate::cl::{axis_to_angles, normalize_axis, Move};
+use crate::cl::{normalize_axis, Move};
 use crate::geometry::Point3;
 
 /// The most intervals one leaning move may be cut into.
@@ -42,7 +42,9 @@ fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// `allow`? `Err` when the move cannot be judged.
 ///
 /// The pose between the ends is the controller's: the LETTERS lerp
-/// ([`midpose::pose`]), not the axis vector. Each interval takes the pose
+/// ([`midpose::pose`]), not the axis vector - and the letters are the
+/// one walk's (`letters`, from [`midpose::letter_poses`], #5013), the
+/// branch the NC commands, never a canonical re-read of the axes. Each interval takes the pose
 /// at its middle, and its swing - the farthest any pose inside it stands
 /// from that middle pose - is taken off the allowance at the far end of
 /// the stack: a penetration `d` of the true pose reads at least
@@ -54,20 +56,21 @@ pub(super) fn leaning_hits(
     m: &Move,
     from: Pose,
     to: Pose,
+    letters: ([f64; 3], [f64; 3]),
     atoms: &[Atom],
     allow: f64,
 ) -> Result<bool, EnvelopeUnjudgedWhy> {
-    let (Some(a0), Some(a1)) = (pose_of(from), pose_of(to)) else {
+    let (Some(_), Some(_)) = (pose_of(from), pose_of(to)) else {
         return Err(EnvelopeUnjudgedWhy::Unjudgeable);
     };
     // The reach of the stack: the farthest point of any atom from the tip.
     let reach = atoms.iter().map(|a| a.z1.hypot(a.rho_max())).fold(0.0, f64::max);
     let travel = (m.to - m.from).dot(m.to - m.from).sqrt();
-    let rate = midpose::letter_rate(a0, a1);
+    let (la, lb) = letters;
+    let rate = midpose::letter_rate(la, lb);
     if !(reach.is_finite() && travel.is_finite() && rate.is_finite() && allow.is_finite() && allow > 0.0) {
         return Err(EnvelopeUnjudgedWhy::Unjudgeable);
     }
-    let (la, lb) = (axis_to_angles(a0), axis_to_angles(a1));
     let by_travel = (travel / STEP).ceil();
     // Half an interval's share of the letters' sweep is its swing.
     let by_turn = (reach * rate / allow).ceil();
