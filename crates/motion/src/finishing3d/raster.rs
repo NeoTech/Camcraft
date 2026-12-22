@@ -14,6 +14,7 @@ use super::grid::SupSet;
 use super::support::{build_sups, plunge_support};
 use super::march::{emit_runs, march_curve};
 use super::raster_bridge::bridge_line;
+use super::raster_strips::{self, Look};
 use super::raster_window::Line;
 use super::rim::rim_rows;
 use super::rings::emit_rings_with_trim;
@@ -55,12 +56,14 @@ pub(super) fn raster_pass_spaced(
     spacing_tol: f64,
 ) -> Result<bool, GenError> {
     let seam = RasterSeam::default();
-    raster_pass_seamed(b, p, r, sups, (ux, uy), continuing, spacing_tol, &seam, None, None).map(|e| e.is_some())
+    raster_pass_seamed(b, p, r, sups, (ux, uy), continuing, spacing_tol, &seam, None, None, false).map(|e| e.is_some())
 }
 
 /// [`raster_pass_spaced`] with the user's start and exit points (#3330,
 /// `raster_seam::order`): the passes ordered for the picks before they
 /// are linked. `None` when nothing was emitted, else the ordered ends.
+/// `strips`: look again for the ground each line's march stepped over
+/// (#8061, `raster_strips`).
 #[allow(clippy::too_many_arguments)] // the pass's flat inputs plus the seam and the area
 pub(super) fn raster_pass_seamed(
     b: &mut PathBuilder,
@@ -73,6 +76,7 @@ pub(super) fn raster_pass_seamed(
     seam: &RasterSeam,
     boundary: Option<&boundary_pass::Ask>,
     area: Option<&Region>,
+    strips: bool,
 ) -> Result<Option<RasterEnds>, GenError> {
     let Some(frame) = Frame::of(sups, (ux, uy)) else {
         return Ok(None); // all-steep model: the rings alone carry it
@@ -116,10 +120,10 @@ pub(super) fn raster_pass_seamed(
     };
 
     let n_lines = ((vmax - vmin) / step).floor() as i64 + 1;
-    let line = |v: f64| {
+    let part = |v: f64, t0: f64, t1: f64| {
         march_curve(
-            umin,
-            umax,
+            t0,
+            t1,
             &|t: f64| at(t, v),
             &|a, c| (c - a).abs(),
             &|_| 1.0,
@@ -130,6 +134,7 @@ pub(super) fn raster_pass_seamed(
             refinement_floor(delta0, p.min_step),
         )
     };
+    let line = |v: f64| part(v, umin, umax);
     // (offset, pieces, runs back) per line; serpentine parity is the
     // grid index's, so a rim row (#46, `rim`) takes its empty
     // neighbour's parity and every grid line keeps its own.
@@ -167,32 +172,30 @@ pub(super) fn raster_pass_seamed(
         }
     };
     let mut passes: Vec<Pass> = Vec::with_capacity(lines.len());
-    for (_, pieces, back) in lines {
+    // #8061: the second look's questions are no notes of this pass. The boundary pass is held to
+    // the march's own lines, and a picked start or exit reads their ends: both keep what they read.
+    let (seen, outer) = (trimmed.get(), seam.is_empty() && boundary.is_none());
+    let mut marched: Vec<Pass> = Vec::new();
+    for (v, pieces, back) in lines {
         // #2431: a hole the ball cannot enter is crossed, not hopped.
         let mut pieces = bridge_line(pieces, r, p.tolerance, eps_chord, sups);
-        if back {
-            // The line runs back WHOLE: the pieces too. Reversing
-            // only each piece's points made the chain run one piece
-            // backwards and then hop back across the whole field to
-            // the next piece's far end - every break a backwards
-            // long traverse instead of a crossing of the gap. Under
-            // the plain jump that mis-pairing hid inside a high
-            // rapid; a gap link authors the same line at the cut,
-            // where it shows. Pieces in order and points in order
-            // is what makes the serpentine cross each gap once,
-            // between the facing edges.
-            pieces.reverse();
-            for pc in pieces.iter_mut() {
-                pc.reverse();
-            }
+        if boundary.is_some() {
+            marched.push(turned(pieces.clone(), back));
         }
-        passes.push(pieces);
+        if strips {
+            crate::cancel::check()?;
+            let (ground, march) = (|t: f64| sup(at(t, v)), |a: f64, b: f64| part(v, a, b));
+            let (span, dir, tol) = ((umin, umax), (ux, uy), p.tolerance);
+            pieces = raster_strips::fill(pieces, &Look { span, dir, ground: &ground, march: &march, outer, r, tol, chord: eps_chord, sups });
+        }
+        passes.push(turned(pieces, back));
     }
+    trimmed.set(seen);
     let ends = order(seam, &mut passes, r, p.tool_diameter)?;
     // #5591: the boundary pass, held to the edge that these lines cut.
     let ctx = MarchCtx { delta0, eps_chord, floor_mm: refinement_floor(delta0, p.min_step), r, sups, sup: &sup };
     let pass = match boundary {
-        Some(ask) => held_runs(&frame, p, &ctx, &passes, step, ask)?,
+        Some(ask) => held_runs(&frame, p, &ctx, &marched, step, ask)?,
         None => Vec::new(),
     };
     let runs: Vec<Vec<(Point2, f64)>> = passes.into_iter().flatten().collect();
@@ -210,6 +213,23 @@ pub(super) fn raster_pass_seamed(
         Some(ask) => boundary_pass::emit(b, p, r, sups, &pass, &runs, ask.feed, continuing),
     }
     Ok(ends)
+}
+
+/// A line's pieces in the order they are cut. A line that runs `back`
+/// runs back WHOLE: the pieces too. Reversing only each piece's points
+/// made the chain run one piece backwards and then hop back across the
+/// whole field to the next piece's far end - every break a backwards
+/// long traverse instead of a crossing of the gap. Under the plain jump
+/// that mis-pairing hid inside a high rapid; a gap link authors the same
+/// line at the cut, where it shows. Pieces in order and points in order
+/// is what makes the serpentine cross each gap once, between the facing
+/// edges.
+fn turned(mut pieces: Pass, back: bool) -> Pass {
+    if back {
+        pieces.reverse();
+        pieces.iter_mut().for_each(|pc| pc.reverse());
+    }
+    pieces
 }
 
 /// Return the input diagnostic for an angle outside one turn.
@@ -275,7 +295,7 @@ pub fn parallel_within(
     };
     let seam = RasterSeam::default();
     let pass = |b: &mut PathBuilder, dir: (f64, f64), continuing: bool| {
-        raster_pass_seamed(b, p, r, &sups, dir, continuing, p.tolerance, &seam, None, area).map(|e| e.is_some())
+        raster_pass_seamed(b, p, r, &sups, dir, continuing, p.tolerance, &seam, None, area, true).map(|e| e.is_some())
     };
     let mut emitted = pass(&mut b, (ax, ay), false)?;
     if crossed {
@@ -310,7 +330,8 @@ pub fn blend(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenErr
     let r = p.tool_diameter * 0.5;
     let sups = build_sups(facets, r);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    let emitted = raster_pass(&mut b, p, r, &sups, 1.0, 0.0, false)?;
+    let seam = RasterSeam::default();
+    let emitted = raster_pass_seamed(&mut b, p, r, &sups, (1.0, 0.0), false, p.tolerance, &seam, None, None, true)?.is_some();
     rings_and_tail(b, p, r, facets, emitted)
 }
 

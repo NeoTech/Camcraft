@@ -134,6 +134,12 @@ mod raster_guard;
 mod raster_window;
 #[cfg(test)]
 mod raster_window_tests;
+// #8061: the floor strips between the march's questions.
+mod raster_strips;
+#[cfg(test)]
+mod raster_strips_tests;
+#[cfg(test)]
+mod raster_strips_ends_tests;
 mod raster_seam;
 // #3329: the 3D Finish's start and exit points on its Parallel raster.
 mod finish_seam;
