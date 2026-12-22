@@ -8,11 +8,11 @@ use crate::approach::Approach;
 use crate::geo2d::Loop;
 use crate::links::Link;
 
-const R_WALL: f64 = 20.0;
-const R_TOOL: f64 = 3.0;
+pub(super) const R_WALL: f64 = 20.0;
+pub(super) const R_TOOL: f64 = 3.0;
 const N: usize = 360;
 
-fn circle(r: f64) -> Vec<Point2> {
+pub(super) fn circle(r: f64) -> Vec<Point2> {
     (0..N)
         .map(|k| {
             let a = std::f64::consts::TAU * (k as f64) / (N as f64);
@@ -21,7 +21,7 @@ fn circle(r: f64) -> Vec<Point2> {
         .collect()
 }
 
-fn walls() -> Region {
+pub(super) fn walls() -> Region {
     Region::new(vec![Loop::new(circle(R_WALL)).expect("loop")]).expect("region")
 }
 
@@ -40,13 +40,13 @@ fn ring(r: f64, z: f64, upto: usize) -> Vec<Move> {
 
 /// A roughing that leaves `leave` on the wall at `z`: rings at most one
 /// tool diameter apart, the innermost over the centre.
-fn roughing(leave: f64, z: f64) -> WallPass {
+pub(super) fn roughing(leave: f64, z: f64) -> WallPass {
     let outer = R_WALL - R_TOOL - leave;
     let moves = [2.5, 7.0, 12.0, outer].iter().flat_map(|&r| ring(r, z, N + 1)).collect();
     WallPass { moves, leave }
 }
 
-fn params() -> ContourParams {
+pub(super) fn params() -> ContourParams {
     ContourParams {
         tool_diameter: 2.0 * R_TOOL,
         stock_to_leave: 0.0,
@@ -311,13 +311,13 @@ fn a_compensated_lap_without_a_proved_straight_lead_is_refused_by_name() {
 }
 
 /// `params()` with two levels and the level link `level`.
-fn two_levels(level: Link, max_stay_down: f64) -> ContourParams {
+pub(super) fn two_levels(level: Link, max_stay_down: f64) -> ContourParams {
     ContourParams { stepdown: 2.5, links: Links { level, max_stay_down, ..Links::PLANAR }, ..params() }
 }
 
 /// The moves between the last cut of the first level and the first cut of
 /// the second.
-fn between_levels(path: &Toolpath) -> Vec<Move> {
+pub(super) fn between_levels(path: &Toolpath) -> Vec<Move> {
     let cuts = |m: &&Move| m.kind == MoveKind::Feed && m.from.z == m.to.z;
     let last_up = path.moves.iter().rposition(|m| cuts(&m) && (m.to.z + 2.5).abs() < 1e-9).expect("a cut at Z-2.5");
     let next = path.moves.iter().position(|m| cuts(&m) && (m.to.z + 5.0).abs() < 1e-9).expect("a cut at Z-5");
