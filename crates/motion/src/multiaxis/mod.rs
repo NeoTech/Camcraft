@@ -207,6 +207,15 @@ pub use stamp_link::{guard_turns, link_swings, LINK_TURN_DEG};
 pub use stamp_rapid::rapid_in_air;
 pub use swarf::{swarf5d, swarf5d_advanced};
 pub use tilt::{command_axis, AxisControl};
+
+/// `(sin, cos)` for a test fixture, the same bits on every host (#8142).
+/// The platform `libm` can move a revolved bar by one ulp at every
+/// station, and the Rotary Parallel ladder turns that into a different
+/// program. Hidden: it is the crate's `det_trig`, not a machining API.
+#[doc(hidden)]
+pub fn fixture_sin_cos(theta: f64) -> (f64, f64) {
+    crate::det_trig::sin_cos(theta)
+}
 pub use upright_tilt::{holder_tilt_refusal, upright_tilt, upright_touch};
 pub use rotary_flow::rotary_flow_over;
 pub use rotary_flow_ladder::{
