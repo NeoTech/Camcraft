@@ -9,9 +9,14 @@ use crate::commands::CommandError;
 use crate::model;
 use crate::operation::{self, OpParams, SrcRef};
 
+pub(super) use super::gates_tool::tool_door;
+
 /// The source door: the source names something an operation can stand
 /// on, and (#1862) the profile law has nothing against this kind on it.
 pub(super) fn valid_src(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
+    if matches!(params, OpParams::CustomCode(_)) && matches!(src, SrcRef::Stock) {
+        return Ok(());
+    }
     src_exists(world, setup, src)?;
     sketch_gate(world, setup, src, params)
 }
@@ -123,11 +128,6 @@ fn src_exists(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<(), Co
     }
 }
 
-/// The tool door: every operation kind names an existing library tool.
-pub(super) fn tool_door(world: &World, _params: &OpParams, tool: &str) -> Result<(), CommandError> {
-    check_tool(world, tool)
-}
-
 /// The wire door (#531, #532, #2011): a wire EDM kind's mounted wire tool and
 /// setup condition must agree and state a valid spark gap - refused by name here,
 /// at command creation, never first in the generator.
@@ -157,14 +157,6 @@ pub(super) fn wire_gate(world: &World, setup: Option<&str>, tool: &str, params: 
             Ok(())
         }
         _ => Ok(()),
-    }
-}
-
-pub(super) fn check_tool(world: &World, tool: &str) -> Result<(), CommandError> {
-    match model::find_by_name(world, tool) {
-        Some(e) if model::is_tool(world, &e) => Ok(()),
-        Some(_) => Err(CommandError::Invalid(format!("'{tool}' is not a tool"))),
-        None => Err(CommandError::NotFound(tool.to_string())),
     }
 }
 

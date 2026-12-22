@@ -143,6 +143,7 @@ impl OpParams {
             OpParams::LaserProfile(p) => p.refusal(),
             // #4587: a band or a dwell the mark cannot mean.
             OpParams::CenterPunch(p) => p.refusal(),
+            OpParams::CustomCode(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }
             | OpParams::Offset2D { corner_relief, .. } => corner_relief.validate().err().map(|e| e.to_string()),
             OpParams::Adaptive2D { method, troch, corner_relief, pass_start, .. } => troch.refusal().or_else(|| {
@@ -159,12 +160,8 @@ impl OpParams {
             OpParams::Bore { strategy, pass_start, entry, .. } => Self::bore_entry_refusal(*entry)
                 .or_else(|| crate::machining2d::helical_pass_start_refusal(*strategy, *pass_start))
                 .or_else(|| crate::machining2d::helical_entry_refusal(*strategy, *entry)),
-            OpParams::Chamfer2D {
-                minimum_cone_radius,
-                ..
-            } if !(minimum_cone_radius.is_finite() && *minimum_cone_radius >= 0.0) => {
-                Some("tip offset must be finite and non-negative".into())
-            }
+            OpParams::Chamfer2D { minimum_cone_radius, .. }
+                if !(minimum_cone_radius.is_finite() && *minimum_cone_radius >= 0.0) => Some("tip offset must be finite and non-negative".into()),
             // #4303: the finish sequence and the finish feed, by field and value.
             OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => crate::machining2d::stock_to_leave_refusal(*stock_to_leave)
                 .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
@@ -226,6 +223,7 @@ impl OpParams {
             OpParams::LaserProfile(p) => p.is_sane(),
             // The center punch door (#4587).
             OpParams::CenterPunch(p) => p.is_sane(),
+            OpParams::CustomCode(p) => p.is_sane(),
             // The wire door (#532): the parameter set's own sanity; the
             // condition is the command door's world question.
             OpParams::WireContour(p) => p.is_sane(),

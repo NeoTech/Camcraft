@@ -1724,8 +1724,9 @@ pub enum OpParams {
     /// with a laser beam - the waterjet's sheet laws under the laser's
     /// voice, with the beam power (see [`crate::laser`]).
     LaserProfile(super::laser::LaserOp),
-    /// #4587: the center punch - marks at circle centres, no cut.
+    /// #4587: center punch; #7216: user-authored verbatim NC lines.
     CenterPunch(super::punch::CenterPunchOp),
+    CustomCode(super::custom_code::CustomCodeOp),
     /// Wire EDM contour (#532): one closed profile cut by a vertical
     /// wire at the kerf offset of the machine's condition, on a stated
     /// punch / die side, from a stated start hole (see
@@ -1801,6 +1802,7 @@ impl OpParams {
             OpParams::TrochoidalSlot { .. } => OpType::TrochoidalSlot,
             OpParams::RotaryFlow { .. } => OpType::RotaryFlow,
             OpParams::RotaryGuided { .. } => OpType::RotaryGuided,
+            OpParams::CustomCode(_) => OpType::CustomCode,
         }
     }
 
@@ -1812,8 +1814,7 @@ impl OpParams {
             OpParams::WaterjetProfile(p) => p.clearance_z,
             OpParams::LaserProfile(p) => p.clearance_z,
             OpParams::CenterPunch(p) => p.clearance_z,
-            // A wire has no rapids plane (#532): it never lifts out of
-            // the work; its travel plane is the workpiece's top.
+            OpParams::CustomCode(_) => Height::fixed(0.0),
             OpParams::WireContour(p) => p.top_z,
             OpParams::SinkerBurn(p) | OpParams::SinkerSideBurn(super::sinker::SinkerSideBurnOp { burn: p, .. }) => p.clearance_z,
             OpParams::SlotUndercut(p) => p.clearance_z,
@@ -1893,10 +1894,8 @@ impl OpParams {
                 f(p.top_z);
                 f(p.bottom_z);
             }
-            OpParams::CenterPunch(p) => {
-                f(p.clearance_z);
-                f(p.top_z);
-            }
+            OpParams::CenterPunch(p) => { f(p.clearance_z); f(p.top_z); }
+            OpParams::CustomCode(_) => {}
             OpParams::WireContour(p) => {
                 f(p.top_z);
                 f(p.bottom_z);
