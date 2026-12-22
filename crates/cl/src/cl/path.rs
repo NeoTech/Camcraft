@@ -62,12 +62,13 @@ pub struct Toolpath {
     /// The edge stretches that the generator skipped as out of reach
     /// (#5942). More than 0 means that the path is incomplete.
     pub skipped: u32,
+    /// The notes of kind [`notes::NoteKind::LostCoverage`] (#7072), each also in `notes`: any means incomplete.
+    pub lost: Vec<String>,
+    // Last, so a `Debug` line differs from the earlier ones only by its tail (the fixtures of the waterjet laws).
     /// The spindle speed changes inside the operation (#6684,
     /// [`SpindleChange`]), in move order: empty for every path that runs
     /// at one speed - the tool's, written once for the section.
     pub spindle: Vec<SpindleChange>,
-    /// The notes of kind [`notes::NoteKind::LostCoverage`] (#7072), each also in `notes`: any means incomplete.
-    pub lost: Vec<String>,
 }
 
 impl Toolpath {
