@@ -1,0 +1,45 @@
+//! The 3D Finish page's "Stock to leave" row (#8072, slice 2), with the
+//! cusp height rows under it (moved here from the page, which is over the
+//! file size limit). The row edits the page draft; Apply sends the undoable
+//! `EditOperationParams`. A draft that the command will refuse for the
+//! mounted tool is named ahead of Apply, in the command's own words, by the
+//! state word and the Issues row of #6300.
+//! Provenance: our own page code over the slice 1 refusal; no vendor
+//! material consulted.
+
+use super::super::fields::*;
+use camcraft_app::operation::finish3d_tool;
+use camcraft_app::schema::Operation;
+
+/// What the row does: its hint.
+const LEAVE_HINT: &str = "the ball stays this far off the model along the surface normal, for a later finish pass or for sanding; 0 cuts to size. Ball-nose only: with a flat end mill or bull-nose it must be 0. A negative value is refused";
+
+/// "Stock to leave" and "Cusp height", in that order.
+pub(crate) fn rows(ui: &mut Ui, u: Unit, stock_to_leave: &mut f64, cusp_height: &mut f64) {
+    prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
+    hint(ui, LEAVE_HINT);
+    prop_row(ui, "Cusp height", |ui| num(ui, u, cusp_height));
+    hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball is about the cusp height (a little more at a coarse cusp height)");
+    hint(ui, "stepdown follows from cusp height and tool - it is not a second knob");
+}
+
+/// Why the command door will refuse the page draft on Apply: the parameter
+/// refusals of `feedback::apply_refusal`, then the stock to leave on a tool
+/// that cannot leave it. The second is asked only when the draft changes the
+/// value, as the edit command asks it.
+pub(crate) fn draft_refusal(world: &World, live: Option<&Operation>, draft: &OpParams) -> Option<String> {
+    crate::feedback::apply_refusal(live.map(|o| &o.params), draft).or_else(|| {
+        let live = live?;
+        let (OpParams::Finish3D { stock_to_leave, .. }, OpParams::Finish3D { stock_to_leave: stored, .. }) = (draft, &live.params) else {
+            return None;
+        };
+        if *stock_to_leave == *stored {
+            return None;
+        }
+        finish3d_tool::door(world, draft, &live.tool).map(|why| format!("{why}."))
+    })
+}
+
+#[cfg(test)]
+#[path = "tests/finish3d_leave_row.rs"]
+mod tests;

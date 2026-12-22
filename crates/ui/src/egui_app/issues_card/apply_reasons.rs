@@ -26,7 +26,7 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     if live.params == state.op_ui.params && live.area == state.op_ui.area {
         return;
     }
-    let Some(why) = crate::feedback::apply_refusal(Some(&live.params), &state.op_ui.params) else {
+    let Some(why) = crate::egui_app::finish3d_stepdown_row::leave_row::draft_refusal(&state.world, Some(&live), &state.op_ui.params) else {
         return;
     };
     let core = why.trim_end_matches('.');

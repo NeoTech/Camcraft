@@ -279,6 +279,7 @@ Protected items stay highlighted while the operation is selected.
 | Heights | Top Z / Bottom Z | model top / model bottom: the first ring's plane and the last level's |
 | Heights | Hop below clearance (Retract Z) | off |
 | Passes | Pattern | Parallel |
+| Passes | Stock to leave | 0 |
 | Passes | Cusp height | 0.05 |
 | Passes | Chord tolerance | Auto: a quarter of cusp height |
 | Passes | Stepover | Auto: from cusp height and tool by the scallop law |
@@ -310,6 +311,14 @@ the rectangle around the raster lines. It has these limits:
   box is on: relax them, or turn the box off.
 
 Turn the box off to generate the operation without the pass.
+
+**Stock to leave** keeps the tool this far off the model, measured along
+the surface normal, so walls and slopes keep the same amount as flat
+ground. Use it for a semi-finish before the finish pass, or to leave stock
+for sanding or polishing. It takes a ball-nose: with a flat end mill or a
+bull-nose it must be 0, and the page shows **Apply will be refused - see
+Issues**. A negative value is refused. In a concave corner that is tighter
+than the tool radius plus the stock to leave, more material stays.
 
 **Chord tolerance** limits the error when fitted lines and arcs follow the
 model. It is separate from **Cusp height**, which controls the spacing of
@@ -411,7 +420,9 @@ The patterns, in the Pattern list's order:
 ..."; "'<tool>' is a flat end mill: the Parallel pattern of 3D Finish cuts
 with a ball-nose - pick the Waterline pattern and state its stepdown, or
 use a ball-nose"; "3D Finish Waterline with the flat end mill '<tool>'
-steps down by a stated amount - set the stepdown"; "3D finish tolerance ... mm reaches the scallop ceiling"; "no surface
+steps down by a stated amount - set the stepdown"; "'<tool>' is a flat end
+mill: 3D Finish leaves stock with a ball-nose only - set the stock to leave
+to 0, or use a ball-nose"; "3D finish tolerance ... mm reaches the scallop ceiling"; "no surface
 reaches within one ball radius of the requested depths"; "... needs ...
 levels (cap ...): refine the spacing or the tolerance"; "raster needs ...
 lines at stepover ... (cap ...): widen the stepover or the tolerance";
