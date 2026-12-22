@@ -79,8 +79,12 @@ mod f0_engrave_law;
 mod f0_equal_steps;
 #[path = "../explain_option.rs"]
 mod f0_explain_option;
+#[path = "../face_air.rs"]
+mod f0_face_air;
 #[path = "../face_blend.rs"]
 mod f0_face_blend;
+#[path = "../face_finish_plane.rs"]
+mod f0_face_finish_plane;
 #[path = "../face_holes.rs"]
 mod f0_face_holes;
 #[path = "../face_holes_below_cut.rs"]
@@ -193,6 +197,8 @@ mod f0_generation_progress;
 mod f0_golden_cl;
 #[path = "../grblhal_post.rs"]
 mod f0_grblhal_post;
+#[path = "../guide_multiaxis_refusal.rs"]
+mod f0_guide_multiaxis_refusal;
 #[path = "../haas_machines.rs"]
 mod f0_haas_machines;
 #[path = "../heights.rs"]

@@ -116,6 +116,8 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "set_lathe_tool_body"
         | "attach_tool_body_piece" => Some(GateKind::FilePathAccess),
         "import_dxf_fixture" if has_non_null_arg(args, "path") => Some(GateKind::FilePathAccess),
+        // #7729: the controller's probe log is a file-path read.
+        "import_probe_results" if has_non_null_arg(args, "file") => Some(GateKind::FilePathAccess),
         // #7102: a STEP read with an optional DXF write, and a font file read.
         "convert_tool_step_to_profile" if has_non_null_arg(args, "dxf_out_path") => Some(GateKind::FileWrite),
         "convert_tool_step_to_profile" | "insert_outline_text" => Some(GateKind::FilePathAccess),
@@ -306,8 +308,14 @@ pub fn answer_live_with(
         bg: None,
         gate: None,
     };
+    let saved = server.env.history.saved_point();
     let reply = server.handle_line(line);
     *history = std::mem::take(&mut server.env.history);
+    // #6881 review: the window keeps its own file. A save to another file is
+    // a copy for the window, so its unsaved changes stay unsaved (#107).
+    if server.env.doc_path.as_deref() != doc_path {
+        history.restore_saved_point(saved);
+    }
     LiveAnswer { reply, tool, doc_stamp: server.env.doc_stamp.take() }
 }
 

@@ -26,6 +26,8 @@ pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
+// #6896: the export writers that the UI and MCP share.
+pub mod export_files;
 // #7054: the document copy a post runs on off the window's thread.
 pub mod document_copy;
 pub mod fixture;
@@ -38,6 +40,8 @@ pub mod component_library;
 pub mod step_source;
 // #6374: the modeled threads that a STEP import found.
 pub mod modeled_threads;
+pub mod thread_holes;
+pub mod detect_threads_cmd;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
@@ -67,6 +71,9 @@ pub use camcraft_motion::pathkernel;
 pub mod jobs;
 pub mod logging;
 pub mod machine;
+// #6885: the ribbon's mode table and the mode-switch findings, one home
+// for the UI prompt and MCP `load_machine`.
+pub mod machine_modes;
 // #25: deviation classes on the machined mesh.
 pub mod machined_classes;
 pub mod mcp;
@@ -150,6 +157,7 @@ pub mod raster;
 // #877: the theme and colour-vision mode, kept per user (not per project).
 pub mod prefs;
 mod prefs_setups;
+mod prefs_library;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
@@ -244,6 +252,7 @@ pub mod tool_picker_inputs;
 pub mod tool_table;
 pub mod tool_list;
 pub mod tool_list_export;
+pub mod tool_holder_read;
 // #221: the number a tool posts as, and the clash law.
 pub mod tool_numbers;
 mod tool_reservations;
