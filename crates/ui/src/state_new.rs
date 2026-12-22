@@ -13,6 +13,7 @@ impl State {
         let status = crate::theme_dir::startup_status(&themes, cfg!(target_arch = "wasm32"));
         let (ai_mcp_tx, ai_mcp_inbox) = camcraft_app::mcp::Inbox::channel();
         State {
+            documents: Documents::default(),
             world: new_world(),
             history: History::default(),
             status: status.into(),
@@ -143,6 +144,7 @@ impl State {
             op_graph_layout: crate::egui_app::operation_graph::Layout::default(),
             viewport_toolbar: None,
             mouse_mapping: None,
+            wheel: camcraft_app::prefs::WheelPrefs::default(),
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),

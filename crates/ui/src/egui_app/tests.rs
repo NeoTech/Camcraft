@@ -99,6 +99,7 @@ mod stock_axis;
 mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
+mod setup_sheet_job_draft; // #6877: the draft ends with its document.
 mod machine_page;
 mod machines_window;
 mod setup_user_machines;
@@ -150,6 +151,8 @@ mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
 mod nav_presets;
+mod nav_wheel;
+mod nav_keys;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
@@ -196,6 +199,8 @@ mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+// #7529: one label for each row of "Tool and cutting data".
+mod row_labels_unique;
 mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
@@ -451,6 +456,7 @@ mod menu_shots;
 mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
+mod app_bar_documents;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
 mod ai_chat;
 // #2011: EDM tool visibility matches selectable machine kinds.
@@ -880,7 +886,7 @@ fn file_ops_round_trip_through_commands() {
         "the reopened document lost Contour1's saved params (status: {})",
         st.status
     );
-    assert!(st.status.starts_with("opened"), "open status: {}", st.status);
+    assert!(st.status.starts_with("project is already open"), "open status: {}", st.status);
     assert_eq!(st.project_path.as_ref(), Some(&path));
     assert_eq!(st.window_title(), saved_title);
     let _ = std::fs::remove_file(&path);
@@ -5418,5 +5424,6 @@ mod kit_prompts;
 mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
+mod post_picker;
 mod stepdown_row;
 mod holder_tilt_row;
