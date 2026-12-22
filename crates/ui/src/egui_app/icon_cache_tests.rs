@@ -9,6 +9,38 @@ const GREEN: IconPalette = IconPalette {
 };
 
 #[test]
+fn palette_is_derived_only_when_its_inputs_change() {
+    let ctx = Context::default();
+    let icons = IconSet::load(&ctx);
+    let dark = Tokens::DARK;
+    let count = || icons.lock_runtime().palette_derivations;
+    let initial = count();
+    icons.set_theme(&dark, ColorVision::Off);
+    icons.set_theme(&dark, ColorVision::Off);
+    assert_eq!(count(), initial);
+    let mut unrelated = dark;
+    unrelated.text = Color32::from_rgb(1, 2, 3);
+    icons.set_theme(&unrelated, ColorVision::Off);
+    assert_eq!(count(), initial);
+    let mut accent = dark;
+    accent.accent = Color32::from_rgb(20, 60, 100);
+    icons.set_theme(&accent, ColorVision::Off);
+    assert_eq!(count(), initial + 1);
+    icons.set_theme(&accent, ColorVision::Off);
+    assert_eq!(count(), initial + 1);
+    icons.set_theme(&accent, ColorVision::Protan);
+    assert_eq!(count(), initial + 2);
+    icons.set_theme(&accent, ColorVision::Protan);
+    assert_eq!(count(), initial + 2);
+    accent.accent_hover = Color32::from_rgb(30, 70, 110);
+    icons.set_theme(&accent, ColorVision::Protan);
+    assert_eq!(count(), initial + 3);
+    accent.ink = Tokens::LIGHT.ink;
+    icons.set_theme(&accent, ColorVision::Protan);
+    assert_eq!(count(), initial + 4);
+}
+
+#[test]
 fn role_recolour_leaves_neutral_pixels_unchanged() {
     for (index, channel) in MACHINING.into_iter().enumerate() {
         assert_eq!(

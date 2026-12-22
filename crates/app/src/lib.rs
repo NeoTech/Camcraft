@@ -156,6 +156,7 @@ pub mod recognize;
 pub mod raster;
 // #877: the theme and colour-vision mode, kept per user (not per project).
 pub mod prefs;
+mod prefs_icon;
 mod prefs_setups;
 mod prefs_library;
 // #3812: the external MCP servers of prefs.json.

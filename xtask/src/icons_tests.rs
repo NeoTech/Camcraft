@@ -10,6 +10,48 @@ use crate::icon_svg::{self, Paint};
 use crate::icons::{self, PNG_PX};
 
 const CLEAN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none"><path data-role="geometry" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M4 12H20"/></svg>"#;
+const LEGACY_CLEAN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="none"><path d="M4 12H20"/></svg>"#;
+
+#[test]
+fn legacy_icon_lint_accepts_clean_and_refuses_bad_svg() {
+    assert!(crate::icon_legacy::lint(LEGACY_CLEAN).is_empty());
+    assert!(crate::icon_legacy::lint(&LEGACY_CLEAN.replace("1.5", "2")).is_empty());
+    for bad in [
+        r#"<image href="x.png"/>"#,
+        "<script>alert(1)</script>",
+        "<text>G0</text>",
+        r#"<use href="other.svg#a"/>"#,
+        r#"<rect fill="url(#g)"/>"#,
+        "<style>path{}</style>",
+        "<foreignObject/>",
+        r#"<path font-family="serif"/>"#,
+        "<style>@import 'bad';</style>",
+    ] {
+        let svg = LEGACY_CLEAN.replace("</svg>", &format!("{bad}</svg>"));
+        assert!(
+            !crate::icon_legacy::lint(&svg).is_empty(),
+            "legacy lint let through {bad}"
+        );
+    }
+    for (old, new) in [
+        (r#"viewBox="0 0 24 24""#, r#"viewBox="0 0 64 64""#),
+        (r#"stroke-linecap="round""#, r#"stroke-linecap="butt""#),
+        (r#"stroke-linecap="round""#, r#"stroke-linecap="square""#),
+        (r#"stroke-linecap="round""#, ""),
+        (r#"stroke-linejoin="round""#, r#"stroke-linejoin="miter""#),
+        (r#"stroke-linejoin="round""#, r#"stroke-linejoin="bevel""#),
+        (r#"stroke-linejoin="round""#, ""),
+        (r#"stroke-width="1.5""#, r#"stroke-width="3""#),
+        (r#"fill="none""#, r#"width="24" fill="none""#),
+        (r#"fill="none""#, r#"height="24" fill="none""#),
+    ] {
+        let svg = LEGACY_CLEAN.replace(old, new);
+        assert!(
+            !crate::icon_legacy::lint(&svg).is_empty(),
+            "legacy lint let through {new}"
+        );
+    }
+}
 
 #[test]
 fn lint_accepts_a_clean_master() {

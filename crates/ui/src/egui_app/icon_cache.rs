@@ -150,7 +150,29 @@ struct CacheKey {
 
 struct Runtime {
     palette: IconPalette,
+    inputs: PaletteInputs,
     handles: HashMap<CacheKey, Option<TextureHandle>>,
+    #[cfg(test)]
+    palette_derivations: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PaletteInputs {
+    accent: Color32,
+    accent_hover: Color32,
+    ink: Color32,
+    vision: ColorVision,
+}
+
+impl PaletteInputs {
+    fn of(tokens: &Tokens, vision: ColorVision) -> Self {
+        Self {
+            accent: tokens.accent,
+            accent_hover: tokens.accent_hover,
+            ink: tokens.ink,
+            vision,
+        }
+    }
 }
 
 /// Shared handles per egui context. Each theme palette gets its own lazily
@@ -167,10 +189,14 @@ fn ctx_key() -> egui::Id {
 
 impl IconSet {
     pub(crate) fn load(ctx: &Context) -> Self {
+        let tokens = super::super::theme::current();
         let set = Self {
             runtime: Arc::new(Mutex::new(Runtime {
-                palette: IconPalette::from_theme(&super::super::theme::current(), ColorVision::Off),
+                palette: IconPalette::from_theme(&tokens, ColorVision::Off),
+                inputs: PaletteInputs::of(&tokens, ColorVision::Off),
                 handles: HashMap::new(),
+                #[cfg(test)]
+                palette_derivations: 1,
             })),
             colour: Arc::new(AtomicBool::new(true)),
         };
@@ -188,8 +214,17 @@ impl IconSet {
     }
 
     pub(crate) fn set_theme(&self, tokens: &Tokens, vision: ColorVision) {
-        let next = IconPalette::from_theme(tokens, vision);
         let mut runtime = self.lock_runtime();
+        let inputs = PaletteInputs::of(tokens, vision);
+        if runtime.inputs == inputs {
+            return;
+        }
+        runtime.inputs = inputs;
+        #[cfg(test)]
+        {
+            runtime.palette_derivations += 1;
+        }
+        let next = IconPalette::from_theme(tokens, vision);
         if runtime.palette != next {
             runtime.palette = next;
             runtime
