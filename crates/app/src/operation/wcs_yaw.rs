@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use flecs_ecs::prelude::World;
 
-use crate::cl::{CompSpan, Cycle, EdgeBreak, Move, Toolpath};
+use crate::cl::{CompSpan, Cycle, EdgeBreak, Move, SpindleChange, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{self, GenError, SlotBound};
@@ -177,7 +177,7 @@ impl Rot2 {
             })
             .collect();
         Toolpath {
-            moves,
+            spindle: path.spindle.iter().map(|c| SpindleChange { at: remap(c.at), from: self.p3(c.from), ..*c }).collect(), moves, // #6684: before `moves`, which `remap` reads
             cycles,
             notes: path.notes.clone(),
             comps,

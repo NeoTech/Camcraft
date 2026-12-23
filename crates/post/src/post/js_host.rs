@@ -262,6 +262,8 @@ pub const HOOKS: &[&str] = &[
     // #1882: the waterjet jet spans.
     "onJetOn",
     "onJetOff",
+    // #6684: a spindle speed change inside an operation.
+    "onSpindleChange",
     "onComment",
     "onClose",
 ];

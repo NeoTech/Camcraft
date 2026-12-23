@@ -112,6 +112,15 @@ pub fn of_setup(world: &World, declared: Option<&str>) -> (String, Option<Machin
     crate::setup_mount::machine_of(world, declared)
 }
 
+/// #6684: a spindle change's `rpm` (the 3D Finish boundary pass's own)
+/// outside the spindle range of the machine the setup mounts, in
+/// `spindle_change_problem`'s words; `None` with no rpm or no machine.
+#[must_use]
+pub fn setup_spindle_change_problem(world: &World, setup: Option<&str>, op_name: &str, rpm: Option<f64>) -> Option<String> {
+    let rpm = rpm?;
+    spindle_change_problem(&of_setup(world, setup).1?, op_name, rpm)
+}
+
 /// Write the singleton. For the `LoadMachine` command and the project
 /// reader only - the same law `units::set` keeps: setup state moves
 /// through commands or a document load, never ad hoc.
@@ -210,6 +219,13 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // (#565); every cutter is, by its own override or tool rpm (#5172).
         let rpm = posting::posted_rpm_in(world, &op, &tool);
         out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
+        // #6684: each spindle change inside the operation (the 3D Finish
+        // boundary pass's own rpm) is judged against the same range.
+        for rpm in cache.path.spindle.iter().filter_map(|c| c.rpm) {
+            if let Some(msg) = spindle_change_problem(machine, name, rpm) {
+                say(&mut out, msg);
+            }
+        }
         if let Some(msg) = turning_max_rpm_problem(name, &op, &tool, rpm) {
             say(&mut out, msg);
         }

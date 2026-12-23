@@ -180,6 +180,7 @@ pub use thread_dto::{
     ThreadSpecDto,
 };
 mod touch_dto;
+mod spindle_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
 // #6509: the Trace's edge-follow record and its v98 step.

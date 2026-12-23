@@ -83,6 +83,8 @@ pub mod arc_guard;
 pub mod cut_resume;
 mod repeat_move;
 pub mod section_mode;
+mod comment_params;
+mod spindle_change;
 pub mod table_station;
 pub mod tap_chip_break;
 pub mod tap_hand;
@@ -329,7 +331,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     }
     out.push(Record::Param { name: "OperationName".into(), value: json!(d.op_name) });
     out.push(Record::Param { name: "ToolDiameter".into(), value: json!(d.tool_diameter) });
-    comment_params(d, &mut out); deep_chain::mark(t, &mut out);
+    comment_params::comment_params(d, &mut out); deep_chain::mark(t, &mut out);
     out.push(Record::Param { name: "SpindleSpeed".into(), value: json!(d.rpm) });
     // #931: the stream carries the 1-based offset index; the post maps
     // it to its word (and the engine refuses one it cannot express).
@@ -504,6 +506,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     if d.probe_result.is_some() && touches.is_empty() {
         out.push(Record::warn("probing: the probe path carries no touch - refused"));
     }
+    // #6684: the spindle speed changes inside the operation.
+    let spindle = spindle_change::trusted(t, d.op_name, &mut out);
+    let mut si = 0usize;
     let order = program::program_order(t, &mut out);
     let anchors: Vec<usize> = order.iter().map(|(mi, _, _)| *mi).collect();
     let mut lit_next = 0usize;
@@ -518,6 +523,10 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         // #4583: the THC locks and signals that open at this move.
         if let Some(p) = plasma.filter(|_| k == 0 || anchors[k - 1] < mi) {
             out.extend(cnc_signal::signals_at(p, mi, false).into_iter().map(Record::Signal));
+        }
+        while si < spindle.len() && spindle[si].at <= mi {
+            out.push(spindle_change::record(&spindle[si], d.rpm, d.op_name));
+            si += 1;
         }
         while ci < cycles.len() && cycles[ci].first_move <= mi {
             out.push(Record::Cycle(cycles[ci].clone()));
@@ -681,33 +690,6 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     }
     out.push(Record::Section { begin: false });
     out
-}
-
-/// The commentary PARAMs (#257): optional, each written only when
-/// stated, so a stream without them reads exactly as before and a
-/// script that does not know them ignores them.
-fn comment_params(d: &Dump, out: &mut Vec<Record>) {
-    let texts = [
-        ("OperationKind", d.op_kind),
-        ("SetupName", d.setup_name),
-        ("ToolKind", d.tool_kind),
-        ("ToolTipForm", d.tool_tip_form),
-        ("ToolFormPreset", d.tool_form_preset),
-    ];
-    for (name, v) in texts {
-        if !v.is_empty() {
-            out.push(Record::Param { name: name.into(), value: json!(v) });
-        }
-    }
-    if d.tool_corner_r.is_finite() && d.tool_corner_r > 0.0 {
-        out.push(Record::Param { name: "ToolCornerRadius".into(), value: json!(d.tool_corner_r) });
-    }
-    if d.tool_tip_diameter.is_finite() && d.tool_tip_diameter > 0.0 {
-        out.push(Record::Param { name: "ToolTipDiameter".into(), value: json!(d.tool_tip_diameter) });
-    }
-    if let Some(q) = d.tool_orientation {
-        out.push(Record::Param { name: "ToolOrientation".into(), value: json!(q) });
-    }
 }
 
 /// The exclusive move index at which cycle `ci`'s chain group ends:

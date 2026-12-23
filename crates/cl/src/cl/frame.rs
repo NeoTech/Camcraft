@@ -378,7 +378,11 @@ impl TiltedFrame {
                 }
                 b
             }).collect();
-        Toolpath { moves, cycles: local.cycles.clone(), notes, comps, threads: Vec::new(), probes, breaks, plasma: local.plasma.clone(), skipped: local.skipped, lost: local.lost.clone() }
+        // #6684: a spindle change rides the map like a touch: its index
+        // to the world move its local move starts, its witness with it.
+        let at = |i: usize| starts.get(i).copied().unwrap_or(usize::MAX);
+        let spindle = local.spindle.iter().map(|c| super::SpindleChange { at: at(c.at), from: self.to_world(c.from), ..*c }).collect();
+        Toolpath { moves, cycles: local.cycles.clone(), notes, comps, threads: Vec::new(), probes, breaks, plasma: local.plasma.clone(), skipped: local.skipped, lost: local.lost.clone(), spindle }
     }
 
     /// A local planar region (the cut's footprint at local height

@@ -77,3 +77,17 @@ pub struct Cycle {
     /// `None` for every other cycle. The chain is posted as plain moves.
     pub deep: Option<super::deep_peck::DeepPeck>,
 }
+
+/// The CL text spelling of each kind (`text.rs`), read and written.
+pub(super) const CYCLE_KINDS: [(&str, CycleKind); 10] = [
+    ("Spot", CycleKind::Spot),
+    ("Drill", CycleKind::Drill),
+    ("Peck", CycleKind::Peck),
+    ("Deep", CycleKind::Deep),
+    ("Tap", CycleKind::Tap),
+    ("FloatingTap", CycleKind::FloatingTap),
+    ("Bore", CycleKind::Bore),
+    ("BackBore", CycleKind::BackBore),
+    ("Ream", CycleKind::Ream),
+    ("FineBore", CycleKind::FineBore),
+];

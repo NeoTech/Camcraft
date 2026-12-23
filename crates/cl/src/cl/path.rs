@@ -14,6 +14,7 @@ use super::moves::{lattice, Move, MoveKind};
 use super::plane::{z_extrema, ArcPlane};
 use super::arc_floor::arc_under_floor;
 use super::cycle::Cycle;
+use super::spindle::SpindleChange;
 
 #[path = "path_approach.rs"]
 mod approach;
@@ -63,21 +64,16 @@ pub struct Toolpath {
     pub skipped: u32,
     /// The notes of kind [`notes::NoteKind::LostCoverage`] (#7072), each also in `notes`: any means incomplete.
     pub lost: Vec<String>,
+    // Last, so a `Debug` line differs from the earlier ones only by its tail (the fixtures of the waterjet laws).
+    /// The spindle speed changes inside the operation (#6684,
+    /// [`SpindleChange`]), in move order: empty for every path that runs
+    /// at one speed - the tool's, written once for the section.
+    pub spindle: Vec<SpindleChange>,
 }
 
 impl Toolpath {
     pub fn new(moves: Vec<Move>) -> Self {
-        Toolpath {
-            moves,
-            cycles: Vec::new(),
-            notes: Vec::new(),
-            comps: Vec::new(),
-            threads: Vec::new(),
-            probes: Vec::new(),
-            breaks: Vec::new(),
-            plasma: None,
-            skipped: 0, lost: Vec::new(),
-        }
+        Toolpath { moves, ..Toolpath::default() }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -391,16 +387,6 @@ impl PathBuilder {
     }
 
     pub fn finish(self) -> Toolpath {
-        Toolpath {
-            moves: self.moves,
-            cycles: self.cycles,
-            notes: self.notes,
-            comps: self.comps,
-            threads: Vec::new(),
-            probes: Vec::new(),
-            breaks: Vec::new(),
-            plasma: None,
-            skipped: 0, lost: self.lost,
-        }
+        Toolpath { moves: self.moves, cycles: self.cycles, notes: self.notes, comps: self.comps, lost: self.lost, ..Toolpath::default() }
     }
 }

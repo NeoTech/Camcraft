@@ -592,6 +592,7 @@ impl OpParams {
                 chord_tolerance,
                 holder_tilt,
                 boundary_feed,
+                boundary_rpm,
                 stepdown,
                 ..
             } => {
@@ -603,6 +604,8 @@ impl OpParams {
                     // #5591: a stated boundary feed is a feed - finite and
                     // positive, or absent (the operation's feed).
                     && boundary_feed.is_none_or(pos)
+                    // #6684: a stated boundary rpm is a speed.
+                    && boundary_rpm.is_none_or(pos)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
                     && crate::multiaxis::holder_tilt_refusal(*holder_tilt).is_none()
                     && stepover.is_none_or(pos)

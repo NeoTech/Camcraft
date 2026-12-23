@@ -1241,6 +1241,7 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         // #5591: off - a well-roughed part needs no extra pass.
         boundary_pass: false,
         boundary_feed: None,
+        boundary_rpm: None,
     }
 }
 

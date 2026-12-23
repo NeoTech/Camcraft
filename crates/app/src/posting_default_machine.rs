@@ -195,6 +195,12 @@ pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, En
             }
         }
         let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        // #6684: each spindle change inside the operation, judged like the tool's rpm.
+        for rpm in cache.path.spindle.iter().filter_map(|c| c.rpm) {
+            if let Some(msg) = crate::machine::spindle_change_problem(m, name, rpm) {
+                say(msg);
+            }
+        }
         // #6981: each axis against its own share of the feed; a part turned
         // in the spindle, or any lean or C turn in the path, keeps the
         // slowest-axis rule for all of it.

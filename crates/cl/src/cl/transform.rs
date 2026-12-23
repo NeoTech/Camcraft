@@ -63,6 +63,9 @@ pub enum TransformError {
     VerticalArc,
     /// A canned drilling cycle turned off the Z axis.
     CannedCycleTilt,
+    /// A spindle speed change under a tilt turned about A or B: the arcs
+    /// flatten, so the move its witness point sits on does not map (#6684).
+    SpindleChangeTilt,
     /// A fine-boring cycle under an XY turn or a mirror: its bottom shift
     /// follows the machine's oriented spindle stop, not the path.
     FineBoreShift,
@@ -88,6 +91,7 @@ impl fmt::Display for TransformError {
             TransformError::PlasmaCut => "a plasma cut's kerf side and torch spans do not follow a mirror or a tilt",
             TransformError::VerticalArc => "an XZ / YZ arc does not keep its plane under this transform",
             TransformError::CannedCycleTilt => "a canned drilling cycle cannot turn off the Z axis",
+            TransformError::SpindleChangeTilt => "a spindle speed change does not follow a tilt about A or B: the path would run at the tool's speed",
             TransformError::FineBoreShift => {
                 "a fine-boring cycle's bottom shift is fixed to the machine by the oriented spindle stop: it does not turn or mirror"
             }
@@ -308,7 +312,9 @@ fn map_path(tp: &Toolpath, r: &Rigid) -> Result<Toolpath, TransformError> {
     let comps = tp.comps.iter().map(|c| r.map_comp(c)).collect::<Result<_, _>>()?;
     let mut notes = tp.notes.clone();
     let breaks = map_breaks(tp, r, &mut notes);
-    checked(Toolpath { moves, cycles, notes, comps, threads: Vec::new(), probes: Vec::new(), breaks, plasma: tp.plasma.clone(), skipped: tp.skipped, lost: tp.lost.clone() })
+    let moves: Vec<_> = moves;
+    let spindle = super::spindle::carried(&tp.spindle, &tp.moves, &moves);
+    checked(Toolpath { moves, cycles, notes, comps, threads: Vec::new(), probes: Vec::new(), breaks, plasma: tp.plasma.clone(), skipped: tp.skipped, lost: tp.lost.clone(), spindle })
 }
 
 fn map_breaks(tp: &Toolpath, r: &Rigid, notes: &mut Vec<String>) -> Vec<EdgeBreak> {

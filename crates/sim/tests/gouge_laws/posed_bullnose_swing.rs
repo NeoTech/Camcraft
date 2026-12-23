@@ -78,7 +78,7 @@ fn turning_path(poses: &[[f64; 3]]) -> Toolpath {
         moves.push(m);
         at = next;
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), lost: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, ..Toolpath::default() }
 }
 
 fn judge(path: &Toolpath, facets: &[Triangle], corner_r: f64) -> Vec<Warning> {

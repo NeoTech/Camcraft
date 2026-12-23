@@ -12,7 +12,7 @@ use std::cell::Cell;
 use super::finish_clip::Edges;
 use super::finish_links::LinkCeiling;
 use super::*;
-use crate::cl::{MoveKind, Toolpath};
+use crate::cl::{MoveKind, SpindleChange, Toolpath};
 use crate::geometry::Triangle;
 
 /// What `certify` needs to check whether the post-clip / certified link
@@ -27,6 +27,14 @@ pub(super) struct LinkInfo {
 /// The boundary pass is on for these params.
 pub(super) fn on(params: &OpParams) -> bool {
     matches!(params, OpParams::Finish3D { boundary_pass: true, .. })
+}
+
+/// #6684: the boundary pass's own rpm, read only with the pass on.
+pub(super) fn rpm(params: &OpParams) -> Option<f64> {
+    match params {
+        OpParams::Finish3D { boundary_pass: true, boundary_rpm, .. } => *boundary_rpm,
+        _ => None,
+    }
 }
 
 /// The Parallel raster with the boundary pass, or with the picked corners
@@ -55,7 +63,7 @@ pub(super) fn raster(
     }
     if *boundary_pass {
         let feed = boundary_feed.unwrap_or(*feed);
-        let (t, plan) = finishing3d::parallel_with_boundary_plan(drive, fp, direction_angle, feed)?;
+        let (t, plan) = finishing3d::parallel_with_boundary_plan(drive, fp, direction_angle, feed, rpm(params).is_some())?;
         // The clip below may cut the pass and the lines: the cover law is asked again of what it leaves.
         let info = match clip {
             Some(c) => cover(&plan, c)?,
@@ -76,7 +84,11 @@ pub(super) fn raster(
 
 /// Certify internal hops against simulated prior stock, then keep the
 /// boundary-pass link note truthful to what `clip_path` and `certify`
-/// left between the pass and the first raster line.
+/// left between the pass and the first raster line. #6684: a stated
+/// boundary `rpm` then changes the spindle speed at the pass's first
+/// cutting move and back to the operation's own after the pass's retract,
+/// off the surface - on the moves that are final here.
+#[allow(clippy::too_many_arguments)] // the certify inputs plus the pass's rpm
 pub(super) fn certify(
     ceil: &LinkCeiling<'_>,
     path: Toolpath,
@@ -84,29 +96,82 @@ pub(super) fn certify(
     fp: &Finish3DParams,
     clip: Option<&Region>,
     info: Option<LinkInfo>,
-) -> Toolpath {
+    rpm: Option<f64>,
+) -> Result<Toolpath, GenError> {
     let mut path = ceil.certify(path, drive, fp, clip);
-    if let Some(info) = info {
-        reconcile_link_note(&mut path, info);
+    let last = info.and_then(|info| last_pass_move(&path, info));
+    if let (Some(info), Some(last)) = (info, last) {
+        reconcile_link_note(&mut path, info, last);
     }
-    path
+    if let Some(rpm) = rpm {
+        path.spindle = spindle_changes(&path, rpm, info.zip(last))?;
+    }
+    Ok(path)
 }
 
-fn reconcile_link_note(path: &mut Toolpath, info: LinkInfo) {
+/// The spindle changes of a boundary pass at `rpm` whose last move is
+/// `last`: the pass's speed before its first cutting move, the
+/// operation's own after the pass's retract ([`off_surface`]). Refused by
+/// name when the pass cannot be found in the moves - its speed would run
+/// on into the raster - or when it links to the first line without a
+/// retract: the change and its dwell would then stand on the surface.
+fn spindle_changes(path: &Toolpath, rpm: f64, pass: Option<(LinkInfo, usize)>) -> Result<Vec<SpindleChange>, GenError> {
+    let refuse = |why: &str| {
+        GenError::Invalid(format!("the 3D Finish boundary pass rpm: {why} - clear the boundary rpm (the pass then runs at the tool's speed)"))
+    };
+    let first = path.moves.iter().position(|m| m.kind != MoveKind::Rapid).ok_or_else(|| refuse("the path has no cutting move"))?;
+    let (info, last) = pass.ok_or_else(|| refuse("the end of the pass is not found in the path"))?;
+    let mut out = vec![SpindleChange::before(&path.moves, first, Some(rpm)).ok_or_else(|| refuse("the rpm is not a speed"))?];
+    let back = off_surface(path, info, last)
+        .ok_or_else(|| refuse("the pass links to the first raster line without a retract, so the speed would change on the surface"))?;
+    if let Some(back) = SpindleChange::before(&path.moves, back, None) {
+        out.push(back);
+    }
+    Ok(out)
+}
+
+/// The index of the first move after the boundary pass that starts off
+/// the surface: the move after the first rapid past the pass's `last`
+/// cutting move (a rapid never ends in the material), or a plunge that
+/// comes first (a plunge starts in air) - the retract that
+/// [`reconcile_link_note`] reads. `None` when the first raster line is
+/// cut before either - a straight link.
+fn off_surface(path: &Toolpath, info: LinkInfo, last: usize) -> Option<usize> {
+    for (idx, m) in path.moves.iter().enumerate().skip(last + 1) {
+        if m.kind == MoveKind::Rapid {
+            return Some(idx + 1);
+        }
+        if m.kind == MoveKind::Plunge {
+            return Some(idx);
+        }
+        if m.kind == MoveKind::Feed
+            && (m.from.x - info.first_raster.x).hypot(m.from.y - info.first_raster.y) < 1e-4
+            && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6
+        {
+            return None;
+        }
+    }
+    // The path ends after the pass: no move runs at the pass's speed after it.
+    Some(path.moves.len())
+}
+
+/// The index of the boundary pass's last cutting move in `path`.
+fn last_pass_move(path: &Toolpath, info: LinkInfo) -> Option<usize> {
     let mut acc = 0.0;
-    let mut last_pass_idx: Option<usize> = None;
     for (idx, m) in path.moves.iter().enumerate() {
         if m.kind == MoveKind::Feed {
             acc += (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
             if acc >= info.pass_len - 1e-4
                 && (m.to.x - info.last_pass.x).hypot(m.to.y - info.last_pass.y) < 1e-4
             {
-                last_pass_idx = Some(idx);
-                break;
+                return Some(idx);
             }
         }
     }
-    let Some(start) = last_pass_idx else { return };
+    None
+}
+
+fn reconcile_link_note(path: &mut Toolpath, info: LinkInfo, start: usize) {
     let mut retracted = None;
     for m in &path.moves[start + 1..] {
         if m.kind == MoveKind::Rapid || m.kind == MoveKind::Plunge {
@@ -124,10 +189,22 @@ fn reconcile_link_note(path: &mut Toolpath, info: LinkInfo) {
     let Some(retracted) = retracted else { return };
     const STRAIGHT: &str = ", linked to the first line without a retract";
     const RETRACT: &str = "; the link to the first line retracts (no clear straight route)";
+    // #6684: the retract that the pass's own rpm asked for keeps its reason.
+    const FOR_RPM: &str = "; the link to the first line retracts (the pass's own spindle speed changes in air)";
     for note in &mut path.notes {
         if note.starts_with("3D Finish boundary pass:") {
-            let base = note.strip_suffix(STRAIGHT).or_else(|| note.strip_suffix(RETRACT)).unwrap_or(note);
-            *note = format!("{base}{}", if retracted { RETRACT } else { STRAIGHT });
+            let for_rpm = note.ends_with(FOR_RPM);
+            let base = note
+                .strip_suffix(STRAIGHT)
+                .or_else(|| note.strip_suffix(RETRACT))
+                .or_else(|| note.strip_suffix(FOR_RPM))
+                .unwrap_or(note);
+            let suffix = match (retracted, for_rpm) {
+                (true, true) => FOR_RPM,
+                (true, false) => RETRACT,
+                (false, _) => STRAIGHT,
+            };
+            *note = format!("{base}{suffix}");
         }
     }
 }
