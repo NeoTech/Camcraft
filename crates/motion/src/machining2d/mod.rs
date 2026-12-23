@@ -200,6 +200,7 @@ mod start_plane;
 mod undercut;
 mod unreached;
 mod vcarve;
+mod vcarve_reach;
 mod vcarve_axis;
 mod vcarve_walk;
 mod waterscan;
