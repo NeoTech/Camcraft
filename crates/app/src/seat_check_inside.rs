@@ -36,7 +36,9 @@ pub(super) fn steel_inside(world: &World, s: &Scene, out: &mut Vec<Finding>) {
         // A collet is drawn with flats that stand inside its bore; it is judged all
         // round by its grip.
         let collet = matches!(t.def.accessory, Some(Accessory::ColletChuck(_)));
-        if collet || out.iter().any(|f| f.level == Level::Hold && f.setup == s.setup && f.fixture == t.name) {
+        // At a stock of its own an imported or drawn fixture is not judged (#8378).
+        let left_out = s.held.is_own() && super::is_plain(&t.def);
+        if collet || left_out || out.iter().any(|f| f.level == Level::Hold && f.setup == s.setup && f.fixture == t.name) {
             continue;
         }
         let Some((level, kind, what)) = found_in(world, s, t) else { continue };
@@ -51,7 +53,7 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
     // Most fixtures only touch the box of the stock.
     let near = shared(a.min.x, a.max.x, b.min.x, b.max.x) && shared(a.min.y, a.max.y, b.min.y, b.max.y) && shared(a.min.z, a.max.z, b.min.z, b.max.z);
     let e = near.then(|| model::find_by_name(world, &t.name)).flatten()?;
-    let stock = format!("the stock that '{}' leaves", s.held.from);
+    let stock = s.held.words();
     let unchecked = |why: &str| Some((Level::Unchecked, NOT_CHECKED, format!("whether it stands inside {stock} is not checked: {why}")));
     let chord = model_fidelity::chord_of(world, &e).unwrap_or(0.0);
     if model_fidelity::is_unknown(chord) {

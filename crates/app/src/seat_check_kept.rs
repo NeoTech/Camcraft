@@ -14,7 +14,7 @@ use std::hash::Hasher;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use super::{Finding, of_setup};
+use super::{Finding, of_setup, own};
 use crate::held_stock::{self, Meshes};
 use crate::{active_program, fixture, model, operation, part_in_spindle, setup};
 
@@ -84,9 +84,15 @@ fn sum(world: &World) -> Option<u64> {
 /// Every setup, judged now.
 fn all(world: &World) -> Vec<Finding> {
     let mut out = Vec::new();
-    for name in setup::names(world) {
-        if let Some((_, from)) = held_stock::taken(world, Some(&name)) {
-            of_setup(world, name, from, &mut out);
+    let names = setup::names(world);
+    if names.is_empty() {
+        // A document that declares no setup still has a stock and fixtures (#8378).
+        own::of_setup(world, None, &mut out);
+    }
+    for name in names {
+        match held_stock::taken(world, Some(&name)) {
+            Some((_, from)) => of_setup(world, name, from, &mut out),
+            None => own::of_setup(world, Some(&name), &mut out),
         }
     }
     out

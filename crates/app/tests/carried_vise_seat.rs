@@ -36,6 +36,8 @@ use camcraft_app::{fixture, held_stock, model, model_fidelity, modvise, plate, p
 mod carriers;
 #[path = "carried_vise_seat/one_rule.rs"]
 mod one_rule;
+#[path = "carried_vise_seat/own_stock.rs"]
+mod own_stock;
 #[path = "carried_vise_seat/pins.rs"]
 mod pins;
 #[path = "carried_vise_seat/placed.rs"]

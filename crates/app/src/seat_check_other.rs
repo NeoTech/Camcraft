@@ -22,11 +22,11 @@ fn grip_of(a: &Accessory) -> f64 {
     }
 }
 
-fn gap_words(from: &str, up: f64, on: &str) -> String {
+fn gap_words(stock: &str, up: f64, on: &str) -> String {
     if up > 0.0 {
-        format!("the stock that '{from}' leaves starts {up:.3} mm over {on}")
+        format!("{stock} starts {up:.3} mm over {on}")
     } else {
-        format!("the stock that '{from}' leaves reaches {:.3} mm under {on}", -up)
+        format!("{stock} reaches {:.3} mm under {on}", -up)
     }
 }
 
@@ -56,18 +56,32 @@ fn worst_jaw(s: &Scene, a: &Accessory, at: Point3, rot: [f64; 4], low: f64) -> O
     gaps.collect::<Option<Vec<f64>>>()?.into_iter().max_by(|a, b| a.abs().total_cmp(&b.abs()))
 }
 
+/// Does all of the stock that is under the seat of chuck `c` fit in its bore?
+fn through_the_bore(s: &Scene, c: &Steel, a: &Accessory) -> bool {
+    let bore = match a {
+        Accessory::ThreeJawChuck(k) | Accessory::FourJawChuck(k) => k.bore_diameter,
+        Accessory::ColletChuck(k) => k.collet_bore,
+        _ => return false,
+    };
+    let (at, r) = (c.at.pos, 0.5 * bore + s.held.tol);
+    let under = s.held.section((s.all.min.z, at.z + chuck::seat_over_frame(a)));
+    under.ok().flatten().is_some_and(|(x, y)| (at.x - x.0).max(x.1 - at.x) <= r && (at.y - y.0).max(y.1 - at.y) <= r)
+}
+
 /// The findings on chuck `c`: the height of the stock over where it sits,
 /// and the grip where the section in it is round.
 pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     let mut f = s.hold(&c.name);
     if Plan::of(&c.at).is_none() {
         f.what = TILTED.into();
-        return vec![f];
+        return vec![s.unjudged(f)];
     }
     let up = s.all.min.z - (c.at.pos.z + chuck::seat_over_frame(a));
+    // A bar runs on through the bore: then its end says nothing about the seat.
+    let up = if s.held.is_own() && up < 0.0 && through_the_bore(s, c, a) { 0.0 } else { up };
     let mut what = Vec::new();
     if up.abs() > s.held.tol {
-        what.push(gap_words(&s.held.from, up, "its seat"));
+        what.push(gap_words(&s.held.words(), up, "its seat"));
         f.up = up;
     }
     let mut to = c.at;
@@ -145,14 +159,14 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
     let mut f = s.hold(&t.name);
     if Plan::of(&t.at).is_none() {
         f.what = TILTED.into();
-        return Some(f);
+        return Some(s.unjudged(f));
     }
     let top = transform_point(Point3::new(0.0, 0.0, def.top_z), t.at.pos, t.at.rot).z;
     let up = s.all.min.z - top;
     let up = if up.abs() <= s.held.tol { 0.0 } else { up };
     let mut what = Vec::new();
     if up != 0.0 {
-        what.push(gap_words(&s.held.from, up, "its top"));
+        what.push(gap_words(&s.held.words(), up, "its top"));
         f.up = up;
         let mut to = t.at;
         to.pos.z += up;

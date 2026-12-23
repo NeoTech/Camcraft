@@ -59,9 +59,9 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         out.push(IssueRow { level, cause: format!("{}.", f.text()), fix, op: None });
         if f.hang.is_some() {
             let cause = if f.by_eye() {
-                format!("setup '{}': did you check at the machine how the part lies on '{name}'?", f.setup)
+                format!("{}did you check at the machine how the part lies on '{name}'?", f.place())
             } else {
-                format!("setup '{}': does the part hang in the jaws of '{name}', with nothing under it?", f.setup)
+                format!("{}does the part hang in the jaws of '{name}', with nothing under it?", f.place())
             };
             out.push(IssueRow { level: Level::Note, cause, fix: if f.by_eye() { Fix::ConfirmSeat(name) } else { Fix::ConfirmHang(name) }, op: None });
         }
