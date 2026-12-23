@@ -61,5 +61,12 @@ mod stepdown_once;
 mod stepdown_lean;
 // The stepdown's air read by station, and under a lean (#7574).
 mod stepdown_station;
+
+// A flat end mill and a bull nose (#7523 slice 2).
+mod flat_tool;
+mod flat_tool_oracle;
+// The spiral link styles and the stepdown with a flat or bull-nose cutter (#8246).
+mod flat_spiral;
+mod flat_stepdown_tool;
 // The stepdown after earlier operations of its setup (#7511).
 mod stepdown_prior;

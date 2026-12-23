@@ -5521,12 +5521,11 @@ fn the_other_multi_axis_kinds_keep_their_ball_door() {
         OpType::MultiAxisContour,
         OpType::RotaryContour,
         OpType::RotaryOffset,
-        OpType::RotaryFlow,
     ] {
         assert!(!ty.info().accepts(flat), "{} is not opened to a flat tool yet (#7523)", ty.info().label);
         assert!(ty.info().accepts(camcraft_app::tools::ToolKind::BallNose), "{} keeps its ball", ty.info().label);
     }
-    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && OpType::RotaryParallel.info().accepts(flat), "#7523 slice 1");
+    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && [OpType::RotaryParallel, OpType::RotaryFlow].iter().all(|t| t.info().accepts(flat)), "#7523 slices 1, 2");
     assert!(OpType::RotaryGuided.info().accepts(flat), "#7523 slice 3");
     assert!(!OpType::RotaryGuided.info().accepts(camcraft_app::tools::ToolKind::BullNose), "#7523 slice 3: not the bull nose yet");
     assert!(advanced_swarf_params(11.0, 1.0, 2).kind().info().accepts(flat));
@@ -7483,25 +7482,27 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
 }
 
 #[test]
-fn rotary_flow_refuses_a_flat_tool_and_nonsense_numbers_by_name() {
-    // The flow band's doors (#2826): a flat tool has no ball to ride
-    // the band's radial poses (generation), a zero tolerance is no
+fn rotary_flow_refuses_a_drill_and_nonsense_numbers_by_name() {
+    // The flow band's doors (#2826): a drill has no side to ride the
+    // band (generation; a flat end mill is let in since #7523, seated on
+    // its real shape - `rotary_flow_flat_tool`), a zero tolerance is no
     // verify budget, a lead past 90 degrees is no lean the pose law
     // admits, and a zero cone allows no tilt at all (creation - the
     // sane door, the twins' law minus the station window).
     let (world, mut history) = box_part_world();
     add_tool(&world, &mut history, "BN-0600");
+    add_tool(&world, &mut history, "DR-0600");
     let src = mac_top_edges(&world);
     common::create_past_the_tool_law(
         &world,
         &mut history,
         "RF1",
-        "EM-0600-4FL",
+        "DR-0600",
         src.clone(),
         rotary_flow_params(25.0),
     );
     let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, "RF1")
-        .expect_err("a flat tool cannot ride the band")
+        .expect_err("a drill cannot ride the band")
     else {
         panic!("expected a machining refusal");
     };

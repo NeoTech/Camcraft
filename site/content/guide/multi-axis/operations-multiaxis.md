@@ -27,10 +27,10 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 ## What every multi-axis kind shares
 
 **The tool.** The finishing and roughing kinds below use a ball-nose tool.
-Rotary Parallel also takes a flat end mill or a bull-nose tool, and Rotary
-Guided takes a flat end mill, but a program with one of these cannot post
-yet (see [Rotary Parallel](#rotary-parallel) and
-[Rotary Guided](#rotary-guided)).
+Rotary Parallel and Rotary Flow also take a flat end mill or a bull-nose
+tool, and Rotary Guided takes a flat end mill, but a program with one of
+these cannot post yet (see [Rotary Parallel](#rotary-parallel),
+[Rotary Flow](#rotary-flow) and [Rotary Guided](#rotary-guided)).
 Multi-Axis Deburr uses a chamfer mill instead. A wrong tool is refused by name.
 
 **The pose: lead, side tilt and max tilt.** Each kind carries the same three
@@ -596,6 +596,35 @@ needs a stated axis (the operation's own, or the machine's rotary); with a
 fitted axis it is refused, because a fitted axis has no front or back. A
 shift that is too large for the ball to reach the part is refused by name.
 
+**The tool.** A ball-nose tool, a flat end mill or a bull-nose tool. The
+last two follow the ball's flow passes: each point is moved out along the
+tool axis until the real cutter rests on the part. On a flat face the tool
+stands square to the flat, as the ball's pose does, and crosses it in one
+move.
+
+> A program with a flat end mill or a bull-nose tool **cannot post yet**.
+> The check finds a gouge of the real cutter, but it does not measure the
+> stock that the cutter leaves, so the post is refused. Use a ball-nose
+> tool for a part that you want to cut.
+
+The **Spiral** and **Spiral lap** link styles work with these two tools
+too: the ball's spiral (its ramps, or its one continuous curve on a full
+band) is seated point by point in the same way, so the tool stays in the
+cut between passes. A stepdown works with them too: each level of the
+ball's ladder is seated for the real cutter, and a level is also kept
+outside its own floor cylinder, so no level cuts deeper than the next
+(a level leaves at most 0.001 mm over its floor besides the ball's own).
+A spiral link style under a stepdown works as well. Every move is checked
+against the part for the real cutter; a move that cannot be checked is
+refused by name, and the program is not made.
+
+With these two tools, the operation refuses by name, with or without a
+spiral link style or a stepdown:
+
+- a stock to leave;
+- a lead or lag angle;
+- a lateral shift.
+
 **Lean or shift, not both.** The tool lead and side tilt angles and the
 lateral shift each pose the tool off the radial: a lead leans it in the plane
 the part turns in, as the shift does, and a side tilt leans it out of that
@@ -853,7 +882,14 @@ bound the band"; "Rotary Flow: the bands between chains ... advance in
 opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
-stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...";
+stated ... - raise it"; "Rotary Flow needs a ball-nose, flat end mill or
+bull-nose tool, ..."; "Rotary Flow with a flat end mill: ... is not proved
+for a flat or bull-nose tool yet - ...";
+"Rotary Flow: move N turns the tool from ... to ... on a path the
+controller's letters do not follow (B wraps through 180 degrees) - turn the
+part about X, or use a ball-nose tool" (a flat or bull-nose tool on a part
+turned about Y, where a turn of the tool would wrap `B` through 180
+degrees);
 "Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: ...
 needs N levels, but max passes is M - raise max passes or the stepdown"; "max_passes caps
 the stepdown's levels - set stepdown, or clear max_passes"; "Rotary Flow: a
