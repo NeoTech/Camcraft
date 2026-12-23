@@ -166,6 +166,8 @@ pub struct ToolLibraryView {
     /// #3893: the tool open in the editor. `None` shows the full list;
     /// `Some` folds the list into a rail beside the editor.
     pub editor: Option<ToolEditorView>,
+    /// Flow v2 slice 38: the operation that the window was opened for.
+    pub target: Option<super::ToolUse>,
     /// #7697: the tool a Delete in the editor asks about, by name. The
     /// question names it, and only its confirm queues `DeleteTool`.
     pub tool_delete_ask: Option<String>,

@@ -98,6 +98,8 @@ pub use tool_rename::RenameDraft;
 #[path = "state_tool_drafts.rs"]
 mod tool_drafts;
 pub use tool_drafts::LeaveEditor;
+#[path = "state_tool_use.rs"]
+mod tool_use; pub use tool_use::ToolUse;
 pub use tool_library_dialog::{
     EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolEditorTab, ToolLibraryView, ToolSource,
 };
@@ -482,8 +484,9 @@ pub enum CommandKind {
     AddCatalogTool { name: String, tool: Tool },
     /// Add the reviewed guide draft through the existing AddTool command.
     FinishGuidedTool,
-    /// Tool library: replace a tool entity's numbers (referencing
-    /// operations read Stale from their stamp - no cascade writes).
+    /// Flow slice 38: put `tool` on an operation, after `add` when the document lacks it.
+    UseTool { to: ToolUse, tool: String, add: Option<Box<CommandKind>> },
+    /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
     ChangeTool {
         name: String,
         tool: Tool,
@@ -2195,6 +2198,7 @@ impl State {
             }
             CommandKind::AddCatalogTool { name, tool } => self.add_catalog_tool(&name, tool),
             CommandKind::FinishGuidedTool => self.finish_guided_tool(),
+            CommandKind::UseTool { to, tool, add } => self.run_use_tool(&to, &tool, add.map(|a| *a)),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {
                     Ok(command) => {

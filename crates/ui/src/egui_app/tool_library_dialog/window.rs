@@ -67,11 +67,14 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
     let ends = !face.has_back();
     let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _));
     let source = state.tool_library.as_ref().map(|v| v.source).unwrap_or_default();
-    let (primary, why) = if shelf && !holders && source == ToolSource::Catalog { list::gate(state) } else { (String::new(), None) };
+    let (primary, why) = if shelf && !holders && (source == ToolSource::Catalog || state.tool_use().is_some()) { list::gate(state) } else { (String::new(), None) };
+    // The window names the operation that it was opened for; its accessible
+    // name stays the title row's words.
+    let title = state.tool_use().map_or_else(|| TITLE.to_owned(), |(_, words)| format!("{TITLE} - {words}"));
     let window = Frame {
         id: Id::unique("tool-library"),
         icon: "settings",
-        title: TITLE,
+        title: &title,
         primary: &primary,
         ready: why.is_none(),
         close: if ends { "Close" } else { "" },
