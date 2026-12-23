@@ -156,6 +156,9 @@ mod pocket_hsm_start;
 mod pocket_hsm_thin;
 mod pocket_strategy;
 mod pocket_troch;
+mod milled_holes;
+#[cfg(test)]
+mod milled_holes_tests;
 mod predrilled;
 mod adaptive;
 mod adaptive_method;
@@ -313,6 +316,7 @@ pub use pocket_avoid::{
     pocket_avoid_started, pocket_avoid_started_on, pocket_avoid_with_relief,
 };
 pub use offset_picks::{OFFSET_PICK_Z_UNREAD, offset_picked_on};
+pub use milled_holes::{Opened as MilledHole, opened as opened_milled_holes};
 pub use predrilled::PreHole;
 pub(crate) use predrilled::reseat as reseat_on_hole;
 pub use rest2d::{

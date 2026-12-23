@@ -139,26 +139,6 @@ pub(super) fn with_typed(
     Ok((holes, notes))
 }
 
-/// [`super::predrilled_entry::say`], and then the descent note of the typed
-/// hole in Setup `S` numbers. The planner names a hole where it planned it
-/// (`W_gen`); under a WCS yaw that is the turned place, while the typed
-/// note and the plunge itself are in `S` (#5781). Without a yaw both
-/// frames are one and nothing is rewritten.
-pub(super) fn say(path: &mut Toolpath, notes: Vec<String>, a: &Approach, yaw: Option<super::wcs_yaw::WcsYaw>) {
-    super::predrilled_entry::say(path, notes);
-    let (Some(hole), Some(yw)) = (typed(a), yaw) else {
-        return;
-    };
-    let at = yw.enter_xy(hole.at());
-    let planned = format!("down the pre-drilled hole at ({:.3}, {:.3}),", at.x, at.y);
-    let typed_at = format!("down the pre-drilled hole at ({:.3}, {:.3}),", hole.x, hole.y);
-    for n in &mut path.notes {
-        if n.contains(&planned) {
-            *n = n.replace(&planned, &typed_at);
-        }
-    }
-}
-
 /// The refusal of a typed hole that ends above the deepest cut of `path`
 /// (a hole "at least as deep as the plunge"). `Ok` without a typed hole.
 pub(super) fn deep_enough(a: &Approach, path: &Toolpath) -> Result<(), String> {

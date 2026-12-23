@@ -326,6 +326,9 @@ mod credit_7441;
 /// #1449, fourth slice: the 2D Adaptive twin of this file's tests.
 #[path = "predrilled_entry/adaptive.rs"]
 mod adaptive;
+/// #6483: a hole that a Bore ahead opened is an entry too.
+#[path = "predrilled_entry/milled.rs"]
+mod milled;
 /// #1449: the file step of "pre-drilled only".
 #[path = "predrilled_entry/only_file.rs"]
 mod only_file;

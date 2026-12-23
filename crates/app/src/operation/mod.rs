@@ -352,6 +352,8 @@ mod rest_op_tests;
 #[cfg(test)]
 mod predrilled_entry_tests;
 #[cfg(test)]
+mod milled_holes_tests;
+#[cfg(test)]
 mod authored_law_tests;
 mod rotary_law;
 #[cfg(test)]

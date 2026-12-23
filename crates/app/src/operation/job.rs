@@ -99,6 +99,8 @@ pub struct GenJob {
     /// The Drill ops ahead, for the turned family's rapid law (#103)
     /// and the pilot and tap bore check (#7454).
     pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
+    /// The Bore and Circular ops ahead, for the pre-drilled entry (#6483).
+    pub(super) milled_ahead: Vec<crate::rest::MilledAhead>,
     /// The turning ops ahead, for the same law (#159).
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
     /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
@@ -498,14 +500,15 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // those diameters, so the stock cell cannot change the answer.
     let turned = op.params.kind().info().section == super::kinds::Section::Turning;
     // #1449: a pocket (2D or 3D), a 2D Adaptive or a slot entering down pre-drilled holes reads them too.
-    let predrilled = matches!(
-        op.params,
-        OpParams::Pocket { .. } | OpParams::Pocket3D { .. } | OpParams::Adaptive2D { .. } | OpParams::Slot { .. }
-    )
-        && op.params.links().is_some_and(|l| l.approach.predrilled);
+    let predrilled = op.params.reads_starters();
     let bore = matches!(op.params, OpParams::Drill { .. });
     let drills_ahead =
         if turned || predrilled || bore { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
+    let milled_ahead = if predrilled {
+        crate::rest::milled_ahead(world, op_name, setup)
+    } else {
+        Vec::new()
+    };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.
@@ -623,6 +626,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         verify_prior,
         stock_doubt,
         drills_ahead,
+        milled_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
         is_mill,

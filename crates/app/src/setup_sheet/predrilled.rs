@@ -1,12 +1,12 @@
 //! Setup-sheet lines for an operation with pre-drilled entry (#1449): the
-//! operator is told to drill the entry holes before the operation runs,
+//! operator is told to make the entry holes before the operation runs,
 //! with each position the current toolpath plunges down, the level it
-//! reaches there, and the drilling operation (and its drill's diameter)
-//! that made the hole.
+//! reaches there, and the operation, tool and diameter of the opening
+//! at that position.
 //!
 //! The sheet decides nothing about a hole. It reads two cached paths and
 //! prints where they agree: an entry is a straight feed descent of this
-//! operation at the XY of a straight feed descent of a Drill operation
+//! operation at the XY of a drilled or milled hole
 //! ahead of it in the same setup. The proof that the hole is open stays
 //! with the generator (`operation::predrilled_entry`); a toolpath that
 //! is not current gives no position at all, said by name, never a guess.
@@ -35,13 +35,15 @@ struct Descent {
     z: f64,
 }
 
-/// A drilled hole ahead: where, how deep it is open at `diameter`, by
-/// which operation, with which drill.
+/// A hole ahead that an entry can go down: where it is, how deep it is
+/// open at `diameter`, by which operation and with which tool, and
+/// whether a Bore or Circular operation milled it open (#6483).
 struct Drilled {
     x: f64,
     y: f64,
     bottom: f64,
     diameter: f64,
+    milled: bool,
     by: String,
     tool: String,
 }
@@ -54,15 +56,24 @@ fn same(ax: f64, ay: f64, bx: f64, by: f64) -> bool {
 /// A rapid is not counted: it cuts nothing and enters nothing.
 fn descents(moves: &[Move]) -> Vec<Descent> {
     let mut out: Vec<Descent> = Vec::new();
-    for m in moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
-        let finite = [m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z].iter().all(|v| v.is_finite());
+    for m in moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none())
+    {
+        let finite = [m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z]
+            .iter()
+            .all(|v| v.is_finite());
         let vertical = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9;
         if !(finite && vertical && m.to.z < m.from.z) {
             continue;
         }
         match out.iter_mut().find(|d| same(d.x, d.y, m.to.x, m.to.y)) {
             Some(d) => d.z = d.z.min(m.to.z),
-            None => out.push(Descent { x: m.to.x, y: m.to.y, z: m.to.z }),
+            None => out.push(Descent {
+                x: m.to.x,
+                y: m.to.y,
+                z: m.to.z,
+            }),
         }
     }
     out
@@ -96,7 +107,36 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         };
         let by = model::operation_label(world, &n, &e);
         for d in descents(&path.path.moves) {
-            out.push(Drilled { x: d.x, y: d.y, bottom: d.z + lift, diameter, by: by.clone(), tool: op.tool.clone() });
+            out.push(Drilled { x: d.x, y: d.y, bottom: d.z + lift, diameter, milled: false, by: by.clone(), tool: op.tool.clone() });
+        }
+    }
+    out
+}
+
+/// Every hole the Bore and Circular operations ahead of `name` in the
+/// setup `target` milled open (#6483): where the cutter swept its full
+/// width, and how deep that sweep is proved (`MilledHole::tip`), by
+/// which operation and with which cutter. Only a flat end mill credits
+/// its full width (`rest::pilots::MilledAhead::opened`).
+fn milled_opened(world: &World, name: &str, target: Option<&String>) -> Vec<Drilled> {
+    let mut out: Vec<Drilled> = Vec::new();
+    let mills = crate::rest::milled_ahead(world, name, target.map(String::as_str));
+    for (n, e) in setup::operation_order(world) {
+        if n == name {
+            break;
+        }
+        let Some(op) = model::operation_of(world, &e) else {
+            continue;
+        };
+        if setup::effective(world, op.setup.as_deref()).as_ref() != target {
+            continue;
+        }
+        let Some(mill) = mills.iter().find(|m| m.name == n) else {
+            continue;
+        };
+        let by = model::operation_label(world, &n, &e);
+        for h in mill.opened() {
+            out.push(Drilled { x: h.at.x, y: h.at.y, bottom: h.tip, diameter: h.radius * 2.0, milled: true, by: by.clone(), tool: op.tool.clone() });
         }
     }
     out
@@ -135,26 +175,49 @@ pub(super) fn render_predrilled(
         .flatten();
     let Some(path) = current else {
         out.push_str(
-            "      PRE-DRILLED ENTRY: drill the entry holes before this operation runs\n      ! the entry positions are not known - the toolpath is not current; generate the operation\n",
+            "      PRE-DRILLED ENTRY: make the entry holes before this operation runs\n      ! the entry positions are not known - the toolpath is not current; generate the operation\n",
         );
         return;
     };
     let holes = drilled_ahead(world, name, target);
+    let milled = milled_opened(world, name, target);
     let tool_d = model::operation_of(world, entity)
         .and_then(|op| model::find_by_name(world, &op.tool))
         .and_then(|t| model::tool_of(world, &t))
         .map_or(0.0, |t| t.diameter);
     let entries: Vec<(Descent, &Drilled)> = descents(&path.path.moves)
         .into_iter()
-        .filter_map(|d| hole_of(&holes, &d, tool_d).map(|h| (d, h)))
+        .filter_map(|d| {
+            // A milled hole that takes the tool and is proved open to the
+            // entry's depth is reported before a drilled hole (#6483). One
+            // that is too narrow or not proved open keeps the drilled
+            // hole: the output of `hole_of` alone.
+            milled
+                .iter()
+                .filter(|h| same(h.x, h.y, d.x, d.y) && h.diameter >= tool_d && h.bottom <= d.z + 1e-6)
+                .fold(None::<&Drilled>, |best, h| {
+                    if best.is_some_and(|b| b.diameter >= h.diameter) {
+                        best
+                    } else {
+                        Some(h)
+                    }
+                })
+                .or_else(|| hole_of(&holes, &d, tool_d))
+                .map(|h| (d, h))
+        })
         .collect();
     if entries.is_empty() {
         out.push_str(
-            "      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled hole - the entry of the operation stands\n",
+            "      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled or milled hole - the entry of the operation stands\n",
         );
         return;
     }
-    out.push_str("      PRE-DRILLED ENTRY: drill these holes before this operation runs - the tool plunges down them\n");
+    let action = if entries.iter().any(|(_, h)| h.milled) {
+        "make"
+    } else {
+        "drill"
+    };
+    out.push_str(&format!("      PRE-DRILLED ENTRY: {action} these holes before this operation runs - the tool plunges down them\n"));
     for (i, (d, h)) in entries.iter().enumerate() {
         out.push_str(&format!(
             "      entry {:>2}  X {}  Y {}  to Z {}  hole D {} by {} ({})\n",

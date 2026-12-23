@@ -54,6 +54,18 @@ pub(crate) const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 /// the meridian law reads it without the column grid (the prior plan's
 /// facing-only rule is unchanged).
 pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<DrillAhead> {
+    named_drills_ahead(world, name, setup)
+        .map(|(_, drill)| drill)
+        .collect()
+}
+
+/// Preserve source identity on the setup sheet, including the same drill
+/// point convention used to limit the generation depth.
+pub(crate) fn named_drills_ahead(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+) -> impl Iterator<Item = (String, DrillAhead)> {
     ahead_of(world, name, setup, true)
         .into_iter()
         .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
@@ -74,14 +86,81 @@ pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Drill
             } else {
                 a.cone.or(Some(STANDARD_POINT_COT))
             };
-            DrillAhead {
-                radius: a.radius,
-                cone,
-                moves: match oversize {
-                    Some(c) => credit::raised(&a.moves, c).into_owned(),
-                    None => a.moves,
+            (
+                a.name,
+                DrillAhead {
+                    radius: a.radius,
+                    cone,
+                    moves: match oversize {
+                        Some(c) => credit::raised(&a.moves, c).into_owned(),
+                        None => a.moves,
+                    },
                 },
-            }
+            )
         })
-        .collect()
+}
+
+/// A Bore or Circular operation ahead that has cut
+/// (#6483): its cut moves and the cutter's radius. The pre-drilled entry
+/// reads the round holes that such an operation opened. A ball, a taper,
+/// a drill point and a bull nose are left out: the hole they leave is
+/// not the cutter's full width down to its tip.
+pub struct MilledAhead {
+    pub name: String,
+    pub flat: bool,
+    pub radius: f64,
+    pub moves: Vec<Move>,
+}
+
+impl MilledAhead {
+    /// Only a flat end mill credits the full cutter width at its tip.
+    pub(crate) fn opened(&self) -> Vec<crate::machining2d::MilledHole> {
+        if !self.flat {
+            return Vec::new();
+        }
+        crate::machining2d::opened_milled_holes(&self.moves, self.radius)
+    }
+}
+
+/// The same eligibility and program order feed generation and its stamp.
+/// The stamp reads only tool metadata, never copies cached moves.
+fn starter_mills(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+    with_moves: bool,
+) -> impl Iterator<Item = MilledAhead> {
+    use crate::operation::OpType;
+    ahead_of(world, name, setup, with_moves)
+        .into_iter()
+        .filter(|a| a.cut && matches!(a.kind, OpType::Bore | OpType::Circular))
+        .map(|a| MilledAhead {
+            name: a.name,
+            flat: a.flat_mill && !a.ball && a.cone.is_none() && a.corner.is_none(),
+            radius: a.radius,
+            moves: a.moves,
+        })
+}
+
+/// Every Bore and Circular operation ahead of `name` in its setup that
+/// has cut. Keep unsupported tools for diagnostics only.
+pub fn milled_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<MilledAhead> {
+    starter_mills(world, name, setup, true).collect()
+}
+
+/// The prior digest already records the order, paths and diameters.
+/// Only consumers of starter holes need to know which of these cutters
+/// are flat end mills (#6483). With none eligible the stamp is unchanged.
+pub(crate) fn stamp_starters(
+    h: &mut impl std::hash::Hasher,
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+) {
+    for (index, mill) in starter_mills(world, name, setup, false).enumerate() {
+        if mill.flat {
+            h.write_u8(b'M');
+            h.write_u64(index as u64);
+        }
+    }
 }

@@ -29,6 +29,7 @@ pub(super) struct Ahead {
     /// `moves` are raised by it already.
     pub(super) lift: f64,
     pub(super) ball: bool,
+    pub(super) flat_mill: bool,
     /// Cot of the half-angle, Some for a chamfer mill (M2.4 B) and a
     /// twist drill's point (#89 review: a pilot's cone stands):
     /// the rest grid must sweep the same cone the program sim does, or
@@ -157,6 +158,9 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             path: if cut { sig } else { 0 },
             radius: credit.map_or(0.0, |c| c.radius),
             lift,
+            flat_mill: tool
+                .as_ref()
+                .is_some_and(|t| t.kind == crate::tools::ToolKind::EndMill),
             ball: tool
                 .as_ref()
                 .is_some_and(|t| t.kind == crate::tools::ToolKind::BallNose)

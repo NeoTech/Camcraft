@@ -30,7 +30,7 @@ fn square() -> Region {
 
 fn run(h: TypedHole, posed: bool) -> Result<(Vec<PreHole>, Vec<String>), String> {
     // No drill ahead: the proof gives no hole and its "no drill" note.
-    let (holes, notes) = proved_holes(&[], 2.0, None, posed);
+    let (holes, notes) = proved_holes(&[], &[], 2.0, None, posed);
     with_typed(holes, notes, &approach(h), 4.0, &square(), posed, None)
 }
 
