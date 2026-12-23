@@ -189,7 +189,8 @@ fn an_imported_fixture_and_a_tilted_vise_do_not_hold_an_own_stock() {
 
     let mut j = own(true);
     let p = low_vise(12.0).with_opening(53.72);
-    let tilted = Location { pos: Point3::new(0.0, 26.86, 0.0), rot: camcraft_app::geometry::quat_from_axis_angle(0, 0.2) };
+    // Clear of the block: steel in the stock holds, tilted or not.
+    let tilted = Location { pos: Point3::new(0.0, 26.86, -90.0), rot: camcraft_app::geometry::quat_from_axis_angle(0, 0.2) };
     j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(tilted)).expect("vise"));
     let all = seat_check::findings(&j.0);
     assert!(all.len() == 1 && all[0].level == Level::Unchecked && all[0].text().contains("tilted"), "{all:?}");

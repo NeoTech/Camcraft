@@ -142,6 +142,15 @@ the spoilboard and the clamp clearance. Fixtures are
 steel to avoid, so a screw or a clamp can be modelled as an imported or
 accessory fixture, and nothing holds the sheet for you.
 
+## When the stock changes
+
+A fixture is fitted to the stock one time. It does not move when you change
+the size or the place of the stock later. If a vise, parallels, a plate, a
+block or a chuck then stands off the stock or in it, the Issues card says which
+one and by how much, and the post is held. Press **Seat on the stock**, or
+**Part hangs here** if nothing carries the part and the jaws hold it. The seat
+of an imported or drawn fixture is not checked here: check it yourself.
+
 ## Second setups
 
 **New setup** with **Carry stock and WCS over** ticked copies the stock and
@@ -197,6 +206,7 @@ Soft jaws for op 2 are an accessory in the second setup. See
 | Placed a fixture inside the part or stock | warning: the part "would sit inside the fixture", or the stock "would sink into the fixture" | re-place it or re-mate |
 | Chuck jaw inside a carried setup's stock | fixture "stands inside the stock carried from" the earlier setup | move the fixture |
 | Vise fitted before the earlier setup faced its seat side | "the stock that 'NAME' leaves starts N mm over its floor" | **Seat on the stock** on its row in Issues |
+| Changed the stock after you fitted the vise | "the stock starts N mm over the parallels", or "a jaw stands N mm off the stock" | **Seat on the stock** on its row in Issues |
 | Fit in a setup whose earlier operations are out of date | the stock that the earlier setup leaves "is not known" | generate that operation, then fit again |
 | G97 over the chuck's rating | "turns the work at N rpm (G97), over setup 'NAME''s workholding maximum of M rpm" | lower the tool's rpm, or state the chuck's real rating |
 | C-axis turning over the rating, or no C rate stated | "turns the work on the C axis ... over setup 'NAME''s workholding maximum", or "the machine states no C rate" | state the chuck's real rating or the machine's C rate |
