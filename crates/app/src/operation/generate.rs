@@ -419,13 +419,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         None
     };
     let mut face_band: Option<(Vec<(&'static str, Region)>, f64)> = None;
-    let mut finish_scope: Option<Region> = None;
+    let (mut finish_scope, mut include_only) = (None::<Region>, false);
     // #3316: an Outside band's holes are the part (the pass start names them).
     let around_band = area.as_ref().and_then(|c| c.outside_clearing_stock()) == Some(true);
     if !contour_sel_arm && !contour_open && let Some(ctx) = area.take() {
         let base = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
         let applied = apply_area_full(base, Some(&ctx))?;
-        face_band = Some((applied.forbidden, applied.turn));
+        (face_band, include_only) = (Some((applied.forbidden, applied.turn)), applied.include_only);
         picked_region = Some(Ok(applied.region));
     }
 
@@ -528,8 +528,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let keep = avoid_spec
                 .as_ref()
                 .map(|spec| machining2d::FaceKeep { names: spec.names_list(), at: &keep_at });
-            // #7115: a bull-nose runs its corner radius past each free edge (off Cut Z, tool, stepover: one value for each top `settle` tries).
-            let edge_over = super::face_beside::edge_over(&laid, &fparams, tool.tip_corner_r(), turn, &super::face_beside::Beside {
+            // #7115: the flat at the tip reaches each free edge (off Cut Z, tool, stepover: one value for each top `settle` tries).
+            let edge_over = super::face_beside::edge_over(&laid, &fparams, tool.face_width(), turn, &super::face_beside::Beside {
                 source: &m_gen.facets,
                 parts: [&keep_parts, &neighbour_parts],
                 frame: frame.as_ref(),
@@ -538,14 +538,16 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 band: band.as_deref().unwrap_or(&[]),
                 keep_at: &keep_at,
             })?;
+            machining2d::face_stepover_clears(&laid, &FaceParams { edge_over, ..fparams }, tool.face_width())?; // #8127
             let fparams = FaceParams { edge_over, ..fparams };
             // M11.3 owed: the facer enters a radius off the footprint -
             // from air over the stock's edge; over the stock (an inner
             // patch) the entry runs on along its row out to air, or the
             // op is refused by name. A centre-cutting tool reads nothing.
-            // #6549: staged from the stock that earlier ops left (#5641) under the whole path, run-on included.
-            let (reach, grow) = (super::top_stock::face_reach(&laid, turn, d)?, d * 0.5 + (d * 0.5).max(*stepover * 0.5));
-            let path = super::top_stock::settle_face_top(&reach, grow, lk.approach.stock_top, |r| ls.remaining(r, &mut verify_prior), |top| {
+            // #6549: staged from the stock that earlier ops left (#5641) under the whole path, run-on included;
+            // #8152: read under the tool's swept disc only, and a Face of the stock reads the stock it is.
+            let (seed, of_stock) = (super::top_stock::face_seed(&laid, turn)?, matches!(src, SrcRef::Stock));
+            let path = super::top_stock::settle_face_top(&seed, d * 0.5, lk.approach.stock_top, |r| ls.remaining_faced(r, of_stock, fparams.top_z, &mut verify_prior), |top| {
                 let fp = FaceParams { stock_top: top, ..fparams };
                 let path = boundary_turn::face_over_back(&laid, &fp, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
                 if tool.center_cutting {
@@ -554,7 +556,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 let lead = |lead| boundary_turn::face_over_back(&laid, &fp, lead, solid.as_ref(), turn, keep.as_ref(), picks);
                 super::plunge_solid::face_air_entry(path, (stock_facets.as_deref(), m_gen, frame.as_ref()), band.as_deref().unwrap_or(&[]), lead, d * 0.5)
             })?;
-            (region, path)
+            (region, super::face_beside::with_edge_band(path, &laid, edge_over, &tool))
         }
         // #7774: 2D Contour on the V2 path planner (`v2::contour`); it joins the checks of the old arms after the match.
         OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: sketch_contour.is_some(), boundary: area.as_ref().is_some_and(|c| c.controls.has_boundary_edits()), avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill }, contour_sel.take(), &planner.wall_passes)?,
@@ -578,19 +580,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             finish_feed,
             ..
         } => {
-            // Backstop for a committed file that carries Inside on a
-            // whole-model source (commands refuse it at creation): the
-            // mirror-gouge law must never reach a path.
-            if sketch_contour.is_none()
-                && *side == Side::Inside
-                && !matches!(&src, SrcRef::Selection(_))
-            {
-                return Err(GenError::Invalid(
-                    "Side 'Inside' needs picked rings: this source machines the whole model section, whose \
-                     hole walls are already cut from inside - switch Side to Auto, or pick the wall's edges"
-                        .into(),
-                ));
-            }
+            // Backstops for a committed file that the commands refuse at creation.
+            super::contour_sketch_open::file_backstop(sketch_contour.is_none(), *side, &src, *stock_to_leave, part_solid)?;
             // Control-side and wear compensation (M13.11, #38, #5433) ride
             // closed rings and sided open contours (sided open sketch chains,
             // offset open boundaries, and sided open edge runs); un-sided
@@ -1930,8 +1921,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // precompute above put the controlled region in `region`
             // and its forbidden zones in the band slot Face reads.
             let (clip_area, forbidden) = match face_band.take() {
-                Some((forbidden, _)) => (Some(super::finish_clip::centre_area(&region, &forbidden, d * 0.5)?), forbidden),
-                None => (None, Vec::new()),
+                Some((forbidden, _)) if !include_only => (Some(super::finish_clip::centre_area(&region, &forbidden, d * 0.5)?), forbidden),
+                _ => (None, Vec::new()), // #8063: an include that limits nothing clips nothing
             };
             // #4734: picked faces limit the cut - the centre keeps within
             // a tool radius of their footprint, inside the area controls'
@@ -2463,18 +2454,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         } => {
             let is_contour = matches!(&params, OpParams::RotaryContour { .. });
             let (leave, stepover) = crate::rotary_stated::parallel_numbers(&params);
-            if tool.kind != crate::tools::ToolKind::BallNose {
-                return Err(GenError::Invalid(format!(
-                    "{} needs a ball-nose tool, '{}' is a {}",
-                    if is_contour {
-                        "Rotary Contour"
-                    } else {
-                        "Rotary Parallel"
-                    },
-                    tool_name,
-                    tool.kind
-                )));
-            }
+            // #7523: Rotary Parallel seats a flat or bull-nose tool on its ball passes; Contour keeps the ball door.
+            let shaped = super::tool_law::rotary_twin_cutter(is_contour, &tool, &tool_name)?;
             let region = region_for_job(
                     &mut picked_region,
                     &mut section_z,
@@ -2532,7 +2513,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #7175: `wrap`, the proved wrap passes or rings on a part that is no revolve (`rotary_stated`).
             let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref())?;
             let picked = crate::rotary_stated::wrap_picks(kind, wrap, super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?)?;
-            let run = |q: &Finish3DParams| if is_contour && wrap {
+            let run = |q: &Finish3DParams| if let Some(cut) = shaped.as_ref() {
+                crate::multiaxis::rotary_parallel_shaped(&material.facets, stock_facets.as_deref(), picked.as_deref(), ax, q, &axis, radial.into(), (cut, super::tool_law::shaped_options(&params, wrap, avoid_spec.is_some())?))
+            } else if is_contour && wrap {
                 crate::multiaxis::rotary_contour_rings(&material.facets, stock_facets.as_deref(), &ax, &tool, q, &axis, radial.into())
             } else if is_contour {
                 crate::multiaxis::rotary_contour_stated(&material.facets, ax, q, &axis, radial.into())
@@ -5105,13 +5088,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // (#1607: every stock-kept kind but the marks and the holes).
             if let Some(kept) = (depth_law == DepthLaw::Keep).then_some(&material.facets).or((!keep_parts.is_empty() && !parts_marked && !parts_holed && !parts_crossed).then_some(&keep_parts)) {
                 let start = warns.len();
-                contain_into(&mut warns, &path, kept, &cutter, DepthLaw::Keep, stl, material.excess, material.file_tolerance, &params, &[]);
+                contain_into(&mut warns, &path, kept, &cutter, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
                 super::keep_law::note_stock_chamfer_gouges(&params, part_solid, &mut warns[start..]);
             }
             // #1631: a hole kind off the stock - the setup's parts by the
             // containment law, its declared holes' modelled walls excused.
             if parts_holed {
-                contain_into(&mut warns, &path, &keep_parts, &cutter, DepthLaw::Contain, stl, material.excess, material.file_tolerance, &params, &thread_bores);
+                contain_into(&mut warns, &path, &keep_parts, &cutter, DepthLaw::Contain, stl.max(0.0), material.excess, material.file_tolerance, &params, &thread_bores);
             }
             // #1595: an Engrave or Trace on the part may lower its
             // surface by the mark budget and no more (`mark_law`);
@@ -5130,10 +5113,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 let on_stock = super::mark_law::mark_surface_into(&mut warns, &path, stock, &cutter, mark_budget, material.excess, material.file_tolerance, false, reread);
                 path.notes.extend(super::mark_law::stock_notes(params.kind().info().label, on_stock, mark_budget, unit));
             }
-            // #1621: the setup's other parts, beside a part source - the
-            // plain solid law, no budget (a mark is on its own part).
+            // #1621: the setup's other parts, beside a part source - the plain solid law, no budget (a mark is on
+            // its own part). #7434: kept and neighbour parts never take a negative leave (an undersize wall).
             if !neighbour_parts.is_empty() {
-                contain_into(&mut warns, &path, &neighbour_parts, &cutter, DepthLaw::Keep, stl, material.excess, material.file_tolerance, &params, &[]);
+                contain_into(&mut warns, &path, &neighbour_parts, &cutter, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
             }
             // #985: an external thread's crest ring against every wall
             // that is not the boss it threads, with no thread allowance.
@@ -5154,10 +5137,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // answered to - the parts off the stock, and #1621's
                 // neighbours - or their gouges would be acquitted unread.
                 if parts_holed {
-                    contain_into(&mut w, &path, &keep_parts, &c, DepthLaw::Contain, stl, material.excess, material.file_tolerance, &params, &[]);
+                    contain_into(&mut w, &path, &keep_parts, &c, DepthLaw::Contain, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
                 }
                 if !neighbour_parts.is_empty() {
-                    contain_into(&mut w, &path, &neighbour_parts, &c, DepthLaw::Keep, stl, material.excess, material.file_tolerance, &params, &[]);
+                    contain_into(&mut w, &path, &neighbour_parts, &c, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
                 }
                 w
             });
@@ -5334,12 +5317,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let keep_local = (!keep_parts.is_empty()).then(|| f.local_facets(&keep_parts));
             if let Some(kept) = (depth_law == DepthLaw::Keep).then_some(&m_gen.facets).or(keep_local.as_ref().filter(|_| !parts_marked && !parts_holed && !parts_crossed)) {
                 let start = warns.len();
-                contain_into(&mut warns, &path, kept, &cutter, DepthLaw::Keep, stl, material.excess, material.file_tolerance, &params, &[]);
+                contain_into(&mut warns, &path, kept, &cutter, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
                 super::keep_law::note_stock_chamfer_gouges(&params, part_solid, &mut warns[start..]);
             }
             // #1631: a hole kind off the stock, in the plane's frame.
             if let Some(kept) = keep_local.as_ref().filter(|_| parts_holed) {
-                contain_into(&mut warns, &path, kept, &cutter, DepthLaw::Contain, stl, material.excess, material.file_tolerance, &params, &thread_bores);
+                contain_into(&mut warns, &path, kept, &cutter, DepthLaw::Contain, stl.max(0.0), material.excess, material.file_tolerance, &params, &thread_bores);
             }
             // #1595: the mark law in the plane's frame - local path,
             // local part, the budget measured along the tool (#1607:
@@ -5354,7 +5337,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             // #1621: the setup's other parts, in the plane's frame.
             if !neighbour_parts.is_empty() {
-                contain_into(&mut warns, &path, &f.local_facets(&neighbour_parts), &cutter, DepthLaw::Keep, stl, material.excess, material.file_tolerance, &params, &[]);
+                contain_into(&mut warns, &path, &f.local_facets(&neighbour_parts), &cutter, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
             }
             warns.extend(workholding_warnings(
                 &path_world,
