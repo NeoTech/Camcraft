@@ -32,6 +32,8 @@ mod contour_recipe;
 mod construction;
 #[path = "laws/distance_field.rs"]
 mod distance_field;
+#[path = "laws/distance_gaps.rs"]
+mod distance_gaps;
 #[path = "laws/distance_grid.rs"]
 mod distance_grid;
 #[path = "laws/distance_refusals.rs"]
