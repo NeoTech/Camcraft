@@ -54,6 +54,8 @@ pub struct ToolRow {
     pub holder: Option<RowHolder>,
     /// The document has a tool of this name.
     pub in_document: bool,
+    /// A shipped tool whose name another tool of the document has.
+    pub differs: bool,
     /// The row's text for the search, lowered.
     pub(crate) text: String,
 }

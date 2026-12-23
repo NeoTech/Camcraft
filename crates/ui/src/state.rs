@@ -485,12 +485,9 @@ pub enum CommandKind {
     /// Add the reviewed guide draft through the existing AddTool command.
     FinishGuidedTool,
     /// Flow slice 38: put `tool` on an operation, after `add` when the document lacks it.
-    UseTool { to: ToolUse, tool: String, add: Option<Box<CommandKind>> },
+    UseTool { at: u64, to: ToolUse, tool: String, add: Option<Box<CommandKind>> },
     /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
-    ChangeTool {
-        name: String,
-        tool: Tool,
-    },
+    ChangeTool { name: String, tool: Tool },
     /// #221: set (`Some`) or clear (`None`) a tool's controller number.
     SetToolNumber {
         name: String,
@@ -2198,7 +2195,7 @@ impl State {
             }
             CommandKind::AddCatalogTool { name, tool } => self.add_catalog_tool(&name, tool),
             CommandKind::FinishGuidedTool => self.finish_guided_tool(),
-            CommandKind::UseTool { to, tool, add } => self.run_use_tool(&to, &tool, add.map(|a| *a)),
+            CommandKind::UseTool { at, to, tool, add } => self.run_use_tool(at, &to, &tool, add.map(|a| *a)),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {
                     Ok(command) => {

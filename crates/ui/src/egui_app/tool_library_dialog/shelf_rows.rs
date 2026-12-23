@@ -287,7 +287,13 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, used: &[(String, us
             unfit += 1;
             continue;
         }
-        rows.push((categories::slot_of(r.tool.kind), row(index, r, used, u)));
+        let mut row = row(index, r, used, u);
+        if r.differs {
+            row.cells[STATE] = "Name taken".into();
+            row.cells[T].clear();
+            row.cells[USED].clear();
+        }
+        rows.push((categories::slot_of(r.tool.kind), row));
     }
     sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
     let shown = rows.len();

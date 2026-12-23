@@ -28,7 +28,7 @@ fn row(name: String, tool: Tool, number: Option<u32>, holder: Option<RowHolder>,
         c.part_number.as_deref().unwrap_or_default(),
         c.vendor.as_deref().unwrap_or_default(),
     ]);
-    ToolRow { name, tool, number, holder, in_document, text }
+    ToolRow { name, tool, number, holder, in_document, differs: false, text }
 }
 
 impl State {
@@ -60,7 +60,8 @@ impl State {
                     // The document's tool of that name, and its number.
                     let in_doc = model::find_by_name(&self.world, n);
                     let number = in_doc.as_ref().and_then(|_| numbers.iter().find(|(name, _)| name == n).map(|(_, t)| *t));
-                    row(n.to_owned(), t, number, None, in_doc.is_some())
+                    let differs = in_doc.is_some() && super::pick::differs(self, n, &t);
+                    ToolRow { differs, ..row(n.to_owned(), t, number, None, in_doc.is_some()) }
                 })
                 .collect(),
             ToolSource::Library => Vec::new(),

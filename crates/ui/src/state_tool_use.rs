@@ -62,7 +62,11 @@ impl State {
     }
 
     /// The command handler of [`CommandKind::UseTool`].
-    pub(crate) fn run_use_tool(&mut self, to: &ToolUse, tool: &str, add: Option<CommandKind>) {
+    pub(crate) fn run_use_tool(&mut self, at: u64, to: &ToolUse, tool: &str, add: Option<CommandKind>) {
+        if at != self.doc_version {
+            self.refuse(ErrorScope::Tool, "The document changed. Choose the tool again.".to_owned());
+            return;
+        }
         let done = match to {
             ToolUse::Operation(name) => self.use_tool_on_page(name, tool, add),
             ToolUse::New(kind) => self.use_tool_for_new(*kind, tool, add),

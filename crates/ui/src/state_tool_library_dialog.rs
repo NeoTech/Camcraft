@@ -168,6 +168,8 @@ pub struct ToolLibraryView {
     pub editor: Option<ToolEditorView>,
     /// Flow v2 slice 38: the operation that the window was opened for.
     pub target: Option<super::ToolUse>,
+    /// Two different cutters share a name. Keep the comparison until answered.
+    pub(crate) choice: Option<Box<crate::egui_app::tool_library_dialog::pick::Choice>>,
     /// #7697: the tool a Delete in the editor asks about, by name. The
     /// question names it, and only its confirm queues `DeleteTool`.
     pub tool_delete_ask: Option<String>,
