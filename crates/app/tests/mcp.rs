@@ -168,7 +168,7 @@ mod multiaxis_deburr_rotary;
 #[path = "mcp/machine_setup_post.rs"]
 mod machine_setup_post;
 #[path = "mcp/waterlines.rs"]
-mod waterlines;
+mod waterlines; #[path = "mcp/floor_at_bottom_z.rs"] mod floor_at_bottom_z; // #8355
 // #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
 #[path = "mcp/multiaxis_deburr_range.rs"]
 mod multiaxis_deburr_range;

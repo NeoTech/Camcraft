@@ -99,6 +99,9 @@ mod drape;
 mod edge;
 mod fill;
 mod flat;
+mod floor_skin;
+#[cfg(test)]
+mod floor_skin_tests;
 // #5587: the smooth lid - the thin-plate fit, the rim floor and the
 // lid mesh behind fill.rs's opening walk.
 mod lid;
@@ -170,6 +173,7 @@ pub use deburr_filter::DeburrEdges;
 pub use deburr_size::{BreakMode, BreakProfile, DeburrBreak};
 pub use fill::{fill_openings, Filled};
 pub use flat::{flat, flat_from};
+pub use floor_skin::note_floor_left;
 pub use geodesic::geodesic;
 pub use pencil::{corner, pencil};
 pub use flow::flow;

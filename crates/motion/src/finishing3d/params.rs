@@ -302,11 +302,12 @@ pub(super) const BLEND_MZ: f64 = 0.866_025_403_784_438_7;
 pub(super) const TOUCH_EPS: f64 = 1e-7;
 
 /// The programmed floor, one rule for every reader (#4755): a tip
-/// keeps `bottom_z` to the float skin `TOUCH_EPS` only, the same floor
-/// `support_at` keeps. The tolerance is the surface fit's currency,
-/// never slack on the floor the user programmed.
-pub(super) fn below_floor(tip: f64, p: &Finish3DParams) -> bool {
-    tip < p.bottom_z - TOUCH_EPS
+/// keeps `bottom_z` to the float skin `TOUCH_EPS` only, in the support
+/// law too. The tolerance is the surface fit's currency, never slack on
+/// the floor the user programmed. Level ground that a 32-bit file reads a
+/// hair lower is cut AT the floor (`floor_skin::held`, #8355).
+pub(super) fn below_floor(tip: f64, bottom_z: f64) -> bool {
+    tip < bottom_z - TOUCH_EPS
 }
 
 /// The programmed Top, one rule for the crease pair and Geodesic: a
