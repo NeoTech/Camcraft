@@ -681,11 +681,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let tabs_cut;
             let mut lv = Vec::new(); // #6555 (S2): the level read's notes.
             let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
-                // #5811: a sketch whose chains are all open centre-lines (no
-                // closed profile region) lets its runs cross; law (a) stands down.
+                // #5811/#7858: open centre-lines with no side may cross; law (a) stands down.
                 if let Ok(p) = plan_res.as_ref()
                     && p.region_loops.is_empty()
                     && !p.items.is_empty()
+                    && p.items.iter().all(|i| i.open_side.is_none())
                 {
                     open_centerline = true;
                 }
@@ -3551,6 +3551,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             climb,
             entry,
             helix_radius,
+            picks,
             ..
         } => {
             let region = region_for_job(
@@ -3588,17 +3589,20 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     entry: *entry,
                     helix_radius: *helix_radius,
             };
+            // #3325: a start and an exit pick seat the rings; none is the old path.
+            let seam = machining3d::LevelSeam::of(picks);
+            let seat = machining2d::CircularPicks { start: seam.start, exit: seam.exit, z_unread: seam.z_unread };
             // #6555 (S2): the Auto ladder reads the stock at the start where the
             // plan goes. A forced order's stock top is also its ring start: raw.
             let mut lv = Vec::new();
-            let mut path = machining2d::circular(&region, &cp)?;
+            let mut path = machining2d::circular_picked(&region, &cp, &seat)?;
             let raw = cp.links.approach.stock_top;
-            if cp.pass_start == machining2d::PassStart::Auto && let Some(p) = ls.reread(&mut verify_prior, &mut lv, raw, &path, |st, _| { cp.links.approach.stock_top = st; machining2d::circular(&region, &cp) }, |p| p)? { lk = cp.links; path = p; }
+            if cp.pass_start == machining2d::PassStart::Auto && let Some(p) = ls.reread(&mut verify_prior, &mut lv, raw, &path, |st, _| { cp.links.approach.stock_top = st; machining2d::circular_picked(&region, &cp, &seat) }, |p| p)? { lk = cp.links; path = p; }
             cp.links.approach.stock_top = lk.approach.stock_top;
             if let Some(m) = ls.carry_need(&region, &path, &mut verify_prior) {
                 cp.links.approach.material_top = Some(m);
                 lk = cp.links;
-                path = machining2d::circular(&region, &cp)?;
+                path = machining2d::circular_picked(&region, &cp, &seat)?;
             }
             path.notes.extend(lv);
             (region, path)
