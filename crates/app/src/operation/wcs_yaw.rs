@@ -176,10 +176,8 @@ impl Rot2 {
                 rotated
             })
             .collect();
-        // #6684: a spindle change keeps its move and its witness.
-        let spindle = path.spindle.iter().map(|c| SpindleChange { at: remap(c.at), from: self.p3(c.from), ..*c }).collect();
         Toolpath {
-            moves,
+            spindle: path.spindle.iter().map(|c| SpindleChange { at: remap(c.at), from: self.p3(c.from), ..*c }).collect(), moves, // #6684: before `moves`, which `remap` reads
             cycles,
             notes: path.notes.clone(),
             comps,
@@ -188,7 +186,6 @@ impl Rot2 {
             breaks,
             plasma: path.plasma.clone(),
             skipped: path.skipped,
-            spindle,
             lost: path.lost.clone(),
         }
     }
