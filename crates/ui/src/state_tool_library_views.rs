@@ -37,6 +37,8 @@ pub struct ShelfView {
     pub by_machine: bool,
     /// The outcome of the last file action, in words.
     pub note: Option<String>,
+    /// The document's unused tools that "Remove unused…" asks about.
+    pub unused: Option<Vec<String>>,
 }
 
 impl ShelfView {
