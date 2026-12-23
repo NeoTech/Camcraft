@@ -300,6 +300,11 @@ impl OpParams {
                 }
                 h.write_u8(p.head as u8);
             }
+            // The Custom Op (#7712): the travel plane and the whole graph.
+            OpParams::Custom(p) => {
+                wh(h, p.clearance_z);
+                p.digest_graph(h);
+            }
             _ => {}
         }
     }

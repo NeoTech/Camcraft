@@ -14,6 +14,9 @@
 
 mod area;
 mod avoid;
+// #7712: the Custom Op's stored graph.
+mod custom;
+pub use custom::{CUSTOM_OP_FORMAT, CustomNode, CustomOp, CustomWire};
 mod dwell;
 // #6509: the Trace's edge-follow record.
 mod edge_follow;
@@ -38,6 +41,7 @@ mod sane_one_kind;
 pub use sane_one_kind::LEVEL_EXIT_ROTARY_OFFSET_ONLY;
 mod sel;
 mod start_side_entry;
+mod status;
 // #4855: the swarf kinds' tolerance bound.
 mod swarf_tol;
 pub use swarf_tol::SWARF_TOLERANCE_MAX;
@@ -87,5 +91,6 @@ pub use wire_edm::{
     WireContourOp, WireFourAxis, WirePairingRule, WireSide, WireSkim, WireSyncPair, WireTabs, WireWidening,
     CONDITION_ID_MAX, DEFAULT_CLEARANCE, DEFAULT_LEAD_ARC_RADIUS, FOUR_AXIS_TOLERANCE, SKIMS_MAX, SYNC_PAIRS_MAX, VERIFY_TOLERANCE_MAX,
 };
-pub use sel::{ChainOverride, FeatureSel, GenStamp, GeoSel, OpStatus, OpType, SrcRef};
+pub use sel::{ChainOverride, FeatureSel, GeoSel, OpType, SrcRef};
+pub use status::{GenStamp, OpStatus};
 pub(crate) use sel::LEGACY_WCS_NAMES;

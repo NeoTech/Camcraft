@@ -364,7 +364,7 @@ fn every_kind_is_either_judged_or_refused_for_a_stated_reason_on_a_reduced_model
     // walls - refused on a reduced model for the same reason.
     // VCarve (#1443): a cone ride like the engrave; refused the same way.
     // SlotUndercut (#1444): its undercut law does not read the excess yet.
-    let refused = [Swarf, AdvancedSwarf, Trace, Engrave, Chamfer2D, Deburr, WireContour, SinkerBurn, SinkerSideBurn, SlotUndercut, VCarve];
+    let refused = [Swarf, AdvancedSwarf, Trace, Engrave, Chamfer2D, Deburr, WireContour, SinkerBurn, SinkerSideBurn, SlotUndercut, VCarve, Custom];
     for row in KindInfo::ALL {
         assert_eq!(problem(row.ty, None, None), None, "{:?}: full fidelity is untouched", row.ty);
         let said = problem(row.ty, Some(TIGHT), None);

@@ -19,7 +19,7 @@ const _: () = assert!(
     "the contour tab position step of #7882 must stand above every other conditional step"
 );
 
-/// The newer of `prev` and the v104 step: the last link of
+/// The newer of `prev` and the v104 step: a link of
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
     if CONTOUR_TAB_PROJECT_VERSION > prev { CONTOUR_TAB_PROJECT_VERSION } else { prev }

@@ -1743,67 +1743,12 @@ pub enum OpParams {
     /// a straight or circular slot at one depth, entered and left
     /// sideways (see [`crate::machining2d::undercut`]).
     SlotUndercut(super::undercut::SlotUndercutOp),
+    /// Custom Op (#7712): a user's own graph of kernel stages. This build
+    /// stores it and cannot generate it yet.
+    Custom(super::custom::CustomOp),
 }
 
 impl OpParams {
-    #[must_use]
-    pub fn kind(&self) -> OpType {
-        match self {
-            OpParams::Face { .. } => OpType::Face,
-            OpParams::Contour { .. } => OpType::Contour,
-            OpParams::Pocket { .. } => OpType::Pocket,
-            OpParams::Adaptive2D { .. } => OpType::Adaptive2D,
-            OpParams::Offset2D { .. } => OpType::Offset2D,
-            OpParams::Engrave { .. } => OpType::Engrave,
-            OpParams::VCarve { .. } => OpType::VCarve,
-            OpParams::Chamfer2D { .. } => OpType::Chamfer2D,
-            OpParams::Circular { .. } => OpType::Circular,
-            OpParams::Slot { .. } => OpType::Slot,
-            OpParams::Trace { .. } => OpType::Trace,
-            OpParams::Drill { .. } => OpType::Drill,
-            OpParams::Pocket3D { .. } => OpType::Pocket3D,
-            OpParams::Finish3D { .. } => OpType::Finish3D,
-            OpParams::Deburr { .. } => OpType::Deburr,
-            OpParams::MultiAxisDeburr { .. } => OpType::MultiAxisDeburr,
-            OpParams::Contour5D { .. } => OpType::Contour5D,
-            OpParams::Parallel5D { .. } => OpType::Parallel5D,
-            OpParams::Swarf { .. } => OpType::Swarf,
-            OpParams::AdvancedSwarf { .. } => OpType::AdvancedSwarf,
-            OpParams::RotaryContour { .. } => OpType::RotaryContour,
-            OpParams::RotaryParallel { .. } => OpType::RotaryParallel,
-            OpParams::RotaryOffset { .. } => OpType::RotaryOffset,
-            OpParams::MultiAxisRough { .. } => OpType::MultiAxisRough,
-            OpParams::Flow5D { .. } => OpType::Flow5D,
-            OpParams::MultiAxisContour { .. } => OpType::MultiAxisContour,
-            OpParams::Facing { .. } => OpType::Facing,
-            OpParams::ProfileRough { .. } => OpType::ProfileRough,
-            OpParams::ProfileFinish { .. } => OpType::ProfileFinish,
-            OpParams::GrooveRough { .. } => OpType::GrooveRough,
-            OpParams::GrooveFinish { .. } => OpType::GrooveFinish,
-            OpParams::Part { .. } => OpType::Part,
-            OpParams::Threading { .. } => OpType::Threading,
-            OpParams::Chamfering { .. } => OpType::Chamfering,
-            OpParams::TaperTurning { .. } => OpType::TaperTurning,
-            OpParams::MultiPassTurning { .. } => OpType::MultiPassTurning,
-            OpParams::FormTurning { .. } => OpType::FormTurning,
-            OpParams::BoringTurning { .. } => OpType::BoringTurning,
-            OpParams::Bore { .. } => OpType::Bore,
-            OpParams::Thread { .. } => OpType::Thread,
-            OpParams::Probe { .. } => OpType::Probe,
-            OpParams::PlasmaProfile(_) => OpType::PlasmaProfile,
-            OpParams::WaterjetProfile(_) => OpType::WaterjetProfile,
-            OpParams::LaserProfile(_) => OpType::LaserProfile,
-            OpParams::CenterPunch(_) => OpType::CenterPunch,
-            OpParams::WireContour(_) => OpType::WireContour,
-            OpParams::SinkerBurn(_) => OpType::SinkerBurn,
-            OpParams::SinkerSideBurn(_) => OpType::SinkerSideBurn,
-            OpParams::SlotUndercut(_) => OpType::SlotUndercut,
-            OpParams::TrochoidalSlot { .. } => OpType::TrochoidalSlot,
-            OpParams::RotaryFlow { .. } => OpType::RotaryFlow,
-            OpParams::RotaryGuided { .. } => OpType::RotaryGuided,
-        }
-    }
-
     /// The rapids plane, as expressed (every kind has one).
     #[must_use]
     pub fn clearance(&self) -> Height {
@@ -1812,6 +1757,7 @@ impl OpParams {
             OpParams::WaterjetProfile(p) => p.clearance_z,
             OpParams::LaserProfile(p) => p.clearance_z,
             OpParams::CenterPunch(p) => p.clearance_z,
+            OpParams::Custom(p) => p.clearance_z,
             // A wire has no rapids plane (#532): it never lifts out of
             // the work; its travel plane is the workpiece's top.
             OpParams::WireContour(p) => p.top_z,
@@ -1878,6 +1824,7 @@ impl OpParams {
         }
         match self {
             OpParams::Probe { clearance_z, .. } => f(*clearance_z),
+            OpParams::Custom(p) => f(p.clearance_z),
             OpParams::PlasmaProfile(p) => {
                 f(p.clearance_z);
                 f(p.top_z);
@@ -2079,3 +2026,6 @@ mod tilt;
 // #7471: the region height's match, by the same law.
 #[path = "params_region.rs"]
 mod region;
+
+#[path = "params_kind.rs"]
+mod kind;

@@ -390,6 +390,9 @@ pub enum OpType {
     /// area (see [`crate::multiaxis::rotary_guided`]). Appended: stored
     /// kind ids never move.
     RotaryGuided,
+    /// Custom Op (#7712): a user's own graph of kernel stages, stored and
+    /// not generated yet. Appended: stored kind ids never move.
+    Custom,
 }
 
 impl core::fmt::Display for OpType {
@@ -408,26 +411,4 @@ pub(super) fn lead_sane(lead: &Lead) -> bool {
         Lead::Tangential { radius } => radius.is_finite() && *radius > 0.0,
         Lead::Perpendicular { length } => length.is_finite() && *length >= 0.0,
     }
-}
-
-/// The digest of everything a generated path depends on. Not a
-/// cross-version identifier - the algorithm behind it is `DefaultHasher`,
-/// stable within a build, and a spurious mismatch after a toolchain bump
-/// only asks for a re-generate, never cuts anything wrong.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GenStamp(pub u64);
-
-/// What the tree and properties panel show beside an operation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OpStatus {
-    /// Never generated (or the cache is gone).
-    Never,
-    /// Cached, and every input still matches the stamp taken at generation.
-    Ok,
-    /// Cached, but some input moved. The path on screen may not match the
-    /// model or tool behind it.
-    Stale,
-    /// A `GenFailure` record applies to the live inputs (#4480): any old
-    /// cache is not current, and the post refuses the operation.
-    Failed,
 }

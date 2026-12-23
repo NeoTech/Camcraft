@@ -98,7 +98,7 @@ impl KindInfo {
             // ends of the side move.
             OpType::SinkerBurn => PickCapability::Ring,
             OpType::SinkerSideBurn => PickCapability::Ends,
-            OpType::Probe => PickCapability::NotTaken(PICK_NO_PATH),
+            OpType::Probe | OpType::Custom => PickCapability::NotTaken(PICK_NO_PATH),
             // #4587: the marks run nearest first; no start or exit pick.
             OpType::CenterPunch => PickCapability::NotTaken(PICK_NO_PATH),
             // #3334: the pierce and the torch-off place on a closed contour.
@@ -214,7 +214,7 @@ impl OpParams {
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
             OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
-            OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
+            OpParams::Probe { .. } | OpParams::CenterPunch(_) | OpParams::Custom(_) => None,
         }
     }
 
@@ -273,7 +273,7 @@ impl OpParams {
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
             OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
-            OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
+            OpParams::Probe { .. } | OpParams::CenterPunch(_) | OpParams::Custom(_) => None,
         }
     }
 

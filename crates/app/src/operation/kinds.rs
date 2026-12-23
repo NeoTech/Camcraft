@@ -26,6 +26,8 @@ use crate::verify::Mode;
 use super::tool_law as tk;
 use super::types::{Height, HeightReference, OpParams, OpType, RadialHeight, RadialSource, Tilt};
 
+mod family;
+pub use family::Family;
 mod section;
 pub use section::{shown_for, Section};
 
@@ -153,7 +155,7 @@ fn feed_of(p: &OpParams) -> f64 {
         OpParams::WaterjetProfile(p) => p.feed,
         OpParams::LaserProfile(p) => p.feed,
         // #4587: a mark feeds nowhere: no number.
-        OpParams::CenterPunch(_) => 0.0,
+        OpParams::CenterPunch(_) | OpParams::Custom(_) => 0.0,
         // The wire's rate is the control's generator's (#532): no number.
         OpParams::WireContour(_) => 0.0,
         // The sinker's servo feed down (#541).
@@ -238,7 +240,7 @@ fn plunge_of(p: &OpParams) -> f64 {
         OpParams::WaterjetProfile(p) => p.feed,
         OpParams::LaserProfile(p) => p.feed,
         // #4587: a mark feeds nowhere: no number.
-        OpParams::CenterPunch(_) => 0.0,
+        OpParams::CenterPunch(_) | OpParams::Custom(_) => 0.0,
         // The wire's rate is the control's generator's (#532): no number.
         OpParams::WireContour(_) => 0.0,
         // The sinker's servo feed down (#541).
@@ -317,7 +319,7 @@ fn climb_of(p: &OpParams) -> bool {
         // The wall ride and the helix choose their flank: the climb
         // number says which way the circle runs (M2.4 C).
         OpParams::Bore { climb, .. } | OpParams::Thread { climb, .. } => *climb,
-        OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::WireContour(_) | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => false,
+        OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::Custom(_) | OpParams::WireContour(_) | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => false,
         OpParams::SlotUndercut(p) => p.climb,
         // #1443: the cone cuts the two walls at once; no side leads.
         OpParams::VCarve { .. } => true,
@@ -411,7 +413,7 @@ fn stepover_of(p: &OpParams) -> Option<f64> {
         // One ride per exposed edge is the deburr answer: the model's
         // own edges are the pattern, nothing tiles (M2.5 E B).
         | OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. } => None,
-        OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::WireContour(_) | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => None,
+        OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::Custom(_) | OpParams::WireContour(_) | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => None,
         OpParams::SlotUndercut(p) => Some(p.stepover),
     }
 }
@@ -495,7 +497,7 @@ fn stepdown_of(p: &OpParams) -> Option<f64> {
         // between the clearance plane and the edge there is no
         // infeed ladder to step (M2.5 E B).
         OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. } => None,
-        OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::WireContour(_) | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => None,
+        OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::Custom(_) | OpParams::WireContour(_) | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => None,
         // One depth: the undercut is cut at its floor (#1444).
         OpParams::SlotUndercut(_) => None,
     }
@@ -563,7 +565,7 @@ pub fn top_of(p: &OpParams) -> Option<Height> {
         // are clipped there (M2.5 E B).
         | OpParams::Deburr { top_z, .. } | OpParams::MultiAxisDeburr { top_z, .. } => Some(*top_z),
         OpParams::Face { .. } => None,
-        OpParams::Probe { .. } => None,
+        OpParams::Probe { .. } | OpParams::Custom(_) => None,
         // The picks bound the flow band (#2826): no top plane exists.
         // The guided passes run the model's axial extent (#6462).
         OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
@@ -651,7 +653,7 @@ pub fn bottom_of(p: &OpParams) -> Option<Height> {
         // width, angle and its selected cone band (M2.4 B).
         OpParams::Chamfer2D { .. } => None,
         OpParams::Face { .. } => None,
-        OpParams::Probe { .. } => None,
+        OpParams::Probe { .. } | OpParams::Custom(_) => None,
         // The picks bound the flow band (#2826): no bottom plane
         // exists either.
         OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
@@ -747,7 +749,7 @@ fn retract_of(p: &OpParams) -> Option<Height> {
         // The deburr ride hops every run to the clearance plane -
         // the kernel's own word, no between-run plane authored (M2.5 E B).
         | OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. } => None,
-        OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::WireContour(_) | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => None,
+        OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::Custom(_) | OpParams::WireContour(_) | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => None,
         OpParams::SlotUndercut(p) => p.retract_z,
     }
 }
@@ -1833,82 +1835,6 @@ pub struct KindInfo {
     pub tool_kinds: &'static [ToolKind],
 }
 
-/// The two machine families a document's `.mch` kind can belong to
-/// (M5.2 stage A): a mill and its live tooling speak Mill, a lathe
-/// speaks Turn, and a mill-turn's machine kind admits both. The
-/// ribbon's darkening is a courtesy; this pairing, enforced at the
-/// command door, is the law.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Family {
-    Mill,
-    Turn,
-    /// The plasma table's torch work (#670): admitted on a plasma
-    /// table only - a mill-turn spins steel, it strikes no arc.
-    Plasma,
-    /// The wire EDM's work (#532): admitted on a wire EDM only - the
-    /// wire and its spark gap are that machine's condition table.
-    WireEdm,
-    /// The sinker EDM's electrode work (#541): admitted on a sinker
-    /// EDM only.
-    Sinker,
-    /// Abrasive waterjet work (#1881): admitted on a waterjet only;
-    /// its operation is the waterjet profile (#1883).
-    Waterjet,
-    /// Laser cutting (#4081): admitted on a laser cutter only; its
-    /// operation is the laser profile.
-    Laser,
-}
-
-impl Family {
-    /// The pairing in one place (M6.2): the command door, the ribbon's
-    /// hiding and the combo's filtering all read this - the table that
-    /// used to be hand-typed twice (panes' `admits`, the door's
-    /// `matches!`) is one function now.
-    #[must_use]
-    pub fn admits(self, machine: crate::machine::Kind) -> bool {
-        use crate::machine::Kind;
-        matches!(
-            (self, machine),
-            (Family::Mill | Family::Turn, Kind::MillTurn)
-                | (Family::Mill, Kind::Mill)
-                | (Family::Turn, Kind::Lathe)
-                | (Family::Plasma, Kind::Plasma)
-                | (Family::WireEdm, Kind::WireEdm)
-                | (Family::Sinker, Kind::SinkerEdm)
-                | (Family::Waterjet, Kind::Waterjet)
-                | (Family::Laser, Kind::Laser)
-        )
-    }
-
-    /// The family's work, in the words a refusal names ("milling work").
-    #[must_use]
-    pub fn work(self) -> &'static str {
-        match self {
-            Family::Mill => "milling",
-            Family::Turn => "turning",
-            Family::Plasma => "plasma cutting",
-            Family::WireEdm => "wire EDM",
-            Family::Sinker => "sinker EDM",
-            Family::Waterjet => "waterjet",
-            Family::Laser => "laser cutting",
-        }
-    }
-
-    /// The machine the family's work needs, as a refusal names it.
-    #[must_use]
-    pub fn machine(self) -> &'static str {
-        match self {
-            Family::Mill => "mill",
-            Family::Turn => "lathe",
-            Family::Plasma => "plasma table",
-            Family::WireEdm => "wire EDM",
-            Family::Sinker => "sinker EDM",
-            Family::Waterjet => "waterjet",
-            Family::Laser => "laser cutter",
-        }
-    }
-}
-
 impl KindInfo {
     pub const ALL: &'static [KindInfo] = &[
         KindInfo {
@@ -2648,6 +2574,18 @@ impl KindInfo {
             seed: super::rotary_guided_arm::seed_rotary_guided,
             tool_kinds: tk::ROTARY_GUIDED,
         },
+        KindInfo {
+            ty: OpType::Custom,
+            label: "Custom Op",
+            caption: "Custom Op",
+            tag: 52,
+            // #7712: stored and not generated yet, so no path reaches a
+            // verify law. Appended: the row index is the stored id.
+            mode: Mode::Engrave,
+            section: Section::Custom,
+            seed: section::seed_custom,
+            tool_kinds: tk::ROUGH_MILLS,
+        },
     ];
 
     /// Whose machine this kind drives - read off the row's section
@@ -2755,6 +2693,7 @@ pub const ALL_LABELS: [&str; KIND_COUNT] = [
     KindInfo::ALL[49].label,
     KindInfo::ALL[50].label,
     KindInfo::ALL[51].label,
+    KindInfo::ALL[52].label,
 ];
 
 impl OpType {
@@ -2845,6 +2784,7 @@ impl OpType {
             // #6462: the Rotary Guided appends (stored ids never move);
             // the menu lists it in the Multi-axis section by its row.
             OpType::RotaryGuided => 51,
+            OpType::Custom => 52,
         }
     }
 

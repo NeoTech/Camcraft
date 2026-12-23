@@ -3,11 +3,7 @@ use super::*;
 // #6509 review: the corner-relief conversions live with their DTOs (the
 // 400-line law).
 use super::corner_relief_dto::{cr_from_dto, cr_to_dto};
-
-fn legacy_picks(picks: &PathPicksDto, links: Option<&LinksDto>) -> crate::path_picks::PathPicks {
-    let approach = links.and_then(|l| l.approach.as_ref());
-    picks.with_legacy(approach.and_then(|a| a.start_point), approach.and_then(|a| a.exit_point))
-}
+use super::path_picks_dto::legacy_picks;
 
 impl ParamsDto {
     pub(crate) fn from_params(p: &OpParams) -> Self {
@@ -17,6 +13,7 @@ impl ParamsDto {
             OpParams::WaterjetProfile(op) => ParamsDto::WaterjetProfile(WaterjetDto::from_op(op)),
             OpParams::LaserProfile(op) => ParamsDto::LaserProfile(LaserDto::from_op(op)),
             OpParams::CenterPunch(op) => ParamsDto::CenterPunch(CenterPunchDto::from_op(op)),
+            OpParams::Custom(op) => ParamsDto::Custom(CustomOpDto::from_op(op)),
             // #6462: the guided passes' keys (`rotary_guided_dto`).
             OpParams::RotaryGuided { .. } => ParamsDto::RotaryGuided(RotaryGuidedDto::from_op(p)),
             OpParams::WireContour(op) => ParamsDto::WireContour(WireContourDto::from_op(op)),
@@ -1587,6 +1584,7 @@ impl ParamsDto {
             ParamsDto::LaserProfile(d) => d.to_params(),
             ParamsDto::RotaryGuided(d) => d.to_params(),
             ParamsDto::CenterPunch(d) => d.to_params(),
+            ParamsDto::Custom(d) => OpParams::Custom(d.to_op()),
             ParamsDto::WireContour(d) => d.to_params(),
             ParamsDto::SinkerBurn(d) => d.to_params(),
             ParamsDto::SinkerSideBurn(d) => d.to_params(),

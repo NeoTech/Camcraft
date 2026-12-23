@@ -17,7 +17,7 @@ pub(super) const COMPACT_LIMIT: usize = 25;
 /// The section names `list_operation_types` writes, in kind order, once each.
 fn sections() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for k in KindInfo::ALL {
+    for k in KindInfo::ALL.iter().filter(|k| !k.hidden()) {
         let s = format!("{:?}", k.section);
         if !out.contains(&s) {
             out.push(s);

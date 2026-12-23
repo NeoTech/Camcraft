@@ -44,6 +44,7 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
     let kinds: Vec<Value> = KindInfo::ALL
         .iter()
         .enumerate()
+        .filter(|(_, k)| !k.hidden())
         .map(|(i, k)| {
             let (key, defaults) = kind_defaults(i);
             let mut fields: Vec<Value> = defaults

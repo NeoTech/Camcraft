@@ -172,6 +172,8 @@ icon_table! {
     /// Rotary Guided (#6463): the bar with two passes running its
     /// length, both bent the same way by the guide they follow.
     RotaryGuided => "op-rotary-guided", "icon-rotary-guided";
+    /// Custom Op (#7712): two stage blocks, wired to a third.
+    CustomOp => "op-custom", "icon-custom-op";
     MultiAxisRough => "op-multiaxis-rough", "icon-multiaxis-rough";
     Flow5D => "op-flow5d", "icon-flow5d";
     MultiAxisContour => "op-multiaxis-contour", "icon-multiaxis-contour";

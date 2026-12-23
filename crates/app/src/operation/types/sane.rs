@@ -122,20 +122,7 @@ impl OpParams {
             OpParams::SinkerBurn(p) => p.compensation_refusal(),
             OpParams::SinkerSideBurn(p) => p.refusal(),
             OpParams::SlotUndercut(p) => p.refusal(),
-            // #3334: an exit pick beside control compensation.
-            // #4583: the path rules' numbers, in the generator's words.
-            // #4585: the tabs' numbers, in the generator's words.
-            // #4586: the lead plan's numbers, in the generator's words.
-            // #4584: then the corner loops and the overcut, by name.
-            OpParams::PlasmaProfile(p) => p
-                .pick_refusal()
-                .or_else(|| p.rules_refusal())
-                .or_else(|| p.tabs_refusal())
-                .or_else(|| p.leads_refusal())
-                .or_else(|| {
-                    let control = p.comp == super::PlasmaComp::Control;
-                    p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
-                }),
+            OpParams::PlasmaProfile(p) => p.refusal(),
             // #3983: first an exit pick under G41/G42 (waterjet), by name;
             // #5107: then the lead plan's numbers, in the generator's
             // words; #5052: then the path rules, by name.
@@ -143,6 +130,7 @@ impl OpParams {
             OpParams::LaserProfile(p) => p.refusal(),
             // #4587: a band or a dwell the mark cannot mean.
             OpParams::CenterPunch(p) => p.refusal(),
+            OpParams::Custom(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }
             | OpParams::Offset2D { corner_relief, .. } => corner_relief.validate().err().map(|e| e.to_string()),
             OpParams::Adaptive2D { method, troch, corner_relief, pass_start, .. } => troch.refusal().or_else(|| {
@@ -226,6 +214,7 @@ impl OpParams {
             OpParams::LaserProfile(p) => p.is_sane(),
             // The center punch door (#4587).
             OpParams::CenterPunch(p) => p.is_sane(),
+            OpParams::Custom(p) => p.is_sane(),
             // The wire door (#532): the parameter set's own sanity; the
             // condition is the command door's world question.
             OpParams::WireContour(p) => p.is_sane(),

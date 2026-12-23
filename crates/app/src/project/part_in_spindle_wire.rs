@@ -94,7 +94,9 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
     let chip = super::max_chip_load_version::written(manual, holds_chip_load);
     // #7882: a contour that states a tab position steps above it (v104).
-    super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities))
+    let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
+    // #7712: a Custom Op steps above it (v105).
+    super::custom_op_dto::written(tabs, entities)
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

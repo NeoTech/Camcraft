@@ -1416,7 +1416,7 @@ pub trait HeightRefs {
 impl HeightRefs for OpParams {
     fn heights(&self) -> Vec<&Height> {
         match self {
-            OpParams::Probe { clearance_z, .. } => vec![clearance_z],
+            OpParams::Probe { clearance_z, .. } | OpParams::Custom(operation::CustomOp { clearance_z, .. }) => vec![clearance_z],
             OpParams::PlasmaProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::WaterjetProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::LaserProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],

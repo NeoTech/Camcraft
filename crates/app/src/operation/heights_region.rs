@@ -74,6 +74,8 @@ pub fn region_z(
         OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
         // The probe's station is its expected contact (#108).
         OpParams::Probe { target, .. } => Some(target[2]),
+        // The graph draws at its travel plane (#7712).
+        OpParams::Custom(p) => resolve(p.clearance_z),
         // The plasma cut rides the plate's top (#670).
         OpParams::PlasmaProfile(p) => resolve(p.top_z),
         // The waterjet cut rides the sheet's top (#1883).

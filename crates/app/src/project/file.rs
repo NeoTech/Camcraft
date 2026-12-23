@@ -415,9 +415,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
+    super::custom_op_dto::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
         super::edge_follow_dto::newest_above(geometry),
-    )))) // #7882: v104 last
+    ))))) // #7712: v105 last
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -443,24 +443,6 @@ pub fn tip_form_read_version(version: u32) -> u32 {
     } else {
         version
     }
-}
-#[derive(Debug, thiserror::Error)]
-pub enum ProjectError {
-    #[error("I/O error: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("unsupported project version {0} (this build writes {PROJECT_VERSION})")]
-    UnsupportedVersion(u32),
-    #[error("malformed project file: {0}")]
-    Corrupt(String),
-    /// #329: an older file whose operations measured from different work
-    /// offsets inside one setup - opening it would re-point a zero.
-    #[error(
-        "work offsets disagree - since project v52 a setup's work offset is program zero for \
-         every operation in it, and opening this file would silently re-point an operation. \
-         Make each setup's operations measure from one offset (in the release that wrote the \
-         file), then reopen:\n{0}"
-    )]
-    WorkOffsetConflict(String),
 }
 
 #[derive(Serialize, Deserialize)]

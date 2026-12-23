@@ -2957,7 +2957,7 @@ fn tips_match_the_imgui_table() {
     // gesture the cell answers to - and on this mill document, the
     // turning half says so and names the fix, the pair the command
     // door enforces (the defense-in-depth branch of `enabled`).
-    for (i, t) in panes::TYPES.iter().enumerate() {
+    for (i, t) in panes::TYPES.iter().enumerate().filter(|(i, _)| !camcraft_app::operation::KindInfo::ALL[*i].hidden()) {
         let is_turn = camcraft_app::operation::KindInfo::ALL[i].family()
             == camcraft_app::operation::Family::Turn;
         let tool_law = camcraft_app::operation::tool_gate::create_refusal(

@@ -177,106 +177,6 @@ pub(super) fn check_tool(world: &World, tool: &str) -> Result<(), CommandError> 
     }
 }
 
-/// The family gate (M5.2 stage A): which machine a kind lives on is
-/// registry data - the row's [`Family`] read against the kind of the
-/// machine the op's setup mounts (#388) - so the door opens on the table in `kinds.rs`, not
-/// on a hand-typed list that forgets the twenty-second kind. A
-/// mill-turn admits both families; an unstated machine is a mill
-/// (the kind_of law the whole app already reads the document by).
-/// The ribbon's darkening is a courtesy; this door is the law - an
-/// op whose family the steel cannot spin never enters the document,
-/// and the refusal names both sides by name.
-pub(super) fn family_gate(world: &World, context: Option<&str>, params: &OpParams) -> Result<(), CommandError> {
-    use crate::operation::Family;
-    // #3406: a part-in-spindle setup on a mill has its own door.
-    if let Some(verdict) = crate::part_in_spindle::door(world, context, params) {
-        return verdict.map_err(CommandError::Invalid);
-    }
-    let info = params.kind().info();
-    let family = info.family();
-    // #388: the machine of the setup the op lives in - the active one
-    // for a new op, the op's own for a paste or a retype.
-    let machine = crate::machine::kind_of_setup(world, context);
-    // The per-kind word (M13.5 A): the family table, plus the Drill
-    // kind's admission on a plain lathe for the axial hole.
-    if info.admits(machine) {
-        return Ok(());
-    }
-    // #669: a plasma table cuts only the plasma family (#670); the
-    // refusal names the table's rule, not a mill to mount.
-    if machine == crate::machine::Kind::Plasma {
-        return Err(CommandError::Invalid(format!(
-            "a {} operation is {} work; the setup's machine is a plasma table, which cuts only plasma operations (a Plasma Profile)",
-            params.kind(),
-            family.work(),
-        )));
-    }
-    // #4081: a laser cutter cuts only laser work (a Laser Profile).
-    if machine == crate::machine::Kind::Laser {
-        return Err(CommandError::Invalid(format!(
-            "a {} operation is {} work; the setup's machine is a laser cutter, which cuts only laser operations (a Laser Profile)",
-            params.kind(),
-            family.work(),
-        )));
-    }
-    // #532: wire EDM work needs a wire EDM, and a wire EDM cuts only it.
-    if family == Family::WireEdm || machine == crate::machine::Kind::WireEdm {
-        return Err(CommandError::Invalid(format!(
-            "a {} operation is {} work; the setup's machine is a {} - {}",
-            params.kind(),
-            family.work(),
-            machine.label(),
-            if family == Family::WireEdm { "mount a wire EDM first" } else { "a wire EDM cuts only wire EDM operations (a Wire Contour)" },
-        )));
-    }
-    // #1291: an unmounted setup reads as a mill (the kind_of law), so
-    // the words must not call it one - they say no machine is mounted.
-    let mounted = crate::machine::of_setup(world, context).1.is_some();
-    let clause = if mounted {
-        format!("the setup's machine is a {}", machine.word())
-    } else {
-        "the setup has no machine mounted".to_owned()
-    };
-    // #670: plasma work needs a plasma table - no mill or lathe (nor a
-    // mill-turn) strikes an arc.
-    if family == Family::Plasma {
-        return Err(CommandError::Invalid(format!(
-            "a {} operation is plasma cutting work; {clause} - mount a plasma table first",
-            params.kind(),
-        )));
-    }
-    // #1883: waterjet work needs a waterjet - no mill-turn carries a jet.
-    if family == Family::Waterjet {
-        return Err(CommandError::Invalid(format!(
-            "a {} operation is waterjet work; {clause} - mount a waterjet first",
-            params.kind(),
-        )));
-    }
-    // #4081: laser work needs a laser cutter - no mill-turn carries a
-    // beam.
-    if family == Family::Laser {
-        return Err(CommandError::Invalid(format!(
-            "a {} operation is laser cutting work; {clause} - mount a laser cutter first",
-            params.kind(),
-        )));
-    }
-    // #541: sinker work needs a sinker EDM - nothing else feeds an
-    // electrode.
-    if family == Family::Sinker {
-        return Err(CommandError::Invalid(format!(
-            "a {} operation is sinker EDM work; the setup's machine is a {} - mount a sinker EDM first",
-            params.kind(),
-            machine.word(),
-        )));
-    }
-    Err(CommandError::Invalid(format!(
-        "a {} operation is {} work; {clause} - mount a {} (or a mill-turn) first",
-        params.kind(),
-        family.work(),
-        family.machine(),
-    )))
-}
-
 /// The sinker side burn's door (#545): its numbers, and against a named
 /// condition its allowance, refused by name before the op exists
 /// (`sinker_side_op::creation_refusal`). Every other kind passes.
@@ -385,6 +285,7 @@ pub(super) fn thread_gate(world: &World, params: &OpParams, tool: &str) -> Resul
     }
 }
 
+pub(super) use super::gates_family::family_gate;
 pub(super) use super::gates_heights::{area_gate, heights_gate, rotary_radial_gate};
 
 /// The threading plan's door (#416): a Threading op's infeed plan read

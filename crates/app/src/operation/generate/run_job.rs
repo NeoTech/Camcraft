@@ -11,6 +11,10 @@ use super::*;
 /// exist. The reach preflight refuses unsupported depths before any
 /// generator builds a path.
 pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    // #7712: the kind is stored only; a graph never becomes a guessed path.
+    if matches!(job.params, OpParams::Custom(_)) {
+        return Err(GenError::Invalid("this build stores a custom op but cannot generate it yet".into()));
+    }
     // #3035: a job cancelled before it starts, or during its rest
     // simulation, builds no path (`camcraft_motion::cancel`).
     // #4444: the two cancel points below are the job's own two progress

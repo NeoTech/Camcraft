@@ -12,6 +12,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::geo2d::Point2;
 use crate::path_picks::{PathPick, PathPicks};
 
+use super::LinksDto;
+
 /// One picked coordinate in project JSON: `[x, y]` or `[x, y, z]`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PathPickDto(pub PathPick);
@@ -170,4 +172,10 @@ pub fn migrate_legacy_patch(key: &str, patch: &mut serde_json::Map<String, serde
             patch.insert("exit_point".into(), val);
         }
     }
+}
+
+/// The picks of a file, with the start and exit point that an older file kept in its links.
+pub(super) fn legacy_picks(picks: &PathPicksDto, links: Option<&LinksDto>) -> crate::path_picks::PathPicks {
+    let approach = links.and_then(|l| l.approach.as_ref());
+    picks.with_legacy(approach.and_then(|a| a.start_point), approach.and_then(|a| a.exit_point))
 }

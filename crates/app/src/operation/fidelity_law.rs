@@ -240,5 +240,7 @@ pub(crate) fn excess_aware(params: &OpParams) -> bool {
         // #532: the wire's kerf law is not excess-aware yet either.
         // #541: nor the sinker's burn verdict.
         Section::WireEdm | Section::Sinker => false,
+        // #7712: a custom op generates nothing that a law could judge.
+        Section::Custom => false,
     }
 }

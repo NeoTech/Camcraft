@@ -109,6 +109,8 @@ mod area;
 pub use area::*;
 // #7166: `.cc` for a new project, `.camproj` still opens.
 pub mod extension;
+mod error;
+pub use error::ProjectError;
 mod file;
 pub use file::*;
 mod floor_stock_version;
@@ -126,6 +128,9 @@ pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 // #7882: the contour tab position step (v104).
 mod contour_tab_version;
 pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
+// #7712: the Custom Op's file mirror and its step (v105).
+mod custom_op_dto;
+pub use custom_op_dto::{CUSTOM_OP_PROJECT_VERSION, CustomOpDto};
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -134,6 +139,8 @@ pub use post_source_dto::PostDto;
 pub use pick_dto::*;
 mod params;
 pub use params::*;
+mod radial_height_dto;
+pub use radial_height_dto::{RadialHeightDto, RadialSourceDto};
 mod pass_start_dto;
 pub use pass_start_dto::PassStartDto;
 mod path_picks_dto;

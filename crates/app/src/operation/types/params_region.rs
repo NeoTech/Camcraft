@@ -16,6 +16,9 @@ impl OpParams {
             // The probe's region plane is its safe plane (#108): it
             // cuts no section.
             OpParams::Probe { clearance_z, .. } => *clearance_z,
+            // A graph states its planes in its stages (#7712): the travel
+            // plane is the one height the kind has.
+            OpParams::Custom(p) => p.clearance_z,
             // The plasma contours are drawn on the plate's top (#670).
             OpParams::PlasmaProfile(p) => p.top_z,
             OpParams::WaterjetProfile(p) => p.top_z,

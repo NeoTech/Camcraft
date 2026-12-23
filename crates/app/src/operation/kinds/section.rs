@@ -6,7 +6,8 @@
 //!
 //! Provenance: our own domain model. No vendor source was consulted.
 
-use super::{Family, KindInfo};
+use super::{Carried, Family, KindInfo};
+use crate::operation::{CustomOp, OpParams};
 
 /// The catalog's taxonomy, as registry data (M6.2): the five sections
 /// the ROADMAP's Operation Catalog heads divide into, so the ribbon's
@@ -35,13 +36,15 @@ pub enum Section {
     Waterjet,
     /// The laser cutter's work (#4081): the beam's 2D through-cuts.
     Laser,
+    /// A user's own graph of kernel stages (#7712): on no machine yet.
+    Custom,
 }
 
 impl Section {
     /// The catalog's order, which is the ribbon's: the sections appear
     /// left to right in exactly this sequence, each one's kinds in the
     /// registry's own order (the row order is the product order).
-    pub const ORDER: [Section; 11] = [
+    pub const ORDER: [Section; 12] = [
         Section::Mill2D,
         Section::Mill3D,
         Section::Drilling,
@@ -53,6 +56,7 @@ impl Section {
         Section::Sinker,
         Section::Waterjet,
         Section::Laser,
+        Section::Custom,
     ];
 
     #[must_use]
@@ -69,6 +73,7 @@ impl Section {
             Section::Sinker => "Sinker EDM",
             Section::Waterjet => "Waterjet",
             Section::Laser => "Laser",
+            Section::Custom => "Custom",
         }
     }
 
@@ -84,6 +89,7 @@ impl Section {
             Section::Sinker => Family::Sinker,
             Section::Waterjet => Family::Waterjet,
             Section::Laser => Family::Laser,
+            Section::Custom => Family::Custom,
             _ => Family::Mill,
         }
     }
@@ -128,4 +134,18 @@ pub fn shown_for(machine: crate::machine::Kind) -> Vec<Section> {
         .into_iter()
         .filter(|s| !s.kinds_for(machine).is_empty())
         .collect()
+}
+
+impl KindInfo {
+    /// A kind that a file can hold and that no list offers (#7712): the
+    /// Custom Op, until this build can generate one.
+    #[must_use]
+    pub fn hidden(&self) -> bool {
+        self.section == Section::Custom
+    }
+}
+
+/// The Custom Op's seed (#7712): an empty graph on the carried travel plane.
+pub(super) fn seed_custom(c: &Carried) -> OpParams {
+    OpParams::Custom(CustomOp { clearance_z: c.clearance, nodes: Vec::new(), wires: Vec::new() })
 }

@@ -30,6 +30,8 @@ fn list_operation_types_reads_every_kind_completely() {
     let mut client = Client::new();
     let kinds = kinds(&mut client);
     assert!(kinds.len() > 40, "{}", kinds.len());
+    // #7712: a custom op is stored only, so no agent is offered it.
+    assert!(kinds.iter().all(|k| k["key"] != "custom"), "a hidden kind is listed");
     for kind in &kinds {
         assert!(kind.get("fields_incomplete").is_none(), "{} cannot be traced: {kind}", kind["key"]);
         let fields = kind["fields"].as_array().expect("fields");

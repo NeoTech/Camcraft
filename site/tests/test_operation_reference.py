@@ -61,6 +61,7 @@ class OperationReferencePictures(unittest.TestCase):
         enum = source.split("pub enum OpType {", 1)[1].split("\n}", 1)[0]
         kinds = set(re.findall(r"^    ([A-Za-z][A-Za-z0-9]*),$", enum, re.M))
         documented = {kind for family in FAMILIES.values() for kind in family}
+        documented.add("Custom")  # #7712: stored only, offered nowhere, so no guide section
         self.assertEqual(kinds, documented, "Update the reference when OpType changes")
         for family, sections in FAMILIES.items():
             group = "multi-axis" if family == "multiaxis" else "operations"

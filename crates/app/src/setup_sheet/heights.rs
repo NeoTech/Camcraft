@@ -57,7 +57,7 @@ pub(super) fn height_fields(params: &OpParams) -> [(&'static str, &'static str, 
             ("TOP", "Top of Part Z", Some(p.top_z)),
             ("BOT", "Bottom of Part Z", Some(p.bottom_z)),
         ],
-        OpParams::Probe { clearance_z, .. } => [
+        OpParams::Probe { clearance_z, .. } | OpParams::Custom(crate::operation::CustomOp { clearance_z, .. }) => [
             ("CLR", "Clearance Z", Some(*clearance_z)),
             ("RET", "Retract Z", None),
             ("TOP", "Top Z", None),

@@ -55,7 +55,7 @@ fn family_is_derived_not_forked() {
     // insertion moves the rows, not the law (M2.4 B).
     // The family is the section's, wherever the row sits (#108: the
     // appended Probe row is a mill kind past the turning run).
-    for (i, k) in KindInfo::ALL.iter().enumerate() {
+    for (i, k) in KindInfo::ALL.iter().enumerate().filter(|(_, k)| !k.hidden()) {
         // #670: the Plasma section is the plasma family's.
         let want = match k.section {
             Section::Turning => Family::Turn,
@@ -333,7 +333,7 @@ fn the_probe_appends_its_id_and_lists_in_probing() {
     assert_eq!(KindInfo::ALL[48].ty, operation::OpType::RotaryFlow);
     assert_eq!(KindInfo::ALL[49].ty, operation::OpType::LaserProfile);
     assert_eq!(KindInfo::ALL[50].ty, operation::OpType::CenterPunch);
-    assert_eq!(KindInfo::ALL[KIND_COUNT - 1].ty, operation::OpType::RotaryGuided);
+    assert_eq!(KindInfo::ALL[51].ty, operation::OpType::RotaryGuided);
     assert_eq!(KindInfo::ALL[13].ty, operation::OpType::Pocket3D, "Pocket3D keeps id 13");
     assert_eq!(KindInfo::ALL[37].ty, operation::OpType::BoringTurning, "the turning tail keeps 37");
     let of = |s: Section| -> Vec<operation::OpType> { s.kinds().into_iter().map(|i| KindInfo::ALL[i].ty).collect() };

@@ -292,6 +292,7 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
             operation::Section::Waterjet => Icon::WaterjetProfile,
             // #4081: the laser section wears its op's own glyph.
             operation::Section::Laser => Icon::LaserProfile,
+            operation::Section::Custom => Icon::CustomOp,
         }),
         Cmd::Undo => Some(Icon::Undo),
         Cmd::Redo => Some(Icon::Redo),

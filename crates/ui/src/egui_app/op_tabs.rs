@@ -56,12 +56,13 @@ pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
         SEC_GEO | SEC_HEIGHTS => true,
         // A wire cut states no feed (#532): the control's generator
         // sets the rate, so the kind has no Feeds tab.
-        SEC_FEEDS => kind != OpType::WireContour,
+        SEC_FEEDS => !matches!(kind, OpType::WireContour | OpType::Custom),
         SEC_PASSES => {
             !matches!(
                 kind,
                 // #4587: a mark has no pass to step.
                 OpType::Trace | OpType::Engrave | OpType::Chamfer2D | OpType::Deburr | OpType::CenterPunch
+                    | OpType::Custom
             )
         }
         SEC_LEADS => matches!(

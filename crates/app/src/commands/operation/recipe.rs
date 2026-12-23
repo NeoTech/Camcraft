@@ -149,5 +149,8 @@ fn has_saved_geometry(params: &OpParams) -> bool {
         | OpParams::BoringTurning { .. }
         // #4587: the band, the dwell and the head carry no coordinate.
         | OpParams::CenterPunch(_) => false,
+        // #7712: this build cannot tell which values of a graph are
+        // coordinates of the source operation.
+        OpParams::Custom(_) => true,
     }
 }

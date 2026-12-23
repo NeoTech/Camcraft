@@ -162,4 +162,22 @@ impl PlasmaOp {
     pub fn rules_refusal(&self) -> Option<String> {
         self.rules.door(crate::plasma::PLASMA_VOICE).err().map(|e| e.to_string())
     }
+
+    /// The by-name refusal of every number and pair the cut stores.
+    #[must_use]
+    pub fn refusal(&self) -> Option<String> {
+        // #3334: an exit pick beside control compensation.
+        // #4583: the path rules' numbers, in the generator's words.
+        // #4585: the tabs' numbers, in the generator's words.
+        // #4586: the lead plan's numbers, in the generator's words.
+        // #4584: then the corner loops and the overcut, by name.
+        self.pick_refusal()
+            .or_else(|| self.rules_refusal())
+            .or_else(|| self.tabs_refusal())
+            .or_else(|| self.leads_refusal())
+            .or_else(|| {
+                let control = self.comp == PlasmaComp::Control;
+                self.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
+            })
+    }
 }

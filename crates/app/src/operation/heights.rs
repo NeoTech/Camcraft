@@ -335,7 +335,7 @@ pub fn resolve_params_with(
         ),
         // The probe states one height: the safe plane it travels at
         // between touches (#108); the touches ride the target.
-        OpParams::Probe { clearance_z, .. } => (req("Clearance Z", *clearance_z)?, None, None, None, None),
+        OpParams::Probe { clearance_z, .. } | OpParams::Custom(crate::operation::CustomOp { clearance_z, .. }) => (req("Clearance Z", *clearance_z)?, None, None, None, None),
         // The plasma cut (#670): the torch-off plane, the plate's top
         // (the cut plane) and bottom (its thickness) - no hop plane.
         OpParams::PlasmaProfile(p) => (
