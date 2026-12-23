@@ -25,9 +25,9 @@ fn set_operation_marking(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
         Some(Value::Bool(b)) => *b,
         _ => return Err("\"marking\" must be true or false".into()),
     };
-    let cmd = SetOperationMarking::new(&env.world, &key, marking).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
-    let w = &env.world;
+    let cmd = SetOperationMarking::new(env.session.world(), &key, marking).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
+    let w = env.session.world();
     let e = model::find_by_name(w, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let setup = program_entry::effective_setup(w, &e);
     let order: Vec<Value> = crate::setup::operation_order(w)
