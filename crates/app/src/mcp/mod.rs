@@ -83,6 +83,8 @@ mod outline_text_tools;
 // #45: an operation's display name and its place in its setup.
 mod machine_tools;
 mod order_tools;
+// #1447: a jet op's marking pass.
+mod marking_tool;
 mod program_entry_tools;
 // #6133: suppress / unsuppress an operation, as the GUI's right-click row.
 mod op_suppress_tools;

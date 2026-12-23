@@ -287,3 +287,29 @@ fn a_center_punch_after_the_cut_is_refused_by_name() {
     assert!(!out.exists(), "a refused post writes no NC file");
     std::fs::remove_dir_all(dir).expect("clean temporary files");
 }
+
+#[test]
+fn a_center_punch_after_a_marking_plasma_pass_posts() {
+    // #1447: a Plasma Profile flagged as a marking pass marks the sheet; it
+    // does not cut it. The marking clause reads the flag, so the Center
+    // Punch that the flag puts after it is no refusal; a cutting Plasma
+    // Profile ahead of a punch still is (the test above).
+    let dir = tmp_dir("punch-after-mark");
+    let mut c = job(&dir, None);
+    let marked = c.ok("set_operation_marking", json!({ "name": "Plasma1", "marking": true }));
+    let order: Vec<&Value> = marked["order"].as_array().expect("order").iter().map(|o| &o["key"]).collect();
+    assert_eq!(order, [&json!("Plasma1"), &json!("Punch1")], "{marked}");
+    let row = c.ok("get_job", json!({}))["operations"].as_array().expect("operations").iter().find(|o| o["key"] == "Plasma1").cloned();
+    assert_eq!(row.expect("Plasma1")["marking"], json!(true), "get_job shows the flag");
+    // A move across the marking line would change nothing that runs.
+    let why = c.refused("reorder_operation", json!({ "name": "Punch1", "target": "Plasma1", "place": "before" }));
+    assert!(why.contains("'Plasma1' is a marking pass") && why.contains("clear its marking flag"), "{why}");
+    for name in ["Plasma1", "Punch1"] {
+        generate(&mut c, name);
+    }
+    let verified = c.ok("verify", json!({}));
+    assert_eq!(verified["ok"], json!(true), "{verified}");
+    let nc = post(&mut c, &dir, "marked.nc");
+    assert!(nc.contains("(MARK - TORCH)"), "the punch posts its marks: {nc}");
+    std::fs::remove_dir_all(dir).expect("clean temporary files");
+}

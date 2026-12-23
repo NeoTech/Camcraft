@@ -20,11 +20,13 @@ use crate::operation::OpParams;
 use flecs_ecs::prelude::*;
 
 /// The sheet phase of an operation: a Center Punch marks, a Plasma
-/// Profile cuts through. `None` for every other kind.
+/// Profile cuts through - unless it is a marking pass (#1447,
+/// `OperationMeta::marking`), which marks too. `None` for every other kind.
 #[must_use]
-pub fn phase_of(params: &OpParams) -> Option<CutPhase> {
+pub fn phase_of(params: &OpParams, marking: bool) -> Option<CutPhase> {
     match params {
         OpParams::CenterPunch(_) => Some(CutPhase::Marking),
+        OpParams::PlasmaProfile(_) if marking => Some(CutPhase::Marking),
         OpParams::PlasmaProfile(_) => Some(CutPhase::Breakthrough),
         _ => None,
     }
@@ -47,8 +49,10 @@ pub fn mark_clause(world: &World) -> MarkClause {
     let mut seen: BTreeMap<Option<String>, (CutPhase, String)> = BTreeMap::new();
     for (name, e) in crate::setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else { continue };
-        let Some(phase) = phase_of(&op.params).filter(|_| !op.suppressed) else { continue };
-        if phase == CutPhase::Marking {
+        let marking = model::operation_meta_of(world, &e).marking;
+        let Some(phase) = phase_of(&op.params, marking).filter(|_| !op.suppressed) else { continue };
+        // #1447: a marking Plasma Profile marks, but it is no Center Punch to judge.
+        if phase == CutPhase::Marking && matches!(op.params, OpParams::CenterPunch(_)) {
             out.judged.push(name.clone());
             if let Some((_, cut)) = seen.get(&op.setup).filter(|(p, _)| *p > CutPhase::Marking) {
                 out.problems.push(format!(

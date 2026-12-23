@@ -10,7 +10,7 @@ use flecs_ecs::prelude::World;
 use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::pattern_folder::{checked_kind, copy_count, folder_of_member, gather, member_problem, pattern_of};
-use crate::program_entry::{declared_setup, effective_setup, sequence};
+use crate::program_entry::{declared_setup, effective_setup, positions};
 use crate::schema::{OperationMeta, PatternDef, PatternKind, PatternOrder};
 use crate::setup;
 
@@ -26,8 +26,9 @@ pub(crate) fn set_metas(world: &World, rows: &Moved, forward: bool) {
 }
 
 /// The rows of one setup's operation list, in list order.
+/// #1447: in stored position order, so a pin never bakes in the marking phase.
 pub(crate) fn rows_of(world: &World, effective: Option<&str>) -> Vec<String> {
-    sequence(world)
+    positions(world)
         .into_iter()
         .filter(|(_, e)| effective_setup(world, e).as_deref() == effective)
         .map(|(n, _)| n)

@@ -131,6 +131,9 @@ mod deep_peck_dto;
 pub use deep_peck_dto::DeepPeckDto;
 mod deep_peck_version;
 pub use deep_peck_version::DEEP_PECK_PROJECT_VERSION;
+// #1447: a jet op's marking pass step (v105).
+mod marking_version;
+pub use marking_version::MARKING_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;

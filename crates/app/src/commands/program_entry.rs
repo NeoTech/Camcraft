@@ -10,7 +10,7 @@ use flecs_ecs::prelude::World;
 use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::operation::AfterOperation;
-use crate::program_entry::{declared_setup, effective_setup, entry_of, is_sequenced, key_prefix, sequence};
+use crate::program_entry::{declared_setup, effective_setup, entry_of, is_sequenced, key_prefix, positions};
 use crate::schema::{OperationMeta, ProgramEntry};
 use crate::setup;
 
@@ -59,7 +59,8 @@ impl AddProgramEntry {
             .map(|n| format!("{prefix}{n}"))
             .find(|n| model::name_is_free(world, n))
             .ok_or_else(|| CommandError::Invalid("no free entry name".into()))?;
-        let mut rows: Vec<String> = sequence(world)
+        // #1447: the stored positions, not the marking phase.
+        let mut rows: Vec<String> = positions(world)
             .into_iter()
             .filter(|(_, e)| effective_setup(world, e) == effective)
             .map(|(n, _)| n)

@@ -130,6 +130,8 @@ pub fn collect(world: &World) -> ProjectFile {
                 label: op_meta.label,
                 order: op_meta.order,
                 needs_review: op_meta.needs_review,
+                // #1447: the flag acts on a jet op only, and only there is it saved.
+                marking: op_meta.marking && crate::marking_first::is_jet(&op.params),
                 tool: op.tool,
                 src: match &op.src {
                     SrcRef::Stock => SrcDto::Stock,

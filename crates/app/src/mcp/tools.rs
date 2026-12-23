@@ -107,6 +107,7 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::part_in_spindle_tools::TOOLS)
         .chain(super::face_to_size_tools::TOOLS)
         .chain(super::order_tools::TOOLS)
+        .chain(super::marking_tool::TOOLS)
         .chain(super::program_entry_tools::TOOLS)
         .chain(super::op_suppress_tools::TOOLS)
         .chain(super::pattern_tools::TOOLS)

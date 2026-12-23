@@ -5,7 +5,7 @@
 //! refuses another setup, each is one undo step, and both survive a
 //! save and reopen.
 //!
-//! Gate map (M4.4): covers app::mcp::order_tools,
+//! Gate map (M4.4): covers app::mcp::order_tools, app::mcp::marking_tool,
 //! app::commands::operation::meta (RenameOperation, ReorderOperation).
 
 use camcraft_app::mcp::Server;
@@ -181,4 +181,21 @@ fn rename_keeps_the_key_and_the_order_and_round_trips() {
     c.ok("undo", json!({}));
     assert_eq!(c.ops()[1].1, "Face2", "undoing the rename shows the key again");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn set_operation_marking_is_listed_and_refuses_a_milling_op_by_name() {
+    // #1447: only a jet kind marks; the refusal changes nothing.
+    let mut c = two_setup_job();
+    let list = c.request("tools/list", json!({}));
+    let tools = list["result"]["tools"].as_array().cloned().unwrap_or_default();
+    let tool = tools.iter().find(|t| t["name"] == json!("set_operation_marking")).cloned().expect("listed");
+    assert_eq!(tool["inputSchema"]["required"], json!(["name", "marking"]), "{tool}");
+    let why = c.refused("set_operation_marking", json!({ "name": "Face2", "marking": true }));
+    assert!(why.contains("'Face2' cannot be a marking pass") && why.contains("Laser Profile"), "{why}");
+    let word = c.refused("set_operation_marking", json!({ "name": "Face2", "marking": "yes" }));
+    assert!(word.contains("\"marking\""), "{word}");
+    let missing = c.refused("set_operation_marking", json!({ "name": "Nope", "marking": true }));
+    assert!(missing.contains("Nope"), "{missing}");
+    assert_eq!(c.keys(), ["Face1", "Face2", "Face3", "Face4"], "the order is untouched");
 }

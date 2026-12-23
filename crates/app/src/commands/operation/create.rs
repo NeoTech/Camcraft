@@ -37,8 +37,8 @@ pub(in crate::commands) type Reordered = Vec<(String, OperationMeta, OperationMe
 /// siblings carry no stored order (their name order is kept, made explicit).
 pub(in crate::commands) fn append_position(world: &World, context: Option<&str>) -> Result<(Reordered, u32), CommandError> {
     let effective = setup::effective(world, context);
-    // #155: the list's Pause / Home entries hold positions too.
-    let siblings: Vec<_> = crate::program_entry::sequence(world)
+    // #155: Pause / Home entries hold positions too; #1447: stored positions, no marking phase.
+    let siblings: Vec<_> = crate::program_entry::positions(world)
         .into_iter()
         .filter(|(_, entity)| crate::program_entry::effective_setup(world, entity) == effective)
         .collect();
@@ -214,7 +214,7 @@ impl CreateOperation {
             .map_or_else(Default::default, |m| crate::operation::CoolantMode::new_operation_default(&m));
         let cmd = CreateOperation {
             name: name.to_string(),
-            meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new() },
+            meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new(), marking: false },
             reordered,
             operation: Operation {
                 tool: tool.to_string(),
@@ -312,7 +312,7 @@ impl PasteOperation {
         Ok(Self {
             name: name.to_owned(),
             operation,
-            meta: OperationMeta { label: None, order: Some(order), needs_review },
+            meta: OperationMeta { label: None, order: Some(order), needs_review, marking: false },
             reordered,
         })
     }
