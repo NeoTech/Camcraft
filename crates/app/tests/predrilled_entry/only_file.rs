@@ -89,9 +89,11 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     // #6137: the maximum chip load step (v103) stands above it; #7882's v104 above that.
     const { assert!(project::MAX_CHIP_LOAD_PROJECT_VERSION > project::MANUAL_LOAD_PROJECT_VERSION) };
     const { assert!(project::CONTOUR_TAB_PROJECT_VERSION > project::MAX_CHIP_LOAD_PROJECT_VERSION) };
-    // #1447: the marking pass step (v105) stands above #7882's v104 and is the newest.
+    // #1447: the marking pass step (v105) stands above #7882's v104.
     const { assert!(project::MARKING_PROJECT_VERSION > project::CONTOUR_TAB_PROJECT_VERSION) };
-    assert_eq!(project::NEWEST_PROJECT_VERSION, project::MARKING_PROJECT_VERSION);
+    // #4095: the deep-hole pecking step (v108) stands above it and is the newest.
+    const { assert!(project::DEEP_PECK_PROJECT_VERSION > project::MARKING_PROJECT_VERSION) };
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::DEEP_PECK_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);

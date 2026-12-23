@@ -757,15 +757,23 @@ fn retract_of(p: &OpParams) -> Option<Height> {
 // verbatim out of `crates/ui/src/operations.rs::retype` (M5.0.2) - the
 // comments there explain every default.
 
+/// The depth of one facing cut of a NEW facing operation, mm: the
+/// handbook rough-facing infeed that the lathe Facing states. The milling
+/// Face takes the same number (#7910), not the 5 mm of the pocket kinds:
+/// that one is sized for no tool. A size from the tool is #8132.
+pub const FACING_STEPDOWN: f64 = 0.5;
+
 fn seed_face(c: &Carried) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0, stepover: c.stepover,
         clearance_z: c.clearance,
-        cut_z: Height::of(HeightReference::TopOfStock, 0.0),
-        // A fresh face cuts one level; staging is opt-in in the
-        // panel, never a surprise default.
+        // #7910 (the maintainer's decision): a fresh face removes the
+        // stock over the part - from the stock top (Top Z empty, #6549)
+        // down to the part top, in steps. `seed::seed_face_plane` keeps
+        // the stock top where the document has no part.
+        cut_z: Height::of(HeightReference::TopOfModel, 0.0),
         top_z: None,
-        stepdown: None,
+        stepdown: Some(FACING_STEPDOWN),
         feed: c.feed,
         plunge_feed: c.plunge,
         climb: c.climb,
@@ -1050,7 +1058,7 @@ fn seed_drill(c: &Carried) -> OpParams {
         // the full cutting diameter so a twist drill's point exits clean.
         break_through: None,
         break_through_from: crate::drilling::BreakThroughFrom::FullDiameter,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: crate::path_picks::PathPicks::default(), deep_peck: None,
     }
 }
 
@@ -1391,7 +1399,7 @@ fn seed_facing(c: &Carried) -> OpParams {
         // 0.8 mm nose the moment a user created the op. 0.5 is the
         // handbook rough-facing infeed, and it stands under 2r of
         // every TN row in the catalog.
-        stepdown: 0.5,
+        stepdown: FACING_STEPDOWN,
         feed: c.feed,
         plunge_feed: c.plunge,
         picks: crate::path_picks::PathPicks::default(),
@@ -1698,33 +1706,10 @@ fn seed_rotary_contour(c: &Carried) -> OpParams {
 mod rotary_parallel_seed;
 use rotary_parallel_seed::seed_rotary_parallel;
 
-/// The flow seed (#2826): the parallel's pose at rest and the twins'
-/// carried pace, with NO station window to carry - the picked guide
-/// chains bound the band, so the top/bottom folds stay home. The
-/// heights seed as the lying bar's own radial reading: the stock top
-/// plus the fold's hop, a radius above the stock's max radius on a
-/// centreline-anchored offset (#2774), and the kernel's own guard
-/// refuses the number that does not clear the work.
-fn seed_rotary_flow(c: &Carried) -> OpParams {
-    OpParams::RotaryFlow {
-        tolerance: 0.05,
-        stepover: None,
-        clearance_z: c.clearance,
-        retract_z: None,
-        feed: c.feed,
-        plunge_feed: c.plunge,
-        climb: c.climb,
-        link_style: crate::multiaxis::RotaryLinkStyle::Lift,
-        lateral_shift: 0.0,
-        stock_to_leave: 0.0,
-        stepdown: None,
-        max_passes: None,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 90.0,
-        stated_axis: None,
-    }
-}
+// The Rotary Flow seed lives in its own file (the 400-line law).
+#[path = "kinds_rotary_flow.rs"]
+mod rotary_flow_seed;
+use rotary_flow_seed::seed_rotary_flow;
 
 /// The stage E3 seed: the pocket ladder's numbers verbatim - the
 /// stamp moves no position, so the draft rule reads the SAME carried
@@ -2189,7 +2174,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: seed_rotary_parallel,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_PARALLEL,
         },
         KindInfo {
             ty: OpType::RotaryOffset,
@@ -2638,7 +2623,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: super::rotary_guided_arm::seed_rotary_guided,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_GUIDED,
         },
     ];
 

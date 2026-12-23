@@ -94,9 +94,11 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
     let chip = super::max_chip_load_version::written(manual, holds_chip_load);
     // #7882: a contour that states a tab position steps above it (v104).
-    let tab = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
+    let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
     // #1447: a jet op's marking pass steps above both (v105).
-    super::marking_version::written(tab, super::marking_version::holds_marking(entities))
+    let marking = super::marking_version::written(tabs, super::marking_version::holds_marking(entities));
+    // #4095: the deep-hole pecking group steps above every other step (v108).
+    super::deep_peck_version::written(marking, super::deep_peck_version::holds(entities))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

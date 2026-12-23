@@ -65,6 +65,7 @@ mod contour_parts;
 mod contour_region;
 mod contour_finish;
 mod contour_auto;
+mod contour_band;
 mod contour_bore;
 mod contour_band_column;
 mod contour_chain;
@@ -76,12 +77,15 @@ mod contour_comp_pick;
 mod contour_comp_room;
 mod contour_depth;
 mod contour_entry;
+mod contour_entry_arc;
 mod contour_link;
 mod contour_limit;
 mod contour_tab_hop;
 mod contour_tab_ride;
 mod contour_params;
 mod contour_v2;
+mod pocket_v2;
+mod v2_links;
 mod contour_peck;
 mod contour_ring_link;
 mod contour_run_pick;
@@ -243,11 +247,12 @@ pub use chamfer_ride::{
     partial_loop_note as chamfer_partial_loop_note, ride_loops as chamfer_ride_loops,
     ride_loops_with_note as chamfer_ride_loops_with_note, wall_lean as chamfer_wall_lean,
 };
-pub use circular::{circular, CircularParams};
+pub use circular::{CIRCULAR_PICK_Z_UNREAD, CircularParams, CircularPicks, circular, circular_picked};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_v2::{contour_v2, V2_CONTOUR, V2_NOT_ROUGHED, WallPass};
-pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, MAX_STOCK_TO_LEAVE_MM};
+pub use pocket_v2::{pocket_v2, pocket_v2_settings, V2_FINISH_ALLOWANCE, V2_POCKET};
+pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, wall_stock_refusal, MAX_STOCK_TO_LEAVE_MM};
 pub use contour_stock_start::StockSolid;
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
 pub use contour_avoid_open::{
@@ -278,6 +283,7 @@ pub use crate::links::{Link, Links};
 pub use equal_steps::{cut_levels_for, equal_stepdown, ladder_stepdown};
 pub use face::{face, face_led, face_over, face_over_kept, face_picked, FaceKeep, FaceParams, GenError, MAX_PASSES};
 pub use face_holes::FaceHoles;
+pub use face_rows::face_stepover_clears;
 pub use ghost::Ghost;
 pub use face_entry::{air_lead, AIR_MARGIN};
 pub use fillet::{fillet_corners, Legal};

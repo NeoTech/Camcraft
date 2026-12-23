@@ -31,10 +31,13 @@ mod chord_tolerance;
 #[path = "operations/flecs_module.rs"]
 mod flecs_module;
 #[path = "operations/floor_stock_face.rs"] mod floor_stock_face;
+// #7910: what a new Face cuts with nothing set by hand.
+#[path = "operations/face_default.rs"] mod face_default;
 #[path = "operations/rotary_contact.rs"]
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]
 mod rotary_flow_spiral;
+#[path = "operations/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: Rotary Flow's tangential lead.
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
 mod rotary_guided; #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
@@ -53,7 +56,7 @@ mod contour_tab_depth;
 mod contour_whole_real_tip;
 // #2658: a new outline's ring starts where the stock stands in its reach.
 #[path = "operations/contour_whole_stock_start.rs"]
-mod contour_whole_stock_start;
+mod contour_whole_stock_start; #[path = "operations/waterline_stepover.rs"] mod waterline_stepover; // #8136
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 // #1531: 3D Finish Waterline with a flat end mill or bull-nose.
@@ -77,6 +80,8 @@ mod contour_dive_stock;
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]
 mod carried_stock_depths;
+#[path = "operations/carried_stock_heights.rs"]
+mod carried_stock_heights;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
 #[path = "operations/contour_entry_reach.rs"]
@@ -110,6 +115,8 @@ mod fillet_top_face;
 mod source_face_edges;
 #[path = "operations/source_face_picks.rs"]
 mod source_face_picks;
+#[path = "operations/face_stepover.rs"]
+mod face_stepover;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
@@ -197,34 +204,10 @@ fn contour_params() -> OpParams {
     }
 }
 
-/// Slot1's fixture (M8.2 C): a 40 mm channel 12 wide, cut to z = -6 in
-/// three levels. With the 6 mm EM the cutter-center stadium stands 3 mm
-/// either side of the axis - room for a 2 mm orbit, none for a 4 mm one.
-fn slot_params() -> OpParams {
-    OpParams::Slot {
-        links: camcraft_app::links::Links::PLANAR,
-        a: camcraft_app::geo2d::Point2::new(0.0, 10.0),
-        b: camcraft_app::geo2d::Point2::new(40.0, 10.0),
-        width: 12.0,
-        stock_to_leave: 0.0,
-        clearance_z: Height::fixed(5.0),
-        retract_z: None,
-        top_z: Height::fixed(0.0),
-        bottom_z: Height::fixed(-6.0),
-        stepdown: 3.0,
-        stepover: 4.0,
-        feed: 800.0,
-        plunge_feed: 200.0,
-        climb: true,
-        entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
-        tilt: None,
-        extend_start: 0.0,
-        extend_end: 0.0,
-        floor_radius: 0.0,
-        picks: Default::default(),
-    }
-}
+// The Slot1 fixture lives in its own file (the 400-line law).
+#[path = "operations/slot_fixture.rs"]
+mod slot_fixture;
+use slot_fixture::{slot_params};
 
 /// Stock bought from the model itself: the finishing world, where the
 /// rough already took the box away and nothing but the part stands
@@ -4030,7 +4013,7 @@ fn drill_params(holes: Vec<Hole>, top_z: f64, clearance_z: f64) -> OpParams {
         plunge_feed: 100.0,
         holes,
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -5537,15 +5520,15 @@ fn the_other_multi_axis_kinds_keep_their_ball_door() {
         OpType::MultiAxisRough,
         OpType::MultiAxisContour,
         OpType::RotaryContour,
-        OpType::RotaryParallel,
         OpType::RotaryOffset,
         OpType::RotaryFlow,
-        OpType::RotaryGuided,
     ] {
         assert!(!ty.info().accepts(flat), "{} is not opened to a flat tool yet (#7523)", ty.info().label);
         assert!(ty.info().accepts(camcraft_app::tools::ToolKind::BallNose), "{} keeps its ball", ty.info().label);
     }
-    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat));
+    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && OpType::RotaryParallel.info().accepts(flat), "#7523 slice 1");
+    assert!(OpType::RotaryGuided.info().accepts(flat), "#7523 slice 3");
+    assert!(!OpType::RotaryGuided.info().accepts(camcraft_app::tools::ToolKind::BullNose), "#7523 slice 3: not the bull nose yet");
     assert!(advanced_swarf_params(11.0, 1.0, 2).kind().info().accepts(flat));
 }
 
@@ -6081,36 +6064,33 @@ fn rotary_twins_refuse_a_flat_bottomed_tool_by_name() {
     // The same law as every ball-nose kind's, and the refusal says
     // WHICH twin: a flat corner cannot stand square to a wall along
     // its whole side, and pretending otherwise is the gouge.
-    for (name, params, label) in [
-        ("RCe", rotary_contour_params(14.0, -14.0), "Rotary Contour"),
-        ("RPe", rotary_parallel_params(4.0, -4.0), "Rotary Parallel"),
-    ] {
-        let world = new_world();
-        let mut history = History::default();
-        box_stock(&world, &mut history, 40.0, 40.0, 40.0);
-        add_tool(&world, &mut history, "EM-0600-4FL");
-        history.execute(&world, ImportModel::from_mesh("lathe", lathe_mesh()));
-        common::create_past_the_tool_law(
-            &world,
-            &mut history,
-            name,
-            "EM-0600-4FL",
-            SrcRef::Entity("lathe".into()),
-            params,
-        );
-        let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, name)
-            .expect_err("the rotary twins must refuse a flat tool")
-        else {
-            panic!("expected a machining refusal");
-        };
-        assert!(msg.contains("ball-nose"), "{msg}");
-        assert!(msg.contains(label), "{msg} should name {label}");
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Never,
-            "the refusal leaves no path behind"
-        );
-    }
+    // #7523 opened Rotary Parallel to a flat tool.
+    let (name, params, label) = ("RCe", rotary_contour_params(14.0, -14.0), "Rotary Contour");
+    let world = new_world();
+    let mut history = History::default();
+    box_stock(&world, &mut history, 40.0, 40.0, 40.0);
+    add_tool(&world, &mut history, "EM-0600-4FL");
+    history.execute(&world, ImportModel::from_mesh("lathe", lathe_mesh()));
+    common::create_past_the_tool_law(
+        &world,
+        &mut history,
+        name,
+        "EM-0600-4FL",
+        SrcRef::Entity("lathe".into()),
+        params,
+    );
+    let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, name)
+        .expect_err("the rotary twins must refuse a flat tool")
+    else {
+        panic!("expected a machining refusal");
+    };
+    assert!(msg.contains("ball-nose"), "{msg}");
+    assert!(msg.contains(label), "{msg} should name {label}");
+    assert_eq!(
+        status(&world, name),
+        OpStatus::Never,
+        "the refusal leaves no path behind"
+    );
 }
 
 #[test]
@@ -7494,6 +7474,7 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
+        pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis: None,
         stock_to_leave: 0.0,
         stepdown: None,
