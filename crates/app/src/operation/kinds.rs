@@ -757,15 +757,23 @@ fn retract_of(p: &OpParams) -> Option<Height> {
 // verbatim out of `crates/ui/src/operations.rs::retype` (M5.0.2) - the
 // comments there explain every default.
 
+/// The depth of one facing cut of a NEW facing operation, mm: the
+/// handbook rough-facing infeed that the lathe Facing states. The milling
+/// Face takes the same number (#7910), not the 5 mm of the pocket kinds:
+/// that one is sized for no tool. A size from the tool is #8132.
+pub const FACING_STEPDOWN: f64 = 0.5;
+
 fn seed_face(c: &Carried) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0, stepover: c.stepover,
         clearance_z: c.clearance,
-        cut_z: Height::of(HeightReference::TopOfStock, 0.0),
-        // A fresh face cuts one level; staging is opt-in in the
-        // panel, never a surprise default.
+        // #7910 (the maintainer's decision): a fresh face removes the
+        // stock over the part - from the stock top (Top Z empty, #6549)
+        // down to the part top, in steps. `seed::seed_face_plane` keeps
+        // the stock top where the document has no part.
+        cut_z: Height::of(HeightReference::TopOfModel, 0.0),
         top_z: None,
-        stepdown: None,
+        stepdown: Some(FACING_STEPDOWN),
         feed: c.feed,
         plunge_feed: c.plunge,
         climb: c.climb,
@@ -776,7 +784,7 @@ fn seed_face(c: &Carried) -> OpParams {
         // is bridged in the air; cutting across is the user's choice.
         holes: Default::default(),
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -918,7 +926,7 @@ fn seed_engrave(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -1018,7 +1026,7 @@ fn seed_trochoidal_slot(c: &Carried) -> OpParams {
         return_feed: c.feed * 2.0,
         plunge_feed: c.plunge,
         climb: c.climb,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -1050,7 +1058,7 @@ fn seed_drill(c: &Carried) -> OpParams {
         // the full cutting diameter so a twist drill's point exits clean.
         break_through: None,
         break_through_from: crate::drilling::BreakThroughFrom::FullDiameter,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: crate::path_picks::PathPicks::default(), deep_peck: None,
     }
 }
 
@@ -1105,6 +1113,7 @@ fn seed_thread_mill(c: &Carried) -> OpParams {
         // #988: the #894 ride - equal passes, M3, right-hand-cut mill.
         passes: crate::machining2d::ThreadPasses::default(),
         break_through: None,
+        insert: None,
         picks: crate::path_picks::PathPicks::default(),
     }
 }
@@ -1226,7 +1235,12 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         stepdown: None,
         // #3362: the outside-in order every earlier finish cut.
         pass_start: crate::machining2d::PassStart::Auto,
+        // The tool stays on the setup's axis until a machinist asks.
+        holder_tilt: None,
         picks: crate::path_picks::PathPicks::default(),
+        // #5591: off - a well-roughed part needs no extra pass.
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 
@@ -1385,7 +1399,7 @@ fn seed_facing(c: &Carried) -> OpParams {
         // 0.8 mm nose the moment a user created the op. 0.5 is the
         // handbook rough-facing infeed, and it stands under 2r of
         // every TN row in the catalog.
-        stepdown: 0.5,
+        stepdown: FACING_STEPDOWN,
         feed: c.feed,
         plunge_feed: c.plunge,
         picks: crate::path_picks::PathPicks::default(),
@@ -1507,6 +1521,7 @@ fn seed_threading(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         infeed_plan: crate::turning::ThreadInfeed::default(),
         hand: crate::cl::ThreadHand::Right,
+        thread_spec: None,
         picks: crate::path_picks::PathPicks::default(),
     }
 }
@@ -1685,60 +1700,16 @@ fn seed_rotary_contour(c: &Carried) -> OpParams {
     }
 }
 
-fn seed_rotary_parallel(c: &Carried) -> OpParams {
-    OpParams::RotaryParallel {
-        tolerance: 0.05,
-        chord_tolerance: None,
-        stepover: None,
-        clearance_z: c.clearance,
-        retract_z: None,
-        top_z: c.top,
-        bottom_z: c.bottom,
-        // #2774 + #3490 review F3: the same radial rapids as the contour
-        // twin, with the retract hop SEEDED BELOW clearance (the #4005
-        // rule) so the relink's `min(retract, clearance)` does not drop it.
-        // The band's Top/Bottom stay the author's planes: a stated radius
-        // there moves the raster's radial window, and that is the author's
-        // choice, not a seed's.
-        clearance_r: Some(RadialHeight::of(RadialSource::StockOd, 10.0)),
-        retract_r: Some(RadialHeight::of(RadialSource::StockOd, 5.0)),
-        top_r: None,
-        bottom_r: None,
-        feed: c.feed,
-        plunge_feed: c.plunge,
-        climb: c.climb,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 90.0,
-        stated_axis: None,
-        picks: crate::path_picks::PathPicks::default(),
-    }
-}
+// #7472: the Rotary Parallel seed lives in its own file (the 400-line
+// law).
+#[path = "kinds_rotary_parallel.rs"]
+mod rotary_parallel_seed;
+use rotary_parallel_seed::seed_rotary_parallel;
 
-/// The flow seed (#2826): the parallel's pose at rest and the twins'
-/// carried pace, with NO station window to carry - the picked guide
-/// chains bound the band, so the top/bottom folds stay home. The
-/// heights seed as the lying bar's own radial reading: the stock top
-/// plus the fold's hop, a radius above the stock's max radius on a
-/// centreline-anchored offset (#2774), and the kernel's own guard
-/// refuses the number that does not clear the work.
-fn seed_rotary_flow(c: &Carried) -> OpParams {
-    OpParams::RotaryFlow {
-        tolerance: 0.05,
-        stepover: None,
-        clearance_z: c.clearance,
-        retract_z: None,
-        feed: c.feed,
-        plunge_feed: c.plunge,
-        climb: c.climb,
-        link_style: crate::multiaxis::RotaryLinkStyle::Lift,
-        lateral_shift: 0.0,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 90.0,
-        stated_axis: None,
-    }
-}
+// The Rotary Flow seed lives in its own file (the 400-line law).
+#[path = "kinds_rotary_flow.rs"]
+mod rotary_flow_seed;
+use rotary_flow_seed::seed_rotary_flow;
 
 /// The stage E3 seed: the pocket ladder's numbers verbatim - the
 /// stamp moves no position, so the draft rule reads the SAME carried
@@ -2024,7 +1995,7 @@ impl KindInfo {
             mode: Mode::Cone,
             section: Section::Mill2D,
             seed: seed_chamfer2d,
-            tool_kinds: tk::CONE,
+            tool_kinds: tk::CHAMFER_2D,
         },
         KindInfo {
             ty: OpType::Circular,
@@ -2167,7 +2138,7 @@ impl KindInfo {
             mode: Mode::Envelope,
             section: Section::MultiAxis,
             seed: seed_swarf,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::SWARF,
         },
         KindInfo {
             ty: OpType::AdvancedSwarf,
@@ -2177,7 +2148,7 @@ impl KindInfo {
             mode: Mode::Envelope,
             section: Section::MultiAxis,
             seed: seed_advanced_swarf,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::SWARF,
         },
         KindInfo {
             ty: OpType::RotaryContour,
@@ -2203,7 +2174,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: seed_rotary_parallel,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_PARALLEL,
         },
         KindInfo {
             ty: OpType::RotaryOffset,
@@ -2652,7 +2623,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: super::rotary_guided_arm::seed_rotary_guided,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_GUIDED,
         },
     ];
 

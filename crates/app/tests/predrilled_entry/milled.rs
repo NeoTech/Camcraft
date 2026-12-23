@@ -356,6 +356,83 @@ fn the_sheet_reports_the_bore_when_the_wider_drill_only_reached_the_floor_at_its
     );
 }
 
+#[test]
+fn a_hole_drilled_small_and_opened_by_a_bore_above_the_bottom_is_not_open_below_that_depth() {
+    // Decided at PR #6486: the D4 pilot is under the D4 tool plus clearance,
+    // and the Bore opens D6 only down to Z 15 - above the floor at Z 12.
+    // Below Z 15 the hole is the pilot's, not open at the milled width: the
+    // floor level keeps its asked helix and the note names the limit.
+    let (world, mut h) = world();
+    create(&world, &mut h, "D1", "DR-0400", drill(FLOOR, 2.0));
+    generate(&world, &mut h, "D1");
+    create(&world, &mut h, "B1", "EM-0400-2FL", bore_at(0.0, 0.0, 15.0));
+    generate(&world, &mut h, "B1");
+    create(&world, &mut h, "P1", "EM-0400-2FL", pocket(true));
+    let t = generate(&world, &mut h, "P1");
+    assert!(
+        noted(
+            &t,
+            "the milled hole at (0.000, 0.000) is 6.000 mm across - stock and tip limit entry to Z 15.000"
+        ),
+        "{:?}",
+        t.notes
+    );
+    assert!(
+        first_entry_is_plunge(&t, 16.0),
+        "the level above the limit still dives down the hole: {:?}",
+        t.notes
+    );
+    assert!(
+        !first_entry_is_plunge(&t, FLOOR),
+        "below Z 15 the hole is not open: the floor is not entered down it"
+    );
+    assert!(helix_moves(&t) > 0, "the floor level keeps its asked helix");
+}
+
+#[test]
+fn the_sheet_keeps_the_drilled_hole_when_the_milled_hole_is_too_narrow() {
+    // Decided at PR #6486: a milled hole too narrow for the tool is not
+    // reported first; the drilled hole the entry really goes down stays.
+    // A D3 cutter opens D3.500 - narrower than the D4 pocket tool - so the
+    // milled hole is skipped on width and the proved D6 drill (open to
+    // Z 12, inside the 6.2 mm relief) is the entry the sheet reports.
+    let (world, mut h) = world();
+    let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "EM-0300-2FL").expect("catalog");
+    h.execute(&world, AddTool::new(&world, "EM-0300-2FL", tool).expect("tool"));
+    create(&world, &mut h, "D1", "DR-0600", drill(10.0, 3.0));
+    generate(&world, &mut h, "D1");
+    create(&world, &mut h, "B1", "EM-0300-2FL", bore(1.75));
+    generate(&world, &mut h, "B1");
+    create(&world, &mut h, "P1", "EM-0400-2FL", waterline(pocket(true)));
+    generate(&world, &mut h, "P1");
+    let sheet = camcraft_app::setup_sheet::render(&world, None).expect("sheet");
+    assert!(
+        sheet.contains("to Z 12.000  hole D 6.000 by D1 (DR-0600)"),
+        "the too-narrow milled hole D 3.500 is not reported: {sheet}"
+    );
+    assert!(!sheet.contains("hole D 3.500"), "{sheet}");
+}
+
+#[test]
+fn the_sheet_keeps_the_drilled_hole_when_the_milled_hole_is_not_open_to_the_entry_depth() {
+    // Decided at PR #6486: the Bore opens D6 only to Z 15, above the entry
+    // depth at Z 12; the milled hole is not proved open to it, so the
+    // drilled hole (open to Z 10) stays reported.
+    let (world, mut h) = world();
+    create(&world, &mut h, "D1", "DR-0600", drill(10.0, 3.0));
+    generate(&world, &mut h, "D1");
+    create(&world, &mut h, "B1", "EM-0400-2FL", bore_at(0.0, 0.0, 15.0));
+    generate(&world, &mut h, "B1");
+    create(&world, &mut h, "P1", "EM-0400-2FL", waterline(pocket(true)));
+    generate(&world, &mut h, "P1");
+    let sheet = camcraft_app::setup_sheet::render(&world, None).expect("sheet");
+    assert!(
+        sheet.contains("to Z 12.000  hole D 6.000 by D1 (DR-0600)"),
+        "{sheet}"
+    );
+    assert!(!sheet.contains("by B1"), "the milled hole is not proved open to Z 12: {sheet}");
+}
+
 #[path = "milled_replay.rs"]
 mod replay;
 

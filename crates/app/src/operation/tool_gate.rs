@@ -27,6 +27,9 @@ use crate::tools::{CutterHand, Tool, ToolKind};
 use super::KindInfo;
 use super::OpParams;
 
+#[path = "tool_gate_order.rs"]
+mod order;
+
 /// The kinds as one phrase: "drill", "flat end mill or bull-nose",
 /// "drill, tap or boring bar".
 #[must_use]
@@ -55,13 +58,13 @@ fn setup_words(world: &World) -> String {
 
 /// The tool library, name-sorted, with each tool's kind. #3368: a flat
 /// or ball taper tip fits no operation yet, so it is not offered; nor
-/// is a form mill (#3369) or a held dovetail (#4691).
+/// is a form mill (#3369) or a held tool (#4691, #8054).
 fn library(world: &World) -> Vec<(String, ToolKind)> {
     model::named_entities(world)
         .into_iter()
         .filter_map(|(name, e)| model::tool_of(world, &e).map(|t| (name, t)))
         .filter(|(_, t)| {
-            !camcraft_tools::taper::is_unread_tip(t) && t.kind != ToolKind::FormMill && dovetail_hold(t).is_none()
+            !camcraft_tools::taper::is_unread_tip(t) && t.kind != ToolKind::FormMill && repair_hold(t).is_none()
         })
         .map(|(name, t)| (name, t.kind))
         .collect()
@@ -73,18 +76,8 @@ fn library(world: &World) -> Vec<(String, ToolKind)> {
 #[must_use]
 pub fn fitting_tools(world: &World, info: &KindInfo) -> Vec<String> {
     let mut fit: Vec<(String, ToolKind)> = library(world).into_iter().filter(|(_, k)| info.accepts(*k)).collect();
-    // #4741: a new Slot has a flat floor, and the quick-add mounts the
-    // last name here. A ball (the round floor's tool) is listed before
-    // the flat tools, so that pick is a flat tool when the library has one.
-    if info.ty == super::OpType::Slot {
-        fit.sort_by_key(|(_, k)| *k != ToolKind::BallNose);
-    }
-    // #1531: a new 3D Finish seeds the Parallel pattern, which cuts with a
-    // ball, so a ball is listed last and the quick-add mounts one when the
-    // library has one.
-    if info.ty == super::OpType::Finish3D {
-        fit.sort_by_key(|(_, k)| *k == ToolKind::BallNose);
-    }
+    // The quick-add mounts the last name here (#4741, #1531, #5776).
+    order::order(info.ty, &mut fit);
     fit.into_iter().map(|(n, _)| n).collect()
 }
 
@@ -236,7 +229,7 @@ fn left_cutter_refusal(
 #[must_use]
 pub fn tool_refusal(world: &World, info: &KindInfo, tool: &str, asks_reverse: bool) -> Option<String> {
     let def = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))?;
-    if let Some(why) = dovetail_hold(&def) {
+    if let Some(why) = repair_hold(&def) {
         return Some(format!("'{tool}' is held because {why}"));
     }
     let kind = def.kind;
@@ -356,10 +349,10 @@ pub fn resize_refusal(world: &World, tool: &str, diameter: f64) -> Option<String
         })
 }
 
-/// #4691: a legacy project can retain an invalid dovetail for repair.
-/// Read the same sanity law as tool edits so the hold clears after repair.
-fn dovetail_hold(tool: &Tool) -> Option<String> {
-    if tool.kind == ToolKind::Dovetail { tool.why_not_sane() } else { None }
+/// #4691, #8054: a project can retain an invalid dovetail, or a diameter off
+/// its indexable body, for repair. It reads the law of tool edits: a repair clears it.
+fn repair_hold(tool: &Tool) -> Option<String> {
+    if tool.kind == ToolKind::Dovetail { tool.why_not_sane() } else { tool.indexable_diameter_refusal() }
 }
 
 /// M10.1 C, the honest after-state: why an existing operation cannot be
@@ -390,7 +383,7 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     let Some(def) = model::tool_of(world, &entity) else {
         return Some(format!("{op_name}'s tool '{tool}' is no longer a tool; {wants}"));
     };
-    if let Some(why) = dovetail_hold(&def) {
+    if let Some(why) = repair_hold(&def) {
         return Some(format!("{op_name}'s tool '{tool}' is held because {why}"));
     }
     // #3372: control compensation with a tip-formed tool, before the
@@ -453,7 +446,7 @@ pub(super) fn job_tool(world: &World, op: &Operation) -> Result<JobTool, crate::
     let Some(tool) = model::tool_of(world, &tool_entity) else {
         return Err(GenError::Invalid(format!("'{}' is not a tool", op.tool)));
     };
-    if let Some(why) = dovetail_hold(&tool) {
+    if let Some(why) = repair_hold(&tool) {
         return Err(GenError::Invalid(format!("tool '{}' is held because {why}", op.tool)));
     }
     let stored = tool.geom();

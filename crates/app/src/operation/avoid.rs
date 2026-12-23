@@ -108,7 +108,7 @@ pub(super) fn collect_items(
                 }
             }
             FeatureSel::Chain(cid) => {
-                let chain = feature::resolve_chain(features, cid).ok_or_else(|| {
+                let chain = model::find_by_name(world, &g.entity).and_then(|e| crate::pick::resolve_chain_of(world, &e, features, cid)).ok_or_else(|| {
                     GenError::Invalid(format!("'Do not touch' {desc} is no longer in '{}' - re-pick it", g.entity))
                 })?;
                 let pts: Vec<Point3> = feature::chain_points(features, &chain)
@@ -166,19 +166,11 @@ pub fn overlap_issue(
         return None;
     }
     let patch_faces = |g: &GeoSel| -> HashSet<u64> {
-        let mut out = HashSet::new();
-        if let FeatureSel::Face(fid) = g.feature {
-            out.insert(fid);
-            return out;
-        }
-        if let FeatureSel::Patch(pid) = g.feature
-            && let Some(e) = model::find_by_name(world, &g.entity)
-            && let Some(f) = model::features_of(world, &e)
-            && let Some(p) = feature::patches(&f).into_iter().find(|p| p.id == pid)
-        {
-            out.extend(p.faces);
-        }
-        out
+        let features = match g.feature {
+            FeatureSel::Patch(_) => avoid_overlap::features_named(world, &g.entity),
+            _ => None,
+        };
+        avoid_overlap::faces_of(features.as_ref(), &g.feature)
     };
     for p in picks {
         let pf = patch_faces(p);
@@ -196,6 +188,20 @@ pub fn overlap_issue(
         }
     }
     None
+}
+
+/// Transform every protected triangle and edge endpoint in place (for `WcsYaw` frame entry).
+pub(super) fn transform_spec(spec: &mut AvoidSpec, mut map: impl FnMut(Point3) -> Point3) {
+    for item in &mut spec.items {
+        for tri in &mut item.tris {
+            *tri = Triangle::new(map(tri.a), map(tri.b), map(tri.c));
+        }
+        for (a, b) in &mut item.edges {
+            let [pa, pb] = [*a, *b].map(|p| map(Point3::new(p[0], p[1], p[2])));
+            *a = [pa.x, pa.y, pa.z];
+            *b = [pb.x, pb.y, pb.z];
+        }
+    }
 }
 
 #[must_use]
@@ -252,7 +258,6 @@ pub(super) fn finish_centre_area(
     region: &Region,
     spec: Option<&AvoidSpec>,
     fp: &Finish3DParams,
-    yaw: Option<super::wcs_yaw::WcsYaw>,
 ) -> Result<Option<Region>, GenError> {
     let Some(spec) = spec.filter(|s| !s.is_empty()) else { return Ok(clip) };
     let keepout = spec.keepout_region(fp.bottom_z, fp.clearance_z, AVOID_PAD)
@@ -260,12 +265,7 @@ pub(super) fn finish_centre_area(
     if keepout.is_empty() {
         return Ok(clip);
     }
-    // Material and the centre area already use the WCS generation frame.
-    // The independent final check keeps the original setup-frame spec.
-    let keepout = match yaw {
-        Some(yaw) => super::wcs_yaw::WcsYaw { origin: yaw.origin, yaw_rad: -yaw.yaw_rad }.exit_region(&keepout)?,
-        None => keepout,
-    };
+    // Material, centre area, and `spec` share `W_gen`; `SavedS` restores `avoid_spec` before `protect_path`.
     let allowed = match &clip {
         Some(c) => c.clone(),
         None => region.offset(fp.tool_diameter * 0.5)?,

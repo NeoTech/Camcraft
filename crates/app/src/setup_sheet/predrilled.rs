@@ -21,7 +21,7 @@ use flecs_ecs::prelude::{Entity, World};
 use super::mm;
 use crate::cl::{Move, MoveKind};
 use crate::model;
-use crate::operation::{self, OpParams, OpStatus};
+use crate::operation::{self, OpParams, OpStatus, OpType};
 use crate::setup;
 
 /// Two XY positions closer than this (mm) are the same hole - the
@@ -35,12 +35,14 @@ struct Descent {
     z: f64,
 }
 
-/// A starter hole, including the tool and the cut depth at its centre.
-struct Starter {
+/// A hole ahead that an entry can go down: where it is, how deep it is
+/// open at `diameter`, by which operation and with which tool, and
+/// whether a Bore or Circular operation milled it open (#6483).
+struct Drilled {
     x: f64,
     y: f64,
+    bottom: f64,
     diameter: f64,
-    floor: f64,
     milled: bool,
     by: String,
     tool: String,
@@ -77,12 +79,47 @@ fn descents(moves: &[Move]) -> Vec<Descent> {
     out
 }
 
-/// Keep the depths distinct. A wide counterbore must not take credit for
-/// a deeper entry served by a smaller hole.
-fn starters(world: &World, name: &str, target: Option<&String>, need: f64) -> Vec<Starter> {
-    let mut out = Vec::new();
-    let drills: Vec<_> =
-        crate::rest::named_drills_ahead(world, name, target.map(String::as_str)).collect();
+/// Every hole the Drill operations ahead of `name` in the setup `target`
+/// made, in program order, each as the column its tool surely removed
+/// (`rest::credit`, #7441): a piloted counterbore is open to its face.
+fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Drilled> {
+    let mut out: Vec<Drilled> = Vec::new();
+    for (n, e) in setup::operation_order(world) {
+        if n == name {
+            break;
+        }
+        let Some(op) = model::operation_of(world, &e) else {
+            continue;
+        };
+        if op.params.kind() != OpType::Drill || setup::effective(world, op.setup.as_deref()).as_ref() != target {
+            continue;
+        }
+        let Some((diameter, lift)) = model::find_by_name(world, &op.tool)
+            .and_then(|t| model::tool_of(world, &t))
+            .and_then(|t| crate::rest::credit::of(&t, &op.params))
+            .map(|c| (c.radius * 2.0, c.lift + c.corner.filter(|&n| n > c.radius * crate::rest::pilots::STANDARD_POINT_COT).unwrap_or(0.0)))
+            .filter(|(d, _)| d.is_finite() && *d > 0.0)
+        else {
+            continue;
+        };
+        let Some(path) = model::toolpath_of(world, &e) else {
+            continue;
+        };
+        let by = model::operation_label(world, &n, &e);
+        for d in descents(&path.path.moves) {
+            out.push(Drilled { x: d.x, y: d.y, bottom: d.z + lift, diameter, milled: false, by: by.clone(), tool: op.tool.clone() });
+        }
+    }
+    out
+}
+
+/// Every hole the Bore and Circular operations ahead of `name` in the
+/// setup `target` milled open (#6483): where the cutter swept its full
+/// width, and how deep that sweep is proved (`MilledHole::tip`), by
+/// which operation and with which cutter. Only a flat end mill credits
+/// its full width (`rest::pilots::MilledAhead::opened`).
+fn milled_opened(world: &World, name: &str, target: Option<&String>) -> Vec<Drilled> {
+    let mut out: Vec<Drilled> = Vec::new();
     let mills = crate::rest::milled_ahead(world, name, target.map(String::as_str));
     for (n, e) in setup::operation_order(world) {
         if n == name {
@@ -94,30 +131,28 @@ fn starters(world: &World, name: &str, target: Option<&String>, need: f64) -> Ve
         if setup::effective(world, op.setup.as_deref()).as_ref() != target {
             continue;
         }
-        let by = model::operation_label(world, &n, &e);
-        let mut add = |x, y, floor, diameter, milled| {
-            out.push(Starter {
-                x,
-                y,
-                floor,
-                diameter,
-                milled,
-                by: by.clone(),
-                tool: op.tool.clone(),
-            });
+        let Some(mill) = mills.iter().find(|m| m.name == n) else {
+            continue;
         };
-        if let Some(mill) = mills.iter().find(|m| m.name == n) {
-            for h in mill.opened() {
-                add(h.at.x, h.at.y, h.tip, h.radius * 2.0, true);
-            }
-        } else if let Some((_, drill)) = drills.iter().find(|(source, _)| source == &n) {
-            let cone = drill.cone.unwrap_or(0.0).max(0.0);
-            for d in descents(&drill.moves) {
-                add(d.x, d.y, d.z + need * cone, drill.radius * 2.0, false);
-            }
+        let by = model::operation_label(world, &n, &e);
+        for h in mill.opened() {
+            out.push(Drilled { x: h.at.x, y: h.at.y, bottom: h.tip, diameter: h.radius * 2.0, milled: true, by: by.clone(), tool: op.tool.clone() });
         }
     }
     out
+}
+
+/// The hole that the entry `d` of a tool of diameter `tool_d` goes down:
+/// the widest one there that takes the tool and is open to the entry's
+/// depth, else the widest one there (the first of equals).
+fn hole_of<'a>(holes: &'a [Drilled], d: &Descent, tool_d: f64) -> Option<&'a Drilled> {
+    let widest = |open: bool| {
+        holes
+            .iter()
+            .filter(|h| same(h.x, h.y, d.x, d.y) && (!open || (h.diameter >= tool_d && h.bottom <= d.z + 1e-6)))
+            .fold(None::<&Drilled>, |best, h| if best.is_some_and(|b| b.diameter >= h.diameter) { best } else { Some(h) })
+    };
+    widest(true).or_else(|| widest(false))
 }
 
 /// The pre-drilled entry lines under one operation row. Silent unless the
@@ -144,24 +179,30 @@ pub(super) fn render_predrilled(
         );
         return;
     };
-    let need = model::operation_of(world, entity)
+    let holes = drilled_ahead(world, name, target);
+    let milled = milled_opened(world, name, target);
+    let tool_d = model::operation_of(world, entity)
         .and_then(|op| model::find_by_name(world, &op.tool))
         .and_then(|t| model::tool_of(world, &t))
-        .map_or(f64::INFINITY, |t| {
-            t.diameter * 0.5 + operation::ENTRY_CLEARANCE
-        });
-    let holes = starters(world, name, target, need);
-    let entries: Vec<(Descent, &Starter)> = descents(&path.path.moves)
+        .map_or(0.0, |t| t.diameter);
+    let entries: Vec<(Descent, &Drilled)> = descents(&path.path.moves)
         .into_iter()
         .filter_map(|d| {
-            holes
+            // A milled hole that takes the tool and is proved open to the
+            // entry's depth is reported before a drilled hole (#6483). One
+            // that is too narrow or not proved open keeps the drilled
+            // hole: the output of `hole_of` alone.
+            milled
                 .iter()
-                .filter(|h| {
-                    same(h.x, h.y, d.x, d.y)
-                        && h.diameter * 0.5 >= need - 1e-9
-                        && h.floor <= d.z + 1e-6
+                .filter(|h| same(h.x, h.y, d.x, d.y) && h.diameter >= tool_d && h.bottom <= d.z + 1e-6)
+                .fold(None::<&Drilled>, |best, h| {
+                    if best.is_some_and(|b| b.diameter >= h.diameter) {
+                        best
+                    } else {
+                        Some(h)
+                    }
                 })
-                .max_by(|a, b| a.diameter.total_cmp(&b.diameter))
+                .or_else(|| hole_of(&holes, &d, tool_d))
                 .map(|h| (d, h))
         })
         .collect();
@@ -188,5 +229,59 @@ pub(super) fn render_predrilled(
             h.by,
             h.tool,
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+    use crate::drilling::{CycleChoice, Hole};
+    use crate::geo2d::Point2;
+    use crate::geometry::{Point3, cube};
+    use crate::operation::{Height, SrcRef};
+    use crate::schema::Location;
+    use crate::stock::StockShape;
+    use crate::tools::{Tool, ToolKind, catalog};
+
+    #[test]
+    fn a_boring_bar_nose_past_the_standard_point_raises_the_predrilled_floor() {
+        for (nose, want_bottom) in [(0.0, 16.0), (2.0, 16.0), (3.0, 19.0), (4.0, 20.0), (4.5, 20.5)] {
+            let world = crate::world::new_world();
+            let mut h = History::default();
+            h.execute(&world, ImportModel::from_mesh("Part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 2.0))));
+            h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
+            let base = catalog().into_iter().find(|(n, _)| *n == "DR-0800").map(|(_, t)| t).expect("catalog drill");
+            // A boring bar needs air on its axis down to its lowest point (#7547): a D1 drill as deep as the
+            // bar opens it first. The bar's floor outside r 0.5 is its own.
+            let d1 = Tool { diameter: 1.0, shank_d: 1.0, flute_len: 20.0, ..base.clone() };
+            h.execute(&world, AddTool::new(&world, "D1", d1).expect("drill tool"));
+            let bar = Tool { kind: ToolKind::Bore, nose_radius: nose, tip_angle: 0.0, diameter: 8.0, shank_d: 8.0, flute_len: 20.0, ..base };
+            h.execute(&world, AddTool::new(&world, "BAR", bar).expect("bar tool"));
+            let drill = |radius: f64| OpParams::Drill {
+                break_through: None,
+                break_through_from: Default::default(),
+                clearance_z: Height::fixed(35.0),
+                retract_z: None,
+                top_z: Height::fixed(20.0),
+                bottom_z: Some(Height::fixed(16.0)),
+                cycle: CycleChoice::Auto,
+                peck: 0.0,
+                dwell: 0.0,
+                feed: 100.0,
+                plunge_feed: 50.0,
+                holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: 20.0, floor_z: 16.0, through: false, stepped: false }],
+                cross: vec![],
+                picks: Default::default(), deep_peck: None,
+            };
+            for (op, tool, radius) in [("A", "D1", 0.5), ("B", "BAR", 4.0)] {
+                h.execute(&world, CreateOperation::new(&world, op, tool, SrcRef::Entity("Part".into()), drill(radius)).expect("create"));
+                h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
+            }
+            let holes = drilled_ahead(&world, "NEXT", None);
+            assert_eq!(holes.len(), 2, "nose {nose}");
+            assert!((holes[1].diameter - 8.0).abs() < 1e-9, "nose {nose}: the bar's hole comes second");
+            assert!((holes[1].bottom - want_bottom).abs() < 1e-9, "nose {nose}: got {}, want {want_bottom}", holes[1].bottom);
+        }
     }
 }

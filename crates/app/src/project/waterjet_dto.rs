@@ -6,6 +6,8 @@
 use super::*;
 
 use super::plasma_leads_dto::{ContourLeadDto, LeadKeys, LeadStyleDto};
+use super::plasma_rules_dto::{ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto};
+use super::sheet_rules_dto::{rules_of, RulesKeys};
 
 use crate::operation::{JetLead, JetSide, JetTabsOp, TabOverrideOp, WaterjetOp};
 use crate::waterjet::AutoTabs;
@@ -77,6 +79,10 @@ pub struct JetTabsDto {
     /// Additive: absent is none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suppress: Vec<[f64; 2]>,
+    /// The start offset of the automatic tabs (#5318), mm along the cut.
+    /// Additive: absent is 0, the laying of every older file.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub start_offset: f64,
 }
 
 impl JetTabsDto {
@@ -88,6 +94,7 @@ impl JetTabsDto {
             auto: t.auto.map(TabAutoDto::from_auto),
             overrides: t.overrides.iter().map(|o| TabOverrideDto { near: o.near, auto: o.auto.map(TabAutoDto::from_auto) }).collect(),
             suppress: t.suppress.clone(),
+            start_offset: t.start_offset,
         }
     }
 
@@ -99,6 +106,7 @@ impl JetTabsDto {
             auto: self.auto.map(TabAutoDto::to_auto),
             overrides: self.overrides.iter().map(|o| TabOverrideOp { near: o.near, auto: o.auto.map(TabAutoDto::to_auto) }).collect(),
             suppress: self.suppress.clone(),
+            start_offset: self.start_offset,
         }
     }
 }
@@ -149,11 +157,23 @@ pub struct WaterjetDto {
     pub contour_leads: Vec<ContourLeadDto>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_sequence: Vec<u32>,
+    /// #5052: the path rules, the plasma profile's keys; absent = none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub small_hole_thc_lock: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_rule: Option<CornerRuleDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut_end_rule: Option<EndRuleDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_in_rule: Option<LeadInRuleDto>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub action_points: Vec<ActionPointDto>,
 }
 
 impl WaterjetDto {
     pub(super) fn from_op(p: &WaterjetOp) -> Self {
         let leads = LeadKeys::from_plan(&p.leads);
+        let RulesKeys { small_hole_thc_lock, corner_rule, cut_end_rule, lead_in_rule, action_points } = RulesKeys::of(&p.rules);
         WaterjetDto {
             clearance_z: p.clearance_z.into(),
             top_z: p.top_z.into(),
@@ -181,6 +201,11 @@ impl WaterjetDto {
             picks: PathPicksDto::from_picks(&p.picks),
             corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
             overcut: p.finish.overcut,
+            small_hole_thc_lock,
+            corner_rule,
+            cut_end_rule,
+            lead_in_rule,
+            action_points,
             lead_in_style: leads.lead_in_style,
             lead_out_style: leads.lead_out_style,
             corner_start: leads.corner_start,
@@ -229,6 +254,13 @@ impl WaterjetDto {
             picks: self.picks.to_picks(),
             finish: finish_of(self.corner_loops, self.overcut),
             leads: self.lead_keys().to_plan(),
+            rules: rules_of(
+                self.small_hole_thc_lock,
+                self.corner_rule.as_ref(),
+                self.cut_end_rule.as_ref(),
+                self.lead_in_rule.as_ref(),
+                &self.action_points,
+            ),
         })
     }
 }

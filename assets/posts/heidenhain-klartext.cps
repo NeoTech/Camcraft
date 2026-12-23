@@ -12,8 +12,7 @@ setCodePage = "utf-8";
 capabilities = 1;
 serves = ["mill"];
 programUnits = "mm";
-coolantModes = true;
-failOnWarning = true;
+coolantModes = true; failOnWarning = true;
 workOffsetIndex = true; floatingTapping = true; // #4227: cycle 206 needs the explicit floating-holder choice
 workOffsetMax = 6; manualToolChange = ["manual-retract-top"]; traverseAtAxisTop = true; // #4085: it writes the stop and checks for this change; #5769: onSection traverses X/Y at the M140 MB MAX top after the operator's check, then descends
 
@@ -24,6 +23,7 @@ var inSection = false;
 var moved = false;
 var installedTool = null;
 var setupSignature = null;
+var ONE_SETUP = "one program requires one setup, blank and preset", SPLIT = "choose One file per setup under Between setups, so that each setup posts as its own program"; // #7048
 var lastPoint = null;
 
 function refuse(reason) {
@@ -118,7 +118,7 @@ function onOpen() {
   if (configuredTolerance > 0.016) {
     refuse("arc tolerance " + configuredTolerance + " mm exceeds the 0.016 mm controller maximum (MP 7431)");
   }
-  programName = program.numbered ? String(program.number) : "CAMCRAFT";
+  programName = program.numbered ? String(program.number) : "CAMCRAFT" + (program.number > 1 ? program.number : ""); // #7049
   block("BEGIN PGM " + programName + " MM");
 }
 // #4095: the dialect of the stated control comes from the shared resolver
@@ -209,7 +209,8 @@ function onParameter(name, value) {
     case "SetupName": case "OperationName":
       section[name] = value;
       return;
-    case "ToolKind": case "ToolDiameter": case "ToolCornerRadius":
+    case "SetupChange": refuse(ONE_SETUP + "; setup " + cleanText(value) + " follows, and this program cannot hold its re-clamp stop - " + SPLIT); // #7048: never drop the stop
+    case "ToolKind": case "ToolDiameter": case "ToolCornerRadius": case "DeepPeckChain": // #4095: DeepPeckChain marks a section of deep-hole pecking chains
       if (section[name] !== undefined && section[name] !== value) {
         refuse("conflicting " + name + " declarations in one section");
       }
@@ -321,7 +322,7 @@ function writeSetup() {
   var signature = JSON.stringify([section.SetupName, section.WorkOffset, lo, hi,
     section.OriginX, section.OriginY, section.OriginZ, section.PartTurn, section.PartShift]);
   if (setupSignature !== null) {
-    if (signature !== setupSignature) refuse("one program requires one setup, blank and preset");
+    if (signature !== setupSignature) refuse(JSON.parse(setupSignature)[0] === JSON.parse(signature)[0] ? ONE_SETUP : ONE_SETUP + "; setup " + cleanText(section.SetupName) + " follows - " + SPLIT);
     return;
   }
   setupSignature = signature;
@@ -416,7 +417,6 @@ function onSection() {
   moved = false;
   inSection = true;
 }
-
 function motion() {
   if (!inSection) refuse("motion outside an operation section");
   var p = properties;
@@ -650,12 +650,12 @@ function owedHop() {
     refuse(hole.name + " retracts to the second set-up clearance Q204 (Z" + hole.hop + "), but the hole chain does not");
   }
 }
-// A drill or tap cuts only along the axis of a drilling cycle's hole.
+// A drill or tap cuts only along the axis of a drilling cycle's hole. #4095: inside a section that the dump marks DeepPeckChain (the plain-move chain of a deep-hole pecking hole) a drill also feeds straight down its own axis with no cycle open; nowhere else.
 function axialOnly(what) {
   var kind = toolKindWord();
   if (kind !== "drill" && kind !== "tap") return;
   var p = properties;
-  if (kind === "tap" || !sameHole(p) || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
+  if (kind === "tap" || (!(section.DeepPeckChain === true && p.Z <= p.StartZ + CYCLE_TOL) && !sameHole(p)) || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
       Math.abs(p.StartY - p.Y) > CYCLE_TOL || what === "arc") {
     refuse("a " + kind + " tool cuts only inside its drilling cycle (" + what + ")");
   }

@@ -50,6 +50,7 @@ mod external_child;
 pub mod external_client;
 mod features;
 mod fixture_profile_tools;
+mod fixture_fixed_tools;
 mod fixture_tools;
 mod fixture_turn_tools;
 mod holders;
@@ -58,6 +59,7 @@ mod job;
 mod kind_fields;
 mod kind_ranges;
 mod listen;
+mod probe_fields;
 pub mod link;
 pub(crate) mod link_client;
 pub mod link_owner;
@@ -67,6 +69,8 @@ mod live;
 mod live_approval;
 mod live_approval_paths;
 mod model_align_tools;
+// #6918: a 3+2 tilt from a picked face.
+mod tilt_face_tools;
 mod model_tools;
 // #4596: persistent Browser groups over ordinary part models.
 mod model_group_tools;
@@ -80,6 +84,8 @@ mod outline_text_tools;
 mod machine_tools;
 mod order_tools;
 mod program_entry_tools;
+// #6133: suppress / unsuppress an operation, as the GUI's right-click row.
+mod op_suppress_tools;
 // #3012: pattern folders (linear and grid copies at the post).
 mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
@@ -99,6 +105,10 @@ mod post_options_tools;
 mod output_schemas;
 mod post_tools;
 mod post_offer_view;
+// #6885: what a machine mount leaves unfit, in the `load_machine` answer.
+mod switch_findings_view;
+// #7729: the controller's probe log, imported onto its probe operation.
+mod probe_import_tools;
 // #3915: what a re-import moved, in the `import_model` answer.
 mod reimport_changes;
 mod render;
@@ -122,12 +132,15 @@ mod accessory_tools;
 mod plate_tools;
 mod modvise_tools;
 // #547: a sinker electrode generated from a cavity's picked faces.
+mod sim_job_tools;
 mod sinker_tools;
 mod units_tools;
+// #8180: the session's planner choice, v1 or v2.
+mod planner_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools; mod tool_number_tools; mod thread_tools;
+mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod op_thread_notes;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;
@@ -146,6 +159,8 @@ mod sheet_job_tools;
 mod tool_catalog_tools;
 // #4590: the sheet job report.
 mod sheet_report_tools;
+// #7284: the stateless nest_sheet layout over the geometry nesting solver.
+mod nest_sheet_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
 mod setup_sheet_pdf_tools;
@@ -178,8 +193,9 @@ pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
 pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
-    answer_live, answer_live_with, requires_approval, ApprovedCall, GateKind, LiveAnswer,
-    LiveGate, LiveOptions, start_live_generate, LiveGenerate, LiveStart,
+    answer_live, answer_live_with, approval_dialog_title, busy_post_refusal, requires_approval,
+    ApprovedCall, GateKind, LiveAnswer, LiveGate, LiveOptions, start_live_generate, LiveGenerate,
+    LiveStart,
 };
 pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call_from_script as call;

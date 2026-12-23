@@ -132,7 +132,7 @@ fn setup_post_page_also_renders_declared_script_options() {
         .build_ui_state(
             |ui, st: &mut State| {
                 st.drain_actions();
-                super::setup_pages::page(ui, st, "", crate::state::SetupPage::Post);
+                super::setup_pages::post_body(ui, st, None);
             },
             state,
         );
@@ -314,13 +314,13 @@ fn dialog_and_post_page_offer_end_units_only_for_supported_posts() {
             .build_ui_state(
                 |ui, st: &mut State| {
                     st.drain_actions();
-                    super::setup_pages::page(ui, st, "", crate::state::SetupPage::Post);
+                    super::setup_pages::post_body(ui, st, None);
                 },
                 page_state,
             );
         ph.run();
         assert!(
-            ph.query_by_label("End in").is_some(),
+            ph.query_all_by_label("End in").next().is_some(),
             "Setup -> Post page must offer End in for {supported:?}"
         );
     }
@@ -348,7 +348,7 @@ fn dialog_and_post_page_offer_end_units_only_for_supported_posts() {
             .build_ui_state(
                 |ui, st: &mut State| {
                     st.drain_actions();
-                    super::setup_pages::page(ui, st, "", crate::state::SetupPage::Post);
+                    super::setup_pages::post_body(ui, st, None);
                 },
                 page_state,
             );

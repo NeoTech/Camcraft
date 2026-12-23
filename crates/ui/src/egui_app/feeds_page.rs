@@ -107,13 +107,16 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             });
             // #891: a turning suggestion speaks surface speed and feed
             // per REV, read at the stock's swing diameter.
-            let readout = match s.turning {
-                Some(t) => format!(
+            // #897: a drill suggestion speaks feed per REV too, read at
+            // the diameter that bears the chip.
+            let per_rev_at = s.turning.map(|t| t.diameter).or(s.hole.map(|h| h.diameter));
+            let readout = match per_rev_at {
+                Some(dia) => format!(
                     "Vc {:.0} m/min · f {} {}/rev at Ø {} {}",
                     s.vc,
                     units::len(s.fz, u, 3),
                     u.suffix(),
-                    units::len(t.diameter, u, 1),
+                    units::len(dia, u, 1),
                     u.suffix()
                 ),
                 None => format!("Vc {:.0} m/min · fz {} {}", s.vc, units::len(s.fz, u, 3), u.suffix()),
@@ -124,7 +127,9 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 &format!("{} ({}){thin}", s.material.label(), s.tool_material.label()),
                 |ui| list_row_wrapped(ui, readout),
             );
-            let feed_now = cutting::feed_of(&op.params)
+            // #897: a Drill op's feed is read by reference first, so no frame clones its hole list.
+            let feed_now = camcraft_app::cutting_hole::hole_feed(&op.params)
+                .or_else(|| cutting::feed_of(&op.params))
                 .or_else(|| {
                     let mut q = op.params.clone();
                     camcraft_app::cutting_turn::turn_feeds_mut(&mut q).map(|(f, _)| *f)
@@ -139,8 +144,12 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             let data_same = op.spindle_rpm.is_some()
                 || s.turning.is_none()
                 || tool_now.and_then(|t| t.turning).is_some_and(|d| d.vc == s.vc && d.feed_per_rev == s.fz);
-            prop_row(ui, "Spindle", |ui| list_row_wrapped(ui, format!("{rpm_now:.0} -> {:.0} rpm", s.rpm)));
-            prop_row(ui, "Feed", |ui| list_row_wrapped(ui, format!("{} -> {}", units::feed(feed_now, u), units::feed(s.feed, u))));
+            // #7529: a suggestion row says what it is. "Spindle" and "Feed"
+            // here repeated the group's own "Spindle speed" and "Feed" rows,
+            // so two rows of one group carried one label; a reader of the
+            // pane and a screen reader could not tell them apart.
+            prop_row(ui, "Suggested spindle speed", |ui| list_row_wrapped(ui, format!("{rpm_now:.0} -> {:.0} rpm", s.rpm)));
+            prop_row(ui, "Suggested feed", |ui| list_row_wrapped(ui, format!("{} -> {}", units::feed(feed_now, u), units::feed(s.feed, u))));
             for n in &s.notes {
                 hint(ui, n);
             }
