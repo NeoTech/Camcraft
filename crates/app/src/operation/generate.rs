@@ -84,7 +84,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         z_stroke,
         workholding,
         fixture_meshes,
-        rotary_axis,
+        rotary_axis: (rotary_axis, a_turn_short),
         part_solid,
         around_part,
         mut keep_parts,
@@ -4674,7 +4674,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         // The re-judge is the post gate's own per-op law over the same
         // per-setup inputs (#482's `fixture_struck`), so a routed link
         // posts exactly when the gate would pass it.
-        let wh = verify::Workholding { turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis };
+        let wh = verify::Workholding { a_turn_short, turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis };
         super::fixture_route::plan_links(path, &steel, |p| {
             !crate::fixture_struck::path_hits(p, (&steel_geom, &holder), &wh, spindle, mesh_steel).is_empty()
         })?
@@ -4984,7 +4984,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // the revolved stock standing at each instant.
             super::turning_holder::judge(&params, &path, &meridian, lathe_body.as_deref(), &tool, &mut verify_prior, &mut warns)
                 .map_err(GenError::Invalid)?;
-            warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, rotary_axis, spindle, mesh_steel));
+            warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, (rotary_axis, a_turn_short), spindle, mesh_steel));
             for w in super::turning_pick_steel::hits(
                 &params, &path, &material.facets, &tool, (&workholding.0, &workholding.1),
             ).map_err(GenError::Invalid)? {
@@ -5344,7 +5344,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 (&steel_geom, &holder),
                 &fixture_boxes,
                 &workholding,
-                rotary_axis,
+                (rotary_axis, a_turn_short),
                 spindle,
                 mesh_steel,
             ));
@@ -5391,14 +5391,14 @@ fn workholding_warnings(
     (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
     all: &[crate::fixture::FixtureBox],
     (turning, fixed): &(Vec<crate::fixture::FixtureBox>, Vec<crate::fixture::FixtureBox>),
-    axis: Option<verify::RotaryAxis>,
+    (axis, a_turn_short): (Option<verify::RotaryAxis>, bool),
     spindle: Option<(f64, f64)>,
     meshes: &[crate::fixture::MeshedFixture],
 ) -> Vec<Warning> {
     if all.is_empty() {
         return Vec::new();
     }
-    let wh = verify::Workholding { turning, fixed, axis };
+    let wh = verify::Workholding { a_turn_short, turning, fixed, axis };
     // The post gate's own per-op law (#339 slice 5): one law, one verdict.
     let warns = crate::fixture_struck::path_hits(path, (geom, holder), &wh, spindle, meshes);
     crate::fixture::log_mesh_refusals(meshes);
