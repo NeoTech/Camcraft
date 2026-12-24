@@ -252,6 +252,7 @@ fn stamp_full(
     super::failure::lost_salt(params, &mut h); super::stamp_7442::write(params, &mut h); // #7072: lost-coverage notes; #7442: the 2D Chamfer entry from its retract plane
     super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
     super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
+    super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
     // #3406: turning the part changes generation and verification,

@@ -162,10 +162,10 @@ mod rotary_stated_axis;
 mod rotary_lead_tab;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #8249: the one "keep the cut off the tool's tip" choice (tilt or shift).
+mod off_tip_page;
 // #8163: every Cusp height hint states the cusp as approximate.
 mod cusp_hints;
-// #7342: Rotary Flow's lean or shift - each disables the other.
-mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
 mod rotary_guided_page;
 // #7409: the rotary ball kinds' Stock to leave row - draw, apply, undo.
