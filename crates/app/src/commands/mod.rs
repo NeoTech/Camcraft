@@ -10,7 +10,7 @@ pub mod angles;
 pub mod batch;
 mod history_read;
 mod history_undo;
-pub mod builtin_vise;
+pub mod builtin_vise; pub mod seat_fixture; // #8305
 pub mod cutting_data;
 pub mod delete_entity;
 pub mod duplicate_model;
@@ -142,7 +142,7 @@ pub use accessory::{AccessoryPlacement, InsertAccessory, SetAccessory};
 pub use angles::{about_axis, from_euler_degrees};
 pub use batch::BatchCommand;
 pub use history_read::Revision;
-pub use builtin_vise::{InsertVise, SetVise, VisePlacement};
+pub use {builtin_vise::{InsertVise, SetVise, VisePlacement}, seat_fixture::{ConfirmHang, SeatFixture}};
 pub use cutting_data::{ApplyCuttingData, SetWorkMaterial};
 pub use delete_entity::DeleteEntity;
 pub use duplicate_model::DuplicateModel;
@@ -177,7 +177,7 @@ pub use operation::{
     EditOperationParams, FinishedRound, GenRead, GenerateOperation, MarkOperationReviewed, PasteOperation,
     record_refusal, RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
     FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram,
-    SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration,
+    PickFilter, SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration,
 };
 // #4444: the live progress of a background generation, for the UI.
 pub use camcraft_motion::progress::Progress as GenerationProgress;

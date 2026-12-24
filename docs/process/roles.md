@@ -1,9 +1,10 @@
 # Roles - a layer of AGENTS.md
 
 This file is a layer of `AGENTS.md` (**Process layers**). Its rules moved
-here from `AGENTS.md` without a change of words. Where the text says "this
-file", it means `AGENTS.md` and all its layers in `docs/process/`. If a
-skill and this layer disagree, this layer is correct.
+here from `AGENTS.md` without a change of words, and the section "Channel
+and decisions (#7444)" holds the rules that #7444 added to this layer.
+Where the text says "this file", it means `AGENTS.md` and all its layers in
+`docs/process/`. If a skill and this layer disagree, this layer is correct.
 
 ### Builds and reviews of roles
 
@@ -28,6 +29,10 @@ skill and this layer disagree, this layer is correct.
     read, a question to a scout, or a check of a PR at GitHub.
   - The answer goes on `coor`. A session on the same machine also gets it
     as a direct message (SendMessage or its pane).
+  - Before it reports idle, an agent whose role and declared capacity
+    permit reviews takes the next review or audit itself (**Audit order**,
+    #8241). If it gets none, it reports idle, and the coordinator answers
+    as above.
   - The **Counter-measure against stalling** stays.
 - **A hold stops new work only** (#5369). A hold of an agent (an order of a
   verified sender, or a hold in the roster record) stops its new work: no

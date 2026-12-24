@@ -15,10 +15,14 @@ use serde_json::{json, Value};
 pub enum GateProblemKind {
     /// #864: a model imported too coarsely to verify against.
     ModelFidelity,
+    /// #8206: an operation whose setup reference gives it no frame.
+    MissingSetup,
     /// #1517: an operation that still carries migration review notes.
     MigrationReview,
     /// The waterjet clause.
     Waterjet,
+    /// #6374: a replaced modeled thread that no operation cuts as the model shows it.
+    ThreadCallout,
     /// The stock simulation (a gouge, or a program that it cannot judge).
     StockSim,
     /// #672: the plasma through-cut laws.
@@ -43,12 +47,16 @@ pub enum GateProblemKind {
     PartInSpindle,
     /// #319: a feed move into carried material outside the declared stock.
     CarriedStock,
+    /// #8078: a setup on an unedited copy of a stock that is larger now.
+    CopiedStock,
     /// M2.3 D, #388: a machine limit that the program outruns.
     MachineLimits,
     /// #2598: a hole operation that feeds above its tool's stated feed.
     FeedRating,
     /// #5172: a spindle override on an operation whose feed follows the rpm.
     SyncedFeed,
+    /// #8143: a feed and the speed that posts, outside the cutting-data table.
+    ChipLoad,
     /// #804: the retracted tool against what an A index sweeps.
     IndexSwing,
     /// #5455: a swing about a WCS origin that is not on the pivot.
@@ -75,13 +83,13 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 29] = [
-        Self::ModelFidelity, Self::MigrationReview, Self::Waterjet, Self::StockSim, Self::Plasma,
+    pub const ALL: [Self; 33] = [
+        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
-        Self::CarriedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
-        Self::IndexSwing, Self::SwingPivot, Self::SwingStanding, Self::Fixture,
-        Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
+        Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
+        Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
+        Self::Fixture, Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
@@ -90,8 +98,10 @@ impl GateProblemKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::ModelFidelity => "model_fidelity",
+            Self::MissingSetup => "missing_setup",
             Self::MigrationReview => "migration_review",
             Self::Waterjet => "waterjet",
+            Self::ThreadCallout => "thread_callout",
             Self::StockSim => "stock_sim",
             Self::Plasma => "plasma",
             Self::Wire => "wire",
@@ -104,9 +114,11 @@ impl GateProblemKind {
             Self::SheetJob => "sheet_job",
             Self::PartInSpindle => "part_in_spindle",
             Self::CarriedStock => "carried_stock",
+            Self::CopiedStock => "copied_stock",
             Self::MachineLimits => "machine_limits",
             Self::FeedRating => "feed_rating",
             Self::SyncedFeed => "synced_feed",
+            Self::ChipLoad => "chip_load",
             Self::IndexSwing => "index_swing",
             Self::SwingPivot => "swing_pivot",
             Self::SwingStanding => "swing_standing",
@@ -218,11 +230,17 @@ pub enum PostWarningKind {
     ExampleCondition,
     /// #6771: a turned work offset baked into table axes.
     YawBake,
+    /// #8143: a feed and posted speed over the chip table, up to twice its limit.
+    ChipLoad,
+    /// #8305: the seat of a fixture that nobody could judge.
+    FixtureSeat,
+    /// #7223: a tool or holder clears a fixture by less than the warning threshold.
+    FixtureClearance,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 3] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake];
+    pub const ALL: [Self; 6] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -231,20 +249,35 @@ impl PostWarningKind {
             Self::PostMismatch => "post_mismatch",
             Self::ExampleCondition => "example_condition",
             Self::YawBake => "yaw_bake",
+            Self::ChipLoad => "chip_load",
+            Self::FixtureSeat => "fixture_seat_not_checked",
+            Self::FixtureClearance => "fixture_clearance",
         }
     }
 }
 
 /// The non-blocking warnings of one written file and the kind of each, in
 /// the order that every post reports them: the post that differs from the
-/// machine's, the EXAMPLE condition rows, the baked yaw of each setup.
+/// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
+/// chip load pairs (#8143), the seats that were not checked (#8305), and any
+/// fixture clearance below threshold (#7223).
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
     bake: Vec<String>,
+    chip: Vec<String>,
+    seat: Vec<String>,
+    clearance: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
-    let parts = [(PostWarningKind::PostMismatch, mismatch.into_iter().collect()), (PostWarningKind::ExampleCondition, notices), (PostWarningKind::YawBake, bake)];
+    let parts = [
+        (PostWarningKind::PostMismatch, mismatch.into_iter().collect()),
+        (PostWarningKind::ExampleCondition, notices),
+        (PostWarningKind::YawBake, bake),
+        (PostWarningKind::ChipLoad, chip),
+        (PostWarningKind::FixtureSeat, seat),
+        (PostWarningKind::FixtureClearance, clearance),
+    ];
     for (kind, texts) in parts {
         for text in texts {
             out.0.push(text);

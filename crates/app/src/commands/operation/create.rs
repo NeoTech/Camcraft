@@ -13,7 +13,7 @@ use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
 use crate::verify::Warning;
 
-use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
+use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, name_gate, rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
 
 /// Create an operation entity. Deliberately does not generate: a new
 /// operation reads "never generated" until `GenerateOperation` runs, the
@@ -151,9 +151,7 @@ impl CreateOperation {
         named_entry: bool,
         spindle_rpm: Option<f64>,
     ) -> Result<Self, CommandError> {
-        if name.is_empty() {
-            return Err(CommandError::Invalid("operation name must not be empty".into()));
-        }
+        name_gate(name)?;
         if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
@@ -183,7 +181,7 @@ impl CreateOperation {
         crate::operation::probe_op::rect_gate(world, &params, tool).map_err(CommandError::Invalid)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
-        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.spot_to_refusal()).or_else(|| params.edge_follow_refusal()) {
+        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.spot_to_refusal()).or_else(|| params.edge_follow_refusal()).or_else(|| params.deep_peck_refusal(crate::units::of(world))).or_else(|| params.deep_peck_machine_refusal(crate::part_in_spindle::work_kind(world, setup.as_deref()))) {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, setup.as_deref(), &params)?;
@@ -274,6 +272,7 @@ impl PasteOperation {
         mut operation: Operation,
         needs_review: Vec<String>,
     ) -> Result<Self, CommandError> {
+        if let Some(why) = camcraft_tools::tool_name::refusal_of(camcraft_tools::tool_name::Named::Operation, name) { return Err(CommandError::Invalid(why)); }
         if name.trim().is_empty() || !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }

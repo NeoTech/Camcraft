@@ -50,9 +50,10 @@
 //!   facet per direction, no sampling.
 //! - **Stepdown from the scallop, not from habit.** Successive rings
 //!   leave a cusp on a wall tilted `α` from vertical of about
-//!   `Δz² / (8 r cos²α)`, so `Δz = 2√(r·tol)` holds the cusp inside
-//!   `tol` for every surface at `|α| ≤ 45°`. Steeper flanks and flat
-//!   shelves are the scallop and parallel strategies' jurisdiction
+//!   `Δz² / (8 r cos²α)`, so `Δz = 2√(r·tol)` keeps the cusp near
+//!   `tol` for every surface at `|α| ≤ 45°` (by the exact law a little
+//!   above it at 45°: the small-cusp form, #5907). Steeper flanks and
+//!   flat shelves are the scallop and parallel strategies' jurisdiction
 //!   (M2.2b/M2.2c), and the envelope verifier (`verify.rs`,
 //!   `Mode::Envelope`) measures - never assumes - what this stepdown
 //!   leaves everywhere else.
@@ -119,12 +120,20 @@ mod rings_opening_tests;
 #[cfg(test)]
 mod rings_tests;
 mod ladder;
+mod leave;
+// #8208: the step test at the curve's middle and at the chord's own.
+mod march_chord;
+#[cfg(test)]
+mod march_bend_tests;
 // #4753: the link law of Pencil, Corner and Geodesic.
 mod link;
 mod morph;
 mod pencil;
 mod flow;
 mod march;
+// #8118: the chord to the end of a run.
+#[cfg(test)]
+mod march_end_tests;
 mod params;
 mod polar;
 mod raster;
@@ -168,6 +177,7 @@ pub use deburr_seam::ChainSeam;
 pub use deburr_filter::DeburrEdges;
 pub use deburr_size::{BreakMode, BreakProfile, DeburrBreak};
 pub use fill::{fill_openings, Filled};
+pub use leave::{leave_refusal, Leave};
 pub use flat::{flat, flat_from};
 pub use geodesic::geodesic;
 pub use pencil::{corner, pencil};

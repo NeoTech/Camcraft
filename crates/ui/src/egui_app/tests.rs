@@ -112,6 +112,7 @@ mod pane_fold;
 mod operation_state; mod adaptive_fallback_notes;
 mod fold_card;
 mod fold_shots;
+mod rest_adaptive_shots;
 mod tool_shape_shots;
 mod issues_shots;
 mod double_click_pick;
@@ -121,6 +122,7 @@ mod page_layout_fold;
 mod issues_card;
 mod failed_opens_issues;
 mod panel_setups;
+mod panel_setups_close;
 mod machines_pane;
 mod machines_edit;
 mod machines_new_blank_themes;
@@ -151,13 +153,19 @@ mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
 mod nav_presets;
+mod nav_wheel;
+mod nav_keys;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
+// #7479: the rotary twins' Lead in / Lead out tab.
+mod rotary_lead_tab;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
-// #7342: Rotary Flow's lean or shift - each disables the other.
-mod rotary_flow_lean_page;
+// #8249: the one "keep the cut off the tool's tip" choice (tilt or shift).
+mod off_tip_page;
+// #8163: every Cusp height hint states the cusp as approximate.
+mod cusp_hints;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
 mod rotary_guided_page;
 // #7409: the rotary ball kinds' Stock to leave row - draw, apply, undo.
@@ -197,6 +205,8 @@ mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+// #7529: one label for each row of "Tool and cutting data".
+mod row_labels_unique;
 mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
@@ -214,6 +224,8 @@ mod tool_library_frame;
 mod tool_library_rename;
 // #4506: Duplicate guards the holder, body and stack drafts.
 mod tool_library_drafts_4506;
+// #8275: the footer Apply writes every draft; leaving asks first.
+mod tool_library_unapplied_8275;
 // #3894: the 3D and side preview of the tool library window's editor.
 mod tool_library_preview;
 // #3895: the holder, gauge length and stick-out in the tool library window.
@@ -264,7 +276,7 @@ mod waterjet_recipe;
 mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
-mod holes_break_through;
+mod holes_break_through; mod holes_deep_peck; // #4095
 mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
@@ -344,6 +356,7 @@ mod setup_rotary_pivot_shots;
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #6762 part 2: Rotary Guided's Lead in / Lead out tab - arm, apply, undo.
 mod rotary_guided_lead_page;
+mod rotary_flow_lead_page; // #6762 part 1b: Rotary Flow's Lead in / Lead out tab.
 // #1494: the setup eye (display only).
 mod setup_eye;
 // #155: Pause / Home entries in the operation list.
@@ -430,6 +443,8 @@ mod first_ctrl_click;
 mod setups_declutter;
 // #870: the WCS page's footer and its origin in words.
 mod wcs_footer;
+// #8276: the Stock page's footer and draft reset on close.
+mod stock_footer;
 // #1206: each setup's own Machine and Post pages pick its own mount.
 mod setup_mount_pages;
 // #1515: a pick on one setup never re-mounts another.
@@ -453,6 +468,8 @@ mod menu_shots;
 mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
+mod app_bar_caption;
+mod app_bar_documents;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
 mod ai_chat;
 // #2011: EDM tool visibility matches selectable machine kinds.
@@ -461,6 +478,8 @@ mod edm_tool_visibility;
 mod highlight_perf;
 // #1517: 2D Pocket drops Adaptive; migrated un-carriable params carry needs_review.
 mod pocket_no_adaptive;
+// #8179: the experimental mark of a V2 path in the status strip and the operation list.
+mod v2_mark;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
 // #6907: cancelling any viewport picker clears its pick highlight.
@@ -1070,24 +1089,9 @@ fn status_bar_offers_regenerate_all_when_something_is_stale() {
     );
 }
 
-/// The Contour pane's "Stock to leave" DragValue (on the Passes tab, which
-/// the caller opens). The field-label row pins it - robust to whatever
-/// other numbers the tab grows: the number is the DragValue that
-/// sits directly below its `field()` label (tree nodes are submission order
-/// and the page flows top-down; the role query is DragValues only - the
-/// painted strips carry no a11y marks).
-fn stock_to_leave_rect(h: &Harness<'static, ShellUi>) -> egui::Rect {
-    let lab = h.get_by_label("Stock to leave").rect();
-    h.get_all_by_role(egui::accesskit::Role::SpinButton)
-        .map(|n| n.rect())
-        .filter(|r| (r.center().y - lab.center().y).abs() < 12.0)
-        .min_by(|a, b| a.top().total_cmp(&b.top()))
-        .expect("the Stock to leave field draws its DragValue on its label's row")
-}
-
-fn stock_to_leave_center(h: &Harness<'static, ShellUi>) -> egui::Pos2 {
-    stock_to_leave_rect(h).center()
-}
+// The Stock to leave field finders live in their own file (the 400-line law).
+mod stock_to_leave_find;
+use stock_to_leave_find::{stock_to_leave_center, stock_to_leave_rect};
 
 /// DragValue parity (divergence D5's proof, M-c): the drag path and the
 /// typed path commit the SAME staged field the imgui InputDouble did.
@@ -1266,7 +1270,8 @@ fn every_field_lives_on_exactly_one_section() {
                     vec!["Clearance Z", "Levels", "Top Z", "Bottom Z", "Stepdown"],
                 ),
                 // #1512: the load sets the step, so no Stepover row.
-                ("Passes", vec!["Stock to leave", "Optimal load (% of D)"]),
+                // #2884: the rest group rides Passes, as the Pocket's does.
+                ("Passes", vec!["Stock to leave", "Optimal load (% of D)", "Rest machining"]),
                 ("Lead in / Lead out", vec!["Entry", "Level to level", "Between levels", "Between passes"]),
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
             ],
@@ -3017,19 +3022,17 @@ fn tips_match_the_imgui_table() {
 
 // ------------------------------------------------------------- M1.1: units
 
-/// The Units radio on the setup page is the whole lens control: it rides
+/// The Program units choice on the Post page is the whole lens control: it rides
 /// `SetUnits` through the queue (a command, not a field poke), undo puts
 /// the millimeter default back, and a document never changes because of
 /// it - the world's numbers stay exactly as they were.
 #[test]
 fn units_radio_flips_the_lens_and_undo_puts_it_back() {
-    let mut harness = shell_harness();
-    harness.state_mut().state.ui_target = UiTarget::Stock;
-    harness.run();
-    harness.run();
+    // #7696: the unit is not a stock setting; its one place is the Post page.
+    let mut harness = page_layout::page(UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Post));
     assert_eq!(harness.state().state.units(), Unit::Millimeters);
 
-    harness.get_by_label("Inches").click();
+    harness.pick_choice("Program units", "Inches");
     harness.run();
     assert_eq!(
         units::of(&harness.state().state.world),
@@ -3040,7 +3043,7 @@ fn units_radio_flips_the_lens_and_undo_puts_it_back() {
     // A second click on the already-shown choice queues nothing: a no-op
     // does not belong in the history (SetUnits validates at construction).
     let before = harness.state().state.history.can_redo();
-    harness.get_by_label("Inches").click();
+    harness.pick_choice("Program units", "Inches");
     harness.run();
     assert_eq!(harness.state().state.history.can_redo(), before, "no-op must be inert");
 
@@ -3074,7 +3077,7 @@ fn inch_mode_drag_keeps_px_parity_and_types_onto_the_lattice() {
     let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Stock;
     harness.run();
-    harness.get_by_label("Inches").click();
+    harness.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
     harness.run();
     assert_eq!(harness.state().state.units(), Unit::Inches);
 
@@ -5326,88 +5329,6 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     );
 }
 
-// ------------------------------------------------ M13.5 B: the post offer
-
-/// The Post node's post offer (M13.5 B; on the setup's Post node since
-/// #441): a lathe mounted over a
-/// document holding a mill post gets one warning line naming the
-/// registry's lathe post, never a switch on the mount itself; the
-/// button queues the same `SelectPost` the combo queues, so the post
-/// follows and undo puts the mill post back - at which point the
-/// offer stands again, and a document that already serves its
-/// machine shows no banner at all.
-#[test]
-fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
-    use camcraft_app::posting;
-    use camcraft_app::schema::PostRef;
-    let mut harness = shell_harness();
-    // #441: the post group lives on the setup's Post node, not the
-    // Stock page.
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::CreateSetup { name: None, datum_from: None });
-    harness.run_steps(2);
-    crate::actions::target(
-        &mut harness.state_mut().state,
-        UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Post),
-    );
-    harness.run();
-    assert!(
-        harness.query_by_label_contains("the current post serves").is_none(),
-        "a mill document with its mill post is served - no offer"
-    );
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::LoadBuiltinMachine("Lathe".to_owned()));
-    harness.run();
-    harness.run();
-    assert_eq!(
-        posting::post_of(&harness.state().state.world),
-        PostRef::Builtin,
-        "the mount never re-points the post by itself"
-    );
-    let line = "the current post serves a mill; switch to Fanuc Lathe?";
-    assert!(
-        harness.query_by_label_contains(line).is_some(),
-        "the offer names the lathe post (status: {})",
-        harness.state().state.status
-    );
-    // Bring the button into the scroll area's view before the press,
-    // as the pane's other deep rows are pressed.
-    harness.get_by_label("Switch post").scroll_to_me();
-    harness.run();
-    harness.get_by_label("Switch post").click();
-    harness.run();
-    harness.run();
-    assert_eq!(
-        posting::post_of(&harness.state().state.world),
-        PostRef::Named("Fanuc Lathe".to_owned()),
-        "the action switches the post through SelectPost (status: {})",
-        harness.state().state.status
-    );
-    assert!(
-        harness.query_by_label_contains("the current post serves").is_none(),
-        "a served machine retires the offer"
-    );
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
-    harness.run();
-    harness.run();
-    assert_eq!(
-        posting::post_of(&harness.state().state.world),
-        PostRef::Builtin,
-        "undo restores the mill post (status: {})",
-        harness.state().state.status
-    );
-    assert!(
-        harness.query_by_label_contains(line).is_some(),
-        "and the offer stands again over the mounted lathe"
-    );
-}
-
 mod clipboard_review_notes;
 
 mod dropdown_icon_rows;
@@ -5420,5 +5341,7 @@ mod kit_prompts;
 mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
+mod post_picker;
 mod stepdown_row;
 mod holder_tilt_row;
+mod post_offer;

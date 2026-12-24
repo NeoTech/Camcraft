@@ -214,7 +214,7 @@ impl Shell {
                 .map_err(|_| "viewport3d pipeline creation aborted".to_string())
         };
         let gpu_init::Bring { surface, adapter, device, queue, config, built: mut view } =
-            match gpu_init::bring_up(&window, &self.gpu_pick, self.gpu_want.as_deref(), build) {
+            match gpu_init::bring_up(&window, el.owned_display_handle(), &self.gpu_pick, self.gpu_want.as_deref(), build) {
                 Ok(b) => b,
                 Err(err) => {
                     refuse_dialog(&err);
@@ -318,6 +318,8 @@ fn refuse_dialog(err: &str) {
 
 impl Shell {
     fn shutdown(&mut self) {
+        // #7841: the panes as they stand open the next start.
+        super::workspace::keep_at_close(&mut self.state, &self.dock_state);
         // Surface/renderer first, window last (see the field-order note);
         // `state` (and its world) drops after all GPU objects.
         // #183: the MCP listener stops (and its thread is joined) first,

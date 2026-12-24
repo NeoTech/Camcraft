@@ -181,7 +181,7 @@ impl EditOperationParams {
         chamfer_pick_source_gate(world, &prev.src, &params)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
-        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.spot_to_refusal()).or_else(|| params.edge_follow_refusal()) {
+        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.spot_to_refusal()).or_else(|| params.edge_follow_refusal()).or_else(|| params.deep_peck_refusal(crate::units::of(world))).or_else(|| params.deep_peck_machine_refusal(crate::part_in_spindle::work_kind(world, prev.setup.as_deref()))) {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, prev.setup.as_deref(), &params)?;
@@ -195,8 +195,8 @@ impl EditOperationParams {
         super::gates::thread_gate(world, &params, &prev.tool)?;
         crate::operation::plasma_op::torch_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
         crate::operation::waterjet_op::sheet_leads_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
-        // #1489: the rest group's previous tool against the mounted one.
-        super::gates::rest_gate(world, &params, &prev.tool)?;
+        // #1489: the rest group's previous tool, #7434: the wall stock, against the mounted tool.
+        super::gates::rest_and_wall_gate(world, &params, &prev.tool)?;
         // #3631: a Slot width or wall stock edit that leaves the mounted
         // tool wider than the slot, by the #3475 door. Other edits keep
         // an older document editable.
@@ -210,9 +210,9 @@ impl EditOperationParams {
             slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
         }
         // #1531: a pattern edit meets the 3D Finish pattern law for the
-        // mounted tool.
-        if let (OpParams::Finish3D { pattern, .. }, OpParams::Finish3D { pattern: p0, .. }) = (&params, &prev.params)
-            && pattern != p0
+        // mounted tool; #8072: so does an edit of the stock to leave.
+        if let (OpParams::Finish3D { pattern, stock_to_leave, .. }, OpParams::Finish3D { pattern: p0, stock_to_leave: l0, .. }) = (&params, &prev.params)
+            && (pattern != p0 || stock_to_leave != l0)
             && let Some(msg) = crate::operation::finish3d_tool::door(world, &params, &prev.tool)
         {
             return Err(CommandError::Invalid(msg));
@@ -325,6 +325,8 @@ impl ChangeOperationKind {
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let mut params = operation::retype_params(&prev.params, kind);
+        // #7910: a Face made by the retype finishes at the part top too.
+        operation::seed_face_plane(world, prev.setup.as_deref(), &mut params);
         // #3475: a Slot made by the retype holds the op's own tool.
         if let Some(t) = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e)) {
             operation::seed_slot_for_tool(&mut params, t.diameter);

@@ -103,6 +103,7 @@ pub struct GenJob {
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
     /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
     pub(super) tap_pair: Option<super::tap_pair::TapPair>,
+    pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, // #6374: the bores of the callouts
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -132,10 +133,10 @@ pub struct GenJob {
     /// The tagged models' meshes beside their boxes (#339): the mesh
     /// law acquits what a box flagged and the real steel does not meet.
     pub(super) fixture_meshes: Vec<crate::fixture::MeshedFixture>,
-    /// The rotary axis line a rotary kind turns its part about, in the
-    /// world frame; None stands the machine-frame judgement down and the
-    /// fixed steel keeps the path-frame verdict (the conservative one).
-    pub(super) rotary_axis: Option<crate::verify::RotaryAxis>,
+    /// The rotary axis line a rotary kind turns its part about, in the world frame (None stands
+    /// the machine-frame judgement down: fixed steel keeps the path-frame verdict), and whether
+    /// the setup's machine posts that turn the short way (#8085, `fixture::a_turn_short_of`).
+    pub(super) rotary_axis: (Option<crate::verify::RotaryAxis>, bool),
     /// Whether `material` is a finished PART (a named model, or picks
     /// made only on models) rather than the setup's stock: the depth-
     /// aware verify judges the 2D kinds against its solid only then -
@@ -175,6 +176,11 @@ pub struct GenJob {
     /// #3100: what the setup's post declares about its first traverse
     /// (`first_traverse_posed::post_order`), read with the world here.
     pub(super) post_order: super::first_traverse_posed::PostOrder,
+    /// #7971 audit: why the posed first-traverse law refuses this op's
+    /// setup where it reads the turning chain
+    /// (`first_traverse_posed::chain_read_refusal`, read with the world
+    /// here), or None.
+    pub(super) posed_turn_refusal: Option<String>,
     /// #319: carried material outside the declared stock, said by name on
     /// the path once it exists (`carried_stock::Overhang::note`) - the post
     /// gate refuses when a feed move reaches it.
@@ -258,7 +264,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // after the heights resolve) exactly where the old head raised it -
     // the job's error-order law.
     let opframe = OpFrame::of(op);
-    let material = opframe.material_of(world, &op.src)?;
+    let mut material = opframe.material_of(world, &op.src)?;
     // #3452: whether this setup can say which end of the part is free.
     // The Part arm refuses with it where the side rule would decide.
     let part_off_side = matches!(op.params, OpParams::Part { .. })
@@ -267,18 +273,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let part_solid = part_solid_of(world, setup, &op.src, &material);
     // Setup stock, when it is not the source itself: the swarf column
     // around a smaller model (the head read at `generate` - same call).
-    let mut stock_facets = match &op.src {
-        SrcRef::Stock => None,
-        SrcRef::Entity(_) | SrcRef::Selection(_) => {
-            model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-                .and_then(|e| model::world_facets(world, &e))
-        }
-    };
-    let mut stock_aabb = model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max));
-    let mut stock_cover_allowance = super::contour_stock::allowance(world, setup);
-    let mut analytic_stock = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-        .and_then(|e| model::stock_def_of(world, &e))
-        .is_some_and(|s| matches!(s, crate::stock::StockShape::Box { .. } | crate::stock::StockShape::Cylinder { .. }));
+    let super::carried_stock::StockContext {
+        mut stock_facets,
+        mut stock_aabb,
+        mut stock_cover_allowance,
+        mut analytic_stock,
+    } = super::carried_stock::resolve_stock_context(world, setup, &op.src);
 
     // The height seam, refused by name before anything else (as the old
     // head refused it, `resolve_params` being the first fallible read
@@ -290,8 +290,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
-    // #6120: indexable mill safety guards (lead angle, APMX, plunge, ramp angle).
-    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?;
+    super::waterline_reach::check(&tool, &op.params)?; // #8136: no post between the rings
+    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?; // #6120: lead angle, APMX, plunge, ramp angle
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.
     let radial = super::radial_heights::resolve_radial(world, setup, Some(&op.src), &op.params)
@@ -457,6 +457,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
     if let Some((facets, aabb)) = carried.stock {
+        if matches!(op.src, SrcRef::Stock) {
+            material.facets = facets.clone();
+            material.top = aabb.1.z;
+        }
         stock_facets = Some(facets);
         stock_aabb = Some(aabb);
         analytic_stock = true;
@@ -627,6 +631,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         drills_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
+        thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params),
         is_mill,
         machine_kind,
         machine_rotaries,
@@ -638,7 +643,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         z_stroke,
         workholding,
         fixture_meshes,
-        rotary_axis,
+        rotary_axis: (rotary_axis, crate::fixture::a_turn_short_of(world, setup)),
         part_solid,
         around_part,
         keep_parts,
@@ -650,10 +655,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         spindle_note,
         part_off_side,
         post_order: super::first_traverse_posed::post_order(world, setup, &op.params),
+        posed_turn_refusal: super::first_traverse_posed::chain_read_refusal(world, setup, &op.params),
         carried_overhang,
-        wire,
-        wire_ruled,
-        wire_sketch,
+        wire, wire_ruled, wire_sketch,
         sinker_gap,
         has_marking_head: crate::machine::of_setup(world, setup).1.map(|m| m.marking_head.is_some()),
         sinker_pass,

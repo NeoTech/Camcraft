@@ -274,14 +274,15 @@ fn a_part_raised_in_its_setup_reads_its_raised_top() {
     assert_eq!(got, FinishPlane { face_z: 12.0, stock_top: Some(23.0), removal: Some(11.0) });
 }
 
-/// After this 30 degree turn Setup2 holds no stock, so the plane stands
-/// without a stock top or a removal - never one read from Setup1's stock.
+/// After this 30 degree turn about Z Setup2 starts from Setup1's stock
+/// turned (#5435): its top stands 2 higher, as the part does, and the
+/// removal is the same 11.
 #[test]
 fn a_part_turned_and_moved_in_its_setup_keeps_its_plane() {
     let turned = Location { pos: Point3::new(5.0, 5.0, 2.0), rot: quat_from_axis_angle(2, 30f64.to_radians()) };
     let got = in_setup(turned, |w| top(w, "block")).expect("a plane");
     assert!((got.face_z - 11.0).abs() < 1e-9, "{got:?}");
-    assert_eq!((got.stock_top, got.removal), (None, None), "{got:?}");
+    assert_eq!((got.stock_top, got.removal), (Some(22.0), Some(11.0)), "{got:?}");
 }
 
 #[test]
@@ -313,9 +314,10 @@ fn whole_source_empty_picks_and_other_kinds_name_their_reason() {
 }
 
 /// Pin: the proposal is data only. A new Face on a picked face still
-/// seeds its Cut Z at the stock top, and asking changes no operation.
+/// seeds its Cut Z as a reference (the part top, #7910; not the picked
+/// height as a number), and asking changes no operation.
 #[test]
-fn a_new_face_keeps_the_stock_top_cut_and_asking_changes_nothing() {
+fn a_new_face_keeps_its_seeded_cut_and_asking_changes_nothing() {
     let (world, mut h) = world_with(true);
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
@@ -328,7 +330,7 @@ fn a_new_face_keeps_the_stock_top_cut_and_asking_changes_nothing() {
     };
     let before = read();
     let OpParams::Face { cut_z, .. } = &before else { panic!("a Face") };
-    assert_eq!(*cut_z, Height::of(R::TopOfStock, 0.0));
+    assert_eq!(*cut_z, Height::of(R::TopOfModel, 0.0));
     let got = finish_plane(&world, None, &src, &before).expect("a plane");
     assert_eq!(got.face_z, 9.0);
     assert_eq!(read(), before);

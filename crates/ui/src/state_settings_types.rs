@@ -27,6 +27,8 @@ pub(crate) struct SettingValues {
     pub(crate) debug_op_graph: bool,
     pub(crate) viewport_toolbar: Option<Vec<String>>,
     pub(crate) mouse_mapping: Option<String>,
+    /// #7558: the wheel and zoom settings.
+    pub(crate) wheel: camcraft_app::prefs::WheelPrefs,
     pub(crate) cadmpeg: Option<Option<String>>,
 }
 

@@ -97,6 +97,7 @@ mod tool_rename;
 pub use tool_rename::RenameDraft;
 #[path = "state_tool_drafts.rs"]
 mod tool_drafts;
+pub use tool_drafts::LeaveEditor;
 pub use tool_library_dialog::{
     EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolEditorTab, ToolLibraryView, ToolSource,
 };
@@ -137,7 +138,7 @@ pub use component_views::{
 pub(crate) use component_views::innermost_overhang;
 #[path = "state_tool_list.rs"]
 mod tool_list;
-pub use tool_list::{ListBuilds, ToolHits, ToolListCache, ToolRow};
+pub use tool_list::{HolderKind, ListBuilds, RowHolder, ToolHits, ToolListCache, ToolRow};
 #[path = "state_guided_tool.rs"]
 pub(crate) mod guided_tool;
 #[path = "state_setup_mount.rs"]
@@ -1305,11 +1306,11 @@ pub struct State {
     /// A failed Windows hook or the OpenGL fallback keeps the system frame.
     pub custom_titlebar: bool,
     /// M2.3 program material sim: None while the Deviate cell is dark,
-    /// `Some` while its sheet paints the stock's place. Frozen evidence
-    /// of one program state, exactly like [`PostView`]'s text - never a
-    /// command, never saved, retired by a document switch; an edit does
-    /// not silently re-run it, re-arming re-judges.
+    /// `Some` while its sheet paints the stock's place. Frozen evidence of one
+    /// program state, like [`PostView`]'s text: never a command, never saved,
+    /// retired by a document switch; only re-arming re-judges an edit.
     pub program_sim: Option<camcraft_app::stock_sim::ProgramSim>,
+    pub(crate) play_elsewhere: bool, // #8304: the view shows another setup than the active one (`play_setup`)
     /// M7.2 B3b: the program walked through the field arm, for the
     /// traced viewport stock. `None` until a GPU-backed frame asks for
     /// it (`actions::ensure_field_view`), then the view or its refusal -
@@ -1418,6 +1419,8 @@ pub struct State {
     pub viewport_toolbar: Option<Vec<String>>,
     /// #7549: the mouse mapping's id (`nav_presets`); `None` is the default.
     pub mouse_mapping: Option<String>,
+    /// #7558: the mouse wheel and zoom settings (Settings > Navigation).
+    pub wheel: camcraft_app::prefs::WheelPrefs,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
@@ -1683,6 +1686,8 @@ pub struct State {
     pub post_dialog: Option<crate::egui_app::post_dialog::PostDialogState>,
     /// #6571: the Post process window - `None` closed, `Some(setup)` open (view state, never saved).
     pub post_window: Option<String>,
+    /// #6571: the Post process window's Library page (view state).
+    pub post_pane: crate::egui_app::post_process_window::pane::PostPane,
     /// Remembered desktop Post dialog output folder for this document (#258).
     pub post_last_dir: Option<PathBuf>,
     /// Remembered Post dialog output file name (#258).
@@ -1690,13 +1695,10 @@ pub struct State {
     /// The Machines pane's view state (#287): the cached catalogue and the selected row.
     /// Ephemeral like the dock itself - browsing a machine is not a command; assigning one will be.
     pub machines_pane: crate::egui_app::machines_pane::MachinesPane,
-    /// M6.1 C's resolution furniture (never a command, never saved -
-    /// the camera's law): the parse cache for `File` themes, the
-    /// discovered theme files behind the switcher's rows, and the last
-    /// reference the tokens were resolved for - the guard that keeps
-    /// resolve/refuse work off the per-frame path. The live table
-    /// itself is `theme::current()`'s cell; the key here only says
-    /// whether that cell still matches the document.
+    /// M6.1 C's resolution furniture (never a command, never saved): the parse cache for `File`
+    /// themes, the theme files behind the switcher, and the last reference the tokens were resolved
+    /// for - the guard that keeps resolve/refuse work off the per-frame path. The live table is
+    /// `theme::current()`'s cell; the key only says whether that cell still matches the document.
     pub(crate) theme_cache: theme_files::Cache,
     pub(crate) theme_paths: Vec<PathBuf>,
     theme_key: ThemeRef,
@@ -1845,23 +1847,6 @@ impl State {
             }
             None => self.tool_ui.exists = false,
         }
-    }
-
-    /// Dismiss the current properties page without changing the document.
-    /// Clear selection so pane_target cannot reopen a selected operation.
-    pub(crate) fn close_property_editor(&mut self) {
-        self.ui_target = UiTarget::None;
-        self.new_tool_form = false;
-        self.pending.push_back(CommandKind::Select(None));
-        self.op_ui.name.clear();
-        self.op_synced = (String::new(), self.doc_version);
-        self.boundary_pick = None;
-        self.boundary_view.shown = false;
-        crate::start_exit_pick::disarm(self);
-        crate::hole_pick::disarm(self);
-        self.op_ui.picks = Default::default();
-        self.rename_draft = None;
-        self.close_model_group_editors();
     }
 
     pub(crate) fn close_operation_editor(&mut self, name: &str) {

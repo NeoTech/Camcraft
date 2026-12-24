@@ -1,6 +1,6 @@
 //! Implements the finish stage (stage 7, #4895 step a6, design `docs/design/path-kernel-k0-rev3.md` 4.5 and 5.3; `docs/decisions/4895-leave-bound.md`, `docs/decisions/4895-convex-corner-place.md`, `docs/decisions/4895-finish-leads.md`, `docs/decisions/4895-a6-leave-finish.md`): for each wall loop one closed lap at the tool radius from the finished wall (leave 0) with a tangent lead in and a tangent lead out that rises by the lift, after the leave bounds of the clearing are shown (the contour-parallel finish pass of Held, On the Computational Geometry of Pocket Machining, 1991; tangent arc leads as in Smid, CNC Programming Handbook, 2003).
 //!
-//! - The laps are the loops of the cutter-centre area at leave 0, in the
+//! - The laps are the wall loops of the cutter-centre area at leave 0, in the
 //!   direction of the loop (its interior on the left): the outer wall
 //!   counter-clockwise, an island clockwise (climb with M3). The outer laps
 //!   come first, then the islands; each lap starts at the edge middle
@@ -24,11 +24,11 @@ mod leave;
 use crate::boundary::CornerPlace;
 use crate::region::KernelRegion;
 use crate::verdict::{Refusal, Stage, Verdict};
-use crate::{KERNEL_TOL, Point2, Region, finite, region_finite};
+use crate::{KERNEL_TOL, Loop, Point2, Region, finite, region_finite};
 use grid::Grid;
 use leave::{Bounds, Fail, Worst};
 
-pub use lead::{LEAD_OUT_SWEEP, LeadKind};
+pub use lead::{LEAD_OUT_SWEEP, LeadKind, straight};
 pub use leave::LEAVE_LOW_MARGIN;
 
 /// Refusal reason: no tangent lead fits in cleared material (4.5).
@@ -75,7 +75,7 @@ pub struct LeadIn {
 /// The lead out of the lap: its radius (a straight one: its length), sweep (rad) and lift.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LeadOut {
-    straight: bool,
+    kind: LeadKind,
     radius: f64,
     sweep: f64,
     lift: f64,
@@ -114,12 +114,12 @@ impl LeadOut {
     /// Refused ([`BAD_FINISH_INPUT`]) as [`LeadIn::new`], and for a lift
     /// below 0, not finite or above 1e12.
     pub fn new(radius: f64, sweep: f64, lift: f64) -> Result<Self, Refusal> {
-        (length_ok(radius, false) && sweep_ok(sweep) && length_ok(lift, true)).then_some(Self { straight: false, radius, sweep, lift }).ok_or_else(bad)
+        (length_ok(radius, false) && sweep_ok(sweep) && length_ok(lift, true)).then_some(Self { kind: LeadKind::Arc, radius, sweep, lift }).ok_or_else(bad)
     }
 
     /// The straight lead out of `length` that rises by `lift`; refused as [`LeadOut::new`].
     pub fn line(length: f64, lift: f64) -> Result<Self, Refusal> {
-        Self::new(length, std::f64::consts::FRAC_PI_2, lift).map(|o| Self { straight: true, ..o })
+        Self::new(length, std::f64::consts::FRAC_PI_2, lift).map(|o| Self { kind: LeadKind::Line, ..o })
     }
 }
 
@@ -289,7 +289,9 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     if cuts.iter().map(Vec::len).sum::<usize>() > MAX_FINISH_READS {
         return Err(refused(Stage::Finish, FINISH_TOO_LONG, None));
     }
-    let loops = leave::closed(center);
+    // #7775: the laps are the part walls; a loop on the stock outline is no wall.
+    let walls: Vec<&Loop> = center.loops().iter().filter(|l| !p.stock_edge().contains(l)).collect();
+    let loops = leave::closed(walls.iter().copied());
     let mut bounds = Bounds { base: leave + FINISH_FIT_TOL, places: Vec::with_capacity(places.len()) };
     for pl in places {
         let corner = leave::lap_corner(pl, leave).filter(|c| loops.iter().flatten().any(|v| (v.x - c.x).hypot(v.y - c.y) <= tol));
@@ -304,7 +306,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     let (fine, mut w) = (tol / 8.0, Worst::default());
     // The swept region: its edge lies on the clearing cuts.
     let near_cut = Bounds { base: tol, places: Vec::new() };
-    for l in leave::closed(swept) {
+    for l in leave::closed(swept.loops()) {
         leave::scan(&l, &|q| grid.dist(q), &near_cut, fine, MAX_FINISH_READS, &mut w).map_err(fail(FINISH_SWEPT_NOT_CUT))?;
     }
     // The lower bound: each clearing cut keeps the leave from the laps.
@@ -329,7 +331,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     }
     let mut from =
         cuts.iter().rev().find_map(|c| c.last().copied()).or_else(|| loops.first().and_then(|l| l.first().copied())).unwrap_or(Point2::new(0.0, 0.0));
-    let order = center.loops().iter().filter(|l| l.is_ccw()).chain(center.loops().iter().filter(|l| !l.is_ccw()));
+    let order = walls.iter().filter(|l| l.is_ccw()).chain(walls.iter().filter(|l| !l.is_ccw()));
     let (mut laps, reach) = (Vec::new(), lap.tool().radius());
     for l in order {
         let lp = l.points();
@@ -338,7 +340,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
             return Err(refused(Stage::Finish, FINISH_OVERLAP_LONG, lp.first().copied()));
         }
         let fit = one_lap(lp, from, input, &room, &rest, &bounds, fine, &mut w)?;
-        let no_lead = if input.lead_in.kind == LeadKind::Line { FINISH_NO_LINE_LEAD } else { FINISH_NO_LEAD };
+        let no_lead = if matches!(input.lead_in.kind, LeadKind::Line | LeadKind::Along) { FINISH_NO_LINE_LEAD } else { FINISH_NO_LEAD };
         let lap = fit.ok_or_else(|| refused(Stage::Finish, no_lead, lap::starts(lp, from, 2.0 * tol).first().map(|&i| lp[i])))?;
         from = lap.lead_out.last().map_or(from, |q| q.0);
         laps.push(FinishLap { island: !l.is_ccw(), plunge: lap.lead_in.first().copied().filter(|q| swept.contains(*q) && grid.dist(*q) <= reach), ..lap });
@@ -365,7 +367,7 @@ fn one_lap(
         let Some(walk) = lap::walk(lp, i, input.overlap) else { continue };
         let lead_in = lead::lead_in(li.kind, li.radius, li.sweep, walk.start, walk.t_start);
         let end = walk.pts.last().copied().unwrap_or(walk.start);
-        let lead_out = lead::lead_out(lo.straight, lo.radius, lo.sweep, lo.lift, end, walk.t_end);
+        let lead_out = lead::lead_out(lo.kind, lo.radius, lo.sweep, lo.lift, end, walk.t_end);
         let out_xy: Vec<Point2> = lead_out.iter().map(|q| q.0).collect();
         if !inside(room, &lead_in)? || !inside(room, &out_xy)? {
             continue;
@@ -386,6 +388,9 @@ fn one_lap(
 
 /// True when the polyline stays in `room` (no piece outside longer than the kernel tolerance).
 fn inside(room: &Region, pts: &[Point2]) -> Result<bool, FinishRefusal> {
+    if let [q] = pts {
+        return Ok(room.contains(*q));
+    }
     let out = room.clip_polyline(pts, false).map_err(|_| refused(Stage::Finish, FINISH_GEOMETRY, None))?;
     Ok(out.iter().all(|s| s.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum::<f64>() <= KERNEL_TOL))
 }

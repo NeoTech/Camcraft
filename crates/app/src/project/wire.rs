@@ -119,6 +119,7 @@ pub fn collect(world: &World) -> ProjectFile {
                     fixed: d.fixed,
                     vise: d.vise.as_ref().and_then(super::fixture_keys::vise_value),
                     accessory: d.accessory.as_ref().and_then(super::fixture_keys::accessory_value),
+                    hangs: d.hangs.as_ref().and_then(|h| serde_json::to_value(h).ok()),
                     plate: super::plate_dto::plate_value(&d.plate),
                     on_plate: super::plate_dto::on_plate_value(&d.plate),
                     mod_jaw: super::modvise_dto::value(d.mod_jaw.as_ref()),
@@ -210,6 +211,8 @@ pub fn collect(world: &World) -> ProjectFile {
                 brep_faces: kind.is_none().then(|| super::brep_faces_dto::collect(world, &entity)).flatten(),
                 modeled_threads: kind.is_none().then(|| super::modeled_threads_dto::collect(world, &entity)).flatten(),
                 kind,
+                copied_stock: model::is_stock(world, &entity)
+                    && entity.entity_view(world).has(crate::schema::CopiedStock),
                 raw_stock_only: mark.is_some(),
                 raw_stock_print: mark.as_ref().map(crate::stock_print::to_text),
                 stock_material: model::is_stock(world, &entity)
@@ -297,6 +300,10 @@ pub fn collect(world: &World) -> ProjectFile {
             Some(&crate::posting::document_post_of(world)),
             crate::post_source::document(world),
         ),
+        fixture_clearance_threshold: {
+            let t = crate::fixture_clearance::stored_thresholds(world);
+            (!t.is_empty()).then_some(t)
+        },
         post: match crate::posting::document_post_of(world) {
             crate::schema::PostRef::Builtin => None,
             crate::schema::PostRef::Named(name) => Some(PostDto::Named(name)),
@@ -340,7 +347,7 @@ pub fn load(world: &World, path: &Path) -> Result<(), ProjectError> {
 
 /// [`load`], returning the load notes ([`open_noted`]).
 pub fn load_noted(world: &World, path: &Path) -> Result<Vec<String>, ProjectError> {
-    let text = std::fs::read_to_string(path).inspect_err(|e| {
+    let text = crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_PROJECT_BYTES).inspect_err(|e| {
         tracing::warn!(file = %crate::logging::file_name(path), "project not opened: {e}");
     })?;
     match open_noted(world, &text) {
@@ -372,7 +379,7 @@ pub fn apply_noted(world: &World, file: ProjectFile) -> Result<Vec<String>, Proj
     let notes = check_and_apply(world, file)?;
     // #321: the carried-body cache is freed with the document it served.
     // A refused load did not replace that document (#7822), so the cache stays.
-    crate::rest::clear_carried_cache();
+    crate::rest::clear_carried_cache(); crate::held_stock::clear();
     for n in &notes {
         tracing::warn!("project load note: {n}");
     }

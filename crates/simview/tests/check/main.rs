@@ -9,12 +9,23 @@ mod cl_cmd;
 mod exits;
 mod findings;
 mod g10_frame;
+// #2588: `--job`.
+mod job;
+mod job_drill;
+mod job_project;
+mod job_shapes;
 mod linuxcnc_dialect;
 // #4124: the shipped machine files that nest their head under Z.
 mod shipped_nested;
 // #3641: a `.mch` that states a URDF machine model.
 mod urdf;
 mod urdf_mill;
+// #2587: what the window shows, and (feature `window`) the window itself.
+mod viewer;
+#[cfg(feature = "window")]
+mod window;
+#[cfg(feature = "window")]
+mod window_contrast;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

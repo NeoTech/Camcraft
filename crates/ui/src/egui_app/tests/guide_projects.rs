@@ -227,7 +227,7 @@ pub(super) fn build_3d_world() -> World {
         // #7769: 0.08 mm left the finish 0.06 mm into the model, and the
         // program gate (0.01 mm) refused the guide. 0.01 mm posts.
         pattern: FinishPattern::Parallel, direction_angle: 0.0, stepover: Some(2.0), tolerance: 0.01,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: top_clr, retract_z: Some(ret_z),
         top_z: Height::of(HeightReference::TopOfModel, 0.0),
         bottom_z: Height::of(HeightReference::BottomOfModel, 0.0),
@@ -274,8 +274,8 @@ pub(super) fn build_multiaxis_world() -> World {
         holes: Default::default(), blend_turns: false, blend_radius: None,
         // Preserve the persisted legacy basis of this documented unsafe example.
         tilt: Some(Tilt { basis_version: 0, a_deg: 0.0, b_deg: 20.0, origin: [100.0, 0.0, 20.0] }),
-        stepover: 3.5, clearance_z: Height::fixed(30.0), cut_z: Height::fixed(18.0),
-        top_z: Some(Height::fixed(21.0)), stepdown: Some(1.5),
+        stepover: 3.5, clearance_z: Height::fixed(34.0), cut_z: Height::fixed(18.0),
+        top_z: Some(Height::fixed(30.0)), stepdown: Some(1.5),
         feed: 900.0, plunge_feed: 200.0, climb: true,
         picks: Default::default(),
     });

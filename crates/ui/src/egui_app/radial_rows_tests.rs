@@ -70,6 +70,7 @@ fn opened_with_stock(stock: bool) -> State {
     state.history.execute(&state.world, AddTool::new(&state.world, "BN-0600", bn).expect("tool"));
     state.history.execute(&state.world, ImportModel::from_mesh("bar", Mesh::from_facets(turned_bar(16, 3.0))));
     let params = OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         chord_tolerance: None,
         tolerance: 0.02,
         stepover: Some(0.5),
@@ -95,6 +96,8 @@ fn opened_with_stock(stock: bool) -> State {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     state.history.execute(
         &state.world,

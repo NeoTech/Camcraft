@@ -49,6 +49,7 @@ mod external_child;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod external_client;
 mod features;
+mod fixture_clearance_tools;
 mod fixture_profile_tools;
 mod fixture_fixed_tools;
 mod fixture_tools;
@@ -132,12 +133,15 @@ mod accessory_tools;
 mod plate_tools;
 mod modvise_tools;
 // #547: a sinker electrode generated from a cavity's picked faces.
+mod sim_job_tools;
 mod sinker_tools;
 mod units_tools;
+// #8180: the session's planner choice, v1 or v2.
+mod planner_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod op_thread_notes;
+mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod replace_threads; mod op_thread_notes;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;
@@ -156,6 +160,8 @@ mod sheet_job_tools;
 mod tool_catalog_tools;
 // #4590: the sheet job report.
 mod sheet_report_tools;
+// #7284: the stateless nest_sheet layout over the geometry nesting solver.
+mod nest_sheet_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
 mod setup_sheet_pdf_tools;
@@ -179,6 +185,8 @@ mod holder_shape_tools;
 // #4389: holder files.
 mod holder_file_tools;
 mod convert_tools;
+#[cfg(test)]
+mod session_env_tests;
 
 // #183: the same tool table served live from inside the GUI, over a
 // loopback socket, against the app's own document and History.
@@ -188,8 +196,9 @@ pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
 pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
-    answer_live, answer_live_with, busy_post_refusal, requires_approval, ApprovedCall, GateKind, LiveAnswer,
-    LiveGate, LiveOptions, start_live_generate, LiveGenerate, LiveStart,
+    answer_live, answer_live_with, approval_dialog_title, busy_post_refusal, requires_approval,
+    ApprovedCall, GateKind, LiveAnswer, LiveGate, LiveOptions, start_live_generate, LiveGenerate,
+    LiveStart,
 };
 pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call_from_script as call;

@@ -31,7 +31,7 @@ pub(crate) use icon_cache::{IconPaint, IconSet};
 /// names the kit asks for. They are not textures of this set: their SVG
 /// masters (Tabler geometry, assets/ui/LICENSES.md) are in
 /// `layout/kit_icons.rs`, and `ensure_kit_icons` installs them into the kit.
-pub(crate) const KIT_GLYPHS: [&str; 23] = [
+pub(crate) const KIT_GLYPHS: [&str; 24] = [
     "chevron",
     "chevron_right",
     "home",
@@ -58,6 +58,7 @@ pub(crate) const KIT_GLYPHS: [&str; 23] = [
     // #6570: the library's star, off and on.
     "star",
     "star_filled",
+    "plus",
 ];
 pub(crate) use super::layout::ensure_kit_icons;
 

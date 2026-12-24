@@ -119,66 +119,12 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
-/// One cached control-compensated span: the engage / cancel move
-/// indices, the side, the register's radius, and the programmed
-/// moves the post writes in place of the centre ones - written
-/// exact, as `MoveDto` writes every coordinate (#5790), so a span
-/// round-trips byte-identically with its moves.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct CompSpanDto {
-    pub side: CompSideDto,
-    pub radius: f64,
-    /// Wear compensation (#38): written only when on; absent is the
-    /// control variant, every cache before the option.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub wear: bool,
-    pub first: u64,
-    pub last: u64,
-    pub programmed: Vec<MoveDto>,
-}
+#[path = "comp_dto.rs"]
+mod comp_dto;
+pub use comp_dto::{CompSideDto, CompSpanDto};
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum CompSideDto {
-    Left,
-    Right,
-}
-
-impl CompSpanDto {
-    fn from_span(c: &crate::cl::CompSpan) -> Self {
-        CompSpanDto {
-            side: match c.side {
-                crate::cl::CompSide::Left => CompSideDto::Left,
-                crate::cl::CompSide::Right => CompSideDto::Right,
-            },
-            radius: c.radius,
-            wear: c.wear,
-            first: c.first as u64,
-            last: c.last as u64,
-            programmed: c.programmed.iter().map(MoveDto::from_move).collect(),
-        }
-    }
-
-    fn to_span(&self) -> crate::cl::CompSpan {
-        crate::cl::CompSpan {
-            side: match self.side {
-                CompSideDto::Left => crate::cl::CompSide::Left,
-                CompSideDto::Right => crate::cl::CompSide::Right,
-            },
-            radius: self.radius,
-            wear: self.wear,
-            first: usize::try_from(self.first).unwrap_or(usize::MAX),
-            last: usize::try_from(self.last).unwrap_or(usize::MAX),
-            programmed: self.programmed.iter().map(|m| m.to_move()).collect(),
-        }
-    }
-}
-
-/// One cached cycle: the post's source of truth for a hole, stored beside
-/// (not instead of) the moves it expands to. Floats are written exact,
-/// as `MoveDto` writes its coordinates (#5790), so a cycle round-trips
-/// byte-identically and stays bit-exact with its moves' depths - what the
-/// agreement law pins.
+/// One cached cycle: the post's source of truth for a hole, stored beside (not instead of) the moves it expands to.
+/// Floats are written exact, as `MoveDto` writes its coordinates (#5790): a cycle round-trips byte-identically and stays bit-exact with its moves' depths.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct CycleDto {
     pub kind: CycleKindDto,
@@ -189,6 +135,8 @@ pub struct CycleDto {
     pub peck: f64,
     pub dwell: f64,
     pub first_move: u64,
+    /// #4095 (v108): the deep-hole pecking numbers that made this chain; absent for every other cycle.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub deep: Option<super::deep_peck_dto::DeepPeckDto>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -229,7 +177,7 @@ impl CycleDto {
             entry_z: c.entry_z,
             peck: c.peck,
             dwell: c.dwell,
-            first_move: c.first_move as u64,
+            first_move: c.first_move as u64, deep: c.deep.as_ref().map(Into::into),
         }
     }
 
@@ -253,7 +201,7 @@ impl CycleDto {
             entry_z: self.entry_z,
             peck: self.peck,
             dwell: self.dwell,
-            first_move: usize::try_from(self.first_move).unwrap_or(usize::MAX),
+            first_move: usize::try_from(self.first_move).unwrap_or(usize::MAX), deep: self.deep.as_ref().map(Into::into),
         }
     }
 }
@@ -417,9 +365,7 @@ pub struct FixtureDto {
     /// note, never a failed load (#812, `fixture_keys`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vise: Option<serde_json::Value>,
-    /// A fixture plate's grid (#819); absent - not a plate. Kept as raw
-    /// JSON so a key this build can't read is dropped and logged on
-    /// load, never a failed load (#812).
+    /// A fixture plate's grid (#819); absent - not a plate. Same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plate: Option<serde_json::Value>,
     /// Where this fixture stands on a plate (#819); same lenient read.
@@ -428,13 +374,15 @@ pub struct FixtureDto {
     /// A mod-vise jaw block's parameters (#820); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mod_jaw: Option<serde_json::Value>,
-    /// A built-in accessory's kind and dimensions (#789); absent - not
-    /// one. Same lenient read.
+    /// A built-in accessory's kind and dimensions (#789). Same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<serde_json::Value>,
     /// Editable 2D profile (spun / extruded, #744); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<serde_json::Value>,
+    /// #8305: the word that the part hangs in the jaws; an older build ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hangs: Option<serde_json::Value>,
 }
 
 /// An operation as files hold it: definition, the stamp the last generate
@@ -704,6 +652,10 @@ pub struct EntityDto {
     /// Stock parameters; present exactly when `kind == Some(Stock)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockDto>,
+    /// #7741: additive (no version step): true on a setup stock cloned by
+    /// `CreateSetup` before any explicit `SetStock` on that setup.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copied_stock: bool,
     /// #1094: a from-model stock's source model is raw stock only, not
     /// judged as the part. Absent is false - every older file judges it,
     /// and an older reader that drops the key judges more, never less.

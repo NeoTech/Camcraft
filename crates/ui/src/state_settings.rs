@@ -131,6 +131,7 @@ impl State {
             debug_op_graph: self.debug_op_graph,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
+            wheel: self.wheel.clone(),
             cadmpeg: self.prefs_hold.cadmpeg.clone(),
         }
     }
@@ -176,7 +177,7 @@ impl State {
                 v.debug_v2_paths,
                 v.debug_op_graph,
             );
-            (v.icon_appearance, flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone())
+            (v.icon_appearance, flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone())
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -199,6 +200,7 @@ impl State {
         }
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
         self.mouse_mapping.clone_from(&s.mouse_mapping);
+        self.wheel.clone_from(&s.wheel);
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
         self.restore_cadmpeg_file(snapshot);
         if prefs_changed {

@@ -156,6 +156,7 @@ fn browser_operation_icon_gets_a_nine_pixel_badge_with_eight_pixel_offset() {
             icon: Some(Icon::Contour),
             state,
             live: None,
+            mark: None,
             selected: false,
             hidden: false,
             depth: 1,

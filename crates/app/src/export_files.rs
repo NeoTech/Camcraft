@@ -59,6 +59,7 @@ pub fn export_sheet_report_to(world: &World, setup: Option<&str>, path: &Path) -
 /// number of holders written. A document with no user holder is refused.
 pub fn export_holders_to(world: &World, path: &Path) -> Result<usize, String> {
     let text = crate::commands::export_holders(world)?;
+    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_LIBRARY_BYTES).map_err(|e| e.to_string())?;
     write_to(path, text)?;
     Ok(crate::commands::holder_file::user_holders(world).len())
 }
@@ -73,13 +74,6 @@ pub fn fixture_dxf(world: &World, name: &str) -> Result<(FixtureProfile, String)
         .ok_or_else(|| format!("fixture '{name}' has no editable profile to export as DXF"))?;
     let dxf = profile.to_dxf()?;
     Ok((profile, dxf))
-}
-
-/// Write fixture `name`'s profile to `path` as DXF; the DXF text.
-pub fn export_fixture_dxf_to(world: &World, name: &str, path: &Path) -> Result<String, String> {
-    let (_profile, dxf) = fixture_dxf(world, name)?;
-    write_to(path, &dxf)?;
-    Ok(dxf)
 }
 
 #[cfg(test)]
@@ -122,9 +116,7 @@ mod tests {
         assert!(export_holders_to(&world, &holders).is_err(), "no user holder is refused");
         assert!(!holders.exists(), "a refused export writes no file");
 
-        let dxf = scratch("ghost.dxf");
-        let err = export_fixture_dxf_to(&world, "Ghost", &dxf).expect_err("unknown fixture");
+        let err = fixture_dxf(&world, "Ghost").expect_err("unknown fixture");
         assert!(err.contains("Ghost"), "{err}");
-        assert!(!dxf.exists());
     }
 }

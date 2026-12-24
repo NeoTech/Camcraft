@@ -8,6 +8,7 @@
 
 mod convert;
 mod load;
+mod plan;
 mod schema;
 
 use std::collections::BTreeMap;
@@ -20,8 +21,9 @@ use crate::fixture::FixtureBox;
 use crate::fixture_mesh::{FixtureMesh, MeshError};
 use crate::geometry::Triangle;
 
+pub use plan::{write_plan, PlanManifest, PlanManifestOp, PlanOpSource, PlannedOp, PLAN_DIR};
 pub use schema::{
-    AabbMm, AnalyticStock, AnalyticStockShape, BundleHolder, BundleTool, FixtureStatus,
+    AabbMm, AnalyticStock, AnalyticStockShape, BundleHolder, BundleTool, BundleToolKind, FixtureStatus,
     HolderSegment, LengthUnit, StockSource, WcsFrame, BUNDLE_SCHEMA, MM_PER_INCH,
 };
 use convert::{build_provenance, convert_tools, convert_wcs_frames};
@@ -108,6 +110,8 @@ pub struct LoadedFixture {
     pub provenance: String,
     pub provenances: Vec<String>,
     pub triangle_count: usize,
+    /// The facets as the file states them.
+    pub triangles: Arc<[Triangle]>,
     pub aabb: FixtureBox,
     pub geometry: FixtureGeometry,
 }
@@ -175,6 +179,8 @@ pub struct SimBundle {
     pub stock: LoadedStock,
     pub workholding: Vec<LoadedFixture>,
     pub toolpath: LoadedToolpath,
+    /// The planned operations in program order ([`PlannedOp`], setup frame).
+    pub plan: Option<Vec<PlannedOp>>,
     pub provenance: BundleProvenance,
 }
 
@@ -225,7 +231,7 @@ impl SimBundle {
                 "top_z_mm": a.top_z_mm,
             }),
         };
-        json!({
+        let mut summary = json!({
             "schema": self.provenance.schema,
             "units": "mm",
             "source_units": self.provenance.source_units.as_str(),
@@ -255,8 +261,26 @@ impl SimBundle {
             "skips_count": self.provenance.skips.len(),
             "unresolved_external_files": self.provenance.unresolved_external_files,
             "failures": self.provenance.failures,
-        })
-        .to_string()
+        });
+        // A bundle without a plan keeps its summary as it was.
+        if let Some(plan) = &self.plan {
+            summary["plan"] = plan
+                .iter()
+                .map(|op| {
+                    json!({
+                        "name": op.name,
+                        "tool_number": op.tool_number,
+                        "work_offset": op.work_offset,
+                        "clearance_z_mm": op.clearance_z_mm,
+                        "retract_z_mm": op.retract_z_mm,
+                        "file": op.file,
+                        "bytes": op.bytes,
+                        "moves": op.toolpath.len(),
+                    })
+                })
+                .collect();
+        }
+        summary.to_string()
     }
 }
 
@@ -309,6 +333,18 @@ pub fn load_bundle(dir: &Path) -> Result<SimBundle, SimBundleError> {
     let (workholding, listed_wh) = load_workholding(dir, &manifest.workholding, &mut warnings)?;
     let unlisted_wh = scan_unlisted_workholding(dir, &listed_wh, &mut warnings)?;
     let toolpath = load_toolpath(dir, &manifest)?;
+    // The plan's coordinates are stated in the setup frame and no other.
+    if manifest.plan.is_some() && manifest.frame.as_deref() != Some("setup") {
+        return Err(SimBundleError::InvalidField {
+            label: "plan".to_owned(),
+            reason: format!("needs the manifest frame \"setup\" (got {:?})", manifest.frame.as_deref().unwrap_or("<missing>")),
+        });
+    }
+    let plan = manifest
+        .plan
+        .as_ref()
+        .map(|p| plan::load_plan(dir, p, &tools, &wcs_frames))
+        .transpose()?;
 
     let provenance = build_provenance(
         schema_name,
@@ -329,6 +365,7 @@ pub fn load_bundle(dir: &Path) -> Result<SimBundle, SimBundleError> {
         stock,
         workholding,
         toolpath,
+        plan,
         provenance,
     })
 }

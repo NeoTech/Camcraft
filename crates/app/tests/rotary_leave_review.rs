@@ -134,6 +134,7 @@ fn a_stated_band_holds_the_cut_with_the_allowance() {
     h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 20.4, height: 60.0 }, loc).expect("bar stock"));
     h.execute(&world, ImportModel::from_mesh("key", Mesh::from_facets(keyed_bar())));
     let band = |s: f64| OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         stepover: Some(1.5),
@@ -154,6 +155,8 @@ fn a_stated_band_holds_the_cut_with_the_allowance() {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: s,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("key".into()), band(0.0)).expect("create"));
     for s in [0.0, 0.5] {

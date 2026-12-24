@@ -12,6 +12,10 @@
 use super::*;
 use camcraft_app::geometry::{Mesh, Triangle};
 
+// #8063: an include that limits nothing leaves the path of a 3D Finish alone.
+#[path = "finish3d_include.rs"]
+mod finish3d_include;
+
 /// The catalog ball, 3 mm across.
 const BALL: &str = "BN-0300";
 const BALL_R: f64 = 1.5;
@@ -90,7 +94,7 @@ fn finish(src: SrcRef) -> Operation {
         stepover: Some(0.5),
         tolerance: 0.05,
         // #4627: Auto - the quarter-of-cusp chord every pre-field file fit.
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: None,
         top_z: Height::fixed(TOP + 1.0),

@@ -110,6 +110,21 @@ ladder at half the step for what the levels leave standing. **Feed
 optimization** slows heavier bites below the programmed feed (never
 above it).
 
+**The widest stepover.** Zigzag and Auto take a stepover up to the tool
+diameter. Waterline takes less, because a wider one can leave a post in the
+middle of the pocket. The limit depends on the tip of the tool:
+
+| Tool | Widest Waterline stepover |
+|---|---|
+| Square end mill | half the diameter |
+| Bull-nose | half the flat: the diameter less two corner radii, halved |
+| Ball nose | 0.3 of the diameter, which leaves ridges of at most a tenth of the diameter |
+| Indexable mill with a lead angle below 90 degrees | half the flat at the tip: 24.2 mm for the 45-degree face mill, although its stated diameter is 60 mm |
+
+A wider stepover is refused by name ("stepover ... mm leaves bands the tool
+cannot reach (at most ... mm for the Waterline strategy: ...)"). Rotary
+Offset and Multi-Axis Rough have the same limits.
+
 When **3D Adaptive** falls back to Offset rings, it raises an
 **Adaptive fell back to Offset rings** warning counting one for each
 fallback level (and area).
@@ -338,8 +353,8 @@ changes. A link that clears the model keeps the retract height. The
 descent to the next ring is checked from the height that the link uses.
 
 With a ball-nose there is no stepdown: the levels drop by 2 x sqrt(tool
-radius x Cusp height), so the cusp under the ball stays within the Cusp
-height.
+radius x Cusp height), so the cusp under the ball is about the Cusp
+height (a little more at a coarse Cusp height).
 
 **Flat end mill or bull-nose (Waterline only).** Pick the Waterline
 pattern and state a **Stepdown**. Every level from Top to Bottom is cut as
