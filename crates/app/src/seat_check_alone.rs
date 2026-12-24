@@ -81,6 +81,9 @@ pub(super) fn soft_jaws_at_it(s: &Scene) -> bool {
 /// The points on a surface are this far apart, mm. A contact that is narrower in both
 /// directions can be missed: then the steel does not count.
 const PITCH: f64 = 0.5;
+/// The part of a facet that is at the stock must be this wide, mm: less than this
+/// grazes the stock and does not hold it.
+const CONTACT: f64 = 0.2;
 /// The points and the exact reads that one fixture gets.
 const POINTS: usize = 4_000_000;
 const READS: usize = 20_000;
@@ -109,7 +112,7 @@ fn facet_meets(s: &Scene, t: &Triangle, near: f64, way: Way, points: &mut usize,
     }
     // The normal and facing come from the whole facet, before clipping.
     let (u, v) = (sub(t.b, t.a), sub(t.c, t.a));
-    let n = Point3::new(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+    let n = cross(u, v);
     let area = long(n);
     if !(area > 1e-12 && area.is_finite()) {
         return false;
@@ -131,7 +134,10 @@ fn facet_meets(s: &Scene, t: &Triangle, near: f64, way: Way, points: &mut usize,
     // Clip the facet to the stock box grown by `near` so a large table does not
     // spend the point budget far from the part (#8579).
     let poly = clip_to_box([t.a, t.b, t.c], lo, hi, near);
-    if poly.len() < 3 {
+    // A wide facet that only grazes the stock holds nothing. The box is `near` larger
+    // than the stock. A facet that is itself this narrow is a piece of a fine mesh.
+    let least = CONTACT + near;
+    if poly.len() < 3 || (width(&poly) < least && width(&[t.a, t.b, t.c]) >= least) {
         return false;
     }
     let count = |size: f64| (size / PITCH).ceil().clamp(1.0, 4096.0) as usize;
@@ -144,8 +150,7 @@ fn facet_meets(s: &Scene, t: &Triangle, near: f64, way: Way, points: &mut usize,
             turns
         };
         let (su, sv) = (sub(q, p), sub(r, p));
-        let sn = Point3::new(su.y * sv.z - su.z * sv.y, su.z * sv.x - su.x * sv.z, su.x * sv.y - su.y * sv.x);
-        let (sub_area, base) = (long(sn), long(su));
+        let (sub_area, base) = (long(cross(su, sv)), long(su));
         if !(sub_area > 1e-12 && base > 1e-9 && sub_area.is_finite()) {
             continue;
         }
@@ -181,11 +186,8 @@ fn clip_to_box(tri: [Point3; 3], lo: Point3, hi: Point3, near: f64) -> Vec<Point
         (|p| p.z, -1.0, -(hi.z + near)),
     ];
     for (of, sign, bound) in planes {
-        if poly.is_empty() {
-            break;
-        }
+        let Some(mut prev) = poly.last().copied() else { break };
         let mut out = Vec::with_capacity(poly.len() + 1);
-        let mut prev = *poly.last().expect("non-empty");
         let mut d_prev = sign * of(prev) - bound;
         for &cur in &poly {
             let d_cur = sign * of(cur) - bound;
@@ -205,8 +207,25 @@ fn clip_to_box(tri: [Point3; 3], lo: Point3, hi: Point3, near: f64) -> Vec<Point
     poly
 }
 
+/// The width of a flat convex polygon at its narrowest: the least, over its sides, of
+/// how far the corners stand off the line of that side.
+fn width(poly: &[Point3]) -> f64 {
+    let next = poly.iter().cycle().skip(1);
+    let off_each_side = poly.iter().zip(next).filter_map(|(&a, &b)| {
+        let side = sub(b, a);
+        let base = long(side);
+        // The clip can leave a corner twice: that is no side.
+        (base > 1e-9).then(|| poly.iter().map(|&p| long(cross(side, sub(p, a))) / base).fold(0.0, f64::max))
+    });
+    off_each_side.min_by(f64::total_cmp).unwrap_or(0.0)
+}
+
 fn sub(a: Point3, b: Point3) -> Point3 {
     Point3::new(a.x - b.x, a.y - b.y, a.z - b.z)
+}
+
+fn cross(u: Point3, v: Point3) -> Point3 {
+    Point3::new(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x)
 }
 
 fn long(v: Point3) -> f64 {
