@@ -18,7 +18,7 @@ use egui::{RichText, Ui};
 use camcraft_app::tool_list::TOOL_CHANGE_S;
 use camcraft_app::{model, op_time, setup, tool_numbers};
 
-use crate::state::State;
+use crate::state::{CommandKind, State};
 use camcraft_app::units;
 
 use solidcraft_ui_kit::{Button, Column, Item, Menu, Text, table_custom};
@@ -271,6 +271,20 @@ fn revealed_menu(ui: &mut Ui, state: &State, tool: &str, reveal: &mut bool) -> O
 #[must_use]
 pub(super) fn menu_name(tool: &str) -> String {
     format!("Actions of {tool}")
+}
+
+/// The rows of the tools table, T1 first (the walk of 22 Dec): the tools
+/// the setup's operations use, or, while none uses one, every tool of the
+/// job with no operation (a tool added in the Tool library shows at once).
+pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
+    let mut rows = tools_of(state, ctx);
+    if rows.is_empty() {
+        rows = state.tool_names().into_iter().map(|t| (t, 0)).collect();
+    }
+    let numbers = tool_numbers::numbers(&state.world).unwrap_or_default();
+    let number = |t: &str| numbers.iter().find(|(n, _)| n == t).map_or(u32::MAX, |(_, n)| *n);
+    rows.sort_by_key(|(t, _)| number(t));
+    rows
 }
 
 /// (tool, operation count) for the setup's operations, in program order.

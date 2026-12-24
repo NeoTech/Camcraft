@@ -46,7 +46,7 @@ pub(super) fn holder_words(r: &ToolRow, u: Unit) -> [(String, String); 2] {
 use super::shelf_rows::{self as rows, DIAMETER, FLUTE, FLUTES, KIND, MATERIAL, NAME, SOURCES, STAR, STATE, T, USED, View};
 use crate::egui_app::library_view::list::{self, Hit, ListGroup, Marks};
 use crate::egui_app::library_view::{self, Head};
-use crate::state::{CommandKind, State, ToolHits, ToolRow, ToolSource};
+use crate::state::{State, ToolHits, ToolRow, ToolSource};
 
 /// The search box's hint, and its accessible name.
 pub(crate) const SEARCH: &str = "Search tools";
