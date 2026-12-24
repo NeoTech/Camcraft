@@ -158,8 +158,8 @@ fn check(i: &Inputs<'_>) -> Result<(), GenError> {
     if e.rest {
         return refuse("does not plan rest machining yet");
     }
-    if e.pass_start != PassStart::Auto {
-        return refuse("does not plan a pass start side yet: set it to Auto");
+    if let Some(what) = pass_start_refusal(i.method.is_some(), e.pass_start) {
+        return refuse(what);
     }
     if e.picks {
         return refuse("does not plan start or exit picks yet");
@@ -181,4 +181,22 @@ fn plan(i: &Inputs<'_>, walls: &Region) -> Result<Toolpath, GenError> {
     };
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this {kind}; it can be shown and simulated, and it cannot be posted"));
     Ok(path)
+}
+
+/// The refusal of the pass start side, if V2 does not plan it (#7794). The
+/// rings of a 2D Pocket grow from the helix opening out to the wall: with
+/// no island (V2 refuses each one, #7791) that is the order of Inside, from
+/// the core out, so Auto and Inside plan the same path. Outside is
+/// refused: its first ring runs at the wall, and in a closed pocket it would
+/// cut a slot of the full tool width into solid stock, over the load limit
+/// of the rings. 2D Adaptive plans Auto only (#7801).
+fn pass_start_refusal(adaptive: bool, side: PassStart) -> Option<&'static str> {
+    match side {
+        PassStart::Auto => None,
+        PassStart::Inside if !adaptive => None,
+        PassStart::Outside if !adaptive => {
+            Some("does not plan the pass start side Outside: its first ring would cut a slot of the full tool width at the wall; set Auto or Inside")
+        }
+        _ => Some("does not plan a pass start side yet: set it to Auto"),
+    }
 }

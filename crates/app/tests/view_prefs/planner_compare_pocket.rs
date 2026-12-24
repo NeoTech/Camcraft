@@ -222,14 +222,14 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
         (set!(climb, false), "conventional milling"),
         (set!(strategy, PocketStrategy::Zigzag), "Zigzag rows"),
         (set!(blend_turns, true), "turning-point blends"),
-        (set!(pass_start, PassStart::Inside), "pass start"),
+        (set!(pass_start, PassStart::Outside), "pass start side Outside"),
         (
             |p| {
                 if let OpParams::Pocket { links, .. } = p {
-                    links.helix_pitch = 0.5;
+                    links.approach.predrilled = true;
                 }
             },
-            "helix pitch",
+            "pre-drilled entry",
         ),
         // #7797 review: each link setting that V2 does not plan (`supported_approach`, `links::supported`).
         (
@@ -281,6 +281,8 @@ pub(super) fn planned(world: &World) -> bool {
 mod frames;
 #[path = "planner_compare_pocket_stock.rs"]
 mod stock;
+#[path = "planner_compare_pocket_entry.rs"]
+mod entry;
 
 /// The path of the old planner, after the V2 refusal: it plans the job, so
 /// that the refusal is the refusal of the option and of nothing else.

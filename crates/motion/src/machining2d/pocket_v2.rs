@@ -76,9 +76,9 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     if *corner_relief != CornerRelief::default() {
         return Err(refuse("does not plan corner relief yet"));
     }
-    if links.helix_pitch != 0.0 {
-        return Err(refuse("does not plan a helix pitch yet: set it to 0 and use the ramp angle"));
-    }
+    // #7794: the helix pitches and the helix angle are planned; a
+    // pre-drilled entry is refused by name; each other setting below.
+    let links = &entry_settings::cleared(links).map_err(refuse)?;
     supported_approach(links).map_err(refuse)?;
     links::supported(links).map_err(refuse)
 }
@@ -215,15 +215,15 @@ pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief)
     let selection = geometry(selection_of_area(walls))?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, p.top_z - p.bottom_z + r))?;
     let bounds = geometry(Bounds::new(None, Region::empty(), p.top_z, p.bottom_z))?;
-    let material = geometry(MaterialChoice::new(p.links.ramp_angle, Some(p.helix_radius)))?;
-    let choice = geometry(EntryChoice::new(EntryKind::Helix, 0.0, vec![]))?.with_material(material);
+    // #7794: the helix of each level descends at the angle of its pitch.
+    let entry = |first: bool| Ok::<_, GenError>(geometry(EntryChoice::new(EntryKind::Helix, 0.0, vec![]))?.with_material(geometry(MaterialChoice::new(entry_settings::helix_angle(p, first), Some(p.helix_radius)))?));
     let lead = geometry(LeadIn::new(LeadKind::Arc, r, std::f64::consts::FRAC_PI_2))?;
     let air = HELIX_AIR.min(p.clearance_z - p.top_z);
     let mut levels: Vec<(Plan, WorkPlane)> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
-    for z in cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)? {
+    for (k, z) in cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?.into_iter().enumerate() {
         crate::cancel::check_inner()?;
-        let heights = geometry(Heights::new(p.top_z - z, air, p.clearance_z - z))?;
+        let (heights, choice) = (geometry(Heights::new(p.top_z - z, air, p.clearance_z - z))?, entry(k == 0)?);
         let plane = geometry(WorkPlane::setup_xy(z))?;
         let recipe = PocketRecipe {
             engine: PlannerEngine::New,
@@ -274,6 +274,8 @@ fn one_outline(walls: &Region) -> Result<(), GenError> {
 
 #[path = "pocket_v2_links.rs"]
 mod links;
+#[path = "pocket_v2_entry.rs"]
+mod entry_settings;
 
 #[cfg(test)]
 #[path = "pocket_v2_tests.rs"]
