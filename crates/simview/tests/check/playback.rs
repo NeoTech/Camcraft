@@ -122,6 +122,80 @@ fn a_large_stock_is_drawn_in_coarser_cells() {
     assert!((cells - 1.0e6).abs() < 1.0, "{cells}");
 }
 
+/// The slot program on a stock of `x` by `y` by `z` mm, top at Z0.
+pub fn stocked(name: &str, x: f64, y: f64, z: f64) -> Playback {
+    let mut a = args(&tmp(name, &program("")), TOOLS);
+    a.stock = [-x / 2.0, -y / 2.0, -z, x / 2.0, y / 2.0, 0.0];
+    Playback::new(seed(&a).expect("seeds"))
+}
+
+#[test]
+fn a_thin_sheet_is_drawn_in_cells_for_its_face() {
+    // 1000 x 600 is the largest face of each, however the sheet stands.
+    for (i, (x, y, z)) in [(1000.0, 600.0, 3.0), (600.0, 3.0, 1000.0), (3.0, 1000.0, 600.0)].into_iter().enumerate() {
+        let p = stocked(&format!("play-sheet{i}.nc"), x, y, z);
+        let cells = 1000.0 * 600.0 / p.cell().powi(2);
+        assert!((cells - 7.0e4).abs() < 1.0, "{x} x {y} x {z}: {cells}");
+    }
+    // A block keeps the cell that its volume or the check gave it.
+    let block = stocked("play-block.nc", 200.0, 160.0, 20.0);
+    assert!((block.cell() - 0.64_f64.cbrt()).abs() < 1e-9, "{}", block.cell());
+    let small = stocked("play-small.nc", 80.0, 40.0, 10.0);
+    assert!((small.cell() - 0.625).abs() < 1e-9, "{}", small.cell());
+}
+
+#[test]
+fn a_stock_thinner_than_a_cell_is_known_in_each_direction() {
+    for (i, (x, y, z)) in [(1000.0, 600.0, 0.5), (0.5, 600.0, 1000.0), (600.0, 0.5, 1000.0)].into_iter().enumerate() {
+        assert!(stocked(&format!("play-foil{i}.nc"), x, y, z).thinner_than_a_cell(), "{x} x {y} x {z}");
+    }
+    // The face limit leaves a cell under the smallest side.
+    assert!(!stocked("play-2mm.nc", 1000.0, 600.0, 2.0).thinner_than_a_cell());
+    assert!(!stocked("play-thick.nc", 200.0, 160.0, 20.0).thinner_than_a_cell());
+}
+
+#[test]
+fn the_face_limit_makes_no_cell_larger_than_the_smallest_side() {
+    for (i, (x, y, z)) in [(1000.0, 600.0, 2.0), (600.0, 2.0, 1000.0), (2.0, 1000.0, 600.0)].into_iter().enumerate() {
+        let p = stocked(&format!("play-cap{i}.nc"), x, y, z);
+        assert!((p.cell() - 1.998).abs() < 1e-9, "{x} x {y} x {z}: {}", p.cell());
+    }
+    // A sheet thinner than the check's cell keeps that cell, or the volume's.
+    let mut a = args(&tmp("play-half.nc", &program("")), TOOLS);
+    a.stock = [-500.0, -300.0, -0.5, 500.0, 300.0, 0.0];
+    let seeded = seed(&a).expect("seeds");
+    let finest = seeded.inputs.cell.max(0.3_f64.cbrt());
+    assert_eq!(Playback::new(seeded).cell(), finest);
+}
+
+#[test]
+fn a_sheet_at_the_cell_of_its_thickness_is_drawn() {
+    // The sheet lies evenly about Z0, where the grid starts. The face alone
+    // gives cells of 2.93 mm, with centres outside it, and cells of its full
+    // 2.5 mm have their centres on its faces: both draw nothing.
+    let mut a = args(&tmp("play-capped.nc", &program("")), TOOLS);
+    a.stock = [-500.0, -300.0, -1.25, 500.0, 300.0, 1.25];
+    let p = Playback::new(seed(&a).expect("seeds"));
+    assert!((p.cell() - 2.4975).abs() < 1e-9 && !p.thinner_than_a_cell(), "{}", p.cell());
+    let (lo, hi) = p.bounds();
+    let camera = Camera::fit(lo, hi, 160.0 / 120.0);
+    let mut engine = Engine::spawn(&p).expect("threads");
+    let seen = picture(&mut engine, 0, camera).shade.iter().filter(|s| **s > 0).count();
+    assert!(seen > 2000, "{seen}");
+}
+
+#[test]
+fn dropping_an_engine_does_not_wait_for_the_stock_to_be_built() {
+    // Building this sheet takes seconds in a debug build, far over the bound,
+    // and a drop that joins the worker waits for all of it.
+    let sheet = stocked("play-drop.nc", 1000.0, 600.0, 3.0);
+    let engine = Engine::spawn(&sheet).expect("threads");
+    let from = Instant::now();
+    drop(engine);
+    let took = from.elapsed();
+    assert!(took < Duration::from_secs(1), "{took:?}");
+}
+
 #[test]
 fn a_finding_takes_the_playhead_to_its_line_and_pauses() {
     let mut model = loaded("play-finding.nc", "G0 Z10.\nG0 X350.\n");

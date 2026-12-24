@@ -3,7 +3,7 @@
 //! material, so it has no colour that means good or bad.
 //! Provenance: our own layout over egui's painter and widgets.
 
-use egui::{Color32, ColorImage, Key, PointerButton, Rect, Sense, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
+use egui::{Color32, ColorImage, Key, PointerButton, Rect, Role, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2};
 
 use super::{Kind, ink, weak};
 use crate::playback::{Camera, Engine, FACTORS, Picture, Playback, SPEED};
@@ -56,7 +56,12 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, scene: &mut Scene) {
         ui.ctx().request_repaint();
     }
     egui::Panel::bottom("sim-controls").show(ui, |ui| controls(ui, playback, scene));
-    picture(ui, playback, scene);
+    let pane = picture(ui, playback, scene);
+    // Over the picture, so that the keyboard user sees where the keys go.
+    if pane.has_focus() {
+        let stroke = Stroke::new(2.0, ui.visuals().text_color());
+        ui.painter().rect_stroke(pane.rect, 0.0, stroke, StrokeKind::Inside);
+    }
 }
 
 fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
@@ -112,6 +117,9 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
     let coarse = playback.tool_at(at, 0.0).is_some_and(|t| t.radius < cell);
     let coarse = if coarse { ", coarser than the tool" } else { "" };
     ui.colored_label(weak(ui.visuals()), format!("Material only, not a check. Cells of {cell:.2} mm{coarse}. The tool shows through the stock."));
+    if playback.thinner_than_a_cell() {
+        ui.colored_label(ink(ui.visuals(), Kind::NotJudged), "The stock is thinner than a cell: the picture can be empty.");
+    }
 }
 
 /// The size to trace for a pane of `size` points.
@@ -133,6 +141,10 @@ fn image(picture: &Picture) -> ColorImage {
 }
 
 fn steer(ui: &Ui, response: &egui::Response, camera: &mut Camera) {
+    // egui gives no focus on a click by itself: the arrow keys need it.
+    if response.clicked() || response.drag_started() {
+        response.request_focus();
+    }
     let drag = response.drag_delta();
     if response.dragged_by(PointerButton::Primary) && !ui.input(|i| i.modifiers.shift) {
         camera.orbit(-0.01 * f64::from(drag.x), 0.01 * f64::from(drag.y));
@@ -144,6 +156,9 @@ fn steer(ui: &Ui, response: &egui::Response, camera: &mut Camera) {
         camera.zoom(f64::from((0.005 * scroll).exp() * pinch));
     }
     if response.has_focus() {
+        // Else egui moves the focus away on an arrow key. Tab still leaves.
+        let arrows = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
+        ui.memory_mut(|m| m.set_focus_lock_filter(response.id, arrows));
         let pressed = |key| ui.input(|i| i.key_pressed(key));
         for (key, azimuth, elevation) in [(Key::ArrowLeft, -0.1, 0.0), (Key::ArrowRight, 0.1, 0.0), (Key::ArrowUp, 0.0, 0.1), (Key::ArrowDown, 0.0, -0.1)] {
             if pressed(key) {
@@ -153,9 +168,10 @@ fn steer(ui: &Ui, response: &egui::Response, camera: &mut Camera) {
     }
 }
 
-fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) {
+fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Response {
     let (rect, _) = ui.allocate_exact_size(ui.available_size().max(vec2(1.0, 1.0)), Sense::hover());
     let response = ui.interact(rect, egui::Id::unique("sim-picture"), Sense::click_and_drag());
+    response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "3D picture of the stock"));
     let visuals = ui.visuals().clone();
     ui.painter().rect_filled(rect, 0.0, visuals.extreme_bg_color);
     let engine = scene.engine.get_or_insert_with(|| Engine::spawn(playback));
@@ -183,7 +199,7 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) {
             let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(8.0)));
             ui.colored_label(ink(&visuals, Kind::Fail), "The 3D playback stopped");
             ui.label(why_text);
-            return;
+            return response;
         }
     };
     if moving || engine.busy() {
@@ -200,6 +216,7 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) {
     } else {
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Drawing the stock...", egui::TextStyle::Body.resolve(ui.style()), visuals.text_color());
     }
+    response
 }
 
 /// The picture, fitted in `rect`, and the tool from the picture's own eye.

@@ -58,6 +58,36 @@ and virtual scroll area.
   stock and 16 to 72 s for one 640 x 480 picture, uncut or cut. The pane
   states the cell and says when it is coarser than the tool. A feature
   smaller than a cell can be missing from the picture.
+- **A thin sheet is limited by its face** (#8484). The volume limit lets a
+  sheet keep a fine cell over a very large surface. The largest face of the
+  box also takes at most 70 000 cells, but this rule makes no cell larger
+  than the smallest side: cell = max(check, volume, min(face, 0.999 x
+  smallest side)). The cells stand on a grid from the origin, and a cell is
+  material when its centre is, so a side longer than a cell holds a centre.
+  A side of exactly one cell can have both centres on its faces: the 2 mm
+  sheet with its top at Z1 then drew empty. A slow picture is better than
+  an empty one. First 640 x 480 picture, release, 16 cores, 1000 x 600
+  sheets with the top at Z0:
+
+  | Stock, mm | Before: cell, time | After: cell, time |
+  |---|---|---|
+  | 200 x 160 x 20 | 0.86 mm, 2.3 s | 0.86 mm, 2.2 s |
+  | 6 thick | 1.53 mm, 17 s | 2.93 mm, 2.2 s |
+  | 3 thick | 1.22 mm, 27 s | 2.93 mm, 2.1 s |
+  | 2 thick | 1.06 mm, 57 s | 2.00 mm, 7 s |
+  | 1.5 thick | 0.98 mm, 24 s | 1.50 mm, 16 s |
+  | 1 thick | 0.98 mm, 24 s | 1.00 mm, 22 s |
+  | 0.5 thick | 0.98 mm, 23 s | 0.98 mm, 23 s |
+
+- **A stock thinner than a cell** (by the check's or the volume's rule) can
+  be missing from the picture. The pane says so.
+- **A focused picture has an outline** (#8484) in the text colour, over
+  the image; without one the arrow keys have no visible target.
+- **Closing does not wait** (#8484). The worker's drop joins its thread, and
+  a stock that is being built does not read the stop flag (25 s on the
+  sheet). The engine hands the worker to a thread of its own to drop; the
+  end of the program does not wait for that thread. Only if that thread
+  cannot start does the caller wait.
 - **Traced in bands.** The march uses one thread, so the frame is cut into
   bands of rows, each with an off-axis camera, on all cores but one. A test
   holds the banded picture to the picture of one march.

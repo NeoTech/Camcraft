@@ -22,6 +22,17 @@ pub use transport::{FACTORS, SPEED, Transport};
 /// grid takes seconds to draw. The check keeps its own cell.
 const CELLS: f64 = 1.0e6;
 
+/// The most cells of the largest face of the stock box in the picture: a
+/// thin sheet has little volume and much surface, and the surface sets
+/// the time. This limit alone makes no cell larger than the smallest side,
+/// so that it hides no stock. See docs/decisions/2587-simview-window.md.
+const FACE_CELLS: f64 = 7.0e4;
+
+/// The largest cell of the face limit, as a part of the smallest side. A
+/// side longer than a cell holds a cell centre inside it; at one cell, both
+/// centres can lie on its faces, and the picture is then empty.
+const WITHIN: f64 = 0.999;
+
 /// The tool at the playhead.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tool {
@@ -80,6 +91,11 @@ fn point(mv: &Move, f: f64) -> Point3 {
     })
 }
 
+/// The smallest side of the box `lo..hi`.
+fn thinnest(lo: Point3, hi: Point3) -> f64 {
+    (hi.x - lo.x).min(hi.y - lo.y).min(hi.z - lo.z)
+}
+
 fn bounds(facets: &[Triangle]) -> (Point3, Point3) {
     let mut points = facets.iter().flat_map(|t| [t.a, t.b, t.c]);
     let first = points.next().unwrap_or(Point3::ZERO);
@@ -99,7 +115,10 @@ impl Playback {
             inputs.ops.iter().flat_map(|op| op.moves.iter().map(|mv| (*mv, op.radius, op.ball))).collect();
         let transport = Transport::new(moves.iter().map(|(mv, ..)| length(mv)).collect());
         let (lo, hi) = bounds(&inputs.stock_facets);
-        inputs.cell = inputs.cell.max(((hi.x - lo.x) * (hi.y - lo.y) * (hi.z - lo.z) / CELLS).cbrt());
+        let (x, y, z) = (hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
+        let face = (x * y).max(x * z).max(y * z);
+        let by_face = (face / FACE_CELLS).sqrt().min(WITHIN * thinnest(lo, hi));
+        inputs.cell = inputs.cell.max((x * y * z / CELLS).cbrt()).max(by_face);
         Self { inputs, lines, moves, transport, note: None }
     }
 
@@ -107,6 +126,14 @@ impl Playback {
     #[must_use]
     pub fn cell(&self) -> f64 {
         self.inputs.cell
+    }
+
+    /// Whether the smallest side of the stock is less than a cell: the
+    /// picture can then miss all of it.
+    #[must_use]
+    pub fn thinner_than_a_cell(&self) -> bool {
+        let (lo, hi) = self.bounds();
+        thinnest(lo, hi) < self.cell()
     }
 
     /// The NC line of each move.
