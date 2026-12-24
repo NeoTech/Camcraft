@@ -142,19 +142,20 @@ fn a_model_stock_in_two_pieces_says_the_gap_that_it_cannot_measure() {
 #[test]
 fn soft_jaws_with_a_nest_fit_a_model_stock_and_a_gap_there_holds() {
     // The jaw faces 10 from the middle, the nest 10 deep and open at both ends.
-    // (the vise too low by, the walls of the nest too far out by)
+    // (the vise too low by, the wall of the nest of the +y jaw too far out by)
     for (down, wide) in [(0.0, 0.0), (0.2, 0.0), (0.0, 0.05), (0.0, 0.2)] {
-        let wall = 16.86 + wide;
-        let shape = NestShape::Outline { loops: vec![vec![[-400.0, -36.86], [400.0, -36.86], [400.0, wall], [-400.0, wall]]] };
-        let nest = Nest { shape, depth: 10.0, clearance: 0.0 };
-        let jaw = Accessory::SoftJaw { width: 100.0, height: 40.0, thickness: 25.0, spec: JawSpec { nest: Some(nest), ..JawSpec::default() } };
+        let jaw = |wall: f64| {
+            let shape = NestShape::Outline { loops: vec![vec![[-400.0, -36.86], [400.0, -36.86], [400.0, wall], [-400.0, wall]]] };
+            let nest = Nest { shape, depth: 10.0, clearance: 0.0 };
+            Accessory::SoftJaw { width: 100.0, height: 40.0, thickness: 25.0, spec: JawSpec { nest: Some(nest), ..JawSpec::default() } }
+        };
         let mut j = on(blank(600.0));
         let z = -30.0 - down;
         let p = low_vise(20.0).with_opening(70.0);
         j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(at(0.0, 35.0, z))).expect("vise"));
         let turned = Location { pos: Point3::new(0.0, -10.0, z), rot: quat_from_axis_angle(2, std::f64::consts::PI) };
-        for to in [at(0.0, 10.0, z), turned] {
-            j.1.execute(&j.0, InsertAccessory::new(&j.0, &jaw, None, AccessoryPlacement::At(to)).expect("jaw"));
+        for (to, wall) in [(at(0.0, 10.0, z), 16.86 + wide), (turned, 16.86)] {
+            j.1.execute(&j.0, InsertAccessory::new(&j.0, &jaw(wall), None, AccessoryPlacement::At(to)).expect("jaw"));
         }
         if down + wide == 0.0 {
             assert!(holds(&j.0).is_empty(), "{:?}", holds(&j.0));
