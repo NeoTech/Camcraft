@@ -294,6 +294,8 @@ mod rotary_field;
 mod rotary_geom;
 pub(crate) mod seat;
 mod shaped_rest;
+#[cfg(test)]
+mod shaped_rest_tests;
 mod section;
 mod solid;
 mod solid_index;
