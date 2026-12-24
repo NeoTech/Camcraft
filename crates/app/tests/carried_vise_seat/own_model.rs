@@ -4,7 +4,7 @@
 //! fit is quiet.
 //! Provenance: our own fixtures; the numbers are those of the review of PR #8459.
 
-use super::own_stock::{Job, VISE, gate, held_by, holds, own, stock};
+use super::own_stock::{Job, VISE, held_by, holds, own, stock};
 use super::*;
 
 use camcraft_app::accessory::jaw::JawSpec;

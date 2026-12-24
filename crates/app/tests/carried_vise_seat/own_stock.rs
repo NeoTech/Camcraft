@@ -50,7 +50,7 @@ pub(super) fn holds(world: &World) -> Vec<String> {
     seat_check::findings(world).iter().filter(|f| f.level == Level::Hold).map(seat_check::Finding::text).collect()
 }
 
-pub(super) fn gate(world: &World) -> Vec<String> {
+fn gate(world: &World) -> Vec<String> {
     posting::verification_gate(world)
 }
 
