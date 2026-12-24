@@ -170,8 +170,9 @@ fn facet_meets(s: &Scene, t: &Triangle, near: f64, way: Way, points: &mut usize,
 
 /// Sutherland-Hodgman clip of a triangle against `[lo - near, hi + near]`.
 fn clip_to_box(tri: [Point3; 3], lo: Point3, hi: Point3, near: f64) -> Vec<Point3> {
+    type Plane = (fn(Point3) -> f64, f64, f64);
     let mut poly = tri.to_vec();
-    let planes: [(fn(Point3) -> f64, f64, f64); 6] = [
+    let planes: [Plane; 6] = [
         (|p| p.x, 1.0, lo.x - near),
         (|p| p.x, -1.0, -(hi.x + near)),
         (|p| p.y, 1.0, lo.y - near),
