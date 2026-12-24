@@ -40,8 +40,8 @@
 //!   so does a missing highest level on a slope (a wall still shows it).
 //! - else stock the cutter could reach and the levels left:
 //!   [`Warning::Envelope`] rest, which holds the post.
-//! - A sample facing down (no upright cutter reaches under it), or more
-//!   samples than [`MAX_SAMPLES`]: [`Warning::RestUnjudged`], held.
+//! - A downward sample above the lowest Z (flat bottom skipped: no cut
+//!   under it), or over [`MAX_SAMPLES`]: [`Warning::RestUnjudged`], held.
 //!
 //! The rest is measured against this operation's own cuts only, on the
 //! mesh the operation read (the planner's mesh limit applies).

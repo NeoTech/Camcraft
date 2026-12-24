@@ -56,7 +56,7 @@ fn flat_and_bull_nose_at_solid_bottom_are_not_unjudged() {
             region: &region,
             model: Some(&model),
             tool: &tool,
-            cutter: Some(cutter.clone()),
+            cutter: Some(cutter),
             mode: Mode::Envelope,
             stock_top_z: 6.0,
             clearance_z: 10.0,
@@ -85,7 +85,7 @@ fn downward_overhang_above_bottom_still_returns_unjudged() {
         region: &region,
         model: Some(&model),
         tool: &tool,
-        cutter: Some(cutter.clone()),
+        cutter: Some(cutter),
         mode: Mode::Envelope,
         stock_top_z: 4.0,
         clearance_z: 10.0,
@@ -99,4 +99,47 @@ fn downward_overhang_above_bottom_still_returns_unjudged() {
         warns.iter().any(|w| matches!(w, Warning::RestUnjudged { .. })),
         "overhang above model bottom must still return RestUnjudged: {warns:?}"
     );
+}
+
+fn two_level_offset_path(offset: f64) -> Toolpath {
+    let lo_x = -3.0 - offset;
+    let hi_x = 23.0 + offset;
+    let lo_y = -3.0 - offset;
+    let hi_y = 17.0 + offset;
+    let mut b = PathBuilder::new(Point3::new(lo_x, lo_y, 0.5));
+    for z in [0.5, 0.0] {
+        b.push(MoveKind::Rapid, Point3::new(lo_x, lo_y, z), None);
+        for (x, y) in [(hi_x, lo_y), (hi_x, hi_y), (lo_x, hi_y), (lo_x, lo_y)] {
+            b.push(MoveKind::Feed, Point3::new(x, y, z), Some(1500.0));
+        }
+    }
+    b.finish()
+}
+
+#[test]
+fn wall_rest_is_measured_when_bottom_is_skipped() {
+    let model = plate();
+    let region = Region::empty();
+    let path = two_level_offset_path(1.2);
+    for corner_r in [0.0, 0.5] {
+        let (cutter, tool) = cutter_and_tool(corner_r);
+        let cx = VerifyContext {
+            region: &region,
+            model: Some(&model),
+            tool: &tool,
+            cutter: Some(cutter),
+            mode: Mode::Envelope,
+            stock_top_z: 6.0,
+            clearance_z: 10.0,
+            gouge_tol: 0.05,
+            z_tol: 1e-6,
+            finish_tol: Some(0.05),
+            ..Default::default()
+        };
+        let warns = shaped_rest::judge(&path, &cx, cutter, 0.05, 0.5, 0);
+        assert!(
+            warns.iter().any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 1.0) && w.blocks_post()),
+            "corner_r {corner_r}: 1.2 mm wall rest must emit blocking Envelope warning: {warns:?}"
+        );
+    }
 }
