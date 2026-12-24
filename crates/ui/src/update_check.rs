@@ -1,8 +1,9 @@
 //! Background startup update-check watcher for the desktop UI (#2428 Part B).
 //!
-//! Runs the HTTP check off the UI thread at most once per day on native builds
+//! Runs an HTTP check off the UI thread at most once per 24 hours on native startup
 //! (`run_windowed` only) and wakes the event loop once on completion so idle
-//! frames never poll. Disabled in `wasm32` and in unit/headless test runs.
+//! frames never poll. A failed request does not advance the persisted
+//! successful-check timestamp. Disabled in `wasm32` and in unit/headless runs.
 //!
 //! Provenance: our own thread + mpsc watcher matching `ai_chat::worker`;
 //! no vendor material consulted.
@@ -28,8 +29,9 @@ pub(crate) struct UpdateWatcher {
 }
 
 impl UpdateWatcher {
-    /// Spawn a one-shot background thread at native desktop startup when enabled
-    /// and at least 24 hours have passed since `last_check_utc`.
+    /// Spawn a one-shot background thread at native desktop startup when
+    /// automatic update checks are enabled and due. Returns whether it starts
+    /// (or would start in a test, which never contacts GitHub).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn spawn_if_due(
         &mut self,
@@ -37,46 +39,50 @@ impl UpdateWatcher {
         last_check_utc: Option<u64>,
         current_version: &'static str,
         wake: WakeFn,
-    ) {
+    ) -> bool {
+        use camcraft_app::update_check::{current_unix_secs, should_check_now};
+        let Some(now_utc) = current_unix_secs() else { return false; };
+        if self.rx.is_some() || !should_check_now(check_for_updates, last_check_utc, now_utc) {
+            return false;
+        }
         #[cfg(test)]
         {
-            let _ = (check_for_updates, last_check_utc, current_version, wake);
+            let _ = (current_version, wake);
+            true
         }
         #[cfg(not(test))]
         {
-            use camcraft_app::update_check::{
-                current_unix_secs, fetch_latest_release, should_check_now,
-            };
-
-            if self.rx.is_some() {
-                return;
-            }
-
-            let Some(now_utc) = current_unix_secs() else {
-                return;
-            };
-            if !should_check_now(check_for_updates, last_check_utc, now_utc) {
-                return;
-            }
+            use camcraft_app::update_check::fetch_latest_release;
             let (tx, rx) = mpsc::channel();
             match std::thread::Builder::new()
                 .name("camcraft-update-check".into())
                 .spawn(move || {
-                    let update = match fetch_latest_release(current_version) {
-                        Ok(info) => info,
+                    let outcome = match fetch_latest_release(current_version) {
+                        Ok(update) => CheckOutcome {
+                            checked_at_utc: Some(now_utc),
+                            update,
+                        },
                         Err(err) => {
-                            tracing::debug!("update check skipped silently: {err}");
-                            None
+                            tracing::debug!(
+                                "update check failed; the next launch will try again: {err}"
+                            );
+                            CheckOutcome {
+                                checked_at_utc: None,
+                                update: None,
+                            }
                         }
                     };
-                    let _ = tx.send(CheckOutcome {
-                        checked_at_utc: Some(now_utc),
-                        update,
-                    });
+                    let _ = tx.send(outcome);
                     wake();
                 }) {
-                Ok(_) => self.rx = Some(rx),
-                Err(err) => tracing::debug!("update check thread not started: {err}"),
+                Ok(_) => {
+                    self.rx = Some(rx);
+                    true
+                }
+                Err(err) => {
+                    tracing::debug!("update check thread not started: {err}");
+                    false
+                }
             }
         }
     }

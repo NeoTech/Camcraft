@@ -3,7 +3,7 @@
 //! row records what it runs. A pick runs the same path as the row it
 //! replaces: `run_direct` for a table command (the keyboard's path into
 //! `crate::actions`), the View door's layout requests, the Theme door's
-//! commands, and the Help rows' windows and link.
+//! commands, and the Help website row.
 //! Provenance: our own host code over SolidCraft's public kit API (used
 //! with the maintainers' permission, decision 655); no vendor material.
 
@@ -32,11 +32,7 @@ pub(super) enum Act {
     Queue(Box<CommandKind>),
     /// A row that shows the state in force: a pick changes nothing.
     Nothing,
-    /// Help > Tips.
-    Tips,
-    /// Help > Keyboard shortcuts.
-    Shortcuts,
-    /// Help > User guide (a browser tab).
+    /// Help > CamCraft website.
     Guide,
     /// View > Theme > More themes…: the Settings window's full list (#5964).
     MoreThemes,
@@ -86,8 +82,6 @@ impl Rows {
             Some(Act::Layout(r)) => state.layout_request = Some(r),
             Some(Act::PanelSetups) => state.panel_setups_open = true,
             Some(Act::Queue(k)) => state.pending.push_back(*k),
-            Some(Act::Tips) => state.tips_open = true,
-            Some(Act::Shortcuts) => state.shortcuts_open = true,
             Some(Act::Guide) => super::app_bar::open_guide(ui, state),
             Some(Act::MoreThemes) => {
                 crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Appearance);
@@ -100,7 +94,7 @@ impl Rows {
 /// One menu: the table's rows in menu order, a separator between two
 /// groups (#4498). The Operation menu lists its section submenus between
 /// its first two groups; View lists the Panels and Theme submenus; Help
-/// ends with the Help rows.
+/// ends with the Help website row.
 pub(super) fn menu_items(rows: &mut Rows, state: &State, m: Menu, machine: Kind) -> Vec<Item> {
     let mut out = Vec::new();
     let mut last = None;
@@ -180,9 +174,9 @@ fn cmd_item(rows: &mut Rows, state: &State, c: Cmd, menu_text: Option<&str>) -> 
     }
 }
 
-/// The Help rows, in the kit's Help button and in the Help menu (#4498).
+/// The one Help row requested for the application bar.
 pub(super) fn help_items(rows: &mut Rows) -> Vec<Item> {
-    vec![rows.item("Tips", Act::Tips), rows.item("Keyboard shortcuts", Act::Shortcuts), rows.item("User guide", Act::Guide)]
+    vec![rows.item("CamCraft website", Act::Guide)]
 }
 
 #[cfg(test)]

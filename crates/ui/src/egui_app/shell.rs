@@ -221,7 +221,8 @@ pub(crate) fn shell_layout(
     // snapshots never move until the Setup pane opens it).
     machine_editor::window(ui.ctx(), state);
     super::machines_window::window(ui.ctx(), state); // #6570: same window law
-    // #1696: the Report an issue window - same window law (closed on a fresh State, opened by the status strip's Report door).
+    // #1696: the Report window - same window law (closed on a fresh State,
+    // opened from the title bar).
     super::report::window(ui.ctx(), state);
     super::tips::window(ui.ctx(), state);
     super::post_dialog::window(ui.ctx(), state);

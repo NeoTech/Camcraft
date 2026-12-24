@@ -1,4 +1,4 @@
-//! Issue #1696: the status strip's Report door opens a window that fills
+//! Issue #1696: the title bar's Report control opens a window that fills
 //! GitHub's new-issue form in (title, body, label) and copies a picture
 //! of the whole application window to the clipboard.
 //! Provenance: our own tests over our own window.
@@ -20,7 +20,10 @@ use crate::state::State;
 
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     let pal = theme::current();
-    panes::status(ui, st, &pal, None);
+    egui::Panel::top("report-test-title-bar")
+        .frame(egui::Frame::NONE)
+        .exact_size(panes::menu_bar_h(&pal))
+        .show(ui, |ui| panes::app_bar(ui, st, &pal, None));
     report::window(ui.ctx(), st);
 }
 
@@ -159,7 +162,7 @@ fn the_door_opens_the_window_and_a_kind_button_files_the_url() {
     let mut h = harness();
     h.run();
     assert!(h.query_by_label("Report a bug").is_none(), "closed on a fresh state");
-    h.get_by_label("Report an issue").click();
+    h.get_by_role_and_label(Role::Button, panes::FEEDBACK).click();
     h.run();
     assert!(h.state().report_open);
     h.get_by_label("Request a feature").click();
@@ -172,9 +175,8 @@ fn the_door_opens_the_window_and_a_kind_button_files_the_url() {
     assert!(opened, "the kind button opened the prefilled new-issue URL");
     h.run();
     assert!(h.state().status.contains("clipboard"), "status: {}", h.state().status);
-    // The door closes it again. The window's title row reads "Report an
-    // issue" too, so only the button answers (the Debug info window's law).
-    h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Report an issue")).click();
+    // The title-bar control closes it again.
+    h.get_by_role_and_label(Role::Button, panes::FEEDBACK).click();
     h.run();
     assert!(!h.state().report_open);
     assert!(h.query_by_label("Report a bug").is_none(), "the door closed it");
@@ -184,7 +186,7 @@ fn the_door_opens_the_window_and_a_kind_button_files_the_url() {
 fn the_title_field_travels_into_the_url() {
     let _gpu = gpu_guard(); // #3589: the screenshot renderer makes a wgpu instance
     let mut h = harness();
-    h.get_by_label("Report an issue").click();
+    h.get_by_role_and_label(Role::Button, panes::FEEDBACK).click();
     h.run();
     let s = h.state_mut();
     s.report_title = "Pocket leaves a witness line".to_owned();
@@ -206,7 +208,7 @@ fn a_kind_button_asks_the_shell_for_the_whole_window() {
     // egui's viewport screenshot command, aimed at the root window, with
     // the door's own callback (#1696, the maintainer's GUI finding).
     let mut h = harness();
-    h.get_by_label("Report an issue").click();
+    h.get_by_role_and_label(Role::Button, panes::FEEDBACK).click();
     h.run();
     h.get_by_label("Report a bug").click();
     h.step();
@@ -218,7 +220,7 @@ fn a_kind_button_asks_the_shell_for_the_whole_window() {
 fn the_answer_copies_the_picture_and_says_the_word() {
     let _gpu = gpu_guard();
     let mut h = manual_screenshot_harness();
-    h.get_by_label("Report an issue").click();
+    h.get_by_role_and_label(Role::Button, panes::FEEDBACK).click();
     h.run();
     h.get_by_label("Report a bug").click();
     h.step();
@@ -241,7 +243,7 @@ fn the_picture_is_still_copied_after_the_window_is_closed() {
     // window in that moment must still get the clipboard picture they
     // were told was coming.
     let mut h = manual_screenshot_harness();
-    h.get_by_label("Report an issue").click();
+    h.get_by_role_and_label(Role::Button, panes::FEEDBACK).click();
     h.run();
     h.get_by_label("Report a bug").click();
     h.step();
@@ -257,7 +259,7 @@ fn the_picture_is_still_copied_after_the_window_is_closed() {
 fn an_answer_for_another_callback_is_left_alone() {
     // A reply for another door's request must not enter the report mailbox.
     let mut h = harness();
-    h.get_by_label("Report an issue").click();
+    h.get_by_role_and_label(Role::Button, panes::FEEDBACK).click();
     h.run();
     *h.state_mut().status = "keep me".to_owned();
     h.step();
@@ -274,7 +276,7 @@ fn no_answer_copies_nothing() {
     // are the whole point), and the door must not claim a copy it never
     // made (Prime Directive: log or say, never silence).
     let mut h = manual_screenshot_harness();
-    h.get_by_label("Report an issue").click();
+    h.get_by_role_and_label(Role::Button, panes::FEEDBACK).click();
     h.run();
     h.get_by_label("Report a bug").click();
     h.run();

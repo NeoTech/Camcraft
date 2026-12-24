@@ -11,6 +11,9 @@ on Windows and Linux, Cmd on macOS. Where a row says **Control**, the key is
 the physical Control key on every platform, not Cmd. Anything not in a table
 is in [Not bound yet](#not-bound-yet).
 
+Open **Settings > About > Keyboard shortcuts** in the window to see the
+shortcuts. **Tips** and the **User guide** are there too.
+
 ## File and Edit
 
 | Action | Windows/Linux | macOS |

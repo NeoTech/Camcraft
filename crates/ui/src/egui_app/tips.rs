@@ -7,7 +7,8 @@ use egui::Ui;
 use super::{browser_open, layout};
 use crate::state::State;
 
-// #5232: the Help door is the application bar's Help menu (panes/app_bar.rs).
+// #7030: the Help doors are in Settings > About; the title-bar Help menu
+// has only the CamCraft website.
 
 fn entry(ui: &mut Ui, state: &mut State, tip: &Tip) {
     let os = if ui.ctx().os().is_mac() {
@@ -70,7 +71,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
         }
         layout::list_row(
             ui,
-            "This preference hides only the start-screen tip. Help > Tips stays available.",
+            "This preference hides only the start-screen tip. The guide links stay available.",
         );
         preference(ui, state);
     });
@@ -117,7 +118,7 @@ fn preference(ui: &mut Ui, state: &mut State) {
 
 /// The tip of the day for the start page's hint line (#5961): the kit's
 /// page has no slot for a card, so the tip is one line of text. The
-/// opt-out and the guide link stay in Help > Tips. The line is built once
+/// opt-out stays local to that start-page tip. The line is built once
 /// for each day and platform and read from the context's cache on each
 /// other frame (the frame-cost rule); a tips file that is not read gives
 /// the short hint "Tips unavailable" and one log line, never the reason.

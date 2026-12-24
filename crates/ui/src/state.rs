@@ -1410,7 +1410,7 @@ pub struct State {
     /// the document (renumbering collisions cleanly for `.camtools`).
     /// On by default.
     pub keep_tool_numbers: bool,
-    /// #2428: check GitHub for a newer release once per day on startup.
+    /// #2428: check GitHub for a newer release when the app starts.
     pub check_for_updates: bool,
     /// #6721: regenerate the operations a linked model's re-import left
     /// Stale (`model_link_watch`). A per-user preference, off by default.
@@ -1440,7 +1440,7 @@ pub struct State {
     pub wheel: camcraft_app::prefs::WheelPrefs,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
-    /// #2428: strictly newer release discovered by the startup check (or test injection).
+    /// #2428: last known strictly newer release, restored from prefs or discovered by the startup check.
     pub update_available: Option<camcraft_app::update_check::ReleaseInfo>,
     /// #4493, #5957: the Settings window (the kit's Preferences window):
     /// open, the page shown, the search and the snapshot Cancel puts back.

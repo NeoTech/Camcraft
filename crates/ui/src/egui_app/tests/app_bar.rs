@@ -38,7 +38,7 @@ fn the_app_bar_names_the_document_and_keeps_only_file() {
         assert!(h.query_by_role_and_label(Role::Button, b).is_some(), "the app bar has no {b:?} button");
     }
     assert!(panes::HELP_URL.starts_with("https://"), "Help opens a secure link");
-    assert_eq!(panes::HELP_URL, "https://neotech.github.io/Camcraft/guide/", "Help opens the rendered guide, not the source folder");
+    assert_eq!(panes::HELP_URL, "https://www.camcraft.cc/", "Help opens the CamCraft website");
     assert!(!panes::HELP_URL.contains("/tree/"), "Help must not open the GitHub source tree");
     let painted = super::structural::painted(&h);
     assert!(painted.iter().any(|(t, _)| t == panes::NAME), "the bar paints the app's name");
@@ -165,17 +165,29 @@ fn the_app_bar_left_side_follows_the_approved_order() {
 /// revD, right side: Help, then Settings at the edge. The CamCraft extras
 /// (Donate, Feedback) sit left of them, the least prominent spot.
 #[test]
-fn the_app_bar_right_side_follows_the_revd_order() {
+fn the_app_bar_right_side_follows_the_approved_order() {
     let mut h = shell_harness();
     h.set_size(egui::Vec2::new(1366.0, 768.0));
     h.run_steps(3);
-    let order = ["Donate", panes::HIDE_DONATE, panes::FEEDBACK, panes::HELP, super::super::settings_drop::SETTINGS];
+    let version = format!("v{}", crate::build_info::VERSION);
+    let order = [
+        "Donate",
+        panes::HIDE_DONATE,
+        "Discord",
+        "Hide Discord",
+        "Assistant",
+        super::super::settings_drop::SETTINGS,
+        panes::HELP,
+        panes::FEEDBACK,
+    ];
     let rects: Vec<_> = order.iter().map(|b| rect(&h, Role::Button, b)).collect();
     for (pair, names) in rects.windows(2).zip(order.windows(2)) {
         assert!(pair[0].right() <= pair[1].left() + 1.0, "{} is not left of {}: {:?} {:?}", names[0], names[1], pair[0], pair[1]);
     }
     let width = h.ctx.content_rect().width();
-    assert!(rects[4].right() > width - 24.0, "Settings sits at the right edge: {:?}", rects[4]);
+    let version = h.get_by_label(&version).rect();
+    assert!(version.left() >= rects.last().map_or(0.0, |rect| rect.right()));
+    assert!(version.right() > width - 24.0, "the version sits at the content edge: {version:?}");
 }
 
 /// One painted text of the bar: its text, top left, width and font size.

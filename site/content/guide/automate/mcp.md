@@ -274,7 +274,7 @@ time. The current, authoritative tool list is whatever the client's
 | Area | Tools |
 |---|---|
 | Document and history | `open_project`, `new_document`, `list_documents`, `activate_document`, `close_document`, `save_project`, `get_job`, `get_selection`, `set_units`, `set_planner`, `undo`, `redo` |
-| Help | `list_tips` |
+| Tips | `list_tips` |
 | Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `model_brep`, `list_threads`, `detect_threads`, `replace_threads`, `restore_threads`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
 | DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile` |
 | Engraving text | `insert_text` |
@@ -319,11 +319,13 @@ an older build.
 
 `list_tips` returns the Help tips as data. It is read-only and changes
 neither the document nor the undo history. The same four tips are in
-**Help > Tips** in the window, and the start page can show one tip below the
-normal actions. The start-page tip is hidden while a generation, an import,
-AI work or a stock precalculation runs. **Don't show again** is kept in the
-per-user preferences, and **Help > Tips** stays available and can restore
-the start-page tip. **Show me** opens the guide page of a tip.
+**Settings > About > Tips** in the window, and the start page can show one
+tip below the normal actions. The start-page tip is hidden while a
+generation, an import, AI work or a stock precalculation runs. **Don't show
+again** is kept in the per-user preferences; **Settings > About > Tips**
+stays available and can restore the start-page tip. **Show me** opens the
+guide page of a tip. **Help** in the title bar has only the **CamCraft
+website**.
 
 `finish_setup_guide` makes a new setup in one call. Its optional `builtin`
 or `path` gives the setup its own machine, and its optional `post` (a
@@ -616,7 +618,8 @@ Each call is a `tools/call`; the answers below are shortened.
 ## The AI Chat panel
 
 The window has a dock pane for talking to an AI model without leaving the
-app. Open it from **View > Panels > AI Chat**; it opens beside Properties.
+app. Open it with **Assistant** in the application bar, or from **Panels >
+AI Chat** on the Setup tab; it opens beside Properties.
 It calls the same MCP tools as an outside agent, so every edit is an
 undoable command with the same checks.
 

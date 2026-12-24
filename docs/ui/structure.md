@@ -24,9 +24,9 @@ file.
 
 | Surface | Code | It is for | It may show | It must not show |
 |---|---|---|---|---|
-| App bar | `panes/app_bar.rs`, `panes/app_bar_doc.rs` | The CamCraft mark, the menus, Save, Undo, Redo, Home, the document tab, Donate, Feedback, Help, Settings | Fixed buttons and the document name | A message, a state word, a reason |
-| Menus | `panes/menu_bar.rs`, `panes/menu_rows.rs`, `panes/table.rs` | File, Edit, View, Operations, Window, Help, read from the one command table | Commands with their shortcuts | A command that is not in the command table |
-| Ribbon | `panes/ribbon_strip.rs`, `panes/mode_tabs.rs`, `panes/ribbon_row.rs` | The machine-mode button, the workflow tabs and their groups | Command buttons, the build badge, the update notice (see gaps) | Status text or a reason |
+| App bar | `panes/app_bar.rs`, `panes/app_bar_doc.rs`, `panes/app_bar_extras.rs` | The CamCraft mark, the menus, Save, Undo, Redo, Home, the document tab, Donate, Discord, Assistant, Settings, Help, Report, version | Fixed buttons, the document name and the update notice | A state word or a reason |
+| Menus | `panes/menu_bar.rs`, `panes/menu_rows.rs`, `panes/table.rs` | File and Help on the app bar; the other command-table menus are indexed for search only | File commands with their shortcuts; Help has only CamCraft website | Other top-level menus; a command that is not in the command table |
+| Ribbon | `panes/ribbon_strip.rs`, `panes/mode_tabs.rs`, `panes/ribbon_row.rs` | The machine-mode button, the workflow tabs and their groups | Command buttons and the build badge | Status text or a reason |
 | Browser | `browser_pane.rs`, `browser_tree.rs`, `tree_state.rs`, `tree_badges.rs` | The tree of setups, models, fixtures, tools and operations | The name, the glyph and the state. On `main`: a status badge (`tree_badges.rs`) and ONE state word in the state column. With [#5995] (open): the kit error mark and a "Show <name> in Issues" action; the state word is the tooltip and the accessible value; `tree_badges.rs` goes away ([5952-kit-browser], deviation 1) | A reason text, also not on hover ([#6006], [#5995]) |
 | Properties (operation pages) | `op_page/` (band, header, groups, actions), `pages.rs`, `layout/form.rs`, `layout/status.rs` | The editor of the selected node | Fields; the status band with ONE state word and one line of facts; "See Issues" for Blocked and Post refused | A blocked, failed or refusal reason ([#6006], [#6146]) |
 | Setup pages | `setup_pages.rs`, `setup_*_page.rs`, `stock_page.rs`, `wcs_page.rs`, `machine_page.rs`, `fixtures_page.rs` | The controls that act on ONE setup ([#1104]) | That setup's fields | Controls of another setup; the setup list's controls |
@@ -38,9 +38,9 @@ file.
 | Toasts | `view_notices` (arrives with [#6153]) | A short notice over the view ([#5955]) | One sentence that times out | A reason that has no row in the Issues card; a refusal toast that times out |
 | Progress | `gen_overlay.rs` today; the kit's `progress_action` with [#6153] | Long work: generation, file import | The job, the place in the batch, the time, a bar, Cancel | Work without Cancel |
 | Dialogs and confirms | `kit_prompt.rs`, `unsaved_prompt.rs`, `overwrite_prompt.rs`, `step_units_prompt.rs`, `dxf_units_dialog.rs`, `post_dialog*.rs`, `tool_library_dialog/`, `fixture_*_dialog.rs` | A form the user fills, or a decision only the user can make ([#5958]) | The kit `Window` or `Confirm` frame with CamCraft's body | A notice that needs no answer (use a toast) |
-| Settings window | `settings_window.rs`, `settings_*.rs` | The per-user settings (`prefs.json`, `view.json`), outside the project and the undo history | Appearance, Graphics, Graphics device, Tools and import, AI, Viewport toolbar, Navigation, Updates, About | Project data |
+| Settings window | `settings_window.rs`, `settings_*.rs` | The per-user settings (`prefs.json`, `view.json`), outside the project and the undo history | Appearance, Graphics, Graphics device, Tools and import, AI, Viewport toolbar, Navigation, Updates, About; About opens Tips, Keyboard shortcuts and the User guide | Project data |
 | Start page | `home.rs`, `tips.rs` | The recent projects and the start tip ([#5961]) | Recent files; "Missing" on a gone file | — |
-| Status line | `panes/status_bar.rs`, `panes/status_chips.rs`, `status_alert.rs` | The chips at the right: units, work offset, post ([#5233]) | The chips. Today also one line of feedback (see gaps) | After [#5955]: no message text; the chips stay |
+| Status line | `panes/status_bar.rs`, `panes/status_chips.rs`, `status_alert.rs` | The chips at the right: units, work offset, post ([#5233]); Debug info stays at the far right | The chips and Debug info. Today also one line of feedback (see gaps) | Report is on the app bar; after [#5955]: no message text; the chips stay |
 
 ## 2. Where a message goes
 
@@ -132,9 +132,8 @@ does not fix code.
    ([#6176 decisions]). Fix in [#6185].
 4. **No toasts yet.** The status line still carries the one-line feedback
    and the refusal alert (`panes/status_bar.rs`, `status_alert.rs`). A
-   refused post shows in its own window (`post_refusal.rs`). The update
-   notice sits in the ribbon (`update_notice.rs`). Fix in flight: PR
-   [#6153] ([#5955]).
+   refused post shows in its own window (`post_refusal.rs`). Fix in flight:
+   PR [#6153] ([#5955]).
 5. **Import has no progress with Cancel, and an import failure shows only
    on the status line.** Fix in flight: PR [#6153] ([#5955]).
 6. **Progress draws with CamCraft's own overlay** (`gen_overlay.rs`), not the

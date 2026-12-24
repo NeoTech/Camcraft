@@ -53,6 +53,9 @@ pub(crate) struct OnDisk {
     /// #2428: written only when set (epoch seconds).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) last_update_check_utc: Option<serde_json::Value>,
+    /// #2428: the last known newer release; malformed data is recovered alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_known_release: Option<serde_json::Value>,
     /// #3812: written only when there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) external_mcp_servers: Option<serde_json::Value>,

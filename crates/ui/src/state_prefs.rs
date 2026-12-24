@@ -60,9 +60,7 @@ impl State {
         self.mouse_mapping = mapping;
         self.wheel = stored.wheel.clamped();
         self.last_update_check_utc = stored.last_update_check_utc;
-        if !self.check_for_updates {
-            self.update_available = None;
-        }
+        self.update_available = stored.last_known_release;
         theme_set(&mut self.session_prefs, &stored.theme);
         let tokens = theme_files::resolve(&mut self.theme_cache, &stored.theme)
             .map_or_else(|_| theme::current(), |(t, _)| t);
@@ -135,6 +133,7 @@ impl State {
             show_start_tip: self.show_start_tip,
             reopen_last_project: self.reopen_last_project,
             last_update_check_utc: self.last_update_check_utc,
+            last_known_release: self.update_available.clone(),
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
             wheel: self.wheel.clone(),
@@ -244,18 +243,18 @@ impl State {
         true
     }
 
-    /// #2428: spawn the once-per-day GitHub release check on native desktop startup.
+    /// #2428: request a GitHub release at most once in 24 hours on native desktop startup.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn start_update_check(&mut self, wake: crate::update_check::WakeFn) {
+    pub(crate) fn start_update_check(&mut self, wake: crate::update_check::WakeFn) -> bool {
         if self.browser_build {
-            return;
+            return false;
         }
         self.update_watcher.spawn_if_due(
             self.check_for_updates,
             self.last_update_check_utc,
             crate::build_info::VERSION,
             wake,
-        );
+        )
     }
 
     /// #2428: non-blocking poll of the one-shot update check result.
@@ -263,12 +262,14 @@ impl State {
         let Some(outcome) = self.update_watcher.poll() else {
             return;
         };
+        if !self.check_for_updates {
+            self.update_available = None;
+            return;
+        }
         if let Some(ts) = outcome.checked_at_utc {
             self.last_update_check_utc = Some(ts);
-            self.persist_prefs();
-        }
-        if self.check_for_updates {
             self.update_available = outcome.update;
+            self.persist_prefs();
         }
     }
 
