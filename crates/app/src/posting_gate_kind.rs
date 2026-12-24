@@ -73,6 +73,8 @@ pub enum GateProblemKind {
     DoNotTouch,
     /// #3012: a shifted copy of a pattern folder.
     PatternCopy,
+    /// #8551: the post's own plan refuses the program (a gap, a tool number, a family).
+    ProgramPlan,
     /// #1232: a post that does not serve the machine kind (added by each post).
     PostServes,
     /// #196: one offset register for two placements (added by each post).
@@ -83,13 +85,13 @@ pub enum GateProblemKind {
 
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
         Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::PostServes,
+        Self::Fixture, Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
@@ -127,6 +129,7 @@ impl GateProblemKind {
             Self::Probe => "probe",
             Self::DoNotTouch => "do_not_touch",
             Self::PatternCopy => "pattern_copy",
+            Self::ProgramPlan => "program_plan",
             Self::PostServes => "post_serves",
             Self::SharedOffsetWord => "shared_offset_word",
             Self::EmptyProgram => "empty_program",
@@ -221,6 +224,26 @@ pub fn gate_finding(gate_kind: Option<&str>, message: &str) -> Value {
     json!({ "op": null, "move": null, "kind": "post_gate", "gate_kind": gate_kind, "message": message, "blocks_post": true })
 }
 
+/// [`gate_finding`] for a problem that names the operations `ops` (their
+/// labels): `ops` lists them, and `op` is that operation only when it is
+/// the one named - never a guess among several. No `ops` when it names none.
+pub(crate) fn gate_finding_of(gate_kind: Option<&str>, message: &str, ops: &[String]) -> Value {
+    let mut f = gate_finding(gate_kind, message);
+    if let [one] = ops {
+        f["op"] = json!(one);
+    }
+    if !ops.is_empty() {
+        f["ops"] = json!(ops);
+    }
+    f
+}
+
+/// A non-blocking warning as a verify finding: no op, no move, and it
+/// holds nothing. `kind` is null for a text with no known kind.
+pub(crate) fn warning_finding(kind: Option<PostWarningKind>, message: &str) -> Value {
+    json!({ "op": null, "move": null, "kind": kind.map(PostWarningKind::name), "message": message, "blocks_post": false })
+}
+
 /// The kind of a non-blocking warning of a written post.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PostWarningKind {
@@ -304,7 +327,7 @@ impl Posted {
         self.warnings
             .iter()
             .enumerate()
-            .map(|(i, w)| json!({ "op": null, "move": null, "kind": self.warning_kind(i).map(PostWarningKind::name), "message": w, "blocks_post": false }))
+            .map(|(i, w)| warning_finding(self.warning_kind(i), w))
             .collect()
     }
 }
