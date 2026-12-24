@@ -7,11 +7,13 @@ use std::ops::Range;
 use egui::{Color32, RichText, ScrollArea, Ui, Visuals};
 
 use crate::check::report::Kind;
+use crate::playback::{Camera, Picture};
 use crate::viewer::{Job, Model, State};
 use crate::{EXIT_BAD_INPUT, EXIT_FAILED, EXIT_NOT_JUDGED};
 
 mod findings;
 mod program;
+mod scene;
 
 pub struct Window {
     path: String,
@@ -28,6 +30,9 @@ struct View {
     to_finding: Option<usize>,
     lines: Range<usize>,
     findings: Range<usize>,
+    /// The NC line of the playhead at the last draw.
+    played: Option<usize>,
+    scene: scene::Scene,
 }
 
 impl Window {
@@ -41,6 +46,18 @@ impl Window {
         if let State::Done(model) = self.job.poll() {
             self.view.to_line = model.select_finding(finding);
         }
+    }
+
+    /// The newest 3D picture.
+    #[must_use]
+    pub fn picture(&self) -> Option<&Picture> {
+        self.view.scene.picture()
+    }
+
+    /// The eye of the 3D pane.
+    #[must_use]
+    pub fn camera(&self) -> Option<Camera> {
+        self.view.scene.camera()
     }
 
     #[must_use]
@@ -130,8 +147,33 @@ fn checked(ui: &mut Ui, path: &str, model: &mut Model, view: &mut View) {
             ui.label(RichText::new(format!("FAIL  {check}: {n} more findings are not listed, and their lines are not marked")).color(colour));
         }
     });
-    egui::Panel::right("sim-findings").default_size(420.0).resizable(true).show(ui, |ui| findings::show(ui, model, view));
-    egui::CentralPanel::default().show(ui, |ui| program::show(ui, model, view));
+    let side = (0.38 * ui.available_width()).min(420.0);
+    egui::Panel::right("sim-findings").default_size(side).resizable(true).show(ui, |ui| findings::show(ui, model, view));
+    egui::CentralPanel::default().show(ui, |ui| {
+        match model.playback() {
+            Some(Ok(_)) => {
+                let height = 0.68 * ui.available_height();
+                egui::Panel::top("sim-scene").default_size(height).resizable(true).show(ui, |ui| scene::show(ui, model, &mut view.scene));
+            }
+            // A refusal takes the height of its text, no more.
+            Some(Err(why)) => scene::refused(ui, why),
+            None => {}
+        }
+        follow(model, view);
+        program::show(ui, model, view);
+    });
+}
+
+/// Bring the playhead's line into view when it changes, unless it is there.
+fn follow(model: &Model, view: &mut View) {
+    let line = model.playback().and_then(Result::ok).and_then(crate::playback::Playback::line);
+    if std::mem::replace(&mut view.played, line) != line
+        && view.to_line.is_none()
+        && let Some(line) = line
+        && !(view.lines.start + 1..view.lines.end.saturating_sub(1)).contains(&(line - 1))
+    {
+        view.to_line = Some(line);
+    }
 }
 
 /// The colour of a text in a row: on a selected row, egui's ink for a

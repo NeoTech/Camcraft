@@ -5,10 +5,13 @@
 //! Provenance: our own model over our own report.
 
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::check::args::Args;
 use crate::check::judge;
 use crate::check::report::{Finding, Kind, NcLines, Report};
+use crate::play_seed::{PlaySeed, seed};
+use crate::playback::Playback;
 
 mod job;
 pub use job::{Job, State};
@@ -37,6 +40,9 @@ pub struct Model {
     marks: BTreeMap<usize, Mark>,
     selected: Option<usize>,
     selected_line: Option<usize>,
+    /// The 3D playback, or why there is none; `None` for a model that was
+    /// given no play seed.
+    playback: Option<Result<Box<Playback>, String>>,
 }
 
 fn rank(kind: Kind) -> u8 {
@@ -89,6 +95,27 @@ impl Model {
             marks,
             selected: None,
             selected_line: None,
+            playback: None,
+        }
+    }
+
+    /// Play `seed`, or show why it was refused.
+    pub fn set_seed(&mut self, seed: Result<PlaySeed, String>) {
+        self.playback = Some(seed.map(|s| Box::new(Playback::new(s))));
+    }
+
+    #[must_use]
+    pub fn playback(&self) -> Option<Result<&Playback, &str>> {
+        self.playback.as_ref().map(|p| p.as_deref().map_err(String::as_str))
+    }
+
+    pub fn playback_mut(&mut self) -> Option<&mut Playback> {
+        self.playback.as_mut()?.as_deref_mut().ok()
+    }
+
+    fn seek(&mut self, line: Option<usize>) {
+        if let Some(playback) = self.playback_mut() {
+            playback.seek_line(line);
         }
     }
 
@@ -159,13 +186,15 @@ impl Model {
         (1..=self.lines.len()).contains(&line).then_some(line)
     }
 
-    /// Select a finding. Returns the line to scroll to, if it has one.
+    /// Select a finding and take the playhead to its line. Returns the
+    /// line to scroll to, if it has one.
     pub fn select_finding(&mut self, finding: usize) -> Option<usize> {
         if finding >= self.findings.len() {
             return None;
         }
         self.selected = Some(finding);
         self.selected_line = self.target(finding);
+        self.seek(self.selected_line);
         self.selected_line
     }
 
@@ -175,6 +204,7 @@ impl Model {
         let mark = self.mark(line)?;
         self.selected = Some(mark.finding);
         self.selected_line = Some(line);
+        self.seek(Some(line));
         Some(mark.finding)
     }
 }
@@ -187,16 +217,22 @@ pub fn load(a: &Args) -> Result<Model, String> {
     load_with(a, judge)
 }
 
-/// [`load`] with the check given. `judge` reads the file itself, so the
-/// text is read before and after it: the lines shown are the lines judged.
+/// [`load`] with the check given. `judge` and the play seed read the file
+/// themselves, so the text is read before and after both: the lines shown
+/// are the lines judged and played.
 ///
 /// # Errors
 /// As [`load`].
 pub fn load_with(a: &Args, check: impl FnOnce(&Args) -> Result<Report, String>) -> Result<Model, String> {
     let before = std::fs::read_to_string(&a.program);
     let report = check(a)?;
+    let played = catch_unwind(AssertUnwindSafe(|| seed(a))).unwrap_or_else(|_| Err("the play seed stopped with an internal error".to_owned()));
     match (before, std::fs::read_to_string(&a.program)) {
-        (Ok(text), Ok(after)) if text == after => Ok(Model::new(&text, &report)),
+        (Ok(text), Ok(after)) if text == after => {
+            let mut model = Model::new(&text, &report);
+            model.set_seed(played);
+            Ok(model)
+        }
         _ => Err(format!("{} changed while it was checked: start the check again", a.program)),
     }
 }

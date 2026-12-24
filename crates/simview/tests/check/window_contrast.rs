@@ -123,6 +123,13 @@ fn each_text_of_the_window_reads_in_both_themes() {
         all.extend(texts(theme, checked(unjudged), Some(0)));
         all.extend(texts(theme, checked(passed), None));
         all.extend(texts(theme, Job::spawn(|| Err("part.nc: no such file".to_owned())), None));
+        // The 3D pane: a playback, a finding with no played move, a refusal.
+        let played = |name, extra| {
+            let model = super::playback::loaded(name, extra);
+            Job::spawn(move || Ok(model))
+        };
+        all.extend(texts(theme, played("ink-play.nc", "G0 Z10.\nG0 X350.\n"), Some(0)));
+        all.extend(texts(theme, played("ink-refused.nc", "G55\nG0 X0. Y0. Z10.\n"), None));
         for want in [
             "result: FAILED",
             "result: NOT JUDGED",
@@ -134,6 +141,11 @@ fn each_text_of_the_window_reads_in_both_themes() {
             "PASS  post",
             "NOT JUDGED  machine limits",
             "FAIL  stock",
+            "Step forward",
+            "not machine time",
+            "Material only",
+            "the playhead did not move",
+            "No 3D playback of this program",
         ] {
             assert!(all.iter().any(|p| p.text.contains(want)), "{theme:?}: {want:?} is not painted");
         }

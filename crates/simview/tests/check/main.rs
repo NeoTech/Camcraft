@@ -22,10 +22,14 @@ mod urdf;
 mod urdf_mill;
 // #2587: what the window shows, and (feature `window`) the window itself.
 mod viewer;
+// #2587: the 3D playback, with no UI and in the window.
+mod playback;
 #[cfg(feature = "window")]
 mod window;
 #[cfg(feature = "window")]
 mod window_contrast;
+#[cfg(feature = "window")]
+mod window_playback;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

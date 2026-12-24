@@ -5,6 +5,7 @@
 use egui::{Align2, Id, Role, ScrollArea, Sense, TextStyle, Ui, WidgetInfo, pos2, vec2};
 
 use super::{View, cut, ink, on_row, scrolled, weak};
+use crate::playback::Playback;
 use crate::viewer::Model;
 
 /// The most characters shown of one line.
@@ -19,6 +20,7 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
     let digits = rows.max(1).to_string().len();
     let mark_x = (digits + 2) as f32 * char_w;
     let code_x = mark_x + (MARK + 2) as f32 * char_w;
+    let played = model.playback().and_then(Result::ok).and_then(Playback::line);
     let width = code_x + (model.width().min(SHOWN) + 8) as f32 * char_w;
     ui.spacing_mut().item_spacing.y = 0.0;
     let mut area = ScrollArea::both().id_salt("sim-program").auto_shrink([false, false]);
@@ -38,8 +40,10 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
             let response = ui.interact(rect, Id::unique(("sim-line", line)), Sense::click());
             let kind = mark.map(|m| m.kind.label().trim_end());
             let code = cut(text, SHOWN);
+            let here = played == Some(line);
             response.widget_info(|| {
-                let label = format!("line {line} {} {code}", kind.unwrap_or_default());
+                let tool = if here { "tool here, " } else { "" };
+                let label = format!("{tool}line {line} {} {code}", kind.unwrap_or_default());
                 WidgetInfo::selected(Role::Button, true, selected, label)
             });
             if selected {
@@ -54,6 +58,13 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
                 paint(mark_x, kind, ink(&visuals, m.kind));
             }
             paint(code_x, &code, visuals.text_color());
+            // The move at the playhead: a mark and a frame, not the fill of
+            // the selection.
+            if here {
+                paint(mark_x - 1.5 * char_w, ">", visuals.text_color());
+                let ink = on_row(&visuals, selected, visuals.text_color());
+                ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, ink), egui::StrokeKind::Inside);
+            }
             if response.clicked()
                 && let Some(finding) = model.select_line(line)
             {

@@ -1,8 +1,8 @@
 ## #2587 - simview window, slice (c): the program and the findings
 
 **Recommended default, taken unattended** (AGENTS.md "Autonomous Work
-Law"). The maintainer can overturn each point below. This is the first PR
-of slice (c); it has no 3D playback, so the issue stays open.
+Law"). The maintainer can overturn each point below. Slice (c) comes in
+parts: the program and the findings first, then the 3D playback (below).
 
 - **Placement.** A second binary, `camcraft-sim-window`, behind the
   feature `window` of `camcraft-simview`, as the slice (a) decision says.
@@ -45,3 +45,50 @@ of slice (c); it has no 3D playback, so the issue stays open.
 
 Provenance: our own window over our own report; egui's documented panels
 and virtual scroll area.
+
+## The 3D playback
+
+- **No new dependency.** The sim crate cuts (`PlayWorker`) and draws
+  (`Stock::preview`, a ray march on the CPU); egui shows the image. Each
+  runs on its own thread, the newest request wins, and the UI thread never
+  cuts or traces. No GPU path.
+- **The picture uses its own cells.** A stock box takes at most a million
+  cells in the picture; the check keeps its cell. Measured on a 200 x 160 x
+  20 mm box with 6464 moves, at the check's 0.2 mm: 60 s to build the
+  stock and 16 to 72 s for one 640 x 480 picture, uncut or cut. The pane
+  states the cell and says when it is coarser than the tool. A feature
+  smaller than a cell can be missing from the picture.
+- **Traced in bands.** The march uses one thread, so the frame is cut into
+  bands of rows, each with an off-axis camera, on all cores but one. A test
+  holds the banded picture to the picture of one march.
+- **Measured** (release, 16 cores), 640 x 480 / 320 x 240: the box of 80 x
+  40 x 10 mm, 0.14 / 0.05 s; the large box, 0.28 / 0.15 s at 0.86 mm. The
+  large program takes 1.4 s to build and 4.4 s to cut to its end; the pane
+  says when its picture lags the playhead. Fewer cores are slower: one
+  thread needs about 1.3 to 2.3 s for 640 x 480.
+- **Size.** At most 640 x 480 pixels, half each side while the eye or the
+  playhead moves.
+- **The playhead runs along the path**, 50 mm a second times 1, 4, 16 or
+  64. It is not machine time, as the rapid speeds are not known. The window
+  says so and shows no time.
+- **Findings.** A click on a finding or a marked line stands the playhead
+  before the first move of its line and pauses. When no move is played for
+  the line, the playhead stays and the window says so. No neighbouring line
+  is taken.
+- **The listing** marks the line at the playhead with `>` and a frame, not
+  with the fill of the selection, and scrolls to it when it leaves the view.
+- **The tool** is an outline at its radius, flat or ball, seen by the eye
+  that traced the picture and placed where that picture is cut to. It is
+  drawn over the stock, so it does not show where the stock hides it. It
+  shows no length, taper, corner radius, shank or holder.
+- **Material, not a verdict.** With no part model the march has no target
+  and classes every pixel "not judged", so the picture is grey with no
+  deviation colours. A rapid removes material like a feed: the finding,
+  not the picture, says it is wrong. Fixtures and the machine are not drawn.
+- **A refused program** (a move the play seed cannot place, or an indexed A
+  section) keeps its findings and result; the pane gives the refusal in
+  full. The seed reads the program inside the same before-and-after read as
+  the check.
+
+Provenance: our own transport and camera (textbook spherical coordinates
+and pinhole projection) over the sim crate's playback and preview.
