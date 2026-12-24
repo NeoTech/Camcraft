@@ -762,12 +762,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // live world uses mid-history, so the file reads as it was saved.
     crate::setup::set_active(world, file.active_setup);
     crate::setup::set_document_work_offset(world, doc_work_offset);
-    // Opening lands the post choice too - including the default, so a
-    // stale singleton from the previous document can never leak in (the
-    // units law again). Paths and registry names are landed as written,
-    // unvalidated: each names a script, not a limit, and the post-time
-    // refusal is the net (`script_source` reads both, and both refuse
-    // by name when gone).
+    crate::fixture_clearance::set_stored_thresholds(world, file.fixture_clearance_threshold.unwrap_or_default());
+    // Opening lands the post choice and options (unvalidated; post gate checks them).
     crate::posting::post_options_set(world, post_options);
     crate::post_source::document_set(world, doc_post_source);
     crate::setup_post_options::script_document_set(world, doc_script);

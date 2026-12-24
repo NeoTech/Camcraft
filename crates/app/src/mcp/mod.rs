@@ -49,6 +49,7 @@ mod external_child;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod external_client;
 mod features;
+mod fixture_clearance_tools;
 mod fixture_profile_tools;
 mod fixture_fixed_tools;
 mod fixture_tools;
