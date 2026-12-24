@@ -37,9 +37,14 @@ mod post_lattice_tie;
 // #5574: compact JSON + gzip-compressed toolpath cache round trip and error pins.
 #[path = "project_roundtrip/cache_compression.rs"]
 mod cache_compression;
+#[path = "project_roundtrip/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: the Rotary Flow lead key.
 // #6462: the Rotary Guided arm's file grammar.
 #[path = "project_roundtrip/rotary_guided.rs"]
 mod rotary_guided;
+#[path = "project_roundtrip/rotary_leave.rs"]
+mod rotary_leave;
+#[path = "project_roundtrip/rotary_stepdown.rs"]
+mod rotary_stepdown;
 
 use std::path::PathBuf;
 
@@ -246,12 +251,10 @@ fn corrupt_project_is_a_clean_error() {
     ));
 }
 
-fn at(x: f64, y: f64, z: f64) -> Location {
-    Location {
-        pos: Point3::new(x, y, z),
-        rot: IDENTITY_Q,
-    }
-}
+// The located-at helper lives in its own file (the 400-line law).
+#[path = "project_roundtrip/at_location.rs"]
+mod at_location;
+use at_location::{at};
 
 #[test]
 fn stock_and_wcs_round_trip() {
@@ -590,7 +593,7 @@ fn a_stated_pose_round_trips_verbatim() {
             "EM-0400-2FL",
             SrcRef::Stock,
             OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
-                stepover: 5.0,
+                stepover: 4.0,
                 clearance_z: Height::fixed(15.0),
                 cut_z: Height::fixed(9.0),
                 top_z: None,
@@ -3049,34 +3052,31 @@ fn the_post_choice_round_trips_and_a_v22_file_means_the_built_in() {
 
 #[test]
 fn the_project_file_never_carries_the_theme_and_an_old_theme_key_is_ignored() {
-    // #877: the theme is the user's preference, not the document's. A
-    // save writes no `theme` key whatever theme is worn, and opening an
-    // older file that still carries one - any spelling, even a stranger
-    // name or a gone file - loads cleanly and leaves the user's theme
-    // exactly as it was. Without this, a project could override the
-    // preference again.
-    use camcraft_app::commands::{theme_of, theme_set};
-    use camcraft_app::schema::ThemeRef;
-
+    // #877, #6893: the theme and colour vision are the session's, not the
+    // document's. A save writes no `theme` key whatever the session wears,
+    // and an older file that still carries a theme or colour-vision key -
+    // any spelling, even a stranger name or a gone file - loads cleanly;
+    // the keys are ignored, so the session's choice stays as it was.
+    use camcraft_app::{commands::theme_of, prefs::SessionPrefs, schema::ThemeRef};
+    let session = SessionPrefs { theme: ThemeRef::Named("light".into()), ..SessionPrefs::default() };
     let world = new_world();
-    theme_set(&world, &ThemeRef::Named("light".into()));
     let p = tmp_path("themenone");
     project::save(&world, &p).expect("save");
     let text = std::fs::read_to_string(&p).expect("written");
     let json: serde_json::Value = serde_json::from_str(&text).expect("parses");
-    assert!(json.get("theme").is_none(), "no theme key: {text}");
+    assert!(json.get("theme").is_none() && !text.to_lowercase().contains("vision"), "no theme key: {text}");
 
     for old in [
-        r#"{"version": 41, "theme": {"named": "dark"}, "entities": []}"#,
+        r#"{"version": 41, "theme": {"named": "dark"}, "colorVision": "protan", "entities": []}"#,
         r#"{"version": 41, "theme": {"named": "solarpunk"}, "entities": []}"#,
         r#"{"version": 41, "theme": {"file": "C:/gone/theme.json"}, "entities": []}"#,
-        r#"{"version": 40, "entities": []}"#,
+        r#"{"version": 40, "color_vision": "tritan", "entities": []}"#,
     ] {
         project::open(&world, old).expect("an older file opens");
-        assert_eq!(theme_of(&world), ThemeRef::Named("light".into()), "opening kept the user's theme: {old}");
+        assert_eq!(theme_of(&session), ThemeRef::Named("light".into()), "opening kept the user's theme: {old}");
     }
     project::load(&world, &p).expect("load our own save");
-    assert_eq!(theme_of(&world), ThemeRef::Named("light".into()));
+    assert_eq!(session.color_vision, camcraft_app::schema::ColorVision::Off);
     let _ = std::fs::remove_file(&p);
 }
 

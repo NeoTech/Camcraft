@@ -1,6 +1,6 @@
 ---
 name: work-issue
-description: Work ONE claimed-or-free GitHub issue of NeoTech/Camcraft end to end as an issue worker - check the claim, claim it, branch a worktree from the latest main, fix it with a pinning test, run the quick gate, push and open a draft PR, move the issue to in-review. Escalates the issue's effort label and releases it when the work is bigger than the worker. Used by the issue-worker agent (AGENTS.md "Every issue is weighted by effort"); never merges.
+description: Work ONE claimed-or-free GitHub issue of NeoTech/Camcraft end to end as an issue worker - check the claim, claim it, branch a worktree from the latest main, fix it with a pinning test, run the quick gate, push and open a draft PR, move the issue to in-review. Escalates the issue's effort label and releases it when the work is bigger than the worker. Used by the issue-worker agent (AGENTS.md "Every issue is weighted by effort"); never merges its own PR.
 ---
 
 # work-issue - one issue, worked by the agent its effort calls for
@@ -34,6 +34,10 @@ order of the steps. Load the `gh-issues` skill for the `gh` mechanics.
   a PR that **Waits on a different agent** (`docs/process/issues.md`).
   If one is left, do not claim N: report the PR numbers to the caller and
   stop, so that it sends a worker to fix them first.
+- **Only a session with `coor` that picks its own work** (no brief names an
+  issue): before a new issue, take the next review or audit from the list,
+  as step 8 of the `agent-startup` skill says. A subagent worker does the
+  issue that its brief names and runs no `coor` command.
 
 ## 1. Claim and branch
 - **Caller-dispatched:** read the supplied record URL and verify the named
@@ -171,4 +175,4 @@ something under the safety floor that your label didn't account for):
   each question that no scout answered (section 1a).
   After the quick gate is green on the final head, run the quick pass on your
   own PR and flag it ready (`gh pr ready <M>`; AGENTS.md **Every PR opens as
-  a draft**). Never merge it or review it yourself.
+  a draft**). Never merge it or review it yourself. A merge of a PR of another agent is a different task (AGENTS.md **One merger for each base branch**, skill `merge-ready`).

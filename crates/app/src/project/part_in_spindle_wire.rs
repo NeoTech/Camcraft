@@ -85,7 +85,26 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // other keys it holds.
     let holds_op_spindle_rpm =
         entities.iter().filter_map(|entity| entity.operation.as_ref()).any(|op| op.spindle_rpm.is_some());
-    if holds_op_spindle_rpm { edge.max(super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION) } else { edge }
+    let spindle =
+        if holds_op_spindle_rpm { edge.max(super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION) } else { edge };
+    // #7127: a tool loaded by hand steps above v101 (v102).
+    let holds_manual_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.manual_load);
+    let manual = super::manual_load_version::written(spindle, holds_manual_load);
+    // #6137: a tool that states a maximum chip load steps above it (v103).
+    let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
+    let chip = super::max_chip_load_version::written(manual, holds_chip_load);
+    // #7882: a contour that states a tab position steps above it (v104).
+    let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
+    // #4095: the deep-hole pecking group steps above every other step (v108).
+    let peck = super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities));
+    // #6374: a replaced modeled thread steps above every other step (v109).
+    let threaded = super::thread_callouts_dto::written(peck, entities);
+    // #6645: a setup-managed "Probe work offset" op steps above every other step (v110).
+    if super::setup_probe_wire::holds_setup_probe(entities) {
+        threaded.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION)
+    } else {
+        threaded
+    }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any
@@ -100,6 +119,7 @@ fn asks_predrilled_only(params: &ParamsDto) -> bool {
 }
 
 pub(super) fn check(file: &ProjectFile) -> Result<(), ProjectError> {
+    super::setup_probe_wire::check(file)?;
     for dto in &file.entities {
         let Some(setup) = &dto.setup else { continue };
         let Some(mode) = &setup.part_in_spindle else {

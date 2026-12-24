@@ -10,6 +10,7 @@
 use super::height::Height;
 use crate::geo2d::Point2;
 use crate::path_picks::PathPicks;
+use crate::sheet::rules::PathRules;
 use crate::waterjet::{AutoTabs, JetTabs, LeadPlan, TabOverride};
 use camcraft_motion::sheet::Voice;
 
@@ -43,8 +44,10 @@ pub struct TabOverrideOp {
 /// position each (world X, Y, near a closed contour), the automatic tabs
 /// of each outer contour by count or by spacing (#4585), and the
 /// contours that take their own. `suppress` (#5169) leaves out the
-/// automatic tab nearest each world X, Y. The plasma, laser and waterjet
-/// profiles keep the same record.
+/// automatic tab nearest each world X, Y. `start_offset` (#5318) moves
+/// the first automatic tab of each contour that many mm along its cut
+/// (0: where it always lay). The plasma, laser and waterjet profiles
+/// keep the same record.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct JetTabsOp {
     pub count: u32,
@@ -53,6 +56,7 @@ pub struct JetTabsOp {
     pub auto: Option<AutoTabs>,
     pub overrides: Vec<TabOverrideOp>,
     pub suppress: Vec<[f64; 2]>,
+    pub start_offset: f64,
 }
 
 impl JetTabsOp {
@@ -66,6 +70,7 @@ impl JetTabsOp {
             auto: self.auto,
             overrides: self.overrides.iter().map(|o| TabOverride { near: Point2::new(o.near[0], o.near[1]), auto: o.auto }).collect(),
             suppress: self.suppress.iter().map(|p| Point2::new(p[0], p[1])).collect(),
+            start_offset: self.start_offset,
         }
     }
 
@@ -135,6 +140,9 @@ pub struct WaterjetOp {
     /// of single contours and the manual cut sequence (#5107). The
     /// default is the cut of each earlier file.
     pub leads: LeadPlan,
+    /// The path rules and action points (#5052): feed factors only - a
+    /// THC lock or a named signal is refused by name. Default none.
+    pub rules: PathRules,
 }
 
 /// The by-name refusal of a sheet lead plan's numbers (#5107), the same
@@ -147,7 +155,45 @@ pub fn leads_refusal(leads: &LeadPlan, control_comp: bool, kerf: Option<f64>, vo
     leads.door(voice, straight_min).err().map(|e| e.to_string())
 }
 
+/// The by-name refusal of a sheet op's path rules (#5052), the words
+/// of the generator's door in `voice`. `None` when they are sane.
+#[must_use]
+pub fn sheet_rules_refusal(rules: &PathRules, voice: Voice, control_comp: bool) -> Option<String> {
+    crate::waterjet::rules_door(rules, voice, control_comp).err().map(|e| e.to_string())
+}
+
 impl WaterjetOp {
+    /// The command door's refusal by name: an exit pick under G41/G42
+    /// (#3983), the tabs, the finish, the lead plan's numbers in the
+    /// generator's words (#5107), then the path rules (#5052). `None`
+    /// when all are sane.
+    #[must_use]
+    pub fn refusal(&self) -> Option<String> {
+        self.pick_refusal()
+            .or_else(|| self.tabs.as_ref().and_then(|t| t.refusal(Voice::WATERJET)))
+            .or_else(|| self.finish.refusal_under(self.control_comp).map(|why| format!("Waterjet Profile: {why}")))
+            .or_else(|| self.leads_refusal_with(None))
+            .or_else(|| sheet_rules_refusal(&self.rules, Voice::WATERJET, self.control_comp))
+    }
+
+    /// The by-name refusal of a pick that the jet cut does not take
+    /// beside another setting (#3983, as the plasma's #3334): an exit pick
+    /// under control compensation. The generator refuses the same pair;
+    /// this is the command door's early word. `None` when the picks are
+    /// taken.
+    #[must_use]
+    pub fn pick_refusal(&self) -> Option<String> {
+        let exit = self.picks.first(crate::path_picks::PickRole::Exit)?;
+        self.control_comp.then(|| {
+            format!(
+                "Waterjet Profile: exit point ({:.3}, {:.3}): {}",
+                exit.xy.x,
+                exit.xy.y,
+                camcraft_motion::sheet::picks::EXIT_WITH_CONTROL_COMP
+            )
+        })
+    }
+
     /// [`leads_refusal`] in the waterjet's voice, with the mounted
     /// nozzle's diameter when the op states no kerf.
     #[must_use]
@@ -175,6 +221,7 @@ impl WaterjetOp {
             && self.tabs.as_ref().is_none_or(JetTabsOp::is_sane)
             && self.picks.refusal().is_none()
             && self.finish.refusal().is_none()
+            && sheet_rules_refusal(&self.rules, Voice::WATERJET, self.control_comp).is_none()
             && self.leads_refusal_with(None).is_none()
     }
 }

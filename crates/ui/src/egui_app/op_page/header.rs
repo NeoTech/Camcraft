@@ -3,7 +3,7 @@
 use egui::Ui;
 use camcraft_app::schema::Operation;
 use crate::state::{CommandKind, State};
-use super::super::fields::combo_owned;
+use super::super::fields::{combo_owned, combo_with_missing};
 use super::super::layout::{list_row, named_by, prop_grid};
 
 /// Tool, Coolant, Source and Setup as label | control rows, in two grids:
@@ -91,9 +91,17 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
     } else {
         0
     };
+    // #7195: Engrave's list ends with "New text…", which opens the text
+    // form under this row and leaves the Source as it is.
+    let text_entry = super::super::engrave_text::offers_text(&state.op_ui.params).then(|| {
+        src_items.push(super::super::engrave_text::NEW_TEXT.to_owned());
+        src_items.len() - 1
+    });
     let before = s_idx;
     named_by(ui, source_label.id, |ui| combo_owned(ui, "op_src", &mut s_idx, &src_items));
-    if s_idx != before {
+    if s_idx != before && Some(s_idx) == text_entry {
+        state.start_engrave_text(target, op_setup.clone());
+    } else if s_idx != before {
         match s_idx.checked_sub(1).and_then(|i| models.get(i)) {
             None => {
                 state.op_ui.src_kind = 0;
@@ -123,9 +131,10 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         list_row(ui, "global (no setups)").on_hover_text("this document has no setups yet - the global stock and offsets apply");
     } else {
         let cur = live.and_then(|o| o.setup.clone()).or_else(|| setups.first().cloned());
-        let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(0);
+        let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(setups.len());
         let before = s_idx;
-        named_by(ui, setup_label.id, |ui| combo_owned(ui, "op_setup", &mut s_idx, &setups));
+        let refs: Vec<&str> = setups.iter().map(String::as_str).collect();
+        named_by(ui, setup_label.id, |ui| combo_with_missing(ui, "op_setup", &mut s_idx, &refs, cur.as_deref()));
         if s_idx != before
             && let Some(n) = setups.get(s_idx)
         {

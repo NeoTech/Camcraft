@@ -8,10 +8,11 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use flecs_ecs::prelude::World;
 
+use crate::clock::Instant;
 use crate::model;
 use crate::schema::{PostRef, WcsRotationOutput};
 
@@ -63,7 +64,7 @@ fn post_voices_wcs_rotation(post: &PostRef) -> Option<bool> {
             .and_then(|(name, _)| super::builtin_post_text(name).ok())
             .and_then(voices_by_text),
         PostRef::Named(name) => super::builtin_post_text(name).ok().and_then(voices_by_text),
-        PostRef::File(path) if crate::session_files::post_text(path).is_none() => {
+        PostRef::File(path) if crate::session_files::post_text(path).is_none() && !crate::posting::job::using_script_snapshot() => {
             let files = VOICE_FILE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
             {
                 let map = files.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

@@ -2,7 +2,7 @@
 
 use crate::cl::{TiltedFrame, Toolpath};
 use crate::fixture::{FixtureBox, MACHINE_TABLE};
-use crate::geometry::{Point3, Triangle};
+use crate::geometry::Point3;
 use crate::machine::AxisLimits;
 use crate::verify::{self, Warning};
 
@@ -266,33 +266,6 @@ pub(super) fn in_user_frame(w: Warning, f: &TiltedFrame) -> Warning {
     }
 }
 
-/// Top of the start stock and part geometry in a tilted frame `f`'s local
-/// height scale (#2991, #5769).
-pub(super) fn tilted_stock_top(
-    f: &TiltedFrame,
-    stock_aabb: Option<(Point3, Point3)>,
-    part_facets: &[Triangle],
-) -> f64 {
-    let mut top = stock_aabb
-        .map_or(f64::NEG_INFINITY, |(min, max)| verify::box_top(&FixtureBox { min, max }, |p| f.z_local(p)));
-    if let Some((min, max)) = facet_bounds(part_facets) {
-        top = top.max(verify::box_top(&FixtureBox { min, max }, |p| f.z_local(p)));
-    }
-    top
-}
-
-fn facet_bounds(facets: &[Triangle]) -> Option<(Point3, Point3)> {
-    let first = facets.first()?.a;
-    let (mut lo, mut hi) = (first, first);
-    for t in facets {
-        for p in [t.a, t.b, t.c] {
-            lo = Point3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
-            hi = Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
-        }
-    }
-    Some((lo, hi))
-}
-
 pub(super) fn local_start_path(path: &Toolpath, f: &TiltedFrame) -> Toolpath {
     let Some(mut m) = path.moves.first().copied() else {
         return Toolpath::new(Vec::new());
@@ -329,6 +302,7 @@ mod tests {
 
     fn rotary_contour() -> OpParams {
         OpParams::RotaryContour {
+            pass_lead: Default::default(),
             tolerance: 0.05,
             chord_tolerance: None,
             clearance_z: Height::fixed(25.0),

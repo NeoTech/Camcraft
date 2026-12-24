@@ -17,7 +17,7 @@
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
 use camcraft_app::view::{Antialias, UiScale};
-use egui::{ComboBox, Ui};
+use egui::Ui;
 use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
 use solidcraft_ui_kit::{Icon, settings_page};
 
@@ -39,9 +39,13 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const APPLY: &str = "Apply";
 /// The prefix of the names the kit's window publishes (`settings:ok`, ...).
 pub(crate) const PREFIX: &str = "settings";
+/// The width of an Appearance dropdown, at least (it grows to its longest row).
+const DROP_W: f32 = 160.0;
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
+/// #853 Part 2: the interface language row on Appearance.
+pub(crate) const LANGUAGE: &str = "Language";
 /// #4563: the zoom of the whole UI.
 pub(crate) const UI_SCALE: &str = "UI scale";
 /// The Graphics rows (#2958; they were in the Display menu, #2818).
@@ -53,6 +57,8 @@ pub(crate) const BACKEND: &str = "Backend";
 pub(crate) const SAMPLES: &str = "Sample counts";
 /// The Updates row (#2428; it was the Settings dropdown's one row).
 pub(crate) const CHECK_FOR_UPDATES: &str = "Check for updates";
+/// #7552: reopen the project that was open at the last clean quit.
+pub(crate) const REOPEN_LAST_PROJECT: &str = "Reopen the last project at start";
 
 /// One section of the window, in list order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,15 +73,16 @@ pub enum Section {
     Ai,
     /// #5892: the floating viewport toolbar's buttons.
     Toolbar,
+    Navigation,
     Updates,
     About,
 }
 
 impl Section {
     #[cfg(test)]
-    pub(crate) const ALL: [Section; 8] = [
+    pub(crate) const ALL: [Section; 9] = [
         Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Toolbar,
-        Section::Updates, Section::About,
+        Section::Navigation, Section::Updates, Section::About,
     ];
 
     /// The section's name in the list.
@@ -87,6 +94,7 @@ impl Section {
             Section::Tools => "Tools and import",
             Section::Ai => "AI",
             Section::Toolbar => "Viewport toolbar",
+            Section::Navigation => "Navigation",
             Section::Updates => "Updates",
             Section::About => "About",
         }
@@ -101,6 +109,7 @@ impl Section {
             Section::Tools => "settings:page:Tools",
             Section::Ai => "settings:page:Ai",
             Section::Toolbar => "settings:page:Toolbar",
+            Section::Navigation => "settings:page:Navigation",
             Section::Updates => "settings:page:Updates",
             Section::About => "settings:page:About",
         }
@@ -229,6 +238,8 @@ const PAGES: &[Page<State>] = &[
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
         s.set_import_tool_holders(true);
         super::settings_moved::set_regenerate_linked(s, false);
+        super::settings_planner::set_debug_v2_paths(s, false);
+        super::settings_planner::set_debug_op_graph(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);
@@ -236,6 +247,7 @@ const PAGES: &[Page<State>] = &[
     page(Section::Toolbar, "prefs_toolbar", |ui, s| settings_page(ui, |ui| super::settings_toolbar::draw(ui, s)), |s| {
         super::viewport_toolbar::reset(s);
     }),
+    page(Section::Navigation, "prefs_navigation", super::settings_navigation::page, super::settings_navigation::defaults),
     page(Section::Updates, "prefs_updates", |ui, s| settings_page(ui, |ui| updates(ui, s)), |s| {
         set_check_for_updates(s, true);
     }),
@@ -246,8 +258,8 @@ const PAGES: &[Page<State>] = &[
 /// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
 /// once (`State::settings_pick`).
 fn appearance(ui: &mut Ui, state: &mut State) {
-    let theme = theme_of(&state.world);
-    let vision = color_vision_of(&state.world);
+    let theme = theme_of(&state.session_prefs);
+    let vision = color_vision_of(&state.session_prefs);
     let mut chose: Option<CommandKind> = None;
     let mut chose_theme: Option<usize> = None;
     let options = state.theme_options();
@@ -255,7 +267,7 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     let help = "The colours of the whole application.";
     row(ui, THEME, Some(help), |ui| {
         layout::prop_row_hint(ui, THEME, help, |ui| {
-            let r = ComboBox::from_id_salt("settings-theme").selected_text(selected).show_ui(ui, |ui| {
+            let r = layout::kit_menu(ui, "settings-theme", &selected, DROP_W, |ui| {
                 for (k, (label, cmd)) in options.iter().enumerate() {
                     let current = matches!(cmd, CommandKind::SelectTheme(r) if *r == theme);
                     let why = if state.browser_build { crate::browser_files::refusal(cmd, false) } else { None };
@@ -269,23 +281,25 @@ fn appearance(ui: &mut Ui, state: &mut State) {
                     }
                 }
             });
-            layout::name_by_row(ui, r.response);
+            layout::name_by_row(ui, r);
         });
     });
     let help = "Remap the colours for a colour-vision deficiency.";
     row(ui, COLOR_VISION, Some(help), |ui| {
         layout::prop_row_hint(ui, COLOR_VISION, help, |ui| {
-            let r = ComboBox::from_id_salt("settings-vision").selected_text(vision.label()).show_ui(ui, |ui| {
-                for mode in ColorVision::ALL {
-                    if ui.selectable_label(mode == vision, mode.label()).clicked() && mode != vision {
-                        chose = Some(CommandKind::SelectColorVision(mode));
-                    }
-                }
-            });
-            layout::name_by_row(ui, r.response);
+            let rows: Vec<(ColorVision, String, Option<&str>)> =
+                ColorVision::ALL.into_iter().map(|m| (m, m.label().to_owned(), None)).collect();
+            let mut mode = vision;
+            let r = layout::kit_choice(ui, "settings-vision", &mut mode, &rows, DROP_W);
+            if mode != vision {
+                chose = Some(CommandKind::SelectColorVision(mode));
+            }
+            layout::name_by_row(ui, r);
         });
     });
+    language_row(ui, state);
     ui_scale_row(ui, state);
+    reopen_last_project_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.settings_pick(cmd);
     }
@@ -294,18 +308,58 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     }
 }
 
+/// #853 Part 2: the interface language, generated from `Lang::ALL`. The
+/// current value is `camcraft_i18n::lang()` (the language in force), so a
+/// `CAMCRAFT_LANG` override is visible here and a pick is a deliberate
+/// pin that wins over the system locale from then on.
+fn language_row(ui: &mut Ui, state: &mut State) {
+    let help = "The language of the interface. Follow the system locale when no language is pinned; CAMCRAFT_LANG overrides it for one run.";
+    row(ui, LANGUAGE, Some(help), |ui| {
+        layout::prop_row_hint(ui, LANGUAGE, help, |ui| {
+            let current = camcraft_i18n::lang();
+            let rows: Vec<(camcraft_i18n::Lang, String, Option<&str>)> =
+                camcraft_i18n::Lang::ALL.into_iter().map(|l| (l, l.native_name().to_owned(), None)).collect();
+            let mut pick = current;
+            let r = layout::kit_choice(ui, "settings-language", &mut pick, &rows, DROP_W);
+            if pick != current {
+                state.settings_pick(CommandKind::SelectLanguage(pick));
+            }
+            layout::name_by_row(ui, r);
+        });
+    });
+}
+
 /// Restore page defaults on Appearance: the Dark theme, no colour-vision
-/// remap and a 100 % UI scale.
+/// remap, a 100 % UI scale and "follow the system locale" for the language.
 fn appearance_defaults(state: &mut State) {
     let d = camcraft_app::prefs::ViewPrefs::default();
-    if theme_of(&state.world) != d.theme {
+    if theme_of(&state.session_prefs) != d.theme {
         state.settings_pick(CommandKind::SelectTheme(d.theme));
     }
-    if color_vision_of(&state.world) != d.color_vision {
+    if color_vision_of(&state.session_prefs) != d.color_vision {
         state.settings_pick(CommandKind::SelectColorVision(d.color_vision));
     }
     if state.ui_scale != UiScale::default() {
         state.select_ui_scale(UiScale::default());
+    }
+    // #853 Part 2: the default is "follow the system locale", not English.
+    if state.language.is_some() || state.language_pinned {
+        state.follow_system_language();
+    }
+    if !state.reopen_last_project {
+        state.reopen_last_project = true;
+        state.persist_prefs();
+    }
+}
+
+fn reopen_last_project_row(ui: &mut Ui, state: &mut State) {
+    let mut on = state.reopen_last_project;
+    let changed = solidcraft_ui_kit::checkbox(ui, REOPEN_LAST_PROJECT, &mut on)
+        .on_hover_text("Reopen the project that was open at the last clean quit when starting without a file")
+        .changed();
+    if changed {
+        state.reopen_last_project = on;
+        state.persist_prefs();
     }
 }
 
@@ -331,14 +385,14 @@ fn ui_scale_row(ui: &mut Ui, state: &mut State) {
     let hint = ui_scale_hint();
     row(ui, UI_SCALE, Some(hint), |ui| {
         layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
-            let r = ComboBox::from_id_salt("settings-ui-scale").selected_text(state.ui_scale.word()).show_ui(ui, |ui| {
-                for s in UiScale::ALL {
-                    if ui.selectable_label(s == state.ui_scale, s.word()).clicked() && s != state.ui_scale {
-                        chose = Some(s);
-                    }
-                }
-            });
-            layout::name_by_row(ui, r.response);
+            let rows: Vec<(UiScale, String, Option<&str>)> =
+                UiScale::ALL.into_iter().map(|s| (s, s.word().to_owned(), None)).collect();
+            let mut pick = state.ui_scale;
+            let r = layout::kit_choice(ui, "settings-ui-scale", &mut pick, &rows, DROP_W);
+            if pick != state.ui_scale {
+                chose = Some(pick);
+            }
+            layout::name_by_row(ui, r);
         });
     });
     if let Some(s) = chose {

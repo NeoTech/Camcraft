@@ -50,6 +50,12 @@ pub(super) const ROUND_FLOOR_NOTE: &str =
 /// Two hole centres closer than this (mm) are one hole.
 const SAME_HOLE: f64 = 1e-3;
 
+/// The point cone is full width only above `tip + r cot` (`need` is the radius of the disc that enters):
+/// the one rule the generator's proof and the setup sheet's entry list both read (#8382).
+pub(crate) fn cone_floor(tip: f64, need: f64, cot: f64) -> f64 {
+    tip + need * cot
+}
+
 /// One drilled hole read off a drill's moves: its centre, the drill's
 /// radius, the lowest point the tip reached, the point's cotangent.
 struct Drilled {
@@ -64,15 +70,19 @@ struct Drilled {
 fn drilled(drills: &[DrillAhead]) -> Vec<Drilled> {
     let mut out: Vec<Drilled> = Vec::new();
     for d in drills {
+        let cot = d.cone.unwrap_or(0.0).max(0.0);
         for m in d.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
             let vertical = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9;
             if !(vertical && m.to.z < m.from.z && m.to.x.is_finite() && m.to.y.is_finite() && m.to.z.is_finite()) {
                 continue;
             }
             let at = Point2::new(m.to.x, m.to.y);
-            match out.iter_mut().find(|h| (h.at.x - at.x).hypot(h.at.y - at.y) <= SAME_HOLE && h.radius == d.radius) {
+            // Keep each flat face at its own depth when a pointed cut goes deeper.
+            match out.iter_mut().find(|h| {
+                (h.at.x - at.x).hypot(h.at.y - at.y) <= SAME_HOLE && h.radius == d.radius && (h.cot == 0.0) == (cot == 0.0)
+            }) {
                 Some(h) => h.tip = h.tip.min(m.to.z),
-                None => out.push(Drilled { at, radius: d.radius, tip: m.to.z, cot: d.cone.unwrap_or(0.0).max(0.0) }),
+                None => out.push(Drilled { at, radius: d.radius, tip: m.to.z, cot }),
             }
         }
     }
@@ -118,9 +128,7 @@ pub(super) fn proved_holes(drills: &[DrillAhead], tool_r: f64, prior: Option<&De
         };
         match crate::verify::prior_surface(&Columns::of_grid(dex), h.at, need) {
             Some(top) if top.is_finite() => {
-                // The point cone is full width only above tip + r cot.
-                let cone_floor = h.tip + need * h.cot;
-                out.push(PreHole { at: h.at, floor: top.max(cone_floor) });
+                out.push(PreHole { at: h.at, floor: top.max(cone_floor(h.tip, need, h.cot)) });
             }
             _ => notes.push(format!(
                 "entry: the drilled hole at ({x:.3}, {y:.3}) cannot be proved open - the stock grid is unreadable there; not used"
@@ -232,3 +240,7 @@ pub(super) fn proved_for_adaptive(
         None => proved_holes(drills, tool_r, prior, posed),
     }
 }
+
+#[cfg(test)]
+#[path = "predrilled_entry_7441_tests.rs"]
+mod credit_tests;

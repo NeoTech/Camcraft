@@ -45,7 +45,7 @@ fn approach_turn(world: &World, setup: Option<&str>, params: &OpParams, script: 
     let mill = matches!(crate::machine::kind_of_setup(world, setup), Kind::Mill | Kind::MillTurn);
     let rotaries: Vec<AxisLimits> = crate::machine::of_setup(world, setup).1.map(|m| m.axes).unwrap_or_default();
     let (_, wcs_origin) = crate::posting::wcs_context(world, setup);
-    super::first_traverse_posed::turn_of(params, mill, Some(&rotaries), wcs_origin)
+    super::first_traverse_posed::turn_of_chain(world, setup, params, mill, Some(&rotaries), wcs_origin)
 }
 
 /// PR #5824 review: the mounted post of `setup` declares that it turns the
@@ -119,7 +119,7 @@ mod tests {
         let t = Triangle::new(Point3::new(-6.0, y - 6.0, top), Point3::new(6.0, y - 6.0, top), Point3::new(6.0, y + 6.0, top));
         let cutter = Cutter {
             radius: 3.0, corner_r: 0.0, tip_angle: 0.0, flute_len: 15.0, shank_radius: 6.0, shank_len: 12.0,
-            holder_radius: 14.0, holder_len: 20.0, body: None, neck: None, undercut: None,
+            holder_radius: 14.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None,
         };
         AvoidSpec { items: vec![AvoidItem { label: "tower face #1".into(), tris: vec![t], edges: vec![] }], cutter, clearance }
     }

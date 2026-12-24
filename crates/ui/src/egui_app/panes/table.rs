@@ -35,6 +35,7 @@ pub(in crate::egui_app) enum Menu {
 }
 
 impl Menu {
+    #[cfg(test)]
     pub(in crate::egui_app) const ALL: [Menu; 6] =
         [Menu::File, Menu::Edit, Menu::View, Menu::Operation, Menu::Window, Menu::Help];
 
@@ -238,6 +239,8 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     row(Cmd::Theme, "view.theme", "Theme", Some(VIEW), Some(Menu::View), None),
     // #434: bare P flips perspective/ortho (Ctrl+P is the post lane).
     row(Cmd::Projection, "view.projection", "Toggle projection", None, Some(Menu::View), bare(Key::P, "P")).group(1),
+    // #6941: bare I ("inspect") arms or closes Measure (Ctrl+I imports a model).
+    row(Cmd::Measure, "view.measure", "Measure features", None, Some(Menu::View), bare(Key::I, "I")).group(1),
     // #5892: the standard views and the camera tools: the viewport toolbar's
     // buttons are these rows, so the menu and the bar run one command.
     row(Cmd::Nav(Nav::Front), "view.front", "Front view", None, Some(Menu::View), None).group(2),
