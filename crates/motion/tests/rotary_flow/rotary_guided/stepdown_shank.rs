@@ -39,7 +39,11 @@ fn short_flute() -> Cutter {
 /// The moves verify flags for the shank or the holder.
 pub fn shank_strikes(path: &Toolpath, stock: &[Triangle]) -> usize {
     let ax = RotaryAxis { origin: Point3::ZERO, dir: [0.0, 0.0, 1.0] };
-    let law = RotaryLaw { cell: 0.25, step: 0.25, allow: 0.05, rapid_allow: 0.1 };
+    // #7575: the flute budget takes the test's own gouge tolerance, the
+    // precedent of the sim law tests (rotary_tests.rs: flute_allow =
+    // allow). The shank counts below do not read it: a band hit keeps
+    // its named finding and outranks the flute read (rotary_hits).
+    let law = RotaryLaw { cell: 0.25, step: 0.25, allow: 0.05, rapid_allow: 0.1, flute_allow: 0.05 };
     let w = rotary_hits(path, &ax, Some(stock), &oval(), &short_flute(), &law);
     w.iter().filter(|w| matches!(w, Warning::ShankHit { .. } | Warning::HolderHit { .. })).count()
 }

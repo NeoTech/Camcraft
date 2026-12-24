@@ -73,6 +73,7 @@ impl Hit {
 }
 
 /// The developed field: rows of stations, columns of azimuth.
+#[derive(Clone)]
 pub(super) struct Field {
     o: V3,
     u: V3,
@@ -239,16 +240,43 @@ impl Field {
     /// The flute's pieces (ball, flute cylinder) are one solid: per ray
     /// their intervals are merged before the carve rule reads them, so
     /// the ball's reach below the cylinder is never lost.
-    pub(super) fn carve(&mut self, atoms: &[Atom], tip: Point3, a: V3, fl: f64) {
+    ///
+    /// #7575: the flute is also read against the part's own radius
+    /// `P`, which no cut lowers: the flute SHRUNK by `allow`
+    /// ([`Shape::shrunk`]) entering below `P` on any ray is the flute
+    /// more than `allow` deep in the finished part, whatever face it
+    /// meets - exact where the part is solid from the axis out to `P`
+    /// (a plane at any angle to the ray, a 45 degree flank, a concave
+    /// corner, a wall normal to the axis that no ray reads: the ray past
+    /// the wall reads the higher step's top, never the wall), on the
+    /// rays the field casts. A piece too thin to shrink is read by its
+    /// radial depth on the rays it crosses (beside a wall that can
+    /// over-read; between rays it can miss). The read rides the walk of
+    /// the cells, in its order; the carve does not change.
+    pub(super) fn carve(&mut self, atoms: &[Atom], tip: Point3, a: V3, fl: f64, allow: f64) -> bool {
         let mut per: std::collections::HashMap<usize, Vec<(f64, f64)>> = std::collections::HashMap::new();
-        for (s, flute, carve) in shapes(atoms, tip, a, fl) {
-            if !(flute && carve) {
-                continue;
-            }
-            self.cells(&s, |iv, j| {
+        let mut gouge = false;
+        let pieces: Vec<Shape> = shapes(atoms, tip, a, fl).into_iter().filter(|(_, flute, carve)| *flute && *carve).map(|(s, ..)| s).collect();
+        let low = pieces.iter().map(|s| s.foot(a)).fold(f64::INFINITY, f64::min);
+        for s in &pieces {
+            let inner = s.shrunk(allow, s.foot(a) <= low + 1e-9);
+            self.cells(s, |iv, j| {
                 let (o, d) = self.ray(iv, j);
                 if let Some(iv_) = s.interval(o, d) {
-                    per.entry(iv * self.nth + j).or_default().push(iv_);
+                    let k = iv * self.nth + j;
+                    // A shrunk entry below `P` puts the whole piece's
+                    // entry more than `allow` below it along the ray (or
+                    // on the axis, where the piece holds the axis and the
+                    // part stands within `allow` of it on this ray):
+                    // most cells stop at this subtraction.
+                    let p = self.p[k];
+                    if !gouge && (p - iv_.0 > allow || iv_.0 <= 0.0) {
+                        gouge = match inner {
+                            Some(sh) => sh.interval(o, d).is_some_and(|(lo, _)| lo < p),
+                            None => p - iv_.0 > allow,
+                        };
+                    }
+                    per.entry(k).or_default().push(iv_);
                 }
             });
         }
@@ -266,6 +294,7 @@ impl Field {
                 self.m[k] = m.min(tin.max(self.p[k]));
             }
         }
+        gouge
     }
 
     /// Whether the assembly above `from_z` (the bands for a cut, the

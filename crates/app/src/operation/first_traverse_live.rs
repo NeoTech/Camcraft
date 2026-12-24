@@ -198,13 +198,21 @@ struct Merged {
     held: Option<(Vec<Warning>, String)>,
 }
 
+/// The live read of [`traverse_merged`], and the rotary law on the chain
+/// that is mounted now (#7667, [`super::rotary_live`]).
+fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], script: Option<&str>) -> Merged {
+    let mut m = traverse_merged(world, op_name, op, path, cached, script);
+    super::rotary_live::add(world, op_name, op, path, &mut m.warnings);
+    m
+}
+
 /// Drops the cached `FirstTraverseLow` / `FirstTraverseUnderTable`
 /// verdicts when the live read completes, and merges the live verdicts in.
 /// A live read that cannot judge the machine table proves nothing about
 /// it: the cached table verdicts then stand ([`of_table`]), so a refusal
 /// never clears on a machine that states less. An incomplete live read
 /// keeps `cached` unchanged.
-fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], script: Option<&str>) -> Merged {
+fn traverse_merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], script: Option<&str>) -> Merged {
     let Some(live) = live_warnings(world, op_name, op, path, script) else {
         return Merged { warnings: cached.to_vec(), held: None };
     };

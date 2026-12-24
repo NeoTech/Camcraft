@@ -41,7 +41,7 @@ mod rotary_flow_spiral;
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
 mod rotary_guided; #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
-#[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; // #7175
+#[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; #[path = "operations/rotary_contour_chain.rs"] mod rotary_contour_chain; // #7175, #7667
 #[path = "operations/rotary_flow_no_arc_on_a.rs"] mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
 mod rotary_flow_lean; // #7342

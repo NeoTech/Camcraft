@@ -67,6 +67,8 @@ pub(super) fn rotary_tolerance(params: &OpParams) -> Option<f64> {
 /// `None` (a selection source, a refused fit) falls back to today's
 /// own fit here, which fails closed as a Gouge at the first cut,
 /// never a silent pass.
+/// `turns` is what the machine's post writes for a pose (#7667,
+/// [`super::rotary_turns`]).
 /// `excess` is the judged model's chord error past the import promise
 /// (`Material::excess`): each allowance shrinks by it while a positive
 /// one is left - past that the program gate refuses the operation
@@ -78,13 +80,14 @@ pub(super) fn rotary_into(
     stock: Option<&[Triangle]>,
     cutter: &verify::Cutter,
     (tolerance, excess): (f64, f64),
-    axis: Option<&crate::verify::RotaryAxis>,
+    (axis, turns): (Option<&crate::verify::RotaryAxis>, &verify::RotaryTurns),
 ) {
-    let hits = match axis
+    let run = || match axis
         .map(|a| verify::RotaryAxis { origin: a.origin, dir: a.dir })
         .or_else(|| crate::multiaxis::axis::fit(part).ok().map(|ax| verify::RotaryAxis { origin: ax.origin, dir: [ax.dir.x, ax.dir.y, ax.dir.z] }))
     {
-        Some(ax) => verify::rotary_hits(
+        Some(ax) => verify::rotary_hits_on(
+            turns,
             path,
             &ax,
             stock,
@@ -95,6 +98,8 @@ pub(super) fn rotary_into(
                 step: STEP,
                 allow: tightened(GOUGE_TOL, excess),
                 rapid_allow: tightened(tolerance.max(GOUGE_TOL), excess),
+                // #7575: the flute against the part, on the same budget.
+                flute_allow: tightened(tolerance.max(GOUGE_TOL), excess),
             },
         ),
         None => {
@@ -106,6 +111,7 @@ pub(super) fn rotary_into(
                 .unwrap_or_default()
         }
     };
+    let hits = super::rotary_live::once(path, (part, stock), &format!("{cutter:?} {tolerance} {excess} {axis:?} {turns:?}"), run);
     for w in hits {
         if !warns.contains(&w) {
             warns.push(w);
@@ -116,3 +122,7 @@ pub(super) fn rotary_into(
 #[cfg(test)]
 #[path = "rotary_law_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rotary_law_flute_tests.rs"]
+mod flute_tests;

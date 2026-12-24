@@ -16,10 +16,17 @@
 //! with the pose the machine holds there - the start on the pose held
 //! coming in (the post keeps the tilt modal; a move stating nothing
 //! keeps it), the end on the one it states, the letters between lerped
-//! as the controller lerps them ([`crate::cl::pose`]). A cutting
+//! as the controller lerps them ([`crate::cl::pose`]) - or, on a machine
+//! whose post re-expresses them, the rotary words that it writes
+//! ([`super::rotary_pose`], #7667). A cutting
 //! sample first CARVES: on every ray its flute (the ball, the flute
 //! cylinder above it) enters below `M` and leaves at or beyond it,
-//! `M` drops to where the flute entered - never below `P`. A flute
+//! `M` drops to where the flute entered - never below `P`. The same
+//! carve reads the flute against `P` itself (#7575): the flute shrunk
+//! by `flute_allow` entering the part on any ray - the flute more than
+//! `flute_allow` deep along the face's normal, whatever the face - is a
+//! [`Warning::Gouge`], whatever the pose (a lateral shift, a lean, a
+//! side contact). A flute
 //! buried along its ray (cut deeper than its length) carves nothing,
 //! so the shank behind it meets what stands. Then the shank and
 //! holder bands are checked: a band entering below `M` (less `allow`)
@@ -40,6 +47,13 @@
 //! enclosing solids when checking (a bull or point cone as its
 //! cylinder) and their enclosed ones when carving (a bull's flat
 //! core, a cone not at all) - both directions err toward a warning.
+//! The flute read (#7575) reads the carving solids, so there it is the
+//! other way: a bull's corner and a cone's flank are not judged against
+//! the part, a wall is seen only where a ray falls inside the shrunk
+//! flute's reach past it (up to the budget plus one pitch is missed),
+//! a flute thinner than the budget plus half a pitch can pass between
+//! rays, and the off-diagonal pose sweep reads no flute (decision
+//! file 7575).
 //!
 //! The field itself (cells, carve, conviction and the spot each
 //! conviction names) is [`super::rotary_field`].
@@ -49,11 +63,12 @@
 //! literature; the ray geometry is [`super::rotary_geom`]'s (sources
 //! cited there). Our own design; no vendor source consulted.
 
-use crate::cl::{angles_to_axis, axis_to_angles, MoveKind, Toolpath};
+use crate::cl::{MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 
-use super::probe::Cutter;
+use super::probe::{Atom, Cutter};
 use super::rotary_field::{Field, Hit};
+use super::rotary_pose::{RotaryTurns, Swing, Track};
 use super::types::Warning;
 use super::warning::{unjudged, EnvelopeUnjudgedWhy};
 
@@ -75,6 +90,9 @@ pub struct RotaryLaw {
     pub allow: f64,
     /// Penetration excused for a rapid's flute, mm (the finish budget).
     pub rapid_allow: f64,
+    /// Penetration excused for a cut's flute into the part, mm (#7575:
+    /// the finish budget - the cut may stand that far off the model).
+    pub flute_allow: f64,
 }
 
 /// Turn fractions sampled on a move that changes pose (endpoints
@@ -87,10 +105,25 @@ const GRID_PATH: [f64; 5] = [0.2, 0.4, 0.6, 0.8, 1.0];
 /// coarser, never in an unbounded loop).
 const MAX_SAMPLES: usize = 2048;
 
-/// The radial field law over one path; ascending, one warning per move.
-/// A degenerate axis, field or tool fails closed (#7156): an
-/// [`Warning::EnvelopeUnjudged`] naming the refusal, never a pass.
+/// [`rotary_hits_on`] with the pose letters as they are: the reading for
+/// a machine whose chain is not known.
 pub fn rotary_hits(
+    path: &Toolpath,
+    ax: &RotaryAxis,
+    stock: Option<&[Triangle]>,
+    part: &[Triangle],
+    cutter: &Cutter,
+    law: &RotaryLaw,
+) -> Vec<Warning> {
+    rotary_hits_on(&RotaryTurns::Letters, path, ax, stock, part, cutter, law)
+}
+
+/// The radial field law over one path, on a machine whose post writes
+/// the words of `turns`; ascending, one warning per move. A degenerate
+/// axis, field or tool fails closed (#7156): an
+/// [`Warning::EnvelopeUnjudged`] naming the refusal, never a pass.
+pub fn rotary_hits_on(
+    turns: &RotaryTurns,
     path: &Toolpath,
     ax: &RotaryAxis,
     stock: Option<&[Triangle]>,
@@ -103,53 +136,31 @@ pub fn rotary_hits(
     let Some(mut f) = Field::build(ax, stock, part, law.cell) else {
         return unjudged(first_cut, EnvelopeUnjudgedWhy::ScanRefused);
     };
-    if atoms.is_empty() || !(law.step.is_finite() && law.step > 0.0) {
+    // #7575: a flute budget that is no number is a law that cannot judge
+    // the flute, the same as a dead step (#7156's rule).
+    let bad_budget = !(law.flute_allow.is_finite() && law.flute_allow >= 0.0);
+    if atoms.is_empty() || !(law.step.is_finite() && law.step > 0.0) || bad_budget {
         return unjudged(first_cut, EnvelopeUnjudgedWhy::Unjudgeable);
     }
     let fl = cutter.flute_len;
     let mut out = Vec::new();
     let mut at = path.moves.first().map_or(Point3::ZERO, |m| m.from);
-    // Letters; the first move starts on its own pose - the path holds
+    // The first move starts on its own pose - the path holds
     // no record of the approach that brought the head there (the
     // post's own positioning before the first block), so no turn is
     // invented for it.
-    let mut held = path.moves.first().and_then(|m| m.axis).map_or([0.0, 0.0, 0.0f64], axis_to_angles);
+    let mut track = Track::new(turns, path.moves.first());
     for (i, m) in path.moves.iter().enumerate() {
         if !(m.from.is_finite() && m.to.is_finite()) {
             continue; // the NonFinite law owns it
         }
-        let from_pose = held;
-        let to_pose = m.axis.map_or(held, axis_to_angles);
-        let from = if i == 0 { m.from } else { at };
-        let turns = from_pose != to_pose;
-        let len = dist(from, m.to);
-        let dth = (to_pose[0] - from_pose[0]).abs().max((to_pose[1] - from_pose[1]).abs());
-        let n = ((len / law.step).ceil() as usize).max((dth / 2.0).ceil() as usize).clamp(1, MAX_SAMPLES);
-        let air = m.kind == MoveKind::Rapid;
-        let allow = if air { law.rapid_allow } else { law.allow };
-        let mut hit: Option<Hit> = None;
-        let k0 = usize::from(i != 0);
-        for k in k0..=n {
-            let s = k as f64 / n as f64;
-            let (tip, a) = (lerp(from, m.to, s), pose(from_pose, to_pose, s));
-            if !air {
-                f.carve(&atoms, tip, a, fl);
-            }
-            if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
-                hit = Some(hit.map_or(h, |prev| prev.join(h)));
-            }
-        }
-        let mut swept: Option<bool> = None;
-        if hit.is_none() && turns {
-            for &s in &GRID_PATH {
-                for &t in &TURN_FRACS {
-                    let (tip, a) = (lerp(from, m.to, s), pose(from_pose, to_pose, t));
-                    if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
-                        swept = Some(swept.unwrap_or(false) || h.part);
-                    }
-                }
-            }
-        }
+        let ways = track.step(m);
+        let run = Run { atoms: &atoms, from: if i == 0 { m.from } else { at }, to: m.to, air: m.kind == MoveKind::Rapid, whole: i == 0, fl, law };
+        // Another arc that the post may turn is judged on a copy: only the
+        // first one takes standing material away (#7667).
+        let others: Vec<Read> = ways.also.iter().map(|w| run.read(&mut f.clone(), w)).collect();
+        let Read { hit, gouge, swept } = others.into_iter().fold(run.read(&mut f, &ways.first), Read::join);
+        let air = run.air;
         match (air, hit, swept) {
             (true, Some(_), _) | (true, None, Some(_)) => out.push(Warning::RapidInStock { at: i }),
             (false, Some(h), _) => {
@@ -159,21 +170,79 @@ pub fn rotary_hits(
                 let spot = h.named();
                 out.push(Warning::ShankHit { at: i, part: h.part, point: Some(spot.point), short_mm: spot.short_mm })
             }
+            // #7575: the flute in the part. A band hit on the same move
+            // keeps its named finding, in stock too (a shank or holder
+            // crash outranks the gouge, which shows once it is cleared);
+            // a flute gouge outranks the pose-sweep finding (all block).
+            (false, None, _) if gouge => out.push(Warning::Gouge { at: i }),
             (false, None, Some(part)) => out.push(Warning::SweepHit { at: i, part }),
             _ => {}
         }
         at = m.to;
-        held = to_pose;
     }
     out
 }
 
-/// The axis the letters `deg` hold, lerped `s` of the way from `a` to
-/// `b` - each letter on its own straight line, as the controller runs
-/// them. Upright when the letters say nothing a vector can hold.
-fn pose(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
-    let l = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
-    angles_to_axis(l).unwrap_or([0.0, 0.0, 1.0])
+/// What one turn of one move met: a band hit on the coordinated samples,
+/// the flute in the part, a band hit off them (`true`: in the part).
+struct Read {
+    hit: Option<Hit>,
+    gouge: bool,
+    swept: Option<bool>,
+}
+
+impl Read {
+    fn join(self, o: Read) -> Read {
+        let hit = match (self.hit, o.hit) {
+            (Some(a), Some(b)) => Some(a.join(b)),
+            (a, b) => a.or(b),
+        };
+        let swept = self.swept.max(o.swept); // none, in stock, in the part
+        Read { hit, gouge: self.gouge || o.gouge, swept }
+    }
+}
+
+/// One move as the law samples it, whatever way its rotaries turn.
+struct Run<'a> {
+    atoms: &'a [Atom],
+    from: Point3,
+    to: Point3,
+    air: bool,
+    /// Sample the start too (the path's first move).
+    whole: bool,
+    fl: f64,
+    law: &'a RotaryLaw,
+}
+
+impl Run<'_> {
+    fn read(&self, f: &mut Field, swing: &Swing) -> Read {
+        let law = self.law;
+        let len = dist(self.from, self.to);
+        let n = ((len / law.step).ceil() as usize).max((swing.widest() / 2.0).ceil() as usize).clamp(1, MAX_SAMPLES);
+        let (allow, fl) = if self.air { (law.rapid_allow, 0.0) } else { (law.allow, self.fl) };
+        let mut r = Read { hit: None, gouge: false, swept: None };
+        for k in usize::from(!self.whole)..=n {
+            let s = k as f64 / n as f64;
+            let (tip, a) = (lerp(self.from, self.to, s), swing.axis(s));
+            if !self.air {
+                r.gouge |= f.carve(self.atoms, tip, a, fl, law.flute_allow);
+            }
+            if let Some(h) = f.check(self.atoms, tip, a, fl, allow) {
+                r.hit = Some(r.hit.map_or(h, |prev| prev.join(h)));
+            }
+        }
+        if r.hit.is_none() && swing.turns() {
+            for &s in &GRID_PATH {
+                for &t in &TURN_FRACS {
+                    let (tip, a) = (lerp(self.from, self.to, s), swing.axis(t));
+                    if let Some(h) = f.check(self.atoms, tip, a, fl, allow) {
+                        r.swept = Some(r.swept.unwrap_or(false) || h.part);
+                    }
+                }
+            }
+        }
+        r
+    }
 }
 
 fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
@@ -187,3 +256,11 @@ fn dist(a: Point3, b: Point3) -> f64 {
 #[cfg(test)]
 #[path = "rotary_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rotary_flute_tests.rs"]
+mod flute_tests;
+
+#[cfg(test)]
+#[path = "rotary_pose_tests.rs"]
+mod pose_tests;

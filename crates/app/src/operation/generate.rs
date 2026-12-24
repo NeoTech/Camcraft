@@ -78,7 +78,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         turned_ahead, tap_pair,
         is_mill,
         machine_kind,
-        machine_rotaries,
+        machine_rotaries, rotary_turns,
         spindle,
         fixtures,
         fixture_names,
@@ -5206,7 +5206,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     stock_facets.as_deref(),
                     &cutter,
                     (tol, material.excess),
-                    rotary_axis.as_ref(),
+                    (rotary_axis.as_ref(), &rotary_turns),
                 );
             }
             // The all-air verdict (M13.8; a Face too, #7910): an op that provably cuts
