@@ -403,6 +403,12 @@ const _: () = assert!(
 /// this const and [`NEWEST_PROJECT_VERSION`], and call sites read
 /// `PROJECT_VERSION` again.
 pub const TIP_FORM_PROJECT_VERSION: u32 = 79;
+/// #6481: older readers would drop Air only and permit a descent into stock.
+/// Only files that request the policy require v111. The shape remains v88.
+/// v110 is taken by #7357 (said on #681).
+pub const AIR_ONLY_PROJECT_VERSION: u32 = 111;
+const _: () = assert!(AIR_ONLY_PROJECT_VERSION > super::THREAD_CALLOUT_PROJECT_VERSION && PROJECT_VERSION == 88);
+
 /// The newest version this build reads, including conditional steps.
 pub const NEWEST_PROJECT_VERSION: u32 = {
     let ordinary = if TIP_FORM_PROJECT_VERSION > PROJECT_VERSION { TIP_FORM_PROJECT_VERSION } else { PROJECT_VERSION };
@@ -415,9 +421,11 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
+    let threads = super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
         super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))),
-    )))) // #4095: v108, #6374: v109 last
+    )))); // #4095: v108, #6374: v109
+    // #6481: v111 last
+    if AIR_ONLY_PROJECT_VERSION > threads { AIR_ONLY_PROJECT_VERSION } else { threads }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

@@ -23,6 +23,7 @@ impl Approach {
         arc_xy: false,
         predrilled: false,
         predrilled_only: false,
+        air_only: false,
         plunge_height: DEFAULT_PLUNGE_HEIGHT,
         feed_start: crate::feed_start::FeedStart::Auto,
         approach_distance: DEFAULT_APPROACH_DISTANCE,

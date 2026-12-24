@@ -98,7 +98,15 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #4095: the deep-hole pecking group steps above every other step (v108).
     let peck = super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities));
     // #6374: a replaced modeled thread steps above every other step (v109).
-    super::thread_callouts_dto::written(peck, entities)
+    let threads = super::thread_callouts_dto::written(peck, entities);
+    // #6481: a strict descent policy steps above every other step (v111).
+    let air_only = entities.iter().filter_map(|e| e.operation.as_ref()).any(|op| match &op.params {
+        ParamsDto::Pocket { links: Some(l), .. }
+        | ParamsDto::Adaptive2D { links: Some(l), .. }
+        | ParamsDto::Pocket3D { links: Some(l), .. } => l.approach.as_ref().is_some_and(|a| a.air_only == Some(true)),
+        _ => false,
+    });
+    if air_only { threads.max(AIR_ONLY_PROJECT_VERSION) } else { threads }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

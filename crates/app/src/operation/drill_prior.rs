@@ -28,6 +28,35 @@ pub(crate) fn reads_prior(params: &super::OpParams) -> bool {
     matches!(params.kind(), super::OpType::Pocket3D | super::OpType::Drill) || params.tilt().is_none()
 }
 
+/// #6481: a whole-cell replay only proves air if each earlier tool's
+/// model bounds its actual cut. A tap can leave thread crests inside
+/// its diameter, a slot head can leave a roof, and G41/G42 can shift
+/// the cut. In doubt, keep all prior stock for the Air Only check.
+pub(super) fn air_prior_supported(world: &flecs_ecs::prelude::World, name: &str, setup: Option<&str>) -> bool {
+    use crate::{model, tools::ToolKind as K};
+
+    let home = crate::setup::effective(world, setup);
+    for (n, e) in crate::setup::operation_order(world) {
+        if n == name {
+            return true;
+        }
+        let Some(op) = model::operation_of(world, &e) else { continue };
+        if crate::setup::effective(world, op.setup.as_deref()) != home {
+            continue;
+        }
+        if op.params.links().is_some_and(|l| l.approach.compensation.in_control()) {
+            return false;
+        }
+        let Some(t) = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)) else {
+            return false;
+        };
+        if !t.is_sane() || !matches!(t.kind, K::EndMill | K::BallNose | K::BullNose | K::Drill | K::SpotDrill | K::Taper) {
+            return false;
+        }
+    }
+    false
+}
+
 /// The plan, simulated on first [`PriorCell::get`] (and, for the
 /// traverse law, on first [`PriorCell::sure`]). A plan that cannot be
 /// cut (a posed predecessor the column grid refuses) is logged and read

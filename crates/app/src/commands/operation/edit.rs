@@ -325,6 +325,17 @@ impl ChangeOperationKind {
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let mut params = operation::retype_params(&prev.params, kind);
+        // #6481: a change of strategy must never relax a strict entry.
+        if prev.params.links().is_some_and(|l| l.approach.air_only) {
+            match &mut params {
+                OpParams::Pocket { links, .. } | OpParams::Adaptive2D { links, .. } | OpParams::Pocket3D { links, .. } => {
+                    links.approach.air_only = true;
+                }
+                _ => return Err(CommandError::Invalid(format!(
+                    "'{name}' requires Air only. Choose 2D Pocket, 2D Adaptive or 3D Pocket, or turn off Air only first."
+                ))),
+            }
+        }
         // #7910: a Face made by the retype finishes at the part top too.
         operation::seed_face_plane(world, prev.setup.as_deref(), &mut params);
         // #3475: a Slot made by the retype holds the op's own tool.

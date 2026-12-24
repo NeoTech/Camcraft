@@ -23,6 +23,7 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         arc_xy,
         predrilled,
         predrilled_only,
+        air_only,
         plunge_height,
         feed_start,
         approach_distance,
@@ -71,6 +72,9 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         // #7479: the app's door already refuses it outside Rotary Offset;
         // a direct caller of V2 is refused by name too, never ignored.
         (level_exit_arc != d.level_exit_arc, "level lead-out arc"),
+        // #6481: only the clearing kinds prove their descents; a V2 contour
+        // that carries the policy is refused by name, never ignored.
+        (air_only != d.air_only, "Air only"),
     ];
     set.into_iter().find_map(|(yes, what)| yes.then_some(what))
 }

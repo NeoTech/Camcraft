@@ -118,6 +118,9 @@ pub struct Approach {
     /// down to the helix or ramp. `false` - the default - keeps the asked
     /// entry there, named.
     pub predrilled_only: bool,
+    /// #6481: require air around the full cutter on every descent.
+    /// This applies to every entry method, including links between passes.
+    pub air_only: bool,
     /// Height above the material (mm) a plunge rapids down to before it
     /// feeds (held under the retract plane); also where an angle-bounded
     /// ramp starts on the first level. `0` feeds the whole way from the
