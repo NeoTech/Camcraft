@@ -33,8 +33,9 @@ fn of_params(params: &OpParams, d: f64, links: Links, heights: (f64, Option<f64>
     let (clearance_z, retract_z, top_z, bottom_z) = heights;
     let stock_top = links.approach.stock_top;
     Ok(match params {
+        // #7793: the resolved bottom of the job leaves the floor stock.
         OpParams::Pocket {
-            floor_stock, stepover, stock_to_leave, clearance_z: _, retract_z: _, top_z: _, bottom_z: _, stepdown, feed, plunge_feed, climb,
+            floor_stock: _, stepover, stock_to_leave, clearance_z: _, retract_z: _, top_z: _, bottom_z: _, stepdown, feed, plunge_feed, climb,
             strategy, entry, helix_radius, links: _, optimal_load, blend_turns, blend_radius, rest, corner_relief, tilt, pass_start, picks,
         } => Inputs {
             params: PocketParams {
@@ -43,7 +44,7 @@ fn of_params(params: &OpParams, d: f64, links: Links, heights: (f64, Option<f64>
                 helix_radius: *helix_radius, optimal_load: *optimal_load, blend_turns: *blend_turns, blend_radius: *blend_radius,
             },
             extras: Extras {
-                floor_stock: *floor_stock, tilted: tilt.is_some(), yawed: false, sketch: false, boundary: false, avoid: false, flat_end_mill: true,
+                floor_stock: 0.0, tilted: tilt.is_some(), yawed: false, sketch: false, boundary: false, avoid: false, flat_end_mill: true,
                 rest: rest.is_some(), pass_start: *pass_start, picks: *picks != Default::default(), corner_relief, stock_top,
             },
             method: None,
@@ -96,7 +97,18 @@ pub(in crate::operation::generate) fn plan_job(
     if matches!(params, OpParams::Pocket { strategy: PocketStrategy::Adaptive, .. }) {
         return Err(GenError::Invalid(crate::operation::POCKET_ADAPTIVE_RETIRED.into()));
     }
-    let heights = (job.hl.clearance, job.hl.retract, req_z(job.hl.top, "Top of Part Z")?, req_z(job.hl.bottom, "Bottom of Part Z")?);
+    let (mut top, bottom) = (req_z(job.hl.top, "Top of Part Z")?, req_z(job.hl.bottom, "Bottom of Part Z")?);
+    if matches!(params, OpParams::Pocket { .. }) {
+        // #7793: the ladder of a 2D Pocket starts at the true stock top where
+        // the stock stands over Top of Part; `validate` refuses a clearance
+        // or retract plane under that top by name. #7957 audit: the authored
+        // window is checked before the raise, as the old planner checks it.
+        if top < bottom {
+            return Err(GenError::Invalid("cut top below cut bottom".into()));
+        }
+        top = job.links.approach.stock_top.map_or(top, |s| s.max(top));
+    }
+    let heights = (job.hl.clearance, job.hl.retract, top, bottom);
     let own = of_params(params, job.d, job.links, heights)?;
     let extras = Extras {
         tilted: own.extras.tilted || job.framed,
@@ -153,7 +165,7 @@ fn check(i: &Inputs<'_>) -> Result<(), GenError> {
         return refuse("does not plan start or exit picks yet");
     }
     // Stock over the first level is material that the ladder does not plan:
-    // it is never assumed cleared.
+    // it is never assumed cleared (2D Adaptive; a 2D Pocket starts there).
     if e.stock_top.is_some_and(|s| s > i.params.top_z + 1e-6) {
         return refuse("does not plan stock above Top of Part yet: raise Top of Part to the stock top");
     }

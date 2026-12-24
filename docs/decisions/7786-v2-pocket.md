@@ -42,7 +42,7 @@
 | `climb` | true supported; false refused |
 | `entry` | Helix only; else refused |
 | `helix_radius`, `links.ramp_angle` | supported |
-| `stock_to_leave`, `floor_stock` | 0 only; else refused |
+| `stock_to_leave`, `floor_stock` | planned (#7793, `7793-v2-pocket-stock.md`) |
 | `blend_turns` | false only; else refused |
 | `blend_radius` | irrelevant without blends |
 | `corner_relief` | off only; else refused |
@@ -61,7 +61,7 @@
 | each other `links.approach.*` (pre-drilled entry too) | default only; else refused |
 | Boundary settings, open boundary, 'Do not touch', DXF sketch | refused (the sketch and Boundary refusals read at the source, see below) |
 | tool | flat end mill only |
-| stock above Top of Part | refused |
+| stock above Top of Part | planned: the ladder starts at the stock top (#7793) |
 | two or more pocket outlines, islands | refused |
 
 **Refused by the kernel stages**, by their own names: a sharp inside corner

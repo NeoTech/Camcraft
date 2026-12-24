@@ -161,6 +161,43 @@ fn a_keep_down_line_over_uncut_material_lifts_by_name() {
     assert!(out.moves.iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - 3.0).abs() < 1e-9), "the retract plane: {:?}", out.moves);
 }
 
+
+/// #7793: the stock to leave is planned on the walls moved in by it: no
+/// cut comes nearer the wall than the tool radius and the stock, and the
+/// finish lap comes to that; a negative stock to leave is refused by name
+/// (`PocketParams::validate`).
+#[test]
+fn the_stock_to_leave_stays_on_the_wall() {
+    let walls = Region::new(vec![Ring::new(circle(0.0, 15.0)).expect("loop")]).expect("region");
+    let sag = (std::f64::consts::PI / 128.0).cos();
+    let p = PocketParams { stock_to_leave: 0.5, ..params(PocketStrategy::Waterline) };
+    let path = pocket_v2(&p, &walls, &CornerRelief::default()).expect("plans");
+    let reach = path.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Feed).map(|m| m.to.x.hypot(m.to.y)).fold(0.0_f64, f64::max);
+    assert!(reach <= 15.0 - 3.0 - 0.5 + 1e-6, "into the stock to leave: {reach}");
+    assert!(reach >= 15.0 * sag - 3.0 - 0.5 - 0.01, "the lap comes to the stock to leave: {reach}");
+    let e = pocket_v2(&PocketParams { stock_to_leave: -0.1, ..p }, &walls, &CornerRelief::default()).expect_err("negative").to_string();
+    assert!(e.contains("stock to leave must not be negative"), "{e}");
+}
+
+/// #7957 audit: the stock to leave never hides a second pocket, an island
+/// or a waist that it cuts: each is refused by name, as with no stock.
+#[test]
+fn the_stock_to_leave_hides_no_pocket_and_no_island() {
+    let p = PocketParams { stock_to_leave: 2.5, ..params(PocketStrategy::Waterline) };
+    let refused = |walls: Region, what: &str| {
+        let e = pocket_v2(&p, &walls, &CornerRelief::default()).expect_err(what).to_string();
+        assert!(e.contains(what), "{e}");
+    };
+    let ring = |x: f64, r: f64| Ring::new(circle(x, r)).expect("loop");
+    let hole = |x: f64, r: f64| Ring::new(circle(x, r).into_iter().rev().collect()).expect("loop");
+    refused(Region::new(vec![ring(-20.0, 15.0), ring(20.0, 2.0)]).expect("region"), "one pocket outline at a time");
+    refused(Region::new(vec![ring(0.0, 15.0), hole(8.0, 4.0)]).expect("region"), "does not plan islands yet");
+    // Two squares joined by a bar 2 mm wide: the stock splits it in two.
+    let dumbbell = [(-22.0, -10.0), (-2.0, -10.0), (-2.0, -1.0), (2.0, -1.0), (2.0, -10.0), (22.0, -10.0), (22.0, 10.0), (2.0, 10.0), (2.0, 1.0), (-2.0, 1.0), (-2.0, 10.0), (-22.0, 10.0)];
+    let outline = Ring::new(dumbbell.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop");
+    refused(Region::new(vec![outline]).expect("region"), "the stock to leave splits");
+}
+
 /// Each move of `path` starts where the one before it ends.
 fn chained(path: &crate::cl::Toolpath) {
     for (k, w) in path.moves.windows(2).enumerate() {

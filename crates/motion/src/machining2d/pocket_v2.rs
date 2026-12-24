@@ -44,7 +44,9 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     let PocketParams {
         tool_diameter: _,
         stepover: _,
-        stock_to_leave,
+        // #7793: planned on the walls moved in by it (`pocket_v2`);
+        // `validate` refuses a negative one.
+        stock_to_leave: _,
         clearance_z: _,
         top_z: _,
         bottom_z: _,
@@ -64,9 +66,6 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     } = p;
     if !*climb {
         return Err(refuse("does not plan conventional milling yet"));
-    }
-    if *stock_to_leave != 0.0 {
-        return Err(refuse("does not plan stock to leave yet: set it to 0"));
     }
     if *entry != Entry3D::Helix {
         return Err(refuse("enters by a helix only: set Entry to Helix"));
@@ -193,12 +192,24 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
 pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief) -> Result<Toolpath, GenError> {
     p.validate()?;
     supported(p, corner_relief)?;
-    if walls.loops().iter().filter(|l| l.area() > 0.0).count() != 1 {
-        return Err(refuse("plans one pocket outline at a time: pick one pocket"));
-    }
-    if walls.loops().len() != 1 {
-        return Err(refuse("does not plan islands yet"));
-    }
+    one_outline(walls)?;
+    // #7793: the stock to leave is planned on the walls moved in by it; the
+    // recipe keeps the tool disc off those walls. The guards read the walls
+    // before and after the move: the move can drop a pocket or join an
+    // island to the wall, and neither is planned without a word.
+    let left;
+    let walls = if p.stock_to_leave > 0.0 {
+        left = geometry(walls.offset(-p.stock_to_leave))?;
+        if left.loops().is_empty() {
+            return Err(refuse("leaves no room to cut: the stock to leave fills the pocket"));
+        }
+        if one_outline(&left).is_err() {
+            return Err(refuse("does not plan a pocket that the stock to leave splits: lower the stock to leave"));
+        }
+        &left
+    } else {
+        walls
+    };
     let kind = kind_of(p, walls)?;
     let r = p.tool_diameter * 0.5;
     let selection = geometry(selection_of_area(walls))?;
@@ -248,6 +259,17 @@ pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief)
     let mut path = links::relink(geometry(emit_levels(&plans, emit_h, feeds))?.path, p)?;
     path.notes.extend(notes);
     Ok(path)
+}
+
+/// Refuses walls of more than one outline, or of an island, by name.
+fn one_outline(walls: &Region) -> Result<(), GenError> {
+    if walls.loops().iter().filter(|l| l.area() > 0.0).count() != 1 {
+        return Err(refuse("plans one pocket outline at a time: pick one pocket"));
+    }
+    if walls.loops().len() != 1 {
+        return Err(refuse("does not plan islands yet"));
+    }
+    Ok(())
 }
 
 #[path = "pocket_v2_links.rs"]

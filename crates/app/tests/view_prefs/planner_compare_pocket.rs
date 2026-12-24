@@ -216,12 +216,10 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
             }
         };
     }
-    let cases: [(Edit, &str); 12] = [
+    let cases: [(Edit, &str); 10] = [
         (set!(entry, Entry3D::Plunge), "enters by a helix only"),
         (set!(entry, Entry3D::Ramp), "enters by a helix only"),
         (set!(climb, false), "conventional milling"),
-        (set!(stock_to_leave, 0.2), "stock to leave"),
-        (set!(floor_stock, 0.2), "floor stock"),
         (set!(strategy, PocketStrategy::Zigzag), "Zigzag rows"),
         (set!(blend_turns, true), "turning-point blends"),
         (set!(pass_start, PassStart::Inside), "pass start"),
@@ -271,10 +269,6 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
     let (world, mut h) = job(4.0, TOP, |_| {});
     let e = v2(&world, &mut h).expect_err("an island");
     assert!(e.contains("does not plan islands yet"), "{e}");
-    // Stock above Top of Part is never assumed cleared.
-    let (world, mut h) = job(0.0, TOP + 2.0, |_| {});
-    let e = v2(&world, &mut h).expect_err("stock above the top");
-    assert!(e.contains("stock above Top of Part"), "{e}");
 }
 
 /// The stamp counts the pocket of `world` as planned by V2 (#8181).
@@ -285,6 +279,8 @@ pub(super) fn planned(world: &World) -> bool {
 
 #[path = "planner_compare_pocket_frames.rs"]
 mod frames;
+#[path = "planner_compare_pocket_stock.rs"]
+mod stock;
 
 /// The path of the old planner, after the V2 refusal: it plans the job, so
 /// that the refusal is the refusal of the option and of nothing else.
