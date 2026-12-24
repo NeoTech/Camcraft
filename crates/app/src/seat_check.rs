@@ -39,6 +39,7 @@
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
+pub(crate) use self::kept::keeps;
 pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;
 use self::seen::{seen_word, unless_seen};
@@ -50,6 +51,8 @@ use crate::schema::{FixtureDef, Location};
 use crate::vise::ViseParams;
 use crate::{fixture, model, setup};
 
+#[path = "seat_check_alone.rs"]
+mod alone;
 #[path = "seat_check_carriers.rs"]
 mod carriers;
 #[path = "seat_check_inside.rs"]
@@ -150,7 +153,14 @@ impl Finding {
         if self.level != Level::Hold {
             return out;
         }
-        if let Some(why) = &self.refusal {
+        if self.kind == HOLDS_NOTHING {
+            // It is parked: no part lies on it, on the machine either.
+            let seat = match &self.refusal {
+                Some(why) => format!("It cannot be seated on the stock as it is: {why}. Place it by hand"),
+                None => format!("Seat it on the stock ({})", self.change()),
+            };
+            out.push_str(&format!(". {seat}, delete it, or model what holds the part"));
+        } else if let Some(why) = &self.refusal {
             out.push_str(&format!(". It cannot be seated again as it is: {why}"));
         } else if !self.steps.is_empty() {
             out.push_str(&format!(
@@ -158,7 +168,9 @@ impl Finding {
                 self.change()
             ));
         }
-        if self.hang.is_some() && !self.by_eye() {
+        if self.held_unseen() {
+            out.push_str(", or confirm that something which is not in the model holds the part");
+        } else if self.hang.is_some() && !self.by_eye() {
             out.push_str(", or confirm that the part is held at this height with nothing under it");
         }
         out
@@ -197,7 +209,8 @@ fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<Foot> {
 }
 
 /// One setup under judgement.
-struct Scene {
+struct Scene<'a> {
+    world: &'a World,
     held: Held,
     all: Aabb,
     tagged: Vec<Steel>,
@@ -222,7 +235,7 @@ fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static 
     }
 }
 
-impl Scene {
+impl Scene<'_> {
     fn hold(&self, fixture: &str) -> Finding {
         finding(fixture, &self.setup, &self.held.from, Level::Hold, "fixture_off_the_stock", String::new())
     }
@@ -258,6 +271,8 @@ fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
 }
 
 const NOT_CHECKED: &str = "fixture_seat_not_checked";
+/// A vise with nothing in it, and nothing else holds the part.
+const HOLDS_NOTHING: &str = "fixture_holds_nothing";
 /// The kind of a seat that cannot be judged.
 const NOT_KNOWN: &str = "fixture_seat_not_known";
 
@@ -325,7 +340,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             return;
         }
     };
-    let mut scene = Scene { held, all, tagged, setup: name, word };
+    let mut scene = Scene { world, held, all, tagged, setup: name, word };
     if scene.held.pieces > 1
         && let Some(s) = scene.tagged.iter().find(|s| has_seat(&s.def))
     {

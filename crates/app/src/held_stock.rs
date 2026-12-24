@@ -55,7 +55,9 @@ pub use memo::clear;
 pub(crate) use memo::Meshes;
 
 /// Less than this is contact, mm: over the chord error of a contoured wall.
-pub const TOL: f64 = 0.02;
+/// The same number says what is a film, so the box here is the one that the pages
+/// and the setup sheet show.
+pub const TOL: f64 = Body::FILM;
 
 /// The surface of an uncut stock: no column is read for its faces and heights.
 pub(crate) enum Uncut {
@@ -165,6 +167,10 @@ impl Held {
     #[must_use]
     pub fn cell(&self) -> f64 {
         self.kept.body.dex.cell
+    }
+
+    pub(crate) fn columns(&self) -> &[Vec<(f64, f64)>] {
+        &self.kept.columns
     }
 }
 

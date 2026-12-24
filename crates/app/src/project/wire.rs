@@ -129,7 +129,9 @@ pub fn collect(world: &World) -> ProjectFile {
             let operation = model::operation_of(world, &entity).map(|op| OperationDto {
                 label: op_meta.label,
                 order: op_meta.order,
+                places_follow: crate::commands::turn_places::follows(world, &op, &op_meta.needs_review),
                 needs_review: op_meta.needs_review,
+                setup_work_offset_probe: op_meta.setup_work_offset_probe,
                 tool: op.tool,
                 src: match &op.src {
                     SrcRef::Stock => SrcDto::Stock,
@@ -379,7 +381,7 @@ pub fn apply_noted(world: &World, file: ProjectFile) -> Result<Vec<String>, Proj
     let notes = check_and_apply(world, file)?;
     // #321: the carried-body cache is freed with the document it served.
     // A refused load did not replace that document (#7822), so the cache stays.
-    crate::rest::clear_carried_cache(); crate::held_stock::clear();
+    crate::rest::clear_carried_cache(); crate::held_stock::clear(); crate::seat_check::forget();
     for n in &notes {
         tracing::warn!("project load note: {n}");
     }

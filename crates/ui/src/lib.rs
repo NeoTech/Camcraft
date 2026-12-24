@@ -88,6 +88,8 @@ pub mod file_pick;
 pub mod frame_cost;
 pub mod frame_memo;
 pub mod incoming_view;
+// #8438: the stock-corner read, once per change of its inputs.
+pub mod stock_corner_cache;
 pub mod headless_gpu;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless_open;
@@ -96,6 +98,7 @@ mod interact_heights;
 mod state_history;
 mod selection_undo;
 mod state_selection;
+mod state_delete; // #5860
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
