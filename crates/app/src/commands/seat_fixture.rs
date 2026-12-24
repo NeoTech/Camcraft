@@ -31,7 +31,12 @@ fn found(world: &World, name: &str) -> Result<Finding, CommandError> {
         Ok(None) if crate::model::stock_world_aabb_for(world, def.setup.as_deref()).is_none() => {
             format!("'{name}' is in a setup with no stock: set the stock first (Stock page)")
         }
-        Ok(_) => format!("'{name}' stands at its stock already"),
+        // Not judged is not seated (#8378).
+        Ok(_) => match seat_check::findings(world).into_iter().find(|f| f.fixture == name && f.level == Level::Unchecked) {
+            Some(f) => format!("the seat of '{name}' is not known, so there is nothing to seat: {}", f.what),
+            None if !seat_check::has_seat(&def) => format!("the document does not know the seat of '{name}', so there is nothing to seat"),
+            None => format!("'{name}' stands at its stock already"),
+        },
     }))
 }
 

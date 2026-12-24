@@ -279,7 +279,7 @@ const NOT_CHECKED: &str = "fixture_seat_not_checked";
 const NOT_KNOWN: &str = "fixture_seat_not_known";
 
 /// Is the seat of this fixture one that the document knows?
-fn has_seat(d: &FixtureDef) -> bool {
+pub(crate) fn has_seat(d: &FixtureDef) -> bool {
     d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
 }
 

@@ -35,6 +35,14 @@ This replaces point 11 of `8305-carried-seat.md` ("A setup with its own stock is
    and Y. A vise beside another fixture that has the stock stays a spare one and is not held. An imported fixture or a
    step block that touches the stock or stands under it can have it: then it is a warning, not a hold. **Limit:** a
    block that only touches the stock is taken as a stop and gets no word.
+10. **The jaws are measured where they stand, also when the fixture cannot be fitted again.** No stock in the jaws of a
+   chuck, or a measured gap or overlap at a jaw, holds the post, and the message says why it cannot be seated. The
+   grip is read at the height of the jaws, not at the end of a bar that runs on through the bore. Of an inside grip only
+   this is judged: the work stands round its axis, at the height of its jaws. A pair of mod vise blocks that both stand
+   beside the stock holds the post, unless a vise or a chuck has the stock. An imported fixture that can hold it makes
+   that a warning. This rule is also used at a stock that is taken over. *Dropped:* a warning when the chuck cannot be
+   closed on the stock, because the gap is known. **Limit:** a chuck holds round stock only in this program. A
+   rectangular block in a 4-jaw chuck with separate jaws must be shown with an imported fixture.
 
 **Known limit of the fit, not changed here:** the program fits a self-centering vise to the box round a round bar that
 lies. This check reads the bar, so it holds the post after that fit (a bar of 40 mm in the 75 mm vise: "a jaw stands

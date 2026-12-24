@@ -38,12 +38,12 @@ const FLATS: f64 = camcraft_sim::chuck::ROUND_TOL;
 /// it, with the end of the work at the height `low`. Each jaw in its own direction:
 /// a square block is as wide as its jaws in X and in Y, and not between.
 fn worst_jaw(s: &Scene, a: &Accessory, at: Point3, rot: [f64; 4], low: f64) -> Option<f64> {
-    let (jaws, wide, deep) = match a {
-        Accessory::ThreeJawChuck(c) => (3_u32, c.jaw_width, c.jaw_height - chuck::seat_over_frame(a)),
-        Accessory::FourJawChuck(c) => (4, c.jaw_width, c.jaw_height - chuck::seat_over_frame(a)),
+    let deep = chuck::hold_length(a)?;
+    let (jaws, wide) = match a {
+        Accessory::ThreeJawChuck(c) => (3_u32, c.jaw_width),
+        Accessory::FourJawChuck(c) => (4, c.jaw_width),
         // A collet closes all round.
-        Accessory::ColletChuck(c) => (24, 1.0, c.nose_length),
-        _ => return None,
+        _ => (24, 1.0),
     };
     let own = Plan::of(&Location { pos: at, rot })?;
     let gaps = (0..jaws).map(|k| {
@@ -68,6 +68,35 @@ fn through_the_bore(s: &Scene, c: &Steel, a: &Accessory) -> bool {
     under.ok().flatten().is_some_and(|(x, y)| (at.x - x.0).max(x.1 - at.x) <= r && (at.y - y.0).max(y.1 - at.y) <= r)
 }
 
+/// Is there stock in the jaws of chuck `a` with its seat at `at` and the height `low`?
+/// Work on an inside grip stands round the axis, so its box must have the axis in it.
+fn in_the_jaws(s: &Scene, a: &Accessory, at: Point3, low: f64) -> bool {
+    let Some(deep) = chuck::hold_length(a) else { return false };
+    match s.held.section((low, low + deep)) {
+        Ok(Some((x, y))) => a.grip() != Some(chuck::Grip::Inside) || (x.0 < at.x && at.x < x.1 && y.0 < at.y && at.y < y.1),
+        Ok(None) => false,
+        // Not read is not missing: its own words say so.
+        Err(_) => true,
+    }
+}
+
+/// What the jaws of chuck `a` at `at` have, with the end of the work at `low`: the
+/// words of a warning, or those of a hold.
+fn grip_as_it_is(s: &Scene, a: &Accessory, at: &Location, low: f64) -> Result<Option<String>, String> {
+    if !in_the_jaws(s, a, at.pos, low) {
+        return Err("no stock stands in its jaws".into());
+    }
+    match worst_jaw(s, a, at.pos, at.rot, low) {
+        Some(gap) if gap.abs() <= s.held.tol => Ok(None),
+        // A round stock from a model has flats between its corners.
+        Some(gap) if gap > 0.0 && gap <= FLATS * grip_of(a) => Ok(Some(format!(
+            "a jaw stands {gap:.3} mm off the stock: that is right only where the flats of its model are in the place of a round side"
+        ))),
+        Some(gap) => Err(format!("a jaw stands {:.3} mm {} the stock", gap.abs(), if gap > 0.0 { "off" } else { "in" })),
+        None => Err("a jaw does not reach the stock".into()),
+    }
+}
+
 /// The findings on chuck `c`: the height of the stock over where it sits,
 /// and the grip where the section in it is round.
 pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
@@ -88,7 +117,9 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     to.pos.z += f.up;
     let mut out = Vec::new();
     let mut closed = false;
-    match chuck::box_in(a, &s.held).and_then(|b| chuck::fit_to_stock(a, &b)) {
+    // Where the end of the work is in the jaws: over it, a bar in the bore runs on.
+    let low = c.at.pos.z + chuck::seat_over_frame(a) + up;
+    match chuck::box_at(a, &s.held, low).and_then(|b| chuck::fit_to_stock(a, &b)) {
         Ok((fit, at)) => {
             let (now, then) = (grip_of(a), grip_of(&fit));
             let off = (at.x - c.at.pos.x).hypot(at.y - c.at.pos.y);
@@ -100,27 +131,29 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
                 what.push(format!("the stock stands {off:.3} mm off its axis"));
             }
             to.pos = Point3::new(at.x, at.y, to.pos.z);
-            match worst_jaw(s, &fit, to.pos, c.at.rot, s.all.min.z) {
-                Some(gap) if gap.abs() <= s.held.tol => {}
-                // A round stock from a model has flats between its corners.
-                Some(gap) if gap > 0.0 && gap <= FLATS * grip_of(&fit) => {
-                    let why = format!("a jaw stands {gap:.3} mm off the stock: that is right only where the flats of its model are in the place of a round side");
-                    out.push(s.unchecked(&c.name, why));
-                }
-                Some(gap) => {
+            match grip_as_it_is(s, &fit, &to, low) {
+                Ok(said) => out.extend(said.map(|why| s.unchecked(&c.name, why))),
+                Err(why) => {
                     closed = false;
-                    what.push(format!("a jaw stands {:.3} mm {} the stock: it is not round where the jaws are", gap.abs(), if gap > 0.0 { "off" } else { "in" }));
-                    f.refusal = Some("this chuck holds round stock".into());
-                }
-                None => {
-                    closed = false;
-                    what.push("a jaw does not reach the stock".into());
+                    what.push(format!("{why}: it is not round where the jaws are"));
                     f.refusal = Some("this chuck holds round stock".into());
                 }
             }
             f.steps.push(Step::Accessory(c.name.clone(), fit));
         }
-        Err(why) => out.push(s.unchecked(&c.name, format!("its grip is not checked: {why}"))),
+        // It cannot be closed on this stock, but its jaws stand where they stand. The
+        // box does not give the bore that an inside grip opens into.
+        Err(why) => {
+            let inside = a.grip() == Some(chuck::Grip::Inside);
+            let now = if inside && in_the_jaws(s, a, to.pos, low) { Ok(None) } else { grip_as_it_is(s, a, &to, low) };
+            match now {
+                Ok(said) => out.push(s.unchecked(&c.name, said.unwrap_or_else(|| format!("its grip is not checked: {why}")))),
+                Err(now) => {
+                    what.push(now);
+                    f.refusal = Some(why);
+                }
+            }
+        }
     }
     if what.is_empty() {
         return out;
@@ -148,8 +181,8 @@ fn block_gap(s: &Scene, j: &JawParams, at: &Location) -> Option<f64> {
 }
 
 /// The finding on plate `t` with mod vise blocks: its top under the stock,
-/// and the faces of the blocks.
-pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> {
+/// and the faces of the blocks. `held`: a vise or a chuck has the stock.
+pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef, held: bool) -> Option<Finding> {
     let jaws: Vec<(&Steel, &JawParams)> = s
         .tagged
         .iter()
@@ -203,8 +236,16 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
             f.refusal = Some(format!("the fixed block '{}' keeps its hole: place the pair again", o.name));
         }
     }
-    // Of one pair, both hold the part; a second pair on the plate can be a spare.
-    if let ([name], 2) = (beside.as_slice(), jaws.len()) {
+    // Of one pair, both hold the part; a second pair on the plate can be a spare. With
+    // no block at the stock, the pair is spare only when something else can have it.
+    if beside.len() == jaws.len() && !held {
+        what.push("no mod vise block on it stands in front of the stock".into());
+        f.refusal = Some("place the pair again".into());
+        if let Some(o) = super::beside::perhaps(s).filter(|_| up == 0.0) {
+            let what = format!("{}. '{}' can hold the stock, but the document does not know its seat. Check what holds the stock", what.join(", "), o.name);
+            return Some(s.unchecked(&t.name, what));
+        }
+    } else if let ([name], 2) = (beside.as_slice(), jaws.len()) {
         what.push(format!("the block '{name}' does not stand in front of the stock"));
         f.refusal = Some("place the pair again".into());
     }

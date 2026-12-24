@@ -22,7 +22,7 @@ pub(super) fn steel(s: &Scene, out: &mut Vec<Finding>) -> Vec<String> {
             out.extend(other::chuck(s, t, &a));
             holders.push(t);
         } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(t)) {
-            out.extend(other::mod_vise(s, t, plate));
+            out.extend(other::mod_vise(s, t, plate, !holders.is_empty()));
             holders.push(t);
         }
     }

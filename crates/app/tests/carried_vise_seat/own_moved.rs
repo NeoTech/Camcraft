@@ -6,26 +6,26 @@
 use super::own_stock::{Job, VISE, block, held_by, hold, holds, own, stock};
 use super::*;
 
-fn moved(j: &mut Job, x: f64, y: f64, z: f64) {
+pub(super) fn moved(j: &mut Job, x: f64, y: f64, z: f64) {
     j.1.execute(&j.0, SetStock::new(&j.0, RAW, at(x, y, z)).expect("stock"));
 }
 
-fn top_face(j: &mut Job) {
+pub(super) fn top_face(j: &mut Job) {
     op(&j.0, &mut j.1, "Top", SrcRef::Stock, face(28.0));
 }
 
-fn put(j: &mut Job, a: &Accessory, to: Location) {
+pub(super) fn put(j: &mut Job, a: &Accessory, to: Location) {
     j.1.execute(&j.0, InsertAccessory::new(&j.0, a, None, AccessoryPlacement::At(to)).expect("accessory"));
 }
 
 const B123: Accessory = Accessory::Block { length: 76.2, width: 50.8, height: 25.4 };
 
-fn import(j: &mut Job, name: &str, a: Point3, b: Point3) {
+pub(super) fn import(j: &mut Job, name: &str, a: Point3, b: Point3) {
     j.1.execute(&j.0, ImportModel::from_mesh(name, cube(a, b)));
     j.1.execute(&j.0, TagFixture::new(&j.0, name, None).expect("tag"));
 }
 
-fn said(world: &World) -> Vec<String> {
+pub(super) fn said(world: &World) -> Vec<String> {
     seat_check::findings(world).iter().filter(|f| f.level == Level::Unchecked).map(seat_check::Finding::text).collect()
 }
 

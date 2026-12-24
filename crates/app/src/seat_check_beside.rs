@@ -51,6 +51,15 @@ fn beside(s: &Scene, t: &Steel) -> f64 {
     far().unwrap_or(0.0)
 }
 
+/// The fixture that can have the stock where the document does not know its seat: an
+/// imported or drawn one that touches it, or a step block under it.
+pub(super) fn perhaps(s: &Scene) -> Option<&Steel> {
+    let can = |t: &&Steel| {
+        carriers::carry(&t.def) == carriers::Carry::Unknown && if is_plain(&t.def) { meets(s, t) } else { carriers::under_the_piece(s, t) }
+    };
+    s.tagged.iter().find(can)
+}
+
 /// Hold each fixture with a seat that has lost the stock, when nothing has it.
 /// `holders`: the vises, chucks and mod vises that have it.
 pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
@@ -63,10 +72,7 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
     if !holders.is_empty() || s.tagged.iter().any(known) {
         return;
     }
-    let can = |t: &&Steel| {
-        carriers::carry(&t.def) == carriers::Carry::Unknown && if is_plain(&t.def) { meets(s, t) } else { carriers::under_the_piece(s, t) }
-    };
-    let perhaps = s.tagged.iter().find(can);
+    let perhaps = perhaps(s);
     for t in s.tagged.iter().filter(|t| has_seat(&t.def)) {
         let in_a_vise = s.tagged.iter().any(|v| v.name != t.name && carriers::in_vise(t, v));
         let stop = t.def.accessory.is_some() && meets(s, t);
