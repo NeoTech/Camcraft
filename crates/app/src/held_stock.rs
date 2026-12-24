@@ -163,11 +163,15 @@ pub fn own(world: &World, declared: Option<&str>) -> Result<Option<Held>, String
     let said = name.clone().unwrap_or_default();
     let read = || {
         let (body, whole) = uncut(world, name.as_deref(), &crate::schema::Location::default())?;
+        // A model with a gap, or with seams whose facets share no corners, has no
+        // exact body. Its own surface is still known: no face is read from the grid.
+        let whole = whole.or_else(|| if body.has_continuous_history() { None } else { surface(world, name.as_deref()) });
         piece::keep(world, &said, &said, body, Some(whole))
     };
     let key = name.as_deref().and_then(|n| memo::Key::of(world, n, n, &crate::active_program::OpList::default()));
     let kept = memo::or_read(key, read)??;
-    Ok(Some(Held { tol: tol_of(&kept.body), own: true, pieces: kept.pieces, kept, from: said, raw_low: raw.min.z }))
+    let tol = if kept.whole.is_some() { TOL } else { tol_of(&kept.body) };
+    Ok(Some(Held { tol, own: true, pieces: kept.pieces, kept, from: said, raw_low: raw.min.z }))
 }
 
 impl Held {
@@ -274,6 +278,14 @@ fn uncut(world: &World, origin: Option<&str>, turn: &crate::schema::Location) ->
         _ => facets.or_else(|| bar::prism_of(world, origin).ok().flatten()).map(|f| Uncut::Mesh(turned(&f, &turn))),
     };
     Ok((body, whole))
+}
+
+/// The facets of the stock of setup `origin` as it stands; `None` when they are not
+/// all numbers.
+fn surface(world: &World, origin: Option<&str>) -> Option<Uncut> {
+    let all = crate::model::world_facets(world, &setup::stock_entity(world, origin)?)?;
+    let known = |t: &Triangle| t.a.is_finite() && t.b.is_finite() && t.c.is_finite();
+    (!all.is_empty() && all.iter().all(known)).then_some(Uncut::Mesh(all))
 }
 
 fn turned(facets: &[Triangle], turn: &stock_sim::CarryTurn) -> Vec<Triangle> {

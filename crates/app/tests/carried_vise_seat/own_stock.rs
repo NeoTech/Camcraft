@@ -5,12 +5,12 @@
 
 use super::*;
 
-type Job = (World, History);
+pub(super) type Job = (World, History);
 
-const VISE: &str = "Vise 125 mm";
+pub(super) const VISE: &str = "Vise 125 mm";
 
 /// The part and the block in a document with one declared setup, or with none.
-fn own(declared: bool) -> Job {
+pub(super) fn own(declared: bool) -> Job {
     let world = new_world();
     let mut h = History::default();
     let mesh = cube(Point3::new(-28.0, -20.0, 4.0), Point3::new(28.0, 20.0, 29.0));
@@ -26,7 +26,7 @@ fn own(declared: bool) -> Job {
     j
 }
 
-fn stock(j: &mut Job, shape: StockShape, z: f64) {
+pub(super) fn stock(j: &mut Job, shape: StockShape, z: f64) {
     j.1.execute(&j.0, SetStock::new(&j.0, shape, at(0.0, 0.0, z)).expect("stock"));
 }
 
@@ -46,16 +46,16 @@ fn hold(j: &mut Job, bars: bool) {
     }
 }
 
-fn holds(world: &World) -> Vec<String> {
+pub(super) fn holds(world: &World) -> Vec<String> {
     seat_check::findings(world).iter().filter(|f| f.level == Level::Hold).map(seat_check::Finding::text).collect()
 }
 
-fn gate(world: &World) -> Vec<String> {
+pub(super) fn gate(world: &World) -> Vec<String> {
     posting::verification_gate(world)
 }
 
 /// The one hold has `words`, and the post is held by it.
-fn held_by(j: &Job, words: &str) {
+pub(super) fn held_by(j: &Job, words: &str) {
     let holds = holds(&j.0);
     assert!(holds.len() == 1 && holds[0].contains(words), "{words}: {holds:?}");
     assert!(gate(&j.0).contains(&holds[0]), "the post is held: {:?}", gate(&j.0));
@@ -176,6 +176,24 @@ fn a_chuck_that_did_not_follow_its_bar_is_held() {
     assert!(holds(&j.0).is_empty(), "{:?}", holds(&j.0));
     stock(&mut j, bar(38.0), 2.0);
     held_by(&j, "2.000 mm over its seat");
+}
+
+#[test]
+fn a_bar_that_runs_through_the_bore_of_a_chuck_has_no_wrong_seat() {
+    // 20 mm in the 40 mm bore. (how far under the seat it ends, the words)
+    for (down, words) in [(30.0, None), (-2.0, Some("2.000 mm over its seat"))] {
+        let mut j = own(false);
+        stock(&mut j, StockShape::Cylinder { diameter: 20.0, height: 80.0 }, -45.0);
+        let Some(Accessory::ThreeJawChuck(c)) = Accessory::default_of("three_jaw_chuck") else { panic!("chuck") };
+        let a = Accessory::ThreeJawChuck(c.gripping(20.0));
+        let z = down - 45.0 - if c.stepped() { c.step_height } else { 0.0 };
+        j.1.execute(&j.0, InsertAccessory::new(&j.0, &a, None, AccessoryPlacement::At(at(0.0, 0.0, z))).expect("chuck"));
+        op(&j.0, &mut j.1, "Top", SrcRef::Stock, face(34.0));
+        match words {
+            Some(words) => held_by(&j, words),
+            None => assert!(seat_check::findings(&j.0).is_empty(), "{:?}", seat_check::findings(&j.0)),
+        }
+    }
 }
 
 #[test]

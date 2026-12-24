@@ -63,6 +63,8 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
     match met(s, &facets, tol + chord) {
         Met::Clear => None,
         Met::Inside => Some((Level::Hold, IN_THE_STOCK, format!("a part of it stands inside {stock}: move it, or change the stock"))),
+        // Nothing was measured: at an own stock that is said only (#8378).
+        Met::Spent if s.held.is_own() => unchecked("the check spent its work budget"),
         Met::Spent => Some((Level::Hold, IN_THE_STOCK, format!("whether it stands inside {stock} is not known: the check spent its work budget. Simplify its mesh"))),
         Met::Open => unchecked("its mesh is not closed"),
     }

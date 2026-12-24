@@ -6,6 +6,9 @@
 //! - **The same rule as for a stock that is taken over**, and the same answers:
 //!   seat it again, or say that the part hangs.
 //! - **A hold is a measured distance.** What cannot be judged is said only.
+//! - **No distance over [`TOL`] is silent.** The faces are those of the stock's own
+//!   surface. Where only the grid is known (an open model in pieces),
+//!   a distance under one cell is said with its number.
 //! - **Not judged here**: an imported or drawn fixture, whose seat nobody knows,
 //!   and a gap between two fixtures (#8329). They give no new words.
 //! - **A document that declares no setup** has one stock and one set of fixtures:
@@ -16,7 +19,7 @@
 use flecs_ecs::prelude::World;
 
 use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, finding, has_seat, inside, is_plain, judged, steel_of};
-use crate::held_stock;
+use crate::held_stock::{self, TOL};
 use crate::seat_check::Level;
 
 /// Judge setup `declared` against its own stock; `None`: no setup is declared.
@@ -41,10 +44,18 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
             return;
         }
     };
-    let scene = Scene { held, all, tagged, setup, word: None };
+    let mut scene = Scene { held, all, tagged, setup, word: None };
     let mut found = Vec::new();
     judged::steel(&scene, &mut found);
     inside::steel_inside(world, &scene, &mut found);
+    if scene.held.tol > TOL {
+        let read = format!("the side faces of the stock are read to {:.3} mm only", scene.held.cell());
+        scene.held.tol = TOL;
+        let mut within = Vec::new();
+        judged::steel(&scene, &mut within);
+        within.retain(|f| f.level == Level::Hold && !found.iter().any(|o| o.fixture == f.fixture));
+        found.extend(within.iter().map(|f| scene.unchecked(&f.fixture, format!("{read}. Measured: {}", f.what))));
+    }
     // Words that rest on a fixture with no known seat, or on the stack.
     found.retain(|f| f.level != Level::Unchecked || (f.kind == NOT_CHECKED && !f.by_eye()));
     out.extend(found);

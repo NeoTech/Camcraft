@@ -226,6 +226,10 @@ impl Held {
                 }
             }
         });
+        if let Some(w) = self.kept.whole.as_ref().filter(|_| !self.exact()) {
+            let at = |c: &(f64, f64, f64)| plan.local(c.0, c.1).0;
+            return Ok(rows.values().map(at).filter_map(|a| Some((a, uncut::faces(w, plan, z, (a, a))?.1))).collect());
+        }
         let ray = Ray { body: &self.kept.body, plan, side: 1.0, z };
         rows.values().map(|&(x, y, c)| Ok((plan.local(x, y).0, ray.face(x, y, c, f64::NEG_INFINITY)?))).collect()
     }
