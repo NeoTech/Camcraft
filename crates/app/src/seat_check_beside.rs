@@ -4,14 +4,16 @@
 //!
 //! - **Only when nothing has the stock.** A vise, a chuck or a mod vise that has it, and
 //!   a known top under it, keep their own rules. A spare vise beside them is a note.
-//! - **An imported or drawn fixture, or a step block, that can have it** makes this a
-//!   warning: the document does not know what it holds.
+//! - **An imported or drawn fixture, a strap clamp, a step block, or a plate that is not
+//!   level, that can have it** makes this a warning: the document does not know what it
+//!   holds.
 //! - **A block that touches the stock is a stop**, not a lost seat.
 //! - **No step seats it again**: the document does not say where the user wants it.
 //!
 //! Provenance: our own geometry over `held_stock`.
 
 use super::{Finding, Level, NOT_CHECKED, Scene, Steel, carriers, has_seat, is_plain};
+use crate::accessory::Accessory;
 use crate::held_stock::{ALL, Foot, Plan, Range, TOL};
 use crate::vise_grip::{self, around};
 
@@ -52,12 +54,22 @@ fn beside(s: &Scene, t: &Steel) -> f64 {
 }
 
 /// The fixture that can have the stock where the document does not know its seat: an
-/// imported or drawn one that touches it, or a step block under it.
+/// imported or drawn one, a strap clamp or a plate that is not level that touches it,
+/// or a step block under it.
 pub(super) fn perhaps(s: &Scene) -> Option<&Steel> {
     let can = |t: &&Steel| {
-        carriers::carry(&t.def) == carriers::Carry::Unknown && if is_plain(&t.def) { meets(s, t) } else { carriers::under_the_piece(s, t) }
+        let clamp = matches!(t.def.accessory, Some(Accessory::StrapClamp { .. }));
+        if is_plain(&t.def) || clamp || angle_plate(t) {
+            return meets(s, t);
+        }
+        carriers::carry(&t.def) == carriers::Carry::Unknown && carriers::under_the_piece(s, t)
     };
     s.tagged.iter().find(can)
+}
+
+/// Is it a plate that is not level? The stock can be bolted to it as to a wall.
+fn angle_plate(t: &Steel) -> bool {
+    t.def.plate.plate.is_some() && Plan::of(&t.at).is_none()
 }
 
 /// Hold each fixture with a seat that has lost the stock, when nothing has it.
@@ -89,7 +101,10 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
             what.push_str(&format!(": it is {far:.3} mm beside that place"));
         }
         let mut f = s.hold(&t.name);
-        if let Some(o) = perhaps {
+        if angle_plate(t) && meets(s, t) {
+            f.what = "it is not level and stands at the stock: the stock can be bolted to it, but its seat is not checked. Check what holds the stock".into();
+            (f.level, f.kind) = (Level::Unchecked, NOT_CHECKED);
+        } else if let Some(o) = perhaps {
             f.what = format!("{what}. '{}' can hold the stock, but the document does not know its seat. Check what holds the stock", o.name);
             (f.level, f.kind) = (Level::Unchecked, NOT_CHECKED);
         } else {

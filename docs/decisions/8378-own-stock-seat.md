@@ -32,8 +32,9 @@ This replaces point 11 of `8305-carried-seat.md` ("A setup with its own stock is
 9. **A stock that nothing holds is held at each fixture that lost it** (`seat_check_beside`): it moved out of the only
    vise, or off the only block. The message has the distance seen from above. "Seat on the stock" refuses there by
    name, because the document does not say where the user wants the vise. *Dropped:* to move the vise to the stock in X
-   and Y. A vise beside another fixture that has the stock stays a spare one and is not held. An imported fixture or a
-   step block that touches the stock or stands under it can have it: then it is a warning, not a hold. **Limit:** a
+   and Y. A vise beside another fixture that has the stock stays a spare one and is not held. An imported fixture,
+   a strap clamp or a plate that is not level that touches the stock can have it, and so can a step block under it:
+   then it is a warning, not a hold. **Limit:** a
    block that only touches the stock is taken as a stop and gets no word.
 10. **The jaws are measured where they stand, also when the fixture cannot be fitted again.** No stock in the jaws of a
    chuck, or a measured gap or overlap at a jaw, holds the post, and the message says why it cannot be seated. The

@@ -6,6 +6,9 @@
 use super::own_stock::{Job, VISE, block, held_by, hold, holds, own, stock};
 use super::*;
 
+use camcraft_app::commands::MoveFixture;
+use camcraft_app::geometry::quat_from_axis_angle;
+
 pub(super) fn moved(j: &mut Job, x: f64, y: f64, z: f64) {
     j.1.execute(&j.0, SetStock::new(&j.0, RAW, at(x, y, z)).expect("stock"));
 }
@@ -130,4 +133,44 @@ fn a_block_lower_than_the_stock_is_said_beside_an_imported_riser() {
     stock(&mut j, block(53.72, 29.0), 0.0);
     top_face(&mut j);
     assert!(seat_check::findings(&j.0).is_empty(), "{:?}", seat_check::findings(&j.0));
+}
+
+#[test]
+fn clamps_on_the_stock_and_an_angle_plate_at_it_can_hold_it() {
+    // Two strap clamps with their toes on the stock, and a vise 500 mm away.
+    for (off, warned) in [(0.0, true), (60.0, false)] {
+        let mut j = own(true);
+        for (x, turn) in [(22.0 + off, 0.0), (-22.0 - off, std::f64::consts::PI)] {
+            let Some(Accessory::StrapClamp { strap_length, strap_width, strap_thickness, stud_diameter, stud_height, stud_offset, heel_length, .. }) =
+                Accessory::default_of("strap_clamp")
+            else {
+                panic!("clamp")
+            };
+            let clamp_height = 29.0;
+            let a = Accessory::StrapClamp { strap_length, strap_width, strap_thickness, stud_diameter, stud_height, stud_offset, heel_length, clamp_height };
+            put(&mut j, &a, Location { rot: quat_from_axis_angle(2, turn), ..at(x, 0.0, 0.0) });
+        }
+        let p = vise::size("125 mm").expect("125 mm").half_open();
+        j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(at(500.0, 0.0, 0.0))).expect("vise"));
+        let all = seat_check::findings(&j.0);
+        let level = if warned { Level::Unchecked } else { Level::Hold };
+        assert!(all.len() == 1 && all[0].level == level && all[0].fixture == VISE, "{off}: {all:?}");
+        assert_eq!(all[0].text().contains("can hold the stock"), warned, "{all:?}");
+    }
+
+    // A plate on its edge, its top at the side of the stock (Y 26.86), then 5 mm off it.
+    for (gap, level) in [(0.0, Level::Unchecked), (5.0, Level::Hold)] {
+        let mut j = own(false);
+        let plate = plate::preset("300 x 300 mm").expect("preset").params();
+        let rot = quat_from_axis_angle(0, std::f64::consts::FRAC_PI_2);
+        let to = Location { rot, ..at(-150.0, 0.0, -100.0) };
+        let cmd = InsertPlate::new(&j.0, &plate, None, PlatePlacement::At(to)).expect("plate");
+        let name = cmd.name().to_owned();
+        j.1.execute(&j.0, cmd);
+        let low = model::entity_world_aabb(&j.0, &model::find_by_name(&j.0, &name).expect("plate")).expect("box").min.y;
+        let to = Location { rot, ..at(-150.0, 26.86 + gap - low, -100.0) };
+        j.1.execute(&j.0, MoveFixture::new(&j.0, &name, to).expect("to the side"));
+        let all = seat_check::findings(&j.0);
+        assert!(all.len() == 1 && all[0].level == level, "{gap}: {all:?}");
+    }
 }
