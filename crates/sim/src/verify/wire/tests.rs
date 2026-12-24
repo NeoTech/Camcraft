@@ -296,3 +296,54 @@ fn an_open_runs_each_pass_is_judged_at_its_own_kerf() {
         v.findings
     );
 }
+
+/// #8510: when earlier cuts leave no remaining stock at any height, a
+/// closed cut frees nothing and is refused with `NothingFreed` (even
+/// when tabbed), while a no-core burnout expects to free nothing.
+#[test]
+fn empty_remaining_stock_refuses_closed_cuts_and_allows_burnout() {
+    let part = square(5.0);
+    let empty = Region::empty();
+    let start_punch = Point2::new(-10.0, 0.0);
+    let punch_path = path(5.0 + K, start_punch);
+    for (label, cutoff_from) in [("untabbed", None), ("tabbed", Some(5))] {
+        let v = judge(&WireJob {
+            path: &punch_path,
+            kerf_offset: K,
+            skim_offsets: Vec::new(),
+            side: CutSide::Punch,
+            start: Some(start_punch),
+            sections: sections(&part, Some(&empty)),
+            burnout: false,
+            cutoff_from,
+            capture: true,
+            taper: false,
+            verify_tol: 0.0,
+            taper_chord: false,
+        });
+        assert_eq!(
+            v.findings,
+            vec![WireFinding::NothingFreed { z: 0.001 }],
+            "{label} punch on empty stock must be refused with NothingFreed"
+        );
+    }
+    let start_die = Point2::new(0.0, 0.0);
+    let die_path = path(5.0 - K, start_die);
+    let v_die = run(CutSide::Die, &die_path, Some(start_die), &part, Some(&empty));
+    assert_eq!(v_die.findings, vec![WireFinding::NothingFreed { z: 0.001 }]);
+    let v_burnout = judge(&WireJob {
+        path: &die_path,
+        kerf_offset: K,
+        skim_offsets: Vec::new(),
+        side: CutSide::Die,
+        start: Some(start_die),
+        sections: sections(&part, Some(&empty)),
+        burnout: true,
+        cutoff_from: None,
+        capture: false,
+        taper: false,
+        verify_tol: 0.0,
+        taper_chord: false,
+    });
+    assert!(v_burnout.findings.is_empty() && v_burnout.slugs.is_empty(), "{v_burnout:?}");
+}

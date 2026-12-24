@@ -285,6 +285,11 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
             }),
         };
     }
+    // #8510: a closed cut for which no height had material frees nothing;
+    // a no-core burnout expects to free nothing, so leave it unflagged.
+    if !reported && !job.burnout {
+        out.flag = job.sections.first().map(|s| WireFinding::NothingFreed { z: s.z });
+    }
     Ok(out)
 }
 
