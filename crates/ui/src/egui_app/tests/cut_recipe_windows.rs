@@ -13,7 +13,7 @@ use egui::accesskit::Role;
 
 use super::{Harness, Queryable, ShellUi};
 use super::{click_save_dialog_button, enter_recipe_name, enter_text, from_context_menu, kit_window, recipe_harness};
-use crate::egui_app::browser_pane::cut_recipe_dialog::prompts::{DELETE_ID, REPLACE_ID};
+use crate::egui_app::browser_pane::cut_recipe_dialog::prompts::{DELETE_ID, FOLDER_SEEN_ID, REPLACE_ID};
 use crate::egui_app::browser_pane::cut_recipe_dialog::{APPLY_TITLE, SAVE_TITLE};
 use crate::egui_app::kit_prompt::pin::{assert_kit_order, prompt_rect};
 
@@ -170,4 +170,23 @@ fn rename_asks_for_the_new_name_and_never_replaces() {
     assert!(kit_window(&h, APPLY_TITLE).is_some(), "Cancel drops only the rename");
     assert!(h.query_by_role_and_label(Role::Button, "Apply to Stock").is_some(), "the list is back");
     assert_eq!(names(&library), ["Gamma", "Beta"]);
+}
+
+/// #8278: an open recipe window closes after a change of the shared library
+/// folder: its rows are of the folder before the change, and Rename and
+/// Delete find the file again at the click. The change is played through
+/// the number that the windows saw. A real change is not made here: the
+/// folder is a setting of the process, and it would move the libraries of
+/// the tests that run beside this one (`crates/ui/tests/shared_library_folder.rs`
+/// pins that a change of the folder moves the number).
+#[test]
+fn an_open_recipe_window_closes_after_a_change_of_the_library_folder() {
+    let (mut h, library) = apply_open("folder-change", &[recipe("Rough", "T1")]);
+    h.run_steps(2);
+    assert!(kit_window(&h, APPLY_TITLE).is_some(), "the window stays open while the folder is the same");
+    let now = camcraft_app::shared_folder::changes();
+    h.ctx.data_mut(|data| data.insert_temp(egui::Id::unique(FOLDER_SEEN_ID), now.wrapping_sub(1)));
+    h.run_steps(2);
+    assert!(kit_window(&h, APPLY_TITLE).is_none(), "the window with the rows of the old folder is closed");
+    assert_eq!(names(&library), ["Rough"], "nothing was written");
 }

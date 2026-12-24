@@ -137,6 +137,7 @@ pub(in crate::egui_app) const APPLY_TITLE: &str = "Apply Cut Recipe";
 const WIDTH: f32 = 360.0;
 
 pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
+    prompts::close_after_folder_change(ctx);
     // Operations > Apply Cut Recipe… (the kit menu) asks through the state.
     if std::mem::take(&mut state.cut_recipe_apply) {
         open_apply(ctx, state);

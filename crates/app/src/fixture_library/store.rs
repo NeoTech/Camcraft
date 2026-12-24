@@ -114,12 +114,13 @@ fn checked_text(path: &Path, entries: &[FixtureEntry], max_bytes: u64) -> Result
 /// Read the library at `path`, let `change` edit it, and write it. A file
 /// that another program changed since the read gets `change` again, so
 /// the entry of that program is kept (#8278, `library_write::update`).
+/// The library is parsed from the text that `update` read and compares.
 fn edit(
     path: &Path,
     mut change: impl FnMut(&mut Vec<FixtureEntry>) -> Result<(), LibraryError>,
 ) -> Result<(), LibraryError> {
-    crate::library_write::update(path, LibraryError::Io, || {
-        let mut lib = load(path)?;
+    crate::library_write::update(path, LibraryError::Io, |held| {
+        let mut lib = held.map_or_else(|| Ok(Vec::new()), parse).map_err(LibraryError::Refused)?;
         change(&mut lib)?;
         checked_text(path, &lib, crate::data_dir::MAX_LIBRARY_BYTES).map(Some)
     })

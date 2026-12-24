@@ -1,7 +1,8 @@
 //! The two questions of the cut recipe windows (#6301): Replace a saved recipe
 //! and Delete one. Both are kit prompts (`kit_prompt::ask`), so the order and
 //! the keys are set in one place: the confirm names the recipe, Enter answers
-//! nothing, Escape and Cancel close only the question.
+//! nothing, Escape and Cancel close only the question. #8278: and the
+//! close of both windows after a change of the shared library folder.
 //! Provenance: our own glue over `kit_prompt`; no vendor material.
 
 use egui::{Context, Id};
@@ -14,6 +15,24 @@ use crate::state::State;
 pub(in crate::egui_app) const REPLACE_ID: &str = "cut-recipe-replace-prompt";
 /// Prompt id of the Delete question.
 pub(in crate::egui_app) const DELETE_ID: &str = "cut-recipe-delete-prompt";
+
+/// Where the windows keep the `shared_folder::changes` number that they saw.
+pub(in crate::egui_app) const FOLDER_SEEN_ID: &str = "cut-recipe-library-folder";
+
+/// #8278: an open recipe window holds the rows and the question of the
+/// library folder that was in force when it opened, and Rename, Delete and
+/// Replace find the file again at the click. After a change of the shared
+/// library folder the window closes, so that no click acts on the other
+/// library. Called each frame, before the window is drawn.
+pub(super) fn close_after_folder_change(ctx: &Context) {
+    let now = camcraft_app::shared_folder::changes();
+    let id = Id::unique(FOLDER_SEEN_ID);
+    let seen: Option<u64> = ctx.data(|data| data.get_temp(id));
+    ctx.data_mut(|data| data.insert_temp(id, now));
+    if seen.is_some_and(|seen| seen != now) {
+        ctx.data_mut(|data| data.remove_temp::<Option<super::Dialog>>(super::draft_id()));
+    }
+}
 
 pub(super) fn replace(ctx: &Context, state: &State, name: &str) -> Option<Action> {
     let ok = kit_prompt::named("Replace", &[name.to_owned()]);

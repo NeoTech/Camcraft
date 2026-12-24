@@ -6,10 +6,17 @@
 //! the new content. Before #8278 the first writer wrote its old content
 //! and the entry of the second writer was gone.
 //!
+//! An edit works on the content that is compared before the write, not
+//! on a second read of the file. And the save of a machine file or a post
+//! file stages its temp file under a name of its own, so two PCs with one
+//! process number and one thread number do not write the same temp file.
+//!
 //! Gate map: covers app::library_write, app::fixture_library::store,
-//! app::cut_recipe::store, app::component_library::store.
+//! app::cut_recipe::store, app::component_library::store,
+//! app::machine::store, app::post_store.
 //! Provenance: our own tests over our own library files; the second
-//! writer is played through `library_write::before_next_swap`.
+//! writer is played through `library_write::before_next_swap` and
+//! `library_write::after_next_read`.
 
 use std::path::{Path, PathBuf};
 
@@ -18,8 +25,10 @@ use camcraft_app::cut_recipe::{self, CutRecipe};
 use camcraft_app::fixture_library::{self, FixtureEntry};
 use camcraft_app::geometry::{IDENTITY_Q, Point3, Triangle};
 use camcraft_app::library_write;
+use camcraft_app::machine::{library as machines, store as machine_store};
 use camcraft_app::operation::{OpType, seed_params};
 use camcraft_app::schema::Location;
+use camcraft_app::{post_store, posting};
 use camcraft_tools::component::{ComponentKind, ToolComponent};
 use camcraft_tools::component_geometry::{ComponentBody, ComponentGeometry};
 use camcraft_tools::connection_code::ConnectionCode;
@@ -138,4 +147,77 @@ fn an_edit_that_no_longer_applies_to_the_new_content_is_refused_by_name() {
     assert!(why.contains("no cut recipe 'old'"), "{why}");
     let names: Vec<String> = cut_recipe::load(&path).expect("library").into_iter().map(|r| r.name).collect();
     assert_eq!(names, ["start", "second PC"], "the second writer's file stands");
+}
+
+/// The second writer adds an entry right after the first one read the
+/// file, and deletes it again before the first one compares. The file then
+/// holds what the first writer read, so its write goes on. It must be made
+/// from the content that was read: a second read between the two saves of
+/// the other PC would bring the deleted entry back.
+#[test]
+fn an_edit_is_made_from_the_content_that_is_compared() {
+    let fixtures = fixture_library::library_path(&folder("compared-fixtures"));
+    fixture_library::add_entries(&fixtures, vec![fixture("start")], false).expect("the start state");
+    let (adds, deletes) = (fixtures.clone(), fixtures.clone());
+    library_write::after_next_read(move || {
+        fixture_library::add_entries(&adds, vec![fixture("deleted again")], false).expect("the second writer adds");
+        library_write::before_next_swap(move || {
+            fixture_library::delete_entry(&deletes, "deleted again").expect("the second writer deletes");
+        });
+    });
+    fixture_library::add_entries(&fixtures, vec![fixture("first PC")], false).expect("the first writer");
+    let names: Vec<String> = fixture_library::load(&fixtures).expect("library").into_iter().map(|e| e.name).collect();
+    assert_eq!(names, ["first PC", "start"], "the deleted entry does not come back");
+
+    let recipes = cut_recipe::library_path(&folder("compared-recipes"));
+    cut_recipe::add(&recipes, recipe("start"), false).expect("the start state");
+    let (adds, deletes) = (recipes.clone(), recipes.clone());
+    library_write::after_next_read(move || {
+        cut_recipe::add(&adds, recipe("deleted again"), false).expect("the second writer adds");
+        library_write::before_next_swap(move || cut_recipe::remove(&deletes, "deleted again").expect("the second writer deletes"));
+    });
+    cut_recipe::add(&recipes, recipe("first PC"), false).expect("the first writer");
+    let names: Vec<String> = cut_recipe::load(&recipes).expect("library").into_iter().map(|r| r.name).collect();
+    assert_eq!(names, ["start", "first PC"], "the deleted entry does not come back");
+
+    let parts = components::library_path(&folder("compared-components"));
+    components::put(&parts, component("start")).expect("the start state");
+    let (adds, deletes) = (parts.clone(), parts.clone());
+    library_write::after_next_read(move || {
+        components::put(&adds, component("deleted-again")).expect("the second writer adds");
+        library_write::before_next_swap(move || components::delete(&deletes, "deleted-again").expect("the second writer deletes"));
+    });
+    components::put(&parts, component("first-pc")).expect("the first writer");
+    let ids: Vec<String> = components::load(&parts).expect("library").iter().map(|e| e.component.id().to_owned()).collect();
+    assert_eq!(ids, ["start", "first-pc"], "the deleted entry does not come back");
+}
+
+/// Before #8278 the temp file of a machine save and of a post save had the
+/// process number and the thread number in its name, and two PCs can have
+/// the same two numbers. Here that name is taken by a folder: a save that
+/// still used it would fail. The save has a name of its own, so it works,
+/// and it leaves no temp file behind.
+#[test]
+fn a_machine_save_and_a_post_save_do_not_use_the_temp_name_of_the_thread() {
+    let dir = folder("temp-names");
+    let block = |target: &Path| {
+        let taken = machine_store::temp_path_for(target).expect("the temp name of this thread");
+        std::fs::create_dir_all(&taken).expect("the name is taken");
+        taken
+    };
+    let shipped = machines::builtins();
+    let text = machines::text_of(&shipped.first().expect("a shipped machine").source).expect("its text");
+    let machine = machine_store::file_in(&dir, "shared mill").expect("a plain name");
+    let post = post_store::file_in(&dir, "shared-fanuc.cps").expect("a plain name");
+    let taken = [block(&machine), block(&post)];
+    machine_store::save_text(&machine, &text).expect("the machine is saved under a temp name of its own");
+    let source = posting::builtin_post_text("Fanuc").expect("the Fanuc built-in");
+    assert_eq!(post_store::save(&dir, "shared-fanuc.cps", source, false), Ok((post.clone(), false)), "a new post");
+    assert_eq!(post_store::save(&dir, "shared-fanuc.cps", source, true), Ok((post.clone(), true)), "a replaced post");
+    for name in &taken {
+        std::fs::remove_dir(name).expect("the taken name was not touched");
+    }
+    let mut left: Vec<_> = std::fs::read_dir(&dir).expect("folder").flatten().map(|e| e.path()).collect();
+    left.sort();
+    assert_eq!(left, [machine, post], "no temp file is left");
 }

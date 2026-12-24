@@ -184,7 +184,12 @@ impl State {
 
     /// The insert dialog's confirmed Delete: removes the entry from the
     /// library file (no undo - a file edit, asked first) and re-lists.
+    /// #8278: with no insert window open there is no row to delete (the
+    /// window closes when the library folder changes), so nothing is done.
     pub fn delete_library_entry(&mut self, name: &str) {
+        if !matches!(self.fixture_lib, Some(FixtureLibDialog::Insert(_))) {
+            return;
+        }
         let done = self
             .fixture_library_path()
             .and_then(|p| fixture_library::delete_entry(&p, name).map_err(|e| e.to_string()));

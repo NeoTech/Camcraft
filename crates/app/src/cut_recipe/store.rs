@@ -151,13 +151,14 @@ pub fn rename(path: &Path, from: &str, to: &str) -> Result<(), LibraryError> {
 /// Read the library at `path`, let `change` edit it, and write it when
 /// `change` says `true`. The write is atomic (a temp file in the same
 /// folder, renamed over the target; the folder is made when missing), and
-/// a file that changed since the read gets `change` again (#8278).
+/// a file that changed since the read gets `change` again (#8278). The
+/// library is parsed from the text that `update` read and compares.
 fn edit(
     path: &Path,
     mut change: impl FnMut(&mut Vec<CutRecipe>) -> Result<bool, LibraryError>,
 ) -> Result<(), LibraryError> {
-    crate::library_write::update(path, LibraryError::Io, || {
-        let mut lib = load(path)?;
+    crate::library_write::update(path, LibraryError::Io, |held| {
+        let mut lib = held.map_or_else(|| Ok(Vec::new()), parse).map_err(LibraryError::Refused)?;
         if !change(&mut lib)? {
             return Ok(None);
         }

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use camcraft_app::shared_folder;
 
-use super::super::State;
+use super::super::{FixtureLibDialog, State};
 
 /// The folders in the shared library folder, as the stores name them.
 const SHARED_LIBRARIES: [&str; 4] = ["machines", "posts", "fixtures", "recipes"];
@@ -28,7 +28,12 @@ impl State {
     /// Put `dir` in force without a check and without a write (the
     /// preferences were read, or the Settings window puts a value back).
     /// The Machines pane resolves its folder and reads its list one time:
-    /// a change makes it do both again.
+    /// a change makes it do both again. An open window of the fixture
+    /// library (save or insert) holds the rows and the questions of the
+    /// folder before the change, and its Delete and Replace find the file
+    /// again at the click: it closes, so that no click acts on the other
+    /// library. The cut recipe windows close the same way; they read
+    /// `shared_folder::changes` (`cut_recipe_prompts::close_after_folder_change`).
     pub(crate) fn apply_shared_library_dir(&mut self, dir: Option<PathBuf>) {
         if shared_folder::setting() == dir {
             return;
@@ -36,6 +41,9 @@ impl State {
         shared_folder::set(dir);
         self.machines_pane.user_dir = None;
         self.machines_pane.list = None;
+        if matches!(self.fixture_lib, Some(FixtureLibDialog::Save(_) | FixtureLibDialog::Insert(_))) {
+            self.fixture_lib = None;
+        }
     }
 
     /// Keep the libraries in `dir`, or back in their default folders

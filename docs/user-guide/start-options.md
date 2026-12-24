@@ -49,8 +49,17 @@ sync service, so that two PCs use the same libraries.
   library takes a folder of its name in it: `machines`, `posts`, `fixtures`
   and `recipes`. **Default folders** puts the libraries back.
 - The setting is kept in the preferences of this PC. Set it on each PC.
-- CamCraft does not copy or move a library when you change the folder. Copy
-  the files of the old folders to the new ones if you want them there.
+- CamCraft does not copy or move a library when you change the folder: the
+  machines, fixtures and recipes that you had stay in their old folders, and
+  the lists show the new folder. Copy the files of the old folders to the
+  new ones if you want them there.
+- The posts in the shared folder are for the MCP tools (`list_posts`,
+  `select_post`, `save_post_script`). The post library of the
+  **Post process** window lists the installed posts; it does not list the
+  posts of the shared folder.
+- When you change the folder, an open fixture library window or cut recipe
+  window closes: its rows were of the old folder. Open it again to see the
+  new folder.
 - The tool component library (**My library**) has its own setting:
   **Change location...** in the tool library window.
 - The cutting tools of a job are in the project file. To use them on a
@@ -72,10 +81,18 @@ two steps can still be lost.
 
 If the shared library folder is not available (the drive is not
 connected), CamCraft names the folder, shows no empty library in its place
-and writes nothing there.
+and writes nothing there. The machine list then has one row for the
+`machines` folder, and the row says that the folder is not available. The
+MCP tool `list_posts` says the same in `user_problem`.
 
-A sync service can make a "conflicted copy" file. CamCraft does not read
-such a file.
+A sync service can make a second copy of a file when two PCs saved the
+file at the same time. CamCraft does not list a machine file or a post
+file whose name has `conflicted copy` or `.sync-conflict-` in it. Those
+are the names that the usual sync services give. A copy with a different
+name is listed as a machine or a post of its own. The fixtures, the cut
+recipes and the tool components are one file with a fixed name each, so a
+copy of that file is never read. Open the copy yourself to see what the
+other PC saved.
 
 The table of options is in `crates/ui/src/cli_options.rs`. The help text and
 the option check both read that table.

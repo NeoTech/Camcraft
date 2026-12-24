@@ -11,25 +11,54 @@
 //! Then a library in it is not read as empty and is not written: each
 //! reader and writer asks [`check_available`] first and names the folder.
 //!
+//! A sync service can leave a second copy of a file beside it when two
+//! PCs saved it at one time. [`is_conflict_copy`] knows the two usual
+//! names of such a copy; the folder scans of the machines and the posts
+//! do not list it.
+//!
 //! Provenance: our own design from issue #8278 (decision
 //! `docs/decisions/8278-shared-library-folder.md`); no vendor material.
+//! The two names of a conflict copy are the ones that the sync services
+//! state in their public user documentation.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The folder in force; `None` = each library is in its default folder.
 static SETTING: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+/// How often the folder in force changed in this process.
+static CHANGES: AtomicU64 = AtomicU64::new(0);
 
 /// Put the shared library folder in force, or take it away (`None`). A
 /// folder that is not absolute is not taken (it would resolve against
 /// the working directory): the setting is then `None`.
 pub fn set(dir: Option<PathBuf>) {
     let dir = dir.filter(|d| d.is_absolute());
-    match SETTING.write() {
-        Ok(mut slot) => *slot = dir,
-        Err(poisoned) => *poisoned.into_inner() = dir,
+    let mut slot = SETTING.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *slot != dir {
+        *slot = dir;
+        CHANGES.fetch_add(1, Ordering::Relaxed);
     }
+}
+
+/// A number that is different after each change of the folder in force.
+/// A window that lists a library keeps it, and knows from a different
+/// number that its rows are of the folder before the change.
+#[must_use]
+pub fn changes() -> u64 {
+    CHANGES.load(Ordering::Relaxed)
+}
+
+/// `true` when the file name of `path` is the name that a sync service
+/// gives to its second copy of a file: `... (conflicted copy ...)` or
+/// `....sync-conflict-...`, in each case of letters.
+#[must_use]
+pub fn is_conflict_copy(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    name.contains("conflicted copy") || name.contains(".sync-conflict-")
 }
 
 /// The shared library folder in force.
@@ -88,7 +117,7 @@ pub fn check_available_in(shared: Option<&Path>, path: &Path) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{check_available_in, resolve_with};
+    use super::{check_available_in, is_conflict_copy, resolve_with};
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
@@ -131,5 +160,32 @@ mod tests {
         assert_eq!(check_available_in(Some(&gone), Path::new("/elsewhere/file")), Ok(()));
         assert_eq!(check_available_in(Some(there.path()), &there.path().join("machines").join("a.mch")), Ok(()));
         assert_eq!(check_available_in(None, &inside), Ok(()));
+    }
+
+    /// A conflict copy keeps the extension of its file, so only its name tells.
+    #[test]
+    fn a_conflict_copy_of_a_sync_service_is_known_by_its_name() {
+        for name in ["mill (conflicted copy 2026-12-24).mch", "mill (PC-2's Conflicted Copy 2026-12-24).MCH", "fanuc.sync-conflict-20261224-101500-ABCDEFG.cps"] {
+            assert!(is_conflict_copy(Path::new(name)), "{name}");
+        }
+        for name in ["mill.mch", "conflict mill.mch", "sync-conflict.cps", "copy of fanuc.cps"] {
+            assert!(!is_conflict_copy(Path::new(name)), "{name}");
+        }
+    }
+
+    /// The scans of the machines and the posts do not list a conflict copy.
+    #[test]
+    fn a_conflict_copy_is_not_listed_with_the_machines_or_the_posts() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for name in ["a.mch", "a (conflicted copy 2026-12-24).mch", "a.sync-conflict-20261224-101500-ABCDEFG.mch"] {
+            std::fs::write(dir.path().join(name), "{}").expect("a machine file");
+        }
+        for name in ["p.cps", "p (conflicted copy 2026-12-24).cps", "p.sync-conflict-20261224-101500-ABCDEFG.cps"] {
+            std::fs::write(dir.path().join(name), "").expect("a post file");
+        }
+        let machines: Vec<String> =
+            crate::machine::library::scan_dir(dir.path()).iter().map(|e| e.source.label()).collect();
+        assert_eq!(machines, [dir.path().join("a.mch").display().to_string()]);
+        assert_eq!(crate::post_store::user_files(dir.path()), Ok(vec![dir.path().join("p.cps")]));
     }
 }

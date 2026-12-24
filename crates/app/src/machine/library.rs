@@ -218,14 +218,23 @@ pub fn shipped_entries(scan: &posting::FolderScan) -> Vec<MachineEntry> {
 
 /// Every `.mch` file directly inside `dir`, sorted by file name. A
 /// missing or unreadable folder lists nothing (there is nothing to
-/// name); an unreadable FILE is listed with its refusal.
+/// name); an unreadable FILE is listed with its refusal. #8278: a folder
+/// in a shared library folder that is gone is one row that names the
+/// folder, never an empty list, and a conflict copy of a sync service
+/// (`shared_folder::is_conflict_copy`) is not listed.
 #[must_use]
 pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
+    if let Err(why) = crate::shared_folder::check_available(dir) {
+        let mut entry = MachineEntry::from_text(&dir.display().to_string(), MachineSource::File(dir.to_path_buf()), "{}");
+        entry.refusals = vec![Refusal { key: "folder".to_owned(), rule: why }];
+        return vec![entry];
+    }
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut paths: Vec<PathBuf> = rd
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mch")))
+        .filter(|p| !crate::shared_folder::is_conflict_copy(p))
         .collect();
     paths.sort();
     let mut total = 0u64;

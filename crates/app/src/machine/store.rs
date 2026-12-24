@@ -103,7 +103,9 @@ pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, SaveError> {
 /// thread. Two saves at the same moment run on two threads (an autosave
 /// and a save by the user), so they never share a temp file; the saves of
 /// one thread run one after another, so its name can repeat. `None` when
-/// `path` names no file.
+/// `path` names no file. A machine file and a post file do not use this
+/// name (#8278, `write_library_file`): two PCs can have the same process
+/// and thread number.
 #[must_use]
 pub fn temp_path_for(path: &Path) -> Option<PathBuf> {
     let dir = path.parent()?;
@@ -129,29 +131,54 @@ fn thread_number() -> usize {
 /// as it was. Machine files, preferences, recent files, view settings
 /// and project files all save through here.
 pub fn write_atomic(path: &Path, text: &str) -> Result<(), SaveError> {
-    publish_atomic(path, text, |tmp, path| std::fs::rename(tmp, path))
+    publish_atomic(path, text, Staged::ThisPc, |tmp, path| std::fs::rename(tmp, path))
         .map_err(|e| SaveError::Io(e.to_string()))
 }
 
-/// Publish a complete file only if its name is still available. Linking
-/// the staged file checks for an existing name at the point of publication.
+/// [`write_atomic`] for a file of a user library (a machine, a post): the
+/// folder can be one that two PCs write (#8278), so the temp file has a
+/// name of its own (`library_write::temp_path`) and must be a new file.
+pub(crate) fn write_library_file(path: &Path, text: &str) -> Result<(), SaveError> {
+    publish_atomic(path, text, Staged::SharedFolder, |tmp, path| std::fs::rename(tmp, path))
+        .map_err(|e| SaveError::Io(e.to_string()))
+}
+
+/// Publish a complete file of a user library only if its name is still
+/// available. Linking the staged file checks for an existing name at the
+/// point of publication.
 pub(crate) fn write_atomic_new(path: &Path, text: &str) -> std::io::Result<()> {
-    publish_atomic(path, text, |tmp, path| std::fs::hard_link(tmp, path))
+    publish_atomic(path, text, Staged::SharedFolder, |tmp, path| std::fs::hard_link(tmp, path))
+}
+
+/// How the temp file of one save is named and made.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Staged {
+    /// The name of [`temp_path_for`]; a temp file that a crash left behind
+    /// is written over by the next save.
+    ThisPc,
+    /// A name that no other writer has, and a file that must be new.
+    SharedFolder,
 }
 
 fn publish_atomic(
     path: &Path,
     text: &str,
+    staged: Staged,
     publish: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind, Write};
 
     let dir = path.parent().ok_or_else(|| Error::new(ErrorKind::InvalidInput, format!("{} has no folder", path.display())))?;
-    let tmp = temp_path_for(path).ok_or_else(|| Error::new(ErrorKind::InvalidInput, format!("{} names no file", path.display())))?;
+    let named = if staged == Staged::SharedFolder { crate::library_write::temp_path(path) } else { temp_path_for(path) };
+    let tmp = named.ok_or_else(|| Error::new(ErrorKind::InvalidInput, format!("{} names no file", path.display())))?;
     // #8278: a shared library folder that is gone is named, never made.
     crate::shared_folder::check_available(path).map_err(|why| Error::new(ErrorKind::NotFound, why))?;
     std::fs::create_dir_all(dir)?;
-    let mut f = std::fs::File::create(&tmp)?;
+    // A temp file that this save did not make is not removed below.
+    let mut f = match staged {
+        Staged::SharedFolder => crate::library_write::create_staged(&tmp)?,
+        Staged::ThisPc => std::fs::File::create(&tmp)?,
+    };
     let wrote = (|| {
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
@@ -171,5 +198,5 @@ pub fn save_text(path: &Path, text: &str) -> Result<(), SaveError> {
     if !refusals.is_empty() {
         return Err(SaveError::Refused(refusals));
     }
-    write_atomic(path, text)
+    write_library_file(path, text)
 }

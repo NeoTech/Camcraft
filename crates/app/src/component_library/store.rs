@@ -70,6 +70,12 @@ pub fn save(path: &Path, entries: &[LibraryComponent]) -> Result<(), String> {
     crate::library_write::replace(path, &checked_text(path, entries)?)
 }
 
+/// The library of the text that `library_write::update` read (`None` =
+/// no file yet): an edit works on the content that is compared (#8278).
+fn read(path: &Path, held: Option<&str>) -> Result<Vec<LibraryComponent>, String> {
+    held.map_or_else(|| Ok(Vec::new()), |text| parse(text).map_err(|e| format!("{}: {e}", path.display())))
+}
+
 /// The file text of `entries`, or why they are not saved to `path`.
 fn checked_text(path: &Path, entries: &[LibraryComponent]) -> Result<String, String> {
     for (i, e) in entries.iter().enumerate() {
@@ -89,8 +95,8 @@ fn checked_text(path: &Path, entries: &[LibraryComponent]) -> Result<String, Str
 /// Add `entry` to the library at `path`, or replace the entry of its id.
 /// #8278: an entry that another program saved meanwhile is kept.
 pub fn put(path: &Path, entry: LibraryComponent) -> Result<(), String> {
-    crate::library_write::update(path, |e| e, || {
-        let mut lib = load(path)?;
+    crate::library_write::update(path, |e| e, |held| {
+        let mut lib = read(path, held)?;
         match lib.iter_mut().find(|e| e.component.id() == entry.component.id()) {
             Some(slot) => *slot = entry.clone(),
             None => lib.push(entry.clone()),
@@ -106,8 +112,8 @@ pub fn delete(path: &Path, id: &str) -> Result<(), String> {
     if is_builtin_id(id) {
         return Err(format!("tool component '{id}' is built in - it can not be deleted"));
     }
-    crate::library_write::update(path, |e| e, || {
-        let mut lib = load(path)?;
+    crate::library_write::update(path, |e| e, |held| {
+        let mut lib = read(path, held)?;
         let before = lib.len();
         lib.retain(|e| e.component.id() != id);
         if lib.len() == before {

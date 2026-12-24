@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::machine::store::{write_atomic, write_atomic_new};
+use crate::machine::store::{write_atomic_new, write_library_file};
 use crate::post::{dialect, engine, js::{limits::LISTING_STEPS, Script}, options};
 use camcraft_post::data_scan::FolderScan;
 use camcraft_post::post_library::{PostEntry, PostSource};
@@ -169,8 +169,11 @@ pub fn user_rows(paths: &[PathBuf]) -> Vec<Value> {
 }
 
 /// The `.cps` files of `dir`, by file name. A folder that does not
-/// exist yet holds no file (the first save makes it).
+/// exist yet holds no file (the first save makes it). #8278: a shared
+/// library folder that is gone is refused by name, and a conflict copy of
+/// a sync service (`shared_folder::is_conflict_copy`) is not listed.
 pub fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    crate::shared_folder::check_available(dir)?;
     let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -180,6 +183,7 @@ pub fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("cps")))
+        .filter(|p| !crate::shared_folder::is_conflict_copy(p))
         .collect();
     out.sort();
     Ok(out)
@@ -225,7 +229,7 @@ pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(Pa
     engine::run(source, &Value::Null, "").map_err(|e| format!("post script does not run, not saved: {}", e.shown()))?;
     if overwrite {
         let existed = path.exists();
-        write_atomic(&path, source).map_err(|e| e.to_string())?;
+        write_library_file(&path, source).map_err(|e| e.to_string())?;
         return Ok((path, existed));
     }
     write_atomic_new(&path, source).map_err(|e| match e.kind() {

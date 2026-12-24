@@ -6,7 +6,9 @@
 //! through `State::set_shared_library_dir`, which refuses a place that is
 //! not a folder, by name. As each row of the window, it is kept on Apply
 //! or OK and taken back on Cancel. Desktop only: a browser has no folder
-//! dialog.
+//! dialog. The help says that nothing is copied, and that the posts of the
+//! folder are for the MCP tools: the post library of the Post process
+//! window lists the installed posts, not this folder.
 //!
 //! Provenance: our own row, specced from issue #8278 and shaped like the
 //! "Change location..." buttons of the tool library (#5396); our own
@@ -25,9 +27,14 @@ pub(crate) const DEFAULT_FOLDERS: &str = "Default folders";
 /// What the row shows when no folder is set.
 pub(crate) const NOT_SET: &str = "Not set: each library is in its default folder";
 
-/// The row's help.
-const HELP: &str = "One folder for the machines, posts, fixtures and cut recipes, for example on a network drive. \
-Each library takes a folder of its name in it. A library whose environment variable is set stays where the variable says.";
+/// The row's help. It says what a person can not see from the row: that
+/// no file is copied (the old machines, fixtures and recipes seem gone
+/// after the pick), and that the post library of the Post process window
+/// does not list the posts of this folder.
+pub(crate) const HELP: &str = "One folder for the machines, posts, fixtures and cut recipes, for example on a network drive. \
+Each library takes a folder of its name in it. Nothing is copied or moved: the libraries that you have now stay in their old folders. \
+Copy their files yourself if you want them here. The posts in this folder are for the MCP tools; the post library of the Post process window lists the installed posts. \
+A library whose environment variable is set stays where the variable says.";
 
 /// Draw the row; a pick or "Default folders" changes the folder at once.
 pub(crate) fn row(ui: &mut Ui, state: &mut State) {
