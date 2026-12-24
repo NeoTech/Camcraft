@@ -52,6 +52,8 @@ use crate::schema::{FixtureDef, Location};
 use crate::vise::ViseParams;
 use crate::setup;
 
+#[path = "seat_check_beside.rs"]
+mod beside;
 #[path = "seat_check_carriers.rs"]
 mod carriers;
 #[path = "seat_check_inside.rs"]

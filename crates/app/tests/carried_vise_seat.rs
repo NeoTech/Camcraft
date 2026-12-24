@@ -38,6 +38,8 @@ mod carriers;
 mod one_rule;
 #[path = "carried_vise_seat/own_model.rs"]
 mod own_model;
+#[path = "carried_vise_seat/own_moved.rs"]
+mod own_moved;
 #[path = "carried_vise_seat/own_stock.rs"]
 mod own_stock;
 #[path = "carried_vise_seat/pins.rs"]

@@ -1,0 +1,133 @@
+//! #8378: a setup's own stock that moved out of the only vise, or off the only block.
+//! Nothing holds it, so the post is held, and no command says that it is seated. A
+//! spare vise and a stop stay quiet beside what has the stock.
+//! Provenance: our own fixtures; the numbers are those of the review of PR #8459.
+
+use super::own_stock::{Job, VISE, block, held_by, hold, holds, own, stock};
+use super::*;
+
+fn moved(j: &mut Job, x: f64, y: f64, z: f64) {
+    j.1.execute(&j.0, SetStock::new(&j.0, RAW, at(x, y, z)).expect("stock"));
+}
+
+fn top_face(j: &mut Job) {
+    op(&j.0, &mut j.1, "Top", SrcRef::Stock, face(28.0));
+}
+
+fn put(j: &mut Job, a: &Accessory, to: Location) {
+    j.1.execute(&j.0, InsertAccessory::new(&j.0, a, None, AccessoryPlacement::At(to)).expect("accessory"));
+}
+
+const B123: Accessory = Accessory::Block { length: 76.2, width: 50.8, height: 25.4 };
+
+fn import(j: &mut Job, name: &str, a: Point3, b: Point3) {
+    j.1.execute(&j.0, ImportModel::from_mesh(name, cube(a, b)));
+    j.1.execute(&j.0, TagFixture::new(&j.0, name, None).expect("tag"));
+}
+
+fn said(world: &World) -> Vec<String> {
+    seat_check::findings(world).iter().filter(|f| f.level == Level::Unchecked).map(seat_check::Finding::text).collect()
+}
+
+#[test]
+fn a_stock_that_moved_out_of_the_only_vise_holds_the_post() {
+    let wide = vise::size("125 mm").expect("125 mm").width;
+    let along = 200.0 - 32.0 - 0.5 * wide;
+    for declared in [true, false] {
+        // Across, the opening is as wide as the stock: 200 less 53.72.
+        for (x, y, z, far) in [(200.0, 0.0, 0.0, along), (0.0, 200.0, 0.0, 146.28), (0.0, -200.0, 0.0, 146.28), (200.0, 0.0, 2.0, along)] {
+            let mut j = own(declared);
+            hold(&mut j, false);
+            moved(&mut j, x, y, z);
+            top_face(&mut j);
+            held_by(&j, &format!("it is {far:.3} mm beside"));
+            // No command calls it seated, and the vise stays.
+            let was = pose(&j.0, VISE);
+            let why = SeatFixture::new(&j.0, VISE).err().expect("refused").to_string();
+            assert!(why.contains("fit it to the stock"), "{why}");
+            assert!(near(pose(&j.0, VISE).z, was.z));
+        }
+    }
+}
+
+#[test]
+fn a_vise_with_parallels_that_lost_the_stock_is_named_one_time() {
+    let mut j = own(true);
+    hold(&mut j, true);
+    moved(&mut j, 200.0, 0.0, 0.0);
+    top_face(&mut j);
+    held_by(&j, "does not stand between its jaws");
+}
+
+#[test]
+fn a_stock_that_moved_off_the_only_block_holds_the_post() {
+    let mut j = own(false);
+    put(&mut j, &B123, at(0.0, 0.0, -25.4));
+    top_face(&mut j);
+    assert!(holds(&j.0).is_empty(), "{:?}", holds(&j.0));
+    moved(&mut j, 200.0, 0.0, 0.0);
+    j.1.execute(&j.0, GenerateOperation::new(&j.0, "Top").expect("again"));
+    held_by(&j, "it is 129.900 mm beside");
+}
+
+#[test]
+fn a_spare_vise_and_a_stop_are_quiet_beside_what_has_the_stock() {
+    // The second vise stands 300 off and holds nothing.
+    let mut j = own(true);
+    hold(&mut j, false);
+    let p = vise::size("125 mm").expect("125 mm").half_open();
+    j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(at(300.0, 0.0, 0.0))).expect("spare"));
+    top_face(&mut j);
+    assert!(holds(&j.0).is_empty() && said(&j.0).is_empty(), "{:?}", seat_check::findings(&j.0));
+
+    // A block against the side is a stop. It does not excuse the vise that lost the stock.
+    let mut j = own(true);
+    put(&mut j, &B123, at(32.0 + 38.1, 0.0, 0.0));
+    top_face(&mut j);
+    assert!(holds(&j.0).is_empty(), "{:?}", holds(&j.0));
+    j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(at(0.0, 700.0, 0.0))).expect("vise"));
+    held_by(&j, "does not stand between its jaws");
+}
+
+#[test]
+fn an_imported_fixture_that_can_hold_the_stock_makes_it_a_warning() {
+    let p = Point3::new;
+    for (what, a, b, warned) in [
+        ("under it", p(150.0, -50.0, -30.0), p(250.0, 50.0, 0.0), true),
+        ("beside it, touching", p(232.0, -50.0, -10.0), p(300.0, 50.0, 20.0), true),
+        ("far from it", p(150.0, 400.0, -30.0), p(250.0, 500.0, 0.0), false),
+    ] {
+        let mut j = own(true);
+        hold(&mut j, false);
+        import(&mut j, "My vise", a, b);
+        moved(&mut j, 200.0, 0.0, 0.0);
+        top_face(&mut j);
+        if warned {
+            let said = said(&j.0);
+            assert!(holds(&j.0).is_empty() && said.len() == 1 && said[0].contains("'My vise' can hold the stock"), "{what}: {said:?} {:?}", holds(&j.0));
+        } else {
+            held_by(&j, "nothing else holds the stock");
+        }
+    }
+}
+
+#[test]
+fn a_block_lower_than_the_stock_is_said_beside_an_imported_riser() {
+    // The riser's top is at Z 0.5, the block's at 0, and the stock goes up to 2.
+    let mut j = own(false);
+    put(&mut j, &B123, at(0.0, 0.0, -25.4));
+    import(&mut j, "Riser", Point3::new(26.0, 30.0, -20.0), Point3::new(30.0, 40.0, 0.5));
+    stock(&mut j, StockShape::Box { dx: 64.0, dy: 80.0, dz: 27.0 }, 2.0);
+    top_face(&mut j);
+    let all = said(&j.0);
+    assert!(all.len() == 1 && all[0].contains("2.000 mm lower than the part"), "{all:?}");
+
+    // A plate far under an imported vise has that vise between: no word.
+    let mut j = own(false);
+    let plate = plate::preset("300 x 300 mm").expect("preset").params();
+    j.1.execute(&j.0, InsertPlate::new(&j.0, &plate, None, PlatePlacement::At(at(-150.0, -150.0, -60.0))).expect("plate"));
+    import(&mut j, "My vise", Point3::new(-50.0, -20.0, -60.0), Point3::new(50.0, 20.0, 0.0));
+    stock(&mut j, block(53.72, 29.0), 0.0);
+    top_face(&mut j);
+    assert!(seat_check::findings(&j.0).is_empty(), "{:?}", seat_check::findings(&j.0));
+}

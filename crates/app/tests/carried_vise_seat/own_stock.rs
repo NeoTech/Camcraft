@@ -30,13 +30,13 @@ pub(super) fn stock(j: &mut Job, shape: StockShape, z: f64) {
     j.1.execute(&j.0, SetStock::new(&j.0, shape, at(0.0, 0.0, z)).expect("stock"));
 }
 
-fn block(dy: f64, dz: f64) -> StockShape {
+pub(super) fn block(dy: f64, dz: f64) -> StockShape {
     StockShape::Box { dx: 64.0, dy, dz }
 }
 
 /// The vise closed on the stock as it is now, on parallels when `bars`: the stock
 /// then stands 10 mm over the jaws.
-fn hold(j: &mut Job, bars: bool) {
+pub(super) fn hold(j: &mut Job, bars: bool) {
     let p = vise::size("125 mm").expect("125 mm").half_open();
     j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::FitStock).expect("vise"));
     if bars {

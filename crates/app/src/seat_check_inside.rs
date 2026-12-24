@@ -23,7 +23,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::{SCAN_WORK_BUDGET, ScanWork};
 use crate::{model, model_fidelity};
 
-const IN_THE_STOCK: &str = "fixture_in_the_stock";
+pub(super) const IN_THE_STOCK: &str = "fixture_in_the_stock";
 
 /// The fixtures that stand inside the uncut stock of `s`, past a touch. What has
 /// a hold in `out` is not named twice.

@@ -220,10 +220,12 @@ fn who_carries<'a>(s: &'a Scene, holders: &[&'a Steel]) -> Carriers<'a> {
 /// The findings on the fixtures under the piece.
 pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
     let c = who_carries(s, holders);
+    // At an own stock a plate far under the part has other steel between: no word.
+    let far = |gap: f64| s.held.is_own() && gap > LIFT;
     let low: Vec<String> = c
         .tops
         .iter()
-        .filter(|(t, gap)| *gap > s.held.tol && !c.proven.iter().any(|p| p.name == t.name))
+        .filter(|(t, gap)| *gap > s.held.tol && !far(*gap) && !c.proven.iter().any(|p| p.name == t.name))
         .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
         .collect();
     if let Some(first) = c.proven.first() {
@@ -254,7 +256,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
             let f = s.unchecked(&t.name, "its seat is not checked: the document does not know its top, and no other fixture touches the part".into());
             super::unless_seen(f, s.word.as_ref(), t)
         });
-        let below = c.tops.iter().filter(|(_, gap)| *gap > s.held.tol).filter_map(|(t, gap)| {
+        let below = c.tops.iter().filter(|(_, gap)| *gap > s.held.tol && !far(*gap)).filter_map(|(t, gap)| {
             let what = format!("it is {gap:.3} mm lower than the part. '{}' can carry the part, but the document does not know its top. Check both heights", first.name);
             let word = s.word.clone().map(|mut w| {
                 w.at.push(*gap);
@@ -340,7 +342,7 @@ fn lower(s: &Scene, t: &Steel, what: String) -> Finding {
 }
 
 /// Is `a` between the jaws of the vise `b`, inside its box?
-fn in_vise(a: &Steel, b: &Steel) -> bool {
+pub(super) fn in_vise(a: &Steel, b: &Steel) -> bool {
     let (Some(p), Some(q)) = (a.solid, b.solid) else { return false };
     b.def.vise.is_some() && over(a, b) && p.min.z >= q.min.z && p.min.z < q.max.z
 }

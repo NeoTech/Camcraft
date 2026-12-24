@@ -18,6 +18,8 @@ This replaces point 11 of `8305-carried-seat.md` ("A setup with its own stock is
    imported vise would get a warning that does not depend on a change of the stock. **Limit:** such a fixture that
    did not follow its stock is not found.
 5. **The warnings on fixtures under each other stay out** at an own stock. The gap between two fixtures is #8329.
+   A gap from the stock to a lower fixture under it is a warning, up to 10 mm. A larger one has other steel between,
+   as a plate under an imported vise has, and gives no word.
 6. **A bar that runs on through the bore of a chuck has no wrong seat.** Its end stands under the seat on purpose.
    The grip is judged as before. A gap over the seat holds the post.
 7. **The way out is the same**: "Seat on the stock" (`SeatFixture`, MCP `seat_fixture`), one undo step, or the word
@@ -27,6 +29,12 @@ This replaces point 11 of `8305-carried-seat.md` ("A setup with its own stock is
    from the grid. *Dropped:* a second look at the grid that holds the post, because a side face is known there to half
    a cell only, and a correct vise would be held. **Limit:** only one piece of an open model in more pieces is held, and
    its faces are those of the grid. A distance under one cell is a warning there, with its number.
+9. **A stock that nothing holds is held at each fixture that lost it** (`seat_check_beside`): it moved out of the only
+   vise, or off the only block. The message has the distance seen from above. "Seat on the stock" refuses there by
+   name, because the document does not say where the user wants the vise. *Dropped:* to move the vise to the stock in X
+   and Y. A vise beside another fixture that has the stock stays a spare one and is not held. An imported fixture or a
+   step block that touches the stock or stands under it can have it: then it is a warning, not a hold. **Limit:** a
+   block that only touches the stock is taken as a stop and gets no word.
 
 **Known limit of the fit, not changed here:** the program fits a self-centering vise to the box round a round bar that
 lies. This check reads the bar, so it holds the post after that fit (a bar of 40 mm in the 75 mm vise: "a jaw stands
