@@ -92,6 +92,20 @@ fn a_spare_vise_and_a_stop_are_quiet_beside_what_has_the_stock() {
     held_by(&j, "does not stand between its jaws");
 }
 
+/// The stock stands 2 mm over its only block: the block is held, and an empty vise far
+/// from it is only named.
+#[test]
+fn a_gap_over_the_only_block_is_not_said_of_an_empty_vise() {
+    let mut j = own(true);
+    put(&mut j, &B123, at(0.0, 0.0, -27.4));
+    let p = vise::size("125 mm").expect("125 mm").half_open();
+    j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(at(0.0, 700.0, 0.0))).expect("vise"));
+    top_face(&mut j);
+    held_by(&j, "2.000 mm");
+    let found = seat_check::findings(&j.0);
+    assert!(holds(&j.0).len() == 1 && found.iter().any(|f| f.level == Level::Note && f.fixture == VISE), "{found:?}");
+}
+
 #[test]
 fn an_imported_fixture_that_can_hold_the_stock_makes_it_a_warning() {
     let p = Point3::new;
