@@ -22,6 +22,9 @@
 //!
 //! Provenance: the machine's own manual for the cycle rules; our own fixtures for
 //! the geometry. No vendor post file.
+//!
+//! Gate map (M4.4): covers post::post, app::posting, app::operation, motion::drilling.
+//! Lane shape (M4.4): all tests here run in seconds.
 
 use flecs_ecs::prelude::World;
 use std::collections::BTreeMap;
@@ -88,6 +91,7 @@ fn params(retract: Option<f64>) -> OpParams {
         break_through: None,
         break_through_from: Default::default(),
         picks: Default::default(),
+        deep_peck: None,
     }
 }
 
