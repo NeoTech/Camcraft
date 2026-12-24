@@ -34,6 +34,11 @@ fn gap_words(stock: &str, up: f64, on: &str) -> String {
 /// what a chuck takes as round (`camcraft_sim::chuck`).
 const FLATS: f64 = camcraft_sim::chuck::ROUND_TOL;
 
+/// How far a jaw of chuck `a` can stand off the flats of a round model.
+pub(super) fn flats_of(a: &Accessory) -> f64 {
+    FLATS * grip_of(a)
+}
+
 /// How far the worst jaw of chuck `a` at `at` stands off the stock (positive) or in
 /// it, with the end of the work at the height `low`. Each jaw in its own direction:
 /// a square block is as wide as its jaws in X and in Y, and not between.
@@ -132,7 +137,7 @@ fn grip_as_it_is(s: &Scene, a: &Accessory, at: &Location, low: f64) -> Result<Op
     match worst_jaw(s, a, at.pos, at.rot, low) {
         Some(gap) if gap.abs() <= s.held.tol => Ok(None),
         // A round stock from a model has flats between its corners.
-        Some(gap) if gap > 0.0 && gap <= FLATS * grip_of(a) => Ok(Some(format!(
+        Some(gap) if gap > 0.0 && gap <= flats_of(a) => Ok(Some(format!(
             "a jaw stands {gap:.3} mm off the stock: that is right only where the flats of its model are in the place of a round side"
         ))),
         Some(gap) => Err(format!("a jaw stands {:.3} mm {} the stock", gap.abs(), if gap > 0.0 { "off" } else { "in" })),

@@ -1612,9 +1612,9 @@ pub struct State {
     /// The Boundary group's view state and caches (M11.5 UX): open this
     /// frame, the draft's machined-area preview, the entries' shapes.
     pub boundary_view: crate::boundary_draft::BoundaryView,
-    /// The incoming stock's viewport sheet (#406), cached per document
-    /// version while a carried setup's settings page is open.
+    /// Incoming stock sheet (#406) and the stock-corner read (#8438).
     pub incoming_view: crate::incoming_view::IncomingView,
+    pub stock_corners: crate::stock_corner_cache::CornerCache,
     /// The Geometry list row under the pointer this frame, if any: the
     /// pane answers "which one is that?" by lighting the feature in the
     /// viewport, like pointer hover does. Ephemeral view state (the

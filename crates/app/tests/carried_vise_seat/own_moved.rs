@@ -195,6 +195,14 @@ fn a_tilted_vise_or_chuck_has_the_stock_only_where_it_stands_at_it() {
         }
     }
 
+    // Nor does it carry a stock that is 2 mm over its only block.
+    let mut j = own(false);
+    put(&mut j, &B123, at(0.0, 0.0, -25.4));
+    stock(&mut j, StockShape::Box { dx: 64.0, dy: 53.72, dz: 28.5 }, 2.0);
+    j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(Location { rot: tilt(0.0).rot, ..at(0.0, 700.0, -60.0) })).expect("tilted"));
+    let all = holds(&j.0);
+    assert!(all.iter().any(|t| t.contains("2.000 mm over its top")), "{all:?}");
+
     // A tilted vise far away does not excuse the upright one that lost the stock.
     let mut j = own(true);
     hold(&mut j, false);

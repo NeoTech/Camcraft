@@ -5,6 +5,10 @@
 
 use super::*;
 
+#[path = "alone.rs"]
+mod alone;
+#[path = "dovetail.rs"]
+mod dovetail;
 #[path = "law.rs"]
 mod law;
 #[path = "once.rs"]
@@ -13,6 +17,10 @@ mod once;
 mod real_bodies;
 #[path = "seen.rs"]
 mod seen;
+#[path = "skin.rs"]
+mod skin;
+#[path = "spare.rs"]
+mod spare;
 #[path = "table.rs"]
 mod table;
 #[path = "uncut.rs"]

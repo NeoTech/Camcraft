@@ -58,7 +58,7 @@ fn beside(s: &Scene, t: &Steel) -> f64 {
 /// The fixture that can have the stock where the document does not know its seat: an
 /// imported or drawn one, a strap clamp or a plate that is not level that touches it,
 /// or a step block under it.
-pub(super) fn perhaps(s: &Scene) -> Option<&Steel> {
+pub(super) fn perhaps<'a>(s: &'a Scene) -> Option<&'a Steel> {
     let can = |t: &&Steel| {
         let clamp = matches!(t.def.accessory, Some(Accessory::StrapClamp { .. }));
         let step = carriers::carry(&t.def) == carriers::Carry::Unknown && carriers::under_the_piece(s, t);

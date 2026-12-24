@@ -37,6 +37,11 @@ pub fn forget() {
     LAST.with(|l| *l.borrow_mut() = None);
 }
 
+/// Does the kept answer hold the mesh that `w` points at?
+pub(crate) fn keeps(w: &std::sync::Weak<[crate::geometry::Triangle]>) -> bool {
+    LAST.with(|l| l.borrow().as_ref().is_some_and(|(_, meshes, _)| meshes.has(w)))
+}
+
 /// [`super::findings`].
 pub(super) fn findings(world: &World) -> Vec<Finding> {
     let (sum, meshes) = (sum(world), Meshes::of(world));

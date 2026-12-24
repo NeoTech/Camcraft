@@ -22,7 +22,8 @@ pub(super) fn steel(s: &Scene, out: &mut Vec<Finding>) -> Vec<String> {
     let there = |t: &Steel| !s.held.is_own() || Plan::of(&t.at).is_some() || beside::meets(s, t);
     holders.retain(|t| there(t));
     // First what has the stock, so that the order of the fixtures changes no answer.
-    let lost = |t: &Steel| chuck_of(t).map_or_else(|| other::left_the_blocks(s, t), |a| other::left_the_jaws(s, t, &a));
+    // A chuck at a stock that is taken over keeps its hold.
+    let lost = |t: &Steel| chuck_of(t).map_or_else(|| other::left_the_blocks(s, t), |a| s.held.is_own() && other::left_the_jaws(s, t, &a));
     let held = !holders.is_empty() || s.tagged.iter().any(|t| (chuck_of(t).is_some() || mod_vise(t)) && there(t) && !lost(t));
     for t in &s.tagged {
         if let Some(a) = chuck_of(t) {

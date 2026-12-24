@@ -89,7 +89,7 @@ fn a_bar_is_measured_in_the_jaws_and_not_in_the_bore() {
 #[test]
 fn a_shoulder_that_cannot_go_into_the_bore_stands_on_its_seat() {
     // A 20 mm tail in the 40 mm bore. A shoulder of 60 mm stops at the face; one of 40 mm goes in.
-    for (d, up, held) in [(60.0, 0.0, false), (60.0, 2.0, true), (60.0, 9.0, true), (40.0, 9.0, false)] {
+    for (d, up, held) in [(60.0, 0.0, false), (60.0, -2.0, true), (60.0, 2.0, true), (60.0, 9.0, true), (40.0, 9.0, false)] {
         let mut j = own(false);
         let r = 0.5 * d;
         let mesh = turned(&[(0.0, up - 45.0), (10.0, up - 45.0), (10.0, up), (r, up), (r, up + 40.0), (0.0, up + 40.0)]);
@@ -99,7 +99,8 @@ fn a_shoulder_that_cannot_go_into_the_bore_stands_on_its_seat() {
         chuck(&mut j, "three_jaw_chuck", d, Grip::Outside);
         op(&j.0, &mut j.1, "Top", SrcRef::Stock, face(up + 39.0));
         if held {
-            held_by(&j, &format!("{up:.3} mm over its seat"));
+            let words = if up > 0.0 { "over" } else { "under" };
+            held_by(&j, &format!("{:.3} mm {words} its seat", up.abs()));
             let name = seat_check::findings(&j.0).into_iter().find(|f| f.level == Level::Hold).expect("a hold").fixture;
             j.1.execute(&j.0, SeatFixture::new(&j.0, &name).expect("seats"));
             assert!((pose(&j.0, &name).z - up).abs() < 0.01, "{:?}", pose(&j.0, &name));

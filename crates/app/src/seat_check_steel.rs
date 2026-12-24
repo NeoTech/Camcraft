@@ -4,9 +4,33 @@
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
-use super::{Steel, carriers};
-use crate::held_stock::Foot;
+use super::carriers;
+use crate::geometry::Aabb;
+use crate::held_stock::{Foot, Plan};
+use crate::schema::{FixtureDef, Location};
 use crate::{fixture, model};
+
+/// A fixture under judgement.
+pub(super) struct Steel {
+    pub(super) name: String,
+    pub(super) def: FixtureDef,
+    pub(super) at: Location,
+    /// Its box in the setup. It is wider than a turned fixture: only for heights.
+    pub(super) solid: Option<Aabb>,
+    /// Its outline from above in its own frame; `None` when it is tilted.
+    pub(super) outline: Option<Foot>,
+    /// Its steel, where only that says if it can carry.
+    pub(super) mesh: Option<FixtureMesh>,
+}
+
+impl Steel {
+    /// Its outline from above: in its own frame, so also for a turned one. The
+    /// box in the setup when it is tilted.
+    pub(super) fn footprint(&self) -> Option<(Plan, Foot)> {
+        let own = Plan::of(&self.at).zip(self.outline);
+        own.or_else(|| self.solid.map(|b| (Plan::WORLD, ((b.min.x, b.max.x), (b.min.y, b.max.y)))))
+    }
+}
 
 /// The outline of a fixture in its own frame.
 fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<Foot> {

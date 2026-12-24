@@ -46,7 +46,7 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
             return;
         }
     };
-    let mut scene = Scene { held, all, tagged, setup, word: None };
+    let mut scene = Scene { world, held, all, tagged, setup, word: None };
     let mut found = Vec::new();
     let holders = judged::steel(&scene, &mut found);
     inside::steel_inside(world, &scene, &mut found);

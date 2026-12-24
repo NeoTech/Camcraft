@@ -59,6 +59,7 @@ impl State {
             wcs_pick: None,
             boundary_view: Default::default(),
             incoming_view: Default::default(),
+            stock_corners: Default::default(),
             geo_hover: None,
             geo_hover_drawn: None,
             properties_shown: true,

@@ -145,13 +145,36 @@ fn a_thin_sheet_is_drawn_in_cells_for_its_face() {
 }
 
 #[test]
-fn a_stock_thinner_than_a_cell_is_known_in_each_direction() {
+fn a_stock_at_most_a_cell_thick_is_known_in_each_direction() {
     for (i, (x, y, z)) in [(1000.0, 600.0, 0.5), (0.5, 600.0, 1000.0), (600.0, 0.5, 1000.0)].into_iter().enumerate() {
-        assert!(stocked(&format!("play-foil{i}.nc"), x, y, z).thinner_than_a_cell(), "{x} x {y} x {z}");
+        assert!(stocked(&format!("play-foil{i}.nc"), x, y, z).at_most_a_cell_thick(), "{x} x {y} x {z}");
     }
     // The face limit leaves a cell under the smallest side.
-    assert!(!stocked("play-2mm.nc", 1000.0, 600.0, 2.0).thinner_than_a_cell());
-    assert!(!stocked("play-thick.nc", 200.0, 160.0, 20.0).thinner_than_a_cell());
+    assert!(!stocked("play-2mm.nc", 1000.0, 600.0, 2.0).at_most_a_cell_thick());
+    assert!(!stocked("play-thick.nc", 200.0, 160.0, 20.0).at_most_a_cell_thick());
+}
+
+/// A stock of `x` by `y` by `z` mm, evenly about Z0, so that both cell centres
+/// can lie on its faces (#8543): its playback with the check's cell `check`.
+fn about_zero(name: &str, [x, y, z]: [f64; 3], check: Option<f64>) -> Playback {
+    let mut a = args(&tmp(name, &program("")), TOOLS);
+    a.stock = [-x / 2.0, -y / 2.0, -z / 2.0, x / 2.0, y / 2.0, z / 2.0];
+    a.cell = check;
+    Playback::new(seed(&a).expect("seeds"))
+}
+
+#[test]
+fn a_stock_as_thick_as_the_checks_cell_is_known() {
+    let p = about_zero("play-as-check.nc", [200.0, 160.0, 2.0], Some(2.0));
+    assert_eq!(p.cell(), 2.0);
+    assert!(p.at_most_a_cell_thick());
+}
+
+#[test]
+fn a_stock_as_thick_as_the_volume_limits_cell_is_known() {
+    let p = about_zero("play-as-volume.nc", [1000.0, 1000.0, 1.0], None);
+    assert_eq!(p.cell(), 1.0);
+    assert!(p.at_most_a_cell_thick());
 }
 
 #[test]
@@ -176,7 +199,7 @@ fn a_sheet_at_the_cell_of_its_thickness_is_drawn() {
     let mut a = args(&tmp("play-capped.nc", &program("")), TOOLS);
     a.stock = [-500.0, -300.0, -1.25, 500.0, 300.0, 1.25];
     let p = Playback::new(seed(&a).expect("seeds"));
-    assert!((p.cell() - 2.4975).abs() < 1e-9 && !p.thinner_than_a_cell(), "{}", p.cell());
+    assert!((p.cell() - 2.4975).abs() < 1e-9 && !p.at_most_a_cell_thick(), "{}", p.cell());
     let (lo, hi) = p.bounds();
     let camera = Camera::fit(lo, hi, 160.0 / 120.0);
     let mut engine = Engine::spawn(&p).expect("threads");

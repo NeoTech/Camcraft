@@ -44,9 +44,9 @@ This replaces point 11 of `8305-carried-seat.md` ("A setup with its own stock is
    grip is read at the height of the jaws, not at the end of a bar that runs on through the bore. Of an inside grip only
    this is judged: the work stands round its axis, at the height of its jaws. A pair of mod vise blocks that both stand
    beside the stock holds the post, unless a vise or a chuck has the stock. An imported fixture that can hold it makes
-   that a warning. This rule is also used at a stock that is taken over. A chuck with no stock
-   in its jaws is a spare one, and a note, when another fixture has the stock; the order of the fixtures changes
-   nothing. *Dropped:* a warning when the chuck cannot be
+   that a warning. This rule is also used at a stock that is taken over. At the setup's own
+   stock a chuck with no stock in its jaws is a spare one, and a note, when another fixture has the stock; the order of
+   the fixtures changes nothing. At a stock that is taken over it keeps its hold. *Dropped:* a warning when the chuck cannot be
    closed on the stock, because the gap is known. **Limit:** a chuck holds round stock only in this program. A
    rectangular block in a 4-jaw chuck with separate jaws must be shown with an imported fixture.
 
@@ -55,6 +55,10 @@ This replaces point 11 of `8305-carried-seat.md` ("A setup with its own stock is
    there holds the post. Only where nothing wider than the bore stands up to the top of the jaws is there no gap to
    measure. *Dropped:* to take the gap as 0 when the end fits the bore, because a shouldered billet that was lifted then
    posted.
+
+12. **The contact rule of `8461-seat-check-followup.md` stays at a stock that is taken over.** There, a vise with nothing in
+   it is seated under the part by "Seat on the stock". At the setup's own stock decision 9 stays: the stock moved away
+   from the vise, and the program does not say which of the two is in the wrong place.
 
 **Known limit of the fit, not changed here:** the program fits a self-centering vise to the box round a round bar that
 lies. This check reads the bar, so it holds the post after that fit (a bar of 40 mm in the 75 mm vise: "a jaw stands
