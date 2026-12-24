@@ -408,7 +408,7 @@ mod setup_change;
 mod split_note;
 pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
-mod pattern;
+pub(crate) mod pattern;
 pub(crate) use pattern::copied_members as pattern_copied_members;
 #[path = "posting_program.rs"]
 mod program;
@@ -881,7 +881,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // a mesh that cannot carry one.
     gate.add(K::ModelFidelity, crate::model_fidelity::gate_problems(world));
     for (kind, p) in review_problems(world) { gate.add(kind, [p]); }
-    gate.add(K::Waterjet, waterjet::problems(world));
+    gate.add(K::Waterjet, waterjet::problems(world)); gate.add(K::ThreadCallout, crate::thread_callouts::problems(world).into_iter().chain(crate::thread_callout_ops::problems(world))); // #6374
 
     let mut sim_problems = Vec::new();
     let (sim, sim_ops) = sim_clause_impl::push_sim_clause(world, &mut sim_problems); // #4812: and the ops it names

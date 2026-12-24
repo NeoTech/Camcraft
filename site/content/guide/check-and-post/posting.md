@@ -78,6 +78,11 @@ and **Apply**. When the post cannot run, the reason stands at the left of
 that footer. Enter belongs to the text fields and never presses **Post…**
 or **Apply**; Esc and the close button act as **Cancel**.
 
+If you edit the post script while the dialog is open and its settings
+change, the next press of **Post…** or **Apply** writes nothing. The dialog
+loads the settings again and names the ones that changed. Your own choices
+in the dialog stay. Check the values, then press again.
+
 The post runs its checks in the background: a card at the bottom of the view shows the file name, the time and **Cancel post**. Nothing is written until all checks have passed. **Cancel post** writes nothing, and a file from an earlier post stays. If you change the document while the post runs, nothing is written: press **Post…** again. A second post stops the first one and waits until it has ended.
 
 The scope label at the top right of the Post dialog names the selected

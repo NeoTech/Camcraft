@@ -97,7 +97,7 @@ mod stamp;
 mod stamp_air_stock;
 mod finish_links;
 mod stamp_6124;
-mod stamp_6168; mod stamp_7026;
+mod stamp_6168; mod stamp_7026; mod stamp_8118;
 mod stamp_6548;
 mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7442; mod stamp_7498; mod stamp_6594; mod stamp_8127; mod stamp_8136; mod stamp_8137; mod stamp_8134; mod waterline_reach; mod stamp_8279;
 mod stamp_deburr;
