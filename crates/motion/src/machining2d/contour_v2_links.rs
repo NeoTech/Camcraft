@@ -9,11 +9,14 @@
 //! al., Computational Geometry, ch. 13).
 
 use crate::cl::{MoveKind, PathBuilder};
+use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
-use crate::links::{Link, NOT_PROVED, TOO_LONG};
+use crate::links::{Link, Links, NOT_PROVED, TOO_LONG};
 
 use super::super::contour_params::ContourParams;
+use super::super::face::GenError;
+use super::{approach, refuse};
 
 /// The longest piece of a keep-down line outside the cleared area (mm).
 const OUTSIDE: f64 = 1e-3;
@@ -69,4 +72,18 @@ fn stay(cp: &ContourParams, end: &End, to: Point2, z: f64) -> Result<(), &'stati
     let out = cleared.clip_polyline(&[a, to], false).map_err(|_| NOT_PROVED)?;
     let outside: f64 = out.iter().flat_map(|s| s.windows(2)).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     if outside <= OUTSIDE { Ok(()) } else { Err(NOT_PROVED) }
+}
+
+/// Validates that the link transition and approach settings of `links` are
+/// supported by the V2 contour planner, refusing unsupported ones by name.
+pub(super) fn supported(links: &Links) -> Result<(), GenError> {
+    let Links { transition, ramp_angle: _, helix_pitch: _, level: _, pass: _, max_stay_down: _, approach } = links;
+    // #7781, #8183: each level is entered as its entry (`entry::asked`).
+    if *transition == Some(Entry3D::Arc) {
+        return Err(refuse(&format!("does not plan an arc level transition yet: {}", super::entry::NO_ARC)));
+    }
+    match approach::setting(approach) {
+        Some(what) => Err(refuse(&format!("does not plan the Lead in / Lead out approach setting {what} yet"))),
+        None => Ok(()),
+    }
 }

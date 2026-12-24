@@ -99,7 +99,7 @@ pub(super) fn plan(c: &mut Carry, rc: &ContourRecipe<'_>, laps: &[FinishLap], e:
     let room = grown(rc.cleared.swept, at).map_err(named)?;
     let cut = first_cut(lap, rc.cleared.swept).map_err(named)?;
     let start = cut.curve().pts().first().map_or(at, PlanePoint::at);
-    let centre = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, rc.leave).map_err(named)?;
+    let centre = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, rc.leave + rc.wall_leave).map_err(named)?;
     let v = e.stage.entry(&cut, &centre, &Region::empty(), e.choice).map_err(named)?;
     let entry = c.take(Stage::Entry, v).map_err(|r| r.of(&what))?;
     prove(&entry, &room, start).map_err(named)?;

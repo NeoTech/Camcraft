@@ -21,7 +21,7 @@ pub use entry::{ContourEntry, RECIPE_CONTOUR_ENTRY_OFF_LEAD, RECIPE_CONTOUR_ENTR
 use carry::Carry;
 
 use crate::boundary::CornerPlace;
-use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish, straight};
+use crate::finish::{BAD_FINISH_INPUT, Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish, straight};
 use crate::fit::{FitArc, FitPart, fit_lap, fit_round};
 use crate::region_build::wall_on_stock;
 use crate::verdict::{Refusal, Stage, Verdict};
@@ -75,8 +75,10 @@ pub struct ContourRecipe<'a> {
     /// (#7775) laps the part walls only, clockwise (climb with M3, as an
     /// island), never the stock outline; it needs the stock in `bounds`.
     pub side: MaterialSide,
-    /// The stock that the clearing left on the walls (mm).
+    /// The stock that the clearing left on top of `wall_leave` (mm).
     pub leave: f64,
+    /// The stock that this contour leaves on the walls (mm, #7778).
+    pub wall_leave: f64,
     /// The tolerance of the finish (mm).
     pub tol: f64,
     pub cleared: ContourCleared<'a>,
@@ -137,11 +139,14 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
     if rc.engine != PlannerEngine::New {
         return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OLD).fix("set CAMCRAFT_PLANNER=new to run the kernel recipe").into());
     }
+    if !rc.wall_leave.is_finite() || rc.wall_leave < 0.0 {
+        return Err(Refusal::new(Stage::Recipe, BAD_FINISH_INPUT).into());
+    }
     let l = rc.leads;
     let line = straight(l.lead_in.kind());
     let out = LeadOut::of(l.lead_in.kind(), l.out_radius, LEAD_OUT_SWEEP, l.lift)?;
     let input = FinishInput::new(rc.leave, rc.tol, l.lead_in, out, l.overlap)?;
-    let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, 0.0)?;
+    let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, rc.wall_leave)?;
     // #7775: a loop that is part wall and part stock outline is no lap.
     if let (MaterialSide::Outside, Some(p), Some(s)) = (rc.side, laps.planar(), rc.bounds.stock())
         && let Some(at) = wall_on_stock(p.part_walls(), s)
