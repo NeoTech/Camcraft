@@ -20,6 +20,12 @@ mod shipped_nested;
 // #3641: a `.mch` that states a URDF machine model.
 mod urdf;
 mod urdf_mill;
+// #2587: what the window shows, and (feature `window`) the window itself.
+mod viewer;
+#[cfg(feature = "window")]
+mod window;
+#[cfg(feature = "window")]
+mod window_contrast;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
