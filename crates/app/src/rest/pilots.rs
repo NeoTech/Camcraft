@@ -39,10 +39,16 @@ pub struct TurnedAhead {
 /// swept nose - the column grid's undercut objection (#89 review) does
 /// not arise.
 pub fn turned_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<TurnedAhead> {
+    turned_ahead_named(world, name, setup).into_iter().map(|(_, t)| t).collect()
+}
+
+/// [`turned_ahead`], each with its operation's name (#8351: main's walk
+/// of a ride ahead is read in its place).
+pub fn turned_ahead_named(world: &World, name: &str, setup: Option<&str>) -> Vec<(String, TurnedAhead)> {
     ahead_of(world, name, setup, true)
         .into_iter()
         .filter(|a| a.cut && a.kind.info().family() == crate::operation::Family::Turn)
-        .map(|a| TurnedAhead { nose: a.nose.unwrap_or(0.0), band: a.band, moves: a.moves })
+        .map(|a| (a.name, TurnedAhead { nose: a.nose.unwrap_or(0.0), band: a.band, moves: a.moves }))
         .collect()
 }
 

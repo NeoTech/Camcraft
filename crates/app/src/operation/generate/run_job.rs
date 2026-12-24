@@ -51,7 +51,7 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #4055 / #7754: the one planner dispatch - the old planners unless
     // the job's effective engine is v2 and the kind is a phase-1 kind.
     // It also runs the 3D Pocket reach check (#5628).
-    let (mut path, warns) = v2::dispatch(job)
+    let (mut path, warns) = super::shadow::dispatch(job)
         .map_err(|e| match stock_band { Some(band) => band.name(e), None => e })
         .map_err(|e| name_outside_entry_refusal(e, outside_clearing))
         .map_err(|e| crate::operation::body_judged::name_enclosure(e, &judged_tool, body.as_ref()))

@@ -1266,7 +1266,7 @@ pub(crate) fn op_streams_through(
         // point for its orientation (or is refused by name when the
         // orientation cannot cut it); the cache stays the nose truth.
         let path = pattern::path_for(unit, &cache.path, hs.clearance).map_err(|e| format!("{display_name}: {e}"))?;
-        let (posted, tool_orientation) = nose::posted_path(&op.params, &op.tool, &tool, &path, origin)
+        let (posted, tool_orientation) = nose::posted_path_in(&op.params, &op.tool, &tool, &path, origin, stock_turn_radius)
             .map_err(|e| format!("{display_name}: {e}"))?;
         let d = Dump {
             op_kind: &op_kind,
