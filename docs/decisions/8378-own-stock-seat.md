@@ -40,5 +40,9 @@ This replaces point 11 of `8305-carried-seat.md` ("A setup with its own stock is
 lies. This check reads the bar, so it holds the post after that fit (a bar of 40 mm in the 75 mm vise: "a jaw stands
 1.680 mm off the stock"). The hold is correct, and "Seat on the stock" closes the jaws on the bar.
 
+**Known limit on a lathe:** a chuck on a lathe is judged by the same rule. A bar that the jaws hold with a gap to the
+chuck's face is usual there, and it holds the post until the user says one time that it hangs. *Dropped:* no hold on a
+lathe, because a stock that moved away from the chuck looks the same in the document.
+
 **Effect on old projects:** a file opens unchanged. A job whose vise stands off its own stock now holds the post,
 until the vise is seated or the user says that the part hangs.
