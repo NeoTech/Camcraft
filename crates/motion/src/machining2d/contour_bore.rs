@@ -23,8 +23,9 @@ use super::arcs::{ARC_FIT_TOL, Seg};
 use super::contour_bore_chord::{ChordColumn, chord_within_step};
 use super::contour_entry::{Engage, OpenedArc, bore_arc_entry, flatten, seg_dist};
 use super::contour_wall_ramp::zig_segs_onto;
-use super::descent::{Lvl, dive_link, feed_down, substituted_dive};
-use super::descent_dive::dive_point;
+use super::contour_pass_floor::opened_dive;
+use super::descent::{Lvl, dive_link, feed_down};
+use super::descent_dive::{dive_point, substituted_dive_at};
 use super::descent_pass_room::{along_pass, links_to};
 use super::slots::chord_clears;
 use super::start_plane::{lifted_from, lifted_or_fed, lifted_ramp_top};
@@ -123,9 +124,13 @@ pub(super) fn bore_entry(
         if !a.center_cutting {
             b.note_once(&format!("{CENTER_CUT_REFUSAL} - {why}, on the bore side at ({:.3}, {:.3})", e2.x, e2.y));
         }
-        let d = dive_point(&lvl, e2, m).unwrap_or(e2);
+        // #8368: a lower level dives only where the level above opened the column.
+        let at = dive_point(&lvl, e2, m);
+        let above = (!(s.first || prev_z >= p.clearance_z)).then_some(prev_z);
+        let d = opened_dive(b, at.unwrap_or(e2), e2, z, above, p.tool_diameter * 0.5);
+        let at = if d == at.unwrap_or(e2) { at } else { Some(d) };
         let at_d = Lvl { mat_top: top_at(b, d), ..lvl };
-        substituted_dive(b, &at_d, e2, z, m, why, tz)
+        substituted_dive_at(b, &at_d, e2, z, m, why, tz, at)
     };
     if !a.center_cutting && arm == Entry3D::Plunge {
         b.note_once(&format!("{NOT_CENTER_CUTTING} - the bore side's plunge entry"));
