@@ -2,10 +2,10 @@
 //! Provenance: original single-island reduction of #6481 and synthetic rest stock.
 
 use super::*;
-use camcraft_app::commands::SetWcsOrigin;
+use camcraft_app::commands::{SetPostOptions, SetWcsOrigin};
 use camcraft_app::geometry::{Point3, quat_from_euler};
 use camcraft_app::mcp::Server;
-use camcraft_app::schema::Location;
+use camcraft_app::schema::{Location, PostOptions};
 use serde_json::{Value, json};
 
 #[test]
@@ -203,6 +203,16 @@ fn earlier_sweeps_clear_the_entire_tool_at_each_depth_in_a_rotated_setup() {
     camcraft_app::project::open(&back, &saved).unwrap();
     let op = model::find_by_name(&back, "A2").unwrap();
     assert!(model::operation_of(&back, &op).unwrap().stamp.is_none());
+
+    // The proved path posts, but a controller blend would leave it.
+    camcraft_app::posting::op_streams(&w).expect("the proved entry posts");
+    let smooth = PostOptions {
+        smoothing: true,
+        ..PostOptions::default()
+    };
+    h.execute(&w, SetPostOptions::new(&w, smooth).unwrap());
+    let why = camcraft_app::posting::op_streams(&w).unwrap_err();
+    assert!(why.contains("turn off setup smoothing"), "{why}");
 
     let mut depths = Vec::new();
     for m in &path.moves {
