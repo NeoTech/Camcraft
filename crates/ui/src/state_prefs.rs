@@ -19,6 +19,10 @@ use camcraft_app::schema::{ColorVision, ThemeRef};
 use super::{ErrorScope, State, titled};
 use crate::egui_app::{colorvision, theme, theme_files};
 
+/// #8278: the shared library folder of the machines, posts, fixtures and recipes.
+#[path = "state_shared_library.rs"]
+mod shared_library;
+
 impl State {
     /// Startup: the per-user preferences file (the real window only - the
     /// headless suites never touch the user's file).
@@ -42,6 +46,7 @@ impl State {
         self.ai_chat.offline_only = stored.ai_offline_only;
         self.component_lib.custom = stored.component_library_dir.map(PathBuf::from);
         self.reload_component_library();
+        self.apply_shared_library_dir(stored.shared_library_dir.map(PathBuf::from));
         self.check_for_updates = stored.check_for_updates;
         self.show_start_tip = stored.show_start_tip;
         self.reopen_last_project = stored.reopen_last_project;
@@ -122,6 +127,7 @@ impl State {
             ai_offline_only: self.ai_chat.offline_only,
             cadmpeg_path: stated.cadmpeg_path,
             component_library_dir: self.component_lib.custom.as_ref().map(|p| p.to_string_lossy().into_owned()),
+            shared_library_dir: self.shared_library_dir().map(|p| p.to_string_lossy().into_owned()),
             check_for_updates: self.check_for_updates,
             show_start_tip: self.show_start_tip,
             reopen_last_project: self.reopen_last_project,

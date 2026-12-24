@@ -41,10 +41,11 @@ pub fn user_dir_for(os: &str, get: impl Fn(&str) -> Option<OsString>) -> Option<
     Some(data.join("camcraft").join("posts"))
 }
 
-/// The user posts folder for this process.
+/// The user posts folder for this process: `CAMCRAFT_POSTS`, else
+/// `posts` in the shared library folder (#8278), else the default.
 #[must_use]
 pub fn user_dir() -> Option<PathBuf> {
-    user_dir_for(std::env::consts::OS, |k| std::env::var_os(k))
+    crate::shared_folder::resolve(ENV_VAR, "posts", || user_dir_for(std::env::consts::OS, |k| std::env::var_os(k)))
 }
 
 /// The machine kinds a listing asks each shipped post about.

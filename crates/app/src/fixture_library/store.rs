@@ -41,10 +41,11 @@ pub fn user_dir_for(os: &str, get: impl Fn(&str) -> Option<OsString>) -> Option<
     Some(data.join("camcraft").join("fixtures"))
 }
 
-/// The user fixtures folder for this process.
+/// The user fixtures folder for this process: `CAMCRAFT_FIXTURES`, else
+/// `fixtures` in the shared library folder (#8278), else the default.
 #[must_use]
 pub fn user_dir() -> Option<PathBuf> {
-    user_dir_for(std::env::consts::OS, |k| std::env::var_os(k))
+    crate::shared_folder::resolve(ENV_VAR, "fixtures", || user_dir_for(std::env::consts::OS, |k| std::env::var_os(k)))
 }
 
 /// The library file in `dir`.
@@ -80,6 +81,7 @@ impl fmt::Display for LibraryError {
 /// The library at `path`. A missing file is the empty library (nothing
 /// saved yet); an unreadable or refused one is an error, never "empty".
 pub fn load(path: &Path) -> Result<Vec<FixtureEntry>, LibraryError> {
+    crate::shared_folder::check_available(path).map_err(LibraryError::Io)?;
     match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES) {
         Ok(text) => parse(&text).map_err(LibraryError::Refused),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -97,27 +99,30 @@ pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
 }
 
 fn save_within(path: &Path, entries: &[FixtureEntry], max_bytes: u64) -> Result<(), LibraryError> {
-    use std::io::Write;
+    let text = checked_text(path, entries, max_bytes)?;
+    crate::library_write::replace(path, &text).map_err(LibraryError::Io)
+}
+
+/// The file text of `entries`, or why it is not written to `path`.
+fn checked_text(path: &Path, entries: &[FixtureEntry], max_bytes: u64) -> Result<String, LibraryError> {
     let text = to_text(entries).map_err(LibraryError::Refused)?;
     crate::data_dir::check_written_size(path, text.len(), max_bytes)
         .map_err(|e| LibraryError::Refused(e.to_string()))?;
-    let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
-    let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
-    std::fs::create_dir_all(dir).map_err(io)?;
-    let name = path.file_name().map_or_else(|| "fixtures".into(), |n| n.to_string_lossy().into_owned());
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let wrote = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = wrote {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
-    }
-    Ok(())
+    Ok(text)
+}
+
+/// Read the library at `path`, let `change` edit it, and write it. A file
+/// that another program changed since the read gets `change` again, so
+/// the entry of that program is kept (#8278, `library_write::update`).
+fn edit(
+    path: &Path,
+    mut change: impl FnMut(&mut Vec<FixtureEntry>) -> Result<(), LibraryError>,
+) -> Result<(), LibraryError> {
+    crate::library_write::update(path, LibraryError::Io, || {
+        let mut lib = load(path)?;
+        change(&mut lib)?;
+        checked_text(path, &lib, crate::data_dir::MAX_LIBRARY_BYTES).map(Some)
+    })
 }
 
 /// Add `new` to the library at `path`. A name already there is refused
@@ -135,27 +140,29 @@ pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result
             return Err(LibraryError::Refused(format!("fixture '{}' is saved twice", e.name)));
         }
     }
-    let mut lib = load(path)?;
-    let clash: Vec<String> =
-        new.iter().filter(|e| lib.iter().any(|o| o.name == e.name)).map(|e| e.name.clone()).collect();
-    if !clash.is_empty() && !replace {
-        return Err(LibraryError::Exists(clash));
-    }
-    lib.retain(|o| !new.iter().any(|e| e.name == o.name));
-    lib.extend(new);
-    save(path, &lib)
+    edit(path, |lib| {
+        let clash: Vec<String> =
+            new.iter().filter(|e| lib.iter().any(|o| o.name == e.name)).map(|e| e.name.clone()).collect();
+        if !clash.is_empty() && !replace {
+            return Err(LibraryError::Exists(clash));
+        }
+        lib.retain(|o| !new.iter().any(|e| e.name == o.name));
+        lib.extend(new.iter().cloned());
+        Ok(())
+    })
 }
 
 /// Remove entry `name` from the library at `path` (a confirmed file
 /// edit; there is no undo, as for a deleted machine file).
 pub fn delete_entry(path: &Path, name: &str) -> Result<(), LibraryError> {
-    let mut lib = load(path)?;
-    let before = lib.len();
-    lib.retain(|e| e.name != name);
-    if lib.len() == before {
-        return Err(LibraryError::NotFound(name.to_owned()));
-    }
-    save(path, &lib)
+    edit(path, |lib| {
+        let before = lib.len();
+        lib.retain(|e| e.name != name);
+        if lib.len() == before {
+            return Err(LibraryError::NotFound(name.to_owned()));
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]

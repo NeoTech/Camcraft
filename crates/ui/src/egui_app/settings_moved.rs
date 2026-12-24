@@ -18,6 +18,11 @@ use crate::state::State;
 #[path = "settings_cadmpeg.rs"]
 mod cadmpeg;
 
+/// #8278: the shared library folder row of the Tools and import section.
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "settings_shared_library.rs"]
+pub(crate) mod shared_library;
+
 /// The Graphics row (it was in the browser's View door, #645).
 pub(crate) const SHOW_ORIGIN_NAMES: &str = "Show origin names";
 /// The Tools and import row (it was in the Import… menu, #889).
@@ -58,7 +63,9 @@ pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
 /// on the desktop the cadmpeg program of a native CAD import (#1876), and
 /// #6721's regenerate after a linked model's change. Restore page defaults
 /// imports the holders and turns the regenerate off; an empty cadmpeg
-/// field is its default.
+/// field is its default. #8278: the shared library folder is the last
+/// row; Restore page defaults leaves it (its "Default folders" button
+/// puts the libraries back).
 pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     let help = "Take the holder body of each tool from the library file. When clear, tools arrive with their holder cylinder only.";
     let mut on = state.import_tool_holders;
@@ -75,6 +82,8 @@ pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     super::settings_planner::graph_row(ui, state);
     #[cfg(not(target_arch = "wasm32"))]
     cadmpeg::row(ui, state);
+    #[cfg(not(target_arch = "wasm32"))]
+    shared_library::row(ui, state);
 }
 
 /// #6721: keep the regenerate-after-a-linked-change choice (`prefs.json`).

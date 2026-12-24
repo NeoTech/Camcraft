@@ -29,9 +29,53 @@ gives an error that names it. The program does not start in that case.
 |---|---|---|
 | `CAMCRAFT_LOG` | `info` | How much the log says. `RUST_LOG` is the fallback. |
 | `CAMCRAFT_CONFIG_DIR` | user settings folder | Folder for the list of recent files. |
-| `CAMCRAFT_MACHINES` | user data folder | Folder for the user machine files. |
-| `CAMCRAFT_FIXTURES` | user data folder | Folder for the user fixture library. |
+| `CAMCRAFT_MACHINES` | `camcraft/machines` in the user data folder | Folder for the user machine files. |
+| `CAMCRAFT_POSTS` | `camcraft/posts` in the user data folder | Folder for the user post files. |
+| `CAMCRAFT_FIXTURES` | `camcraft/fixtures` in the user data folder | Folder for the user fixture library. |
+| `CAMCRAFT_RECIPES` | `camcraft/recipes` in the user data folder | Folder for the user cut recipe library. |
+| `CAMCRAFT_COMPONENTS` | `camcraft/components` in the user data folder | Folder for the tool component library (**My library**). |
 | `CAMCRAFT_THEMES` | `assets/themes` next to the program | Folder that holds the theme files. |
+
+Each folder variable must hold an absolute path. `CAMCRAFT_CONFIG_DIR` is
+not for a shared folder: the files in it hold paths of one PC.
+
+## Libraries on a shared folder
+
+You can keep the user libraries on a network drive or in the folder of a
+sync service, so that two PCs use the same libraries.
+
+- **Settings > Tools and import > Shared library folder** sets one folder
+  for the machines, the posts, the fixtures and the cut recipes. Each
+  library takes a folder of its name in it: `machines`, `posts`, `fixtures`
+  and `recipes`. **Default folders** puts the libraries back.
+- The setting is kept in the preferences of this PC. Set it on each PC.
+- CamCraft does not copy or move a library when you change the folder. Copy
+  the files of the old folders to the new ones if you want them there.
+- The tool component library (**My library**) has its own setting:
+  **Change location...** in the tool library window.
+- The cutting tools of a job are in the project file. To use them on a
+  second PC, export a `.camtools` file and import it there.
+- A library whose variable is set stays where the variable says. A run
+  without the window (`camcraft-cli`) reads no preferences: it follows the
+  variables only.
+
+For each library the order is: its variable, then the shared library
+folder, then the default folder of the system.
+
+When two PCs save to the same library file at the same time, CamCraft keeps
+both entries: before it writes, it checks that the file did not change
+since it read the file. If the file changed, it reads the file again and
+makes the change on the new content. If the file changes five times during
+one save, CamCraft writes nothing and says so. The check and the write are
+two steps without a lock, so a save by the other PC exactly between the
+two steps can still be lost.
+
+If the shared library folder is not available (the drive is not
+connected), CamCraft names the folder, shows no empty library in its place
+and writes nothing there.
+
+A sync service can make a "conflicted copy" file. CamCraft does not read
+such a file.
 
 The table of options is in `crates/ui/src/cli_options.rs`. The help text and
 the option check both read that table.

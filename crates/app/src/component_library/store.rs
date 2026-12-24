@@ -38,7 +38,8 @@ pub fn user_dir_for(os: &str, get: impl Fn(&str) -> Option<OsString>) -> Option<
     Some(data.join("camcraft").join("components"))
 }
 
-/// The user components folder for this process.
+/// The user components folder for this process. The shared library
+/// folder (#8278) does not move it: My library has its own setting (#5396).
 #[must_use]
 pub fn user_dir() -> Option<PathBuf> {
     user_dir_for(std::env::consts::OS, |k| std::env::var_os(k))
@@ -53,6 +54,7 @@ pub fn library_path(dir: &Path) -> PathBuf {
 /// The library at `path`. A missing file is the empty library (nothing
 /// saved yet); an unreadable or refused file is an error, never "empty".
 pub fn load(path: &Path) -> Result<Vec<LibraryComponent>, String> {
+    crate::shared_folder::check_available(path)?;
     match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES) {
         Ok(text) => parse(&text).map_err(|e| format!("{}: {e}", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -65,7 +67,11 @@ pub fn load(path: &Path) -> Result<Vec<LibraryComponent>, String> {
 /// missing. On a failure the temp file is removed and the target stays
 /// as it was. A built-in id, or an id twice, is refused before a write.
 pub fn save(path: &Path, entries: &[LibraryComponent]) -> Result<(), String> {
-    use std::io::Write;
+    crate::library_write::replace(path, &checked_text(path, entries)?)
+}
+
+/// The file text of `entries`, or why they are not saved to `path`.
+fn checked_text(path: &Path, entries: &[LibraryComponent]) -> Result<String, String> {
     for (i, e) in entries.iter().enumerate() {
         let id = e.component.id();
         if is_builtin_id(id) {
@@ -77,33 +83,20 @@ pub fn save(path: &Path, entries: &[LibraryComponent]) -> Result<(), String> {
     }
     let text = to_text(entries)?;
     crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_LIBRARY_BYTES).map_err(|e| e.to_string())?;
-    let io = |e: std::io::Error| format!("{}: {e}", path.display());
-    let dir = path.parent().ok_or_else(|| format!("{} has no folder", path.display()))?;
-    std::fs::create_dir_all(dir).map_err(io)?;
-    let name = path.file_name().map_or_else(|| "components".into(), |n| n.to_string_lossy().into_owned());
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let wrote = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = wrote {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
-    }
-    Ok(())
+    Ok(text)
 }
 
 /// Add `entry` to the library at `path`, or replace the entry of its id.
+/// #8278: an entry that another program saved meanwhile is kept.
 pub fn put(path: &Path, entry: LibraryComponent) -> Result<(), String> {
-    let mut lib = load(path)?;
-    match lib.iter_mut().find(|e| e.component.id() == entry.component.id()) {
-        Some(slot) => *slot = entry,
-        None => lib.push(entry),
-    }
-    save(path, &lib)
+    crate::library_write::update(path, |e| e, || {
+        let mut lib = load(path)?;
+        match lib.iter_mut().find(|e| e.component.id() == entry.component.id()) {
+            Some(slot) => *slot = entry.clone(),
+            None => lib.push(entry.clone()),
+        }
+        checked_text(path, &lib).map(Some)
+    })
 }
 
 /// Remove the entry `id` from the library at `path`. There is no undo,
@@ -113,11 +106,13 @@ pub fn delete(path: &Path, id: &str) -> Result<(), String> {
     if is_builtin_id(id) {
         return Err(format!("tool component '{id}' is built in - it can not be deleted"));
     }
-    let mut lib = load(path)?;
-    let before = lib.len();
-    lib.retain(|e| e.component.id() != id);
-    if lib.len() == before {
-        return Err(format!("no tool component '{id}' in the library"));
-    }
-    save(path, &lib)
+    crate::library_write::update(path, |e| e, || {
+        let mut lib = load(path)?;
+        let before = lib.len();
+        lib.retain(|e| e.component.id() != id);
+        if lib.len() == before {
+            return Err(format!("no tool component '{id}' in the library"));
+        }
+        checked_text(path, &lib).map(Some)
+    })
 }

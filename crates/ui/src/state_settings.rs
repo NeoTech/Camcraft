@@ -52,6 +52,8 @@ pub struct SettingValues {
     wheel: camcraft_app::prefs::WheelPrefs,
     /// The held cadmpeg path change (`None`: the file's path stands).
     cadmpeg: Option<Option<String>>,
+    /// #8278: the shared library folder.
+    shared_library_dir: Option<std::path::PathBuf>,
 }
 
 /// What Cancel puts back: the values, and the update notice that turning
@@ -230,6 +232,7 @@ impl State {
             mouse_mapping: self.mouse_mapping.clone(),
             wheel: self.wheel.clone(),
             cadmpeg: self.prefs_hold.cadmpeg.clone(),
+            shared_library_dir: self.shared_library_dir(),
         }
     }
 
@@ -274,7 +277,7 @@ impl State {
                 v.debug_v2_paths,
                 v.debug_op_graph,
             );
-            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone())
+            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone(), v.shared_library_dir.clone())
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -297,6 +300,7 @@ impl State {
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
         self.mouse_mapping.clone_from(&s.mouse_mapping);
         self.wheel.clone_from(&s.wheel);
+        self.apply_shared_library_dir(s.shared_library_dir.clone());
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
         self.restore_cadmpeg_file(snapshot);
         if prefs_changed {

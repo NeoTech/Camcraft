@@ -42,6 +42,9 @@ pub(crate) struct OnDisk {
     /// #5396: written only when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) component_library_dir: Option<String>,
+    /// #8278: written only when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) shared_library_dir: Option<String>,
     /// #2428: written only when false (update checks default to on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) check_for_updates: Option<bool>,
