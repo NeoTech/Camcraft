@@ -235,8 +235,10 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
     let mut out = Scan { first: Vec::new(), flag: None, any: None, any_product: false };
     let mut reported = false;
     for s in &job.sections {
+        // #8510: use the remaining stock as cut by prior operations rather
+        // than unioning `s.part` back into an opening that is already gone.
         let material = match &s.stock {
-            Some(st) => s.part.union(st),
+            Some(st) => Ok(st.clone()),
             None => Ok(s.part.clone()),
         };
         let product = match (opening, &s.stock) {
