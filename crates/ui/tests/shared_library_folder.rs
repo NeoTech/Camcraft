@@ -164,6 +164,8 @@ fn the_machines_folder_follows_the_shared_folder_and_a_restart_keeps_it() {
     let file = machine::store::file_in(&dir, "shared mill").expect("a plain name");
     machine::store::save_text(&file, &machine_text()).expect("written to the shared folder");
     assert!(lists_the_machine(&s, &file), "the machine of the shared folder is read");
+    let stars = machines::star_seed_ids(&machines::enumerate(&s.world)).expect("the folder is there");
+    assert_eq!(stars, [file.display().to_string()], "the user's file gets its star by default");
     let again = restarted(&at);
     assert_eq!(again.shared_library_dir(), Some(at.root.clone()), "a restart keeps the folder");
     assert_eq!(machine::store::user_dir(), Some(dir));
@@ -244,6 +246,9 @@ fn a_shared_folder_that_is_gone_is_named_and_nothing_is_written() {
     let row = listed.iter().find(|e| matches!(&e.source, MachineSource::File(f) if *f == machines_dir));
     let row = row.expect("the machine list has a row for the folder that is gone");
     assert!(!row.is_valid(), "the row can not be assigned");
+    // The row is no machine file: it gets no star, and the one-time star of
+    // the user's files waits for a read that sees them.
+    assert_eq!(machines::star_seed_ids(&listed), None, "no star is given or recorded while the folder is gone");
     named(row.refusals.first().expect("the row says why").to_string());
     named(post_store::user_files(&posts).expect_err("not the empty list"));
     assert!(!at.root.exists(), "nothing made the folder again, so nothing was written");

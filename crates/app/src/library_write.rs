@@ -6,7 +6,9 @@
 //! in place: when the file changed in between (another PC saved), nothing
 //! is written from the old content - the edit runs again on the new
 //! content. The edit never reads the file itself, so the content that it
-//! changed is the content that was compared.
+//! changed is the content that was compared. The second look compares the
+//! file piece by piece with the bytes that were read; it keeps no second
+//! copy of a large library in memory.
 //!
 //! The new file is staged in a temp file beside the target and renamed
 //! over it, so a reader never sees half a file. The temp name carries the
@@ -43,6 +45,35 @@ fn held(path: &Path) -> Result<Option<Vec<u8>>, String> {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+/// `true` when the library file `path` holds exactly `before` now (`None`
+/// = no file). The file is compared piece by piece as it is read, so the
+/// check keeps no second copy of a large library in memory.
+fn still_holds(path: &Path, before: Option<&[u8]>) -> Result<bool, String> {
+    use std::io::Read;
+    let io = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(before.is_none()),
+        Err(e) => return Err(io(e)),
+    };
+    let Some(mut rest) = before else { return Ok(false) };
+    let meta = file.metadata().map_err(io)?;
+    if !meta.is_file() || meta.len() != rest.len() as u64 {
+        return Ok(false);
+    }
+    let mut piece = vec![0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut piece).map_err(io)?;
+        if n == 0 {
+            return Ok(rest.is_empty());
+        }
+        if n > rest.len() || piece[..n] != rest[..n] {
+            return Ok(false);
+        }
+        rest = &rest[n..];
     }
 }
 
@@ -152,9 +183,9 @@ pub fn update<E>(
         let Some(text) = edit(read)? else { return Ok(()) };
         let tmp = stage(path, &text).map_err(&disk)?;
         play(&BEFORE_SWAP);
-        match held(path) {
-            Ok(now) if now == before => return swap(&tmp, path).map_err(&disk),
-            Ok(_) => {
+        match still_holds(path, before.as_deref()) {
+            Ok(true) => return swap(&tmp, path).map_err(&disk),
+            Ok(false) => {
                 let _ = std::fs::remove_file(&tmp);
             }
             Err(why) => {
@@ -171,7 +202,7 @@ pub fn update<E>(
 
 #[cfg(test)]
 mod tests {
-    use super::{after_next_read, before_next_swap, create_staged, replace, temp_path, update};
+    use super::{after_next_read, before_next_swap, create_staged, replace, still_holds, temp_path, update};
 
     fn lines(path: &std::path::Path) -> Vec<String> {
         std::fs::read_to_string(path).map(|t| t.lines().map(str::to_owned).collect()).unwrap_or_default()
@@ -261,5 +292,23 @@ mod tests {
         let why = create_staged(&one).expect_err("a taken name is not written over");
         assert_eq!(why.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_to_string(&one).expect("still there"), "the other writer");
+    }
+
+    /// The check before the write compares the file with the bytes that
+    /// were read, piece by piece: a library of more than one piece too.
+    #[test]
+    fn the_check_before_the_write_sees_each_change_of_the_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("big.txt");
+        assert_eq!(still_holds(&path, None), Ok(true), "no file then, no file now");
+        assert_eq!(still_holds(&path, Some(b"x")), Ok(false), "the file went away");
+        let big: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&path, &big).expect("a library of several pieces");
+        assert_eq!(still_holds(&path, Some(&big)), Ok(true));
+        assert_eq!(still_holds(&path, None), Ok(false), "a file came");
+        let mut other = big.clone();
+        *other.last_mut().expect("bytes") ^= 1;
+        assert_eq!(still_holds(&path, Some(&other)), Ok(false), "one byte in the last piece, the same length");
+        assert_eq!(still_holds(&path, Some(&big[..big.len() - 1])), Ok(false), "a different length");
     }
 }

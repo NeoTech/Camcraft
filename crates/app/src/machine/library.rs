@@ -216,6 +216,23 @@ pub fn shipped_entries(scan: &posting::FolderScan) -> Vec<MachineEntry> {
     out
 }
 
+/// The refusal key of the row that stands for a user machines folder that
+/// is not available (#8278). The row is no machine file.
+const MISSING_FOLDER_KEY: &str = "folder";
+
+/// The user machine files of `list` that get their star by default the
+/// first time the catalogue is read (their mount paths). `None` when the
+/// user machines folder is not available: its files were not seen, so the
+/// one-time star is not given and not recorded now - it is given at a
+/// later read, and the row of the folder itself is never starred.
+#[must_use]
+pub fn star_seed_ids(list: &[MachineEntry]) -> Option<Vec<String>> {
+    if list.iter().any(|e| e.refusals.first().is_some_and(|r| r.key == MISSING_FOLDER_KEY)) {
+        return None;
+    }
+    Some(list.iter().filter(|e| matches!(e.source, MachineSource::File(_))).map(|e| e.source.mount_path()).collect())
+}
+
 /// Every `.mch` file directly inside `dir`, sorted by file name. A
 /// missing or unreadable folder lists nothing (there is nothing to
 /// name); an unreadable FILE is listed with its refusal. #8278: a folder
@@ -226,7 +243,7 @@ pub fn shipped_entries(scan: &posting::FolderScan) -> Vec<MachineEntry> {
 pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
     if let Err(why) = crate::shared_folder::check_available(dir) {
         let mut entry = MachineEntry::from_text(&dir.display().to_string(), MachineSource::File(dir.to_path_buf()), "{}");
-        entry.refusals = vec![Refusal { key: "folder".to_owned(), rule: why }];
+        entry.refusals = vec![Refusal { key: MISSING_FOLDER_KEY.to_owned(), rule: why }];
         return vec![entry];
     }
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };

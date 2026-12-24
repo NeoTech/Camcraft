@@ -18,7 +18,7 @@
 //! writer is played through `library_write::before_next_swap` and
 //! `library_write::after_next_read`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use camcraft_app::component_library::{LibraryComponent, store as components};
 use camcraft_app::cut_recipe::{self, CutRecipe};
@@ -34,10 +34,9 @@ use camcraft_tools::component_geometry::{ComponentBody, ComponentGeometry};
 use camcraft_tools::connection_code::ConnectionCode;
 use camcraft_tools::spun::SpunPoint;
 
-fn folder(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("camcraft-8278-writers-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+/// A folder of one test; it is removed when the test ends.
+fn folder(tag: &str) -> tempfile::TempDir {
+    tempfile::Builder::new().prefix(&format!("camcraft-8278-writers-{tag}-")).tempdir().expect("a temp folder")
 }
 
 /// No temp file of a writer is left beside the library file.
@@ -88,7 +87,8 @@ fn component(id: &str) -> LibraryComponent {
 
 #[test]
 fn two_writers_of_the_fixture_library_keep_both_entries() {
-    let path = fixture_library::library_path(&folder("fixtures"));
+    let path_home = folder("fixtures");
+    let path = fixture_library::library_path(path_home.path());
     fixture_library::add_entries(&path, vec![fixture("start")], false).expect("the start state");
     let other = path.clone();
     library_write::before_next_swap(move || {
@@ -103,7 +103,8 @@ fn two_writers_of_the_fixture_library_keep_both_entries() {
 
 #[test]
 fn two_writers_of_the_recipe_library_keep_both_entries() {
-    let path = cut_recipe::library_path(&folder("recipes"));
+    let path_home = folder("recipes");
+    let path = cut_recipe::library_path(path_home.path());
     cut_recipe::add(&path, recipe("start"), false).expect("the start state");
     let other = path.clone();
     library_write::before_next_swap(move || {
@@ -117,7 +118,8 @@ fn two_writers_of_the_recipe_library_keep_both_entries() {
 
 #[test]
 fn two_writers_of_the_component_library_keep_both_entries() {
-    let path = components::library_path(&folder("components"));
+    let path_home = folder("components");
+    let path = components::library_path(path_home.path());
     components::put(&path, component("start")).expect("the start state");
     let other = path.clone();
     library_write::before_next_swap(move || {
@@ -135,7 +137,8 @@ fn two_writers_of_the_component_library_keep_both_entries() {
 /// nothing over the second writer's file.
 #[test]
 fn an_edit_that_no_longer_applies_to_the_new_content_is_refused_by_name() {
-    let path = cut_recipe::library_path(&folder("refused"));
+    let path_home = folder("refused");
+    let path = cut_recipe::library_path(path_home.path());
     cut_recipe::add(&path, recipe("start"), false).expect("the start state");
     cut_recipe::add(&path, recipe("old"), false).expect("the start state");
     let other = path.clone();
@@ -156,7 +159,8 @@ fn an_edit_that_no_longer_applies_to_the_new_content_is_refused_by_name() {
 /// the other PC would bring the deleted entry back.
 #[test]
 fn an_edit_is_made_from_the_content_that_is_compared() {
-    let fixtures = fixture_library::library_path(&folder("compared-fixtures"));
+    let fixtures_home = folder("compared-fixtures");
+    let fixtures = fixture_library::library_path(fixtures_home.path());
     fixture_library::add_entries(&fixtures, vec![fixture("start")], false).expect("the start state");
     let (adds, deletes) = (fixtures.clone(), fixtures.clone());
     library_write::after_next_read(move || {
@@ -169,7 +173,8 @@ fn an_edit_is_made_from_the_content_that_is_compared() {
     let names: Vec<String> = fixture_library::load(&fixtures).expect("library").into_iter().map(|e| e.name).collect();
     assert_eq!(names, ["first PC", "start"], "the deleted entry does not come back");
 
-    let recipes = cut_recipe::library_path(&folder("compared-recipes"));
+    let recipes_home = folder("compared-recipes");
+    let recipes = cut_recipe::library_path(recipes_home.path());
     cut_recipe::add(&recipes, recipe("start"), false).expect("the start state");
     let (adds, deletes) = (recipes.clone(), recipes.clone());
     library_write::after_next_read(move || {
@@ -180,7 +185,8 @@ fn an_edit_is_made_from_the_content_that_is_compared() {
     let names: Vec<String> = cut_recipe::load(&recipes).expect("library").into_iter().map(|r| r.name).collect();
     assert_eq!(names, ["start", "first PC"], "the deleted entry does not come back");
 
-    let parts = components::library_path(&folder("compared-components"));
+    let parts_home = folder("compared-components");
+    let parts = components::library_path(parts_home.path());
     components::put(&parts, component("start")).expect("the start state");
     let (adds, deletes) = (parts.clone(), parts.clone());
     library_write::after_next_read(move || {
@@ -199,7 +205,8 @@ fn an_edit_is_made_from_the_content_that_is_compared() {
 /// and it leaves no temp file behind.
 #[test]
 fn a_machine_save_and_a_post_save_do_not_use_the_temp_name_of_the_thread() {
-    let dir = folder("temp-names");
+    let home = folder("temp-names");
+    let dir = home.path().to_path_buf();
     let block = |target: &Path| {
         let taken = machine_store::temp_path_for(target).expect("the temp name of this thread");
         std::fs::create_dir_all(&taken).expect("the name is taken");

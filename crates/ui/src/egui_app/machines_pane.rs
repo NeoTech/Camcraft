@@ -151,8 +151,9 @@ pub(crate) fn refresh(state: &mut State) {
 /// files that exist when the catalogue is first read get their star once
 /// (a user who had them under "Mine" still sees them under "Favourites");
 /// the preferences record that this ran, so an unstar later is respected.
+/// #8278: not while the shared library folder is gone (`star_seed_ids`).
 fn seed_stars(state: &mut State) {
-    let ids: Vec<String> = state.machines_pane.list.iter().flat_map(|l| l.iter()).filter(|e| matches!(e.source, library::MachineSource::File(_))).map(|e| e.source.mount_path()).collect();
+    let Some(ids) = state.machines_pane.list.as_deref().and_then(|l| library::star_seed_ids(l)) else { return };
     if state.session_prefs.library.seed_machine_stars(ids.iter().map(String::as_str)) {
         state.persist_prefs();
     }
