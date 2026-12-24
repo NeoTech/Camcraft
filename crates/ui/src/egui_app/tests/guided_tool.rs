@@ -24,8 +24,7 @@ const DOCUMENT_SOURCE: &str = "EM-0600-4FL";
 fn open() -> H {
     let mut h = shell_harness();
     click(&mut h, "Tools");
-    // Keep the library's own document row out of the source picker queries
-    // (a new visit to the window clears the search, so it is set after it).
+    // No document row in the source picker queries; a new visit clears the search, so set it here.
     h.state_mut().state.tool_search = "no matching tool".into();
     h.run_steps(2);
     assert!(

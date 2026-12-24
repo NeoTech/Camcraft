@@ -76,6 +76,7 @@ mod list_rows;
 pub(crate) mod shelf_rows;
 pub(crate) mod tool_card;
 pub(crate) mod model;
+mod model_mesh;
 pub(crate) mod library_diff;
 pub(crate) mod pick;
 pub(crate) mod preview;
