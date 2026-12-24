@@ -60,7 +60,17 @@ const STATUS_PIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 const DISCORD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Discord</title><path d="M41.009 7.743C40.384 8.853 39.822 10.002 39.312 11.176C34.462 10.449 29.522 10.449 24.659 11.176C24.162 10.002 23.587 8.853 22.962 7.743C18.405 8.522 13.964 9.887 9.752 11.815C1.404 24.182 -0.855 36.231 0.268 48.114C5.157 51.726 10.632 54.483 16.465 56.244C17.780 54.483 18.941 52.607 19.937 50.654C18.048 49.952 16.223 49.071 14.474 48.050C14.934 47.718 15.380 47.374 15.814 47.042C26.063 51.866 37.933 51.866 48.195 47.042C48.629 47.399 49.076 47.744 49.535 48.050C47.787 49.084 45.962 49.952 44.060 50.667C45.055 52.619 46.217 54.496 47.532 56.257C53.364 54.496 58.840 51.751 63.729 48.139C65.056 34.355 61.457 22.408 54.219 11.827C50.020 9.900 45.579 8.534 41.022 7.769L41.009 7.743ZM21.366 40.800C18.214 40.800 15.597 37.941 15.597 34.406C15.597 30.870 18.112 27.999 21.354 27.999C24.596 27.999 27.174 30.883 27.123 34.406C27.072 37.929 24.583 40.800 21.366 40.800ZM42.630 40.800C39.465 40.800 36.874 37.941 36.874 34.406C36.874 30.870 39.388 27.999 42.630 27.999C45.872 27.999 48.438 30.883 48.387 34.406C48.336 37.929 45.847 40.800 42.630 40.800Z" fill="currentColor" fill-rule="nonzero"/></svg>"#;
 const ASSISTANT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M28 10L34 25L49 31L34 37L28 52L22 37L7 31L22 25Z" stroke="currentColor" stroke-width="4" stroke-linejoin="round" fill="none"/><path d="M48 8L51 16L59 19L51 22L48 30L45 22L37 19L45 16Z" fill="currentColor"/></svg>"#;
 const UPDATE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M14 34A18 18 0 1 1 20 47M14 34L14 20M14 34L28 34" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+/// Original CamCraft mark for the document-strip plus.
 const PLUS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 16L32 48M16 32L48 32" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none"/></svg>"#;
+
+/// #6570: a search box's glass, and the circling arrow of Refresh, our own
+/// strokes on the 64 grid.
+const ZOOM: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="27" cy="27" r="16" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M39 39L54 54" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const REFRESH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M50 24A20 20 0 1 0 52 36" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M51 11L51 25L37 25" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+
+/// #6570: the library's star, off (an outline) and on (filled), our own strokes on the 64 grid.
+const STAR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32.0 10.0L38.5 26.1L55.8 27.3L42.5 38.4L46.7 55.2L32.0 46.0L17.3 55.2L21.5 38.4L8.2 27.3L25.5 26.1Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const STAR_FILLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32.0 10.0L38.5 26.1L55.8 27.3L42.5 38.4L46.7 55.2L32.0 46.0L17.3 55.2L21.5 38.4L8.2 27.3L25.5 26.1Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"/></svg>"#;
 
 /// CamCraft's kit icon data: one colour role (`line`, the stroke of both
 /// masters) and the masters. The role's light and dark values only
@@ -95,7 +105,11 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[19], "flat", DISCORD),
         (KIT_GLYPHS[20], "flat", ASSISTANT),
         (KIT_GLYPHS[21], "flat", UPDATE),
-        (KIT_GLYPHS[22], "flat", PLUS),
+        (KIT_GLYPHS[22], "flat", ZOOM),
+        (KIT_GLYPHS[23], "flat", REFRESH),
+        (KIT_GLYPHS[24], "flat", STAR),
+        (KIT_GLYPHS[25], "flat", STAR_FILLED),
+        (KIT_GLYPHS[26], "flat", PLUS),
     ],
     aliases: &[],
     icon_accents: &[],

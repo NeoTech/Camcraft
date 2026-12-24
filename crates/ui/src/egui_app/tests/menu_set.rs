@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 use super::*;
 
 type H = Harness<'static, ShellUi>;
@@ -64,6 +65,92 @@ fn view_commands_stay_indexed_without_a_top_level_view_menu() {
             .iter()
             .any(|hit| hit.path.starts_with("View")),
         "the old View command remains searchable"
+    );
+}
+
+#[test]
+fn menu_only_commands_keep_a_click_path_outside_the_old_menu_bar() {
+    use super::super::{display_menu, tree_menu, viewport_toolbar};
+    use crate::state::TreeMenuTarget;
+
+    let mut h = shell_harness();
+    h.run();
+    let state = &h.state().state;
+    let operation = TreeMenuTarget::Operation("Contour1".into());
+    let operations = TreeMenuTarget::Operations;
+    let has_line = |target: &TreeMenuTarget, label: &str| {
+        tree_menu::lines(state, target)
+            .iter()
+            .any(|line| line.text == label && line.code.is_some())
+    };
+    let mut seen = 0;
+    for row in panes::TABLE.iter().filter(|row| row.ribbon.is_none()) {
+        match row.cmd {
+            panes::Cmd::Settings | panes::Cmd::Quit => assert!(
+                panes::menu_rows(panes::Menu::File).iter().any(|file| file.cmd == row.cmd),
+                "{} stays in the File menu",
+                row.id
+            ),
+            panes::Cmd::Copy => assert!(has_line(&operation, "Copy operation"), "{}", row.id),
+            panes::Cmd::Paste => assert!(has_line(&operations, "Paste operation"), "{}", row.id),
+            panes::Cmd::ApplyCutRecipe => assert!(
+                has_line(&operations, "Apply Cut Recipe…"),
+                "{}", row.id
+            ),
+            panes::Cmd::Projection => assert!(
+                viewport_toolbar::CATALOGUE.iter().any(|&nav| {
+                    nav == super::super::viewport_bar::Nav::Projection
+                        && viewport_toolbar::cmd_of(nav) == Some(row.cmd)
+                }),
+                "{}", row.id
+            ),
+            panes::Cmd::Measure => assert_eq!(display_menu::MEASURE, row.label),
+            panes::Cmd::Nav(nav) => assert!(
+                viewport_toolbar::CATALOGUE.contains(&nav)
+                    && viewport_toolbar::cmd_of(nav) == Some(row.cmd),
+                "{} stays in the viewport toolbar catalogue",
+                row.id
+            ),
+            other => panic!("menu-only command {other:?} has no click-path assertion"),
+        }
+        seen += 1;
+    }
+    assert!(seen > 0, "the menu-only command set is not empty");
+}
+
+#[test]
+fn ribbon_panels_and_theme_keep_their_rows_without_the_top_level_view_menu() {
+    let mut h = shell_harness();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Panels").click();
+    h.run_steps(2);
+    for row in ["Browser", "Properties", "AI Chat"] {
+        assert!(h.query_by_role_and_label(Role::MenuItem, row).is_some(), "Panels row {row:?}");
+    }
+    for row in ["Panel setups...", "Reset layout"] {
+        assert!(h.query_by_role_and_label(Role::MenuItem, row).is_some(), "Panels row {row:?}");
+    }
+    let viewport = h.get_by_role_and_label(Role::MenuItem, "Viewport");
+    assert!(viewport.accesskit_node().is_disabled(), "the viewport row is inert");
+    assert!(h.query_by_role_and_label(Role::MenuItem, "Machines").is_none(), "no Machines row");
+    h.get_by_role_and_label(Role::MenuItem, "AI Chat").click();
+    h.run_steps(3);
+    assert!(h.state().state.panels_open.get(crate::state::Panel::AiChat), "Panels > AI Chat opens the pane");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Theme").click();
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Light").is_some()), "Theme shows");
+    for row in ["Dark", "Light"] {
+        assert!(h.query_by_role_and_label(Role::CheckBox, row).is_some(), "Theme row {row:?}");
+    }
+    assert!(button(&h, "Browse\u{2026}"), "Theme > Browse… opens a file pick");
+    assert!(h.query_all_by_role(Role::CheckBox).count() >= 2 + camcraft_app::schema::ColorVision::ALL.len(), "the colour-vision modes");
+    h.get_by_role_and_label(Role::CheckBox, "Light").click();
+    h.run_steps(3);
+    assert_eq!(
+        camcraft_app::commands::theme_of(&h.state().state.session_prefs),
+        camcraft_app::schema::ThemeRef::Named("light".to_owned()),
+        "Theme > Light selects the light theme"
     );
 }
 

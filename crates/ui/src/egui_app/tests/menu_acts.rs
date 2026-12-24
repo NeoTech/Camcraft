@@ -111,6 +111,26 @@ fn the_file_menu_quit_asks_before_discarding() {
     );
 }
 
+#[test]
+fn the_ribbon_panels_door_keeps_setups_and_reset() {
+    let mut h = shell_harness();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Panels").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::MenuItem, "Panel setups...").click();
+    assert!(run_until(&mut h, |h| h.state().state.panel_setups_open), "Panels > Panel setups opens the window");
+    h.state_mut().state.panel_setups_open = false;
+    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
+    assert!(run_until(&mut h, |h| h.state().state.panels_open.get(crate::state::Panel::AiChat)), "the AI Chat pane opens");
+    h.get_by_role_and_label(Role::Button, "Panels").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::MenuItem, "Reset layout").click();
+    assert!(
+        run_until(&mut h, |h| !h.state().state.panels_open.get(crate::state::Panel::AiChat)),
+        "Panels > Reset layout restores the default panes"
+    );
+}
+
 /// The persistent Home button opens the Start page.
 #[test]
 fn the_home_button_opens_the_home_page() {
@@ -120,6 +140,20 @@ fn the_home_button_opens_the_home_page() {
     assert!(!crate::egui_app::home::is_open(&mut h.state_mut().state), "Home is closed at the start");
     h.get_by_role_and_label(Role::Button, crate::egui_app::home::HOME).click();
     assert!(run_until(&mut h, |h| h.state().state.home_page.is_some()), "Home opens the Start page");
+}
+
+#[test]
+fn a_pick_of_the_theme_in_force_queues_nothing() {
+    let mut h = shell_harness();
+    h.run();
+    let theme = camcraft_app::commands::theme_of(&h.state().state.session_prefs);
+    let done = h.state().state.history.done_len();
+    h.get_by_role_and_label(Role::Button, "Theme").click();
+    assert!(run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Dark").is_some()));
+    h.get_by_role_and_label(Role::CheckBox, "Dark").click();
+    h.run_steps(3);
+    assert_eq!(camcraft_app::commands::theme_of(&h.state().state.session_prefs), theme, "the theme stays");
+    assert_eq!(h.state().state.history.done_len(), done, "no command ran");
 }
 
 /// The File popup closes when Help opens.

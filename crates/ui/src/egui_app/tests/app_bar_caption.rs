@@ -62,3 +62,22 @@ fn the_caption_controls_run_window_actions_and_guard_close() {
         "Close asks before it discards the generated document"
     );
 }
+
+#[test]
+fn tab_reaches_the_close_caption_and_enter_runs_the_guarded_quit() {
+    use camcraft_ui_kit::window_chrome::{Caption, caption_id};
+
+    let mut h = shell_harness();
+    h.state_mut().state.custom_titlebar = true;
+    h.run_steps(3);
+    h.ctx.memory_mut(|memory| memory.request_focus(caption_id(Caption::Maximize)));
+    h.run_steps(2);
+    assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(caption_id(Caption::Maximize)));
+    h.key_press(egui::Key::Tab);
+    h.run_steps(2);
+    assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(caption_id(Caption::Close)));
+    assert!(h.state().state.unsaved_prompt.is_none());
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!(h.state().state.unsaved_prompt.is_some(), "Enter runs guarded Quit");
+}

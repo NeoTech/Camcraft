@@ -5,12 +5,13 @@ use camcraft_sim::verify::AvoidSpec;
 
 use crate::cl::PathBuilder;
 use crate::geo2d::{Point2, Region};
-use crate::links::LinkTally;
+use crate::links::{Link, LinkTally};
 
 use super::arcs::{Seg, push_segs};
 use super::contour::{ContourParams, PreparedBand};
 use super::contour_avoid_clip::{Clip, clip_polyline, safe_walk, segs_clear_of, segs_cross_prior};
-use super::contour_entry::{Engage, crosses, flatten, seam_leads};
+use super::contour_avoid_stock::{Opened, stock_planes};
+use super::contour_entry::{Engage, crosses, flatten, say, seam_leads};
 use super::contour_link::{guard, ring_link};
 use super::contour_step::{Said, Step, engage_level};
 use super::fillet::{Legal, fillet_corners};
@@ -29,6 +30,8 @@ pub(super) struct AvoidSink {
     pub lifted: LinkTally,
     pub clipped_any: bool,
     pub blocked_any: bool,
+    /// Tool-center cuts already posted, with the Z they reached (#8397).
+    pub opened: Opened,
 }
 
 impl Default for AvoidSink {
@@ -41,6 +44,7 @@ impl Default for AvoidSink {
             lifted: LinkTally::default(),
             clipped_any: false,
             blocked_any: false,
+            opened: Opened::default(),
         }
     }
 }
@@ -112,6 +116,18 @@ pub(super) fn rotate_clear_start(pts: Vec<Point2>, ko_entry: &Region) -> Option<
         }
     }
     None
+}
+
+/// The stock cap a clipped wall dive may rapid to (#4131), or `None` when
+/// the frame is upright, the lead fitted, or the cap is not above the
+/// scalar entry top. `stock_top` is set for every job (#2004); only a
+/// tilted frame uses it as this rapid stop.
+fn clipped_rapid_cap(p: &ContourParams, lead: &[Seg], inside: bool) -> Option<f64> {
+    if inside || !lead.is_empty() || !p.links.approach.rapid_at_stock_cap {
+        return None;
+    }
+    let top = p.entry_top();
+    p.links.approach.stock_top.filter(|s| s.is_finite() && *s > top + 1e-9)
 }
 
 /// One planned window of a ring: the polyline, its walk, the lead-in
@@ -239,20 +255,72 @@ pub(super) fn push_open_piece(
         // next; the first level's pieces read the asked entry, as
         // `ring_entry` and the ring link of `emit_band_avoid` do.
         let arm = if sink.first_entry || first_level { p.entry } else { p.links.arm(p.entry) };
+        // #4131: a refused lead parks the dive on the wall. A tilted frame's
+        // stock cap sits above the scalar entry top, so a rapid to that top
+        // meets the part. Stop the rapid at the cap. A lead that fitted
+        // starts out in the air, and keeps the scalar stop.
+        let rapid_cap = clipped_rapid_cap(p, &lead, inside);
+        let mut lifted = None;
+        if !sink.first_entry {
+            // #8397: this piece can start, run or end where the levels above
+            // left stock standing. It is then cut one stepdown at a time.
+            let paths = [flatten(e2, &lead), flatten(sub[0], &walk), flatten(end, &lead_off)];
+            sink.opened.read(b.moves());
+            let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
+            let mut planes = stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&paths[0], &paths[1], &paths[2]], z);
+            planes.pop();
+            // A keep-down link feeds straight to the lead-in at depth: it
+            // stays down only where that line is opened too.
+            let at = Point2::new(b.at().x, b.at().y);
+            if p.links.pass == Link::KeepDown
+                && (!planes.is_empty() || stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&[at, e2]], z).len() > 1)
+            {
+                sink.lifted.lift("the link would have cut more than one stepdown deep", at, z);
+                let mut c = p.clone();
+                c.links.pass = Link::Retract;
+                lifted = Some(c);
+            }
+            if lead_top > z {
+                say(
+                    &mut sink.lead_notes,
+                    "lead: the lead height stands down at a later piece beside 'Do not touch' - the tool dives to the level and the lead-in is flat".into(),
+                );
+            }
+            let p = lifted.as_ref().unwrap_or(p);
+            for (i, pz) in planes.into_iter().enumerate() {
+                let cap = if i == 0 { rapid_cap } else { None };
+                ring_link(b, p, legal_cut, &[&band.plan, &link_leads, prior_z], e2, pz, hop_z, tabbed, &mut sink.lifted, false, Some(arm), cap);
+                push_segs(b, &lead, pz, lf);
+                push_segs(b, &walk, pz, p.feed);
+                push_segs(b, &lead_off, pz, p.feed);
+            }
+        }
 
         if !sink.first_entry {
+            let p = lifted.as_ref().unwrap_or(p);
             let cut_dives = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
             // #6254: the dive into a later piece names its stand-in for `arm`.
-            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm));
-            if b.at().z > lead_top + 1e-9 {
+            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm), rapid_cap);
+            if rapid_cap.is_none() && b.at().z > lead_top + 1e-9 {
                 guard(b, p, e2, lead_top, p.entry_top(), "the dive onto clipped contour");
                 super::axial_entry::plunge_contour(b, p, e2, lead_top, p.plunge_feed);
             }
         } else {
+            // #4131: the first engagement onto a capped wall dive takes the one
+            // engage path, with the stock cap as its material top. The asked
+            // entry then ramps from over the cap, or the graze names its
+            // stand-in and feeds down from the cap. It never rapids to the
+            // scalar entry top, and never changes the entry without a note.
+            let capped = rapid_cap.map(|mat| {
+                let mut c = p.clone();
+                c.links.approach.material_top = Some(mat);
+                c
+            });
+            let p = capped.as_ref().unwrap_or(p);
             // The bore side's entry room is the centre region less the
             // keep-out, never the whole centre: an entry point outside that
             // room grazes at itself, as `emit_band_avoid` does for a ring.
-            let eng = Engage { p, center: center_avoid, cert: cert_avoid, plan: &band.plan, m, legal: legal_entry };
+            let eng = Engage { p, center: center_avoid, cert: cert_avoid, plan: &band.plan, m, legal: legal_entry, prior: &band.prior };
             let step = Step {
                 arm,
                 e2,
@@ -265,9 +333,10 @@ pub(super) fn push_open_piece(
                 lead_top,
                 // A piece's first entry is the path's first engagement, from clearance.
                 uncut: None,
+                rzi: 0,
                 traverse: None,
             };
-            if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said) {
+            if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said, &mut None) {
                 if dives.0.to_bits() != z.to_bits() {
                     *dives = (z, Vec::new());
                 }

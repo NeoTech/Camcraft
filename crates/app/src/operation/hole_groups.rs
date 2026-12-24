@@ -232,7 +232,8 @@ pub fn pick_tool_for_hole_group(
             if let Some((name, _)) = drills.first() {
                 return Some((*name).to_owned());
             }
-            // Exclude ToolKind::Tap and oversized cutters from Drill fallback.
+            // Exclude ToolKind::Tap, the tools that only spot (#5776, #897),
+            // a center drill and oversized cutters from Drill fallback.
             KindInfo::ALL.get(OpType::Drill as usize).and_then(|k| {
                 tool_gate::fitting_tools(world, k)
                     .into_iter()
@@ -241,7 +242,7 @@ pub fn pick_tool_for_hole_group(
                         model::find_by_name(world, name)
                             .and_then(|e| model::tool_of(world, &e))
                             .is_some_and(|t| {
-                                t.kind != ToolKind::Tap
+                                !matches!(t.kind, ToolKind::Tap | ToolKind::Taper | ToolKind::SpotDrill | ToolKind::CenterDrill)
                                     && t.diameter.is_finite()
                                     && t.diameter > 0.0
                                     && t.diameter <= max_dia
@@ -329,6 +330,8 @@ pub fn plan_hole_group_operation(
         }
         _ => return Err(format!("unsupported hole operation kind '{}'", op_kind.label())),
     }
+    // #6374: a replaced thread keeps its nominal size (the groups are read in the active setup).
+    crate::thread_callout_ops::take_thread_radii(world, src, crate::setup::active(world).as_deref(), &mut params);
     reserved.push(name.clone());
     Ok(PlannedHoleOp {
         name,

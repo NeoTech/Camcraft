@@ -30,6 +30,10 @@ use camcraft_sim::fixture::FixtureBox;
 #[path = "nc_safety.rs"]
 mod safety;
 
+// #7967: a straight plunge that the tool cannot make.
+#[path = "nc_plunge.rs"]
+mod plunge;
+
 #[path = "nc_g10_frame.rs"]
 mod g10_frame;
 
@@ -39,6 +43,10 @@ mod hole_kinds;
 // #4784: the stated D reading of a G41 program.
 #[path = "nc_comp_reading.rs"]
 mod comp_reading;
+
+// #7191: fixtures judged by their meshes.
+#[path = "nc_fixture_mesh.rs"]
+mod fixture_mesh;
 
 const TOOL: &str = "EM-0400-2FL";
 

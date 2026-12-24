@@ -26,9 +26,12 @@ use crate::ribbon_tabs::WorkTab;
 use crate::state::Sim;
 
 mod bare;
+mod hover;
 mod keys;
 mod readout;
 mod reveal_order;
+mod tools;
+mod uncut;
 
 const OPS: [&str; 3] = ["Face1", "Contour2", "Pocket3"];
 
@@ -62,7 +65,7 @@ fn line(t: f64) -> Harness<'static, Line> {
             let pal = crate::egui_app::theme::current();
             let bar = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(560.0, 6.0));
             let names = egui::Rect::from_min_size(egui::pos2(20.0, 32.0), Vec2::new(560.0, 16.0));
-            timeline::draw(ui, Rows { bar, names, show_names: true }, &mut l.sim, &l.sc, &l.starts, false, &pal);
+            timeline::draw(ui, Rows { bar, names, show_names: true, tools: &crate::egui_app::playback_card::tools::NO_TOOLS }, &mut l.sim, &l.sc, &l.starts, false, &pal);
         },
         Line { sim: Sim { t, playing: true, speed: 1.0 }, sc, starts },
     )
@@ -293,10 +296,10 @@ fn layout_playback_card_fits_at_both_sizes_and_themes() {
     for size in [Vec2::new(1366.0, 768.0), Vec2::new(1024.0, 640.0)] {
         for theme in [ThemeRef::Dark, ThemeRef::Named("light".to_owned())] {
             let mut h = armed(size);
-            theme_set(&h.state_mut().state.world, &theme);
+            theme_set(&mut h.state_mut().state.session_prefs, &theme);
             h.run_steps(3);
             let laid = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| assert_card_fits(&h, size)));
-            theme_set(&h.state_mut().state.world, &ThemeRef::Dark);
+            theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Dark);
             h.run_steps(1);
             if let Err(e) = laid {
                 std::panic::resume_unwind(e);
@@ -367,10 +370,8 @@ fn a_card_at_a_narrow_width_keeps_its_controls_apart() {
     while width >= 200.0 {
         let h = card_at(width);
         let card = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(width, 90.0));
-        let mut parts: Vec<egui::Rect> = [PREV_OP, PLAY, NEXT_OP, STOP]
-            .iter()
-            .map(|n| h.get_by_role_and_label(Role::Button, n).rect())
-            .collect();
+        let mut parts: Vec<egui::Rect> =
+            [PREV_OP, PLAY, NEXT_OP, STOP].iter().map(|n| h.get_by_role_and_label(Role::Button, n).rect()).collect();
         let speed = h.query_by_role_and_label(Role::ComboBox, SPEED_NAME).map(|n| n.rect());
         let bar = h.query_by_role_and_label(Role::Slider, SCRUB_NAME).map(|n| n.rect());
         let names = h.query_by_role_and_label(Role::Button, "Contour1").is_some();

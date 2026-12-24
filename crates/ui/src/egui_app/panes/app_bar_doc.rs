@@ -74,7 +74,7 @@ pub(super) fn quick_actions(ui: &mut Ui, state: &mut State, bar: Rect, slots: &[
 }
 
 /// The document's name as its tab shows it: the project file's name, or
-/// "Untitled", with a leading `*` while it has unsaved changes.
+/// "Untitled", with a trailing `•` while it has unsaved changes.
 #[cfg(test)]
 pub(in crate::egui_app) fn document_name(state: &State) -> String {
     let file = state
@@ -113,6 +113,7 @@ pub(super) fn divider(ui: &Ui, at: Pos2, ink: Color32) {
     ui.painter().line_segment([Pos2::new(at.x, at.y - half), Pos2::new(at.x, at.y + half)], egui::Stroke::new(1.0, ink.gamma_multiply(0.3)));
 }
 
+/// The × of a tab closes that document through the lifecycle guard.
 pub(in crate::egui_app) fn close_document(state: &mut State, id: DocumentId) {
     crate::actions::close_document(state, id);
 }
@@ -239,7 +240,11 @@ pub(super) fn doc_tab(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         let Some(document) = documents.get(index) else {
             continue;
         };
-        let width = widths[index];
+        let width = if shown_count == 1 {
+            widths[index].min(tab_room)
+        } else {
+            widths[index]
+        };
         let rect = Rect::from_min_size(
             pos2(left, bar.top()),
             Vec2::new(width, bar.height()),
@@ -275,32 +280,32 @@ pub(super) fn doc_tab(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             Color32::TRANSPARENT
         };
         ui.painter().rect_filled(rect, CornerRadius::same(5), fill);
-        let text = Rect::from_min_max(
-            rect.min + Vec2::new(12.0, 0.0),
-            body.right_bottom(),
-        );
-        let galley = ui.painter().layout_no_wrap(name, font.clone(), skin.text);
-        let at = Pos2::new(text.left(), rect.center().y - galley.size().y / 2.0);
-        ui.painter()
-            .with_clip_rect(text.intersect(ui.clip_rect()))
-            .galley(at, galley, skin.text);
+        if width >= 12.0 + 6.0 + CLOSE_BOX + 4.0 {
+            let text = Rect::from_min_max(
+                rect.min + Vec2::new(12.0, 0.0),
+                pos2(cross.left() - 4.0, body.bottom()),
+            );
+            let galley = ui.painter().layout_no_wrap(name, font.clone(), skin.text);
+            let at = Pos2::new(text.left(), rect.center().y - galley.size().y / 2.0);
+            ui.painter()
+                .with_clip_rect(text.intersect(ui.clip_rect()))
+                .galley(at, galley, skin.text);
+        }
         let path = document.path.as_ref().map_or_else(
             || "Not saved yet".to_owned(),
             |path| path.display().to_string(),
         );
         let response = response.on_hover_text(path);
-        if response.clicked() || response.middle_clicked() {
-            if response.middle_clicked() {
-                close_document(state, document.id);
-            } else {
-                crate::actions::activate_document(state, document.id);
-            }
-        }
         let close = ui.interact(
             cross,
             ui.scope_id().with(("camcraft-document-close", document.id.value())),
             Sense::click(),
         );
+        if response.middle_clicked() {
+            close_document(state, document.id);
+        } else if response.clicked() && !close.clicked() {
+            crate::actions::activate_document(state, document.id);
+        }
         close.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::accesskit::Role::Button,
