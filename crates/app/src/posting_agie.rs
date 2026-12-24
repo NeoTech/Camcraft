@@ -129,13 +129,24 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
             "The Agie Wire EDM job uses the job directory name; clear the NC program number and comment".into(),
         );
     }
+    if operations.len() > 1
+        && operations.len() != 2
+        && operations.iter().all(|(_, o)| {
+            matches!(
+                &o.params,
+                crate::operation::OpParams::WireContour(w) if w.side == crate::operation::WireSide::Die
+            )
+        })
+    {
+        return Err(group::DIE_GROUP_TWO_ONLY.into());
+    }
 
     // Use the ordinary post's current operation order, freshness, warning
     // records, setup laws and verification. The wire centres in the stream
     // are only verification evidence; the writer receives the nominal ring.
     for (op_name, records) in super::op_streams_by(world, false)? {
         for record in records {
-            if let cnc::Record::Warn { text } = record {
+            if let cnc::Record::Warn { text, .. } = record {
                 return Err(format!("Agie Wire EDM post blocked - {op_name}: {text}"));
             }
         }
@@ -244,5 +255,6 @@ pub(super) fn post(
         blocks: Vec::new(),
         not_judged: report.not_judged,
         warnings: Vec::new(),
+        warning_kinds: Vec::new(),
     })
 }

@@ -21,6 +21,8 @@ use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_pro
 use super::post_script_options;
 use crate::state::{CommandKind, State};
 
+mod reload;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PostDialogTab {
     Settings,
@@ -153,6 +155,7 @@ impl PostDialogState {
 
 /// Draw the desktop Post dialog when open (`State::post_dialog`).
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
+    super::layout::shelf_popup::sync(ctx, state);
     let Some(mut dlg) = state.post_dialog.take() else {
         return;
     };
@@ -165,23 +168,24 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let error = dlg.error.clone();
     let error_ink = super::colorvision::palette_of(&state.session_prefs).text_on(ctx.global_style().visuals.panel_fill).error;
     // `fields`: Enter belongs to the text fields and never picks Post or
-    // Apply. Escape and the header's close are Cancel. `Id::unique` hashes its
-    // source, so the id is the same every frame and the body keeps its scroll
-    // offset (pinned by a test).
-    let (closed, answer) = solidcraft_ui_kit::Window::new(egui::Id::unique("post-dialog"), "settings", "Post")
-        .fields()
-        .cards(cards)
-        .actions("Post…", "Cancel", Some("Apply"))
-        .show_with_left(
-            ctx,
-            true,
-            |ui| body(ui, state, &mut dlg),
-            |ui| {
-                if let Some(err) = &error {
-                    ui.add(egui::Label::new(RichText::new(err).small().color(error_ink)).wrap());
-                }
-            },
-        );
+    // Apply. Escape closes an open picker first, then the top window.
+    let id = egui::Id::unique("post-dialog");
+    let (closed, answer) = super::kit_window::under_escape_rule(ctx, id, || {
+        solidcraft_ui_kit::Window::new(id, "settings", "Post")
+            .fields()
+            .cards(cards)
+            .actions("Post…", "Cancel", Some("Apply"))
+            .show_with_left(
+                ctx,
+                true,
+                |ui| body(ui, state, &mut dlg),
+                |ui| {
+                    if let Some(err) = &error {
+                        ui.add(egui::Label::new(RichText::new(err).small().color(error_ink)).wrap());
+                    }
+                },
+            )
+    });
 
     if closed || answer == Action::Cancel {
         return;

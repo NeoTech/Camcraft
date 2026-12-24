@@ -404,9 +404,10 @@ const _: () = assert!(
 /// `PROJECT_VERSION` again.
 pub const TIP_FORM_PROJECT_VERSION: u32 = 79;
 /// #6481: older readers would drop Air only and permit a descent into stock.
-/// Only files that request the policy require v103. The shape remains v88.
-pub const AIR_ONLY_PROJECT_VERSION: u32 = 103;
-const _: () = assert!(AIR_ONLY_PROJECT_VERSION > super::MANUAL_LOAD_PROJECT_VERSION && PROJECT_VERSION == 88);
+/// Only files that request the policy require v111. The shape remains v88.
+/// v110 is taken by #7357 (said on #681).
+pub const AIR_ONLY_PROJECT_VERSION: u32 = 111;
+const _: () = assert!(AIR_ONLY_PROJECT_VERSION > super::THREAD_CALLOUT_PROJECT_VERSION && PROJECT_VERSION == 88);
 
 /// The newest version this build reads, including conditional steps.
 pub const NEWEST_PROJECT_VERSION: u32 = {
@@ -420,9 +421,11 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    let spindle_rpm = super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry));
-    let manual = super::manual_load_version::newest_with(spindle_rpm);
-    if AIR_ONLY_PROJECT_VERSION > manual { AIR_ONLY_PROJECT_VERSION } else { manual }
+    let threads = super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
+        super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))),
+    )))); // #4095: v108, #6374: v109
+    // #6481: v111 last
+    if AIR_ONLY_PROJECT_VERSION > threads { AIR_ONLY_PROJECT_VERSION } else { threads }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -513,9 +516,9 @@ pub struct ProjectFile {
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_options: Option<PostOptionsDto>,
-    // From v41 a `theme` key lived here (M6.1 C). Since #877 the theme is a
-    // user preference (`app::prefs`): the key is no longer written, and an
-    // older file that carries it reads cleanly - serde ignores unknown keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture_clearance_threshold: Option<crate::fixture_clearance::FixtureClearanceThreshold>,
+    // Legacy v41 `theme` key is ignored on read (user preference since #877).
     /// The ribbon's pinned kinds (M6.2), v42+: registry indices in pin
     /// order. An absent key pins nothing - what every v41 document is,
     /// since the ribbon could not pin then. The indices ride the
@@ -804,6 +807,10 @@ pub struct ToolDto {
     /// never posts a changer call for the tool.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub manual_load: bool,
+    /// #6137: the stated maximum chip load, mm per tooth. Written only
+    /// when stated; such a file steps to `MAX_CHIP_LOAD_PROJECT_VERSION`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chip_load: Option<f64>,
     /// #3645 (v84): the tool's component stack (`assembly_wire`), whose
     /// ids name rows of the file's `components` table. Absent is no
     /// stack - every older tool. The derived record and body are the
@@ -976,6 +983,7 @@ impl ToolDto {
             form: t.form.clone(),
             indexable: t.indexable.clone(),
             manual_load: t.manual_load,
+            max_chip_load: t.max_chip_load,
             assembly: None,
         }
     }
@@ -1069,6 +1077,7 @@ impl ToolDto {
             form: self.form.clone(),
             indexable: self.indexable.clone(),
             manual_load: self.manual_load,
+            max_chip_load: self.max_chip_load,
         }
     }
 }

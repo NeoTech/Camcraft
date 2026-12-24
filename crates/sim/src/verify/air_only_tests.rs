@@ -15,6 +15,7 @@ fn test_moves(moves: Vec<Move>) -> Result<(), (Point3, String)> {
         breaks: vec![],
         plasma: None,
         skipped: 0,
+        lost: vec![],
     };
     let stock = (
         Point3::new(-10.0, -10.0, 0.0),

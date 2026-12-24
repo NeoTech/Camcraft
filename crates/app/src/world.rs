@@ -5,7 +5,9 @@
 //! below comes from reading the vendored flecs C source (MIT), #379.
 
 use flecs_ecs::core::ecs_os_api;
-use flecs_ecs::prelude::World;
+/// ECS types a reader names through this crate: the #6442 refusal field
+/// reads an operation's state without naming a vendor path in the UI tree.
+pub use flecs_ecs::{core::EntityViewGet, prelude::{Entity, World}};
 use std::sync::Once;
 
 use crate::schema;
@@ -16,10 +18,12 @@ pub fn new_world() -> World {
     init_flecs_os_api();
     // #321: a new document starts with no carried body cached.
     crate::rest::clear_carried_cache();
+    crate::held_stock::clear();
     // #5933, #6629: a closed document's meshes leave the kept answers.
     forget_closed_document();
     let world = World::new();
     schema::register_schema(&world);
+    world.component::<crate::fixture_clearance::FixtureClearanceThreshold>();
     world
 }
 

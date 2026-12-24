@@ -53,5 +53,5 @@ A translated pattern copy would need a new proof at its destination.
 Controller smoothing can change a proved path. Refuse these combinations
 and protect the original cuts of an earlier pattern used for entry.
 Recheck saved paths on generation after opening a project. Require
-project version 103 only when the policy is enabled so older readers
+project version 111 only when the policy is enabled so older readers
 cannot silently drop it.

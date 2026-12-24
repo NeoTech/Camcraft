@@ -90,13 +90,23 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #7127: a tool loaded by hand steps above every other step (v102).
     let holds_manual_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.manual_load);
     let manual = super::manual_load_version::written(spindle, holds_manual_load);
+    // #6137: a tool that states a maximum chip load steps above it (v103).
+    let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
+    let chip = super::max_chip_load_version::written(manual, holds_chip_load);
+    // #7882: a contour that states a tab position steps above it (v104).
+    let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
+    // #4095: the deep-hole pecking group steps above every other step (v108).
+    let peck = super::deep_peck_version::written(tabs, super::deep_peck_version::holds(entities));
+    // #6374: a replaced modeled thread steps above every other step (v109).
+    let threads = super::thread_callouts_dto::written(peck, entities);
+    // #6481: a strict descent policy steps above every other step (v111).
     let air_only = entities.iter().filter_map(|e| e.operation.as_ref()).any(|op| match &op.params {
         ParamsDto::Pocket { links: Some(l), .. }
         | ParamsDto::Adaptive2D { links: Some(l), .. }
         | ParamsDto::Pocket3D { links: Some(l), .. } => l.approach.as_ref().is_some_and(|a| a.air_only == Some(true)),
         _ => false,
     });
-    if air_only { manual.max(AIR_ONLY_PROJECT_VERSION) } else { manual }
+    if air_only { threads.max(AIR_ONLY_PROJECT_VERSION) } else { threads }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any
