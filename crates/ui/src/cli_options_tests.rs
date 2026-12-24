@@ -116,3 +116,31 @@ fn start_mode_flags_are_read_and_minimized_implies_no_activate() {
     // A refused command line gives the normal start.
     assert_eq!(start_mode(&argv(&["--minimized", "--bogus"])), StartMode::default());
 }
+
+/// #8278: each folder variable of a user library is in the help text.
+#[test]
+fn the_help_lists_the_folder_variable_of_each_user_library() {
+    use camcraft_app::{component_library, cut_recipe, fixture_library, machine, post_store};
+    let text = help_text();
+    let vars = [
+        machine::store::ENV_VAR,
+        post_store::ENV_VAR,
+        fixture_library::ENV_VAR,
+        cut_recipe::ENV_VAR,
+        component_library::store::ENV_VAR,
+        camcraft_app::recent::ENV_VAR,
+    ];
+    for var in vars {
+        assert!(ENV_VARS.iter().any(|e| e.name == var), "{var} is not in the table");
+        assert!(text.contains(var), "help misses {var}");
+    }
+}
+
+/// #8278: the guide's table of variables has each variable of the help.
+#[test]
+fn the_guide_lists_each_variable_of_the_help() {
+    let guide = include_str!("../../../docs/user-guide/start-options.md");
+    for e in ENV_VARS {
+        assert!(guide.contains(&format!("| `{}` |", e.name)), "the guide misses {}", e.name);
+    }
+}

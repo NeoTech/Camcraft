@@ -390,6 +390,8 @@ mod failures;
 mod kit_pages;
 #[path = "settings_window/planner_row.rs"]
 mod planner_row;
+#[path = "settings_window/shared_library_row.rs"]
+mod shared_library_row;
 #[path = "settings_window/toolbar_page.rs"]
 mod toolbar_page;
 // #7549: the mouse mapping row.

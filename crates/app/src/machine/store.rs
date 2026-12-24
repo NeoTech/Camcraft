@@ -42,10 +42,11 @@ pub fn user_dir_for(os: &str, get: impl Fn(&str) -> Option<OsString>) -> Option<
     Some(data.join("camcraft").join("machines"))
 }
 
-/// The user machines folder for this process.
+/// The user machines folder for this process: `CAMCRAFT_MACHINES`, else
+/// `machines` in the shared library folder (#8278), else the default.
 #[must_use]
 pub fn user_dir() -> Option<PathBuf> {
-    user_dir_for(std::env::consts::OS, |k| std::env::var_os(k))
+    crate::shared_folder::resolve(ENV_VAR, "machines", || user_dir_for(std::env::consts::OS, |k| std::env::var_os(k)))
 }
 
 /// Why a save did not happen. Nothing was written in every case.
@@ -147,6 +148,8 @@ fn publish_atomic(
 
     let dir = path.parent().ok_or_else(|| Error::new(ErrorKind::InvalidInput, format!("{} has no folder", path.display())))?;
     let tmp = temp_path_for(path).ok_or_else(|| Error::new(ErrorKind::InvalidInput, format!("{} names no file", path.display())))?;
+    // #8278: a shared library folder that is gone is named, never made.
+    crate::shared_folder::check_available(path).map_err(|why| Error::new(ErrorKind::NotFound, why))?;
     std::fs::create_dir_all(dir)?;
     let mut f = std::fs::File::create(&tmp)?;
     let wrote = (|| {

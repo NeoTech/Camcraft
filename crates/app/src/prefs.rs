@@ -80,6 +80,10 @@ pub struct ViewPrefs {
     /// #5396: the folder that holds the tool library's My library file.
     /// `None` is the default folder of this system.
     pub component_library_dir: Option<String>,
+    /// #8278: the shared library folder (`shared_folder`): machines,
+    /// posts, fixtures and cut recipes each take a folder in it. `None`
+    /// keeps each library in its default folder.
+    pub shared_library_dir: Option<String>,
     /// #2428: check GitHub for a newer release at startup (at most once/day).
     pub check_for_updates: bool,
     /// #3030: show the optional tip on the start page (not in a project).
@@ -127,6 +131,7 @@ impl Default for ViewPrefs {
             ai_offline_only: false,
             cadmpeg_path: None,
             component_library_dir: None,
+            shared_library_dir: None,
             check_for_updates: true,
             show_start_tip: true,
             reopen_last_project: true,
@@ -178,6 +183,7 @@ impl ViewPrefs {
             ai_offline_only,
             cadmpeg_path,
             component_library_dir: self.component_library_dir.clone(),
+            shared_library_dir: self.shared_library_dir.clone(),
             check_for_updates,
             show_start_tip: (!self.show_start_tip).then_some(false),
             reopen_last_project: (!self.reopen_last_project).then_some(false),
@@ -235,15 +241,16 @@ impl ViewPrefs {
         let ai_offline_only = disk.ai_offline_only == Some(true);
         // #1873: a blank path is "not set", never a program named "".
         let cadmpeg_path = disk.cadmpeg_path.filter(|p| !p.trim().is_empty());
-        let component_library_dir = disk.component_library_dir.filter(|p| !p.trim().is_empty());
-        // #5396: a relative folder would resolve against the working directory.
-        let component_library_dir = match component_library_dir {
+        // #5396, #8278: a relative folder would resolve against the working directory.
+        let mut absolute_dir = |key: &str, dir: Option<String>| match dir.filter(|p| !p.trim().is_empty()) {
             Some(p) if !std::path::Path::new(&p).is_absolute() => {
-                notes.push(format!("componentLibraryDir '{p}' is not an absolute folder - using the default"));
+                notes.push(format!("{key} '{p}' is not an absolute folder - using the default"));
                 None
             }
             other => other,
         };
+        let component_library_dir = absolute_dir("componentLibraryDir", disk.component_library_dir);
+        let shared_library_dir = absolute_dir("sharedLibraryDir", disk.shared_library_dir);
         let check_for_updates = disk.check_for_updates != Some(false);
         let last_update_check_utc = match disk.last_update_check_utc {
             None | Some(serde_json::Value::Null) => None,
@@ -265,6 +272,7 @@ impl ViewPrefs {
                 ai_offline_only,
                 cadmpeg_path,
                 component_library_dir,
+                shared_library_dir,
                 check_for_updates,
                 show_start_tip: disk.show_start_tip != Some(false),
                 reopen_last_project: disk.reopen_last_project != Some(false),

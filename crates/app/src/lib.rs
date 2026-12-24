@@ -123,6 +123,10 @@ pub mod posting_readback;
 // #2070: the user post store and the read-only post preview service.
 pub mod post_preview;
 pub mod post_store;
+// #8278: the shared library folder, and the library writer that keeps
+// the entries of a second writer.
+pub mod library_write;
+pub mod shared_folder;
 pub use camcraft_post::post_library;
 // #6239: the line on the old NC file in a post refusal.
 pub mod post_refusal_note;

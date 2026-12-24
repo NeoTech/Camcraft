@@ -144,10 +144,28 @@ pub const ENV_VARS: &[EnvVar] = &[
         help: "Folder for the user machine files.",
     },
     EnvVar {
+        name: "CAMCRAFT_POSTS",
+        value: "<folder>",
+        default: "camcraft/posts in the user data folder",
+        help: "Folder for the user post files.",
+    },
+    EnvVar {
         name: "CAMCRAFT_FIXTURES",
         value: "<folder>",
-        default: "the user data folder",
+        default: "camcraft/fixtures in the user data folder",
         help: "Folder for the user fixture library.",
+    },
+    EnvVar {
+        name: "CAMCRAFT_RECIPES",
+        value: "<folder>",
+        default: "camcraft/recipes in the user data folder",
+        help: "Folder for the user cut recipe library.",
+    },
+    EnvVar {
+        name: "CAMCRAFT_COMPONENTS",
+        value: "<folder>",
+        default: "camcraft/components in the user data folder",
+        help: "Folder for the tool component library (My library).",
     },
     EnvVar {
         name: "CAMCRAFT_THEMES",

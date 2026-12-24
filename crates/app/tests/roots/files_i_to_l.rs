@@ -121,6 +121,8 @@ mod f0_lathe_workholding_rpm;
 mod f0_lead_approach;
 #[path = "../level_links.rs"]
 mod f0_level_links;
+#[path = "../library_two_writers.rs"]
+mod f0_library_two_writers;
 #[path = "../linuxcnc_post.rs"]
 mod f0_linuxcnc_post;
 #[path = "../load_keeps_world.rs"]
