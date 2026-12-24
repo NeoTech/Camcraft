@@ -508,9 +508,9 @@ pub struct ProjectFile {
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_options: Option<PostOptionsDto>,
-    // From v41 a `theme` key lived here (M6.1 C). Since #877 the theme is a
-    // user preference (`app::prefs`): the key is no longer written, and an
-    // older file that carries it reads cleanly - serde ignores unknown keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture_clearance_threshold: Option<crate::fixture_clearance::FixtureClearanceThreshold>,
+    // Legacy v41 `theme` key is ignored on read (user preference since #877).
     /// The ribbon's pinned kinds (M6.2), v42+: registry indices in pin
     /// order. An absent key pins nothing - what every v41 document is,
     /// since the ribbon could not pin then. The indices ride the

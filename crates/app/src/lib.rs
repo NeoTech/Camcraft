@@ -34,6 +34,7 @@ pub mod export_files;
 pub mod document_copy;
 pub mod fixture;
 pub use camcraft_post::kinematics::turning_chain as fixture_chain;
+pub mod fixture_clearance;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
 // #339 slice 6: the user fixture library file.
@@ -107,6 +108,7 @@ pub mod op_time;
 mod op_time_memo;
 pub mod program_time;
 pub mod pick;
+pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;

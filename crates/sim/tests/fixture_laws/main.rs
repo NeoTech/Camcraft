@@ -3,6 +3,7 @@
 //! module keeps its own provenance and Gate map.
 
 mod c_axis_fixture;
+mod clearance_7223;
 mod fixture_arc_sagitta;
 mod fixture_mesh;
 mod fixture_mesh_column;

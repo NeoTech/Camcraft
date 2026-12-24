@@ -343,14 +343,14 @@ mod tests {
         let first = Seg::Line(vec![Point2::new(-3.0, 30.0)]);
 
         // Case 1: earlier level opened a narrower lane (radius 2.0, start 2.0 behind e2).
-        let mut b1 = PathBuilder::new(Point3::new(0.0, 0.0, p.clearance_z));
+        let mut b1 = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
         let mut opened = Some(OpenedArc { e2, start: Point2::new(-12.0, 30.0), radius: 2.0, top: 32.5, z: 28.5 });
         wall_arc_to(&mut b1, &eng, &mut opened, e2, 24.5, 28.5, 2, p.retract_z, Some(&first)).expect("wall_arc_to");
         let plunges1 = b1.moves().iter().filter(|mv| mv.kind == MoveKind::Plunge).count();
         assert_eq!(plunges1, 3, "narrower opened lane must pre-step 36.5->32.5->28.5 before 28.5->24.5");
 
         // Case 2: earlier level opened at a shifted e2.
-        let mut b2 = PathBuilder::new(Point3::new(0.0, 0.0, p.clearance_z));
+        let mut b2 = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
         let mut shifted = Some(OpenedArc { e2: Point2::new(-10.0, 20.0), start: Point2::new(-14.0, 20.0), radius: 4.0, top: 32.5, z: 28.5 });
         wall_arc_to(&mut b2, &eng, &mut shifted, e2, 24.5, 28.5, 2, p.retract_z, Some(&first)).expect("wall_arc_to");
         let plunges2 = b2.moves().iter().filter(|mv| mv.kind == MoveKind::Plunge).count();
