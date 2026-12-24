@@ -187,6 +187,7 @@ fn a_shared_folder_that_is_gone_is_named_and_nothing_is_written() {
     let Some(at) = places("gone") else { return };
     let s = with_the_folder_set(&at);
     let fixtures = s.fixture_library_path().expect("a library file");
+    assert!(fixtures.starts_with(&at.root), "the test writes only in its own folder: {}", fixtures.display());
     fixture_library::add_entries(&fixtures, vec![fixture("shared vise")], false).expect("the start state");
     // The drive is not connected: the folder and all in it are not there.
     std::fs::remove_dir_all(&at.root).expect("the folder goes away");

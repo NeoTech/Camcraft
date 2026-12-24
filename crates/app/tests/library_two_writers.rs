@@ -86,8 +86,9 @@ fn two_writers_of_the_fixture_library_keep_both_entries() {
         fixture_library::add_entries(&other, vec![fixture("second PC")], false).expect("the second writer");
     });
     fixture_library::add_entries(&path, vec![fixture("first PC")], false).expect("the first writer");
+    // The fixture file keeps its entries in the order of their names.
     let names: Vec<String> = fixture_library::load(&path).expect("library").into_iter().map(|e| e.name).collect();
-    assert_eq!(names, ["start", "second PC", "first PC"], "both entries are kept");
+    assert_eq!(names, ["first PC", "second PC", "start"], "both entries are kept");
     only_the_library_is_in(path.parent().expect("folder"));
 }
 
