@@ -490,9 +490,10 @@ which lists the files and the refusals. It changes no document.
 `.camtools` files as well as Tormach PathPilot `.csv` tool tables and
 Hurco WinMax `.TCM` libraries. Pass optional `format` (`"auto"`,
 `"camtools"`, `"pathpilot"` or `"hurco"`) and `units` (`"mm"` or
-`"inch"`, defaulting to document units for controller tables). The
-export's `warnings` names each tool that a Hurco `.TCM` file leaves the
-gauge length out for. See
+`"inch"`, defaulting to document units for controller tables). A Hurco
+`.TCM` export refuses a tool whose holder states no gauge length (a drawn
+profile, an imported body, a component stack): export such a tool to
+`.camtools`. See
 [Tools and tool libraries](@/guide/set-up/tools.md#machine-tool-tables-tormach-pathpilot-and-hurco-winmax)
 for field mapping and refusals.
 
