@@ -12,6 +12,7 @@ mod contour_lead_out_depth;
 mod contour_avoid_open_depth;
 mod contour_avoid_ring_depth;
 mod contour_tab_lead_depth;
+mod contour_tab_carried_traverse;
 mod contour_stay_down_closed;
 mod entry_ramp_angle;
 mod equal_steps;

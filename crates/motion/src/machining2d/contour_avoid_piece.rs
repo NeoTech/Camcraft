@@ -32,6 +32,8 @@ pub(super) struct AvoidSink {
     pub blocked_any: bool,
     /// Tool-center cuts already posted, with the Z they reached (#8397).
     pub opened: Opened,
+    /// Whether the previous cut dropped its tabbed lead-out (#8648).
+    pub prev_dropped_out: bool,
 }
 
 impl Default for AvoidSink {
@@ -45,6 +47,7 @@ impl Default for AvoidSink {
             clipped_any: false,
             blocked_any: false,
             opened: Opened::default(),
+            prev_dropped_out: false,
         }
     }
 }
@@ -260,6 +263,7 @@ pub(super) fn push_open_piece(
         // meets the part. Stop the rapid at the cap. A lead that fitted
         // starts out in the air, and keeps the scalar stop.
         let rapid_cap = clipped_rapid_cap(p, &lead, inside);
+        let piece_hop = if sink.prev_dropped_out { hop_z.max(super::tab_leads::carried_safe_z(p)) } else { hop_z };
         let mut lifted = None;
         if !sink.first_entry {
             // #8397: this piece can start, run or end where the levels above
@@ -289,10 +293,11 @@ pub(super) fn push_open_piece(
             let p = lifted.as_ref().unwrap_or(p);
             for (i, pz) in planes.into_iter().enumerate() {
                 let cap = if i == 0 { rapid_cap } else { None };
-                ring_link(b, p, legal_cut, &[&band.plan, &link_leads, prior_z], e2, pz, hop_z, tabbed, &mut sink.lifted, false, Some(arm), cap);
+                ring_link(b, p, legal_cut, &[&band.plan, &link_leads, prior_z], e2, pz, if i == 0 { piece_hop } else { hop_z }, tabbed, &mut sink.lifted, false, Some(arm), cap);
                 push_segs(b, &lead, pz, lf);
                 push_segs(b, &walk, pz, p.feed);
                 push_segs(b, &lead_off, pz, p.feed);
+                sink.prev_dropped_out = false;
             }
         }
 
@@ -300,7 +305,8 @@ pub(super) fn push_open_piece(
             let p = lifted.as_ref().unwrap_or(p);
             let cut_dives = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
             // #6254: the dive into a later piece names its stand-in for `arm`.
-            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm), rapid_cap);
+            let link_hop = if sink.prev_dropped_out { piece_hop } else { hop_z };
+            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, link_hop, tabbed, &mut sink.lifted, false, Some(arm), rapid_cap);
             if rapid_cap.is_none() && b.at().z > lead_top + 1e-9 {
                 guard(b, p, e2, lead_top, p.entry_top(), "the dive onto clipped contour");
                 super::axial_entry::plunge_contour(b, p, e2, lead_top, p.plunge_feed);
@@ -335,6 +341,7 @@ pub(super) fn push_open_piece(
                 uncut: None,
                 rzi: 0,
                 traverse: None,
+                carried_lift: None,
             };
             if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said, &mut None) {
                 if dives.0.to_bits() != z.to_bits() {
@@ -344,6 +351,7 @@ pub(super) fn push_open_piece(
             }
         }
         sink.first_entry = false;
+        sink.prev_dropped_out = false;
         let at = b.at();
         if at.x == e2.x && at.y == e2.y && at.z > z {
             super::lead_ext::push_lead_down(b, &lead, at.z, z, lf);

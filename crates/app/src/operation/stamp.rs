@@ -247,6 +247,7 @@ fn stamp_full(
     super::stamp_7026::write(params, &mut h); // #7026: contour seam arc
     super::stamp_7117::write(params, &mut h); // #7117: tab rides
     super::stamp_8369::write(params, &mut h); // #8369: tab leads
+    super::stamp_8648::write(params, &mut h); // #8648: carried-stock traverse after dropped tabbed leads
     super::stamp_7342::write(params, &mut h); // #7342: lean and shift
     super::stamp_7346::write(params, &mut h); // #7346: contour travel reach
     let stamp_face = matches!(params, OpParams::Face { .. });

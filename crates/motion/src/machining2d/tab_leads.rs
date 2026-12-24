@@ -62,3 +62,29 @@ impl CutLeads {
         ((poly, walk, entry, lead, lead_off), dropped_in, dropped_out)
     }
 }
+
+/// #8648: minimum traverse plane to clear carried stock (and the approach's
+/// feed-start height) after a dropped tabbed-level lead or window hop,
+/// capped at `p.clearance_z`.
+pub(super) fn carried_safe_z(p: &super::contour::ContourParams) -> f64 {
+    let ap = &p.links.approach;
+    let top = p.entry_top();
+    let h = if ap.plunge_height.is_finite() && ap.plunge_height > 0.0 { ap.plunge_height } else { 0.0 };
+    let z = match ap.feed_start.rapid_stop(h, top, p.clearance_z) {
+        Ok(Some(z)) if z.is_finite() => z,
+        _ => top + h,
+    };
+    z.min(p.clearance_z)
+}
+
+/// #8648: `(lift_over_carried, link_hop_z)` when a preceding cut dropped its
+/// lead-out (`prev_dropped_out`) or this cut dropped its lead-in (`dropped_in`).
+pub(super) fn carried_link_hop(
+    hop_z: f64,
+    safe_carried: f64,
+    prev_dropped_out: bool,
+    dropped_in: bool,
+) -> (bool, f64) {
+    let lift = prev_dropped_out || dropped_in;
+    (lift, if lift { hop_z.max(safe_carried) } else { hop_z })
+}
