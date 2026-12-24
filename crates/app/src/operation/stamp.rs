@@ -241,6 +241,7 @@ fn stamp_full(
     super::stamp_8118::write(params, &mut h); // #8118: the finishing march's run ends; the traverse-law salts (#2965 to #3100, #6021), in their old order
     traverse::write(world, setup, params, &mut h);
     super::stamp_8368::write(params, &mut h); // #8368: a 2D Contour's lower-level depth (Keep down ring link, bore-side stand-in dive)
+    super::stamp_8596::write(params, &mut h); // #8596: Keep down ring link on the second level under carried stock
     super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
     super::stamp_6548::write(params, &mut h); // #6548: closed-ring stay-down
     super::stamp_6168::write(params, &mut h); // #6168: Rotary Offset uncut stock
