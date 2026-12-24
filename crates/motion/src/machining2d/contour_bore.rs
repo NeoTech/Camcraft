@@ -180,8 +180,18 @@ pub(super) fn bore_entry(
             }
             let st = a.ramp_start(leg, e2);
             let st = if chord_clears(center, st, e2) { st } else { leg };
+            // #8469: a lower level whose entry is another arm never ramps a
+            // straight chord: the levels above cut only their path, so a
+            // chord across the core cuts two or more stepdowns. It zig-zags
+            // on the lead-in and the ring, its traverse over carried stock
+            // (#8496: up over the leg, across, down the lead-in's start that
+            // every level above cut). The first engagement takes `p.entry`;
+            // a later ring's first level (`prev_z` at clearance) meets its
+            // stock at the top, one stepdown over the chord, and keeps it.
+            let on_path_only = p.entry != Entry3D::Ramp && prev_z < p.clearance_z;
+            let hop = if on_path_only { tz.max((p.entry_top() + a.plunge_height).min(p.clearance_z)) } else { tz };
             let go = |b: &mut PathBuilder, leg: Point2, zf: f64| {
-                if within_angle(st, e2, zf - z, angle) {
+                if !on_path_only && within_angle(st, e2, zf - z, angle) {
                     let cz = b.at().z;
                     if st.x != leg.x || st.y != leg.y {
                         b.push(MoveKind::Rapid, Point3::new(st.x, st.y, cz), None);
@@ -190,13 +200,18 @@ pub(super) fn bore_entry(
                     b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, z), Some(fd));
                     Some((st, None))
                 } else {
-                    zig_segs_onto(b, e2, lead, walk, leg, tz, zf, z, angle, a.ramp_max_len, p.tolerance, fd).then_some((e2, None))
+                    zig_segs_onto(b, e2, lead, walk, leg, hop, zf, z, angle, a.ramp_max_len, p.tolerance, fd).then_some((e2, None))
                 }
             };
-            match lifted(b, ramp_zf, &go) {
-                Some(link) => link,
-                None => sub(b, "the lead-in and ring are too short to ramp at the angle"),
-            }
+            let ramp = |b: &mut PathBuilder| if lower { lifted_or_fed(b, leg, hop, from, ramp_zf, prev_z, pf, go) } else { go(b, leg, ramp_zf).map(|(_, r)| r) };
+            let fit = if on_path_only && hop > b.at().z && (leg.x != e2.x || leg.y != e2.y) {
+                let mut t = b.clone();
+                t.push(MoveKind::Rapid, Point3::new(leg.x, leg.y, hop), None);
+                ramp(&mut t).inspect(|_| *b = t)
+            } else {
+                ramp(b)
+            };
+            fit.unwrap_or_else(|| sub(b, "the lead-in and ring are too short to ramp at the angle"))
         }
         Entry3D::Arc => {
             // The circular ramp onto the lead-in's own first move,

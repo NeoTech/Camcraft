@@ -254,6 +254,7 @@ fn stamp_full(
     super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
     super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
+    super::stamp_8469::write(params, &mut h); // #8469: the Ramp transition on the path
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
