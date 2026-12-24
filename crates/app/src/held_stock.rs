@@ -326,7 +326,7 @@ pub fn box_on_plate(world: &World, declared: Option<&str>, top: f64, tall: f64) 
             h.from
         )));
     }
-    let nothing = || FitRefusal::Refused(format!("nothing of what '{}' leaves stands between the jaws", h.from));
+    let nothing = || FitRefusal::Refused(format!("nothing of {} stands between the jaws", h.words()));
     let (x, y) = h.section((top, top + tall)).map_err(FitRefusal::Refused)?.ok_or_else(nothing)?;
     Ok(boxed(x, y, (all.min.z, all.max.z)))
 }

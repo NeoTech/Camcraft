@@ -174,3 +174,32 @@ fn clamps_on_the_stock_and_an_angle_plate_at_it_can_hold_it() {
         assert!(all.len() == 1 && all[0].level == level, "{gap}: {all:?}");
     }
 }
+
+#[test]
+fn a_tilted_vise_or_chuck_has_the_stock_only_where_it_stands_at_it() {
+    let tilt = |x: f64| Location { rot: quat_from_axis_angle(0, 0.1), ..at(x, 0.0, 0.0) };
+    let p = vise::size("125 mm").expect("125 mm").half_open();
+    let chuck = Accessory::default_of("three_jaw_chuck").expect("chuck");
+    for vise in [true, false] {
+        for (x, held) in [(400.0, true), (0.0, false)] {
+            let mut j = own(false);
+            if vise {
+                j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(tilt(x))).expect("vise"));
+            } else {
+                put(&mut j, &chuck, tilt(x));
+            }
+            let lost = |f: &seat_check::Finding| f.level == Level::Hold && f.text().contains("nothing else holds the stock");
+            let all = seat_check::findings(&j.0);
+            assert_eq!(all.iter().any(lost), held, "{vise} {x}: {all:?}");
+            assert_eq!(all.iter().any(|f| f.text().contains("tilted")), !held, "{vise} {x}: {all:?}");
+        }
+    }
+
+    // A tilted vise far away does not excuse the upright one that lost the stock.
+    let mut j = own(true);
+    hold(&mut j, false);
+    j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(tilt(-400.0))).expect("tilted"));
+    moved(&mut j, 300.0, 0.0, 0.0);
+    let all = holds(&j.0);
+    assert!(all.len() == 2 && all.iter().any(|t| t.contains(&format!("'{VISE}'"))), "{all:?}");
+}

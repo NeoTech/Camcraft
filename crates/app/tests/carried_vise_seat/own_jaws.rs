@@ -87,6 +87,28 @@ fn a_bar_is_measured_in_the_jaws_and_not_in_the_bore() {
 }
 
 #[test]
+fn a_shoulder_that_cannot_go_into_the_bore_stands_on_its_seat() {
+    // A 20 mm tail in the 40 mm bore. A shoulder of 60 mm stops at the face; one of 40 mm goes in.
+    for (d, up, held) in [(60.0, 0.0, false), (60.0, 2.0, true), (60.0, 9.0, true), (40.0, 9.0, false)] {
+        let mut j = own(false);
+        let r = 0.5 * d;
+        let mesh = turned(&[(0.0, up - 45.0), (10.0, up - 45.0), (10.0, up), (r, up), (r, up + 40.0), (0.0, up + 40.0)]);
+        j.1.execute(&j.0, ImportModel::from_mesh("billet", mesh));
+        stock(&mut j, StockShape::FromModel { source: "billet".into() }, 0.0);
+        j.1.execute(&j.0, SetStockSourceOnly::new(&j.0, true).expect("raw stock"));
+        chuck(&mut j, "three_jaw_chuck", d, Grip::Outside);
+        op(&j.0, &mut j.1, "Top", SrcRef::Stock, face(up + 39.0));
+        if held {
+            held_by(&j, &format!("{up:.3} mm over its seat"));
+            let name = seat_check::findings(&j.0).into_iter().find(|f| f.level == Level::Hold).expect("a hold").fixture;
+            j.1.execute(&j.0, SeatFixture::new(&j.0, &name).expect("seats"));
+            assert!((pose(&j.0, &name).z - up).abs() < 0.01, "{:?}", pose(&j.0, &name));
+        }
+        assert!(holds(&j.0).is_empty(), "{d} {up}: {:?}", holds(&j.0));
+    }
+}
+
+#[test]
 fn jaws_that_cannot_be_closed_on_the_stock_are_measured_as_they_stand() {
     let flat = StockShape::Box { dx: 40.0, dy: 20.0, dz: 40.0 };
     let round = |diameter: f64| StockShape::Cylinder { diameter, height: 40.0 };
@@ -166,4 +188,44 @@ fn a_fixture_that_was_not_judged_is_not_called_seated() {
     import(&mut j, "My vise", Point3::new(-50.0, -50.0, -30.0), Point3::new(50.0, 50.0, 0.0));
     let why = SeatFixture::new(&j.0, "My vise").err().expect("refused").to_string();
     assert!(why.contains("does not know the seat"), "{why}");
+}
+
+#[test]
+fn a_bar_wider_than_the_bore_is_measured_at_its_end() {
+    for (kind, z) in [("three_jaw_chuck", -0.03), ("three_jaw_chuck", -5.0), ("four_jaw_chuck", -5.0)] {
+        let mut j = own(false);
+        bar(&mut j, 60.0, 40.0, at(0.0, 0.0, z));
+        chuck(&mut j, kind, 60.0, Grip::Outside);
+        op(&j.0, &mut j.1, "Top", SrcRef::Stock, face(z + 39.0));
+        held_by(&j, &format!("reaches {:.3} mm under its seat", -z));
+    }
+}
+
+#[test]
+fn a_spare_chuck_is_quiet_beside_what_has_the_stock() {
+    let three = Accessory::default_of("three_jaw_chuck").expect("chuck");
+    // The chuck before the vise in the list, and after it.
+    for first in [true, false] {
+        let mut j = own(true);
+        if first {
+            put(&mut j, &three, at(400.0, 0.0, 0.0));
+        }
+        hold(&mut j, false);
+        if !first {
+            put(&mut j, &three, at(400.0, 0.0, 0.0));
+        }
+        top_face(&mut j);
+        assert!(holds(&j.0).is_empty() && said(&j.0).is_empty(), "{:?}", seat_check::findings(&j.0));
+        // The stock leaves the vise too: then the two do not excuse each other.
+        moved(&mut j, 0.0, 300.0, 0.0);
+        assert!(!holds(&j.0).is_empty(), "{:?}", seat_check::findings(&j.0));
+    }
+    // An imported fixture at the stock can have it: a warning. Far from it, a hold.
+    for (x, held) in [(32.0, false), (150.0, true)] {
+        let mut j = own(false);
+        put(&mut j, &three, at(400.0, 0.0, 0.0));
+        import(&mut j, "My vise", Point3::new(x, -20.0, 0.0), Point3::new(x + 40.0, 20.0, 20.0));
+        assert_eq!(holds(&j.0).is_empty(), !held, "{:?}", seat_check::findings(&j.0));
+        assert_eq!(said(&j.0).iter().any(|t| t.contains("'My vise' can hold the stock")), !held, "{:?}", said(&j.0));
+    }
 }

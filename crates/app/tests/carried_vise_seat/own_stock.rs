@@ -5,6 +5,8 @@
 
 use super::*;
 
+use camcraft_app::commands::MoveFixture;
+
 pub(super) type Job = (World, History);
 
 pub(super) const VISE: &str = "Vise 125 mm";
@@ -207,9 +209,14 @@ fn an_imported_fixture_and_a_tilted_vise_do_not_hold_an_own_stock() {
 
     let mut j = own(true);
     let p = low_vise(12.0).with_opening(53.72);
-    // Clear of the block: steel in the stock holds, tilted or not.
+    // Under the block and at it: steel in the stock holds, tilted or not, and so does a
+    // vise that is not at the stock (`own_moved`).
     let tilted = Location { pos: Point3::new(0.0, 26.86, -90.0), rot: camcraft_app::geometry::quat_from_axis_angle(0, 0.2) };
     j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(tilted)).expect("vise"));
+    let name = seat_check::findings(&j.0)[0].fixture.clone();
+    let high = model::entity_world_aabb(&j.0, &model::find_by_name(&j.0, &name).expect("vise")).expect("box").max.z;
+    let to = Location { pos: Point3::new(0.0, 26.86, -90.0 - high), ..tilted };
+    j.1.execute(&j.0, MoveFixture::new(&j.0, &name, to).expect("up to the block"));
     let all = seat_check::findings(&j.0);
     assert!(all.len() == 1 && all[0].level == Level::Unchecked && all[0].text().contains("tilted"), "{all:?}");
 }

@@ -4,6 +4,8 @@
 //!
 //! - **Only when nothing has the stock.** A vise, a chuck or a mod vise that has it, and
 //!   a known top under it, keep their own rules. A spare vise beside them is a note.
+//! - **A fixture has the stock only where the stock is measured at it.** A tilted vise or
+//!   chuck is not judged, so it must touch the stock to count.
 //! - **An imported or drawn fixture, a strap clamp, a step block, or a plate that is not
 //!   level, that can have it** makes this a warning: the document does not know what it
 //!   holds.
@@ -25,7 +27,7 @@ fn grown(r: Range) -> Range {
 }
 
 /// Does the box of `t` come to the stock, or touch it?
-fn meets(s: &Scene, t: &Steel) -> bool {
+pub(super) fn meets(s: &Scene, t: &Steel) -> bool {
     let level = t.solid.is_some_and(|b| b.min.z <= s.all.max.z + NEAR && b.max.z >= s.all.min.z - NEAR);
     level && t.footprint().is_some_and(|(plan, f)| s.held.heights(&plan, (grown(f.0), grown(f.1))).is_some())
 }
@@ -59,12 +61,20 @@ fn beside(s: &Scene, t: &Steel) -> f64 {
 pub(super) fn perhaps(s: &Scene) -> Option<&Steel> {
     let can = |t: &&Steel| {
         let clamp = matches!(t.def.accessory, Some(Accessory::StrapClamp { .. }));
-        if is_plain(&t.def) || clamp || angle_plate(t) {
-            return meets(s, t);
-        }
-        carriers::carry(&t.def) == carriers::Carry::Unknown && carriers::under_the_piece(s, t)
+        let step = carriers::carry(&t.def) == carriers::Carry::Unknown && carriers::under_the_piece(s, t);
+        (is_plain(&t.def) || clamp || angle_plate(t) || step) && meets(s, t)
     };
     s.tagged.iter().find(can)
+}
+
+/// The words of a warning where `o` can have the stock that a fixture lost.
+pub(super) fn can_hold(what: &str, o: &Steel) -> String {
+    format!("{what}. '{}' can hold the stock, but the document does not know its seat. Check what holds the stock", o.name)
+}
+
+/// Does the stock lie on the known top of `t`, with no gap?
+pub(super) fn lies_on(s: &Scene, t: &Steel) -> bool {
+    carriers::under_the_piece(s, t) && carriers::gap_over_top(s, t).is_some_and(|(_, gap)| gap.abs() <= s.held.tol)
 }
 
 /// Is it a plate that is not level? The stock can be bolted to it as to a wall.
@@ -77,10 +87,7 @@ fn angle_plate(t: &Steel) -> bool {
 pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
     // A known top under it that touches it, or that holds the post for its gap.
     let under = |t: &Steel| carriers::has_top(&t.def) && carriers::under_the_piece(s, t);
-    let known = |t: &Steel| {
-        let touches = carriers::gap_over_top(s, t).is_some_and(|(_, gap)| gap.abs() <= s.held.tol);
-        under(t) && (touches || out.iter().any(|f| f.fixture == t.name && f.level == Level::Hold))
-    };
+    let known = |t: &Steel| lies_on(s, t) || (under(t) && out.iter().any(|f| f.fixture == t.name && f.level == Level::Hold));
     if !holders.is_empty() || s.tagged.iter().any(known) {
         return;
     }
@@ -94,7 +101,8 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
             continue;
         }
         out.retain(|f| f.fixture != t.name);
-        let place = if t.def.vise.is_some() { "between its jaws" } else { "on it" };
+        let chuck = t.def.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck);
+        let place = if t.def.vise.is_some() || chuck { "between its jaws" } else { "on it" };
         let mut what = format!("the stock does not stand {place}");
         let far = beside(s, t);
         if far > TOL {
@@ -105,7 +113,7 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
             f.what = "it is not level and stands at the stock: the stock can be bolted to it, but its seat is not checked. Check what holds the stock".into();
             (f.level, f.kind) = (Level::Unchecked, NOT_CHECKED);
         } else if let Some(o) = perhaps {
-            f.what = format!("{what}. '{}' can hold the stock, but the document does not know its seat. Check what holds the stock", o.name);
+            f.what = can_hold(&what, o);
             (f.level, f.kind) = (Level::Unchecked, NOT_CHECKED);
         } else {
             f.what = format!("{what}, and nothing else holds the stock");

@@ -139,7 +139,7 @@ pub(crate) fn box_at(a: &Accessory, h: &crate::held_stock::Held, low: f64) -> Re
     let deep = hold_length(a).ok_or_else(|| format!("only a lathe chuck fits to the stock, not a {}", a.label()))?;
     let all = h.whole()?;
     let z = (low, low + deep);
-    let (x, y) = h.section(z)?.ok_or_else(|| format!("nothing of what '{}' leaves stands in the chuck", h.from))?;
+    let (x, y) = h.section(z)?.ok_or_else(|| format!("nothing of {} stands in the chuck", h.words()))?;
     Ok(boxed(x, y, (all.min.z, all.max.z)))
 }
 

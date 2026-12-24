@@ -5,7 +5,7 @@
 use super::{Finding, Scene, Steel, Step};
 use crate::accessory::{Accessory, chuck};
 use crate::geometry::{Point3, transform_point};
-use crate::held_stock::{Plan, boxed};
+use crate::held_stock::{Plan, TOL, boxed};
 use crate::modvise::{JawParams, JawSide, reach};
 use crate::plate::PlateDef;
 use crate::schema::Location;
@@ -56,16 +56,59 @@ fn worst_jaw(s: &Scene, a: &Accessory, at: Point3, rot: [f64; 4], low: f64) -> O
     gaps.collect::<Option<Vec<f64>>>()?.into_iter().max_by(|a, b| a.abs().total_cmp(&b.abs()))
 }
 
-/// Does all of the stock that is under the seat of chuck `c` fit in its bore?
-fn through_the_bore(s: &Scene, c: &Steel, a: &Accessory) -> bool {
+/// How high the end of the work stands over the seat of chuck `a`. A bar runs on through
+/// the bore, so only what is wider than the bore can come to the seat: the lowest such
+/// height up to the top of the jaws. With none there, the end says nothing: 0.
+fn over_its_seat(s: &Scene, c: &Steel, a: &Accessory) -> f64 {
+    let (at, seat, low) = (c.at.pos, c.at.pos.z + chuck::seat_over_frame(a), s.all.min.z);
     let bore = match a {
         Accessory::ThreeJawChuck(k) | Accessory::FourJawChuck(k) => k.bore_diameter,
         Accessory::ColletChuck(k) => k.collet_bore,
-        _ => return false,
+        _ => return low - seat,
     };
-    let (at, r) = (c.at.pos, 0.5 * bore + s.held.tol);
-    let under = s.held.section((s.all.min.z, at.z + chuck::seat_over_frame(a)));
-    under.ok().flatten().is_some_and(|(x, y)| (at.x - x.0).max(x.1 - at.x) <= r && (at.y - y.0).max(y.1 - at.y) <= r)
+    let top = seat + chuck::hold_length(a).unwrap_or(0.0);
+    if !s.held.is_own() || low >= seat {
+        return low - seat;
+    }
+    let r = 0.5 * bore + s.held.tol;
+    let in_the_bore = |z: f64| match s.held.section((low, z)) {
+        Ok(Some((x, y))) => (at.x - x.0).max(x.1 - at.x) <= r && (at.y - y.0).max(y.1 - at.y) <= r,
+        Ok(None) => true,
+        Err(_) => false,
+    };
+    if in_the_bore(top) {
+        return 0.0;
+    }
+    let (mut fits, mut wide) = (low, top);
+    for _ in 0..24 {
+        let mid = 0.5 * (fits + wide);
+        if in_the_bore(mid) { fits = mid } else { wide = mid }
+    }
+    // A section leaves out a film at its ends (`held_stock`).
+    (fits - TOL).max(low) - seat
+}
+
+/// Has the stock left the jaws of chuck `c`, as they stand now? Not where that cannot
+/// be read, or where the chuck is tilted.
+pub(super) fn left_the_jaws(s: &Scene, c: &Steel, a: &Accessory) -> bool {
+    let (Some(plan), Some(deep)) = (Plan::of(&c.at), chuck::hold_length(a)) else { return false };
+    let (low, on) = (c.at.pos.z + chuck::seat_over_frame(a), around(0.0, grip_of(a)));
+    match s.held.faces(&plan, (low, low + deep), on) {
+        Ok(Some(face)) => face.1.min(on.1) - face.0.max(on.0) <= TOL,
+        Ok(None) => true,
+        Err(_) => false,
+    }
+}
+
+/// Do all mod vise blocks on plate `t` stand beside the stock, as they stand now?
+pub(super) fn left_the_blocks(s: &Scene, t: &Steel) -> bool {
+    Plan::of(&t.at).is_some() && blocks_on(s, t).iter().all(|(o, j)| block_gap(s, j, &o.at).is_none())
+}
+
+/// The mod vise blocks on plate `t`.
+fn blocks_on<'a>(s: &'a Scene, t: &Steel) -> Vec<(&'a Steel, &'a JawParams)> {
+    let on = s.tagged.iter().filter(|o| o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name));
+    on.filter_map(|o| o.def.mod_jaw.as_ref().map(|j| (o, j))).collect()
 }
 
 /// Is there stock in the jaws of chuck `a` with its seat at `at` and the height `low`?
@@ -105,9 +148,7 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
         f.what = TILTED.into();
         return vec![s.unjudged(f)];
     }
-    let up = s.all.min.z - (c.at.pos.z + chuck::seat_over_frame(a));
-    // A bar runs on through the bore: then its end says nothing about the seat.
-    let up = if s.held.is_own() && up < 0.0 && through_the_bore(s, c, a) { 0.0 } else { up };
+    let up = over_its_seat(s, c, a);
     let mut what = Vec::new();
     if up.abs() > s.held.tol {
         what.push(gap_words(&s.held.words(), up, "its seat"));
@@ -183,12 +224,7 @@ fn block_gap(s: &Scene, j: &JawParams, at: &Location) -> Option<f64> {
 /// The finding on plate `t` with mod vise blocks: its top under the stock,
 /// and the faces of the blocks. `held`: a vise or a chuck has the stock.
 pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef, held: bool) -> Option<Finding> {
-    let jaws: Vec<(&Steel, &JawParams)> = s
-        .tagged
-        .iter()
-        .filter(|o| o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name))
-        .filter_map(|o| o.def.mod_jaw.as_ref().map(|j| (o, j)))
-        .collect();
+    let jaws = blocks_on(s, t);
     let mut f = s.hold(&t.name);
     if Plan::of(&t.at).is_none() {
         f.what = TILTED.into();
@@ -242,8 +278,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef, held: bool) -> Opti
         what.push("no mod vise block on it stands in front of the stock".into());
         f.refusal = Some("place the pair again".into());
         if let Some(o) = super::beside::perhaps(s).filter(|_| up == 0.0) {
-            let what = format!("{}. '{}' can hold the stock, but the document does not know its seat. Check what holds the stock", what.join(", "), o.name);
-            return Some(s.unchecked(&t.name, what));
+            return Some(s.unchecked(&t.name, super::beside::can_hold(&what.join(", "), o)));
         }
     } else if let ([name], 2) = (beside.as_slice(), jaws.len()) {
         what.push(format!("the block '{name}' does not stand in front of the stock"));
