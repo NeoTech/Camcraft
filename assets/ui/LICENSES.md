@@ -34,7 +34,7 @@ source-form distributions.
     OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
     USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-## Original artwork (assets/ui/svg/*.svg except act-report.svg (the Tabler `banner` glyph, in the Tabler section below), and the PNG rasterised from each: the op-*, tool-*, tree-*, badge-* and act-* glyphs)
+## Original artwork (assets/ui/svg/*.svg except act-report.svg (the Tabler `banner` glyph, in the Tabler section below), and the PNG rasterised from each: the op-*, tool-*, tree-*, badge-* and act-* glyphs, plus the migrated Setup chrome glyphs)
 
 These glyphs are our own drawings. Each has an SVG master in
 assets/ui/svg/, rasterised to its 32 px PNG by `cargo xtask icons`, drawn
@@ -44,10 +44,14 @@ operation does - a cutter and its path; the tool kinds (`tool-*`, #661
 slice 2) from each cutter's silhouette; the browser's setup rows
 (`tree-*`), the operation status badges (`badge-*`) and the CamCraft
 actions (`act-*`, except `act-report`: the Tabler `banner` glyph below). They replace the earlier original PNGs (post, sim,
-fixture, debug-info and the operation originals) and the Tabler glyphs
-that stood in for the stock, model, work offset, generate, frame-all and
-eye rows (box-model, cube, transform, player-play, maximize, eye,
-eye-off). Nothing in them is taken or adapted from HSMWorks, Fusion,
+fixture, debug-info and the operation originals). The semantic Setup
+chrome drawings are `file-plus` (New), `folder-open` (Open), `file-import`
+(Model import), `device-floppy` (Save), `arrow-back-up` (Undo),
+`arrow-forward-up` (Redo), `tools` (Tools), `view-panels` (Panels) and
+`view-theme` (Theme). These replace the Tabler glyphs that stood in for
+the stock, model, work offset, generate, frame-all and eye rows
+(box-model, cube, transform, player-play, maximize, eye, eye-off).
+Nothing in them is taken or adapted from HSMWorks, Fusion,
 SolidCraft or any other product's icons. AGENTS.md's "operation-specific
 glyphs are drawn original when no generic set fits"; public-domain
 subjects, our renderings; no license notice owed, and they are not part of
@@ -59,7 +63,7 @@ material. The Rotary Guided glyph (`op-rotary-guided`, #6463) joins it
 too: drawn original for the guided passes, on the same grid, no vendor
 material.
 
-## Tabler Icons (file-plus, folder-open, file-import, device-floppy, arrow-back-up, arrow-forward-up, trash, tools PNGs, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs; the chevron-down and chevron-right geometry, as SVG source in crates/ui/src/egui_app/layout/kit_icons.rs)
+## Tabler Icons (trash PNG, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs or its consumers; the chevron-down and chevron-right geometry, as SVG source in crates/ui/src/egui_app/layout/kit_icons.rs)
 
 Outline glyphs from Tabler Icons (https://tabler-icons.io), version 3.49.0,
 MIT (below): recolored to white at load; shapes otherwise unmodified.

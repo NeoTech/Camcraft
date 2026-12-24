@@ -99,7 +99,13 @@ pub(super) fn section_drop(ui: &mut Ui, state: &mut State, pal: &Tokens, base: e
                         crate::egui_app::icons::IconSet::from_ctx(ui.ctx()),
                         camcraft_app::operation::KindInfo::ALL.get(i),
                     )
-                    && let Some(tex) = set.texture(crate::egui_app::op_icons::op_icon(info.ty))
+                    && let Some(image) = set.paint(
+                        ui.ctx(),
+                        crate::egui_app::op_icons::op_icon(info.ty),
+                        g.icon_px,
+                        crate::egui_app::icons::IconPaint::choose(en, ink),
+                        false,
+                    )
                 {
                     text_x = g.icon_text_x;
                     let icon_rect = Rect::from_center_size(
@@ -107,10 +113,10 @@ pub(super) fn section_drop(ui: &mut Ui, state: &mut State, pal: &Tokens, base: e
                         Vec2::splat(g.icon_px),
                     );
                     p.image(
-                        tex.id(),
+                        image.texture.id(),
                         icon_rect,
                         egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
-                        ink,
+                        image.tint,
                     );
                 }
                 p.text(

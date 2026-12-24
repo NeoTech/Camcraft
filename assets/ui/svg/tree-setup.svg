@@ -1,4 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
   <title>Setup</title>
-  <path d="M8.25 3.75H6A1.5 1.5 0 0 0 4.5 5.25V19.5A1.5 1.5 0 0 0 6 21H18A1.5 1.5 0 0 0 19.5 19.5V5.25A1.5 1.5 0 0 0 18 3.75H15.75"/><rect x="8.25" y="2.25" width="7.5" height="3" rx="0.75"/><path stroke-width="1.5" d="M8.25 17.25V11.25M8.25 17.25H14.25"/><circle fill="currentColor" stroke="none" cx="8.25" cy="17.25" r="1.5"/>
+  <path data-role="face-light" d="M5 5.2H19V20.5H5Z" />
+  <path data-role="face-mid" d="M8.8 3.3H15.2V6.3H8.8Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M8.8 4.8H5V20.5H19V4.8H15.2" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M8.8 3.3H15.2V6.3H8.8Z" />
+  <path data-role="action" stroke="currentColor" stroke-width="1.875" stroke-linecap="round" stroke-linejoin="round" d="M9 10.2V16.5H15.3" />
+  <path data-role="accent" data-accent="machining" d="M7.4 14.9H10.6V18.1H7.4Z" />
 </svg>

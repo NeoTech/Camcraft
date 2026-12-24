@@ -30,6 +30,8 @@ pub(crate) struct OnDisk {
     pub(crate) theme: Option<ThemeOnDisk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) color_vision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) icon_appearance: Option<String>,
     /// #889: written only when false (holders left out of an import).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) import_tool_holders: Option<bool>,

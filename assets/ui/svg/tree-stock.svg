@@ -1,4 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <title>Stock</title>
-  <path d="M3 9L8 4H21V16L16 21H3Z"/><path d="M3 9H16V21M16 9L21 4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>Stock (3D)</title>
+  <path data-role="face-light" d="M12 3.3L20.14 8L12 12.7L3.86 8Z" />
+  <path data-role="face-mid" d="M3.86 8L12 12.7L12 20.7L3.86 16Z" />
+  <path data-role="face-dark" d="M12 12.7L20.14 8L20.14 16L12 20.7Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M12 3.3L20.14 8L20.14 16L12 20.7L3.86 16L3.86 8Z" />
+  <path data-role="geometry" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M3.86 8L12 12.7L20.14 8M12 12.7L12 20.7" />
 </svg>

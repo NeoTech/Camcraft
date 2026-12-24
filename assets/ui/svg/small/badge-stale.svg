@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>Stale, small</title>
+  <defs>
+    <mask id="cc-badge-stale-small-mark" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+      <rect x="0" y="0" width="24" height="24" fill="white" />
+      <path stroke="black" stroke-width="3.75" stroke-linecap="round" stroke-linejoin="round" d="M11.8 6.2V12.2H17.4" />
+    </mask>
+  </defs>
+  <circle data-role="status" stroke="currentColor" stroke-width="1.875" stroke-linecap="round" stroke-linejoin="round" fill="currentColor" cx="12" cy="12" r="8.75" mask="url(#cc-badge-stale-small-mark)" />
+</svg>

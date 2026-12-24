@@ -134,6 +134,7 @@ impl State {
             recent_store: None,
             view_store: None,
             prefs_store: None,
+            icon_appearance: camcraft_app::prefs::IconAppearance::Colour,
             session_prefs: camcraft_app::prefs::SessionPrefs::default(),
             prefs_save_failure: None,
             import_tool_holders: true,

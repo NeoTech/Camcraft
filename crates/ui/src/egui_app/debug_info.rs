@@ -10,7 +10,7 @@ use egui::{Button, Image, Response, RichText, Ui, Vec2};
 
 use camcraft_app::{machine, model, operation, setup, units};
 
-use super::icons::{Icon, IconSet};
+use super::icons::{Icon, IconPaint, IconSet};
 use super::report_scrub::{self, file_name_only};
 use crate::build_info;
 use crate::state::State;
@@ -18,12 +18,12 @@ use crate::state::State;
 /// The status strip's door: the glyph at the strip's 16 px when the icon
 /// set is up, the words when it is not. Both answer to "Debug info".
 pub(super) fn button(ui: &mut Ui, icons: Option<&IconSet>) -> Response {
-    let resp = match icons.and_then(|s| s.texture(Icon::DebugInfo)) {
+    let paint = IconPaint::choose(ui.is_enabled(), ui.visuals().text_color());
+    let resp = match icons.and_then(|s| s.paint(ui.ctx(), Icon::DebugInfo, 16.0, paint, false)) {
         // The glyph is white at load; tint it with the body ink (as the
         // ribbon cells do) so it reads on the light theme too.
-        Some(tex) => {
-            let ink = ui.visuals().text_color();
-            let glyph = Image::new(tex).fit_to_exact_size(Vec2::splat(16.0)).tint(ink);
+        Some(image) => {
+            let glyph = Image::new(&image.texture).fit_to_exact_size(Vec2::splat(16.0)).tint(image.tint);
             ui.add(Button::image(glyph).frame(false)).on_hover_text("Debug info")
         }
         None => ui.small_button("Debug info"),

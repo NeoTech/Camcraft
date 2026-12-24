@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --cc-bg: #f4f5f7;
+  --cc-surface: #ffffff;
+  --cc-surface-soft: #e8ebf0;
+  --cc-border: #aab2bf;
+  --cc-text: #202631;
+  --cc-muted: #526071;
+  --cc-link: #1d4ed8;
+  --proof-dark: #1e2026;
+  --proof-light: #f4f5f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cc-bg: #20242b;
+    --cc-surface: #2a3039;
+    --cc-surface-soft: #353d48;
+    --cc-border: #657080;
+    --cc-text: #eef2f7;
+    --cc-muted: #c4ccd6;
+    --cc-link: #7db4ff;
+  }
+}
+body {
+  margin: 0;
+  padding: 24px;
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font: 1rem/1.45 "Segoe UI", sans-serif;
+}
+main { max-width: 1400px; margin: auto; }
+header, article {
+  border: 1px solid var(--cc-border);
+  border-radius: 12px;
+  background: var(--cc-surface);
+  padding: 16px;
+}
+h1, h2, h3 { margin: 0; }
+h2 { margin-top: 24px; }
+h3 { margin-bottom: 8px; font-size: 0.9rem; }
+a { color: var(--cc-link); }
+nav { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
+code { font-family: Consolas, "Courier New", monospace; }
+small, .eyebrow { color: var(--cc-muted); }
+.eyebrow { margin: 0 0 4px; }
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-surface);
+}
+.overlays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(218px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.overlays .sample {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 4px;
+  border-radius: 8px;
+}
+.scroll {
+  overflow: auto;
+  border: 1px solid var(--cc-border);
+  border-radius: 12px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  background: var(--cc-surface);
+}
+th, td {
+  border-bottom: 1px solid var(--cc-border);
+  padding: 4px 8px;
+  text-align: left;
+}
+thead, .group { background: var(--cc-surface-soft); }
+td.sample { min-width: 24px; text-align: center; }
+.sample img { vertical-align: middle; }
+.mode-0, .mode-1 { background: var(--proof-dark); color: var(--proof-light); }
+.mode-2, .mode-3 { background: var(--proof-light); color: var(--proof-dark); }
+main:has(#grey:checked) :is(.mode-1,.mode-3) img { filter: grayscale(1); }
+</style>
+</head>
+<body><main>
+<header>
+  <p class="eyebrow">CamCraft semantic icon proof</p>
+  <h1>{{title}} &mdash; {{count}} colour slots</h1>
+  <nav aria-label="Icon deliverables">
+    <a href="icon-review.html">Review sheet</a>
+    <a href="icon-map.html">Icon map</a>
+    <a href="icon-review.png">PNG contact sheet</a>
+  </nav>
+</header>
+{{body}}
+</main></body>
+</html>

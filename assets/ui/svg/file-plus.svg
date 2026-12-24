@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <title>New Project</title>
+  <defs>
+    <mask id="cc-chrome-new-plus" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+      <rect x="0" y="0" width="24" height="24" fill="white" />
+      <circle cx="17" cy="17" r="4.6" fill="black" />
+    </mask>
+  </defs>
+  <g mask="url(#cc-chrome-new-plus)">
+    <path data-role="face-mid" d="M5 3.5H14L18.5 8V20.5H5Z" />
+    <path data-role="face-dark" d="M14 3.5V8H18.5Z" />
+    <path data-role="geometry" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M5 3.5H14L18.5 8V20.5H5ZM14 3.5V8H18.5" />
+  </g>
+  <path data-role="action" stroke="currentColor" stroke-width="1.875" stroke-linecap="round" stroke-linejoin="round" d="M17 14V20M14 17H20" />
+</svg>

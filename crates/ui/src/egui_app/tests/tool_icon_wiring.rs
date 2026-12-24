@@ -67,8 +67,12 @@ fn painted_textures(h: &Harness<'static, ShellUi>) -> Vec<egui::TextureId> {
 /// The texture id and accessible name of a kind's glyph in the icon set.
 fn kind_icon(h: &Harness<'static, ShellUi>, k: camcraft_app::tools::ToolKind) -> (egui::TextureId, String) {
     let set = IconSet::from_ctx(&h.ctx).expect("the icon set is up after the first frame");
-    let tex = set.texture(tool_icon(k)).expect("the kind's glyph decoded");
-    (tex.id(), tex.name())
+    let icon = tool_icon(k);
+    let paint = crate::egui_app::icons::IconPaint::choose(true, egui::Color32::WHITE);
+    let image = set
+        .paint(&h.ctx, icon, 16.0, paint, false)
+        .expect("the kind's glyph decoded");
+    (image.texture.id(), icon.name().to_owned())
 }
 
 /// Whether `row`'s horizontal container carries an `Image` labelled for `want`
