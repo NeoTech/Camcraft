@@ -7,8 +7,8 @@
 //! generate/v2/contour), app::posting (posting_review).
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, DxfOptions, EditOperationParams, GenerateOperation, History, ImportDxf, ImportModel, SetOperationDoNotTouch, SetStock, SetWcsOrigin};
-use camcraft_app::links::{Compensation, Link};
+use camcraft_app::commands::{AddTool, CreateOperation, DxfOptions, EditOperationParams, GenerateOperation, History, ImportDxf, ImportModel, SetOperationDoNotTouch, SetStock};
+use camcraft_app::links::Compensation;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machining2d::{PassStart, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
@@ -216,7 +216,7 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
             }
         };
     }
-    let cases: [(Edit, &str); 13] = [
+    let cases: [(Edit, &str); 12] = [
         (set!(entry, Entry3D::Plunge), "enters by a helix only"),
         (set!(entry, Entry3D::Ramp), "enters by a helix only"),
         (set!(climb, false), "conventional milling"),
@@ -233,7 +233,7 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
             },
             "helix pitch",
         ),
-        // #7797 review: each link setting that V2 does not plan (`supported_links`).
+        // #7797 review: each link setting that V2 does not plan (`supported_approach`, `links::supported`).
         (
             |p| {
                 if let OpParams::Pocket { links, .. } = p {
@@ -241,14 +241,6 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
                 }
             },
             "cutter compensation",
-        ),
-        (
-            |p| {
-                if let OpParams::Pocket { links, .. } = p {
-                    links.level = Link::KeepDown;
-                }
-            },
-            "keep-down link between levels",
         ),
         (
             |p| {
@@ -291,26 +283,15 @@ pub(super) fn planned(world: &World) -> bool {
     Planner { env: None, v2: true }.plans_v2(&model::operation_of(world, &e).expect("operation").params)
 }
 
+#[path = "planner_compare_pocket_frames.rs"]
+mod frames;
+
 /// The path of the old planner, after the V2 refusal: it plans the job, so
 /// that the refusal is the refusal of the option and of nothing else.
 fn v1(world: &World, h: &mut History) {
     set_planner_choice(world, false);
     h.execute(world, GenerateOperation::new(world, OP).expect("the old planner plans it"));
     assert!(cached(world).is_some_and(|p| !p.moves.is_empty()), "the old planner cuts");
-}
-
-/// #7797 review: a rotated WCS is refused by name (the Pocket's own check,
-/// since the Contour plans one, #7781); the old planner plans the same job.
-#[test]
-fn v2_pocket_refuses_a_rotated_wcs_by_name() {
-    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let (world, mut h) = job(0.0, TOP, |_| {});
-    let half = 15.0_f64.to_radians();
-    let at = Location { pos: Point3::new(10.0, 5.0, 0.0), rot: [0.0, 0.0, half.sin(), half.cos()] };
-    h.execute(&world, SetWcsOrigin::new(&world, at).expect("wcs"));
-    let e = v2(&world, &mut h).expect_err("a rotated WCS");
-    assert!(e.contains("V2 pocket") && e.contains("does not plan a rotated WCS"), "{e}");
-    v1(&world, &mut h);
 }
 
 /// #7797 review: a 'Do not touch' item is refused by name, never planned over.

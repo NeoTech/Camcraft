@@ -8,7 +8,7 @@
 //! app::posting (posting_review).
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetWcsOrigin};
 use camcraft_app::geometry::Point3;
 use camcraft_app::machining2d::{AdaptiveMethod, PassStart};
 use camcraft_app::machining3d::Entry3D;
@@ -173,4 +173,17 @@ fn v2_adaptive_refuses_a_dxf_sketch_source_by_name() {
         (*stepdown, *helix_radius, *optimal_load) = (2.5, 1.5, LOAD);
     }
     super::pocket::refuses_a_dxf_sketch_source(p, "V2 adaptive");
+}
+
+/// #7797 review: a rotated WCS is refused by name. 2D Pocket plans one since
+/// #7796; 2D Adaptive does not yet (#7802).
+#[test]
+fn v2_adaptive_refuses_a_rotated_wcs_by_name() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (world, mut h) = job(0.0, TOP, |_| {});
+    let half = 15.0_f64.to_radians();
+    let at = Location { pos: Point3::new(10.0, 5.0, 0.0), rot: [0.0, 0.0, half.sin(), half.cos()] };
+    h.execute(&world, SetWcsOrigin::new(&world, at).expect("wcs"));
+    let e = v2(&world, &mut h).expect_err("a rotated WCS");
+    assert!(e.contains("V2 adaptive") && e.contains("does not plan a rotated WCS"), "{e}");
 }

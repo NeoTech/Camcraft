@@ -22,7 +22,7 @@ use super::face::GenError;
 use super::kernel_region::selection_of_area;
 use super::pocket::PocketParams;
 use super::pocket_strategy::PocketStrategy;
-use super::v2_links::supported_links;
+use super::v2_links::supported_approach;
 use super::v2_shared::{Solid, exit_at, finish_steps, flat, named, refused};
 use crate::cl::Toolpath;
 use crate::entry::Entry3D;
@@ -53,7 +53,7 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
         plunge_feed: _,
         climb,
         strategy: _,
-        // The hop plane between passes: V2 makes no hop.
+        // The hop plane of the retract link (`links::relink`).
         retract_z: _,
         entry,
         helix_radius: _,
@@ -80,7 +80,8 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     if links.helix_pitch != 0.0 {
         return Err(refuse("does not plan a helix pitch yet: set it to 0 and use the ramp angle"));
     }
-    supported_links(links).map_err(refuse)
+    supported_approach(links).map_err(refuse)?;
+    links::supported(links).map_err(refuse)
 }
 
 /// True when no setting of `p` alone is refused: the checks of [`supported`]
@@ -244,10 +245,13 @@ pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief)
     let plans: Vec<LevelPlan<'_>> = levels.iter().map(|(plan, plane)| LevelPlan { plan, plane: *plane }).collect();
     let emit_h = geometry(EmitHeights::new(p.clearance_z, p.top_z))?;
     let feeds = geometry(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
-    let mut path = geometry(emit_levels(&plans, emit_h, feeds))?.path;
+    let mut path = links::relink(geometry(emit_levels(&plans, emit_h, feeds))?.path, p)?;
     path.notes.extend(notes);
     Ok(path)
 }
+
+#[path = "pocket_v2_links.rs"]
+mod links;
 
 #[cfg(test)]
 #[path = "pocket_v2_tests.rs"]

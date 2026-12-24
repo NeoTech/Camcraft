@@ -100,7 +100,9 @@ pub(in crate::operation::generate) fn plan_job(
     let own = of_params(params, job.d, job.links, heights)?;
     let extras = Extras {
         tilted: own.extras.tilted || job.framed,
-        yawed: job.yaw.is_some(),
+        // #7796: a pocket reads no earlier pass, so its walls and its path
+        // are in one frame, which `generate` turns back. 2D Adaptive: #7802.
+        yawed: own.method.is_some() && job.yaw.is_some(),
         sketch: job.sketch,
         boundary: job.boundary,
         avoid: job.avoid,
