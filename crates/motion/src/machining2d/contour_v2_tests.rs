@@ -5,8 +5,9 @@
 
 use super::*;
 use crate::approach::Approach;
-use crate::geo2d::Loop;
-use crate::links::{Link, Links};
+use crate::cl::Move;
+use crate::geo2d::{Loop, Point2};
+use crate::links::Link;
 
 pub(super) const R_WALL: f64 = 20.0;
 pub(super) const R_TOOL: f64 = 3.0;
@@ -48,7 +49,7 @@ fn ring(r: f64, z: f64, upto: usize) -> Vec<Move> {
 pub(super) fn roughing(leave: f64, z: f64) -> WallPass {
     let outer = R_WALL - R_TOOL - leave;
     let moves = [2.5, 7.0, 12.0, outer].iter().flat_map(|&r| ring(r, z, N + 1)).collect();
-    WallPass { moves, leave }
+    WallPass { moves, leave, tool: WallTool::Flat { radius: R_TOOL } }
 }
 
 pub(super) fn params() -> ContourParams {
@@ -92,7 +93,7 @@ pub(super) fn cut_points(path: &Toolpath, z: f64) -> Vec<Point2> {
     path.moves
         .iter()
         .filter(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-9 && (m.from.z - z).abs() < 1e-9)
-        .flat_map(|m| flattened(m).expect("xy"))
+        .flat_map(|m| cleared::flattened(m).expect("xy"))
         .collect()
 }
 
@@ -144,7 +145,11 @@ fn square_ring(h: f64, z: f64) -> Vec<Move> {
 /// A square roughing that leaves `leave` on the walls at `z`.
 pub(super) fn square_roughing(leave: f64, z: f64) -> WallPass {
     let outer = 20.0 - R_TOOL - leave;
-    WallPass { moves: [2.5, 7.0, 12.0, outer].iter().flat_map(|&h| square_ring(h, z)).collect(), leave }
+    WallPass {
+        moves: [2.5, 7.0, 12.0, outer].iter().flat_map(|&h| square_ring(h, z)).collect(),
+        leave,
+        tool: WallTool::Flat { radius: R_TOOL },
+    }
 }
 
 #[test]
@@ -373,7 +378,7 @@ fn a_keep_down_link_across_uncut_material_lifts_by_name() {
     let rough = roughing(0.2, -5.0);
     let moves = [-30.0, 30.0].iter().flat_map(|&dx| rough.moves.iter().map(move |m| shift(m, dx))).collect();
     let cp = ContourParams { links: Links { pass: Link::KeepDown, ..Links::PLANAR }, ..params() };
-    let path = contour_v2(&cp, inside(&two, &[WallPass { moves, leave: 0.2 }])).expect("two pockets");
+    let path = contour_v2(&cp, inside(&two, &[WallPass { moves, leave: 0.2, tool: WallTool::Flat { radius: R_TOOL } }])).expect("two pockets");
     assert!(path.notes.iter().any(|n| n.contains("lifts to the retract plane") && n.contains(crate::links::NOT_PROVED)), "{:?}", path.notes);
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z) {
         let near = [-30.0, 30.0].iter().map(|dx| (m.to.x - dx).hypot(m.to.y)).fold(f64::INFINITY, f64::min);

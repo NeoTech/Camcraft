@@ -11,7 +11,7 @@ const CLEARED: f64 = R_WALL + R_TOOL + 0.2;
 fn round_part() -> (Region, Region, WallPass) {
     let square = [(-40.0, -40.0), (40.0, -40.0), (40.0, 40.0), (-40.0, 40.0)].map(|(x, y)| Point2::new(x, y));
     let stock = Region::new(vec![Loop::new(square.to_vec()).expect("loop")]).expect("stock");
-    let rough = WallPass { moves: [CLEARED, 28.0, 33.0, 38.0].iter().flat_map(|&r| ring(r, -5.0, N + 1)).collect(), leave: 0.2 };
+    let rough = WallPass { moves: [CLEARED, 28.0, 33.0, 38.0].iter().flat_map(|&r| ring(r, -5.0, N + 1)).collect(), leave: 0.2, tool: WallTool::Flat { radius: R_TOOL } };
     (walls(), stock, rough)
 }
 
@@ -56,7 +56,7 @@ fn a_conventional_contour_laps_each_wall_the_other_way_round() {
 
     let cp = ContourParams { climb: false, stepdown: 5.0, side: Side::Outside, ..params() };
     let stock = Region::new(vec![Loop::new([(-40.0, -40.0), (40.0, -40.0), (40.0, 40.0), (-40.0, 40.0)].map(|(x, y)| Point2::new(x, y)).to_vec()).expect("loop")]).expect("stock");
-    let rough = WallPass { moves: [R_WALL + R_TOOL + 0.2, 28.0, 33.0, 38.0].iter().flat_map(|&r| ring(r, -5.0, N + 1)).collect(), leave: 0.2 };
+    let rough = WallPass { moves: [R_WALL + R_TOOL + 0.2, 28.0, 33.0, 38.0].iter().flat_map(|&r| ring(r, -5.0, N + 1)).collect(), leave: 0.2, tool: WallTool::Flat { radius: R_TOOL } };
     let path = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[rough] }).expect("conventional round");
     assert!(cut_points(&path, -5.0).iter().all(|p| p.x.hypot(p.y) >= R_WALL + R_TOOL - 0.005), "no gouge");
     assert!(turn_at(&path, R_WALL + R_TOOL) > 0.0, "counter-clockwise round the part");
@@ -122,7 +122,7 @@ fn a_pass_inside_the_part_or_past_the_stock_roughs_no_outside_wall() {
     let (walls, stock, _) = round_part();
     let cp = ContourParams { side: Side::Outside, ..params() };
     for r in [R_WALL - 5.0, 60.0] {
-        let pass = WallPass { moves: ring(r, -5.0, N + 1).into_iter().collect(), leave: 0.2 };
+        let pass = WallPass { moves: ring(r, -5.0, N + 1).into_iter().collect(), leave: 0.2, tool: WallTool::Flat { radius: R_TOOL } };
         let e = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[pass] }).expect_err("not roughed").to_string();
         assert!(e.contains(V2_NOT_ROUGHED) && e.contains("no earlier operation"), "ring {r}: {e}");
         assert!(e.contains("DEBUGGING V2 PATHS"), "it names the switch: {e}");
@@ -155,7 +155,7 @@ fn a_part_too_near_the_stock_edge_is_refused_by_name() {
                 }
             }
             let cp = ContourParams { side: Side::Outside, lead: Lead::Perpendicular { length: 1.0 }, ..params() };
-            let got = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[WallPass { moves, leave: 0.0 }] });
+            let got = contour_v2(&cp, ContourJob { walls: &walls, stock: Some(&stock), passes: &[WallPass { moves, leave: 0.0, tool: WallTool::Flat { radius: R_TOOL } }] });
             match got {
                 Ok(path) => {
                     assert!(!narrow, "gap {gap} inset {inset}: planned {} moves", path.moves.len());
