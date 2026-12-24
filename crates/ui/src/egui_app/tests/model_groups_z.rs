@@ -136,8 +136,8 @@ fn the_status_names_the_stock_that_moved_with_its_member() {
     let mut state = State::new();
     import_box(&mut state, "A", 5.0);
     let key = group(&mut state, "Assembly", &["A"]);
-    let action = CommandKind::ModelGroup(ModelGroupAction::AlignToZPlane(key));
-    state.pending.push_back(action.clone());
+    let align = || CommandKind::ModelGroup(ModelGroupAction::AlignToZPlane(key.clone()));
+    state.pending.push_back(align());
     state.drain_actions();
     assert!(!state.status.contains("moved with it"), "no stock: {}", state.status);
 
@@ -145,7 +145,7 @@ fn the_status_names_the_stock_that_moved_with_its_member() {
     let shape = StockShape::FromModel { source: "A".to_owned() };
     let stock = SetStock::new(&state.world, shape, Location::default()).expect("stock from A");
     state.history.execute(&state.world, stock);
-    state.pending.push_back(action);
+    state.pending.push_back(align());
     state.drain_actions();
     assert!(state.status.contains(&format!("; stock {STOCK_NAME} moved with it")), "{}", state.status);
 }
