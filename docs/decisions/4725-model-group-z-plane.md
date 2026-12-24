@@ -17,6 +17,14 @@ The face's own posed Z range also stays within `1e-4 mm`. This is the
 strict placement scale already used for fixture mates, not the one-degree
 WCS snapping band.
 
+A strip of a curved wall is not a support face. The rule that tells a flat
+from a strip is `feature::weld_keys` (#5890), the rule of a plain click. A
+test of the smooth patch alone was dropped: it refused a flat bottom with
+rounded edges.
+
+A group whose members are all on Z=0 already is refused by name, thus no
+empty undo step is made.
+
 The Browser group action validates and solves all members, then writes one
 `BatchCommand` history entry in the same action. The menu and Properties
 page do not have an Apply or Cancel stage. Group-alignment Escape,

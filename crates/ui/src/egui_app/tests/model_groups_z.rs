@@ -1,10 +1,11 @@
 //! #4725: immediate group Z alignment in the Browser and viewport.
 //! Provenance: CamCraft's own structural and interaction tests.
 
-use camcraft_app::commands::{CreateModelGroup, ImportModel, MoveModel};
+use camcraft_app::commands::{CreateModelGroup, ImportModel, MoveModel, SetStock};
 use camcraft_app::geometry::{Point3, cube, quat_from_axis_angle};
 use camcraft_app::model;
-use camcraft_app::schema::Location;
+use camcraft_app::schema::{Location, STOCK_NAME};
+use camcraft_app::stock::StockShape;
 
 use crate::state::{CommandKind, ModelGroupAction, State, TreeMenuTarget, UiTarget};
 
@@ -128,6 +129,25 @@ fn menu_action_aligns_all_members_once_and_preserves_hidden_eye_state() {
     assert!(state.history.undo(&state.world));
     assert_eq!(z_of(&state, "A"), before_a);
     assert_eq!(z_of(&state, "B"), before_b);
+}
+
+#[test]
+fn the_status_names_the_stock_that_moved_with_its_member() {
+    let mut state = State::new();
+    import_box(&mut state, "A", 5.0);
+    let key = group(&mut state, "Assembly", &["A"]);
+    let action = CommandKind::ModelGroup(ModelGroupAction::AlignToZPlane(key));
+    state.pending.push_back(action.clone());
+    state.drain_actions();
+    assert!(!state.status.contains("moved with it"), "no stock: {}", state.status);
+
+    assert!(state.history.undo(&state.world));
+    let shape = StockShape::FromModel { source: "A".to_owned() };
+    let stock = SetStock::new(&state.world, shape, Location::default()).expect("stock from A");
+    state.history.execute(&state.world, stock);
+    state.pending.push_back(action);
+    state.drain_actions();
+    assert!(state.status.contains(&format!("; stock {STOCK_NAME} moved with it")), "{}", state.status);
 }
 
 #[test]

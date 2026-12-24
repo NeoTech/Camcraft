@@ -116,6 +116,18 @@ fn every_member_translates_once_and_one_undo_restores_members_and_stock() {
     assert!(history.redo(&world));
     assert_eq!(location(&world, "Left"), left_after);
     assert_eq!(location(&world, "Right"), right_after);
+
+    let error = AlignModelGroupToZPlane::new(&world, &key, None)
+        .err()
+        .expect("a second alignment moves nothing");
+    assert!(error.to_string().contains("already on setup Z=0"), "{error}");
+
+    // One member off the plane is enough: the group aligns again.
+    let raised = Location { pos: Point3::new(11.0, 12.0, 2.0), ..left_after };
+    place(&mut history, &world, "Left", raised);
+    let command = AlignModelGroupToZPlane::new(&world, &key, None).expect("one member is off Z=0");
+    history.execute(&world, command);
+    assert_eq!(location(&world, "Left"), left_after);
 }
 
 #[test]

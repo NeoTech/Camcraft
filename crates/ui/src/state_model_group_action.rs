@@ -49,13 +49,20 @@ impl State {
                     .iter()
                     .flat_map(|member| member.warnings.iter().cloned())
                     .collect();
+                let mut stock: Vec<String> = Vec::new();
+                for name in command.members().iter().flat_map(|member| &member.following_stock) {
+                    if !stock.contains(name) {
+                        stock.push(name.clone());
+                    }
+                }
                 self.history.execute(&self.world, command);
                 self.doc_version = self.doc_version.wrapping_add(1);
                 let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
-                *self.status = super::super::locate_ui::with_warning(
-                    format!("aligned model group {label}: {count} member(s) at setup Z=0"),
-                    warning,
-                );
+                let mut done = format!("aligned model group {label}: {count} member(s) at setup Z=0");
+                if !stock.is_empty() {
+                    done.push_str(&format!("; stock {} moved with it", stock.join(", ")));
+                }
+                *self.status = super::super::locate_ui::with_warning(done, warning);
                 actions::target(self, UiTarget::ModelGroup(key.to_owned()));
             }
             Err(error) => self.refuse(

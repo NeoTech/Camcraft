@@ -16,6 +16,10 @@ use crate::schema::Location;
 use crate::setup;
 use crate::setup_align;
 
+/// A member whose move is not longer than this, in mm, stands on Z=0
+/// already: the rest is the rounding of an earlier alignment.
+const AT_PLANE_TOL_MM: f64 = 1e-6;
+
 /// One solved member in the alignment command.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelGroupZPlaneMember {
@@ -84,6 +88,12 @@ impl AlignModelGroupToZPlane {
             let (plan, command) = member;
             members.push(plan);
             commands.push(Box::new(command));
+        }
+        if members.iter().all(|member| member.z_delta.abs() <= AT_PLANE_TOL_MM) {
+            return Err(CommandError::Invalid(format!(
+                "model group '{}' is already on setup Z=0: no member moves",
+                definition.label
+            )));
         }
 
         let batch = BatchCommand::new(

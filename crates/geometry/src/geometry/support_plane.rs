@@ -128,8 +128,10 @@ pub fn solve_z_plane_support(
     Err(SupportPlaneError::NoLowerSupport)
 }
 
-/// A faceted curved wall is split into several exact planar faces but kept
-/// in one smooth patch. None of those strips is a physical support plane.
+/// Is `face` a strip of a faceted curved wall? None of those strips is a
+/// physical support plane. The smooth patch alone does not say it: a flat
+/// bottom is in one patch with its rounded edges. Thus the flat-face rule
+/// of [`super::feature::weld_keys`] decides, as it does for a click (#5890).
 fn belongs_to_curved_patch(
     features: &Features,
     face: &super::feature::Face,
@@ -146,13 +148,13 @@ fn belongs_to_curved_patch(
             return Err(SupportPlaneError::InvalidTopology);
         }
     }
-    Ok(features.faces.iter().any(|other| {
-        other.id != face.id
-            && other
-                .facets
-                .iter()
-                .any(|index| features.facet_patch.get(*index as usize) == Some(&patch))
-    }))
+    let keys = super::feature::weld_keys(features);
+    let key = features
+        .facet_face
+        .get(*first as usize)
+        .and_then(|at| keys.get(*at as usize))
+        .ok_or(SupportPlaneError::InvalidTopology)?;
+    Ok(keys.iter().filter(|other| *other == key).count() > 1)
 }
 
 fn face_z_range(
@@ -185,7 +187,34 @@ fn face_z_range(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::{Mesh, cube, cylinder, feature, quat_from_axis_angle};
+    use crate::geometry::{Mesh, cube, cylinder, feature, quat_from_axis_angle, quat_mul};
+
+    /// A 40 x 40 x 10 plate whose two long bottom edges are rounded with
+    /// radius `r`, `chords` strips each.
+    fn rounded_plate(r: f64, chords: u32) -> Mesh {
+        let arc = |k: u32| (std::f64::consts::FRAC_PI_2 * f64::from(k) / f64::from(chords)).sin_cos();
+        let mut p = vec![[40.0, 10.0], [0.0, 10.0]];
+        p.extend((0..=chords).map(|k| {
+            let (s, c) = arc(k);
+            [r - r * c, r - r * s]
+        }));
+        p.extend((0..=chords).map(|k| {
+            let (s, c) = arc(k);
+            [40.0 - r + r * s, r - r * c]
+        }));
+        let n = p.len();
+        let v = |i: usize, y: f64| Point3::new(p[i % n][0], y, p[i % n][1]);
+        let mut facets = Vec::new();
+        for i in 0..n {
+            facets.push(Triangle::new(v(i, 0.0), v(i, 40.0), v(i + 1, 40.0)));
+            facets.push(Triangle::new(v(i, 0.0), v(i + 1, 40.0), v(i + 1, 0.0)));
+        }
+        for k in 1..n - 1 {
+            facets.push(Triangle::new(v(0, 0.0), v(k, 0.0), v(k + 1, 0.0)));
+            facets.push(Triangle::new(v(0, 40.0), v(k + 1, 40.0), v(k, 40.0)));
+        }
+        Mesh::from_facets(facets)
+    }
 
     fn block() -> Mesh {
         cube(Point3::new(-10.0, -5.0, 0.0), Point3::new(10.0, 5.0, 8.0))
@@ -239,9 +268,29 @@ mod tests {
     #[test]
     fn a_curved_strip_at_the_lowest_z_is_not_a_support_face() {
         let mesh = cylinder(20.0, 8.0, 32);
-        let rotation = quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2);
+        // Half a segment of roll puts one strip, not one line, at the bottom.
+        let roll = quat_from_axis_angle(2, std::f64::consts::PI / 32.0);
+        let rotation = quat_mul(quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2), roll);
+        let lowest = |p: Point3| transform_point(p, Point3::ZERO, rotation).z;
+        let bottom = -10.0 * (std::f64::consts::PI / 32.0).cos();
+        let flat = mesh.facets.iter().filter(|t| {
+            [t.a, t.b, t.c].into_iter().all(|p| (lowest(p) - bottom).abs() < 1e-9)
+        });
+        assert_eq!(flat.count(), 2, "one whole strip lies at the lowest Z");
         let error = solve(&mesh, Point3::ZERO, rotation).expect_err("curved cylinder side");
         assert_eq!(error, SupportPlaneError::NoLowerSupport);
+    }
+
+    #[test]
+    fn a_flat_bottom_with_rounded_edges_is_a_support_face() {
+        for r in [0.5, 1.0, 3.0] {
+            for chords in [2, 6, 12] {
+                let mesh = rounded_plate(r, chords);
+                let got = solve(&mesh, Point3::new(0.0, 0.0, 7.0), [0.0, 0.0, 0.0, 1.0])
+                    .unwrap_or_else(|e| panic!("r {r}, {chords} chords: {e}"));
+                assert!((got.z_delta + 7.0).abs() < 1e-9, "r {r}, {chords} chords: {got:?}");
+            }
+        }
     }
 
     #[test]
