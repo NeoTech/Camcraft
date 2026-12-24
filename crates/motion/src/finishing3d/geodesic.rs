@@ -58,6 +58,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::crease::{add3, chain, cmp_pt, scale3, sub3, vkey, vkey_scale, Seg};
+use super::floor_skin::lift;
 use super::params::{above_ceiling, below_floor, scallop_stepover, validate, Finish3DParams};
 use super::raster_guard::placement_guard;
 use super::rings::leg_clears;
@@ -165,7 +166,7 @@ fn resting(c: Point3, p: &Finish3DParams, r: f64, sups: &SupSet) -> bool {
     // The floor is exact (#4755): the tolerance below is the facet
     // currency, never slack on the programmed floor. Top keeps the
     // crease pair's rule (#4973).
-    if below_floor(tip, p) || above_ceiling(tip, p) || c.z > p.clearance_z + r {
+    if below_floor(tip, p.bottom_z) || above_ceiling(tip, p) || c.z > p.clearance_z + r {
         return false;
     }
     let lim = r - p.tolerance;
@@ -274,7 +275,8 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
                 if !nraw.is_finite() || l2 <= 1e-12 {
                     continue;
                 }
-                let c = add3(q, scale3(scale3(nraw, 1.0 / l2.sqrt()), r));
+                let n = scale3(nraw, 1.0 / l2.sqrt());
+                let c = lift(add3(q, scale3(n, r)), n, r, p.bottom_z, sups.skin()); // #8355: level ground at Bottom Z
                 if !resting(c, p, r, &sups) {
                     refused_pts += 1;
                     continue; // a bite, a window break: this point is nothing

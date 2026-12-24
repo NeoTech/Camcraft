@@ -7,6 +7,7 @@
 
 use crate::geometry::{Point3, Triangle};
 
+use super::floor_skin::{held, level};
 use super::params::{above_ceiling, below_floor, Finish3DParams};
 use super::grid::SupSet;
 use super::seg_dist::seg_tri;
@@ -92,7 +93,8 @@ pub(super) fn rests(c: Point3, na: Point3, nb: Point3, p: &Finish3DParams, r: f6
     // never above its Top (#4973, as Geodesic: `above_ceiling`), and
     // never centers above the clearance plane.
     let tip = c.z - r;
-    if below_floor(tip, p) || above_ceiling(tip, p) || c.z > p.clearance_z {
+    let on_floor = (level(na) || level(nb)) && held(c.z, r, p.bottom_z, sups.skin()).is_some(); // #8355
+    if (below_floor(tip, p.bottom_z) && !on_floor) || above_ceiling(tip, p) || c.z > p.clearance_z {
         return false;
     }
     let eps = 1e-6 * r.max(1.0);
@@ -199,7 +201,12 @@ pub(super) fn shrink(
         a = i + 1;
     }
     let (a, b) = best?;
-    Some((if a == 0 { p0 } else { at(a) }, if b == n { p1 } else { at(b) }))
+    let (q0, q1) = (if a == 0 { p0 } else { at(a) }, if b == n { p1 } else { at(b) });
+    // #8355: a corner on a level floor a 32-bit hair under Bottom Z is cut
+    // AT Bottom Z. `rests` let only such ends stand under the floor.
+    let hold = |q: Point3| held(q.z, r, p.bottom_z, sups.skin()).map_or(q, |z| Point3::new(q.x, q.y, z));
+    let (h0, h1) = (hold(q0), hold(q1));
+    ((h0.z == q0.z && h1.z == q1.z) || chord_clear(h0, h1, r, sups)).then_some((h0, h1))
 }
 
 /// Weld segments into polylines and closed loops. Deterministic:

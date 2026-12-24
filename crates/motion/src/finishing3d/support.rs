@@ -4,8 +4,9 @@ use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 
 use super::edge::{flag_folds, fold_best};
+use super::floor_skin::hold_on;
 use super::grid::SupSet;
-use super::params::{SPLIT_MZ, TOUCH_EPS};
+use super::params::{below_floor, SPLIT_MZ, TOUCH_EPS};
 /// A facet prepared for the raster's support scan. `m` is the unit
 /// normal pointed into the sky (the ball rests on the plane from
 /// above whichever way the winding went); `shallow` marks the facets
@@ -186,13 +187,14 @@ pub(super) fn column_clear(x: f64, y: f64, cz: f64, top_cz: f64, limit: f64, sup
 /// crest answers None; the facet plane does not miss.
 pub(super) fn support_grad(q: Point2, u: Point2, r: f64, floor_tip: f64, sups: &SupSet) -> Option<(f64, f64)> {
     let (x, y) = (q.x, q.y);
-    let mut best: Option<(f64, f64)> = None;
+    let (mut best, mut hold): (Option<(f64, f64)>, Option<f64>) = (None, None);
     for s in sups.near(x, y) {
         if !s.shallow || x < s.xmin || x > s.xmax || y < s.ymin || y > s.ymax {
             continue;
         }
         let Some(cz) = tangent_z_folded(s, x, y, r) else { continue };
-        if cz - r < floor_tip - TOUCH_EPS {
+        if below_floor(cz - r, floor_tip) {
+            hold = hold.or_else(|| hold_on(s, x, y, cz, r, floor_tip, sups));
             continue;
         }
         if best.is_some_and(|b| b.0 >= cz) {
@@ -206,7 +208,7 @@ pub(super) fn support_grad(q: Point2, u: Point2, r: f64, floor_tip: f64, sups: &
     if let Some(e) = fold_best(sups, x, y, r, floor_tip, (u.x, u.y), best.map(|b| b.0)) {
         best = Some(e);
     }
-    best
+    best.or(hold.map(|cz| (cz, 0.0))) // held at the floor: no slope
 }
 
 /// Plunge-support's law spoken with `support_grad`'s answer: only
@@ -368,13 +370,14 @@ fn tangent_z_at(s: &Sup, x: f64, y: f64, r: f64, fold: bool) -> Option<f64> {
 /// cut. Slack in the clearance itself would forgive a real bite;
 /// slack in a candidate would only admit a question.
 pub(super) fn support_at(x: f64, y: f64, r: f64, floor_tip: f64, sups: &SupSet) -> Option<f64> {
-    let mut best: Option<f64> = None;
+    let (mut best, mut hold): (Option<f64>, Option<f64>) = (None, None);
     for s in sups.near(x, y) {
         if !s.shallow || x < s.xmin || x > s.xmax || y < s.ymin || y > s.ymax {
             continue;
         }
         let Some(cz) = tangent_z(s, x, y, r) else { continue };
-        if cz - r < floor_tip - TOUCH_EPS {
+        if below_floor(cz - r, floor_tip) {
+            hold = hold.or_else(|| hold_on(s, x, y, cz, r, floor_tip, sups));
             continue;
         }
         if best.is_some_and(|b| b >= cz) {
@@ -386,5 +389,5 @@ pub(super) fn support_at(x: f64, y: f64, r: f64, floor_tip: f64, sups: &SupSet) 
     }
     // The convex folds' edge contacts (#36): where the strict tangency
     // leaves its `r·|Δm|` annulus the ball rests on the shared edge.
-    fold_best(sups, x, y, r, floor_tip, (1.0, 0.0), best).map(|e| e.0).or(best)
+    fold_best(sups, x, y, r, floor_tip, (1.0, 0.0), best).map(|e| e.0).or(best).or(hold)
 }

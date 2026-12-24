@@ -76,7 +76,8 @@ pub(super) fn raster(
 
 /// Certify internal hops against simulated prior stock, then keep the
 /// boundary-pass link note truthful to what `clip_path` and `certify`
-/// left between the pass and the first raster line.
+/// left between the pass and the first raster line, and name level ground
+/// that Bottom Z alone kept the path off.
 pub(super) fn certify(
     ceil: &LinkCeiling<'_>,
     path: Toolpath,
@@ -89,6 +90,7 @@ pub(super) fn certify(
     if let Some(info) = info {
         reconcile_link_note(&mut path, info);
     }
+    finishing3d::note_floor_left(&mut path, drive, fp, clip); // #8355
     path
 }
 

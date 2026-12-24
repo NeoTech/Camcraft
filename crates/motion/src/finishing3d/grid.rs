@@ -19,6 +19,7 @@
 
 use std::ops::Deref;
 
+use super::floor_skin::floor_skin;
 use super::support::Sup;
 
 /// Most cells along one axis; the cell grows before the grid does.
@@ -29,6 +30,8 @@ const MAX_AXIS: usize = 1024;
 pub(super) struct SupSet {
     sups: Vec<Sup>,
     grid: Option<Grid>,
+    /// The 32-bit skin under the programmed floor (#8355, `floor_skin`).
+    skin: f64,
 }
 
 struct Grid {
@@ -100,22 +103,28 @@ pub(super) type GridDump = (f64, f64, f64, usize, usize, Vec<Vec<u32>>);
 impl SupSet {
     /// The facets with a grid sized from their own boxes.
     pub(super) fn new(sups: Vec<Sup>) -> Self {
-        let grid = Grid::auto(&sups);
-        Self { sups, grid }
+        let (grid, skin) = (Grid::auto(&sups), floor_skin(&sups));
+        Self { sups, grid, skin }
     }
 
     /// The reference: no grid, every query reads every facet (the scan as
     /// it stood before #2619). The parity tests compare against it.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn full_scan(sups: Vec<Sup>) -> Self {
-        Self { sups, grid: None }
+        let skin = floor_skin(&sups);
+        Self { sups, grid: None, skin }
     }
 
     /// A grid with a forced cell size (tests: cell borders on known lines).
     #[cfg(test)]
     pub(super) fn with_cell(sups: Vec<Sup>, s: f64) -> Self {
-        let grid = Grid::build(&sups, s);
-        Self { sups, grid }
+        let (grid, skin) = (Grid::build(&sups, s), floor_skin(&sups));
+        Self { sups, grid, skin }
+    }
+
+    /// How far under the programmed floor level ground still counts as ON it.
+    pub(super) fn skin(&self) -> f64 {
+        self.skin
     }
 
     #[cfg(test)]

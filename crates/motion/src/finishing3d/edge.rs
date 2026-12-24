@@ -20,7 +20,8 @@ use std::collections::HashMap;
 
 use crate::geometry::Point3;
 
-use super::params::TOUCH_EPS;
+use super::floor_skin::{held, level};
+use super::params::below_floor;
 use super::grid::SupSet;
 use super::support::{ball_clear, Sup};
 
@@ -151,19 +152,21 @@ fn on_arc(m1: Point3, m2: Point3, n: Point3) -> bool {
 }
 
 /// Every flagged fold of `s` dropped onto at `(x, y)`: the candidate
-/// centres (with their gradients along `ray`) the clearance law then
-/// judges exactly like a facet tangent.
-fn fold_drops(s: &Sup, x: f64, y: f64, r: f64, ray: (f64, f64)) -> impl Iterator<Item = (f64, f64)> + '_ {
+/// centres (with their gradients along `ray`, and whether both facets lie
+/// level) the clearance law then judges exactly like a facet tangent.
+fn fold_drops(s: &Sup, x: f64, y: f64, r: f64, ray: (f64, f64)) -> impl Iterator<Item = (f64, f64, bool)> + '_ {
     (0..3).filter_map(move |e| {
         let m2 = s.folds[e]?;
         let (cz, g, n) = edge_drop(s.tri[e], s.tri[(e + 1) % 3], x, y, r, ray)?;
-        on_arc(s.m, m2, n).then_some((cz, g))
+        on_arc(s.m, m2, n).then_some((cz, g, level(s.m) && level(m2)))
     })
 }
 
 /// The highest flagged-fold edge contact above `(x, y)` that beats
 /// `above` (the best facet tangent so far), keeps the floor, and passes
-/// the exact clearance `ball_clear` - the facet candidates' own law.
+/// the exact clearance `ball_clear` - the facet candidates' own law. A fold
+/// between two level facets a 32-bit hair under the floor is held at it
+/// (#8355), where nothing keeps the exact floor.
 pub(super) fn fold_best(
     sups: &SupSet,
     x: f64,
@@ -174,13 +177,18 @@ pub(super) fn fold_best(
     above: Option<f64>,
 ) -> Option<(f64, f64)> {
     let mut best: Option<(f64, f64)> = None;
+    let mut hold: Option<(f64, f64)> = None;
     for s in sups.near(x, y) {
         if !s.shallow || x < s.xmin || x > s.xmax || y < s.ymin || y > s.ymax {
             continue;
         }
-        for (cz, g) in fold_drops(s, x, y, r, ray) {
-            let floor = best.map(|b| b.0).or(above);
-            if cz - r < floor_tip - TOUCH_EPS || floor.is_some_and(|b| b >= cz) {
+        for (cz, g, flat) in fold_drops(s, x, y, r, ray) {
+            if below_floor(cz - r, floor_tip) {
+                let z = held(cz, r, floor_tip, sups.skin()).filter(|_| flat && hold.is_none());
+                hold = z.filter(|&z| ball_clear(Point3::new(x, y, z), sups, r)).map(|z| (z, 0.0)).or(hold);
+                continue;
+            }
+            if best.map(|b| b.0).or(above).is_some_and(|b| b >= cz) {
                 continue;
             }
             if ball_clear(Point3::new(x, y, cz), sups, r) {
@@ -188,5 +196,5 @@ pub(super) fn fold_best(
             }
         }
     }
-    best
+    best.or(hold.filter(|_| above.is_none()))
 }
