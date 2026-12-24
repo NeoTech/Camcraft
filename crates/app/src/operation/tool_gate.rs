@@ -396,8 +396,8 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     if info.accepts(def.kind) {
         return unread_tip_refusal(&def, tool, info)
             .or_else(|| match &op.params {
-                // #1531: the pattern the tool cuts.
-                OpParams::Finish3D { pattern, .. } => super::finish3d_tool::refusal(tool, &def, *pattern),
+                // #1531: the pattern the tool cuts; #8072: and the stock to leave.
+                OpParams::Finish3D { .. } => super::finish3d_tool::params_refusal(tool, &def, &op.params),
                 _ => None,
             })
             .map(|why| format!("{op_name}'s tool {why}"))
@@ -465,5 +465,5 @@ pub(super) fn job_tool(world: &World, op: &Operation) -> Result<JobTool, crate::
             op.tool
         )));
     }
-    Ok((tool, body, lathe_body, neck))
+    Ok((crate::tools::Tool { rpm: crate::cutting_rows::rpm_in(world, op.setup.as_deref(), &tool), ..tool }, body, lathe_body, neck)) // #8143: the speed is the op's row's (a tap's feed is pitch x it)
 }

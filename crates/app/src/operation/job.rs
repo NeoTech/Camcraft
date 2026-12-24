@@ -103,6 +103,7 @@ pub struct GenJob {
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
     /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
     pub(super) tap_pair: Option<super::tap_pair::TapPair>,
+    pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, // #6374: the bores of the callouts
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -175,6 +176,11 @@ pub struct GenJob {
     /// #3100: what the setup's post declares about its first traverse
     /// (`first_traverse_posed::post_order`), read with the world here.
     pub(super) post_order: super::first_traverse_posed::PostOrder,
+    /// #7971 audit: why the posed first-traverse law refuses this op's
+    /// setup where it reads the turning chain
+    /// (`first_traverse_posed::chain_read_refusal`, read with the world
+    /// here), or None.
+    pub(super) posed_turn_refusal: Option<String>,
     /// #319: carried material outside the declared stock, said by name on
     /// the path once it exists (`carried_stock::Overhang::note`) - the post
     /// gate refuses when a feed move reaches it.
@@ -284,8 +290,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
-    // #6120: indexable mill safety guards (lead angle, APMX, plunge, ramp angle).
-    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?;
+    super::waterline_reach::check(&tool, &op.params)?; // #8136: no post between the rings
+    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?; // #6120: lead angle, APMX, plunge, ramp angle
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.
     let radial = super::radial_heights::resolve_radial(world, setup, Some(&op.src), &op.params)
@@ -625,6 +631,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         drills_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
+        thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params),
         is_mill,
         machine_kind,
         machine_rotaries,
@@ -648,10 +655,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         spindle_note,
         part_off_side,
         post_order: super::first_traverse_posed::post_order(world, setup, &op.params),
+        posed_turn_refusal: super::first_traverse_posed::chain_read_refusal(world, setup, &op.params),
         carried_overhang,
-        wire,
-        wire_ruled,
-        wire_sketch,
+        wire, wire_ruled, wire_sketch,
         sinker_gap,
         has_marking_head: crate::machine::of_setup(world, setup).1.map(|m| m.marking_head.is_some()),
         sinker_pass,

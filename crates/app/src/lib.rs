@@ -19,6 +19,7 @@ pub mod cutting;
 // #7211: the depth a pass bites in the stock ahead, for the power gate.
 pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
+pub mod chip_pair;
 pub mod cutting_rows;
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
@@ -32,6 +33,8 @@ pub mod export_files;
 // #7054: the document copy a post runs on off the window's thread.
 pub mod document_copy;
 pub mod fixture;
+pub use camcraft_post::kinematics::turning_chain as fixture_chain;
+pub mod fixture_clearance;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
 // #339 slice 6: the user fixture library file.
@@ -43,6 +46,9 @@ pub mod step_source;
 pub mod modeled_threads;
 pub mod thread_holes;
 pub mod detect_threads_cmd;
+pub mod thread_callouts;
+pub mod thread_callouts_cmd;
+pub mod thread_callout_ops;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
@@ -50,7 +56,12 @@ pub mod fixture_clash;
 pub mod fixture_housing;
 pub mod fixture_locate;
 pub mod fixture_struck;
+pub mod fixture_turning;
 pub mod fixture_view;
+// #8305: the machined stock that a fit stands on, and the vise on it.
+pub mod held_stock;
+pub mod vise_grip;
+pub mod seat_check;
 pub mod vise;
 pub mod vise_fit;
 pub mod accessory;
@@ -100,6 +111,7 @@ pub mod op_time;
 mod op_time_memo;
 pub mod program_time;
 pub mod pick;
+pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;

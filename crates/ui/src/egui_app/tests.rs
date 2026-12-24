@@ -112,6 +112,7 @@ mod pane_fold;
 mod operation_state; mod adaptive_fallback_notes;
 mod fold_card;
 mod fold_shots;
+mod rest_adaptive_shots;
 mod tool_shape_shots;
 mod issues_shots;
 mod double_click_pick;
@@ -157,12 +158,14 @@ mod nav_keys;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
+// #7479: the rotary twins' Lead in / Lead out tab.
+mod rotary_lead_tab;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #8249: the one "keep the cut off the tool's tip" choice (tilt or shift).
+mod off_tip_page;
 // #8163: every Cusp height hint states the cusp as approximate.
 mod cusp_hints;
-// #7342: Rotary Flow's lean or shift - each disables the other.
-mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
 mod rotary_guided_page;
 // #7409: the rotary ball kinds' Stock to leave row - draw, apply, undo.
@@ -221,6 +224,8 @@ mod tool_library_frame;
 mod tool_library_rename;
 // #4506: Duplicate guards the holder, body and stack drafts.
 mod tool_library_drafts_4506;
+// #8275: the footer Apply writes every draft; leaving asks first.
+mod tool_library_unapplied_8275;
 // #3894: the 3D and side preview of the tool library window's editor.
 mod tool_library_preview;
 // #3895: the holder, gauge length and stick-out in the tool library window.
@@ -437,6 +442,8 @@ mod first_ctrl_click;
 mod setups_declutter;
 // #870: the WCS page's footer and its origin in words.
 mod wcs_footer;
+// #8276: the Stock page's footer and draft reset on close.
+mod stock_footer;
 // #1206: each setup's own Machine and Post pages pick its own mount.
 mod setup_mount_pages;
 // #1515: a pick on one setup never re-mounts another.
@@ -1261,7 +1268,8 @@ fn every_field_lives_on_exactly_one_section() {
                     vec!["Clearance Z", "Levels", "Top Z", "Bottom Z", "Stepdown"],
                 ),
                 // #1512: the load sets the step, so no Stepover row.
-                ("Passes", vec!["Stock to leave", "Optimal load (% of D)"]),
+                // #2884: the rest group rides Passes, as the Pocket's does.
+                ("Passes", vec!["Stock to leave", "Optimal load (% of D)", "Rest machining"]),
                 ("Lead in / Lead out", vec!["Entry", "Level to level", "Between levels", "Between passes"]),
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
             ],
@@ -5321,88 +5329,6 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     );
 }
 
-// ------------------------------------------------ M13.5 B: the post offer
-
-/// The Post node's post offer (M13.5 B; on the setup's Post node since
-/// #441): a lathe mounted over a
-/// document holding a mill post gets one warning line naming the
-/// registry's lathe post, never a switch on the mount itself; the
-/// button queues the same `SelectPost` the combo queues, so the post
-/// follows and undo puts the mill post back - at which point the
-/// offer stands again, and a document that already serves its
-/// machine shows no banner at all.
-#[test]
-fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
-    use camcraft_app::posting;
-    use camcraft_app::schema::PostRef;
-    let mut harness = shell_harness();
-    // #441: the post group lives on the setup's Post node, not the
-    // Stock page.
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::CreateSetup { name: None, datum_from: None });
-    harness.run_steps(2);
-    crate::actions::target(
-        &mut harness.state_mut().state,
-        UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Post),
-    );
-    harness.run();
-    assert!(
-        harness.query_by_label_contains("the current post serves").is_none(),
-        "a mill document with its mill post is served - no offer"
-    );
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::LoadBuiltinMachine("Lathe".to_owned()));
-    harness.run();
-    harness.run();
-    assert_eq!(
-        posting::post_of(&harness.state().state.world),
-        PostRef::Builtin,
-        "the mount never re-points the post by itself"
-    );
-    let line = "the current post serves a mill; switch to Fanuc Lathe?";
-    assert!(
-        harness.query_by_label_contains(line).is_some(),
-        "the offer names the lathe post (status: {})",
-        harness.state().state.status
-    );
-    // Bring the button into the scroll area's view before the press,
-    // as the pane's other deep rows are pressed.
-    harness.get_by_label("Switch post").scroll_to_me();
-    harness.run();
-    harness.get_by_label("Switch post").click();
-    harness.run();
-    harness.run();
-    assert_eq!(
-        posting::post_of(&harness.state().state.world),
-        PostRef::Named("Fanuc Lathe".to_owned()),
-        "the action switches the post through SelectPost (status: {})",
-        harness.state().state.status
-    );
-    assert!(
-        harness.query_by_label_contains("the current post serves").is_none(),
-        "a served machine retires the offer"
-    );
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
-    harness.run();
-    harness.run();
-    assert_eq!(
-        posting::post_of(&harness.state().state.world),
-        PostRef::Builtin,
-        "undo restores the mill post (status: {})",
-        harness.state().state.status
-    );
-    assert!(
-        harness.query_by_label_contains(line).is_some(),
-        "and the offer stands again over the mounted lathe"
-    );
-}
-
 mod clipboard_review_notes;
 
 mod dropdown_icon_rows;
@@ -5418,3 +5344,4 @@ mod chord_row;
 mod post_picker;
 mod stepdown_row;
 mod holder_tilt_row;
+mod post_offer;

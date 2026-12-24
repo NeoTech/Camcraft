@@ -97,6 +97,7 @@ mod tool_rename;
 pub use tool_rename::RenameDraft;
 #[path = "state_tool_drafts.rs"]
 mod tool_drafts;
+pub use tool_drafts::LeaveEditor;
 pub use tool_library_dialog::{
     EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolEditorTab, ToolLibraryView, ToolSource,
 };
@@ -1305,11 +1306,11 @@ pub struct State {
     /// A failed Windows hook or the OpenGL fallback keeps the system frame.
     pub custom_titlebar: bool,
     /// M2.3 program material sim: None while the Deviate cell is dark,
-    /// `Some` while its sheet paints the stock's place. Frozen evidence
-    /// of one program state, exactly like [`PostView`]'s text - never a
-    /// command, never saved, retired by a document switch; an edit does
-    /// not silently re-run it, re-arming re-judges.
+    /// `Some` while its sheet paints the stock's place. Frozen evidence of one
+    /// program state, like [`PostView`]'s text: never a command, never saved,
+    /// retired by a document switch; only re-arming re-judges an edit.
     pub program_sim: Option<camcraft_app::stock_sim::ProgramSim>,
+    pub(crate) play_elsewhere: bool, // #8304: the view shows another setup than the active one (`play_setup`)
     /// M7.2 B3b: the program walked through the field arm, for the
     /// traced viewport stock. `None` until a GPU-backed frame asks for
     /// it (`actions::ensure_field_view`), then the view or its refusal -
@@ -1843,23 +1844,6 @@ impl State {
             }
             None => self.tool_ui.exists = false,
         }
-    }
-
-    /// Dismiss the current properties page without changing the document.
-    /// Clear selection so pane_target cannot reopen a selected operation.
-    pub(crate) fn close_property_editor(&mut self) {
-        self.ui_target = UiTarget::None;
-        self.new_tool_form = false;
-        self.pending.push_back(CommandKind::Select(None));
-        self.op_ui.name.clear();
-        self.op_synced = (String::new(), self.doc_version);
-        self.boundary_pick = None;
-        self.boundary_view.shown = false;
-        crate::start_exit_pick::disarm(self);
-        crate::hole_pick::disarm(self);
-        self.op_ui.picks = Default::default();
-        self.rename_draft = None;
-        self.close_model_group_editors();
     }
 
     pub(crate) fn close_operation_editor(&mut self, name: &str) {
