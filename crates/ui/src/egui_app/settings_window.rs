@@ -402,7 +402,7 @@ fn ui_scale_row(ui: &mut Ui, state: &mut State) {
 
 /// The startup update check (#2428).
 fn updates(ui: &mut Ui, state: &mut State) {
-    let help = "Check GitHub for a new release when CamCraft starts";
+    let help = "Check GitHub for a new release at startup, at most once in 24 hours";
     let mut on = state.check_for_updates;
     let changed = solidcraft_ui_kit::checkbox(ui, CHECK_FOR_UPDATES, &mut on).on_hover_text(help).changed();
     if changed {

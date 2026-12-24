@@ -1,9 +1,9 @@
 //! Startup GitHub release update check (#2428 Part B).
 //!
-//! Checks `api.github.com/repos/NeoTech/Camcraft/releases/latest` once when the
-//! native app starts and update checks are enabled. A GitHub API rate limit falls
-//! back to the public latest-release redirect. It never collects telemetry or
-//! credentials and it is disabled in the browser (`wasm32`) build.
+//! Checks `api.github.com/repos/NeoTech/Camcraft/releases/latest` at native
+//! startup, at most once in 24 hours, when update checks are enabled. A GitHub
+//! API rate limit falls back to the public latest-release redirect. It never
+//! collects telemetry or credentials and it is disabled in the browser (`wasm32`) build.
 //!
 //! Provenance: our own client over the public GitHub Releases REST API docs
 //! and the Semantic Versioning 2.0.0 specification; no vendor material consulted.

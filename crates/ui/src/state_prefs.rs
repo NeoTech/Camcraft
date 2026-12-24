@@ -268,9 +268,7 @@ impl State {
         }
         if let Some(ts) = outcome.checked_at_utc {
             self.last_update_check_utc = Some(ts);
-            if outcome.update.is_some() {
-                self.update_available = outcome.update;
-            }
+            self.update_available = outcome.update;
             self.persist_prefs();
         }
     }

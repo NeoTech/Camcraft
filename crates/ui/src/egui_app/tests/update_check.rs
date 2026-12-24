@@ -209,8 +209,8 @@ fn background_outcome_updates_timestamp_silently_and_shows_available_update() {
     tx.send(CheckOutcome { checked_at_utc: Some(1_795_435_001), update: None }).expect("send no-update");
     h.run_steps(2);
     assert_eq!(h.state().state.last_update_check_utc, Some(1_795_435_001));
-    assert_eq!(h.state().state.update_available, Some(sample_release("99.2.0")));
-    assert_eq!(prefs::load(&store).0.last_known_release, Some(sample_release("99.2.0")));
+    assert_eq!(h.state().state.update_available, None);
+    assert_eq!(prefs::load(&store).0.last_known_release, None);
 }
 
 #[test]
