@@ -107,16 +107,11 @@ fn facet_meets(s: &Scene, t: &Triangle, near: f64, way: Way, points: &mut usize,
     if out(|p| p.x, lo.x, hi.x) || out(|p| p.y, lo.y, hi.y) || out(|p| p.z, lo.z, hi.z) {
         return false;
     }
-    // The longest side is the base: rows along it, up to the corner over it.
-    let [(p, q, r), ..] = {
-        let mut turns = [(t.a, t.b, t.c), (t.b, t.c, t.a), (t.c, t.a, t.b)];
-        turns.sort_by(|x, y| long(sub(y.1, y.0)).total_cmp(&long(sub(x.1, x.0))));
-        turns
-    };
-    let (u, v) = (sub(q, p), sub(r, p));
+    // The normal and facing come from the whole facet, before clipping.
+    let (u, v) = (sub(t.b, t.a), sub(t.c, t.a));
     let n = Point3::new(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
-    let (area, base) = (long(n), long(u));
-    if !(area > 1e-12 && base > 1e-9 && area.is_finite()) {
+    let area = long(n);
+    if !(area > 1e-12 && area.is_finite()) {
         return false;
     }
     let n = Point3::new(n.x / area * near, n.y / area * near, n.z / area * near);
@@ -133,24 +128,80 @@ fn facet_meets(s: &Scene, t: &Triangle, near: f64, way: Way, points: &mut usize,
     if ways.is_empty() {
         return false;
     }
+    // Clip the facet to the stock box grown by `near` so a large table does not
+    // spend the point budget far from the part (#8579).
+    let poly = clip_to_box([t.a, t.b, t.c], lo, hi, near);
+    if poly.len() < 3 {
+        return false;
+    }
     let count = |size: f64| (size / PITCH).ceil().clamp(1.0, 4096.0) as usize;
     let mid = |i: usize, n: usize| (i as f64 + 0.5) / n as f64;
-    let rows = count(area / base);
-    for j in 0..rows {
-        let (a, b) = (mix(p, r, mid(j, rows)), mix(q, r, mid(j, rows)));
-        let steps = count(long(sub(b, a)));
-        for i in 0..steps {
-            if *points == 0 || *reads == 0 {
-                return false;
-            }
-            *points -= 1;
-            let c = mix(a, b, mid(i, steps));
-            if ways.iter().any(|m| s.held.stands_at(Point3::new(c.x + m.x, c.y + m.y, c.z + m.z), reads)) {
-                return true;
+    for k in 1..(poly.len() - 1) {
+        // The longest side of each clipped piece is the base: rows along it, up to the corner over it.
+        let [(p, q, r), ..] = {
+            let mut turns = [(poly[0], poly[k], poly[k + 1]), (poly[k], poly[k + 1], poly[0]), (poly[k + 1], poly[0], poly[k])];
+            turns.sort_by(|x, y| long(sub(y.1, y.0)).total_cmp(&long(sub(x.1, x.0))));
+            turns
+        };
+        let (su, sv) = (sub(q, p), sub(r, p));
+        let sn = Point3::new(su.y * sv.z - su.z * sv.y, su.z * sv.x - su.x * sv.z, su.x * sv.y - su.y * sv.x);
+        let (sub_area, base) = (long(sn), long(su));
+        if !(sub_area > 1e-12 && base > 1e-9 && sub_area.is_finite()) {
+            continue;
+        }
+        let rows = count(sub_area / base);
+        for j in 0..rows {
+            let (a, b) = (mix(p, r, mid(j, rows)), mix(q, r, mid(j, rows)));
+            let steps = count(long(sub(b, a)));
+            for i in 0..steps {
+                if *points == 0 || *reads == 0 {
+                    return false;
+                }
+                *points -= 1;
+                let c = mix(a, b, mid(i, steps));
+                if ways.iter().any(|m| s.held.stands_at(Point3::new(c.x + m.x, c.y + m.y, c.z + m.z), reads)) {
+                    return true;
+                }
             }
         }
     }
     false
+}
+
+/// Sutherland-Hodgman clip of a triangle against `[lo - near, hi + near]`.
+fn clip_to_box(tri: [Point3; 3], lo: Point3, hi: Point3, near: f64) -> Vec<Point3> {
+    let mut poly = tri.to_vec();
+    let planes: [(fn(Point3) -> f64, f64, f64); 6] = [
+        (|p| p.x, 1.0, lo.x - near),
+        (|p| p.x, -1.0, -(hi.x + near)),
+        (|p| p.y, 1.0, lo.y - near),
+        (|p| p.y, -1.0, -(hi.y + near)),
+        (|p| p.z, 1.0, lo.z - near),
+        (|p| p.z, -1.0, -(hi.z + near)),
+    ];
+    for (of, sign, bound) in planes {
+        if poly.is_empty() {
+            break;
+        }
+        let mut out = Vec::with_capacity(poly.len() + 1);
+        let mut prev = *poly.last().expect("non-empty");
+        let mut d_prev = sign * of(prev) - bound;
+        for &cur in &poly {
+            let d_cur = sign * of(cur) - bound;
+            if d_cur >= 0.0 {
+                if d_prev < 0.0 {
+                    out.push(mix(prev, cur, d_prev / (d_prev - d_cur)));
+                }
+                out.push(cur);
+            } else if d_prev >= 0.0 {
+                out.push(mix(prev, cur, d_prev / (d_prev - d_cur)));
+            }
+            prev = cur;
+            d_prev = d_cur;
+        }
+        poly = out;
+    }
+    poly
 }
 
 fn sub(a: Point3, b: Point3) -> Point3 {

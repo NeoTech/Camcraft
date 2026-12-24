@@ -65,6 +65,20 @@ fn steel_in_an_empty_corner_of_the_box_of_a_round_stock_is_no_holder() {
     });
 }
 
+/// #8579: a large imported table under the stock must not spend the point budget
+/// far from the part and turn a spare vise into a held one depending on placement.
+#[test]
+fn a_large_imported_table_leaves_the_vise_spare_regardless_of_place() {
+    let p = Point3::new;
+    for (cx, cy) in [(600.0, 300.0), (600.0, -300.0)] {
+        let (world, mut h, low) = law::turned_over(RAW);
+        solid(&world, &mut h, p(cx - 1000.0, cy - 500.0, low - 20.0), p(cx + 1000.0, cy + 500.0, low));
+        let vise = vise_at(&world, &mut h, 300.0, 26.86, low);
+        assert!(spare(&world, &vise), "table at ({cx}, {cy}): {:?}", seat_check::findings(&world));
+        assert!(!held(&world, &vise), "table at ({cx}, {cy}): {:?}", seat_check::findings(&world));
+    }
+}
+
 /// The rows that stay: what touches the stock and can hold it leaves the vise spare.
 #[test]
 fn a_clamp_on_the_stock_or_on_its_round_face_leaves_the_vise_spare() {
