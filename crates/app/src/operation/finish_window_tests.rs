@@ -187,3 +187,37 @@ fn an_include_only_area_marches_and_cuts_as_today() {
         assert_eq!(whole.notes, win.notes, "{angle} deg");
     }
 }
+
+/// #8061: the floor strips that the raster looks for a second time are read line by line, so the windowed raster cuts
+/// the same ones. The surface is a block with four drafted pockets, each a little wider than the 3 mm ball, that the
+/// march alone steps over.
+#[test]
+fn the_windowed_raster_cuts_the_same_floor_strips() {
+    let top = 10.0;
+    let mut facets = Vec::new();
+    let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
+        facets.push(Triangle::new(a, b, c));
+        facets.push(Triangle::new(a, c, d));
+    };
+    // Cells of 20 x 15 mm, a pocket in each: mouth 3.8 x 10, floor 2.6 x 8.8, 2 mm deep.
+    for (cx, cy) in [(10.0, 7.5), (30.0, 7.5), (10.0, 22.5), (30.0, 22.5)] {
+        let r = |hx: f64, hy: f64, z: f64| [p(cx - hx, cy - hy, z), p(cx + hx, cy - hy, z), p(cx + hx, cy + hy, z), p(cx - hx, cy + hy, z)];
+        let (out, mouth, floor) = (r(10.0, 7.5, top), r(1.9, 5.0, top), r(1.3, 4.4, top - 2.0));
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            quad(out[i], out[j], mouth[j], mouth[i]);
+            quad(mouth[i], mouth[j], floor[j], floor[i]);
+        }
+        quad(floor[0], floor[1], floor[2], floor[3]);
+    }
+    let on_floor = |t: &Toolpath| t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z && (m.to.z - (top - 2.0)).abs() < 1e-6).count();
+    let mut ran = 0;
+    for (angle, waterlines) in [(0.0, false), (0.0, true), (30.0, false)] {
+        let mut fp = params(finishing3d::FinishPattern::Parallel);
+        fp.waterlines = waterlines;
+        let whole = finishing3d::parallel_with_angle(&facets, &fp, angle).expect("whole raster");
+        assert!(on_floor(&whole) >= 20, "the fixture has floor strips: {} feeds at {angle}", on_floor(&whole));
+        ran += compare(&facets, &fp, angle, f64::INFINITY, "floor strips");
+    }
+    assert_eq!(ran, 3 * 10);
+}
