@@ -22,6 +22,7 @@ mod floor_at_bottom;
 mod link_clear;
 mod lost_coverage_kind;
 mod refusal_ghost_frames;
+mod run_end_chord;
 mod scallop_ceiling;
 mod scallop_cusp;
 
