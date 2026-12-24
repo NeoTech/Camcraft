@@ -95,18 +95,30 @@ fn a_gap_under_one_grid_cell_of_a_model_stock_holds_the_post() {
 
 #[test]
 fn an_open_model_stock_is_judged_too_and_its_own_fit_is_not_held() {
-    let open = |long: f64| {
+    // One half of the top missing, then the other: one of them is over the vise's bed.
+    for (long, gone) in [(64.0, 1), (64.0, 2), (600.0, 1)] {
         let mut t = blank(long);
-        t.pop();
-        t
-    };
-    for (long, turn) in [(64.0, 0.0), (64.0, 90.0), (600.0, 0.0)] {
-        let j = fitted(open(long), turn);
-        assert!(holds(&j.0).is_empty() && !gate(&j.0).iter().any(|p| p.contains("work budget")), "{long} {turn}: {:?}", holds(&j.0));
-        let mut j = fitted(open(long), turn);
+        t.remove(t.len() - gone);
+        let mut j = fitted(t, 0.0);
+        assert!(seat_check::findings(&j.0).is_empty(), "{long} {gone}: {:?}", seat_check::findings(&j.0));
         off(&mut j, 0.0, -0.2);
         held_by(&j, "0.200 mm over its floor");
     }
+}
+
+/// A facet of a side is missing, and the scan for steel in the stock gives up. The
+/// vise is right there, and no command could answer a hold.
+#[test]
+fn a_spent_work_budget_does_not_hold_an_own_stock() {
+    let mut t = blank(64.0);
+    t.remove(0);
+    let mut j = own(false);
+    j.1.execute(&j.0, ImportModel::from_mesh("billet", Mesh::from_facets(t)));
+    stock(&mut j, StockShape::FromModel { source: "billet".into() }, 0.0);
+    let p = vise::size("3 in").expect("3 in").half_open();
+    j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::FitStockTurned(90.0)).expect("vise"));
+    let all = seat_check::findings(&j.0);
+    assert!(all.len() == 1 && all[0].level == Level::Unchecked && all[0].what.contains("work budget"), "{all:?}");
 }
 
 /// Two bodies, of which one is held: its faces are those of the grid.
@@ -130,11 +142,12 @@ fn a_model_stock_in_two_pieces_says_the_gap_that_it_cannot_measure() {
 #[test]
 fn soft_jaws_with_a_nest_fit_a_model_stock_and_a_gap_there_holds() {
     // The jaw faces 10 from the middle, the nest 10 deep and open at both ends.
-    let (deep, wall) = (10.0, 16.86);
-    let shape = NestShape::Outline { loops: vec![vec![[-400.0, -36.86], [400.0, -36.86], [400.0, wall], [-400.0, wall]]] };
-    let nest = Nest { shape, depth: deep, clearance: 0.0 };
-    let jaw = Accessory::SoftJaw { width: 100.0, height: 40.0, thickness: 25.0, spec: JawSpec { nest: Some(nest), ..JawSpec::default() } };
-    for down in [0.0, 0.2] {
+    // (the vise too low by, the walls of the nest too far out by)
+    for (down, wide) in [(0.0, 0.0), (0.2, 0.0), (0.0, 0.05), (0.0, 0.2)] {
+        let wall = 16.86 + wide;
+        let shape = NestShape::Outline { loops: vec![vec![[-400.0, -36.86], [400.0, -36.86], [400.0, wall], [-400.0, wall]]] };
+        let nest = Nest { shape, depth: 10.0, clearance: 0.0 };
+        let jaw = Accessory::SoftJaw { width: 100.0, height: 40.0, thickness: 25.0, spec: JawSpec { nest: Some(nest), ..JawSpec::default() } };
         let mut j = on(blank(600.0));
         let z = -30.0 - down;
         let p = low_vise(20.0).with_opening(70.0);
@@ -143,10 +156,10 @@ fn soft_jaws_with_a_nest_fit_a_model_stock_and_a_gap_there_holds() {
         for to in [at(0.0, 10.0, z), turned] {
             j.1.execute(&j.0, InsertAccessory::new(&j.0, &jaw, None, AccessoryPlacement::At(to)).expect("jaw"));
         }
-        if down == 0.0 {
+        if down + wide == 0.0 {
             assert!(holds(&j.0).is_empty(), "{:?}", holds(&j.0));
         } else {
-            held_by(&j, "0.200 mm");
+            held_by(&j, &format!("{:.3} mm", down + wide));
         }
     }
 }
