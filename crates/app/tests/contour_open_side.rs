@@ -14,6 +14,9 @@ mod area_support;
 mod bridged_mouth;
 #[path = "contour_open_side/join_kinds.rs"]
 mod join_kinds;
+// #8172: an undersize wall on an open part edge.
+#[path = "contour_open_side/undersize.rs"]
+mod undersize;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;

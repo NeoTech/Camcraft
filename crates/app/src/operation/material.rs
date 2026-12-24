@@ -26,6 +26,8 @@ pub(super) fn collect_heights(params: &OpParams) -> Vec<Height> {
 /// room for float chains; below this, a "bite" is an artifact, above it a
 /// real overrun of the finish surface (see `tests/verify.rs` rationale).
 pub(crate) const GOUGE_TOL: f64 = 0.01;
+// #8172: the undersize-wall door bounds a negative stock by this same tolerance.
+const _: () = assert!(GOUGE_TOL == crate::machining2d::UNDERSIZE_GOUGE_TOL);
 /// "Below the clearance plane" / "moved in XY" margin for the rapid law.
 pub(super) const Z_TOL: f64 = 1e-6;
 /// Z samples for a silhouette footprint; convergence needs far fewer.

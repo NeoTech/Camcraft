@@ -5,8 +5,8 @@
 //! and the same path judged with the square stack (`cutter: None`) is
 //! convicted. Pushed into the floor, the same op's path still convicts
 //! under the real tip. The app's own doors never let the op get there:
-//! a negative stock to leave is refused at creation, and a Bottom below
-//! the floor is held at the wall's foot by the depth ladder - so the
+//! a negative stock to leave moves the wall only (#8172), and a Bottom
+//! below the floor is held at the wall's foot by the depth ladder - so the
 //! floor case drives the generated path down by hand.
 //!
 //! Why a bull nose and not a ball: the tool law refuses a ball-end
@@ -362,12 +362,12 @@ fn the_same_contour_pushed_into_the_floor_still_convicts() {
     }
 
     // (2) The app never lets the op itself get there, which is why (1)
-    // drives the path by hand. A negative stock to leave on the part is
-    // refused at creation, before any path exists (#7434).
-    let (world, _h) = world_with(BULL);
-    let op = CreateOperation::new(&world, "C1", BULL, SrcRef::Entity("part".into()), contour_op(-0.5));
-    let err = op.err().map(|e| format!("{e:?}")).unwrap_or_default();
-    assert!(err.contains("is cut on drawn chains only"), "negative leave is refused at creation: {err:?}");
+    // drives the path by hand. #8172: a negative stock to leave on the
+    // part moves the wall only - the ring still ends at the wall's foot,
+    // never in the fillet or the plate, and stays clean.
+    let (path, warns) = generate(-0.5);
+    assert!((deepest(&path) - FOOT).abs() < 1e-9, "an undersize wall moves no floor: {:?}", path.notes);
+    assert_eq!(gouged_moves(&warns), Vec::<usize>::new(), "{warns:?}");
     // A Bottom below the floor is held by the ladder: the ring still
     // ends at the wall's foot, never in the plate, and stays clean.
     let (world, mut h) = world_with(BULL);

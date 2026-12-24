@@ -62,11 +62,13 @@ pub(super) fn next_region(
     z_next: f64,
     emitted: bool,
 ) -> Result<(Region, bool), GenError> {
-    let lower = whole_region_at(part, bodies, z_next - p.stock_to_leave, z_next)?;
+    // #8172: the floor is read at 0 or more; an undersize wall moves no floor.
+    let floor = p.stock_to_leave.max(0.0);
+    let lower = whole_region_at(part, bodies, z_next - floor, z_next)?;
     if !emitted || ceiling <= z_next + SAME_LEVEL {
         return Ok((lower, false));
     }
-    let upper = whole_region_at(part, bodies, ceiling - p.stock_to_leave - SLICE_NUDGE, ceiling)?;
+    let upper = whole_region_at(part, bodies, ceiling - floor - SLICE_NUDGE, ceiling)?;
     if upper.is_empty() || !outline_changes(&upper, &lower)? {
         return Ok((lower, false));
     }

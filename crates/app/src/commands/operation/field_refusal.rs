@@ -103,11 +103,11 @@ fn window_problem(params: &OpParams) -> Option<String> {
 /// does not resolve (the tool door names that one); the generator asks
 /// the same question at Generate.
 pub(super) fn wall_stock_gate(world: &World, params: &OpParams, tool: &str) -> Result<(), CommandError> {
-    let OpParams::Contour { stock_to_leave, .. } = params else {
+    let OpParams::Contour { stock_to_leave, tolerance, .. } = params else {
         return Ok(());
     };
     let Some(def) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) else {
         return Ok(());
     };
-    crate::machining2d::wall_stock_refusal(*stock_to_leave, def.diameter * 0.5).map_or(Ok(()), |why| Err(CommandError::Invalid(why)))
+    crate::machining2d::wall_stock_refusal(*stock_to_leave, def.diameter * 0.5, *tolerance).map_or(Ok(()), |why| Err(CommandError::Invalid(why)))
 }

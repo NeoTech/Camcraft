@@ -100,7 +100,7 @@ pub(super) fn first_split(
             .enumerate()
             .filter(|(li, l)| !l.is_ccw() && lad.walks(*li, z_k))
             .count();
-        let next = whole_region_at(part, bodies, z_k - floor_leave, z_k)?;
+        let next = whole_region_at(part, bodies, z_k - floor_leave.max(0.0), z_k)?; // #8172: floors at 0 or more
         let d = p.tool_diameter * 0.5 + p.stock_to_leave;
         let next_holes = next.offset(d)?.loops().iter().filter(|l| !l.is_ccw()).count();
         if next_holes > active_holes {

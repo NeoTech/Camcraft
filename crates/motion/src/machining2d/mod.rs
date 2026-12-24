@@ -107,6 +107,7 @@ mod contour_whole_reach;
 mod contour_stock_start;
 mod contour_whole_say;
 mod contour_whole_slice;
+mod contour_undersize_reach;
 mod air_entry;
 mod cut_column;
 mod descent;
@@ -278,6 +279,8 @@ pub use contour_chain_room::{
 };
 pub use contour_run_offset::{bridged_mouth_note, offset_run_side, offset_run_side_bridging, SideOffset};
 pub use contour_run_side::{contour_open_run, SectionAt};
+pub use contour_undersize_reach::undersize_pick_refusal;
+pub use contour_params::UNDERSIZE_GOUGE_TOL;
 pub use contour_run_stock::contour_open_run_sided;
 pub use contour_link::DEFAULT_LEVEL_RAMP_ANGLE;
 pub use contour_limit::{Confined, confine_to_limit};

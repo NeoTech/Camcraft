@@ -196,6 +196,10 @@ fn walls(e: Extras<'_>, side: Side) -> Result<(Region, &[WallPass]), GenError> {
 /// The walls and the V2 path of one job.
 fn plan(cp: ContourParams, extras: Extras<'_>) -> Result<(Region, crate::cl::Toolpath), GenError> {
     let (walls, passes) = walls(extras, cp.side)?;
+    if cp.stock_to_leave < 0.0 {
+        // #8172: the old planner's undersize law reads the part; this one does not.
+        return Err(refuse("does not plan an undersize wall (a negative stock to leave) yet: set it to 0 or more"));
+    }
     let cp = ContourParams { side: Side::Inside, ..cp };
     let mut path = machining2d::contour_v2(&cp, &walls, passes)?;
     path.notes.push(format!(

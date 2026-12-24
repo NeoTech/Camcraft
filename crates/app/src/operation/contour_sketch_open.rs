@@ -29,17 +29,10 @@ pub(super) fn side_refusal(world: &World, src: &SrcRef, params: &OpParams) -> Op
     whole_source_refusal(world, src, params)
 }
 
-/// #7434: the refusal of a negative wall stock on a source that reads a part.
-pub(super) const NEGATIVE_WALL_ON_PART: &str = "a negative stock_to_leave (an undersize wall) is cut on drawn chains only - \
-    this source reads the part's own walls, which its gouge and depth laws hold at 0 or more; set stock_to_leave to 0 or more, \
-    or contour a drawn chain";
-
 pub(super) fn whole_source_refusal(world: &World, src: &SrcRef, params: &OpParams) -> Option<String> {
-    let OpParams::Contour { side, stock_to_leave, .. } = params else { return None };
-    // #7434: the stock outline and drawn chains take an undersize wall.
-    if *stock_to_leave < 0.0 && !matches!(src, SrcRef::Stock) && crate::sketch_model::source_profiles(world, src).is_empty() {
-        return Some(NEGATIVE_WALL_ON_PART.into());
-    }
+    let OpParams::Contour { side, .. } = params else { return None };
+    // #8172: a negative wall stock is cut on every source; a model source
+    // reads its wall allowance apart from its floor allowance (0 or more).
     if *side != Side::Inside || matches!(src, SrcRef::Selection(_))
         || !crate::sketch_model::source_profiles(world, src).is_empty()
     { return None }
@@ -49,18 +42,35 @@ pub(super) fn whole_source_refusal(world: &World, src: &SrcRef, params: &OpParam
 const INSIDE_ON_WHOLE: &str = "Side 'Inside' needs picked rings: this source machines the whole model section, whose \
     hole walls are already cut from inside - switch Side to Auto, or pick the wall's edges";
 
-/// Generation's backstops for a committed file that carries what the
+/// Generation's backstop for a committed file that carries what the
 /// commands refuse at creation: Inside on a whole-model source (the
-/// mirror-gouge law must never reach a path), and #7434's negative wall
-/// stock on a source that reads a part solid.
-pub(super) fn file_backstop(no_sketch: bool, side: Side, src: &SrcRef, stock_to_leave: f64, part_solid: bool) -> Result<(), GenError> {
+/// mirror-gouge law must never reach a path).
+pub(super) fn file_backstop(no_sketch: bool, side: Side, src: &SrcRef) -> Result<(), GenError> {
     if no_sketch && side == Side::Inside && !matches!(src, SrcRef::Selection(_)) {
         return Err(GenError::Invalid(INSIDE_ON_WHOLE.into()));
     }
-    if stock_to_leave < 0.0 && part_solid {
-        return Err(GenError::Invalid(NEGATIVE_WALL_ON_PART.into()));
-    }
     Ok(())
+}
+
+/// #8172: the generated `path` of picked rings and runs of a part solid at
+/// a negative stock to leave cuts the picked wall only
+/// ([`machining2d::undersize_pick_refusal`]); anything else it would reach
+/// is refused by name. Not read off a part, or at 0 or more.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn undersize_pick(
+    part_solid: bool,
+    region: &crate::geo2d::Region,
+    runs: &[Vec<Point2>],
+    path: &Toolpath,
+    (facets, bodies): (&[crate::geometry::Triangle], &[std::ops::Range<usize>]),
+    radius: f64,
+    stock_to_leave: f64,
+) -> Result<(), GenError> {
+    if !part_solid || stock_to_leave >= 0.0 {
+        return Ok(());
+    }
+    let rings: Vec<Vec<Point2>> = region.loops().iter().map(|l| l.points().to_vec()).collect();
+    machining2d::undersize_pick_refusal(path, &rings, runs, facets, bodies, radius, stock_to_leave)
 }
 
 /// Loaded sided rows must resolve even when the source is an ordinary solid.

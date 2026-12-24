@@ -226,6 +226,9 @@ fn ladder_in(
     whole: bool,
 ) -> Ladder {
     let need = r + leave - LEGAL_SLACK;
+    // #8172: `leave` is the wall allowance; a negative one (an undersize
+    // wall) moves only the wall. The floor is probed at 0 or more.
+    let floor_leave = leave.max(0.0);
     let heights = vertex_heights(facets);
     let mut sec = Sections::new(facets, bodies);
     let mut per_ring: Vec<Vec<f64>> = Vec::with_capacity(rings.len());
@@ -245,7 +248,7 @@ fn ladder_in(
         let mut above = f64::INFINITY;
         let mut why = None;
         for (k, &z_bad) in zs.iter().enumerate() {
-            let stop = legal_at(&mut sec, &pts, &heights, z_bad, above, leave, need, proven);
+            let stop = legal_at(&mut sec, &pts, &heights, z_bad, above, floor_leave, need, proven);
             if matches!(stop, Ok(true)) {
                 mine.push(z_bad);
                 above = z_bad;
@@ -259,7 +262,7 @@ fn ladder_in(
                     above
                 } else if top.is_finite()
                     && top > z_bad + SAME_LEVEL
-                    && legal_at(&mut sec, &pts, &heights, top, f64::INFINITY, leave, need, proven)?
+                    && legal_at(&mut sec, &pts, &heights, top, f64::INFINITY, floor_leave, need, proven)?
                 {
                     top
                 } else {
@@ -267,11 +270,11 @@ fn ladder_in(
                 };
                 let mut floor = None;
                 for &v in heights.iter().rev() {
-                    let c = v + leave;
+                    let c = v + floor_leave;
                     if c >= ceiling - SAME_LEVEL || c <= z_bad + SAME_LEVEL {
                         continue;
                     }
-                    if !legal_at(&mut sec, &pts, &heights, c, ceiling, leave, need, proven)? {
+                    if !legal_at(&mut sec, &pts, &heights, c, ceiling, floor_leave, need, proven)? {
                         break;
                     }
                     floor = Some(c);

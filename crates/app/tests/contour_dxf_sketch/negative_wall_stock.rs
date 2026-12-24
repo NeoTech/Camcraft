@@ -144,11 +144,12 @@ fn write_block_stl(path: &std::path::Path) {
     std::fs::write(path, s).expect("write stl");
 }
 
-/// A model's own walls are read by the gouge and depth laws at 0 or more:
-/// a negative wall stock on a model source is refused by name when the
-/// operation is made or edited, not cut into the part.
+/// #8172: a model source takes the undersize wall too. Its depth and gouge
+/// laws read the wall allowance apart from the floor's, so the block's
+/// floor ring stands 0.05 mm inside its walls a side, and the edit and the
+/// new operation are not refused.
 #[test]
-fn a_negative_wall_stock_on_a_model_source_is_refused_by_name() {
+fn a_negative_wall_stock_on_a_model_source_cuts_an_undersize_wall() {
     let dir = tmp_dir("neg-wall-model");
     let stl = dir.join("block.stl");
     write_block_stl(&stl);
@@ -156,12 +157,24 @@ fn a_negative_wall_stock_on_a_model_source_is_refused_by_name() {
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
     c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
     c.ok("add_operation", json!({ "kind": "2D Contour", "tool": TOOL, "source": "block", "name": "Wall", "params": { "stock_to_leave": 0.0 } }));
-    c.ok("generate", json!({ "name": "Wall" }));
-    let msg = c.refused("edit_operation", json!({ "name": "Wall", "params": { "stock_to_leave": -0.05 } }));
-    assert!(msg.contains("is cut on drawn chains only"), "{msg}");
-    let add = json!({ "kind": "2D Contour", "tool": TOOL, "source": "block", "name": "Under", "params": { "stock_to_leave": -0.05 } });
-    let msg = c.refused("add_operation", add);
-    assert!(msg.contains("is cut on drawn chains only"), "{msg}");
+    c.ok("edit_operation", json!({ "name": "Wall", "params": { "stock_to_leave": -0.05 } }));
+    c.ok("delete_operation", json!({ "name": "Wall" }));
+    let mut width = Vec::new();
+    for (k, leave) in [0.0, -0.05].into_iter().enumerate() {
+        let name = format!("Block{k}");
+        let params = json!({ "side": "outside", "stock_to_leave": leave, "lead": "none", "top_z": at(15.0), "bottom_z": at(10.0),
+            "stepdown": 5.0 });
+        c.ok("add_operation", json!({ "kind": "2D Contour", "tool": TOOL, "source": "block", "name": name, "params": params }));
+        let generated = c.ok("generate", json!({ "name": name }));
+        assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+        let nc = dir.join(format!("{name}.nc"));
+        c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+        let pts = floor_points(&std::fs::read_to_string(&nc).expect("posted NC"));
+        let (lo, hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
+        width.push(hi - lo);
+        c.ok("delete_operation", json!({ "name": name }));
+    }
+    assert!((width[0] - width[1] - 0.1).abs() < 1e-3, "the wall moves 0.05 a side: {width:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -273,36 +286,5 @@ fn the_stock_outline_takes_an_undersize_wall() {
         c.ok("delete_operation", json!({ "name": name }));
     }
     assert!((width[0] - width[1] - 0.1).abs() < 1e-3, "the wall moves 0.05 a side: {width:?}");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A project file that holds a negative wall stock on the model source
-/// (written past the commands) is refused at Generate, by name.
-#[test]
-fn a_file_with_a_negative_wall_stock_on_a_model_source_is_refused_at_generate() {
-    let (dir, mut c) = kept_block_job("neg-wall-file", (-8.0, 8.0, -8.0, 8.0));
-    c.ok("add_operation", json!({ "kind": "2D Contour", "tool": TOOL, "source": "block", "name": "Wall", "params": { "stock_to_leave": 0.0 } }));
-    let file = dir.join("job.camproj");
-    c.ok("save_project", json!({ "path": file.display().to_string() }));
-    let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(&file).expect("saved")).expect("json");
-    fn set_leave(v: &mut Value) -> usize {
-        match v {
-            Value::Object(m) => {
-                let mut n = 0;
-                if let Some(Value::Object(op)) = m.get_mut("contour") {
-                    op.insert("stock_to_leave".into(), json!(-0.5));
-                    n += 1;
-                }
-                n + m.values_mut().map(set_leave).sum::<usize>()
-            }
-            Value::Array(a) => a.iter_mut().map(set_leave).sum(),
-            _ => 0,
-        }
-    }
-    assert!(set_leave(&mut doc) >= 1, "the file holds the contour");
-    std::fs::write(&file, serde_json::to_string(&doc).expect("json")).expect("write");
-    c.ok("open_project", json!({ "path": file.display().to_string() }));
-    let msg = c.refused("generate", json!({ "name": "Wall" }));
-    assert!(msg.contains("is cut on drawn chains only"), "{msg}");
     let _ = std::fs::remove_dir_all(&dir);
 }

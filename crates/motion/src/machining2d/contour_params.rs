@@ -24,17 +24,38 @@ pub fn stock_to_leave_refusal(stock_to_leave: f64) -> Option<String> {
     })
 }
 
+/// The gouge check's own tolerance (the app's `GOUGE_TOL`), mm: the least
+/// tolerance an undersize wall is bounded by (#8172).
+pub const UNDERSIZE_GOUGE_TOL: f64 = 0.01;
+
 /// #7434: a negative stock to leave cuts the wall past the drawn chain (an
 /// undersize wall). The tool centre must still stand off the chain: minus
-/// the tool radius or less is refused by name. Provenance: published CAM
-/// practice (a negative wall allowance limited by the tool radius); no
-/// vendor text.
+/// the tool radius or less is refused by name. #8172: so is a value that
+/// leaves the wall within the tolerance of the tool axis - the larger of
+/// the operation's `tolerance` and [`UNDERSIZE_GOUGE_TOL`] - where the
+/// gouge check, which grants the undersize radially and the tolerance at
+/// the tip, has no radius left to see a dive under the axis. Provenance:
+/// published CAM practice (a negative wall allowance limited by the tool
+/// radius); no vendor text.
 #[must_use]
-pub fn wall_stock_refusal(stock_to_leave: f64, tool_radius: f64) -> Option<String> {
-    (stock_to_leave < 0.0 && tool_radius + stock_to_leave <= 0.0).then(|| {
-        format!(
+pub fn wall_stock_refusal(stock_to_leave: f64, tool_radius: f64, tolerance: f64) -> Option<String> {
+    if stock_to_leave.is_nan() || stock_to_leave >= 0.0 {
+        return None;
+    }
+    if tool_radius + stock_to_leave <= 0.0 {
+        return Some(format!(
             "stock_to_leave {stock_to_leave} mm is as deep as the tool radius {tool_radius} mm or deeper - \
              an undersize wall needs a value above -{tool_radius} mm"
+        ));
+    }
+    let tol = tolerance.max(UNDERSIZE_GOUGE_TOL);
+    (tool_radius + stock_to_leave <= tol).then(|| {
+        format!(
+            "stock_to_leave {stock_to_leave} mm leaves the wall within the tolerance {tol} mm of the tool axis \
+             (tool radius {tool_radius} mm; the larger of the operation's tolerance {tolerance} mm and the \
+             {UNDERSIZE_GOUGE_TOL} mm gouge tolerance) - the gouge check cannot see a dive there; an undersize \
+             wall needs a value above -{:.4} mm",
+            tool_radius - tol
         )
     })
 }
@@ -228,7 +249,7 @@ impl ContourParams {
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
-        if let Some(why) = wall_stock_refusal(self.stock_to_leave, self.tool_diameter * 0.5) {
+        if let Some(why) = wall_stock_refusal(self.stock_to_leave, self.tool_diameter * 0.5, self.tolerance) {
             return Err(GenError::Invalid(why));
         }
         if let Some(why) = stock_to_leave_refusal(self.stock_to_leave) {

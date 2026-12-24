@@ -274,3 +274,44 @@ fn a_degenerate_run_is_refused_not_ridden() {
 // sit in their own file, the 400-line law.
 #[path = "contour_run_side_offset_tests.rs"]
 mod offset;
+
+/// #8172: two blocks of one part, A x [-20, 0] and B x [g, g + 20], the
+/// same at every height; A's open edge at x = 0 is the run.
+fn two_blocks(g: f64) -> impl Fn(f64) -> Result<Option<Region>, GenError> {
+    move |_z| Ok(Some(Region::new(vec![rect(-20.0, -20.0, 0.0, 20.0), rect(g, -20.0, g + 20.0, 20.0)])?))
+}
+
+#[test]
+fn an_undersize_open_run_never_cuts_a_wall_that_was_not_picked() {
+    let run = [Point2::new(0.0, -20.0), Point2::new(0.0, 20.0)];
+    // Ø6: at -0.3 the tool reaches x 5.7. B at 5.5 is cut by 0.2 mm and
+    // refused by name; B at 5.7 (touched) and at 6.5 is not cut.
+    for (g, leave, refused) in [(5.5, -0.3, true), (5.8, -0.1, true), (5.9, -0.05, true), (5.5, -0.5, false), (5.7, -0.3, false), (6.5, -0.3, false)] {
+        let mut p = params();
+        (p.tool_diameter, p.stock_to_leave) = (6.0, leave);
+        match open_run_ride(&run, &p, &two_blocks(g)) {
+            Err(e) => {
+                let msg = e.to_string();
+                assert!(refused && msg.contains("undersize wall:") && msg.contains("beyond the picked wall"), "g {g} leave {leave}: {msg}");
+            }
+            Ok(r) => {
+                assert!(!refused, "g {g} leave {leave}: B is cut, yet the run rides");
+                assert!(r.ride.iter().all(|q| (q.x - (3.0 + leave)).abs() < 1e-6), "g {g} leave {leave}: {:?}", r.ride);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_undersize_within_the_tolerance_of_the_radius_is_refused() {
+    // #8172: the gouge check has no radius left there; the larger of the
+    // operation's tolerance and 0.01 mm bounds it.
+    for (d, tol, leave, refused) in [(10.0, 0.01, -4.995, true), (10.0, 0.01, -4.99, true), (10.0, 0.003, -4.995, true), (10.0, 0.003, -4.992, true), (10.0, 0.02, -4.985, true), (10.0, 0.01, -4.985, false), (6.0, 0.01, -2.995, true), (6.0, 0.003, -2.985, false)] {
+        let mut p = params();
+        (p.tool_diameter, p.tolerance, p.stock_to_leave) = (d, tol, leave);
+        match p.validate() {
+            Err(e) => assert!(refused && e.to_string().contains("of the tool axis"), "d {d} tol {tol} leave {leave}: {e}"),
+            Ok(()) => assert!(!refused, "d {d} tol {tol} leave {leave}: taken"),
+        }
+    }
+}

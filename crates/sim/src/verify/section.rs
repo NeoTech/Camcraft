@@ -327,7 +327,7 @@ pub(super) fn solid(
         .into_iter()
         .copied()
         .collect();
-        for w in super::solid_hits_relieved(path, f, cutter, &law, &zones) {
+        for w in super::solid_hits_undersize(path, f, cutter, &law, &zones, cx.tightened(cx.gouge_tol)) {
             if !warns.contains(&w) {
                 warns.push(w);
             }
