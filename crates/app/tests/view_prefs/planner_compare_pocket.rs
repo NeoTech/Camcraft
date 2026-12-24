@@ -216,10 +216,9 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
             }
         };
     }
-    let cases: [(Edit, &str); 10] = [
+    let cases: [(Edit, &str); 9] = [
         (set!(entry, Entry3D::Plunge), "enters by a helix only"),
         (set!(entry, Entry3D::Ramp), "enters by a helix only"),
-        (set!(climb, false), "conventional milling"),
         (set!(strategy, PocketStrategy::Zigzag), "Zigzag rows"),
         (set!(blend_turns, true), "turning-point blends"),
         (set!(pass_start, PassStart::Inside), "pass start"),
@@ -366,3 +365,5 @@ fn v2_pocket_refuses_a_dxf_sketch_source_by_name() {
 
 #[path = "planner_compare_pocket_stamp.rs"]
 mod stamp;
+#[path = "planner_compare_pocket_conventional.rs"]
+mod conventional;

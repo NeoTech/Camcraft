@@ -152,6 +152,8 @@ mod plan_finish;
 mod pocket_recipe;
 #[path = "laws/pocket_recipe_rows.rs"]
 mod pocket_recipe_rows;
+#[path = "laws/pocket_recipe_conventional.rs"]
+mod pocket_recipe_conventional;
 #[path = "laws/rings_limit.rs"]
 mod rings_limit;
 #[path = "laws/rings_limit_refusals.rs"]

@@ -24,6 +24,7 @@ use camcraft_pathkernel::load::{LOAD_OVER, PLAN_TOL, StockRead};
 use camcraft_pathkernel::recipe_pocket::{
     Fill, Picked, PocketKind, PocketPlan, PocketRecipe, PocketRefusal, RECIPE_OFFSET2D_NO_STAGE, RECIPE_PLANNER_OLD, pocket_recipe,
 };
+use camcraft_pathkernel::order::Direction;
 use camcraft_pathkernel::recipe_spiral::SpiralLeads;
 use camcraft_pathkernel::{Bounds, Loop, PlannerEngine, Point2, Region, Selection, Stage, Verdict, WorkPlane};
 
@@ -77,6 +78,7 @@ pub(super) fn recipe(s: &Setup, kind: PocketKind) -> PocketRecipe<'_> {
         stock: &Solid,
         leads: leads(SWEEPS[1], OVERLAPS[0]),
         link: LinkPolicy::StayWhereProved,
+        direction: Direction::Climb,
     }
 }
 

@@ -12,6 +12,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::simulate_document;
 use camcraft_app::geometry::Point3;
+use camcraft_app::machining2d::PassStart;
 use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
 use flecs_ecs::prelude::World;
 
@@ -153,8 +154,8 @@ fn a_v2_roughing_with_stock_to_leave_carries_the_v2_contour_of_its_wall() {
     let (world, mut h) = pocket_job(Some(TOOL), pocket_block());
     let e = model::find_by_name(&world, "Op0").expect("the roughing");
     let mut p = model::operation_of(&world, &e).expect("operation").params.clone();
-    if let OpParams::Pocket { climb, entry, helix_radius, stepdown, .. } = &mut p {
-        (*climb, *entry, *helix_radius, *stepdown) = (true, Entry3D::Helix, 1.5, 2.5);
+    if let OpParams::Pocket { pass_start, entry, helix_radius, stepdown, .. } = &mut p {
+        (*pass_start, *entry, *helix_radius, *stepdown) = (PassStart::Auto, Entry3D::Helix, 1.5, 2.5);
     }
     h.execute(&world, EditOperationParams::new(&world, "Op0", p).expect("edit"));
     h.execute(&world, GenerateOperation::new(&world, "Op0").expect("v1 roughs"));

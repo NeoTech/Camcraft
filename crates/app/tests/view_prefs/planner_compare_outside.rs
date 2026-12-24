@@ -10,7 +10,7 @@ use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::feature::FaceKind;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
-use camcraft_app::machining2d::{Lead, Side};
+use camcraft_app::machining2d::{Lead, PassStart, Side};
 use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
@@ -74,10 +74,11 @@ fn boss_job(climb_milling: bool) -> (World, History) {
     let round = StockShape::Cylinder { diameter: 40.0, height: TOP };
     h.execute(&world, SetStock::new(&world, round, Location::default()).expect("stock"));
     let mut p = operation::seed_params(OpType::Pocket.ordinal());
-    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, climb, .. } = &mut p {
-        // V2 refuses a conventional pocket (#7795), so this path of the old
-        // planner stays current when V2 is chosen (#8181, #7793).
-        *climb = false;
+    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, pass_start, .. } = &mut p {
+        // V2 refuses a set pass start (#7794; conventional milling is
+        // planned since #7795), so this path of the old planner stays
+        // current when V2 is chosen (#8181, #7793).
+        *pass_start = PassStart::Inside;
         (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(TOP), Height::fixed(FLOOR));
         *retract_z = Some(Height::fixed(10.0));
         (*stepdown, *stock_to_leave, *stepover) = (5.0, 0.2, 2.0);

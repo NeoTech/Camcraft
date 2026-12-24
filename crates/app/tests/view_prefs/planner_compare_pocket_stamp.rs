@@ -23,15 +23,15 @@ fn a_pocket_of_one_planner_reads_stale_under_the_other() {
     }
 }
 
-/// #7786: a pocket that V2 refuses by a setting (conventional milling, #7795)
+/// #7786: a pocket that V2 refuses by a setting (a set pass start, #7794)
 /// can have no V2 path, and a V2 Contour can need it ahead: its v1 path stays
 /// current under V2, or no job with the two could be simulated.
 #[test]
 fn a_v1_roughing_that_v2_refuses_stays_current_under_v2() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     let (world, mut h) = job(0.0, TOP, |p| {
-        if let OpParams::Pocket { climb, .. } = p {
-            *climb = false;
+        if let OpParams::Pocket { pass_start, .. } = p {
+            *pass_start = PassStart::Inside;
         }
     });
     v1(&world, &mut h);

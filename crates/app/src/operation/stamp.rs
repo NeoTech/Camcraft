@@ -316,6 +316,7 @@ fn stamp_full(
     // the v1 stamp is the stamp of before, and other kinds do not change.
     if super::planner_choice::Planner::of(world).plans_v2(params) {
         h.write(b"planner-v2-8181");
+        super::stamp_7795::write(params, &mut h); // #7795: a conventional 2D Pocket that V2 plans
     }
     setup_frame::write(world, setup, params, &mut h);
     source::write(world, setup, src, params, op_name, sketch_chamfer, &mut h)?;

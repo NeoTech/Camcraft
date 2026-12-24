@@ -13,7 +13,7 @@ use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkStage, Li
 use camcraft_pathkernel::plan::{Cut, Plan, Step};
 use camcraft_pathkernel::recipe_pocket::{Fill, PocketKind, PocketPlan, PocketRecipe, pocket_recipe};
 use camcraft_pathkernel::recipe_spiral::SpiralLeads;
-use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, PlannerEngine, ToolShape, Verdict, WorkPlane, region};
+use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, PlannerEngine, ToolShape, Verdict, WorkPlane, order::Direction, region};
 
 use super::arcs::ARC_FIT_TOL;
 use super::corner_relief::CornerRelief;
@@ -53,7 +53,10 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
         stepdown: _,
         feed: _,
         plunge_feed: _,
-        climb,
+        // #7795: conventional milling runs each ring and each finish lap
+        // the other way round (`steps`, the recipe's `direction`); the
+        // helix is that of climb milling, as in the old planner.
+        climb: _,
         strategy: _,
         // The hop plane of the retract link (`links::relink`).
         retract_z: _,
@@ -64,9 +67,6 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
         blend_radius: _,
         links,
     } = p;
-    if !*climb {
-        return Err(refuse("does not plan conventional milling yet"));
-    }
     if *entry != Entry3D::Helix {
         return Err(refuse("enters by a helix only: set Entry to Helix"));
     }
@@ -136,7 +136,7 @@ fn started_at(pts: &[Point2], from: Point2) -> Vec<Point2> {
 
 /// The steps of one level: the helix, each ring from the inside out joined
 /// by a stay-down link that the link stage proves, then each finish lap from
-/// a plunge in the area that the rings cleared.
+/// a plunge in the area that the rings cleared; each ring as the recipe read it (#7795).
 fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &EntryChoice, tool: ToolShape) -> Result<Plan, GenError> {
     let (Fill::Rings(rings), Some(finish)) = (&plan.fill, &plan.finish) else {
         return Err(refuse("has no finish lap for this pocket"));
@@ -159,8 +159,8 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
         geometry(Cut::new(geometry(Curve::new(flat(V2_POCKET, pts)?, None, true, level, Family::Ring))?, None))
     };
     let mut cuts = vec![closed(&around, 0)?];
-    for ring in rings.rings() {
-        let pts = started_at(ring.pts(), at);
+    for (ring, cut) in rings.rings().iter().zip(&plan.cuts) {
+        let pts = started_at(cut.split_last().map_or(&[][..], |(_, open)| open), at);
         cuts.push(closed(&pts, ring.level())?);
         at = pts.first().copied().unwrap_or(at);
     }
@@ -241,6 +241,7 @@ pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief)
             stock: &Solid,
             leads: SpiralLeads { lead_in: lead, out_radius: r, lift: 0.0, overlap: 0.0 },
             link: LinkPolicy::StayWhereProved,
+            direction: if p.climb { Direction::Climb } else { Direction::Conventional },
         };
         let (plan, said) = match pocket_recipe(&recipe) {
             Ok(v) => done(v)?,
@@ -278,3 +279,7 @@ mod links;
 #[cfg(test)]
 #[path = "pocket_v2_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pocket_v2_direction_tests.rs"]
+mod direction_tests;
