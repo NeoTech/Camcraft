@@ -89,6 +89,8 @@ mod contour_params;
 mod contour_pass_floor;
 mod contour_v2;
 mod pocket_v2;
+mod adaptive_v2;
+mod v2_shared;
 mod v2_links;
 mod contour_peck;
 mod contour_ring_link;
@@ -258,6 +260,7 @@ pub use circular::{CIRCULAR_PICK_Z_UNREAD, CircularParams, CircularPicks, circul
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_v2::{contour_v2, ContourJob, V2_CONTOUR, V2_NOT_ROUGHED, WallPass};
+pub use adaptive_v2::{adaptive_v2, adaptive_v2_settings, V2_ADAPTIVE, V2_LOAD_TOLERANCE};
 pub use pocket_v2::{pocket_v2, pocket_v2_settings, V2_FINISH_ALLOWANCE, V2_POCKET};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, wall_stock_refusal, MAX_STOCK_TO_LEAVE_MM};
 pub use contour_stock_start::StockSolid;
