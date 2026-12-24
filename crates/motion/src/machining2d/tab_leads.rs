@@ -40,21 +40,25 @@ impl CutLeads {
     /// The leads of keep `k` of `n` of ring `li`: a whole level (`!tabbed`)
     /// keeps them; a tabbed level keeps those that its ride and the level
     /// `above` allow (`first_tabbed`: no level of the ring is whole).
-    pub(super) fn leads(&self, li: usize, above: Option<f64>, c: KeepCut, (k, n): (usize, usize), (tabbed, first_tabbed): (bool, bool), notes: &mut Vec<String>) -> KeepCut {
+    /// Also returns `(dropped_in, dropped_out)` when #8369 cleared a lead (#8648).
+    pub(super) fn leads(&self, li: usize, above: Option<f64>, c: KeepCut, (k, n): (usize, usize), (tabbed, first_tabbed): (bool, bool), notes: &mut Vec<String>) -> (KeepCut, bool, bool) {
         let (poly, walk, mut entry, mut lead, mut lead_off) = ride_leads(c, k, n);
+        let (mut dropped_in, mut dropped_out) = (false, false);
         if tabbed && !first_tabbed {
             let start = poly.first().copied();
             let same = start.zip(above).zip(self.0.get(&li)).is_some_and(|((q, up), &(z, s, e))| z.to_bits() == up.to_bits() && dist(q, s) <= SLACK && dist(entry, e) <= SLACK);
             if !lead.is_empty() && !same {
                 lead.clear();
                 entry = start.unwrap_or(entry);
+                dropped_in = true;
                 say(notes, TAB_LEAD_IN.into());
             }
             if !lead_off.is_empty() {
                 lead_off.clear();
+                dropped_out = true;
                 say(notes, TAB_LEAD_OUT.into());
             }
         }
-        (poly, walk, entry, lead, lead_off)
+        ((poly, walk, entry, lead, lead_off), dropped_in, dropped_out)
     }
 }
