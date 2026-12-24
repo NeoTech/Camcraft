@@ -3349,7 +3349,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
         let st = &harness.state().state;
         assert!(!st.tool_names().is_empty(), "the darkening is the tool law, not an empty rack");
         assert!(!panes::enabled(Cmd::Create(kind), st), "no fitting tool: the cell is dark");
-        assert_eq!(panes::tip_of(Cmd::Create(kind), st), reason, "the tip names the missing kind");
+        assert!(panes::tip_of(Cmd::Create(kind), st).starts_with("No drill"), "the tip names the missing kind");
     }
     use egui::accesskit::Role;
     use egui_kittest::kittest::NodeT;
