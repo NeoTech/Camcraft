@@ -5,10 +5,10 @@ use winit::window::WindowAttributes;
 use crate::egui_app::gpu::GpuPick;
 
 #[test]
-fn native_hook_keeps_decorations_until_the_caption_is_drawn() {
+fn native_startup_requests_the_custom_frame_except_on_explicit_gl() {
     let (attributes, hook) = prepare(WindowAttributes::default(), GpuPick::Auto);
     assert_eq!(hook, cfg!(target_os = "windows"));
-    assert!(attributes.decorations);
+    assert_eq!(attributes.decorations, !cfg!(target_os = "windows"));
     let (attributes, hook) = prepare(
         WindowAttributes::default().with_decorations(false),
         GpuPick::Auto,
@@ -149,7 +149,7 @@ mod windows {
     fn automatic_windows_start_requests_the_custom_frame() {
         let (attributes, custom) = prepare(WindowAttributes::default(), GpuPick::Auto);
         assert!(custom);
-        assert!(attributes.decorations, "the system bar stays usable without an egui caption");
+        assert!(!attributes.decorations, "the custom frame replaces the system bar");
     }
 
     #[test]

@@ -7,6 +7,7 @@
 //! omits SolidCraft's class icon, pop-out registry, smooth-drag preference, and
 //! off-screen recovery.
 
+#[cfg(target_os = "windows")]
 use egui_wgpu::wgpu;
 use winit::window::{Window, WindowAttributes};
 
@@ -20,11 +21,24 @@ mod helpers;
 mod hit;
 
 pub(super) fn prepare(attributes: WindowAttributes, pick: GpuPick) -> (WindowAttributes, bool) {
-    // The hook is useful without the egui bar: keep the system decorations
-    // until a later stage can draw and answer the caption. The hook only
-    // answers caption messages when that stage publishes geometry.
-    let hook = cfg!(target_os = "windows") && !matches!(pick, GpuPick::Prefer(wgpu::Backend::Gl));
-    (attributes, hook)
+    #[cfg(target_os = "windows")]
+    {
+        let custom = !matches!(pick, GpuPick::Prefer(wgpu::Backend::Gl));
+        let attributes = if custom {
+            use winit::platform::windows::WindowAttributesExtWindows as _;
+            attributes
+                .with_decorations(false)
+                .with_undecorated_shadow(true)
+        } else {
+            attributes
+        };
+        (attributes, custom)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = pick;
+        (attributes, false)
+    }
 }
 
 pub(super) fn install(window: &Window) -> bool {
