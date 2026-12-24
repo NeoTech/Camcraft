@@ -35,7 +35,9 @@ use std::path::Path;
 pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
-pub(crate) use review::{is_experimental, missing_setup_problem, planner_fields, review_problem_of};
+pub(crate) use review::{
+    declared_setup_problem, is_experimental, missing_setup_problem, planner_fields, profile_source_problem, review_problem_of,
+};
 use review::review_problems;
 #[path = "posting_aliases.rs"]
 pub mod aliases;

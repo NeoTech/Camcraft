@@ -69,6 +69,13 @@ type Active = (String, PatternDef, Vec<String>);
 /// folder: an operation that two of them name has no one shift.
 fn refusal(world: &World, (name, def, posted): &Active, all: &[Active], ops: &[(String, Entity)]) -> Option<String> {
     let folder = label(world, name);
+    // #8206: the folder's declared setup is read before anything else of
+    // the folder - a reference to a gone setup refuses by name.
+    if let Some(declared) = def.setup.as_deref()
+        && let Some(why) = super::declared_setup_problem(world, &folder, "pattern folder", declared)
+    {
+        return Some(why);
+    }
     for (other, _, theirs) in all.iter().filter(|(other, _, _)| other != name) {
         if let Some(m) = posted.iter().find(|m| theirs.contains(*m)) {
             return Some(format!(
