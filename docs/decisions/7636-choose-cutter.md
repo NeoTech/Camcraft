@@ -8,6 +8,6 @@ keep the existing machine speed and holder checks. A document change while
 choosing requires a fresh pick.
 
 Reusing a name alone could put a different cutter on the operation. Replacing
-the project tool would also change other operations. The comparison shares
-the library update table so new cutting values need a label in one place.
+the project tool would also change other operations. The comparison
+is one table (`library_diff`), so a new cutting value needs a label in one place.
 No project format change is needed.
