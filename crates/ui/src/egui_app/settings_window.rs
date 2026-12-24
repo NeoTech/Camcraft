@@ -249,7 +249,7 @@ const PAGES: &[Page<State>] = &[
     page(Section::Updates, "prefs_updates", |ui, s| settings_page(ui, |ui| updates(ui, s)), |s| {
         set_check_for_updates(s, true);
     }),
-    page(Section::About, "prefs_about", |ui, _| super::settings_about::draw(ui), |_| {}),
+    page(Section::About, "prefs_about", super::settings_about::draw, |_| {}),
 ];
 
 /// Theme and colour vision. A pick runs the same `SelectTheme` /

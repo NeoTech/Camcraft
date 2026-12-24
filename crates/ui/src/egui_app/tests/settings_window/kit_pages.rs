@@ -72,6 +72,27 @@ fn the_device_page_shows_its_three_rows_read_only() {
 }
 
 #[test]
+fn about_keeps_the_help_windows_and_guide_reachable() {
+    let dir = temp_dir("kit-pages-about-help");
+    let mut h = open_on(&dir, Section::About);
+    h.get_by_role_and_label(Role::Button, "Tips").click();
+    h.run_steps(3);
+    assert!(h.state().state.tips_open, "Settings > About opens Tips");
+    h.state_mut().state.tips_open = false;
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Keyboard shortcuts").click();
+    h.run_steps(3);
+    assert!(h.state().state.shortcuts_open, "Settings > About opens Keyboard shortcuts");
+    h.state_mut().state.shortcuts_open = false;
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Link, "User guide").click_accesskit();
+    h.step();
+    assert!(h.output().platform_output.commands.iter().any(|command| {
+        matches!(command, egui::OutputCommand::OpenUrl(link) if link.url == "https://neotech.github.io/Camcraft/guide/")
+    }), "Settings > About opens the user guide");
+}
+
+#[test]
 fn the_kit_pages_fit_the_shell() {
     let dir = temp_dir("kit-pages-fit");
     let mut h = open_on(&dir, Section::Updates);

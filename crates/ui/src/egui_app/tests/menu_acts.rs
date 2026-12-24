@@ -75,7 +75,7 @@ fn help_menu_contains_only_the_camcraft_website() {
     assert!(h.query_by_role_and_label(Role::Button, "User guide").is_none());
 }
 
-/// The kit Help button's User guide row opens the guide; in the browser
+/// The kit Help button's website row opens the site; in the browser
 /// build the link is the page's own new tab, so the test reads it.
 #[test]
 fn the_help_button_website_row_opens_the_camcraft_site() {

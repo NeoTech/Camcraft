@@ -1420,7 +1420,7 @@ pub struct State {
     pub wheel: camcraft_app::prefs::WheelPrefs,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
-    /// #2428: strictly newer release discovered by the startup check (or test injection).
+    /// #2428: last known strictly newer release, restored from prefs or discovered by the startup check.
     pub update_available: Option<camcraft_app::update_check::ReleaseInfo>,
     /// #4493, #5957: the Settings window (the kit's Preferences window):
     /// open, the page shown, the search and the snapshot Cancel puts back.

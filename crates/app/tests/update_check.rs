@@ -12,10 +12,23 @@ use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
 use camcraft_app::update_check::{
-    ReleaseInfo, default_release_url, fetch_latest_release_from,
+    CHECK_INTERVAL_SECS, ReleaseInfo, UpdateCheckError, default_release_url, fetch_latest_release_from,
     fetch_latest_release_with_fallback_from, is_newer_version, is_safe_release_url,
-    parse_latest_release, parse_latest_release_redirect, parse_semver,
+    parse_latest_release, parse_latest_release_redirect, parse_semver, should_check_now,
 };
+
+#[test]
+fn automatic_update_requests_are_limited_to_once_in_24_hours() {
+    let last = 1_795_348_555;
+    assert!(should_check_now(true, None, last));
+    assert!(!should_check_now(false, None, last));
+    assert!(!should_check_now(true, Some(last), last));
+    assert!(!should_check_now(true, Some(last), last + CHECK_INTERVAL_SECS - 1));
+    assert!(should_check_now(true, Some(last), last + CHECK_INTERVAL_SECS));
+    assert!(should_check_now(true, Some(last), last + CHECK_INTERVAL_SECS + 1));
+    assert!(!should_check_now(true, Some(last), last - CHECK_INTERVAL_SECS));
+    assert!(should_check_now(true, Some(last), last - CHECK_INTERVAL_SECS - 1));
+}
 
 #[test]
 fn semver_parsing_and_comparison_cover_stable_prerelease_and_invalid_tags() {
@@ -180,15 +193,15 @@ fn loopback_http_returns_newer_release_without_auth_and_handles_errors_cleanly()
     let _ = server.join();
 
     let (url, server) = serve_once("403 Forbidden", r#"{"message":"API rate limit exceeded"}"#);
-    assert!(fetch_latest_release_from(&url, "0.25.0").is_err());
+    assert_eq!(fetch_latest_release_from(&url, "0.25.0"), Err(UpdateCheckError::HttpStatus(403)));
     let _ = server.join();
 
     let (url, server) = serve_once("500 Internal Server Error", "oops");
-    assert!(fetch_latest_release_from(&url, "0.25.0").is_err());
+    assert_eq!(fetch_latest_release_from(&url, "0.25.0"), Err(UpdateCheckError::HttpStatus(500)));
     let _ = server.join();
 
     let (url, server) = serve_once("200 OK", "not valid json");
-    assert!(fetch_latest_release_from(&url, "0.25.0").is_err());
+    assert!(matches!(fetch_latest_release_from(&url, "0.25.0"), Err(UpdateCheckError::Message(_))));
     let _ = server.join();
 
     let dead = TcpListener::bind("127.0.0.1:0").expect("ephemeral port");
@@ -200,24 +213,47 @@ fn loopback_http_returns_newer_release_without_auth_and_handles_errors_cleanly()
 
 #[test]
 fn a_rate_limit_uses_the_public_release_redirect_without_auth() {
-    let (api_url, api_server) = serve_once(
-        "403 Forbidden",
-        r#"{"message":"API rate limit exceeded"}"#,
-    );
-    let location = "https://github.com/NeoTech/Camcraft/releases/tag/v99.2.0";
-    let (page_url, page_server) =
-        serve_once_with_headers("302 Found", "", &[("Location", location)]);
+    for status in ["403 Forbidden", "429 Too Many Requests"] {
+        let (api_url, api_server) = serve_once(status, r#"{"message":"API rate limit exceeded"}"#);
+        let location = "https://github.com/NeoTech/Camcraft/releases/tag/v99.2.0";
+        let (page_url, page_server) =
+            serve_once_with_headers("302 Found", "", &[("Location", location)]);
 
-    let info = fetch_latest_release_with_fallback_from(&api_url, &page_url, "0.25.0")
-        .expect("the public page supplies the newest release")
-        .expect("99.2.0 is newer");
-    assert_eq!(info.version, "99.2.0");
-    assert_eq!(info.release_notes_url, location);
-    let api_request = api_server.join().expect("API server");
-    let page_request = page_server.join().expect("release page server");
-    assert!(
-        !api_request.to_ascii_lowercase().contains("authorization:")
-            && !page_request.to_ascii_lowercase().contains("authorization:"),
-        "the fallback sends no credential"
-    );
+        let info = fetch_latest_release_with_fallback_from(&api_url, &page_url, "0.25.0")
+            .expect("the public page supplies the newest release")
+            .expect("99.2.0 is newer");
+        assert_eq!(info.version, "99.2.0");
+        assert_eq!(info.release_notes_url, location);
+        let api_request = api_server.join().expect("API server");
+        let page_request = page_server.join().expect("release page server");
+        assert!(
+            !api_request.to_ascii_lowercase().contains("authorization:")
+                && !page_request.to_ascii_lowercase().contains("authorization:"),
+            "the fallback sends no credential"
+        );
+    }
+}
+
+#[test]
+fn non_rate_limit_errors_do_not_fall_back_and_fallback_errors_keep_both_statuses() {
+    for status in ["404 Not Found", "500 Internal Server Error"] {
+        let (api_url, api_server) = serve_once(status, "");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("fallback listener");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let page_url = format!("http://{}/releases/latest", listener.local_addr().expect("addr"));
+        let code = status.split_once(' ').expect("status").0.parse::<u16>().expect("code");
+        assert_eq!(fetch_latest_release_with_fallback_from(&api_url, &page_url, "0.25.0"),
+            Err(UpdateCheckError::HttpStatus(code)));
+        assert_eq!(listener.accept().expect_err("fallback not called").kind(), std::io::ErrorKind::WouldBlock);
+        let _ = api_server.join();
+    }
+    let (api_url, api_server) = serve_once("429 Too Many Requests", "");
+    let (page_url, page_server) = serve_once("503 Service Unavailable", "");
+    assert_eq!(fetch_latest_release_with_fallback_from(&api_url, &page_url, "0.25.0"),
+        Err(UpdateCheckError::Fallback {
+            api: Box::new(UpdateCheckError::HttpStatus(429)),
+            fallback: Box::new(UpdateCheckError::HttpStatus(503)),
+        }));
+    let _ = api_server.join();
+    let _ = page_server.join();
 }

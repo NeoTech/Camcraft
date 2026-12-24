@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use camcraft_app::prefs::{self, FILE_NAME};
-use camcraft_app::update_check::ReleaseInfo;
+use camcraft_app::update_check::{CHECK_INTERVAL_SECS, ReleaseInfo, current_unix_secs};
 use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::NodeT;
 
@@ -128,6 +128,7 @@ fn settings_toggle_persists_check_for_updates_and_hides_notice_without_dirtying_
         .build_ui_state(frame, ShellUi::blank());
     h.state_mut().state.load_prefs_from(store.clone());
     h.state_mut().state.update_available = Some(sample_release("99.1.0"));
+    h.state_mut().state.persist_prefs();
     h.run_steps(2);
 
     assert!(!h.state().state.history.is_dirty());
@@ -154,10 +155,12 @@ fn settings_toggle_persists_check_for_updates_and_hides_notice_without_dirtying_
     let (saved, note) = prefs::load(&store);
     assert_eq!(note, None);
     assert!(!saved.check_for_updates);
+    assert!(saved.last_known_release.is_none());
 
     let mut restarted = State::new();
     restarted.load_prefs_from(store.clone());
     assert!(!restarted.check_for_updates, "disabled setting survives restart");
+    assert!(restarted.update_available.is_none());
 
     assert_eq!(row_check(&h, CHECK_FOR_UPDATES).accesskit_node().toggled(), Some(Toggled::False));
     h.get_by_label(CHECK_FOR_UPDATES).click();
@@ -199,6 +202,15 @@ fn background_outcome_updates_timestamp_silently_and_shows_available_update() {
     assert_eq!(h.state().state.last_update_check_utc, Some(1_795_435_000));
     assert_eq!(prefs::load(&store).0.last_update_check_utc, Some(1_795_435_000));
     assert!(notice_at(&h, "Update available: v99.2.0").is_some(), "the update toast shows");
+    assert_eq!(prefs::load(&store).0.last_known_release, Some(sample_release("99.2.0")));
+
+    let (tx, rx) = mpsc::channel();
+    h.state_mut().state.install_update_rx_for_test(rx);
+    tx.send(CheckOutcome { checked_at_utc: Some(1_795_435_001), update: None }).expect("send no-update");
+    h.run_steps(2);
+    assert_eq!(h.state().state.last_update_check_utc, Some(1_795_435_001));
+    assert_eq!(h.state().state.update_available, Some(sample_release("99.2.0")));
+    assert_eq!(prefs::load(&store).0.last_known_release, Some(sample_release("99.2.0")));
 }
 
 #[test]
@@ -209,6 +221,7 @@ fn a_failed_background_check_does_not_postpone_the_next_launch() {
     h.state_mut().state.load_prefs_from(store.clone());
     let previous = 1_795_348_555;
     h.state_mut().state.last_update_check_utc = Some(previous);
+    h.state_mut().state.update_available = Some(sample_release("99.4.0"));
     h.state_mut().state.persist_prefs();
 
     let (tx, rx) = mpsc::channel();
@@ -230,7 +243,38 @@ fn a_failed_background_check_does_not_postpone_the_next_launch() {
         Some(previous),
         "the previous successful check remains the persisted timestamp"
     );
-    assert!(h.state().state.update_available.is_none());
+    assert_eq!(h.state().state.update_available, Some(sample_release("99.4.0")));
+    assert_eq!(prefs::load(&store).0.last_known_release, Some(sample_release("99.4.0")));
+}
+
+#[test]
+fn a_same_day_launch_skips_the_request_but_a_later_launch_still_shows_the_cached_release() {
+    let _g = snapshot_guard();
+    let store = temp_store("cached-launch");
+    let now = current_unix_secs().expect("clock");
+    let release = sample_release("99.5.0");
+    let mut first = State::new();
+    first.load_prefs_from(store.clone());
+    first.last_update_check_utc = Some(now);
+    first.update_available = Some(release.clone());
+    first.persist_prefs();
+
+    let mut same_day = State::new();
+    same_day.load_prefs_from(store.clone());
+    assert_eq!(same_day.update_available, Some(release.clone()));
+    assert!(!same_day.start_update_check(std::sync::Arc::new(|| {})), "a same-day launch sends no request");
+
+    let mut later = shell_harness();
+    let state = &mut later.state_mut().state;
+    state.load_prefs_from(store.clone());
+    state.last_update_check_utc = Some(now - CHECK_INTERVAL_SECS);
+    state.persist_prefs();
+    let mut restarted = shell_harness();
+    restarted.state_mut().state.load_prefs_from(store);
+    assert!(restarted.state_mut().state.start_update_check(std::sync::Arc::new(|| {})), "after 24 hours the request is due");
+    assert_eq!(restarted.state().state.update_available, Some(release));
+    restarted.run_steps(2);
+    assert!(notice_at(&restarted, "Update available: v99.5.0").is_some());
 }
 
 #[test]

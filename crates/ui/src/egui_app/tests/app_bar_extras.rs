@@ -37,6 +37,25 @@ fn the_discord_and_version_controls_open_their_links() {
     assert_eq!(opened_url(&h).as_deref(), Some(panes::VERSION_URL));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn discord_and_version_success_clear_the_browser_reason() {
+    let mut h = shell_harness();
+    h.run_steps(3);
+    for (name, id) in [
+        ("Discord", "camcraft-discord-browser-result"),
+        ("Version", "camcraft-version-browser-result"),
+    ] {
+        let id = egui::Id::unique(id);
+        crate::egui_app::browser_open::record_result(&h.ctx, id, Err("test failure".into()));
+        h.run_steps(2);
+        assert!(h.state().state.issues_view.reasons.get("Browser").is_some(), "{name} records the failure");
+        crate::egui_app::browser_open::record_result(&h.ctx, id, Ok(()));
+        h.run_steps(2);
+        assert!(h.state().state.issues_view.reasons.get("Browser").is_none(), "{name} clears the failure");
+    }
+}
+
 #[test]
 fn the_assistant_control_toggles_the_ai_chat_panel() {
     let mut h = shell_harness();

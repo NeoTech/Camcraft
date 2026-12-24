@@ -1,6 +1,6 @@
 //! Background startup update-check watcher for the desktop UI (#2428 Part B).
 //!
-//! Runs one HTTP check off the UI thread on each native startup
+//! Runs an HTTP check off the UI thread at most once per 24 hours on native startup
 //! (`run_windowed` only) and wakes the event loop once on completion so idle
 //! frames never poll. A failed request does not advance the persisted
 //! successful-check timestamp. Disabled in `wasm32` and in unit/headless runs.
@@ -29,30 +29,30 @@ pub(crate) struct UpdateWatcher {
 }
 
 impl UpdateWatcher {
-    /// Spawn a one-shot background thread at every native desktop startup when
-    /// automatic update checks are enabled.
+    /// Spawn a one-shot background thread at native desktop startup when
+    /// automatic update checks are enabled and due. Returns whether it starts
+    /// (or would start in a test, which never contacts GitHub).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn spawn_at_launch(
+    pub(crate) fn spawn_if_due(
         &mut self,
         check_for_updates: bool,
+        last_check_utc: Option<u64>,
         current_version: &'static str,
         wake: WakeFn,
-    ) {
+    ) -> bool {
+        use camcraft_app::update_check::{current_unix_secs, should_check_now};
+        let Some(now_utc) = current_unix_secs() else { return false; };
+        if self.rx.is_some() || !should_check_now(check_for_updates, last_check_utc, now_utc) {
+            return false;
+        }
         #[cfg(test)]
         {
-            let _ = (check_for_updates, current_version, wake);
+            let _ = (current_version, wake);
+            true
         }
         #[cfg(not(test))]
         {
-            use camcraft_app::update_check::{current_unix_secs, fetch_latest_release};
-
-            if self.rx.is_some() || !check_for_updates {
-                return;
-            }
-
-            let Some(now_utc) = current_unix_secs() else {
-                return;
-            };
+            use camcraft_app::update_check::fetch_latest_release;
             let (tx, rx) = mpsc::channel();
             match std::thread::Builder::new()
                 .name("camcraft-update-check".into())
@@ -75,8 +75,14 @@ impl UpdateWatcher {
                     let _ = tx.send(outcome);
                     wake();
                 }) {
-                Ok(_) => self.rx = Some(rx),
-                Err(err) => tracing::debug!("update check thread not started: {err}"),
+                Ok(_) => {
+                    self.rx = Some(rx);
+                    true
+                }
+                Err(err) => {
+                    tracing::debug!("update check thread not started: {err}");
+                    false
+                }
             }
         }
     }

@@ -30,7 +30,7 @@ pub(in crate::egui_app) enum Menu {
     Operation,
     /// The tool library (the pane and page switches).
     Window,
-    /// Tips and the user guide; no table row (they are not commands).
+    /// The CamCraft website; no table row (it is not a command).
     Help,
 }
 

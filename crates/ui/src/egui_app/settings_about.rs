@@ -10,6 +10,7 @@ use crate::build_info;
 
 const MANIFEST: &str = include_str!("../../../../assets/ui/contributors.json");
 const REPOSITORY: &str = "https://github.com/NeoTech/Camcraft";
+const GUIDE: &str = "https://neotech.github.io/Camcraft/guide/";
 
 struct Contributor {
     label: String,
@@ -30,7 +31,7 @@ static CONTRIBUTORS: LazyLock<Option<Vec<Contributor>>> = LazyLock::new(|| {
     )
 });
 
-pub(super) fn draw(ui: &mut Ui) {
+pub(super) fn draw(ui: &mut Ui, state: &mut crate::state::State) {
     let _span = crate::frame_cost::span("ui/settings.about");
     ScrollArea::vertical()
         .id_salt("settings-about")
@@ -41,6 +42,16 @@ pub(super) fn draw(ui: &mut Ui) {
             ui.heading("CamCraft");
             ui.add(Label::new("CamCraft turns 3D models and 2D sketches into G-code for CNC mills.").wrap());
             ui.add(Label::new("CamCraft is independent of Autodesk, which owns the HSMWorks trademark.").wrap());
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Tips").clicked() {
+                    state.tips_open = true;
+                }
+                if ui.button("Keyboard shortcuts").clicked() {
+                    state.shortcuts_open = true;
+                }
+                ui.hyperlink_to("User guide", GUIDE);
+            });
             ui.separator();
             ui.horizontal_wrapped(|ui| {
                 ui.hyperlink_to("@NeoTech", "https://github.com/NeoTech");

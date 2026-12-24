@@ -689,23 +689,24 @@ problem.
 
 ## Report a problem or request a feature
 
-Open **Report an issue** on the status strip, next to **Debug info**.
-Enter a short title, then choose **Report a bug** or **Request a
-feature**. CamCraft opens a prefilled GitHub issue in your browser. The
-title, diagnostic information and bug or enhancement label are filled in.
-Add what happened and the steps that reproduce it, then submit the issue
-in GitHub. Opening the browser does not submit it for you.
+Open **Report** in the application bar, or **More** if it does not fit.
+Enter a short title in **Report an issue**, then choose **Report a bug**
+or **Request a feature**. CamCraft opens a prefilled GitHub issue in your
+browser. The title, diagnostic information and bug or enhancement label
+are filled in. Add what happened and the steps that reproduce it, then
+submit the issue in GitHub. Opening the browser does not submit it for you.
 
 The same button asks for a screenshot of the whole application window
 and copies it to the clipboard. Paste the image into the GitHub issue
-description. The status line confirms the copy or reports that no
+description. A notice confirms the copy or reports that no
 screenshot arrived. Check the open issues first to avoid a duplicate.
-If CamCraft cannot read back the window picture, the status line says so
+If CamCraft cannot read back the window picture, a notice says so
 and does not stay at copying. The complete text report is kept.
 
 ## AI Chat connection settings
 
-Open **AI Chat** from **View > Panels**. Choose a **Provider** and a
+Open **AI Chat** with **Assistant** in the application bar, or from
+**Panels** on the Setup tab. Choose a **Provider** and a
 **Model**. Desktop builds support Anthropic, OpenAI (ChatGPT models),
 Gemini, and Ollama. All local panel presets use Ollama. The panel has
 no endpoint field. For other runtimes and external agents, see the

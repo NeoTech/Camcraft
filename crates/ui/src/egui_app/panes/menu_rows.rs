@@ -3,7 +3,7 @@
 //! row records what it runs. A pick runs the same path as the row it
 //! replaces: `run_direct` for a table command (the keyboard's path into
 //! `crate::actions`), the View door's layout requests, the Theme door's
-//! commands, and the Help rows' windows and link.
+//! commands, and the Help website row.
 //! Provenance: our own host code over SolidCraft's public kit API (used
 //! with the maintainers' permission, decision 655); no vendor material.
 
@@ -94,7 +94,7 @@ impl Rows {
 /// One menu: the table's rows in menu order, a separator between two
 /// groups (#4498). The Operation menu lists its section submenus between
 /// its first two groups; View lists the Panels and Theme submenus; Help
-/// ends with the Help rows.
+/// ends with the Help website row.
 pub(super) fn menu_items(rows: &mut Rows, state: &State, m: Menu, machine: Kind) -> Vec<Item> {
     let mut out = Vec::new();
     let mut last = None;

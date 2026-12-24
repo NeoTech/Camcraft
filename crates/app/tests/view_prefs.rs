@@ -32,6 +32,7 @@ mod regenerate_linked;
 #[path = "view_prefs/debug_v2_paths.rs"] mod debug_v2_paths;
 #[path = "view_prefs/planner_compare.rs"] mod planner_compare;
 #[path = "view_prefs/v2_parity.rs"] mod v2_parity;
+#[path = "view_prefs/update_check.rs"] mod update_check;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {
@@ -222,44 +223,6 @@ fn a_relative_component_library_folder_is_refused_at_load() {
     let (p, notes) = ViewPrefs::from_json(&rel).expect("a relative folder reads");
     assert_eq!(p.component_library_dir, None, "a relative folder is not used");
     assert!(notes.iter().any(|n| n.contains("componentLibraryDir")), "{notes:?}");
-}
-
-/// #2428: update check preference defaults to enabled (omitted from JSON),
-/// disabled and timestamp values survive a restart, and a malformed timestamp
-/// falls back without dropping theme/other preferences.
-#[test]
-fn update_check_preference_and_timestamp_survive_a_restart() {
-    let def = ViewPrefs::default();
-    assert!(def.check_for_updates);
-    assert_eq!(def.last_update_check_utc, None);
-    assert!(!def.to_json().contains("checkForUpdates"));
-    assert!(!def.to_json().contains("lastUpdateCheckUtc"));
-
-    let older = format!("{{\"format\":\"{FORMAT}\",\"colorVision\":\"tritan\"}}");
-    let (p, notes) = ViewPrefs::from_json(&older).expect("an older file reads");
-    assert!(p.check_for_updates);
-    assert_eq!(p.last_update_check_utc, None);
-    assert!(notes.is_empty());
-
-    let path = dir("updates").join(FILE_NAME);
-    let disabled = ViewPrefs {
-        check_for_updates: false,
-        last_update_check_utc: Some(1_795_348_123),
-        ..ViewPrefs::default()
-    };
-    prefs::save(&path, &disabled).expect("save");
-    let (back, note) = prefs::load(&path);
-    assert_eq!(note, None);
-    assert_eq!(back, disabled);
-
-    let bad_ts = format!(
-        "{{\"format\":\"{FORMAT}\",\"colorVision\":\"deutan\",\"checkForUpdates\":false,\"lastUpdateCheckUtc\":\"not-a-number\"}}"
-    );
-    let (recovered, notes) = ViewPrefs::from_json(&bad_ts).expect("partial recovery");
-    assert_eq!(recovered.color_vision, ColorVision::Deutan);
-    assert!(!recovered.check_for_updates);
-    assert_eq!(recovered.last_update_check_utc, None);
-    assert_eq!(notes.len(), 1);
 }
 
 /// Read prefs text with this `externalMcpServers` list, and write it again:

@@ -118,7 +118,10 @@ pub(super) fn discord_pill() -> Pill<'static> {
 pub(super) fn poll_links(ctx: &egui::Context, state: &mut State) {
     if let Some(result) = browser_open::take_result(ctx, discord_result_id()) {
         match result {
-            Ok(()) => *state.status = "Discord: Opened the community link in the browser".into(),
+            Ok(()) => {
+                state.clear_reason("Browser");
+                *state.status = "Discord: Opened the community link in the browser".into();
+            }
             Err(error) => state.fail(
                 "Browser",
                 "Discord: could not open the browser",
@@ -128,7 +131,10 @@ pub(super) fn poll_links(ctx: &egui::Context, state: &mut State) {
     }
     if let Some(result) = browser_open::take_result(ctx, version_result_id()) {
         match result {
-            Ok(()) => *state.status = "Version: Opened the releases page in the browser".into(),
+            Ok(()) => {
+                state.clear_reason("Browser");
+                *state.status = "Version: Opened the releases page in the browser".into();
+            }
             Err(error) => state.fail(
                 "Browser",
                 "Version: could not open the browser",

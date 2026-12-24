@@ -1,9 +1,9 @@
 //! The application bar (#5232, revD slice 6): SolidCraft's kit bar
 //! (`solidcraft_ui_kit::app_bar`) with the CamCraft mark and name and the
-//! File menu at the left; right of it, drawn by the app, the other menus,
-//! a divider, the quick actions Save, Undo and Redo, and the document tabs;
-//! at the right the Donate link, Feedback, Help and Settings. On Windows the
-//! same 34-point bar owns the native-style caption buttons.
+//! File menu at the left; right of it, drawn by the app, a divider, the
+//! quick actions Save, Undo and Redo, and the document tabs; at the right
+//! are Donate, Discord, Assistant, Report, Help, Settings, and version.
+//! On Windows the same 34-point bar owns the native caption buttons.
 //!
 //! The bar only draws and reports clicks. The File and Help menus are the
 //! kit's menu popup (#5959). Each click goes to the path that
@@ -267,9 +267,8 @@ fn file_menu(ui: &Ui, state: &mut State, anchor: Rect, toggle: bool) {
     bar_menu(ui, state, file_popup_id(ui), anchor, toggle, |rows, state| menu_items(rows, state, Menu::File, machine));
 }
 
-/// The Help menu under the kit's Help button: the Tips window of #3030
-/// (the old band door), the shortcuts window and the user guide link of
-/// #5232, on the kit's menu popup (#5959).
+/// The Help menu under the kit's Help button: one CamCraft website row
+/// on the kit's menu popup (#5959).
 fn help_menu(ui: &Ui, state: &mut State, bar: Rect, at: Option<f32>) {
     let id = help_popup_id(ui);
     let key = id.with("x");

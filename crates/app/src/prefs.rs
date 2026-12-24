@@ -44,6 +44,7 @@ use std::path::{Path, PathBuf};
 
 use crate::prefs_disk::{OnDisk, ThemeOnDisk};
 use crate::schema::{ColorVision, ThemeRef};
+use crate::update_check::{ReleaseInfo, is_safe_release_url, parse_semver};
 
 pub use crate::prefs_library::LibraryPrefs;
 
@@ -89,6 +90,8 @@ pub struct ViewPrefs {
     pub reopen_last_project: bool,
     /// #2428: UTC Unix timestamp (seconds) of the last startup update check.
     pub last_update_check_utc: Option<u64>,
+    /// #2428: the last known newer stable release, retained across launches.
+    pub last_known_release: Option<ReleaseInfo>,
     /// #3812: external MCP servers; each is off until the person enables it.
     pub external_mcp_servers: Vec<ExternalMcpServer>,
     /// #3812: `externalMcpServers` as the file states it, refused entries
@@ -131,6 +134,7 @@ impl Default for ViewPrefs {
             show_start_tip: true,
             reopen_last_project: true,
             last_update_check_utc: None,
+            last_known_release: None,
             external_mcp_servers: Vec::new(),
             external_mcp_servers_stated: None,
             viewport_toolbar: None,
@@ -182,6 +186,8 @@ impl ViewPrefs {
             show_start_tip: (!self.show_start_tip).then_some(false),
             reopen_last_project: (!self.reopen_last_project).then_some(false),
             last_update_check_utc,
+            last_known_release: if self.check_for_updates { self.last_known_release.as_ref() } else { None }
+                .and_then(|release| serde_json::to_value(release).ok()),
             external_mcp_servers: crate::prefs_mcp::to_value(
                 &self.external_mcp_servers,
                 self.external_mcp_servers_stated.as_ref(),
@@ -255,6 +261,17 @@ impl ViewPrefs {
                 }
             },
         };
+        let last_known_release = disk.last_known_release.filter(|_| check_for_updates).and_then(|value| {
+            let release = serde_json::from_value::<ReleaseInfo>(value).ok();
+            match release {
+                Some(release) if parse_semver(&release.version).is_some_and(|v| v.pre.is_none() && v.canonical_core() == release.version)
+                    && is_safe_release_url(&release.release_notes_url) => Some(release),
+                _ => {
+                    notes.push(String::from("lastKnownRelease is not a stable release with a CamCraft notes URL - ignored"));
+                    None
+                }
+            }
+        });
         let external_mcp_servers_stated = disk.external_mcp_servers.filter(|v| !v.is_null());
         let external_mcp_servers = crate::prefs_mcp::from_value(external_mcp_servers_stated.clone(), &mut notes);
         Ok((
@@ -269,6 +286,7 @@ impl ViewPrefs {
                 show_start_tip: disk.show_start_tip != Some(false),
                 reopen_last_project: disk.reopen_last_project != Some(false),
                 last_update_check_utc,
+                last_known_release,
                 external_mcp_servers,
                 external_mcp_servers_stated,
                 viewport_toolbar: disk.viewport_toolbar,

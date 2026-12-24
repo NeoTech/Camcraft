@@ -29,19 +29,16 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
 (Cmd+N, Cmd+O and so on): CamCraft binds them to the command key there.
 
 - **The application bar** is the dark strip at the very top. At its left it
-  has the CamCraft name and the menus **File**, **Edit**, **View**,
-  **Operations**, **Window** and **Help**; then the quick actions **Save**,
-  **Undo** and **Redo**, the **Home** button (the start page, below) and a tab
-  for the open document with a close button. At its right are **Donate**,
-  **Feedback**, **Help** and **Settings**. Each menu is built from the same
-  command table as the ribbon, so a command is on one menu only, and a row that
-  opens a dialog ends with "…". **Operations** lists Setups, Stock and Origin,
-  one submenu for each operation section, Generate, and Simulate, Paths and
-  Deviate. **View** has the **Panels** submenu (show or hide the browser,
-  properties, machines and AI Chat panes, panel setups, reset layout) and the
-  **Theme** submenu (the themes, **Browse…** and the colour-vision modes).
-  When the window is too narrow, the menus that do not fit move behind a
-  **More** menu.
+  has the CamCraft name, **Home** (the start page, below) and the **File**
+  menu; then the quick actions **Save**, **Undo** and **Redo**, and a tab for
+  the open document with a close button. At its right are **Donate**,
+  **Discord**, **Assistant**, **Settings**, **Help**, **Report** and the
+  **version** link. **Help** in the title bar opens only the **CamCraft website**.
+  **Report** opens **Report an issue**; **Assistant** toggles AI Chat.
+  The version link opens GitHub Releases. The **File** menu lists file
+  commands; a row that opens a dialog ends with "…". Other commands are on
+  the ribbon or in **Search commands**. When the window is too narrow,
+  controls that do not fit move behind **More**.
 - **The ribbon** is a card under the application bar. Its tabs follow the
   order of the work: **Setup**, one tab for each operation section that the
   machine can run, **Simulate** and **Post**. A milling machine has Setup, 2D,
@@ -64,7 +61,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     {{ <icon name="tree-stock" /> }} **Stock**, {{ <icon name="tree-wcs" /> }} **Origin**
     (the work offset) and {{ <icon name="tools" /> }} **Tools**.
     The Edit group has **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y).
-    The View group has **Panels** and **Theme**. **Panels** shows or hides
+    The View group has **Panels** and **Theme**. The **Panels** submenu shows or hides
     Browser, Properties, Machines and AI Chat. **Panel setups...** saves panel
     arrangements; **Reset layout** restores the default layout.
   - **The machine mode** (Milling, Turning, Mill-turning) is one button at
@@ -92,7 +89,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     command row; **Open** brings it back. CamCraft keeps the choice for the
     next start.
 - **The browser** lists the document: {{ <icon name="tree-part" /> }} models, {{ <icon name="tree-setup" /> }} setups with their {{ <icon name="tree-stock" /> }} stock,
-  {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post, {{ <icon name="tree-fixture" /> }} fixtures and {{ <icon name="tools" /> }} tools, and the {{ <icon name="tree-op-group" /> }} operations.
+  {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post, {{ <icon name="tree-fixture" /> }} fixtures and {{ <icon name="tools" /> }} tools, and the {{ <icon name="tree-op-group" /> }} **Operations**.
   - Each operation row has a state word: **current**, **never** (not
     generated yet), **stale**, **review**, **refused** (the post refuses
     it) or **blocked**. A quiet or warned row shows its word at the end of
@@ -143,7 +140,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
 The browser, the properties pane and the other panes are cards with rounded
 corners, a small gap between them and a soft shadow. The workspace runs on
 SolidCraft's panel host: you can open, close, fold, resize, stack and float
-a card, and save the layout as a panel setup (**View > Panels**). Panel setups
+a card, and save the layout as a panel setup (**Panels** on the Setup tab). Panel setups
 saved by an older build are converted when they load. A setup that cannot be
 converted is refused by name and the default layout stays; loading never
 rewrites the saved file, so an older build can still read it.
@@ -246,7 +243,6 @@ The **Home** button on the application bar shows the page again at any time. Pre
 return to your document. The page closes by itself when the document
 changes, for example when a project opens. Opening a project from the
 page asks first if you have unsaved changes, as any project open does.
-The ribbon shows the version number when there is room.
 
 ### Open an example project
 
@@ -288,20 +284,21 @@ not the work offset or the posted program.
 ### Update notices
 
 The desktop app checks GitHub Releases at startup, at most once in
-24 hours. When it finds a newer version, **Update available: vX.Y.Z**
-appears in the ribbon. Select it to open the release notes in your
-browser. To turn off startup checks, clear **Check for updates** in
-**Settings**.
+24 hours. When it finds a newer version, **Update to X.Y.Z** appears
+in the application bar at every launch, even when no new request is due.
+Select it to open the release notes in your browser. To turn off startup
+checks, clear **Check for updates** in **Settings > Updates**.
 
 ### About
 
 **Settings** has an **About** section: what CamCraft is, the maintainer
 and repository links, the **Version**, **Build time** and **Source commit**
 of the build, links to the third-party notices and the CamCraft licence,
-and a **Contributors** list of public GitHub logins. The list is stored in
-the build and shows offline; a build without it says so. Bots, the maintainer and
-logins on the opt-out list are not listed. CamCraft is independent of
-Autodesk, which owns the HSMWorks trademark.
+and a **Contributors** list of public GitHub logins. It also opens
+**Tips**, **Keyboard shortcuts** and the **User guide**. The list is stored
+in the build and shows offline; a build without it says so. Bots, the
+maintainer and logins on the opt-out list are not listed. CamCraft is
+independent of Autodesk, which owns the HSMWorks trademark.
 
 ### Themes and screen readers
 
@@ -314,7 +311,7 @@ reader or an automated test can name them.
 The theme list on the **Appearance** page of **Settings** has **Dark** and
 **Light** first, then the built-in themes of SolidCraft's look, such as
 Nord, Gruvbox, Tokyo Night and SolidCraft 95. The short theme lists
-(**View > Theme** and the ribbon's theme button) end in **More themes…**,
+(the ribbon's **Theme** button) end in **More themes…**,
 which opens that page. A theme changes the windows, menus and panels; the
 3D view keeps the ground of Dark or Light, so toolpaths, moves and
 warnings read the same in every theme. **Browse…** loads a theme file in

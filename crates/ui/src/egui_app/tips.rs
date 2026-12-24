@@ -7,7 +7,8 @@ use egui::Ui;
 use super::{browser_open, layout};
 use crate::state::State;
 
-// #5232: the Help door is the application bar's Help menu (panes/app_bar.rs).
+// #7030: the Help doors are in Settings > About; the title-bar Help menu
+// has only the CamCraft website.
 
 fn entry(ui: &mut Ui, state: &mut State, tip: &Tip) {
     let os = if ui.ctx().os().is_mac() {
