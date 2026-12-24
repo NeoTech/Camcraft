@@ -325,13 +325,16 @@ pub(super) fn stamp_authored_direction(
     hash: &mut std::hash::DefaultHasher,
 ) {
     use std::hash::Hasher;
-    let super::OpParams::Contour { chain_overrides, .. } = params else { return };
+    let super::OpParams::Contour { chain_overrides, climb, .. } = params else { return };
+    stamp_drawn_centerlines(world, src, chain_overrides, *climb, hash);
     if !chain_overrides.iter().any(|row| matches!(row.side, Some(ChainSide::Left | ChainSide::Right))) {
         return;
     }
     // Scope the corrected side/room laws to operations using the new values,
     // including invalid loaded rows whose old cache took an ordinary solid path.
     hash.write(b"open-chain-side-room-4717-v1");
+    // #7858: a sided sketch keeps the crossing law (a); its old caches read Stale once.
+    hash.write(b"sided-sketch-crossing-7858");
     // Chain IDs round to 1e-6 mm, but a smaller redraw of any wall or path can
     // change a room verdict. Unset and closed neighbors count, so stamp each
     // source drawing as a whole, once.
@@ -355,6 +358,33 @@ pub(super) fn stamp_authored_direction(
             hash.write(entity.as_bytes());
             hash.write(&chain.id().0.to_le_bytes());
             hash.write_u8(u8::from(chain.authored_reversed()));
+        }
+        Ok(())
+    });
+}
+
+/// #5606: an unset open chain rides its drawn direction, where it rode the
+/// operation's climb before. Its walk turns exactly when the drawn direction
+/// is against the canonical order and climb is set, or along it and climb is
+/// clear - the per-chain Reverse flips both laws alike. Only such a chain
+/// salts the stamp: a cache whose rows keep their way stays current, and one
+/// that a redraw or this law turns reads Stale once.
+fn stamp_drawn_centerlines(
+    world: &World,
+    src: &SrcRef,
+    rows: &[super::ChainOverride],
+    climb: bool,
+    hash: &mut std::hash::DefaultHasher,
+) {
+    use std::hash::Hasher;
+    let _ = visit_src_chains(world, src, |entity, _, chain, _| {
+        let sided = rows.iter().any(|row| row.entity == entity && row.chain == chain.id()
+            && matches!(row.side, Some(ChainSide::Left | ChainSide::Right)));
+        if !chain.is_closed() && !sided && chain.authored_reversed() == climb {
+            hash.write(b"open-centerline-drawn-5606");
+            hash.write_usize(entity.len());
+            hash.write(entity.as_bytes());
+            hash.write(&chain.id().0.to_le_bytes());
         }
         Ok(())
     });

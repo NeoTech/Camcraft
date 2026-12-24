@@ -21,15 +21,15 @@ use super::contour::{ContourParams, Lead, air_side};
 use super::contour_comp::{self, refused, refused_as, side_of, wanted, wear};
 use super::contour_comp_open_geom::{open_corners, push_prog_lead_in, push_prog_lead_out, push_prog_walk};
 use super::contour_comp_room as room;
-use super::contour_run_side::offset_run_side;
+use super::contour_run_offset::offset_run_side;
 use super::face::GenError;
 use super::ring::dist;
 
-/// Resolved open-run cutter-centre ride, optional Control-mode wall contour, and note.
+/// Resolved open-run cutter-centre ride, optional Control-mode wall contour, and notes.
 pub(super) struct OpenRide {
     pub(super) ride: Vec<Point2>,
     pub(super) wall: Option<Vec<Point2>>,
-    pub(super) note: String,
+    pub(super) notes: Vec<String>,
 }
 
 /// Build the programmed wall polyline at `leave` mm from `source` on
@@ -38,6 +38,15 @@ pub(super) struct OpenRide {
 pub fn open_wall_at_leave(source: &[Point2], leave: f64, tool_left: bool) -> Result<Vec<Point2>, GenError> {
     if source.len() < 2 {
         return Err(GenError::Empty("an open contour wall needs at least two points".into()));
+    }
+    if leave < -1e-9 {
+        // #7434: an undersize wall stands on the material side of the
+        // chain; that side's ride already runs in the wall's order.
+        return offset_run_side(source, -leave, !tool_left)?.ok_or_else(|| {
+            GenError::Invalid(format!(
+                "the open contour's stock-to-leave offset of {leave:.3} mm folds onto itself - choose a smaller undersize or In computer"
+            ))
+        });
     }
     if leave <= 1e-9 {
         let mut wall = source.to_vec();

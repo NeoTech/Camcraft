@@ -58,8 +58,10 @@ fn assert_whole(h: &H, want: &str, what: &str) {
         );
     };
     assert!(!elided, "{what}: {want:?} is elided");
+    // #5962 slice 3: the kit caption keeps the letter spacing after its last
+    // capital, so its box may pass the clip by one point.
     assert!(
-        clip.expand(0.5).contains_rect(*rect),
+        clip.expand(1.5).contains_rect(*rect),
         "{what}: {want:?} at {rect:?} is clipped by {clip:?}"
     );
 }
@@ -97,11 +99,11 @@ fn layout_shell_ribbon_captions_at_1366() {
 fn layout_page_operation_pocket_at_1366() {
     let _g = snapshot_guard();
     let mut h = laptop();
-    h.get_by_role_and_label(Role::Button, "Operations menu").click();
+    panes::select_tab(
+        &mut h.state_mut().state,
+        crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D),
+    );
     h.run_steps(2);
-    // #5959: a click opens the kit flyout; it measures for a frame first.
-    h.get_by_role_and_label(Role::Button, "Milling 2D").click();
-    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::Button, "Pocket").is_some()), "the flyout shows");
     h.get_by_role_and_label(Role::Button, "Pocket").click();
     h.run_steps(4);
     let all = texts(&h);
@@ -109,7 +111,7 @@ fn layout_page_operation_pocket_at_1366() {
         all.iter().any(|(t, ..)| t.contains("has no position inside the pocket")),
         "the fixture shows the pocket-fit note"
     );
-    for anchor in ["Selection", "Boundary"] {
+    for anchor in ["SELECTION", "BOUNDARY"] {
         assert_whole(&h, anchor, "2D Pocket page at 1366x768");
     }
 }

@@ -2,7 +2,7 @@
 //! buttons. A save / open / import fills the lists; with entries the
 //! button opens a list (AccessKit-labelled rows: the files by name,
 //! then "Clear recent" and "Browse…"); a click on an entry opens it
-//! through Open's own path (the unsaved prompt included); a missing
+//! through Open's own path (a dirty current document is parked); a missing
 //! file says "(missing)" and is refused by name; Clear recent empties the list;
 //! with no entries the button is the dialog, as before. The lists
 //! survive a restart through the per-user file.
@@ -16,7 +16,6 @@ use camcraft_app::recent::{RecentFiles, RecentKind};
 
 use super::super::recent_drop::{BROWSE, CLEAR};
 use super::*;
-use crate::unsaved::UnsavedChoice;
 
 /// The rows of the open list, top to bottom (#5959): the kit's popup rows
 /// all have the width and the left edge of its Clear recent row.
@@ -100,12 +99,12 @@ fn a_click_on_an_entry_opens_it_through_open() {
     let st = &h.state().state;
     assert_eq!(st.ribbon_recent_open, None, "a choice closes the list");
     assert_eq!(st.project_path.as_deref(), Some(path.as_path()), "status: {}", st.status);
-    assert!(st.status.starts_with("opened"), "{}", st.status);
+    assert!(st.status.starts_with("project is already open"), "{}", st.status);
     assert!(model::find_by_name(&st.world, "Block").is_some(), "the saved document came back");
 }
 
 #[test]
-fn a_recent_project_over_unsaved_changes_takes_opens_prompt() {
+fn a_recent_project_over_unsaved_changes_opens_in_another_tab() {
     let d = temp_dir("unsaved");
     let path = d.join("other.camproj");
     saved_project(&path);
@@ -116,14 +115,10 @@ fn a_recent_project_over_unsaved_changes_takes_opens_prompt() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Open").click();
     h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::Button, "other.camproj").click();
-    // egui 0.37 needs more than two frames before the new modal is in the
-    // AccessKit tree: let the frames settle, as the unsaved.rs tests do.
-    h.run();
-    assert!(h.state().state.unsaved_prompt.is_some(), "the open is held for the prompt");
-    h.get_by_label("Unsaved changes");
-    crate::actions::resolve_unsaved(&mut h.state_mut().state, UnsavedChoice::DontSave);
-    h.run_steps(2);
+    h.run_steps(3);
+    assert!(h.state().state.unsaved_prompt.is_none(), "Open keeps the dirty tab");
     assert_eq!(h.state().state.project_path.as_deref(), Some(path.as_path()));
+    assert_eq!(h.state().state.document_count(), 2);
 }
 
 #[test]
@@ -141,7 +136,7 @@ fn a_missing_entry_is_refused_by_name() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, "gone.camproj (missing)").click();
     h.run_steps(2);
     let st = &h.state().state;
-    assert!(st.status.contains("gone.camproj is missing"), "refused by name: {}", st.status);
+    assert!(st.reason_only_in_card("gone.camproj is missing"), "refused by name: {}", st.issues_view.reasons.text());
     assert!(st.unsaved_prompt.is_none(), "a missing file asks nothing");
     assert_eq!(st.project_path, None, "nothing opened");
     assert_eq!(st.history.is_dirty(), dirty, "the document is untouched");
@@ -150,7 +145,7 @@ fn a_missing_entry_is_refused_by_name() {
     // between the frame that drew it and the click).
     h.state_mut().state.pending.push_back(CommandKind::OpenRecent(RecentKind::Model, d.join("gone.stl")));
     h.run_steps(2);
-    assert!(h.state().state.status.contains("gone.stl is missing"), "{}", h.state().state.status);
+    assert!(h.state().state.reason_only_in_card("gone.stl is missing"), "{}", h.state().state.issues_view.reasons.text());
 }
 
 #[test]

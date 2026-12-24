@@ -7,6 +7,7 @@
 //!
 //! Provenance: our own tests, carried from the app's first gizmo steps.
 
+use camcraft_app::testkit;
 use camcraft_app::geometry::{feature, transform_point, Point3};
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::schema::STOCK_NAME;
@@ -253,14 +254,15 @@ mod gizmo_tests {
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         state.toggle_setup_display("Setup1"); // #1494: another setup's triad needs its eye on
         let labels = overlay_labels(&state, 1.0);
-        for want in ["G54", "Setup2/WCS"] {
-            let label = labels
-                .iter()
-                .find(|(_, _, text)| text == want)
-                .unwrap_or_else(|| panic!("{want} labels its own origin: {labels:?}"));
+        // #7015: each triad carries its setup's post's offset name, so two
+        // Fanuc setups both read G54; the entity name no longer shows.
+        let g54: Vec<_> = labels.iter().filter(|(_, _, text)| text == "G54").collect();
+        assert_eq!(g54.len(), 2, "one name for each triad: {labels:?}");
+        assert!(!labels.iter().any(|(_, _, text)| text == "Setup2/WCS"), "{labels:?}");
+        for label in g54 {
             assert!(
                 label.1.iter().copied().fold(0.0f32, f32::max) > 0.85,
-                "offset names read bright against the letters: {want} {:?}",
+                "offset names read bright against the letters: {:?}",
                 label.1
             );
         }
@@ -293,12 +295,11 @@ mod gizmo_tests {
         state.drain_actions();
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         state.toggle_setup_display("Setup1"); // #1494: another setup's triad needs its eye on
-        assert!(overlay_labels(&state, 1.0).iter().any(|(_, _, text)| text == "G54"));
+        // #7015: both triads read G54 now (each setup's own post names it).
+        let count = |state: &State| overlay_labels(state, 1.0).iter().filter(|(_, _, text)| text == "G54").count();
+        assert_eq!(count(&state), 2);
         State::toggle_visibility(&mut state.hidden_offsets, "G54");
-        let texts: Vec<String> =
-            overlay_labels(&state, 1.0).into_iter().map(|(_, _, text)| text).collect();
-        assert!(!texts.iter().any(|t| t == "G54"), "the pane's eye and the label agree: {texts:?}");
-        assert!(texts.iter().any(|t| t == "Setup2/WCS"), "the other offset keeps its name: {texts:?}");
+        assert_eq!(count(&state), 1, "the pane's eye and the label agree: the hidden triad drops its name");
     }
 
     #[test]
@@ -568,7 +569,7 @@ mod path_tests {
         // colour, in their own list - none rides on the path lines.
         let arrows = crate::path_overlay::toolpath_overlay(&state).arrows.flat();
         assert!(!arrows.is_empty(), "the feeds show their direction");
-        let ink = crate::egui_app::colorvision::palette_of(&state.world).arrow;
+        let ink = crate::egui_app::colorvision::palette_of(&state.session_prefs).arrow;
         assert!(arrows.iter().all(|v| v[3..6] == ink), "every arrow wears the arrow colour");
         // One vertex pair per move minimum: every move's own segment made it.
         assert!(lines.iter().all(|v| v[3] <= 1.0 && v[4] <= 1.0 && v[5] <= 1.0));
@@ -988,7 +989,7 @@ mod preview_tests {
         // so swap the mesh through the app's write chokepoint - the top
         // face moves to z 8 and every picked id goes stale.
         let part = model::find_by_name(&state.world, "part").expect("part");
-        model::set_facets(
+        testkit::land_facets(
             &state.world,
             &part,
             cube(Point3::ZERO, Point3::new(10.0, 10.0, 8.0)).facets,
@@ -1795,7 +1796,7 @@ mod height_plane_tests {
             picks: Default::default(),
         };
         let mut state = state_with("C1", params);
-        // G54 at z 3.0: stock top (20) + 5 = 25, G54 - 1 = 2.
+        // #7909, values in G54 at z 3.0: stock top (20) + 5 - 3 = 22, Bottom -1, Top 10 - 3 = 7.
         state.pending.push_back(CommandKind::SetWcs {
             pos: [0.0, 0.0, 3.0],
             roll_deg: 0.0,
@@ -1804,10 +1805,10 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        for (name, value) in [("Clearance", "25.00 mm"), ("Bottom", "2.00 mm"), ("Top", "10.00 mm")] {
+        for (name, value) in [("Clearance", "22.00 mm"), ("Bottom", "-1.00 mm"), ("Top", "7.00 mm")] {
             assert!(rows.iter().any(|row| row.name == name && row.value == value), "{name} {value}: {rows:?}");
         }
-        // Slide G54 up. The Bottom plane and its value follow the source.
+        // Slide G54 up: the stock-referenced Clearance reads 3 mm lower in G54.
         state.pending.push_back(CommandKind::SetWcs {
             pos: [0.0, 0.0, 6.0],
             roll_deg: 0.0,
@@ -1816,7 +1817,7 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        assert!(rows.iter().any(|row| row.name == "Bottom" && row.value == "5.00 mm"), "{rows:?}");
+        assert!(rows.iter().any(|row| row.name == "Clearance" && row.value == "19.00 mm"), "{rows:?}");
     }
 
     #[test]

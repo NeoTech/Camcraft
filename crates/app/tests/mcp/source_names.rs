@@ -74,8 +74,7 @@ fn one_per_quad() -> Vec<u32> {
 /// Land `mesh` as model `name` through the import command, with `record`
 /// as a `.sc` import carries it (`ImportModel::apply` sets it).
 fn land(world: &World, history: &mut History, name: &str, mesh: Mesh, record: Option<SourceFaces>) {
-    let mut cmd = ImportModel::from_mesh(name, mesh);
-    cmd.source_faces = record.map(Arc::new);
+    let cmd = ImportModel::from_mesh(name, mesh).with_source_faces(record.map(Arc::new));
     history.execute(world, cmd);
 }
 
@@ -243,6 +242,7 @@ fn a_patch_pick_names_all_its_faces_and_a_missing_pick_names_none() {
             GeoSel { entity: "post".into(), feature: FeatureSel::Face(1) },
         ],
         active_operation: None,
+        selected_entities: Vec::new(),
     };
     let options = LiveOptions { selection: Some(selection), ..LiveOptions::default() };
     let answer = answer_live_with(&world, &mut h, None, &line(2, "get_selection", json!({})), &options);
@@ -306,3 +306,7 @@ fn a_sc_import_names_every_face_and_patch() {
 // #6594: the read-only B-rep face table readout.
 #[path = "model_brep.rs"]
 mod model_brep;
+
+// #6594 S2: hole centres from the B-rep cylinder faces, and their source.
+#[path = "hole_centres.rs"]
+mod hole_centres;

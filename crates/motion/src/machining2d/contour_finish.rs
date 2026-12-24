@@ -203,11 +203,16 @@ fn rings_and_runs(
         said.push(notes);
         params.push(bp);
     }
+    // #8495: a gap keeps stock only when the last band, at the operation's own leave, cannot enter it.
+    if let Some(first) = said.first_mut() {
+        super::contour_part_gap::say_part_gaps(first, std::slice::from_ref(region), p);
+    }
     let inside = p.side == Side::Inside;
     let rooms = (0..count).map(|i| room(&planned, i, inside)).collect::<Result<Vec<_>, _>>()?;
     let mut path = Toolpath::new(Vec::new());
     for (k, ((mut pl, room), (notes, bp))) in planned.into_iter().zip(rooms).zip(said.into_iter().zip(&params)).enumerate() {
         pl.band.room = room;
+        pl.band.prior.clone_from(&path.moves); // #7158: a later band's helix keeps off these
         let next = emit_planned(&pl, bp, notes).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
         append_band(&mut path, next, p.clearance_z);
         if let Some(cut) = cut_runs.as_deref_mut() {

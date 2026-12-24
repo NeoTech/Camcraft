@@ -56,27 +56,8 @@ pub enum ArcPlaneDto {
     Yz,
 }
 
-impl ArcPlaneDto {
-    fn is_xy(&self) -> bool {
-        *self == ArcPlaneDto::Xy
-    }
-
-    fn from_plane(p: ArcPlane) -> Self {
-        match p {
-            ArcPlane::Xy => ArcPlaneDto::Xy,
-            ArcPlane::Xz => ArcPlaneDto::Xz,
-            ArcPlane::Yz => ArcPlaneDto::Yz,
-        }
-    }
-
-    fn to_plane(self) -> ArcPlane {
-        match self {
-            ArcPlaneDto::Xy => ArcPlane::Xy,
-            ArcPlaneDto::Xz => ArcPlane::Xz,
-            ArcPlaneDto::Yz => ArcPlane::Yz,
-        }
-    }
-}
+#[path = "entity_arc_plane.rs"]
+mod arc_plane;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -129,72 +110,21 @@ pub struct PathDto {
     /// `crate::cl::Toolpath::skipped`): the same additive law - absent is 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub skipped: u32,
+    /// The lost-coverage notes (#7072, `crate::cl::Toolpath::lost`): the same additive law.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<String>,
 }
 
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
-/// One cached control-compensated span: the engage / cancel move
-/// indices, the side, the register's radius, and the programmed
-/// moves the post writes in place of the centre ones - written
-/// exact, as `MoveDto` writes every coordinate (#5790), so a span
-/// round-trips byte-identically with its moves.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct CompSpanDto {
-    pub side: CompSideDto,
-    pub radius: f64,
-    /// Wear compensation (#38): written only when on; absent is the
-    /// control variant, every cache before the option.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub wear: bool,
-    pub first: u64,
-    pub last: u64,
-    pub programmed: Vec<MoveDto>,
-}
+#[path = "comp_dto.rs"]
+mod comp_dto;
+pub use comp_dto::{CompSideDto, CompSpanDto};
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum CompSideDto {
-    Left,
-    Right,
-}
-
-impl CompSpanDto {
-    fn from_span(c: &crate::cl::CompSpan) -> Self {
-        CompSpanDto {
-            side: match c.side {
-                crate::cl::CompSide::Left => CompSideDto::Left,
-                crate::cl::CompSide::Right => CompSideDto::Right,
-            },
-            radius: c.radius,
-            wear: c.wear,
-            first: c.first as u64,
-            last: c.last as u64,
-            programmed: c.programmed.iter().map(MoveDto::from_move).collect(),
-        }
-    }
-
-    fn to_span(&self) -> crate::cl::CompSpan {
-        crate::cl::CompSpan {
-            side: match self.side {
-                CompSideDto::Left => crate::cl::CompSide::Left,
-                CompSideDto::Right => crate::cl::CompSide::Right,
-            },
-            radius: self.radius,
-            wear: self.wear,
-            first: usize::try_from(self.first).unwrap_or(usize::MAX),
-            last: usize::try_from(self.last).unwrap_or(usize::MAX),
-            programmed: self.programmed.iter().map(|m| m.to_move()).collect(),
-        }
-    }
-}
-
-/// One cached cycle: the post's source of truth for a hole, stored beside
-/// (not instead of) the moves it expands to. Floats are written exact,
-/// as `MoveDto` writes its coordinates (#5790), so a cycle round-trips
-/// byte-identically and stays bit-exact with its moves' depths - what the
-/// agreement law pins.
+/// One cached cycle: the post's source of truth for a hole, stored beside (not instead of) the moves it expands to.
+/// Floats are written exact, as `MoveDto` writes its coordinates (#5790): a cycle round-trips byte-identically and stays bit-exact with its moves' depths.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct CycleDto {
     pub kind: CycleKindDto,
@@ -205,6 +135,8 @@ pub struct CycleDto {
     pub peck: f64,
     pub dwell: f64,
     pub first_move: u64,
+    /// #4095 (v108): the deep-hole pecking numbers that made this chain; absent for every other cycle.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub deep: Option<super::deep_peck_dto::DeepPeckDto>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,7 +177,7 @@ impl CycleDto {
             entry_z: c.entry_z,
             peck: c.peck,
             dwell: c.dwell,
-            first_move: c.first_move as u64,
+            first_move: c.first_move as u64, deep: c.deep.as_ref().map(Into::into),
         }
     }
 
@@ -269,7 +201,7 @@ impl CycleDto {
             entry_z: self.entry_z,
             peck: self.peck,
             dwell: self.dwell,
-            first_move: usize::try_from(self.first_move).unwrap_or(usize::MAX),
+            first_move: usize::try_from(self.first_move).unwrap_or(usize::MAX), deep: self.deep.as_ref().map(Into::into),
         }
     }
 }
@@ -433,9 +365,7 @@ pub struct FixtureDto {
     /// note, never a failed load (#812, `fixture_keys`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vise: Option<serde_json::Value>,
-    /// A fixture plate's grid (#819); absent - not a plate. Kept as raw
-    /// JSON so a key this build can't read is dropped and logged on
-    /// load, never a failed load (#812).
+    /// A fixture plate's grid (#819); absent - not a plate. Same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plate: Option<serde_json::Value>,
     /// Where this fixture stands on a plate (#819); same lenient read.
@@ -444,13 +374,15 @@ pub struct FixtureDto {
     /// A mod-vise jaw block's parameters (#820); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mod_jaw: Option<serde_json::Value>,
-    /// A built-in accessory's kind and dimensions (#789); absent - not
-    /// one. Same lenient read.
+    /// A built-in accessory's kind and dimensions (#789). Same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<serde_json::Value>,
     /// Editable 2D profile (spun / extruded, #744); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<serde_json::Value>,
+    /// #8305: the word that the part hangs in the jaws; an older build ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hangs: Option<serde_json::Value>,
 }
 
 /// An operation as files hold it: definition, the stamp the last generate
@@ -470,6 +402,10 @@ pub struct OperationDto {
     /// non-empty blocks posting until reviewed and cleared.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs_review: Vec<String>,
+    /// True when created by the setup's "Probe work offset" toggle (#6645, v110);
+    /// absent reads false so existing projects keep user probes distinct.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_work_offset_probe: bool,
     pub tool: String,
     pub src: SrcDto,
     pub params: ParamsDto,
@@ -504,10 +440,19 @@ pub struct OperationDto {
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// Optional per-operation spindle speed override in rpm (#5172);
+    /// absent uses the tool's rpm (byte-identical to earlier saves).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spindle_rpm: Option<f64>,
     /// Why the last generation failed (#4480); absent - no record, so no
     /// version bump (the `area` precedent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<super::FailureDto>,
+    /// #7729: the probe measurement results imported from a controller
+    /// log; absent - no import, so no version bump (the `area` and
+    /// `failure` precedent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_results: Option<super::ProbeResultsDto>,
 }
 
 impl MoveDto {
@@ -593,17 +538,13 @@ impl PathDto {
             breaks: t.path.breaks.iter().map(super::break_dto::EdgeBreakDto::from_break).collect(),
             plasma: t.path.plasma.as_ref().map(super::plasma_dto::PlasmaCutDto::from_cut),
             skipped: t.path.skipped,
+            lost: t.path.lost.clone(),
         }
     }
 
     pub(super) fn to_cache(&self) -> ToolpathCache {
         let mut path = Toolpath::new(self.moves.iter().map(|m| m.to_move()).collect());
-        path.cycles = self
-            .cycles
-            .iter()
-            .copied()
-            .map(CycleDto::to_cycle)
-            .collect();
+        path.cycles = self.cycles.iter().copied().map(CycleDto::to_cycle).collect();
         path.notes = self.notes.clone();
         // A span that does not chain onto the loaded moves is not
         // trusted (the dump refuses it by name too): the file's bytes
@@ -619,6 +560,7 @@ impl PathDto {
         path.breaks = super::break_dto::load(&self.breaks);
         path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
         path.skipped = self.skipped;
+        path.lost = self.lost.clone();
         ToolpathCache::new(path, self.warnings.clone())
     }
 }
@@ -699,18 +641,25 @@ pub struct EntityDto {
     /// No version step (the `solids` precedent): an old reader drops it
     /// and only loses the follow by name at the next re-import. A record
     /// that does not read or does not tile the facets is dropped at load.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::source_faces_dto::lenient"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::source_faces_dto::lenient")]
     pub source_faces: Option<super::source_faces_dto::SourceFacesDto>,
+    /// #6594: a STEP model's B-rep face table (`schema::BrepFaces`). No version step: an older build ignores
+    /// the key (no `deny_unknown_fields`). A table that does not read, tile or fit its facets is dropped at load.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::brep_faces_dto::lenient")]
+    pub brep_faces: Option<super::brep_faces_dto::BrepFacesDto>,
+    /// #6374: the modeled threads a STEP import found (`modeled_threads`). No version step: an old reader drops it and reads the model as threads not checked. A record that does not read or is not valid is dropped at load.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::modeled_threads_dto::lenient")]
+    pub modeled_threads: Option<super::modeled_threads_dto::ModeledThreadsDto>,
     /// Absent means Model; only non-model entities carry the tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<EntityKind>,
     /// Stock parameters; present exactly when `kind == Some(Stock)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockDto>,
+    /// #7741: additive (no version step): true on a setup stock cloned by
+    /// `CreateSetup` before any explicit `SetStock` on that setup.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copied_stock: bool,
     /// #1094: a from-model stock's source model is raw stock only, not
     /// judged as the part. Absent is false - every older file judges it,
     /// and an older reader that drops the key judges more, never less.

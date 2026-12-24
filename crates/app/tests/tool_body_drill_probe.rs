@@ -56,7 +56,7 @@ fn op(tool: &str, src: &str, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 
@@ -106,7 +106,7 @@ fn drill_op() -> Operation {
             plunge_feed: 80.0,
             holes: vec![hole],
             cross: vec![],
-            picks: Default::default(),
+            picks: Default::default(), deep_peck: None,
         },
     )
 }

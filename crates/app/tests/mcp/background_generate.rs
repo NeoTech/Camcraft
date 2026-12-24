@@ -14,6 +14,15 @@ use std::io::{BufReader, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
+#[path = "background_generate/regenerate_all.rs"]
+mod regenerate_all;
+#[path = "background_deleted.rs"]
+mod background_deleted;
+#[path = "background_target.rs"]
+mod background_target;
+// #6374 S4: the thread note on the rows of a background generate.
+#[path = "background_threads.rs"]
+mod background_threads;
 
 /// The client's end of the input: each message is one chunk of bytes.
 struct Pipe {
@@ -346,6 +355,8 @@ fn a_refused_operation_does_not_stop_the_queue() {
     assert!(text.starts_with("generate: Wide - "), "{text}");
     assert_eq!(text.lines().last(), Some("generated: After"), "{text}");
     let job = s.ok(11, "get_job", json!({}));
+    // #6876: the worker's refusal is recorded on its operation.
+    assert_eq!(job["operations"][0]["status"], json!("failed"), "{job}");
     assert_eq!(job["operations"][1]["status"], json!("ok"), "{job}");
     s.finish();
 }

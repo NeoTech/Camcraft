@@ -62,7 +62,7 @@ fn hole(x: f64, y: f64) -> Toolpath {
         entry_z: 20.0,
         peck: 3.0,
         dwell: 0.0,
-        first_move: 0,
+        first_move: 0, deep: None,
     }];
     t
 }
@@ -247,7 +247,7 @@ fn op_entity(world: &World, name: &str, ty: OpType, path: Toolpath) -> Entity {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     world.entity().set(Name(name.into())).set(op).set(Cached::new(path, Vec::new())).id()
 }

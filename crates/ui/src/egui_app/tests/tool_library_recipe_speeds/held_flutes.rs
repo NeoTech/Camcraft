@@ -50,7 +50,7 @@ fn edit(choice: Held, mut t: ToolUi, z: Option<u32>) -> (ToolUi, String) {
     t.flutes = z;
     in_ui(move |ui| {
         held::set_held(ui, choice);
-        flutes_after(ui, &mut t, z0, Unit::Millimeters);
+        flutes_after(ui, &mut t, z0, Unit::Millimeters, camcraft_app::cutting_limits::Limits::default());
         let said = ui.data(|d| d.get_temp::<Notice>(held::notice_id())).map(|n| n.text.to_string()).unwrap_or_default();
         (t, said)
     })
@@ -158,6 +158,9 @@ fn cancel_drops_a_flute_edit_and_its_feeds() {
     pick_flutes(&mut h, "4");
     assert!(near(brass(&mut h).feed, 1600.0), "the draft moved");
     click_window_button(&mut h, "Cancel");
+    // #8275: Cancel asks first; its named Discard drops the edit.
+    h.get_by_label(&format!("Discard {name}")).click();
+    h.run_steps(3);
     assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.editor.is_none()), "Cancel closes the editor");
     assert_eq!(h.state().state.history.done_len(), done, "Cancel queues no command");
     assert_eq!(tool(&h, &name), before, "the tool is as it was");
@@ -198,7 +201,8 @@ fn suggest_sets_both_numbers_whatever_is_held_and_says_so() {
     click_window_button(&mut h, "Hold chip load");
     let before = tool(&h, &name);
     pick_from_menu(&mut h, SUGGEST, WorkMaterial::Brass.label());
-    let machine = camcraft_app::machine::of_setup(&h.state().state.world, None).1;
+    // #6889: the same judged machine the suggestion reads.
+    let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&h.state().state.world, None);
     let want = camcraft_app::cutting::compute(&name, &before, 3, ToolMaterial::Carbide, WorkMaterial::Brass, None, machine.as_ref());
     let Ok(want) = want else { panic!("the table gives a Brass row") };
     let row = brass(&mut h);

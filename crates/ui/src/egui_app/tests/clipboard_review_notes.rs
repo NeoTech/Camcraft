@@ -17,3 +17,20 @@ fn clipboard_keeps_review_notes_after_source_is_deleted() {
     let copy = model::find_by_name(&shell.state.world, "Contour1 Copy").expect("copy");
     assert_eq!(model::operation_meta_of(&shell.state.world, &copy).needs_review, meta.needs_review);
 }
+
+#[test]
+fn copy_refuses_managed_setup_probe_and_keeps_clipboard_empty() {
+    let mut shell = ShellUi::seeded();
+    let probe = model::find_by_name(&shell.state.world, "Contour1").expect("operation");
+    let mut meta = model::operation_meta_of(&shell.state.world, &probe);
+    meta.setup_work_offset_probe = true;
+    probe.entity_view(&shell.state.world).set(meta);
+
+    shell.state.copy_operation("Contour1");
+    assert!(shell.state.operation_clipboard.is_none(), "clipboard must stay empty");
+    assert!(
+        shell.state.status.contains("copy refused"),
+        "expected copy refused status, got: {}",
+        shell.state.status
+    );
+}

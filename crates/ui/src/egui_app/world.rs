@@ -38,6 +38,9 @@ use crate::viewport::GpuPart;
 
 use super::world_verts::model_src;
 
+#[path = "scene_fills.rs"]
+mod scene_fills;
+
 /// The shell's whole scene for one frame: what `View3D::set_document` and
 /// `set_overlay` take.
 pub struct Scene {
@@ -157,15 +160,15 @@ fn contour_params() -> OpParams {
 /// upload.
 #[must_use]
 pub fn collect(state: &State) -> Scene {
-    // #2235: one region build per operation for the whole scene.
-    crate::frame_memo::scene_scope(|| {
+    // #2235: one region build per operation for the whole scene. #8304: of the setup that plays.
+    crate::play_setup::seen(state, || crate::frame_memo::scene_scope(|| {
         let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || collect_parts(state));
         let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
         let (mut arrows, mut marks) = Default::default();
         let overlay =
             crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks));
         Scene { parts, shade, overlay, arrows, marks, sources }
-    })
+    }))
 }
 
 // ---------------------------------------------------------------- parts
@@ -217,14 +220,14 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
             let classes =
                 if struck.contains(&name) { vec![crate::viewport::STRUCK_CLASS; verts.len()] } else { Vec::new() };
             let source = camcraft_app::pick::source_partition(&state.world, &entity); // #6582: the wire's source faces
-            GpuPart { source, verts, selected: model::is_selected(&state.world, &entity), stock: false, fill: false, classes }
+            GpuPart { source, verts, selected: state.selection.is_selected(&state.world, &entity), stock: false, fill: false, classes }
         })
         .collect();
     drop(models);
     parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_body_part(state)));
     let stock = crate::frame_cost::span("scene/parts.stock");
     if !state.active_stock_hidden() {
-        match (&state.program_sim, crate::machined::mesh(state)) {
+        match (crate::play_setup::verdict(state), crate::machined::mesh(state)) {
             // The machined stock's extracted mesh (M13.1 owed) takes the
             // slot when the whole-program field view has one: the closed
             // shell the program leaves, through the stock pipeline like the
@@ -283,7 +286,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                     parts.push(GpuPart {
                         source: None,
                         verts,
-                        selected: model::is_selected(&state.world, &entity),
+                        selected: state.selection.is_selected(&state.world, &entity),
                         stock: true,
                         fill: false,
                         classes: Vec::new(),
@@ -302,31 +305,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         let classes = vec![crate::incoming_view::INCOMING_CLASS; verts.len()];
         parts.push(GpuPart { source: None, verts, selected: false, stock: true, fill: false, classes });
     }
-    let fills = crate::frame_cost::span("scene/parts.region_fills");
-    for (z, region, fill_id) in crate::interact::shown_regions(state) {
-        let Some(region) = region else { continue };
-        let Ok(tris) = crate::frame_cost::time("scene/parts.region_fills.triangulate", || region.triangles()) else { continue };
-        if tris.is_empty() {
-            continue;
-        }
-        // #4266: the fill rides the work turn, cached under its kept
-        // region's own id (frame_memo's, the input itself - a still
-        // frame computes nothing again). An unkept region (its stamp
-        // cannot resolve) is rebuilt every frame like the region itself.
-        let id = fill_id.map(|i| (i, tris.len()));
-        let verts = turned_flat(state, &tris, z, id, work_view.as_ref());
-        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
-    }
-    drop(fills);
-    // The Boundary group's preview of the area the draft machines (M11.5
-    // UX), filled like the committed region while the group is open.
-    let _preview = crate::frame_cost::span("scene/parts.boundary_preview");
-    // #2246: the triangles were made with the preview; a frame reads them.
-    if let Some((z, tris)) = crate::boundary_viz::preview_fill(state) {
-        let id = (tris.as_ptr() as u64, tris.len());
-        let verts = turned_flat(state, tris, z, Some(id), work_view.as_ref());
-        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
-    }
+    scene_fills::push(state, work_view.as_ref(), &mut parts, &mut sources);
     (parts, bodies, sources)
 }
 
@@ -458,35 +437,6 @@ fn turned_points(
                 pts.last().map(|p| [ftoz(p.x), ftoz(p.y), ftoz(p.z)]).unwrap_or_default(),
             );
             state.frame_cache.turned_verts.turned(ptr, len, v.bits, probe, build).as_ref().clone()
-        }
-        _ => build(),
-    }
-}
-
-/// A triangulated plane (a region or boundary fill at plane height `z`)
-/// turned with the work. `id` is the plane's kept identity (frame_memo's
-/// fill id, or the preview slice's allocation); a cached answer is built
-/// once and read on every other frame.
-fn turned_flat(
-    state: &State,
-    tris: &[[camcraft_app::geo2d::Point2; 3]],
-    z: f64,
-    id: Option<(u64, usize)>,
-    view: Option<&crate::work_turn::TurnView>,
-) -> Vec<[f32; 3]> {
-    let build = || {
-        let mut verts: Vec<[f32; 3]> =
-            tris.iter().flat_map(|t| t.iter().map(|p| [ftoz(p.x), ftoz(p.y), ftoz(z)])).collect();
-        crate::work_turn::turn_verts(&mut verts, view);
-        verts
-    };
-    match (view, id) {
-        (Some(v), Some((src, len))) => {
-            let probe = crate::frame_cache::probe3(
-                tris.first().map(|t| [ftoz(t[0].x), ftoz(t[0].y), ftoz(z)]).unwrap_or_default(),
-                tris.last().map(|t| [ftoz(t[2].x), ftoz(t[2].y), ftoz(z)]).unwrap_or_default(),
-            );
-            state.frame_cache.turned_verts.turned(src, len, v.bits, probe, build).as_ref().clone()
         }
         _ => build(),
     }

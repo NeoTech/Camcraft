@@ -3,7 +3,8 @@
 //! #3897 (U6): the tool categories stand on the left of the rows
 //! (`categories`), and each Document row starts with a small drawing of
 //! the tool (`thumbs`, cached) and has a Gauge column: the holder's gauge
-//! length plus the stick-out, for a tool in a library holder.
+//! length plus the stick-out, for a tool in a library holder. #7024: the
+//! Holder and Gauge texts and their hovers are in `list_holder`.
 //! #3898 (U7): a third source, "My library", shows the component library
 //! (`components`).
 //! #4335 (U9): one header row (`list_header`) with the source tabs, the
@@ -32,6 +33,8 @@ use super::super::kit_table::revealed;
 
 #[path = "list_sort.rs"]
 mod sort;
+#[path = "list_holder.rs"]
+pub(crate) mod holder;
 
 /// The text when no row matches the search and the category.
 pub(crate) const NO_MATCH: &str = "No tools match the filters.";
@@ -43,6 +46,8 @@ pub(crate) const IN_DOCUMENT: &str = "in document";
 pub(crate) const ADD: &str = "Add";
 /// The width of the category column.
 const CATEGORY_W: f32 = 140.0;
+/// The least width of a name, type or holder column when the width is short.
+const FLEX_FLOOR: f32 = 44.0;
 /// The kit table's id (its handles are `dialog:table:{id}:{tool name}`).
 const TABLE: &str = "tool_library_rows";
 /// The names of the two columns without a visible head.
@@ -154,20 +159,68 @@ pub(super) fn document_tools(state: &State) -> Vec<(String, Tool)> {
 
 /// The kit table's columns (#5960): the drawing and the mark keep their
 /// names for automation and show no head; the name, the type and the
-/// holder share the width left by the number columns.
-fn columns<'a>(ui: &Ui, heads: &'a [String; 11]) -> Vec<Column<'a>> {
+/// holder share the width left by the number columns. #7023: when the
+/// columns do not fit the width, the three sharing columns give up room
+/// (not under [`FLEX_FLOOR`]) so the mark column, with Add, stays in view.
+fn columns<'a>(ui: &Ui, heads: &'a [String; 11], source: ToolSource) -> Vec<Column<'a>> {
+    let fixed = |i: usize, head: &str| match i {
+        // A Catalog or library row draws no thumbnail: its drawing column
+        // takes no room, which keeps the mark column in view (#7023).
+        0 if source != ToolSource::Document => 0.0,
+        0 => super::thumbs::CELL.x,
+        10 => mark_width(ui),
+        _ => head_width(ui, head),
+    };
+    let wanted = |i: usize| match i {
+        2 => 120.0,
+        3 => 70.0,
+        _ => 60.0,
+    };
+    let flex_ix = [2_usize, 3, 7];
+    let fixed_sum: f32 = heads.iter().enumerate().filter(|(i, _)| !flex_ix.contains(i)).map(|(i, h)| fixed(i, h)).sum();
+    // The kit's gaps between the columns (8 pt each and 2 at the edges), and
+    // room for the table's frame margins, the scroll bar and a spare.
+    let t = solidcraft_theme::Tokens::get();
+    let gaps = t.space_8 * (heads.len() + 1) as f32 + t.space_4 * 2.0;
+    let room = ui.available_width() - fixed_sum - gaps - t.space_14 * 5.0;
+    // A head keeps its whole text, so the floor is the head's own width.
+    let floor = |i: usize| head_width(ui, heads.get(i).map_or("", String::as_str)).max(FLEX_FLOOR);
+    let mins = flex_mins(room, flex_ix.map(floor), flex_ix.map(wanted));
+    let mut slots = [0.0_f32; 11];
+    for (i, m) in flex_ix.into_iter().zip(mins) {
+        if let Some(slot) = slots.get_mut(i) {
+            *slot = m;
+        }
+    }
+    let flex_min = |i: usize| slots.get(i).copied().unwrap_or(0.0);
     heads
         .iter()
         .enumerate()
         .map(|(i, head)| match i {
-            0 => Column::new(DRAWING, 0.0).icon_only().min_content_width(super::thumbs::CELL.x),
-            2 => Column::new(head, 2.0).flex().min_content_width(120.0),
-            3 => Column::new(head, 1.0).flex().min_content_width(70.0),
-            7 => Column::new(head, 1.5).flex().min_content_width(60.0),
-            10 => Column::new(MARK, 0.0).icon_only().min_content_width(mark_width(ui)),
-            _ => Column::new(head, 0.0).min_content_width(head_width(ui, head)),
+            0 => Column::new(DRAWING, 0.0).icon_only().min_content_width(fixed(i, head)),
+            2 => Column::new(head, 2.0).flex().min_content_width(flex_min(i)),
+            3 => Column::new(head, 1.0).flex().min_content_width(flex_min(i)),
+            7 => Column::new(head, 1.5).flex().min_content_width(flex_min(i)),
+            10 => Column::new(MARK, 0.0).icon_only().min_content_width(fixed(i, head)),
+            _ => Column::new(head, 0.0).min_content_width(fixed(i, head)),
         })
         .collect()
+}
+
+/// The minimum widths of the name, type and holder columns (#7023): each
+/// is its floor (the head's own width) and never less, and the room above
+/// the floors goes to the name first, then the type, then the holder, up to
+/// the width each column wants. A floor above its wish stays the floor.
+#[must_use]
+pub(crate) fn flex_mins(room: f32, floors: [f32; 3], wanted: [f32; 3]) -> [f32; 3] {
+    let mut extra = (room - floors.iter().sum::<f32>()).max(0.0);
+    let mut out = floors;
+    for (m, w) in out.iter_mut().zip(wanted) {
+        let give = extra.min((w - *m).max(0.0));
+        *m += give;
+        extra -= give;
+    }
+    out
 }
 
 /// The room of the mark column: the "in document" text in the kit's cell
@@ -199,7 +252,7 @@ fn text(ui: &mut Ui, value: &str) -> egui::Response {
 fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
     let u = state.units();
     let heads = heads(u);
-    let layout = columns(ui, &heads);
+    let layout = columns(ui, &heads, source);
     let mut picked = Picked::default();
     // The kit table scrolls sideways; the list's area scrolls the rows.
     table_custom(ui, TABLE, &layout, NO_MATCH, |ui, table| {
@@ -214,7 +267,7 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
         }
     });
     if let Some(name) = picked.edit {
-        state.open_tool_in_library(&name);
+        super::leave_prompt::open_tool(state, &name);
     }
     if let Some((name, tool)) = picked.add {
         state.pending.push_back(CommandKind::AddCatalogTool { name, tool });
@@ -254,16 +307,24 @@ fn cells(row: &mut TableRow<'_>, r: &ToolRow, source: ToolSource, u: Unit, picke
     row.cell(|ui| text(ui, &compact(t.diameter, u)));
     row.cell(|ui| text(ui, &compact(t.flute_len, u)));
     row.cell(|ui| text(ui, &t.flutes.map_or_else(|| "-".to_owned(), |z| z.to_string())));
-    // #4456: "BT40 ER32 x 70", as the mock-up shows the holder.
-    let holder = match (r.holder.as_deref(), r.gauge) {
-        (Some(h), Some(g)) => format!("{h} x {}", compact(g, u)),
-        (Some(h), None) => h.to_owned(),
-        (None, _) => "-".to_owned(),
-    };
-    row.cell(|ui| text(ui, &holder));
-    row.cell(|ui| {
-        text(ui, &r.gauge.map_or_else(|| "-".to_owned(), |g| compact(g, u)))
-            .on_hover_text("the holder's gauge length plus the stick-out (a tool in a library holder only)")
+    // #7024: a catalog tool states no holder; a document tool says which
+    // holder it has, or that it has none.
+    let held = r.holder.as_ref();
+    row.cell(|ui| match source {
+        ToolSource::Document => {
+            text(ui, &holder::cell(held, u)).on_hover_text(holder::cell_hint(held, t, u));
+        }
+        _ => {
+            text(ui, "-");
+        }
+    });
+    row.cell(|ui| match source {
+        ToolSource::Document => {
+            text(ui, &holder::gauge(held, u)).on_hover_text(holder::gauge_hint(held));
+        }
+        _ => {
+            text(ui, "-").on_hover_text("a catalog tool states no holder");
+        }
     });
     row.cell(|ui| text(ui, &t.cutting.len().to_string()).on_hover_text("the cutting data rows: one for each workpiece material"));
     row.cell(|ui| match source {

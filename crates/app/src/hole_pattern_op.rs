@@ -8,7 +8,7 @@
 //! `mcp/hole_pattern_tools.rs`); hole centres from a profile's circles by
 //! plain placement transforms; no vendor material consulted.
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 pub use camcraft_geometry::hole_pattern::{CircleSpacing, HolePattern};
 use flecs_ecs::prelude::World;
 use serde_json::{Map, Value, json};
@@ -104,17 +104,25 @@ pub struct Made {
 /// operation's patch, then `holes`.
 pub type ApplyFields<'a> = &'a dyn Fn(&OpParams, Map<String, Value>) -> Result<OpParams, String>;
 
-/// The active setup's stock top, the default Z where the holes start.
-#[must_use]
-pub fn default_top(world: &World) -> Option<f64> {
-    let setup = crate::setup::active(world);
-    model::stock_world_aabb_for(world, setup.as_deref()).map(|b| b.max.z).filter(|z| z.is_finite())
+/// Why the stock top, the default Z where the holes start, could not be read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TopError {
+    /// The setup has no stock entity. Callers keep their own "no stock" sentence.
+    NoStock,
+    /// The sim refused, or the top is not a finite Z. The text is the reason.
+    Other(String),
 }
 
-/// The first free name `label1`, `label2`, ...
-#[must_use]
-pub fn free_name(world: &World, label: &str) -> String {
-    (1..).map(|n| format!("{label}{n}")).find(|c| model::name_is_free(world, c)).unwrap_or_else(|| label.to_owned())
+/// The active setup's stock top, the default Z where the holes start.
+/// A carried stock is the material that is left, not the raw block (#8438).
+pub fn default_top(world: &World) -> Result<f64, TopError> {
+    let setup = crate::setup::active(world);
+    match crate::stock_corner::read(world, setup.as_deref()) {
+        crate::stock_corner::Read::Box(b) if b.max.z.is_finite() => Ok(b.max.z),
+        crate::stock_corner::Read::Box(_) => Err(TopError::Other("the stock top is not a finite Z".into())),
+        crate::stock_corner::Read::NoStock => Err(TopError::NoStock),
+        crate::stock_corner::Read::Unknown(why) => Err(TopError::Other(why)),
+    }
 }
 
 /// Whole-field replace through the project format: the app's apply, for a
@@ -162,15 +170,13 @@ fn stock_heights(params: &OpParams) -> Map<String, Value> {
         .collect()
 }
 
-/// The operation's create command: the kind's seed, the tool's helix,
-/// slot and feed seeds (as `add_operation` does), the heights on the
-/// stock, then the patch and the holes.
+/// The operation's create command: the kind's seed, the tool's one seed
+/// chain (#6882, as `add_operation` does), the heights on the stock,
+/// then the patch and the holes.
 fn build(world: &World, kind: usize, tool: &str, name: &str, patch: Map<String, Value>, holes: Value, apply: ApplyFields<'_>) -> Result<CreateOperation, String> {
     let mut params = operation::seed_params(kind);
     if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
-        operation::seed_helix_for_tool(&mut params, t.diameter);
-        operation::seed_slot_for_tool(&mut params, t.diameter);
-        crate::cutting_rows::seed_feed_for_tool(world, &mut params, &t);
+        operation::seed_for_tool(world, &mut params, &t);
     }
     let named_entry = patch.contains_key("entry");
     let mut full = stock_heights(&params);
@@ -204,7 +210,10 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
             if s.name == name {
                 return Err(format!("the spot drill and the operation cannot both be named '{name}'"));
             }
-            let spot_patch = Map::from_iter([("cycle".to_owned(), json!("spot"))]);
+            // #7189: the stated spot depth is the op's bottom_z, so the
+            // spot law (2 mm under the mouth) never replaces it.
+            let bottom = json!({ "reference": "fixed", "offset": top - s.depth });
+            let spot_patch = Map::from_iter([("cycle".to_owned(), json!("spot")), ("bottom_z".to_owned(), bottom)]);
             let cmd = build(world, OpType::Drill.ordinal(), &s.tool, &s.name, spot_patch, holes(&points, radius, top, s.depth, false), apply)?;
             Some((s.name, cmd))
         }
@@ -237,9 +246,13 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
     history.commit_group();
 
     let setup = crate::setup::active(world);
-    let off_stock = model::stock_world_aabb_for(world, setup.as_deref())
-        .map(|b| points.iter().copied().filter(|p| p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y).collect())
-        .unwrap_or_default();
+    // Unknown material is not a footprint: do not judge the holes against the raw block.
+    let off_stock = match crate::stock_corner::read(world, setup.as_deref()) {
+        crate::stock_corner::Read::Box(b) => {
+            points.iter().copied().filter(|p| p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y).collect()
+        }
+        crate::stock_corner::Read::NoStock | crate::stock_corner::Read::Unknown(_) => Vec::new(),
+    };
     Ok(Made { operations: made, holes: points.len(), top, off_stock })
 }
 

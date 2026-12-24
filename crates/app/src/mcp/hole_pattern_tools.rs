@@ -14,6 +14,7 @@ use super::edit::{kind_index, patched};
 use super::tools::{opt_str, req_str, Tool};
 use crate::geo2d::Point2;
 use crate::hole_pattern_op::{self, HoleKind, HolePatternSpec, SpotSpec};
+use crate::operation;
 use crate::script::Env;
 use camcraft_geometry::hole_pattern::{CircleSpacing, HolePattern};
 
@@ -128,8 +129,13 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     };
     let top = match num(a, "top", "the hole")? {
         Some(t) => t,
-        None => hole_pattern_op::default_top(&env.world)
-            .ok_or("the setup has no stock to start the holes on - give \"top\" (the Z where the holes start)")?,
+        None => match hole_pattern_op::default_top(env.session.world()) {
+            Ok(z) => z,
+            Err(hole_pattern_op::TopError::NoStock) => {
+                return Err("the setup has no stock to start the holes on - give \"top\" (the Z where the holes start)".into());
+            }
+            Err(hole_pattern_op::TopError::Other(why)) => return Err(why),
+        },
     };
     let patch = match a.get("params") {
         None | Some(Value::Null) => Map::new(),
@@ -138,7 +144,12 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     if patch.contains_key("holes") {
         return Err("the pattern makes the holes - leave \"holes\" out of params".into());
     }
-    let name = opt_str(a, "name")?.map_or_else(|| hole_pattern_op::free_name(&env.world, kind.label()), str::to_owned);
+    let name = match opt_str(a, "name")? {
+        Some(n) => n.to_owned(),
+        // #6882: the one free-name rule, refused by name when no serial
+        // is free.
+        None => operation::free_name(env.session.world(), kind.label()).ok_or_else(|| format!("no free name for {}", kind.label()))?,
+    };
 
     let spot = match a.get("spot") {
         None | Some(Value::Null) => None,
@@ -157,7 +168,8 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         }
     };
     let spec = HolePatternSpec { kind, tool: tool.to_owned(), name: name.clone(), points: pts, diameter, depth, top, through, patch, spot };
-    let made = hole_pattern_op::add(&env.world, &mut env.history, spec, &|base, full| patched(base, &Value::Object(full)))?;
+    let (world, history) = env.session.parts();
+    let made = hole_pattern_op::add(world, history, spec, &|base, full| patched(base, &Value::Object(full)))?;
 
     let mut out = json!({ "operations": made.operations, "holes": made.holes, "top": made.top, "status": "never" });
     if !made.off_stock.is_empty() {

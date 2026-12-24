@@ -68,6 +68,18 @@ impl SetWcsOrigin {
         Ok(Self { entity_name, location, prev, pivots })
     }
 
+    /// Place the NAMED setup's WCS at `location` as a move (#6883): the
+    /// origin it already holds is refused by name, so a placement that
+    /// changes nothing never lands as an undo step. Each front end that
+    /// places a setup origin (`place_setup_origin`) builds this one.
+    pub fn moved_for_setup(world: &World, setup: &str, location: Location) -> Result<Self, CommandError> {
+        let held = crate::setup::wcs_entity(world, Some(setup)).and_then(|e| model::transform_of(world, &e));
+        if held == Some(location) {
+            return Err(CommandError::Needs(format!("setup '{setup}' already holds that origin")));
+        }
+        Self::for_setup(world, Some(setup), location)
+    }
+
     /// Prepare a translation of a WCS named by the setup being created.
     /// Use the current orientation (or identity), with the same pose
     /// normalization as the existing editor's origin placement.
@@ -207,11 +219,12 @@ pub fn place_setup_origin(world: &World, setup: &str, at: &OriginAt) -> Result<L
             *point,
             "there is no model to read a box from - import one first",
         ),
-        OriginAt::StockBox(point) => box_point(
-            model::stock_world_aabb_for(world, Some(setup)),
-            *point,
-            &format!("setup '{setup}' has no stock placed - place one on the Stock page"),
-        ),
+        OriginAt::StockBox(point) => {
+            // #8438: a carried stock's corner is the material that is left.
+            let empty = format!("setup '{setup}' has no stock placed - place one on the Stock page");
+            let b = crate::stock_corner::measure(world, Some(setup), &empty).map_err(CommandError::Invalid)?;
+            box_point(Some(b), *point, &empty)
+        }
     }?;
     let pos = crate::geometry::Point3::new(pos[0], pos[1], pos[2]);
     if !pos.is_finite() {

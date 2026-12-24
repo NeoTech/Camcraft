@@ -186,6 +186,8 @@ fn generate_on(case: Case, params: &OpParams, src: impl Fn(&World) -> SrcRef) ->
     h.execute(&world, cmd);
     let entity = model::find_by_name(&world, "Cut").expect("op");
     let cached = model::toolpath_of(&world, &entity).ok_or("no path in the cache")?;
+    let op = model::operation_of(&world, &entity).ok_or("no operation")?;
+    assert_eq!(camcraft_app::chip_pair::feeds::unlisted(&op.params, &cached.path), Vec::<f64>::new(), "#8143: the chip check reads each feed");
     if case == Case::Modelled {
         return Ok((cached.path, String::new()));
     }
@@ -315,7 +317,7 @@ fn kinds_without_proof_stay_refused_in_a_turned_setup() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     let why = setup_align::generation_problem(&world, &op).unwrap_or_else(|| panic!("{kind:?} stays refused"));
     assert!(why.contains("not supported yet in an aligned setup"), "{why}");

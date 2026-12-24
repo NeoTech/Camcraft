@@ -111,7 +111,7 @@ fn drill(radius: f64, bottom: f64) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole(radius)],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -181,7 +181,7 @@ fn region(part: Mesh, params: OpParams) -> Region {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     camcraft_app::operation::region_of(&world, &op).expect("the hole kind's region")
 }

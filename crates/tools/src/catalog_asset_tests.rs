@@ -256,6 +256,34 @@ fn lathe_catalog_tools_state_carbide_and_fit_tormach_15l() {
     assert!(tn.rpm <= 2500.0, "TN-1600-0R8 default rpm {} exceeds Tormach 15L 2500 max", tn.rpm);
 }
 
+/// #7200: each catalog drill states a feed per revolution inside the cited
+/// drill chart band (`assets/tools/SOURCES.md`): between the low end of
+/// the band, `0.016 x D - 0.0254` mm/rev, and the rule, `0.016 x D` mm/rev.
+/// The old rows stated 0.010-0.033 mm/rev, so a drill rubbed.
+#[test]
+fn each_catalog_drill_feeds_inside_the_cited_per_rev_band() {
+    let drills: Vec<_> = catalog().into_iter().filter(|(_, t)| t.kind == ToolKind::Drill).collect();
+    assert_eq!(drills.len(), 36, "21 DR- and 15 DRJ- rows");
+    for (name, t) in &drills {
+        assert!(name.starts_with("DR-") || name.starts_with("DRJ-"), "{name}");
+        assert!(t.rpm > 0.0, "{name}");
+        let per_rev = t.feed / t.rpm;
+        let rule = 0.016 * t.diameter;
+        assert!(
+            per_rev >= rule - 0.0254 && per_rev <= rule,
+            "{name}: {per_rev:.4} mm/rev at {} rpm, cited band {:.4}-{rule:.4}",
+            t.rpm,
+            rule - 0.0254
+        );
+    }
+    let six = tool("DR-0600");
+    assert_eq!((six.rpm, six.feed), (7500.0, 620.0), "DR-0600: 0.0827 mm/rev");
+    for (name, t) in drills.iter().filter(|(n, _)| n.starts_with("DRJ-")) {
+        let stub = tool(&name.replacen("DRJ-", "DR-", 1));
+        assert_eq!((t.rpm, t.feed), (stub.rpm, stub.feed), "{name}");
+    }
+}
+
 /// #6130: jobber-length drills in common metric sizes (including 8 mm and
 /// 10 mm) and coarse taps M3 to M12.
 #[test]
@@ -299,5 +327,30 @@ fn the_catalog_carries_jobber_drills_and_metric_taps_m3_to_m12() {
         let t = tool(name);
         assert_eq!((t.kind, t.diameter, t.pitch), (ToolKind::Tap, dia, pitch), "{name}");
         assert!(t.flute_len > dia && t.rpm > 0.0 && t.feed > 0.0 && t.is_sane(), "{name}");
+    }
+}
+
+/// #8504: a jobber drill row states the length that stands out of the
+/// holder, not the full length of the drill (DIN 338, see
+/// `assets/tools/SOURCES.md`). 20 to 30 mm of shank is in the holder, no
+/// flute is in it, and the holder that the checks sweep starts there.
+#[test]
+fn a_catalog_jobber_drill_leaves_its_clamped_shank_in_the_holder() {
+    let full_lengths = [
+        ("DRJ-0200", 49.0), ("DRJ-0250", 57.0), ("DRJ-0300", 61.0), ("DRJ-0330", 65.0), ("DRJ-0400", 75.0),
+        ("DRJ-0420", 75.0), ("DRJ-0500", 86.0), ("DRJ-0550", 93.0), ("DRJ-0600", 93.0), ("DRJ-0680", 109.0),
+        ("DRJ-0800", 117.0), ("DRJ-0850", 117.0), ("DRJ-1000", 133.0), ("DRJ-1020", 133.0), ("DRJ-1200", 151.0),
+    ];
+    let shipped: Vec<_> = catalog().into_iter().map(|(n, _)| n).filter(|n| n.starts_with("DRJ-")).collect();
+    assert_eq!(shipped, full_lengths.map(|(n, _)| n), "each jobber row has a full length here");
+    let mut last = 0.0;
+    for (name, full) in full_lengths {
+        let t = tool(name);
+        let holder = crate::holder_profile::HolderStack::cylinder(&t.geom()).bands[0].above;
+        let clamped = full - holder;
+        assert!((20.0..=30.0).contains(&clamped), "{name}: {clamped} mm of {full} mm is in the holder");
+        assert!(clamped >= last, "{name}: a thicker drill is not held shorter");
+        last = clamped;
+        assert!(holder > t.flute_len, "{name}: the flutes stay out of the holder");
     }
 }

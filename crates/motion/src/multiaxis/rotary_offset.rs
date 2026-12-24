@@ -143,12 +143,14 @@ pub fn rotary_offset_radial(
     c: &AxisControl,
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
-    let (base, d) = develop(facets, stock, p, radial)?;
-    // Adaptive's in-cut kink law holds on the posted chords too; the
-    // other strategies keep the sagitta-only chords they always had.
-    let cap = (p.strategy == crate::machining2d::PocketStrategy::Adaptive)
-        .then(|| wrap_exit::ADAPTIVE_TURN_DEG.to_radians());
-    wrap_exit::wrap_exit(&base, &d.ax, &d.e1, &d.e2, d.rho_ref, d.r, c, cap)
+    // #7479: an asked entry or lead-out is proved in the posed program.
+    super::rotary_offset_tool::rotary_offset_fitted_tool(facets, stock, p, c, radial, &super::ToolColumn::ball(0.5 * p.tool_diameter))
+}
+
+/// Adaptive's in-cut kink law holds on the posted chords too (issue #9);
+/// the other strategies keep the sagitta-only chords they always had.
+pub(super) fn kink_cap(p: &Pocket3DParams) -> Option<f64> {
+    (p.strategy == crate::machining2d::PocketStrategy::Adaptive).then(|| wrap_exit::ADAPTIVE_TURN_DEG.to_radians())
 }
 
 /// [`rotary_offset_in`] about an axis the caller STATES and has judged
@@ -166,10 +168,7 @@ pub fn rotary_offset_stated(
     c: &AxisControl,
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
-    let (base, d) = develop_about(facets, stock, ax, p, radial)?;
-    let cap = (p.strategy == crate::machining2d::PocketStrategy::Adaptive)
-        .then(|| wrap_exit::ADAPTIVE_TURN_DEG.to_radians());
-    wrap_exit::wrap_exit(&base, &d.ax, &d.e1, &d.e2, d.rho_ref, d.r, c, cap)
+    super::rotary_offset_tool::rotary_offset_stated_tool(facets, stock, ax, p, c, radial, &super::ToolColumn::ball(0.5 * p.tool_diameter))
 }
 
 /// The DEVELOPED program [`rotary_offset_in`] wraps (issue #9): the
@@ -181,24 +180,16 @@ pub fn rotary_offset_developed(
     stock: Option<&[Triangle]>,
     p: &Pocket3DParams,
 ) -> Result<Toolpath, GenError> {
-    develop(facets, stock, p, RadialHeights::NONE).map(|(base, _)| base)
+    develop(facets, stock, p, RadialHeights::NONE)
+        .and_then(|(base, d)| super::rotary_uncut::keep(base, d.uncut))
 }
 
-/// What the world exit needs of the development.
-struct Developed {
-    ax: axis::Axis,
-    e1: Point3,
-    e2: Point3,
-    rho_ref: f64,
-    r: f64,
-}
-
-fn develop(
+pub(super) fn develop(
     facets: &[Triangle],
     stock: Option<&[Triangle]>,
     p: &Pocket3DParams,
     radial: RadialHeights,
-) -> Result<(Toolpath, Developed), GenError> {
+) -> Result<(Toolpath, super::rotary_uncut::Exit), GenError> {
     if facets.is_empty() {
         return Err(GenError::Invalid("no facets to wrap".into()));
     }
@@ -209,13 +200,13 @@ fn develop(
 
 /// The development about a stated axis: the fit's own body, the axis
 /// a caller that judged it hands in (#2772 parts 1-2).
-fn develop_about(
+pub(super) fn develop_about(
     facets: &[Triangle],
     stock: Option<&[Triangle]>,
     ax: axis::Axis,
     p: &Pocket3DParams,
     radial: RadialHeights,
-) -> Result<(Toolpath, Developed), GenError> {
+) -> Result<(Toolpath, super::rotary_uncut::Exit), GenError> {
     if facets.is_empty() {
         return Err(GenError::Invalid("no facets to wrap".into()));
     }
@@ -392,7 +383,7 @@ fn develop_about(
         .map_err(GenError::without_ghost)?;
     machining3d::name_skips(&mut base.notes, "Rotary Offset", 'R'); // #4967, #6183
     base.notes.extend(laid_clip);
-    Ok((base, Developed { ax, e1, e2, rho_ref, r }))
+    super::rotary_uncut::pack(base, ax, e1, e2, rho_ref, r, rho_stock, rho_max, facets, v_lo, v_hi)
 }
 
 /// The ladder's lift over the stock skin (#4975): the radial leave less

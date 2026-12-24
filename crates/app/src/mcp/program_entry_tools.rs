@@ -9,7 +9,6 @@ use super::setup_tools::{cmd_err, obj};
 use super::tools::{opt_str, req_str, Tool};
 use crate::commands::{AddProgramEntry, Command, CreateOperation, EditOperationParams, EditProgramEntry};
 use crate::operation::{AfterOperation, OpParams};
-use crate::model;
 use crate::program_entry;
 use crate::project;
 use crate::script::Env;
@@ -42,7 +41,8 @@ pub(super) fn parse_after(word: &str) -> Result<AfterOperation, String> {
 }
 
 /// Run `first`, then set `key`'s after action, as one undo step (#5802).
-/// A failed after-action folds and undoes the group, so the caller sees no change.
+/// A failed after-action rolls the group back (#6879), so the caller sees
+/// no change and both stacks stay as they were.
 pub(super) fn execute_with_after(
     env: &mut Env,
     first: impl Command + 'static,
@@ -50,17 +50,16 @@ pub(super) fn execute_with_after(
     act: AfterOperation,
     label: String,
 ) -> Result<(), String> {
-    env.history.begin_group(label);
-    env.history.execute(&env.world, first);
-    match EditOperationParams::with_after(&env.world, key, act) {
+    env.session.history_mut().begin_group(label);
+    env.session.execute(first);
+    match EditOperationParams::with_after(env.session.world(), key, act) {
         Ok(acmd) => {
-            env.history.execute(&env.world, acmd);
-            env.history.commit_group();
+            env.session.execute(acmd);
+            env.session.history_mut().commit_group();
             Ok(())
         }
         Err(e) => {
-            env.history.commit_group();
-            let _ = env.history.undo(&env.world);
+            env.session.rollback_group();
             Err(cmd_err(e))
         }
     }
@@ -76,12 +75,12 @@ pub(super) fn apply_edit(
     match (params, after) {
         (Some(p), Some(act)) => execute_with_after(env, p, key, act, format!("Edit {key}")),
         (Some(p), None) => {
-            env.history.execute(&env.world, p);
+            env.session.execute(p);
             Ok(())
         }
         (None, Some(act)) => {
-            let acmd = EditOperationParams::with_after(&env.world, key, act).map_err(cmd_err)?;
-            env.history.execute(&env.world, acmd);
+            let acmd = EditOperationParams::with_after(env.session.world(), key, act).map_err(cmd_err)?;
+            env.session.execute(acmd);
             Ok(())
         }
         (None, None) => Ok(()),
@@ -121,7 +120,7 @@ fn s_edit_program_entry() -> Value {
 }
 
 fn entry_json(env: &Env, key: &str) -> Value {
-    let w = &env.world;
+    let w = env.session.world();
     let e = crate::model::find_by_name(w, key);
     let entry = e.as_ref().and_then(|ent| program_entry::entry_of(w, ent));
     let order = e.as_ref().and_then(|ent| crate::model::operation_meta_of(w, ent).order);
@@ -137,9 +136,9 @@ fn entry_json(env: &Env, key: &str) -> Value {
 fn add_program_entry(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let action = parse_after(req_str(a, "action")?)?;
     let after = opt_str(a, "after")?;
-    let cmd = AddProgramEntry::new(&env.world, action, after).map_err(cmd_err)?;
+    let cmd = AddProgramEntry::new(env.session.world(), action, after).map_err(cmd_err)?;
     let key = cmd.name().to_owned();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(entry_json(env, &key))
 }
 
@@ -159,29 +158,28 @@ fn edit_program_entry(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     // runs, because it captures the entry state. When both are given they fold
     // into one undo step, matching the tool description (#5802).
     let action_cmd = action
-        .map(|act| EditProgramEntry::with_action(&env.world, key, act).map_err(cmd_err))
+        .map(|act| EditProgramEntry::with_action(env.session.world(), key, act).map_err(cmd_err))
         .transpose()?;
     let grouped = action_cmd.is_some() && suppressed.is_some();
     if grouped {
-        env.history.begin_group(format!("Edit entry {key}"));
+        env.session.history_mut().begin_group(format!("Edit entry {key}"));
     }
     if let Some(cmd) = action_cmd {
-        env.history.execute(&env.world, cmd);
+        env.session.execute(cmd);
     }
     if let Some(sup) = suppressed {
-        match EditProgramEntry::with_suppressed(&env.world, key, sup) {
-            Ok(cmd) => env.history.execute(&env.world, cmd),
+        match EditProgramEntry::with_suppressed(env.session.world(), key, sup) {
+            Ok(cmd) => env.session.execute(cmd),
             Err(e) => {
                 if grouped {
-                    env.history.commit_group();
-                    let _ = env.history.undo(&env.world);
+                    env.session.rollback_group();
                 }
                 return Err(cmd_err(e));
             }
         }
     }
     if grouped {
-        env.history.commit_group();
+        env.session.history_mut().commit_group();
     }
     Ok(entry_json(env, key))
 }
@@ -197,14 +195,15 @@ pub(super) fn apply_add(
     match after {
         Some(act) if act != AfterOperation::None => execute_with_after(env, cmd, name, act, format!("Add {name}")),
         _ => {
-            env.history.execute(&env.world, cmd);
+            env.session.execute(cmd);
             Ok(())
         }
     }
 }
 
-/// Build the `EditOperationParams` command for `edit_operation`, including
-/// the `#3476` wrapped-kind suggestion on error (#5802).
+/// Build the `EditOperationParams` command for `edit_operation` through
+/// the command's own patch door (#6883), adding the `#3476` wrapped-kind
+/// suggestion on error (#5802).
 pub(super) fn build_edit_patch(
     env: &Env,
     current: &OpParams,
@@ -212,15 +211,8 @@ pub(super) fn build_edit_patch(
     key: &str,
     patch: &Value,
 ) -> Result<EditOperationParams, String> {
-    let named_entry = patch.as_object().is_some_and(|p| p.contains_key("entry"));
-    // #5857: the operation's tool seeds a rest group that is turned on.
-    let tool_d = model::find_by_name(&env.world, key)
-        .and_then(|e| model::operation_of(&env.world, &e))
-        .and_then(|op| model::find_by_name(&env.world, &op.tool))
-        .and_then(|t| model::tool_of(&env.world, &t))
-        .map(|t| t.diameter);
-    let patched = |p: &Value| super::edit::rest_patch::patched_with(current, p, tool_d);
-    let next = patched(patch).map_err(|error| {
+    EditOperationParams::with_params_patch(env.session.world(), key, patch).map_err(|error| {
+        let error = cmd_err(error);
         let tagged = project::params_to_json(current);
         let Some(fields) = tagged
             .as_object()
@@ -230,16 +222,10 @@ pub(super) fn build_edit_patch(
         else {
             return error;
         };
-        let Ok(next) = patched(fields) else {
-            return error;
-        };
-        let explicit_entry = fields.as_object().is_some_and(|p| p.contains_key("entry"));
-        if EditOperationParams::with_named_entry(&env.world, key, next, explicit_entry).is_err() {
+        if EditOperationParams::with_params_patch(env.session.world(), key, fields).is_err() {
             return error;
         }
         let call = json!({ "name": name, "params": fields });
         format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
-    })?;
-    super::stepover_unread::refuse_unread(&next, patch)?;
-    EditOperationParams::with_named_entry(&env.world, key, next, named_entry).map_err(cmd_err)
+    })
 }

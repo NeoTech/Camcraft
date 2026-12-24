@@ -94,7 +94,7 @@ fn params(cross: Vec<CrossHole>) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![],
         cross,
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -108,7 +108,7 @@ fn op(cross: Vec<CrossHole>) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 
