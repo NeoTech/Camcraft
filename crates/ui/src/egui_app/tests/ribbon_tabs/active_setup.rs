@@ -51,7 +51,8 @@ fn activate(h: &mut H, name: &str) {
 }
 
 /// The tabs and command search offer the kinds of `yes`, and none of `no`.
-/// Stage five removes the old Operations menu and its More overflow.
+/// Stage five removes the old Operations menu; stage six's More is for
+/// the application-bar controls, not for that menu.
 fn offers(h: &mut H, yes: Section, no: Section) {
     let tab = |h: &H, s| h.query_by_role_and_label(Role::Tab, section_word(s)).is_some();
     assert!(tab(h, yes) && !tab(h, no), "the tabs offer {yes:?}, not {no:?}");
@@ -69,7 +70,13 @@ fn offers(h: &mut H, yes: Section, no: Section) {
         h.set_size(Vec2::new(width, 768.0));
         h.run_steps(4);
         assert!(h.query_by_role_and_label(Role::Button, "Operations menu").is_none(), "{width}: the old menu is gone");
-        assert!(!h.query_all_by_role_and_label(Role::Button, "More").any(|n| n.rect().top() < 40.0), "{width}: no top-bar More");
+        if width < 500.0 {
+            h.get_by_role_and_label(Role::Button, "More").click();
+            h.run_steps(3);
+            assert!(h.query_by_role_and_label(Role::Button, "Operations").is_none(), "More holds bar controls, not the old menu");
+            h.key_press(egui::Key::Escape);
+            h.run_steps(2);
+        }
         assert!(tab(h, yes) && !tab(h, no), "{width}: the ribbon tabs still follow the active setup");
     }
     h.set_size(Vec2::new(1366.0, 768.0));

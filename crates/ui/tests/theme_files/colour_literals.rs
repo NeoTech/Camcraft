@@ -37,6 +37,7 @@ use super::colour_scan::{count, count_arrays};
 #[rustfmt::skip]
 const ALLOWED: &[(&str, usize, &str)] = &[
     ("egui_app/panes/app_bar.rs", 1, "keep: the untinted multiplier of the logo image (#5232); the Donate ink is the theme's on-accent ink"),
+    ("egui_app/panes/app_bar_extras.rs", 2, "keep: Discord's service-mark fill and foreground are fixed brand colours (#7030)"),
     ("egui_app/theme/verdict.rs", 15, "keep: the verdict palette table (#1120: ours, held to the colour-vision gate, no theme key)"),
     ("egui_app/viewport_layout.rs", 1, "keep: the colour only measures text, it is not drawn"),
 ];
