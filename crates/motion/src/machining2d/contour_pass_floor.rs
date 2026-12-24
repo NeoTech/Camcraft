@@ -29,8 +29,16 @@ const SLACK: f64 = 1e-6;
 /// stepdown thick? `moves` is the path so far.
 pub(super) fn cut_above(p: &ContourParams, moves: &[Move], a: Point2, e: Point2, z: f64) -> bool {
     let step = p.stepdown + SLACK;
-    // The path's first level: the carried stock over Top Z plus one stepdown.
-    if p.entry_top() - z <= (p.entry_top() - p.top_z).max(0.0) + step {
+    // The path's first level: Top Z when stock stands over it (#2004, #8596),
+    // else one stepdown under Top Z (any carried material_top above Top Z
+    // is cut by that first level too, #8368).
+    let span = (p.top_z - p.bottom_z).max(0.0);
+    let first = if super::levels::stock_over(p.top_z, p.links.approach.stock_top, span * 1e-9) {
+        p.top_z
+    } else {
+        p.top_z - p.stepdown
+    };
+    if z >= first - SLACK {
         return true;
     }
     let near = |q: Point3, r: Point2| (q.x - r.x).hypot(q.y - r.y) <= SAME;
@@ -116,3 +124,6 @@ pub(super) fn opened_dive(b: &mut PathBuilder, d: Point2, e2: Point2, z: f64, ab
 #[cfg(test)]
 #[path = "contour_pass_depth_tests.rs"]
 mod depth_tests;
+#[cfg(test)]
+#[path = "contour_keep_down_carried_tests.rs"]
+mod carried_tests;
