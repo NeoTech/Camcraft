@@ -147,7 +147,7 @@ fn the_posts_folder_follows_the_shared_folder_and_a_restart_keeps_it() {
     assert_eq!(dir, at.root.join("posts"));
     let source = posting::builtin_post_text("Fanuc").expect("the Fanuc built-in");
     let (file, _) = post_store::save(&dir, "shared-fanuc.cps", source, false).expect("written to the shared folder");
-    assert_eq!(post_store::user_files(&dir).expect("the folder is read"), [file.clone()]);
+    assert_eq!(post_store::user_files(&dir).expect("the folder is read"), std::slice::from_ref(&file));
     let _again = restarted(&at);
     let dir = post_store::user_dir().expect("a posts folder");
     assert_eq!(dir, at.root.join("posts"), "a restart keeps the folder");
