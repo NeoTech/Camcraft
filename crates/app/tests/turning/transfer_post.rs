@@ -41,7 +41,7 @@ fn worded_lathe() -> Machine {
     worded_lathe_with(ZSense::Control)
 }
 
-fn worded_lathe_with(z_sense: ZSense) -> Machine {
+pub(super) fn worded_lathe_with(z_sense: ZSense) -> Machine {
     let mut m = sub_lathe();
     m.axes = vec![AxisLimits { name: "B".to_owned(), travel: Some((0.0, 600.0)), ..AxisLimits::default() }];
     let words = |f: &str, r: &str, s: &str| SpindleCodes { forward: Some(f.into()), reverse: Some(r.into()), stop: Some(s.into()) };

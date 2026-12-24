@@ -11,6 +11,10 @@
 use camcraft_app::commands::{CreateOperation, EditOperationParams, GenerateOperation, SetSetupWorkOffset};
 use camcraft_app::operation::{OpParams, SrcRef, TransferOp};
 
+// Its rows are the hand-over cases of the second reading of #7357.
+#[path = "transfer_preread.rs"]
+mod preread;
+
 use super::turning_transfer::{create, part_params, refusal, sub_lathe, transfer, two_stage_world};
 
 #[test]
