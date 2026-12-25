@@ -286,7 +286,8 @@ impl Lattice {
             return Ok(None);
         }
         // A corner and a centre for each cell.
-        if !((nx + 1.0) * (ny + 1.0) * 2.0 <= MAX_POINTS) {
+        let points = (nx + 1.0) * (ny + 1.0) * 2.0;
+        if points.is_nan() || points > MAX_POINTS {
             return Err(());
         }
         Ok(Some(Self { x0: ox + ix * cell, y0: oy + iy * cell, cell, nx: nx as usize, ny: ny as usize, ix: ix as usize, iy: iy as usize }))
