@@ -65,12 +65,14 @@ fn two_stages() -> (World, History) {
     (world, h)
 }
 
-/// A bar of the setup `name`'s own, from z `low`, 60 mm long.
+/// A bar of the setup `name`'s own, from z `low`, 50 mm long.
 fn own_bar(world: &World, h: &mut History, name: &str, low: f64) {
     h.execute(world, ActivateSetup::new(world, Some(name)).expect("activate"));
-    h.execute(world, SetSetupStockSource::new(world, name, StockSource::Own).expect("its own stock"));
+    if camcraft_app::setup_stock::effective(world, name) != Some(StockSource::Own) {
+        h.execute(world, SetSetupStockSource::new(world, name, StockSource::Own).expect("its own stock"));
+    }
     let at = Location { pos: Point3::new(0.0, 0.0, low), ..Location::default() };
-    h.execute(world, SetStock::new(world, StockShape::Cylinder { diameter: 12.0, height: 60.0 }, at).expect("a bar"));
+    h.execute(world, SetStock::new(world, StockShape::Cylinder { diameter: 12.0, height: 50.0 }, at).expect("a bar"));
 }
 
 fn keep() -> TransferOp {
@@ -113,6 +115,9 @@ fn a_stage_2_that_does_not_follow_stage_1_is_refused_by_name() {
     h.execute(&world, SetSetupSpindle::new(&world, "Mid", Some("main".into())).expect("main spindle"));
     h.execute(&world, SetSetupWorkOffset::new(&world, "Mid", Some(2)).expect("G56"));
     own_bar(&world, &mut h, "Mid", -16.0);
+    // A setup that carries the piece cannot be moved away from the one ahead: the command
+    // refuses it. On its own stock it can.
+    own_bar(&world, &mut h, "Sub", 0.0);
     h.execute(&world, ReorderSetup::new(&world, "Mid", 1).expect("Mid ahead of Sub"));
     let said = match face_in_sub(&world, &mut h) {
         Err(e) => vec![e],

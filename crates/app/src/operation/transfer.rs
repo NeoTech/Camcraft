@@ -81,13 +81,14 @@ pub(crate) fn grip_problem(name: &str, t: &TransferOp) -> Option<String> {
 
 /// Every reason the transfer operation `name` (of setup `op_setup`, `None` = the first setup)
 /// cannot hand its part over on `machine`; empty when it can, and for every other kind. The
-/// program gate reads this. The door leaves out the two of `order::gate`: their cure is an edit
+/// program gate reads this. The door leaves out those of `order::gate`: their cure is an edit
 /// that the door would refuse until the transfer stands.
 #[must_use]
 pub fn problems(world: &World, name: &str, op_setup: Option<&str>, params: &OpParams, machine: Option<&Machine>) -> Vec<String> {
     let mut out = door_problems(world, name, op_setup, params, machine);
     if let OpParams::Transfer(t) = params {
-        out.extend(order::gate(world, name, crate::setup::effective(world, op_setup).as_deref(), t));
+        let spindle = |s: &str| machine.and_then(|m| spindle_of(world, s, m));
+        out.extend(order::gate(world, name, crate::setup::effective(world, op_setup).as_deref(), t, &spindle));
     }
     out
 }
@@ -171,7 +172,7 @@ fn door_problems(world: &World, name: &str, op_setup: Option<&str>, params: &OpP
     }
     // #7357: where the transfer stands in the program.
     if setups_ok && let Some(from_name) = from.as_deref() {
-        out.extend(order::problems(world, name, from_name, t, &|s| spindle_of(world, s, machine)));
+        out.extend(order::problems(world, name, from_name, t));
     }
     number_problems(name, t, &mut out);
     if t.sync_rpm.is_finite() && t.sync_rpm > 0.0 {

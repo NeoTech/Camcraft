@@ -34,8 +34,10 @@ fn active(world: &World) -> Vec<(String, Operation)> {
 }
 
 /// What only the program gate says of transfer `name` of setup `from`: a new transfer starts with
-/// both Z at 0, and the stock of a setup can follow the transfer only when the transfer is made.
-pub(super) fn gate(world: &World, name: &str, from: Option<&str>, t: &TransferOp) -> Vec<String> {
+/// both Z at 0, the stock of a setup can follow the transfer only when the transfer is made, and a
+/// copy of a transfer names the same setup until it is edited. `spindle` gives the work spindle of
+/// a setup.
+pub(super) fn gate(world: &World, name: &str, from: Option<&str>, t: &TransferOp, spindle: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
     let mut out = Vec::new();
     let way = (t.withdraw_z - t.pickoff_z).abs();
     if way.is_finite() && way < WITHDRAW_MIN {
@@ -45,6 +47,16 @@ pub(super) fn gate(world: &World, name: &str, from: Option<&str>, t: &TransferOp
         ));
     }
     let to = t.to_setup.as_str();
+    let taker = spindle(to);
+    let full = active(world).into_iter().take_while(|(n, _)| n != name).find(|(_, o)| {
+        matches!(&o.params, OpParams::Transfer(p) if !p.unload && taker.is_some() && spindle(&p.to_setup) == taker)
+    });
+    if let Some((n, _)) = full {
+        out.push(format!(
+            "{name}: work spindle '{}' still holds the part that the transfer '{n}' gave it - its chuck cannot take a second one: turn unload on in '{n}', or delete one of the two transfers",
+            taker.as_deref().unwrap_or_default()
+        ));
+    }
     let ahead = setup_stock::previous(world, to);
     if let Some(from) = from.filter(|f| ahead.as_deref() == Some(*f)) {
         let works = active(world).iter().any(|(_, o)| crate::setup::effective(world, o.setup.as_deref()).as_deref() == Some(to));
@@ -58,8 +70,8 @@ pub(super) fn gate(world: &World, name: &str, from: Option<&str>, t: &TransferOp
 }
 
 /// Every reason the transfer `name` of setup `from` stands at a wrong place for its hand-over to
-/// `t.to_setup`. `spindle` gives the work spindle of a setup.
-pub(super) fn problems(world: &World, name: &str, from: &str, t: &TransferOp, spindle: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+/// `t.to_setup`.
+pub(super) fn problems(world: &World, name: &str, from: &str, t: &TransferOp) -> Vec<String> {
     let mut out = Vec::new();
     let to = t.to_setup.as_str();
     let names = crate::setup::names(world);
@@ -82,21 +94,10 @@ pub(super) fn problems(world: &World, name: &str, from: &str, t: &TransferOp, sp
         .iter()
         .position(|(n, _)| n == name)
         .unwrap_or_else(|| ops.iter().rposition(|(_, o)| home(o).as_deref() == Some(from)).map_or(0, |i| i + 1));
-    let (ahead, behind) = ops.split_at(here.min(ops.len()));
-    let after = behind.iter().find(|(n, o)| n != name && home(o).as_deref() == Some(from));
+    let after = ops.iter().skip(here).find(|(n, o)| n != name && home(o).as_deref() == Some(from));
     if let Some((n, _)) = after.filter(|_| t.part_off.is_none()) {
         out.push(format!(
             "{name}: the transfer has no part-off cut, so it hands the whole part over, and the operation '{n}' behind it in setup '{from}' would cut against nothing: move '{n}' ahead of the transfer, or give the transfer its part-off cut (part_off)"
-        ));
-    }
-    let taker = spindle(to);
-    let full = ahead.iter().find(|(_, o)| {
-        matches!(&o.params, OpParams::Transfer(p) if !p.unload && taker.is_some() && spindle(&p.to_setup) == taker)
-    });
-    if let Some((n, _)) = full {
-        out.push(format!(
-            "{name}: work spindle '{}' still holds the part that the transfer '{n}' gave it - its chuck cannot take a second one: turn unload on in '{n}', or delete one of the two transfers",
-            taker.as_deref().unwrap_or_default()
         ));
     }
     out
