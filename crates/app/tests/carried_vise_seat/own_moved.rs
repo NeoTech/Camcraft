@@ -149,21 +149,26 @@ fn a_block_lower_than_the_stock_is_said_beside_an_imported_riser() {
     assert!(seat_check::findings(&j.0).is_empty(), "{:?}", seat_check::findings(&j.0));
 }
 
+/// Two strap clamps, their toes on the stock, or `off` beside it.
+fn clamps(j: &mut Job, off: f64) {
+    for (x, turn) in [(22.0 + off, 0.0), (-22.0 - off, std::f64::consts::PI)] {
+        let Some(Accessory::StrapClamp { strap_length, strap_width, strap_thickness, stud_diameter, stud_height, stud_offset, heel_length, .. }) =
+            Accessory::default_of("strap_clamp")
+        else {
+            panic!("clamp")
+        };
+        let clamp_height = 29.0;
+        let a = Accessory::StrapClamp { strap_length, strap_width, strap_thickness, stud_diameter, stud_height, stud_offset, heel_length, clamp_height };
+        put(j, &a, Location { rot: quat_from_axis_angle(2, turn), ..at(x, 0.0, 0.0) });
+    }
+}
+
 #[test]
 fn clamps_on_the_stock_and_an_angle_plate_at_it_can_hold_it() {
     // Two strap clamps with their toes on the stock, and a vise 500 mm away.
     for (off, warned) in [(0.0, true), (60.0, false)] {
         let mut j = own(true);
-        for (x, turn) in [(22.0 + off, 0.0), (-22.0 - off, std::f64::consts::PI)] {
-            let Some(Accessory::StrapClamp { strap_length, strap_width, strap_thickness, stud_diameter, stud_height, stud_offset, heel_length, .. }) =
-                Accessory::default_of("strap_clamp")
-            else {
-                panic!("clamp")
-            };
-            let clamp_height = 29.0;
-            let a = Accessory::StrapClamp { strap_length, strap_width, strap_thickness, stud_diameter, stud_height, stud_offset, heel_length, clamp_height };
-            put(&mut j, &a, Location { rot: quat_from_axis_angle(2, turn), ..at(x, 0.0, 0.0) });
-        }
+        clamps(&mut j, off);
         let p = vise::size("125 mm").expect("125 mm").half_open();
         j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(at(500.0, 0.0, 0.0))).expect("vise"));
         let all = seat_check::findings(&j.0);
@@ -224,4 +229,31 @@ fn a_tilted_vise_or_chuck_has_the_stock_only_where_it_stands_at_it() {
     moved(&mut j, 300.0, 0.0, 0.0);
     let all = holds(&j.0);
     assert!(all.len() == 2 && all.iter().any(|t| t.contains(&format!("'{VISE}'"))), "{all:?}");
+}
+
+/// The stock stands 2 mm over its only block. A clamp or an imported stop at its side
+/// does not excuse that, and an empty chuck far away changes nothing.
+#[test]
+fn an_empty_chuck_does_not_excuse_a_gap_over_the_only_block() {
+    let three = Accessory::default_of("three_jaw_chuck").expect("chuck");
+    for clamped in [true, false] {
+        for chuck in [None, Some(true), Some(false)] {
+            let mut j = own(true);
+            if chuck == Some(true) {
+                put(&mut j, &three, at(400.0, 0.0, 0.0));
+            }
+            put(&mut j, &B123, at(0.0, 0.0, -27.4));
+            if clamped {
+                clamps(&mut j, 0.0);
+            } else {
+                import(&mut j, "Stop", Point3::new(32.0, -10.0, 5.0), Point3::new(60.0, 10.0, 20.0));
+            }
+            if chuck == Some(false) {
+                put(&mut j, &three, at(400.0, 0.0, 0.0));
+            }
+            let all = holds(&j.0);
+            assert!(all.len() == 1 && all[0].contains("2.000 mm over its top"), "{clamped} {chuck:?}: {:?}", seat_check::findings(&j.0));
+            assert!(!seat_check::findings(&j.0).iter().any(|f| f.text().contains("the part touches it")), "{clamped} {chuck:?}");
+        }
+    }
 }

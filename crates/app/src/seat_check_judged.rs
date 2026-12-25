@@ -5,8 +5,8 @@
 use super::{Finding, Scene, Steel, beside, carriers, other, vise_seat};
 use crate::held_stock::Plan;
 
-/// Judge the steel in `s`. The names of what has the piece: the vises, chucks
-/// and plates with a mod vise.
+/// Judge the steel in `s`. The names of what has the piece: the vises, chucks and
+/// plates with a mod vise. A chuck that is held because it lost an own stock is named too.
 pub(super) fn steel(s: &Scene, out: &mut Vec<Finding>) -> Vec<String> {
     // What can hold the piece besides a vise: a chuck, or a mod vise under it.
     let chuck_of = |t: &Steel| t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck);
@@ -24,6 +24,10 @@ pub(super) fn steel(s: &Scene, out: &mut Vec<Finding>) -> Vec<String> {
     // First what has the stock, so that the order of the fixtures changes no answer.
     // A chuck at a stock that is taken over keeps its hold.
     let lost = |t: &Steel| chuck_of(t).map_or_else(|| other::left_the_blocks(s, t), |a| s.held.is_own() && other::left_the_jaws(s, t, &a));
+    // At the own stock, one that lost it carries nothing, whatever its own finding is.
+    let has = |t: &Steel| there(t) && !(s.held.is_own() && lost(t));
+    // A chuck that is held for that: its words stay, and `beside` gives it no others.
+    let mut named = Vec::new();
     let held = !holders.is_empty() || s.tagged.iter().any(|t| (chuck_of(t).is_some() || mod_vise(t)) && there(t) && !lost(t));
     for t in &s.tagged {
         if let Some(a) = chuck_of(t) {
@@ -34,18 +38,22 @@ pub(super) fn steel(s: &Scene, out: &mut Vec<Finding>) -> Vec<String> {
             let found = other::chuck(s, t, &a);
             match beside::perhaps(s).filter(|_| lost(t)) {
                 Some(o) => out.push(s.unchecked(&t.name, beside::can_hold("no stock stands in its jaws", o))),
-                None => out.extend(found),
+                None => {
+                    named.extend(lost(t).then(|| t.name.clone()));
+                    out.extend(found);
+                }
             }
         } else if let Some(plate) = t.def.plate.plate.as_ref().filter(|_| mod_vise(t)) {
             out.extend(other::mod_vise(s, t, plate, held));
         } else {
             continue;
         }
-        if there(t) {
+        if has(t) {
             holders.push(t);
         }
     }
     out.extend(carriers::judge(s, &holders));
     out.extend(carriers::stack(s));
-    holders.iter().map(|t| t.name.clone()).collect()
+    named.extend(holders.iter().map(|t| t.name.clone()));
+    named
 }

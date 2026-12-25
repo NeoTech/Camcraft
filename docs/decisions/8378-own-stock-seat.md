@@ -39,6 +39,8 @@ This replaces point 11 of `8305-carried-seat.md` ("A setup with its own stock is
    **A fixture has the stock only where the stock is measured at it.** A tilted vise, chuck or mod vise plate is not
    judged, so it counts only where its box touches the stock. *Dropped:* to count each tilted one, because one that
    stands far away then took the hold from the vise that lost the stock.
+   A chuck with no stock in its jaws, or a plate whose mod vise blocks all stand beside the stock, carries nothing
+   either, whatever its own finding is: a measured gap over the only block still holds the post.
 10. **The jaws are measured where they stand, also when the fixture cannot be fitted again.** No stock in the jaws of a
    chuck, or a measured gap or overlap at a jaw, holds the post, and the message says why it cannot be seated. The
    grip is read at the height of the jaws, not at the end of a bar that runs on through the bore. Of an inside grip only

@@ -202,6 +202,17 @@ fn a_bar_wider_than_the_bore_is_measured_at_its_end() {
     }
 }
 
+/// With no declared setup there is no name to say, so the text has no empty quotes.
+#[test]
+fn an_empty_chuck_names_no_setup_when_none_is_declared() {
+    let mut j = own(false);
+    chuck(&mut j, "three_jaw_chuck", 20.0, Grip::Outside);
+    bar(&mut j, 20.0, 40.0, at(0.0, 0.0, -60.0));
+    let all = seat_check::findings(&j.0);
+    let texts: Vec<String> = all.iter().map(|f| format!("{} {}", f.text(), f.refusal.clone().unwrap_or_default())).collect();
+    assert!(texts.iter().any(|t| t.contains("stands in the chuck")) && !texts.iter().any(|t| t.contains("''")), "{texts:?}");
+}
+
 #[test]
 fn a_spare_chuck_is_quiet_beside_what_has_the_stock() {
     let three = Accessory::default_of("three_jaw_chuck").expect("chuck");
