@@ -198,3 +198,33 @@ fn a_stack_with_no_flute_is_refused_and_the_shank_is_never_the_edge() {
     // With the flute the same job plans.
     assert!(face_v2(&params(), &job(&b, &[])).is_ok());
 }
+
+/// #8926: a flat end mill of 6.35, step 3, on a stock of the given width about the origin.
+fn plan_width(w: f64) -> Result<crate::cl::Toolpath, String> {
+    let r = 3.175;
+    let b = [Band { name: "flute".into(), lo: 0.0, hi: 20.0, r }, Band { name: "shank".into(), lo: 20.0, hi: 60.0, r }];
+    let j = FaceV2Job { stock: [-50.8, -0.5 * w, 50.8, 0.5 * w], stock_bottom: -20.0, flat_width: 6.35, lead_height: None, flute: b.first().cloned(), bands: b.get(1..).unwrap_or(&[]), obstacles: &[] };
+    face_v2(&FaceParams { tool_diameter: 6.35, stepover: 3.0, ..params() }, &j).map_err(|e| e.to_string())
+}
+
+#[test]
+fn the_stock_that_the_uncut_check_refused_with_a_band_of_no_width_is_planned() {
+    // 101.6 x 27.384375 (4 x 1 5/64 in): "the flat leaves the band Y13.692 to Y13.692 of the stock uncut".
+    assert!(plan_width(27.384375).is_ok(), "{:?}", plan_width(27.384375).err());
+}
+
+#[test]
+fn no_stock_width_from_1_to_5_in_in_64ths_is_refused_for_a_band_of_no_width() {
+    let refused: Vec<String> = (64..=320).filter_map(|n| plan_width(f64::from(n) * 25.4 / 64.0).err().map(|e| format!("{n}/64 in: {e}"))).filter(|e| e.contains("uncut")).collect();
+    assert!(refused.is_empty(), "{refused:?}");
+}
+
+#[test]
+fn a_band_wider_than_the_row_tolerance_is_still_uncut() {
+    let rows = [(0.0, -5.0, 85.0), (8.0, 85.0, -5.0)];
+    let flat_r = 4.0;
+    assert_eq!(stock::uncovered(&rows, [0.0, -4.0, 80.0, 12.0], flat_r), None, "a flat that just meets");
+    assert_eq!(stock::uncovered(&rows, [0.0, -4.0, 80.0, 12.0 + 5e-7], flat_r), None, "5e-7 mm of band has no width");
+    assert!(stock::uncovered(&rows, [0.0, -4.0, 80.0, 12.0 + 2e-6], flat_r).is_some_and(|w| w.contains("uncut")), "2e-6 mm is a band");
+    assert!(stock::uncovered(&[(0.0, -5.0, 85.0), (8.0 + 2e-6, 85.0, -5.0)], [0.0, -4.0, 80.0, 12.0], flat_r).is_some_and(|w| w.contains("uncut")), "a gap of 2e-6 between two rows");
+}

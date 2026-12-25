@@ -45,13 +45,15 @@ impl StockRead for BoxStock {
 /// straight rows `(y, x_from, x_to)`; the flat is `flat_r` each side of a
 /// row. Each row must run over the whole length of the stock.
 pub(super) fn uncovered(rows: &[(f64, f64, f64)], stock: [f64; 4], flat_r: f64) -> Option<String> {
-    const EPS: f64 = 1e-9;
     let [x0, y0, x1, y1] = stock;
-    if let Some(&(y, a, b)) = rows.iter().find(|&&(_, a, b)| a.min(b) > x0 + EPS || a.max(b) < x1 - EPS) {
+    if let Some(&(y, a, b)) = rows.iter().find(|&&(_, a, b)| a.min(b) > x0 + 1e-9 || a.max(b) < x1 - 1e-9) {
         return Some(format!("a row at Y{y:.3} stops short of the stock edge (X{:.3} to X{:.3})", a.min(b), a.max(b)));
     }
     let mut bands: Vec<(f64, f64)> = rows.iter().map(|&(y, ..)| (y - flat_r, y + flat_r)).collect();
     bands.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // The band tolerance is that of `check_rows` (1e-6 mm): the lattice of the kernel moves a row by up to 5e-7 mm, so a
+    // gap under it has no width (#8926). A band wider than it is still refused.
+    const EPS: f64 = 1e-6;
     let mut reach = y0;
     for (lo, hi) in bands {
         if lo > reach + EPS {
