@@ -95,6 +95,10 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     state.sync_theme(ui.ctx());
+    // #853 Part 2: put the CJK fallback back on the frame edge if a re-theme
+    // (`set_fonts`) dropped it. `add` is idempotent, so this only pays when
+    // the definitions changed.
+    super::workspace::cjk_fonts::sync(ui.ctx());
     // #5268: the kit's widget registry holds one frame (no growth).
     super::layout::kit_frame_start();
     // Ephemeral hover clears every frame before anything recomputes it (the
@@ -689,7 +693,7 @@ fn viewport_panel(
             }
         }
     }
-    if !touch_frame.active && let Some(p) = pos {
+    if super::world_verts::hover_ready(ui.ctx(), state) && !touch_frame.active && let Some(p) = pos {
         crate::frame_cost::time("ui/viewport.hover", || interact::update_hover(state, parr(p), left_press.is_some() || state.body_drag.is_some() || state.body_turn.is_some()));
     }
 
@@ -969,7 +973,7 @@ fn viewport_panel(
         // and it lights the feature a click would command.
         if let Some(h) = &hud {
             let hp = if state.drag.is_none() {
-                pos.filter(|p| hot && h.contains(*p))
+                pos.filter(|p| h.contains(*p) && (hot || h.on_turn_button(*p)))
             } else {
                 None
             };
