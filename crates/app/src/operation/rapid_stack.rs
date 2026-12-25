@@ -31,7 +31,11 @@ pub(super) fn judge(
     if suspects.is_empty() {
         return;
     }
-    let dex = prior.and_then(|p| if p.sure().is_some() { p.sure() } else { p.setup_sure() });
+    // The setup's own grid starts at the top of the carried stock. A block that
+    // the setup declares higher is not in it, so it proves no air there (#9049).
+    let raw_top = stock.map_or(cx.stock_top_z, |s| s.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max));
+    let holds_the_top = |d: &&crate::stock_sim::Dexel| d.stock_z >= raw_top - cx.z_tol;
+    let dex = prior.and_then(|p| if p.sure().is_some() { p.sure() } else { p.setup_sure().filter(holds_the_top) });
     let columns = dex.map(Columns::of_grid);
     // The projected outline: a Stock source has none in its context, and
     // its region is the operation's own, not the block's.

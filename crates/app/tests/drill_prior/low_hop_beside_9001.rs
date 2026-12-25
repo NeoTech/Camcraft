@@ -234,6 +234,40 @@ fn a_low_hop_of_another_kind_over_the_cut_wall_posts() {
     assert!(posted.is_ok(), "{posted:?}");
 }
 
+/// A setup that carries a 10 mm block and declares a 30 mm one is judged
+/// against the higher of the two: the wall between its own two wells stands to
+/// the declared top, although the carried block ends at Z 10.
+#[test]
+fn a_wall_of_a_block_declared_over_the_carried_stock_holds_the_post() {
+    use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
+    use camcraft_app::setup_stock::StockSource;
+    let world = camcraft_app::world::new_world();
+    let mut history = History::default();
+    let block = |dz: f64| StockShape::Box { dx: 100.0, dy: 40.0, dz };
+    history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    history.execute(&world, SetStock::new(&world, block(10.0), Default::default()).expect("stock"));
+    history.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    history.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+    history.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    history.execute(&world, SetStock::new(&world, block(30.0), Default::default()).expect("declared"));
+    let (shank_d, shank_len, holder_d) = HOLDER;
+    let shaped = Tool { diameter: 6.0, flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("DR-0600") };
+    for (name, tool) in [("Mill", catalog_tool("EM-0600-4FL")), ("Drill", shaped)] {
+        history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    }
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0))));
+    let ops = WELLS.map(|(name, x, width)| (name, "Mill", SrcRef::Stock, slot(x, width)));
+    for (name, tool, src, params) in ops.into_iter().chain([("Drill1", "Drill", SrcRef::Entity("part".into()), drill(24.0, 12.0, 3.0))]) {
+        history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+    }
+    let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Drill1").expect("op")).expect("path");
+    let long = |m: &camcraft_app::cl::Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 50.0;
+    let link = tp.path.moves.iter().position(long).expect("a hole-to-hole rapid");
+    let hit = Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 };
+    assert!(tp.warnings.contains(&hit), "{:?} {:?}", tp.warnings, tp.path.notes);
+}
+
 /// A coarse grid of the program ahead does not reach out over the block's
 /// edge: 0.5 mm of air beside it is air.
 #[test]
