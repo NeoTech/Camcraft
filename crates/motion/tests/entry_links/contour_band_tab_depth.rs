@@ -9,11 +9,13 @@
 //! Gate map: covers camcraft_motion::machining2d (tab_above, tab_band, tab_leads, contour, contour_avoid_emit, contour_avoid_whole).
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::entry::Entry3D;
+use camcraft_motion::geo2d::Point2;
+use camcraft_motion::geometry::slice;
 use camcraft_motion::links::Link;
-use camcraft_motion::machining2d::{ContourParams, Lead, TAB_LEAD_IN, TAB_LEAD_OUT};
+use camcraft_motion::machining2d::{ContourParams, Lead, TAB_LEAD_IN, TAB_LEAD_OUT, contour_whole_bodies, contour_whole_bodies_with_avoid};
+use camcraft_motion::path_picks::{PathPick, PathPicks};
 
-use super::contour_band_order_ridge::{assert_safe, params, paths};
+use super::contour_band_order_ridge::{EACH_ARM, assert_safe, bodies, far_item, params, paths, stepped};
 
 const ARC: Lead = Lead::Arc { radius: 4.0 };
 const LINE: Lead = Lead::Linear { length: 6.0 };
@@ -65,11 +67,76 @@ fn the_dropped_leads_of_a_second_band_are_named() {
     }
 }
 
-/// The sweep of the issue: 4 distances, 4 transitions, 2 lead-in heights,
+/// Three bands on one tower: the base has a step at Z 10 and one at Z 15,
+/// the two under the tab top at Z 18.
+#[test]
+fn a_third_band_under_the_tab_top_cuts_one_stepdown() {
+    let mut f = stepped(-55.0, 0.0, &[(10.0, 25.0)]);
+    let n = f.len();
+    f.extend(stepped(0.0, 0.0, &[(20.0, 10.0), (15.0, 15.0), (10.0, 25.0)]));
+    let b = [0..n, n..f.len()];
+    let top = slice::slice(&f, 25.0 - 1e-3).unwrap();
+    for lead in [ARC, LINE, Lead::None] {
+        let p = tabbed(lead, 18.0);
+        assert_safe(&format!("plain {lead:?}"), &contour_whole_bodies(&top, &f, &b, &p).unwrap());
+        let (t, _) = contour_whole_bodies_with_avoid(&top, &f, &b, &p, &far_item(), &mut Ok).unwrap();
+        assert_safe(&format!("avoid {lead:?}"), &t);
+    }
+}
+
+/// A start point on the tower: no deep cut at any place of the start, and
+/// each tabbed level starts at the point or a note names the move.
+#[test]
+fn a_picked_start_on_the_tower_cuts_one_stepdown() {
+    for (x, y) in [(-35.0, 0.0), (-50.0, 15.0), (-65.0, 5.0), (-45.0, -15.0)] {
+        // An arc or a line lead at a picked start beside tabs is refused by name.
+        for lead in [Lead::Perpendicular { length: 4.0 }, Lead::None] {
+            let start = vec![PathPick::xy(Point2::new(x, y))];
+            let p = ContourParams { picks: PathPicks { start, exit: Vec::new(), tabs: Vec::new() }, ..tabbed(lead, 12.0) };
+            for (word, t) in paths(-50.0, 0.0, &p) {
+                let label = format!("{word} start ({x}, {y}) {lead:?}");
+                assert_safe(&label, &t);
+                let moved = t.notes.iter().any(|n| n.starts_with("tabs: the start point"));
+                for z in [10.0, 5.0, 0.0] {
+                    let at = t.moves.iter().any(|m| (m.to.z - z).abs() < 1e-9 && (m.to.x - x).hypot(m.to.y - y) < 1e-6);
+                    assert!(at || moved, "{label}: Z{z} does not start at the point: {:?}", t.notes);
+                }
+            }
+        }
+    }
+}
+
+/// Stated tab positions (the plain emitter takes them): one tab stands at
+/// each, in the two bands, or the operation is refused by name.
+#[test]
+fn stated_tabs_stand_at_their_positions_in_the_two_bands() {
+    let at = [(-50.0, 15.0), (-50.0, -15.0), (0.0, 25.0), (0.0, -25.0), (0.0, 15.0), (0.0, -15.0)];
+    let (f, b) = bodies(-50.0, 0.0);
+    let top = slice::slice(&f, 25.0 - 1e-3).unwrap();
+    for lead in [ARC, Lead::None] {
+        for n in [4_usize, 6] {
+            let tabs = at[..n].iter().map(|&(x, y)| PathPick::xy(Point2::new(x, y))).collect();
+            let picks = PathPicks { start: Vec::new(), exit: Vec::new(), tabs };
+            let p = ContourParams { tab_count: n as u32, picks, ..tabbed(lead, 12.0) };
+            match contour_whole_bodies(&top, &f, &b, &p) {
+                Ok(t) => {
+                    assert_safe(&format!("{n} stated {lead:?}"), &t);
+                    for &(x, y) in &at[..4] {
+                        let near = |m: &&camcraft_motion::cl::Move| m.kind != MoveKind::Rapid && m.to.z < 12.0 - 1e-9 && (m.to.x - x).hypot(m.to.y - y) < 5.0;
+                        assert!(!t.moves.iter().any(|m| near(&m)), "{n} stated {lead:?}: a cut ends in the tab at ({x}, {y})");
+                    }
+                }
+                Err(e) => assert!(e.to_string().contains("tab"), "{n} stated {lead:?}: {e}"),
+            }
+        }
+    }
+}
+
+/// The sweep of the issue: 4 distances, each transition, 2 lead-in heights,
 /// 2 pass links, each with the leads and with none.
 fn sweep(lead: Lead) {
     for tower_x in [-45.0, -50.0, -60.0, -70.0] {
-        for transition in [None, Some(Entry3D::Plunge), Some(Entry3D::Arc), Some(Entry3D::Ramp)] {
+        for transition in EACH_ARM {
             for height in [0.0, 4.0] {
                 for pass in [Link::Retract, Link::KeepDown] {
                     let p = ContourParams { links: params(height, pass, transition).links, ..tabbed(lead, 12.0) };

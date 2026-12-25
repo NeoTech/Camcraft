@@ -11,7 +11,8 @@ two emitters:
   cuts only where that band cut too (`tab_above`).
 - A ring that goes on in a lower band takes the tab windows that it has
   there. The "Do not touch" emitter lines the bands up too: it did not have
-  the rule of #2562.
+  the rule of #2562. If the windows of the two bands leave no cut, the ring
+  stands whole under the tab top, with a `tabs:` note.
 
 **Why.** The input of the issue cut 20 mm deep with an arc lead and 7 mm
 with no lead, at a stepdown of 5 mm. The two depths have one cause: the lower

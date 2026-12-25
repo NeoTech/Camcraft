@@ -21,7 +21,7 @@ use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 pub(super) const TOP: f64 = 25.0;
 pub(super) const STEP: f64 = 5.0;
 pub(super) const R: f64 = 5.0;
-const EACH_ARM: [Option<Entry3D>; 5] = [None, Some(Entry3D::Plunge), Some(Entry3D::Arc), Some(Entry3D::Ramp), Some(Entry3D::Helix)];
+pub(super) const EACH_ARM: [Option<Entry3D>; 5] = [None, Some(Entry3D::Plunge), Some(Entry3D::Arc), Some(Entry3D::Ramp), Some(Entry3D::Helix)];
 
 fn quad(f: &mut Vec<Triangle>, p: [Point3; 4]) {
     f.push(Triangle::new(p[0], p[1], p[2]));
@@ -33,7 +33,7 @@ fn sq(cx: f64, h: f64, z: f64) -> [Point3; 4] {
 }
 
 /// Square steps around `(cx, 0)` from `z0` up: `(half width, top Z)`.
-fn stepped(cx: f64, mut z0: f64, steps: &[(f64, f64)]) -> Vec<Triangle> {
+pub(super) fn stepped(cx: f64, mut z0: f64, steps: &[(f64, f64)]) -> Vec<Triangle> {
     let mut f = Vec::new();
     let b = sq(cx, steps[0].0, z0);
     quad(&mut f, [b[0], b[3], b[2], b[1]]);
@@ -104,7 +104,7 @@ pub(super) fn params(height: f64, pass: Link, transition: Option<Entry3D>) -> Co
 }
 
 /// An item far from each cut: the path goes through the "Do not touch" emitter.
-fn far_item() -> AvoidSpec {
+pub(super) fn far_item() -> AvoidSpec {
     AvoidSpec {
         items: vec![AvoidItem { label: "clamp".into(), tris: stepped(200.0, 0.0, &[(5.0, TOP)]), edges: vec![] }],
         cutter: Cutter::flat(&ToolGeom {

@@ -14,8 +14,8 @@ use super::contour::PreparedBand;
 use super::contour_params::ContourParams;
 use super::contour_whole_fence::Planned;
 use super::ring::Ring;
-use super::tab_band::{ON_CUT, arcs_where, band_fits, legal_of, seated, windows};
-use super::tab_bridge::{SLACK, TabFit, at_seat, held, poly_dist};
+use super::tab_band::{Lines, ON_CUT, arcs_where, band_fits, legal_of, seated, windows};
+use super::tab_bridge::{SLACK, TabFit, at_seat, held};
 
 const SAME_LEVEL: f64 = 1e-6;
 
@@ -74,11 +74,8 @@ pub(super) fn keep_in(ring: &Ring, fit: &mut TabFit, above: &[BandAbove], p: &Co
         return;
     }
     // A NaN distance reads as near a tab, and as off a cut.
-    let near = |q: Point2, l: &[Point2]| {
-        let g = poly_dist(&[q], l);
-        g.is_nan() || g < d - SLACK
-    };
-    let hit = |q: Point2| above.iter().any(|a| a.stands.iter().any(|l| near(q, l)) && !a.cuts.iter().any(|c| poly_dist(&[q], c) <= ON_CUT));
+    let bands: Vec<(Lines, Lines)> = above.iter().map(|a| (Lines::new(&a.stands, d), Lines::new(&a.cuts, ON_CUT))).collect();
+    let hit = |q: Point2| bands.iter().any(|(stands, cuts)| stands.any(q, |g| g.is_nan() || g < d - SLACK) && !cuts.any(q, |g| g <= ON_CUT));
     let forced = arcs_where(ring, ON_CUT, hit);
     if forced.is_empty() {
         return;
