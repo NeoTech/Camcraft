@@ -1,6 +1,6 @@
-//! #4890: Thread on the V2 path planner beside the old planner: an M8 hole and
-//! an M8 boss come out with the same thread, the existing checks and the stock
-//! simulation pass the V2 path, and the post holds it on each route: the app
+//! #4890: Thread on the V2 path planner beside the old planner: an M8 hole
+//! comes out with the same thread (a boss: `planner_compare_thread_boss.rs`),
+//! the existing checks and the stock simulation pass the V2 path, and the post holds it on each route: the app
 //! (window), the script, the CLI and the MCP. V2 is off by default. The laws
 //! of the moves are in `machining2d/thread_v2_tests.rs`.
 //! Provenance: our own tests, specced from the "Done means" of the issue.
@@ -10,6 +10,8 @@
 
 #[path = "../thread_support/mod.rs"]
 mod thread_support;
+#[path = "planner_compare_thread_boss.rs"]
+mod boss_tests;
 
 use std::path::Path;
 use std::process::Command;

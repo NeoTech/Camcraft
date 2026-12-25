@@ -22,3 +22,39 @@ pub(in crate::operation::generate) fn plan_job(p: &ThreadParams, tilted: bool, s
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this Thread; it can be shown and simulated, and it cannot be posted"));
     Ok(path)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cl::ThreadHand;
+    use crate::machining2d::{ThreadForm, ThreadPasses};
+
+    /// Each job setting is refused by its own name: two of the four flags in
+    /// the wrong order would name a setting that the user did not set.
+    #[test]
+    fn each_job_setting_is_refused_by_its_own_name() {
+        let p = ThreadParams {
+            holes: Vec::new(),
+            pitch: 1.25,
+            form: ThreadForm::Iso60,
+            tool_diameter: 6.0,
+            rows: 1,
+            infeed: 0.3,
+            external: false,
+            hand: ThreadHand::Right,
+            climb: true,
+            passes: ThreadPasses::default(),
+            clearance_z: 10.0,
+            r_z: None,
+            retract_z: None,
+            feed: 300.0,
+            plunge_feed: 150.0,
+            through_run: None,
+        };
+        let e = |t, s, b, a| plan_job(&p, t, s, b, a).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(e(true, false, false, false).contains("a 3+2 tilt"));
+        assert!(e(false, true, false, false).contains("a DXF sketch source"));
+        assert!(e(false, false, true, false).contains("Boundary settings"));
+        assert!(e(false, false, false, true).contains("'Do not touch' items"));
+    }
+}
