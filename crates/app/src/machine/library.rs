@@ -220,26 +220,34 @@ pub fn shipped_entries(scan: &posting::FolderScan) -> Vec<MachineEntry> {
 /// is not available or cannot be read (#8278). The row is no machine file.
 const MISSING_FOLDER_KEY: &str = "folder";
 
+/// The refusal key of the row of one file that could not be looked at
+/// (#8278): what it is was not seen.
+const UNSEEN_FILE_KEY: &str = "unseen";
+
 /// The user machine files of `list` that get their star by default the
 /// first time the catalogue is read (their mount paths). `None` when the
-/// user machines folder is not available or was not read: its files were not seen, so the
+/// user machines folder is not available or was not read, or when one of
+/// its files could not be looked at: not each file was seen, so the
 /// one-time star is not given and not recorded now - it is given at a
 /// later read, and the row of the folder itself is never starred.
 #[must_use]
 pub fn star_seed_ids(list: &[MachineEntry]) -> Option<Vec<String>> {
-    if list.iter().any(|e| e.refusals.first().is_some_and(|r| r.key == MISSING_FOLDER_KEY)) {
+    let unseen = |r: &Refusal| r.key == MISSING_FOLDER_KEY || r.key == UNSEEN_FILE_KEY;
+    if list.iter().any(|e| e.refusals.first().is_some_and(unseen)) {
         return None;
     }
     Some(list.iter().filter(|e| matches!(e.source, MachineSource::File(_))).map(|e| e.source.mount_path()).collect())
 }
 
 /// Every `.mch` file directly inside `dir`, sorted by file name. A folder
-/// that is not there lists nothing (the first save makes it); an
-/// unreadable FILE is listed with its refusal. #8278: a folder in a shared
-/// library folder that is gone, and a folder that is there but cannot be
-/// read (no right to read it, the drive went away, a file in its place),
-/// is one row that names the folder, never an empty list. A conflict copy
-/// of a sync service (`shared_folder::is_conflict_copy`) is not listed.
+/// that is not there lists nothing (the first save makes it). A file that
+/// cannot be read, or cannot be looked at (a link that goes in a circle),
+/// is listed with its refusal, which names the file; the other files are
+/// read. #8278: a folder in a shared library folder that is gone, and a
+/// folder that is there but cannot be read (no right to read it, the
+/// drive went away, a file in its place, an error of one entry), is one
+/// row that names the folder, never an empty list. A conflict copy of a
+/// sync service (`shared_folder::is_conflict_copy`) is not listed.
 #[must_use]
 pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
     let folder_row = |why: String| {
@@ -257,7 +265,7 @@ pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
     };
     let mut total = 0u64;
     let mut out = Vec::with_capacity(paths.len());
-    for (i, p) in paths.into_iter().enumerate() {
+    for (i, (p, unseen)) in paths.into_iter().enumerate() {
         let limit = if i >= crate::data_dir::MAX_SCAN_FILES {
             Some(format!("{} files", crate::data_dir::MAX_SCAN_FILES))
         } else if total >= crate::data_dir::MAX_SCAN_BYTES {
@@ -266,13 +274,16 @@ pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
             None
         };
         // #8341: a file past a total limit keeps its row, which says why it was not read.
-        if let Some(limit) = limit {
+        // #8278: so does a file that could not be looked at; its row names the file.
+        let refused = match (unseen, limit) {
+            (Some(e), _) => Some((UNSEEN_FILE_KEY, format!("{} cannot be read ({e}) - the other machines are listed", p.display()))),
+            (None, Some(limit)) => Some(("file", format!("not read: the folder scan stopped at its limit of {limit}"))),
+            (None, None) => None,
+        };
+        if let Some((key, rule)) = refused {
             let name = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
             let mut entry = MachineEntry::from_text(&name, MachineSource::File(p), "{}");
-            entry.refusals = vec![Refusal {
-                key: "file".to_owned(),
-                rule: format!("not read: the folder scan stopped at its limit of {limit}"),
-            }];
+            entry.refusals = vec![Refusal { key: key.to_owned(), rule }];
             out.push(entry);
             continue;
         }

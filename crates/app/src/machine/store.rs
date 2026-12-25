@@ -207,7 +207,8 @@ fn link_new(tmp: &Path, path: &Path) -> std::io::Result<()> {
 /// When the rename fails, the claim is removed only while it is still
 /// empty: a file with content there is the save of another writer. If the
 /// empty file cannot be removed (the drive went away), the error says that
-/// it can be there.
+/// it can be there. Each error after the claim has a kind and a text of
+/// its own, never `AlreadyExists`.
 fn claim_then_rename(tmp: &Path, path: &Path) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind};
     drop(std::fs::OpenOptions::new().write(true).create_new(true).open(path)?);
@@ -220,10 +221,11 @@ fn claim_then_rename(tmp: &Path, path: &Path) -> std::io::Result<()> {
         Ok(_) => false,
         Err(gone) => gone.kind() != ErrorKind::NotFound,
     };
-    if left {
-        return Err(Error::new(e.kind(), format!("{e} - an empty file of this name can be left there: remove it")));
-    }
-    Err(e)
+    // The kind is not the one of the rename: `AlreadyExists` after the
+    // claim is not "the name is taken", which the caller answers with a
+    // hint to overwrite.
+    let hint = if left { " - an empty file of this name can be left there: remove it" } else { "" };
+    Err(Error::other(format!("the name was free, but the new file could not be put in its place ({e}){hint}")))
 }
 
 /// How the temp file of one save is named and made.

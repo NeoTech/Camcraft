@@ -135,12 +135,15 @@ fn fail_next_entry() {
 }
 
 /// The files of `dir` with the extension `ext`, by name, without the
-/// conflict copies. A folder that is not there holds no file. Each other
-/// error is returned: of the folder, of one entry, or of the look at one
-/// file (a file that went away since the entry was read is only left
-/// out). A list that is short without a word reads as "the other files
-/// are gone", and the one-time star of the machines is recorded for it.
-pub(crate) fn list_files(dir: &Path, ext: &str) -> std::io::Result<Vec<PathBuf>> {
+/// conflict copies. A folder that is not there holds no file. An error of
+/// the folder or of one entry is the error of the list: an entry has no
+/// name to show. A file that cannot be looked at (a link that goes in a
+/// circle, a drive that went away) stays in the list with its error, so
+/// the caller can name it; a file that went away since its entry was read
+/// is only left out. A list that is short without a word reads as "the
+/// other files are gone", and the one-time star of the machines is
+/// recorded for it.
+pub(crate) fn list_files(dir: &Path, ext: &str) -> std::io::Result<Vec<(PathBuf, Option<std::io::Error>)>> {
     use std::io::ErrorKind::NotFound;
     let entries = match std::fs::read_dir(dir) {
         Err(e) if e.kind() == NotFound => return Ok(Vec::new()),
@@ -159,12 +162,12 @@ pub(crate) fn list_files(dir: &Path, ext: &str) -> std::io::Result<Vec<PathBuf>>
             continue;
         }
         match std::fs::metadata(&p) {
-            Ok(m) if m.is_file() => out.push(p),
-            Err(e) if e.kind() != NotFound => return Err(e),
+            Ok(m) if m.is_file() => out.push((p, None)),
+            Err(e) if e.kind() != NotFound => out.push((p, Some(e))),
             _ => {}
         }
     }
-    out.sort();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(out)
 }
 
@@ -301,6 +304,30 @@ mod tests {
             std::os::unix::fs::symlink(dir.path().join("gone"), dir.path().join("c.cps")).expect("a link");
             assert_eq!(crate::post_store::user_files(dir.path()).map(|f| f.len()), Ok(2));
         }
+    }
+
+    /// One file that cannot be looked at (a link to itself) does not hide
+    /// the other machines: it is a row that names the file, and no star is
+    /// recorded. The posts name the file in their error.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_looked_at_is_named_and_does_not_hide_the_others() {
+        use crate::machine::library::{scan_dir, star_seed_ids};
+        let dir = tempfile::tempdir().expect("temp dir");
+        for name in ["a.mch", "b.mch", "a.cps"] {
+            std::fs::write(dir.path().join(name), "{}").expect("a file");
+        }
+        std::os::unix::fs::symlink(dir.path().join("c.mch"), dir.path().join("c.mch")).expect("a link to itself");
+        let rows = scan_dir(dir.path());
+        assert_eq!(rows.len(), 3, "the two machines and one row for the link");
+        assert!(rows[0].refusals.iter().chain(&rows[1].refusals).all(|r| !r.to_string().contains("c.mch")), "the others are read as before");
+        let why = rows[2].refusals.first().expect("the row says why").to_string();
+        assert!(why.contains("c.mch") && why.contains("cannot be read"), "{why}");
+        assert_eq!(star_seed_ids(&rows), None, "a file was not seen: no star is given or recorded");
+        assert_eq!(crate::post_store::user_files(dir.path()).map(|f| f.len()), Ok(1), "the posts have no such file");
+        std::os::unix::fs::symlink(dir.path().join("d.cps"), dir.path().join("d.cps")).expect("a link to itself");
+        let why = crate::post_store::user_files(dir.path()).expect_err("a post file was not seen");
+        assert!(why.contains("d.cps") && why.contains("user posts folder"), "{why}");
     }
 
     /// The same for a folder without the right to read it. Unix only: the

@@ -276,7 +276,8 @@ fn a_post_on_a_drive_without_hard_links_is_never_there_in_part() {
     machine_store::fail_next_link();
     machine_store::after_next_claim(|staged, _| std::fs::remove_file(staged).expect("the staged file"));
     let why = save().expect_err("the rename failed");
-    assert!(why.contains("new-post.cps"), "{why}");
+    assert!(why.contains("new-post.cps") && why.contains("could not be put in its place"), "{why}");
+    assert!(!why.contains("already exists") && !why.contains("overwrite"), "not the text of a taken name: {why}");
     assert_eq!(std::fs::read_dir(home.path()).expect("folder").count(), 0, "nothing is left, also no empty file");
 
     // The other PC saves the post with "overwrite" between the claim and the rename.
@@ -288,4 +289,26 @@ fn a_post_on_a_drive_without_hard_links_is_never_there_in_part() {
     save().expect_err("the rename failed");
     assert_eq!(std::fs::read_to_string(&post).expect("the post"), "the post of the other PC", "not removed");
     only_the_library_is_in(home.path());
+}
+
+/// The empty file that claims a name can stay when the drive goes away.
+/// It is no post: the list gives it a problem, and its text is not read
+/// for a selection or for a post, so no empty program comes out of it.
+#[test]
+fn an_empty_post_file_is_a_problem_and_is_not_read_as_a_post() {
+    let home = folder("empty-post");
+    let empty = home.path().join("claimed.cps");
+    std::fs::write(&empty, "").expect("the empty file");
+    let whole = home.path().join("whole.cps");
+    std::fs::write(&whole, posting::builtin_post_text("Fanuc").expect("the Fanuc built-in")).expect("a post");
+
+    let rows = post_store::user_rows(&[empty.clone(), whole.clone()]);
+    let problem = rows[0]["problem"].as_str().expect("the empty file has a problem");
+    assert!(problem.contains("claimed.cps") && problem.contains("empty (0 bytes)"), "{problem}");
+    assert!(rows[1].get("problem").is_none(), "the whole post is a normal row: {}", rows[1]);
+
+    let read = |p: &Path| camcraft_app::session_files::read_post(&p.display().to_string());
+    let why = read(&empty).expect_err("an empty post file is not read").to_string();
+    assert!(why.contains("empty (0 bytes)"), "{why}");
+    assert!(read(&whole).is_ok(), "the whole post is read");
 }

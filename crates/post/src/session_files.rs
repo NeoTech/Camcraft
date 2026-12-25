@@ -163,12 +163,26 @@ pub fn read_machine(path: &std::path::Path) -> std::io::Result<String> {
 }
 
 /// A post script's text: the session's copy of `path` when it has one,
-/// else the file on disk.
+/// else the file on disk. A file of 0 bytes is refused ([`whole_post`]).
 pub fn read_post(path: &str) -> std::io::Result<String> {
     match post_text(path) {
         Some(text) => Ok(text),
-        None => crate::data_dir::read_bounded_text(std::path::Path::new(path), crate::data_dir::MAX_BYTES),
+        None => crate::data_dir::read_bounded_text(std::path::Path::new(path), crate::data_dir::MAX_BYTES).and_then(whole_post),
     }
+}
+
+/// Refuse the text of a post file of 0 bytes (#8278). An empty script
+/// loads, has no hook and posts an empty program without a message. A
+/// save that did not end can leave such a file: on a drive without hard
+/// links the name of a new post is claimed with an empty file first.
+pub fn whole_post(text: String) -> std::io::Result<String> {
+    if text.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "the file is empty (0 bytes) - a save that did not end can leave such a file; remove it or save the post again",
+        ));
+    }
+    Ok(text)
 }
 
 #[cfg(test)]

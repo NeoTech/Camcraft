@@ -141,7 +141,8 @@ impl Listing {
         let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
         let mut row = match self.full() {
             Some(why) => json!({ "problem": format!("{file}: {why}") }),
-            None => match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_BYTES) {
+            // #8278: a file of 0 bytes is a problem, not a post without hooks.
+            None => match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_BYTES).and_then(crate::session_files::whole_post) {
                 Ok(cps) => self.manifest(&cps),
                 Err(e) => json!({ "problem": format!("{file}: {e}") }),
             },
@@ -172,10 +173,19 @@ pub fn user_rows(paths: &[PathBuf]) -> Vec<Value> {
 /// exist yet holds no file (the first save makes it). #8278: a shared
 /// library folder that is gone is refused by name, and a conflict copy of
 /// a sync service (`shared_folder::is_conflict_copy`) is not listed. An
-/// error of one entry is an error of the list (`shared_folder::list_files`).
+/// error of one entry is an error of the list (`shared_folder::list_files`),
+/// and so is a file that cannot be looked at: the error names that file.
 pub fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     crate::shared_folder::check_available(dir)?;
-    crate::shared_folder::list_files(dir, "cps").map_err(|e| format!("user posts folder {}: {e}", dir.display()))
+    let folder = |e: String| format!("user posts folder {}: {e}", dir.display());
+    let listed = crate::shared_folder::list_files(dir, "cps").map_err(|e| folder(e.to_string()))?;
+    listed
+        .into_iter()
+        .map(|(path, unseen)| match unseen {
+            None => Ok(path),
+            Some(e) => Err(folder(format!("{}: {e}", path.display()))),
+        })
+        .collect()
 }
 
 /// A plain file name made into a `.cps` path in `dir`. Refused when it
