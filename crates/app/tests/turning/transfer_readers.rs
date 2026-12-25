@@ -7,7 +7,7 @@
 //! Gate map (#4599): covers camcraft_app::rest (standing), camcraft_app::setup_sheet
 //! (taken), camcraft_app::operation (setup_probe_aim), camcraft_app::stock_sim (the carry refusal).
 
-use camcraft_app::commands::{SetSetupProbeWorkOffset, SetSetupStockSource};
+use camcraft_app::commands::SetSetupProbeWorkOffset;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock_sim::carry::TRANSFER_WALK_REFUSAL;
 
@@ -17,7 +17,9 @@ const PROBE: &str = "PROBE-6";
 
 #[test]
 fn the_setup_probe_after_a_transfer_is_refused_and_never_aims_at_the_bar() {
-    let (world, mut h) = handed();
+    // A probe is milling work, so the machine is a mill-turn.
+    let (world, mut h) = carry_world(true, Machine { kind: Some("mill-turn".to_owned()), ..sub_lathe() });
+    hand_over(&world, &mut h, transfer());
     let probe = camcraft_app::tools::catalog().into_iter().find(|(_, t)| t.kind == camcraft_app::tools::ToolKind::Probe);
     h.execute(&world, camcraft_app::commands::AddTool::new(&world, PROBE, probe.expect("a catalog probe").1).expect("probe"));
     h.execute(&world, ActivateSetup::new(&world, Some("Sub")).expect("activate Sub"));
@@ -39,7 +41,7 @@ fn a_clip_after_a_transfer_does_not_read_the_bar_as_the_piece() {
     h.execute(&world, CreateSetup::new(&world, Some("Sub2"), None).expect("setup 3"));
     h.execute(&world, SetSetupSpindle::new(&world, "Sub2", Some("sub".into())).expect("sub spindle"));
     h.execute(&world, AlignPartToSetup::new(&world, "Sub2", Some(flip_at(END_B))).expect("as Sub"));
-    h.execute(&world, SetSetupStockSource::new(&world, "Sub2", StockSource::Own).expect("its own stock"));
+    assert_eq!(camcraft_app::setup_stock::effective(&world, "Sub2"), Some(StockSource::Own));
     h.execute(&world, ActivateSetup::new(&world, Some("Sub2")).expect("activate Sub2"));
     h.execute(&world, CreateOperation::new(&world, "F2", INSERT, SrcRef::Entity("part".into()), facing()).expect("F2"));
     assert!(camcraft_app::setup_stock::same_hold(&world, "Sub", "Sub2"));
