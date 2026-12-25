@@ -23,8 +23,9 @@ mod check;
 
 /// The text that leads each refusal that names a feature.
 pub const V2_THREAD: &str = "V2 thread";
-/// The pieces of the arc beside a boss: each one ends on the groove.
-const BOSS_LEAD_PIECES: u32 = 16;
+/// The fewest and the most pieces of the arc beside a boss: each one ends on
+/// the groove, and a steeper lead gets more of them ([`boss_lead_pieces`]).
+const BOSS_LEAD_PIECES: std::ops::RangeInclusive<u32> = 16..=512;
 /// The most turns, or levels of a multi-form mill, on one feature.
 const MAX_TURNS: f64 = 10_000.0;
 
@@ -91,8 +92,9 @@ impl Pen<'_> {
             return self.arc(to, rise(angle), q.lead_feed, center, ccw);
         }
         let (out, center) = (q.rho + self.r, self.place(q.rho + self.r, 0.0));
-        for i in 1..=BOSS_LEAD_PIECES {
-            let done = f64::from(i) / f64::from(BOSS_LEAD_PIECES);
+        let pieces = boss_lead_pieces(self.r, q.rho, self.p.lead());
+        for i in 1..=pieces {
+            let done = f64::from(i) / f64::from(pieces);
             let turn = FRAC_PI_2 * if side < 0.0 { 1.0 - done } else { done };
             let (along, across) = (out - self.r * turn.cos(), side * self.r * turn.sin());
             self.arc(self.place(along, across), rise(across.atan2(along)), q.lead_feed, center, ccw);
@@ -128,6 +130,25 @@ impl Pen<'_> {
         }
         self.arc(to, here.z, self.p.feed, c, self.sense > 0.0);
     }
+}
+
+/// The pieces of the arc of radius `r` beside a boss. The height is even along
+/// a piece, and the groove follows the angle about the axis: the tooth is off
+/// the groove between the ends, by a length that grows with the lead. The
+/// pieces are doubled until that is at most half of what the judge permits. At
+/// the most pieces the judge still reads the path and refuses it by name.
+fn boss_lead_pieces(r: f64, rho: f64, lead: f64) -> u32 {
+    let angle = |turn: f64| (r * turn.sin()).atan2(rho + r - r * turn.cos());
+    let off = |n: u32| {
+        let at = |i: f64| angle(FRAC_PI_2 * i / f64::from(n));
+        let mid = |i: u32| at(f64::from(i) + 0.5) - 0.5 * (at(f64::from(i)) + at(f64::from(i + 1)));
+        (0..n).map(|i| mid(i).abs()).fold(0.0, f64::max) * lead / TAU
+    };
+    let mut n = *BOSS_LEAD_PIECES.start();
+    while n < *BOSS_LEAD_PIECES.end() && off(n) > 0.5 * check::OFF_GROOVE {
+        n *= 2;
+    }
+    n
 }
 
 /// The angle about the axis between the station and the helix.

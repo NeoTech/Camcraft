@@ -19,7 +19,7 @@ use crate::geometry::Point3;
 /// The rounding (mm) of the points of a path, with room for a sum of two.
 pub(super) const ROUND: f64 = 1e-5;
 /// The most (mm) that a tooth may stand off its groove along the axis.
-const OFF_GROOVE: f64 = 0.005;
+pub(super) const OFF_GROOVE: f64 = 0.005;
 /// The points of an arc that are read, for each turn of it.
 const READS: f64 = 96.0;
 /// The angles about the axis at which the length of the thread is read. The

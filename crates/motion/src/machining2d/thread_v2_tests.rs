@@ -84,6 +84,27 @@ fn the_judge_refuses_a_path_with_one_wrong_move() {
     }
 }
 
+/// A steep lead beside a boss, that the old planner cuts, is cut here too: the
+/// arc gets the pieces that keep the tooth on the groove. A shallow one keeps 16.
+#[test]
+fn a_steep_boss_that_the_old_planner_cuts_keeps_its_groove() {
+    for (tool, radius, pitch, starts) in [(10.0, 4.0, 1.25, 1), (10.0, 4.0, 6.0, 4), (12.0, 4.0, 5.0, 8), (16.0, 5.0, 6.0, 8), (20.0, 4.0, 6.0, 8)] {
+        for hand in ThreadHand::ALL {
+            for climb in [false, true] {
+                let mut p = params(1, true, hand, climb);
+                (p.tool_diameter, p.pitch, p.passes.starts, p.holes[0].radius) = (tool, pitch, starts, radius);
+                let name = format!("{tool} {radius} {pitch} {starts} {hand:?} {climb}");
+                thread_mill(&p).unwrap_or_else(|e| panic!("old {name}: {e:?}"));
+                let path = thread_v2(&p).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+                let c = p.holes[0].xy;
+                let lead = |m: &&Move| m.arc.is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) > 1.0);
+                let pieces = path.moves.iter().skip_while(|m| !lead(m)).take_while(lead).count();
+                assert!(if starts == 1 { pieces == 16 } else { pieces > 16 }, "{name}: {pieces}");
+            }
+        }
+    }
+}
+
 /// The starts stand one pitch apart, not one lead: a half turn that is not cut
 /// in one of two starts is a gap, also where the other start is whole.
 #[test]

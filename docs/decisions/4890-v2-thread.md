@@ -12,8 +12,11 @@
 - **One groove.** Each pass, level and start joins the helix at one height.
   The arc in and the arc out follow the angle about the axis, so the tooth is
   in the groove while it engages. In a hole the half circle from the axis does
-  that exactly. Beside a boss the arc is posted in 16 pieces, and the height of
-  each end is on the groove. The old planner gives that arc one even rise.
+  that exactly. Beside a boss the arc is posted in 16 pieces or more, and the height
+  of each end is on the groove. Between the ends the tooth is off the groove by a
+  length that grows with the lead, so a steep thread with several starts gets
+  more pieces: at most half of the 0.005 mm of the judge. A fixed 16 refused
+  threads that the old planner cuts (4 starts of 6 mm on an 8 mm boss). The old planner gives that arc one even rise.
 - **The feed is the feed of the tooth** on the arcs in and out too. The old
   planner uses the feed of the helix there, which is faster than the stated
   feed inside a hole.
