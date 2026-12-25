@@ -15,6 +15,9 @@ use flecs_ecs::prelude::World;
 use super::{Carried, OpParams, TransferOp};
 use crate::machine::Machine;
 
+#[path = "transfer_order.rs"]
+mod order;
+
 /// The registry seed (`KindInfo::seed`): a transfer carries no number from another kind.
 pub(super) fn seed(_carried: &Carried) -> OpParams {
     OpParams::Transfer(TransferOp::seed())
@@ -77,9 +80,20 @@ pub(crate) fn grip_problem(name: &str, t: &TransferOp) -> Option<String> {
 }
 
 /// Every reason the transfer operation `name` (of setup `op_setup`, `None` = the first setup)
-/// cannot hand its part over on `machine`; empty when it can, and for every other kind.
+/// cannot hand its part over on `machine`; empty when it can, and for every other kind. The
+/// program gate reads this. The door leaves out the two of `order::gate`: their cure is an edit
+/// that the door would refuse until the transfer stands.
 #[must_use]
 pub fn problems(world: &World, name: &str, op_setup: Option<&str>, params: &OpParams, machine: Option<&Machine>) -> Vec<String> {
+    let mut out = door_problems(world, name, op_setup, params, machine);
+    if let OpParams::Transfer(t) = params {
+        out.extend(order::gate(world, name, crate::setup::effective(world, op_setup).as_deref(), t));
+    }
+    out
+}
+
+/// The reasons that the command door reads too.
+fn door_problems(world: &World, name: &str, op_setup: Option<&str>, params: &OpParams, machine: Option<&Machine>) -> Vec<String> {
     let OpParams::Transfer(t) = params else {
         return Vec::new();
     };
@@ -154,6 +168,10 @@ pub fn problems(world: &World, name: &str, op_setup: Option<&str>, params: &OpPa
         out.push(format!(
             "{name}: transfer to setup '{to}' runs on work spindle '{b}', the same spindle as setup '{from_name}'"
         ));
+    }
+    // #7357: where the transfer stands in the program.
+    if setups_ok && let Some(from_name) = from.as_deref() {
+        out.extend(order::problems(world, name, from_name, t, &|s| spindle_of(world, s, machine)));
     }
     number_problems(name, t, &mut out);
     if t.sync_rpm.is_finite() && t.sync_rpm > 0.0 {
@@ -241,7 +259,7 @@ fn part_ahead(world: &World, name: &str, setup: &str, has_cut: bool) -> Option<S
 }
 
 /// The command door (`CreateOperation`, `PasteOperation`, `EditOperationParams`,
-/// `ChangeOperationKind`): the first of [`problems`] on the machine of the op's setup.
+/// `ChangeOperationKind`): the first of `door_problems` on the machine of the op's setup.
 ///
 /// # Errors
 /// The first problem, by name.
@@ -250,7 +268,7 @@ pub fn door(world: &World, name: &str, op_setup: Option<&str>, params: &OpParams
         return Ok(());
     }
     let machine = crate::setup_mount::machine_of(world, op_setup).1;
-    match problems(world, name, op_setup, params, machine.as_ref()).into_iter().next() {
+    match door_problems(world, name, op_setup, params, machine.as_ref()).into_iter().next() {
         Some(why) => Err(why),
         None => Ok(()),
     }
