@@ -46,10 +46,12 @@ whole: 32 s for 100 mm and three levels, 5 times the old planner. The move from 
 angle, so it sets the step of the whole slot: 0.77 mm where the user allows
 1.2 mm on a 12 mm slot.
 
-A smaller step does not always lower the angle: on slots of 9 to 24 mm it was
-lowest, 73 to 77 degrees, near a step of 0.4 mm. Thus V2 holds no limit below
-that. The search stops where the angle does not fall, and the refusal names the
-least angle that was read. The old planner plans some of these slots.
+A smaller step does not always lower the angle: on a slot of 9.5 mm it is 72
+degrees at a step of 0.256 mm, 73 at 0.205 and 62 at 0.164. So the search reads
+each step down to its bounds (8 plans, 400 strokes), and a refusal names the
+least angle that was read. On slots of 8 to 24 mm the least angle was 58.5 to
+62.5 degrees, at steps of 0.08 to 0.13 mm (pre-read of #8936). The old planner
+plans some slots with a smaller limit.
 
 **Dropped:** a start at the middle (two chains, and a lift that no stage
 proves); strokes with stock left for the lap (the strokes then left pieces of

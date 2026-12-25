@@ -36,9 +36,9 @@ The test `crates/app/tests/view_prefs/v2_parity.rs` (binary
 `files_u_to_w`) reads this file. It fails when:
 
 - a field of `OpParams::Contour`, `OpParams::Pocket`,
-  `OpParams::Adaptive2D`, `OpParams::Offset2D`, `OpParams::TrochoidalSlot` or `OpParams::Thread`
-  (`crates/app/src/operation/types/params.rs`) has
-  no row, or a row names no field. A new field of one of these six
+  `OpParams::Adaptive2D`, `OpParams::Offset2D`, `OpParams::TrochoidalSlot`,
+  `OpParams::Face` or `OpParams::Thread` (`crates/app/src/operation/types/params.rs`) has
+  no row, or a row names no field. A new field of one of these seven
   variants does not compile until its author names it in the test, and
   then it needs a row here;
 - a row of the 2D Contour job inputs is missing or new: the test keeps
@@ -230,7 +230,26 @@ Inside and Outside wait for islands (#7791) and an entry from the outside.
 
 ## Face
 
-All parameters: not wired. Kind issue #4885.
+V2 plans a Face of a box stock (the Stock as the source, zigzag rows, flat end mill or face mill, one or several levels), entered from proved air beside the stock (#4885). The kind issue is #4885. One-way rows have no field and are not planned (a new field is an issue of its own).
+
+| Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
+|---|---|---|---|---|---|
+| `floor_stock` | yes | planned | the final plane is Cut Z with the allowance; the last level is exact | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
+| `stepover` | yes | planned | the step is held to the flat, the rows are spread evenly at or under it | `face_v2_tests::the_step_is_held_to_the_flat_and_a_lead_edge_to_its_height` | #4885 |
+| `clearance_z` | yes | planned | every traverse and retract | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
+| `cut_z` | yes | planned | the exact resolved final plane | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
+| `top_z` | yes | planned | explicit and automatic first level | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
+| `stepdown` | yes | planned | single and staged ladders; a level deeper than a lead edge is refused | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
+| `feed` | yes | planned | rows and stay-down connectors | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
+| `plunge_feed` | yes | planned | each descent (the converter feeds it from the clearance plane, #8782) | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
+| `climb` | yes | planned | both first directions | `planner_compare_face_cases::the_matrix_of_valid_jobs_is_clean_by_the_measure` | #4885 |
+| `blend_turns` | yes | refused by name | sharp turns only | motion face_v2.rs:82-84 | #4885 |
+| `blend_radius` | yes | ignored | read only with blends, which V2 refuses | motion face_v2.rs:82-84 | #4885 |
+| `holes` | yes | partly planned | Lift over on a box with no hole; the other two are refused | motion face_v2.rs:85-87 | #4885 |
+| `tilt` | yes | refused by name | upright only | app v2/face.rs:69 | #4885 |
+| `picks` | yes | partly planned | equal steps are planned; a start or exit pick is refused | app v2/face.rs:75 | #4885 |
+
+Inputs of the job that are not fields: a model outline, a picked face or chain, a DXF source, round bar stock, stock made from a model, stock carried from an earlier setup, Boundary settings, 'Do not touch' items, a rotated WCS, an earlier operation that cuts the stock and steel in the reach of the rows are refused by name (app v2/face.rs:64-86; the unit test `each_job_value_that_v2_does_not_plan_is_refused_by_name` of that file).
 
 ## Circular
 

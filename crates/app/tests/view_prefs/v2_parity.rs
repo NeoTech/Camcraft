@@ -42,6 +42,7 @@ fn v2_module_kind(stem: &str) -> Option<OpType> {
         "adaptive" | "adaptive2d" => Some(OpType::Adaptive2D),
         "trochoid" => Some(OpType::TrochoidalSlot),
         "thread" => Some(OpType::Thread),
+        "face" => Some(OpType::Face),
         _ => None,
     }
 }

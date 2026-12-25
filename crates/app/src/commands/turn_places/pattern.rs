@@ -125,7 +125,10 @@ fn state(world: &World, setup: Option<&str>, def: &PatternDef) -> PatternReview 
 /// of it: the copies go with copy 1.
 fn sources(world: &World, op: &Operation) -> Vec<([f64; 4], u64)> {
     let mut names: Vec<String> = match &op.src {
-        SrcRef::Stock => vec![crate::setup::stock_entity_name(world, op.setup.as_deref())],
+        SrcRef::Stock => {
+            let (named, second) = super::bodies::standing_stocks(world, op.setup.as_deref());
+            std::iter::once(named).chain(second).collect()
+        }
         SrcRef::Entity(name) => vec![name.clone()],
         SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
     };

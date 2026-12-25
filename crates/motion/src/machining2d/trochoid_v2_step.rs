@@ -1,7 +1,7 @@
 //! The forward step of a V2 Trochoidal Slot (#4897), and the one gate that a
-//! finished path passes. A smaller step does not always lower the contact
-//! angle, so the search stops where the angle does not fall, and a refusal
-//! names the least angle that was read.
+//! finished path passes. The contact angle can rise at one step and fall again
+//! at a smaller one, so the search reads each step down to its bounds, and a
+//! refusal names the least angle that was read.
 //! Provenance: our own; `docs/decisions/4897-v2-trochoidal-slot.md`.
 
 use super::check::{self, Slot};
@@ -32,10 +32,11 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
             Ok((path, strokes)) => {
                 let (deg, at) = check::angle(slot, wall, &path)?;
                 if deg <= p.max_engagement {
-                    return Ok(Found { step, deg, strokes, by_limit: least.is_some() });
+                    return Ok(Found { step, strokes, by_limit: least.is_some() });
                 }
                 if least.as_ref().is_some_and(|l| deg >= l.0) {
-                    break;
+                    step *= STEP_SHRINK;
+                    continue;
                 }
                 let text = format!(
                     "is refused: the tool is engaged {deg:.1} deg near X{:.3} Y{:.3} at a {step:.3} mm step, above the limit {:.1} deg; that is the lowest of the steps that were tried",
@@ -52,10 +53,9 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
 }
 
 /// The proofs of a finished `path` over the floors `zs`, and its contact
-/// angle: the limit on one stock for all levels (`one` is the reading of a
-/// path of one level), the walls and the floor of each level, the lifted
-/// returns, and one chain of finite moves.
-pub(super) fn proved(slot: &Slot, wall: &Region, p: &TrochoidParams, path: &Toolpath, zs: &[f64], top: f64, one: f64) -> Result<f64, GenError> {
+/// angle: the limit on the whole path (of one level too), the walls and the
+/// floor of each level, the lifted returns, and one chain of finite moves.
+pub(super) fn proved(slot: &Slot, wall: &Region, p: &TrochoidParams, path: &Toolpath, zs: &[f64], top: f64) -> Result<f64, GenError> {
     if !path.all_finite() || !path.is_chained() {
         return Err(refuse("is refused: the levels do not make one path"));
     }
@@ -67,5 +67,5 @@ pub(super) fn proved(slot: &Slot, wall: &Region, p: &TrochoidParams, path: &Tool
     if let Some(at) = geometry(lifted_cut(path, &mut stock, slot.r))? {
         return Err(refuse(&format!("is refused: a lifted return at X{:.3} Y{:.3} would cut stock", at.x, at.y)));
     }
-    if zs.len() == 1 { Ok(one) } else { check::load(slot, wall, path, p.max_engagement) }
+    check::load(slot, wall, path, p.max_engagement)
 }

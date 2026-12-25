@@ -195,6 +195,9 @@ fn the_stock_to_leave_hides_no_pocket_and_no_island() {
     let dumbbell = [(-22.0, -10.0), (-2.0, -10.0), (-2.0, -1.0), (2.0, -1.0), (2.0, -10.0), (22.0, -10.0), (22.0, 10.0), (2.0, 10.0), (2.0, 1.0), (-2.0, 1.0), (-2.0, 10.0), (-22.0, 10.0)];
     let outline = Ring::new(dumbbell.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop");
     refused(Region::new(vec![outline]).expect("region"), "the stock to leave splits");
+    let full = PocketParams { stock_to_leave: 15.0, ..p };
+    let e = pocket_v2(&full, &Region::new(vec![ring(0.0, 15.0)]).expect("region"), &CornerRelief::default()).expect_err("fills the pocket").to_string();
+    assert!(e.contains("the stock to leave fills the pocket"), "{e}");
 }
 
 /// Each move of `path` starts where the one before it ends.
