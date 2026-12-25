@@ -126,3 +126,26 @@ fn a_speed_that_stands_before_the_spindle_name_is_judged_by_that_spindle() {
     let out = post(&m, &section(Some("sub"), 2500.0), &Value::Null);
     assert!(out.warnings.iter().any(|w| w.contains("work spindle 'sub' maximum")), "{:?}\n{}", out.warnings, out.program);
 }
+
+#[test]
+fn the_program_says_before_the_pick_off_that_its_z_is_not_verified_against_the_grip() {
+    let text = cnc::serialize(&[
+        param("SpindleSpeed", json!(800.0)),
+        Record::Tool { number: 1, name: "BLADE".into() },
+        param("WorkSpindle", json!("main")),
+        Record::Section { begin: true },
+        Record::Transfer { from: 1, to: 2, hand: Some(HandOff { sync_rpm: 800.0, phase_deg: None, pickoff_z: 127.0, grip: 25.4, seat_check: false }) },
+        mv(MoveKind::Feed, 0.0, -10.0, Some(40.0)),
+        Record::Release(ReleaseRec { from: 1, to: 2, withdraw_z: 254.0, sever_check: false, unload: false, open_from: false }),
+        Record::Section { begin: false },
+    ]);
+    let m = sub_lathe_words(None, sub(ZSense::Post, Some(codes())));
+    // 127 mm = 5 in, 25.4 mm = 1 in.
+    for (units, said, moved) in [("mm", "B127. AT THE MACHINE - NOT VERIFIED AGAINST GRIP 25.4)", "G53 B127."), ("inch", "B5. AT THE MACHINE - NOT VERIFIED AGAINST GRIP 1 IN)", "G53 B5.")] {
+        let out = post(&m, &text, &json!({ "Units": units }));
+        let p = &out.program;
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        let note = at(p, &format!("(CHECK PICK-OFF {said}"));
+        assert!(note < at(p, moved), "{p}");
+    }
+}

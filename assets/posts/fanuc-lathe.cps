@@ -1005,6 +1005,9 @@ function onPartTransfer() {
   block([c.syncOn]);
   if (phase) block([c.phaseSync, c.phaseAddress + fc(cSenseOf(ws) * Number(p.PhaseDegrees))]);
   block([c.unclamp]);
+  // The machine file does not state where this spindle's chuck face stands, so nothing ties the
+  // pick-off to the grip length: the operator reads it here, before the move (#7357).
+  note("CHECK PICK-OFF " + ws.zAxis + fu(p.PickoffZ) + " AT THE MACHINE - NOT VERIFIED AGAINST GRIP " + fn(p.GripLength) + (inch ? " IN" : ""));
   block(["G53", ws.zAxis + fu(p.PickoffZ)]);
   block([c.clamp]);
   if (p.SeatCheck === true) block([c.torqueSkip]);
