@@ -19,6 +19,7 @@ use camcraft_app::tools::ToolKind;
 use camcraft_app::{machine, setup};
 
 use super::categories;
+use super::my_tools;
 use crate::egui_app::browser_tree::kind_name;
 use crate::egui_app::icons::Icon;
 use crate::egui_app::library_view::list::ListRow;
@@ -40,8 +41,15 @@ pub(crate) const STATE: usize = 8;
 pub(crate) const STAR: usize = 9;
 
 /// The source segments of the Library page, in the order of `Browse::source`.
-pub(crate) const SOURCES: [&str; 3] = ["All", "Shipped", "In project"];
-const IN_PROJECT: usize = 2;
+pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", MINE, "In project", "Favourites"];
+/// The name of the user's own library, and the mark of its tools in a list.
+/// The State column has words of its own, and they go by the name of a tool.
+pub(crate) const MINE: &str = "My tools";
+pub(crate) const ALL: usize = 0;
+pub(crate) const SHIPPED: usize = 1;
+pub(crate) const MY_TOOLS: usize = 2;
+const IN_PROJECT: usize = 3;
+pub(crate) const FAVOURITES: usize = 4;
 
 pub(crate) const IN_USE: &str = "in use";
 pub(crate) const IN_PROJECT_WORD: &str = "in project";
@@ -51,8 +59,15 @@ pub(crate) const IN_PROJECT_WORD: &str = "in project";
 pub struct Row {
     /// Its place in the page's rows ([`ToolHits::rows`]).
     pub index: usize,
-    /// Its name, which is its id and its accessible name.
+    /// What selects it ([`ToolRow::id`]).
+    pub pick: String,
+    /// Its name, which is its accessible name.
     pub name: String,
+    /// Its id in the favourites; empty on the document's page.
+    id: String,
+    favorite: bool,
+    /// [`MINE`] for a tool of the user: a shipped tool can have its name.
+    note: &'static str,
     icon: Icon,
     pub cells: [String; 10],
 }
@@ -68,16 +83,19 @@ impl ListRow for Row {
         self.cells.get(column).map_or("", String::as_str)
     }
     fn id(&self) -> &str {
-        &self.name
+        &self.id
     }
     fn favorite(&self) -> bool {
-        false
+        self.favorite
     }
     fn refused(&self) -> bool {
         false
     }
     fn hover(&self) -> &str {
         self.cells.get(KIND).map_or("", String::as_str)
+    }
+    fn note(&self) -> &str {
+        self.note
     }
     fn glyph(&self, ui: &mut egui::Ui) {
         tool_icons::glyph(ui, self.icon);
@@ -104,10 +122,10 @@ pub struct View {
 }
 
 impl View {
-    /// The row of tool `name` with its group, if it passes the filters.
+    /// The row of tool `id` with its group, if it passes the filters.
     #[must_use]
-    pub fn row(&self, name: &str) -> Option<(usize, &Row)> {
-        self.groups.iter().find_map(|g| g.rows.iter().find(|r| r.name == name).map(|r| (g.slot, r)))
+    pub fn row(&self, id: &str) -> Option<(usize, &Row)> {
+        self.groups.iter().find_map(|g| g.rows.iter().find(|r| r.pick == id).map(|r| (g.slot, r)))
     }
 }
 
@@ -120,6 +138,7 @@ struct Key {
     fits: Option<Fit>,
     used: Vec<(String, usize)>,
     carriers: Option<Vec<Carrier>>,
+    stars: Vec<String>,
     unit: Unit,
 }
 
@@ -166,6 +185,16 @@ pub(crate) fn target(state: &State) -> Fit {
     }
 }
 
+/// The source that the Library page starts on (flow v2 2.2): "Favourites" when
+/// it holds a starred tool, else "All".
+pub(crate) fn start_source(state: &mut State) -> usize {
+    let mine = state.tool_list.mine.tools();
+    let marks = &state.session_prefs.library;
+    let starred = mine.iter().any(|t| marks.tool_is_favorite(&my_tools::star_id(&t.name, true)))
+        || camcraft_app::tools::catalog().iter().any(|(n, _)| marks.tool_is_favorite(&my_tools::star_id(n, false)));
+    if starred { FAVOURITES } else { ALL }
+}
+
 /// Whether a tool of `row`'s kind can be used: the operation takes the kind,
 /// or, without one, some operation of that machine kind does.
 pub(crate) fn fits(row: &ToolRow, to: &Fit) -> bool {
@@ -183,17 +212,18 @@ pub(crate) fn view(state: &mut State, source: ToolSource, browse: &Browse, fits_
     let fits = (fits_on && source == ToolSource::Catalog).then(|| target(state));
     let by_machine = source == ToolSource::Document && state.tool_library.as_ref().is_some_and(|v| v.shelf.by_machine);
     let carriers = by_machine.then(|| tool_machines::of(&state.world));
+    let stars = &state.session_prefs.library.favorite_tools;
     let c = &mut state.tool_list.shelf;
     let same = c.key.as_ref().is_some_and(|k| {
-        Rc::ptr_eq(&k.hits, &hits) && k.source == source && k.segment == browse.source && k.order == browse.order && k.fits == fits && k.used == used && k.carriers == carriers && k.unit == unit
+        Rc::ptr_eq(&k.hits, &hits) && k.source == source && k.segment == browse.source && k.order == browse.order && k.fits == fits && k.used == used && k.carriers == carriers && k.stars == *stars && k.unit == unit
     });
     if !same {
         c.view = Rc::new(match source {
             ToolSource::Document => document(&hits, browse, carriers.as_deref(), &used, unit),
-            _ => build(&hits, browse, fits.as_ref(), &used, unit),
+            _ => build(&hits, browse, fits.as_ref(), (&used, stars), unit),
         });
         c.builds = c.builds.saturating_add(1);
-        c.key = Some(Key { hits: Rc::clone(&hits), source, segment: browse.source, order: browse.order, fits, used, carriers, unit });
+        c.key = Some(Key { hits: Rc::clone(&hits), source, segment: browse.source, order: browse.order, fits, used, carriers, stars: stars.clone(), unit });
     }
     (hits, Rc::clone(&state.tool_list.shelf.view))
 }
@@ -226,7 +256,11 @@ fn row(index: usize, r: &ToolRow, used: &[(String, usize)], u: Unit) -> Row {
     let number = r.number.map_or_else(|| if r.in_document { "?".to_owned() } else { String::new() }, |n| n.to_string());
     Row {
         index,
+        pick: r.id(),
         name: r.name.clone(),
+        id: String::new(),
+        favorite: false,
+        note: if r.mine { MINE } else { "" },
         icon: tool_icons::catalog_row_icon(t),
         cells: [
             number,
@@ -273,12 +307,20 @@ fn document(hits: &ToolHits, browse: &Browse, carriers: Option<&[Carrier]>, used
 }
 
 /// The page "Library": the tools that can be added, grouped by category.
-fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, used: &[(String, usize)], u: Unit) -> View {
+fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(String, usize)], &[String]), u: Unit) -> View {
     let mut rows: Vec<(usize, Row)> = Vec::new();
     let mut unfit = 0_usize;
     for (index, r) in hits.hits.iter().filter_map(|i| hits.rows.get(*i).map(|r| (*i, r))) {
-        // Each tool of the catalog is a shipped one.
-        if browse.source == IN_PROJECT && !r.in_document {
+        let star = my_tools::star_id(&r.name, r.mine);
+        let favorite = stars.contains(&star);
+        let shown = match browse.source {
+            SHIPPED => !r.mine,
+            MY_TOOLS => r.mine,
+            IN_PROJECT => r.in_document,
+            FAVOURITES => favorite,
+            _ => true,
+        };
+        if !shown {
             continue;
         }
         // A tool of the document keeps its row, unless the window looks for a
@@ -287,12 +329,14 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, used: &[(String, us
             unfit += 1;
             continue;
         }
-        let mut row = row(index, r, used, u);
+        let mut row = Row { id: star, favorite, ..row(index, r, used, u) };
         if r.differs {
             row.cells[STATE] = "Name taken".into();
             row.cells[T].clear();
             row.cells[USED].clear();
         }
+        // The star's cell is a mark, so a sort puts the favourites first.
+        row.cells[STAR] = if favorite { "*".to_owned() } else { String::new() };
         rows.push((categories::slot_of(r.tool.kind), row));
     }
     sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));

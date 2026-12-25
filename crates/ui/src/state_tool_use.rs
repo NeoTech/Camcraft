@@ -22,6 +22,24 @@ pub enum ToolUse {
 }
 
 impl State {
+    /// A separate copy carries the exact entry of the user's own library,
+    /// with its holder, drawn cutter and component stack.
+    pub(super) fn add_library_copy(&mut self, copy: camcraft_app::tool_library::LibraryTool) {
+        use camcraft_app::commands::{ImportMode, ImportTools};
+        if !model::name_is_free(&self.world, &copy.name) {
+            self.refuse(ErrorScope::Tool, format!("{} is already in the document. Choose the tool again.", copy.name));
+            return;
+        }
+        match ImportTools::with_number_options(&self.world, vec![copy], ImportMode::Add, true, false, true) {
+            Ok(command) => {
+                let summary = command.report().summary();
+                self.execute_edit(command);
+                *self.status = summary;
+            }
+            Err(err) => self.refuse(ErrorScope::Tool, format!("Tool not added: {err}")),
+        }
+    }
+
     /// Open the tool library on its Library page for `to`, with the check
     /// "Fits" on and the cursor in the search field.
     pub(crate) fn choose_tool_for(&mut self, to: ToolUse) {

@@ -16,8 +16,6 @@ use egui::{Rect, Ui, pos2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, StatusTone, catalog_footer, checkbox, icon_label_button, scope, status_line};
 
-use camcraft_app::model;
-use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
 
 #[path = "list_holder.rs"]
@@ -62,18 +60,6 @@ pub(crate) const GROUP: &str = "Group by machine";
 pub(crate) const ADD: &str = "Add to document";
 const PICK_FIRST: &str = "Select a tool first";
 const HOST: &str = "tool-library";
-
-/// The document's tools, by name, in document order (the editor's rail).
-pub(super) fn document_tools(state: &State) -> Vec<(String, Tool)> {
-    state
-        .tool_names()
-        .into_iter()
-        .filter_map(|name| {
-            let tool = model::find_by_name(&state.world, &name).and_then(|e| model::tool_of(&state.world, &e))?;
-            Some((name, tool))
-        })
-        .collect()
-}
 
 /// The list page that the window shows now: its rows and its view.
 pub(super) fn shown(state: &mut State) -> Option<(ToolSource, Rc<ToolHits>, Rc<View>)> {
@@ -127,6 +113,15 @@ pub(super) fn add(state: &mut State) {
     super::pick::choose(state, r);
 }
 
+/// Open the tool of a row that the user sees. The list comes back at the scroll
+/// place that it has now, so nothing is to be scrolled into view.
+pub(super) fn open_row(state: &mut State, name: &str) {
+    state.open_tool_in_library(name);
+    if let Some(v) = state.tool_library.as_mut() {
+        v.shelf.document.reveal = None;
+    }
+}
+
 /// Draw the page in the room that `ui` has left.
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     let _s = crate::frame_cost::span("ui/tool_library.list");
@@ -137,6 +132,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         crate::egui_app::issues_card::tool_library_reasons::refusal_word(ui, state);
         if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
             status_line(ui, note, StatusTone::Dim);
+        } else if let Some(why) = state.tool_list.mine.error.as_deref().filter(|_| source == ToolSource::Catalog) {
+            crate::egui_app::unread_file::line(ui, "My tools", state.tool_list.mine.file.as_deref(), why);
         }
     });
     let top = ui.cursor().top() + Tokens::get().space_4;
@@ -155,7 +152,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     });
     if refresh {
         state.reload_component_library();
-        state.tool_list.read_at = None;
+        state.reload_my_tools();
     }
 }
 
@@ -230,15 +227,19 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
         hit = list::rows(ui, table, groups, (browse, view.first), (&shown, marks), (selected, reveal));
     });
     page.browse.order = order;
-    let name_at = |i: usize| view.groups.iter().flat_map(|g| &g.rows).find(|r| r.index == i).map(|r| r.name.clone());
-    if let Some(name) = hit.chose.or(hit.assign).and_then(name_at) {
-        page.selected = Some(name.clone());
+    if let Some(id) = hit.star.take() {
+        super::my_tools::toggle(state, &id);
+        return;
+    }
+    let row_at = |i: usize| view.groups.iter().flat_map(|g| &g.rows).find(|r| r.index == i);
+    if let Some(row) = hit.chose.or(hit.assign).and_then(row_at) {
+        page.selected = Some(row.pick.clone());
         if let Some(v) = state.tool_library.as_mut() {
             v.shelf.note = None;
         }
         if hit.assign.is_some() {
             match source {
-                ToolSource::Document if state.tool_use().is_none() => super::leave_prompt::open_tool(state, &name),
+                ToolSource::Document if state.tool_use().is_none() => open_row(state, &row.name),
                 _ => add(state),
             }
         }
@@ -259,7 +260,8 @@ fn columns<'a>(source: ToolSource, wide: bool, d_head: &'a str, flute_head: &'a 
         ),
         (_, true) => (
             vec![
-                name(170.0),
+                fixed(STAR, "Fav", 40.0),
+                name(150.0),
                 fixed(DIAMETER, d_head, 58.0),
                 fixed(FLUTE, flute_head, 74.0),
                 fixed(FLUTES, "Fl.", 30.0),
@@ -267,7 +269,7 @@ fn columns<'a>(source: ToolSource, wide: bool, d_head: &'a str, flute_head: &'a 
                 t(),
                 state(),
             ],
-            vec![NAME, DIAMETER, FLUTE, FLUTES, MATERIAL, T, STATE],
+            vec![STAR, NAME, DIAMETER, FLUTE, FLUTES, MATERIAL, T, STATE],
         ),
         (_, false) => (vec![t(), name(130.0), fixed(DIAMETER, d_head, 58.0), state()], vec![T, NAME, DIAMETER, STATE]),
     };

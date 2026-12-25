@@ -175,6 +175,8 @@ mod tests {
         }
         assert!(!Query::parse("6 mm end mill").matches(&row, Unit::Millimeters));
         assert_eq!(terms("mm 8 ball in"), ["mm", "8", "ball", "in"], "a unit word alone stays a word");
+        assert_eq!(terms("8 in end mill"), ["8in", "end", "mill"], "inch is a unit word too");
+        assert_eq!(terms("BT40 mm"), ["bt40", "mm"], "a code that ends in a digit is not a number");
     }
 
     #[test]

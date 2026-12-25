@@ -1,6 +1,6 @@
 //! #4335 (U9 of #3663), flow v2 slice 34a: the five item actions at the
 //! left of the tool library's footer, in the order of flow v2 2.3: New...
-//! (a new tool, the guided setup, an indexable mill), Duplicate, Edit...,
+//! (a new tool, an indexable mill), Duplicate, Edit...,
 //! Import... (the import mode of #899, the holders choice of #889 and the
 //! file) and More (Export..., Convert to components..., Tool components...,
 //! Remove..., Remove unused...). They take the place of the six header buttons and act on the
@@ -23,82 +23,130 @@ use camcraft_app::commands::ImportMode;
 pub(crate) const NEW: &str = "New...";
 pub(crate) const DUPLICATE: &str = "Duplicate";
 pub(crate) const EDIT: &str = "Edit...";
+/// The same for a shipped item: it opens read-only.
+pub(crate) const OPEN: &str = "Open";
 pub(crate) const IMPORT: &str = "Import...";
 pub(crate) const MORE: &str = "More";
 /// The entries of New....
 pub(crate) const NEW_TOOL: &str = "New tool…";
-pub(crate) const GUIDED: &str = "Guided setup…";
 /// The entries of More.
 pub(crate) const EXPORT: &str = "Export…";
 pub(crate) const COMPONENTS: &str = "Tool components…";
 pub(crate) const REMOVE: &str = "Remove…";
+pub(crate) const SAVE_MINE: &str = "Save to My tools";
 /// The file button of the Import... menu.
 pub(crate) const CHOOSE_FILE: &str = "Choose a library file…";
 /// Why an action waits.
 const PICK_FIRST: &str = "Select a tool first";
-pub(crate) const READ_ONLY: &str = "A shipped tool is read-only: add it to the document, then edit it there";
-const NOT_HERE: &str = "Select a tool on the page \"This document\"";
+pub(crate) const CLOSE_FIRST: &str = "Close the editor first";
+const SHIPPED: &str = "A shipped tool is part of CamCraft";
+const ON_DOCUMENT: &str = "Select a tool on the page \"This document\"";
 
-/// The footer's left slot on a list page.
-pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource) {
+/// The footer's left slot on a list page, and (`editing`) of an open tool: there
+/// Duplicate and More only.
+pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: bool) {
     let picked = super::list::selected(state);
     let document = source == ToolSource::Document;
     let mine = picked.as_ref().filter(|_| document).map(|r| r.name.clone());
-    let why = if picked.is_none() { PICK_FIRST } else { READ_ONLY };
-    kit_menu(ui, "tool-library-new", NEW, 0.0, |ui| {
-        if entry(ui, NEW_TOOL, None) {
-            // The form is in Properties, which this window covers.
-            state.close_tool_library();
-            actions::begin_new_tool(state);
-        }
-        if entry(ui, GUIDED, None) {
-            state.guided_tool = Some(crate::state::guided_tool::GuidedTool::new(state));
-        }
-        if entry(ui, super::indexable_mill::OPEN, None) {
-            state.open_indexable_mill();
-        }
-    })
-    .on_hover_text("Make a new tool in this document");
-    if button_enabled(ui, mine.is_some(), DUPLICATE)
-        .on_hover_text("A new tool of this document, copied from the selected one with its holder (one undo step)")
-        .on_disabled_hover_text(why)
-        .clicked()
-        && let Some(name) = &mine
-    {
-        state.pending.push_back(CommandKind::DuplicateTool(name.clone()));
+    let own = picked.as_ref().is_some_and(|r| r.mine);
+    let first = picked.is_none().then_some(PICK_FIRST);
+    let no_folder = super::my_tools::no_folder(state);
+    // While the editor is open, the actions that would replace it wait.
+    let busy = editing.then_some(CLOSE_FIRST);
+    if !editing {
+        kit_menu(ui, "tool-library-new", NEW, 0.0, |ui| {
+            if entry(ui, NEW_TOOL, None) {
+                actions::begin_new_tool(state);
+            }
+            if entry(ui, super::indexable_mill::OPEN, None) {
+                state.open_indexable_mill();
+            }
+        })
+        .on_hover_text("Make a new tool in this document");
     }
-    if button_enabled(ui, mine.is_some(), EDIT).on_hover_text("Edit the selected tool of this document").on_disabled_hover_text(why).clicked()
-        && let Some(name) = &mine
-    {
-        state.open_tool_in_library(name);
+    duplicate(ui, state, source, editing);
+    if !editing {
+        let (words, tip) = if document { (EDIT, "Edit the selected tool of this document") } else { (OPEN, "Show the selected tool with its drawing over the whole window. To edit it, add it to the document") };
+        if button_enabled(ui, picked.is_some(), words).on_hover_text(tip).on_disabled_hover_text(PICK_FIRST).clicked() {
+            match &mine {
+                Some(name) => super::list::open_row(state, name),
+                None => {
+                    if let Some(v) = state.tool_library.as_mut() {
+                        v.shelf.whole = Some(Default::default());
+                    }
+                }
+            }
+        }
+        if import_menu(ui, state) {
+            state.import_tool_library_dialog();
+        }
     }
-    if import_menu(ui, state) {
-        state.import_tool_library_dialog();
-    }
+    let mut remove = false;
+    let editor = state.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned);
+    let target = if editing { editor } else { mine.clone() };
+    let blocked = if editing {
+        (target.is_none() || state.library_draft_is_new()).then_some(CLOSE_FIRST)
+    } else {
+        first.or((!document && !own).then_some(SHIPPED))
+    };
     kit_menu(ui, "tool-library-more", MORE, 0.0, |ui| {
         if entry(ui, EXPORT, None) {
             state.export_tool_library_dialog();
         }
-        if entry(ui, super::convert::OPEN, None) {
+        if entry(ui, super::convert::OPEN, busy) {
             state.open_convert();
         }
-        if entry(ui, COMPONENTS, None)
+        if entry(ui, COMPONENTS, busy)
             && let Some(v) = state.tool_library.as_mut()
         {
             v.source = ToolSource::Library;
         }
-        let shut = if picked.is_none() { Some(PICK_FIRST) } else { (!document).then_some(NOT_HERE) };
-        if entry(ui, REMOVE, shut)
-            && let Some(name) = &mine
+        let shut = first.or((!document).then_some(ON_DOCUMENT)).or(no_folder);
+        if entry(ui, SAVE_MINE, shut)
+            && let Some(r) = &picked
         {
-            super::ask_tool_delete(state, name);
+            super::my_tools::copy(state, r, true);
         }
+        remove |= entry(ui, REMOVE, blocked);
         // The menu is open: the job is read once for each of its frames only.
         let none = super::remove_unused::names(state).is_empty().then_some(super::remove_unused::NONE);
         if entry(ui, super::remove_unused::OPEN, none) {
             super::remove_unused::ask(state);
         }
     });
+    if remove {
+        if let Some(why) = blocked {
+            if let Some(v) = state.tool_library.as_mut() {
+                v.shelf.note = Some(why.into());
+            }
+        } else if let Some(name) = target {
+            super::ask_tool_delete(state, &name);
+        } else if let Some(r) = picked.filter(|r| r.mine)
+            && let Some(v) = state.tool_library.as_mut()
+        {
+            v.shelf.remove = Some(r.name);
+        }
+    }
+}
+
+/// Duplicate: a copy in the document, or (Library) in the user's own library.
+pub(super) fn duplicate(ui: &mut Ui, state: &mut State, source: ToolSource, editing: bool) {
+    let picked = super::list::selected(state);
+    let document = source == ToolSource::Document;
+    let drafts = if editing { state.unapplied_drafts() } else { Vec::new() };
+    let dirty = (!drafts.is_empty()).then(|| super::frame::duplicate_dirty(&drafts));
+    let first = picked.is_none().then_some(PICK_FIRST);
+    let shut = first.or(super::my_tools::no_folder(state).filter(|_| !document)).or(dirty.as_deref());
+    let words = if document { "A new tool of this document, copied from the selected one with its holder (one undo step)" } else { "A copy in My tools" };
+    if button_enabled(ui, shut.is_none(), DUPLICATE).on_hover_text(words).on_disabled_hover_text(shut.unwrap_or_default()).clicked()
+        && let Some(r) = &picked
+    {
+        if document {
+            state.pending.push_back(CommandKind::DuplicateTool(r.name.clone()));
+        } else {
+            super::my_tools::copy(state, r, false);
+        }
+    }
 }
 
 /// The ids of the Import… menu's rows.

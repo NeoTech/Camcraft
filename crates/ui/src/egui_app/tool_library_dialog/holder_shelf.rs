@@ -242,6 +242,9 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     let reveal = std::mem::take(&mut v.holders.reveal);
     scope(ui, |ui| {
         library_view::header(ui, "tool-holders", holders::SEARCH, &SOURCES, &mut browse, |_| {});
+        if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
+            solidcraft_ui_kit::status_line(ui, note, solidcraft_ui_kit::StatusTone::Dim);
+        }
         crate::egui_app::issues_card::tool_library_reasons::refusal_word(ui, state);
     });
     let mut now = view(state, &browse);
@@ -300,15 +303,48 @@ fn table(ui: &mut Ui, state: &mut State, browse: &mut Browse, view: &View, parts
     let row = hit.chose.or(hit.assign).and_then(|i| view.groups.iter().flat_map(|g| &g.rows).find(|r| r.index == i));
     if let Some(r) = row {
         pick(state, Some(r.picked()));
-        if let (Some(_), Some(id)) = (hit.assign, &r.mine) {
-            super::component_edit::open(state, id);
+        if hit.assign.is_some() {
+            open(state);
         }
+    }
+}
+
+/// Open the selected holder over the whole window: one of the document in its
+/// form, a shipped one read-only.
+fn open(state: &mut State) {
+    match picked(state) {
+        Some(Picked::Mine(id)) => super::component_edit::open(state, &id),
+        Some(Picked::Shipped(_)) => {
+            if let Some(v) = state.tool_library.as_mut() {
+                v.shelf.whole = Some(Default::default());
+            }
+        }
+        None => {}
+    }
+}
+
+/// Duplicate: `whole`: as the main button of an open shipped holder.
+pub(super) fn duplicate(ui: &mut Ui, state: &mut State, whole: bool) {
+    use super::item_actions::DUPLICATE;
+    // Only a holder with a taper is a component that a copy can start from.
+    let (source, why) = match picked(state) {
+        Some(Picked::Shipped(n)) => (library().iter().any(|r| r.name == n && r.entry.taper.is_some()).then(|| format!("{}holder:{n}", camcraft_app::component_library::BUILTIN_PREFIX)), NO_TAPER),
+        Some(Picked::Mine(id)) => (Some(id), NO_TAPER),
+        None => (None, PICK_FIRST),
+    };
+    let r = if whole { crate::egui_app::layout::kit_primary(ui, source.is_some(), DUPLICATE) } else { button_enabled(ui, source.is_some(), DUPLICATE) };
+    let clicked = r.on_hover_text("A copy in this document that you can edit (one undo step)").on_disabled_hover_text(why).clicked();
+    if whole {
+        scope(ui, |ui| solidcraft_ui_kit::text(ui, if source.is_some() { super::whole::COPY_HOLDER } else { NO_TAPER }, solidcraft_ui_kit::Text::Note("holder-copy")));
+    }
+    if clicked && let Some(id) = source {
+        state.queue_component(ComponentAction::CopyAsUser { id });
     }
 }
 
 /// The footer's left slot: the five item actions.
 pub(super) fn item_actions(ui: &mut Ui, state: &mut State) {
-    use super::item_actions::{DUPLICATE, EDIT, EXPORT, IMPORT, MORE, NEW};
+    use super::item_actions::{EDIT, EXPORT, IMPORT, MORE, NEW};
     let picked = picked(state);
     let first = picked.is_none().then_some(PICK_FIRST);
     let mut ask: Option<ComponentAction> = None;
@@ -318,28 +354,15 @@ pub(super) fn item_actions(ui: &mut Ui, state: &mut State) {
         }
     })
     .on_hover_text("A holder of the machine's taper in this document, that you can edit (one undo step)");
-    // Only a holder with a taper is a component that a copy can start from.
-    let source = match &picked {
-        Some(Picked::Shipped(n)) => library().iter().any(|r| r.name == *n && r.entry.taper.is_some()).then(|| format!("{}holder:{n}", camcraft_app::component_library::BUILTIN_PREFIX)),
-        Some(Picked::Mine(id)) => Some(id.clone()),
-        None => None,
-    };
-    if button_enabled(ui, source.is_some(), DUPLICATE)
-        .on_hover_text("A copy in this document that you can edit (one undo step)")
-        .on_disabled_hover_text(first.unwrap_or(NO_TAPER))
-        .clicked()
-        && let Some(id) = source
-    {
-        ask = Some(ComponentAction::CopyAsUser { id });
-    }
+    duplicate(ui, state, false);
+    let shipped = matches!(picked, Some(Picked::Shipped(_)));
     let mine = match picked {
         Some(Picked::Mine(id)) => Some(id),
         _ => None,
     };
-    if button_enabled(ui, mine.is_some(), EDIT).on_hover_text("Edit the selected holder of this document").on_disabled_hover_text(first.unwrap_or(READ_ONLY)).clicked()
-        && let Some(id) = &mine
-    {
-        super::component_edit::open(state, id);
+    let (words, tip) = if shipped { (super::item_actions::OPEN, "Show the selected holder with its drawing over the whole window") } else { (EDIT, "Edit the selected holder of this document") };
+    if button_enabled(ui, first.is_none(), words).on_hover_text(tip).on_disabled_hover_text(PICK_FIRST).clicked() {
+        open(state);
     }
     kit_menu(ui, "tool-holders-import", IMPORT, 0.0, |ui| {
         if entry(ui, IMPORT_FILE, state.in_browser(crate::browser_files::NEEDS_PICKER)) {
@@ -347,18 +370,24 @@ pub(super) fn item_actions(ui: &mut Ui, state: &mut State) {
         }
     })
     .on_hover_text(holders::IMPORT_HINT);
+    let mut remove = false;
+    let used = mine.as_ref().is_some_and(|id| !camcraft_app::tool_assembly::users_of(&state.world, id).is_empty());
+    let shut = first.or(mine.is_none().then_some(READ_ONLY)).or(used.then_some("A tool uses this holder"));
     kit_menu(ui, "tool-holders-more", MORE, 0.0, |ui| {
         if entry(ui, EXPORT, None) {
             state.export_holders_dialog();
         }
-        let used = mine.as_ref().is_some_and(|id| !camcraft_app::tool_assembly::users_of(&state.world, id).is_empty());
-        let shut = first.or(mine.is_none().then_some(READ_ONLY)).or(used.then_some("A tool uses this holder"));
-        if entry(ui, REMOVE, shut)
-            && let Some(id) = &mine
-        {
-            ask = Some(ComponentAction::DeleteFromDocument { id: id.clone() });
-        }
+        remove |= entry(ui, REMOVE, shut);
     });
+    if remove {
+        if let Some(why) = shut {
+            if let Some(v) = state.tool_library.as_mut() {
+                v.shelf.note = Some(why.into());
+            }
+        } else if let Some(id) = mine {
+            ask = Some(ComponentAction::DeleteFromDocument { id });
+        }
+    }
     if let Some(a) = ask {
         state.queue_component(a);
     }

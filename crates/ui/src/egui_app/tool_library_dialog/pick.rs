@@ -14,22 +14,27 @@ use super::library_diff::{self, Change};
 use crate::egui_app::kit_prompt::{self, Labels, Prompt};
 use crate::state::{CommandKind, ErrorScope, State, ToolRow, ToolSource, ToolUse};
 
-/// Compare the document's tool of this name with the shipped one. A body or a
-/// profile matters here: the new copy would have none.
-pub(super) fn differs(state: &State, name: &str, tool: &Tool) -> bool {
+/// Compare the selected source, never another library's tool with the same name.
+/// A missing body or profile matters here: the new copy would have none.
+pub(super) fn differs(state: &State, name: &str, tool: &Tool, saved: Option<&LibraryTool>) -> bool {
     let w = &state.world;
     let Some(e) = model::find_by_name(w, name) else { return false };
     if model::tool_of(w, &e).as_ref() != Some(tool)
-        || tool_body::body_of(w, &e).is_some()
-        || tool_cutter::cutter_of(w, &e).is_some()
+        || tool_body::body_of(w, &e).as_ref() != saved.and_then(|t| t.body.as_ref())
+        || tool_cutter::cutter_of(w, &e).as_ref() != saved.and_then(|t| t.cutter.as_ref())
     {
         return true;
     }
     // A bare shipped cutter can acquire a holder on this machine.
-    if camcraft_app::machine::of(w).1.is_some_and(|m| m.default_holder.is_some()) {
+    if saved.is_none() && camcraft_app::machine::of(w).1.is_some_and(|m| m.default_holder.is_some()) {
         return true;
     }
-    tool_assembly::assembly_of(w, &e).is_some()
+    let assembly = saved.and_then(|t| t.assembly.as_ref());
+    tool_assembly::assembly_of(w, &e).as_ref() != assembly.map(|a| &a.stack)
+        || assembly.is_some_and(|a| {
+            let table = tool_assembly::components(w);
+            a.rows.iter().any(|(_, row)| !table.contains(row))
+        })
 }
 
 /// A frozen comparison. The document revision is checked again on dispatch.
@@ -39,11 +44,12 @@ pub(crate) struct Choice {
     to: Option<ToolUse>,
     project: Option<String>,
     copy: LibraryTool,
+    mine: bool,
     rows: Vec<Change>,
     note: String,
 }
 
-pub(super) fn choose(state: &mut State, row: ToolRow) {
+pub(in crate::egui_app) fn choose(state: &mut State, row: ToolRow) {
     let Some(v) = state.tool_library.as_ref() else { return };
     let to = v.target.clone();
     if v.source == ToolSource::Catalog && row.differs {
@@ -58,7 +64,11 @@ pub(super) fn choose(state: &mut State, row: ToolRow) {
         return;
     }
     let name = row.name;
-    let add = (!row.in_document).then(|| CommandKind::AddCatalogTool { name: name.clone(), tool: row.tool });
+    let add = (!row.in_document).then(|| if row.mine {
+        CommandKind::AddMyTool(name.clone())
+    } else {
+        CommandKind::AddCatalogTool { name: name.clone(), tool: row.tool }
+    });
     dispatch(state, to, name, add);
 }
 
@@ -69,16 +79,20 @@ fn dispatch(state: &mut State, to: Option<ToolUse>, tool: String, add: Option<Co
     }
 }
 
-fn compare(state: &State, row: ToolRow, to: Option<ToolUse>) -> Result<Choice, String> {
+fn compare(state: &mut State, row: ToolRow, to: Option<ToolUse>) -> Result<Choice, String> {
     let name = row.name;
-    let mut copy = LibraryTool::bare(&name, row.tool);
+    let mut copy = if row.mine {
+        state.tool_list.mine.tools().iter().find(|t| t.name == name).cloned().ok_or("Read My tools again.")?
+    } else {
+        LibraryTool::bare(&name, row.tool)
+    };
     let w = &state.world;
     let e = model::find_by_name(w, &name).ok_or("The document changed. Choose the tool again.")?;
     copy.name = (2..=9999).map(|k| format!("{name} ({k})")).find(|n| model::name_is_free(w, n)).ok_or("No free name for a copy.")?;
     let mut note = format!("Add the library tool as {}. The original stays as it is.", copy.name);
     let Some(here) = model::tool_of(w, &e) else {
         note = format!("Another item is called {name}. {note}");
-        return Ok(Choice { at: state.doc_version, to, project: None, copy, rows: Vec::new(), note });
+        return Ok(Choice { at: state.doc_version, to, project: None, copy, mine: row.mine, rows: Vec::new(), note });
     };
     let u = state.units();
     let mut rows = library_diff::changes(&here, &copy.tool, u);
@@ -96,7 +110,7 @@ fn compare(state: &State, row: ToolRow, to: Option<ToolUse>) -> Result<Choice, S
         words
     };
     let mut right = holder(copy.body.as_ref(), &copy.tool);
-    if let Ok(mut add) = AddTool::with_holder(w, &copy.name, copy.tool.clone(), HolderPick::MachineDefault) {
+    if !row.mine && let Ok(mut add) = AddTool::with_holder(w, &copy.name, copy.tool.clone(), HolderPick::MachineDefault) {
         if let Some(r) = add.holder_reference() {
             right = format!("{} · gauge {} · stick-out {} mm (machine default)", r.entry, r.gauge_len, r.projection);
         } else if let Some(why) = add.note() {
@@ -124,7 +138,7 @@ fn compare(state: &State, row: ToolRow, to: Option<ToolUse>) -> Result<Choice, S
     if to.is_some() && !fits {
         note.push_str(" The project tool is the wrong type for this operation.");
     }
-    Ok(Choice { at: state.doc_version, to, project: fits.then_some(name), copy, rows, note })
+    Ok(Choice { at: state.doc_version, to, project: fits.then_some(name), copy, mine: row.mine, rows, note })
 }
 
 fn profile(p: Option<&SpunProfile>) -> String {
@@ -143,7 +157,7 @@ pub(super) fn confirm(ctx: &egui::Context, state: &mut State) {
     let labels = Labels { ok: "Add library tool", left: c.project.as_ref().map(|_| "Use project tool"), cancel: "Cancel" };
     let keys = kit_prompt::takes_keys(state, Prompt::CutRecipe);
     let answer = kit_prompt::ask(ctx, Id::unique("choose-cutter"), ("settings", "Same name, different tools", Tone::Info), &labels, keys, |ui| {
-        library_diff::table(ui, &c.rows, "Shipped");
+        library_diff::table(ui, &c.rows, if c.mine { "My tools" } else { "Shipped" });
         kit_prompt::message(ui, &c.note);
     });
     match answer {
@@ -154,7 +168,11 @@ pub(super) fn confirm(ctx: &egui::Context, state: &mut State) {
         }
         Some(Action::Ok) => {
             let name = c.copy.name.clone();
-            let add = CommandKind::AddCatalogTool { name: name.clone(), tool: c.copy.tool };
+            let add = if c.mine {
+                CommandKind::AddLibraryCopy(Box::new(c.copy))
+            } else {
+                CommandKind::AddCatalogTool { name: name.clone(), tool: c.copy.tool }
+            };
             dispatch(state, c.to, name, Some(add));
         }
         Some(Action::Apply) => {

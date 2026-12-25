@@ -1,6 +1,6 @@
 //! Flow v2 slice 34a: the detail card of the Tool library's list pages: the
 //! selected tool's name, one about line, one verdict line, then Geometry,
-//! Cutting data and "In this document" as value rows, with the side view to
+//! Holder (#7024), Cutting data and "In this document" as value rows, with the side view to
 //! scale at the right. The verdict names what was compared (the machine kind)
 //! and says no more: no line says that a tool is long enough or free of
 //! collision (D33). The card reads the tool and queues nothing.
@@ -27,18 +27,25 @@ pub(crate) const NOTHING: &str = "Select a tool to see its sizes.";
 pub(crate) const TO_SCALE: &str = "Side view, to scale";
 /// What "In this document" says for a tool that the document lacks.
 pub(crate) const NOT_YET: &str = "Not in the document yet";
+/// What stands in the place of a drawing that cannot be made.
+pub(super) const NO_DRAWING: &str = "Tool drawing unavailable. Refresh the list.";
 /// The width of the drawing, and the least card that has room for it.
 const DRAWING_W: f32 = 170.0;
 const WITH_DRAWING: f32 = 400.0;
 
 /// Draw the card for `row`.
 pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, row: Option<&ToolRow>) {
-    library_view::card::detail(ui, "tools-detail", None, |ui| match row {
+    let id = row.filter(|_| source == ToolSource::Catalog).map(|r| super::my_tools::star_id(&r.name, r.mine));
+    let star = id.as_ref().map(|id| state.session_prefs.library.tool_is_favorite(id));
+    let clicked = library_view::card::detail(ui, "tools-detail", star, |ui| match row {
         None => {
             text(ui, NOTHING, Text::Note("tools-nothing"));
         }
         Some(r) => content(ui, state, source, r),
     });
+    if clicked && let Some(id) = id {
+        super::my_tools::toggle(state, &id);
+    }
 }
 
 fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
@@ -54,24 +61,16 @@ fn content(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
     let bottom = ui
         .allocate_ui(vec2(facts_w, 0.0), |ui| {
             ui.set_width(facts_w);
-            geometry(ui, r, u);
-            holder(ui, source, r, u);
-            // A fact, not a mark (D33): such a tool can be used.
-            if let Some(depth) = state.tool_use_depth().filter(|d| *d > r.tool.flute_len + 1e-6) {
-                text(ui, &flute_line(r.tool.flute_len, depth, u), Text::Note("tool-flutes"));
-            }
-            cutting(ui, r, u);
-            if source == ToolSource::Catalog && r.differs {
-                text(ui, "A different tool has this name in the document. Compare the two before choosing.", Text::Note("tool-clash"));
-            } else {
-                in_document(ui, state, r);
-            }
+            sizes(ui, state, source, r);
         })
         .response
         .rect
         .bottom();
     if drawing {
-        let m = model::stored(state, &r.name, &r.tool, source == ToolSource::Document);
+        let Some(m) = model::stored(state, r, source) else {
+            text(ui, NO_DRAWING, Text::Note("tool-drawing-missing"));
+            return;
+        };
         let height = (ui.clip_rect().bottom() - room.top() - t.space_24).clamp(160.0, 300.0);
         let at = egui::Rect::from_min_size(egui::pos2(room.right() - DRAWING_W, room.top()), vec2(DRAWING_W, height + t.space_24));
         library_view::place(ui, "tool-card-drawing", at, |ui| {
@@ -89,9 +88,34 @@ pub(crate) fn flute_line(flutes: f64, depth: f64, u: Unit) -> String {
     format!("flutes {}, the cut is {} deep: the shank goes into the cut", size(flutes, u), size(depth, u))
 }
 
+/// The verdict and the sizes, without the name and the drawing.
+pub(super) fn facts(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
+    verdict(ui, state, r);
+    sizes(ui, state, source, r);
+}
+
+fn sizes(ui: &mut Ui, state: &State, source: ToolSource, r: &ToolRow) {
+    let u = state.units();
+    geometry(ui, r, u);
+    holder(ui, source, r, u);
+    // A fact, not a mark (D33): such a tool can be used.
+    if let Some(depth) = state.tool_use_depth().filter(|d| *d > r.tool.flute_len + 1e-6) {
+        text(ui, &flute_line(r.tool.flute_len, depth, u), Text::Note("tool-flutes"));
+    }
+    cutting(ui, r, u);
+    if source == ToolSource::Catalog && r.differs {
+        text(ui, "A different tool has this name in the document. Compare the two before choosing.", Text::Note("tool-clash"));
+    } else {
+        in_document(ui, state, r);
+    }
+}
 /// "source · kind · unit · vendor".
-fn about(source: ToolSource, r: &ToolRow, u: Unit) -> String {
-    let from = if source == ToolSource::Document { "In project" } else { "Shipped" };
+pub(super) fn about(source: ToolSource, r: &ToolRow, u: Unit) -> String {
+    let from = match (source, r.mine) {
+        (ToolSource::Document, _) => "In project",
+        (_, true) => "My tools",
+        (_, false) => "Shipped",
+    };
     let vendor = r.tool.catalog.vendor.clone().filter(|v| !v.trim().is_empty());
     [Some(from.to_owned()), Some(kind_name(r.tool.kind).to_owned()), Some(u.suffix().to_owned()), vendor].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
@@ -140,11 +164,12 @@ fn geometry(ui: &mut Ui, r: &ToolRow, u: Unit) {
     });
 }
 
-/// #7024: the holder of a tool of the document. A library holder, a drawn
-/// profile, another body and no holder each say what they are, and the line
-/// under them says what the collision checks read. A shipped tool states none.
+/// #7024: the holder of a tool of the document or of My tools. A library
+/// holder, a drawn profile, another body and no holder each say what they are,
+/// and the line under them says what the collision checks read. A shipped tool
+/// states no holder.
 fn holder(ui: &mut Ui, source: ToolSource, r: &ToolRow, u: Unit) {
-    if source != ToolSource::Document {
+    if source == ToolSource::Catalog && !r.mine {
         return;
     }
     let [(name, checks), (gauge, why)] = super::list::holder_words(r, u);
@@ -178,7 +203,7 @@ fn in_document(ui: &mut Ui, state: &State, r: &ToolRow) {
             return;
         }
         let number = r.number.map_or_else(|| "none".to_owned(), |n| format!("T{n}"));
-        value_row(ui, "Number", &number);
+        value_row(ui, "Document number", &number);
         let used = users(state, &r.name);
         value_row(ui, "Used by", &if used.is_empty() { "no operation".to_owned() } else { used.join(", ") });
     });

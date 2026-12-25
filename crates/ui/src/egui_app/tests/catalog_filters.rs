@@ -7,6 +7,7 @@
 use egui::accesskit::Role;
 use super::*;
 
+mod my_tools;
 mod shelf;
 mod tool_use;
 mod unused;

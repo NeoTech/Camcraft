@@ -65,14 +65,3 @@ pub fn of(world: &World) -> Vec<Carrier> {
     out.retain(|c| !c.tools.is_empty());
     out
 }
-
-/// The tools of the document that no operation uses: a group of their own.
-#[must_use]
-pub fn unused(world: &World) -> Vec<String> {
-    let carriers = of(world);
-    model::named_entities(world)
-        .into_iter()
-        .filter(|(n, e)| model::is_tool(world, e) && !carriers.iter().any(|c| c.tools.contains(n)))
-        .map(|(n, _)| n)
-        .collect()
-}
