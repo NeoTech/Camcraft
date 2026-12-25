@@ -13,7 +13,7 @@ use std::path::Path;
 
 /// Generate, verify and post what the client holds. The two doors must
 /// agree. The answer of verify, and the refusal of the post.
-fn doors(c: &mut Client, dir: &Path) -> (Value, Option<String>) {
+pub(super) fn doors(c: &mut Client, dir: &Path) -> (Value, Option<String>) {
     c.ok("generate", json!({}));
     let verify = c.ok("verify", json!({}));
     let nc = dir.join("out.nc");
@@ -24,7 +24,7 @@ fn doors(c: &mut Client, dir: &Path) -> (Value, Option<String>) {
 }
 
 /// Exactly one blocking finding holds `text`, with the gate kind `kind`.
-fn named(verify: &Value, kind: &str, text: &str) {
+pub(super) fn named(verify: &Value, kind: &str, text: &str) {
     let all = verify["findings"].as_array().expect("findings");
     let hits: Vec<&Value> = all.iter().filter(|f| f["message"].as_str().is_some_and(|m| m.contains(text))).collect();
     assert_eq!(hits.len(), 1, "{text}: {all:#?}");

@@ -17,7 +17,7 @@ fn detected_now(world: &World) -> Vec<Hole> {
 }
 
 /// Each stored hole is on a hole of the part, and none is counted twice.
-fn on_the_part(world: &World) {
+pub(super) fn on_the_part(world: &World) {
     let mut found = detected_now(world);
     let stored = drill_holes(world);
     assert_eq!(stored.len(), 2);

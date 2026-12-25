@@ -80,11 +80,11 @@ mod op_source;
 mod stock_axis_rows;
 // pub: M13.4's ColorVision layer - the viewport, the traced stock and
 // the overlay lines read the palette; `cvd` is its maths.
-pub mod colorvision;
+pub mod colorvision; mod colorvision_ground;
 pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;
-mod post_dialog_tabs;
+pub(crate) mod post_dialog_tabs;
 pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_options;
 mod post_pick;

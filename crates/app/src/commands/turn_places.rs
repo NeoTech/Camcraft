@@ -13,6 +13,10 @@ use crate::setup_align::{alignment, compose, inverse};
 use crate::sketch_model::source_profiles;
 use crate::{model, setup, sketch};
 
+mod bodies;
+pub use bodies::LOOSE;
+pub(crate) use bodies::BodyMoves;
+use bodies::Part;
 mod holes;
 pub use holes::{CHECK, REPICK};
 mod pattern;
@@ -32,6 +36,11 @@ mod tests;
 pub struct Places {
     /// `None`: a DXF profile with no face to lie on.
     pose: Option<Location>,
+    /// The part of these places. A tag before the paste changes what the
+    /// stock shows.
+    part: Part,
+    /// Where each body lay that the operation can cut.
+    lay: bodies::Lay,
     holes: holes::Recognised,
 }
 
@@ -63,10 +72,10 @@ impl Frame {
 }
 
 /// Where the source of the operation lies in its [`Frame`].
-fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Option<Location> {
+fn pose(world: &World, op: &Operation, setup: Option<&str>, part: &Part) -> Option<Location> {
     match Frame::of(world, op) {
-        Frame::Document => Some(part_pose(world, op, setup, Location::default())),
-        Frame::Setup => Some(part_pose(world, op, setup, alignment(world, setup).unwrap_or_default())),
+        Frame::Document => Some(part_pose(world, part, Location::default())),
+        Frame::Setup => Some(part_pose(world, part, alignment(world, setup).unwrap_or_default())),
         Frame::Stock => {
             let profiles = source_profiles(world, &op.src);
             sketch::find(world, profiles.first()?).and_then(|(e, _)| sketch::world_pose(world, &e))
@@ -74,44 +83,43 @@ fn pose(world: &World, op: &Operation, setup: Option<&str>) -> Option<Location> 
     }
 }
 
-fn part_pose(world: &World, op: &Operation, setup: Option<&str>, a: Location) -> Location {
-    let name = match &op.src {
-        SrcRef::Entity(n) => n,
-        SrcRef::Selection(items) => match items.first() {
-            Some(first) if items.iter().all(|i| i.entity == first.entity) => &first.entity,
-            _ => return a,
-        },
-        SrcRef::Stock => {
-            let stock = setup::stock_entity_name(world, setup);
-            if let Some(crate::stock::StockShape::FromModel { source }) =
-                model::find_by_name(world, &stock).and_then(|e| model::stock_def_of(world, &e))
-            {
-                return model::find_by_name(world, &source).and_then(|e| model::transform_of(world, &e)).map_or(a, |p| compose(a, p));
-            }
-            let mut parts = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e));
-            return match (parts.next(), parts.next()) {
-                (Some((_, e)), None) => model::transform_of(world, &e).map_or(a, |p| compose(a, p)),
-                _ => a,
-            };
-        }
-    };
+fn part_pose(world: &World, part: &Part, a: Location) -> Location {
+    let Part::One(name) = part else { return a };
     model::find_by_name(world, name).and_then(|e| model::transform_of(world, &e)).map_or(a, |p| compose(a, p))
 }
 
 impl Places {
     #[must_use]
     pub fn copy(world: &World, op: &Operation) -> Self {
-        Self { pose: pose(world, op, op.setup.as_deref()), holes: holes::Recognised::of(world, op) }
+        let setup = op.setup.as_deref();
+        let part = bodies::part_of(world, op, setup);
+        Self { pose: pose(world, op, setup, &part), part, lay: bodies::Lay::of(world, op), holes: holes::Recognised::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
-        let target = pose(world, op, op.setup.as_deref());
+        let part = bodies::part_now(world, op, &self.part);
+        // A body moved since the copy, or the operation goes to another one
+        // that nothing names: no list of fields says what went along.
+        let asks = self.lay.moved(world) || self.lay.differs(world, op, &self.part, &part);
+        // A profile rides its stock: that needs no part.
+        if asks && matches!(part, Part::Unknown(_)) && Frame::of(world, op) != Frame::Stock {
+            bodies::ask(notes);
+            return Ok(());
+        }
+        let target = pose(world, op, op.setup.as_deref(), &part);
         if self.pose != target {
+            if bodies::on_stock_of_fixture(world, op, &part) {
+                bodies::ask(notes);
+                return Ok(());
+            }
             let ride = target.zip(self.pose).map(|(to, from)| compose(to, inverse(from))).ok_or(NO_FACE);
             if let Some(delta) = ridden(op, Some(ride)).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? {
                 carry(name, op, notes, delta, &self.holes)?;
             }
+        }
+        if asks {
+            bodies::ask(notes);
         }
         Ok(())
     }
@@ -170,7 +178,7 @@ impl Changes {
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, false)
+        }, |_| false, false)
     }
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
@@ -178,9 +186,19 @@ impl Changes {
             return Ok(Self(Vec::new(), Vec::new()));
         }
         let delta = compose(new, inverse(old));
-        let stock_moves = |n: &str| ride(n).is_some();
         let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
-        let folders = if fixture { Vec::new() } else { pattern::folders(world, None, delta) };
+        let loose = if fixture { bodies::stocks_of(world, name) } else { Vec::new() };
+        let stock_moves = |n: &str| ride(n).is_some();
+        let follows = |op: &Operation| match &op.src {
+            SrcRef::Entity(n) => n == name || stock_moves(n),
+            SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
+            SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
+        };
+        // A vise or a plate that no operation cuts turns under no pattern
+        // folder. Each other body can be a part: its operation can be on the
+        // clipboard now, and come back to the folder.
+        let cut = || setup::operation_order(world).iter().filter_map(|(_, e)| model::operation_of(world, e)).any(|op| follows(&op));
+        let folders = if fixture && bodies::is_workholding(world, name) && !cut() { Vec::new() } else { pattern::folders(world, None, delta) };
         Self::collect(world, folders, |op| {
             // A profile goes where its stock goes. A square stock that is
             // fitted again moves with no turn, so read its own face.
@@ -188,28 +206,34 @@ impl Changes {
             if frame == Frame::Stock {
                 return ridden(op, ride(&setup::stock_entity_name(world, op.setup.as_deref())));
             }
-            let follows = match &op.src {
-                SrcRef::Entity(n) => n == name || stock_moves(n),
-                SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
-                SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
-            };
-            // The move is stated in the document, as a tilted plane is.
-            let a = if frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
-            Ok(follows.then(|| compose(a, compose(delta, inverse(a)))))
-        }, true)
+            // The move is stated in the document, as a tilted plane is. An
+            // alignment turns no fixture (`setup_align::pose_in`).
+            let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
+            Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
+        }, |op| fixture && bodies::cuts(world, op, name, &loose), true)
     }
 
-    fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, single_move: bool) -> Result<Self, CommandError> {
+    fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
-            let Some(delta) = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? else { continue };
+            let delta = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))?;
+            let asks = asks(&op);
+            if delta.is_none() && !asks {
+                continue;
+            }
             let meta = model::operation_meta_of(world, &e);
             let mut next = State(op.clone(), meta.clone());
-            carry(&name, &mut next.0, &mut next.1.needs_review, delta, &holes::Recognised::of(world, &op))?;
+            if let Some(delta) = delta {
+                carry(&name, &mut next.0, &mut next.1.needs_review, delta, &holes::Recognised::of(world, &op))?;
+            }
             let prev = State(op, meta);
+            let carried = prev != next;
+            if asks {
+                bodies::ask(&mut next.1.needs_review);
+            }
             if prev != next {
-                if single_move && let SrcRef::Selection(items) = &prev.0.src
+                if carried && single_move && let SrcRef::Selection(items) = &prev.0.src
                     && items.windows(2).any(|pair| pair[0].entity != pair[1].entity)
                     && source_profiles(world, &prev.0.src).is_empty()
                 {

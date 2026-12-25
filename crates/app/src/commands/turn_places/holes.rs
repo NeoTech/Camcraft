@@ -3,6 +3,7 @@
 
 use flecs_ecs::prelude::World;
 
+use super::bodies;
 use super::{Location, OpParams, Operation, Point2, Point3, transform_point, vertical};
 use crate::drilling::{CrossHole, Hole};
 use crate::{model, operation, setup, setup_align};
@@ -143,9 +144,45 @@ pub(super) fn stated(params: &OpParams) -> bool {
 /// followed each turn, or the user checked them. An older version drops the
 /// key at its next save, so a turn in that version is found again.
 pub(crate) fn follows(world: &World, op: &Operation, notes: &[String]) -> bool {
-    setup_align::alignment(world, op.setup.as_deref()).is_some()
-        && super::stores_places(&op.params)
+    (in_turned_setup(world, op) || !on_moved_part(world, op).is_empty())
         && !notes.iter().any(|s| s == CHECK || s == REPICK)
+}
+
+fn in_turned_setup(world: &World, op: &Operation) -> bool {
+    setup_align::alignment(world, op.setup.as_deref()).is_some() && super::stores_places(&op.params)
+}
+
+/// The bodies that can be the part of an operation with holes, when one of
+/// them does not lie as it was imported (#8605): an older version moved it and
+/// left the holes behind.
+fn on_moved_part(world: &World, op: &Operation) -> Vec<String> {
+    // The holes of a DXF profile are on the profile, which rides the stock.
+    if !stated(&op.params) || !super::source_profiles(world, &op.src).is_empty() {
+        return Vec::new();
+    }
+    let names = bodies::can_cut(world, op);
+    let moved = |n: &String| {
+        let e = model::find_by_name(world, n).filter(|e| model::is_model(world, e));
+        e.and_then(|e| model::transform_of(world, &e)).is_some_and(|at| at != Location::default())
+    };
+    if names.iter().any(moved) { names } else { Vec::new() }
+}
+
+/// A hole of a different size or height at the same centre is not the hole that
+/// the operation drilled.
+fn same_hole(a: &Hole, b: &Hole) -> bool {
+    [(a.radius, b.radius), (a.entry_z, b.entry_z), (a.floor_z, b.floor_z)].iter().all(|(a, b)| (a - b).abs() <= 1e-6)
+}
+
+/// Whether each hole of the operation is on a hole of that part. A file says
+/// nothing of a move that an older version made, and this shows it.
+fn on_its_holes(world: &World, op: &Operation) -> bool {
+    let parts = on_moved_part(world, op);
+    parts.is_empty() || parts.into_iter().any(|part| {
+        let of_part = Operation { src: crate::operation::SrcRef::Entity(part), ..op.clone() };
+        let found = Recognised::of(world, &of_part);
+        found.matches(&op.params) && list(&op.params).iter().all(|h| found.at(h).is_some_and(|m| same_hole(m, h)))
+    })
 }
 
 /// No previous alignment survives in an older file, and a list can name a
@@ -153,15 +190,23 @@ pub(crate) fn follows(world: &World, op: &Operation, notes: &[String]) -> bool {
 /// turned setup that stores places, and does not state that they follow,
 /// waits for one review. Runs after all the models and setups have loaded.
 pub(crate) fn check_loaded(world: &World, followed: &std::collections::HashSet<String>) {
+    let mut left_behind = std::collections::HashSet::new();
     for (name, e) in setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else { continue };
         let mut meta = model::operation_meta_of(world, &e);
-        if !followed.contains(&name) && follows(world, &op, &meta.needs_review) {
+        if followed.contains(&name) || !follows(world, &op, &meta.needs_review) {
+            continue;
+        }
+        let off = !on_its_holes(world, &op);
+        if off || in_turned_setup(world, &op) {
             meta.needs_review.insert(0, CHECK.to_owned());
             e.entity_view(world).set(meta);
         }
+        if off {
+            left_behind.insert(name);
+        }
     }
-    super::pattern::check_loaded(world, followed);
+    super::pattern::check_loaded(world, followed, &left_behind);
 }
 
 /// Only a replacement list, including clearing the list, can repair a

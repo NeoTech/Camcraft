@@ -200,3 +200,56 @@ fn the_footer_apply_writes_the_stack() {
     assert_eq!(done(&h), before + 1, "one undo step");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The same holder at another stick-out, applied and undone: the draft follows the
+/// document, so leaving writes nothing. The collision check reads that number.
+#[test]
+fn an_undone_stick_out_stays_undone_when_the_editor_closes() {
+    let mut h = window();
+    pick(&mut h, "BT30 ER20");
+    click_window_button(&mut h, APPLY);
+    h.run_steps(2);
+    holder(&mut h).projection = 70.0;
+    h.run_steps(2);
+    click_window_button(&mut h, APPLY);
+    h.run_steps(2);
+    assert_eq!(reference(&h, TOOL), Some(HolderRef { projection: 70.0, ..bt30() }));
+    undo(&mut h);
+    assert_eq!(reference(&h, TOOL), Some(bt30()));
+    assert_eq!((holder(&mut h).projection, h.state().state.unapplied_drafts()), (55.0, Vec::new()), "the draft shows what the tool has");
+    click_window_button(&mut h, CANCEL);
+    h.run_steps(3);
+    assert_eq!((reference(&h, TOOL), open_tool(&h)), (Some(bt30()), None));
+}
+
+/// #8715: the flute length and the stick-out change in one Apply, over a holder that the tool
+/// has. The editor shows the stick-out of the document after the Apply and after the Undo, and
+/// lists no holder as unapplied (before: 57 mm for 70, and 55 mm for 62, and one more Apply
+/// would have written that number). A matrix of the two changes: both (a longer and a shorter
+/// flute), the stick-out alone, and a stick-out that is the new flute plus the shank. A change of
+/// the tool length alone, with the stick-out left as it was, still seeds the draft again and lists
+/// the holder as unapplied, as designed (#3895: `tool_library_assembly`).
+#[test]
+fn a_flute_and_a_stick_out_change_in_one_apply_show_what_the_tool_has() {
+    for (flute_by, stick_to) in [(2.0, 70.0), (0.0, 70.0), (-2.0, 70.0), (2.0, 57.0)] {
+        let mut h = window();
+        pick(&mut h, "BT30 ER20");
+        holder(&mut h).projection = 62.0;
+        click_window_button(&mut h, APPLY);
+        h.run_steps(2);
+        let stick = |h: &H| reference(h, TOOL).map(|r| r.projection);
+        assert_eq!(stick(&h), Some(62.0), "the tool starts in the holder at 62 mm");
+        let flute = super::tool_library_editor::tool(&h, TOOL).flute_len;
+        super::tool_library_editor::draft(&mut h).flute_len = flute + flute_by;
+        holder(&mut h).projection = stick_to;
+        h.run_steps(2);
+        click_window_button(&mut h, APPLY);
+        h.run_steps(2);
+        let case = format!("flute {flute_by:+}, stick-out {stick_to}");
+        assert_eq!(stick(&h), Some(stick_to), "{case}: the document has the stick-out");
+        assert_eq!((holder(&mut h).projection, h.state().state.unapplied_drafts()), (stick_to, Vec::new()), "{case}: the editor shows it and lists nothing");
+        undo(&mut h);
+        let back = stick(&h).expect("the holder stays");
+        assert_eq!((holder(&mut h).projection, h.state().state.unapplied_drafts()), (back, Vec::new()), "{case}: after Undo the editor shows the document's {back} mm and lists nothing");
+    }
+}

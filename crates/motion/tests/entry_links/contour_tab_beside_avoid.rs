@@ -19,17 +19,17 @@ use camcraft_motion::path_picks::PathPicks;
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
-const TOP: f64 = 36.5;
-const BOTTOM: f64 = 21.5;
+pub(super) const TOP: f64 = 36.5;
+pub(super) const BOTTOM: f64 = 21.5;
 const TAB_TOP: f64 = 27.5;
-const R: f64 = 3.0;
+pub(super) const R: f64 = 3.0;
 
-fn region() -> Region {
+pub(super) fn region() -> Region {
     let square = [(0.0, 0.0), (60.0, 0.0), (60.0, 60.0), (0.0, 60.0)].map(|(x, y)| Point2::new(x, y));
     Region::new(vec![Loop::new(square.to_vec()).unwrap()]).unwrap()
 }
 
-fn params() -> ContourParams {
+pub(super) fn params() -> ContourParams {
     ContourParams {
         tool_diameter: 2.0 * R,
         stock_to_leave: 0.0,
@@ -59,14 +59,14 @@ fn params() -> ContourParams {
 }
 
 /// The item of the issue: one triangle beside the wall at Y60, up to `top`.
-fn item(corners: [(f64, f64); 3], top: f64) -> AvoidSpec {
+pub(super) fn item(corners: [(f64, f64); 3], top: f64) -> AvoidSpec {
     let [a, b, c] = corners;
     let tri = Triangle::new(Point3::new(a.0, a.1, 22.0), Point3::new(b.0, b.1, 22.0), Point3::new(c.0, c.1, top));
     let cutter = Cutter::flat(&ToolGeom { radius: R, nose_radius: 0.0, flute_len: 25.0, shank_radius: R, shank_len: 30.0, holder_radius: 14.0, holder_len: 20.0 });
     AvoidSpec { items: vec![AvoidItem { label: "clamp".into(), tris: vec![tri], edges: vec![] }], cutter, clearance: 1.0 }
 }
 
-const BESIDE_TOP: [(f64, f64); 3] = [(20.0, 67.0), (40.0, 67.0), (30.0, 74.0)];
+pub(super) const BESIDE_TOP: [(f64, f64); 3] = [(20.0, 67.0), (40.0, 67.0), (30.0, 74.0)];
 
 /// Points 1 mm outside the wall, each 0.25 mm along the four sides.
 fn beside_the_wall() -> Vec<Point2> {

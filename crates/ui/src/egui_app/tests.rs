@@ -410,6 +410,7 @@ mod browser_kit_menus;
 // library window is the tools' one door (open, edit, delete).
 mod browser_tool_rows;
 mod model_groups;
+mod model_group_transform;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
 mod file_drop;
@@ -5342,6 +5343,8 @@ mod kit_windows;
 mod chord_row;
 mod post_picker;
 mod stepdown_row;
+// #5447: before/after evidence of the tool library editor's Details tab.
+mod tool_editor_shots;
 mod holder_tilt_row;
 mod post_offer;
 mod op_missing_setup;

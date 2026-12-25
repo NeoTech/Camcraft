@@ -47,7 +47,7 @@ const OVER: wgpu::BlendState = wgpu::BlendState {
 /// A translucent sheet in the plane of a model face (the stock's top after a
 /// Face, the fill of a height plane) wins the tie by a small bias, else the
 /// two flicker in patches: their triangles are not the same.
-const ON_MODEL: wgpu::DepthBiasState = wgpu::DepthBiasState { constant: -16, slope_scale: -1.0, clamp: 0.0 };
+const ON_MODEL: wgpu::DepthBiasState = wgpu::DepthBiasState { constant: -4, slope_scale: -1.0, clamp: 0.0 };
 
 /// What differs between the viewport's pipelines.
 struct Spec {

@@ -178,10 +178,11 @@ pub(super) fn emit_band(
             // The vertical lead-in's top (M11.3 C): a dive at the lead's
             // start stops this high and the lead descends along itself.
             let lead_top = if ap.lead_height > 0.0 && !lead.is_empty() { z + ap.lead_height } else { z };
-            if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i))) {
-                // Stayed down: the tool stands on the seam at the level
-                // above (back from its lead-out); descend on the ring.
-                push_stay(b, s, &poly, &walk, zp, z, p, &legal, lead_notes);
+            // Stayed down: the tool stands on the seam at the level
+            // above (back from its lead-out); descend on the ring.
+            if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i)))
+                && push_stay(b, s, &poly, &walk, zp, z, p, &legal, lead_notes)
+            {
                 first_entry = false;
                 push_segs(b, &walk, z, p.feed);
                 push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);

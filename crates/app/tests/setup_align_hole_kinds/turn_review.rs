@@ -241,3 +241,63 @@ fn a_review_of_a_slanted_direction_survives_each_save() {
         }
     }
 }
+
+/// Each new turn deletes the stored review, also when the way back ends in
+/// the state that was reviewed.
+#[test]
+fn a_turn_and_the_way_back_ask_again() {
+    let (world, mut h, _) = patterned(2);
+    turn(&world, &mut h, 90.0);
+    review(&world, &mut h);
+    turn(&world, &mut h, 180.0);
+    turn(&world, &mut h, 90.0);
+    assert_eq!(notes(&world, "Cut"), [DIRECTION], "each new turn deletes the stored review");
+}
+
+/// A member on the stock: the stored state does not have the turn of the part.
+#[test]
+fn a_stock_member_asks_when_the_part_turns_after_the_review() {
+    let (world, mut h, folder) = patterned(2);
+    let mill = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, "EM-0600-4FL", mill).expect("add tool"));
+    h.execute(&world, CreateOperation::new(&world, "C", "EM-0600-4FL", SrcRef::Stock, contour_params()).unwrap_or_else(|e| panic!("{e}")));
+    regroup(&world, &mut h, &folder, &["C"]);
+    turn(&world, &mut h, 90.0);
+    h.execute(&world, MarkOperationReviewed::new(&world, "C").expect("reviewed"));
+    assert!(notes(&world, "C").is_empty());
+    let rot = setup_align::rotation_from_angles([0.0, 0.0, 180.0]).expect("turn");
+    h.execute(&world, MoveModel::new(&world, "part", Location { rot, ..Default::default() }).expect("the part turns"));
+    assert_eq!(notes(&world, "C"), [DIRECTION]);
+}
+
+/// A damaged file: a stored review whose rotation is all zeros is no review.
+/// It read as "no turn" against each state of the part.
+#[test]
+fn a_stored_review_with_no_rotation_in_it_asks_again() {
+    let (world, mut h, _) = patterned(2);
+    turn(&world, &mut h, 90.0);
+    review(&world, &mut h);
+    let text = save_text(&world).unwrap();
+    for (what, count) in [("", 0), ("/rot", 1), ("/members/0/sources/0/0", 1)] {
+        let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mut hits = 0;
+        zero(&mut doc, what, &mut hits);
+        assert_eq!(hits, count, "{what}");
+        let read = new_world();
+        open(&read, &doc.to_string()).unwrap();
+        assert_eq!(notes(&read, "Cut").is_empty(), count == 0, "{what}");
+    }
+}
+
+/// Write zeros at `at` in each stored review of the file.
+fn zero(v: &mut serde_json::Value, at: &str, hits: &mut usize) {
+    if let Some(rot) = v.get_mut("reviewed").filter(|_| !at.is_empty()).and_then(|r| r.pointer_mut(at)) {
+        *rot = serde_json::json!([0.0, 0.0, 0.0, 0.0]);
+        *hits += 1;
+    }
+    match v {
+        serde_json::Value::Object(map) => map.values_mut().for_each(|v| zero(v, at, hits)),
+        serde_json::Value::Array(all) => all.iter_mut().for_each(|v| zero(v, at, hits)),
+        _ => {}
+    }
+}

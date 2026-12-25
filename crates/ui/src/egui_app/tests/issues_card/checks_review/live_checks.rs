@@ -84,6 +84,11 @@ fn a_live_fixture_first_traverse_fails_the_fixture_check_and_a_lowered_clamp_pas
     let e = model::find_by_name(&state.world, "Face1").expect("op");
     let cached = model::toolpath_of(&state.world, &e).expect("path").warnings;
     assert!(cached.iter().any(|x| matches!(x, camcraft_app::verify::Warning::FirstTraverseLow { fixture: true, .. })), "{cached:?}");
+    // The move asks for a check of the face (#8605); the user confirms it.
+    assert_eq!(model::operation_meta_of(&state.world, &e).needs_review, [camcraft_app::commands::turn_places::LOOSE]);
+    let confirm = camcraft_app::commands::MarkOperationReviewed::new(&state.world, "Face1").expect("a review waits");
+    state.history.execute(&state.world, confirm);
+    state.doc_version += 1;
     let (_, fixture, word) = verdicts(&state);
     assert_eq!(fixture, Verdict::Passed);
     assert_ne!(word, Word::PostRefused);

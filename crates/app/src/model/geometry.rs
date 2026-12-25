@@ -38,9 +38,6 @@ pub fn features_of(world: &World, entity: &Entity) -> Option<std::sync::Arc<Feat
     Some(features_of_shared(&tris))
 }
 
-/// How many live meshes [`features_of_shared`] remembers.
-const SHARED_CAP: usize = 32;
-
 /// One allocation-keyed entry: the mesh (weak) and its features.
 type SharedEntry = (std::sync::Weak<[Triangle]>, std::sync::Arc<Features>);
 
@@ -80,14 +77,20 @@ pub fn features_of_shared(tris: &std::sync::Arc<[Triangle]>) -> std::sync::Arc<F
         return f;
     }
     let f = features_of_local(tris);
+    remember_features(tris, &f);
+    f
+}
+
+/// A worker may already have built the topology for this exact mesh.
+pub(crate) fn remember_features(tris: &std::sync::Arc<[Triangle]>, f: &std::sync::Arc<Features>) {
+    let key = std::sync::Arc::downgrade(tris);
     SHARED_FEATURES.with(|cache| {
         let mut cache = cache.borrow_mut();
-        if cache.len() >= SHARED_CAP {
-            cache.remove(0);
+        if cache.iter().any(|(w, _)| w.ptr_eq(&key)) {
+            return;
         }
         cache.push((key, f.clone()));
     });
-    f
 }
 
 /// How many content digests [`features_of_local`] took on this thread
