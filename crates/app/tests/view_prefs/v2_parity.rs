@@ -43,6 +43,7 @@ fn v2_module_kind(stem: &str) -> Option<OpType> {
         "trochoid" => Some(OpType::TrochoidalSlot),
         "thread" => Some(OpType::Thread),
         "face" => Some(OpType::Face),
+        "circular" => Some(OpType::Circular),
         _ => None,
     }
 }
