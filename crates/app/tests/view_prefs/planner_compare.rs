@@ -54,7 +54,7 @@ fn job(kind: OpType) -> (World, History) {
     let mut params = operation::seed_params(kind.ordinal());
     if let OpParams::Contour { top_z, bottom_z, .. }
     | OpParams::Pocket { top_z, bottom_z, .. }
-    | OpParams::Offset2D { top_z, bottom_z, .. } = &mut params
+    | OpParams::Pocket3D { top_z, bottom_z, .. } = &mut params
     {
         *top_z = Height::fixed(10.0);
         // One shallow level keeps the debug run short.
@@ -94,7 +94,7 @@ fn both(kind: OpType) -> (Planned, Planned) {
 #[test]
 fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let kind = OpType::Offset2D;
+    let kind = OpType::Pocket3D;
     let (old, new) = both(kind);
     let Planned::Path(old) = old else { panic!("{kind}: v1 generates: {old:?}") };
     assert!(!old.moves.is_empty(), "{kind}: v1 cuts");

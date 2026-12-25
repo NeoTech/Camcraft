@@ -102,6 +102,26 @@ pub(crate) fn covered(state: &State, me: Prompt) -> bool {
     ORDER.iter().skip_while(|p| **p != me).skip(1).any(|p| active(state, *p))
 }
 
+/// The title of the topmost open prompt, for the status line of a scene key
+/// it holds (#8747). `None` when no listed prompt is open. The titles name
+/// the prompts as the issues do; the ones that live in a holder window carry
+/// that window's title, so the status names the same window either way.
+/// `CutRecipe` is never in `ORDER`, so its arm is unreachable.
+pub(crate) fn top_prompt(state: &State) -> Option<&'static str> {
+    let top = ORDER.iter().rev().find(|p| active(state, **p))?;
+    Some(match top {
+        Prompt::StepUnits => "STEP units",
+        Prompt::DxfUnits => "DXF units",
+        Prompt::Overwrite => "Overwrite",
+        Prompt::MachineMode => "Machine mode",
+        Prompt::Unsaved => "Unsaved changes",
+        Prompt::LiveApproval => "Live approval",
+        Prompt::ToolLibraryDelete | Prompt::ToolLibraryToolDelete | Prompt::ToolLibraryLeave => "Tool library",
+        Prompt::FixtureLibrary => "Fixture library",
+        Prompt::CutRecipe => "Cut recipe",
+    })
+}
+
 /// Draw a modal prompt. Returns the answer of this frame: `Ok`, `Apply`
 /// (the left action) or `Cancel` (Cancel, Escape or the close button), or
 /// `None` while the prompt waits.

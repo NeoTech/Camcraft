@@ -86,8 +86,15 @@ struct Step {
     setup: String,
     prev: Option<Location>,
     next: Option<Location>,
+    places: super::turn_places::Changes,
     /// The following stock: entity name, before, after.
     stock: Option<(String, StockState, StockState)>,
+}
+
+/// What the change does to a DXF profile on the setup's stock (#8412).
+fn ride_of(stock: &Option<(String, StockState, StockState)>, prev: Option<Location>, next: Option<Location>) -> Option<super::turn_places::Ride> {
+    let (_, (s0, at0, m0), (s1, at1, m1)) = stock.as_ref()?;
+    Some(super::turn_places::ride(crate::sketch::face_of(s0, *at0, m0, prev), crate::sketch::face_of(s1, *at1, m1, next)))
 }
 
 /// Write (or clear) a setup's part alignment.
@@ -127,9 +134,11 @@ impl AlignPartToSetup {
             };
             let c_next = c_next.map(|a| check_location(a, "the carried part alignment")).transpose().map_err(follow)?;
             let stock = following_stock(world, &child, c_prev, c_next, false).map_err(follow)?;
-            carried.push(Step { setup: child, prev: c_prev, next: c_next, stock });
+            let places = super::turn_places::Changes::setup(world, &child, c_prev, c_next, ride_of(&stock, c_prev, c_next)).map_err(follow)?;
+            carried.push(Step { places, setup: child, prev: c_prev, next: c_next, stock });
         }
-        Ok(AlignPartToSetup { main: Step { setup: setup.to_string(), prev, next, stock }, carried })
+        let places = super::turn_places::Changes::setup(world, setup, prev, next, ride_of(&stock, prev, next))?;
+        Ok(AlignPartToSetup { main: Step { places, setup: setup.to_string(), prev, next, stock }, carried })
     }
 
     /// The main setup's following stock where the change leaves it
@@ -340,12 +349,14 @@ impl Step {
 impl Command for AlignPartToSetup {
     fn apply(&self, world: &World) {
         for step in std::iter::once(&self.main).chain(&self.carried) {
+            step.places.write(world, true);
             step.write(world, step.next, step.stock.as_ref().map(|(_, _, after)| after));
         }
     }
 
     fn invert(&self, world: &World) {
         for step in self.carried.iter().rev().chain(std::iter::once(&self.main)) {
+            step.places.write(world, false);
             step.write(world, step.prev, step.stock.as_ref().map(|(_, before, _)| before));
         }
     }
