@@ -157,6 +157,26 @@ fn a_refused_operation_leaves_no_tool() {
     assert!(st.tool_library.is_some() && st.feedback.is_some(), "the window stays and the refusal is said: {}", st.status);
 }
 
+/// The choice was made against a document that another command changed since:
+/// it is void, and the window stays for a new one.
+#[test]
+fn a_choice_from_before_a_change_of_the_document_is_void() {
+    let mut h = from_the_page();
+    let st = &mut h.state_mut().state;
+    let (was, at) = (st.op_ui.tool.clone(), st.doc_version);
+    let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").expect("catalog");
+    let add = Some(Box::new(CommandKind::AddCatalogTool { name: name.to_owned(), tool }));
+    st.pending.push_back(CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+    st.drain_actions();
+    let done = st.history.done_len();
+    st.pending.push_back(CommandKind::UseTool { at, to: ToolUse::Operation("Contour1".into()), tool: name.to_owned(), add });
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.status.contains("The document changed. Choose the tool again."), "{}", st.status);
+    assert_eq!((st.op_ui.tool.as_str(), st.history.done_len()), (was.as_str(), done), "nothing moved");
+    assert!(st.tool_library.is_some() && !st.tool_names().contains(&name.to_owned()));
+}
+
 #[test]
 fn two_tools_of_one_name_need_a_choice() {
     let mut h = from_the_page();
