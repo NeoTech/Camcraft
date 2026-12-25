@@ -110,6 +110,12 @@ impl Track {
 /// circle that closes it, are the entry into solid material and are not read.
 /// A path that is not finite reads as a NaN angle. A cancel ends the reading.
 pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -> Result<(f64, Point2), GenError> {
+    largest_until(walls, path, r, f64::INFINITY)
+}
+
+/// [`largest`], but the reading ends at the first move that is at `enough`
+/// (deg) or over it: a search that has a lower angle needs no more of it.
+pub(in crate::machining2d) fn largest_until(walls: &Region, path: &Toolpath, r: f64, enough: f64) -> Result<(f64, Point2), GenError> {
     if !path.all_finite() || !(r.is_finite() && r > 0.0) {
         return Ok((f64::NAN, Point2::new(0.0, 0.0)));
     }
@@ -130,6 +136,9 @@ pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -
             let (deg, at) = one(walls, &near, &track, r, worst.0);
             if deg > worst.0 {
                 worst = (deg, at);
+                if deg >= enough {
+                    return Ok(worst);
+                }
             }
         }
         // A move that goes down or up is on the floor at its lower end only.

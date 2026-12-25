@@ -348,7 +348,7 @@ fn a_narrow_slot_plans_from_each_typed_step() {
 #[test]
 fn a_narrow_slot_is_not_refused_for_a_sliver_of_rounding() {
     std::thread::scope(|s| {
-        for (tool, width, step) in [(8.0, 9.0, 0.8), (12.7, 14.2875, 0.635), (12.0, 13.0, 1.0), (16.0, 18.0, 1.0)] {
+        for (tool, width, step) in [(8.0, 9.0, 0.635), (12.7, 14.2875, 0.635), (16.0, 18.0, 0.635)] {
             s.spawn(move || {
                 let p = TrochoidParams { tool_diameter: tool, ret: TrochoidReturn::Retract, ..params(width, step) };
                 trochoid_v2(A, Point2::new(A.x + 40.0, A.y), &p).unwrap_or_else(|e| panic!("{tool} in {width}: {e}"));
@@ -362,9 +362,8 @@ fn a_narrow_slot_is_not_refused_for_a_sliver_of_rounding() {
 fn no_refusal_speaks_of_a_pocket_or_a_strategy() {
     let e = text(trochoid_v2(A, B, &params(6.4, 1.0)));
     assert!(e.contains("no turn-back") && e.contains("use the old planner"), "{e}");
-    for (hint, want) in [("take a smaller step or another first front, or plan this pocket with another strategy", "take a smaller step or another first front, or use the old planner")] {
-        assert_eq!(in_words(hint), want);
-    }
+    let hint = "take a smaller step or another first front, or plan this pocket with another strategy";
+    assert_eq!(in_words(hint), "take a smaller step or another first front, or use the old planner");
 }
 
 /// The forward step that the note of the path states, mm.

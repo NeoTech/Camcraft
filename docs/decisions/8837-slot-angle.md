@@ -19,7 +19,8 @@ the post hold of V2 goes (audit of #8805, coor seq 168719).
   slot, limit 70: refused before, now planned at 0.164 mm). If no step holds the
   limit, the refusal names the least angle that was read, its step and its
   place. The bound of 400 strokes is the reason only where the user's own step
-  is over it. A slot that is refused takes up to 8 plans. Where the next smaller
+  is over it. A slot that is refused takes up to 12 plans; a
+  try ends where it gets to the least angle so far. Where the next smaller
   step still has a path, the refusal says to try one.
 - **The note of a smaller step** names its true reason: the limit, or no way
   to turn back at a larger step.
