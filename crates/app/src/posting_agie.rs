@@ -6,7 +6,7 @@ use std::path::Path;
 
 use flecs_ecs::prelude::World;
 
-use super::{Posted, Refusal, mounts};
+use super::{Posted, Refusal, missing_setup_problem, mounts};
 use crate::post::{cnc, options::OptionValue, PostWarning};
 use crate::schema::{PostOptions, PostRef};
 use crate::model;
@@ -60,7 +60,14 @@ pub fn is_native(post: &PostRef) -> bool {
 /// the job rules and the verification gate. The hold of the Post dialog
 /// runs this and writes nothing (#7037).
 pub(super) fn gate(world: &World) -> Result<(), String> {
-    checked(world, None, None)?;
+    checked(world, None, None, super::verification_report)?;
+    Ok(())
+}
+
+/// [`gate`] without the program gate, for `verify`, which has that report
+/// (#8606): the stock is not simulated a second time.
+pub(super) fn job_rules(world: &World) -> Result<(), String> {
+    checked(world, None, None, |_| super::GateReport::default())?;
     Ok(())
 }
 
@@ -73,8 +80,32 @@ struct Checked {
     separation: f64,
 }
 
+/// #8829: the first operation, in program order, whose setup reference names
+/// a setup that is gone, in [`missing_setup_problem`]'s words - the same list
+/// and the same text the program walk refuses on (#8206). The Agie door's
+/// mount and machine refusals ask this before they judge, so a gone-setup
+/// job names its cause with the walk's finding instead.
+pub(super) fn missing_setup(world: &World) -> Option<String> {
+    crate::active_program::active(world)
+        .iter()
+        .find_map(|(key, e)| missing_setup_problem(world, key, e))
+}
+
 /// The checks of [`gate`], with the job-name check when `dest` is known.
-fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, OptionValue>>) -> Result<Checked, Refusal> {
+fn checked(
+    world: &World,
+    dest: Option<&Path>,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+    verified: impl FnOnce(&World) -> super::GateReport,
+) -> Result<Checked, Refusal> {
+    // #8829: a gone setup names itself, with the walk's finding, before the
+    // mount and machine checks judge it: an operation on a gone setup takes
+    // the machine of the document, so the issue's job (the machine on one
+    // setup, an operation on a gone one) would otherwise be refused by those
+    // checks in words that name no cause.
+    if let Some(why) = missing_setup(world) {
+        return Err(Refusal::of_walk(world, why));
+    }
     let mount = mounts::single(world, false)?;
     let Some(machine) = mount.machine.1.as_ref() else {
         return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile").into());
@@ -96,7 +127,7 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
     if let Some(dest) = dest {
         job_name(dest)?;
     }
-    let ops = super::program_ops(world)?;
+    let ops = super::program_ops(world).map_err(|why| Refusal::of_walk(world, why))?;
     if !(1..=MAX_PUNCH_WORKS).contains(&ops.len()) {
         return Err(format!("An Agie Wire EDM job requires one active Wire Contour operation, 2 to {MAX_PUNCH_WORKS} for a group of captured punches, or two for the openings of one die plate").into());
     }
@@ -145,7 +176,7 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
     // Use the ordinary post's current operation order, freshness, warning
     // records, setup laws and verification. The wire centres in the stream
     // are only verification evidence; the writer receives the nominal ring.
-    for (op_name, records) in super::op_streams_by(world, false)? {
+    for (op_name, records) in super::op_streams_by(world, false).map_err(|why| Refusal::of_walk(world, why))? {
         for record in records {
             if let cnc::Record::Warn { text, info } = record {
                 let reason = format!("Agie Wire EDM post blocked - {op_name}: {text}");
@@ -153,7 +184,7 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
             }
         }
     }
-    let report = super::verification_report(world);
+    let report = verified(world);
     if !report.problems.is_empty() {
         return Err(Refusal::by_gate("Agie Wire EDM post blocked", &report));
     }
@@ -221,7 +252,7 @@ pub(super) fn post(
     dest: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, Refusal> {
-    let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra)?;
+    let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra, super::verification_report)?;
     let name = job_name(dest)?;
     let (bundle, works) = match &round {
         Some((job, crate::operation::AgieSketch::Punch(shape))) => {

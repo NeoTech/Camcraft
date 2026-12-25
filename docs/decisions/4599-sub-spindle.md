@@ -778,3 +778,11 @@ could be posted), and a silent pass (the operator would not know that the grip i
 
 **Pinned by** `crates/app/tests/turning/transfer_preread.rs`, `transfer_order.rs` and
 `crates/post/tests/script_dialects/lathe_sub_preread.rs`.
+
+**After `main` with #8770 and #8682.** Three readers of the stock came to `main`
+beside this work, and each one says no by name where a transfer hands over the
+piece: the stock behind a clip (`rest/standing.rs`), the stock of the setup sheet
+(`setup_sheet/taken.rs`) and the probe that states the work offset
+(`setup_probe_aim.rs`). The first one took the piece for a new block. The probe
+aimed at the end of the bar, not at the parted face of the kept piece: 6 mm too
+high in the test document.

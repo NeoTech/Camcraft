@@ -171,6 +171,36 @@ mod tests {
     }
 
     #[test]
+    fn the_return_feed_publishes_the_operations_own_feed() {
+        // #8775: the 2D Adaptive return feed row seeds from the operation's
+        // own feed, so `list_operation_types` must publish that feed on
+        // `return_feed` with no `auto_note`.
+        let mut env = crate::script::Env::fresh();
+        let mut args = serde_json::Map::new();
+        args.insert("kind".into(), json!("adaptive2_d"));
+        let res = crate::mcp::job::list_operation_types(&mut env, &args)
+            .unwrap_or_else(|e| panic!("list_operation_types failed: {e}"));
+        let fields = res["kinds"][0]["fields"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let feed_row = fields
+            .iter()
+            .find(|r| r["name"] == "feed")
+            .cloned()
+            .unwrap_or(Value::Null);
+        let own_feed = feed_row["default"].as_f64().unwrap_or(0.0);
+        assert!(own_feed > 0.0, "the 2D Adaptive draft states no feed: {feed_row}");
+        let row = fields
+            .iter()
+            .find(|r| r["name"] == "return_feed")
+            .cloned()
+            .unwrap_or(Value::Null);
+        assert_eq!(row["auto"].as_f64(), Some(own_feed), "{row}");
+        assert!(row.get("auto_note").is_none(), "a stated feed needs no note: {row}");
+    }
+
+    #[test]
     fn the_plasma_kind_publishes_the_table_s_numbers_and_its_kerf() {
         // #6888: the sheet family on the MCP surface: the table's four
         // stated numbers, and the stated kerf (no tool needed).

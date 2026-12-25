@@ -85,6 +85,7 @@ impl SeedInputs {
             | OpParams::RotaryParallel { tolerance, .. }
             | OpParams::RotaryFlow { tolerance, .. }
             | OpParams::RotaryGuided { tolerance, .. } => out.tolerance = Some(*tolerance),
+            OpParams::Adaptive2D { feed, .. } => out.feed = Some(*feed),
             OpParams::TrochoidalSlot { width, .. } => out.width = Some(*width),
             OpParams::PlasmaProfile(p) => out.lead = Some(p.lead_in),
             OpParams::LaserProfile(p) => out.lead = Some(p.lead_in),

@@ -95,8 +95,10 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::THREAD_CALLOUT_PROJECT_VERSION > project::DEEP_PECK_PROJECT_VERSION) };
     // #6645: the setup work-offset probe step (v110) stands above it.
     const { assert!(project::SETUP_PROBE_PROJECT_VERSION > project::THREAD_CALLOUT_PROJECT_VERSION) };
+    // #5447: the ramp-limit step (v112) stands above it.
+    const { assert!(project::RAMP_LIMIT_PROJECT_VERSION > project::SETUP_PROBE_PROJECT_VERSION) };
     // #4599: the sub-spindle step (v113) stands above it and is the newest step.
-    const { assert!(project::SUB_SPINDLE_PROJECT_VERSION > project::SETUP_PROBE_PROJECT_VERSION) };
+    const { assert!(project::SUB_SPINDLE_PROJECT_VERSION > project::RAMP_LIMIT_PROJECT_VERSION) };
     assert_eq!(project::NEWEST_PROJECT_VERSION, project::SUB_SPINDLE_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();

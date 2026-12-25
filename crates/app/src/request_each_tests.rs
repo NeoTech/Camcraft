@@ -82,30 +82,30 @@ fn stock_and_wcs_requests(sent: &mut Sent) {
     sent.run(&mut s, Request::Redo {});
     assert_eq!(crate::units::of(s.world()), Unit::Inches);
 
-    sent.run(&mut s, Request::SetStockBox { dx: 50.0, dy: 41.0, dz: 15.0, pos: [20.0, 16.0, 3.0], rot: TURN });
+    sent.run(&mut s, Request::SetStockBox { setup: Some("Op1".into()), dx: 50.0, dy: 41.0, dz: 15.0, pos: [20.0, 16.0, 3.0], rot: TURN });
     assert_eq!(stock_shape(&s), StockShape::Box { dx: 50.0, dy: 41.0, dz: 15.0 });
     assert_pose(at(&s, "Stock"), [20.0, 16.0, 3.0], TURN);
-    sent.run(&mut s, Request::SetStockCylinder { diameter: 30.0, height: 22.0, pos: [4.0, 5.0, 6.0], rot: TURN });
+    sent.run(&mut s, Request::SetStockCylinder { setup: Some("Op1".into()), diameter: 30.0, height: 22.0, pos: [4.0, 5.0, 6.0], rot: TURN });
     assert_eq!(stock_shape(&s), StockShape::Cylinder { diameter: 30.0, height: 22.0 });
     assert_pose(at(&s, "Stock"), [4.0, 5.0, 6.0], TURN);
 
     // The model stands away from the origin, so "on the model" is not "at zero".
     let part = model::find_by_name(s.world(), "part").expect("part");
     model::set_transform(s.world(), &part, Location { pos: Point3::new(100.0, 50.0, 7.0), rot: TURN });
-    sent.run(&mut s, Request::SetStockFromModel { source: "part".into() });
+    sent.run(&mut s, Request::SetStockFromModel { setup: Some("Op1".into()), source: "part".into() });
     assert_eq!(stock_shape(&s), StockShape::FromModel { source: "part".into() });
     assert_pose(at(&s, "Stock"), [100.0, 50.0, 7.0], TURN);
-    sent.run(&mut s, Request::SetRawStockOnly { raw_only: true });
+    sent.run(&mut s, Request::SetRawStockOnly { setup: Some("Op1".into()), raw_only: true });
     assert!(marked_raw(&s));
-    sent.run(&mut s, Request::SetRawStockOnly { raw_only: false });
+    sent.run(&mut s, Request::SetRawStockOnly { setup: Some("Op1".into()), raw_only: false });
     assert!(!marked_raw(&s));
-    sent.run(&mut s, Request::SetStockMaterial { material: Some("aluminium_6061".into()) });
+    sent.run(&mut s, Request::SetStockMaterial { setup: Some("Op1".into()), material: Some("aluminium_6061".into()) });
     assert_eq!(crate::stock_material::of_setup(s.world(), Some("Op1")), Some(WorkMaterial::Aluminium6061));
 
-    sent.run(&mut s, Request::SetWcs { pos: [1.0, 2.0, 15.0], rot: TURN });
+    sent.run(&mut s, Request::SetWcs { setup: Some("Op1".into()), pos: [1.0, 2.0, 15.0], rot: TURN });
     let wcs = crate::setup::wcs_entity(s.world(), Some("Op1")).expect("wcs");
     assert_pose(model::transform_of(s.world(), &wcs).expect("wcs pose"), [1.0, 2.0, 15.0], TURN);
-    sent.run(&mut s, Request::SetWcsFlip { flip: [false, true, false] });
+    sent.run(&mut s, Request::SetWcsFlip { setup: Some("Op1".into()), flip: [false, true, false] });
     assert_eq!(crate::setup_wcs_flip::of_setup(s.world(), Some("Op1")), [false, true, false]);
 }
 
@@ -155,7 +155,7 @@ fn setup_and_operation_requests(sent: &mut Sent) {
     assert_eq!((record.holding, record.stations), (sample_holding(), vec![sample_station(TOOL)]));
 
     let mut s = with_setup();
-    sent.run(&mut s, Request::SetSheetJob { job: Some(sample_sheet_job()) });
+    sent.run(&mut s, Request::SetSheetJob { setup: Some("Op1".into()), job: Some(sample_sheet_job()) });
     assert_eq!(crate::sheet_job::of(s.world(), "Op1"), Some(sample_sheet_job()));
     assert_eq!(stock_shape(&s), StockShape::Box { dx: 600.0, dy: 400.0, dz: 12.0 });
 
@@ -175,6 +175,7 @@ fn setup_and_operation_requests(sent: &mut Sent) {
 
 fn face_to_size() -> Request {
     Request::FaceToSize {
+        setup: Some("Op1".into()),
         name: Some("Face1".into()),
         tool: TOOL.into(),
         stock: Some([50.0, 40.0, 12.0]),
@@ -191,7 +192,7 @@ fn face_to_size() -> Request {
 #[test]
 fn a_stated_pose_of_a_stock_from_a_model_is_refused() {
     for pose in [r#""pos":[0,0,0],"rot":[0,0,0,1]"#, r#""pos":[0,0,0.000000001],"rot":[0,0,0,1]"#, r#""pos":[0,0,0]"#] {
-        let text = format!(r#"{{"op":"set_stock_from_model","source":"part",{pose}}}"#);
+        let text = format!(r#"{{"op":"set_stock_from_model","setup":null,"source":"part",{pose}}}"#);
         let err = Request::from_json(&text).expect_err("a stock from a model sits on its model").to_string();
         assert!(err.contains("unknown field `pos`"), "{err}");
     }
@@ -226,10 +227,10 @@ fn a_number_that_is_not_finite_is_not_recorded() {
         for req in [
             Request::SetSetupWorkholdingRpm { setup: "Op1".into(), max_rpm: Some(bad) },
             Request::SetSetupWcsFromPivot { setup: "Op1".into(), value: Some([0.0, 0.0, bad]) },
-            Request::SetStockBox { dx: 1.0, dy: 1.0, dz: bad, pos: [0.0; 3], rot },
-            Request::SetStockCylinder { diameter: 1.0, height: 1.0, pos: [0.0, bad, 0.0], rot },
-            Request::SetWcs { pos: [0.0; 3], rot: [0.0, 0.0, bad, 1.0] },
-            Request::SetSheetJob { job: Some(job) },
+            Request::SetStockBox { setup: Some("Op1".into()), dx: 1.0, dy: 1.0, dz: bad, pos: [0.0; 3], rot },
+            Request::SetStockCylinder { setup: Some("Op1".into()), diameter: 1.0, height: 1.0, pos: [0.0, bad, 0.0], rot },
+            Request::SetWcs { setup: Some("Op1".into()), pos: [0.0; 3], rot: [0.0, 0.0, bad, 1.0] },
+            Request::SetSheetJob { setup: Some("Op1".into()), job: Some(job) },
             Request::SetPartInSpindle { setup: "Op1".into(), holding: Some(holding) },
             face,
         ] {
@@ -257,9 +258,9 @@ fn a_stopped_replay_names_the_request_and_keeps_the_ones_before_it() {
 fn full_document() -> Session {
     let mut s = with_setup();
     s.apply(&face_to_size()).expect("stock and operation");
-    s.apply(&Request::SetStockMaterial { material: Some("mild_steel".into()) }).expect("material");
-    s.apply(&Request::SetWcs { pos: [1.0, 2.0, 14.0], rot: TURN }).expect("wcs");
-    s.apply(&Request::SetWcsFlip { flip: [true, false, false] }).expect("flip");
+    s.apply(&Request::SetStockMaterial { setup: Some("Op1".into()), material: Some("mild_steel".into()) }).expect("material");
+    s.apply(&Request::SetWcs { setup: Some("Op1".into()), pos: [1.0, 2.0, 14.0], rot: TURN }).expect("wcs");
+    s.apply(&Request::SetWcsFlip { setup: Some("Op1".into()), flip: [true, false, false] }).expect("flip");
     let (name, tool) = catalog().into_iter().find(|(n, _)| *n != TOOL).expect("second tool");
     let add = AddTool::new(s.world(), name, tool).expect("tool");
     s.execute(add);

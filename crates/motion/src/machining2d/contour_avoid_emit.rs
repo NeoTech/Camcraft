@@ -81,6 +81,7 @@ pub(super) fn emit_band_avoid(
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
         let rz = lad.ring(li);
         let rzi = rz.iter().position(|q| q.to_bits() == z.to_bits()).unwrap_or(0);
+        let first_tabbed = rz.first().is_some_and(|&t| is_tabbed(t));
         let arc_top = wall_arc_top(p, rz, rzi, hop_z);
         let drop_hi = (if sink.first_entry || p.links.level == Link::Clearance { p.clearance_z } else { hop_z })
             .max(arc_top)
@@ -130,7 +131,7 @@ pub(super) fn emit_band_avoid(
                 };
                 for piece in pieces {
                     push_open_piece(
-                        b, &piece, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
+                        b, &piece, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                 }
@@ -154,7 +155,7 @@ pub(super) fn emit_band_avoid(
                     sink.clipped_any = true;
                     unclipped_last[li] = false;
                     push_open_piece(
-                        b, &seated, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
+                        b, &seated, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                     continue;
@@ -208,7 +209,7 @@ pub(super) fn emit_band_avoid(
                 }
             }
             // #7117: the fit measured the tabs without the leads a ride drops; here the hop links the cuts.
-            let (poly, walk, entry, mut lead, mut lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), window, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), &mut sink.lead_notes);
+            let (poly, walk, entry, mut lead, mut lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), window, (k, keeps.len()), (tabbed, first_tabbed), &mut sink.lead_notes);
             if prog.is_some() && !segs_clear_of(entry, &lead, &ko_cut) {
                 return Err(contour_comp::refused_as(
                     p,
@@ -233,7 +234,7 @@ pub(super) fn emit_band_avoid(
                 sink.clipped_any = true;
                 unclipped_last[li] = false;
                 push_open_piece(
-                    b, &poly, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
+                    b, &poly, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                     &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                 )?;
                 continue;
@@ -241,7 +242,7 @@ pub(super) fn emit_band_avoid(
             let here = vec![flatten(e2, &lead), flatten(poly.last().copied().unwrap_or(e2), &lead_off)];
             let link_leads: Vec<Vec<Point2>> = std::mem::replace(&mut last_leads, here.clone()).into_iter().chain(here).collect();
             let lf = ap.lead_feed(p.feed);
-            let lead_top = if ap.lead_height > 0.0 && !lead.is_empty() { z + ap.lead_height } else { z };
+            let lead_top = super::contour_step::lead_top(p, &lead, z, rz.get(rzi + 1), is_tabbed, inside, &mut sink.lead_notes);
 
             if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i))) {
                 let ko_stay = avoid.keepout_region(z, zp, pad).map_err(GenError::Invalid)?;
@@ -254,30 +255,33 @@ pub(super) fn emit_band_avoid(
                 if at_seam && clear {
                     let (_, stay_reg) = legal_regions(base_legal, inside, &ko_stay, &ko_stay)?;
                     let legal_stay = Legal { region: &stay_reg, inside, air_left: Some(p.climb) };
-                    push_stay(b, s, &poly, &walk, zp, z, p, &legal_stay, &mut sink.lead_notes);
-                    sink.first_entry = false;
-                    push_segs(b, &walk, z, p.feed);
-                    // #8250: a way out that the keep-out blocks here is blocked below too.
-                    if !stay_out || segs_clear_of(poly[poly.len() - 1], &lead_off, &ko_cut) {
-                        push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
+                    // `false`: `push_stay` named its own reason (#8330).
+                    if push_stay(b, s, &poly, &walk, zp, z, p, &legal_stay, &mut sink.lead_notes) {
+                        sink.first_entry = false;
+                        push_segs(b, &walk, z, p.feed);
+                        // #8250: a way out that the keep-out blocks here is blocked below too.
+                        if !stay_out || segs_clear_of(poly[poly.len() - 1], &lead_off, &ko_cut) {
+                            push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
+                        }
+                        continue;
                     }
-                    continue;
-                }
-                let why = if !at_seam {
-                    format!(
-                        "the tool stands at ({:.3}, {:.3}), not at the level start ({:.3}, {:.3})",
-                        at.x, at.y, poly[0].x, poly[0].y
-                    )
                 } else {
-                    format!("protected 'Do not touch' {} blocks the descent", avoid.names_list())
-                };
-                say(
-                    &mut sink.lead_notes,
-                    format!(
-                        "level link: no stay-down onto Z {z:.3} at ({:.3}, {:.3}) - {why}; retract and re-enter there",
-                        poly[0].x, poly[0].y
-                    ),
-                );
+                    let why = if !at_seam {
+                        format!(
+                            "the tool stands at ({:.3}, {:.3}), not at the level start ({:.3}, {:.3})",
+                            at.x, at.y, poly[0].x, poly[0].y
+                        )
+                    } else {
+                        format!("protected 'Do not touch' {} blocks the descent", avoid.names_list())
+                    };
+                    say(
+                        &mut sink.lead_notes,
+                        format!(
+                            "level link: no stay-down onto Z {z:.3} at ({:.3}, {:.3}) - {why}; retract and re-enter there",
+                            poly[0].x, poly[0].y
+                        ),
+                    );
+                }
             }
 
             let arm = if sink.first_entry { p.entry } else { p.links.arm(p.entry) };

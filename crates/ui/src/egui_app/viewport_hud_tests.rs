@@ -173,6 +173,31 @@ fn the_turn_around_is_a_half_turn_about_up_and_twice_is_none() {
     assert!((s.cam.yaw - y0).abs() < 1e-9, "two half turns are none");
 }
 
+/// #8697: in the lathe frame the half turn is about the frame's up axis, which is world X: the
+/// eye keeps its X, and its Y and Z change sign about the target.
+#[test]
+fn the_turn_around_in_the_lathe_frame_is_about_world_x() {
+    let mut s = State::new();
+    let (yaw, pitch) = crate::view_frame::ViewFrame::Lathe.home();
+    s.cam = crate::viewport::Camera {
+        yaw: yaw + 0.4,
+        pitch,
+        target: [3.0, -2.0, 5.0],
+        frame: crate::view_frame::ViewFrame::Lathe,
+        ..crate::viewport::Camera::default()
+    };
+    let rel = |c: &crate::viewport::Camera| {
+        let e = c.eye();
+        [e[0] - c.target[0], e[1] - c.target[1], e[2] - c.target[2]]
+    };
+    let before = rel(&s.cam);
+    apply(&mut s, ViewAction::TurnAround);
+    let after = rel(&s.cam);
+    assert!((after[0] - before[0]).abs() < 1e-6, "world X, the frame's up, stays: {before:?} -> {after:?}");
+    assert!((after[1] + before[1]).abs() < 1e-6 && (after[2] + before[2]).abs() < 1e-6, "Y and Z change sign: {before:?} -> {after:?}");
+    assert!(before[1].abs() + before[2].abs() > 1.0, "the probe is not at the axis");
+}
+
 #[test]
 fn undo_has_nothing_to_undo_for_a_view_change() {
     let mut s = State::new();

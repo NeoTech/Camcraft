@@ -125,7 +125,10 @@ fn state(world: &World, setup: Option<&str>, def: &PatternDef) -> PatternReview 
 /// of it: the copies go with copy 1.
 fn sources(world: &World, op: &Operation) -> Vec<([f64; 4], u64)> {
     let mut names: Vec<String> = match &op.src {
-        SrcRef::Stock => vec![crate::setup::stock_entity_name(world, op.setup.as_deref())],
+        SrcRef::Stock => {
+            let (named, second) = super::bodies::standing_stocks(world, op.setup.as_deref());
+            std::iter::once(named).chain(second).collect()
+        }
         SrcRef::Entity(name) => vec![name.clone()],
         SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
     };
@@ -166,7 +169,10 @@ fn same(a: &PatternReview, b: &PatternReview) -> bool {
         _ => false,
     };
     let of = |rot: &[f64; 4]| Location { rot: *rot, ..Default::default() };
-    let still = |a: &[f64; 4], b: &[f64; 4]| !turns(compose(of(a), inverse(of(b))));
+    // A damaged file can hold a review with no rotation in it (all zeros):
+    // the product is then zero, which is not "no turn".
+    let unit = |rot: &[f64; 4]| (rot.iter().map(|v| v * v).sum::<f64>() - 1.0).abs() < 1e-6;
+    let still = |a: &[f64; 4], b: &[f64; 4]| unit(a) && !turns(compose(of(a), inverse(of(b))));
     let member = |(a, b): (&ReviewedMember, &ReviewedMember)| {
         let sources = a.sources.iter().zip(&b.sources).all(|(a, b)| a.1 == b.1 && still(&a.0, &b.0));
         a.key == b.key && a.setup == b.setup && a.suppressed == b.suppressed && a.sources.len() == b.sources.len() && sources
@@ -184,9 +190,11 @@ pub(crate) fn checked(world: &World, folder: &Entity) -> bool {
 }
 
 /// A file of an older version cannot say if the folder or the part came
-/// first. So each folder in a turned setup with no statement asks once.
-pub(super) fn check_loaded(world: &World, stated: &HashSet<String>) {
-    let asked = sequence(world).into_iter().filter(|(key, e)| !stated.contains(key) && checked(world, e));
+/// first. So each folder in a turned setup with no statement asks once, and
+/// each folder with a member that a move of the part `left_behind` (#8605).
+pub(super) fn check_loaded(world: &World, stated: &HashSet<String>, left_behind: &HashSet<String>) {
+    let member = |e: &Entity| pattern_of(world, e).is_some_and(|def| def.turn.is_none() && def.members.iter().any(|m| left_behind.contains(m)));
+    let asked = sequence(world).into_iter().filter(|(key, e)| !stated.contains(key) && (checked(world, e) || member(e)));
     let rows: Folders = asked.filter_map(|(key, e)| pattern_of(world, &e).map(|def| turned((key, def)))).collect();
     write(world, &rows, true);
 }

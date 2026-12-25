@@ -89,10 +89,20 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         if holds_op_spindle_rpm { edge.max(super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION) } else { edge };
     // #7127: a tool loaded by hand steps above v101 (v102).
     let holds_manual_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.manual_load);
-    let manual = super::manual_load_version::written(spindle, holds_manual_load);
+    let spindle = super::manual_load_version::written(spindle, holds_manual_load);
+    // #5447: a cached ramp-law finding steps above every other step (v112).
+    // An older reader has no `ramp_too_steep` tag and must refuse the file
+    // by its version.
+    let holds_ramp_finding = entities
+        .iter()
+        .filter_map(|entity| entity.operation.as_ref())
+        .filter_map(|op| op.cache.as_ref())
+        .any(|cache| cache.warnings.iter().any(|w| matches!(w, Warning::RampTooSteep { .. })));
+    let spindle =
+        if holds_ramp_finding { spindle.max(super::ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION) } else { spindle };
     // #6137: a tool that states a maximum chip load steps above it (v103).
     let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
-    let chip = super::max_chip_load_version::written(manual, holds_chip_load);
+    let chip = super::max_chip_load_version::written(spindle, holds_chip_load);
     // #7882: a contour that states a tab position steps above it (v104).
     let tabs = super::contour_tab_version::written(chip, super::contour_tab_version::holds_tab_positions(entities));
     // #4095: the deep-hole pecking group steps above every other step (v108).

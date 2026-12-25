@@ -67,6 +67,8 @@ pub enum GateProblemKind {
     Fixture,
     /// #321: a carried setup's fixtures against the body it is entered with.
     CarriedFixture,
+    /// #8329: a fixture modelled with a gap over the one that it stands on.
+    FixtureStack,
     /// M5.3 D: a probe ask that the program's cuts cannot measure to.
     Probe,
     /// "Do not touch" geometry, in the mounted and in an explicit script's order.
@@ -75,23 +77,24 @@ pub enum GateProblemKind {
     PatternCopy,
     /// #8551: the post's own plan refuses the program (a gap, a tool number, a family).
     ProgramPlan,
-    /// #1232: a post that does not serve the machine kind (added by each post).
+    /// #1232: a post that does not serve the machine kind (added by each post, and by verify: #8606).
     PostServes,
-    /// #196: one offset register for two placements (added by each post).
+    /// #196: one offset register for two placements (added by each post, and by verify: #8606).
     SharedOffsetWord,
     /// #5855: no operation in the program (the verify gate only).
     EmptyProgram,
 }
 
 impl GateProblemKind {
-    /// Every kind, in the order of the gate's clauses.
-    pub const ALL: [Self; 34] = [
+    /// Every kind, in the order of the gate's clauses (#5859 I2 pins the
+    /// names and their order).
+    pub const ALL: [Self; 35] = [
         Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
         Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
         Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::CarriedFixture, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
+        Self::Fixture, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
@@ -126,6 +129,7 @@ impl GateProblemKind {
             Self::SwingStanding => "swing_standing",
             Self::Fixture => "fixture",
             Self::CarriedFixture => "carried_fixture",
+            Self::FixtureStack => "fixture_stack",
             Self::Probe => "probe",
             Self::DoNotTouch => "do_not_touch",
             Self::PatternCopy => "pattern_copy",
@@ -259,11 +263,13 @@ pub enum PostWarningKind {
     FixtureSeat,
     /// #7223: a tool or holder clears a fixture by less than the warning threshold.
     FixtureClearance,
+    /// A keyless drill chuck holds a tool that cuts sideways.
+    DrillChuck,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 6] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance];
+    pub const ALL: [Self; 7] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance, Self::DrillChuck];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -275,6 +281,7 @@ impl PostWarningKind {
             Self::ChipLoad => "chip_load",
             Self::FixtureSeat => "fixture_seat_not_checked",
             Self::FixtureClearance => "fixture_clearance",
+            Self::DrillChuck => "drill_chuck",
         }
     }
 }
@@ -291,6 +298,7 @@ pub(super) fn posted_warnings(
     chip: Vec<String>,
     seat: Vec<String>,
     clearance: Vec<String>,
+    chucks: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -300,6 +308,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::ChipLoad, chip),
         (PostWarningKind::FixtureSeat, seat),
         (PostWarningKind::FixtureClearance, clearance),
+        (PostWarningKind::DrillChuck, chucks),
     ];
     for (kind, texts) in parts {
         for text in texts {

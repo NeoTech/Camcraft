@@ -333,7 +333,7 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     } else if program.is_fresh(env.session.world()) {
         // The not-judged line rides beside the problems: a gate that
         // passed without the material sim is said so, never silently.
-        let r = posting::verification_report(env.session.world());
+        let r = posting::verify_report(env.session.world()); // #8606: and what only the post refuses
         let mut g = gate_ops::gate_json(env, &r); // #4812: and problem_ops; #5859: and problem_kinds
         if let Some(line) = r.not_judged {
             g["not_judged"] = json!(line);

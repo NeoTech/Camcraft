@@ -63,13 +63,13 @@ mod tests {
         assert!(!salted(&|h| write_area(&pocket, h)) && !salted(&|h| write_picks(&picks, &pocket, h)));
     }
 
-    /// The call of [`write_picks`] in `stamp`: a cache of a picked 3D Finish
-    /// saved before #8105 reads Stale, a whole-model one keeps its stamp.
-    #[test]
-    fn the_call_in_stamp() {
+    use crate::schema::Operation;
+    use crate::world::World;
+
+    /// A 3D Finish of the whole of a 60 x 40 x 10 block, and its document.
+    fn finish_of_a_block() -> (World, Operation) {
         use crate::commands::{AddTool, CreateOperation, History, ImportModel};
         use crate::geometry::{Point3, cube};
-        use crate::operation::{FeatureSel, GeoSel};
         const TOOL: &str = "BN-0600";
         let world = crate::world::new_world();
         let mut history = History::default();
@@ -78,19 +78,42 @@ mod tests {
         history.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         let params = seed_params(OpType::Finish3D.ordinal());
         history.execute(&world, CreateOperation::new(&world, "P", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+        let e = crate::model::find_by_name(&world, "P").expect("the op");
+        let op = crate::model::operation_of(&world, &e).expect("op");
+        (world, op)
+    }
+
+    /// The stamp of `op`, or with `before` the one a document saved before
+    /// #8105 carries.
+    fn stamp(world: &World, op: &Operation, before: bool) -> u64 {
+        SKIP_CLIP_ARCS_SALT.with(|c| c.set(before));
+        let s = crate::operation::op_stamp(world, op, "P").expect("digest").0;
+        SKIP_CLIP_ARCS_SALT.with(|c| c.set(false));
+        s
+    }
+
+    /// The call of [`write_picks`] in `stamp`: a cache of a picked 3D Finish
+    /// saved before #8105 reads Stale, a whole-model one keeps its stamp.
+    #[test]
+    fn the_call_in_stamp() {
+        use crate::operation::{FeatureSel, GeoSel};
+        let (world, mut op) = finish_of_a_block();
         let part = crate::model::find_by_name(&world, "part").expect("part");
         let features = crate::model::features_of(&world, &part).expect("features");
         let top = features.faces.iter().find(|f| f.normal[2] > 0.99).map(|f| f.id).expect("the top face");
-        let e = crate::model::find_by_name(&world, "P").expect("the op");
-        let mut op = crate::model::operation_of(&world, &e).expect("op");
-        let stamp = |op: &crate::schema::Operation, before: bool| {
-            SKIP_CLIP_ARCS_SALT.with(|c| c.set(before));
-            let s = crate::operation::op_stamp(&world, op, "P").expect("digest").0;
-            SKIP_CLIP_ARCS_SALT.with(|c| c.set(false));
-            s
-        };
-        assert_eq!(stamp(&op, false), stamp(&op, true), "a whole model keeps its stamp");
+        assert_eq!(stamp(&world, &op, false), stamp(&world, &op, true), "a whole model keeps its stamp");
         op.src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(top) }]);
-        assert_ne!(stamp(&op, false), stamp(&op, true), "a picked cache from before #8105 reads Stale");
+        assert_ne!(stamp(&world, &op, false), stamp(&world, &op, true), "a picked cache from before #8105 reads Stale");
+    }
+
+    /// The call of [`write_area`] in the area stamp: a clipped cache of a
+    /// whole-model 3D Finish saved before #8105 reads Stale. The source is
+    /// the whole model, so [`write_picks`] adds nothing here.
+    #[test]
+    fn the_call_in_the_area_stamp() {
+        let (world, mut op) = finish_of_a_block();
+        op.area.offset = 1.0;
+        op.area.outer_offset = 1.0;
+        assert_ne!(stamp(&world, &op, false), stamp(&world, &op, true), "a clipped cache from before #8105 reads Stale");
     }
 }

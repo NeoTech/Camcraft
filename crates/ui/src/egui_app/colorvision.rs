@@ -137,7 +137,7 @@ impl Semantic {
 /// M11.5's pick UX), named for the gate's
     /// refusal sentence.
     #[must_use]
-    pub fn must_distinguish(&self) -> [(&'static str, [f32; 3], [f32; 3]); 18] {
+    pub fn must_distinguish(&self) -> [(&'static str, [f32; 3], [f32; 3]); 22] {
         [
             ("clean/rest", self.clean, self.rest),
             ("clean/gouge", self.clean, self.gouge),
@@ -158,11 +158,17 @@ impl Semantic {
             ("include/exclude boundary", self.bound_include, self.bound_exclude),
             ("include/open boundary", self.bound_include, self.bound_open),
             ("exclude/open boundary", self.bound_exclude, self.bound_open),
+            // #8695: the rapid line runs over the boundary edges and beside the arrows, and
+            // a boundary edge is drawn over a selected face and edge.
+            ("rapid/open boundary", self.rapid, self.bound_open),
+            ("rapid/direction arrow", self.rapid, self.arrow),
+            ("selected face/include boundary", self.select_hot, self.bound_include),
+            ("selected edge/include boundary", self.select_warm, self.bound_include),
         ]
     }
 
     /// The stock fill as `fs_stock` draws it over the dark ground, lit at
-    /// full key: the tint at its alpha (0.30 plain, 0.55 selected) over
+    /// full key: the tint at its alpha (0.30 plain, 0.70 selected) over
     /// the ground. The selection tokens are blues like the steel tint, so
     /// the pair is judged on what is drawn: tint and density. Selected
     /// stock wears `sel_edge` (the brighter blue) at 0.70: with `sel_face`

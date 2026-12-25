@@ -13,6 +13,9 @@
    isometric view already, and to the true angle with this change. A test pins it.
 3. **The turn-around button shows** (label "Turn around", the kit's own wording) and turns the
    view half a turn about the up axis, at the same height and distance. Two clicks are no change.
+   In the Lathe frame the turn is about the frame's up axis, which is world X: the eye keeps
+   its X, and its Y and Z change sign about the target (pinned by test, #8697). The kit's own
+   words are "about its screen's vertical axis"; in both frames that is the camera's up.
    It is camera state, as every other view move: no command, no undo.
 
 **Not in this change:** the eased view changes of #7556 and their setting. They change how each

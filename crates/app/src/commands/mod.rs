@@ -14,7 +14,7 @@ pub mod builtin_vise; pub mod seat_fixture; // #8305
 pub mod cutting_data;
 pub mod delete_entity;
 pub mod duplicate_model;
-pub mod fixture;
+pub mod confirm_gap; pub mod fixture;
 pub mod fixture_move;
 pub mod fixture_plate;
 // #2174: a fixture turned about a world axis (quarter turns, typed angles).
@@ -128,6 +128,8 @@ pub mod update_model;
 pub mod update_model_follow;
 // #2463: link a model to its source file, or unlink it.
 pub mod model_group;
+mod model_group_transform_plan;
+pub mod model_group_transform;
 // #5985: named pick lists that operations can share.
 pub mod shared_geometry;
 pub mod model_link;
@@ -152,11 +154,14 @@ pub use duplicate_model::DuplicateModel;
 pub use fixture::{
     AddFixtureModel, DeleteFixture, MoveFixture, SetFixtureFixed, TagFixture, UntagFixture,
 };
-pub use fixture_turn::TurnFixture;
+pub use confirm_gap::ConfirmFixtureGap; pub use fixture_turn::TurnFixture;
 pub use fixture_plate::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlate, SetPlateGrid};
 pub use mod_vise::PlaceModVisePair;
 pub use mod_vise_edit::{RefitModVise, SetModJaw};
 pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers};
+pub use model_group_transform::{
+    ModelGroupTransformPlan, MoveModelGroup, RotateModelGroup,
+};
 pub use shared_geometry::{CreateGeometry, DeleteGeometry, RenameGeometry};
 pub use import_fixture::ImportFixture;
 pub use import_dxf::{DxfOptions, ImportDxf};

@@ -19,7 +19,7 @@ use super::fillet_tally::FilletTally;
 use super::lead_ext::extend_leads;
 use super::levels::{Cert, Motion};
 use super::ring::{Ring, dist};
-use super::tab_leads::{TAB_LEAD_IN, TAB_LEAD_OUT};
+use super::tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
 use super::face::GenError;
 
 /// Mutable cross-band emission state shared by single-band and whole-model avoid contours.
@@ -197,9 +197,12 @@ pub(super) fn tabbed_pieces(ring: &Ring, keeps: &[(f64, f64)], ko_cut: &Region) 
 /// The leads of an open piece. A piece of a tabbed level has none (#8472):
 /// it starts and ends beside a tab or the item, where the levels above left
 /// the stock at its full height, and the tab fit did not measure a lead there.
-fn piece_leads(walk: &[Seg], sub: &[Point2], tabbed: bool, p: &ContourParams, legal: &Legal, notes: &mut Vec<String>) -> (Point2, Vec<Seg>, Vec<Seg>) {
+/// Only the second reason is true where no level of the ring is whole (#8600).
+fn piece_leads(walk: &[Seg], sub: &[Point2], (tabbed, first_tabbed): (bool, bool), p: &ContourParams, legal: &Legal, notes: &mut Vec<String>) -> (Point2, Vec<Seg>, Vec<Seg>) {
     if tabbed {
-        if p.lead != Lead::None {
+        if p.lead != Lead::None && first_tabbed {
+            say(notes, TAB_LEAD_BESIDE.into());
+        } else if p.lead != Lead::None {
             say(notes, TAB_LEAD_IN.into());
             say(notes, TAB_LEAD_OUT.into());
         }
@@ -216,7 +219,7 @@ pub(super) fn push_open_piece(
     z: f64,
     hop_z: f64,
     inside: bool,
-    tabbed: bool,
+    (tabbed, first_tabbed): (bool, bool),
     first_level: bool,
     p: &ContourParams,
     band: &PreparedBand,
@@ -257,7 +260,7 @@ pub(super) fn push_open_piece(
                 sink.tally.add(t);
             }
         }
-        let (mut entry, mut lead, mut lead_off) = piece_leads(&walk, &sub, tabbed, p, legal_entry, &mut sink.lead_notes);
+        let (mut entry, mut lead, mut lead_off) = piece_leads(&walk, &sub, (tabbed, first_tabbed), p, legal_entry, &mut sink.lead_notes);
         if !segs_clear_of(entry, &lead, ko_cut) || ko_entry.contains(entry) || segs_cross_prior(entry, &lead, prior_z) {
             lead.clear();
             entry = sub[0];

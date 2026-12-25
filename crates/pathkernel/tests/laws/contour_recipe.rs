@@ -30,8 +30,8 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 pub(super) struct Setup {
     outer: Vec<Point2>,
     holes: Vec<Vec<Point2>>,
-    sel: Selection,
-    bounds: Bounds,
+    pub(super) sel: Selection,
+    pub(super) bounds: Bounds,
     pub(super) clearing: Clearing,
     leave: f64,
 }
@@ -41,7 +41,7 @@ pub(super) fn setup(outer: Vec<Point2>, holes: Vec<Vec<Point2>>) -> Setup {
 }
 
 /// As [`setup`], the stock left `leave`: the passes cut the loops of the region at that leave.
-fn setup_at(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, leave: f64) -> Setup {
+pub(super) fn setup_at(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, leave: f64) -> Setup {
     let bounds = Bounds::new(Some(square_region(-60.0, -60.0, 120.0)), Region::empty(), 0.0, -10.0).unwrap();
     let sel = Selection::face(outer.clone(), holes.clone()).unwrap();
     let plane = WorkPlane::setup_xy(-4.0).unwrap();
@@ -50,7 +50,7 @@ fn setup_at(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, leave: f64) -> Setup {
     Setup { outer, holes, sel, bounds, clearing, leave }
 }
 
-fn leads(kind: LeadKind, sweep: f64, overlap: f64) -> ContourLeads {
+pub(super) fn leads(kind: LeadKind, sweep: f64, overlap: f64) -> ContourLeads {
     ContourLeads { lead_in: LeadIn::new(kind, OUT_R, sweep).unwrap(), out_radius: OUT_R, lift: LIFT, overlap }
 }
 
@@ -73,6 +73,7 @@ pub(super) fn recipe<'a>(s: &'a Setup, c: &'a Clearing, l: ContourLeads) -> Cont
         cleared: ContourCleared { cuts: &c.cuts, swept: &c.swept, places: &c.places },
         leads: l,
         entry: None,
+        blend: None,
     }
 }
 
