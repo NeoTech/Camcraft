@@ -121,6 +121,9 @@ pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 // #7127: the manual-load tool step (v102).
 mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
+// #5447: the ramp-limit step (v112).
+mod ramp_limit_version;
+pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod max_chip_load_version;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 // #7882: the contour tab position step (v104).
@@ -187,9 +190,12 @@ pub use thread_dto::{
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
-// #6509: the Trace's edge-follow record and its v98 step.
+// #6509: the Trace's edge-follow record and its v100 step.
 mod edge_follow_dto;
 pub use edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
+// #6645: setup-managed Probe work offset conditional v110 step.
+mod setup_probe_wire;
+pub use setup_probe_wire::SETUP_PROBE_PROJECT_VERSION;
 // #108: the Probe operation's file mirror.
 mod probe_dto;
 pub use probe_dto::*;

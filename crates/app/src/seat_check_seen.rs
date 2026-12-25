@@ -52,9 +52,10 @@ pub(super) fn seen_word(world: &World, setup: &str, tagged: &[Steel]) -> Option<
 }
 
 /// Two numbers that change with each size and choice of a fixture. The word itself
-/// is not one of them.
+/// is not one of them, and neither is the word that a gap is right (#8329:
+/// confirming a gap must not unconfirm a seat).
 pub(super) fn sizes(def: &FixtureDef) -> [f64; 2] {
-    digest(&format!("{:?}", FixtureDef { hangs: None, ..def.clone() }), None)
+    digest(&format!("{:?}", FixtureDef { hangs: None, gap_word: None, ..def.clone() }), None)
 }
 
 /// Two numbers that change with `words` and with a mesh.
@@ -103,4 +104,33 @@ pub(super) fn unless_seen(mut f: Finding, word: Option<&Hang>, steel: &Steel) ->
     f.hang = word.cloned();
     let said = steel.def.hangs.as_ref().zip(word).is_some_and(|(said, now)| said.stands_for(now));
     (!said).then_some(f)
+}
+
+/// A part over a carrier, and no jaws in the setup have it.
+const NOT_GRIPPED: &str = "fixture_not_gripped";
+
+impl Finding {
+    /// Is the word of the user here that something which is not in the model holds the part?
+    #[must_use]
+    pub fn held_unseen(&self) -> bool {
+        self.hang.is_some() && self.kind == NOT_GRIPPED
+    }
+}
+
+/// `f` on carrier `t` with its word. The part hangs only in jaws (`holders`). With none
+/// in the setup, the word is that something which is not in the model has the part, and
+/// the post keeps a warning.
+pub(super) fn unless_held(s: &Scene, mut f: Finding, t: &Steel, holders: &[&Steel]) -> Option<Finding> {
+    if !holders.is_empty() || f.hang.is_none() {
+        return s.unless_said(f, t);
+    }
+    f.kind = NOT_GRIPPED;
+    // Not the word of a part that hangs in jaws, which an older file can have.
+    if let Some(word) = &mut f.hang {
+        word.at.push(-1.0);
+    }
+    s.unless_said(f.clone(), t).or_else(|| {
+        let what = format!("{}. By your word, something that is not in the model holds the part", f.what);
+        Some(s.unchecked(&t.name, what))
+    })
 }
