@@ -28,7 +28,7 @@ fn row(name: String, tool: Tool, number: Option<u32>, holder: Option<RowHolder>,
         c.part_number.as_deref().unwrap_or_default(),
         c.vendor.as_deref().unwrap_or_default(),
     ]);
-    ToolRow { name, tool, number, holder, in_document, mine: false, text }
+    ToolRow { name, tool, number, holder, in_document, same: in_document, mine: false, text }
 }
 
 impl State {
@@ -61,7 +61,8 @@ impl State {
                 let own = mine.iter().map(|t| {
                     let holder = super::list::holder::read(t.body.clone());
                     let (in_doc, number) = held(&t.name);
-                    ToolRow { mine: true, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
+                    let same = in_doc && camcraft_app::my_tools::is_in(&self.world, t);
+                    ToolRow { mine: true, same, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
                 });
                 let shipped = tools::catalog().into_iter().filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind)).map(|(n, t)| {
                     let (in_doc, number) = held(n);

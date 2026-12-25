@@ -83,7 +83,8 @@ pub(super) fn selected(state: &mut State) -> Option<ToolRow> {
 pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
     let why = match selected(state) {
         None => Some(PICK_FIRST.to_owned()),
-        Some(r) if r.in_document => Some(match r.number {
+        // An own tool of a taken name goes in as "name (2)", if it is not the same.
+        Some(r) if r.same => Some(match r.number {
             Some(n) => format!("The document has this tool as T{n}"),
             None => "The document has this tool".to_owned(),
         }),
@@ -95,7 +96,7 @@ pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
 /// Add the selected tool of the Library page to the document (one undo
 /// step). The window stays open: a user adds several tools.
 pub(super) fn add(state: &mut State) {
-    if let Some(r) = selected(state).filter(|r| !r.in_document) {
+    if let Some(r) = selected(state).filter(|r| !r.same) {
         state.pending.push_back(if r.mine { CommandKind::AddMyTool(r.name) } else { CommandKind::AddCatalogTool { name: r.name, tool: r.tool } });
     }
 }

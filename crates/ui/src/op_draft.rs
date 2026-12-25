@@ -36,7 +36,7 @@ use esc::Discarded;
 mod names;
 #[path = "op_draft_hold.rs"]
 mod hold;
-pub(crate) use hold::needs_the_page;
+pub(crate) use hold::{leaves_the_caret, needs_the_page};
 pub(crate) use names::Mark;
 
 /// Fields edited on the operation page.
@@ -115,6 +115,8 @@ pub(crate) struct PageState {
     /// A text field of the page has the keys, as the last frame drew it: a
     /// typed number is not in the draft yet.
     pub typing: bool,
+    /// That field is one of the page, and not of a window over it.
+    pub typing_here: bool,
     /// The next frame takes the keys from that field, so that its number gets
     /// to the draft before the command that waits for it.
     pub end_typing: bool,
@@ -124,6 +126,12 @@ pub(crate) struct PageState {
     pub held: Vec<HeldDoor>,
     /// The row whose text is no number, while its refusal line stands.
     pub refused_text: Option<String>,
+    /// "Discard edits" or Esc: the next frame takes the refusals of the page back.
+    pub refusals_dropped: bool,
+    /// The page of the last frame (`page_id`), and whether a press that waited
+    /// for its field ran in that frame.
+    pub page: String,
+    pub given: bool,
     /// Calls of an agent that wait for that number too.
     pub held_calls: Vec<(camcraft_app::mcp::Request, bool)>,
     /// The page drew this frame, so Esc is its key.
