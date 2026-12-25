@@ -1,0 +1,149 @@
+//! The scoped salt of #9001. The shank and the holder on a lateral rapid are
+//! now read against the standing stock. A cache made before can hold such a
+//! rapid with a clean verdict, so it reads Stale once and cannot post. A shank
+//! or a holder starts over the flutes. So an op whose lowest tip height plus
+//! the flute length is at or over the stock top never had one in question, and
+//! it keeps its stamp. The lowest tip height is the lower plane of an upright
+//! Drill's rapids, the bottom of each other kind, and the bottom of the stock
+//! where a kind states none. A 3+2 op is measured along its tool axis, as
+//! generate measures it. An op whose heights, tool or stock can not be read is
+//! salted. The modes that the law does not read keep their stamp.
+//! Provenance: our own staleness design (`stamp`, the #3704 law, the #8825
+//! pattern); no vendor material.
+
+use std::hash::Hasher;
+
+use flecs_ecs::prelude::World;
+
+use super::{OpParams, SrcRef};
+use crate::geometry::Point3;
+use crate::verify::Mode;
+
+/// Whether this op can hold a rapid that #9001 judges.
+fn applies(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
+    if matches!(params.kind().info().mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
+        return false;
+    }
+    let flute = crate::model::find_by_name(world, tool_name).and_then(|e| crate::model::tool_of(world, &e)).map(|t| t.flute_len);
+    let reach = flute.zip(lowest_and_top(world, setup, src, params));
+    // A number that is not finite proves nothing: salted.
+    !reach.is_some_and(|(flute, (low, top))| low + flute >= top)
+}
+
+/// The lowest height that a rapid's tip can have, and the highest that the
+/// stock or the part stands, both along the op's tool axis.
+fn lowest_and_top(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<(f64, f64)> {
+    let frame = match params.tilt() {
+        Some(t) => Some(t.frame()?),
+        None => None,
+    };
+    let boxes = super::stamp_8959::judged_boxes(world, setup, src)?;
+    // `resolve_params_folded` reads a height as `z_local + origin.z`.
+    let along = |p: Point3| frame.as_ref().map_or(p.z, |f| f.z_local(p) + f.origin.z);
+    let corners = boxes.iter().flat_map(|(lo, hi)| {
+        [lo.x, hi.x].into_iter().flat_map(move |x| [lo.y, hi.y].into_iter().flat_map(move |y| [lo.z, hi.z].map(|z| Point3::new(x, y, z))))
+    });
+    let (floor, top) = corners.map(along).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
+    let hl = super::resolve_params_folded(world, setup, Some(src), params, frame.as_ref()).ok()?;
+    let low = match params {
+        OpParams::Drill { cross, .. } if cross.is_empty() => hl.retract.map_or(hl.clearance, |r| r.min(hl.clearance)),
+        _ => hl.bottom.unwrap_or(floor),
+    };
+    (low.is_finite() && top.is_finite()).then_some((low, top))
+}
+
+/// Write the salt into `h` where [`applies`] holds.
+pub(in crate::operation) fn write(
+    world: &World,
+    tool_name: &str,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+    h: &mut std::hash::DefaultHasher,
+) {
+    if !skip_salt() && applies(world, tool_name, setup, src, params) {
+        h.write(b"rapid-stack-standing-stock-9001");
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test seam: digest as a document saved before the salt did.
+    static SKIP_RAPID_STACK_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_salt() -> bool {
+    SKIP_RAPID_STACK_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{AddTool, History, SetStock};
+    use crate::operation::{Height, OpType, Tilt, current_stamp, seed_params};
+    use crate::schema::Location;
+    use crate::stock::StockShape;
+
+    /// A 30 mm block and an 8 mm end mill with a flute of `flute` mm.
+    fn world(flute: f64) -> World {
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("end mill");
+        h.execute(&world, AddTool::new(&world, "EM8", crate::tools::Tool { flute_len: flute, ..mill }).expect("tool"));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 50.0, dz: 30.0 }, Location::default()).expect("stock"));
+        world
+    }
+
+    /// Whether the salt moves the stamp of `p`.
+    fn salted(world: &World, p: &OpParams) -> bool {
+        let stamp = |before: bool| {
+            SKIP_RAPID_STACK_SALT.with(|c| c.set(before));
+            let s = current_stamp(world, "EM8", &SrcRef::Stock, p, "Op", None).expect("digest");
+            SKIP_RAPID_STACK_SALT.with(|c| c.set(false));
+            s
+        };
+        stamp(true) != stamp(false)
+    }
+
+    fn drill(clearance: f64, hop: Option<f64>) -> OpParams {
+        let mut p = seed_params(OpType::Drill.ordinal());
+        if let OpParams::Drill { clearance_z, retract_z, top_z, .. } = &mut p {
+            (*clearance_z, *retract_z, *top_z) = (Height::fixed(clearance), hop.map(Height::fixed), Height::fixed(5.0));
+        }
+        p
+    }
+
+    fn face(cut: f64, lean: Option<Tilt>) -> OpParams {
+        let mut p = seed_params(OpType::Face.ordinal());
+        if let OpParams::Face { cut_z, clearance_z, tilt, .. } = &mut p {
+            (*cut_z, *clearance_z, *tilt) = (Height::fixed(cut), Height::fixed(50.0), lean);
+        }
+        p
+    }
+
+    #[test]
+    fn only_an_op_whose_stack_can_ride_under_the_stock_top_reads_stale() {
+        let w = world(19.0);
+        assert!(salted(&w, &drill(50.0, Some(10.0))), "the shank starts at Z29: stale");
+        assert!(!salted(&w, &drill(50.0, Some(11.0))), "the shank starts at the top: kept");
+        assert!(!salted(&w, &drill(50.0, None)), "no hop: kept");
+        assert!(salted(&w, &drill(10.0, None)), "a Clearance in the stock: stale");
+        assert!(salted(&w, &face(10.0, None)), "a cut deeper than the flutes: stale");
+        assert!(!salted(&w, &face(11.0, None)), "a cut as deep as the flutes: kept");
+    }
+
+    /// A side plane reads the block's own height along the tool: 50 mm of
+    /// block over the plane at Y -25, whatever the world Z of the top.
+    #[test]
+    fn a_tilted_op_is_measured_along_its_tool() {
+        let lean = Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0, 0.0, 0.0] };
+        assert!(salted(&world(19.0), &face(0.0, Some(lean))), "25 mm of block over the cut: stale");
+        assert!(!salted(&world(26.0), &face(0.0, Some(lean))), "flutes longer than that: kept");
+    }
+}
