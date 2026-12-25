@@ -33,6 +33,9 @@ mod low_hop_stack_8959;
 // #9001: the same rapid beside the block, the tip outside the stock.
 #[path = "drill_prior/low_hop_beside_9001.rs"]
 mod low_hop_beside_9001;
+// #9056: a leaning link whose tip rides over the stock and whose holder does not.
+#[path = "drill_prior/leaning_link_9056.rs"]
+mod leaning_link_9056;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;

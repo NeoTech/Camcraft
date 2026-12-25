@@ -28,7 +28,9 @@ pub(super) fn judge(
 ) {
     let solid = stock.filter(|_| known);
     let suspects = verify::rapid_stack_suspects(path, cx, solid);
-    if suspects.is_empty() {
+    // #9056: the leaning rapids, on the same reading of the stock.
+    let leaning = verify::leaning_stack_suspects(path, cx);
+    if suspects.is_empty() && leaning.is_empty() {
         return;
     }
     let dex = prior.and_then(|p| if p.sure().is_some() { p.sure() } else { p.setup_sure() });
@@ -41,4 +43,5 @@ pub(super) fn judge(
     };
     let standing = StandingStock { solid, outline: outline.as_ref(), prior: columns.as_ref() };
     verify::rapid_stack_hits(path, cx, bodies, &suspects, &standing, warns);
+    verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
 }
