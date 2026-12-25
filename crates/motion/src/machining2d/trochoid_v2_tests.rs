@@ -276,7 +276,9 @@ fn the_slots_that_read_low_hold_their_limit_or_are_refused() {
         for (w, step, max_engagement, most) in cases {
             s.spawn(move || {
                 let p = TrochoidParams { max_engagement, ret: TrochoidReturn::Retract, ..params(w, step) };
-                match trochoid_v2(A, B, &p) {
+                let made = trochoid_v2(A, B, &p);
+                println!("ROW slot {w}, {step} mm, limit {max_engagement}: {:?}", made.as_ref().map(|t| &t.notes));
+                match made {
                     Ok(path) => {
                         assert!(most.is_some_and(|m| step_of(&path) <= m), "slot {w}: at most {most:?} mm: {:?}", path.notes);
                         let deg = true_angle(&path, w);
