@@ -231,6 +231,9 @@ fn the_simulation_starts_on_the_block_that_the_heights_stand_on() {
     both_read(&world, "Setup4", "Setup1", [-35.0, 55.0]);
     let sim = setup_stock::incoming(&world, "Setup4").expect("the simulation");
     assert!(near(sim.min[2], -2.0) && near(sim.max[2], 28.0), "Z -2 to 28: {sim:?}");
+    // A clip to the copy takes 60 x 60 x 4 off, and leaves a rim of the full height.
+    let whole = 90.0 * 70.0 * 30.0;
+    assert!((sim.volume - whole).abs() <= 0.02 * whole, "the whole block, {whole}: {sim:?}");
 }
 
 /// Setup3 has the hold of Setup1 and an old copy, and Setup2 between them is

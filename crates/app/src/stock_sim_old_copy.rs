@@ -65,7 +65,8 @@ pub(super) fn real_block(world: &World, setup: &str) -> Option<String> {
 
 /// Whether the own block of `setup` is not the one that it takes, also where a
 /// carry on the way is refused (#8790): then the way goes through that carry, and
-/// the simulation and the heights both refuse there.
+/// the simulation and the heights both refuse there. The read must be the one
+/// without the check of the carry: that check asks [`super::route`] again.
 pub(super) fn is_old(world: &World, setup: &str) -> bool {
     setup_stock::carried_origin_setup(world, setup).is_some_and(|from| {
         crate::setup_relative::transform_between(world, &from, setup).is_ok_and(|turn| !same_block(world, Some(setup), &from, turn))
