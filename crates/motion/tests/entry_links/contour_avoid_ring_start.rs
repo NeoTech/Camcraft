@@ -25,6 +25,9 @@ use camcraft_motion::path_picks::PathPicks;
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
+#[path = "contour_avoid_ring_start/helix_transition.rs"]
+mod helix_transition;
+
 const STEP: f64 = 4.0;
 const R: f64 = 3.0;
 const INSET: f64 = 0.05;
