@@ -172,7 +172,7 @@ fn the_comparison_shows_the_speed_that_the_machine_gives() {
     h.run_steps(3);
     let says = |h: &H, part: &str| h.query_all_by_label_contains(part).next().is_some();
     assert!(says(&h, "saved speed 15000 rpm held to the Slow mill's 6000"), "the note says what the machine changed");
-    let cells: Vec<String> = h.query_all_by_label_contains(" mm/min").filter_map(|n| n.accesskit_node().label()).filter(|l| l.starts_with("S ")).collect();
+    let cells: Vec<String> = h.query_all_by_label_contains(" mm/min").filter_map(|n| n.accesskit_node().value()).filter(|l| l.starts_with("S ")).collect();
     take_copy(&mut h);
     let own = landed(&h, &format!("{FAST} (2)")).0;
     assert_eq!(own.rpm, 6000.0, "{}", status(&h));

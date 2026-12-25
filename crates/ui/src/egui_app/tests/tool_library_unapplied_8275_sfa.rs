@@ -181,7 +181,8 @@ fn an_emptied_stack_draft_does_not_go_without_a_word() {
     let mut links = stored_stack(&h, A).expect("the tool has a stack");
     draft_stack(&mut h, &[]);
     assert_eq!(drafts(&h), ["the component stack"]);
-    links.pop();
+    let turned = links.get_mut(1).and_then(|l| l.mount.as_mut()).expect("the cutter head on its arbor");
+    turned.z_rot_deg = 90.0;
     let set = CommandKind::Component(ComponentAction::SetStack { tool: A.to_owned(), links: Some(links.clone()) });
     h.state_mut().state.pending.push_back(set);
     h.run_steps(4);
