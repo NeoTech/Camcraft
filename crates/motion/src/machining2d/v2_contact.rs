@@ -34,6 +34,11 @@ const COARSE: usize = 8;
 const STEP: f64 = 0.1;
 const ENDS: [f64; 4] = [0.01, 0.03, 0.05, 0.075];
 const FULL_R: f64 = 3.0;
+/// The most turn (rad) of the tool between two readings of an arc: one
+/// degree. The front half of the rim turns with the heading. On the lead-in
+/// arc of a return (a radius of 0.41 mm), 0.1 mm is a turn of 14 degrees: a
+/// slot read 59.5 degrees there, and it was 63 (#8936).
+const TURN: f64 = PI / 180.0;
 /// The most readings of one move.
 const MOST: f64 = 1e5;
 /// Two heights nearer than this (mm) are one.
@@ -110,6 +115,12 @@ impl Track {
 /// circle that closes it, are the entry into solid material and are not read.
 /// A path that is not finite reads as a NaN angle. A cancel ends the reading.
 pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -> Result<(f64, Point2), GenError> {
+    largest_until(walls, path, r, f64::INFINITY)
+}
+
+/// [`largest`], but the reading ends at the first move that is at `enough`
+/// (deg) or over it: a search that has a lower angle needs no more of it.
+pub(in crate::machining2d) fn largest_until(walls: &Region, path: &Toolpath, r: f64, enough: f64) -> Result<(f64, Point2), GenError> {
     if !path.all_finite() || !(r.is_finite() && r > 0.0) {
         return Ok((f64::NAN, Point2::new(0.0, 0.0)));
     }
@@ -130,6 +141,9 @@ pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -
             let (deg, at) = one(walls, &near, &track, r, worst.0);
             if deg > worst.0 {
                 worst = (deg, at);
+                if deg >= enough {
+                    return Ok(worst);
+                }
             }
         }
         // A move that goes down or up is on the floor at its lower end only.
@@ -171,7 +185,8 @@ fn one(walls: &Region, before: &[Track], track: &Track, r: f64, least: f64) -> (
         return worst;
     }
     let scale = (r / FULL_R).min(1.0);
-    let n = (len / (STEP * scale)).ceil().clamp(1.0, MOST) as usize;
+    let turn = if let Track::Arc(_, _, _, sweep) = track { sweep.abs() } else { 0.0 };
+    let n = (len / (STEP * scale)).max(turn / TURN).ceil().clamp(1.0, MOST) as usize;
     let even = (1..=n).map(|i| i as f64 / n as f64);
     let ends = ENDS.iter().map(|e| e * scale).filter(|e| *e < len).flat_map(|e| [e / len, 1.0 - e / len]);
     for t in even.chain(ends) {

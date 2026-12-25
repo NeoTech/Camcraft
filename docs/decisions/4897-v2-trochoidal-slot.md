@@ -48,7 +48,7 @@ angle, so it sets the step of the whole slot: 0.77 mm where the user allows
 
 A smaller step does not always lower the angle: on a slot of 9.5 mm it is 72
 degrees at a step of 0.256 mm, 73 at 0.205 and 62 at 0.164. So the search reads
-each step down to its bounds (8 plans, 400 strokes), and a refusal names the
+each step down to its bounds (12 plans, 400 strokes), and a refusal names the
 least angle that was read. On slots of 8 to 24 mm the least angle was 58.5 to
 62.5 degrees, at steps of 0.08 to 0.13 mm (pre-read of #8936). The old planner
 plans some slots with a smaller limit.

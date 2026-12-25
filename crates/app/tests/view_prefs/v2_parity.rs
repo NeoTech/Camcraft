@@ -113,11 +113,11 @@ fn check_range(range: &str, len: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks a test `module::name`: a `fn name(` in the file of the module.
+/// Checks a test or a function `module::name` (`v2::face::check` in the application): a `fn name(` in its file.
 fn check_test(test: &str) -> Result<(), String> {
     let (module, name) = test.rsplit_once("::").ok_or_else(|| format!("{test:?} is not module::name"))?;
-    let dirs = ["crates/motion/src/machining2d", "crates/app/tests/view_prefs", "crates/app/src/operation/generate/v2"];
-    let file = dirs.iter().map(|d| root().join(d).join(format!("{module}.rs"))).find(|f| f.is_file()).ok_or_else(|| format!("no file of the test module {module}"))?;
+    let dirs = ["crates/motion/src/machining2d", "crates/app/tests/view_prefs", "crates/app/src/operation/generate"];
+    let file = dirs.iter().map(|d| root().join(d).join(format!("{}.rs", module.replace("::", "/")))).find(|f| f.is_file()).ok_or_else(|| format!("no file of the test module {module}"))?;
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     if text.contains(&format!("fn {name}(")) { Ok(()) } else { Err(format!("{} has no fn {name}", file.display())) }
 }

@@ -57,6 +57,9 @@ pub(super) struct Step {
     pub uncut: Option<f64>,
     /// #8267: ring level index for unopened `Arc` transition pre-stepping.
     pub rzi: usize,
+    /// #8835: an extra pass of a transition's helix: each turn drops at most
+    /// one stepdown, so the pass below it meets no steep floor.
+    pub shallow: bool,
 }
 
 /// Did earlier cuts open `room` down to `prev_z`, and either leave `room`
@@ -206,12 +209,13 @@ pub(super) fn engage_level(
     // The level link's plane. Keep down reaches here only where the
     // stay-down descent could not be planned (a new ring, a tab, a ring
     // too short): retract and re-enter, as before the option.
-    let tz = match (s.first, p.links.level, s.traverse) {
+    let raw_tz = match (s.first, p.links.level, s.traverse) {
         (_, _, Some(plane)) => plane,
         (true, _, _) => p.clearance_z,
         (false, Link::Retract, _) => eng.m.hop_z,
         (false, _, _) => p.clearance_z,
     };
+    let tz = p.carried_hop(raw_tz);
     let cur = b.at();
     if !s.first {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, tz), None);
@@ -259,6 +263,7 @@ pub(super) fn engage_level(
             opened: s.opened,
             uncut: s.uncut,
             rzi: s.rzi,
+            shallow: s.shallow,
         };
         bore_entry(b, eng, &bs, lead, walk, arc_opened)
     } else {

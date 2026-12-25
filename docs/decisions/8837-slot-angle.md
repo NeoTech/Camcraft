@@ -14,12 +14,19 @@ the post hold of V2 goes (audit of #8805, coor seq 168719).
   that does not count. A finer reader of the review of #8936 read up to 1.1
   degrees more on tools of 4 mm and larger, and up to 3.9 on tools of 1 and
   2 mm. So a tool under 6 mm is now read finer, in proportion to its radius.
+- **A tight arc is read by its turn too**, once for each degree. On the lead-in
+  arc of a return (a radius of 0.41 mm), 0.1 mm of path is a turn of 14
+  degrees, and the reader stepped over the peak: the 20 mm slot at a limit of
+  60 was planned with 59.5 degrees, where a finer reading gives 63.0 at the
+  same place. The independent reader of the tests found it, and it now reads
+  such an arc by its chords.
 - **The search for the step** goes on where a smaller step does not lower the
   angle, because the angle can fall again after that (pre-read of #8936: 9.5 mm
   slot, limit 70: refused before, now planned at 0.164 mm). If no step holds the
   limit, the refusal names the least angle that was read, its step and its
   place. The bound of 400 strokes is the reason only where the user's own step
-  is over it. A slot that is refused takes up to 8 plans. Where the next smaller
+  is over it. A slot that is refused takes up to 12 plans; a
+  try ends where it gets to the least angle so far. Where the next smaller
   step still has a path, the refusal says to try one.
 - **The note of a smaller step** names its true reason: the limit, or no way
   to turn back at a larger step.
@@ -41,6 +48,11 @@ slots of the review (tool 6 mm, slot of 20 mm):
 | 9.5 mm, 0.8 mm, 90 | 98.5 | 89.5 at a step of 0.512 mm |
 | 12 mm, 1.2 mm, 90 | 92.8 | 85.5 at a step of 0.614 mm |
 | 20 mm, 1.0 mm, 60 | 68.2 | refused: 62.5 is the lowest |
+
+**Known limit.** A slot of 8 mm in 9 mm (10 in 11, 12 in 13) plans from a step
+of 0.2, 0.4, 0.5, 1.2 or 1.6 mm, but not from 0.635, 0.8 or 1.0 mm: there is no
+way to turn back at those steps, and the refusal says so. It is a refusal and
+no wrong path.
 
 **Dropped:** a margin on the limit with the grid meter (it hides an error that
 has no fixed size); a finer grid (a smaller cell does not change the 0.3 mm);

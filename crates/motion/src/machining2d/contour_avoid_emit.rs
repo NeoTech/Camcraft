@@ -13,7 +13,7 @@ use super::contour::{ContourParams, Lead, PreparedBand, Side};
 use super::contour_avoid_clip::{Clip, clip_polyline, legal_regions, segs_clear_of};
 pub(super) use super::contour_avoid_piece::AvoidSink;
 use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start, tabbed_pieces};
-use super::contour_avoid_start::{RingCut, step_to_orbit, step_to_start};
+use super::contour_avoid_start::{RingCut, step_to_orbit, step_to_start, transition_link_is_deep};
 use super::contour_comp::{self, SpanCtx};
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
@@ -73,10 +73,10 @@ pub(super) fn emit_band_avoid(
         let l = &band.loops[li];
         let tabbed = is_tabbed(z);
         let hop_z = if tabbed { hop.max(p.bottom_z + p.tab_height) } else { hop };
-        let same_level = si > 0 && sched[si - 1].0.to_bits() == z.to_bits();
         if prior_at_z.0.to_bits() != z.to_bits() {
             prior_at_z = (z, Vec::new());
         }
+        let same_level = !prior_at_z.1.is_empty(); // #8902: a blocked ring cut nothing to link from
 
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
         let rz = lad.ring(li);
@@ -332,7 +332,8 @@ pub(super) fn emit_band_avoid(
                     let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
                     let open = super::contour_step::column_opened(rzi, arm, p.entry);
                     let stepped = match stepped {
-                        None if whole_ring && open => step_to_orbit(b, &eng, &start, hop_z, sink, &mut last_arc[li]),
+                        // #8835: a helix transition's first orbit is new too: stepped down where its link to the lead-in cuts deep.
+                        None if whole_ring && (open || transition_link_is_deep(b, &eng, &start)) => step_to_orbit(b, &eng, &start, hop_z, sink, &mut last_arc[li]),
                         s => s,
                     };
                     let prev_z = stepped.map_or(above, |s| s.prev_z);
@@ -349,6 +350,7 @@ pub(super) fn emit_band_avoid(
                         lead_top,
                         uncut: uncut_floor(p, rz, rzi),
                         rzi,
+                        shallow: false,
                         traverse: ring_in.as_ref().map(|r| r.plane).or(stepped.map(|s| s.plane)),
                     };
                     if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said, &mut last_arc[li]) {

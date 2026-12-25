@@ -179,12 +179,18 @@ pub(crate) fn entry(world: &flecs_ecs::prelude::World, from: Option<&str>, to: O
 /// onto a new tool axis - side-on (#874) or tilted (#5435): the first
 /// such setup change, named with its turn, and what the verdict then
 /// reads. `None` when no setup change reads the carried stock again.
+/// #8819: it reads the walk's own steps ([`step_setups`]), so a setup the
+/// walk skips (its operations suppressed, or only a probe beside setups
+/// that cut) is no handover. A program that cannot be planned has no
+/// verdict to explain, so no note.
 #[must_use]
 pub fn side_on_note(world: &flecs_ecs::prelude::World) -> Option<String> {
+    if crate::setup::names(world).len() < 2 {
+        return None;
+    }
+    let planned = crate::stock_sim::plan_program(world).ok()?;
     let mut frame: Option<Option<String>> = None;
-    for (_, e) in crate::setup::operation_order(world) {
-        let Some(op) = crate::model::operation_of(world, &e) else { continue };
-        let eff = crate::setup::effective(world, op.setup.as_deref());
+    for eff in step_setups(world, &planned).ok()? {
         let before = frame.replace(eff.clone());
         if before.as_ref() == Some(&eff) {
             continue;
@@ -224,15 +230,16 @@ pub(crate) struct Walked {
 
 /// Walk the program through the stock, carrying or clipping at every
 /// setup change. `until`: stop on entering that setup (its first op not
-/// cut), returning the stock it starts from.
+/// cut), returning the stock it starts from. `lead`: the setups that the stock
+/// passes up to the first cut of `planned`, for a part of the program that
+/// starts on a block with no cut in it (#8911); empty for the program.
 pub(crate) fn walk(
-    world: &flecs_ecs::prelude::World,
-    planned: &[Planned],
-    until: Option<&str>,
-    measure: bool,
+    world: &flecs_ecs::prelude::World, planned: &[Planned], lead: Vec<Option<String>>,
+    until: Option<&str>, measure: bool,
 ) -> Result<Walked, String> {
     let min_r = planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
-    let mut steps = step_setups(world, planned)?;
+    let no_cut = planned.is_empty() && !lead.is_empty();
+    let mut steps = if no_cut { vec![until.map(str::to_owned)] } else { step_setups(world, planned)? };
     let planned = match until {
         Some(u) if !steps.contains(&Some(u.to_string())) && crate::setup::exists(world, u) => {
             &planned[..crate::setup_stock::not_entered(world, &mut steps, u).min(planned.len())]
@@ -245,7 +252,8 @@ pub(crate) fn walk(
     let first_eff = steps.first().cloned().unwrap_or_else(|| crate::setup::effective(world, None));
     // #8770: or of the setup that this one takes its stock from, when its copy
     // of that block is old. An old copy is no stock on the machine.
-    let start = route(world, None, first_eff.as_deref()).into_iter().next().flatten();
+    let mut lead = lead.into_iter();
+    let start = lead.next().unwrap_or_else(|| route(world, None, first_eff.as_deref()).into_iter().next().flatten());
     let first = if start == first_eff { planned.first().map_or(first_eff.as_deref(), |p| p.setup.as_deref()) } else { start.as_deref() };
     let mut held = first_held(world, first, min_r)?;
     let mut frame = start.clone();
@@ -261,7 +269,11 @@ pub(crate) fn walk(
         }
         // The ops already cut on the current block when this step is reached.
         let end = index.min(planned.len());
-        let way = if eff == frame { Vec::new() } else { route(world, frame.as_deref(), eff.as_deref()) };
+        let way = match lead.len() {
+            0 if eff == frame => Vec::new(),
+            0 => route(world, frame.as_deref(), eff.as_deref()),
+            _ => lead.by_ref().collect(),
+        };
         for eff in way {
             let cut = &planned[block_start..end];
             spanned = true;
@@ -361,7 +373,7 @@ fn judge(
 pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<Body, String> {
     let planned = crate::stock_sim::plan_program(world)?;
     crate::stock_sim::refuse_unjudged(&planned)?;
-    let w = walk(world, &planned, Some(setup), false)?;
+    let w = walk(world, &planned, Vec::new(), Some(setup), false)?;
     w.held.into_carried(world, w.origin.as_deref())?.into_body()
 }
 

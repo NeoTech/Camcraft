@@ -18,8 +18,9 @@ macro_rules! fields {
 }
 
 /// The kinds whose table has one row for each field.
-pub(super) fn field_kinds() -> [(OpType, &'static [&'static str]); 7] {
+pub(super) fn field_kinds() -> [(OpType, &'static [&'static str]); 8] {
     [
+        (OpType::Circular, fields!(Circular { center, radius, vault, pass_start, stepover, stock_to_leave, clearance_z, retract_z, top_z, bottom_z, stepdown, feed, plunge_feed, climb, entry, helix_radius, links, tilt, picks })),
         (OpType::Face, fields!(Face { floor_stock, stepover, clearance_z, cut_z, top_z, stepdown, feed, plunge_feed, climb, blend_turns, blend_radius, holes, tilt, picks })),
         (
             OpType::Contour,

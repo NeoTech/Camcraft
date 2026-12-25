@@ -11,9 +11,10 @@ use crate::geo2d::Region;
 use crate::machining2d::face::GenError;
 use crate::machining2d::trochoid_air::lifted_cut;
 
-/// The factor and the count of the forward steps that are tried.
+/// The factor and the count of the forward steps that are tried: down to a
+/// twelfth of the step that the user typed.
 const STEP_SHRINK: f64 = 0.8;
-const STEP_TRIES: usize = 8;
+const STEP_TRIES: usize = 12;
 
 /// The largest forward step, from the user's down, whose first level at `z`
 /// holds the engagement limit.
@@ -31,7 +32,8 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
         }
         match level(slot, p, z, top, step) {
             Ok((path, strokes)) => {
-                let (deg, at) = check::angle(slot, wall, &path)?;
+                // Past the least angle so far the rest of the path says nothing.
+                let (deg, at) = check::angle(slot, wall, &path, least.as_ref().map_or(f64::INFINITY, |l| l.0))?;
                 if deg <= p.max_engagement {
                     return Ok(Found { step, strokes, by_limit: least.is_some() });
                 }

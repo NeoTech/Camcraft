@@ -216,14 +216,12 @@ impl State {
     /// different page (another op's mirror, the new-op form) never flushes
     /// into this operation; it generates the committed parameters alone.
     pub fn generate_operation(&mut self, name: &str) {
-        let dirty = name == self.op_ui.name
-            && model::find_by_name(&self.world, name)
-                .and_then(|e| model::operation_of(&self.world, &e))
-                .is_some_and(|op| op.params != self.op_ui.params || op.area != self.op_ui.area);
-        let area_dirty = dirty
-            && model::find_by_name(&self.world, name)
-                .and_then(|e| model::operation_of(&self.world, &e))
-                .is_some_and(|op| op.area != self.op_ui.area);
+        // The page's typing over the operation as it is stored: a draft that
+        // mirrors an older operation (an undo or a command from outside moved
+        // it while no operation page was open) is old, not typed.
+        let live = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e));
+        let dirty = name == self.op_ui.name && live.as_ref().is_some_and(|op| self.op_ui.edits_over(op));
+        let area_dirty = dirty && live.is_some_and(|op| op.area != self.op_ui.area);
         // A Boundary draft the Apply door would refuse (an open chain in an
         // include / exclude, M11.5 UX) stops here, named, before anything
         // generates from the committed boundary behind the user's back.

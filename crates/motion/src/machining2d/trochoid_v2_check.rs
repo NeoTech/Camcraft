@@ -8,7 +8,7 @@ use super::face::GenError;
 use super::trochoid_v2::{geometry, refuse};
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
-use crate::machining2d::v2_shared::contact::largest;
+use crate::machining2d::v2_shared::contact::largest_until;
 use crate::quality::{QualitySpec, stock_for};
 use crate::stock_sim::Stock;
 
@@ -85,9 +85,9 @@ pub(super) fn stock(s: &Slot, wall: &Region, top: f64, floor: f64) -> Result<Sto
 
 /// The largest contact angle (deg) of the cuts of `path` after its entries,
 /// and its place, read by geometry (#8837): the meter on a grid read a stroke
-/// up to 13 degrees low.
-pub(super) fn angle(s: &Slot, wall: &Region, path: &Toolpath) -> Result<(f64, Point2), GenError> {
-    let (deg, at) = largest(wall, path, s.r)?;
+/// up to 13 degrees low. The reading ends where it gets to `enough`.
+pub(super) fn angle(s: &Slot, wall: &Region, path: &Toolpath, enough: f64) -> Result<(f64, Point2), GenError> {
+    let (deg, at) = largest_until(wall, path, s.r, enough)?;
     if !deg.is_finite() {
         return Err(refuse("is refused: the contact angle of its moves cannot be read"));
     }
@@ -96,7 +96,7 @@ pub(super) fn angle(s: &Slot, wall: &Region, path: &Toolpath) -> Result<(f64, Po
 
 /// [`angle`] of a finished path; above `limit` it is a refusal with its place.
 pub(super) fn load(s: &Slot, wall: &Region, path: &Toolpath, limit: f64) -> Result<f64, GenError> {
-    let (deg, at) = angle(s, wall, path)?;
+    let (deg, at) = angle(s, wall, path, f64::INFINITY)?;
     if deg > limit {
         return Err(refuse(&format!("is refused: the tool is engaged {deg:.1} deg near X{:.3} Y{:.3}, above the limit {limit:.1} deg", at.x, at.y)));
     }

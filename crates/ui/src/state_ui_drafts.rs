@@ -202,6 +202,12 @@ pub struct OpUi {
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
     /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
     pub picks: crate::op_picks::OpPicks,
+    /// What the page mirrored from the stored operation (`from_op`): the
+    /// values that the draft was typed over. The draft is the user's own
+    /// typing only where it differs from these, never where it differs from
+    /// the document as it is now (that may have moved while the page was
+    /// not open).
+    pub mirrored: (OpParams, AreaControls),
 }
 
 impl Default for OpUi {
@@ -215,6 +221,7 @@ impl Default for OpUi {
             area: AreaControls::default(),
             start_exit_pick: None,
             picks: Default::default(),
+            mirrored: (operation::seed_params(operation::OpType::Face.ordinal()), AreaControls::default()),
             // #6887: the draft is the app seed itself, never a copy of it.
             // The hand-kept facing literal that stood here drifted from
             // `operation::seed_params` every time the seed moved, and the
@@ -251,7 +258,30 @@ impl OpUi {
             area: op.area.clone(),
             start_exit_pick: None,
             picks: Default::default(),
+            mirrored: (op.params.clone(), op.area.clone()),
         }
+    }
+
+    /// The page holds typing that is not applied: the draft differs from
+    /// the values that it mirrored.
+    #[must_use]
+    pub fn typed(&self) -> bool {
+        self.params != self.mirrored.0 || self.area != self.mirrored.1
+    }
+
+    /// The draft is still over this stored operation: the page mirrored
+    /// exactly these values. A draft over an operation that has changed
+    /// since is old, and says nothing about what the user wants.
+    #[must_use]
+    pub fn over(&self, op: &OperationDef) -> bool {
+        self.mirrored.0 == op.params && self.mirrored.1 == op.area
+    }
+
+    /// The user's typing over this stored operation: what a click on
+    /// Apply or Generate has to carry.
+    #[must_use]
+    pub fn edits_over(&self, op: &OperationDef) -> bool {
+        self.over(op) && self.typed()
     }
 
     /// The source the drafts describe, for the queue.
