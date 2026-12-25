@@ -35,6 +35,35 @@ pub fn entered_before(world: &World, target: &str) -> Option<Vec<String>> {
     Some(entered)
 }
 
+/// Whether nobody edited the block of `name`, and `name` holds the part as the
+/// setup before it.
+fn is_copy_in_the_same_hold(world: &World, name: &str) -> bool {
+    !has_declared_stock(world, Some(name)) && previous(world, name).is_some_and(|prev| same_hold(world, &prev, name))
+}
+
+/// Each setup that [`walk`] can stop at for `target`, the nearest one first,
+/// whichever operations are active. It steps over a copy only while the program
+/// does not enter it, so one suppression can move the origin to another one of
+/// these. Empty with its own stock.
+pub(super) fn possible(world: &World, target: &str) -> Vec<String> {
+    let mut stops = Vec::new();
+    if effective(world, target) != Some(StockSource::FromPrevious) {
+        return stops;
+    }
+    let mut cur = target.to_owned();
+    while let Some(prev) = previous(world, &cur) {
+        cur = prev;
+        if effective(world, &cur) == Some(StockSource::FromPrevious) {
+            continue;
+        }
+        stops.push(cur.clone());
+        if !is_copy_in_the_same_hold(world, &cur) {
+            break;
+        }
+    }
+    stops
+}
+
 /// The carried origin of a `StockSource::FromPrevious` setup: the setup
 /// whose own stock block the carried read stands on, with the target
 /// setup. `None` when the setup uses its own stock or the carried chain
@@ -69,8 +98,7 @@ pub(super) fn walk(
     for _ in 0..order.len() {
         if effective(world, &cur) != Some(StockSource::FromPrevious) {
             let passes = entered.as_ref().is_some_and(|list| !list.contains(&cur))
-                && !has_declared_stock(world, Some(&cur))
-                && previous(world, &cur).is_some_and(|prev| same_hold(world, &prev, &cur));
+                && is_copy_in_the_same_hold(world, &cur);
             if !passes {
                 break;
             }

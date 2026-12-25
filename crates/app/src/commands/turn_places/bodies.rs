@@ -99,7 +99,7 @@ pub(super) fn ask(notes: &mut Vec<String>) {
 /// and a tagged one is there, the part is unknown: its move carries nothing,
 /// and the operations on the stock ask for a check. The same holds for the body
 /// that a stock was made from: a fixture command moves no stock.
-fn part_in(world: &World, name: &str) -> Part {
+pub(super) fn part_in(world: &World, name: &str) -> Part {
     let Some(stock) = model::find_by_name(world, name) else { return Part::Unknown(Vec::new()) };
     if let Some(StockShape::FromModel { source }) = model::stock_def_of(world, &stock) {
         return if tagged_now(world, &source) { Part::Unknown(vec![source]) } else { Part::One(source) };
@@ -224,6 +224,7 @@ pub(super) fn can_cut(world: &World, op: &Operation) -> Vec<String> {
     if op.src == SrcRef::Stock && !from.iter().all(|s| names_none(world, s)) {
         from.retain(|s| !names_none(world, s));
     }
+    from.extend(super::old_copies::of(world, op).into_iter().filter(|s| !names_none(world, s)));
     for source in from {
         if stock_at(world, &source).is_none() {
             names.push(source);
@@ -312,7 +313,7 @@ fn sources(world: &World, op: &Operation) -> Vec<String> {
 /// can be the part of. Its move asks for a check of each such operation, with a
 /// stored place or not: the stock, a typed height and the work offset stay.
 pub(super) fn cuts(world: &World, op: &Operation, body: &str, stocks: &[String]) -> bool {
-    sources(world, op).iter().any(|n| n == body || stocks.contains(n))
+    sources(world, op).iter().chain(&super::old_copies::of(world, op)).any(|n| n == body || stocks.contains(n))
 }
 
 /// The stocks that the fixture `body` can be the part of. A vise or a clamp is

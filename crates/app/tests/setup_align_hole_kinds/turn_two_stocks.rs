@@ -226,7 +226,8 @@ fn a_carry_from_a_setup_without_a_stock_reads_the_block_of_the_setup() {
 
 /// Setup2 has no operation and an old copy of the stock of Setup1, made from the
 /// part. The stock of Setup1 is made from the casting now, and Setup3 takes what
-/// is left: the simulation cuts the casting (#8737), so the slot goes with it.
+/// is left: the simulation cuts the casting (#8737), so the slot goes with it. The
+/// old copy names a different part, so the move of each of the two asks.
 #[test]
 fn an_old_copy_in_a_setup_without_an_operation_does_not_name_the_part() {
     let (p, tool) = a_slot();
@@ -245,7 +246,12 @@ fn an_old_copy_in_a_setup_without_an_operation_does_not_name_the_part() {
     let before = cut(&world);
     h.execute(&world, MoveModel::new(&world, "other", shift(4.0, 1.0)).expect("move the casting"));
     went(&before, &cut(&world), [4.0, 1.0], "the casting");
-    assert!(h.undo(&world));
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "the casting");
+    assert!(h.undo(&world) && notes(&world, "Cut").is_empty());
     h.execute(&world, MoveModel::new(&world, "part", shift(4.0, 1.0)).expect("move the part"));
     assert!(cut(&world).params == before.params, "the part of the old copy takes nothing along");
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "the part of the old copy");
 }
+
+#[path = "turn_old_copies.rs"]
+mod old_copies;

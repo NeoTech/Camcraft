@@ -1,9 +1,9 @@
 # 8737 - an empty middle setup leaves what it received
 
-The last two entries of this file ("a block that the user set stops the walk"
-and "one origin for the heights and the simulation") describe the code. The
-entries before them are the history of the change: where they differ, the last
-two are correct.
+The last three entries of this file ("a block that the user set stops the
+walk", "one origin for the heights and the simulation" and "an old copy of
+another part keeps its question") describe the code. The entries before them are
+the history of the change: where they differ, the last three are correct.
 
 ## #8737 - the carried origin is the setup the program last entered
 
@@ -419,3 +419,38 @@ table compares them strictly. The class of #8844 stays.
 **What it would cost to change later.** `from_the_start`, `each` and `is_old` under
 `stock_sim_route.rs`, and one condition in `carried_origin::walk`. The pins are
 the pair table and the last four tests of `setup_stock_set_block.rs`.
+
+## #8790 rework - an old copy of another part keeps its question
+
+**What was decided.** The walk can step over an old copy that is made from a
+different body than the block that the program cuts. Then nothing shows which
+body the places of an operation belong to, and the move of each of the two bodies
+asks for a check (`LOOSE`), which holds the post. The places go along with the
+body of the block that the program cuts, as before, and the user is asked too.
+
+- **Which blocks.** Each block that the walk can stop at, whichever operations
+  are active (`setup_stock::possible_origins`). A suppression moves the origin
+  from one of them to another, so the question does not depend on it.
+- **Where.** The move of a body, the move of a body with a tag, and the paste.
+- **No question** when the blocks name the same part, or when the user set the
+  block in the setup between: that block ends the walk.
+
+`stock_sim_carry::hop` has its own file (`stock_sim_hop.rs`), with no change of
+behaviour: `stock_sim_carry.rs` had 425 lines.
+
+**Why.** Review 6507109201 (head 5ae56cc6a1): Setup1 on a casting, Setup2 an old
+copy made from the part and no operation, a Drill in Setup3. A move of the part
+by 0.05 to 0.3 mm posted the old hole with no message. `main` held that program,
+because its walk stopped at the old copy.
+
+**Considered and dropped.**
+- *Only the copies that the walk steps over now*: a suppressed operation at the
+  time of the move hides one of the two blocks (rows S1 and S2 of the review).
+- *Give the old copy as the second stock of `standing_stocks`*: that value is
+  also in the saved review of a pattern folder, so documents that are right now
+  would ask again at their next load.
+
+**What it would cost to change later.** One file
+(`commands/turn_places/old_copies.rs`) with three callers, and
+`carried_origin::possible`. The pins are in
+`tests/setup_align_hole_kinds/turn_old_copies.rs`.

@@ -173,6 +173,12 @@ pub(crate) fn carried_origin_setup(world: &World, setup: &str) -> Option<String>
     carried_origin::walk(world, Some(setup), false).map(|(origin, _)| origin)
 }
 
+/// Each setup that [`carried_origin_setup`] can give for `setup`, whichever
+/// operations are active.
+pub(crate) fn possible_origins(world: &World, setup: &str) -> Vec<String> {
+    carried_origin::possible(world, setup)
+}
+
 /// The origin setup's stock box carried into `setup` when `setup` takes what
 /// the preceding setup leaves behind (`StockSource::FromPrevious`), transformed
 /// into `setup`'s frame via `setup_relative::transform_between`. Returns the
