@@ -237,34 +237,57 @@ fn arc_transition_after_dropped_tabbed_lead_clears_carried_stock() {
 
 #[test]
 fn contour_avoid_drop_hi_checks_lifted_carried_band() {
-    let reg = stadium_region();
+    let reg = Region::new(vec![rect(0.0, 0.0, 30.0, 30.0)]).unwrap();
     let p = stadium_params(Link::Retract, Link::KeepDown, None);
-    // Triangle sitting strictly in Z 6.0..7.5 (above retract_z 3.180, below safe_carried 9.986)
-    // over window k=1's entry point (-0.741, 5.469).
+    let tool = tool_geom();
+    let holder_top = tool.flute_len + tool.shank_len + tool.holder_len; // 75.0 mm above the tip
+    let mat_top = p.links.approach.material_top.unwrap();
+    let safe_carried = (mat_top + p.links.approach.plunge_height).min(p.clearance_z);
+    // Clamp at Z 82.0..83.0, 10 mm outside window k=1's entry (27.765, 33.300) (outside the
+    // 3 mm flute/shank, inside the 14 mm holder). At tip z <= retract_z (3.180) the holder top
+    // (plus 1.02 mm clearance+pad) stops at 79.20 and misses it; at safe_carried (9.986) it
+    // reaches 84.986.
+    let (z_lo_box, z_hi_box) = (82.0, 83.0);
+    assert!(p.retract_z + holder_top + 1.1 < z_lo_box && safe_carried + holder_top > z_lo_box,
+        "clamp Z {z_lo_box}..{z_hi_box} must lie strictly between retract holder top {} and lifted holder top {}",
+        p.retract_z + holder_top, safe_carried + holder_top);
     let tri = Triangle::new(
-        Point3::new(-1.5, 4.8, 6.0),
-        Point3::new(0.2, 4.8, 6.8),
-        Point3::new(-0.7, 6.2, 7.5),
+        Point3::new(27.5, 43.0, z_lo_box),
+        Point3::new(28.0, 43.0, z_lo_box + 0.5),
+        Point3::new(27.7, 43.6, z_hi_box),
     );
-    let cutter = Cutter::flat(&tool_geom());
     let spec = AvoidSpec {
         items: vec![AvoidItem { label: "overhead clamp".into(), tris: vec![tri], edges: vec![] }],
-        cutter,
+        cutter: Cutter::flat(&tool),
         clearance: 1.0,
     };
-    if let Ok(t) = contour_avoid(&reg, &p, &spec) {
-        let hit_in_band: Vec<_> = t
-            .moves
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| {
-                let z_lo = m.from.z.min(m.to.z);
-                let z_hi = m.from.z.max(m.to.z);
-                let near_xy = (m.to.x - (-0.741)).hypot(m.to.y - 5.469) < 3.0
-                    || (m.from.x - (-0.741)).hypot(m.from.y - 5.469) < 3.0;
-                near_xy && z_lo <= 7.5 && z_hi >= 6.0 && z_lo < 6.0
-            })
-            .collect();
-        assert!(hit_in_band.is_empty(), "plunge crossed keep-out band Z 6..7.5: {hit_in_band:?}");
-    }
+    let t = contour_avoid(&reg, &p, &spec).expect("contour_avoid with overhead clamp in lifted carried band");
+    let hits = spec.hits(&t, 0.01).expect("avoid hits");
+    let holder_hits: Vec<_> = t
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| {
+            let z_hi = m.from.z.max(m.to.z);
+            let near_xy = (m.to.x - 27.765).hypot(m.to.y - 43.3) < tool.holder_radius
+                || (m.from.x - 27.765).hypot(m.from.y - 43.3) < tool.holder_radius;
+            z_hi + holder_top >= z_lo_box && near_xy
+        })
+        .collect();
+    assert!(hits.is_empty() && holder_hits.is_empty(), "holder crossed clamp at Z {z_lo_box}..{z_hi_box}: hits={hits:?} moves={holder_hits:?}");
+}
+
+#[test]
+fn plain_contour_tab_ride_fallback_lifts_window_hop_over_carried_stock() {
+    // M3 pin: Lead::None drops no lead (link_hop_z == retract_z), and ride = tab_top + 0.05
+    // exceeds hop_z = retract_z so tab_ride falls back to tab_window_dive using ride_hop.
+    let reg = stadium_region();
+    let mut p = stadium_params(Link::Retract, Link::Retract, None);
+    p.lead = Lead::None;
+    p.top_z = 3.15;
+    p.retract_z = 3.18;
+    p.tab_height = p.top_z - p.bottom_z - 0.01;
+    let mat_top = p.links.approach.material_top.unwrap();
+    let t = contour(&reg, &p).expect("plain stadium contour with Lead::None and tab_ride fallback");
+    assert_no_rapid_in_carried_stock(&t, &reg, &p, mat_top, "plain contour tab_ride fallback");
 }
