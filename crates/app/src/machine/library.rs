@@ -250,18 +250,11 @@ pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
     if let Err(why) = crate::shared_folder::check_available(dir) {
         return folder_row(why);
     }
-    let rd = match std::fs::read_dir(dir) {
-        Ok(rd) => rd,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+    // #8278: an error of one entry is an error of the list, not a shorter list.
+    let paths = match crate::shared_folder::list_files(dir, "mch") {
+        Ok(paths) => paths,
         Err(e) => return folder_row(format!("the machines folder {} cannot be read ({e}) - its machines are not listed", dir.display())),
     };
-    let mut paths: Vec<PathBuf> = rd
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mch")))
-        .filter(|p| !crate::shared_folder::is_conflict_copy(p))
-        .collect();
-    paths.sort();
     let mut total = 0u64;
     let mut out = Vec::with_capacity(paths.len());
     for (i, p) in paths.into_iter().enumerate() {

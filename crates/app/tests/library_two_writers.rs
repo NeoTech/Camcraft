@@ -230,8 +230,9 @@ fn a_machine_save_and_a_post_save_do_not_use_the_temp_name_of_the_thread() {
 }
 
 /// Not each file system makes a hard link (FAT, exFAT, some network
-/// drives). A new post is then written directly as a new file, and a name
-/// that is taken is still refused and not written over.
+/// drives). A new post then claims its name with an empty new file and is
+/// renamed over it, and a name that is taken is still refused and not
+/// written over.
 #[test]
 fn a_new_post_is_saved_on_a_drive_without_hard_links_and_never_replaces_a_file() {
     let home = folder("no-hard-links");
@@ -248,5 +249,43 @@ fn a_new_post_is_saved_on_a_drive_without_hard_links_and_never_replaces_a_file()
     let why = post_store::save(home.path(), "new-post.cps", source, false).expect_err("the name is taken");
     assert!(why.contains("already exists") && why.contains("overwrite"), "{why}");
     assert_eq!(std::fs::read_to_string(&post).expect("the post"), "the post of the other PC", "not written over");
+    only_the_library_is_in(home.path());
+}
+
+/// On such a drive no part of a post is under its final name at any time:
+/// a part of a script can load and post without its end. A reader sees an
+/// empty file or the whole post. A publish that fails leaves nothing, and
+/// it does not remove the post that the other PC saved in between.
+#[test]
+fn a_post_on_a_drive_without_hard_links_is_never_there_in_part() {
+    let home = folder("never-in-part");
+    let source = posting::builtin_post_text("Fanuc").expect("the Fanuc built-in");
+    let post = home.path().join("new-post.cps");
+    let save = || post_store::save(home.path(), "new-post.cps", source, false);
+
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let reader = seen.clone();
+    machine_store::fail_next_link();
+    machine_store::after_next_claim(move |_, name| *reader.borrow_mut() = std::fs::read_to_string(name).ok());
+    assert_eq!(save(), Ok((post.clone(), false)));
+    assert_eq!(seen.borrow().as_deref(), Some(""), "before the rename the name holds an empty file, not a part");
+    assert_eq!(std::fs::read_to_string(&post).expect("the post"), source, "after it, the whole script");
+    std::fs::remove_file(&post).expect("removed for the next case");
+
+    // The staged file is gone before the rename, as when the drive goes away.
+    machine_store::fail_next_link();
+    machine_store::after_next_claim(|staged, _| std::fs::remove_file(staged).expect("the staged file"));
+    let why = save().expect_err("the rename failed");
+    assert!(why.contains("new-post.cps"), "{why}");
+    assert_eq!(std::fs::read_dir(home.path()).expect("folder").count(), 0, "nothing is left, also no empty file");
+
+    // The other PC saves the post with "overwrite" between the claim and the rename.
+    machine_store::fail_next_link();
+    machine_store::after_next_claim(|staged, name| {
+        std::fs::remove_file(staged).expect("the staged file");
+        std::fs::write(name, "the post of the other PC").expect("the save of the other PC");
+    });
+    save().expect_err("the rename failed");
+    assert_eq!(std::fs::read_to_string(&post).expect("the post"), "the post of the other PC", "not removed");
     only_the_library_is_in(home.path());
 }

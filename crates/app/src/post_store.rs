@@ -171,22 +171,11 @@ pub fn user_rows(paths: &[PathBuf]) -> Vec<Value> {
 /// The `.cps` files of `dir`, by file name. A folder that does not
 /// exist yet holds no file (the first save makes it). #8278: a shared
 /// library folder that is gone is refused by name, and a conflict copy of
-/// a sync service (`shared_folder::is_conflict_copy`) is not listed.
+/// a sync service (`shared_folder::is_conflict_copy`) is not listed. An
+/// error of one entry is an error of the list (`shared_folder::list_files`).
 pub fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     crate::shared_folder::check_available(dir)?;
-    let entries = match std::fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("user posts folder {}: {e}", dir.display())),
-    };
-    let mut out: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("cps")))
-        .filter(|p| !crate::shared_folder::is_conflict_copy(p))
-        .collect();
-    out.sort();
-    Ok(out)
+    crate::shared_folder::list_files(dir, "cps").map_err(|e| format!("user posts folder {}: {e}", dir.display()))
 }
 
 /// A plain file name made into a `.cps` path in `dir`. Refused when it

@@ -81,8 +81,12 @@ two steps can still be lost.
 
 Some drives cannot make a hard link (FAT and exFAT drives, some network
 drives). CamCraft uses a hard link to save a new post without replacing a
-post of the same name. On a drive without hard links it writes the new
-post directly, and it still does not replace a post of the same name.
+post of the same name. On a drive without hard links it first makes an
+empty file of that name and then puts the whole post in its place in one
+step. It still does not replace a post of the same name, and the folder
+never holds a part of a post. If the drive goes away in the middle of the
+save, an empty post file can stay there: the message says so, and you can
+remove the file.
 
 If the shared library folder is not available (the drive is not
 connected), CamCraft names the folder, shows no empty library in its place
@@ -90,7 +94,8 @@ and writes nothing there. The machine list then has one row for the
 `machines` folder, and the row says that the folder is not available. The
 MCP tool `list_posts` says the same in `user_problem`. The same row shows
 when the `machines` folder is there but cannot be read, for example when
-you have no right to read it.
+you have no right to read it, or when the drive goes away while CamCraft
+reads the list. CamCraft does not show a part of the list in that case.
 
 A sync service can make a second copy of a file when two PCs saved the
 file at the same time. CamCraft does not list a machine file or a post

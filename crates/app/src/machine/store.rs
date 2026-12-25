@@ -153,20 +153,24 @@ pub(crate) fn write_library_file(path: &Path, text: &str) -> Result<(), SaveErro
 ///
 /// #8278: not each file system can make a hard link (FAT, exFAT, some
 /// network mounts and drives of sync services). When the link fails for a
-/// reason that is not "the name is taken", the target is made with
-/// `create_new` and written directly: it still never replaces a file. A
-/// reader can then see the file before it is whole; that is the price on
-/// such a drive.
+/// reason that is not "the name is taken", [`claim_then_rename`] publishes
+/// the file: it still never replaces a file that was there, and no part
+/// of the text is under the final name at any time.
 pub(crate) fn write_atomic_new(path: &Path, text: &str) -> std::io::Result<()> {
     publish_atomic(path, text, Staged::SharedFolder, |tmp, path| match link_new(tmp, path) {
-        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => write_new(path, text),
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => claim_then_rename(tmp, path),
         done => done,
     })
 }
 
+/// What a test runs between the claim of a name and the rename.
+type AfterClaim = Box<dyn FnOnce(&Path, &Path)>;
+
 thread_local! {
     /// The test seam of [`fail_next_link`].
     static FAIL_NEXT_LINK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The test seam of [`after_next_claim`].
+    static AFTER_CLAIM: std::cell::RefCell<Option<AfterClaim>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Make the next hard link of this thread fail as it does on a file system
@@ -176,6 +180,15 @@ pub fn fail_next_link() {
     FAIL_NEXT_LINK.with(|f| f.set(true));
 }
 
+/// Run `hook(staged file, final name)` once on this thread, after the next
+/// claim of a name without a hard link and before its rename. A test plays
+/// a reader, a drive that goes away or the other PC there; the program
+/// never calls this.
+#[doc(hidden)]
+pub fn after_next_claim(hook: impl FnOnce(&Path, &Path) + 'static) {
+    AFTER_CLAIM.with(|h| *h.borrow_mut() = Some(Box::new(hook)));
+}
+
 fn link_new(tmp: &Path, path: &Path) -> std::io::Result<()> {
     if FAIL_NEXT_LINK.with(std::cell::Cell::take) {
         return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "this file system makes no hard links"));
@@ -183,18 +196,34 @@ fn link_new(tmp: &Path, path: &Path) -> std::io::Result<()> {
     std::fs::hard_link(tmp, path)
 }
 
-/// Make `path` as a new file and write `text` to it. A name that is taken
-/// is refused (`AlreadyExists`) and that file is not touched; a file that
-/// could not be written whole is removed again.
-fn write_new(path: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
-    let wrote = f.write_all(text.as_bytes()).and_then(|()| f.sync_all());
-    drop(f);
-    if wrote.is_err() {
-        let _ = std::fs::remove_file(path);
+/// Publish the staged file `tmp` as the new file `path` without a hard
+/// link. An empty new file claims the name (`create_new`: a name that is
+/// taken is refused with `AlreadyExists` and that file is not touched).
+/// Then the staged file, which is whole and synced, is renamed over the
+/// claim. So a reader sees no file, an empty file or the whole file, and
+/// never a part of it: a part of a post script can load and post without
+/// its end.
+///
+/// When the rename fails, the claim is removed only while it is still
+/// empty: a file with content there is the save of another writer. If the
+/// empty file cannot be removed (the drive went away), the error says that
+/// it can be there.
+fn claim_then_rename(tmp: &Path, path: &Path) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    drop(std::fs::OpenOptions::new().write(true).create_new(true).open(path)?);
+    if let Some(hook) = AFTER_CLAIM.with(|h| h.borrow_mut().take()) {
+        hook(tmp, path);
     }
-    wrote
+    let Err(e) = std::fs::rename(tmp, path) else { return Ok(()) };
+    let left = match std::fs::metadata(path) {
+        Ok(m) if m.len() == 0 => std::fs::remove_file(path).is_err(),
+        Ok(_) => false,
+        Err(gone) => gone.kind() != ErrorKind::NotFound,
+    };
+    if left {
+        return Err(Error::new(e.kind(), format!("{e} - an empty file of this name can be left there: remove it")));
+    }
+    Err(e)
 }
 
 /// How the temp file of one save is named and made.

@@ -122,6 +122,53 @@ pub fn check_available_in(shared: Option<&Path>, path: &Path) -> Result<(), Stri
 }
 
 #[cfg(test)]
+thread_local! {
+    /// The test seam of [`fail_next_entry`].
+    static FAIL_NEXT_ENTRY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Make the next entry that [`list_files`] reads on this thread an error,
+/// as when the drive goes away in the middle of the list.
+#[cfg(test)]
+fn fail_next_entry() {
+    FAIL_NEXT_ENTRY.with(|f| f.set(true));
+}
+
+/// The files of `dir` with the extension `ext`, by name, without the
+/// conflict copies. A folder that is not there holds no file. Each other
+/// error is returned: of the folder, of one entry, or of the look at one
+/// file (a file that went away since the entry was read is only left
+/// out). A list that is short without a word reads as "the other files
+/// are gone", and the one-time star of the machines is recorded for it.
+pub(crate) fn list_files(dir: &Path, ext: &str) -> std::io::Result<Vec<PathBuf>> {
+    use std::io::ErrorKind::NotFound;
+    let entries = match std::fs::read_dir(dir) {
+        Err(e) if e.kind() == NotFound => return Ok(Vec::new()),
+        entries => entries?,
+    };
+    let mut out = Vec::new();
+    for entry in entries {
+        #[cfg(test)]
+        {
+            if FAIL_NEXT_ENTRY.with(std::cell::Cell::take) {
+                return Err(std::io::Error::other("the drive went away during the list"));
+            }
+        }
+        let p = entry?.path();
+        if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case(ext)) || is_conflict_copy(&p) {
+            continue;
+        }
+        match std::fs::metadata(&p) {
+            Ok(m) if m.is_file() => out.push(p),
+            Err(e) if e.kind() != NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+#[cfg(test)]
 mod tests {
     use super::{check_available_in, is_conflict_copy, resolve_with};
     use std::ffi::OsString;
@@ -226,6 +273,34 @@ mod tests {
         let why = rows[0].refusals.first().expect("the row says why").to_string();
         assert!(why.contains("cannot be read") && why.contains("in-the-way"), "{why}");
         assert_eq!(star_seed_ids(&rows), None, "the files were not seen: no star is given or recorded");
+    }
+
+    /// A list that breaks at one entry is not a short list: the machines
+    /// get the row of the folder and no star, and the posts get the error.
+    #[test]
+    fn a_list_that_breaks_at_one_entry_is_an_error_and_not_a_short_list() {
+        use crate::machine::library::{scan_dir, star_seed_ids};
+        let dir = tempfile::tempdir().expect("temp dir");
+        for name in ["a.mch", "b.mch", "a.cps", "b.cps"] {
+            std::fs::write(dir.path().join(name), "{}").expect("a file");
+        }
+        assert_eq!(scan_dir(dir.path()).len(), 2, "both machines without the error");
+        assert_eq!(crate::post_store::user_files(dir.path()).map(|f| f.len()), Ok(2), "both posts without the error");
+        super::fail_next_entry();
+        let rows = scan_dir(dir.path());
+        assert_eq!(rows.len(), 1, "one row for the folder, not a short list");
+        let why = rows[0].refusals.first().expect("the row says why").to_string();
+        assert!(why.contains("cannot be read") && why.contains("went away"), "{why}");
+        assert_eq!(star_seed_ids(&rows), None, "no star is given or recorded for a list that broke");
+        super::fail_next_entry();
+        let why = crate::post_store::user_files(dir.path()).expect_err("the list broke");
+        assert!(why.contains("user posts folder") && why.contains("went away"), "{why}");
+        // A file that is gone since its entry was read (a link to nothing) is only left out.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.path().join("gone"), dir.path().join("c.cps")).expect("a link");
+            assert_eq!(crate::post_store::user_files(dir.path()).map(|f| f.len()), Ok(2));
+        }
     }
 
     /// The same for a folder without the right to read it. Unix only: the
