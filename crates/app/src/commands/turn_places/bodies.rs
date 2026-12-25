@@ -115,6 +115,42 @@ fn part_in(world: &World, name: &str) -> Part {
     Part::Unknown(fixtures.into_iter().chain(parts).map(|(n, _)| n).collect())
 }
 
+/// The stocks that say which part an operation on `SrcRef::Stock` cuts: the one
+/// that names it, and a second one that can disagree.
+///
+/// A setup that takes what the setup before it leaves cuts the carried stock,
+/// and can have no stock entity of its own (#8878). A carry that the simulation
+/// refuses still names its stock here, because the places of the operation belong
+/// to its part. A carried box can name no part, or the wrong one. The block of the
+/// setup itself still can, so it is read too: a move that only the second stock
+/// goes with is a question. A DXF profile is different: it lies on the stock of
+/// its own setup (`sketch::stock_face`).
+pub(super) fn standing_stocks(world: &World, setup: Option<&str>) -> (String, Option<String>) {
+    let own = crate::setup::stock_entity_name(world, setup);
+    let origin = crate::setup::effective(world, setup).and_then(|s| crate::setup_stock::carried_origin_setup(world, &s));
+    let carried = origin.filter(|o| crate::setup::stock_entity(world, Some(o)).is_some());
+    let Some(carried) = carried.map(|o| crate::setup::stock_entity_name(world, Some(&o))).filter(|c| *c != own) else {
+        return (own, None);
+    };
+    if crate::setup::stock_entity(world, setup).is_none() {
+        return (carried, None);
+    }
+    if made_from(world, &carried).is_some() || names_none(world, &own) { (carried, Some(own)) } else { (own, Some(carried)) }
+}
+
+/// The model that a stock is made from.
+fn made_from(world: &World, stock: &str) -> Option<String> {
+    match model::stock_def_of(world, &model::find_by_name(world, stock)?)? {
+        StockShape::FromModel { source } => Some(source),
+        _ => None,
+    }
+}
+
+/// Whether nothing says which part is in the stock.
+fn names_none(world: &World, stock: &str) -> bool {
+    matches!(part_in(world, stock), Part::Unknown(list) if list.is_empty())
+}
+
 /// The one entity that the operation has as its source: the stock, or the
 /// body or the stock that its picks are on. `None` for picks on several.
 fn source_of(world: &World, op: &Operation, setup: Option<&str>) -> Option<String> {
@@ -124,7 +160,7 @@ fn source_of(world: &World, op: &Operation, setup: Option<&str>) -> Option<Strin
             let first = items.first()?;
             items.iter().all(|i| i.entity == first.entity).then(|| first.entity.clone())
         }
-        SrcRef::Stock => Some(crate::setup::stock_entity_name(world, setup)),
+        SrcRef::Stock => Some(standing_stocks(world, setup).0),
     }
 }
 
@@ -151,11 +187,8 @@ pub(super) fn part_now(world: &World, op: &Operation, copied: &Part) -> Part {
     let Part::One(name) = copied else { return copied.clone() };
     let setup = op.setup.as_deref();
     let stock = stock_of(world, op, setup);
-    let made_from = match stock.as_ref().and_then(|n| model::find_by_name(world, n)).and_then(|e| model::stock_def_of(world, &e)) {
-        Some(StockShape::FromModel { source }) => Some(source),
-        _ => None,
-    };
-    if stock.is_none() || made_from.is_some_and(|source| &source != name) || model::find_by_name(world, name).is_none() {
+    let source = stock.as_ref().and_then(|n| made_from(world, n));
+    if stock.is_none() || source.is_some_and(|source| &source != name) || model::find_by_name(world, name).is_none() {
         return part_of(world, op, setup);
     }
     copied.clone()
@@ -186,7 +219,12 @@ fn stock_at(world: &World, name: &str) -> Option<(StockShape, Location)> {
 /// in it. With several parts nothing shows which one, so each of them counts.
 pub(super) fn can_cut(world: &World, op: &Operation) -> Vec<String> {
     let mut names = Vec::new();
-    for source in sources(world, op) {
+    let mut from = sources(world, op);
+    // Of two stocks under one operation, the one that names a part says it.
+    if op.src == SrcRef::Stock && !from.iter().all(|s| names_none(world, s)) {
+        from.retain(|s| !names_none(world, s));
+    }
+    for source in from {
         if stock_at(world, &source).is_none() {
             names.push(source);
             continue;
@@ -255,11 +293,14 @@ fn lies(world: &World, name: &str) -> Option<Location> {
 /// the stock of the setup, so its stock is one too.
 fn sources(world: &World, op: &Operation) -> Vec<String> {
     let mut names = match &op.src {
-        SrcRef::Stock => Vec::new(),
+        SrcRef::Stock => {
+            let (named, second) = standing_stocks(world, op.setup.as_deref());
+            std::iter::once(named).chain(second).collect()
+        }
         SrcRef::Entity(n) => vec![n.clone()],
         SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
     };
-    if op.src == SrcRef::Stock || !source_profiles(world, &op.src).is_empty() {
+    if !source_profiles(world, &op.src).is_empty() {
         names.push(crate::setup::stock_entity_name(world, op.setup.as_deref()));
     }
     names.sort_unstable();
