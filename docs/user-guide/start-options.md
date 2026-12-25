@@ -79,17 +79,26 @@ one save, CamCraft writes nothing and says so. The check and the write are
 two steps without a lock, so a save by the other PC exactly between the
 two steps can still be lost.
 
+Some drives cannot make a hard link (FAT and exFAT drives, some network
+drives). CamCraft uses a hard link to save a new post without replacing a
+post of the same name. On a drive without hard links it writes the new
+post directly, and it still does not replace a post of the same name.
+
 If the shared library folder is not available (the drive is not
 connected), CamCraft names the folder, shows no empty library in its place
 and writes nothing there. The machine list then has one row for the
 `machines` folder, and the row says that the folder is not available. The
-MCP tool `list_posts` says the same in `user_problem`.
+MCP tool `list_posts` says the same in `user_problem`. The same row shows
+when the `machines` folder is there but cannot be read, for example when
+you have no right to read it.
 
 A sync service can make a second copy of a file when two PCs saved the
 file at the same time. CamCraft does not list a machine file or a post
 file whose name has `conflicted copy` or `.sync-conflict-` in it. Those
 are the names that the usual sync services give. A copy with a different
-name is listed as a machine or a post of its own. The fixtures, the cut
+name is listed as a machine or a post of its own. For the same reason
+CamCraft does not save a machine or a post under such a name: it says why
+and asks for a different name. The fixtures, the cut
 recipes and the tool components are one file with a fixed name each, so a
 copy of that file is never read. Open the copy yourself to see what the
 other PC saved.

@@ -52,6 +52,12 @@ pub fn changes() -> u64 {
     CHANGES.load(Ordering::Relaxed)
 }
 
+/// Why a save under the name of a conflict copy is refused; the stores put
+/// the name before it. The lists hide such a file, so the save would seem
+/// to do nothing.
+pub const CONFLICT_NAME_REFUSAL: &str = "has the name of a conflict copy of a sync service \
+(\"conflicted copy\" or \".sync-conflict-\"): the list does not show such a file - choose a different name";
+
 /// `true` when the file name of `path` is the name that a sync service
 /// gives to its second copy of a file: `... (conflicted copy ...)` or
 /// `....sync-conflict-...`, in each case of letters.
@@ -187,5 +193,64 @@ mod tests {
             crate::machine::library::scan_dir(dir.path()).iter().map(|e| e.source.label()).collect();
         assert_eq!(machines, [dir.path().join("a.mch").display().to_string()]);
         assert_eq!(crate::post_store::user_files(dir.path()), Ok(vec![dir.path().join("p.cps")]));
+    }
+
+    /// A name that the lists hide is refused at the save, with the reason.
+    #[test]
+    fn a_save_under_the_name_of_a_conflict_copy_is_refused_with_the_reason() {
+        let dir = std::env::temp_dir();
+        for name in ["mill (conflicted copy 2026-12-25)", "mill.sync-conflict-20261225-101500-ABCDEFG.mch"] {
+            let why = crate::machine::store::file_in(&dir, name).expect_err("refused").to_string();
+            assert!(why.contains(name) && why.contains("the list does not show such a file"), "{why}");
+            let why = crate::post_store::file_in(&dir, name).expect_err("refused");
+            assert!(why.contains(name) && why.contains("the list does not show such a file"), "{why}");
+        }
+        assert_eq!(crate::machine::store::file_in(&dir, "conflict mill"), Ok(dir.join("conflict mill.mch")));
+        assert_eq!(crate::post_store::file_in(&dir, "copy of fanuc"), Ok(dir.join("copy of fanuc.cps")));
+    }
+
+    /// Only a machines folder that is not there is an empty list. A folder
+    /// that is there and cannot be read is a row, and gives no star.
+    #[test]
+    fn a_machines_folder_that_cannot_be_read_is_a_row_and_one_that_is_not_there_is_empty() {
+        use crate::machine::library::{scan_dir, star_seed_ids};
+        let dir = tempfile::tempdir().expect("temp dir");
+        let absent = scan_dir(&dir.path().join("machines"));
+        assert!(absent.is_empty(), "not there yet: the first save makes it");
+        assert_eq!(star_seed_ids(&absent), Some(Vec::new()), "nothing to wait for");
+        // A file in the place of the folder: the read fails, and not with "not found".
+        let file = dir.path().join("in-the-way");
+        std::fs::write(&file, "").expect("a file");
+        let rows = scan_dir(&file);
+        assert_eq!(rows.len(), 1, "one row for the folder");
+        let why = rows[0].refusals.first().expect("the row says why").to_string();
+        assert!(why.contains("cannot be read") && why.contains("in-the-way"), "{why}");
+        assert_eq!(star_seed_ids(&rows), None, "the files were not seen: no star is given or recorded");
+    }
+
+    /// The same for a folder without the right to read it. Unix only: the
+    /// test takes the right away with the mode bits. It says so and checks
+    /// nothing when the folder can still be read (a run as root).
+    #[cfg(unix)]
+    #[test]
+    fn a_machines_folder_without_the_read_right_is_a_row() {
+        use crate::machine::library::{scan_dir, star_seed_ids};
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("temp dir");
+        let machines = dir.path().join("machines");
+        std::fs::create_dir(&machines).expect("the folder");
+        std::fs::write(machines.join("a.mch"), "{}").expect("a machine file");
+        std::fs::set_permissions(&machines, std::fs::Permissions::from_mode(0o000)).expect("no rights");
+        let readable = std::fs::read_dir(&machines).is_ok();
+        let rows = scan_dir(&machines);
+        std::fs::set_permissions(&machines, std::fs::Permissions::from_mode(0o700)).expect("rights back");
+        if readable {
+            eprintln!("skipped: this user reads a folder of mode 000 (root)");
+            return;
+        }
+        assert_eq!(rows.len(), 1, "one row for the folder, not an empty list");
+        let why = rows[0].refusals.first().expect("the row says why").to_string();
+        assert!(why.contains("cannot be read") && why.contains("machines"), "{why}");
+        assert_eq!(star_seed_ids(&rows), None);
     }
 }

@@ -228,3 +228,25 @@ fn a_machine_save_and_a_post_save_do_not_use_the_temp_name_of_the_thread() {
     left.sort();
     assert_eq!(left, [machine, post], "no temp file is left");
 }
+
+/// Not each file system makes a hard link (FAT, exFAT, some network
+/// drives). A new post is then written directly as a new file, and a name
+/// that is taken is still refused and not written over.
+#[test]
+fn a_new_post_is_saved_on_a_drive_without_hard_links_and_never_replaces_a_file() {
+    let home = folder("no-hard-links");
+    let source = posting::builtin_post_text("Fanuc").expect("the Fanuc built-in");
+    machine_store::fail_next_link();
+    let saved = post_store::save(home.path(), "new-post.cps", source, false);
+    let post = home.path().join("new-post.cps");
+    assert_eq!(saved, Ok((post.clone(), false)), "the post is saved without the link");
+    assert_eq!(std::fs::read_to_string(&post).expect("the post"), source, "the whole script");
+    only_the_library_is_in(home.path());
+
+    std::fs::write(&post, "the post of the other PC").expect("a post of that name");
+    machine_store::fail_next_link();
+    let why = post_store::save(home.path(), "new-post.cps", source, false).expect_err("the name is taken");
+    assert!(why.contains("already exists") && why.contains("overwrite"), "{why}");
+    assert_eq!(std::fs::read_to_string(&post).expect("the post"), "the post of the other PC", "not written over");
+    only_the_library_is_in(home.path());
+}

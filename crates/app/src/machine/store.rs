@@ -95,6 +95,10 @@ pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, SaveError> {
         return Err(SaveError::BadName(format!("'{n}' must be a plain name, not a path")));
     }
     let file = if n.to_ascii_lowercase().ends_with(".mch") { n.to_owned() } else { format!("{n}.mch") };
+    // #8278: the machine list does not show a file with such a name.
+    if crate::shared_folder::is_conflict_copy(Path::new(&file)) {
+        return Err(SaveError::BadName(format!("'{n}' {}", crate::shared_folder::CONFLICT_NAME_REFUSAL)));
+    }
     Ok(dir.join(file))
 }
 
@@ -146,8 +150,51 @@ pub(crate) fn write_library_file(path: &Path, text: &str) -> Result<(), SaveErro
 /// Publish a complete file of a user library only if its name is still
 /// available. Linking the staged file checks for an existing name at the
 /// point of publication.
+///
+/// #8278: not each file system can make a hard link (FAT, exFAT, some
+/// network mounts and drives of sync services). When the link fails for a
+/// reason that is not "the name is taken", the target is made with
+/// `create_new` and written directly: it still never replaces a file. A
+/// reader can then see the file before it is whole; that is the price on
+/// such a drive.
 pub(crate) fn write_atomic_new(path: &Path, text: &str) -> std::io::Result<()> {
-    publish_atomic(path, text, Staged::SharedFolder, |tmp, path| std::fs::hard_link(tmp, path))
+    publish_atomic(path, text, Staged::SharedFolder, |tmp, path| match link_new(tmp, path) {
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => write_new(path, text),
+        done => done,
+    })
+}
+
+thread_local! {
+    /// The test seam of [`fail_next_link`].
+    static FAIL_NEXT_LINK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Make the next hard link of this thread fail as it does on a file system
+/// without hard links. A test plays such a drive; the program never calls this.
+#[doc(hidden)]
+pub fn fail_next_link() {
+    FAIL_NEXT_LINK.with(|f| f.set(true));
+}
+
+fn link_new(tmp: &Path, path: &Path) -> std::io::Result<()> {
+    if FAIL_NEXT_LINK.with(std::cell::Cell::take) {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "this file system makes no hard links"));
+    }
+    std::fs::hard_link(tmp, path)
+}
+
+/// Make `path` as a new file and write `text` to it. A name that is taken
+/// is refused (`AlreadyExists`) and that file is not touched; a file that
+/// could not be written whole is removed again.
+fn write_new(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+    let wrote = f.write_all(text.as_bytes()).and_then(|()| f.sync_all());
+    drop(f);
+    if wrote.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    wrote
 }
 
 /// How the temp file of one save is named and made.

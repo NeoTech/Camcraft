@@ -217,12 +217,12 @@ pub fn shipped_entries(scan: &posting::FolderScan) -> Vec<MachineEntry> {
 }
 
 /// The refusal key of the row that stands for a user machines folder that
-/// is not available (#8278). The row is no machine file.
+/// is not available or cannot be read (#8278). The row is no machine file.
 const MISSING_FOLDER_KEY: &str = "folder";
 
 /// The user machine files of `list` that get their star by default the
 /// first time the catalogue is read (their mount paths). `None` when the
-/// user machines folder is not available: its files were not seen, so the
+/// user machines folder is not available or was not read: its files were not seen, so the
 /// one-time star is not given and not recorded now - it is given at a
 /// later read, and the row of the folder itself is never starred.
 #[must_use]
@@ -233,20 +233,28 @@ pub fn star_seed_ids(list: &[MachineEntry]) -> Option<Vec<String>> {
     Some(list.iter().filter(|e| matches!(e.source, MachineSource::File(_))).map(|e| e.source.mount_path()).collect())
 }
 
-/// Every `.mch` file directly inside `dir`, sorted by file name. A
-/// missing or unreadable folder lists nothing (there is nothing to
-/// name); an unreadable FILE is listed with its refusal. #8278: a folder
-/// in a shared library folder that is gone is one row that names the
-/// folder, never an empty list, and a conflict copy of a sync service
-/// (`shared_folder::is_conflict_copy`) is not listed.
+/// Every `.mch` file directly inside `dir`, sorted by file name. A folder
+/// that is not there lists nothing (the first save makes it); an
+/// unreadable FILE is listed with its refusal. #8278: a folder in a shared
+/// library folder that is gone, and a folder that is there but cannot be
+/// read (no right to read it, the drive went away, a file in its place),
+/// is one row that names the folder, never an empty list. A conflict copy
+/// of a sync service (`shared_folder::is_conflict_copy`) is not listed.
 #[must_use]
 pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
-    if let Err(why) = crate::shared_folder::check_available(dir) {
+    let folder_row = |why: String| {
         let mut entry = MachineEntry::from_text(&dir.display().to_string(), MachineSource::File(dir.to_path_buf()), "{}");
         entry.refusals = vec![Refusal { key: MISSING_FOLDER_KEY.to_owned(), rule: why }];
-        return vec![entry];
+        vec![entry]
+    };
+    if let Err(why) = crate::shared_folder::check_available(dir) {
+        return folder_row(why);
     }
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let rd = match std::fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) => return folder_row(format!("the machines folder {} cannot be read ({e}) - its machines are not listed", dir.display())),
+    };
     let mut paths: Vec<PathBuf> = rd
         .filter_map(Result::ok)
         .map(|e| e.path())

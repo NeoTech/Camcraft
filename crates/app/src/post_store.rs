@@ -216,6 +216,10 @@ pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
         return Err(format!("\"file\" '{n}' is a reserved Windows device name"));
     }
     let file = if lower.ends_with(".cps") { n.to_owned() } else { format!("{n}.cps") };
+    // #8278: the post list does not show a file with such a name.
+    if crate::shared_folder::is_conflict_copy(Path::new(&file)) {
+        return Err(format!("\"file\" '{n}' {}", crate::shared_folder::CONFLICT_NAME_REFUSAL));
+    }
     Ok(dir.join(file))
 }
 
