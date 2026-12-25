@@ -206,13 +206,9 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
     (iy0 as usize..iy1 as usize).any(|iy| {
         (ix0 as usize..ix1 as usize).any(|ix| {
             let c = Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
-            // The point of the cell nearest to the trace, by the trace's
-            // own point nearest to the centre.
-            let t = nearest(c, a, b);
-            let p = Point2::new(t.x.clamp(c.x - half, c.x + half), t.y.clamp(c.y - half, c.y + half));
-            if dist2_seg(p, a, b) > r * r {
+            let Some(p) = reached(c, half, (a, b), r) else {
                 return false; // the capsule does not reach the cell
-            }
+            };
             let standing = match stock.prior {
                 Some(prior) => over(prior.top_at(ix, iy)),
                 None => {
@@ -229,6 +225,29 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
                     || (dist2_seg(c, a, b) <= r * r && over(rest.surface_before(c, at))))
         })
     })
+}
+
+/// A point of the cell (centre `c`, half side `half`) within `r` of the
+/// segment `a`-`b`; `None` when the cell has none.
+///
+/// The trace's own point nearest to the centre, moved into the cell, answers
+/// for almost each cell. On a sloped trace a corner can be nearer (#9049), so
+/// a cell that this point drops is read at its corners and at the two ends of
+/// the trace: the distance of a segment and a square that do not meet is
+/// taken at a corner of the square or at an end of the segment. Where they
+/// meet, one of these points is within a quarter of a cell of the trace.
+fn reached(c: Point2, half: f64, (a, b): (Point2, Point2), r: f64) -> Option<Point2> {
+    let into = |q: Point2| Point2::new(q.x.clamp(c.x - half, c.x + half), q.y.clamp(c.y - half, c.y + half));
+    let dropped = |p: &Point2| dist2_seg(*p, a, b) > r * r;
+    let near = into(nearest(c, a, b));
+    if !dropped(&near) {
+        return Some(near);
+    }
+    let corner = |x: f64, y: f64| Point2::new(c.x + x, c.y + y);
+    [corner(-half, -half), corner(half, -half), corner(half, half), corner(-half, half), into(a), into(b)]
+        .into_iter()
+        .filter(|p| !dropped(p))
+        .min_by(|p, q| dist2_seg(*p, a, b).total_cmp(&dist2_seg(*q, a, b)))
 }
 
 /// The point of the segment `a`-`b` nearest to `q`.

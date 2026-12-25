@@ -1,4 +1,4 @@
-//! The scoped salt of #9001. The shank and the holder on a lateral rapid are
+//! The scoped salt of #9001 and #9049. The shank and the holder on a lateral rapid are
 //! now read against the standing stock. A cache made before can hold such a
 //! rapid with a clean verdict, so it reads Stale once and cannot post. A shank
 //! or a holder starts over the flutes. So an op whose lowest tip height plus
@@ -6,7 +6,8 @@
 //! it keeps its stamp. The lowest tip height is the lower plane of an upright
 //! Drill's rapids, the bottom of each other kind, and the bottom of the stock
 //! where a kind states none. A 3+2 op is measured along its tool axis, as
-//! generate measures it. An op whose heights, tool or stock can not be read is
+//! generate measures it. The law reads the tip lower by the excess of a coarse
+//! model, and so does this rule. An op whose heights, tool or stock can not be read is
 //! salted. The modes that the law does not read keep their stamp.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #8825
 //! pattern); no vendor material.
@@ -27,7 +28,8 @@ fn applies(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, pa
     let flute = crate::model::find_by_name(world, tool_name).and_then(|e| crate::model::tool_of(world, &e)).map(|t| t.flute_len);
     let reach = flute.zip(lowest_and_top(world, setup, src, params));
     // A number that is not finite proves nothing: salted.
-    !reach.is_some_and(|(flute, (low, top))| low + flute >= top)
+    let excess = super::material::judged_excess(world, setup, src).max(0.0);
+    !reach.is_some_and(|(flute, (low, top))| low - excess + flute >= top)
 }
 
 /// The lowest height that a rapid's tip can have, and the highest that the
@@ -62,7 +64,9 @@ pub(in crate::operation) fn write(
     h: &mut std::hash::DefaultHasher,
 ) {
     if !skip_salt() && applies(world, tool_name, setup, src, params) {
-        h.write(b"rapid-stack-standing-stock-9001");
+        // #9049 changed the text: a verdict of the law before it can miss a
+        // contact at the corner of a cell.
+        h.write(b"rapid-stack-standing-stock-9049");
     }
 }
 
@@ -100,11 +104,15 @@ mod tests {
         world
     }
 
-    /// Whether the salt moves the stamp of `p`.
+    /// Whether the salt moves the stamp of `p` on the stock.
     fn salted(world: &World, p: &OpParams) -> bool {
+        salted_on(world, &SrcRef::Stock, p)
+    }
+
+    fn salted_on(world: &World, src: &SrcRef, p: &OpParams) -> bool {
         let stamp = |before: bool| {
             SKIP_RAPID_STACK_SALT.with(|c| c.set(before));
-            let s = current_stamp(world, "EM8", &SrcRef::Stock, p, "Op", None).expect("digest");
+            let s = current_stamp(world, "EM8", src, p, "Op", None).expect("digest");
             SKIP_RAPID_STACK_SALT.with(|c| c.set(false));
             s
         };
@@ -136,6 +144,43 @@ mod tests {
         assert!(salted(&w, &drill(10.0, None)), "a Clearance in the stock: stale");
         assert!(salted(&w, &face(10.0, None)), "a cut deeper than the flutes: stale");
         assert!(!salted(&w, &face(11.0, None)), "a cut as deep as the flutes: kept");
+    }
+
+    /// #9049: the law reads the tip lower by the excess of a coarse model, of
+    /// the source or of the stock. A stack level with the top is then in
+    /// question, and one that is over it by more than the excess is not.
+    #[test]
+    fn a_stack_level_with_the_top_of_a_coarse_model_reads_stale() {
+        use crate::commands::ImportModel;
+        use crate::geometry::cube;
+        use crate::operation::material::{judged_excess, judged_material};
+        use crate::operation::{FeatureSel, GeoSel};
+        let w = world(19.0);
+        let mut h = History::default();
+        h.execute(&w, ImportModel::from_mesh("boss", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 30.0))));
+        let boss = SrcRef::Entity("boss".into());
+        let pick = SrcRef::Selection(vec![GeoSel { entity: "boss".into(), feature: FeatureSel::Chain(7) }]);
+        let coarse = |name: &str, chord: Option<f64>| {
+            let entity = crate::model::find_by_name(&w, name).expect("entity");
+            crate::model_fidelity::set(&w, &entity, chord);
+            // Generation's own number, for each source.
+            for src in [&SrcRef::Stock, &boss, &pick] {
+                let judged = judged_material(&w, None, src).expect("material").excess;
+                assert!((judged_excess(&w, None, src) - judged).abs() < 1e-12, "{src:?}");
+            }
+        };
+        let stock = crate::setup::stock_entity_name(&w, None);
+        let (level, over) = (face(11.0, None), face(11.02, None));
+        assert!(!salted_on(&w, &boss, &level), "full fidelity: kept");
+        coarse("boss", Some(0.015));
+        assert!(judged_excess(&w, None, &pick) > 0.0, "a pick on a coarse model reads its excess");
+        assert!(salted_on(&w, &boss, &level), "a coarse source: stale");
+        assert!(!salted_on(&w, &boss, &over), "0.02 mm over the top: kept");
+        assert!(!salted(&w, &level), "the stock is exact: kept");
+        coarse("boss", None);
+        coarse(&stock, Some(0.015));
+        assert!(salted_on(&w, &boss, &level), "a coarse stock under an exact source: stale");
+        assert!(salted(&w, &level), "a coarse stock: stale");
     }
 
     /// A side plane reads the block's own height along the tool: 50 mm of
