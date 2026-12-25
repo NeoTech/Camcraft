@@ -6,7 +6,8 @@
 //!
 //! - **The setup that an old copy was made from.** A setup that takes what the
 //!   one before it leaves holds a copy of that block. When the copy is old, the
-//!   stock starts on the real block.
+//!   stock starts on the real block: the one that the heights stand on
+//!   (`setup_stock::carried_origin`, #8790).
 //! - **A setup with its own stock**, between two others: a new block in a
 //!   different hold, whatever its size, or a clip in the same hold to a block
 //!   that the user set.
@@ -54,14 +55,23 @@ pub(crate) fn route(world: &World, frame: Option<&str>, to: Option<&str>) -> Vec
     way.unwrap_or_else(|| vec![name.to_owned()]).into_iter().map(Some).collect()
 }
 
+/// Each setup from the real block on, when the copy in `name` is old. A copy
+/// that nobody edited, in the same hold, is no block of its own (#8790): it is
+/// left out where the next setup gets its stock in the same way without it.
 fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
-    if !old_copy::is_old(world, Some(name)) {
-        return None;
-    }
-    let mut way = vec![name.to_owned()];
-    while setup_stock::uses_carried_stock(world, Some(&way[0])) {
-        let Some(before) = setup_stock::previous(world, &way[0]) else { break };
-        way.insert(0, before);
+    let origin = old_copy::real_block(world, name)?;
+    let names = crate::setup::names(world);
+    let at = |name: &str| names.iter().position(|n| n == name);
+    let (a, b) = at(&origin).zip(at(name)).filter(|(a, b)| a < b)?;
+    let mut way = vec![origin];
+    for i in a + 1..=b {
+        let left_out = i < b
+            && !setup_stock::has_declared_stock(world, Some(&names[i]))
+            && kind(world, &names[i - 1], &names[i]) == Kind::Clip
+            && way.last().is_some_and(|last| kind(world, last, &names[i + 1]) == kind(world, &names[i], &names[i + 1]));
+        if !left_out {
+            way.push(names[i].clone());
+        }
     }
     Some(way)
 }
@@ -83,7 +93,7 @@ fn between(world: &World, from: &str, name: &str) -> Option<Vec<String>> {
         (Kind::Clip, Kind::Carry) => other(b),
         // The own block of `name` is not read by a carry. While it is a right
         // copy, the clip to it gives the same stock.
-        (Kind::Carry, Kind::Clip) => old_copy::is_old(world, Some(name)),
+        (Kind::Carry, Kind::Clip) => old_copy::is_old(world, name),
         _ => true,
     };
     (own_stock_between || last_differs()).then(|| names[a + 1..=b].to_vec())

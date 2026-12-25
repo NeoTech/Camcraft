@@ -152,12 +152,13 @@ fn a_block_of_its_own_in_a_different_hold_is_what_comes_in() {
     }
 }
 
-/// A copy that nobody set, in the same hold, is still passed by.
+/// A copy that nobody set, in the same hold, is still passed by. The heights stand on
+/// the block of Setup1 too (#8790), so there is no other block to speak of.
 #[test]
 fn a_copy_that_nobody_set_is_not_counted() {
     let (_, stock) = sheet(Second::Copy, FLAT, FLAT, Some(plate(96.0, 70.0, 20.0)), &[CUT1]);
     reads(&stock, "incoming min", [-38.0, -35.0, -2.0], [58.0, 35.0, 17.0]);
-    assert!(stock.contains("the block of Setup1: a box") && stock.contains("the block of Setup2 is not counted"), "{stock}");
+    assert!(stock.contains("the block of Setup1: a box") && !stock.contains("not counted"), "{stock}");
     // Right copies, set or not, give no word.
     for second in [Second::Copy, Second::Own([90.0, 70.0, 20.0])] {
         let (_, stock) = sheet(second, FLAT, FLAT, None, &[CUT1]);
@@ -213,10 +214,14 @@ fn an_uncut_block_that_the_simulation_does_not_read_has_no_size() {
     let real = [-35.0 * (c + s), -35.0 * (c + s), -2.0, 55.0 * c + 35.0 * s, 55.0 * s + 35.0 * c, 13.0];
     within(&stock, real, 0.15);
     let high = Second::Own([90.0, 70.0, 25.0]);
-    for (second, t3, later) in [(high, FLAT, None), (high, LEANS, None), (LOW, LEANS, None), (Second::Copy, FLAT, Some(plate(90.0, 70.0, 25.0)))] {
-        let (_, stock) = sheet(second, FLAT, t3, later, &touch);
+    for (second, t3) in [(high, FLAT), (high, LEANS), (LOW, LEANS)] {
+        let (_, stock) = sheet(second, FLAT, t3, None, &touch);
         assert!(stock.contains("incoming not known: nothing is cut yet") && !stock.contains("box ") && !stock.contains(" min"), "{stock}");
     }
+    // An old copy that nobody set: the two stand on the block of Setup1 (#8790).
+    let (_, stock) = sheet(Second::Copy, FLAT, FLAT, Some(plate(90.0, 70.0, 25.0)), &touch);
+    reads(&stock, "uncut    min", [-35.0, -35.0, -2.0], [55.0, 35.0, 23.0]);
+    assert!(stock.contains("the block of Setup1: a box") && !stock.contains("not known"), "{stock}");
     // The same when the touch is old, and the simulation refuses.
     let (world, mut h) = job(Second::Own([90.0, 70.0, 25.0]), FLAT, FLAT, None, &touch).expect("made");
     put(&world, &mut h, "Setup1", plate(90.0, 70.0, 21.0), 10.0);
@@ -276,15 +281,21 @@ fn a_suppressed_cut_in_the_same_hold_is_not_counted() {
 }
 
 /// Setup1 is on another machine, and its cut does not come over: the simulation refuses
-/// that, and the sheet has the refusal and the uncut block of Setup2.
+/// that, and the sheet has the refusal and the uncut block of Setup2. A copy in Setup2
+/// that nobody set is no block (#8790): then no block is known, and the sheet has the
+/// refusal and no uncut size.
 #[test]
 fn a_cut_on_another_machine_is_refused_by_name() {
-    for (second, high) in [(Second::Own([90.0, 70.0, 15.0]), 15.0), (Second::Own([90.0, 70.0, 25.0]), 25.0), (Second::Copy, 20.0)] {
+    for (second, high) in [(Second::Own([90.0, 70.0, 15.0]), 15.0), (Second::Own([90.0, 70.0, 25.0]), 25.0), (Second::Copy, 0.0)] {
         let (world, mut h) = job(second, FLAT, FLAT, None, &[]).expect("made");
         h.execute(&world, SetSetupMachine::builtin(&world, "Setup1", "Tormach 770M").expect("a machine"));
         add(&world, &mut h, &CUT1).expect("a cut");
         let stock = stock_of(&world, "Setup3");
         assert!(stock.contains("incoming not known: ") && stock.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{second:?}: {stock}");
+        if second == Second::Copy {
+            assert!(!stock.contains("uncut") && setup_stock::effective_stock_aabb(&world, Some("Setup3")).is_none(), "{stock}");
+            continue;
+        }
         reads(&stock, "uncut    min", [-35.0, -35.0, -2.0], [55.0, 35.0, high - 2.0]);
         assert!(stock.contains("the block of Setup2: a box") && !stock.contains("the block of Setup1"), "{second:?}: {stock}");
     }

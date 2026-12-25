@@ -1,8 +1,8 @@
 //! #8790: the carried stock does not go past a block that the user set.
 //! A setup without an operation is stepped over only when its block is a
 //! copy that nobody edited (#8737, setup_stock_skip_empty). These are the
-//! probes A, B and C of review 6503871464, and the copy that is the last
-//! block of its chain.
+//! probes A, B and C of review 6503871464, the copy that is the last block of
+//! its chain, and the setups that the simulation passes on the way (#8770).
 //! Provenance: our own fixtures after the rows of the review.
 //! Gate map (#8790): covers app::setup_stock (carried_origin::walk,
 //! carried_origin_stock, effective_stock_aabb), app::commands, app::operation.
@@ -11,8 +11,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, DeleteEntity, GenerateOperation, History, ImportModel,
-    SetSetupMachine, SetSetupStockSource, SetStock,
+    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, DeleteEntity, GenerateOperation, History, ImportModel,
+    RegenerateProgram, SetSetupMachine, SetSetupStockSource, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
@@ -180,4 +180,75 @@ fn a_machine_change_after_a_set_block_is_refused() {
     h.undo(&world);
     h.execute(&world, SetSetupMachine::builtin(&world, "Setup3", "VMC 3-axis").expect("machine"));
     assert!(setup_stock::effective_stock_aabb(&world, Some("Setup3")).is_none(), "a machine change is refused");
+}
+
+/// The heights and the simulation read the same block in `setup`: X and Y.
+fn both_read(world: &World, setup: &str, origin: &str, x: [f64; 2]) {
+    let (from, b, _) = setup_stock::carried_origin_stock(world, Some(setup)).expect("carried origin");
+    let sim = setup_stock::incoming(world, setup).expect("the simulation");
+    assert_eq!(from, origin);
+    assert!(near(b.min.x, x[0]) && near(b.max.x, x[1]), "the heights: X {x:?}: {b:?}");
+    assert!(near(sim.min[0], x[0]) && near(sim.max[0], x[1]), "the simulation: X {x:?}: {sim:?}");
+}
+
+/// The stock of Setup1 becomes 90 mm wide at X 10: X -35 to 55, Z from -2.
+fn grow_setup1(world: &World, h: &mut History, height: f64) {
+    h.execute(world, ActivateSetup::new(world, Some("Setup1")).expect("Setup1"));
+    let at = Location { pos: Point3::new(10.0, 0.0, -2.0), ..Default::default() };
+    h.execute(world, SetStock::new(world, StockShape::Box { dx: 90.0, dy: 70.0, dz: height }, at).expect("grow"));
+    h.execute(world, RegenerateProgram::new(world));
+}
+
+/// "Its own stock" in a different hold is a new block for the simulation,
+/// also when the block is a copy that nobody edited. The heights stop there.
+#[test]
+fn an_own_stock_in_a_different_hold_is_the_block_of_both_reads() {
+    let (world, mut h) = document();
+    add_setup(&world, &mut h, "Setup1", None, false);
+    block(&world, &mut h, -2.0, 26.0);
+    cut(&world, &mut h, "Face1", Height::fixed(30.0), Height::fixed(16.0));
+    add_setup(&world, &mut h, "Setup2", Some("Setup1"), true);
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::Own).expect("own stock"));
+    assert!(!setup_stock::has_declared_stock(&world, Some("Setup2")), "the fixture: Setup2 has a copy");
+    grow_setup1(&world, &mut h, 26.0);
+    add_setup(&world, &mut h, "Setup3", None, false);
+    both_read(&world, "Setup3", "Setup2", [-30.0, 30.0]);
+}
+
+/// No setup before Setup4 has an operation, and Setup2 holds an old copy in
+/// the hold of Setup1. The simulation starts on the block of Setup1, with its
+/// full height: the copy is no block, and it clips nothing.
+#[test]
+fn the_simulation_starts_on_the_block_that_the_heights_stand_on() {
+    let (world, mut h) = document();
+    add_setup(&world, &mut h, "Setup1", None, false);
+    block(&world, &mut h, -2.0, 26.0);
+    add_setup(&world, &mut h, "Setup2", Some("Setup1"), false);
+    add_setup(&world, &mut h, "Setup3", Some("Setup2"), true);
+    grow_setup1(&world, &mut h, 30.0);
+    add_setup(&world, &mut h, "Setup4", None, false);
+    cut(&world, &mut h, "Face4", Height::of(R::TopOfStock, 5.0), Height::of(R::TopOfStock, -0.5));
+    both_read(&world, "Setup4", "Setup1", [-35.0, 55.0]);
+    let sim = setup_stock::incoming(&world, "Setup4").expect("the simulation");
+    assert!(near(sim.min[2], -2.0) && near(sim.max[2], 28.0), "Z -2 to 28: {sim:?}");
+}
+
+/// Setup3 has the hold of Setup1 and an old copy, and Setup2 between them is
+/// turned over on another machine. The stock goes through Setup2, so the two
+/// reads refuse the machine change, and neither clips past it.
+#[test]
+fn a_machine_change_in_an_empty_setup_between_is_refused_by_both_reads() {
+    let (world, mut h) = document();
+    add_setup(&world, &mut h, "Setup1", None, false);
+    block(&world, &mut h, -2.0, 26.0);
+    cut(&world, &mut h, "Face1", Height::fixed(30.0), Height::fixed(16.0));
+    add_setup(&world, &mut h, "Setup2", Some("Setup1"), true);
+    add_setup(&world, &mut h, "Setup3", Some("Setup1"), false);
+    assert_eq!(setup_stock::effective(&world, "Setup3"), Some(StockSource::FromPrevious));
+    grow_setup1(&world, &mut h, 26.0);
+    both_read(&world, "Setup3", "Setup1", [-35.0, 55.0]);
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "VMC 3-axis").expect("machine"));
+    let why = setup_stock::incoming(&world, "Setup3").expect_err("the simulation refuses");
+    assert!(why.contains("the setups are on different machines"), "{why}");
+    assert!(setup_stock::effective_stock_aabb(&world, Some("Setup3")).is_none(), "the heights refuse too");
 }

@@ -8,8 +8,9 @@
 use flecs_ecs::prelude::World;
 
 use crate::setup;
-use crate::setup_stock::{StockSource, effective, has_declared_stock, previous};
+use crate::setup_stock::{StockSource, effective, has_declared_stock, previous, same_hold};
 use crate::stock_sim::carry::{Hop, hop};
+use crate::stock_sim::route::route;
 
 /// The setups before `target` that the program enters, each one time, in
 /// program order. `None` when the program has no operation at all. A
@@ -43,10 +44,12 @@ pub fn entered_before(world: &World, target: &str) -> Option<Vec<String>> {
 ///
 /// The walk goes back while a setup carries, and stops at the first setup
 /// that starts its own block. One such setup is no stop (#8737): the
-/// program does not enter it, and its block is a copy that nobody edited.
-/// It cuts nothing and the user stated nothing in it, so it passes
-/// through what it received. A block that the user set stops the walk,
-/// entered or not: a height must not go under a block the user stated. A
+/// program does not enter it, it holds the part as the one before it, and
+/// its block is a copy that nobody edited. It cuts nothing and the user
+/// stated nothing in it, so it passes through what it received. A block
+/// that the user set stops the walk, entered or not: a height must not go
+/// under a block the user stated. "Its own stock" in a different hold stops
+/// it too: that is a new block for the simulation (`stock_sim::route`). A
 /// program without operations keeps the declared stop (#8681).
 pub(super) fn walk(
     world: &World,
@@ -66,7 +69,8 @@ pub(super) fn walk(
     for _ in 0..order.len() {
         if effective(world, &cur) != Some(StockSource::FromPrevious) {
             let passes = entered.as_ref().is_some_and(|list| !list.contains(&cur))
-                && !has_declared_stock(world, Some(&cur));
+                && !has_declared_stock(world, Some(&cur))
+                && previous(world, &cur).is_some_and(|prev| same_hold(world, &prev, &cur));
             if !passes {
                 break;
             }
@@ -97,7 +101,8 @@ pub(super) fn walk(
     // The edges to verify are the neighbours of the list: the origin, the
     // setups the program enters after it, the target. The origin is in the
     // list also when the program does not enter it, so at least one edge is
-    // always checked. The answer is the sim's own (`stock_sim_carry::hop`):
+    // always checked. The setups on each edge are the ones the sim passes
+    // (`stock_sim::route`). The answer is the sim's own (`stock_sim_carry::hop`):
     // a carry, or a clip on one machine (#404), goes on, and each other
     // answer refuses (fail closed). An edge before the origin leaves the
     // origin's own block untouched and is not read.
@@ -107,9 +112,12 @@ pub(super) fn walk(
         list.extend(entered.into_iter().filter(|s| setup::rank(&order, Some(s.as_str())) > at));
         list.push(target.clone());
         for pair in list.windows(2) {
-            match hop(world, Some(pair[0].as_str()), Some(pair[1].as_str())) {
-                Ok(Hop::Carry(_) | Hop::Clip) => {}
-                _ => return None,
+            let mut from = Some(pair[0].clone());
+            for to in route(world, from.as_deref(), Some(&pair[1])) {
+                match hop(world, from.as_deref(), to.as_deref()) {
+                    Ok(Hop::Carry(_) | Hop::Clip) => from = to,
+                    _ => return None,
+                }
             }
         }
     }

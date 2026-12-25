@@ -2,7 +2,7 @@
 //! a block, a bar and a model, turned and changed.
 //! Provenance: our own blocks, our own numbers.
 
-use super::is_old;
+use super::real_block;
 use crate::commands::{ActivateSetup, AlignPartToSetup, CreateSetup, History, ImportModel, SetSetupStockSource, SetStock};
 use crate::geometry::{Point3, cube};
 use crate::setup_stock::{self, StockSource};
@@ -28,7 +28,7 @@ fn old(first: StockShape, turn: f64, then: Option<StockShape>, source: StockSour
         h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
         h.execute(&world, SetStock::new(&world, shape, Default::default()).expect("the changed stock"));
     }
-    is_old(&world, Some("Setup2"))
+    real_block(&world, "Setup2").is_some()
 }
 
 #[test]

@@ -1,8 +1,9 @@
 # 8737 - an empty middle setup leaves what it received
 
-The last entry of this file ("a block that the user set stops the walk")
-describes the code. The entries before it are the history of the change:
-where they differ from it, it is correct.
+The last two entries of this file ("a block that the user set stops the walk"
+and "one origin for the heights and the simulation") describe the code. The
+entries before them are the history of the change: where they differ, the last
+two are correct.
 
 ## #8737 - the carried origin is the setup the program last entered
 
@@ -359,10 +360,9 @@ the key also holds whether each stock is set by the user.
 
 The chain of #8737 is an unedited copy, so its fix stays.
 
-**Known limit.** The simulation does not read a block that the user set in a
-setup without an operation (#8770, PR #8808). Until that is fixed, the
-heights stand on the block that the page names, as on `main`: in the case of
-the review that is the higher block, so the clearance is the safe one.
+**Known limit, closed.** The simulation did not read a block that the user set
+in a setup without an operation. PR #8808 (#8770) reads it. The last entry has
+the two reads together.
 
 **Considered and dropped.**
 - *Step over each setup without an operation*: the two reads agree, but the
@@ -375,3 +375,44 @@ the review that is the higher block, so the clearance is the safe one.
 `setup_stock_set_block.rs`, the tail of
 `three_setup_carry_skips_unused_saved_stock_on_intermediate_setup`, and
 `a_suppressed_operation_in_the_middle_moves_the_heights` (camcraft-ui).
+
+## #8790 rework - one origin for the heights and the simulation
+
+**What was decided.** #8808 is on `main`: the simulation asks
+`stock_sim::route` which setups the stock passes. The two walks now use each
+other, so they cannot name two blocks:
+
+- **The start.** When the copy in the first setup of the program is old, the
+  simulation starts on the block that the heights stand on
+  (`carried_origin`). It went back only while each setup carries, so it
+  stopped at an old copy in the hold of the setup before. An unedited copy in
+  the same hold is left out of the way where the next setup gets its stock in
+  the same way without it. So the copy does not clip a block that grew in Z.
+- **The stop.** "Its own stock" in a different hold is a new block for the
+  simulation, also when it is an unedited copy. The walk of the heights stops
+  there too. It steps over a copy only in the hold of the setup before.
+- **The checked edges.** The walk asks `route` for the setups on each edge, so
+  a carry that the simulation refuses on the way refuses the heights too. For
+  that, `route` calls a copy old also where a carry before it is refused. It
+  called such a copy right before, and clipped past the refused setup.
+- **The setup sheet** follows: with an unedited copy between, it names the block
+  of Setup1 and its size. It said "not counted" or "not known" there, because
+  the two reads stood on two blocks.
+
+**Why.** Each merge order of #8790 and #8808 left 8 readings of the pair table
+apart: chains of 4 with no active cut, the stock of Setup1 grown, and Setup4 in
+the hold of Setup2. The heights read the grown block and the simulation the
+copy. The grown block is the one that the user stated.
+
+The two classes of #8770 in the pair table are gone: these cells agree, and the
+table compares them strictly. The class of #8844 stays.
+
+**Considered and dropped.**
+- *Let the walk of the heights stop at the old copy again*: that is the fault
+  of #8737.
+- *A second list of steps in the walk of the heights*: two lists differ after
+  the next change. That was the cause of the rounds before.
+
+**What it would cost to change later.** `from_the_start` and `is_old` under
+`stock_sim_route.rs`, and one condition in `carried_origin::walk`. The pins are
+the pair table and the last three tests of `setup_stock_set_block.rs`.

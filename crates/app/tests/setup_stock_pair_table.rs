@@ -12,15 +12,13 @@
 //! Cells that disagree are collected and listed by the final assert, so
 //! one run names every cell that does not agree. A cell whose two readers
 //! stand on different blocks for a known, filed reason is a documented
-//! class, not a failure: #8770 (the sim's first step reads an old or
-//! missing block: the unlinked target of a same-hold cell with no entered
-//! setup before it, the flipped target of a grown cell, the cut middle of
-//! a same-hold cell) and #8844 (the sim carries Setup1's grown material
+//! class, not a failure: #8844 (the sim carries Setup1's grown material
 //! through the non-shrinking clip while the carried walk-back stops at the
-//! stale copy of the last entered setup). A documented cell passes when
-//! the two readers agree or when they show exactly the class's shape; any
-//! other shape fails, so a regression and a fix that changes a shape are
-//! both visible, and a fix that makes a cell agree needs no change here.
+//! stale copy of the last entered setup). A documented cell passes when the
+//! two readers agree or when they show exactly the class's shape; any other
+//! shape fails, so a regression and a fix that changes a shape are both
+//! visible, and a fix that makes a cell agree needs no change here. The cells
+//! of #8770 agree since that issue is fixed, so they have no class.
 //! Gate map (#8790): covers app::setup_stock (carried_origin::walk,
 //! effective_stock_aabb, incoming, uses_carried_stock), app::stock_sim
 //! (carry walk, hop, step_setups), app::setup_align, app::commands.
@@ -245,15 +243,6 @@ fn label(cell: &Cell) -> String {
 /// at every pair the classes do not name.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Known {
-    /// #8770: the target is the program's first step and has no stock
-    /// entity (unlinked, same hold): the sim refuses "no stock - the
-    /// program sim judges material, not air", the carried read stands on
-    /// Setup1's block.
-    SimRefusesNoStock,
-    /// #8770: the sim's first step reads its own stale 60x60 copy - the
-    /// flipped target of a grown cell, or the cut middle of a same-hold
-    /// cell - while the carried read stands on Setup1's grown block.
-    SimReadsStaleCopy,
     /// #8844: the sim carries Setup1's grown material through the
     /// non-shrinking clip; the carried walk-back stops at the stale copy of
     /// the last entered setup.
@@ -268,12 +257,6 @@ fn state_of(cell: &Cell, k: usize) -> State {
     } else {
         cell.states[k - 1]
     }
-}
-
-/// Whether a setup before `upto` (1-based, exclusive) cut. A suppressed
-/// operation is in the document and not in the program, so it is no entry.
-fn cut_before(cell: &Cell, upto: usize) -> bool {
-    (1..upto).any(|k| state_of(cell, k) == State::Cut)
 }
 
 /// The setup the carried walk-back (`setup_stock::carried_origin::walk`)
@@ -297,9 +280,7 @@ fn walk_stop(cell: &Cell, i: usize) -> usize {
 /// The known class of the carried read of setup `i` (1-based) in the cell,
 /// or `None` when the pair must agree strictly. Only the compared setups
 /// reach it: the target (always), and the flipped middle of a same-hold
-/// cell. The classes are exclusive: each one's guard excludes the others'
-/// (the #8770 classes need no cut before the middle, the #8844 class needs
-/// Setup1 to have cut and the walk to stop below it).
+/// cell.
 fn known(cell: &Cell, i: usize) -> Option<Known> {
     if cell.hold == Hold::OtherMachine {
         // The machine change is the cell's subject (G1's shape): the
@@ -308,25 +289,6 @@ fn known(cell: &Cell, i: usize) -> Option<Known> {
         return None;
     }
     let n = cell.chain;
-    if i == n {
-        if cell.hold == Hold::Same && !cut_before(cell, n) {
-            return Some(Known::SimRefusesNoStock);
-        }
-        if cell.hold == Hold::Flipped && cell.grown && !cut_before(cell, n) {
-            return Some(Known::SimReadsStaleCopy);
-        }
-    }
-    if cell.hold == Hold::Same
-        && cell.grown
-        && state_of(cell, n - 1) == State::Cut
-        && !cut_before(cell, n - 1)
-        && (i == n - 1 || i == n)
-    {
-        // #8770 at the cut middle: the middle is the program's first step
-        // and reads its own stale copy; the carried read stands on Setup1's
-        // grown block.
-        return Some(Known::SimReadsStaleCopy);
-    }
     if cell.grown
         && state_of(cell, 1) == State::Cut
         && walk_stop(cell, i) != 1
@@ -354,9 +316,7 @@ fn check_known(
     let stale = [-30.0, 30.0, -30.0, 30.0];
     let grown = [-35.0, 55.0, -35.0, 35.0];
     let (want_carried, want_sim, cite) = match kind {
-        Known::SimRefusesNoStock => (if cell.grown { grown } else { stale }, None, "#8770"),
-        Known::SimReadsStaleCopy => (grown, Some(stale), "#8770"),
-        Known::CarriedThroughClip => (stale, Some(grown), "#8844"),
+        Known::CarriedThroughClip => (stale, grown, "#8844"),
     };
     let xy = |a: &camcraft_app::geometry::Aabb| [a.min.x, a.max.x, a.min.y, a.max.y];
     let same_xy = |p: [f64; 4], q: [f64; 4]| p.iter().zip(q).all(|(a, b)| near(*a, b));
@@ -368,26 +328,15 @@ fn check_known(
         return;
     }
     let shape = |w: [f64; 4]| format!("X {}..{} Y {}..{}", w[0], w[1], w[2], w[3]);
-    match (&carried, &sim, want_sim) {
-        (Some(a), Err(e), None) => {
-            if !e.contains("no stock") {
-                out.push(format!("{at}: {cite} shape broken: the sim refuses with a different reason: {e}"));
-            } else if !same_xy(xy(a), want_carried) {
-                out.push(format!(
-                    "{at}: {cite} shape broken: the carried read stands on {}, expected {}",
-                    shape(xy(a)),
-                    shape(want_carried)
-                ));
-            }
-        }
-        (Some(a), Ok(inc), Some(w)) => {
+    match (&carried, &sim) {
+        (Some(a), Ok(inc)) => {
             let mut bad = vec![];
             if !same_xy(xy(a), want_carried) {
                 bad.push(format!("the carried read stands on {}, expected {}", shape(xy(a)), shape(want_carried)));
             }
             let sim_xy = [inc.min[0], inc.max[0], inc.min[1], inc.max[1]];
-            if !same_xy(sim_xy, w) {
-                bad.push(format!("the sim reads {}, expected {}", shape(sim_xy), shape(w)));
+            if !same_xy(sim_xy, want_sim) {
+                bad.push(format!("the sim reads {}, expected {}", shape(sim_xy), shape(want_sim)));
             }
             // Z follows the strict rule: equal while no setup before cut,
             // and the machined remainder inside the carried box after one
@@ -404,7 +353,7 @@ fn check_known(
                 out.push(format!("{at}: {cite} shape broken: {}", bad.join("; ")));
             }
         }
-        (carried, sim, _) => {
+        (carried, sim) => {
             out.push(format!("{at}: {cite} shape broken: carried {carried:?}, sim {sim:?}"));
         }
     }

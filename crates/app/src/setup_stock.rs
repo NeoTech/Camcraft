@@ -167,6 +167,12 @@ pub fn carried_origin_has_stock(world: &World, setup: Option<&str>) -> bool {
         .is_some_and(|(origin, _)| setup::stock_entity(world, Some(&origin)).is_some())
 }
 
+/// The setup whose block `setup` stands on, with no word on whether the carry
+/// from there is one that the simulation takes. `None` with its own stock.
+pub(crate) fn carried_origin_setup(world: &World, setup: &str) -> Option<String> {
+    carried_origin::walk(world, Some(setup), false).map(|(origin, _)| origin)
+}
+
 /// The origin setup's stock box carried into `setup` when `setup` takes what
 /// the preceding setup leaves behind (`StockSource::FromPrevious`), transformed
 /// into `setup`'s frame via `setup_relative::transform_between`. Returns the
