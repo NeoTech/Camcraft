@@ -300,6 +300,8 @@ mod turn_carried;
 mod turn_pattern;
 #[path = "setup_align_hole_kinds/turn_review.rs"]
 mod turn_review;
+#[path = "setup_align_hole_kinds/turn_version.rs"]
+mod turn_version;
 #[path = "setup_align_hole_kinds/turn_fixture.rs"]
 mod turn_fixture;
 #[path = "setup_align_hole_kinds/turn_fixture_aligned.rs"]
