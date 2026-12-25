@@ -79,7 +79,10 @@ fn one_review_answers_the_move_over_an_old_copy() {
 /// question does not depend on which operations are active at the move.
 #[test]
 fn the_move_of_each_body_asks_whichever_operations_are_active() {
-    let rows: [(&str, &[(&str, &str)], &[&str]); 5] = [
+    /// The name of the row, the operations before `Cut` with their setups, and the
+    /// ones that are suppressed at the move.
+    type Row = (&'static str, &'static [(&'static str, &'static str)], &'static [&'static str]);
+    let rows: [Row; 5] = [
         ("Cut only", &[], &[]),
         ("Cut suppressed", &[], &["Cut"]),
         ("Cut suppressed, one in Setup1", &[("First", "Setup1")], &["Cut"]),
