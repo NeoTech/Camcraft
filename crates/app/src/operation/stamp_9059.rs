@@ -86,9 +86,10 @@ mod tests {
         stamp(true) != stamp(false)
     }
 
+    /// The catalog's 10 mm bar with a 12 mm shank and a 20 mm holder.
     fn bar() -> Tool {
         let bar = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BR-1000").map(|(_, t)| t).expect("bar");
-        Tool { flute_len: 19.0, holder_d: 20.0, holder_len: 25.0, ..bar }
+        Tool { flute_len: 19.0, shank_d: 12.0, holder_d: 20.0, holder_len: 25.0, ..bar }
     }
 
     #[test]
@@ -97,6 +98,9 @@ mod tests {
         assert!(bar().nose_radius > 0.0, "the catalog's bar has a nose");
         assert!(salted(&bar(), bore, 10.0), "the shank starts at Z29: stale");
         assert!(!salted(&bar(), bore, 11.0), "the shank starts at the top: kept");
+        let thin = |shank_len: f64| Tool { shank_d: 10.0, shank_len, ..bar() };
+        assert!(salted(&thin(0.5), bore, 10.0), "a shank as thin as the bar, the holder starts at Z29.5: stale");
+        assert!(!salted(&thin(1.0), bore, 10.0), "a shank as thin as the bar, the holder starts at the top: kept");
         assert!(!salted(&Tool { nose_radius: 0.0, ..bar() }, bore, 10.0), "no nose, #9001 read it: kept");
         let drill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("drill");
         assert!(!salted(&Tool { nose_radius: 0.4, holder_d: 20.0, holder_len: 25.0, ..drill }, CycleChoice::Drill, 1.0), "a drill has no nose: kept");

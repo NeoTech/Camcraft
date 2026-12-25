@@ -95,6 +95,54 @@ fn what_the_program_ahead_cut_is_air() {
     assert_eq!(judged(vec![hop(30.5, 12.0)], Mode::Boundary, true, Some(&grid(1.0, |_| false))), vec![]);
 }
 
+/// #9049: one cell stands, and a sloped trace takes the holder over one of
+/// its corners by less than the point nearest to the centre can show.
+#[test]
+fn a_cell_whose_corner_alone_is_under_the_holder_is_a_hit() {
+    let far = |c: Point2| (c.x - 0.5).hypot(c.y - 0.5) > 0.6;
+    let d = grid(1.0, far);
+    let left: Vec<Point2> = (0..d.nx * d.ny).map(|k| d.center(k % d.nx, k / d.nx)).filter(|c| !far(*c)).collect();
+    assert_eq!(left.len(), 1, "one cell stands: {left:?}");
+    let (c, half) = (left[0], d.cell * 0.5);
+    // The band is read at 9.99 mm. The trace passes the corner at `off`.
+    let hop_off = |sx: f64, sy: f64, off: f64| {
+        let s = 0.025_f64;
+        let k = (1.0 - s * s).sqrt();
+        let q = Point2::new(c.x + sx * (half + off * s), c.y + sy * (half + off * k));
+        let end = |t: f64| (q.x - sx * t * k, q.y + sy * t * s, 12.0);
+        go(MoveKind::Rapid, end(-40.0), end(40.0))
+    };
+    for (sx, sy) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+        let at = |off: f64| judged(vec![hop_off(sx, sy, off)], Mode::Boundary, true, Some(&d));
+        assert_eq!(at(9.987), hit(0), "0.003 mm over the corner ({sx}, {sy})");
+        assert_eq!(at(9.991), vec![], "0.001 mm clear of the corner ({sx}, {sy})");
+    }
+}
+
+/// #9049: against a dense sample of the cell's rim, on many traces: a cell in
+/// reach is never dropped, and the point that answers is in the cell.
+#[test]
+fn a_cell_in_reach_is_never_dropped() {
+    let (c, half) = (Point2::new(3.0, -2.0), 0.5);
+    let rim: Vec<Point2> = (0..=200)
+        .map(|i| f64::from(i) / 200.0 * 2.0 * half - half)
+        .flat_map(|v| [(v, -half), (v, half), (-half, v), (half, v)])
+        .map(|(x, y)| Point2::new(c.x + x, c.y + y))
+        .collect();
+    for k in 0..720 {
+        let turn = f64::from(k) * std::f64::consts::TAU / 720.0;
+        for (away, len) in [(2.0, 0.3), (4.0, 1.0), (8.0, 30.0)] {
+            let foot = Point2::new(c.x + away * turn.sin(), c.y - away * turn.cos());
+            let end = |t: f64| Point2::new(foot.x + t * turn.cos(), foot.y + t * turn.sin());
+            let (a, b) = (end(-0.4 * len), end(len));
+            let truth = rim.iter().map(|p| dist2_seg(*p, a, b)).fold(f64::INFINITY, f64::min).sqrt();
+            let p = reached(c, half, (a, b), truth + 1e-9).expect("a cell in reach");
+            assert!((p.x - c.x).abs() <= half + 1e-12 && (p.y - c.y).abs() <= half + 1e-12, "in the cell at {k}, {away}");
+            assert!(reached(c, half, (a, b), truth - 0.01).is_none(), "clear of the cell at {k}, {away}");
+        }
+    }
+}
+
 /// The two halves of the strip under the holder: one cut ahead, one by this
 /// path. Neither reading alone clears the rapid.
 #[test]
