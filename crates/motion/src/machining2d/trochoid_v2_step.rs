@@ -1,7 +1,7 @@
 //! The forward step of a V2 Trochoidal Slot (#4897), and the one gate that a
-//! finished path passes. A smaller step does not always lower the contact
-//! angle, so the search stops where the angle does not fall, and a refusal
-//! names the least angle that was read.
+//! finished path passes. The contact angle can rise at one step and fall again
+//! at a smaller one, so the search reads each step down to its bounds, and a
+//! refusal names the least angle that was read.
 //! Provenance: our own; `docs/decisions/4897-v2-trochoidal-slot.md`.
 
 use super::check::{self, Slot};
@@ -35,7 +35,8 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
                     return Ok(Found { step, deg, strokes, by_limit: least.is_some() });
                 }
                 if least.as_ref().is_some_and(|l| deg >= l.0) {
-                    break;
+                    step *= STEP_SHRINK;
+                    continue;
                 }
                 let text = format!(
                     "is refused: the tool is engaged {deg:.1} deg near X{:.3} Y{:.3} at a {step:.3} mm step, above the limit {:.1} deg; that is the lowest of the steps that were tried",

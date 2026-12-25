@@ -265,21 +265,41 @@ fn the_planner_refuses_a_path_that_a_proof_does_not_pass() {
 
 /// #8837: the slots of the review of #8805, whose paths were up to 8 degrees
 /// over the limit. The step is cut until the true angle holds it, or the slot
-/// is refused by the angle.
+/// is refused by the angle. The step is pinned: a reader that reads low takes
+/// a larger one (0.400, 0.640 and 0.768 mm for a reader 8.4 degrees low).
 #[test]
 fn the_slots_that_read_low_hold_their_limit_or_are_refused() {
-    let cases = [(9.5, 0.8, 90.0), (12.0, 1.2, 90.0), (8.0, 0.4, 90.0), (20.0, 1.0, 60.0)];
+    let cases = [(9.5, 0.8, 90.0, Some(0.52)), (12.0, 1.2, 90.0, Some(0.62)), (8.0, 0.4, 90.0, Some(0.33)), (20.0, 1.0, 60.0, None)];
     std::thread::scope(|s| {
-        for (w, step, max_engagement) in cases {
+        for (w, step, max_engagement, most) in cases {
             s.spawn(move || {
                 let p = TrochoidParams { max_engagement, ret: TrochoidReturn::Retract, ..params(w, step) };
                 match trochoid_v2(A, B, &p) {
-                    Ok(path) => println!("slot {w}: {:?}", path.notes),
-                    Err(e) => {
-                        println!("slot {w}: {e}");
-                        assert!(e.to_string().contains("the lowest of the steps"), "{w}: {e}");
-                    }
+                    Ok(path) => assert!(most.is_some_and(|m| step_of(&path) <= m), "slot {w}: at most {most:?} mm: {:?}", path.notes),
+                    Err(e) => assert!(most.is_none() && e.to_string().contains("the lowest of the steps"), "slot {w}: {e}"),
                 }
+            });
+        }
+    });
+}
+
+/// The forward step that the note of the path states, mm.
+fn step_of(path: &Toolpath) -> f64 {
+    let note = path.notes.iter().find_map(|n| n.split_once("strokes a level at a ")).expect("the note of the step");
+    note.1.split_once(" mm step").and_then(|(s, _)| s.parse().ok()).expect("a step in mm")
+}
+
+/// #8837: the angle can rise at one step and fall again at a smaller one (slot
+/// 9.5 mm: 72 degrees at 0.256 mm, 73 at 0.205, 62 at 0.164). The search goes
+/// on past the rise: a slot that a smaller step holds is not refused.
+#[test]
+fn the_search_goes_on_where_the_angle_rises_at_one_step() {
+    std::thread::scope(|s| {
+        for (w, step, max_engagement) in [(9.5, 0.5, 70.0), (10.0, 0.5, 65.0)] {
+            s.spawn(move || {
+                let p = TrochoidParams { max_engagement, ret: TrochoidReturn::Retract, ..params(w, step) };
+                let path = trochoid_v2(A, B, &p).unwrap_or_else(|e| panic!("slot {w}: {e}"));
+                assert!(step_of(&path) < 0.2, "slot {w}: {:?}", path.notes);
             });
         }
     });

@@ -11,10 +11,12 @@ the post hold of V2 goes (audit of #8805, coor seq 168719).
   engagement limit, and its note gave the low number as "measured".
 - **The new reading errs to the high side.** Its points stand 0.01 mm outside
   the rim, so a wall that the tool only rubs reads a few degrees.
-- **The search for the step** stops where a smaller step does not lower the
-  angle. If no step holds the limit, the refusal names the least angle that
-  was read, its step and its place. The bound of 400 strokes is the reason
-  only where the user's own step is over it.
+- **The search for the step** goes on where a smaller step does not lower the
+  angle, because the angle can fall again after that (pre-read of #8936: 9.5 mm
+  slot, limit 70: refused before, now planned at 0.164 mm). If no step holds the
+  limit, the refusal names the least angle that was read, its step and its
+  place. The bound of 400 strokes is the reason only where the user's own step
+  is over it. A slot that is refused takes up to 8 plans.
 - **The note of a smaller step** names its true reason: the limit, or no way
   to turn back at a larger step.
 - **One gate for the proofs** (`trochoid_v2_step::proved`): the angle on the
