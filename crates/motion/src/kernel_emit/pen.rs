@@ -8,6 +8,7 @@ mod finish_lap;
 
 use super::arcs::arc_runs;
 use super::entry_arcs::{self, ArcSpec};
+use super::feed_height::FreeColumns;
 use super::{
     APPROACH_IN_MATERIAL, AXIS_NOT_NORMAL, CUT_DROPPED, ENDS_DOWN, ENTRY_NOT_CLEAR, EXIT_UNDER_CLEARANCE, EmitFeeds, EmitHeights,
     EmitRefusal, Emitted, NOT_FINITE, NOT_SETUP_XY, STEP_NOT_DOWN, STEP_OFF_TOOL,
@@ -87,9 +88,11 @@ impl Frame {
     }
 }
 
-pub(super) struct Pen {
+pub(super) struct Pen<'a> {
     h: EmitHeights,
     f: EmitFeeds,
+    /// The caller's proof of the entry columns (#8782); none: feed down.
+    columns: Option<&'a FreeColumns<'a>>,
     frame: Option<Frame>,
     b: Option<PathBuilder>,
     state: State,
@@ -101,9 +104,9 @@ fn near3(a: Point3, b: Point3) -> bool {
     (a.x - b.x).abs() <= EMIT_TOL && (a.y - b.y).abs() <= EMIT_TOL && (a.z - b.z).abs() <= EMIT_TOL
 }
 
-impl Pen {
-    pub(super) fn new(h: EmitHeights, f: EmitFeeds) -> Self {
-        Self { h, f, frame: None, b: None, state: State::Clear, tally: LinkTally::default(), out: Emitted::default() }
+impl<'a> Pen<'a> {
+    pub(super) fn new(h: EmitHeights, f: EmitFeeds, columns: Option<&'a FreeColumns<'a>>) -> Self {
+        Self { h, f, columns, frame: None, b: None, state: State::Clear, tally: LinkTally::default(), out: Emitted::default() }
     }
 
     pub(super) fn set_plane(&mut self, plane: WorkPlane) -> Result<(), EmitRefusal> {
@@ -156,6 +159,12 @@ impl Pen {
         }
     }
 
+    /// A move of the approach over a proved column (#8782): never a rapid.
+    fn fed_move(&mut self, to: Point3) {
+        let from = self.builder(to).at();
+        self.feed(if to.z < from.z { MoveKind::Plunge } else { MoveKind::Feed }, to);
+    }
+
     fn feed(&mut self, kind: MoveKind, to: Point3) {
         let rate = if kind == MoveKind::Plunge { self.f.plunge() } else { self.f.cut() };
         self.builder(to).push(kind, to, Some(rate));
@@ -204,11 +213,14 @@ impl Pen {
         Ok(())
     }
 
-    /// An entry: a rapid at the clearance height over the first point, the
-    /// move down to it, the approach (at or above the stock top), then the
-    /// exact arcs of the entry when it has them (#7438), else the proved
-    /// descent (at the ramp feed for a helix or a ramp, else at the plunge
-    /// feed) and the lead at the cut feed.
+    /// An entry: a rapid at the clearance height over the first point, a
+    /// rapid down to the feed height where the caller proved the column
+    /// free (#8782, [`FreeColumns`]; never under the first point nor under
+    /// the stock top), the approach (fed over a proved column, else at or
+    /// above the stock top as an air move), then the exact arcs of the
+    /// entry when it has them (#7438), else the proved descent (at the ramp
+    /// feed for a helix or a ramp, else at the plunge feed) and the lead at
+    /// the cut feed.
     pub(super) fn entry(&mut self, e: &Entry) -> Result<(), EmitRefusal> {
         if self.state != State::Clear {
             return Err(EmitRefusal::new(ENTRY_NOT_CLEAR));
@@ -224,9 +236,22 @@ impl Pen {
         };
         let clear = self.h.clearance_z();
         let at_z = self.at().map_or(clear, |a| a.z).max(clear);
-        self.builder(first).push(MoveKind::Rapid, Point3::new(first.x, first.y, at_z), None);
+        let over = Point3::new(first.x, first.y, at_z);
+        self.builder(first).push(MoveKind::Rapid, over, None);
+        let column = match self.columns {
+            Some(c) => c.column(over, first, self.h.top_z())?,
+            None => None,
+        };
+        if let Some(Some(z)) = column {
+            self.builder(first).push(MoveKind::Rapid, Point3::new(first.x, first.y, z), None);
+        }
         for p in &approach {
-            self.air_move(*p);
+            // Over a proved column the way under the feed height is fed.
+            if column.is_some() {
+                self.fed_move(*p);
+            } else {
+                self.air_move(*p);
+            }
         }
         if let Some(a) = e.arcs().first() {
             // The chords that the arcs replace: from the start of the first

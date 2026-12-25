@@ -14,7 +14,7 @@ fn finish_reason(r: &'static str) -> EmitRefusal {
     EmitRefusal::new(if r == ENTRY_ARC_CHORD { FINISH_ARC_CHORD } else { FINISH_ARC_FIT })
 }
 
-impl Pen {
+impl Pen<'_> {
     /// One finish lap, from where the tool stands: the lead in, the lap and
     /// the lead out, each run checked first (its proved points run along
     /// its arcs within the fit tolerance) and then written as one G2/G3
