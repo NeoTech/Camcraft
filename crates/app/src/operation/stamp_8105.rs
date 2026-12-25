@@ -63,13 +63,14 @@ mod tests {
         assert!(!salted(&|h| write_area(&pocket, h)) && !salted(&|h| write_picks(&picks, &pocket, h)));
     }
 
-    /// The call of [`write_picks`] in `stamp`: a cache of a picked 3D Finish
-    /// saved before #8105 reads Stale, a whole-model one keeps its stamp.
+    /// The calls of [`write_area`] and [`write_picks`] in `stamp`: a cache of
+    /// a clipped 3D Finish saved before #8105 reads Stale, a whole-model one
+    /// without area controls keeps its stamp.
     #[test]
     fn the_call_in_stamp() {
         use crate::commands::{AddTool, CreateOperation, History, ImportModel};
         use crate::geometry::{Point3, cube};
-        use crate::operation::{FeatureSel, GeoSel};
+        use crate::operation::{Containment, FeatureSel, GeoSel};
         const TOOL: &str = "BN-0600";
         let world = crate::world::new_world();
         let mut history = History::default();
@@ -90,6 +91,13 @@ mod tests {
             s
         };
         assert_eq!(stamp(&op, false), stamp(&op, true), "a whole model keeps its stamp");
+        let mut with_area = op.clone();
+        with_area.area.containment = Some(Containment::Inside);
+        assert_ne!(
+            stamp(&with_area, false),
+            stamp(&with_area, true),
+            "a whole-model cache with area controls from before #8105 reads Stale"
+        );
         op.src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(top) }]);
         assert_ne!(stamp(&op, false), stamp(&op, true), "a picked cache from before #8105 reads Stale");
     }
