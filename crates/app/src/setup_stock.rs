@@ -33,6 +33,7 @@ use crate::setup_align;
 use crate::setup_relative;
 
 mod carried_origin;
+pub use carried_origin::entered_before;
 
 /// The stock a setup starts from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

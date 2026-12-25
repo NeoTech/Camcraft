@@ -78,6 +78,8 @@ mod f0_setup_stock_carried;
 mod f0_setup_stock_copy;
 #[path = "../setup_stock_pair_table.rs"]
 mod f0_setup_stock_pair_table;
+#[path = "../setup_stock_set_block.rs"]
+mod f0_setup_stock_set_block;
 #[path = "../setup_stock_skip_empty.rs"]
 mod f0_setup_stock_skip_empty;
 #[path = "../setup_stock_source.rs"]

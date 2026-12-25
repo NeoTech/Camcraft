@@ -8,14 +8,46 @@
 use flecs_ecs::prelude::World;
 
 use crate::setup;
-use crate::setup_stock::{StockSource, effective, previous};
+use crate::setup_stock::{StockSource, effective, has_declared_stock, previous};
+use crate::stock_sim::carry::{Hop, hop};
+
+/// The setups before `target` that the program enters, each one time, in
+/// program order. `None` when the program has no operation at all. A
+/// suppressed operation is in the document and not in the program
+/// (`active_program`), so it enters no setup. The origin walk reads this,
+/// so a cache of a carried height keeps it in its key.
+#[must_use]
+pub fn entered_before(world: &World, target: &str) -> Option<Vec<String>> {
+    let active = crate::active_program::active(world);
+    if active.is_empty() {
+        return None;
+    }
+    let order = setup::names(world);
+    let at = setup::rank(&order, Some(target));
+    let mut entered: Vec<String> = active
+        .into_iter()
+        .filter_map(|(_, e)| crate::model::operation_of(world, &e))
+        .filter_map(|op| setup::effective(world, op.setup.as_deref()))
+        .filter(|s| setup::rank(&order, Some(s.as_str())) < at)
+        .collect();
+    entered.dedup();
+    Some(entered)
+}
 
 /// The carried origin of a `StockSource::FromPrevious` setup: the setup
 /// whose own stock block the carried read stands on, with the target
 /// setup. `None` when the setup uses its own stock or the carried chain
-/// has no end. `require_valid_carry` refuses when an edge the program
-/// sim verifies on the way to the target is not one the sim takes there:
-/// not a carry, and not a clip between two setups on one machine.
+/// has no end. `require_valid_carry` refuses when an edge from the origin
+/// to the target is not one the program sim takes: not a carry, and not a
+/// clip between two setups on one machine.
+///
+/// The walk goes back while a setup carries, and stops at the first setup
+/// that starts its own block. One such setup is no stop (#8737): the
+/// program does not enter it, and its block is a copy that nobody edited.
+/// It cuts nothing and the user stated nothing in it, so it passes
+/// through what it received. A block that the user set stops the walk,
+/// entered or not: a height must not go under a block the user stated. A
+/// program without operations keeps the declared stop (#8681).
 pub(super) fn walk(
     world: &World,
     setup: Option<&str>,
@@ -25,89 +57,58 @@ pub(super) fn walk(
     if effective(world, &target) != Some(StockSource::FromPrevious) {
         return None;
     }
-    // #8737: a setup the program never enters is not a step of the
-    // program sim's walk (`stock_sim_carry::step_setups`): it cuts
-    // nothing and passes through what it received, so the walk steps
-    // over it to the setup the program last entered. The skip applies
-    // while the program has operations; a program without them keeps
-    // the declaration-driven stop (#8681): there the empty setup
-    // stands, and the sim stops on its own copy too. A suppressed
-    // operation is in the document and not in the program
-    // (`active_program`), so its setup is no step either.
-    let active = crate::active_program::active(world);
-    let skip = !active.is_empty();
+    let entered = entered_before(world, &target);
     let order = setup::names(world);
-    let at = setup::rank(&order, Some(target.as_str()));
-    // The setups the program enters before the target, in program order.
-    let entered: Vec<String> = active
-        .into_iter()
-        .filter_map(|(_, e)| crate::model::operation_of(world, &e))
-        .filter_map(|op| setup::effective(world, op.setup.as_deref()))
-        .filter(|s| setup::rank(&order, Some(s.as_str())) < at)
-        .collect();
-    let limit = order.len();
+    let has_block = |s: &str| setup::stock_entity(world, Some(s)).is_some();
+    // The nearest copy that the walk stepped over.
+    let mut copy: Option<String> = None;
     let mut cur = target.clone();
-    for _ in 0..limit {
-        if skip && !entered.contains(&cur) {
-            let Some(behind) = previous(world, &cur) else { break };
-            cur = behind;
-            continue;
-        }
-        // The declared walk: it stops where the chain of carrying
-        // setups ends, at the setup that starts its own block.
+    for _ in 0..order.len() {
         if effective(world, &cur) != Some(StockSource::FromPrevious) {
-            break;
+            let passes = entered.as_ref().is_some_and(|list| !list.contains(&cur))
+                && !has_declared_stock(world, Some(&cur));
+            if !passes {
+                break;
+            }
+            if copy.is_none() && has_block(&cur) {
+                copy = Some(cur.clone());
+            }
         }
-        let prev = previous(world, &cur)?;
-        // #8681: the declaration-driven walk of a program without
-        // operations - the read stands on the edges of that chain, and
-        // each one is verified as a carry here.
-        if !skip && require_valid_carry
-            && !matches!(
-                crate::stock_sim::carry::hop(world, Some(prev.as_str()), Some(cur.as_str())),
-                Ok(crate::stock_sim::carry::Hop::Carry(_))
-            )
+        let Some(prev) = previous(world, &cur) else { break };
+        // #8681: without operations the read stands on the edges of the
+        // declared chain, and each one is verified as a carry here.
+        if entered.is_none()
+            && require_valid_carry
+            && !matches!(hop(world, Some(prev.as_str()), Some(cur.as_str())), Ok(Hop::Carry(_)))
         {
             return None;
         }
         cur = prev;
     }
+    // No setup behind the copy has a block: the copy is the block.
+    if !has_block(&cur)
+        && let Some(copy) = copy
+    {
+        cur = copy;
+    }
     if cur == target || effective(world, &cur) == Some(StockSource::FromPrevious) {
         return None;
     }
-    // The carry edges the program sim verifies on the way to the target
-    // are the neighbours of the list the program enters before the
-    // target, with the target added - never a hop of the declaration
-    // chain the sim does not take as adjacent. The origin the walk
-    // stopped at stands in the list even when no operation runs in it:
-    // without it an empty list holds the target alone and no edge is
-    // checked, so a refused carry would still hand out its block.
-    // Each of those edges must be one the sim takes on that hop: the
-    // answer comes from the sim's own hop function
-    // (`stock_sim_carry::hop`, which the walk calls), so a carry, or a
-    // clip between two setups on one machine, goes on and every other
-    // answer refuses. A new block on the way makes the carried read
-    // stand on a block the sim never gave the target, so the read
-    // refuses (fail closed). An edge before the origin leaves the
+    // The edges to verify are the neighbours of the list: the origin, the
+    // setups the program enters after it, the target. The origin is in the
+    // list also when the program does not enter it, so at least one edge is
+    // always checked. The answer is the sim's own (`stock_sim_carry::hop`):
+    // a carry, or a clip on one machine (#404), goes on, and each other
+    // answer refuses (fail closed). An edge before the origin leaves the
     // origin's own block untouched and is not read.
-    if require_valid_carry && skip {
-        let mut list = entered;
-        if !list.contains(&cur) {
-            list.insert(0, cur.clone());
-        }
+    if let (true, Some(entered)) = (require_valid_carry, entered) {
+        let at = setup::rank(&order, Some(cur.as_str()));
+        let mut list = vec![cur.clone()];
+        list.extend(entered.into_iter().filter(|s| setup::rank(&order, Some(s.as_str())) > at));
         list.push(target.clone());
-        let from = list.iter().position(|s| s == &cur).unwrap_or(0);
-        for pair in list[from..].windows(2) {
-            let (a, b) = (&pair[0], &pair[1]);
-            if a == b {
-                continue;
-            }
-            match crate::stock_sim::carry::hop(world, Some(a.as_str()), Some(b.as_str())) {
-                Ok(crate::stock_sim::carry::Hop::Carry(_)) => {}
-                // #8790 rework: the sim enters a same-hold setup by a
-                // clip on one machine (#404), and the shared hop answer
-                // is the walk's own - it never differs.
-                Ok(crate::stock_sim::carry::Hop::Clip) => {}
+        for pair in list.windows(2) {
+            match hop(world, Some(pair[0].as_str()), Some(pair[1].as_str())) {
+                Ok(Hop::Carry(_) | Hop::Clip) => {}
                 _ => return None,
             }
         }

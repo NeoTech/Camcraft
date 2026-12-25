@@ -1,5 +1,9 @@
 # 8737 - an empty middle setup leaves what it received
 
+The last entry of this file ("a block that the user set stops the walk")
+describes the code. The entries before it are the history of the change:
+where they differ from it, it is correct.
+
 ## #8737 - the carried origin is the setup the program last entered
 
 **What was decided.** `setup_stock::carried_origin::walk` steps over a setup
@@ -332,3 +336,42 @@ check, the table (216 cells, zero "shape broken" lines), skip-empty
 all green; clippy found one `collapsible_if` in the new test file. Run
 7 collapsed that `if` into a let-chain: check, table and clippy all
 green. The mutation runs of the entry above stand on the same tree.
+
+## #8790 rework - a block that the user set stops the walk
+
+**What was decided.** The walk steps over a setup only when the program does
+not enter it and its block is a copy that nobody edited
+(`setup_stock::has_declared_stock` is false). A block that the user set stops
+the walk, with or without an operation in its setup. When no setup behind an
+unedited copy has a block, the nearest copy is the block. The checked edges
+are the origin, the entered setups after it and the target, in program
+order. `setup_stock::entered_before` gives the entered setups to the walk and
+to the cache key of the heights on the operation page (`height_memo_chain`);
+the key also holds whether each stock is set by the user.
+
+**Why.** Review 6503871464 (head a1f3c70948) proved three faults:
+- Setup2 with its own 46 mm block and no operation: the heights of Setup3
+  went under that block, the path was 15 mm inside it, and the job posted
+  with no warning. "No operation" does not mean "no block".
+- Setup1 with no stock and no operation: the walk went past the block of
+  Setup2 and the job was refused, though it has a block.
+- A suppressed operation moved the origin, and the page showed the old height.
+
+The chain of #8737 is an unedited copy, so its fix stays.
+
+**Known limit.** The simulation does not read a block that the user set in a
+setup without an operation (#8770, PR #8808). Until that is fixed, the
+heights stand on the block that the page names, as on `main`: in the case of
+the review that is the higher block, so the clearance is the safe one.
+
+**Considered and dropped.**
+- *Step over each setup without an operation*: the two reads agree, but the
+  heights go under a block that the user stated. Dropped (Prime Directive).
+- *Put only the origin in the cache key*: a suppression can keep the origin
+  and change the checked edges, so a refusal could stay hidden. Dropped.
+
+**What it would cost to change later.** One condition in
+`carried_origin::walk` and one field of the cache key. The pins are
+`setup_stock_set_block.rs`, the tail of
+`three_setup_carry_skips_unused_saved_stock_on_intermediate_setup`, and
+`a_suppressed_operation_in_the_middle_moves_the_heights` (camcraft-ui).
