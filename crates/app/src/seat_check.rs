@@ -33,26 +33,29 @@
 //! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
-//! - **Live, never in a stamp**, as every workholding law, and only where a
-//!   setup takes over stock: a setup's own stock is the user's word.
+//! - **Live, never in a stamp**, as every workholding law.
+//! - **A setup's own stock is judged by the same rule** (#8378, `own`): a fixture
+//!   is fitted to it one time, and does not follow a change of it.
 
-use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
 pub(crate) use self::kept::keeps;
 pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;
 use self::seen::{seen_word, unless_seen};
+use self::steel::{Steel, steel_of};
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
-use crate::held_stock::{self, Foot, Held, Plan, TOL};
+use crate::held_stock::{self, Held, TOL};
 use crate::posting::{GateProblemKind, GateReport, GateWarning};
 use crate::schema::{FixtureDef, Location};
+use crate::setup;
 use crate::vise::ViseParams;
-use crate::{fixture, model, setup};
 
 #[path = "seat_check_alone.rs"]
 mod alone;
+#[path = "seat_check_beside.rs"]
+mod beside;
 #[path = "seat_check_carriers.rs"]
 mod carriers;
 #[path = "seat_check_inside.rs"]
@@ -63,12 +66,16 @@ mod judged;
 mod kept;
 #[path = "seat_check_other.rs"]
 mod other;
+#[path = "seat_check_own.rs"]
+mod own;
 #[path = "seat_check_seen.rs"]
 mod seen;
 #[path = "seat_check_shims.rs"]
 mod shims;
 #[path = "seat_check_soft.rs"]
 mod soft;
+#[path = "seat_check_steel.rs"]
+mod steel;
 #[path = "seat_check_vise.rs"]
 mod vise_seat;
 
@@ -97,7 +104,8 @@ pub enum Step {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     pub fixture: String,
-    /// Its effective setup, and the one that leaves the stock.
+    /// Its effective setup (empty in a document that declares none), and the one
+    /// that leaves the stock: the setup itself, for a stock of its own.
     pub setup: String,
     pub from: String,
     pub level: Level,
@@ -143,10 +151,17 @@ impl Finding {
         self.hang.is_some() && [NOT_KNOWN, NOT_CHECKED, carriers::LOWER].contains(&self.kind)
     }
 
+    /// The setup in words, in front of a sentence; empty in a document that
+    /// declares none.
+    #[must_use]
+    pub fn place(&self) -> String {
+        if self.setup.is_empty() { String::new() } else { format!("setup '{}': ", self.setup) }
+    }
+
     /// The finding for the post and the Issues card.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut out = format!("setup '{}': fixture '{}': {}", self.setup, self.fixture, self.what);
+        let mut out = format!("{}fixture '{}': {}", self.place(), self.fixture, self.what);
         if self.by_eye() {
             out.push_str(". Compare the model with the machine, and confirm only when they agree");
         }
@@ -175,37 +190,6 @@ impl Finding {
         }
         out
     }
-}
-
-/// A fixture under judgement.
-struct Steel {
-    name: String,
-    def: FixtureDef,
-    at: Location,
-    /// Its box in the setup. It is wider than a turned fixture: only for heights.
-    solid: Option<Aabb>,
-    /// Its outline from above in its own frame; `None` when it is tilted.
-    outline: Option<Foot>,
-    /// Its steel, where only that says if it can carry.
-    mesh: Option<FixtureMesh>,
-}
-
-impl Steel {
-    /// Its outline from above: in its own frame, so also for a turned one. The
-    /// box in the setup when it is tilted.
-    fn footprint(&self) -> Option<(Plan, Foot)> {
-        let own = Plan::of(&self.at).zip(self.outline);
-        own.or_else(|| self.solid.map(|b| (Plan::WORLD, ((b.min.x, b.max.x), (b.min.y, b.max.y)))))
-    }
-}
-
-/// The outline of a fixture in its own frame.
-fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<Foot> {
-    let none = (f64::INFINITY, f64::NEG_INFINITY);
-    let facets = model::facets_of(world, e)?;
-    let points = facets.iter().flat_map(|t| [t.a, t.b, t.c]);
-    let (x, y) = points.fold((none, none), |(x, y), p| ((x.0.min(p.x), x.1.max(p.x)), (y.0.min(p.y), y.1.max(p.y))));
-    (x.0 <= x.1 && y.0 <= y.1).then_some((x, y))
 }
 
 /// One setup under judgement.
@@ -238,6 +222,16 @@ fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static 
 impl Scene<'_> {
     fn hold(&self, fixture: &str) -> Finding {
         finding(fixture, &self.setup, &self.held.from, Level::Hold, "fixture_off_the_stock", String::new())
+    }
+
+    /// `f`, on steel that cannot be judged. It holds the post at a stock that the
+    /// setup takes over. At the setup's own stock it is said only (#8378): a tilted
+    /// vise is right there, and nothing was measured against it.
+    fn unjudged(&self, mut f: Finding) -> Finding {
+        if self.held.is_own() {
+            (f.level, f.kind, f.refusal) = (Level::Unchecked, NOT_CHECKED, None);
+        }
+        f
     }
 
     fn unchecked(&self, fixture: &str, what: String) -> Finding {
@@ -277,7 +271,7 @@ const HOLDS_NOTHING: &str = "fixture_holds_nothing";
 const NOT_KNOWN: &str = "fixture_seat_not_known";
 
 /// Is the seat of this fixture one that the document knows?
-fn has_seat(d: &FixtureDef) -> bool {
+pub(crate) fn has_seat(d: &FixtureDef) -> bool {
     d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
 }
 
@@ -297,17 +291,7 @@ pub fn findings(world: &World) -> Vec<Finding> {
 }
 
 fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
-    let tagged: Vec<Steel> = fixture::tagged(world, Some(&name))
-        .into_iter()
-        .filter_map(|(n, e)| {
-            let def = fixture::def_of(world, &e)?;
-            let mesh = (carriers::carry(&def) == carriers::Carry::Unknown)
-                .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
-                .flatten();
-            let at = model::transform_of(world, &e).unwrap_or_default();
-            Some(Steel { name: n, def, at, solid: model::entity_world_aabb(world, &e), outline: outline_of(world, &e), mesh })
-        })
-        .collect();
+    let tagged = steel_of(world, Some(&name));
     let word = seen_word(world, &name, &tagged);
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
         let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
@@ -371,7 +355,8 @@ pub fn holds(world: &World, f: &Finding) -> bool {
 
 /// The first operation of the program that cuts in the setup of `f`.
 fn first_op(world: &World, f: &Finding) -> Option<String> {
-    let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).as_deref() == Some(f.setup.as_str());
+    // No declared setup is the empty name.
+    let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).unwrap_or_default() == f.setup;
     crate::active_program::active(world).into_iter().find(|(_, e)| here(e)).map(|(n, _)| n)
 }
 

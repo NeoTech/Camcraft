@@ -59,11 +59,11 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         out.push(IssueRow { level, cause: format!("{}.", f.text()), fix, op: None });
         if f.hang.is_some() {
             let (cause, fix) = if f.by_eye() {
-                (format!("setup '{}': did you check at the machine how the part lies on '{name}'?", f.setup), Fix::ConfirmSeat(name))
+                (format!("{}did you check at the machine how the part lies on '{name}'?", f.place()), Fix::ConfirmSeat(name))
             } else if f.held_unseen() {
-                (format!("setup '{}': does something that is not in the model hold the part over '{name}'?", f.setup), Fix::ConfirmHeld(name))
+                (format!("{}does something that is not in the model hold the part over '{name}'?", f.place()), Fix::ConfirmHeld(name))
             } else {
-                (format!("setup '{}': does the part hang in the jaws of '{name}', with nothing under it?", f.setup), Fix::ConfirmHang(name))
+                (format!("{}does the part hang in the jaws of '{name}', with nothing under it?", f.place()), Fix::ConfirmHang(name))
             };
             out.push(IssueRow { level: Level::Note, cause, fix, op: None });
         }

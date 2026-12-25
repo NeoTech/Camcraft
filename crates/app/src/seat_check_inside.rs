@@ -25,7 +25,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::{SCAN_WORK_BUDGET, ScanWork};
 use crate::{model, model_fidelity};
 
-const IN_THE_STOCK: &str = "fixture_in_the_stock";
+pub(super) const IN_THE_STOCK: &str = "fixture_in_the_stock";
 /// A known mesh error over this is said where it is the allowance, mm. The limit
 /// itself is not over it: an import with exactly 0.1 stays quiet.
 const SAID_ERROR: f64 = 0.1;
@@ -41,7 +41,9 @@ pub(super) fn steel_inside(world: &World, s: &Scene, out: &mut Vec<Finding>) {
         // A collet is drawn with flats that stand inside its bore; it is judged all
         // round by its grip.
         let collet = matches!(t.def.accessory, Some(Accessory::ColletChuck(_)));
-        if collet || out.iter().any(|f| f.level == Level::Hold && f.setup == s.setup && f.fixture == t.name) {
+        // At a stock of its own an imported or drawn fixture is not judged (#8378).
+        let left_out = s.held.is_own() && super::is_plain(&t.def);
+        if collet || left_out || out.iter().any(|f| f.level == Level::Hold && f.setup == s.setup && f.fixture == t.name) {
             continue;
         }
         let Some((level, kind, what)) = found_in(world, s, t) else { continue };
@@ -56,7 +58,7 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
     // Most fixtures only touch the box of the stock.
     let near = shared(a.min.x, a.max.x, b.min.x, b.max.x) && shared(a.min.y, a.max.y, b.min.y, b.max.y) && shared(a.min.z, a.max.z, b.min.z, b.max.z);
     let e = near.then(|| model::find_by_name(world, &t.name)).flatten()?;
-    let stock = format!("the stock that '{}' leaves", s.held.from);
+    let stock = s.held.words();
     let unchecked = |why: &str| Some((Level::Unchecked, NOT_CHECKED, format!("whether it stands inside {stock} is not checked: {why}")));
     let chord = model_fidelity::chord_of(world, &e).unwrap_or(0.0);
     if model_fidelity::is_unknown(chord) {
@@ -67,6 +69,8 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
         Met::Clear if chord > SAID_ERROR + 1e-9 => unchecked(&format!("its mesh is known to {chord:.3} mm only")),
         Met::Clear => None,
         Met::Inside => Some((Level::Hold, IN_THE_STOCK, format!("a part of it stands inside {stock}: move it, or change the stock"))),
+        // Nothing was measured: at an own stock that is said only (#8378).
+        Met::Spent if s.held.is_own() => unchecked("the check spent its work budget"),
         Met::Spent => Some((Level::Hold, IN_THE_STOCK, format!("whether it stands inside {stock} is not known: the check spent its work budget. Simplify its mesh"))),
         Met::Open => unchecked("its mesh is not closed"),
     }
