@@ -10,6 +10,9 @@ use camcraft_app::setup_stock::incoming;
 // Which cuts are in the program, and on which machine.
 #[path = "probe_program_cuts.rs"]
 mod program_cuts;
+// #8849: the tilted cut before the probe, and a new block before a rest.
+#[path = "probe_standing_rows.rs"]
+mod rows;
 
 /// The top of the stock that the simulation reaches `setup` with. The program
 /// has to be generated.

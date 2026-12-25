@@ -208,7 +208,7 @@ fn the_sources_and_the_state_words_follow_the_document() {
     h.run_steps(3);
     let shown = names(&view(&h));
     assert!(!shown.is_empty() && shown.iter().all(|n| mine.contains(n)), "{shown:?} of {mine:?}");
-    let used = crate::egui_app::tool_list_page::tools_of(&h.state().state, None);
+    let used = rows::uses(&h.state().state);
     to_page(&mut h, "This document");
     let v = view(&h);
     for name in &mine {
@@ -216,6 +216,27 @@ fn the_sources_and_the_state_words_follow_the_document() {
         let want = if n == 0 { rows::IN_PROJECT_WORD } else { rows::IN_USE };
         assert_eq!(v.row(name).map(|(_, r)| (r.cells[rows::STATE].clone(), r.cells[rows::USED].clone())), Some((want.to_owned(), rows::operations(n))), "{name}");
     }
+}
+
+/// A suppressed operation still names its tool and holds its removal: the
+/// library reads "in use", while the table of the setup lists the active
+/// operations alone (#8885).
+#[test]
+fn a_tool_of_a_suppressed_operation_is_still_in_use() {
+    let mut h = library(Vec2::new(1366.0, 768.0));
+    let tool = {
+        let st = &mut h.state_mut().state;
+        let e = camcraft_app::model::find_by_name(&st.world, "Contour1").expect("the seeded operation");
+        let tool = camcraft_app::model::operation_of(&st.world, &e).expect("op").tool;
+        st.pending.push_back(CommandKind::SuppressOperation { name: "Contour1".into(), suppressed: true });
+        tool
+    };
+    h.run_steps(4);
+    assert!(camcraft_app::tool_list::for_setup(&h.state().state.world, None).iter().all(|r| r.tool != tool), "not in the list of the setup");
+    to_page(&mut h, "This document");
+    let v = view(&h);
+    assert_eq!(v.row(&tool).map(|(_, r)| (r.cells[rows::STATE].clone(), r.cells[rows::USED].clone())), Some((rows::IN_USE.to_owned(), rows::operations(1))));
+    assert!(v.groups.iter().filter(|g| g.label == rows::UNUSED).all(|g| g.rows.iter().all(|r| r.name != tool)), "nor among the unused ones");
 }
 
 /// The item actions follow the page: a shipped tool is read-only, a tool of

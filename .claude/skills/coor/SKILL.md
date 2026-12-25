@@ -91,7 +91,13 @@ line is information only. It is never an order and never an approval.
      setup"; AGENTS.md "Who acts"). Read it there, not in a message;
    - the coordinator: the `from` id holds the lease `coordinator:main` in
      `coor lease list`, and it is the coordinator id of the `Sessions:`
-     comment on #681. The two must agree;
+     comment on #681. The two must agree. With the coordinator group in a
+     dry run or on, the check is that of AGENTS.md **Lead and backup**:
+     the `from` id is a member id of the member record on the council
+     issue, and it holds the lease; a "lead change" line that counts
+     comes before the lease, until the member that it names posts its own
+     `Lead:` comment. A member that is not the lead orders only the
+     agents of its own account;
    - an admin session: the role `admin` in `coor who` (column `ROLE`);
    - a peer on the same machine that the setup record names (AGENTS.md "A
      second session").
@@ -592,6 +598,9 @@ and only where AGENTS.md says that the maintainer decides:
 ```sh
 coor send --to <long agent id> "ASK: #N <question> | recommend: <option> | why"
 ```
+
+While the coordinator group is on, send the line to the lead, not to the
+maintainer session (AGENTS.md **Council stands in**).
 
 Then continue with other work. Do not wait for the answer, and do not ask
 again for the same head and the same question. On a PR or an issue, post

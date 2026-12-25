@@ -231,7 +231,11 @@ pub(crate) fn land_first(state: &mut State, what: &str, leaves: bool) -> bool {
     if state.library_draft_is_new() {
         // It is in the editor only, and the page says so. A document that is
         // left behind in its tab keeps it.
-        return !(leaves && new_tool_typed(state)) || stay(state, NEW_TOOL_WAITS.to_owned());
+        if !(leaves && new_tool_typed(state)) {
+            return true;
+        }
+        state.show_library_page(LibraryPage::Tools);
+        return stay(state, NEW_TOOL_WAITS.to_owned());
     }
     settle_holder(state);
     if state.unapplied_drafts().is_empty() {

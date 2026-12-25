@@ -16,7 +16,7 @@
 use egui::{RichText, Ui};
 
 use camcraft_app::tool_list::TOOL_CHANGE_S;
-use camcraft_app::{model, op_time, setup, tool_numbers};
+use camcraft_app::{model, op_time, tool_numbers};
 
 use crate::state::{CommandKind, State};
 use camcraft_app::units;
@@ -287,22 +287,11 @@ pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize
     rows
 }
 
-/// (tool, operation count) for the setup's operations, in program order.
-pub(crate) fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
-    let mut out: Vec<(String, usize)> = Vec::new();
-    for (_, e) in setup::operation_order(&state.world) {
-        let Some(op) = model::operation_of(&state.world, &e) else {
-            continue;
-        };
-        if let Some(name) = ctx
-            && !setup::belongs(&state.world, op.setup.as_deref(), name)
-        {
-            continue;
-        }
-        match out.iter_mut().find(|(t, _)| *t == op.tool) {
-            Some((_, n)) => *n += 1,
-            None => out.push((op.tool.clone(), 1)),
-        }
-    }
-    out
+/// (tool, operation count) for the setup's active operations, in program
+/// order - the same walk as [`readout`] (#8885).
+fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
+    camcraft_app::tool_list::for_setup(&state.world, ctx)
+        .into_iter()
+        .map(|row| (row.tool, row.ops.len()))
+        .collect()
 }
