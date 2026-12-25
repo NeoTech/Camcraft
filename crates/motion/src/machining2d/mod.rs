@@ -198,6 +198,7 @@ mod rest_rings;
 mod chord_clear;
 mod ring;
 mod seam_arc;
+mod tab_above;
 mod tab_band;
 mod tab_bridge;
 mod tab_clear;

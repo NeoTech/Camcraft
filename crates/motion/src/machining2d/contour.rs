@@ -151,7 +151,7 @@ pub(super) fn emit_band(
                 // (#2734; its `tabs:` note names the move). Before #8369 drops a lead.
                 contour_start::lead_held(p, cut.0[0], &cut.3)?;
             }
-            let (poly, walk, entry, lead, lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), cut, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), lead_notes);
+            let (poly, walk, entry, lead, lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), cut, (k, keeps.len()), (tabbed, super::tab_above::own_first(band, rz, is_tabbed)), lead_notes);
             // The overlap (M11.3 C): the walk retraces its own first
             // moves - the same segments, so the same chords, never a new
             // crossing - and the lead-out leaves from where that ends.

@@ -28,7 +28,6 @@ use super::lead_ext::{extend_leads, retrace};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
 use super::tab_bridge::{at_seat, cached, fit_tabs};
-use super::tab_clear::fit_loops;
 
 /// Emit all levels & rings of one band while keeping every move clear of `avoid`.
 #[allow(clippy::too_many_arguments)]
@@ -60,11 +59,9 @@ pub(super) fn emit_band_avoid(
 
     let mut whole = super::tab_leads::CutLeads::default();
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
-    let tab_levels: Vec<Vec<u64>> = (0..band.loops.len())
-        .map(|li| lad.ring(li).iter().filter(|&&z| is_tabbed(z)).map(|z| z.to_bits()).collect())
-        .collect();
     let legal_base_only = Legal { region: base_legal, inside, air_left: Some(p.climb) };
-    let mut fits = fit_loops(&band.loops, &tab_levels, pick, p, &legal_base_only);
+    // #8995: the tabs of the other bands count here too, as in `contour::emit_band`.
+    let (tab_levels, mut fits) = super::tab_band::band_fits(band, lad, pick, p, &legal_base_only);
     let (sched, stay) = plan_links(p, lad, &super::tab_round::plan(band, p, &legal_base_only), &mut sink.lead_notes);
     crate::progress::expect(sched.len()); // #6956: one progress step per ring of each level
 
@@ -81,7 +78,7 @@ pub(super) fn emit_band_avoid(
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
         let rz = lad.ring(li);
         let rzi = rz.iter().position(|q| q.to_bits() == z.to_bits()).unwrap_or(0);
-        let first_tabbed = rz.first().is_some_and(|&t| is_tabbed(t));
+        let first_tabbed = super::tab_above::own_first(band, rz, is_tabbed);
         let arc_top = wall_arc_top(p, rz, rzi, hop_z);
         let drop_hi = (if sink.first_entry || p.links.level == Link::Clearance { p.clearance_z } else { hop_z })
             .max(arc_top)

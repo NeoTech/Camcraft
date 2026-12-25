@@ -275,6 +275,7 @@ fn stamp_full(
     super::stamp_8330::write(params, &mut h); // #8330: a kept-down contour ramps along its rounded ring
     super::stamp_8795::write(params, &mut h); // #8795: a stay-down arc whose chord the levels above cut
     super::stamp_8925::write(params, &mut h); // #8925: the ridge under a vertical lead-in, met in a later depth band
+    super::stamp_8995::write(params, &mut h); // #8995: the tabs of one depth band, cut by the next one
     super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
     // #3406: turning the part changes generation and verification,

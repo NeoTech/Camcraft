@@ -18,9 +18,9 @@ use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour_whole_bodi
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
-const TOP: f64 = 25.0;
-const STEP: f64 = 5.0;
-const R: f64 = 5.0;
+pub(super) const TOP: f64 = 25.0;
+pub(super) const STEP: f64 = 5.0;
+pub(super) const R: f64 = 5.0;
 const EACH_ARM: [Option<Entry3D>; 5] = [None, Some(Entry3D::Plunge), Some(Entry3D::Arc), Some(Entry3D::Ramp), Some(Entry3D::Helix)];
 
 fn quad(f: &mut Vec<Triangle>, p: [Point3; 4]) {
@@ -60,7 +60,7 @@ fn stepped(cx: f64, mut z0: f64, steps: &[(f64, f64)]) -> Vec<Triangle> {
 
 /// The bodies of the issue: a tower, and a boss on a base that starts the
 /// second band at Z 10. `tower_x` and `base_x` are their centers.
-fn bodies(tower_x: f64, base_x: f64) -> (Vec<Triangle>, [Range<usize>; 2]) {
+pub(super) fn bodies(tower_x: f64, base_x: f64) -> (Vec<Triangle>, [Range<usize>; 2]) {
     let mut f = stepped(tower_x, 0.0, &[(10.0, TOP)]);
     let n = f.len();
     f.extend(stepped(base_x, 0.0, &[(20.0, 10.0), (10.0, TOP)]));
@@ -68,7 +68,7 @@ fn bodies(tower_x: f64, base_x: f64) -> (Vec<Triangle>, [Range<usize>; 2]) {
     (f, [0..n, n..all])
 }
 
-fn params(height: f64, pass: Link, transition: Option<Entry3D>) -> ContourParams {
+pub(super) fn params(height: f64, pass: Link, transition: Option<Entry3D>) -> ContourParams {
     ContourParams {
         tool_diameter: 2.0 * R,
         stock_to_leave: 0.0,
@@ -121,7 +121,7 @@ fn far_item() -> AvoidSpec {
 }
 
 /// Both emitters over the same two bodies.
-fn paths(tower_x: f64, base_x: f64, p: &ContourParams) -> [(&'static str, Toolpath); 2] {
+pub(super) fn paths(tower_x: f64, base_x: f64, p: &ContourParams) -> [(&'static str, Toolpath); 2] {
     let (f, b) = bodies(tower_x, base_x);
     let top = slice::slice(&f, TOP - 1e-3).unwrap();
     let plain = contour_whole_bodies(&top, &f, &b, p).unwrap();
@@ -131,7 +131,7 @@ fn paths(tower_x: f64, base_x: f64, p: &ContourParams) -> [(&'static str, Toolpa
 
 /// The deepest bite of the feeds and of the rapids, 0.05 mm inside the tool
 /// radius on a 0.4 mm grid, with its place.
-fn bites(t: &Toolpath) -> [(f64, String); 2] {
+pub(super) fn bites(t: &Toolpath) -> [(f64, String); 2] {
     let (cell, r) = (0.4, R - 0.05);
     let (x0, y0, nx, ny) = (-100.0, -45.0, 420_usize, 225_usize);
     let mut top = vec![TOP; nx * ny];
@@ -166,7 +166,7 @@ fn bites(t: &Toolpath) -> [(f64, String); 2] {
     worst
 }
 
-fn assert_safe(label: &str, t: &Toolpath) {
+pub(super) fn assert_safe(label: &str, t: &Toolpath) {
     let [feed, rapid] = bites(t);
     assert!(feed.0 <= STEP + 1e-3, "{label}: {:.3} mm deep, {}; notes {:?}", feed.0, feed.1, t.notes);
     assert!(rapid.0 <= 1e-3, "{label}: rapid {:.3} mm into stock, {}; notes {:?}", rapid.0, rapid.1, t.notes);
