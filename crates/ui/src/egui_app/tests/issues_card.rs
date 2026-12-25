@@ -21,7 +21,6 @@ mod issues_jobs;
 mod jobs_agree;
 mod notices;
 mod refusal_field; // #6442: the row action of a refusal that names its field.
-mod post_agrees;
 mod post_mismatch; // #6132: machine/post mismatch persists in Issues after posting.
 // #5953: the pill and the kit words, in their own file.
 pub(super) mod pill;
