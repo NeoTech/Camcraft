@@ -5,7 +5,7 @@
 use super::*;
 use crate::quality::{QualitySpec, measure};
 
-fn params(width: f64, step: f64) -> TrochoidParams {
+pub(super) fn params(width: f64, step: f64) -> TrochoidParams {
     TrochoidParams {
         tool_diameter: 6.0,
         width,
@@ -296,7 +296,7 @@ fn the_slots_that_read_low_hold_their_limit_or_are_refused() {
 /// (from the review of #8936 by gh-6771450). The cut area is the set of the
 /// points nearer than the radius to a chord of an earlier feed. It reads each
 /// 0.1 mm, each chord (about a degree) of an arc tighter than the tool, and the
-/// end of each move, 360 rays a half rim.
+/// end of each move, 360 rays a half rim. For paths with a Retract return only.
 fn true_angle(path: &Toolpath, w: f64) -> f64 {
     use std::f64::consts::{FRAC_PI_2, PI};
     let r = 3.0;
@@ -338,7 +338,7 @@ fn true_angle(path: &Toolpath, w: f64) -> f64 {
     worst
 }
 
-/// Review of #8936: the result does not turn on the step that the user types.
+/// Review of #8936: for this slot the result does not turn on the typed step.
 /// The seed value of the operation (1.0 mm) was refused, 1.2 and 0.8 planned.
 #[test]
 fn a_narrow_slot_plans_from_each_typed_step() {
