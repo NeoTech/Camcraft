@@ -224,7 +224,6 @@ pub(super) fn can_cut(world: &World, op: &Operation) -> Vec<String> {
     if op.src == SrcRef::Stock && !from.iter().all(|s| names_none(world, s)) {
         from.retain(|s| !names_none(world, s));
     }
-    from.extend(super::old_copies::of(world, op).into_iter().filter(|s| !names_none(world, s)));
     for source in from {
         if stock_at(world, &source).is_none() {
             names.push(source);
@@ -239,6 +238,7 @@ pub(super) fn can_cut(world: &World, op: &Operation) -> Vec<String> {
             Part::Unknown(list) => names.extend(list),
         }
     }
+    names.extend(super::old_copies::bodies(world, op));
     names
 }
 

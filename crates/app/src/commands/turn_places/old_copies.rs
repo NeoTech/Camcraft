@@ -7,10 +7,10 @@
 
 use flecs_ecs::prelude::World;
 
-use super::bodies::{part_in, standing_stocks};
-use crate::schema::Operation;
+use super::bodies::{Part, part_in, standing_stocks};
 use crate::operation::SrcRef;
-use crate::{setup, setup_stock};
+use crate::schema::Operation;
+use crate::{model, setup, setup_stock};
 
 /// The other blocks that the stock of `op` can stand on, where they do not say
 /// the same part as the [`standing_stocks`].
@@ -29,4 +29,22 @@ pub(super) fn of(world: &World, op: &Operation) -> Vec<String> {
         known.iter().all(|(p, k)| k != n && *p != part)
     });
     names
+}
+
+/// The bodies that the old copy `stock` can be of. A box with several bodies
+/// names none, so each body without a tag counts.
+fn bodies_of(world: &World, stock: &str) -> Vec<String> {
+    match part_in(world, stock) {
+        Part::One(name) => vec![name],
+        Part::Unknown(list) if list.is_empty() => {
+            let parts = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e));
+            parts.map(|(name, _)| name).collect()
+        }
+        Part::Unknown(list) => list,
+    }
+}
+
+/// The bodies that the old copies of `op` can be of.
+pub(super) fn bodies(world: &World, op: &Operation) -> Vec<String> {
+    of(world, op).iter().flat_map(|stock| bodies_of(world, stock)).collect()
 }

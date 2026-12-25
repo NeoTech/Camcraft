@@ -432,6 +432,9 @@ body of the block that the program cuts, as before, and the user is asked too.
   are active (`setup_stock::possible_origins`). A suppression moves the origin
   from one of them to another, so the question does not depend on it.
 - **Where.** The move of a body, the move of a body with a tag, and the paste.
+- **An old box with several bodies** names no part, so the move of each body
+  without a tag asks, also of a body that is away from the box. That costs one
+  confirmation in a document that has such an old copy, and misses no body.
 - **No question** when the blocks name the same part, or when the user set the
   block in the setup between: that block ends the walk.
 

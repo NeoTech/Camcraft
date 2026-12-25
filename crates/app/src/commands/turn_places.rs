@@ -199,9 +199,9 @@ impl Changes {
         // stocks name different parts, so nothing goes along and the user is asked.
         // An old copy of another part asks for the move of each of the two.
         let disputed = |op: &Operation| op.src == SrcRef::Stock && {
-            let (goes, copies) = (follows(op), old_copies::of(world, op));
+            let (goes, copies) = (follows(op), old_copies::bodies(world, op));
             !goes && bodies::standing_stocks(world, op.setup.as_deref()).1.is_some_and(|second| stock_moves(&second))
-                || copies.iter().any(|copy| goes || stock_moves(copy))
+                || copies.iter().any(|body| goes || body == name)
         };
         // A vise or a plate that no operation cuts turns under no pattern
         // folder. Each other body can be a part: its operation can be on the

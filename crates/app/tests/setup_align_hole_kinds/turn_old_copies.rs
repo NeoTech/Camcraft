@@ -102,6 +102,26 @@ fn the_move_of_each_body_asks_whichever_operations_are_active() {
     }
 }
 
+/// The old copy is a box around the two bodies, so it names none of them. The
+/// casting of Setup1 is what is cut, and the box can be of the part.
+#[test]
+fn an_old_box_that_names_no_part_asks_for_each_body() {
+    for body in ["other", "part"] {
+        let (p, tool) = a_slot();
+        let (world, mut h) = document(Case::Baked, tool);
+        h.execute(&world, ImportModel::from_mesh("other", inside()));
+        h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2 with a copy of the box"));
+        activate(&world, &mut h, "Setup1");
+        h.execute(&world, SetStock::new(&world, made_from("other"), Location::default()).expect("a new stock of Setup1"));
+        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup3"));
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("what is left"));
+        activate(&world, &mut h, "Setup3");
+        h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+        h.execute(&world, MoveModel::new(&world, body, shift(4.0, 1.0)).expect("move"));
+        assert_eq!(notes(&world, "Cut"), [LOOSE], "{body} moves");
+    }
+}
+
 /// The part has a tag, so a fixture command moves it.
 #[test]
 fn the_part_of_an_old_copy_that_turns_as_a_fixture_asks() {
