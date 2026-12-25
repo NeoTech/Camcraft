@@ -75,8 +75,8 @@ impl PriorCell {
         self.0.sure()
     }
 
-    /// #7236: the grid the operations ahead in this setup SURELY cut over
-    /// the stock that entered the setup read uncut
+    /// #7236, #9059: the grid the operations ahead SURELY cut along this
+    /// setup's tool axis over the uncut stock
     /// ([`PriorPlan::simulate_setup_sure`]); `None` when nothing ahead has
     /// cut, or no such grid can be read.
     pub(super) fn setup_sure(&mut self) -> Option<&Dexel> {

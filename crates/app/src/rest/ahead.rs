@@ -67,6 +67,32 @@ pub(super) struct Ahead {
     pub(super) setup: Option<String>,
 }
 
+#[cfg(test)]
+impl Ahead {
+    /// A flat end mill of radius `radius` that cut `moves`, for a test's plan.
+    pub(super) fn flat_mill(radius: f64, moves: Vec<Move>) -> Self {
+        Self {
+            name: "Mill".into(),
+            kind: crate::operation::OpType::Slot,
+            path: 0,
+            radius,
+            lift: 0.0,
+            ball: false,
+            cone: None,
+            drill: false,
+            flat_bottom: false,
+            corner: None,
+            tip: None,
+            nose: None,
+            band: 0.0,
+            leave: 0.0,
+            cut: true,
+            moves,
+            setup: None,
+        }
+    }
+}
+
 /// The operations in program order ahead of `name` in the consumer's
 /// setup. The ordering law is shared with the post BY CALL - both walk
 /// [`crate::setup::operation_order`] - and the sequence is cut at the

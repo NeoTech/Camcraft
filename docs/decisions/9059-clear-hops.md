@@ -12,7 +12,7 @@
   than a cell (F3).
 - The reading needs a closed solid with a known chord, as the first reading of
   the law does. Without one, and past 4 million cells, the old reading stays.
-- **F1 stays refused**: Setup1 cuts a wall down, and Setup2 carries that stock
+- **F1 stays refused** (until `9059-carried-air.md`): Setup1 cuts a wall down, and Setup2 carries that stock
   and hops low over it. The program ahead of a carried stock has no sure grid.
   The cuts of the earlier setup are read at the centre of each cell, so a rib
   between two centres is not in them, and they prove no air (#7236). A refusal

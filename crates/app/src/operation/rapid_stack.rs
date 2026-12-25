@@ -15,8 +15,8 @@ use super::material::FOOTPRINT_SAMPLES;
 ///
 /// The program ahead is cut only when the raw stock does not clear a
 /// rapid. It is read on the sure grid (#6224); where a carried stock has
-/// none, on the grid of this setup's own cuts over the stock that entered
-/// it uncut (#7236). With neither, and in a 3+2 plane's frame (`prior` is
+/// none, on the grid of the sure cuts along this setup's tool axis, over the
+/// uncut stock (#7236, #9059). With neither, and in a 3+2 plane's frame (`prior` is
 /// `None`), the raw stock stands, as for the cutter's own rapid law.
 pub(super) fn judge(
     path: &Toolpath,

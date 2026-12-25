@@ -3,8 +3,8 @@
 //! plunge finding was never re-read against the program ahead: the rest
 //! pass's plunge through the pocket that the rough of the same setup had
 //! cleared was named "too deep". The plunge law now reads what the ops
-//! ahead in the setup surely cut over the stock that entered it uncut. A
-//! plunge into stock that the rough left is still named.
+//! ahead surely cut over the uncut stock, those of an earlier setup included
+//! (#9059). A plunge into stock that the rough left is still named.
 //!
 //! Gate map (#7236): covers app::rest (simulate_setup_sure),
 //! app::operation (prior_reread::acquit_dives, drill_prior::PriorCell),
@@ -139,13 +139,13 @@ fn slab_with_rib() -> Mesh {
 
 const RIB_X: f64 = 0.15;
 
-/// Review of #7435 (M2): the pocket is cleared to Z 10 in an EARLIER
-/// setup. Setup1 cuts the first level, Setup2 ("Same as" Setup1) roughs
-/// the pocket to Z 10, Setup3 ("Same as" Setup2) holds only the rest
+/// Review of #7435 (M2): the pocket is roughed in an EARLIER setup.
+/// Setup1 cuts the first level, Setup2 ("Same as" Setup1) roughs the
+/// pocket to `rough_bottom`, Setup3 ("Same as" Setup2) holds only the rest
 /// pass. Three setups, so the clearing rough sits in a carried segment of
-/// the plan and not only in its first one. Returns the rest op's path and
+/// the plan and not only in its first one. The rest pass starts at `rest_top`. Returns the rest op's path and
 /// warnings.
-fn rest_after_an_earlier_setup_cleared() -> (Vec<Move>, Vec<Warning>) {
+fn rest_after_an_earlier_setup_roughed(rough_bottom: f64, rest_top: f64) -> (Vec<Move>, Vec<Warning>) {
     let world = new_world();
     let mut h = History::default();
     for t in [BIG, SMALL] {
@@ -159,10 +159,10 @@ fn rest_after_an_earlier_setup_cleared() -> (Vec<Move>, Vec<Warning>) {
     add(&world, &mut h, "Top", BIG, pocket(20.0, 20.0 - STEP, 0.254, false));
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"));
-    add(&world, &mut h, "Rough", BIG, pocket(20.0, 10.0, 0.254, false));
+    add(&world, &mut h, "Rough", BIG, pocket(20.0, rough_bottom, 0.254, false));
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("Setup3"));
     h.execute(&world, SetSetupRelative::link(&world, "Setup3", "Setup2", [0.0; 3]).expect("same as"));
-    add(&world, &mut h, "Rest", SMALL, pocket(20.0, 10.0, 0.15, true));
+    add(&world, &mut h, "Rest", SMALL, pocket(rest_top, 10.0, 0.15, true));
     let op = model::find_by_name(&world, "Rest").and_then(|e| model::operation_of(&world, &e)).expect("rest op");
     assert_eq!(op.setup.as_deref(), Some("Setup3"), "the rest op is in the last carried setup");
     let tp = model::find_by_name(&world, "Rest").and_then(|e| model::toolpath_of(&world, &e)).expect("cached rest");
@@ -207,23 +207,20 @@ fn a_rest_rough_plunge_through_the_pocket_the_setups_rough_cleared_is_not_named(
 }
 
 #[test]
-fn a_plunge_through_air_only_an_earlier_setup_cleared_is_still_named() {
-    // The earlier setups' cuts are read at the cell centre on the carried
-    // lattice, so they are no proof of air: the plunge law does not credit
-    // them (docs/decisions/7236-plunge-carried-setup.md, "Cost to change
-    // later"). The rest pass's deep plunge into the pocket that Setup2
-    // cleared stays named in Setup3.
-    let (moves, warns) = rest_after_an_earlier_setup_cleared();
+fn a_plunge_through_air_that_only_an_earlier_setup_cleared_is_not_named() {
+    // #9059: the moves of Setup2 are cut with the sure law in the frame of
+    // Setup3, so they prove the air that its sampled columns do not. The
+    // same plunge over a rough that stopped high is still named.
+    let (moves, warns) = rest_after_an_earlier_setup_roughed(10.0, 20.0);
     let through_air: Vec<usize> = deep_plunges(&moves)
         .into_iter()
         .filter(|&i| moves[i].to.z < 12.0 && moves[i].to.x.abs() < 4.0 && moves[i].to.y.abs() < 4.0)
         .collect();
     assert!(!through_air.is_empty(), "the rest pass plunges deep through the pocket middle Setup2 cleared");
-    // The first such plunge comes before any other cut of the rest pass
-    // at that place; the pin reads that one.
-    let first = through_air[0];
-    let named: Vec<usize> = plunge_findings(&warns).into_iter().map(|(at, _, _)| at).collect();
-    assert!(named.contains(&first), "the plunge at move {first} through air only Setup2 cleared stays named: {named:?} (plunges {through_air:?})");
+    let named = plunge_findings(&warns);
+    assert!(named.is_empty(), "a plunge through air that Setup2 cleared is not named: {named:?} (plunges {through_air:?})");
+    let (_, warns) = rest_after_an_earlier_setup_roughed(20.0 - 2.0 * STEP, 15.0);
+    assert!(!plunge_findings(&warns).is_empty(), "a plunge into stock that Setup2 left is named: {warns:?}");
 }
 
 #[test]
