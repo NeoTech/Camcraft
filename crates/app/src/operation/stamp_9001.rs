@@ -5,7 +5,8 @@
 //! the flute length is at or over the stock top never had one in question, and
 //! it keeps its stamp. The lowest tip height is the lower plane of an upright
 //! Drill's rapids, the bottom of each other kind, and the bottom of the stock
-//! where a kind states none. A 3+2 op is measured along its tool axis, as
+//! where a kind states none. A fine bore shifts off the wall by a rapid at the
+//! bottom of its hole, so it is always salted. A 3+2 op is measured along its tool axis, as
 //! generate measures it. The law reads the tip lower by the excess of a coarse
 //! model, and so does this rule. An op whose heights, tool or stock can not be read is
 //! salted. The modes that the law does not read keep their stamp.
@@ -48,6 +49,9 @@ fn lowest_and_top(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpP
     let (floor, top) = corners.map(along).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
     let hl = super::resolve_params_folded(world, setup, Some(src), params, frame.as_ref()).ok()?;
     let low = match params {
+        // Its shift off the wall is a rapid at the hole's bottom, whatever the
+        // Retract is: no plane bounds it, so it is salted.
+        OpParams::Drill { cycle: crate::drilling::CycleChoice::FineBore { .. }, .. } => return None,
         OpParams::Drill { cross, .. } if cross.is_empty() => hl.retract.map_or(hl.clearance, |r| r.min(hl.clearance)),
         _ => hl.bottom.unwrap_or(floor),
     };
@@ -144,6 +148,21 @@ mod tests {
         assert!(salted(&w, &drill(10.0, None)), "a Clearance in the stock: stale");
         assert!(salted(&w, &face(10.0, None)), "a cut deeper than the flutes: stale");
         assert!(!salted(&w, &face(11.0, None)), "a cut as deep as the flutes: kept");
+    }
+
+    /// A fine bore's shift is a rapid at the bottom of the hole: a Retract over
+    /// the stock, or none, says nothing about it.
+    #[test]
+    fn a_fine_bore_reads_stale_at_each_retract() {
+        let w = world(19.0);
+        for hop in [None, Some(10.0), Some(31.0)] {
+            let mut p = drill(50.0, hop);
+            if let OpParams::Drill { cycle, .. } = &mut p {
+                *cycle = crate::drilling::CycleChoice::FineBore { shift_x_um: 0, shift_y_um: -300 };
+            }
+            assert!(salted(&w, &p), "Retract {hop:?}: stale");
+        }
+        assert!(!salted(&w, &drill(50.0, Some(31.0))), "a plain drill there: kept");
     }
 
     /// #9049: the law reads the tip lower by the excess of a coarse model, of

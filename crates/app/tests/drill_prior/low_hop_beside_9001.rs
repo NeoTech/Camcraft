@@ -234,11 +234,10 @@ fn a_low_hop_of_another_kind_over_the_cut_wall_posts() {
     assert!(posted.is_ok(), "{posted:?}");
 }
 
-/// A setup that carries a 10 mm block and declares a 30 mm one is judged
-/// against the higher of the two: the wall between its own two wells stands to
-/// the declared top, although the carried block ends at Z 10.
-#[test]
-fn a_wall_of_a_block_declared_over_the_carried_stock_holds_the_post() {
+/// Setup2 carries a 10 mm block of Setup1 and declares a 30 mm one: the
+/// findings of the drill after `ahead`, its hole-to-hole rapid, and what the
+/// post says.
+fn carried(ahead: &[(&str, f64, f64)], y: f64) -> (Vec<Warning>, usize, Result<(), String>) {
     use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
     use camcraft_app::setup_stock::StockSource;
     let world = camcraft_app::world::new_world();
@@ -256,16 +255,77 @@ fn a_wall_of_a_block_declared_over_the_carried_stock_holds_the_post() {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0))));
-    let ops = WELLS.map(|(name, x, width)| (name, "Mill", SrcRef::Stock, slot(x, width)));
-    for (name, tool, src, params) in ops.into_iter().chain([("Drill1", "Drill", SrcRef::Entity("part".into()), drill(24.0, 12.0, 3.0))]) {
+    let ops = ahead.iter().map(|&(name, x, width)| (name, "Mill", SrcRef::Stock, slot(x, width)));
+    for (name, tool, src, params) in ops.chain([("Drill1", "Drill", SrcRef::Entity("part".into()), drill(y, 12.0, 3.0))]) {
         history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
         history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
     }
     let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Drill1").expect("op")).expect("path");
     let long = |m: &camcraft_app::cl::Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 50.0;
     let link = tp.path.moves.iter().position(long).expect("a hole-to-hole rapid");
-    let hit = Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 };
-    assert!(tp.warnings.contains(&hit), "{:?} {:?}", tp.warnings, tp.path.notes);
+    (tp.warnings.clone(), link, posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}")))
+}
+
+/// Such a setup is judged against the higher block: its wall stands to the
+/// declared top with nothing ahead, with a slot far from the wall ahead, and
+/// with a well on each side of it. A holder clear of the block posts.
+#[test]
+fn a_wall_of_a_block_declared_over_the_carried_stock_holds_the_post() {
+    let far = [("Slot1", -45.0, 8.0)];
+    for (what, ahead) in [("nothing ahead", &[][..]), ("a slot far from the wall", &far), ("a well on each side", &WELLS)] {
+        let (warns, link, posted) = carried(ahead, 24.0);
+        let hit = Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 };
+        assert!(warns.contains(&hit), "{what}: {warns:?}");
+        let refusal = posted.expect_err(what);
+        assert!(refusal.contains("shank/holder at move"), "{what}: {refusal}");
+    }
+    let (warns, _, posted) = carried(&far, 30.5);
+    assert_eq!(warns, vec![], "clear of the block");
+    assert!(posted.is_ok(), "clear of the block: {posted:?}");
+}
+
+/// A 3+2 op is read in its plane's frame: a disc beside the X edge of the
+/// block, cut from the side, hops from level to level with the holder over the
+/// edge, and each hop is named. Clear of the edge none is.
+#[test]
+fn a_low_hop_in_a_tilted_plane_is_read_against_the_block() {
+    let lean = camcraft_app::operation::Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] };
+    let frame = lean.frame().expect("frame");
+    let mid = frame.to_local(Point3::new(0.0, 0.0, 15.0));
+    let (shank_d, shank_len, holder_d) = HOLDER;
+    for (x, over_the_edge) in [(30.0, true), (40.0, false)] {
+        let world = camcraft_app::world::new_world();
+        let mut history = History::default();
+        let stock = StockShape::Box { dx: 40.0, dy: 60.0, dz: 30.0 };
+        history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+        let short = Tool { flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("EM-0600-4FL") };
+        history.execute(&world, AddTool::new(&world, "Short", short).expect("tool"));
+        let mut params = disc();
+        if let OpParams::Circular { center, tilt, .. } = &mut params {
+            (*center, *tilt) = (Point2::new(x, mid.y), Some(lean));
+        }
+        history.execute(&world, CreateOperation::new(&world, "Disc", "Short", SrcRef::Stock, params).expect("disc"));
+        history.execute(&world, GenerateOperation::new(&world, "Disc").expect("generated"));
+        let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Disc").expect("op")).expect("path");
+        let hop = |m: &&camcraft_app::cl::Move| {
+            let (a, b) = (frame.to_local(m.from), frame.to_local(m.to));
+            m.kind == MoveKind::Rapid && a.z.min(b.z) < 12.5 && (b.x - a.x).hypot(b.y - a.y) > 0.1
+        };
+        let hops = tp.path.moves.iter().filter(hop).count();
+        assert!(hops > 0, "X{x}: the levels hop at Retract");
+        let hits: Vec<usize> = tp.warnings.iter().filter_map(|w| if let Warning::ShankHit { at, .. } = *w { Some(at) } else { None }).collect();
+        if !over_the_edge {
+            assert_eq!(hits, Vec::<usize>::new(), "X{x}");
+            continue;
+        }
+        // The feeds of the first level are named before the hops. A finding
+        // counts the moves of the plane's own path, where an arc is one move,
+        // so the hops are known by their place: the same one in each level.
+        assert!(hops > 2 && hits.len() >= hops, "X{x}: {hops} hops, {hits:?}");
+        let last = &hits[hits.len() - hops..];
+        let level = last[1] - last[0];
+        assert!(level > 1 && last.windows(2).all(|w| w[1] - w[0] == level), "X{x}: each hop is named: {hits:?}");
+    }
 }
 
 /// A coarse grid of the program ahead does not reach out over the block's

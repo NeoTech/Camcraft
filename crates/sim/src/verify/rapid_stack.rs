@@ -44,7 +44,9 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
 use crate::stock_sim::Columns;
 
-/// The most cells one band is read over; past it the rapid is named.
+/// The most cells one band is read over; past it the rapid is named. The
+/// count is that of the box round the capsule, so a long diagonal hop of a
+/// small cutter with nothing ahead can be named for its size alone.
 const MAX_CELLS: f64 = 4_000_000.0;
 
 /// The stock that a rapid can meet, in the path's own frame.
