@@ -280,7 +280,8 @@ fn a_probe_or_slot_pick_set_its_numbers_and_does_not_follow() {
             vec![on_part(top)],
             "{kind:?}: the pick stays"
         );
-        assert!(review_of(&world, OP).is_empty(), "{kind:?}");
+        // #8811: the numbers are places on the old shape, so they ask.
+        assert_eq!(review_of(&world, OP), [camcraft_app::commands::turn_places::VERSION], "{kind:?}");
         assert!(report.followed.is_empty(), "{kind:?}");
         assert_eq!(report.lost.len(), 1, "{kind:?}");
         let why = report.lost[0].why.as_deref().unwrap_or("");

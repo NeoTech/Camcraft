@@ -12,6 +12,8 @@
 
 **An edit does not clear the note.** An edit of a depth keeps the old place, and after a half turn a different hole can stand there. So only **Mark reviewed** clears it, also after a new pick.
 
+**A pick that set the numbers of a Slot or a Probe** does not follow a SolidCraft name (#4213). Its numbers stay, so the operation asks now. Two pins of #4213 (`model_link`) said that it has no note; they say now that it has this one.
+
 **Other new meshes ask too, on purpose.** A repair, thread callouts and a re-import at another chord change the facets, so they ask, as in #8636. The cost is one review click for each such operation.
 
 **No salt.** No generator output changes. The change writes a review note only.
