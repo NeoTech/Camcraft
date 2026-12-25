@@ -75,9 +75,9 @@ pub enum GateProblemKind {
     PatternCopy,
     /// #8551: the post's own plan refuses the program (a gap, a tool number, a family).
     ProgramPlan,
-    /// #1232: a post that does not serve the machine kind (added by each post).
+    /// #1232: a post that does not serve the machine kind (added by each post, and by verify: #8606).
     PostServes,
-    /// #196: one offset register for two placements (added by each post).
+    /// #196: one offset register for two placements (added by each post, and by verify: #8606).
     SharedOffsetWord,
     /// #5855: no operation in the program (the verify gate only).
     EmptyProgram,
@@ -259,11 +259,13 @@ pub enum PostWarningKind {
     FixtureSeat,
     /// #7223: a tool or holder clears a fixture by less than the warning threshold.
     FixtureClearance,
+    /// A keyless drill chuck holds a tool that cuts sideways.
+    DrillChuck,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 6] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance];
+    pub const ALL: [Self; 7] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance, Self::DrillChuck];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -275,6 +277,7 @@ impl PostWarningKind {
             Self::ChipLoad => "chip_load",
             Self::FixtureSeat => "fixture_seat_not_checked",
             Self::FixtureClearance => "fixture_clearance",
+            Self::DrillChuck => "drill_chuck",
         }
     }
 }
@@ -291,6 +294,7 @@ pub(super) fn posted_warnings(
     chip: Vec<String>,
     seat: Vec<String>,
     clearance: Vec<String>,
+    chucks: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -300,6 +304,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::ChipLoad, chip),
         (PostWarningKind::FixtureSeat, seat),
         (PostWarningKind::FixtureClearance, clearance),
+        (PostWarningKind::DrillChuck, chucks),
     ];
     for (kind, texts) in parts {
         for text in texts {

@@ -39,8 +39,15 @@ pub(in crate::egui_app) const HOLDERS: [Holder; 14] = [
 ];
 
 /// The open window that owns the scene keys; `None` leaves them with the scene.
+/// The `HOLDERS` windows first, then the prompts the shell tracks in
+/// `kit_prompt` (#8747): the STEP units and Overwrite prompts hold the scene
+/// keys like a holder window, through `kit_prompt::top_prompt`.
 pub(in crate::egui_app) fn window_on_top(state: &State) -> Option<&'static str> {
-    HOLDERS.iter().find(|(_, open)| open(state)).map(|(title, _)| *title)
+    HOLDERS
+        .iter()
+        .find(|(_, open)| open(state))
+        .map(|(title, _)| *title)
+        .or_else(|| crate::egui_app::kit_prompt::top_prompt(state))
 }
 
 /// A key that acts on the document: outside the File menu, not history.

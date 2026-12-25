@@ -77,3 +77,12 @@ use the `DRJ-` row of its diameter, or enter the measured lengths.
   Rows `TAP-M3`, `TAP-M4`, `TAP-M5`, `TAP-M6`, `TAP-M8`, and `TAP-M12` set
   `shank_len` to `26.0`, `23.0`, `30.0`, `35.0`, `41.0`, and `49.0` mm so every
   tap leaves at least 19 mm and at least 30% of overall length in the holder.
+
+## Integral keyless drill chucks
+
+The dimension tables for the integral keyless drill chuck profiles, the
+SF32 spindle mount and their sources are in
+`docs/decisions/8734-keyless-drill-chucks-and-sf32.md`.
+The chuck sizes come from public manufacturer catalogues, with closed jaws,
+and are design allowances for a generic holder. The SF32 mount comes from the
+machine owner's spindle drawing. Check the actual holder before machining.

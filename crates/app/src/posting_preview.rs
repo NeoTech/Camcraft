@@ -71,8 +71,7 @@ pub(super) fn gate(
     // word from different placements refuse here - per-op files are exempt.
     // An options error is the post's to name; here it reads as not indexed.
     let setup = mount.setups.first().cloned().or_else(|| crate::setup::active(world));
-    let indexed = super::program_options_for_script(world, cps, Some(post.unwrap_or(&mount.post)), setup.as_deref(), extra)
-        .is_ok_and(|o| o.get("trunnionSetups").and_then(Value::as_str) == Some("index"));
+    let indexed = indexes(world, cps, post.unwrap_or(&mount.post), setup.as_deref(), extra);
     report.add(K::SharedOffsetWord, wcs_slot::shared_word_problems(world, indexed));
     if !report.problems.is_empty() {
         return Err(Refusal::by_gate("post blocked", &report));
@@ -81,6 +80,13 @@ pub(super) fn gate(
     // #5769: the live first-traverse recheck reads the order of THIS script.
     let records = prepared.build_joined(world, &|_| Some(cps.to_owned()))?;
     Ok(Gated { mount, records, not_judged: report.not_judged, setup })
+}
+
+/// Whether the post indexes a trunnion to each setup, so that one work
+/// offset serves the turned setups (module header of `wcs_slot`).
+pub(super) fn indexes(world: &World, cps: &str, post: &PostRef, setup: Option<&str>, extra: Option<&BTreeMap<String, OptionValue>>) -> bool {
+    super::program_options_for_script(world, cps, Some(post), setup, extra)
+        .is_ok_and(|o| o.get("trunnionSetups").and_then(Value::as_str) == Some("index"))
 }
 
 /// #7054: the setups that disagree on the program-wide post options,

@@ -3,9 +3,9 @@
 //! Wire EDM job runs the checks of the real post and writes nothing.
 
 use super::{punch, separation};
-use camcraft_app::commands::{History, SelectPost, SetUnits};
+use camcraft_app::commands::{History, SelectPost, SetPostOptions, SetUnits};
 use camcraft_app::posting::{self, agie, AGIE_NOT_RUN};
-use camcraft_app::schema::PostRef;
+use camcraft_app::schema::{PostOptions, PostRef};
 use camcraft_app::project;
 use camcraft_app::units::Unit;
 
@@ -15,6 +15,14 @@ fn a_clean_agie_job_reads_passed_with_its_not_run_line() {
     let hold = posting::post_hold(&world, false).expect("the checks pass");
     assert_eq!(hold.as_deref(), Some(AGIE_NOT_RUN), "only the controller files and the name are left");
     assert!(!std::path::Path::new("program.nc").exists(), "the dry run writes nothing");
+    assert_eq!(posting::verify_report(&world).problems, Vec::<String>::new(), "#8606: verify lets it through too");
+    // #8606: one file for each operation is no job, and verify says it.
+    let mut h = History::default();
+    let per_op = PostOptions { per_op: true, ..PostOptions::default() };
+    h.execute(&world, SetPostOptions::new(&world, per_op).expect("a real change"));
+    let real = posting::post_hold(&world, true).expect_err("the post refuses");
+    assert!(real.contains("Choose One program"), "{real}");
+    assert_eq!(posting::verify_report(&world).problems, [real]);
 }
 
 #[test]
@@ -28,6 +36,7 @@ fn a_refused_agie_job_reads_failed_in_the_words_of_the_post() {
     let hold = posting::post_hold(&world, false).expect_err("the dry hold refuses it too");
     assert!(hold.contains("millimetre document"), "{hold}");
     assert_eq!(hold, real, "the hold gives the refusal of the real post");
+    assert_eq!(posting::verify_report(&world).problems, [real], "#8606: and so does verify");
 }
 
 /// A group of two punches with two wire conditions: the post refuses it after the
@@ -54,6 +63,7 @@ fn a_group_with_mixed_wire_conditions_reads_failed_in_the_words_of_the_post() {
     assert!(real.contains("must use the same wire condition"), "{real}");
     let hold = posting::post_hold(&world, false).expect_err("the dry hold refuses it too");
     assert_eq!(hold, real, "the hold gives the refusal of the real post");
+    assert_eq!(posting::verify_report(&world).problems, [real], "#8606: and so does verify");
 }
 
 /// #5859: a warning that holds the job is data for the clients. The reason

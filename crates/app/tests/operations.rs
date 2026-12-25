@@ -5758,7 +5758,7 @@ fn rotary_offset_params(top_z: f64, bottom_z: f64) -> OpParams {
     OpParams::RotaryOffset {
         links: camcraft_app::links::Links::ROUGH3D,
         tolerance: 0.1,
-        stepover: 4.0,
+        stepover: 3.5,
         stock_to_leave: 0.5,
         clearance_z: Height::fixed(25.0),
         top_z: Height::fixed(top_z),

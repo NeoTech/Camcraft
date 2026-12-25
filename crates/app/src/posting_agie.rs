@@ -60,7 +60,14 @@ pub fn is_native(post: &PostRef) -> bool {
 /// the job rules and the verification gate. The hold of the Post dialog
 /// runs this and writes nothing (#7037).
 pub(super) fn gate(world: &World) -> Result<(), String> {
-    checked(world, None, None)?;
+    checked(world, None, None, super::verification_report)?;
+    Ok(())
+}
+
+/// [`gate`] without the program gate, for `verify`, which has that report
+/// (#8606): the stock is not simulated a second time.
+pub(super) fn job_rules(world: &World) -> Result<(), String> {
+    checked(world, None, None, |_| super::GateReport::default())?;
     Ok(())
 }
 
@@ -74,7 +81,12 @@ struct Checked {
 }
 
 /// The checks of [`gate`], with the job-name check when `dest` is known.
-fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, OptionValue>>) -> Result<Checked, Refusal> {
+fn checked(
+    world: &World,
+    dest: Option<&Path>,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+    verified: impl FnOnce(&World) -> super::GateReport,
+) -> Result<Checked, Refusal> {
     let mount = mounts::single(world, false)?;
     let Some(machine) = mount.machine.1.as_ref() else {
         return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile").into());
@@ -153,7 +165,7 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
             }
         }
     }
-    let report = super::verification_report(world);
+    let report = verified(world);
     if !report.problems.is_empty() {
         return Err(Refusal::by_gate("Agie Wire EDM post blocked", &report));
     }
@@ -221,7 +233,7 @@ pub(super) fn post(
     dest: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, Refusal> {
-    let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra)?;
+    let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra, super::verification_report)?;
     let name = job_name(dest)?;
     let (bundle, works) = match &round {
         Some((job, crate::operation::AgieSketch::Punch(shape))) => {

@@ -1,0 +1,99 @@
+//! #8606: the refusals that only a post makes, for `verify`. The gate judges
+//! the program; which file holds which setup, and the script that writes it,
+//! are known at the post. So `verify` passed a program that the document's
+//! own post then refused.
+//!
+//! The files are grouped as [`super::post_mounts_with`] and the
+//! per-operation post group them, and each check is the one that they call.
+//! A post that a caller names is not judged here: `verify` has none.
+//! Provenance: our own post laws (#196, #1190, #1232).
+
+use flecs_ecs::prelude::World;
+
+use super::{member, posted_machine_for, program_mounts};
+use crate::posting::{
+    GateProblemKind as K, GateReport, agie, per_op, prepare_streams, preview, program, program_info, program_options_for_script, program_ops, script_of, serves, setup_change, verification_report,
+    wcs_slot,
+};
+
+/// The post of a native job cannot hold several files.
+pub(super) const AGIE_ONE_MOUNT: &str = "An Agie Wire EDM job requires a single mount and setup";
+
+/// The program gate with what the document's own post refuses beyond it.
+#[must_use]
+pub fn verify_report(world: &World) -> GateReport {
+    let mut gate = verification_report(world);
+    for (kind, why) in problems(world) {
+        gate.add_once(kind, why);
+    }
+    gate
+}
+
+fn problems(world: &World) -> Vec<(K, String)> {
+    let split = crate::setup_post_options::in_force(world).per_op;
+    let mut mounts = setup_change::split(world, program_mounts(world, true));
+    if mounts.iter().any(|m| agie::is_native(&m.post)) {
+        let why = match mounts.len() {
+            _ if split => Some(per_op::NATIVE.to_owned()),
+            // The walk of the program refuses before the rules of the job do,
+            // and `verify` has said that.
+            1 => program_ops(world).ok().and_then(|_| agie::job_rules(world).err()),
+            _ => Some(AGIE_ONE_MOUNT.to_owned()),
+        };
+        return why.map(|w| (K::ProgramPlan, w)).into_iter().collect();
+    }
+    let mut out = Vec::new();
+    if split {
+        if let Ok(plan) = prepare_streams(world, true) {
+            out.extend(per_op::repeated(plan.units().iter().map(|u| u.name.as_str())).map(|w| (K::ProgramPlan, w)));
+            out.extend(past_the_last_number(world, 1..=plan.units().len()));
+        }
+        // One file for each operation: a setup is judged alone, and shares no offset.
+        mounts = mounts
+            .into_iter()
+            .flat_map(|m| m.setups.clone().into_iter().map(move |s| crate::setup_mount::Mount { setups: vec![s], ..m.clone() }))
+            .collect();
+    } else if mounts.len() > 1 {
+        out.extend(past_the_last_number(world, mounts.iter().enumerate().map(|(k, m)| program::mount_program_index(Some(&m.post), k + 1))));
+    }
+    let ops = crate::active_program::active(world);
+    let one = mounts.len() == 1;
+    for m in &mounts {
+        let (label, cps) = match script_of(&m.post) {
+            Ok(script) => script,
+            Err(why) => {
+                out.push((K::ProgramPlan, why));
+                continue;
+            }
+        };
+        // A script that does not load is an error of the file, not of the machine kind.
+        if let Err(e) = crate::post::dialect::work_voice(&cps) {
+            out.push((K::ProgramPlan, format!("post engine: {}", e.shown())));
+            continue;
+        }
+        let own: Vec<&str> = ops.iter().filter(|(_, e)| member(world, e, &m.setups)).map(|(n, _)| n.as_str()).collect();
+        if let Err(why) = crate::lathe_voice::at_post(world, own.iter().copied(), &cps, Some(&label)) {
+            out.push((K::PostServes, why));
+            continue;
+        }
+        match serves::refusal(world, &m.setups, &own, &m.machine, &cps, Some(&label)) {
+            Ok(why) => out.extend(why.map(|w| (K::PostServes, w))),
+            Err(why) => out.push((K::ProgramPlan, why)),
+        }
+        // A stored option that the script no longer declares, and the default
+        // machine file of a mount that names no machine.
+        let setup = m.setups.first().map(String::as_str);
+        let options = program_options_for_script(world, &cps, Some(&m.post), setup, None).map(drop);
+        out.extend([options, posted_machine_for(&m.machine).map(drop)].into_iter().filter_map(Result::err).map(|w| (K::ProgramPlan, w)));
+        // Over several files a post does not read the option (`post_each`).
+        let indexed = one && preview::indexes(world, &cps, &m.post, setup, None);
+        out.extend(wcs_slot::shared_word_problems_in(world, Some(&m.setups), indexed).into_iter().map(|w| (K::SharedOffsetWord, w)));
+    }
+    out
+}
+
+/// The first file of a split post whose program number is past the last one.
+fn past_the_last_number(world: &World, indexes: impl IntoIterator<Item = usize>) -> Option<(K, String)> {
+    let info = program_info(world);
+    indexes.into_iter().find_map(|i| program::program_id(&info, i).err()).map(|why| (K::ProgramPlan, why))
+}
