@@ -284,7 +284,7 @@ fn the_slots_that_read_low_hold_their_limit_or_are_refused() {
                         let deg = true_angle(&path, w);
                         assert!(deg > 60.0 && deg <= max_engagement, "slot {w}: {deg:.1} deg, limit {max_engagement}");
                     }
-                    Err(e) => assert!(most.is_none() && e.to_string().contains("a smaller forward step may hold it"), "slot {w}: {e}"),
+                    Err(e) => assert!(most.is_none() && e.to_string().contains("that is the lowest of the steps that were tried (turn"), "slot {w}: {e}"),
                 }
             });
         }
