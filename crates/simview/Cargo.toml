@@ -29,6 +29,8 @@ tracing-subscriber = { workspace = true }
 egui = { workspace = true, optional = true }
 eframe = { workspace = true, optional = true }
 winit = { workspace = true, optional = true }
+# The file dialogs of the setup page, as in camcraft-ui.
+rfd = { workspace = true, optional = true }
 
 [features]
-window = ["dep:egui", "dep:eframe", "dep:winit"]
+window = ["dep:egui", "dep:eframe", "dep:winit", "dep:rfd"]

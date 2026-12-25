@@ -222,3 +222,17 @@ fn check_does_not_fail_a_body_inside_the_clear_notch_of_a_concave_mesh() {
     );
     assert_eq!(o.status.code(), Some(3), "{out}");
 }
+
+#[test]
+fn check_judges_the_urdf_stops_of_a_turned_part_at_the_program_words() {
+    // #2224: Y0 Z250 at A90 is Y-250 on the part, past the Y stop of 200 mm; the slides stand at
+    // Y0 and Z300. Y210 at A90 is Z210 on the part, inside the Z stop; the Y slide is past its own.
+    let m = Mill::new("turned");
+    for (flag, words) in [("--indexed-a", "G0 Z250.\nG0 A90.\n"), ("--continuous-a", "G0 Z250. A90.\n")] {
+        let run = |name: &str, body: String| run(&m, name, &body, STOCK, &["--start", "-30,0,100", flag, "+X"]).1;
+        let out = run("urdf-turned-in.nc", format!("{words}G0 X0.\n"));
+        assert!(out.contains("PASS        mechanical limits: "), "{flag}:\n{out}");
+        let out = run("urdf-turned-out.nc", format!("{words}G0 X0. Y210.\n"));
+        assert!(out.contains("axis Y (URDF joint y_rail): the joint value 210 mm is past the mechanical limit"), "{flag}:\n{out}");
+    }
+}

@@ -8,8 +8,10 @@
 //! The seed plays what the check reads, in the stock's frame (the first
 //! section's work offset). It refuses what it cannot place, by NC line:
 //! a G28, G30 or G53 move with no known position, a section in another
-//! work offset whose origin is not given, and a section cut at an A index
-//! (its moves are in the part frame, and a play op has no tool axis).
+//! work offset whose origin is not given, and a section on a turned part
+//! about another line than the stock's Y0 Z0. The moves on a turned part
+//! are in the part frame, each with its tool axis: the field cuts them as
+//! they are.
 //! With no part model the seed plays material, not a verdict.
 //!
 //! Provenance: our own mapping over the `check` read path and the
@@ -19,6 +21,7 @@
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::{Point3, Triangle};
 use camcraft_sim::play::{PlayInputs, PlayOpPlan};
 use camcraft_sim::stock_sim::auto_cell;
@@ -36,6 +39,13 @@ pub struct PlaySeed {
     /// The 1-based NC line of each played move, in playing order (the
     /// moves of all ops, one after the other, as `PlayIndex` counts them).
     pub lines: Vec<usize>,
+    /// The A angle (degrees, as the program states it) that each played
+    /// move is cut at, the middle one while A turns (#2224); 0 for a move
+    /// that is not turned.
+    pub index_a: Vec<f64>,
+    /// Each played move at its program words, in the stock's frame: what
+    /// the slides of the machine do.
+    pub words: Vec<Move>,
     /// The machine to pose at the playhead, or why there is none.
     pub machine: Result<Rig, String>,
 }
@@ -101,18 +111,25 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         ));
     }
     let base = program.sections.first().map(|s| (s.offset, s.origin));
-    let (mut ops, mut lines) = (Vec::new(), Vec::new());
+    let (mut ops, mut lines, mut index_a, mut words) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for s in &program.sections {
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
-        if let Some(index) = s.index_a {
-            return Err(format!("{name}: lines {first}-{last}: cut at A{index} (indexed A axis): the play seed does not play part-frame moves"));
-        }
         let Some(d) = base.and_then(|b| shift(b, (s.offset, s.origin))) else {
             return Err(format!(
                 "{name}: lines {first}-{last} (G{}): the machine positions of this work offset and the stock's are not both given (--wcs)",
                 53 + s.offset
             ));
         };
+        // The law of the stock check (#5120): the part turns about the section's own offset's
+        // Y0 Z0, and that is the stock's line only when the two offsets differ along X alone.
+        if let Some(a) = s.first_on_part()
+            && (d[1] != 0.0 || d[2] != 0.0)
+        {
+            return Err(format!(
+                "{name}: lines {first}-{last} (G{}): cut at A{a} about this work offset's Y0 Z0, and the stock's offset has another Y or Z origin",
+                53 + s.offset
+            ));
+        }
         let Some(n) = s.tool else {
             return Err(format!("{name}: lines {first}-{last}: no tool is loaded (no T word before them)"));
         };
@@ -131,6 +148,8 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
             undercut: None,
         });
         lines.extend_from_slice(&s.lines);
+        index_a.extend((0..s.moves.len()).map(|k| s.on_part(k).unwrap_or(0.0)));
+        words.extend(s.moves.iter().enumerate().map(|(k, mv)| shifted(&s.at_words(k, mv), d)));
     }
     if ops.is_empty() {
         return Err(format!("{name}: the program has no move to play"));
@@ -148,5 +167,5 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         clock: monotonic,
     };
     let machine = Rig::new(machine.as_ref(), program.sections.first().and_then(|s| s.origin));
-    Ok(PlaySeed { inputs, lines, machine })
+    Ok(PlaySeed { inputs, lines, index_a, words, machine })
 }

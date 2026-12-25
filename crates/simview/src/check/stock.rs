@@ -18,11 +18,12 @@ use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::{auto_cell, Stock, FIELD_BAND};
 
 use super::args::ToolSpec;
-use super::cutter::{bands, cut, point_in_material, straight_up, Cutter};
+use super::cutter::{bands, cut, straight_up, Cutter};
 use super::{entry::Entry, entry_feed::Feed};
 use super::frames::{shifted, span};
 use super::job::{round_stock, Shapes};
 use super::posed::{ring_disc, Column};
+use super::probe::{Probe, ProbeMode};
 use super::program::Program;
 use super::report::{Frame, Position, Report};
 use super::stopped::Cut;
@@ -37,8 +38,6 @@ fn spindle_gap(report: &mut Report, why: &str) {
 }
 /// The most sample points along one move.
 const MAX_SAMPLES: usize = 20_000;
-/// Stock-distance reads allowed in one pass over a move, across both probes.
-const MAX_DISC_READS: usize = 2_000_000;
 
 /// The sample points of the tool tip along `mv`, about `step` apart,
 /// the two ends exact. `false`: the limit is reached, and the points
@@ -67,97 +66,6 @@ pub fn samples(mv: &Move, step: f64) -> (Vec<Point3>, bool) {
 /// material deeper than `thr`: the ring disc in the X-Y plane.
 pub(super) fn disc_in_material(stock: &Stock, p: Point3, r: f64, thr: f64, reads: &mut usize) -> Result<bool, ()> {
     ring_disc(stock, p, ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), r, thr, reads)
-}
-
-/// What one move meets in a stock: the first point of a rapid in
-/// material, and the first band over the flute in material.
-#[derive(Clone, Copy)]
-enum ProbeMode {
-    /// `point`: the cone of a drill that leaves straight up; else the full disc is read.
-    Rapid { point: Option<f64> },
-    /// A feed, plunge or arc watched for a stopped spindle (#7966), with the radius of the
-    /// flat bottom of the tool (0 for a ball end).
-    WatchedFeed { core: f64 },
-    Other,
-}
-
-struct Probe {
-    rapid: Option<Point3>,
-    band: Option<(&'static str, Point3)>,
-    /// What a feed, plunge or arc does to the stock while the spindle is stopped (`stopped`).
-    cut: Cut,
-    exhausted: bool,
-}
-
-impl Probe {
-    fn any(&self) -> bool {
-        self.rapid.is_some() || self.band.is_some() || self.cut != Cut::Clear
-    }
-
-    /// `column` is `None` for the upright probe (an upright move on a stock that only upright
-    /// moves have cut), else the column along the move's tool axis (#5120).
-    fn run(
-        st: &Stock, pts: &[Point3], mode: ProbeMode, r: f64, stack: Option<&[(&'static str, f64, f64)]>, z: [f64; 2],
-        column: Option<Column>,
-    ) -> Self {
-        let cell = st.cell();
-        let thr = cell.max(0.01);
-        // The lowest plane that can show more than `thr` of material over
-        // the stock bottom (the caller keeps the slab thicker than 2 thr).
-        let floor = z[0] + (1.25 * thr).min(0.5 * (z[1] - z[0]));
-        let mut reads = MAX_DISC_READS;
-        // The body column from `off` to `top` over the tip `p`. Upright on a
-        // stock that only upright moves have cut: the spanning flank of the
-        // field cut removes material from above only, so the column meets
-        // material where its lowest readable plane in the stock does. A
-        // tip under the stock bottom does not hide the body above it.
-        let mut in_material = |p: Point3, off: f64, radius: f64, top: f64, point: Option<f64>| {
-            if let Some(c) = &column {
-                return c.in_material(st, p, (off, top), (radius - cell).max(0.0), thr, &mut reads);
-            }
-            if let Some(cot) = point {
-                return point_in_material(st, p, ((radius - cell).max(0.0), cot), top, z, floor, thr, &mut reads);
-            }
-            let (p, top) = (if off == 0.0 { p } else { Point3::new(p.x, p.y, p.z + off) }, p.z + top);
-            if p.z > z[1] || top <= z[0] {
-                return Ok(false);
-            }
-            let at = Point3::new(p.x, p.y, p.z.max(floor.min(top)));
-            disc_in_material(st, at, (radius - cell).max(0.0), thr, &mut reads)
-        };
-        // The flute ends at the first band; with no stack it reaches up.
-        let flute_top = stack.and_then(|s| s.first()).map_or(f64::INFINITY, |b| b.2);
-        let mut hit = Self { rapid: None, band: None, cut: Cut::Clear, exhausted: false };
-        let mut judge = || {
-            if let ProbeMode::Rapid { point } = mode {
-                for &p in pts {
-                    if in_material(p, 0.0, r, flute_top, point)? {
-                        hit.rapid = Some(p);
-                        break;
-                    }
-                }
-            } else if let ProbeMode::WatchedFeed { core } = mode {
-                // Not the rapid's tolerance (one cell in from the rim, one cell deep): a thin
-                // cut is a cut. The watched read has its own budget of the same size.
-                let mut watch_reads = MAX_DISC_READS;
-                hit.cut = super::stopped::judge(st, pts, r, core, flute_top, z, column.as_ref(), &mut watch_reads)?;
-            }
-            if let Some(stack) = stack {
-                'points: for &p in pts {
-                    for (i, &(name, radius, off)) in stack.iter().enumerate() {
-                        let top = stack.get(i + 1).map_or(f64::INFINITY, |b| b.2);
-                        if in_material(p, off, radius, top, None)? {
-                            hit.band = Some((name, p));
-                            break 'points;
-                        }
-                    }
-                }
-            }
-            Ok::<(), ()>(())
-        };
-        hit.exhausted = judge().is_err();
-        hit
-    }
 }
 
 /// Judge and cut each section in order. `tools` is the T map; `shapes` is what a sim job
@@ -201,6 +109,8 @@ pub fn check(
     // on any column, and each probe reads its whole column.
     let mut posed_cut = false;
     let mut entry = Entry::default();
+    // The line of the last rapid, holder and spindle finding.
+    let mut named: [Option<usize>; 3] = [None; 3];
     for s in &program.sections {
         // #7967: also the moves that this check skips, and the sections that it leaves out.
         s.lines.iter().zip(&s.blind).filter(|(_, blind)| **blind).for_each(|(line, _)| entry.blind(*line));
@@ -218,9 +128,9 @@ pub fn check(
             spindle_gap(report, &why);
             continue;
         };
-        // #5120: an indexed section turns about its own offset's Y0 Z0, and the stock is in the
+        // #5120: the part turns about its own offset's Y0 Z0, and the stock is in the
         // first section's frame: the two agree only when the frames differ along X alone.
-        if let Some(a) = s.index_a
+        if let Some(a) = s.first_on_part()
             && (shift[1] != 0.0 || shift[2] != 0.0)
         {
             let why = format!("lines {first}-{last} (G{}): cut at A{a} about this work offset's Y0 Z0, and the stock's offset has another Y or Z origin", 53 + s.offset);
@@ -229,8 +139,6 @@ pub fn check(
             spindle_gap(report, &why);
             continue;
         }
-        let frame = s.index_a.map(|a| format!(" (part frame, A{a})")).unwrap_or_default();
-        let in_frame = s.index_a.map_or(Frame::Stock, |a| Frame::Part { a });
         let tool = match s.tool.map(|n| (n, tools.get(&n))) {
             Some((_, Some(t))) => *t,
             Some((n, None)) => {
@@ -265,12 +173,17 @@ pub fn check(
         }
         let mut pending: Vec<Move> = Vec::new();
         entry.section(t_no, &tool, s.offset, s.origin, s.index_a);
-        for (((mv, line), skip), blind) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.blind) {
+        for (k, (((mv, line), skip), blind)) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.blind).enumerate() {
             if *skip {
                 entry.unread();
                 continue;
             }
             let mv = shifted(mv, shift);
+            let (on_part, turns) = (s.on_part(k), s.turns(k));
+            let frame = on_part.map(|a| format!(" (part frame, A{a})")).unwrap_or_default();
+            let in_frame = on_part.map_or(Frame::Stock, |a| Frame::Part { a });
+            // A line that turns A is many short moves (#2224): each finding names it one time.
+            let first_of = |last: &mut Option<usize>| last.replace(*line) != Some(*line) || !turns;
             let (pts, whole) = samples(&mv, cell);
             // The upright probe for an upright move on a stock that only upright moves cut.
             let column = match (mv.axis, posed_cut) {
@@ -306,26 +219,27 @@ pub fn check(
                 hit = probe(&stock);
             }
             // #7967: the entry check reads the move on the stock before it is cut (`entry_feed`).
-            let posed = mv.axis.is_some() || posed_cut;
-            let feed = Feed { mv: &mv, pts: (&pts, whole), line: *line, blind: *blind, posed, t_no, tool: &tool, shape, z: [z0, z1], cell };
+            let posed = on_part.is_some() || posed_cut;
+            let feed = Feed { mv: &mv, pts: (&pts, whole), line: *line, blind: *blind, posed, turns, t_no, tool: &tool, shape, z: [z0, z1], cell };
             if let Err(e) = entry.visit(&feed, &mut stock, &mut pending, report) {
                 return report.not_judged(CHECK, &format!("line {line}: the stock engine refuses a move: {e}; later moves are not judged"));
             }
             if mv.kind == MoveKind::Rapid {
                 rapids += 1;
             }
-            if let Some(p) = hit.rapid {
+            if let Some(p) = hit.rapid && first_of(&mut named[0]) {
                 found += 1;
                 let what = format!("line {line}: the rapid runs T{t_no} through material at X{:.3} Y{:.3} Z{:.3}{frame}", p.x, p.y, p.z);
                 report.fail_at(CHECK, &what, Position { x: p.x, y: p.y, z: p.z, frame: in_frame });
             }
-            if let Some((name, p)) = hit.band {
+            if let Some((name, p)) = hit.band && first_of(&mut named[1]) {
                 holder_found += 1;
                 let what = format!("line {line}: the {name} of T{t_no} meets material at X{:.3} Y{:.3} Z{:.3} (tip){frame}", p.x, p.y, p.z);
                 report.fail_at(HOLDER, &what, Position { x: p.x, y: p.y, z: p.z, frame: in_frame });
             }
             match hit.cut {
                 Cut::Clear => {}
+                Cut::Hit(_) if !first_of(&mut named[2]) => {}
                 Cut::Hit(p) => {
                     spindle_found += 1;
                     let what = format!("line {line}: the spindle is stopped while T{t_no} cuts stock at X{:.3} Y{:.3} Z{:.3}{frame}", p.x, p.y, p.z);
@@ -365,7 +279,7 @@ pub fn check(
                     }
                 }
             }
-            posed_cut |= mv.axis.is_some();
+            posed_cut |= on_part.is_some();
             pending.push(mv);
             judged += 1;
         }

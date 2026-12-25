@@ -165,12 +165,13 @@ impl Entry {
     }
 
     /// A move at an indexed A, or after a cut at one: the law cannot read the
-    /// stock from above, so a straight feed down is named as not judged.
-    pub fn posed(&mut self, mv: &Move, line: usize) {
+    /// stock from above, so a straight feed down is named as not judged, and so is
+    /// one that `turns` A and goes down steeper than a ramp (#2224).
+    pub fn posed(&mut self, mv: &Move, line: usize, turns: bool) {
         self.finish_hole();
         self.chain = PlungeChain::default();
         self.last_end = None;
-        if feeds_down(mv) {
+        if feeds_down(mv) || (turns && mv.kind != MoveKind::Rapid && super::turning::feeds_down_steeply(mv)) {
             self.unread = Some(self.unread.map_or((line, line), |(a, b)| (a.min(line), b.max(line))));
         }
     }
@@ -363,7 +364,7 @@ impl Entry {
             report.not_judged(CHECK, &format!("lines {a}-{b}: the stock check leaves these lines out, so a plunge in them is not judged"));
         }
         if let Some((a, b)) = self.unread {
-            report.not_judged(CHECK, &format!("lines {a}-{b}: a plunge at an indexed A, or after a cut at one, is not judged"));
+            report.not_judged(CHECK, &format!("lines {a}-{b}: a plunge at an indexed A or with a turn of A, or after a cut at one, is not judged"));
         }
         let why = "starts or ends at a position (X, Y or Z) that this run does not know (X, Y and Z must each be stated before the feed, by --start or by a G0 or G1 line in G90; a G28, G30 or G53 move with no --wcs loses all three)";
         for line in self.blind.iter().take(MAX_BLIND) {

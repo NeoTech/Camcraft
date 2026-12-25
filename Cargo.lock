@@ -1099,6 +1099,7 @@ dependencies = [
  "camcraft-sim",
  "eframe",
  "egui",
+ "rfd",
  "tracing-subscriber",
  "winit",
 ]

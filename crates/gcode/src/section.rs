@@ -5,7 +5,7 @@ use camcraft_cl::cl::{ArcPlane, MoveKind, PathBuilder};
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::geometry::Point3;
 
-use crate::types::{CoolantState, ModalState, ParsedSection, SpindleDir, WorkOffset};
+use crate::types::{AAngles, CoolantState, ModalState, ParsedSection, SpindleDir, WorkOffset};
 
 pub struct SectionBuilder {
     pub index: usize,
@@ -21,6 +21,10 @@ pub struct SectionBuilder {
     /// The A index (degrees) of an indexed 4th axis (#5091) and its reversed sense.
     pub index_a: f64,
     pub a_reversed: bool,
+    /// The A angles of each move on a continuous A axis (#2224); `None` without that axis.
+    pub a_angles: Option<Vec<AAngles>>,
+    /// The A angle (degrees) at the end of the last move on that axis.
+    pub a_now: f64,
 }
 
 impl SectionBuilder {
@@ -38,6 +42,8 @@ impl SectionBuilder {
             move_lines: Vec::new(),
             index_a: 0.0,
             a_reversed: false,
+            a_angles: None,
+            a_now: 0.0,
         }
     }
 
@@ -56,12 +62,10 @@ impl SectionBuilder {
     }
 
     pub fn push_move(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>) {
+        let to = self.held(to);
         let before = self.builder.moves_len();
         self.builder.push(kind, to, feed);
-        let after = self.builder.moves_len();
-        for _ in before..after {
-            self.move_lines.push(line);
-        }
+        self.record(line, before, self.held_angles());
     }
 
     pub fn push_arc(
@@ -73,27 +77,23 @@ impl SectionBuilder {
         ccw: bool,
         plane: ArcPlane,
     ) {
+        let to = self.held(to);
         let before = self.builder.moves_len();
         self.builder
             .push_arc_in(MoveKind::Feed, to, Some(feed), center, ccw, plane);
-        let after = self.builder.moves_len();
-        for _ in before..after {
-            self.move_lines.push(line);
-        }
+        self.record(line, before, self.held_angles());
     }
 
     /// Append one cutter-centre move of a compensated span (#2223): a line, or an XY arc
     /// about `arc.0` (`arc.1` = counter-clockwise) of any move kind.
     pub fn push_centre(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>, arc: Option<(Point2, bool)>) {
+        let to = self.held(to);
         let before = self.builder.moves_len();
         match arc {
             Some((center, ccw)) => self.builder.push_arc(kind, to, feed, center, ccw),
             None => self.builder.push(kind, to, feed),
         }
-        let after = self.builder.moves_len();
-        for _ in before..after {
-            self.move_lines.push(line);
-        }
+        self.record(line, before, self.held_angles());
     }
 
     pub fn finish(self) -> ParsedSection {
@@ -116,6 +116,7 @@ impl SectionBuilder {
             toolpath,
             move_lines: self.move_lines,
             index_a,
+            a_angles: self.a_angles.unwrap_or_default(),
         }
     }
 }

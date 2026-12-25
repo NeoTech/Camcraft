@@ -11,7 +11,8 @@ camcraft-sim check - judge a posted 3-axis G-code file (headless)
 USAGE:
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
                        [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
-                       [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X] [--comp radius|wear]
+                       [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X | --continuous-a +X|-X]
+                       [--comp radius|wear]
     camcraft-sim check <file.nc> --job <directory|project> (--post <file.cps> | --dialect <name>)
                        [--setup <name>] [--machine <file.mch>] [--wcs G54=x,y,z]... [--cell <mm>]
                        [--start x,y,z] [--passive-m <M codes>] [--comp radius|wear]
@@ -19,8 +20,8 @@ USAGE:
     --job      the sim job of one setup, which gives the stock, the tools, the workholding
                and the work offset: a camcraft.sim-bundle.v1 directory in the setup frame, or
                a .cc or .camproj project (the camcraft-cli beside camcraft-sim writes the job
-               to a temporary folder, and it is removed). --stock, --tools, --fixture and
-               --indexed-a are refused with it, and so is a program that uses another work
+               to a temporary folder, and it is removed). --stock, --tools, --fixture,
+               --indexed-a and --continuous-a are refused with it, and so is a program that uses another work
                offset than the job's, or G10, G52 or G92. What the job does not state
                exactly is named as not judged (a mesh stock, a tool with no holder, no
                workholding or a partial list of it). Exit 0 does not say that the program
@@ -52,6 +53,11 @@ USAGE:
                are judged on the stock in the part frame (--stock states the part at A0)
                and against the X, Y and Z travel at their program words; the fixtures and
                the machine model are not judged on them
+    --continuous-a  as --indexed-a, for an A axis that also turns while the tool moves: an
+               A word can stand beside X, Y and Z on a G0 or G1 line, also under G93. The
+               line is judged as short moves on the part, each with the tool at the middle
+               of its turn (at most 1 degree). Its feed, the travel of A, the fixtures and
+               the machine model are named as not judged
     --comp     what the D register of a G41/G42 program holds; D<n> belongs to T<n>:
                radius (control: D<n> is the --tools radius of T<n>, the program is the
                contour) or wear (the program is the cutter-centre path, D<n> is 0). Without
@@ -100,6 +106,8 @@ pub struct Args {
     pub passive_m: Vec<u16>,
     /// `--indexed-a` (#5091): the machine's indexed A axis about X.
     pub indexed_a: Option<camcraft_gcode::IndexedA>,
+    /// `--continuous-a` (#2224): the axis of `indexed_a` also turns while the tool moves.
+    pub continuous_a: bool,
     /// `--comp` (#4784): what the program's D register holds.
     pub comp: Option<camcraft_gcode::DReading>,
     /// `--job` (#2588): the sim job that gives `stock`, `tools` and `fixtures`, which
@@ -160,15 +168,16 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                 }
             }
             "--passive-m" => passive_m(&value("--passive-m")?, &mut a.passive_m)?,
-            "--indexed-a" => {
-                let reversed = match value("--indexed-a")?.trim() {
+            "--indexed-a" | "--continuous-a" => {
+                let reversed = match value(word)?.trim() {
                     "+X" | "X" | "+x" | "x" => false,
                     "-X" | "-x" => true,
-                    other => return Err(format!("--indexed-a needs +X or -X (the A axis turns about X), not {other:?}")),
+                    other => return Err(format!("{word} needs +X or -X (the A axis turns about X), not {other:?}")),
                 };
                 if a.indexed_a.replace(camcraft_gcode::IndexedA { reversed }).is_some() {
-                    return Err("--indexed-a is given two times".into());
+                    return Err(format!("{word}: the A axis is given two times (one --indexed-a or one --continuous-a)"));
                 }
+                a.continuous_a = word == "--continuous-a";
             }
             "--comp" => {
                 let v = value("--comp")?;

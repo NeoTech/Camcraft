@@ -29,7 +29,7 @@ pub enum Cut {
 
 /// Judge the flute (radius `r`, from the tip up to `flute_top` over it) at the tip points
 /// `pts` of one move, about one cell apart. `z` is the stock's Z span. `column` is `None`
-/// for the upright read (see `stock::Probe::run`), else the column along the tool axis.
+/// for the upright read (see `probe::Probe::run`), else the column along the tool axis.
 ///
 /// The field answers a read with the distance at the centre of the read's cell, which is
 /// at most half a cell diagonal (0.87 cell) from the read. The reads of a disc are at most

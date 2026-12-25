@@ -77,7 +77,7 @@ pub(super) fn check_options(a: &Args, stock: bool, tools: bool) -> Result<(), St
         (stock, "--stock", "the job gives the stock"),
         (tools, "--tools", "the job gives the tools"),
         (!a.fixtures.is_empty(), "--fixture", "the job gives the workholding"),
-        (a.indexed_a.is_some(), "--indexed-a", "a sim job states no rotary work"),
+        (a.indexed_a.is_some(), if a.continuous_a { "--continuous-a" } else { "--indexed-a" }, "a sim job states no rotary work"),
     ] {
         if given {
             return Err(format!("{option} is refused with --job: {why}"));
@@ -201,6 +201,25 @@ impl Job {
             ));
         }
         r.note("the job's part model and planned toolpaths are NOT compared: no result here says that the program matches the plan or spares the part");
+    }
+
+    /// What the job gives, one line each, for a page that shows it before a check.
+    #[must_use]
+    pub fn describe(&self) -> Vec<String> {
+        let mut r = Report::default();
+        self.notes(&mut r);
+        let mut out: Vec<String> = r.findings().iter().map(|f| f.message.clone()).collect();
+        if let Err(why) = &self.stock {
+            out.push(why.clone());
+        }
+        out.extend(self.tools.iter().map(|(n, t)| {
+            let flute = t.flute.map_or_else(|| "no flute length".to_owned(), |f| format!("flute {f} mm"));
+            let holder = t.holder.map_or_else(|| "no holder".to_owned(), |(d, l)| format!("holder {d} x {l} mm"));
+            format!("T{n}: diameter {} mm, {flute}, {holder}", t.diameter)
+        }));
+        out.push(format!("fixtures: {}", self.boxes.len() + self.meshes.len()));
+        out.extend(self.gaps.iter().map(|why| format!("fixtures not whole: {why}")));
+        out
     }
 
     /// The stock and fixture checks of the job.

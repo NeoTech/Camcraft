@@ -14,9 +14,12 @@ use crate::{EXIT_BAD_INPUT, EXIT_FAILED, EXIT_NOT_JUDGED};
 mod findings;
 mod program;
 mod scene;
+mod setup;
+mod shell;
 
 /// The colours of the machine's edges: the spindle side, the work side.
 pub use scene::{HEAD as MACHINE_HEAD, WORK as MACHINE_WORK};
+pub use shell::{Pick, Picker, Shell};
 
 pub struct Window {
     path: String,
@@ -81,6 +84,11 @@ impl Window {
     #[must_use]
     pub fn drawn_findings(&self) -> Range<usize> {
         self.view.findings.clone()
+    }
+
+    /// Whether the check has not ended.
+    pub fn running(&mut self) -> bool {
+        matches!(self.job.poll(), State::Running)
     }
 
     /// The exit code of the program when the window closes: the check's,

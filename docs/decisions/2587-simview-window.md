@@ -9,7 +9,7 @@ parts: the program and the findings first, then the 3D playback (below).
   The default build, its dependencies, `camcraft-sim` and the release
   packages do not change. The window binary is not shipped.
 - **Command line.** The arguments of `camcraft-sim check`, parsed by the
-  same code. No file dialog and no reload.
+  same code. The setup page (below) fills them in the window.
 - **Model and view.** `viewer` (always built, no UI) holds the lines, the
   findings, the line marks and the selection, so the normal gate tests
   them. `window` (feature) draws it. The view tests run only with
@@ -117,9 +117,8 @@ and virtual scroll area.
   deviation colours. A rapid removes material like a feed: the finding,
   not the picture, says it is wrong. Fixtures are not drawn; the machine
   is drawn as edges (below).
-- **A refused program** (a move the play seed cannot place, or an indexed A
-  section) keeps its findings and result; the pane gives the refusal in
-  full. The seed reads the program inside the same before-and-after read as
+- **A refused program** (a move the play seed cannot place) keeps its
+  findings and result; the pane gives the refusal in full. The seed reads the program inside the same before-and-after read as
   the check.
 
 Provenance: our own transport and camera (textbook spherical coordinates
@@ -181,3 +180,67 @@ and pinhole projection) over the sim crate's playback and preview.
 Provenance: our own mapping over `check::model` and the machine model of
 `camcraft_sim`; the feature edges are the textbook crease test.
 
+## A section cut at an A index
+
+- **The picture is the machine's view.** With `--indexed-a` the part turns
+  about X through the work offset's Y0 Z0, and the tool stays upright at
+  the program's X, Y and Z. Dropped: the part frame, where the tool leans
+  over a part that stands still. The machine cannot make that motion.
+- **The eye turns, not the stock.** The moves are in the part frame, each
+  with its tool axis, and the field cuts them as they are, as the stock
+  check does (#5120). The eye and the lamp are turned into the part frame
+  for the march. Nothing is cut or built again at a turn.
+- **The lamp stands still over the machine.** The march had one lamp, fixed
+  in the stock's frame. At A180 it was under the part, and the top was one
+  flat dark shade. `Stock::preview_lit` takes the lamp; `Stock::preview`
+  keeps the one it had.
+- **A turn is a step.** An A block moves no tool point, so it is no move of
+  the playback: the part stands turned at the next move. The check names
+  each turn as not judged. A turn that plays through its angles is a later
+  part.
+- **The fitted eye holds each turn**, so that the part does not swing out of
+  the picture. Without a turn, the fit is the one from before.
+- **A refusal, as in the check.** A section whose work offset has another Y
+  or Z origin than the stock's turns about another line. It is refused by
+  its lines.
+- **The machine is not drawn at an index.** The rotary axes of the model
+  stand at 0, and a table drawn flat under a turned part is wrong. The pane
+  names it. The pose of the rotary parts is #2592.
+- **Not read yet:** A words beside other axes, and B and C words (#2224).
+
+Provenance: RS-274 / ISO 841 for the A axis; the textbook rotation about X.
+
+## The setup page
+
+- **The same arguments.** The page makes the words of `camcraft-sim check`,
+  and `check::args::parse` reads them. So the window and the command line
+  cannot judge one setup in two ways. The page itself only names a field that
+  is empty or is not a number. Dropped: a page that fills `Args` itself, which
+  is a second set of rules.
+- **When it opens.** With no arguments, or with a G-code file alone. Any other
+  command line must be a whole one, as before, and starts its check at once;
+  the page then holds its values.
+- **By hand, or from a CamCraft project.** From a project, the stock, the
+  tools, the fixtures and the work offset are those of `--job`, read again for
+  each check. The page can show them but not edit them. Dropped: a copy into
+  the typed fields. A drill point, a corner radius, a holder in segments and a
+  fixture mesh have no field, so the copy would judge another setup than the
+  project's, with no word about it.
+- **No size is guessed.** "Add the tools of the program" adds a row for each T
+  number. The sizes in the comments of a program are free text, and are not
+  read.
+- **Millimetres only**, as on the command line. The page says so.
+- **One check at a time.** A check cannot be stopped, so "Check" waits for the
+  one that runs.
+- **An old result is named.** When the setup is changed after its check, the
+  window says so, and the exit code is 3 until the setup is checked or is the
+  same again.
+- **File dialogs** are those of `rfd`, which `camcraft-ui` has already. It is
+  an optional dependency of the feature `window`, so `camcraft-sim` does not
+  link it. #2587 asks for the dialogs.
+- **Later parts.** A list of the shipped machines (it is in `camcraft-app`,
+  which this crate must not use, #2574), a machine typed in the window, tool
+  libraries (#4465), and a saved setup file.
+
+Provenance: our own form over egui's documented widgets; rfd's builder API
+from its public documentation.

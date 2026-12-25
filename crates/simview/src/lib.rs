@@ -3,7 +3,8 @@
 //! `check` subcommand (a posted 3-axis G-code file judged against a
 //! machine file, a post manifest, the stock and the tools), and the play
 //! seed of such a file (#2587). `viewer` is what a window shows of a
-//! check; `window` draws it (feature `window`).
+//! check and `setup` what it asks for; `window` draws them (feature
+//! `window`).
 //! Provenance: our own command line over the sim, post and gcode crates.
 
 pub mod bundle_cmd;
@@ -11,6 +12,7 @@ pub mod check;
 pub mod cl_cmd;
 pub mod play_seed;
 pub mod playback;
+pub mod setup;
 pub mod viewer;
 #[cfg(feature = "window")]
 pub mod window;

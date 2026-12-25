@@ -18,7 +18,6 @@ use camcraft_post::machine::{Extent, MachineCheck, SourceLocation};
 use camcraft_sim::cl::Toolpath;
 
 use super::args::ToolSpec;
-use super::frames::unturned;
 use super::inputs::MachineFile;
 use super::program::Program;
 use super::report::Report;
@@ -56,13 +55,14 @@ pub fn check(program: &Program, m: Option<&MachineFile>, tools: &BTreeMap<u32, T
     // app's NC check); each keeps the NC line of its first move.
     let mut frames: Vec<(u8, Option<[f64; 3]>, usize, Extent)> = Vec::new();
     for s in &program.sections {
-        for ((mv, line), skip) in s.moves.iter().zip(&s.lines).zip(&s.skip) {
+        for (k, ((mv, line), skip)) in s.moves.iter().zip(&s.lines).zip(&s.skip).enumerate() {
             if *skip {
                 continue;
             }
             let mut c = MachineCheck::default();
-            // #5120: an indexed move is turned back to its program words.
-            let path = Toolpath::new(vec![if s.index_a.is_some() { unturned(mv) } else { *mv }]);
+            // #5120, #2224: a move on a turned part is judged at its program words.
+            let Some(words) = s.line_at_words(k, mv) else { continue };
+            let path = Toolpath::new(vec![words]);
             // The NC moves are program coordinates already: the origin is zero.
             c.check_path(&m.machine, Some(SourceLocation::NcLine(*line)), &path, [0.0; 3], [false; 3], true);
             for p in &c.problems {
