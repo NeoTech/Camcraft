@@ -25,7 +25,9 @@
 //! spindle, on a Z axis of its own) that states no `z_sense` (the file reader requires it, so
 //! only a machine built in code can lack it; a fixed headstock is programmed in the turret's Z); a section on any work spindle but the
 //! first through a script that does not declare `subSpindleZ = true`, whoever mirrors its Z (such a script reads no
-//! `WorkSpindle`, so it would start the first spindle); and every refusal of the mirror (a canned cycle on the inverted Z,
+//! `WorkSpindle`, so it would start the first spindle); a section on a first work spindle that
+//! states its own `spindle_words`, through such a script (it writes the plain M03, which a select
+//! control gives to the spindle that ran last); and every refusal of the mirror (a canned cycle on the inverted Z,
 //! C-axis live tooling, probing).
 
 use serde_json::{Value, json};
@@ -93,6 +95,16 @@ fn mirrored(list: &Value, id: &str, op: &str) -> Result<(usize, bool), PostError
     }
 }
 
+/// The id of the machine's first work spindle, when it states start or stop words of its own.
+fn first_with_words(list: &Value) -> Option<String> {
+    let first = list.as_array()?.first()?;
+    let words = first.get("spindleWords")?.as_object()?;
+    if !words.values().any(|w| w.is_string()) {
+        return None;
+    }
+    first.get("id")?.as_str().map(str::to_owned)
+}
+
 /// Turn the section's spindle direction: remove `SpindleDirection reverse`, or add it.
 fn turn_spindle(chunk: &mut Vec<Record>) {
     let reverse = |r: &Record| matches!(r, Record::Param { name, value } if name == "SpindleDirection" && value.as_str() == Some("reverse"));
@@ -110,11 +122,19 @@ fn turn_spindle(chunk: &mut Vec<Record>) {
 /// # Errors
 /// The refusals named in the module text.
 pub fn apply(records: Vec<Record>, mch: &Value, s: &mut Script) -> Result<Vec<Record>, PostError> {
-    if !records.iter().any(|r| matches!(r, Record::Param { name, .. } if name == PARAM)) {
+    let list = super::machine_spindles::listed(mch);
+    let own = first_with_words(&list);
+    if own.is_none() && !records.iter().any(|r| matches!(r, Record::Param { name, .. } if name == PARAM)) {
         return Ok(records);
     }
-    let list = super::machine_spindles::listed(mch);
     let declared = is_true(&s.eval_src("typeof subSpindleZ !== \"undefined\" && subSpindleZ === true")?);
+    if let Some(id) = own.filter(|_| !declared && records.iter().any(|r| matches!(r, Record::Section { begin: true }))) {
+        return Err(PostError::Refused(format!(
+            "the work spindle '{id}' states its own spindle_words, and this post script does not declare subSpindleZ = true: \
+             it would write the plain spindle codes, which can start the other spindle - post with a script that does (the \
+             Fanuc lathe post does)"
+        )));
+    }
     let spans = chunk_bounds(&records);
     let mut out = Vec::with_capacity(records.len() + 2);
     let mut rest = records.into_iter();

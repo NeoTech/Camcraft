@@ -75,8 +75,11 @@ fn live_tooling_on_a_sub_spindle_whose_control_mirrors_z_is_refused_by_name() {
         ..Default::default()
     });
     let mut hole = mv(MoveKind::Feed, 4.0, -10.0, Some(40.0));
-    if let Record::Move(r) = &mut hole {
-        r.abc = Some([0.0, 0.0, 0.0]);
+    let mut above = mv(MoveKind::Rapid, 4.0, 1.0, None);
+    for r in [&mut above, &mut hole] {
+        if let Record::Move(m) = r {
+            m.abc = Some([0.0, 0.0, 0.0]);
+        }
     }
     let text = cnc::serialize(&[
         param("OperationName", json!("D1")),
@@ -85,6 +88,7 @@ fn live_tooling_on_a_sub_spindle_whose_control_mirrors_z_is_refused_by_name() {
         param("WorkSpindle", json!("sub")),
         param("LiveTool", json!("radial")),
         Record::Section { begin: true },
+        above,
         hole,
         Record::Section { begin: false },
     ]);

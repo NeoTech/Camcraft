@@ -14,8 +14,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    ActivateSetup, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, ReorderSetup, SetSetupSpindle,
-    SetSetupStockSource, SetSetupWorkOffset,
+    ActivateSetup, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetSetupSpindle, SetSetupStockSource,
+    SetSetupWorkOffset, operation::ReorderSetup,
 };
 use camcraft_app::operation::{OpParams, SrcRef, TransferOp};
 use camcraft_app::seat_check::{self, Level};

@@ -622,9 +622,7 @@ function onSpindleSpeed() {
   sRpm = Number(properties.SpindleSpeed) || 0;
   spindleWait = true;
   var mm = (typeof machine !== "undefined" && machine.spindleMax > 0) ? machine.spindleMax : 0;
-  var wm = wsCeiling();
   if (mm > 0 && sRpm > mm) msg("spindle rpm over machine maximum");
-  else if (wm > 0 && sRpm > wm) msg("spindle rpm over work spindle '" + wsId + "' maximum");
 }
 
 function onToolChange(number, name) {
@@ -695,6 +693,10 @@ function startPreamble() {
         block(["G50", "S" + ff(machine.spindleMax)]);
         clampS = machine.spindleMax;
       }
+      // Judged here, where the section's spindle is known: the stream may name it after the
+      // speed (#7357). Over the machine's own maximum, onSpindleSpeed has said it.
+      var wm = wsCeiling(), top = (typeof machine !== "undefined" && machine.spindleMax > 0) ? machine.spindleMax : 0;
+      if (wm > 0 && sRpm > wm && !(top > 0 && sRpm > top)) msg("spindle rpm over work spindle '" + wsId + "' maximum");
       block(["G97", "S" + ff(sRpm), m]);
     }
     spindleWait = false;
@@ -758,6 +760,13 @@ function endPreamble() {
 // Engage the section: the machine's words, or a refusal by name.
 function liveStart() {
   spindleWait = false;
+  // The machine file states one set of C-axis words, and it does not say for which spindle.
+  // They are read as the first spindle's, so no other spindle is ever clamped to them (#7357).
+  var spindles = (typeof machine !== "undefined" && machine.workSpindles) || [];
+  if (wsId && !(spindles[0] && spindles[0].id === wsId)) {
+    refuse(coolantWho() + "C-axis live-tool work on work spindle '" + wsId + "' - the machine states its live_tool words for the first spindle only, and they would switch on that spindle's C axis");
+    return;
+  }
   if (inch) {
     refuse(coolantWho() + "C-axis live-tool work on an inch program - the composite C feed law under G20 is not confirmed for this control; post the document in mm");
     return;
@@ -918,12 +927,13 @@ function workSpindleOf(id) {
 // (`spindle_words`). A section on another work spindle is never driven by the plain codes -
 // the plain M03/M04/M05 are the words of the first spindle, and on a select control they
 // drive the selected spindle, not the one the section names. A first spindle that states no
-// word keeps the plain M03/M04/M05 (#7357 item 5).
+// word keeps the plain M03/M04/M05 (#7357 item 5). A section that names no spindle runs on the
+// first one, so it is started and stopped in that spindle's own words too.
 var PLAIN_SPIN = { forward: "M03", reverse: "M04", stop: "M05" };
 function spinWord(key) {
   var list = (typeof machine !== "undefined" && machine.workSpindles) || [];
-  if (!wsId || list.length === 0) return PLAIN_SPIN[key];
-  var first = !!(list[0] && list[0].id === wsId);
+  if (list.length === 0) return PLAIN_SPIN[key];
+  var first = !wsId || !!(list[0] && list[0].id === wsId);
   var ws = first ? list[0] : workSpindleOf(wsId);
   var w = ws && ws.spindleWords ? ws.spindleWords[key] : null;
   if (w) return w;
@@ -1010,6 +1020,12 @@ function onPartRelease() {
   if (p.Unload === true) keys.push("catcher", "unclamp");
   var c = transferWords(ws, keys, what);
   if (!c) return;
+  // The unload opens the chuck of a spindle that ran in sync until now: it stops first (#7357).
+  var halt = ws.spindleWords ? ws.spindleWords.stop : null;
+  if (p.Unload === true && !halt) {
+    refuse(what + ": work spindle '" + ws.id + "' states no spindle word stop (work_spindle spindle_words) - the unload would open its chuck while it turns");
+    return;
+  }
   if (p.SeverCheck === true) block([c.torqueSkip]);
   // A transfer with no part-off cut (second review of #4600): the giving chuck still holds the
   // part, so it opens before the withdraw, in the giving spindle's own stated word.
@@ -1023,7 +1039,7 @@ function onPartRelease() {
   }
   block(["G53", ws.zAxis + fu(p.WithdrawZ)]);
   block([c.syncOff]);
-  if (p.Unload === true) { block([c.catcher]); block([c.unclamp]); }
+  if (p.Unload === true) { block([halt]); block([c.catcher]); block([c.unclamp]); }
 }
 
 function onSection() { seatKnown = false; startPreamble(); }
