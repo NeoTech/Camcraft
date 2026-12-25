@@ -45,7 +45,12 @@ fn v2_thread_cuts_a_boss_as_the_old_planner_does_and_is_held() {
         assert!((nearest(&path) - nearest(&old)).abs() < 1e-5, "{tool}: {} and {}", nearest(&path), nearest(&old));
         assert!(path.moves.iter().all(|m| m.to.z >= SHOULDER - 1e-6), "{tool}: the tip keeps the shoulder");
         assert_eq!(blocking(&world), Vec::<String>::new(), "{tool}: the generator's own verdict");
-        assert_eq!(verification_gate(&world), vec![hold()], "{tool}: only the hold stands");
+        // The switch makes the path of the roughing old too, and V2 plans no
+        // whole model: beside the hold, the gate names that old path only. So
+        // the simulation is read by itself.
+        let (held, other): (Vec<_>, Vec<_>) = verification_gate(&world).into_iter().partition(|p| *p == hold());
+        assert_eq!(held.len(), 1, "{tool}: {other:?}");
+        assert!(other.iter().all(|p| p.contains("Rough1: inputs moved since generation")), "{tool}: {other:?}");
         let sim = simulate_document(&world).expect("the program simulates");
         assert_eq!(sim.dev.gouge_cells, 0, "{tool}: worst {:.3} mm at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
     }
