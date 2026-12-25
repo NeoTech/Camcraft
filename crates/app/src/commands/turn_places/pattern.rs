@@ -52,6 +52,18 @@ pub(crate) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Fo
     rows.filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def))).map(turned).collect()
 }
 
+/// #8636: the folders with a member that cuts one of `names`, as after a
+/// turn. A new version of a part can hold its shape turned, and a turn
+/// cannot be read safely from a new mesh, so each new shape asks.
+pub(crate) fn cutting(world: &World, names: &[String]) -> Folders {
+    let cuts = |key: &String| {
+        let op = model::find_by_name(world, key).and_then(|e| model::operation_of(world, &e));
+        op.is_some_and(|op| source_names(world, &op).iter().any(|n| names.contains(n)))
+    };
+    let rows = sequence(world).into_iter().filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def)));
+    rows.filter(|(_, def)| def.members.iter().any(cuts)).map(turned).collect()
+}
+
 fn turned((key, before): (String, PatternDef)) -> (String, PatternDef, PatternDef) {
     let after = PatternDef { turn: Some(PatternTurn::default()), ..before.clone() };
     (key, before, after)
@@ -124,13 +136,7 @@ fn state(world: &World, setup: Option<&str>, def: &PatternDef) -> PatternReview 
 /// The turn and the shape of what the operation cuts. A shift is not a part
 /// of it: the copies go with copy 1.
 fn sources(world: &World, op: &Operation) -> Vec<([f64; 4], u64)> {
-    let mut names: Vec<String> = match &op.src {
-        SrcRef::Stock => vec![crate::setup::stock_entity_name(world, op.setup.as_deref())],
-        SrcRef::Entity(name) => vec![name.clone()],
-        SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
-    };
-    names.sort_unstable();
-    names.dedup();
+    let names = source_names(world, op);
     let source = |name: &String| {
         let e = model::find_by_name(world, name)?;
         let shape = crate::sketch::sketch_of(world, &e).map_or_else(
@@ -144,6 +150,18 @@ fn sources(world: &World, op: &Operation) -> Vec<([f64; 4], u64)> {
         Some((model::transform_of(world, &e).unwrap_or_default().rot, shape.unwrap_or_default()))
     };
     names.iter().filter_map(source).collect()
+}
+
+/// The entities that the operation cuts, by name.
+pub(super) fn source_names(world: &World, op: &Operation) -> Vec<String> {
+    let mut names: Vec<String> = match &op.src {
+        SrcRef::Stock => vec![crate::setup::stock_entity_name(world, op.setup.as_deref())],
+        SrcRef::Entity(name) => vec![name.clone()],
+        SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
+    };
+    names.sort_unstable();
+    names.dedup();
+    names
 }
 
 /// A file writes each number in full, but the load makes a direction a unit
