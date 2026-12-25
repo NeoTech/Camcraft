@@ -298,12 +298,22 @@ fn an_open_runs_each_pass_is_judged_at_its_own_kerf() {
 }
 
 /// #8510: when earlier cuts leave no remaining stock at any height, a
-/// closed cut frees nothing and is refused with `NothingFreed` (even
-/// when tabbed), while a no-core burnout expects to free nothing.
+/// closed non-burnout cut frees nothing and is refused with `NothingFreed`
+/// (even when tabbed). A burnout keeps `main`'s union with the part so
+/// `Core` and `TabsDoNotHold` are still reported when remaining stock
+/// holds none of the part (empty or disjoint).
 #[test]
-fn empty_remaining_stock_refuses_closed_cuts_and_allows_burnout() {
+fn empty_remaining_stock_refuses_closed_cuts_and_keeps_burnout_findings() {
     let part = square(5.0);
     let empty = Region::empty();
+    let disjoint = Region::new(vec![Loop::new(vec![
+        Point2::new(20.0, -5.0),
+        Point2::new(30.0, -5.0),
+        Point2::new(30.0, 5.0),
+        Point2::new(20.0, 5.0),
+    ])
+    .expect("loop")])
+    .expect("region");
     let start_punch = Point2::new(-10.0, 0.0);
     let punch_path = path(5.0 + K, start_punch);
     for (label, cutoff_from) in [("untabbed", None), ("tabbed", Some(5))] {
@@ -331,19 +341,43 @@ fn empty_remaining_stock_refuses_closed_cuts_and_allows_burnout() {
     let die_path = path(5.0 - K, start_die);
     let v_die = run(CutSide::Die, &die_path, Some(start_die), &part, Some(&empty));
     assert_eq!(v_die.findings, vec![WireFinding::NothingFreed { z: 0.001 }]);
-    let v_burnout = judge(&WireJob {
-        path: &die_path,
-        kerf_offset: K,
-        skim_offsets: Vec::new(),
-        side: CutSide::Die,
-        start: Some(start_die),
-        sections: sections(&part, Some(&empty)),
-        burnout: true,
-        cutoff_from: None,
-        capture: false,
-        taper: false,
-        verify_tol: 0.0,
-        taper_chord: false,
-    });
-    assert!(v_burnout.findings.is_empty() && v_burnout.slugs.is_empty(), "{v_burnout:?}");
+    for (stock_label, stock) in [("empty", &empty), ("disjoint", &disjoint)] {
+        let v_core = judge(&WireJob {
+            path: &die_path,
+            kerf_offset: K,
+            skim_offsets: Vec::new(),
+            side: CutSide::Die,
+            start: Some(start_die),
+            sections: sections(&part, Some(stock)),
+            burnout: true,
+            cutoff_from: None,
+            capture: false,
+            taper: false,
+            verify_tol: 0.0,
+            taper_chord: false,
+        });
+        assert!(
+            matches!(v_core.findings.as_slice(), [WireFinding::Core { .. }]),
+            "{stock_label}: untabbed burnout must still report Core, got {v_core:?}"
+        );
+        // cutoff_from = 6 puts the closing move (-h, h) -> (-h, 0) in main cut.
+        let v_tabs = judge(&WireJob {
+            path: &die_path,
+            kerf_offset: K,
+            skim_offsets: Vec::new(),
+            side: CutSide::Die,
+            start: Some(start_die),
+            sections: sections(&part, Some(stock)),
+            burnout: true,
+            cutoff_from: Some(6),
+            capture: false,
+            taper: false,
+            verify_tol: 0.0,
+            taper_chord: false,
+        });
+        assert!(
+            matches!(v_tabs.findings.as_slice(), [WireFinding::TabsDoNotHold { .. }]),
+            "{stock_label}: tabbed burnout must still report TabsDoNotHold, got {v_tabs:?}"
+        );
+    }
 }

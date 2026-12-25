@@ -235,9 +235,12 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
     let mut out = Scan { first: Vec::new(), flag: None, any: None, any_product: false };
     let mut reported = false;
     for s in &job.sections {
-        // #8510: use the remaining stock as cut by prior operations rather
-        // than unioning `s.part` back into an opening that is already gone.
+        // #8510: for non-burnout cuts, use the remaining stock as cut by prior
+        // operations rather than unioning `s.part` back into an opening that is
+        // already gone. Burnouts keep `main`'s union so `Core` / `TabsDoNotHold`
+        // are still reported when the remaining stock holds none of the part.
         let material = match &s.stock {
+            Some(st) if job.burnout => s.part.union(st),
             Some(st) => Ok(st.clone()),
             None => Ok(s.part.clone()),
         };
