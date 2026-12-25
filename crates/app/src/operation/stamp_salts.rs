@@ -7,7 +7,8 @@
 
 use std::hash::Hasher;
 
-use super::super::types::{BoundaryMode, OpParams, SrcRef};
+use super::super::types::{BoundaryMode, ChainSide, OpParams, SrcRef};
+use crate::machining2d::Side;
 use crate::schema::Operation;
 
 /// Write the salts that `op` takes; one of the three switches off is the
@@ -61,6 +62,22 @@ pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063:
     if matches!(op.params, OpParams::Contour { .. }) && !a.do_not_touch.is_empty() && !skip_8864() {
         h.write(b"camcraft-contour-do-not-touch-thin-rest-8864");
     }
+    if lead_height_beside_an_item(op) && !skip_8953() {
+        h.write(b"camcraft-contour-do-not-touch-lead-height-8953");
+    }
+}
+
+/// #8953: on the bore side, a vertical lead-in height no longer hides the
+/// stock under the lead-in beside a "Do not touch" item. A path cached
+/// before can hold a rapid into stock, or a feed of two stepdowns. The bore
+/// side is a side that is not Outside or a chain row set to Inside, as for
+/// #8398 and #8835.
+fn lead_height_beside_an_item(op: &Operation) -> bool {
+    let OpParams::Contour { side, links, chain_overrides, .. } = &op.params else {
+        return false;
+    };
+    let bore = *side != Side::Outside || chain_overrides.iter().any(|o| o.side == Some(ChainSide::Inside));
+    bore && links.approach.lead_height > 0.0 && !op.area.do_not_touch.is_empty()
 }
 
 /// #8472: a "Do not touch" item that trims a tabbed 2D Contour no longer
@@ -79,6 +96,18 @@ thread_local! {
     static SKIP_8529: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test seam (#8864): the same for the thin-rest salt.
     static SKIP_8864: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#8953): the same for the lead-height salt.
+    static SKIP_8953: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_8953() -> bool {
+    SKIP_8953.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_8953() -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -136,6 +165,10 @@ mod contour_ring_start_8529_tests;
 #[cfg(test)]
 #[path = "stamp_8864_tests.rs"]
 mod contour_thin_rest_8864_tests;
+
+#[cfg(test)]
+#[path = "stamp_8953_tests.rs"]
+mod contour_lead_height_8953_tests;
 
 #[cfg(test)]
 mod tests {

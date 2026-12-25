@@ -27,6 +27,8 @@ use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
 #[path = "contour_avoid_ring_start/helix_transition.rs"]
 mod helix_transition;
+#[path = "contour_avoid_ring_start/lead_height.rs"]
+mod lead_height;
 
 const STEP: f64 = 4.0;
 const R: f64 = 3.0;
