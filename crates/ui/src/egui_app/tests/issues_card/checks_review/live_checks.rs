@@ -56,13 +56,14 @@ fn verdicts(state: &State) -> (Verdict, Verdict, Word) {
 /// The review's case: a first traverse low into the stock (not a fixture).
 /// The clearance plane Z9.5 is under the stock top Z10 (and over the cut at
 /// Z9: Face refuses a clearance at or under its first cut, #6549): Collision fails and
-/// the post holds the op. Above it (Z30), both checks pass.
+/// the post holds the op. Above it (Z30), Fixture passes. Collision is
+/// partly checked: the job is a box with no part (#8772).
 #[test]
 fn a_low_first_traverse_into_the_stock_fails_collision() {
     assert_eq!(verdicts(&first_traverse_job(9.5, None)).0, Verdict::Failed);
     assert_eq!(verdicts(&first_traverse_job(9.5, None)).2, Word::PostRefused);
     let (collision, fixture, word) = verdicts(&first_traverse_job(30.0, None));
-    assert_eq!((collision, fixture), (Verdict::Passed, Verdict::Passed));
+    assert_eq!((collision, fixture), (Verdict::Partial, Verdict::Passed));
     assert_ne!(word, Word::PostRefused);
 }
 
@@ -84,6 +85,11 @@ fn a_live_fixture_first_traverse_fails_the_fixture_check_and_a_lowered_clamp_pas
     let e = model::find_by_name(&state.world, "Face1").expect("op");
     let cached = model::toolpath_of(&state.world, &e).expect("path").warnings;
     assert!(cached.iter().any(|x| matches!(x, camcraft_app::verify::Warning::FirstTraverseLow { fixture: true, .. })), "{cached:?}");
+    // The move asks for a check of the face (#8605); the user confirms it.
+    assert_eq!(model::operation_meta_of(&state.world, &e).needs_review, [camcraft_app::commands::turn_places::LOOSE]);
+    let confirm = camcraft_app::commands::MarkOperationReviewed::new(&state.world, "Face1").expect("a review waits");
+    state.history.execute(&state.world, confirm);
+    state.doc_version += 1;
     let (_, fixture, word) = verdicts(&state);
     assert_eq!(fixture, Verdict::Passed);
     assert_ne!(word, Word::PostRefused);

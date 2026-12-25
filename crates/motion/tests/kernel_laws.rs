@@ -36,3 +36,15 @@ mod k6a_plan_emit;
 mod k3_load;
 #[path = "kernel_laws/k7_finish_lap.rs"]
 mod k7_finish_lap;
+#[path = "kernel_laws/face_measure.rs"]
+mod face_measure;
+#[path = "kernel_laws/face_measure_tests.rs"]
+mod face_measure_tests;
+#[path = "kernel_laws/face_v2.rs"]
+mod face_v2;
+#[path = "kernel_laws/circular_measure.rs"]
+mod circular_measure;
+#[path = "kernel_laws/circular_measure_tests.rs"]
+mod circular_measure_tests;
+#[path = "kernel_laws/circular_v2.rs"]
+mod circular_v2;

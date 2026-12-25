@@ -9,6 +9,7 @@ pub use camcraft_cl::cl;
 pub mod active_program;
 pub mod cli;
 pub mod cli_exports;
+mod cli_run;
 pub mod cli_skill;
 pub mod cli_ui;
 pub mod clock;
@@ -51,10 +52,13 @@ pub mod thread_callouts_cmd;
 pub mod thread_callout_ops;
 pub mod model_source;
 pub mod fixture_carried;
+// #1530, #8432: the mesh judgement, re-exported by fixture_carried.
+mod fixture_carried_mesh;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
 pub mod fixture_housing;
 pub mod fixture_locate;
+pub mod fixture_stack;
 pub mod fixture_struck;
 pub mod fixture_turning;
 pub mod fixture_view;
@@ -115,6 +119,8 @@ pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #8467: the mesh-judged warnings of the carried clause, one scan with its refusals.
+mod posting_mesh_judged;
 // #6896 (partial): the post orchestration that `cam.post` and the UI's post
 // in the window share; the background post job does not use it yet.
 pub mod post_run;
@@ -243,6 +249,8 @@ pub mod part_in_spindle;
 pub mod setup_sheet;
 // #320: a setup's stock source - its own, or what the setup before leaves.
 pub mod setup_stock;
+// #8438: the box a stock corner is read from (material left, not the raw block).
+pub mod stock_corner;
 // #8078: an own stock that is a copy, and that its source stock outgrew.
 pub mod setup_stock_copy;
 // #406: the incoming stock's sheet for the viewport.
@@ -347,6 +355,7 @@ pub mod sim_lathe_body;
 // #6895: test documents for the crates above app (feature `testkit`).
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
+pub mod request;
 pub mod units;
 pub use camcraft_sim::verify;
 // #645: the viewport view preferences (#727's name toggle), per user.
