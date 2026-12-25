@@ -3,9 +3,10 @@
 //! the part (#8412), so the folder asks for a review of the direction. A turn
 //! cannot be read safely from a new mesh, so each new shape asks.
 //! Provenance: the steps of the issue, over the plate of the parent suite.
-use super::turn_pattern::{assert_held, notes, patterned};
+use super::turn_pattern::{notes, patterned};
+use super::version_places::post;
 use super::*;
-use camcraft_app::commands::turn_places::DIRECTION;
+use camcraft_app::commands::turn_places::{DIRECTION, VERSION};
 use camcraft_app::commands::{MarkOperationReviewed, UpdateModel};
 use camcraft_app::project::{open, save_text};
 
@@ -17,6 +18,13 @@ fn turned(deg: f64) -> Vec<Triangle> {
 
 fn update(world: &World, h: &mut History, name: &str, tris: Vec<Triangle>) {
     h.execute(world, UpdateModel::new(world, name, Mesh::from_facets(tris)).expect("the new version"));
+}
+
+/// The member asks for its own places too (#8811), and one review clears both.
+fn assert_held(world: &World, h: &mut History, what: &str) {
+    assert_eq!(notes(world, "Cut"), [VERSION, DIRECTION], "{what}");
+    let why = post(world, h).expect_err("the copies are not on the part");
+    assert!(why.contains("direction of the copies"), "{what}: {why}");
 }
 
 /// The steps of the issue: on `main` both turns posted with no note, and the
@@ -44,7 +52,7 @@ fn the_note_of_a_new_version_stays_in_the_file() {
     update(&world, &mut h, "part", turned(90.0));
     let read = new_world();
     open(&read, &save_text(&world).expect("save")).expect("open");
-    assert_eq!(notes(&read, "Cut"), [DIRECTION], "the file keeps the hold");
+    assert_eq!(notes(&read, "Cut"), [VERSION, DIRECTION], "the file keeps the hold");
     let mut h = History::default();
     h.execute(&read, MarkOperationReviewed::new(&read, "Cut").expect("reviewed"));
     let again = new_world();
@@ -52,8 +60,8 @@ fn the_note_of_a_new_version_stays_in_the_file() {
     assert!(notes(&again, "Cut").is_empty(), "the file keeps the review");
 }
 
-/// The same shape again, a folder with one copy, and a part that no member
-/// cuts ask nothing.
+/// The same shape again and a part that no member cuts ask nothing. A folder
+/// with one copy has no direction to check: only its member asks (#8811).
 #[test]
 fn a_new_version_that_moves_no_member_asks_nothing() {
     let (world, mut h, _) = patterned(2);
@@ -61,7 +69,7 @@ fn a_new_version_that_moves_no_member_asks_nothing() {
     assert!(notes(&world, "Cut").is_empty(), "the same shape");
     let (world, mut h, _) = patterned(1);
     update(&world, &mut h, "part", turned(90.0));
-    assert!(notes(&world, "Cut").is_empty(), "one copy is the member itself");
+    assert_eq!(notes(&world, "Cut"), [VERSION], "one copy is the member itself");
     let (world, mut h, _) = patterned(2);
     h.execute(&world, ImportModel::from_mesh("other", Mesh::from_facets(target())));
     update(&world, &mut h, "other", turned(90.0));

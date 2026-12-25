@@ -153,7 +153,7 @@ fn sources(world: &World, op: &Operation) -> Vec<([f64; 4], u64)> {
 }
 
 /// The entities that the operation cuts, by name.
-fn source_names(world: &World, op: &Operation) -> Vec<String> {
+pub(super) fn source_names(world: &World, op: &Operation) -> Vec<String> {
     let mut names: Vec<String> = match &op.src {
         SrcRef::Stock => vec![crate::setup::stock_entity_name(world, op.setup.as_deref())],
         SrcRef::Entity(name) => vec![name.clone()],

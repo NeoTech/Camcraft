@@ -300,3 +300,5 @@ mod turn_pattern;
 mod turn_review;
 #[path = "setup_align_hole_kinds/turn_version.rs"]
 mod turn_version;
+#[path = "setup_align_hole_kinds/version_places.rs"]
+mod version_places;

@@ -19,6 +19,9 @@ mod pattern;
 pub use pattern::{DIRECTION, review_notes};
 pub(crate) use pattern::{Folders, checked, cutting as cut_folders, folders as turned_folders, reviewed, waits, write as write_folders};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
+mod version;
+pub use version::VERSION;
+pub(crate) use version::{Placed, placed_on, write_placed};
 #[cfg(test)]
 mod frame_table_tests;
 #[cfg(test)]
@@ -240,9 +243,15 @@ impl Changes {
 /// not one here ([`Frame::Document`]). A place on a DXF profile is one: the
 /// turn can move the stock, and the profile rides it.
 fn stores_places(params: &OpParams) -> bool {
+    holes::stated(params) || (params.tilt().is_none() && holds_place(params))
+}
+
+/// Whether the operation holds a coordinate on the part, a tilted plane
+/// included: what a new version of the part can leave at a wrong place (#8811).
+fn holds_place(params: &OpParams) -> bool {
     let quarter = Location { pos: Point3::new(1.0, 2.0, 3.0), rot: [0.0, 0.0, 0.5_f64.sqrt(), 0.5_f64.sqrt()] };
     let mut moved = params.clone();
-    holes::stated(params) || (params.tilt().is_none() && (carry_points(&mut moved, quarter).is_err() || moved != *params))
+    holes::stated(params) || carry_points(&mut moved, quarter).is_err() || moved != *params
 }
 
 fn vertical(delta: Location) -> Option<bool> {
