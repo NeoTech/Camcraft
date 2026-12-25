@@ -566,7 +566,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             })?;
             (region, super::face_beside::with_flat_rest(path, &machining2d::face_flat_rest(&laid, &fparams, solid.as_ref(), tool.face_width())?, &tool)) // #8271
         }
-        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()) }, contour_sel.take(), &planner.wall_passes)?,
+        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, corner: (tool.kind == crate::tools::ToolKind::BullNose).then_some(tool.corner_r), stock: stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()) }, contour_sel.take(), &planner.wall_passes)?,
         OpParams::Contour {
             stock_to_leave,
             stepdown,
@@ -1064,7 +1064,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             });
             (region, path)
         }
-        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::pocket::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: None }, || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
+        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::pocket::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, corner: None, stock: None }, || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
         OpParams::Pocket {
             stepover,
             stock_to_leave,
@@ -3226,7 +3226,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )?;
             (region, path)
         }
-        OpParams::TrochoidalSlot { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::trochoid::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: None }, slot_bound.take(), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
+        OpParams::TrochoidalSlot { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::trochoid::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: None, corner: None }, slot_bound.take(), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
         OpParams::TrochoidalSlot { a, b, width, picks, .. } => {
             let tp = super::trochoid_op::trochoid_params(
                 &params,
