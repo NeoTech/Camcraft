@@ -34,6 +34,11 @@ const COARSE: usize = 8;
 const STEP: f64 = 0.1;
 const ENDS: [f64; 4] = [0.01, 0.03, 0.05, 0.075];
 const FULL_R: f64 = 3.0;
+/// The most turn (rad) of the tool between two readings of an arc: one
+/// degree. The front half of the rim turns with the heading. On the lead-in
+/// arc of a return (a radius of 0.41 mm), 0.1 mm is a turn of 14 degrees: a
+/// slot read 59.5 degrees there, and it was 63 (#8936).
+const TURN: f64 = PI / 180.0;
 /// The most readings of one move.
 const MOST: f64 = 1e5;
 /// Two heights nearer than this (mm) are one.
@@ -180,7 +185,8 @@ fn one(walls: &Region, before: &[Track], track: &Track, r: f64, least: f64) -> (
         return worst;
     }
     let scale = (r / FULL_R).min(1.0);
-    let n = (len / (STEP * scale)).ceil().clamp(1.0, MOST) as usize;
+    let turn = if let Track::Arc(_, _, _, sweep) = track { sweep.abs() } else { 0.0 };
+    let n = (len / (STEP * scale)).max(turn / TURN).ceil().clamp(1.0, MOST) as usize;
     let even = (1..=n).map(|i| i as f64 / n as f64);
     let ends = ENDS.iter().map(|e| e * scale).filter(|e| *e < len).flat_map(|e| [e / len, 1.0 - e / len]);
     for t in even.chain(ends) {

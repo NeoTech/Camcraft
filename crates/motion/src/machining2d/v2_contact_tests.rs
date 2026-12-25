@@ -194,3 +194,19 @@ fn a_small_tool_is_read_finer() {
         assert!((35.0..=46.5).contains(&deg), "start {k}: {deg}");
     }
 }
+
+/// #8936: a tight arc is read by its turn, not by its length only. The tool
+/// turns on an arc of 0.41 mm, the lead-in of a return, and its nose breaks
+/// through a web of 0.1 mm between two slots. Just before that the web is one
+/// run of nearly `2 * acos(1 - 0.1 / 3)`, 29.6 degrees. A reading each 0.1 mm
+/// gives 11 to 28 degrees here, by where the arc stands.
+#[test]
+fn a_tight_arc_is_read_by_its_turn() {
+    let walls = block(60.0, 40.0);
+    let slot = |x: f64| Track::Line(Point2::new(x, -10.0), Point2::new(x, 50.0));
+    for k in 0..9 {
+        let arc = Track::Arc(Point2::new(19.7 + 0.02 * f64::from(k), 20.0), 0.41, -FRAC_PI_2, PI);
+        let (deg, _) = one(&walls, &[slot(20.0), slot(26.1)], &arc, R, 0.0);
+        assert!((26.5..=29.6).contains(&deg), "place {k}: {deg}");
+    }
+}

@@ -295,8 +295,8 @@ fn the_slots_that_read_low_hold_their_limit_or_are_refused() {
 /// too, for a tool of 6 mm: a reader that shares no code with `v2_contact`
 /// (from the review of #8936 by gh-6771450). The cut area is the set of the
 /// points nearer than the radius to a chord of an earlier feed. It reads each
-/// 0.1 mm and at the end of each move, 360 rays a half rim. (Read each 0.03 mm,
-/// the slots of the tests give the same angles.)
+/// 0.1 mm, each chord (about a degree) of an arc tighter than the tool, and the
+/// end of each move, 360 rays a half rim.
 fn true_angle(path: &Toolpath, w: f64) -> f64 {
     use std::f64::consts::{FRAC_PI_2, PI};
     let r = 3.0;
@@ -306,13 +306,14 @@ fn true_angle(path: &Toolpath, w: f64) -> f64 {
         let low = m.from.z.min(m.to.z);
         let flat = m.from.z == m.to.z;
         after_helix |= flat && m.arc.is_none();
-        let chords = m.segments3(0.0002);
+        let tight = m.arc.is_some_and(|a| (m.from.x - a.center.x).hypot(m.from.y - a.center.y) < r);
+        let chords = m.segments3(if tight { 0.00002 } else { 0.0002 });
         for (i, (a, b)) in chords.iter().enumerate().filter(|(_, (a, b))| a.z.max(b.z) <= low + 1e-6) {
             let last = i + 1 == chords.len();
             let (a, b) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
             let (len, ahead) = ((b.x - a.x).hypot(b.y - a.y), (b.y - a.y).atan2(b.x - a.x));
             since += len;
-            let n = if flat && after_helix && (last || since >= 0.1) { (len / 0.1).ceil().max(1.0) as usize } else { 0 };
+            let n = if flat && after_helix && (last || tight || since >= 0.1) { (len / 0.1).ceil().max(1.0) as usize } else { 0 };
             since = if n > 0 { 0.0 } else { since };
             // The cuts that can be near a point of this chord, the newest first.
             let by: Vec<_> = if n == 0 { Vec::new() } else { cut.iter().rev().filter(|s| check::seg_dist(a, s.0, s.1) < 2.1 * r + len).collect() };
