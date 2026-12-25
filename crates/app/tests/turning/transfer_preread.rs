@@ -15,13 +15,17 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     ActivateSetup, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetSetupSpindle, SetSetupStockSource,
-    SetSetupWorkOffset, operation::ReorderSetup,
+    SetSetupWorkOffset, SetStock, operation::ReorderSetup,
 };
 use camcraft_app::operation::{OpParams, SrcRef, TransferOp};
+use camcraft_app::geometry::Point3;
+use camcraft_app::machine::Machine;
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
 use camcraft_app::seat_check::{self, Level};
 use camcraft_app::setup_stock::StockSource;
 
-use crate::turning_transfer::{part_params, sub_lathe, transfer, two_stage_world};
+use crate::turning_transfer::{part_params, transfer, two_stage_world};
 use crate::turning_transfer_carry::{carry_world, face_in_sub, hand_over, transfer as with_cut};
 use crate::turning_transfer_post::worded_lathe_with;
 
@@ -36,7 +40,7 @@ fn try_op(world: &World, h: &mut History, name: &str, params: OpParams) -> Resul
 
 /// All that stops the program of `world`: the gate's problems, the seat check's holds, and the
 /// refusal of the post. Empty when the program posts.
-fn stops(world: &World, machine: &camcraft_app::machine::Machine, tag: &str) -> Vec<String> {
+fn stops(world: &World, machine: &Machine, tag: &str) -> Vec<String> {
     let mut out = match camcraft_app::machine::check_document(world, machine) {
         Ok(c) => c.problems,
         Err(e) => vec![e.to_string()],
@@ -48,6 +52,27 @@ fn stops(world: &World, machine: &camcraft_app::machine::Machine, tag: &str) -> 
     out
 }
 
+/// The lathe that states every word of the hand-over, so that only the case itself can stop a
+/// program.
+fn lathe() -> Machine {
+    worded_lathe_with(camcraft_post::machine::ZSense::Post)
+}
+
+/// The document of `two_stage_world` on [`lathe`].
+fn two_stages() -> (World, History) {
+    let (world, mut h) = two_stage_world();
+    h.execute(&world, LoadMachine::new(&world, "words.mch".into(), Some(lathe())).expect("machine"));
+    (world, h)
+}
+
+/// A bar of the setup `name`'s own, from z `low`, 60 mm long.
+fn own_bar(world: &World, h: &mut History, name: &str, low: f64) {
+    h.execute(world, ActivateSetup::new(world, Some(name)).expect("activate"));
+    h.execute(world, SetSetupStockSource::new(world, name, StockSource::Own).expect("its own stock"));
+    let at = Location { pos: Point3::new(0.0, 0.0, low), ..Location::default() };
+    h.execute(world, SetStock::new(world, StockShape::Cylinder { diameter: 12.0, height: 60.0 }, at).expect("a bar"));
+}
+
 fn keep() -> TransferOp {
     TransferOp { unload: false, ..transfer() }
 }
@@ -55,13 +80,13 @@ fn keep() -> TransferOp {
 #[test]
 fn a_pickoff_that_the_withdraw_does_not_leave_is_refused_by_name() {
     // Pick-off and withdraw both at 0, the values of a transfer that nobody filled in.
-    let (world, mut h) = carry_world(true, worded_lathe_with(camcraft_post::machine::ZSense::Post));
+    let (world, mut h) = carry_world(true, lathe());
     let zero = TransferOp { pickoff_z: 0.0, withdraw_z: 0.0, ..with_cut() };
     let said = match CreateOperation::new(&world, "T1", "GT-0300", SrcRef::Entity("part".into()), OpParams::Transfer(zero.clone())) {
         Err(e) => vec![e.to_string()],
         Ok(_) => {
             hand_over(&world, &mut h, zero);
-            stops(&world, &worded_lathe_with(camcraft_post::machine::ZSense::Post), "zero")
+            stops(&world, &lathe(), "zero")
         }
     };
     assert!(said.iter().any(|w| w.contains("T1") && w.contains("pick-off")), "{said:?}");
@@ -69,10 +94,9 @@ fn a_pickoff_that_the_withdraw_does_not_leave_is_refused_by_name() {
 
 #[test]
 fn a_stage_2_on_its_own_stock_behind_a_transfer_is_refused_by_name() {
-    let lathe = || worded_lathe_with(camcraft_post::machine::ZSense::Post);
     let (world, mut h) = carry_world(true, lathe());
     hand_over(&world, &mut h, with_cut());
-    h.execute(&world, SetSetupStockSource::new(&world, "Sub", StockSource::Own).expect("its own stock"));
+    own_bar(&world, &mut h, "Sub", 0.0);
     let said = match face_in_sub(&world, &mut h) {
         Err(e) => vec![e],
         Ok(()) => stops(&world, &lathe(), "own"),
@@ -83,12 +107,12 @@ fn a_stage_2_on_its_own_stock_behind_a_transfer_is_refused_by_name() {
 #[test]
 fn a_stage_2_that_does_not_follow_stage_1_is_refused_by_name() {
     // A third setup, on the main spindle, between the hand-over and stage 2.
-    let lathe = || worded_lathe_with(camcraft_post::machine::ZSense::Post);
     let (world, mut h) = carry_world(true, lathe());
     hand_over(&world, &mut h, with_cut());
     h.execute(&world, CreateSetup::new(&world, Some("Mid"), None).expect("setup 3"));
     h.execute(&world, SetSetupSpindle::new(&world, "Mid", Some("main".into())).expect("main spindle"));
     h.execute(&world, SetSetupWorkOffset::new(&world, "Mid", Some(2)).expect("G56"));
+    own_bar(&world, &mut h, "Mid", -16.0);
     h.execute(&world, ReorderSetup::new(&world, "Mid", 1).expect("Mid ahead of Sub"));
     let said = match face_in_sub(&world, &mut h) {
         Err(e) => vec![e],
@@ -99,12 +123,12 @@ fn a_stage_2_that_does_not_follow_stage_1_is_refused_by_name() {
 
 #[test]
 fn a_transfer_to_a_setup_ahead_of_its_own_is_refused_by_name() {
-    let (world, mut h) = two_stage_world();
-    h.execute(&world, ActivateSetup::new(&world, Some("Sub")).expect("activate Sub"));
+    let (world, mut h) = two_stages();
+    own_bar(&world, &mut h, "Sub", -16.0);
     let back = TransferOp { to_setup: "Main".to_owned(), ..keep() };
     let said = match try_op(&world, &mut h, "T1", OpParams::Transfer(back)) {
         Err(e) => vec![e],
-        Ok(()) => stops(&world, &sub_lathe(), "back"),
+        Ok(()) => stops(&world, &lathe(), "back"),
     };
     assert!(said.iter().any(|w| w.contains("T1") && w.contains("'Main'") && w.contains("ahead")), "{said:?}");
 }
@@ -112,22 +136,22 @@ fn a_transfer_to_a_setup_ahead_of_its_own_is_refused_by_name() {
 #[test]
 fn an_operation_on_the_giving_spindle_after_it_gave_the_part_is_refused_by_name() {
     // The transfer has no cut: the giving chuck opened, and the part is gone.
-    let (world, mut h) = two_stage_world();
+    let (world, mut h) = two_stages();
     try_op(&world, &mut h, "T1", OpParams::Transfer(keep())).expect("T1");
     let said = match try_op(&world, &mut h, "P1", part_params()) {
         Err(e) => vec![e],
-        Ok(()) => stops(&world, &sub_lathe(), "empty"),
+        Ok(()) => stops(&world, &lathe(), "empty"),
     };
     assert!(said.iter().any(|w| w.contains("T1") && w.contains("'P1'")), "{said:?}");
 }
 
 #[test]
 fn a_second_transfer_to_a_spindle_that_holds_a_part_is_refused_by_name() {
-    let (world, mut h) = two_stage_world();
+    let (world, mut h) = two_stages();
     try_op(&world, &mut h, "T1", OpParams::Transfer(keep())).expect("T1");
     let said = match try_op(&world, &mut h, "T2", OpParams::Transfer(keep())) {
         Err(e) => vec![e],
-        Ok(()) => stops(&world, &sub_lathe(), "full"),
+        Ok(()) => stops(&world, &lathe(), "full"),
     };
     assert!(said.iter().any(|w| w.contains("T2") && w.contains("'T1'")), "{said:?}");
 }
@@ -135,14 +159,13 @@ fn a_second_transfer_to_a_spindle_that_holds_a_part_is_refused_by_name() {
 #[test]
 fn a_posted_speed_over_the_sub_spindles_own_maximum_is_refused_by_name() {
     // The stage-2 facing turns at its tool's 2500 rpm; this sub-spindle states 1500.
-    let mut lathe = worded_lathe_with(camcraft_post::machine::ZSense::Post);
-    for w in lathe.work_spindles.iter_mut().filter(|w| w.id == "sub") {
+    let mut slow = lathe();
+    for w in slow.work_spindles.iter_mut().filter(|w| w.id == "sub") {
         w.max_speed = Some(1500.0);
     }
-    let (world, mut h) = carry_world(true, lathe.clone());
+    let (world, mut h) = carry_world(true, slow.clone());
     hand_over(&world, &mut h, with_cut());
     face_in_sub(&world, &mut h).expect("F1 generates in Sub");
-    h.execute(&world, LoadMachine::new(&world, "sub.mch".into(), Some(lathe.clone())).expect("machine"));
-    let said = stops(&world, &lathe, "speed");
+    let said = stops(&world, &slow, "speed");
     assert!(said.iter().any(|w| w.contains("'sub'") && w.contains("maximum")), "{said:?}");
 }
