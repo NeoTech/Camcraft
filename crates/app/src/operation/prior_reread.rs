@@ -18,10 +18,10 @@ use super::material::{GOUGE_TOL, Z_TOL};
 /// costly half, and a clean path needs no second word.
 ///
 /// #7236: a carried stock has no sure grid. The advisory plunge law
-/// alone then reads what the operations ahead in this setup surely cut
-/// over the stock that entered it uncut ([`PriorCell::setup_sure`]), so
-/// a plunge through a pocket that an earlier op of the setup cleared is
-/// not named. The rapid law, which holds the post, keeps its conviction.
+/// alone then reads what the operations ahead surely cut along this
+/// setup's tool axis over the uncut stock ([`PriorCell::setup_sure`]), so
+/// a plunge through a pocket that an earlier op of the setup, or of an
+/// earlier setup (#9059), cleared is not named. The rapid law, which holds the post, keeps its conviction.
 pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, warns: &mut Vec<Warning>) {
     if !warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::PlungeTooDeep { .. })) {
         return;

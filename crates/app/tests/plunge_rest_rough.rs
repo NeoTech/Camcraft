@@ -287,23 +287,17 @@ fn a_rest_rough_plunge_through_the_pocket_the_setups_rough_cleared_is_not_named(
 }
 
 #[test]
-fn a_plunge_through_air_only_an_earlier_setup_cleared_is_still_named() {
-    // The earlier setups' cuts are read at the cell centre on the carried
-    // lattice, so they are no proof of air: the plunge law does not credit
-    // them (docs/decisions/7236-plunge-carried-setup.md, "Cost to change
-    // later"). The rest pass's deep plunge into the pocket that Setup2
-    // cleared stays named in Setup3.
+fn a_plunge_through_air_that_only_an_earlier_setup_cleared_is_not_named() {
+    // #9059: the moves of Setup2 are cut with the sure law in the frame of
+    // Setup3, so they prove the air that its sampled columns do not.
     let (moves, warns) = rest_after_an_earlier_setup_cleared();
     let through_air: Vec<usize> = deep_plunges(&moves)
         .into_iter()
         .filter(|&i| moves[i].to.z < 12.0 && moves[i].to.x.abs() < 4.0 && moves[i].to.y.abs() < 4.0)
         .collect();
     assert!(!through_air.is_empty(), "the rest pass plunges deep through the pocket middle Setup2 cleared");
-    // The first such plunge comes before any other cut of the rest pass
-    // at that place; the pin reads that one.
-    let first = through_air[0];
-    let named: Vec<usize> = plunge_findings(&warns).into_iter().map(|(at, _, _)| at).collect();
-    assert!(named.contains(&first), "the plunge at move {first} through air only Setup2 cleared stays named: {named:?} (plunges {through_air:?})");
+    let named = plunge_findings(&warns);
+    assert!(named.is_empty(), "a plunge through air that Setup2 cleared is not named: {named:?} (plunges {through_air:?})");
 }
 
 #[test]

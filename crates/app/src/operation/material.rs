@@ -152,6 +152,21 @@ pub(super) fn judged_material(world: &World, setup: Option<&str>, src: &SrcRef) 
     Ok(m)
 }
 
+/// The excess of [`judged_material`] alone, with no facet read (#9049: the
+/// stale rule of the rapid law asks for it at each digest). A source that is
+/// gone has none here: generation refuses it by name.
+pub(super) fn judged_excess(world: &World, setup: Option<&str>, src: &SrcRef) -> f64 {
+    let of = |name: &str| crate::model_fidelity::excess_of(world, name);
+    let stock = || crate::setup_stock::effective_stock_entity_name(world, setup).map_or(0.0, |s| of(&s));
+    match src {
+        // The carried stock is read as its box.
+        SrcRef::Stock if crate::setup_stock::uses_carried_stock(world, setup) => 0.0,
+        SrcRef::Stock => of(&crate::setup::stock_entity_name(world, setup)),
+        SrcRef::Entity(name) => of(name).max(stock()),
+        SrcRef::Selection(items) => items.iter().map(|g| of(&g.entity)).fold(stock(), f64::max),
+    }
+}
+
 /// A named entity's facets in its setup's frame (#326: a part of an
 /// aligned setup reads turned; the stock and an unaligned setup read
 /// exactly the world facets they always did).

@@ -19,10 +19,10 @@ pub trait ProgramAhead {
     /// The grid that the program ahead surely cut: each column bounds
     /// its whole cell from above (`simulate_sure`).
     fn sure(&self) -> Result<Dexel, String>;
-    /// #7236: the grid that the operations ahead in THIS setup surely
-    /// cut, over the stock that entered the setup read uncut - a bound
-    /// of the material from above where [`ProgramAhead::sure`] has no
-    /// grid (a carried stock). By default the sure grid itself.
+    /// #7236, #9059: the grid that the operations ahead surely cut along
+    /// THIS setup's tool axis, over the uncut stock - a bound of the
+    /// material from above where [`ProgramAhead::sure`] has no grid (a
+    /// carried stock). By default the sure grid itself.
     fn setup_sure(&self) -> Result<Dexel, String> {
         self.sure()
     }
@@ -119,9 +119,9 @@ impl<P: ProgramAhead> StockAtStart<P> {
         self.sure.read(self.ahead.as_ref(), self.yaw, P::sure)
     }
 
-    /// The grid the operations ahead in this setup surely cut over the
-    /// stock that entered it uncut ([`ProgramAhead::setup_sure`]), or
-    /// `None` when nothing ahead has cut, or no such grid can be read.
+    /// The grid the operations ahead surely cut along this setup's tool
+    /// axis over the uncut stock ([`ProgramAhead::setup_sure`]), or `None`
+    /// when nothing ahead has cut, or no such grid can be read.
     pub fn setup_sure(&mut self) -> Option<&Dexel> {
         self.setup_sure.read(self.ahead.as_ref(), self.yaw, P::setup_sure)
     }
