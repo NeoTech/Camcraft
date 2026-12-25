@@ -388,7 +388,7 @@ pub use trochoid_slot::{
 };
 pub use thread_lead_law::boss_lead_refusal;
 pub use thread_step::resolve_thread_steps;
-pub use thread_mill::{thread_mill, PassSchedule, ThreadForm, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
+pub use thread_mill::{thread_mill, thread_v2, V2_THREAD, PassSchedule, ThreadForm, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
 pub(crate) use pocket::plan_passes;
 pub(crate) use pocket_zigzag::{SeamWrap, ringed_passes as zigzag_ringed_passes};
 pub use pocket_zigzag::boundary_rings_probe;

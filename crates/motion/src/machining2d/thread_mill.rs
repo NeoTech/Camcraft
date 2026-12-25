@@ -367,3 +367,7 @@ impl HolePlan {
 }
 
 pub use super::thread_ride::thread_mill;
+
+#[path = "thread_v2.rs"]
+mod v2;
+pub use v2::{thread_v2, V2_THREAD};
