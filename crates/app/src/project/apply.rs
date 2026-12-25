@@ -15,21 +15,13 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
         file.version = PROJECT_VERSION;
     }
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101,
-    // #7127's v102, #6137's v103, #7882's v104, #4095's v108, #6374's v109 and
-    // #6645's v110 read natively.
-    file.version = super::setup_probe_wire::read_natively(super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
+    // #7127's v102, #6137's v103, #7882's v104, #4095's v108, #6374's v109,
+    // #6645's v110, the proposed stock's step and #4599's sub-spindle step read natively.
+    file.version = super::sub_spindle_wire::read_natively(super::proposed_stock_version::read_natively(super::setup_probe_wire::read_natively(super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
         super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::thread_callouts_dto::read_natively(super::tip_form_read_version(file.version)))),
-    ))));
+    ))))));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
-    // #4599: v113 adds the setup work spindle and the Transfer operation
-    // (with its part-off cut) to the PROJECT_VERSION shape - plus the
-    // part-in-spindle mode when the file holds one; read them natively too.
-    if file.version == super::file::SUB_SPINDLE_PROJECT_VERSION
-        && super::file::SUB_SPINDLE_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only

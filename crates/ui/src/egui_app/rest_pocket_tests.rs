@@ -347,7 +347,7 @@ fn rest_group_warns_and_refuses_incompatible_strategy_and_predrilled_on_apply() 
     click_apply(&mut h);
     assert_eq!(live_strategy(h.state()), Some(PocketStrategy::Zigzag), "predrilled + rest refuses on Apply");
     let msg = h.state().error_for(ErrorScope::Operation).expect("predrilled refusal");
-    assert_eq!(msg, format!("parameters not updated: invalid parameters: {REST_PREDRILLED}"));
+    assert_eq!(msg, format!("parameters not updated: {REST_PREDRILLED}"));
 }
 
 #[test]

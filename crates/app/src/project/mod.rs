@@ -125,6 +125,8 @@ pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod ramp_limit_version;
 pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod max_chip_load_version;
+mod proposed_stock_version;
+pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 // #7882: the contour tab position step (v104).
 mod contour_tab_version;
@@ -314,8 +316,9 @@ pub use setup_options_dto::SetupPostOptionsDto;
 // #316: setup links (v56), checked before any world write.
 mod setup_links;
 mod part_in_spindle_wire;
-// #4599: the conditional v113 step of the sub-spindle keys.
+// #4599: the conditional step of the sub-spindle keys (v115).
 mod sub_spindle_wire;
+pub use sub_spindle_wire::SUB_SPINDLE_PROJECT_VERSION;
 // #368: a tool's modelled body on file (v57).
 mod tool_body_wire;
 pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};

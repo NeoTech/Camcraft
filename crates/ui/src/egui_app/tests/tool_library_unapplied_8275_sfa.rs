@@ -76,6 +76,8 @@ fn applying_the_stack_reads_the_holder_again() {
     assert_eq!(stored_stack(&h, A).as_ref(), Some(&links), "Apply stack landed; status: {}", h.state().state.status);
     assert!(drafts(&h).is_empty(), "the holder pick is read again from the tool: {:?}", drafts(&h));
     assert_ne!(holder(&mut h).library.as_deref(), Some("BT40 ER32"), "the old pick is gone");
+    let status = h.state().state.status.to_string();
+    assert!(status.contains("replaced its unapplied edits in the holder"), "the pick does not go without a word: {status}");
     let facets = landed(&h, A).map(|b| b.facets);
     let before = done(&h);
     click_window_button(&mut h, APPLY);
@@ -146,6 +148,25 @@ fn a_holder_and_an_emptied_stack_land_together() {
     assert_eq!(reference(&h, A).map(|r| r.entry), Some("BT40 ER32".to_owned()), "the holder landed");
     assert_eq!(stored_stack(&h, A), None, "the stack was detached");
     assert!(drafts(&h).is_empty(), "{:?}", drafts(&h));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Review of #8822: a command that leaves the tool as it was keeps a stack
+/// draft too, with nothing said.
+#[test]
+fn another_command_keeps_the_stack_draft() {
+    let dir = lib_dir("unapplied8822stack");
+    let mut h = shell(&dir);
+    shop(&mut h, false);
+    open_in(&mut h);
+    let links = draft_stack(&mut h, &["bt40-cyl20", "fly-25", INSERT]);
+    two_tools(&mut h);
+    h.state_mut().state.doc_version += 1;
+    h.run_steps(3);
+    let kept = h.state().state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).map(|d| d.links.clone());
+    assert_eq!(kept.as_ref(), Some(&links), "the draft stays");
+    assert_eq!(drafts(&h).len(), 1, "and still waits for Apply: {:?}", drafts(&h));
+    assert!(!h.state().state.status.contains("replaced its"), "{}", h.state().state.status);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -38,7 +38,7 @@ use std::sync::Arc;
 
 use camcraft_app::cutter_fit;
 use camcraft_app::cutter_profile;
-use camcraft_app::geometry::{Point3, Triangle};
+use camcraft_app::geometry::Triangle;
 use camcraft_app::holder_library::{self, HolderRef};
 use camcraft_app::model;
 use camcraft_app::schema::ToolBody;
@@ -48,6 +48,8 @@ use camcraft_app::tool_cutter;
 use camcraft_app::tools::Tool;
 
 use crate::egui_app::tool_model_view::Part;
+
+use super::model_mesh::{parts_of, revolve};
 
 use crate::state::{State, is_spun_kind};
 
@@ -142,7 +144,7 @@ impl Key {
 }
 
 thread_local! {
-    static MEMO: RefCell<Option<(Key, Rc<ToolModel>)>> = const { RefCell::new(None) };
+    static MEMO: Memo = const { RefCell::new(None) };
     static BUILDS: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -176,7 +178,41 @@ pub(crate) fn of(state: &State) -> Rc<ToolModel> {
         body: e.as_ref().and_then(|e| tool_body::body_of(&state.world, e)),
         tool,
     };
-    MEMO.with(|m| {
+    kept(&MEMO, key)
+}
+
+/// The model as last built, with its input.
+type Memo = RefCell<Option<(Key, Rc<ToolModel>)>>;
+
+thread_local! {
+    /// The detail card's model (flow v2 slice 34a): one entry of its own, so
+    /// the card and the editor never drop each other's.
+    static CARD: Memo = const { RefCell::new(None) };
+}
+
+/// The last model of the detail card, for the tests.
+#[cfg(test)]
+pub(crate) fn last_card() -> Option<Rc<ToolModel>> {
+    CARD.with(|m| m.borrow().as_ref().map(|(_, v)| Rc::clone(v)))
+}
+
+/// The model of the tool `name` as it is stored: `in_document` reads the
+/// document's landed cutter and body; a library tool has none.
+pub(super) fn stored(state: &State, name: &str, tool: &Tool, in_document: bool) -> Rc<ToolModel> {
+    let e = in_document.then(|| model::find_by_name(&state.world, name)).flatten();
+    let key = Key {
+        holder: None,
+        doc: e.as_ref().map(|_| tool.clone()),
+        cutter: e.as_ref().and_then(|e| tool_cutter::cutter_of(&state.world, e)),
+        body: e.as_ref().and_then(|e| tool_body::body_of(&state.world, e)),
+        tool: tool.clone(),
+    };
+    kept(&CARD, key)
+}
+
+/// The model of `key`, built only when the entry in `memo` differs.
+fn kept(memo: &'static std::thread::LocalKey<Memo>, key: Key) -> Rc<ToolModel> {
+    memo.with(|m| {
         let mut m = m.borrow_mut();
         if let Some((k, v)) = m.as_ref()
             && k.same(&key)
@@ -327,42 +363,6 @@ fn build(k: &Key) -> ToolModel {
         holder_name: body.as_ref().and_then(|b| b.library.as_ref()).map(|r| r.entry.clone()),
         flute_lines,
     }
-}
-
-/// #4452: the parts of a mesh made of the facets `steel`, then `holder`
-/// holder facets: a steel facet below the flute length (by its centre)
-/// is the cutting part, the rest of the steel the shank.
-fn parts_of(steel: &[Triangle], holder: usize, flute_len: f64) -> Arc<[Part]> {
-    let cut = |t: &Triangle| (t.a.z + t.b.z + t.c.z) / 3.0 < flute_len;
-    let steel = steel.iter().map(|t| if cut(t) { Part::Flute } else { Part::Shank });
-    steel.chain(std::iter::repeat_n(Part::Holder, holder)).collect()
-}
-
-/// A `(z, r)` meridian spun about +Z into triangles; rings at r = 0 close
-/// to a point, flat steps make annuli. Non-finite points are skipped.
-fn revolve(prof: &[(f64, f64)]) -> Vec<Triangle> {
-    let at = |z: f64, r: f64, k: usize| {
-        let a = std::f64::consts::TAU * k as f64 / RING as f64;
-        Point3::new(r * a.cos(), r * a.sin(), z)
-    };
-    let mut out = Vec::new();
-    for w in prof.windows(2) {
-        let ((z0, r0), (z1, r1)) = (w[0], w[1]);
-        let finite = [z0, r0, z1, r1].iter().all(|v| v.is_finite());
-        if !finite || ((z0 - z1).abs() < 1e-12 && (r0 - r1).abs() < 1e-12) {
-            continue;
-        }
-        for k in 0..RING {
-            let (a, b, c, d) = (at(z0, r0, k), at(z0, r0, k + 1), at(z1, r1, k + 1), at(z1, r1, k));
-            if r0 > 1e-12 {
-                out.push(Triangle::new(a, b, c));
-            }
-            if r1 > 1e-12 {
-                out.push(Triangle::new(a, c, d));
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]

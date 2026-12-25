@@ -14,7 +14,7 @@ use camcraft_app::commands::ConfirmFixtureGap;
 use camcraft_app::fixture_stack::{self, Gap};
 
 use super::checks::{CheckRow, Verdict};
-use super::rows::{Fix, IssueRow, Level};
+use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::{ErrorScope, State};
 
 type Found = Arc<Vec<Gap>>;
@@ -45,7 +45,7 @@ fn found(state: &State) -> Found {
 }
 
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
-    let row = |g: &Gap| IssueRow { level: Level::Failed, cause: format!("{}.", g.text()), fix: Fix::ConfirmGap(g.fixture.clone()), op: None };
+    let row = |g: &Gap| IssueRow { level: Level::Failed, cause: format!("{}.", g.text()), fix: Fix::ConfirmGap(g.fixture.clone()), op: None, say: Say::stops() };
     found(state).iter().map(row).collect()
 }
 

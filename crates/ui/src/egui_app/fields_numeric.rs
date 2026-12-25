@@ -37,6 +37,9 @@ impl Field<'_> {
 /// No range: the model and its commands own the domain (decision 4603).
 pub(in crate::egui_app) const UNBOUNDED: RangeInclusive<f64> = f64::NEG_INFINITY..=f64::INFINITY;
 
+/// A field that is not drawn keeps its typed number for this many passes.
+pub(super) const KEPT_PASSES: u64 = 2;
+
 /// The text a focused field holds that is not in the draft yet: the kit
 /// field's value since focus, and the draft value that it started from.
 #[derive(Clone, Copy)]
@@ -48,8 +51,25 @@ struct Pending {
 
 /// A focused numeric buffer can contain a change that is not in the draft yet.
 pub(in crate::egui_app) fn editing(ui: &Ui) -> bool {
-    ui.data(|d| d.get_temp::<Id>(Id::unique("active_numeric_edit")))
-        .is_some_and(|id| ui.memory(|m| m.has_focus(id)))
+    editing_ctx(ui.ctx())
+}
+
+/// [`editing`] for a place that has the context only.
+pub(in crate::egui_app) fn editing_ctx(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<Id>(Id::unique("active_numeric_edit"))).is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
+}
+
+/// The key of the flag that says: a text edit ended in a valid number during
+/// this frame, even when the number is the one that was there.
+fn text_commit_key() -> Id {
+    Id::unique("numeric_text_committed")
+}
+
+/// Did a number field end a valid text edit since the last call? A page that
+/// treats "typed the same number" as its user's word (a proposed stock) asks
+/// this after its fields, and before them to drop an older answer.
+pub(in crate::egui_app) fn take_text_commit(ui: &Ui) -> bool {
+    ui.data_mut(|d| d.remove_temp::<bool>(text_commit_key()).unwrap_or(false))
 }
 
 /// A rejected text edit still needs a correction before the form can submit.
@@ -66,6 +86,16 @@ pub(super) fn refused(ui: &Ui, id: Id) -> bool {
 /// edits it, and the edit is clamped to `range`. The response is
 /// `changed()` only when `value` was written.
 pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+    // The field's id takes the thing that the number belongs to (#8935):
+    // the field of the next thing in this place is another field.
+    let shift = super::owner::shift(ui);
+    ui.skip_ahead_auto_ids(shift);
+    let response = add_owned(ui, value, range, field);
+    ui.skip_ahead_auto_ids(shift.wrapping_neg());
+    response
+}
+
+fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
     // Commit on the outside press before later controls read the draft.
     // Earlier toolbar actions defer their draft read until action dispatch.
     let edit_key = ui.next_auto_id().with("numeric_edit");
@@ -80,7 +110,7 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     let pass = ui.ctx().cumulative_pass_nr();
     let base = value.to_f64().to_bits();
     // A pending edit ends when the field is gone or the draft changed under it.
-    let pending = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| p.base == base && pass <= p.pass + 2);
+    let pending = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| p.base == base && pass <= p.pass + KEPT_PASSES);
     let mut draft = pending.map_or(*value, |p| T::from_f64(p.value));
     let escape = ui.input(|i| i.key_pressed(Key::Escape));
     let step = ui.input(|i| i.key_pressed(Key::ArrowUp) || i.key_pressed(Key::ArrowDown));
@@ -112,14 +142,20 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
             commit = false;
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
+            let was_typed = typed.is_some();
             let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
             commit &= !invalid;
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
+            if !invalid && was_typed {
+                ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
+            }
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.
             ui.data_mut(|d| d.remove::<bool>(refusal));
         }
     }
+    let typed = focus && !commit && (moved || ui.data(|d| d.get_temp::<String>(typed_key)).is_some());
+    super::owner::drew(ui, id, typed);
     response.flags.remove(egui::response::Flags::CHANGED);
     if commit {
         *value = draft;

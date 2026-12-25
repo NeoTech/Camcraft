@@ -3,6 +3,18 @@
 
 use super::*;
 
+/// What the user edited on the stock fields and no command carries yet
+/// (`egui_app::setup_commit`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StockEdit {
+    /// The size, the place, the turn or the source: the draft as it stands.
+    Pose,
+    /// The room around the model: the size and the place come from the parts.
+    Fit,
+    /// Nothing: the user takes the proposed stock as it is.
+    Confirm,
+}
+
 /// Editable fields of the Setup pane's stock group. Transient UI state,
 /// never authoritative: the world's `StockDef` is, refetched by
 /// [`State::sync_setup_ui`] whenever the document moves under the pane.
@@ -24,16 +36,21 @@ pub struct StockUi {
     /// #2576: `[yaw, pitch, roll]` in degrees, read for Custom only.
     pub angles_deg: [f64; 3],
     pub fit_margin: f64,
+    /// How much longer a lathe's bar is at the chuck side, mm.
+    pub fit_clamp: f64,
     /// #198: fit a box by a separate allowance per side instead of the
     /// one margin.
     pub fit_per_side: bool,
     /// #198: `[-X, +X, -Y, +Y, bottom, top]`, mm.
     pub fit_sides: [f64; 6],
-    /// #8276: Close was clicked while edits are not applied yet.
-    pub(crate) close_ask: bool,
-    /// #8276: the draft was read from a stock of the document, so it
-    /// resets when that stock is gone.
+    /// The size is typed ("Fixed size"); off, it is the room around the
+    /// model. A choice of the page: the document stores the block only.
+    pub fixed: bool,
+    /// A vanished stock resets only a draft that mirrored it (#8276).
     pub(crate) mirrored: bool,
+    pub(crate) edit: Option<StockEdit>,
+    /// The stock that `fixed` and `fit_sides` were read from.
+    pub(crate) fit_read: Option<(u64, String)>,
 }
 
 impl Default for StockUi {
@@ -54,10 +71,13 @@ impl Default for StockUi {
             axis: StockAxis::Z,
             angles_deg: [0.0; 3],
             fit_margin: 2.0,
+            fit_clamp: 0.0,
             fit_per_side: false,
             fit_sides: [2.0; 6],
-            close_ask: false,
+            fixed: false,
             mirrored: false,
+            edit: None,
+            fit_read: None,
         }
     }
 }
@@ -98,6 +118,8 @@ pub struct WcsUi {
     /// `sync_setup_ui` zero the readout when an origin is undone without
     /// wiping typing into a never-placed slot.
     pub(crate) placed: bool,
+    /// The origin fields hold an edit that no command carries yet.
+    pub(crate) edited: bool,
     /// Display-only refusal, shared by the flip status and the WCS page.
     pub(crate) flip_note: wcs_ui::FlipNote,
     /// #7665: the compass cell that placed the origin last, so a change of
@@ -116,6 +138,9 @@ pub struct SetupsUi {
     pub pick: usize,
     pub datum: bool,
     pub(crate) guide: Option<guided_setup::GuidedSetup>,
+    /// The timeline of the document that the window started with its first
+    /// setup (`start_with_setup`): while nothing was done in it, the page is blank.
+    pub(crate) started: Option<u64>,
 }
 
 /// The fixtures section's placement draft (M3.2 stage B): one fixture's
@@ -202,6 +227,12 @@ pub struct OpUi {
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
     /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
     pub picks: crate::op_picks::OpPicks,
+    /// What the page mirrored from the stored operation (`from_op`): the
+    /// values that the draft was typed over. The draft is the user's own
+    /// typing only where it differs from these, never where it differs from
+    /// the document as it is now (that may have moved while the page was
+    /// not open).
+    pub mirrored: (OpParams, AreaControls),
 }
 
 impl Default for OpUi {
@@ -215,6 +246,7 @@ impl Default for OpUi {
             area: AreaControls::default(),
             start_exit_pick: None,
             picks: Default::default(),
+            mirrored: (operation::seed_params(operation::OpType::Face.ordinal()), AreaControls::default()),
             // #6887: the draft is the app seed itself, never a copy of it.
             // The hand-kept facing literal that stood here drifted from
             // `operation::seed_params` every time the seed moved, and the
@@ -251,7 +283,30 @@ impl OpUi {
             area: op.area.clone(),
             start_exit_pick: None,
             picks: Default::default(),
+            mirrored: (op.params.clone(), op.area.clone()),
         }
+    }
+
+    /// The page holds typing that is not applied: the draft differs from
+    /// the values that it mirrored.
+    #[must_use]
+    pub fn typed(&self) -> bool {
+        self.params != self.mirrored.0 || self.area != self.mirrored.1
+    }
+
+    /// The draft is still over this stored operation: the page mirrored
+    /// exactly these values. A draft over an operation that has changed
+    /// since is old, and says nothing about what the user wants.
+    #[must_use]
+    pub fn over(&self, op: &OperationDef) -> bool {
+        self.mirrored.0 == op.params && self.mirrored.1 == op.area
+    }
+
+    /// The user's typing over this stored operation: what a click on
+    /// Apply or Generate has to carry.
+    #[must_use]
+    pub fn edits_over(&self, op: &OperationDef) -> bool {
+        self.over(op) && self.typed()
     }
 
     /// The source the drafts describe, for the queue.

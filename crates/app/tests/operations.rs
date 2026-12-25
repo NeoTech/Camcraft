@@ -128,6 +128,9 @@ mod face_stepover;
 // #8825, #8826: a Face under the stock bottom; a face mill typed at its nominal size.
 #[path = "operations/face_floor.rs"]
 mod face_floor;
+// #8903: a Face after a tilted cut, and on a stock with nothing left in it.
+#[path = "operations/face_floor_unread.rs"]
+mod face_floor_unread;
 #[path = "operations/face_flat_rest.rs"]
 mod face_flat_rest;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
@@ -860,7 +863,7 @@ fn height_notes_only(world: &World) -> bool {
     use camcraft_app::verify::Warning;
     let tp = cache(world, "Slot1").expect("cached");
     let first_low = tp.warnings.iter().filter(|w| matches!(w, Warning::FirstTraverseLow { at: 0, fixture: false, .. })).count();
-    tp.path.notes.len() == 1 && tp.path.notes.iter().filter(|n| n.starts_with(TOP_STOCK_WARNING)).count() == 1 && first_low == 1
+    common::only_note_beside_flutes(&tp.path.notes, TOP_STOCK_WARNING) && first_low == 1
 }
 
 #[test]

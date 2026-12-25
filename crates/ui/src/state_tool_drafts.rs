@@ -10,11 +10,12 @@
 
 use camcraft_app::holder_library;
 use camcraft_app::model;
-use camcraft_app::schema::AssemblyLink;
+use camcraft_app::schema::{AssemblyLink, ToolBody};
 use camcraft_app::tool_assembly as ta;
 use camcraft_app::tool_body;
 
-use super::{CommandKind, ComponentAction, State};
+use super::tool_library_dialog::ToolEditorView;
+use super::{CommandKind, ComponentAction, State, ToolUi};
 
 const EPS: f64 = 1e-9;
 
@@ -206,6 +207,85 @@ impl State {
     }
 }
 
+/// What the document held of the editor's tool when its drafts read it.
+#[derive(Clone, Debug)]
+pub struct StoredTool {
+    tool: camcraft_app::tools::Tool,
+    number: Option<u32>,
+    body: Option<ToolBody>,
+    stack: Option<Vec<AssemblyLink>>,
+}
+
+impl State {
+    /// The document changed under the editor's drafts. A command that leaves
+    /// this tool as it was (a new holder, another tool, their undo) keeps the
+    /// typed form and the stack draft: only the version they stand at moves.
+    /// A command that changes the tool reads them again, and when that drops
+    /// an edit that was not applied, the status line says it.
+    pub(super) fn follow_document(&mut self, e: &mut ToolEditorView) {
+        let name = e.draft.name.clone();
+        if e.stored.is_some() && e.synced == (name.clone(), self.doc_version) {
+            return;
+        }
+        let now = model::find_by_name(&self.world, &name).and_then(|x| {
+            Some(StoredTool {
+                tool: model::tool_of(&self.world, &x)?,
+                number: model::tool_number_of(&self.world, &x),
+                body: tool_body::body_of(&self.world, &x),
+                stack: ta::assembly_of(&self.world, &x).map(|a| a.0),
+            })
+        });
+        if let (Some(was), Some(now)) = (e.stored.as_ref(), now.as_ref())
+            && e.synced.0 == name
+        {
+            let same = was.tool == now.tool && was.number == now.number;
+            let form = !same && typed_over(&e.draft, was, now);
+            if same {
+                e.synced.1 = self.doc_version;
+            }
+            let mut lost = Vec::new();
+            lost.extend(form.then_some("the tool form"));
+            lost.extend((e.holder.tool == name && self.pick_goes(&name, &e.holder, was, now)).then_some("the holder"));
+            if let Some(d) = self.tool_library.as_mut().and_then(|v| v.stack.as_mut()).filter(|d| d.tool == name && d.synced != self.doc_version) {
+                if was.stack == now.stack {
+                    d.synced = self.doc_version;
+                } else if Some(&d.links) != was.stack.as_ref() && Some(&d.links) != now.stack.as_ref() && !d.links.is_empty() {
+                    lost.push("the component stack");
+                }
+            }
+            if !lost.is_empty() {
+                let word = format!("{name} changed, which replaced its unapplied edits in {}", lost.join(", "));
+                *self.status = if self.status.is_empty() { word } else { format!("{} - {word}", *self.status) };
+            }
+        }
+        e.stored = now;
+    }
+
+    /// The holder pick or the drawn outline of `d` was not applied, and the
+    /// body that is there now takes its place (`sync_tool_profile_ui`).
+    fn pick_goes(&self, name: &str, d: &super::ToolProfileUi, was: &StoredTool, now: &StoredTool) -> bool {
+        if d.mirrors(now.body.as_ref().map(|b| &b.facets)) {
+            return false;
+        }
+        let outline = |s: &StoredTool| s.body.as_ref().and_then(|b| b.spun.as_ref()).is_some_and(|p| p.points() == d.points.as_slice());
+        if d.custom {
+            return !outline(was) && !outline(now);
+        }
+        let Some(pick) = d.library.as_deref() else { return false };
+        let read = was.body.as_ref().and_then(|b| b.library.as_ref());
+        let kept = read.is_some_and(|r| r.entry == pick && (r.gauge_len - d.gauge).abs() <= EPS && (r.projection - d.projection).abs() <= EPS);
+        !kept && !self.holder_pick_landed(name, pick, now.body.as_ref())
+    }
+}
+
+/// The form holds numbers that are neither the ones it read nor the ones the
+/// tool has now, each as the form writes them.
+fn typed_over(d: &ToolUi, was: &StoredTool, now: &StoredTool) -> bool {
+    let as_form = |s: &StoredTool| (ToolUi::from_tool(&d.name, &s.tool, true).to_tool(), s.number.unwrap_or(0));
+    let typed = (d.to_tool(), d.number);
+    typed != as_form(was) && typed != as_form(now)
+}
+
 /// #8275: where the tool editor goes when it is left: back to the list,
 /// the whole window closes, or another tool opens in it (a door from
 /// outside the window: Properties' Edit in library, a holder's user). While
@@ -214,6 +294,9 @@ impl State {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LeaveEditor {
     List,
+    /// Only the form of a holder or a component closes; the tool editor and
+    /// the page behind it stay.
+    Form,
     Window,
     Tool(String),
 }

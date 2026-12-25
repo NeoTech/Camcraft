@@ -110,11 +110,13 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     // #6374: a replaced modeled thread steps above every other step (v109).
     let threaded = super::thread_callouts_dto::written(peck, entities);
     // #6645: a setup-managed "Probe work offset" op steps above every other step (v110).
-    if super::setup_probe_wire::holds_setup_probe(entities) {
+    let probed = if super::setup_probe_wire::holds_setup_probe(entities) {
         threaded.max(super::setup_probe_wire::SETUP_PROBE_PROJECT_VERSION)
     } else {
         threaded
-    }
+    };
+    // A stock that is only proposed steps above every other step.
+    super::proposed_stock_version::written(probed, entities.iter().any(|entity| entity.stock_proposed))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

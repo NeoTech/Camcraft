@@ -240,6 +240,31 @@ fn a_spindle_file_that_also_holds_a_manual_load_says_the_sub_spindle_step() {
     assert!(tool_back.is_some_and(|t| t.manual_load), "the manual-load mark survives the file");
 }
 
+#[test]
+fn a_spindle_file_that_also_holds_a_proposed_stock_says_the_sub_spindle_step() {
+    // The same for the proposed stock (v114): a reader whose newest step is that one would
+    // open the file, drop the spindle, and post the setup on the main spindle.
+    use camcraft_app::commands::ImportModel;
+    use camcraft_app::geometry::{Point3, cube};
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("boss", cube(Point3::new(15.0, 10.0, -10.0), Point3::new(25.0, 20.0, 0.0))));
+    h.execute(&world, camcraft_app::stock_proposal::propose(&world, 2.0).expect("a proposal"));
+    let version = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("json")["version"].as_u64();
+    let alone = project::save_text(&world).expect("save");
+    assert_eq!(version(&alone), Some(u64::from(project::PROPOSED_STOCK_PROJECT_VERSION)), "the proposal's own step");
+    h.execute(&world, LoadMachine::new(&world, "sub.mch".into(), Some(lathe(&["main", "sub"]))).expect("machine"));
+    h.execute(&world, CreateSetup::new(&world, Some("Sub"), None).expect("setup"));
+    h.execute(&world, SetSetupSpindle::new(&world, "Sub", Some("sub".into())).expect("set"));
+    let text = project::save_text(&world).expect("save");
+    assert!(text.contains("stock_proposed"), "the file holds the two records");
+    assert_eq!(version(&text), Some(u64::from(project::SUB_SPINDLE_PROJECT_VERSION)));
+    let back = camcraft_app::world::new_world();
+    project::open(&back, &text).expect("this build reads both");
+    assert_eq!(spindle(&back, "Sub").as_deref(), Some("sub"));
+    assert_eq!(project::save_text(&back).expect("save"), text, "the proposal survives too");
+}
+
 /// A file holding `pocket` says `step`; stating a spindle steps it to the sub-spindle
 /// step, above `step`, and this build reads it back with the spindle.
 fn steps_above(pocket: camcraft_app::operation::OpParams, step: u32) {

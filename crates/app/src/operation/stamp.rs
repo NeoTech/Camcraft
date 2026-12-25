@@ -1,5 +1,4 @@
 
-
 use super::*;
 
 /// Inputs an operation depends on: tool (name and numerics), parameters,
@@ -280,8 +279,10 @@ fn stamp_full(
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
     super::stamp_8330::write(params, &mut h); // #8330: a kept-down contour ramps along its rounded ring
     super::stamp_8795::write(params, &mut h); // #8795: a stay-down arc whose chord the levels above cut
+    super::stamp_8959::write(world, setup, src, params, &mut h); // #8959: the shank and the holder on a rapid over cut stock
     super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
+    super::stamp_8835::write(params, &mut h); // #8835: a Contour's Helix transition into a new column
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
@@ -290,6 +291,7 @@ fn stamp_full(
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
     super::stamp_8444::write(params, &mut h);
+    super::stamp_8810::write(params, &mut h);
     super::stamp_8825::write(world, tool_name, setup, src, params, &mut h); // #8825, #8826: a Face under the stock bottom, or typed under its widest sweep
     ring_feed::write(params, &mut h); // the feed law of 3D ring levels
     if let OpParams::WireContour(op) = params {
@@ -299,6 +301,7 @@ fn stamp_full(
     sinker::write(world, op_name, setup, params, &mut h);
     params.stamp_with(world, setup, Some(src), &mut h);
     super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
+    super::stamp_8416::write(params, &mut h); // #8416: 3D Finish Ramp diagonal link exact clearance
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;

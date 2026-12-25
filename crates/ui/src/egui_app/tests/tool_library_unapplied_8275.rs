@@ -28,6 +28,12 @@ mod more;
 // Round 2: the holder re-read after a body or stack lands, the doors.
 #[path = "tool_library_unapplied_8275_sfa.rs"]
 mod sfa;
+// Review of #8822: each way out, from each page, with each kind of edit.
+#[path = "tool_library_ways_out.rs"]
+mod ways_out;
+// #8935: a typed number stays with its tool, and with its holder.
+#[path = "tool_library_typed_number.rs"]
+mod typed_number;
 
 const TOOL: &str = "EM-0600-4FL";
 /// The question's confirm: `kit_prompt::named("Discard", [tool])`.
