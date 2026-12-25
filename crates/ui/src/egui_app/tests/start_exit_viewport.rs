@@ -15,6 +15,10 @@ use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::*;
 
+// #7882: the tab positions of the same page, picked with the same clicks.
+#[path = "contour_tab_positions.rs"]
+mod contour_tab_positions;
+
 fn points_of(p: &OpParams) -> (Option<Point2>, Option<Point2>) {
     let picks = p.path_picks();
     (

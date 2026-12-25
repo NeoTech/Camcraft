@@ -163,6 +163,8 @@ pub mod start_exit_pick;
 pub mod hole_pick;
 // #5319: the sheet profiles' tab pick, and the op-page picks' armed flags.
 pub mod sheet_tab_pick;
+// #7882: the 2D Contour's tab position pick.
+pub mod contour_tab_pick;
 pub mod op_picks;
 // #6099: modifier-click toggle and Select-all for geometry picks.
 pub mod geo_pick_toggle;

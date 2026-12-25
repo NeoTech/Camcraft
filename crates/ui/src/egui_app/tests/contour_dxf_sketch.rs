@@ -359,3 +359,20 @@ fn start_exit_marks_read_the_sketch_height_through_the_display_memo() {
 
 #[path = "contour_dxf_sketch_open_side.rs"]
 mod open_side;
+
+/// #7882: a sketch source takes no tab position yet; the page says so beside
+/// the stated positions, before Generate refuses them.
+#[test]
+fn the_page_says_that_a_sketch_source_takes_no_tab_position() {
+    let mut sh = sketch_shell();
+    let st = &mut sh.state;
+    st.op_groups.show_only(st.op_ui.params.kind(), crate::egui_app::op_tabs::SEC_PASSES);
+    st.op_tab = crate::egui_app::op_tabs::SEC_PASSES;
+    let mut h = Harness::builder().with_size(egui::vec2(2400.0, 1200.0)).build_ui_state(frame, sh);
+    h.run_steps(3);
+    let said = "tab positions are not taken on a DXF sketch source yet";
+    assert!(h.query_by_label_contains(said).is_none(), "nothing is stated yet");
+    h.get_by_label("Add tab position").click();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains(said).is_some());
+}

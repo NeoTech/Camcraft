@@ -20,6 +20,7 @@ pub(crate) enum Collector {
     StartExit,
     HolePick,
     SheetTabs,
+    ContourTabs,
     Text,
     WireSync,
     WcsAnchor,
@@ -28,7 +29,7 @@ pub(crate) enum Collector {
     Measure,
 }
 
-pub(crate) const ALL: [Collector; 18] = [
+pub(crate) const ALL: [Collector; 19] = [
     Collector::Axis,
     Collector::Plane,
     Collector::Wcs,
@@ -41,6 +42,7 @@ pub(crate) const ALL: [Collector; 18] = [
     Collector::StartExit,
     Collector::HolePick,
     Collector::SheetTabs,
+    Collector::ContourTabs,
     Collector::Text,
     Collector::WireSync,
     Collector::WcsAnchor,
@@ -76,6 +78,7 @@ impl Collector {
             Collector::StartExit => crate::start_exit_pick::collecting(state),
             Collector::HolePick => crate::hole_pick::collecting(state),
             Collector::SheetTabs => crate::sheet_tab_pick::collecting(state),
+            Collector::ContourTabs => crate::contour_tab_pick::collecting(state),
             Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
@@ -147,6 +150,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     if next != Collector::SheetTabs {
         crate::sheet_tab_pick::disarm(state);
     }
+    if next != Collector::ContourTabs {
+        crate::contour_tab_pick::disarm(state);
+    }
     if next != Collector::Text && let Some(draft) = &mut state.sketch_ui.text {
         draft.picking = false;
     }
@@ -195,6 +201,7 @@ mod tests {
             }
             Collector::HolePick => crate::hole_pick::arm(state),
             Collector::SheetTabs => crate::sheet_tab_pick::arm(state),
+            Collector::ContourTabs => crate::contour_tab_pick::arm(state),
             Collector::Text => {
                 activate(state, collector);
                 state.start_text_profile();
@@ -225,6 +232,7 @@ mod tests {
             Collector::StartExit => state.op_ui.start_exit_pick.is_some(),
             Collector::HolePick => state.op_ui.picks.holes,
             Collector::SheetTabs => state.op_ui.picks.sheet_tabs,
+            Collector::ContourTabs => state.op_ui.picks.contour_tabs,
             Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,

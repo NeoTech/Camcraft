@@ -175,10 +175,12 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
     match action_bar(ui, &bar).and_then(|i| keys.get(i).copied()) {
         Some(Verb::Generate) => {
             start_exit_pick::disarm(state);
+            crate::contour_tab_pick::disarm(state);
             state.generate_operation(target);
         }
         Some(Verb::Apply) => {
             start_exit_pick::disarm(state);
+            crate::contour_tab_pick::disarm(state);
             state.apply_operation_params(target);
         }
         Some(Verb::Clear) => state.pending.push_back(CommandKind::ClearToolpath(target.to_owned())),

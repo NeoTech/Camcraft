@@ -1,6 +1,6 @@
-//! The armed viewport picks of the operation page (#6098, #5319): Pick
-//! holes on a hole kind's Geometry tab and Pick tabs on a sheet
-//! profile's Passes tab. They ride the page draft together, so a landed
+//! The armed viewport picks of the operation page (#6098, #5319, #7882):
+//! Pick holes on a hole kind's Geometry tab and Pick tabs on the Passes
+//! tab of a sheet profile or a 2D Contour. They ride the page draft together, so a landed
 //! pick's re-mirror keeps both armed.
 //! Provenance: our own UI state; no vendor material consulted.
 
@@ -13,10 +13,12 @@ pub struct OpPicks {
     pub holes: bool,
     /// #5319: the Passes tab's tab pick.
     pub sheet_tabs: bool,
+    /// #7882: the Contour page's tab position pick.
+    pub contour_tabs: bool,
 }
 
 /// Does an op-page pick take viewport clicks now?
 #[must_use]
 pub fn collecting(state: &State) -> bool {
-    crate::hole_pick::collecting(state) || crate::sheet_tab_pick::collecting(state)
+    crate::hole_pick::collecting(state) || crate::sheet_tab_pick::collecting(state) || crate::contour_tab_pick::collecting(state)
 }

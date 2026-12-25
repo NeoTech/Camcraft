@@ -111,27 +111,33 @@ pub fn collecting(state: &State) -> bool {
         && state.pane_target() == UiTarget::Operation(state.op_ui.name.clone())
 }
 
+/// The model `(x, y)` of a viewport hit that a path point can take, or why
+/// not: a fixture is no place for `what`, and a hit without a finite place
+/// has none.
+pub(crate) fn model_point(state: &State, found: &FeaturePick, what: &str) -> Result<Point2, String> {
+    if model::find_by_name(&state.world, &found.entity).is_some_and(|e| model::is_fixture(&state.world, &e)) {
+        return Err(format!("'{}' is a fixture - click on the part or stock for the {what}", found.entity));
+    }
+    let [x, y, z] = found.at;
+    if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+        return Err(format!("that pick on '{}' has no finite position", found.entity));
+    }
+    Ok(Point2::new(x, y))
+}
+
 /// Consume one viewport hit into the draft's start or exit point; fixtures,
 /// non-finite picks, and tilted contours are refused by name and write nothing.
 pub fn take(state: &mut State, found: &FeaturePick) {
     let Some(role) = state.op_ui.start_exit_pick else {
         return;
     };
-    if model::find_by_name(&state.world, &found.entity)
-        .is_some_and(|e| model::is_fixture(&state.world, &e))
-    {
-        *state.status = format!(
-            "'{}' is a fixture - click on the part or stock for the {}",
-            found.entity,
-            role.label()
-        );
-        return;
-    }
-    let [x, y, z] = found.at;
-    if !x.is_finite() || !y.is_finite() || !z.is_finite() {
-        *state.status = format!("that pick on '{}' has no finite position", found.entity);
-        return;
-    }
+    let mut at = match model_point(state, found, role.label()) {
+        Ok(at) => at,
+        Err(why) => {
+            *state.status = why;
+            return;
+        }
+    };
     // #3325: both slot kinds take the same viewport pick as the 2D Contour.
     let kind = state.op_ui.params.kind().info().label;
     let tilted = state.op_ui.params.tilt().is_some();
@@ -140,7 +146,6 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         return;
     }
     // #3960: a hole kind takes the centre of the hole that the click is on.
-    let mut at = Point2::new(x, y);
     if let OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } = &state.op_ui.params {
         let Some(centre) = hole_under_click(holes, at) else {
             *state.status = format!("{kind}: that click is on no hole of this operation - click on one of its holes for the {}", role.label());

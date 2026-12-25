@@ -122,8 +122,8 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
             AxisBy::Edge => PickKinds::EDGES,
             AxisBy::Points => PickKinds { centres: true, ..PickKinds::POINTS }, // #692
         }
-    } else if crate::wcs_pick::collecting(state) || crate::start_exit_pick::collecting(state) || crate::hole_pick::collecting(state) {
-        // #701 / #1448: accept faces, edges and vertices while keeping the
+    } else if crate::wcs_pick::collecting(state) || crate::start_exit_pick::collecting(state) || crate::hole_pick::collecting(state) || crate::contour_tab_pick::collecting(state) {
+        // #701 / #1448 / #7882: accept faces, edges and vertices while keeping the
         // toolbar's own pick mode untouched.
         PickKinds { faces: true, edges: true, points: true, centres: false }
     } else if state.boundary_pick.is_some() {
@@ -203,6 +203,8 @@ fn drafts_collecting(state: &State) -> bool {
         || crate::hole_pick::collecting(state)
         // #5319: the first click placed or suppressed the tab.
         || crate::sheet_tab_pick::collecting(state)
+        // #7882: the first click added the position.
+        || crate::contour_tab_pick::collecting(state)
         || state.locate_pick.is_some()
         || state.wire_sync.armed
         || state.points_pick.is_some()
@@ -270,6 +272,11 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     }
     if crate::start_exit_pick::collecting(state) {
         crate::start_exit_pick::take(state, &found);
+        return;
+    }
+    // #7882: each click adds one tab position to the Contour's draft.
+    if crate::contour_tab_pick::collecting(state) {
+        crate::contour_tab_pick::take(state, &found);
         return;
     }
     // #6098: a plain click toggles the one hole under it.

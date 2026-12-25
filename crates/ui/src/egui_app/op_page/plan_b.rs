@@ -21,7 +21,7 @@ use crate::state::State;
 
 use super::super::colorvision::text_inks;
 use super::super::layout::{banner_details, banner_key, list_row, prop_grid};
-use super::super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, has_section};
+use super::super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_PASSES, has_section};
 use super::super::theme::Tokens;
 use super::actions::{Verbs, actions};
 use super::{BAND, BAR_RESERVE, band, groups, header, menu, needs_review_banner, status_text, summary};
@@ -90,6 +90,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     let collecting = start_exit_pick::collecting(state);
     if let Some(role) = state.op_ui.start_exit_pick.filter(|_| collecting) {
         list_row(ui, RichText::new(format!("Picking {} - click on the part or stock in the viewport", role.label())).strong());
+    } else if crate::contour_tab_pick::collecting(state) {
+        list_row(ui, RichText::new("Picking tab positions - click the wall in the viewport").strong());
     } else {
         // Picking on, or no line: a group with no pick control draws none (#7628).
         super::super::geo_page::pick_mode_line(ui, state);
@@ -211,6 +213,10 @@ fn section_body(
             super::super::offset_pick_rows::circular_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::not_taken_groups(ui, kind);
             super::super::turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
+        }
+        SEC_PASSES => {
+            super::super::params_page::params_fields(ui, state, sec);
+            super::contour_tabs::rows(ui, state);
         }
         _ => super::super::params_page::params_fields(ui, state, sec),
     }

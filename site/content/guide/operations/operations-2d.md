@@ -359,13 +359,18 @@ height 14.7 mm is more than the cut depth 5 mm (top minus bottom)", so a
 tab hop can never rise past the clearance plane.
 
 **Tab positions.** By default the tabs are spread evenly round
-each closed ring. To put each tab where the job needs it, state its
-position as a model X/Y point: on MCP, `edit_operation` with
+each closed ring. To put each tab where the job needs it, open **Passes**
+on the Contour page, press **Pick tabs** and click the wall in the viewport
+where each tab must stand. The **Tab positions** group lists each one with
+its model X and Y, to type or to remove; **Add tab position** adds one
+without a click, and **Clear tab positions** spaces the tabs evenly again.
+The **Tab count** is then the number of positions, and **Apply** or
+**Generate** commits them. On MCP, `edit_operation` with
 `"params": { "tab_count": 2, "picks": { "tabs": [[10, -20], [30, 5]] } }`
-(the count must be the number of positions); the project file keeps them
-under `picks.tabs`, and such a file is saved as version 104 so that an
-older CamCraft refuses it rather than space the tabs evenly. The Contour
-page shows only the tab count for now. Each position belongs to the closed ring nearest it -
+states the same (the count must be the number of positions); the project
+file keeps them under `picks.tabs`, and such a file is saved as version 104
+so that an older CamCraft refuses it rather than space the tabs evenly.
+Each position belongs to the closed ring nearest it -
 pick on the wall or beside it, within one and a half tool diameters plus
 the stock to leave of the cutter path - and one tab is centred there.
 Every ring that the tab count would tab - each ring cut under the tab top,
@@ -381,8 +386,7 @@ and nothing is cut: off every ring, two tabs that overlap or grow into one,
 a tab longer than its ring, a ring not cut under the tab top, a tab another
 cut cuts into. A start point beside stated positions, a tilted (3+2)
 contour, a DXF sketch source, open runs and **Do not touch** items refuse
-stated positions for now; picking them in the viewport and a list on the
-Contour page come in the next slice.
+stated positions for now.
 
 **Side Auto on a picked ring** reads the part at the ring's own level. It
 looks just under the top and just over the bottom of the picks' height

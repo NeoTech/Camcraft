@@ -183,9 +183,14 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 super::kind_editors::arc_turn_rows(ui, u, "Arc turns at corners", blend_turns, blend_radius);
                 super::contour_finish_rows::passes_rows(ui, u, finish); // #4310
                 // #5502: the tabs are a pass choice on the Contour.
-                let mut tabs = f64::from(*tab_count);
-                prop_row(ui, "Tab count", |ui| num_plain(ui, &mut tabs));
-                *tab_count = tabs.clamp(0.0, 99.0).round().max(0.0) as u32;
+                if picks.tabs.is_empty() {
+                    let mut tabs = f64::from(*tab_count);
+                    prop_row(ui, "Tab count", |ui| num_plain(ui, &mut tabs));
+                    *tab_count = tabs.clamp(0.0, 99.0).round().max(0.0) as u32;
+                } else {
+                    // #7882: the count is the number of stated positions.
+                    prop_row(ui, "Tab count", |ui| super::layout::readout(ui, format!("{tab_count} stated")));
+                }
                 prop_row(ui, "Tab width", |ui| num(ui, u, tab_width));
                 prop_row(ui, "Tab height", |ui| num(ui, u, tab_height));
             }
