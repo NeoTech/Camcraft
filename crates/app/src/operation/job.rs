@@ -65,6 +65,8 @@ pub struct GenJob {
     pub(super) analytic_stock: bool,
     /// #1091 review: the stock's mesh fidelity is known (`model_fidelity::stock_fidelity_known`).
     pub(super) stock_fidelity_known: bool,
+    /// #9001: the excess of the holder law, without the mark of an unknown chord (`material::judged_excess`).
+    pub(super) stack_excess: f64,
     pub(super) section_z: Option<Result<f64, GenError>>,
     pub(super) picked_region: Option<Result<Region, GenError>>,
     pub(super) contour_sel:
@@ -636,6 +638,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_cover_carried,
         analytic_stock,
         stock_fidelity_known:crate::model_fidelity::stock_fidelity_known(world, setup),
+        stack_excess: super::material::judged_excess(world, setup, &op.src),
         section_z,
         picked_region,
         contour_sel,

@@ -154,9 +154,14 @@ pub(super) fn judged_material(world: &World, setup: Option<&str>, src: &SrcRef) 
 
 /// The excess of [`judged_material`] alone, with no facet read (#9049: the
 /// stale rule of the rapid law asks for it at each digest). A source that is
-/// gone has none here: generation refuses it by name.
+/// gone has none here: generation refuses it by name. Nor has a mesh of
+/// unknown fidelity: its mark is no number, the post gate refuses it by name,
+/// and a vouch or a fresh import clears it with no change of the path. So the
+/// stamp must not read it, as `model_fidelity::write_stamp` does not. A known
+/// chord is in the stamp itself.
 pub(super) fn judged_excess(world: &World, setup: Option<&str>, src: &SrcRef) -> f64 {
-    let of = |name: &str| crate::model_fidelity::excess_of(world, name);
+    use crate::model_fidelity::{chord_behind, excess, is_unknown};
+    let of = |name: &str| chord_behind(world, name).filter(|c| !is_unknown(*c)).map_or(0.0, excess);
     let stock = || crate::setup_stock::effective_stock_entity_name(world, setup).map_or(0.0, |s| of(&s));
     match src {
         // The carried stock is read as its box.

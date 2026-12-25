@@ -230,6 +230,40 @@ mod tests {
         assert!(salted(&w, &level), "a coarse stock: stale");
     }
 
+    /// A vouch or a fresh import clears the mark of a model of unknown fidelity
+    /// and moves no input of the path. So the mark must not move the stamp: not
+    /// of the source, of a pick, or of the stock, and not beside a stock whose
+    /// own chord is known.
+    #[test]
+    fn a_cleared_mark_of_unknown_fidelity_moves_no_stamp() {
+        use crate::commands::ImportModel;
+        use crate::geometry::cube;
+        use crate::model_fidelity::{UNKNOWN_MM, set};
+        use crate::operation::{FeatureSel, GeoSel};
+        let w = world(19.0);
+        let mut h = History::default();
+        h.execute(&w, ImportModel::from_mesh("boss", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 30.0))));
+        let find = |name: &str| crate::model::find_by_name(&w, name).expect("entity");
+        let (boss, stock) = (find("boss"), find(&crate::setup::stock_entity_name(&w, None)));
+        let pick = SrcRef::Selection(vec![GeoSel { entity: "boss".into(), feature: FeatureSel::Chain(7) }]);
+        for src in [SrcRef::Stock, SrcRef::Entity("boss".into()), pick] {
+            for (marked, cleared) in [(None, None), (Some(0.015), Some(0.015)), (Some(UNKNOWN_MM), None)] {
+                for (cut, stale) in [(10.0, true), (11.0, cleared.is_some()), (11.02, false)] {
+                    let p = face(cut, None);
+                    let stamp = || current_stamp(&w, "EM8", &src, &p, "Op", None).expect("digest");
+                    set(&w, &boss, Some(UNKNOWN_MM));
+                    set(&w, &stock, marked);
+                    let before = stamp();
+                    assert_eq!(salted_on(&w, &src, &p), stale, "marked: {src:?}, stock {marked:?}, cut {cut}");
+                    set(&w, &boss, None);
+                    set(&w, &stock, cleared);
+                    assert_eq!(before, stamp(), "{src:?}, stock {marked:?}, cut {cut}");
+                    assert_eq!(salted_on(&w, &src, &p), stale, "cleared: {src:?}, stock {marked:?}, cut {cut}");
+                }
+            }
+        }
+    }
+
     /// A side plane reads the block's own height along the tool: 50 mm of
     /// block over the plane at Y -25, whatever the world Z of the top.
     #[test]

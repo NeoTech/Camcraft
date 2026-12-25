@@ -124,6 +124,8 @@ struct Job<'a> {
     stack: Stack,
     y: f64,
     hop: f64,
+    /// The recorded chord of the part.
+    chord: Option<f64>,
 }
 
 /// The findings of the drill, its hole-to-hole rapid, and what the post says.
@@ -139,7 +141,7 @@ fn run(job: &Job) -> (Vec<Warning>, usize, Result<(), String>) {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     let half = job.dx / 2.0;
-    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-half, -20.0, 0.0), Point3::new(half, 20.0, 6.0))));
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-half, -20.0, 0.0), Point3::new(half, 20.0, 6.0))).with_fidelity(job.chord));
     let mut add = |name: &str, tool: &str, src: SrcRef, params: OpParams| {
         history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
         history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
@@ -171,7 +173,7 @@ fn posts(what: &str, job: &Job) {
 
 /// The issue's job: both wells ahead, a 6 mm drill.
 fn issue(stack: Stack, y: f64, hop: f64) -> Job<'static> {
-    Job { dx: 100.0, ahead: &WELLS, cutter: 6.0, stack, y, hop }
+    Job { dx: 100.0, ahead: &WELLS, cutter: 6.0, stack, y, hop, chord: None }
 }
 
 #[test]
@@ -190,6 +192,21 @@ fn a_hop_that_clears_the_block_posts() {
         posts(&format!("{name} clear of the block"), &issue(stack, 30.5, 12.0));
     }
     posts("a narrow stack beside the block", &issue(NARROW, 24.0, 12.0));
+}
+
+/// The post refuses a part of unknown fidelity by name until a person vouches
+/// for it, and the vouch does not judge the path again. So the path holds the
+/// finding of an exact part: the hit is named, and a clear hop has none.
+#[test]
+fn a_part_of_unknown_fidelity_gets_the_finding_of_an_exact_one() {
+    let unknown = |y: f64, hop: f64| Job { chord: Some(camcraft_app::model_fidelity::UNKNOWN_MM), ..issue(HOLDER, y, hop) };
+    let (warns, link, _) = run(&unknown(24.0, 12.0));
+    assert_eq!(warns, vec![Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }]);
+    for (y, hop) in [(24.0, 31.0), (30.5, 12.0)] {
+        let (warns, _, posted) = run(&unknown(y, hop));
+        assert_eq!(warns, vec![], "Y{y}, Retract Z{hop}");
+        assert!(posted.is_err(), "the post still refuses the part");
+    }
 }
 
 /// With nothing ahead there is no grid of the program ahead: the raw stock's

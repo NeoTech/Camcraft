@@ -18,14 +18,19 @@ use super::material::FOOTPRINT_SAMPLES;
 /// none, on the grid of this setup's own cuts over the stock that entered
 /// it uncut (#7236). With neither, and in a 3+2 plane's frame (`prior` is
 /// `None`), the raw stock stands, as for the cutter's own rapid law.
+///
+/// `excess` is `material::judged_excess`, the number that `stamp_9001` reads:
+/// the mark of an unknown chord is not in it. As a number the mark would put
+/// each holder through the block, and a vouch does not judge the path again.
 pub(super) fn judge(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
-    (stock, known): (Option<&[Triangle]>, bool),
+    (stock, known, excess): (Option<&[Triangle]>, bool, f64),
     prior: Option<&mut PriorCell>,
     warns: &mut Vec<Warning>,
 ) {
+    let cx = &VerifyContext { model_excess: excess, ..cx.clone() };
     let solid = stock.filter(|_| known);
     let suspects = verify::rapid_stack_suspects(path, cx, solid);
     if suspects.is_empty() {

@@ -8,6 +8,12 @@
   ends of the trace are read.
 - The stale rule (`stamp_9001`) lowers the tip by the excess of a coarse model,
   the larger one of the source and the stock, as generate does.
+- The mark of a mesh of unknown fidelity is not a number for the stale rule or
+  for the law. The two read one function, `material::judged_excess`, and it
+  leaves the mark out for each entity. The post refuses such a mesh by name. A
+  vouch or a fresh import clears the mark with no change of the path, so the
+  operation must keep its stamp, and its path must hold the finding of an exact
+  mesh. A known chord stays in the excess, and it is in the stamp itself.
 - The stale rule starts at the first shank or holder band that is wider than the
   cutter, as the law does, and not at the end of the flutes. The Thread of the
   shipped example `2d/hole-work` read Stale for a shank that the law never
@@ -25,8 +31,16 @@ millimetre. The stale rule kept a saved verdict in a band as wide as the excess
 (at most 0.015 mm). In the carried setup a holder went through the wall of the
 declared block with no finding.
 
+The mark is stored as a chord of 1e12 mm. Read as a number, it made each
+operation on such a mesh Stale after the vouch, and it put each wide holder
+through the block at each rapid.
+
 **Dropped.**
 
+- `VerifyContext::band_growth` for the law: it gives no growth for some known
+  chords too, and this law must stay as strict as it is for those.
+- A filter in `stamp_9001::write` alone: a different stamp that calls
+  `stamp_9001::applies` would keep the fault.
 - A larger radius of the band: it can refuse a holder that is clear.
 - A fixed 0.015 mm in the stale rule: it makes exact projects stale for no
   reason.
