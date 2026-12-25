@@ -37,9 +37,13 @@ fn hop(y: f64, z: f64) -> Move {
 
 /// The findings on `moves` over the block, with `prior` ahead of them.
 fn judged(moves: Vec<Move>, mode: Mode, solid_known: bool, prior: Option<&Dexel>) -> Vec<Warning> {
+    judged_with(&TOOL, moves, mode, solid_known, prior)
+}
+
+fn judged_with(tool: &ToolGeom, moves: Vec<Move>, mode: Mode, solid_known: bool, prior: Option<&Dexel>) -> Vec<Warning> {
     let (solid, outline) = block();
     let path = Toolpath::new(moves);
-    let cx = VerifyContext { stock: Some(&outline), tool: &TOOL, mode, stock_top_z: 30.0, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
+    let cx = VerifyContext { stock: Some(&outline), tool, mode, stock_top_z: 30.0, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
     let facets = solid_known.then_some(&solid.facets[..]);
     let columns = prior.map(Columns::of_grid);
     let stock = StandingStock { solid: facets, outline: Some(&outline), prior: columns.as_ref() };
@@ -137,5 +141,19 @@ fn feeds_vertical_and_leaning_rapids_and_other_laws_modes_are_not_read() {
     }
     for mode in [Mode::Undercut, Mode::Radial, Mode::Rotary, Mode::Revolve] {
         assert_eq!(judged(vec![hop(24.0, 12.0)], mode, true, None), vec![], "{mode:?}");
+    }
+}
+
+/// #9059: a nose radius alone does not make a turned path. A boring bar on a
+/// mill is read; a ride on the nose centre (`Envelope`) is not.
+#[test]
+fn a_boring_bar_with_a_nose_radius_is_read_and_a_turning_ride_is_not() {
+    for nose_radius in [0.0, 0.4, 2.0] {
+        let bar = ToolGeom { nose_radius, ..TOOL };
+        for (mode, named) in [(Mode::Boundary, true), (Mode::Area, true), (Mode::Envelope, nose_radius == 0.0), (Mode::Revolve, false)] {
+            let expected = if named { hit(0) } else { vec![] };
+            assert_eq!(judged_with(&bar, vec![hop(24.0, 12.0)], mode, true, None), expected, "{mode:?}, nose {nose_radius}");
+            assert_eq!(judged_with(&bar, vec![hop(30.1, 12.0)], mode, true, None), vec![], "clear, {mode:?}, nose {nose_radius}");
+        }
     }
 }

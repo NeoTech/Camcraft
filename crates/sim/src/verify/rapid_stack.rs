@@ -28,7 +28,10 @@
 //! number that is not finite, and a capsule over more than [`MAX_CELLS`]
 //! cells, prove nothing: the rapid is named. Not read here: a leaning rapid
 //! ([`super::rapids_posed`]), a rapid with no travel in XY, and the modes
-//! whose bands other laws own (undercut, radial, rotary, turning).
+//! whose bands other laws own (undercut, radial, rotary, turning). A turning
+//! path that rides on the centre of its nose is one of those: its mode is
+//! `Envelope` or `Revolve`. A boring bar keeps its nose radius on a mill too,
+//! where its path is the tip's, and it is read as each other tool (#9059).
 
 use super::laws::dist2_seg;
 use super::prior_traverse::{wide_bands, WideBand};
@@ -73,9 +76,9 @@ fn trace(m: &Move, z_tol: f64) -> Option<(Point2, Point2, f64)> {
 /// grown by the model excess and less the gouge tolerance, as law (d)
 /// reads the cutter's disc. None in a mode whose bands other laws own.
 fn bands(cx: &VerifyContext) -> Vec<WideBand> {
-    if matches!(cx.mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve)
-        || (cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0)
-    {
+    // The mode says that the path is a turned one, not the nose alone (#9059).
+    let nose_centre = cx.mode == Mode::Envelope && cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0;
+    if nose_centre || matches!(cx.mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
         return Vec::new();
     }
     wide_bands(cx.tool, cx.cutter, cx.model_excess).into_iter().map(|(above, r)| (above, r - cx.gouge_tol)).collect()

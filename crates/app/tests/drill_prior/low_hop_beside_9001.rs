@@ -26,21 +26,21 @@ use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::Warning;
 
 /// The stack over the 8 mm flute: (shank diameter, shank length, holder diameter).
-type Stack = (f64, f64, f64);
-const HOLDER: Stack = (6.0, 4.0, 20.0);
+pub(super) type Stack = (f64, f64, f64);
+pub(super) const HOLDER: Stack = (6.0, 4.0, 20.0);
 const SHANK: Stack = (12.0, 30.0, 12.0);
 const NARROW: Stack = (6.0, 30.0, 6.0);
 
 /// The two wells, and the wall between them.
-const WELLS: [(&str, f64, f64); 2] = [("Slot1", -30.0, 26.0), ("Slot2", 30.0, 26.0)];
+pub(super) const WELLS: [(&str, f64, f64); 2] = [("Slot1", -30.0, 26.0), ("Slot2", 30.0, 26.0)];
 const WALL: (&str, f64, f64) = ("Slot3", 0.0, 40.0);
 
-fn catalog_tool(name: &str) -> Tool {
+pub(super) fn catalog_tool(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
 }
 
 /// A channel along Y at `x`, from Y 0 out over the edge at Y 20, down to Z 10.
-fn slot(x: f64, width: f64) -> OpParams {
+pub(super) fn slot(x: f64, width: f64) -> OpParams {
     OpParams::Slot {
         links: camcraft_app::links::Links::PLANAR,
         a: Point2::new(x, 0.0),
@@ -68,7 +68,7 @@ fn slot(x: f64, width: f64) -> OpParams {
     }
 }
 
-fn drill(y: f64, hop: f64, radius: f64) -> OpParams {
+pub(super) fn drill(y: f64, hop: f64, radius: f64) -> OpParams {
     let hole = |x: f64| Hole { xy: Point2::new(x, y), radius, entry_z: 10.0, floor_z: 8.0, through: false, stepped: false };
     OpParams::Drill {
         clearance_z: Height::fixed(55.0),

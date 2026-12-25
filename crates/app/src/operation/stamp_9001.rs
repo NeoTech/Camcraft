@@ -20,7 +20,7 @@ use crate::geometry::Point3;
 use crate::verify::Mode;
 
 /// Whether this op can hold a rapid that #9001 judges.
-fn applies(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
+pub(super) fn applies(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
     if matches!(params.kind().info().mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
         return false;
     }
