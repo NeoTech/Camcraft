@@ -92,6 +92,23 @@ fn a_tip_beside_the_block_is_read_too() {
     assert_eq!(one(beside(-60.0, -45.0), 50.0), vec![], "leaning away from it");
 }
 
+/// Without a solid the outline says where the raw stock stands, to its cap.
+#[test]
+fn without_a_solid_the_outline_bounds_the_block() {
+    let (_, outline) = block();
+    let t = tool(50.0);
+    let named = |toward: f64| {
+        let path = Toolpath::new(vec![go(MoveKind::Rapid, (-20.0, -60.0, 10.0), (20.0, -60.0, 10.0), lean(toward))]);
+        let cx = VerifyContext { region: &outline, tool: &t, mode: Mode::Boundary, stock_top_z: 30.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
+        let stock = StandingStock { solid: None, outline: Some(&outline), prior: None };
+        let mut w = Vec::new();
+        leaning_stack_hits(&path, &cx, &[], &leaning_stack_suspects(&path, &cx), &stock, &mut w);
+        w
+    };
+    assert_eq!(named(45.0), hit(0), "leaning over the block");
+    assert_eq!(named(-45.0), vec![], "leaning away from it");
+}
+
 #[test]
 fn what_the_program_ahead_cut_is_air() {
     let rapid = || vec![hop(31.0, lean(45.0))];
