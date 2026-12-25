@@ -1,4 +1,4 @@
-//! B6: choose a project tool or a separate library copy when a name is shared.
+//! Choose a project tool or a separate library copy when a name is shared.
 //! Provenance: our own tool records and flow v2 sections 2.2 and 2.5.
 
 use camcraft_app::commands::{AddTool, HolderPick};

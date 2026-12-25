@@ -40,9 +40,16 @@ impl State {
         }
     }
 
+    /// Choose a tool for `to` in the library. A window that is open with edits
+    /// is left as by each other way out: they are applied, or the window stays
+    /// and says why (`tool_library_dialog::leave`).
+    pub(crate) fn choose_tool_for(&mut self, to: ToolUse) {
+        crate::egui_app::tool_library_dialog::leave::choose(self, to);
+    }
+
     /// Open the tool library on its Library page for `to`, with the check
     /// "Fits" on and the cursor in the search field.
-    pub(crate) fn choose_tool_for(&mut self, to: ToolUse) {
+    pub(crate) fn open_library_for(&mut self, to: ToolUse) {
         self.close_tool_library();
         self.open_tool_library();
         self.close_tool_in_library();

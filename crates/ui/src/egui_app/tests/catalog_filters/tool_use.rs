@@ -21,6 +21,9 @@ use crate::state::{CommandKind, ToolSource, ToolUse, UiTarget};
 
 type H = Harness<'static, ShellUi>;
 
+#[path = "tool_use_ways.rs"]
+mod ways;
+
 fn kind(ty: OpType) -> usize {
     KindInfo::ALL.iter().position(|k| k.ty == ty).expect("a kind of the table")
 }
@@ -41,7 +44,10 @@ fn press(h: &mut H, label: &str) {
 
 /// The seeded operation's page, with the library opened from its Tool field.
 fn from_the_page() -> H {
-    let mut h = shell_harness();
+    choose_on_the_page(shell_harness())
+}
+
+fn choose_on_the_page(mut h: H) -> H {
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
     h.run_steps(3);
     // #5502: the Tool group is folded on the first show.
@@ -152,7 +158,7 @@ fn a_refused_operation_leaves_no_tool() {
 }
 
 #[test]
-fn libs_red_b6_same_name_needs_a_choice() {
+fn two_tools_of_one_name_need_a_choice() {
     let mut h = from_the_page();
     let name = "EM-0600-4FL";
     let st = &mut h.state_mut().state;
