@@ -741,3 +741,40 @@ transfer would post a program with a chuck that does not close on the piece.
 field (the user would then confirm also an uncut bar whose diameter is exact).
 
 **Pinned by** `crates/app/tests/turning/transfer_seat.rs`.
+
+## 24. A hand-over that the machine cannot do is refused (pre-read of #7357)
+
+**Chosen:** a transfer is judged by its place in the program, not only by its own fields
+(`transfer_order.rs`). Each refusal names the transfer and the setup, and says what to change.
+
+| Refused | Read by |
+|---|---|
+| The receiving setup stands ahead of the giving one, or another setup runs between them | door and program gate |
+| No part-off cut, and an operation of the giving setup follows the transfer | door and program gate |
+| The pick-off Z and the withdraw Z are the same | program gate |
+| The receiving spindle still holds the part of an earlier transfer without `unload` | program gate |
+| The receiving setup has work in it and starts from its own stock | program gate |
+
+The last three are read by the gate only: a new transfer starts with both Z at 0, and the stock
+of a setup can follow a transfer only when the transfer is made. The door would refuse the edit
+that cures them.
+
+**The posted words** follow the spindle that the section runs on:
+
+- A section that names no spindle runs on the first one, and gets the words of that spindle.
+- A script that does not declare `subSpindleZ` is refused for a machine whose first spindle
+  states its own `spindle_words`: it would write the plain M03, which can start the other spindle.
+- C-axis live-tool work on another spindle than the first is refused. The machine file states one
+  set of C-axis words and does not say for which spindle.
+- `unload` stops the receiving spindle before its chuck opens. Without a stop word it is refused.
+- The limit of the work spindle on the rpm is judged at the section, where the spindle is known.
+
+**The pick-off is stated, not proved.** The machine file does not say where the face of the
+receiving chuck stands, so nothing ties the pick-off Z to the grip length. The program says so
+ahead of the move: `CHECK PICK-OFF <axis><z> AT THE MACHINE - NOT VERIFIED AGAINST GRIP <length>`.
+
+**Dropped:** a refusal of each transfer until the machine file states the chuck face (no transfer
+could be posted), and a silent pass (the operator would not know that the grip is not checked).
+
+**Pinned by** `crates/app/tests/turning/transfer_preread.rs`, `transfer_order.rs` and
+`crates/post/tests/script_dialects/lathe_sub_preread.rs`.
