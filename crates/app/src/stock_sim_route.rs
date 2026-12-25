@@ -55,25 +55,35 @@ pub(crate) fn route(world: &World, frame: Option<&str>, to: Option<&str>) -> Vec
     way.unwrap_or_else(|| vec![name.to_owned()]).into_iter().map(Some).collect()
 }
 
-/// Each setup from the real block on, when the copy in `name` is old. A copy
-/// that nobody edited, in the same hold, is no block of its own (#8790): it is
-/// left out where the next setup gets its stock in the same way without it.
+/// Each setup from the real block on, when the copy in `name` is old.
 fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
     let origin = old_copy::real_block(world, name)?;
     let names = crate::setup::names(world);
     let at = |name: &str| names.iter().position(|n| n == name);
     let (a, b) = at(&origin).zip(at(name)).filter(|(a, b)| a < b)?;
-    let mut way = vec![origin];
-    for i in a + 1..=b {
-        let left_out = i < b
-            && !setup_stock::has_declared_stock(world, Some(&names[i]))
-            && kind(world, &names[i - 1], &names[i]) == Kind::Clip
-            && way.last().is_some_and(|last| kind(world, last, &names[i + 1]) == kind(world, &names[i], &names[i + 1]));
+    let mut way = each(world, &names[a..=b]);
+    way.insert(0, origin);
+    Some(way)
+}
+
+/// Each setup of `names` after the first one. A copy that nobody edited, in the
+/// same hold on the same machine, is no block of its own (#8790). It is left out
+/// where the next setup gets its stock in the same way without it.
+fn each(world: &World, names: &[String]) -> Vec<String> {
+    let mut way: Vec<String> = Vec::new();
+    for i in 1..names.len() {
+        let last = way.last().unwrap_or(&names[0]);
+        let left_out = names.get(i + 1).is_some_and(|next| {
+            !setup_stock::has_declared_stock(world, Some(&names[i]))
+                && kind(world, &names[i - 1], &names[i]) == Kind::Clip
+                && super::carry::one_machine(world, last, &names[i]).is_ok()
+                && kind(world, last, next) == kind(world, &names[i], next)
+        });
         if !left_out {
             way.push(names[i].clone());
         }
     }
-    Some(way)
+    way
 }
 
 /// Each setup after `from`, when the one step from `from` to `name` gives a
@@ -96,5 +106,5 @@ fn between(world: &World, from: &str, name: &str) -> Option<Vec<String>> {
         (Kind::Carry, Kind::Clip) => old_copy::is_old(world, name),
         _ => true,
     };
-    (own_stock_between || last_differs()).then(|| names[a + 1..=b].to_vec())
+    (own_stock_between || last_differs()).then(|| each(world, &names[a..=b]))
 }

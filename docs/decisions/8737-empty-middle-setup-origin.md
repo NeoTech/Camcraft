@@ -385,9 +385,12 @@ other, so they cannot name two blocks:
 - **The start.** When the copy in the first setup of the program is old, the
   simulation starts on the block that the heights stand on
   (`carried_origin`). It went back only while each setup carries, so it
-  stopped at an old copy in the hold of the setup before. An unedited copy in
-  the same hold is left out of the way where the next setup gets its stock in
-  the same way without it. So the copy does not clip a block that grew in Z.
+  stopped at an old copy in the hold of the setup before.
+- **An old copy clips nothing.** An unedited copy in the same hold, on the same
+  machine and with no operation, is left out of the way where the next setup
+  gets its stock in the same way without it. Before, the simulation clipped a
+  block that grew from 26 to 30 mm to the copy: 14400 mm3 of real stock were
+  not in it.
 - **The stop.** "Its own stock" in a different hold is a new block for the
   simulation, also when it is an unedited copy. The walk of the heights stops
   there too. It steps over a copy only in the hold of the setup before.
@@ -413,6 +416,6 @@ table compares them strictly. The class of #8844 stays.
 - *A second list of steps in the walk of the heights*: two lists differ after
   the next change. That was the cause of the rounds before.
 
-**What it would cost to change later.** `from_the_start` and `is_old` under
+**What it would cost to change later.** `from_the_start`, `each` and `is_old` under
 `stock_sim_route.rs`, and one condition in `carried_origin::walk`. The pins are
-the pair table and the last three tests of `setup_stock_set_block.rs`.
+the pair table and the last four tests of `setup_stock_set_block.rs`.

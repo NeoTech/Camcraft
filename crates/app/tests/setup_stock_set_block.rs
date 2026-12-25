@@ -255,3 +255,22 @@ fn a_machine_change_in_an_empty_setup_between_is_refused_by_both_reads() {
     assert!(why.contains("the setups are on different machines"), "{why}");
     assert!(setup_stock::effective_stock_aabb(&world, Some("Setup3")).is_none(), "the heights refuse too");
 }
+
+/// An old copy in Setup2 is left out of the way only on the machine of Setup1.
+/// On another one the two reads refuse the machine change by name.
+#[test]
+fn an_old_copy_on_another_machine_is_not_left_out() {
+    let (world, mut h) = document();
+    add_setup(&world, &mut h, "Setup1", None, false);
+    block(&world, &mut h, -2.0, 26.0);
+    cut(&world, &mut h, "Face1", Height::fixed(30.0), Height::fixed(16.0));
+    add_setup(&world, &mut h, "Setup2", Some("Setup1"), false);
+    add_setup(&world, &mut h, "Setup3", Some("Setup2"), true);
+    add_setup(&world, &mut h, "Setup4", None, false);
+    grow_setup1(&world, &mut h, 26.0);
+    both_read(&world, "Setup4", "Setup1", [-35.0, 55.0]);
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "VMC 3-axis").expect("machine"));
+    let why = setup_stock::incoming(&world, "Setup4").expect_err("the simulation refuses");
+    assert!(why.contains("the setups are on different machines"), "{why}");
+    assert!(setup_stock::effective_stock_aabb(&world, Some("Setup4")).is_none(), "the heights refuse too");
+}
