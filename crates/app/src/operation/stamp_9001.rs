@@ -1,9 +1,9 @@
 //! The scoped salt of #9001 and #9049. The shank and the holder on a lateral rapid are
 //! now read against the standing stock. A cache made before can hold such a
-//! rapid with a clean verdict, so it reads Stale once and cannot post. A shank
-//! or a holder starts over the flutes. So an op whose lowest tip height plus
-//! the flute length is at or over the stock top never had one in question, and
-//! it keeps its stamp. The lowest tip height is the lower plane of an upright
+//! rapid with a clean verdict, so it reads Stale once and cannot post. The law
+//! reads only a shank or a holder that is wider than the cutter. So an op whose
+//! first such band is at or over the stock top at the lowest tip height never
+//! had one in question, and it keeps its stamp. The lowest tip height is the lower plane of an upright
 //! Drill's rapids, the bottom of each other kind, and the bottom of the stock
 //! where a kind states none. A fine bore shifts off the wall by a rapid at the
 //! bottom of its hole, so it is always salted. A 3+2 op is measured along its tool axis, as
@@ -26,11 +26,24 @@ fn applies(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, pa
     if matches!(params.kind().info().mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
         return false;
     }
-    let flute = crate::model::find_by_name(world, tool_name).and_then(|e| crate::model::tool_of(world, &e)).map(|t| t.flute_len);
-    let reach = flute.zip(lowest_and_top(world, setup, src, params));
+    let reach = first_wide(world, tool_name).zip(lowest_and_top(world, setup, src, params));
     // A number that is not finite proves nothing: salted.
     let excess = super::material::judged_excess(world, setup, src).max(0.0);
-    !reach.is_some_and(|(flute, (low, top))| low - excess + flute >= top)
+    !reach.is_some_and(|(above, (low, top))| low - excess + above >= top)
+}
+
+/// How far over the tip the first shank or holder band starts that is wider
+/// than the cutter, as the law reads it; infinite when the tool has none. A
+/// tool with a drawn neck or body is read from the end of its flutes, under
+/// which no band starts. `None`: a height that is no number.
+fn first_wide(world: &World, tool_name: &str) -> Option<f64> {
+    let entity = crate::model::find_by_name(world, tool_name)?;
+    let tool = crate::model::tool_of(world, &entity)?;
+    if !crate::tool_cutter::neck_of(world, &entity, &tool).is_empty() || crate::tool_body::body_of(world, &entity).is_some() {
+        return Some(tool.flute_len);
+    }
+    let bands = crate::verify::wide_bands(&tool.geom(), None, 0.0);
+    bands.iter().all(|(above, _)| above.is_finite()).then(|| bands.iter().map(|&(above, _)| above).fold(f64::INFINITY, f64::min))
 }
 
 /// The lowest height that a rapid's tip can have, and the highest that the
@@ -98,12 +111,17 @@ mod tests {
     use crate::schema::Location;
     use crate::stock::StockShape;
 
-    /// A 30 mm block and an 8 mm end mill with a flute of `flute` mm.
+    /// A 30 mm block and an 8 mm end mill with a flute of `flute` mm and a
+    /// 10 mm shank.
     fn world(flute: f64) -> World {
+        world_with(flute, 10.0, 40.0)
+    }
+
+    fn world_with(flute: f64, shank_d: f64, shank_len: f64) -> World {
         let world = crate::world::new_world();
         let mut h = History::default();
         let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("end mill");
-        h.execute(&world, AddTool::new(&world, "EM8", crate::tools::Tool { flute_len: flute, ..mill }).expect("tool"));
+        h.execute(&world, AddTool::new(&world, "EM8", crate::tools::Tool { flute_len: flute, shank_d, shank_len, ..mill }).expect("tool"));
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 50.0, dz: 30.0 }, Location::default()).expect("stock"));
         world
     }
@@ -148,6 +166,16 @@ mod tests {
         assert!(salted(&w, &drill(10.0, None)), "a Clearance in the stock: stale");
         assert!(salted(&w, &face(10.0, None)), "a cut deeper than the flutes: stale");
         assert!(!salted(&w, &face(11.0, None)), "a cut as deep as the flutes: kept");
+    }
+
+    /// A shank no wider than the cutter is under the cutter's own reading: the
+    /// holder over it decides, as in the law.
+    #[test]
+    fn a_shank_as_thin_as_the_cutter_leaves_the_holder_to_decide() {
+        let thin = |shank_len: f64| world_with(5.0, 8.0, shank_len);
+        assert!(salted(&thin(14.0), &face(10.0, None)), "the holder starts at Z29: stale");
+        assert!(!salted(&thin(15.0), &face(10.0, None)), "the holder starts at the top: kept");
+        assert!(salted(&world_with(5.0, 8.1, 40.0), &face(10.0, None)), "a wider shank at Z15: stale");
     }
 
     /// A fine bore's shift is a rapid at the bottom of the hole: a Retract over

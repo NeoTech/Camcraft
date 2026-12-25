@@ -8,6 +8,10 @@
   ends of the trace are read.
 - The stale rule (`stamp_9001`) lowers the tip by the excess of a coarse model,
   the larger one of the source and the stock, as generate does.
+- The stale rule starts at the first shank or holder band that is wider than the
+  cutter, as the law does, and not at the end of the flutes. The Thread of the
+  shipped example `2d/hole-work` read Stale for a shank that the law never
+  reads. A tool with a drawn neck or body still starts at the end of its flutes.
 - A fine bore always reads Stale one time. Its shift off the wall is a rapid at
   the bottom of the hole, so its Retract does not bound it.
 - A setup that carries its stock and declares a higher block reads the raw
