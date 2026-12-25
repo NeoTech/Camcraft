@@ -22,11 +22,33 @@ fn loc(pos: [f64; 3], rot: [f64; 4]) -> Location {
     Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot }
 }
 
+fn require_setup(world: &flecs_ecs::prelude::World, expected: Option<&str>, op: &str) -> Result<(), String> {
+    let actual = crate::setup::active(world);
+    if actual.as_deref() == expected {
+        return Ok(());
+    }
+    match (expected, actual.as_deref()) {
+        (Some(want), Some(have)) => Err(format!(
+            "{op} names setup '{want}', but the active setup it would change is '{have}'"
+        )),
+        (Some(want), None) => Err(format!(
+            "{op} names setup '{want}', but the document has no setups"
+        )),
+        (None, Some(have)) => Err(format!(
+            "{op} names no setup, but the active setup it would change is '{have}'"
+        )),
+        (None, None) => Ok(()),
+    }
+}
+
 /// Apply one [`Request`] to `session`.
 ///
 /// Returns `Ok(true)` when the document changed, `Ok(false)` for a no-op
 /// (`Undo`/`Redo` with an empty stack), or `Err(reason)` on validation or undo refusal.
 pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, String> {
+    if let Some(expected) = request.target_setup() {
+        require_setup(session.world(), expected, request.name())?;
+    }
     let err = |e: CommandError| e.to_string();
     match request {
         Request::Undo {} => session.try_undo().map_err(str::to_owned),
@@ -36,28 +58,28 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetStockBox { dx, dy, dz, pos, rot } => {
+        Request::SetStockBox { setup: _, dx, dy, dz, pos, rot } => {
             let cmd = SetStock::new(session.world(), StockShape::Box { dx: *dx, dy: *dy, dz: *dz }, loc(*pos, *rot)).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetStockCylinder { diameter, height, pos, rot } => {
+        Request::SetStockCylinder { setup: _, diameter, height, pos, rot } => {
             let cmd = SetStock::new(session.world(), StockShape::Cylinder { diameter: *diameter, height: *height }, loc(*pos, *rot)).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetStockFromModel { source } => {
+        Request::SetStockFromModel { setup: _, source } => {
             // `SetStock` reads the default location as "on the model".
             let cmd = SetStock::new(session.world(), StockShape::FromModel { source: source.clone() }, Location::default()).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetRawStockOnly { raw_only } => {
+        Request::SetRawStockOnly { setup: _, raw_only } => {
             let cmd = SetStockSourceOnly::new(session.world(), *raw_only).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetStockMaterial { material } => {
+        Request::SetStockMaterial { setup: _, material } => {
             let parsed = match material.as_deref() {
                 None => None,
                 Some(word) => Some(WorkMaterial::from_word(word).ok_or_else(|| format!("unknown work material '{word}'"))?),
@@ -66,12 +88,12 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetWcs { pos, rot } => {
+        Request::SetWcs { setup: _, pos, rot } => {
             let cmd = SetWcsOrigin::new(session.world(), loc(*pos, *rot)).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetWcsFlip { flip } => {
+        Request::SetWcsFlip { setup: _, flip } => {
             let cmd = SetWcsFlip::for_setup(session.world(), None, *flip).map_err(err)?;
             session.execute(cmd);
             Ok(true)
@@ -107,7 +129,7 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             Ok(true)
         }
         Request::DeleteEntity { name } => {
-            let cmd = DeleteEntity::new(session.world(), name).map_err(err)?;
+            let cmd = DeleteEntity::unreferenced(session.world(), name).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
@@ -126,7 +148,7 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetSheetJob { job } => {
+        Request::SetSheetJob { setup: _, job } => {
             let cmd = match job {
                 Some(j) => SetSheetJob::new(session.world(), *j),
                 None => SetSheetJob::clear(session.world()),
@@ -157,7 +179,7 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             session.execute(cmd);
             Ok(true)
         }
-        Request::FaceToSize { name, tool, stock, top_z, final_z, stepdown, stepover, climb, feed, plunge_feed } => {
+        Request::FaceToSize { setup: _, name, tool, stock, top_z, final_z, stepdown, stepover, climb, feed, plunge_feed } => {
             let spec = FaceToSizeSpec::new(name.clone(), tool.clone(), *stock, *top_z, *final_z, *stepdown, *stepover, *climb, *feed, *plunge_feed);
             let cmd = FaceToSize::new(session.world(), &spec).map_err(err)?;
             session.execute(cmd);

@@ -36,8 +36,9 @@ The test `crates/app/tests/view_prefs/v2_parity.rs` (binary
 `files_u_to_w`) reads this file. It fails when:
 
 - a field of `OpParams::Contour`, `OpParams::Pocket`,
-  `OpParams::Adaptive2D` or `OpParams::Offset2D` (`crates/app/src/operation/types/params.rs`) has
-  no row, or a row names no field. A new field of one of these four
+  `OpParams::Adaptive2D`, `OpParams::Offset2D` or `OpParams::TrochoidalSlot`
+  (`crates/app/src/operation/types/params.rs`) has
+  no row, or a row names no field. A new field of one of these five
   variants does not compile until its author names it in the test, and
   then it needs a row here;
 - a row of the 2D Contour job inputs is missing or new: the test keeps
@@ -198,7 +199,9 @@ old planner's fallback to offset rings is #7377.
 
 V2 plans one closed outline without islands with the offset rings of the 2D
 Pocket, a helix entry and a finish lap (#4884). Each option that it does not
-plan is refused by name, in the name of 2D Offset.
+plan is refused by name, in the name of 2D Offset. An outline with a sharp
+inside corner (a rectangle) is refused by the kernel stages, as for the 2D
+Pocket.
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
@@ -263,7 +266,36 @@ All parameters: not wired. Kind issue #4896.
 
 ## Trochoidal slot
 
-All parameters: not wired. Kind issue #4897.
+V2 plans one straight slot from its end `a`: a helix, the strokes along the
+slot, one climb lap on the walls (#4897). The contact angle, the walls and the
+floor are read off the moves. Each option that it does not plan is refused by
+name.
+
+| Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
+|---|---|---|---|---|---|
+| `a` | yes | planned | the end where the cut starts | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
+| `b` | yes | planned | the other end of the straight slot | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
+| `width` | yes | partly planned | each width in which the kernel finds a turn-back; a slot not much wider than the tool is refused | `trochoid_v2_tests::what_v2_does_not_plan_is_refused_by_name` | #4897 |
+| `loop_width` | yes | refused by name | Auto only: the slot is cut to its walls | motion trochoid_v2.rs:88-90 | #4897 |
+| `step` | yes | planned | the largest forward step; smaller where the engagement limit asks for it | `trochoid_v2_tests::a_coarse_step_is_cut_to_hold_the_limit_and_the_note_says_so` | #4897 |
+| `max_engagement` | yes | planned | the limit of the measured contact angle | `trochoid_v2_tests::a_slot_is_cleared_to_its_walls_within_the_engagement_limit` | #4897 |
+| `ret` | yes | planned | Microlift and Retract | `trochoid_v2_tests::the_returns_are_lifted_by_the_user_setting` | #4897 |
+| `smoothing` | yes | ignored | the strokes round each turn by the forward step; a note of the path says so | motion trochoid_v2.rs:380-385 | #4897 |
+| `stock_to_leave` | yes | planned | stays on the walls | `trochoid_v2_tests::each_level_is_cleared_and_stock_to_leave_stays_on_the_walls` | #4897 |
+| `clearance_z` | yes | planned | the rapid plane between levels | motion trochoid_v2.rs:302 | #4897 |
+| `retract_z` | yes | planned | the plane of the hops of one level | motion trochoid_v2.rs:297 | #4897 |
+| `top_z` | yes | planned | the first level; stock over it is cut too | `planner_compare_slot::v2_trochoidal_slot_cuts_stock_over_top_of_part_and_follows_a_rotated_wcs` | #4897 |
+| `bottom_z` | yes | planned | the last level | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
+| `stepdown` | yes | planned | the level ladder | motion trochoid_v2.rs:319 | #4897 |
+| `feed` | yes | planned | the feed of the strokes and the lap | motion trochoid_v2.rs:287 | #4897 |
+| `return_feed` | yes | planned | the feed of a lifted return | motion trochoid_v2.rs:218 | #4897 |
+| `plunge_feed` | yes | planned | the feed of the helix and of each move down | motion trochoid_v2.rs:287 | #4897 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion trochoid_v2.rs:85-87 | #4897 |
+| `picks` | yes | refused by name | no start pick and no exit pick; the equal-steps ladder is planned | app v2/trochoid.rs:45-47 | #4897 |
+
+Inputs of the job that are not fields: a curved centerline, a 3+2 tilt, a DXF
+sketch, Boundary settings, 'Do not touch' items and a tool that is not a flat
+end mill are refused by name. A rotated WCS is planned.
 
 ## Slot Undercut
 

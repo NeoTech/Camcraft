@@ -196,6 +196,17 @@ pub(super) fn machine_problems(world: &World) -> Vec<String> {
     out
 }
 
+/// The default machine finding for a mount that names no machine (#8766):
+/// the post's refusal by the file's name (#2319), or `None` where the
+/// gate's machine clause already words the same cause (#2321), so that
+/// `verify` says one cause once.
+pub(super) fn default_machine_finding(world: &World, machine: &(String, Option<Machine>)) -> Option<String> {
+    posted_machine_for(machine).err().filter(|why| {
+        let raw = why.strip_prefix("post blocked - ").unwrap_or(why.as_str());
+        !machine_problems(world).iter().any(|p| p.ends_with(raw))
+    })
+}
+
 /// Post the program as one file per mount, through each mount's own
 /// post. A one-mount program writes `out_path` exactly as
 /// [`super::post_setup`] does; several mounts write

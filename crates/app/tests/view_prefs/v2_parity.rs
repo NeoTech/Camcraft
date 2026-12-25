@@ -22,7 +22,7 @@ macro_rules! fields {
 }
 
 /// The kinds whose table has one row for each field.
-fn field_kinds() -> [(OpType, &'static [&'static str]); 4] {
+fn field_kinds() -> [(OpType, &'static [&'static str]); 5] {
     [
         (
             OpType::Contour,
@@ -135,6 +135,30 @@ fn field_kinds() -> [(OpType, &'static [&'static str]); 4] {
                 picks,
             }),
         ),
+        (
+            OpType::TrochoidalSlot,
+            fields!(TrochoidalSlot {
+                a,
+                b,
+                width,
+                loop_width,
+                step,
+                max_engagement,
+                ret,
+                smoothing,
+                stock_to_leave,
+                clearance_z,
+                retract_z,
+                top_z,
+                bottom_z,
+                stepdown,
+                feed,
+                return_feed,
+                plunge_feed,
+                climb,
+                picks,
+            }),
+        ),
     ]
 }
 
@@ -166,6 +190,7 @@ fn v2_module_kind(stem: &str) -> Option<OpType> {
         "contour" => Some(OpType::Contour),
         "pocket" => Some(OpType::Pocket),
         "adaptive" | "adaptive2d" => Some(OpType::Adaptive2D),
+        "trochoid" => Some(OpType::TrochoidalSlot),
         _ => None,
     }
 }

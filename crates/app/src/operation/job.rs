@@ -290,7 +290,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let mut hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
-    super::waterline_reach::check(&tool, &op.params)?; // #8136, #8407: no post or ridge between the passes
+    super::waterline_reach::check(&tool, &op.params)?; // #8136, #8407, #8540: no post or ridge between the passes
     super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?; // #6120: lead angle, APMX, plunge, ramp angle
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.

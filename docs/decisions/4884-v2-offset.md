@@ -15,6 +15,9 @@
 - **No kernel change.** `PocketKind::Offset2d` of the kernel recipe still
   refuses by name; no caller asks it.
 - **The refusals name 2D Offset**, also those of the shared ring planner.
+- **Sharp inside corners.** An outline with a sharp inside corner (a rectangle)
+  is refused by the kernel stages, as for the 2D Pocket
+  (`7786-v2-pocket.md`).
 - **The levels start at the true stock top**, as for the 2D Pocket (#7793).
 - **Start side:** Auto only. Inside starts at the walls of the islands, and
   V2 plans no islands yet (#7791). Outside needs an entry at the outer

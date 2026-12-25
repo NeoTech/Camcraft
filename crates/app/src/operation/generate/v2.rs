@@ -10,6 +10,7 @@ use camcraft_motion::pathkernel::PlannerEngine;
 
 pub(super) mod contour;
 pub(in crate::operation) mod pocket;
+pub(in crate::operation) mod trochoid;
 
 use super::run_job::pocket_reach;
 use super::*;
@@ -42,14 +43,13 @@ impl V2Kind {
     /// (#8181); a unit test holds the two equal.
     const fn has_arm(self) -> bool {
         match self {
-            Self::Contour | Self::Pocket | Self::Adaptive2D | Self::Offset2D => true,
+            Self::Contour | Self::Pocket | Self::Adaptive2D | Self::Offset2D | Self::TrochoidalSlot => true,
             Self::Face
             | Self::Engrave
             | Self::VCarve
             | Self::Chamfer2D
             | Self::Circular
             | Self::Slot
-            | Self::TrochoidalSlot
             | Self::Trace
             | Self::SlotUndercut
             | Self::Thread
@@ -112,7 +112,8 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
         // #7774: the Contour arm of `run_job_arms` reads the engine and
         // plans with `contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
-        // #7786, #7798, #4884: so do the Pocket, Adaptive and Offset arms, with `pocket`.
+        // #7786, #7798, #4884: so do the Pocket, Adaptive and Offset arms, with `pocket`,
+        // and the Trochoidal Slot arm (#4897), with `trochoid`.
         Some(v) if v.has_arm() => run_job_arms(job),
         // A kind added to `PHASE1_KINDS` alone is refused too.
         Some(_) | None => not_yet(),

@@ -62,13 +62,13 @@ pub(super) fn all_24_samples() -> Vec<Request> {
         Request::Undo {},
         Request::Redo {},
         Request::SetUnits { unit: LengthUnit::Inches },
-        Request::SetStockBox { dx: 50.0, dy: 40.0, dz: 15.0, pos: [20.0, 15.0, 0.0], rot: IDENTITY_Q },
-        Request::SetStockCylinder { diameter: 30.0, height: 20.0, pos: [0.0, 0.0, 0.0], rot: IDENTITY_Q },
-        Request::SetStockFromModel { source: "part".into() },
-        Request::SetRawStockOnly { raw_only: true },
-        Request::SetStockMaterial { material: Some("aluminium_6061".into()) },
-        Request::SetWcs { pos: [0.0, 0.0, 15.0], rot: IDENTITY_Q },
-        Request::SetWcsFlip { flip: [false, true, false] },
+        Request::SetStockBox { setup: Some("Setup1".into()), dx: 50.0, dy: 40.0, dz: 15.0, pos: [20.0, 15.0, 0.0], rot: IDENTITY_Q },
+        Request::SetStockCylinder { setup: Some("Setup1".into()), diameter: 30.0, height: 20.0, pos: [0.0, 0.0, 0.0], rot: IDENTITY_Q },
+        Request::SetStockFromModel { setup: Some("Setup1".into()), source: "part".into() },
+        Request::SetRawStockOnly { setup: Some("Setup1".into()), raw_only: true },
+        Request::SetStockMaterial { setup: Some("Setup1".into()), material: Some("aluminium_6061".into()) },
+        Request::SetWcs { setup: Some("Setup1".into()), pos: [0.0, 0.0, 15.0], rot: IDENTITY_Q },
+        Request::SetWcsFlip { setup: Some("Setup1".into()), flip: [false, true, false] },
         Request::ClearMachine {},
         Request::LoadBuiltinMachine { name: "Haas VF-2".into() },
         Request::SetToolNumber { name: "EM-1000-4FL".into(), number: Some(7) },
@@ -79,10 +79,11 @@ pub(super) fn all_24_samples() -> Vec<Request> {
         Request::DuplicateModel { source: "part".into(), new_name: Some("part_copy".into()) },
         Request::SetSetupWorkholdingRpm { setup: "Setup1".into(), max_rpm: Some(3000.0) },
         Request::SetSetupWcsFromPivot { setup: "Setup1".into(), value: Some([1.0, 2.0, 3.0]) },
-        Request::SetSheetJob { job: Some(sample_sheet_job()) },
+        Request::SetSheetJob { setup: Some("Setup1".into()), job: Some(sample_sheet_job()) },
         Request::SetPartInSpindle { setup: "Setup1".into(), holding: Some(sample_holding()) },
         Request::SetTableStation { setup: "Setup1".into(), tool: "EM-1000-4FL".into(), station: Some(sample_station("EM-1000-4FL")) },
         Request::FaceToSize {
+            setup: Some("Setup1".into()),
             name: Some("Face1".into()),
             tool: "EM-1000-4FL".into(),
             stock: Some([50.0, 40.0, 12.0]),
@@ -101,9 +102,9 @@ pub(super) fn all_24_samples() -> Vec<Request> {
 fn request_log_round_trips_json_and_replays_to_identical_document() {
     let requests = vec![
         Request::SetUnits { unit: LengthUnit::Inches },
-        Request::SetStockBox { dx: 50.0, dy: 40.0, dz: 15.0, pos: [20.0, 15.0, 0.0], rot: IDENTITY_Q },
-        Request::SetWcs { pos: [0.0, 0.0, 15.0], rot: IDENTITY_Q },
-        Request::SetWcsFlip { flip: [false, true, false] },
+        Request::SetStockBox { setup: None, dx: 50.0, dy: 40.0, dz: 15.0, pos: [20.0, 15.0, 0.0], rot: IDENTITY_Q },
+        Request::SetWcs { setup: None, pos: [0.0, 0.0, 15.0], rot: IDENTITY_Q },
+        Request::SetWcsFlip { setup: None, flip: [false, true, false] },
         Request::SetToolNumber { name: "EM-1000-4FL".into(), number: Some(7) },
         Request::DuplicateModel { source: "part".into(), new_name: Some("part_copy".into()) },
         Request::DeleteEntity { name: "part_copy".into() },
@@ -135,7 +136,7 @@ fn request_log_round_trips_json_and_replays_to_identical_document() {
 fn invalid_request_refuses_without_moving_revision() {
     let mut s = seeded_session();
     let rev = s.revision();
-    let bad = Request::SetStockMaterial { material: Some("unobtanium".into()) };
+    let bad = Request::SetStockMaterial { setup: None, material: Some("unobtanium".into()) };
     let err = s.apply(&bad).expect_err("unknown material must refuse");
     assert!(err.contains("unobtanium"), "{err}");
     assert_eq!(s.revision(), rev);
@@ -188,15 +189,22 @@ fn all_24_variants_reject_unknown_and_missing_fields_and_accept_explicit_nulls()
 
     // Explicit nulls still deserialize for every Option<T> variant.
     let explicit_nulls = [
-        Request::SetStockMaterial { material: None },
+        Request::SetStockBox { setup: None, dx: 50.0, dy: 40.0, dz: 15.0, pos: [20.0, 15.0, 0.0], rot: IDENTITY_Q },
+        Request::SetStockCylinder { setup: None, diameter: 30.0, height: 20.0, pos: [0.0, 0.0, 0.0], rot: IDENTITY_Q },
+        Request::SetStockFromModel { setup: None, source: "part".into() },
+        Request::SetRawStockOnly { setup: None, raw_only: false },
+        Request::SetStockMaterial { setup: None, material: None },
+        Request::SetWcs { setup: None, pos: [0.0, 0.0, 15.0], rot: IDENTITY_Q },
+        Request::SetWcsFlip { setup: None, flip: [false, false, false] },
         Request::SetToolNumber { name: "EM-1000-4FL".into(), number: None },
         Request::DuplicateModel { source: "part".into(), new_name: None },
         Request::SetSetupWorkholdingRpm { setup: "Setup1".into(), max_rpm: None },
         Request::SetSetupWcsFromPivot { setup: "Setup1".into(), value: None },
-        Request::SetSheetJob { job: None },
+        Request::SetSheetJob { setup: None, job: None },
         Request::SetPartInSpindle { setup: "Setup1".into(), holding: None },
         Request::SetTableStation { setup: "Setup1".into(), tool: "EM-1000-4FL".into(), station: None },
         Request::FaceToSize {
+            setup: None,
             name: None,
             tool: "EM-1000-4FL".into(),
             stock: None,

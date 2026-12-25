@@ -145,3 +145,85 @@ fn words_of_the_gate_in_a_name_or_a_message_take_nothing_away() {
         assert!(shop_text(&raw).contains(gouge), "a gouge is always shown: {raw}");
     }
 }
+
+/// #8732: the script's own reason keeps its end. Only the engine's place and call stack go:
+/// the last brackets `(<file>.cps:<line>:<column>)` that the end of the text or a stack line follows.
+#[test]
+fn the_end_of_the_scripts_own_reason_stays() {
+    let table = [
+        ("tool 5 is not listed (see shop.cps: line 12) - use tool 6", "tool 5 is not listed (see shop.cps: line 12) - use tool 6"),
+        ("tool 5 is not listed (see shop.cps: line 12) - use tool 6 (shop.cps:12:5)", "tool 5 is not listed (see shop.cps: line 12) - use tool 6"),
+        ("set A    at least 3 mm - use tool 6", "set A    at least 3 mm - use tool 6"),
+        ("set A    at least 3 mm - use tool 6 (shop.cps:7:9)    at onCommand (shop.cps:7:9)    at main (shop.cps:30:3)", "set A    at least 3 mm - use tool 6"),
+        ("two (a.cps:1:2) words (b.cps:3:4)\n    at f (b.cps:3:4)", "two (a.cps:1:2) words"),
+        // Brackets with a file name that are not the engine's place, at the end of the text and in front of the engine's own.
+        ("tool 5 is not listed (see shop.cps: line 12)", "tool 5 is not listed (see shop.cps: line 12)"),
+        ("tool 5 is not listed (see shop.cps: line 12) (shop.cps:7:9)    at f (shop.cps:7:9)", "tool 5 is not listed (see shop.cps: line 12)"),
+        // A long text is cut at any place: in the stack, in the word "at", in the spaces, in the engine's own place.
+        ("no safe Z (a.cps:1:2)    at f (a.cps:1:2)    at g (a.c...", "no safe Z"),
+        ("no safe Z (a.cps:1:2)    at...", "no safe Z"),
+        ("no safe Z (a.cps:1:2)    a...", "no safe Z"),
+        ("no safe Z (a.cps:1:2)  ...", "no safe Z"),
+        ("no safe Z (a.cps:1:2)...", "no safe Z"),
+        ("no safe Z (a.cps:1...", "no safe Z"),
+        ("no safe Z (a.cps...", "no safe Z"),
+        // The script's own words with dots at the end stay.
+        ("set A    at least 3 mm...", "set A    at least 3 mm..."),
+        ("wait for the door (see the manual)...", "wait for the door (see the manual)..."),
+        // "at" after fewer than four spaces is the script's word, not a stack line.
+        ("see (a.cps:1:2) at work (b.cps:3:4)", "see (a.cps:1:2) at work"),
+    ];
+    for (raw, want) in table {
+        let shown = shop_text(&format!("post engine: post script: {MARK}Error: {raw}"));
+        assert_eq!(shown, format!("{MARK}{want}"), "{raw}");
+    }
+}
+
+/// What the engine writes when a script throws `msg` at a call depth of `depth`.
+fn thrown(msg: &str, depth: usize) -> String {
+    let mut script = format!("function f0() {{ throw new Error({msg:?}); }}\n");
+    for k in 1..=depth {
+        script.push_str(&format!("function f{k}() {{ f{}(); }}\n", k - 1));
+    }
+    script.push_str(&format!("f{depth}();\n"));
+    extension_of(&script).expect_err("the script refuses").shown()
+}
+
+/// A message of each length round the limit of the engine's text, so that the cut falls at each
+/// place in turn: the window never shows the engine's place or stack.
+#[test]
+fn a_text_that_the_engine_cut_shows_no_place_and_no_stack() {
+    let mut cuts = 0;
+    for n in 400..=520 {
+        let msg = "m".repeat(n);
+        for depth in [0, 2] {
+            let raw = thrown(&msg, depth);
+            let shown = shop_text(&format!("post engine: {raw}"));
+            cuts += usize::from(raw.ends_with("..."));
+            assert!(shown.starts_with(&format!("{MARK}{}", &msg[..400])), "{n}, {depth}: {shown}");
+            assert!(!shown.contains(".cps") && !shown.contains("    a"), "{n}, {depth}: {raw}");
+        }
+    }
+    assert!(cuts > 100, "the cut falls in the text: {cuts}");
+}
+
+/// #8732, as a matrix against what the real engine writes (not against `script_reason`): a script
+/// throws a known message at a call depth of 0 to 16 (from 8 on the engine's text is cut), and the window shows that message and
+/// nothing of the engine's place or stack. The messages have brackets with a file name, "at" after
+/// four spaces, and both.
+#[test]
+fn the_message_a_script_throws_is_what_the_window_shows_at_every_call_depth() {
+    let messages = [
+        "plain words",
+        "tool 5 is not listed (see shop.cps: line 12) - use tool 6",
+        "set A    at least 3 mm - use tool 6",
+        "two (a.cps:1:2) places (b.cps: line 3) and    at least this",
+    ];
+    for msg in messages {
+        for depth in [0, 1, 3, 8, 16] {
+            let raw = thrown(msg, depth);
+            assert!(raw.contains(".cps:") && (depth == 0 || raw.contains("    at ")), "the engine wrote its place: {raw}");
+            assert_eq!(shop_text(&format!("post engine: {raw}")), format!("{MARK}{msg}"), "depth {depth}: {raw}");
+        }
+    }
+}
