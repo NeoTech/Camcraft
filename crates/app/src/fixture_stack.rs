@@ -46,7 +46,7 @@ use serde::{Deserialize, Serialize};
 use crate::accessory::Accessory;
 use crate::geometry::{Aabb, Triangle};
 use crate::schema::FixtureDef;
-use crate::{fixture, model, setup, setup_align};
+use crate::{fixture, model, setup, setup_align, setup_stock};
 
 mod chain;
 mod pair;
@@ -230,10 +230,10 @@ impl Steel {
     }
 }
 
-/// The box over the fixtures of one setup: its stock, or its parts when it
-/// has no stock (#8944).
+/// The box over the fixtures of one setup: its effective stock (carried or
+/// own), or its parts when it has no stock (#8944).
 fn work_box(world: &World, declared: Option<&str>) -> Option<Aabb> {
-    model::stock_world_aabb_for(world, declared).or_else(|| setup_align::part_aabb_in(world, declared))
+    setup_stock::effective_stock_aabb(world, declared).or_else(|| setup_align::part_aabb_in(world, declared))
 }
 
 /// Run `visit` once for each distinct setup that the program cuts in.
