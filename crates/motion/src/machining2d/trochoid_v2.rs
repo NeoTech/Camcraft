@@ -2,8 +2,8 @@
 //! opening at one end of the slot, the edge-walking strokes of the kernel
 //! along the slot, each return lifted as the user set it, and one finish lap
 //! on the walls. The moves are the judge: the largest contact angle is read
-//! off a stock, and the floor and the walls are read off the area that the
-//! moves sweep. What does not hold is refused by name; the old planner is
+//! by geometry (`v2_contact`), and the floor and the walls are read off the
+//! area that the moves sweep. What does not hold is refused by name; the old planner is
 //! never called. Provenance: our own design record
 //! `docs/decisions/4897-v2-trochoidal-slot.md`; measured engagement after
 //! Otkur & Lazoglu (2007), as in `trochoid_slot`.
@@ -113,6 +113,14 @@ fn thinned(p: &[Point2], tol: f64) -> Vec<Point2> {
     p.iter().zip(keep).filter_map(|(q, k)| k.then_some(*q)).collect()
 }
 
+/// A text of the kernel in the words of this kind (review of #8936): a
+/// Trochoidal Slot is no pocket and has no strategy to choose.
+fn in_words(text: &str) -> String {
+    ["plan the narrow part with another strategy", "plan this pocket with another strategy"]
+        .iter()
+        .fold(text.to_string(), |t, hint| t.replace(hint, "use the old planner"))
+}
+
 /// The kernel's plan of one level. The kernel calls it incomplete, because
 /// it links no strokes and proves no floor: this module does the two.
 fn strokes_of(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -> Result<(TrochoidalPlan, Plan, WorkPlane), GenError> {
@@ -146,8 +154,8 @@ fn strokes_of(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -> R
     };
     let plan = match trochoidal_recipe(&recipe) {
         Ok(Verdict::Done { out, .. } | Verdict::Incomplete { out, .. }) => out,
-        Ok(Verdict::Refused(e)) => return Err(refuse(&format!("is refused: at Z{z:.3}, {e}"))),
-        Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", e.text()))),
+        Ok(Verdict::Refused(e)) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", in_words(&e.to_string())))),
+        Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", in_words(e.text())))),
     };
     let opening = flat(V2_TROCHOIDAL_SLOT, &thinned(plan.opening.pts(), PLAN_TOLERANCE))?;
     let cut = geometry(Cut::new(geometry(Curve::new(opening, None, false, 0, Family::Ring))?, None))?;
