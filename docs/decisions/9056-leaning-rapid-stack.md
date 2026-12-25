@@ -13,7 +13,7 @@
 - Each leaning rapid is read, not the lateral ones alone. A rapid straight up its
   own axis is not read: the stack goes back through the place where it stood.
 - Each multi-axis operation that is not a rotary one is stale one time
-  (`stamp_9056`).
+  (`stamp_9056`). The five-axis example is rebuilt: its NC file is the same.
 
 **Why.** Law (d) stands down where the tip is at or over the stock top. The rim
 of a leaning holder stands under the tip: 8.2 mm in the issue's first row. A band
