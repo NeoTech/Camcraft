@@ -233,7 +233,7 @@ issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716, 7858, 7861,
 id = "sim-verify-m5"
 name = "External NC playback and machine models"
 goal = "Read external G-code, check it against the toolpath and play it on the machine model."
-issues = [2219, 2222, 2223, 2225, 2221, 2591, 4126, 2587, 2588, 2589, 2220]
+issues = [2219, 2222, 2223, 2225, 2221, 2591, 4126, 2587, 2588, 2589, 2220, 9069]
 
 [[area.parked]]
 issues = [26, 586, 589, 637, 928, 896, 2622, 2630, 2631, 3534, 3370, 3371, 4125, 4127, 4128, 2227, 2228, 3013, 3014, 3017, 8500]
