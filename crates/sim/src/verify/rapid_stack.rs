@@ -1,0 +1,268 @@
+//! Law (d6), the shank and the holder on a lateral rapid (#9001) - our own reading of the shop rule "the whole tool, not the tip, must clear the work on a rapid" (machine-tool handbooks) on the verifier's rest model; no vendor material consulted.
+//!
+//! Law (d) reads a lateral rapid under the cutter's disc, and only inside
+//! the stock outline. A drill that hops beside the block has its cutter in
+//! air, and a holder or a wide shank over the edge goes through the block.
+//! This law reads each shank and holder band wider than the cutter
+//! ([`super::wide_bands`]), at its own radius and its own height, over the
+//! whole capsule that it sweeps. The rapid is read level at its low end.
+//!
+//! Two readings, and a rapid is named only when both of them find stock:
+//!
+//! 1. [`rapid_stack_suspects`]: the solid of the raw stock. A band that
+//!    rides over each facet of a closed shell under its capsule is clear,
+//!    and so is one that no facet comes near. This reading has no grid, so a
+//!    holder that passes beside the block by less than a cell is clear.
+//! 2. [`rapid_stack_hits`]: the stock that stands, cell by cell. A cell under
+//!    the capsule holds the lower of what the program ahead left and what
+//!    the cuts of this path before the rapid left. The program ahead is read
+//!    on a grid whose columns bound their whole cells from above
+//!    ([`crate::stock_sim::simulate_sure`]). With no such grid the raw stock
+//!    stands: its outline, up to its top under the capsule. The cuts of this
+//!    path are read at two points of the cell, the one nearest to the trace
+//!    and the centre, so a sliver of its own that is thinner than a cell can
+//!    pass between them.
+//!
+//! The finding is [`Warning::ShankHit`], the word of law (c) for a feed at
+//! that place. A rapid that another law named keeps that word alone. A
+//! number that is not finite, and a capsule over more than [`MAX_CELLS`]
+//! cells, prove nothing: the rapid is named. Not read here: a leaning rapid
+//! ([`super::rapids_posed`]), a rapid with no travel in XY, and the modes
+//! whose bands other laws own (undercut, radial, rotary, turning). A turning
+//! path that rides on the centre of its nose is one of those: its mode is
+//! `Envelope` or `Revolve`. A boring bar keeps its nose radius on a mill too,
+//! where its path is the tip's, and it is read as each other tool (#9059).
+
+use super::laws::dist2_seg;
+use super::prior_traverse::{wide_bands, WideBand};
+use super::rest::Rest;
+use super::stock_top::top_within;
+use super::stock_top_shell::closed_shell;
+use super::traverse_solids::top_over;
+use super::types::{Mode, VerifyContext, Warning};
+use super::upright::is_upright;
+
+use crate::cl::{Move, MoveKind, Toolpath};
+use crate::geo2d::{Point2, Region};
+use crate::geometry::Triangle;
+use crate::stock_sim::Columns;
+
+/// The most cells one band is read over; past it the rapid is named. The
+/// count is that of the box round the capsule, so a long diagonal hop of a
+/// small cutter with nothing ahead can be named for its size alone.
+const MAX_CELLS: f64 = 4_000_000.0;
+
+/// The stock that a rapid can meet, in the path's own frame.
+#[derive(Clone, Copy)]
+pub struct StandingStock<'a> {
+    /// The solid of the raw stock, `None` when its mesh proves nothing (an
+    /// unknown chord) or there is no stock.
+    pub solid: Option<&'a [Triangle]>,
+    /// The outline of the raw stock; `None` reads the context's own.
+    pub outline: Option<&'a Region>,
+    /// What the program ahead surely cut; `None` is the raw stock.
+    pub prior: Option<&'a Columns<'a>>,
+}
+
+/// The trace of `m` and the height of its low end, when this law reads it.
+fn trace(m: &Move, z_tol: f64) -> Option<(Point2, Point2, f64)> {
+    if m.kind != MoveKind::Rapid || !m.axis.is_none_or(|a| is_upright(&a)) || !(m.from.is_finite() && m.to.is_finite()) {
+        return None;
+    }
+    let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    (dx * dx + dy * dy > z_tol * z_tol).then(|| (a, b, m.from.z.min(m.to.z)))
+}
+
+/// The bands this law reads: `(bottom over the tip, radius)`, the radius
+/// grown by the model excess and less the gouge tolerance, as law (d)
+/// reads the cutter's disc. None in a mode whose bands other laws own.
+fn bands(cx: &VerifyContext) -> Vec<WideBand> {
+    // The mode says that the path is a turned one, not the nose alone (#9059).
+    let nose_centre = cx.mode == Mode::Envelope && cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0;
+    if nose_centre || matches!(cx.mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
+        return Vec::new();
+    }
+    wide_bands(cx.tool, cx.cutter, cx.model_excess).into_iter().map(|(above, r)| (above, r - cx.gouge_tol)).collect()
+}
+
+/// The rapids of `path` with a band that the solid of the raw stock does
+/// not clear (the module doc's first reading). Cheap: it reads no grid and
+/// no cut, so the caller cuts the program ahead only when a rapid is left.
+#[must_use]
+pub fn rapid_stack_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&[Triangle]>) -> Vec<usize> {
+    let bands = bands(cx);
+    let mut shell: Option<bool> = None;
+    let mut out = Vec::new();
+    for (i, m) in path.moves.iter().enumerate() {
+        let Some((a, b, low)) = trace(m, cx.z_tol) else { continue };
+        let tip = low - cx.model_excess.max(0.0);
+        let clear = bands.iter().all(|&(above, r)| {
+            if tip + above >= cx.stock_top_z - cx.z_tol {
+                return true; // no column stands over the stock top
+            }
+            let Some(solid) = solid.filter(|s| *shell.get_or_insert_with(|| closed_shell(s))) else { return false };
+            (tip + above).is_finite() && r.is_finite() && top_near(solid, a, b, r).is_none_or(|top| tip + above >= top - cx.z_tol)
+        });
+        if !clear {
+            out.push(i);
+        }
+    }
+    out
+}
+
+/// The highest that the facets within `r` of the trace stand over the strip
+/// of half-width `r` about it; `None` when no facet comes that near.
+fn top_near(solid: &[Triangle], a: Point2, b: Point2, r: f64) -> Option<f64> {
+    let r = r.max(0.0);
+    let near = solid.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some());
+    top_over(near, a, b, r)
+}
+
+/// Name each of the `suspects` ([`rapid_stack_suspects`]) whose shank or
+/// holder meets stock that stands at the rapid (the module doc's second
+/// reading). `warns` are the findings so far: a rapid that they name as a
+/// rapid in stock or a shank hit is not named again. `bodies` as
+/// [`super::verify_bodies`] reads them.
+pub fn rapid_stack_hits(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    bodies: &[std::ops::Range<usize>],
+    suspects: &[usize],
+    stock: &StandingStock<'_>,
+    warns: &mut Vec<Warning>,
+) {
+    let named: std::collections::HashSet<usize> = warns
+        .iter()
+        .filter_map(|w| match *w {
+            Warning::ShankHit { at, .. } | Warning::RapidInStock { at } => Some(at),
+            _ => None,
+        })
+        .collect();
+    let open: Vec<usize> = suspects.iter().copied().filter(|i| !named.contains(i)).collect();
+    if open.is_empty() {
+        return;
+    }
+    let bands = bands(cx);
+    let rest = Rest::new(path, cx, cx.gouge_tol, bodies);
+    // An open shell bounds nothing: the raw stock then stands to its cap.
+    let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
+    for i in open {
+        let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol)) else { continue };
+        let tip = low - cx.model_excess.max(0.0);
+        if bands.iter().any(|&(above, r)| meets(&rest, stock, i, (a, b), (tip + above, r))) {
+            warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
+        }
+    }
+}
+
+/// The cells a band is read on: origin, side and count.
+struct Lattice {
+    x0: f64,
+    y0: f64,
+    cell: f64,
+    nx: f64,
+    ny: f64,
+}
+
+/// Whether a band of radius `r` with its bottom at `h` meets stock that
+/// stands before move `at`, along the trace `a`-`b`.
+fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Point2), (h, r): (f64, f64)) -> bool {
+    let cx = rest.cx();
+    if h >= cx.stock_top_z - cx.z_tol {
+        return false;
+    }
+    let r = r.max(0.0);
+    if !(h.is_finite() && r.is_finite()) {
+        return true;
+    }
+    let lattice = match stock.prior {
+        Some(p) => Lattice { x0: p.origin().x, y0: p.origin().y, cell: p.cell(), nx: p.nx() as f64, ny: p.ny() as f64 },
+        // An eighth of the cutter's radius, the side that the grid of the
+        // program ahead has, laid over the capsule's own box.
+        None => {
+            let cell = (cx.tool.radius / 8.0).clamp(0.05, 1.0);
+            let (x0, y0) = (a.x.min(b.x) - r, a.y.min(b.y) - r);
+            let n = |lo: f64, hi: f64| ((hi + r - lo) / cell).ceil().max(1.0);
+            Lattice { x0, y0, cell, nx: n(x0, a.x.max(b.x)), ny: n(y0, a.y.max(b.y)) }
+        }
+    };
+    let Lattice { x0, y0, cell, nx, ny } = lattice;
+    if !(cell > 0.0 && cell.is_finite() && x0.is_finite() && y0.is_finite()) {
+        return true;
+    }
+    let lo = |v: f64, o: f64| ((v - r - o) / cell).floor().max(0.0);
+    let hi = |v: f64, o: f64, n: f64| ((v + r - o) / cell).ceil().min(n);
+    let (ix0, ix1) = (lo(a.x.min(b.x), x0), hi(a.x.max(b.x), x0, nx));
+    let (iy0, iy1) = (lo(a.y.min(b.y), y0), hi(a.y.max(b.y), y0, ny));
+    let count = (ix1 - ix0).max(0.0) * (iy1 - iy0).max(0.0);
+    if !count.is_finite() || count > MAX_CELLS {
+        return true;
+    }
+    // The raw stock's top under this band, for a path with no grid ahead.
+    let raw = match (stock.prior, stock.solid) {
+        (None, Some(s)) => top_near(s, a, b, r).map_or(f64::NEG_INFINITY, |t| t.min(cx.stock_top_z)),
+        _ => cx.stock_top_z,
+    };
+    let in_stock = |q: Point2| stock.outline.map_or_else(|| rest.in_stock(q), |o| o.contains(q));
+    let half = cell * 0.5;
+    // A height that is no number is stock.
+    let over = |z: f64| z.partial_cmp(&(h + cx.z_tol)).is_none_or(|o| o.is_gt());
+    (iy0 as usize..iy1 as usize).any(|iy| {
+        (ix0 as usize..ix1 as usize).any(|ix| {
+            let c = Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
+            let Some(p) = reached(c, half, (a, b), r) else {
+                return false; // the capsule does not reach the cell
+            };
+            let standing = match stock.prior {
+                Some(prior) => over(prior.top_at(ix, iy)),
+                None => {
+                    over(raw)
+                        && (in_stock(p)
+                            || in_stock(c)
+                            || [(-half, -half), (half, -half), (half, half), (-half, half)]
+                                .iter()
+                                .any(|&(dx, dy)| in_stock(Point2::new(c.x + dx, c.y + dy))))
+                }
+            };
+            standing
+                && (over(rest.surface_before(p, at))
+                    || (dist2_seg(c, a, b) <= r * r && over(rest.surface_before(c, at))))
+        })
+    })
+}
+
+/// A point of the cell (centre `c`, half side `half`) within `r` of the
+/// segment `a`-`b`; `None` when the cell has none.
+///
+/// The trace's own point nearest to the centre, moved into the cell, answers
+/// for almost each cell. On a sloped trace a corner can be nearer (#9049), so
+/// a cell that this point drops is read at its corners and at the two ends of
+/// the trace: the distance of a segment and a square that do not meet is
+/// taken at a corner of the square or at an end of the segment. Where they
+/// meet, one of these points is within a quarter of a cell of the trace.
+fn reached(c: Point2, half: f64, (a, b): (Point2, Point2), r: f64) -> Option<Point2> {
+    let into = |q: Point2| Point2::new(q.x.clamp(c.x - half, c.x + half), q.y.clamp(c.y - half, c.y + half));
+    let dropped = |p: &Point2| dist2_seg(*p, a, b) > r * r;
+    let near = into(nearest(c, a, b));
+    if !dropped(&near) {
+        return Some(near);
+    }
+    let corner = |x: f64, y: f64| Point2::new(c.x + x, c.y + y);
+    [corner(-half, -half), corner(half, -half), corner(half, half), corner(-half, half), into(a), into(b)]
+        .into_iter()
+        .filter(|p| !dropped(p))
+        .min_by(|p, q| dist2_seg(*p, a, b).total_cmp(&dist2_seg(*q, a, b)))
+}
+
+/// The point of the segment `a`-`b` nearest to `q`.
+fn nearest(q: Point2, a: Point2, b: Point2) -> Point2 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let dd = dx * dx + dy * dy;
+    let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    Point2::new(a.x + dx * t, a.y + dy * t)
+}
+
+#[cfg(test)]
+#[path = "rapid_stack_tests.rs"]
+mod tests;
