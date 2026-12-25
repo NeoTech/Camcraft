@@ -104,6 +104,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         post_order,
         posed_turn_refusal,
         carried_overhang: _,
+        floor_note: _,
         op_name: _,
         wire,
         wire_ruled,
