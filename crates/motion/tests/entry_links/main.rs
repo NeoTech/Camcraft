@@ -8,6 +8,7 @@ mod common;
 mod entry_approach;
 mod entry_arc;
 mod contour_arc_transition_depth;
+mod contour_bore_arc_depth;
 mod contour_lead_out_depth;
 mod contour_avoid_open_depth;
 mod contour_avoid_ring_depth;

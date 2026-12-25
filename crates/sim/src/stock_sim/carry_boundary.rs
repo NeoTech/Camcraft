@@ -139,12 +139,13 @@ impl Body {
     }
 
     /// Material Z intervals at `(x, y)` in the current frame, reading
-    /// continuous history when retained.
+    /// continuous history when retained. A record-free prior (#8212)
+    /// keeps no receipts: it acts as no history, and the columns answer.
     ///
     /// # Errors
     /// Continuous history ray errors or exhausted budgets.
     pub fn continuous_spans_at(&self, x: f64, y: f64) -> Result<Vec<(f64, f64)>, String> {
-        if let Some(h) = &self.dex.history {
+        if let Some(h) = self.dex.history.as_ref().filter(|h| h.record) {
             return h.spans(x, y);
         }
         Ok(match self.dex.col(Point2::new(x, y)) {
