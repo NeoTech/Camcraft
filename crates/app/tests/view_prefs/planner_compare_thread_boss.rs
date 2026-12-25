@@ -17,7 +17,7 @@ use camcraft_app::posting::verification_gate;
 use camcraft_app::stock_sim::simulate_document;
 use flecs_ecs::prelude::World;
 
-use super::thread_support::boss::*;
+use super::thread_support::boss::{TOP, *};
 use super::thread_support::{MULTI, SINGLE, blocking};
 use super::*;
 
