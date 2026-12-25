@@ -249,11 +249,11 @@ fn every_lead_the_control_cannot_engage_on_is_refused_by_name() {
     // #3891: the Linear shape is refused on both ends - its dive point
     // (and the cancel's end) ride the ring's own offset line.
     let lin_in = refusal(&params(Side::Auto, Lead::Linear { length: 8.0 }, true, Compensation::Control));
-    assert!(lin_in.contains("does not ride a Linear lead-in") && lin_in.contains("Perpendicular lead-in"), "{lin_in}");
+    assert!(lin_in.contains("does not ride a Tangent line lead-in") && lin_in.contains("Perpendicular lead-in"), "{lin_in}");
     let mut p = params(Side::Auto, Lead::Perpendicular { length: 8.0 }, true, Compensation::Control);
     p.links.approach.lead_out = Some(Lead::Linear { length: 8.0 });
     let lin_out = refusal(&p);
-    assert!(lin_out.contains("does not ride a Linear lead-out"), "{lin_out}");
+    assert!(lin_out.contains("does not ride a Tangent line lead-out"), "{lin_out}");
     // And the same parameters in computer generate.
     for lead in [Lead::Arc { radius: 3.0 }, Lead::None, Lead::Linear { length: 2.0 }] {
         contour(&square(), &params(Side::Auto, lead, true, Compensation::Computer)).unwrap();

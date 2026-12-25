@@ -332,7 +332,7 @@ fn graze(b: &mut PathBuilder, eng: &Engage, e2: Point2, z: f64, arm: Entry3D, un
 fn graze_hint(arm: Entry3D, no_lead_in: bool) -> &'static str {
     match (arm, no_lead_in) {
         (Entry3D::Arc, true) => {
-            "the Arc entry does not run when the lead-in is None; set a Linear or Arc lead-in, or use a centre-cutting tool"
+            "the Arc entry does not run when the lead-in is None; set a Tangent line or Tangent arc lead-in, or use a centre-cutting tool"
         }
         (Entry3D::Arc, false) => "the Arc entry found no room here (see the entry note); use a centre-cutting tool",
         _ => "pick the Arc entry or a centre-cutting tool",

@@ -1,6 +1,6 @@
 //! #8182: the leads of the V2 2D Contour, each proved by the finish stage:
-//! the Perpendicular lead (a line square to the wall), the Tangential lead
-//! (a half circle), the Arc lead, the Linear lead (a line along the wall)
+//! the Perpendicular lead (a line square to the wall), the Half circle lead
+//! (a half circle), the Tangent arc lead, the Tangent line lead (a line along the wall)
 //! and no lead. A lead that starts in the leave, or leaves cleared
 //! material, is refused by name. Provenance: our own design record
 //! `docs/decisions/8182-v2-contour-leads.md`; lead shapes as in machine-tool
@@ -56,7 +56,7 @@ fn a_lead_that_starts_in_the_leave_or_leaves_cleared_material_is_refused_by_name
     // Along a straight wall it stays on the lap line, in the leave.
     let path = contour_v2(&along, inside(&square_walls(), &[square_roughing(0.2, -5.0)]));
     let text = path.err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(text.contains("cannot enter by the Linear lead"), "{text}");
+    assert!(text.contains("cannot enter by the Tangent line lead"), "{text}");
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn no_lead_and_the_linear_lead_plan_where_the_clearing_left_no_leave() {
     assert!((xy(plunge) - lap).abs() < 0.01, "the plunge is on the lap: {}", xy(plunge));
     let far = cut_points(&path, -5.0).iter().map(|p| p.x.hypot(p.y)).fold(0.0_f64, f64::max);
     assert!(far <= lap + 0.005, "no gouge: {far}");
-    // The Linear lead on a square wall: one line of its length along the edge.
+    // The Tangent line lead on a square wall: one line of its length along the edge.
     let along = ContourParams { lead: Lead::Linear { length: 3.0 }, ..params() };
     let path = contour_v2(&along, inside(&square_walls(), &[square_roughing(0.0, -5.0)])).expect("a line along a wall cut to size");
     let (plunge, next) = entry(&path);

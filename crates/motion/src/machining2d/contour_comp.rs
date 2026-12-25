@@ -77,7 +77,7 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
             }
             Some(_) => {}
         }
-        // #3891: a Linear lead rides the ring's own offset line, so the
+        // #3891: a Tangent line lead rides the ring's own offset line, so the
         // move that posts under G40 beside it - the entry's descent at
         // the lead-in's start, the cancel's withdrawal past the
         // lead-out's end - stands the nominal radius off the finished
@@ -93,7 +93,7 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
                 "the cancel's withdrawal at its end lands"
             };
             return Err(refused_as(p, format!(
-                "does not ride a Linear lead-{end} - {runs} on the ring's own offset before G41/G42 engages, \
+                "does not ride a Tangent line lead-{end} - {runs} on the ring's own offset before G41/G42 engages, \
                  so a register over the nominal radius, or a positive wear value, cuts the finished wall there; \
                  pick the Perpendicular lead-{end}, or Computer compensation"
             )));
@@ -117,7 +117,7 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
     // to it: a register over the nominal radius, or a positive wear value,
     // cuts the wall there. The dive at the lead-in's start stays off it
     // only where the lead holds it clear (#3891): the door above refuses
-    // the Linear shape, whose start rides the ring line.
+    // the Tangent line shape, whose start rides the ring line.
     for (what, arm) in [("entry", Some(p.entry)), ("level transition", p.links.transition)] {
         if let Some(arm @ (Entry3D::Ramp | Entry3D::Helix)) = arm {
             let name = if arm == Entry3D::Ramp { "Ramp" } else { "Helix" };

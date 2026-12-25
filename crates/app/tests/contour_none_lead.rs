@@ -205,7 +205,7 @@ fn arc_entry_with_no_lead_in_refuses_a_non_centre_cutting_tool_and_names_the_lea
     let msg = refusal_for(Lead::None);
     assert!(msg.contains(CENTER_CUT_REFUSAL), "the refusal stands: {msg}");
     assert!(msg.contains("the Arc entry does not run when the lead-in is None"), "{msg}");
-    assert!(msg.contains("set a Linear or Arc lead-in, or use a centre-cutting tool"), "{msg}");
+    assert!(msg.contains("set a Tangent line or Tangent arc lead-in, or use a centre-cutting tool"), "{msg}");
     assert!(!msg.contains("pick the Arc entry"), "the Arc entry is already set: {msg}");
 }
 

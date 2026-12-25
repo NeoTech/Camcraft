@@ -22,7 +22,7 @@ use camcraft_app::units::Unit;
 use super::fields::{combo, num, num_feed, num_unit};
 use super::layout::{auto_opt, auto_value, check_row, consequence, group, hint, prop_row, prop_row_hint};
 
-const LEAD_OUTS: [&str; 6] = ["Same as lead-in", "None", "Linear", "Arc", "Tangential", "Perpendicular"];
+pub(super) const LEAD_OUTS: [&str; 6] = ["Same as lead-in", "None", "Tangent line", "Tangent arc", "Half circle", "Perpendicular"];
 const COMPS: [&str; 3] = ["In computer", "In control (G41/G42)", "Wear (G41/G42)"];
 
 /// The entry arm's own numbers (`arm` - the first entry, or the level
@@ -298,7 +298,7 @@ pub(super) fn compensation_group(ui: &mut Ui, a: &mut Approach) {
             consequence(ui, "set the D register to the wear delta only - a full radius there cuts the part a radius undersize");
         }
         if a.compensation.in_control() {
-            consequence(ui, "needs a Perpendicular lead at least a tool radius long; a Linear lead, tabs, corner blends, overlap, keep-down links and non-Fanuc posts are refused by name");
+            consequence(ui, "needs a Perpendicular lead at least a tool radius long; a Tangent line lead, tabs, corner blends, overlap, keep-down links and non-Fanuc posts are refused by name");
         }
     });
 }

@@ -299,7 +299,7 @@ fn span_bounds(
             }
             lead_at
         }
-        _ => return Err(refused_as(p, "needs a straight lead-in or an Arc lead-in with a straight extension")),
+        _ => return Err(refused_as(p, "needs a straight lead-in or a Tangent arc lead-in with a straight extension")),
     };
     let last = match p.lead_out_shape() {
         Lead::Perpendicular { .. } | Lead::Linear { .. } => out_at,
@@ -309,7 +309,7 @@ fn span_bounds(
             }
             out_end - 1
         }
-        _ => return Err(refused_as(p, "needs a straight lead-out or an Arc lead-out with a straight extension")),
+        _ => return Err(refused_as(p, "needs a straight lead-out or a Tangent arc lead-out with a straight extension")),
     };
     Ok((first, last))
 }

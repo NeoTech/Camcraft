@@ -336,7 +336,7 @@ pub fn contour_v2(cp: &ContourParams, job: ContourJob<'_>) -> Result<Toolpath, G
                 if matches!(lead, comp::LapLead::Along(_) | comp::LapLead::Plunge) {
                     // #8182: these start on the wall, in the leave.
                     let name = lead.name();
-                    return Err(refuse(&format!("cannot enter by {name} at Z{z:.3}: it starts on the wall, where the clearing left the leave, not in cleared material; choose the Perpendicular, Arc or Tangential lead")));
+                    return Err(refuse(&format!("cannot enter by {name} at Z{z:.3}: it starts on the wall, where the clearing left the leave, not in cleared material; choose the Perpendicular, Tangent arc or Half circle lead")));
                 }
                 return Err(GenError::Invalid(format!("{V2_NOT_ROUGHED}: the lead in at Z{z:.3} does not start in cleared material {V2_OFF}")));
             };

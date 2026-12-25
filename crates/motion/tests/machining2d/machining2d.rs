@@ -1227,24 +1227,24 @@ fn pre_engage_gaps(t: &Toolpath, inside: bool) -> Vec<f64> {
 
 #[test]
 fn a_linear_lead_under_control_or_wear_is_refused_by_name_on_both_sides() {
-    // #3891: a Linear lead's start rides the ring's own offset line, so
+    // #3891: a Tangent line lead's start rides the ring's own offset line, so
     // the Plunge's dive there (and the Arc entry's chord, tangent to the
     // lead) stand the nominal radius off the finished wall under G40 -
     // a register over the nominal radius cuts it. The door refuses the
     // shape for both ends, before any geometry.
     for comp in [Compensation::Control, Compensation::Wear] {
         for side in [Side::Outside, Side::Inside] {
-            let want = format!("{} compensation does not ride a Linear lead-in", comp.label());
+            let want = format!("{} compensation does not ride a Tangent line lead-in", comp.label());
             let mut p = ramped_comp(side, Entry3D::Plunge, comp);
             p.lead = Lead::Linear { length: 6.0 };
-            let why = format!("{:?}", contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("a Linear lead-in"));
+            let why = format!("{:?}", contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("a Tangent line lead-in"));
             assert!(why.contains(&want), "{comp:?} {side:?}: {why}");
             // The lead-out is the same law: the cancel's withdrawal ends
             // on the ring's own offset, past G40.
             let mut p = ramped_comp(side, Entry3D::Plunge, comp);
             p.links.approach.lead_out = Some(Lead::Linear { length: 6.0 });
-            let why = format!("{:?}", contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("a Linear lead-out"));
-            assert!(why.contains("does not ride a Linear lead-out"), "{comp:?} {side:?}: {why}");
+            let why = format!("{:?}", contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("a Tangent line lead-out"));
+            assert!(why.contains("does not ride a Tangent line lead-out"), "{comp:?} {side:?}: {why}");
             assert!(why.contains(&format!("{} compensation", comp.label())), "{comp:?} {side:?}: {why}");
             // The same parameters in computer generate: the option only
             // narrows the compensated modes.
@@ -1252,7 +1252,7 @@ fn a_linear_lead_under_control_or_wear_is_refused_by_name_on_both_sides() {
             plain.lead = Lead::Linear { length: 6.0 };
             plain.links.approach.lead_out = Some(Lead::Linear { length: 6.0 });
             plain.links.approach.compensation = Compensation::Computer;
-            contour(&rect(0.0, 0.0, 30.0, 30.0), &plain).expect("computer takes the Linear lead");
+            contour(&rect(0.0, 0.0, 30.0, 30.0), &plain).expect("computer takes the Tangent line lead");
         }
     }
 }

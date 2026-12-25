@@ -16,10 +16,10 @@ use super::super::contour_params::{ContourParams, Lead};
 use super::super::face::GenError;
 use super::{parts, refuse};
 
-/// The lead of the V2 lap (#8182): the Arc lead (radius), the straight
+/// The lead of the V2 lap (#8182): the Tangent arc lead (radius), the straight
 /// lead square to the wall (length; the Perpendicular lead), the straight
-/// lead along the wall (length; the Linear lead), the half circle (radius;
-/// the Tangential lead), or none.
+/// lead along the wall (length; the Tangent line lead), the half circle (radius;
+/// the Half circle lead), or none.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum LapLead {
     Arc(f64),
@@ -52,10 +52,10 @@ impl LapLead {
     /// The name of the lead in a refusal.
     pub(super) const fn name(self) -> &'static str {
         match self {
-            Self::Arc(_) => "the Arc lead",
+            Self::Arc(_) => "the Tangent arc lead",
             Self::Line(_) => "the Perpendicular lead",
-            Self::Along(_) => "the Linear lead",
-            Self::Half(_) => "the Tangential lead",
+            Self::Along(_) => "the Tangent line lead",
+            Self::Half(_) => "the Half circle lead",
             Self::Plunge => "no lead",
         }
     }

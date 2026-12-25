@@ -349,7 +349,7 @@ tilted work offset, the preview can show a ride that Generate refuses.
 | Heights | Floor stock | 0 |
 | Passes | Stock to leave | 0 |
 | Passes | Tab count / width / height | 0 / 5 / 1 |
-| Lead in / Lead out | Lead in/out | Linear, length 8 (None, Arc, Tangential, Perpendicular) |
+| Lead in / Lead out | Lead in/out | Tangent line, length 8 (None, Tangent arc, Half circle, Perpendicular) |
 | Lead in / Lead out | Entry | Plunge, helix radius 1 |
 | Accuracy and output | Tolerance | 0.01 |
 
@@ -468,11 +468,11 @@ it. An open centreline has no wall to offset against and stays refused by
 name: an unset sketch chain, an open boundary on its centreline
 (containment On), or a run with no part material beside it. Choose **In
 computer** for those. G41/G42 engages on the way in and G40 cancels on the
-way out, so the leads need room: a Perpendicular or Linear lead at least
-the tool radius long, or, with an Arc or Tangential lead, a **Before
+way out, so the leads need room: a Perpendicular or Tangent line lead at least
+the tool radius long, or, with a Tangent arc or Half circle lead, a **Before
 lead-in** and **After lead-out** extension (**Lead in / Lead out >
 Extensions**) of
-at least the tool radius each. A Linear lead extends past the open ends in
+at least the tool radius each. A Tangent line lead extends past the open ends in
 air, so a narrow open slot can still enter and leave on parallel lanes.
 Tabs, corner blends, **Overlap past the start**, keep-down links, Ramp and
 Helix entries and tilted (3+2) setups stay refused under control or wear
@@ -485,7 +485,7 @@ too tight for the cutter in control mode.
 *Before: Lead set to None plunges directly onto the contour.*
 
 ![2D contour toolpath with six millimeter arc lead-in curving tangentially into the wall](../../../images/guide/op-2d-lead-after.png)
-*After: Arc lead-in enters tangentially from clear stock.*
+*After: Tangent arc lead-in enters tangentially from clear stock.*
 
 </div>
 

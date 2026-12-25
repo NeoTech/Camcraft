@@ -96,10 +96,10 @@ pub(crate) fn summary(state: &State, sec: usize) -> String {
         SEC_LEADS => {
             let lead = match lead {
                 Lead::None => "no lead".to_owned(),
-                Lead::Linear { length } => format!("Linear {}", len(*length)),
+                Lead::Linear { length } => format!("Tangent line {}", len(*length)),
                 Lead::Perpendicular { length } => format!("Perpendicular {}", len(*length)),
-                Lead::Arc { radius } => format!("Arc {}", len(*radius)),
-                Lead::Tangential { radius } => format!("Tangential {}", len(*radius)),
+                Lead::Arc { radius } => format!("Tangent arc {}", len(*radius)),
+                Lead::Tangential { radius } => format!("Half circle {}", len(*radius)),
             };
             format!("{lead}{DOT}{} entry", super::super::lead_page::entry_name(*entry))
         }

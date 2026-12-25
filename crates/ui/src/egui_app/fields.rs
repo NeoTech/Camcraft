@@ -43,7 +43,7 @@ pub(super) use super::params_page::Cx;
 
 /// Lead in/out combo items - the whole `Lead` vocabulary, index order
 /// matching the combo-arm mapping in the contour page.
-pub(super) const LEADS: [&str; 5] = ["None", "Linear", "Arc", "Tangential", "Perpendicular"];
+pub(super) const LEADS: [&str; 5] = ["None", "Tangent line", "Tangent arc", "Half circle", "Perpendicular"];
 /// The 3-D finish kinematics, in the order the combo maps them.
 pub(super) const FINISH_PATTERNS: [&str; 18] = [
     "Waterline",
