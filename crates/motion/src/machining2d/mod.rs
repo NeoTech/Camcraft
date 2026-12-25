@@ -73,6 +73,7 @@ mod contour_auto;
 mod contour_band;
 mod contour_bore;
 mod contour_bore_chord;
+mod contour_bore_helix;
 mod contour_band_column;
 mod contour_chain;
 mod contour_chain_room;
@@ -161,7 +162,7 @@ mod kernel_budget;
 mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
-pub(crate) mod ring_feed;
+pub mod ring_feed;
 mod ring_links;
 mod ring_side;
 mod pocket;
@@ -266,7 +267,7 @@ pub use chamfer_ride::{
     partial_loop_note as chamfer_partial_loop_note, ride_loops as chamfer_ride_loops,
     ride_loops_with_note as chamfer_ride_loops_with_note, wall_lean as chamfer_wall_lean,
 };
-pub use circular::{CIRCULAR_PICK_Z_UNREAD, CircularParams, CircularPicks, circular, circular_picked};
+pub use circular::{CIRCULAR_PICK_Z_UNREAD, CircularParams, CircularPicks, CircularV2Job, V2_CIRCULAR, circular, circular_picked, circular_v2::circular_v2, circular_v2_settings};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_v2::{contour_v2, ContourJob, V2_CONTOUR, V2_NOT_ROUGHED, WallPass};

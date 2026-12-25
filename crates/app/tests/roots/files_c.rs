@@ -21,6 +21,12 @@ mod f0_carried_corner_rest;
 mod f0_carried_engine_agreement;
 #[path = "../carried_fixture_guards.rs"]
 mod f0_carried_fixture_guards;
+#[path = "../carried_fixture_mesh_error.rs"]
+mod f0_carried_fixture_mesh_error;
+#[path = "../carried_fixture_mesh_judged_warning.rs"]
+mod f0_carried_fixture_mesh_judged_warning;
+#[path = "../carried_fixture_mesh_open_stock.rs"]
+mod f0_carried_fixture_mesh_open_stock;
 #[path = "../carried_fixture_shape.rs"]
 mod f0_carried_fixture_shape;
 #[path = "../carried_fixture_one_piece.rs"]

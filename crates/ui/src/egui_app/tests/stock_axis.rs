@@ -250,7 +250,7 @@ fn a_refused_pose_blocks_the_fit() {
     h.run_steps(1);
     assert!(h.state().state.pending.is_empty(), "a refused pose queues nothing: {:?}", h.state().state.pending);
     assert!(
-        h.state().state.status.starts_with("stock not set: invalid parameters: stock parameters must be finite and positive"),
+        h.state().state.status.starts_with("stock not set: stock parameters must be finite and positive"),
         "the pose's own refusal shows: {}",
         h.state().state.status
     );
