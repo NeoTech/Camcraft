@@ -19,6 +19,9 @@ const CUT_TOLERANCE: f64 = 0.005;
 const CHORD: f64 = 0.001;
 /// The area (mm2) under a plunge that is rounding and no material.
 const PLUNGE_AREA: f64 = 1e-3;
+/// The area (mm2) on the floor that is rounding of the swept area and no
+/// material: narrow slots left loops that print as 0.0000 (review of #8936).
+const REST_AREA: f64 = 1e-3;
 /// The chords of one piece of the path when its swept area is read.
 const PIECE: usize = 40;
 
@@ -84,7 +87,7 @@ pub(super) fn stock(s: &Slot, wall: &Region, top: f64, floor: f64) -> Result<Sto
 /// and its place, read by geometry (#8837): the meter on a grid read a stroke
 /// up to 13 degrees low.
 pub(super) fn angle(s: &Slot, wall: &Region, path: &Toolpath) -> Result<(f64, Point2), GenError> {
-    let (deg, at) = largest(wall, path, s.r);
+    let (deg, at) = largest(wall, path, s.r)?;
     if !deg.is_finite() {
         return Err(refuse("is refused: the contact angle of its moves cannot be read"));
     }
@@ -139,7 +142,8 @@ pub(super) fn covers(s: &Slot, path: &Toolpath, z: f64) -> Result<(), GenError> 
         }
     }
     cut(&mut rest, &mut walk, s.r)?;
-    if let Some(q) = rest.loops().iter().find(|l| l.area() > 0.0).and_then(|l| l.points().first()) {
+    let largest = rest.loops().iter().max_by(|a, b| a.area().total_cmp(&b.area()));
+    if let Some(q) = largest.filter(|_| rest.area() > REST_AREA).and_then(|l| l.points().first()) {
         return Err(refuse(&format!(
             "is refused: the moves leave {:.4} mm2 of material at Z{z:.3}, near X{:.3} Y{:.3}",
             rest.area(),

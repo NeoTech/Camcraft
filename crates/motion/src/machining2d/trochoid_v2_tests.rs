@@ -277,12 +277,94 @@ fn the_slots_that_read_low_hold_their_limit_or_are_refused() {
             s.spawn(move || {
                 let p = TrochoidParams { max_engagement, ret: TrochoidReturn::Retract, ..params(w, step) };
                 match trochoid_v2(A, B, &p) {
-                    Ok(path) => assert!(most.is_some_and(|m| step_of(&path) <= m), "slot {w}: at most {most:?} mm: {:?}", path.notes),
-                    Err(e) => assert!(most.is_none() && e.to_string().contains("the lowest of the steps"), "slot {w}: {e}"),
+                    Ok(path) => {
+                        assert!(most.is_some_and(|m| step_of(&path) <= m), "slot {w}: at most {most:?} mm: {:?}", path.notes);
+                        let deg = true_angle(&path, w);
+                        assert!(deg > 60.0 && deg <= max_engagement, "slot {w}: {deg:.1} deg, limit {max_engagement}");
+                    }
+                    Err(e) => assert!(most.is_none() && e.to_string().contains("a smaller forward step may hold it"), "slot {w}: {e}"),
                 }
             });
         }
     });
+}
+
+/// The largest contact angle (deg) of the straight cuts after the helix, for
+/// a tool of 6 mm: a reader that shares no code with `v2_contact` (from the
+/// review of #8936 by gh-6771450). The cut area is the set of the points
+/// nearer than the radius to a chord of an earlier feed. It reads each 0.03 mm,
+/// 360 rays a half rim.
+fn true_angle(path: &Toolpath, w: f64) -> f64 {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    let r = 3.0;
+    let mut cut: Vec<(Point2, Point2)> = Vec::new();
+    let (mut worst, mut after_helix) = (0.0_f64, false);
+    for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+        let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
+        let straight = m.from.z == m.to.z && m.arc.is_none();
+        after_helix |= straight;
+        if straight && after_helix {
+            let (len, ahead) = ((b.x - a.x).hypot(b.y - a.y), (b.y - a.y).atan2(b.x - a.x));
+            let n = (len / 0.03).ceil().max(1.0) as usize;
+            for i in 1..=n {
+                let t = i as f64 / n as f64;
+                let c = Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
+                let own = (a, c);
+                let near: Vec<_> = cut.iter().chain([&own]).filter(|s| check::seg_dist(c, s.0, s.1) < 2.1 * r).collect();
+                let (mut run, mut most) = (0, 0);
+                for k in 0..360 {
+                    let q = ahead - FRAC_PI_2 + PI * (f64::from(k) + 0.5) / 360.0;
+                    let q = Point2::new(c.x + (r + 0.003) * q.cos(), c.y + (r + 0.003) * q.sin());
+                    let stands = check::seg_dist(q, A, B) <= 0.5 * w && near.iter().all(|s| check::seg_dist(q, s.0, s.1) > r + 0.0015);
+                    run = if stands { run + 1 } else { 0 };
+                    most = most.max(run);
+                }
+                worst = worst.max(0.5 * f64::from(most));
+            }
+        }
+        let low = m.from.z.min(m.to.z);
+        cut.extend(m.segments3(0.0002).iter().filter(|(a, b)| a.z.max(b.z) <= low + 1e-6).map(|(a, b)| (Point2::new(a.x, a.y), Point2::new(b.x, b.y))));
+    }
+    worst
+}
+
+/// Review of #8936: the result does not turn on the step that the user types.
+/// The seed value of the operation (1.0 mm) was refused, 1.2 and 0.8 planned.
+#[test]
+fn a_narrow_slot_plans_from_each_typed_step() {
+    std::thread::scope(|s| {
+        for step in [1.2, 1.0, 0.8] {
+            s.spawn(move || {
+                let p = TrochoidParams { ret: TrochoidReturn::Retract, ..params(7.5, step) };
+                let path = trochoid_v2(A, B, &p).unwrap_or_else(|e| panic!("step {step}: {e}"));
+                assert!(true_angle(&path, 7.5) <= 90.0, "step {step}: {:?}", path.notes);
+            });
+        }
+    });
+}
+
+/// Review of #8936: the swept area left loops that print as 0.0000 mm2 in a
+/// narrow slot, and the finished path was refused for them.
+#[test]
+fn a_narrow_slot_is_not_refused_for_a_sliver_of_rounding() {
+    std::thread::scope(|s| {
+        for (tool, width, step) in [(8.0, 9.0, 0.8), (12.7, 14.2875, 0.635), (12.0, 13.0, 1.0), (16.0, 18.0, 1.0)] {
+            s.spawn(move || {
+                let p = TrochoidParams { tool_diameter: tool, ret: TrochoidReturn::Retract, ..params(width, step) };
+                trochoid_v2(A, Point2::new(A.x + 40.0, A.y), &p).unwrap_or_else(|e| panic!("{tool} in {width}: {e}"));
+            });
+        }
+    });
+}
+
+/// The hints of the kernel speak of a strategy, which this kind has not.
+#[test]
+fn no_refusal_speaks_of_a_pocket_or_a_strategy() {
+    let e = text(trochoid_v2(A, B, &params(6.4, 1.0)));
+    assert!(e.contains("no turn-back") && e.contains("use the old planner"), "{e}");
+    for (hint, want) in [("take a smaller step or another first front, or plan this pocket with another strategy", "take a smaller step or another first front, or use the old planner")] {
+        assert_eq!(in_words(hint), want);
+    }
 }
 
 /// The forward step that the note of the path states, mm.
