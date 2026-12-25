@@ -258,9 +258,11 @@ fn the_planner_refuses_a_path_that_a_proof_does_not_pass() {
     // A lifted return over stock that still stands.
     let e = refused(one, &|t| detour(t, -2.0, 0.2));
     assert!(e.contains("a lifted return at"), "{e}");
-    // A cut at full width on the second level.
-    let e = refused(TrochoidParams { bottom_z: -4.0, ..one }, &|t| detour(t, -4.0, 0.0));
-    assert!(e.contains("the tool is engaged") && e.contains("above the limit"), "{e}");
+    // A cut at full width on the one level, and on the second level.
+    for (p, z) in [(one, -2.0), (TrochoidParams { bottom_z: -4.0, ..one }, -4.0)] {
+        let e = refused(p, &|t| detour(t, z, 0.0));
+        assert!(e.contains("the tool is engaged") && e.contains("above the limit"), "{z}: {e}");
+    }
 }
 
 /// #8837: the slots of the review of #8805, whose paths were up to 8 degrees

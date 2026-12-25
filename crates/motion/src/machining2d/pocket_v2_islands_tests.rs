@@ -106,15 +106,21 @@ fn an_overlap_with_an_island_and_a_lost_circle_are_seen() {
 #[test]
 fn a_straight_move_through_an_island_is_refused() {
     let walls = pocket(circle(0.0, 20.0), vec![circle(3.0, 6.0)]);
-    let mut path = pocket_v2(&fine(), &walls, &CornerRelief::default()).expect("plans");
+    let path = pocket_v2(&fine(), &walls, &CornerRelief::default()).expect("plans");
     let areas = islands::Areas::new(&walls, 3.0).expect("areas");
     islands_check::covers(&areas, &path, -2.0).expect("the whole path");
     let (one, other) = (Point3::new(14.537, 4.456, -2.0), Point3::new(-8.537, -4.456, -2.0));
     let last = path.moves.iter().rposition(|m| m.kind == MoveKind::Feed && (m.to.z + 2.0).abs() < 1e-9).expect("a cut");
-    let line = |from, to| Move { kind: MoveKind::Feed, from, to, feed: Some(100.0), arc: None, axis: None, rotary: None };
-    path.moves.splice(last + 1..last + 1, [line(one, other), line(other, one)]);
-    let e = islands_check::covers(&areas, &path, -2.0).expect_err("goes through the island").to_string();
-    assert!(e.contains("into a wall or an island"), "{e}");
+    // A rapid on the floor goes through the island as a feed does; a move
+    // that is wholly above the floor is not a move of this level.
+    for (kind, up, through) in [(MoveKind::Feed, 0.0, true), (MoveKind::Rapid, 0.0, true), (MoveKind::Rapid, 1.0, false)] {
+        let at = |q: Point3| Point3::new(q.x, q.y, q.z + up);
+        let line = |from, to| Move { kind, from: at(from), to: at(to), feed: (kind == MoveKind::Feed).then_some(100.0), arc: None, axis: None, rotary: None };
+        let mut path = path.clone();
+        path.moves.splice(last + 1..last + 1, [line(one, other), line(other, one)]);
+        let e = islands_check::covers(&areas, &path, -2.0).err().map(|e| e.to_string()).unwrap_or_default();
+        assert_eq!(e.contains("into a wall or an island"), through, "{kind:?} {up}: {e}");
+    }
 }
 
 /// What no circle clears in the limit is refused by name and place.

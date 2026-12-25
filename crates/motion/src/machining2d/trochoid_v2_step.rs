@@ -32,7 +32,7 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
             Ok((path, strokes)) => {
                 let (deg, at) = check::angle(slot, wall, &path)?;
                 if deg <= p.max_engagement {
-                    return Ok(Found { step, deg, strokes, by_limit: least.is_some() });
+                    return Ok(Found { step, strokes, by_limit: least.is_some() });
                 }
                 if least.as_ref().is_some_and(|l| deg >= l.0) {
                     step *= STEP_SHRINK;
@@ -53,10 +53,9 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
 }
 
 /// The proofs of a finished `path` over the floors `zs`, and its contact
-/// angle: the limit on one stock for all levels (`one` is the reading of a
-/// path of one level), the walls and the floor of each level, the lifted
-/// returns, and one chain of finite moves.
-pub(super) fn proved(slot: &Slot, wall: &Region, p: &TrochoidParams, path: &Toolpath, zs: &[f64], top: f64, one: f64) -> Result<f64, GenError> {
+/// angle: the limit on the whole path (of one level too), the walls and the
+/// floor of each level, the lifted returns, and one chain of finite moves.
+pub(super) fn proved(slot: &Slot, wall: &Region, p: &TrochoidParams, path: &Toolpath, zs: &[f64], top: f64) -> Result<f64, GenError> {
     if !path.all_finite() || !path.is_chained() {
         return Err(refuse("is refused: the levels do not make one path"));
     }
@@ -68,5 +67,5 @@ pub(super) fn proved(slot: &Slot, wall: &Region, p: &TrochoidParams, path: &Tool
     if let Some(at) = geometry(lifted_cut(path, &mut stock, slot.r))? {
         return Err(refuse(&format!("is refused: a lifted return at X{:.3} Y{:.3} would cut stock", at.x, at.y)));
     }
-    if zs.len() == 1 { Ok(one) } else { check::load(slot, wall, path, p.max_engagement) }
+    check::load(slot, wall, path, p.max_engagement)
 }

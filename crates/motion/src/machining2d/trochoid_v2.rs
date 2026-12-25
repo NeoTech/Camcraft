@@ -307,10 +307,9 @@ pub fn trochoid_v2(a: Point2, b: Point2, p: &TrochoidParams) -> Result<Toolpath,
     judged(a, b, p, &|path| path)
 }
 
-/// The forward step that was found, and its reading on the first level.
+/// The forward step that was found on the first level.
 struct Found {
     step: f64,
-    deg: f64,
     strokes: usize,
     /// A larger step was over the engagement limit.
     by_limit: bool,
@@ -346,7 +345,7 @@ fn judged(a: Point2, b: Point2, p: &TrochoidParams, made: &dyn Fn(Toolpath) -> T
         path.moves.extend(one.moves);
     }
     path = made(path);
-    let deg = steps::proved(&slot, &wall, p, &path, &zs, top, found.deg)?;
+    let deg = steps::proved(&slot, &wall, p, &path, &zs, top)?;
     path.notes.push(format!(
         "{V2_TROCHOIDAL_SLOT}: {} strokes a level at a {step:.3} mm step, measured {deg:.1} deg engagement after the helix entry (limit {:.1} deg)",
         found.strokes, p.max_engagement
