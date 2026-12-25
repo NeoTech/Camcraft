@@ -25,7 +25,7 @@ fn walk(start: Point2, pts: &[(f64, f64)]) -> Toolpath {
 }
 
 fn job(tp: &Toolpath, cutoff_from: Option<usize>, capture: bool) -> WireVerdict {
-    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(square(15.0)) }).collect();
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(square(15.0)), stock_cut: false }).collect();
     judge(&WireJob {
         path: tp,
         kerf_offset: K,
@@ -130,7 +130,7 @@ fn tabbed_punch(start: (f64, f64), main: &[(f64, f64)], cutoff: &[(f64, f64)], p
     pts.extend_from_slice(cutoff);
     let start = Point2::new(start.0, start.1);
     let tp = walk(start, &pts);
-    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()) }).collect();
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), stock_cut: false }).collect();
     judge(&WireJob {
         path: &tp,
         kerf_offset: K,

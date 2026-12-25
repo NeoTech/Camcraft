@@ -88,6 +88,8 @@ mod depth_tests;
 #[cfg(test)]
 mod hold_tests;
 #[cfg(test)]
+mod taller_tests;
+#[cfg(test)]
 mod taper_tests;
 #[cfg(test)]
 mod tests;
@@ -99,7 +101,7 @@ use crate::geo2d::{Point2, Region};
 
 pub use arcs::ARC_SAG;
 pub use finding::{slugs_said, WireFinding, WireUnder};
-pub use slug::{cut_stock, PriorCut, Slug};
+pub use slug::{cut_sections, cut_stock, PriorCut, Slug};
 
 use kerf::{polyline, Wire};
 use passes::Pass;
@@ -156,6 +158,9 @@ pub struct WireSection {
     pub z: f64,
     pub part: Region,
     pub stock: Option<Region>,
+    /// True when an earlier wire cut removed material here (#8510);
+    /// untouched stock keeps `part.union(stock)` for taller parts.
+    pub stock_cut: bool,
 }
 
 /// One wire cut to judge.

@@ -12,7 +12,7 @@
 //! Our own code.
 
 use super::passes::{self, Pass};
-use super::{kerf, CutSide, Wire, WireFinding, WireJob, WireVerdict, SLUG_AREA_TOL};
+use super::{kerf, CutSide, Wire, WireFinding, WireJob, WireSection, WireVerdict, SLUG_AREA_TOL};
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 
@@ -213,6 +213,45 @@ pub fn cut_stock(
     Ok(acc)
 }
 
+/// Apply every earlier wire cut in `priors` to `sections`, setting
+/// `stock_cut` at each height where a cut removed material (and at
+/// empty-stock heights inside the `z_span` of a cut that emptied the
+/// stock elsewhere) so `scan` skips `part.union(stock)` only there
+/// (#8510).
+///
+/// # Errors
+/// Any error returned by [`cut_stock`].
+pub fn cut_sections(sections: &mut [WireSection], priors: &[PriorCut<'_>], closed_follower: bool) -> Result<(), String> {
+    if priors.is_empty() {
+        return Ok(());
+    }
+    let mut emptied_spans = Vec::new();
+    for s in sections.iter_mut() {
+        let Some(st) = s.stock.as_mut() else { continue };
+        for prior in priors {
+            let next = cut_stock(st, s.z, prior, closed_follower)?;
+            if !st.is_empty() && (next.is_empty() || next.area() < st.area() - SLUG_AREA_TOL) {
+                s.stock_cut = true;
+                if next.is_empty() {
+                    emptied_spans.push(prior.z_span);
+                }
+            }
+            *st = next;
+        }
+    }
+    if !emptied_spans.is_empty() {
+        for s in sections.iter_mut() {
+            if !s.stock_cut
+                && s.stock.as_ref().is_some_and(Region::is_empty)
+                && emptied_spans.iter().any(|&(a, b)| s.z >= a - 1e-6 && s.z <= b + 1e-6)
+            {
+                s.stock_cut = true;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `whole` is `None` to judge `wire` alone: a piece is freed when it
 /// lies inside `wire`'s own filled outline. For a tabbed cut's main cut
 /// it is the whole path (#8347): a piece the main cut leaves is held only
@@ -235,13 +274,14 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
     let mut out = Scan { first: Vec::new(), flag: None, any: None, any_product: false };
     let mut reported = false;
     for s in &job.sections {
-        // #8510: for non-burnout cuts, use the remaining stock as cut by prior
-        // operations rather than unioning `s.part` back into an opening that is
-        // already gone. Burnouts keep `main`'s union so `Core` / `TabsDoNotHold`
-        // are still reported when the remaining stock holds none of the part.
+        // #8510: skip unioning `s.part` into `s.stock` only at heights where
+        // an earlier cut removed material so a part taller than its untouched
+        // stock keeps `main`'s verdict. Burnouts always keep `main`'s union
+        // so `Core` / `TabsDoNotHold` are still reported when remaining stock
+        // holds none of the part.
         let material = match &s.stock {
-            Some(st) if job.burnout => s.part.union(st),
-            Some(st) => Ok(st.clone()),
+            Some(st) if !job.burnout && s.stock_cut => Ok(st.clone()),
+            Some(st) => s.part.union(st),
             None => Ok(s.part.clone()),
         };
         let product = match (opening, &s.stock) {
@@ -288,9 +328,8 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
             }),
         };
     }
-    // #8510: a closed cut for which no height had material frees nothing;
-    // a no-core burnout expects to free nothing, so leave it unflagged.
-    if !reported && !job.burnout {
+    // #8510: a closed cut for which no height had material frees nothing.
+    if !reported {
         out.flag = job.sections.first().map(|s| WireFinding::NothingFreed { z: s.z });
     }
     Ok(out)

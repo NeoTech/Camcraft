@@ -31,7 +31,7 @@ fn path(h: f64, start: Point2) -> Toolpath {
 }
 
 fn sections(part: &Region, stock: Option<&Region>) -> Vec<WireSection> {
-    [0.001, 6.0, 11.999].iter().map(|&z| WireSection { z, part: part.clone(), stock: stock.cloned() }).collect()
+    [0.001, 6.0, 11.999].iter().map(|&z| WireSection { z, part: part.clone(), stock: stock.cloned(), stock_cut: false }).collect()
 }
 
 fn run(side: CutSide, tp: &Toolpath, start: Option<Point2>, part: &Region, stock: Option<&Region>) -> WireVerdict {
@@ -314,6 +314,9 @@ fn empty_remaining_stock_refuses_closed_cuts_and_keeps_burnout_findings() {
     ])
     .expect("loop")])
     .expect("region");
+    let cut_sections = |stock: &Region| {
+        [0.001, 6.0, 11.999].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), stock_cut: true }).collect::<Vec<_>>()
+    };
     let start_punch = Point2::new(-10.0, 0.0);
     let punch_path = path(5.0 + K, start_punch);
     for (label, cutoff_from) in [("untabbed", None), ("tabbed", Some(5))] {
@@ -323,7 +326,7 @@ fn empty_remaining_stock_refuses_closed_cuts_and_keeps_burnout_findings() {
             skim_offsets: Vec::new(),
             side: CutSide::Punch,
             start: Some(start_punch),
-            sections: sections(&part, Some(&empty)),
+            sections: cut_sections(&empty),
             burnout: false,
             cutoff_from,
             capture: true,
@@ -339,7 +342,7 @@ fn empty_remaining_stock_refuses_closed_cuts_and_keeps_burnout_findings() {
     }
     let start_die = Point2::new(0.0, 0.0);
     let die_path = path(5.0 - K, start_die);
-    let v_die = run(CutSide::Die, &die_path, Some(start_die), &part, Some(&empty));
+    let v_die = judge(&WireJob { path: &die_path, kerf_offset: K, skim_offsets: Vec::new(), side: CutSide::Die, start: Some(start_die), sections: cut_sections(&empty), burnout: false, cutoff_from: None, capture: true, taper: false, verify_tol: 0.0, taper_chord: false });
     assert_eq!(v_die.findings, vec![WireFinding::NothingFreed { z: 0.001 }]);
     for (stock_label, stock) in [("empty", &empty), ("disjoint", &disjoint)] {
         let v_core = judge(&WireJob {
@@ -348,7 +351,7 @@ fn empty_remaining_stock_refuses_closed_cuts_and_keeps_burnout_findings() {
             skim_offsets: Vec::new(),
             side: CutSide::Die,
             start: Some(start_die),
-            sections: sections(&part, Some(stock)),
+            sections: cut_sections(stock),
             burnout: true,
             cutoff_from: None,
             capture: false,
@@ -367,7 +370,7 @@ fn empty_remaining_stock_refuses_closed_cuts_and_keeps_burnout_findings() {
             skim_offsets: Vec::new(),
             side: CutSide::Die,
             start: Some(start_die),
-            sections: sections(&part, Some(stock)),
+            sections: cut_sections(stock),
             burnout: true,
             cutoff_from: Some(6),
             capture: false,
