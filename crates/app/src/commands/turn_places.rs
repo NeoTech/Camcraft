@@ -227,6 +227,9 @@ impl Changes {
                 continue;
             }
             let meta = model::operation_meta_of(world, &e);
+            if meta.setup_work_offset_probe && finds_its_target(&op.params) {
+                continue;
+            }
             let mut next = State(op.clone(), meta.clone());
             if let Some(delta) = delta {
                 carry(&name, &mut next.0, &mut next.1.needs_review, delta, &holes::Recognised::of(world, &op))?;
@@ -276,6 +279,14 @@ fn stores_places(params: &OpParams) -> bool {
 fn vertical(delta: Location) -> Option<bool> {
     let axis = quat_rotate_point(delta.rot, Point3::new(0.0, 0.0, 1.0));
     (axis.x.hypot(axis.y) < 1e-10 && (axis.z.abs() - 1.0).abs() < 1e-10).then_some(axis.z < 0.0)
+}
+
+/// #8684: the probe of "Probe work offset" as the setup makes it. Each
+/// generation puts its target on the stock top again (`operation::job`), so
+/// it has no place to carry. A user can edit the mode and the direction.
+fn finds_its_target(params: &OpParams) -> bool {
+    use crate::probing::{ProbeDir, ProbeMode};
+    matches!(params, OpParams::Probe { mode: ProbeMode::Face, dir: ProbeDir::ZNeg, .. })
 }
 
 fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static str> {

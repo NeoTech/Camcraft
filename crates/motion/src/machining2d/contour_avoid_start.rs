@@ -19,7 +19,7 @@ use crate::links::Link;
 
 use super::arcs::{Seg, push_segs};
 use super::contour_avoid_piece::AvoidSink;
-use super::contour_avoid_stock::stock_planes;
+use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_comp;
 use super::contour_entry::{Engage, OpenedArc, flatten, say};
 use super::contour_step::{Said, Step, engage_level};
@@ -142,6 +142,64 @@ pub(super) fn step_to_orbit(
     step_down(b, eng, c, &planes, Cut::Descent, hop_z, sink, arc)
 }
 
+/// #8835: does a transition's helix into a column that no level opened leave
+/// its link to the lead-in over more than one stepdown? Each of its turns
+/// drops at most one stepdown (`contour_bore`), so only that link can cut
+/// deeper. It is read over the stock that the helix itself leaves, flown on
+/// a copy of the path. Where this is false the plain helix stands: extra
+/// passes would only add moves beside the item.
+pub(super) fn transition_link_is_deep(b: &PathBuilder, eng: &Engage, c: &RingCut) -> bool {
+    if !c.inside || c.arm != Entry3D::Helix {
+        return false;
+    }
+    let (p, from) = (eng.p, b.moves_len());
+    let trial = fly(b, eng, c, false);
+    let moves = trial.moves();
+    let Some(last) = moves.iter().rposition(|m| turn(m).is_some()).filter(|&i| i >= from) else {
+        return false;
+    };
+    let (helix, link) = moves.split_at(last + 1);
+    let mut opened = Opened::default();
+    opened.read(helix);
+    let feeds: Vec<Vec<Point2>> = link.iter().filter(|m| m.kind != MoveKind::Rapid).map(polyline).collect();
+    let paths: Vec<&[Point2]> = feeds.iter().map(Vec::as_slice).collect();
+    stock_planes(&opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &paths, c.z).len() > 1
+}
+
+/// A copy of the path with the engagement onto `c` flown at its end, in a
+/// column that is `opened` to the level above or not.
+fn fly(b: &PathBuilder, eng: &Engage, c: &RingCut, opened: bool) -> PathBuilder {
+    let step = Step {
+        arm: c.arm,
+        e2: c.e2,
+        z: c.z,
+        prev_z: c.above,
+        first: false,
+        opened,
+        inside: true,
+        tabbed: false,
+        lead_top: c.lead_top,
+        uncut: None,
+        rzi: 1,
+        shallow: false,
+        traverse: None,
+    };
+    let mut trial = b.clone();
+    engage_level(&mut trial, eng, &step, c.lead, c.walk, &mut Said::default(), &mut None);
+    trial
+}
+
+/// The center of a helix's turn: an arc that feeds down.
+fn turn(m: &Move) -> Option<(f64, f64)> {
+    m.arc.as_ref().filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z).map(|a| (a.center.x, a.center.y))
+}
+
+/// The tool centers of one move.
+fn polyline(m: &Move) -> Vec<Point2> {
+    let ends = m.segments3(0.005).into_iter().map(|(_, q)| Point2::new(q.x, q.y));
+    std::iter::once(Point2::new(m.from.x, m.from.y)).chain(ends).collect()
+}
+
 /// The cuts of the bore side's helix onto `c`, each a polyline of tool
 /// centers, or none where a level above landed on its plane with the same
 /// orbit (or where the entry is not that helix). The descent is read from
@@ -150,24 +208,8 @@ fn new_orbit(b: &PathBuilder, eng: &Engage, c: &RingCut) -> Vec<Vec<Point2>> {
     if !c.inside || c.arm != Entry3D::Helix {
         return Vec::new();
     }
-    let step = Step {
-        arm: c.arm,
-        e2: c.e2,
-        z: c.z,
-        prev_z: c.above,
-        first: false,
-        opened: true,
-        inside: true,
-        tabbed: false,
-        lead_top: c.lead_top,
-        uncut: None,
-        rzi: 1,
-        traverse: None,
-    };
-    let mut trial = b.clone();
-    engage_level(&mut trial, eng, &step, c.lead, c.walk, &mut Said::default(), &mut None);
+    let trial = fly(b, eng, c, true);
     let flown = trial.moves().get(b.moves_len()..).unwrap_or_default();
-    let turn = |m: &Move| m.arc.as_ref().filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z).map(|a| (a.center.x, a.center.y));
     // The last turn of an orbit lands on its start, at the level's plane.
     let Some((last, center)) = flown.iter().rev().find_map(|m| turn(m).map(|q| (m, q))) else {
         return Vec::new();
@@ -232,6 +274,7 @@ fn step_down(
             lead_top: z,
             uncut: None,
             rzi: usize::from(prev.is_some()),
+            shallow: c.arm == Entry3D::Helix && p.entry != Entry3D::Helix,
             traverse: Some(plane),
         };
         engage_level(b, eng, &step, c.lead, c.walk, &mut sink.said, arc);
