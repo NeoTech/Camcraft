@@ -9,7 +9,6 @@ use crate::state::{CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMen
 #[path = "state_model_group_action.rs"]
 mod action;
 pub use action::ModelGroupAction;
-
 #[path = "state_browser_folds.rs"]
 mod browser_folds;
 use browser_folds::model_group_fold_key;

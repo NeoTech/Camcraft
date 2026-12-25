@@ -366,3 +366,5 @@ fn v2_pocket_refuses_a_dxf_sketch_source_by_name() {
 
 #[path = "planner_compare_pocket_stamp.rs"]
 mod stamp;
+#[path = "planner_compare_offset.rs"]
+mod offset;

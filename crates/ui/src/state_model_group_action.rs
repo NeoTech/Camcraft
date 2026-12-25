@@ -1,8 +1,8 @@
 //! Undoable and UI actions for persistent model groups.
 //!
-//! Provenance: CamCraft's own Browser command and model-group placement laws.
+//! Provenance: CamCraft's own Browser command, model-group placement and transform laws.
 
-use camcraft_app::commands;
+use camcraft_app::commands::{self, ModelGroupTransformPlan};
 
 use crate::actions;
 use crate::state::{ErrorScope, State, UiTarget};
@@ -33,6 +33,16 @@ pub enum ModelGroupAction {
         anchor: Option<[f32; 2]>,
     },
     AlignToZPlane(String),
+    MoveBy {
+        group: ModelGroupTransformPlan,
+        axis: usize,
+        distance: f64,
+    },
+    TurnBy {
+        group: ModelGroupTransformPlan,
+        axis: usize,
+        angle_rad: f64,
+    },
     ToggleVisibility(String),
 }
 
@@ -93,6 +103,12 @@ impl State {
             }
             ModelGroupAction::AlignToZPlane(key) => {
                 self.align_model_group_to_z_plane(&key);
+            }
+            ModelGroupAction::MoveBy { group, axis, distance } => {
+                self.move_model_group_by(&group, axis, distance);
+            }
+            ModelGroupAction::TurnBy { group, axis, angle_rad } => {
+                self.turn_model_group_by(&group, axis, angle_rad);
             }
             ModelGroupAction::ToggleVisibility(key) => {
                 self.toggle_model_group_visibility(&key);

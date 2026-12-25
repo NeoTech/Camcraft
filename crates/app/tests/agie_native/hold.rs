@@ -3,9 +3,9 @@
 //! Wire EDM job runs the checks of the real post and writes nothing.
 
 use super::{punch, separation};
-use camcraft_app::commands::{History, SelectPost, SetUnits};
+use camcraft_app::commands::{History, SelectPost, SetPostOptions, SetUnits};
 use camcraft_app::posting::{self, agie, AGIE_NOT_RUN};
-use camcraft_app::schema::PostRef;
+use camcraft_app::schema::{PostOptions, PostRef};
 use camcraft_app::project;
 use camcraft_app::units::Unit;
 
@@ -15,6 +15,14 @@ fn a_clean_agie_job_reads_passed_with_its_not_run_line() {
     let hold = posting::post_hold(&world, false).expect("the checks pass");
     assert_eq!(hold.as_deref(), Some(AGIE_NOT_RUN), "only the controller files and the name are left");
     assert!(!std::path::Path::new("program.nc").exists(), "the dry run writes nothing");
+    assert_eq!(posting::verify_report(&world).problems, Vec::<String>::new(), "#8606: verify lets it through too");
+    // #8606: one file for each operation is no job, and verify says it.
+    let mut h = History::default();
+    let per_op = PostOptions { per_op: true, ..PostOptions::default() };
+    h.execute(&world, SetPostOptions::new(&world, per_op).expect("a real change"));
+    let real = posting::post_hold(&world, true).expect_err("the post refuses");
+    assert!(real.contains("Choose One program"), "{real}");
+    assert_eq!(posting::verify_report(&world).problems, [real]);
 }
 
 #[test]
@@ -28,6 +36,7 @@ fn a_refused_agie_job_reads_failed_in_the_words_of_the_post() {
     let hold = posting::post_hold(&world, false).expect_err("the dry hold refuses it too");
     assert!(hold.contains("millimetre document"), "{hold}");
     assert_eq!(hold, real, "the hold gives the refusal of the real post");
+    assert_eq!(posting::verify_report(&world).problems, [real], "#8606: and so does verify");
 }
 
 /// A group of two punches with two wire conditions: the post refuses it after the
@@ -54,4 +63,24 @@ fn a_group_with_mixed_wire_conditions_reads_failed_in_the_words_of_the_post() {
     assert!(real.contains("must use the same wire condition"), "{real}");
     let hold = posting::post_hold(&world, false).expect_err("the dry hold refuses it too");
     assert_eq!(hold, real, "the hold gives the refusal of the real post");
+    assert_eq!(posting::verify_report(&world).problems, [real], "#8606: and so does verify");
+}
+
+/// #5859: a warning that holds the job is data for the clients. The reason
+/// says more than the warning, so the window has no finding to group.
+#[test]
+fn a_warning_that_holds_an_agie_job_is_data_beside_its_whole_reason() {
+    use camcraft_app::verify::Warning;
+    let world = punch(20.0, [0.0, 0.0, 20.0], [-30.0, 0.0]);
+    let (name, op) = camcraft_app::setup::operation_order(&world).into_iter().next().expect("the wire contour");
+    let mut cache = camcraft_app::model::toolpath_of(&world, &op).expect("cached path");
+    cache.warnings.push(Warning::RapidInPart { at: 1 });
+    op.entity_view(&world).set(cache);
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let refused = posting::refusal::post_mounts_through(&world, &tmp.path().join("HELD"), None, Some(&separation(1.0)))
+        .expect_err("the warning holds the job");
+    assert!(refused.reason.starts_with(&format!("Agie Wire EDM post blocked - {name}: ")), "{}", refused.reason);
+    assert!(refused.findings.is_empty(), "the window shows the reason whole");
+    let given = refused.to_json(&world);
+    assert_eq!((given.len(), &given[0]["kind"], &given[0]["move"]), (1, &"rapid_in_part".into(), &1.into()), "{given:#?}");
 }

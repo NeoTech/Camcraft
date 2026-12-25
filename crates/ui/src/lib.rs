@@ -112,6 +112,7 @@ pub mod locate_pick;
 pub mod model_align_pick;
 pub(crate) mod pick_collectors;
 pub mod move_drag;
+pub(crate) mod transform_target;
 pub mod turn_drag;
 pub mod machined;
 pub(crate) mod sim_readout;
@@ -229,6 +230,8 @@ mod gizmo_label_tests;
 mod wcs_gizmo_tests;
 #[cfg(test)]
 mod move_drag_tests;
+#[cfg(test)]
+mod move_drag_group_tests;
 #[cfg(test)]
 mod turn_drag_tests;
 #[cfg(test)]

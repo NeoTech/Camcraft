@@ -411,6 +411,7 @@ mod browser_kit_menus;
 mod browser_tool_rows;
 mod model_groups;
 mod model_groups_z;
+mod model_group_transform;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
 mod file_drop;

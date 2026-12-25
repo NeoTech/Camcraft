@@ -1,6 +1,6 @@
 //! The one dispatch point of the V2 path planner (#7754): a job whose
 //! effective engine is v2 sends a phase-1 kind here, never to the old
-//! planners. 2D Contour (#7774), 2D Pocket (#7786) and 2D Adaptive (#7798) have a v2 path;
+//! planners. 2D Contour (#7774), 2D Pocket (#7786), 2D Adaptive (#7798) and 2D Offset (#4884) have a v2 path;
 //! each other kind is refused
 //! by name.
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
@@ -15,7 +15,7 @@ use super::run_job::pocket_reach;
 use super::*;
 
 /// The phase-1 kinds, one variant each. A later slice gives a variant its
-/// own arm in [`plan`]; 2D Contour (#7774), 2D Pocket (#7786) and 2D Adaptive (#7798) have one.
+/// own arm in [`plan`]; 2D Contour (#7774), 2D Pocket (#7786), 2D Adaptive (#7798) and 2D Offset (#4884) have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum V2Kind {
     Face,
@@ -42,9 +42,8 @@ impl V2Kind {
     /// (#8181); a unit test holds the two equal.
     const fn has_arm(self) -> bool {
         match self {
-            Self::Contour | Self::Pocket | Self::Adaptive2D => true,
+            Self::Contour | Self::Pocket | Self::Adaptive2D | Self::Offset2D => true,
             Self::Face
-            | Self::Offset2D
             | Self::Engrave
             | Self::VCarve
             | Self::Chamfer2D
@@ -113,7 +112,7 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
         // #7774: the Contour arm of `run_job_arms` reads the engine and
         // plans with `contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
-        // #7786, #7798: so do the Pocket and the Adaptive arms, with `pocket`.
+        // #7786, #7798, #4884: so do the Pocket, Adaptive and Offset arms, with `pocket`.
         Some(v) if v.has_arm() => run_job_arms(job),
         // A kind added to `PHASE1_KINDS` alone is refused too.
         Some(_) | None => not_yet(),

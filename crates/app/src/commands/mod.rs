@@ -128,6 +128,8 @@ pub mod update_model_follow;
 // #2463: link a model to its source file, or unlink it.
 pub mod model_group;
 pub mod model_group_z;
+mod model_group_transform_plan;
+pub mod model_group_transform;
 // #5985: named pick lists that operations can share.
 pub mod shared_geometry;
 pub mod model_link;
@@ -158,6 +160,9 @@ pub use mod_vise::PlaceModVisePair;
 pub use mod_vise_edit::{RefitModVise, SetModJaw};
 pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers};
 pub use model_group_z::{AlignModelGroupToZPlane, ModelGroupZPlaneMember};
+pub use model_group_transform::{
+    ModelGroupTransformPlan, MoveModelGroup, RotateModelGroup,
+};
 pub use shared_geometry::{CreateGeometry, DeleteGeometry, RenameGeometry};
 pub use import_fixture::ImportFixture;
 pub use import_dxf::{DxfOptions, ImportDxf};
