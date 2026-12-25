@@ -17,11 +17,15 @@
 //!    the capsule holds the lower of what the program ahead left and what
 //!    the cuts of this path before the rapid left. The program ahead is read
 //!    on a grid whose columns bound their whole cells from above
-//!    ([`crate::stock_sim::simulate_sure`]). With no such grid the raw stock
-//!    stands: its outline, up to its top under the capsule. The cuts of this
-//!    path are read at two points of the cell, the one nearest to the trace
-//!    and the centre, so a sliver of its own that is thinner than a cell can
-//!    pass between them.
+//!    ([`crate::stock_sim::simulate_sure`]); with no such grid the raw stock
+//!    stands. Where the solid of the raw stock is known and closed, a cell
+//!    counts only for the part of it that the raw stock fills over the band's
+//!    bottom ([`facets`], #9059): a step in the block has its own height, and
+//!    a cell that goes past the edge of the block ends there. Else the whole
+//!    cell counts, up to the stock top. The cuts of this path are read at a
+//!    few points of the cell, the nearest to the trace and the centre among
+//!    them, so a sliver of its own that is thinner than a cell can pass
+//!    between them.
 //!
 //! The finding is [`Warning::ShankHit`], the word of law (c) for a feed at
 //! that place. A rapid that another law named keeps that word alone. A
@@ -32,6 +36,9 @@
 //! path that rides on the centre of its nose is one of those: its mode is
 //! `Envelope` or `Revolve`. A boring bar keeps its nose radius on a mill too,
 //! where its path is the tip's, and it is read as each other tool (#9059).
+
+#[path = "rapid_stack_facets.rs"]
+mod facets;
 
 use super::laws::dist2_seg;
 use super::prior_traverse::{wide_bands, WideBand};
@@ -146,7 +153,7 @@ pub fn rapid_stack_hits(
     let bands = bands(cx);
     let rest = Rest::new(path, cx, cx.gouge_tol, bodies);
     // An open shell bounds nothing: the raw stock then stands to its cap.
-    let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
+    let stock = &StandingStock { solid: stock.solid.filter(|s| closed_shell(s)), ..*stock };
     for i in open {
         let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol)) else { continue };
         let tip = low - cx.model_excess.max(0.0);
@@ -199,6 +206,17 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
     if !count.is_finite() || count > MAX_CELLS {
         return true;
     }
+    // A height that is no number is stock.
+    let floor = h + cx.z_tol;
+    let over = |z: f64| z.partial_cmp(&floor).is_none_or(|o| o.is_gt());
+    // Reading the raw stock's own facets in each cell (#9059).
+    let ahead = |ix: usize, iy: usize| stock.prior.is_none_or(|p| over(p.top_at(ix, iy)));
+    let uncut = |q: Point2| over(rest.surface_before(q, at));
+    let sweep = facets::Sweep { trace: (a, b), r, floor };
+    let read = stock.solid.and_then(|s| facets::meets_solid(s, &lattice, [ix0, ix1, iy0, iy1], &sweep, ahead, uncut));
+    if let Some(hit) = read {
+        return hit;
+    }
     // The raw stock's top under this band, for a path with no grid ahead.
     let raw = match (stock.prior, stock.solid) {
         (None, Some(s)) => top_near(s, a, b, r).map_or(f64::NEG_INFINITY, |t| t.min(cx.stock_top_z)),
@@ -206,8 +224,6 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
     };
     let in_stock = |q: Point2| stock.outline.map_or_else(|| rest.in_stock(q), |o| o.contains(q));
     let half = cell * 0.5;
-    // A height that is no number is stock.
-    let over = |z: f64| z.partial_cmp(&(h + cx.z_tol)).is_none_or(|o| o.is_gt());
     (iy0 as usize..iy1 as usize).any(|iy| {
         (ix0 as usize..ix1 as usize).any(|ix| {
             let c = Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
@@ -225,9 +241,7 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
                                 .any(|&(dx, dy)| in_stock(Point2::new(c.x + dx, c.y + dy))))
                 }
             };
-            standing
-                && (over(rest.surface_before(p, at))
-                    || (dist2_seg(c, a, b) <= r * r && over(rest.surface_before(c, at))))
+            standing && (uncut(p) || (dist2_seg(c, a, b) <= r * r && uncut(c)))
         })
     })
 }
@@ -266,3 +280,7 @@ fn nearest(q: Point2, a: Point2, b: Point2) -> Point2 {
 #[cfg(test)]
 #[path = "rapid_stack_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rapid_stack_facets_tests.rs"]
+mod facets_tests;
