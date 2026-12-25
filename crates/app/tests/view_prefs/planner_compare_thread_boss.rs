@@ -10,7 +10,9 @@
 
 use camcraft_app::cl::ThreadHand;
 use camcraft_app::commands::{CreateOperation, GenerateOperation, ImportModel};
-use camcraft_app::operation::SrcRef;
+use camcraft_app::geo2d::Point2;
+use camcraft_app::machining3d::Entry3D;
+use camcraft_app::operation::{Height, OpType, SrcRef, seed_params};
 use camcraft_app::posting::verification_gate;
 use camcraft_app::stock_sim::simulate_document;
 use flecs_ecs::prelude::World;
@@ -26,6 +28,26 @@ fn create(world: &World, h: &mut History, tool: &str, radius: f64) {
     h.execute(world, op.expect("create the thread"));
 }
 
+/// Four slots of the 10 mm end mill round the boss, down to the shoulder. V2
+/// does not plan a Slot, so its path stays current when the switch is on, and
+/// the whole program is judged under V2. (The switch makes a Contour old.)
+fn clear_by_slots(world: &World, h: &mut History, radius: f64) {
+    let c = radius + 5.0;
+    for (k, (from, to)) in [((-c, -c), (c, -c)), ((c, -c), (c, c)), ((c, c), (-c, c)), ((-c, c), (-c, -c))].into_iter().enumerate() {
+        let mut p = seed_params(OpType::Slot.ordinal());
+        if let OpParams::Slot { a, b, width, clearance_z, retract_z, top_z, bottom_z, stepdown, entry, .. } = &mut p {
+            (*a, *b, *width, *stepdown) = (Point2::new(from.0, from.1), Point2::new(to.0, to.1), 10.0, 2.5);
+            (*clearance_z, *retract_z) = (Height::fixed(TOP + 10.0), None);
+            (*top_z, *bottom_z) = (Height::fixed(TOP), Height::fixed(SHOULDER));
+            *entry = Entry3D::Ramp;
+        }
+        let name = format!("Rough{}", k + 1);
+        let op = CreateOperation::new(world, &name, ENDMILL, SrcRef::Entity("stud".into()), p);
+        h.execute(world, op.expect("create a slot"));
+        h.execute(world, GenerateOperation::new(world, &name).expect("generate a slot"));
+    }
+}
+
 /// The least distance of the axis of the mill from the axis of the boss.
 fn nearest(path: &Toolpath) -> f64 {
     let orbit = path.moves.iter().filter(|m| m.arc.is_some_and(|a| a.center.x.hypot(a.center.y) < 1e-9));
@@ -36,7 +58,8 @@ fn nearest(path: &Toolpath) -> f64 {
 fn v2_thread_cuts_a_boss_as_the_old_planner_does_and_is_held() {
     // M8 x 1.25 with the multi-form mill, M10 x 1.5 with the single-form mill.
     for (tool, radius) in [(MULTI, 4.0), (SINGLE, 5.0)] {
-        let (world, mut h) = stud_world(stud(radius, Vec::new()));
+        let (world, mut h) = stud_bare(stud(radius, Vec::new()));
+        clear_by_slots(&world, &mut h, radius);
         create(&world, &mut h, tool, radius);
         let old = replan(&world, &mut h, false).expect("v1 generates");
         assert_eq!(verification_gate(&world), Vec::<String>::new(), "{tool}: v1 posts");
@@ -45,12 +68,7 @@ fn v2_thread_cuts_a_boss_as_the_old_planner_does_and_is_held() {
         assert!((nearest(&path) - nearest(&old)).abs() < 1e-5, "{tool}: {} and {}", nearest(&path), nearest(&old));
         assert!(path.moves.iter().all(|m| m.to.z >= SHOULDER - 1e-6), "{tool}: the tip keeps the shoulder");
         assert_eq!(blocking(&world), Vec::<String>::new(), "{tool}: the generator's own verdict");
-        // The switch makes the path of the roughing old too, and V2 plans no
-        // whole model: beside the hold, the gate names that old path only. So
-        // the simulation is read by itself.
-        let (held, other): (Vec<_>, Vec<_>) = verification_gate(&world).into_iter().partition(|p| *p == hold());
-        assert_eq!(held.len(), 1, "{tool}: {other:?}");
-        assert!(other.iter().all(|p| p.contains("Rough1: inputs moved since generation")), "{tool}: {other:?}");
+        assert_eq!(verification_gate(&world), vec![hold()], "{tool}: only the hold stands");
         let sim = simulate_document(&world).expect("the program simulates");
         assert_eq!(sim.dev.gouge_cells, 0, "{tool}: worst {:.3} mm at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
     }
