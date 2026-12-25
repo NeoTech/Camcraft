@@ -23,8 +23,11 @@ use crate::schema::{Operation, PatternDef, PatternKind};
 use crate::setup;
 use crate::setup_align::{alignment, compose, inverse};
 
-/// The review note of a member; only the user can clear it (`MarkOperationReviewed`).
-pub const DIRECTION: &str = "the part was turned after the direction of its pattern folder was stated: check the direction of the copies, and correct it";
+/// The review note of a member, with the label of its folder (#8528): a setup
+/// can have more than one. Only the user can clear it (`MarkOperationReviewed`).
+fn direction_note(folder: &str) -> String {
+    format!("the part was turned after the direction of its pattern folder '{folder}' was stated: check the direction of the copies, and correct it")
+}
 
 /// A copy that moves less stands still: the longest pattern reads back from
 /// a file with an error of about 1e-8 mm.
@@ -63,7 +66,10 @@ fn turned((key, before): (String, PatternDef)) -> (String, PatternDef, PatternDe
 #[must_use]
 pub fn review_notes(world: &World, op: &Entity) -> Vec<String> {
     let mut notes = model::operation_meta_of(world, op).needs_review;
-    notes.extend(open(world, op).map(|_| DIRECTION.to_owned()));
+    notes.extend(open(world, op).map(|(folder, ..)| {
+        let key = model::name_of(world, &folder).unwrap_or_default();
+        direction_note(&model::operation_label(world, &key, &folder))
+    }));
     notes
 }
 

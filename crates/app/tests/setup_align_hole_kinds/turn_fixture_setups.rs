@@ -274,7 +274,7 @@ fn a_change_that_is_undone_before_the_paste_asks_nothing() {
 /// and the holes are on no hole of any body.
 #[test]
 fn an_older_file_with_two_bodies_asks_for_the_holes_beside_a_turned_part() {
-    use camcraft_app::commands::turn_places::{CHECK, DIRECTION};
+    use camcraft_app::commands::turn_places::CHECK;
     use camcraft_app::project::{open, save_text};
     let read = |w: &World| serde_json::from_str::<serde_json::Value>(&save_text(w).unwrap()).unwrap();
     let row_of = |file: &serde_json::Value| file["entities"].as_array().unwrap().iter().position(|e| e["name"] == "part").expect("the part");

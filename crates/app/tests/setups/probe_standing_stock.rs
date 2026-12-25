@@ -14,6 +14,10 @@ mod program_cuts;
 #[path = "probe_standing_rows.rs"]
 mod rows;
 
+// #8911: a setup with its own block and no operation before the clip.
+#[path = "probe_empty_setup_block.rs"]
+mod empty_setup;
+
 /// The top of the stock that the simulation reaches `setup` with. The program
 /// has to be generated.
 fn top(world: &World, setup: &str) -> f64 {

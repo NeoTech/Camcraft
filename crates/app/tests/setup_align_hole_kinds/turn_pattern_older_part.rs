@@ -10,9 +10,8 @@
 //! `SrcRef::Selection`, the folder that was empty at the load, the review
 //! that survives the next save, and the states that ask nothing.
 //! Provenance: the probe of the #8412 review, over the plate of the parent suite.
-use super::turn_pattern::{notes, regroup, row};
+use super::turn_pattern::{DIRECTION, notes, regroup, row};
 use super::*;
-use camcraft_app::commands::turn_places::DIRECTION;
 use camcraft_app::commands::{CreatePatternFolder, InsertVise, MarkOperationReviewed, MoveModel, TagFixture, TurnFixture, VisePlacement};
 use camcraft_app::vise;
 use camcraft_app::operation::{FeatureSel, GeoSel};
