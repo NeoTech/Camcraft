@@ -59,7 +59,10 @@ pub(super) fn covers(areas: &Areas, path: &Toolpath, z: f64) -> Result<(), GenEr
         }
         for (a, b) in m.segments3(CHORD) {
             let (pa, pb) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
-            if (low(a.z) || low(b.z)) && !(may.contains(pa) && may.contains(pb)) {
+            // A straight move is one piece: its two ends say nothing about an
+            // island between them (#8874).
+            let whole = || Ok::<_, GenError>(m.arc.is_some() || pa == pb || geometry(may.clip_polyline(&[pa, pb], false))?.is_empty());
+            if (low(a.z) || low(b.z)) && !(may.contains(pa) && may.contains(pb) && whole()?) {
                 return Err(refuse(&format!("is refused: a move at X{:.3} Y{:.3} would cut into a wall or an island", pb.x, pb.y)));
             }
             if !(feed && on(a.z) && on(b.z)) {

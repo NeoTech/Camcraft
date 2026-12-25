@@ -8,7 +8,9 @@
 
 use super::tests::{circle, params};
 use super::*;
+use crate::cl::{Move, MoveKind};
 use crate::geo2d::Loop as Ring;
+use crate::geometry::Point3;
 use crate::quality::{QualitySpec, measure, rest_area, stock_for};
 
 /// A rectangle with its centre at (`x`, 0), half sizes `a` and `b`, and
@@ -96,6 +98,22 @@ fn an_overlap_with_an_island_and_a_lost_circle_are_seen() {
     // The island one millimetre larger than the one that was planned.
     let larger = islands::Areas::new(&pocket(circle(0.0, 20.0), vec![circle(3.0, 7.0)]), 3.0).expect("areas");
     let e = islands_check::covers(&larger, &path, -2.0).expect_err("cuts the island").to_string();
+    assert!(e.contains("into a wall or an island"), "{e}");
+}
+
+/// A straight move from one side of an island to the other has its two ends
+/// in the cleared pocket (#8874).
+#[test]
+fn a_straight_move_through_an_island_is_refused() {
+    let walls = pocket(circle(0.0, 20.0), vec![circle(3.0, 6.0)]);
+    let mut path = pocket_v2(&fine(), &walls, &CornerRelief::default()).expect("plans");
+    let areas = islands::Areas::new(&walls, 3.0).expect("areas");
+    islands_check::covers(&areas, &path, -2.0).expect("the whole path");
+    let (one, other) = (Point3::new(14.537, 4.456, -2.0), Point3::new(-8.537, -4.456, -2.0));
+    let last = path.moves.iter().rposition(|m| m.kind == MoveKind::Feed && (m.to.z + 2.0).abs() < 1e-9).expect("a cut");
+    let line = |from, to| Move { kind: MoveKind::Feed, from, to, feed: Some(100.0), arc: None, axis: None, rotary: None };
+    path.moves.splice(last + 1..last + 1, [line(one, other), line(other, one)]);
+    let e = islands_check::covers(&areas, &path, -2.0).expect_err("goes through the island").to_string();
     assert!(e.contains("into a wall or an island"), "{e}");
 }
 

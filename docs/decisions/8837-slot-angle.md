@@ -1,0 +1,36 @@
+## #8837 - V2 Trochoidal Slot: the contact angle is read by geometry
+
+**Decided.** The V2 Trochoidal Slot reads its contact angle with
+`v2_contact.rs` (#7791), not with the grid meter `quality::measure`. The
+maintainer session ordered this issue (coor seq 168378). It is a must before
+the post hold of V2 goes (audit of #8805, coor seq 168719).
+
+- **Why.** The grid meter reads a straight move each 0.3 mm, so it steps over a
+  peak just before the end of the move, and on arcs its reading changes with
+  the size of the cells. A path was accepted at up to 8.4 degrees over the
+  engagement limit, and its note gave the low number as "measured".
+- **The new reading errs to the high side.** Its points stand 0.01 mm outside
+  the rim, so a wall that the tool only rubs reads a few degrees.
+- **The search for the step** stops where a smaller step does not lower the
+  angle. If no step holds the limit, the refusal names the least angle that
+  was read, its step and its place. The bound of 400 strokes is the reason
+  only where the user's own step is over it.
+- **The note of a smaller step** names its true reason: the limit, or no way
+  to turn back at a larger step.
+- **One gate for the proofs** (`trochoid_v2_step::proved`): the angle on the
+  whole path, the walls and the floor of each level, the lifted returns, and
+  one chain of moves. A test spoils a path between the plan and this gate.
+
+**Cost.** The true angle asks for smaller steps, so there are more strokes. The
+slots of the review (tool 6 mm, slot of 20 mm):
+
+| Width, step, limit | Angle in the review | Now |
+|---|---|---|
+| 8 mm, 0.4 mm, 90 | 94.4 | 87.0 at a step of 0.320 mm |
+| 9.5 mm, 0.8 mm, 90 | 98.5 | 89.5 at a step of 0.512 mm |
+| 12 mm, 1.2 mm, 90 | 92.8 | 85.5 at a step of 0.614 mm |
+| 20 mm, 1.0 mm, 60 | 68.2 | refused: 62.5 is the lowest |
+
+**Dropped:** a margin on the limit with the grid meter (it hides an error that
+has no fixed size); a finer grid (a smaller cell does not change the 0.3 mm);
+a change of `quality::measure` (other operations and their laws read it).

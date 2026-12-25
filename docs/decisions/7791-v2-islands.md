@@ -32,6 +32,7 @@ maintainer session ordered the issue (coor seq 166847, 168044).
 - **The proofs**, each on the moves that are given out: no move past a wall or
   an island (0.008 mm), each plunge in cleared material, and no material left
   where the tool can reach. A proof that fails refuses the operation by name.
+  A straight move is read over its whole length, not at its two ends (#8874).
 - **Refused by name:** an island so near to a wall or to another island that
   the tool and the finish allowance do not pass between them (the channel
   beside it closes, and the tool would cut there at full width: 176 degrees

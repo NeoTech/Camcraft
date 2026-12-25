@@ -14,7 +14,10 @@
   the operation asks for.
 - **No kernel change.** `PocketKind::Offset2d` of the kernel recipe still
   refuses by name; no caller asks it.
-- **The refusals name 2D Offset**, also those of the shared ring planner.
+- **The refusals and the notes speak of 2D Offset**, also those of the shared
+  ring planner: they name no pocket, and where the kernel hints at "the next
+  strategy" they name the old planner, since 2D Offset has no strategy to
+  choose (review of #8793).
 - **Sharp inside corners.** An outline with a sharp inside corner (a rectangle)
   is refused by the kernel stages, as for the 2D Pocket
   (`7786-v2-pocket.md`).
