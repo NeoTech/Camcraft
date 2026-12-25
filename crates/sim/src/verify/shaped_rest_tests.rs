@@ -26,6 +26,7 @@ fn cutter_and_tool(corner_r: f64) -> (Cutter, ToolGeom) {
         neck: None,
         undercut: None,
         pilot: None,
+        outline: None,
     };
     (cutter, tool)
 }
