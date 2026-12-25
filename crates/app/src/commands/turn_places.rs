@@ -191,9 +191,13 @@ impl Changes {
         let stock_moves = |n: &str| ride(n).is_some();
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
-            SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
+            SrcRef::Stock => stock_moves(&bodies::standing_stocks(world, op.setup.as_deref()).0),
             SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
         };
+        // Only the second stock of the operation goes with the body: the two
+        // stocks name different parts, so nothing goes along and the user is asked.
+        let disputed = |op: &Operation| op.src == SrcRef::Stock && !follows(op)
+            && bodies::standing_stocks(world, op.setup.as_deref()).1.is_some_and(|second| stock_moves(&second));
         // A vise or a plate that no operation cuts turns under no pattern
         // folder. Each other body can be a part: its operation can be on the
         // clipboard now, and come back to the folder.
@@ -210,7 +214,7 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| fixture && bodies::cuts(world, op, name, &loose), true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
