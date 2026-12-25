@@ -239,8 +239,12 @@ impl State {
         id
     }
 
+    /// #8880: a project that is opened from bytes has no path and a clean
+    /// history too, so a page is blank only when its document holds nothing,
+    /// or nothing but the first setup that the window gave it.
     pub(super) fn reusable_blank(&self) -> bool {
         self.project_path.is_none()
+            && (camcraft_app::model::named_entities(&self.world).is_empty() || self.setups_ui.started == Some(self.history.identity()))
             && self.history.is_empty()
             && self.import.rx.is_none()
             && self.import.queue.is_empty()

@@ -35,7 +35,7 @@ the leases, and the brief gives them the rest.
 3. **Find the others.** Who runs on this machine, and who is the maintainer
    session:
    `coor who --live` (each agent with an open stream) · `ListAgents` (local
-   sessions; never start a second coordinator) · `git worktree list` (the
+   sessions; never start a second coordinator; with the coordinator group, never a second one of your account) · `git worktree list` (the
    tasks that have a tree) · `coor lease list` (who holds what) ·
    `gh issue view 681 --comments` (the newest `Sessions:` comment of the
    account `NeoTech` has the agent ids of the maintainer session and of the
