@@ -28,15 +28,18 @@ fn create(world: &World, h: &mut History, tool: &str, radius: f64) {
     h.execute(world, op.expect("create the thread"));
 }
 
-/// Four slots of the 10 mm end mill round the boss, down to the shoulder. V2
-/// does not plan a Slot, so its path stays current when the switch is on, and
+/// Sixteen slots of the 10 mm end mill, each a tangent of the boss, down to the
+/// shoulder: they leave 0.1 mm at the corners between them. (Four leave the
+/// corners of a square, and the thread is refused there.) V2 does not plan a Slot, so its path stays current when the switch is on, and
 /// the whole program is judged under V2. (The switch makes a Contour old.)
 fn clear_by_slots(world: &World, h: &mut History, radius: f64) {
     let c = radius + 5.0;
-    for (k, (from, to)) in [((-c, -c), (c, -c)), ((c, -c), (c, c)), ((c, c), (-c, c)), ((-c, c), (-c, -c))].into_iter().enumerate() {
+    for k in 0..16 {
+        let (sin, cos) = (std::f64::consts::TAU * f64::from(k) / 16.0).sin_cos();
+        let at = |along: f64| Point2::new(c * cos - along * sin, c * sin + along * cos);
         let mut p = seed_params(OpType::Slot.ordinal());
         if let OpParams::Slot { a, b, width, clearance_z, retract_z, top_z, bottom_z, stepdown, entry, .. } = &mut p {
-            (*a, *b, *width, *stepdown) = (Point2::new(from.0, from.1), Point2::new(to.0, to.1), 10.0, 2.5);
+            (*a, *b, *width, *stepdown) = (at(-c), at(c), 10.0, 2.5);
             (*clearance_z, *retract_z) = (Height::fixed(TOP + 10.0), None);
             (*top_z, *bottom_z) = (Height::fixed(TOP), Height::fixed(SHOULDER));
             *entry = Entry3D::Ramp;
