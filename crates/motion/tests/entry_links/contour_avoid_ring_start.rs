@@ -25,6 +25,9 @@ use camcraft_motion::path_picks::PathPicks;
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
+#[path = "contour_avoid_ring_start/flat_turn.rs"]
+mod flat_turn;
+
 const STEP: f64 = 4.0;
 const R: f64 = 3.0;
 const INSET: f64 = 0.05;
@@ -223,6 +226,25 @@ fn a_helix_that_goes_down_at_a_new_place_is_stepped_down_there() {
         assert_safe(&t, STEP, &format!("lead height {lead_height}"));
         assert!(t.notes.iter().any(|n| n.contains("the helix onto Z -8.000")), "the note names the level: {:?}", t.notes);
     }
+}
+
+/// #8658: the extra pass's helix (radius 10 mm) leaves a sloped floor, and
+/// the next level's helix must not cut under it deeper than a stepdown:
+/// at plunge heights 0 to 3 mm, and with the box at each place.
+#[test]
+fn the_helix_after_an_extra_pass_cuts_one_stepdown() {
+    for plunge_height in [0.0, 1.0, 2.0, 3.0] {
+        let mut p = params(Entry3D::Helix, Lead::Linear { length: 3.0 }, Link::Clearance);
+        p.helix_radius = 10.0;
+        p.links.approach.plunge_height = plunge_height;
+        let t = contour_avoid(&square(20.0), &p, &item(-11.0, -10.0, -5.0)).expect("the input of issue #8658");
+        assert_safe(&t, STEP, &format!("plunge height {plunge_height}"));
+    }
+    let mut p = params(Entry3D::Helix, Lead::Linear { length: 3.0 }, Link::Clearance);
+    p.helix_radius = 10.0;
+    let run = |(x, y)| fault(&contour_avoid(&square(20.0), &p, &item(x, y, -5.0)).expect("a path"), STEP).map(|why| format!("({x}, {y}): {why}"));
+    let bad: Vec<String> = places().filter_map(run).collect();
+    assert!(bad.is_empty(), "the box at each place: {bad:?}");
 }
 
 /// The box is lower than the second level: the third level starts over

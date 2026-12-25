@@ -15,8 +15,8 @@ use super::plane::{z_extrema, ArcPlane};
 use super::arc_floor::arc_under_floor;
 use super::cycle::Cycle;
 
-#[path = "path_approach.rs"]
-mod approach;
+#[path = "path_approach.rs"] mod approach;
+#[path = "path_splice.rs"] mod splice;
 #[path = "path_notes.rs"]
 pub mod notes;
 use super::pose::{is_vertical, normalize_axis};

@@ -385,6 +385,7 @@ fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, s
         super::stamp_8488::write_protected(&a.do_not_touch.picks, &mut h);
     }
     salts::write(op, salt_5678, salt_5998, salt_8063, &mut h);
+    super::stamp_8658::write(op, &mut h); // #8658: the flat turn of a bore-side helix's extra pass
     Some(GenStamp(h.finish()))
 }
 
