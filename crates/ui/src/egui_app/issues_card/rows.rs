@@ -79,8 +79,8 @@ pub(crate) enum Fix {
     Reselect(String),
     /// #6300: open the setup's Settings page, where its stock source is set.
     ShowStockSource(String),
-    /// #8305: seat the fixture at the stock again; or the part hangs in it at this height.
-    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String),
+    /// #8305: seat the fixture at the stock again; or the part hangs in it at this height. #8329: the gap under a fixture is right.
+    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String),
 }
 
 impl Fix {
@@ -105,7 +105,7 @@ impl Fix {
             Fix::Dismiss(_) => "Dismiss",
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
-            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat",
+            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ConfirmGap(_) => "Gap is right",
         }
     }
 }
@@ -130,7 +130,7 @@ impl IssueRow {
             Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
-            | Fix::ShowFixture(_) | Fix::SeatFixture(_) | Fix::ConfirmHang(_) | Fix::ConfirmHeld(_) | Fix::ConfirmSeat(_)
+            | Fix::ShowFixture(_) | Fix::ConfirmGap(_) | Fix::SeatFixture(_) | Fix::ConfirmHang(_) | Fix::ConfirmHeld(_) | Fix::ConfirmSeat(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
@@ -150,7 +150,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
@@ -270,7 +270,8 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
     // The whole reason, its lines joined: a refusal is never cut to its
     // first line. A closing full stop goes, as the sentence adds its own.
-    let whole = r.reason.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+    let shown = r.shown();
+    let whole = shown.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
     let whole = whole.trim_end_matches('.');
     let since = if r.doc_version == state.doc_version { "" } else { " The document has changed since." };
     Some(row(Level::Failed, format!("Post refused: {whole}. Nothing was written.{since}"), Fix::ShowRefusal))
@@ -300,6 +301,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     setup_rows(state, &mut out);
     super::fixture_box_rows::collect(state, &mut out);
     out.extend(super::seat_rows::rows(state)); // #8305
+    out.extend(super::gap_rows::rows(state)); // #8329
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);
@@ -308,6 +310,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::tool_library_reasons::rows(state));
     super::separation_reason::collect(state, &mut out);
     out.extend(super::stock_reasons::rows(state));
+    super::stock_corner_row::collect(state, &mut out);
     out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
     out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);

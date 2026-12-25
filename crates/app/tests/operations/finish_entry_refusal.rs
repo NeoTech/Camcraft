@@ -62,11 +62,10 @@ fn refused_requested_finish_ramp_cannot_become_a_cached_toolpath() {
         *plunge_feed = 600.0;
         *ramp = true;
         *entry_ramp = true;
-        // #8417 certified vertical-wall ramps and #8584 skips short trimmed open
-        // corner runs at the lap cap (no plunge fallback). Use a shallow valid
-        // ramp angle so a closed ring on the ridge hits the lap cap and is
-        // refused by name instead of cached.
-        *ramp_angle = 0.1;
+        // #8680 (#8583) moved ring ramps to cut_above so 15 deg generates and
+        // 0.1 deg only hits trimmed open runs, which #8641 skips. Use 0.004 deg
+        // so a closed ring on ridge_mesh() still hits the lap-cap refusal.
+        *ramp_angle = 0.004;
         *gap_link = camcraft_app::finishing3d::GapLink::Straight;
     }
     history.execute(

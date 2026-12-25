@@ -305,10 +305,10 @@ pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
     state.cam = state.cam.toward(d);
 }
 
-/// View: the house isometric (yaw 0.9, pitch 0.5) - what `FrameAll`
+/// View: the true isometric (`ISO_YAW`, `ISO_PITCH`) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(-0.9, 0.5);
+    state.cam = state.cam.oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
 }
 
 /// View: flip perspective and orthographic (parallel) projection
@@ -331,6 +331,10 @@ pub(crate) fn toggle_projection(state: &mut State) {
 /// `State::pane_target`, which validates it each frame. A surface that also changes
 /// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
+    // A browser retarget changes the geometric subject. A held preview
+    // belongs to its press-time target, so it never follows the new row.
+    crate::move_drag::cancel(state);
+    crate::turn_drag::cancel(state);
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
     // #6571: the Post node opens the Post process window.

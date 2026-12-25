@@ -68,7 +68,7 @@ fn two_vises_that_hold_nothing_are_held_until_one_has_the_part() {
 }
 
 /// The faced block turned by 30 degrees in Setup2, and the lowest Z of it there.
-fn tilted() -> (World, History, f64) {
+pub(super) fn tilted() -> (World, History, f64) {
     let (world, mut h) = job(false, None);
     h.execute(&world, AlignPartToSetup::turn_by(&world, "Setup2", [30.0, 0.0, 0.0], TurnPivot::PartCentre).expect("30 degrees"));
     if setup_stock::effective(&world, "Setup2") != Some(StockSource::FromPrevious) {

@@ -77,6 +77,11 @@ mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source};
+// #6888: the seed behind every Auto row, one home for the pages and MCP.
+mod auto_seed;
+mod auto_seed_field;
+pub use auto_seed::{AutoSeedError, Seed, SeedInputs, auto_seed};
+pub use auto_seed_field::AutoField;
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;
@@ -264,10 +269,12 @@ mod boundary;
 pub use boundary::AreaCtx;
 use boundary::AreaApplied;
 mod boundary_include;
-pub use boundary_include::INCLUDE_ADDS_NOTHING;
+pub use boundary_include::{FINISH_INCLUDE_NOTE, INCLUDE_ADDS_NOTHING, finish_include_note};
 mod boundary_reach;
 mod boundary_turn;
 mod face_beside;
+mod face_job;
+pub(crate) use face_job::planned_tool;
 use camcraft_geometry::boundary_chains;
 fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     match error {
@@ -389,7 +396,7 @@ mod first_traverse_live;
 mod first_traverse_script_cache;
 mod post_hold;
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
-pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning, finding_of};
+pub use first_traverse_live::{cache_revision as display_revision, effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning, finding_of};
 pub use first_traverse_script_cache::script_digest_computes;
 mod first_traverse_posed;
 pub(crate) use first_traverse_posed::turns_work;
