@@ -123,6 +123,25 @@ fn enter_on_a_focused_tools_row_opens_the_tool() {
     assert_eq!(harness.state().state.history.done_len(), done, "opening the tool lands no command");
 }
 
+/// The table is a way out of the editor of another tool: the edit there lands
+/// first, as from the list of the library.
+#[test]
+fn a_row_leaves_the_editor_of_another_tool_with_its_edit() {
+    let mut harness = Harness::builder().with_size(Vec2::new(1600.0, 1000.0)).build_ui_state(frame, ShellUi::seeded());
+    open_tools(&mut harness);
+    let twin = super::tool_library_editor::tool(&harness, TOOL);
+    harness.state_mut().state.run(CommandKind::AddTool { name: "Twin".into(), tool: twin });
+    super::tool_library_editor::open_in_window(&mut harness, "Twin");
+    super::tool_library_editor::draft(&mut harness).diameter = 5.5;
+    harness.run_steps(2);
+    harness.get_by_label(&page::menu_name(TOOL)).click_accesskit();
+    harness.run_steps(3);
+    harness.get_by_label(page::EDIT).click_accesskit();
+    harness.run_steps(5);
+    assert_eq!(super::tool_library_editor::tool(&harness, "Twin").diameter, 5.5, "{}", harness.state().state.status);
+    assert_eq!(open_tool(&harness), Some(TOOL));
+}
+
 /// Remove is shut while an operation uses the tool, and is one undo step for
 /// a tool that none uses.
 #[test]
