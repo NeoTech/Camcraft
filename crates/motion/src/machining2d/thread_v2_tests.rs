@@ -9,8 +9,9 @@ use std::f64::consts::PI;
 use super::super::super::thread_tests::params;
 use super::super::{ThreadHole, ThreadParams, thread_mill};
 use super::{V2_THREAD, check, thread_v2};
-use crate::cl::{MoveKind, ThreadHand, Toolpath};
+use crate::cl::{Move, MoveKind, ThreadHand, Toolpath};
 use crate::geo2d::Point2;
+use crate::geometry::Point3;
 
 fn floor(p: &ThreadParams) -> f64 {
     p.holes[0].floor_z
@@ -80,6 +81,61 @@ fn the_judge_refuses_a_path_with_one_wrong_move() {
         let left = ThreadParams { hand: ThreadHand::Left, ..p.clone() };
         let e = check::holds(&path, &left, &p.holes[0], floor(&p)).expect_err("the other hand");
         assert!(format!("{e:?}").contains("leaves its groove"), "{e:?}");
+    }
+}
+
+/// The starts stand one pitch apart, not one lead: a half turn that is not cut
+/// in one of two starts is a gap, also where the other start is whole.
+#[test]
+fn the_judge_refuses_a_gap_in_one_of_two_starts() {
+    let mut p = params(1, false, ThreadHand::Right, true);
+    (p.passes.starts, p.holes[0].floor_z) = (2, -20.0);
+    let path = thread_v2(&p).expect("a thread of two starts");
+    let judge = |path: &Toolpath| check::holds(path, &p, &p.holes[0], floor(&p)).map_err(|e| format!("{e:?}"));
+    judge(&path).expect("the path as made");
+    let c = p.holes[0].xy;
+    let far = |m: &Move| (m.to.x - c.x).hypot(m.to.y - c.y);
+    let helix = |m: &Move| m.arc.is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) < 1e-9);
+    let full = path.moves.iter().filter(|m| helix(m)).map(far).fold(0.0, f64::max);
+    let turns: Vec<usize> = (0..path.moves.len()).filter(|&i| helix(&path.moves[i]) && far(&path.moves[i]) > full - 1e-6).collect();
+    // The middle of the first start: a quarter of the way along the two.
+    let gap = turns[turns.len() / 4];
+    let mut bad = path.clone();
+    bad.moves.remove(gap);
+    let e = judge(&bad).expect_err("one half turn is not cut");
+    assert!(e.contains("is not cut to its depth"), "{e}");
+}
+
+/// The three limits of the judge: just inside passes, just outside is refused.
+#[test]
+fn the_judge_holds_its_limits() {
+    for external in [false, true] {
+        let p = params(1, external, ThreadHand::Right, true);
+        let path = thread_v2(&p).expect("a thread");
+        let judge = |path: &Toolpath| check::holds(path, &p, &p.holes[0], floor(&p)).map_err(|e| format!("{e:?}"));
+        let (c, top) = (p.holes[0].xy, p.holes[0].top_z);
+        // A straight move down in air: on the axis of a hole, far from a boss.
+        let x = if external { c.x + 20.0 } else { c.x };
+        let down = |kind: MoveKind, z: f64| {
+            let mut t = path.clone();
+            t.moves.push(Move::new(kind, Point3::new(x, c.y, 10.0), Point3::new(x, c.y, z), Some(100.0)));
+            judge(&t)
+        };
+        for (kind, limit, want) in [(MoveKind::Feed, floor(&p), "below the floor"), (MoveKind::Rapid, top, "a rapid goes below the top")] {
+            assert_eq!(down(kind, limit - 0.5 * check::ROUND), Ok(()), "{external} {want}");
+            let e = down(kind, limit - 1.5 * check::ROUND).expect_err(want);
+            assert!(e.contains(want), "{external}: {e}");
+        }
+        let helix = |m: &Move| m.arc.is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) < 1e-9);
+        let last = path.moves.iter().rposition(helix).expect("a half turn");
+        for off in [-0.004, 0.004, -0.006, 0.006] {
+            let mut t = path.clone();
+            (t.moves[last].from.z, t.moves[last].to.z) = (t.moves[last].from.z + off, t.moves[last].to.z + off);
+            match judge(&t) {
+                Ok(()) => assert!(off.abs() < 0.005, "{external}: {off} passes"),
+                Err(e) => assert!(off.abs() > 0.005 && e.contains("leaves its groove"), "{external}: {off}: {e}"),
+            }
+        }
     }
 }
 
