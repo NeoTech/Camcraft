@@ -279,7 +279,11 @@ pub(super) fn menu_name(tool: &str) -> String {
 pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
     let mut rows = tools_of(state, ctx);
     if rows.is_empty() {
-        rows = state.tool_names().into_iter().map(|t| (t, 0)).collect();
+        // A suppressed operation has its tool still (#8885), and so has one of
+        // another setup: such a tool is not one that no operation uses.
+        let w = &state.world;
+        let taken: Vec<String> = model::named_entities(w).into_iter().filter_map(|(_, e)| model::operation_of(w, &e)).map(|op| op.tool).collect();
+        rows = state.tool_names().into_iter().filter(|t| !taken.contains(t)).map(|t| (t, 0)).collect();
     }
     let numbers = tool_numbers::numbers(&state.world).unwrap_or_default();
     let number = |t: &str| numbers.iter().find(|(n, _)| n == t).map_or(u32::MAX, |(_, n)| *n);

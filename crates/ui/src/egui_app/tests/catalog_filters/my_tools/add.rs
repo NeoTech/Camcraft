@@ -154,6 +154,34 @@ fn an_own_tool_with_a_taken_name_goes_in_under_a_number_and_says_so() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The comparison shows the tool as it would land: a saved speed over the limit
+/// of the machine reads as the speed that the document gets.
+#[test]
+fn the_comparison_shows_the_speed_that_the_machine_gives() {
+    let dir = folder("held");
+    let mut h = shell_harness();
+    h.run_steps(2);
+    slow_mill(&mut h);
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == FAST).expect("shipped").1;
+    store::add_tool(FAST, tool.clone(), &store::library_path(&dir)).expect("saved");
+    run(&mut h, CommandKind::AddTool { name: FAST.into(), tool: Tool { rpm: 5000.0, flute_len: tool.flute_len + 3.0, ..tool.clone() } });
+    open(&mut h, &dir, ToolSource::Catalog);
+    segment(&mut h, MY_TOOLS);
+    select(&mut h, &format!("mine:{FAST}"));
+    click_window_button(&mut h, list::ADD);
+    h.run_steps(3);
+    let says = |h: &H, part: &str| h.query_all_by_label_contains(part).next().is_some();
+    assert!(says(&h, "saved speed 15000 rpm held to the Slow mill's 6000"), "the note says what the machine changed");
+    let cells: Vec<String> = h.query_all_by_label_contains(" mm/min").filter_map(|n| n.accesskit_node().label()).filter(|l| l.starts_with("S ")).collect();
+    take_copy(&mut h);
+    let own = landed(&h, &format!("{FAST} (2)")).0;
+    assert_eq!(own.rpm, 6000.0, "{}", status(&h));
+    let landed = format!("S {} \u{b7} F {} mm/min", own.rpm, own.feed);
+    assert!(cells.contains(&landed), "the table has the speed that landed, {landed}: {cells:?}");
+    assert!(!cells.iter().any(|c| c.starts_with("S 15000 ")), "the stored speed does not land: {cells:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The document changed its arbor after the save: the tool of My tools comes
 /// with the arbor that it was saved with, beside the one of the document.
 #[test]
