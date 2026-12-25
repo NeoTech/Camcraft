@@ -457,3 +457,29 @@ because its walk stopped at the old copy.
 (`commands/turn_places/old_copies.rs`) with three callers, and
 `carried_origin::possible`. The pins are in
 `tests/setup_align_hole_kinds/turn_old_copies.rs`.
+
+## #8790 rework - the block of the setup itself does not answer for an old copy
+
+**What was decided.** An old copy keeps its question unless the stock that takes
+the places along says the same part. Before, the second stock of the operation
+could say it too. That one asks only when nothing goes along, so it left the move
+of the casting without a question.
+
+**One exception.** When the block of the setup itself names the part, the second
+stock is the carried one. A carried box that names no part and an old box that
+names none say the same, so such an old box asks nothing.
+
+**Why.** Review 6508098220 (head df71f9a349): Setup2 is a copy of Setup1, Setup3 a
+copy of Setup2, and the stock of Setup1 is made from a casting after that. A move
+of the casting by 0.05 to 2 mm took the cut of Setup3 along, off the part, and the
+program posted with no message.
+
+**Considered and dropped.**
+- *Compare with the first stock only* (the proposal of the review): it closes the
+  fault, and it also asks for each move of the part in a chain of boxes where the
+  block of Setup3 names the part. The places are right there, and `main` asks
+  nothing.
+
+**What it would cost to change later.** Three lines in `old_copies::of`. The pins
+are `a_copy_of_a_copy_holds_the_cut_after_each_move_of_each_body` and
+`old_boxes_ask_nothing_beside_a_block_that_names_the_part`.
