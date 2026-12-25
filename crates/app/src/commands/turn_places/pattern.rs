@@ -51,6 +51,15 @@ pub(crate) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Fo
     rows.filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def))).map(turned).collect()
 }
 
+/// #8636: each folder of each setup, as after a turn of a part. A new
+/// version of a part can hold its shape turned, and a turn cannot be read
+/// safely from a new mesh, so each new shape asks. An operation can be out of
+/// the folder then, so the folder remembers it, whatever its members are.
+pub(crate) fn each(world: &World) -> Folders {
+    let rows = sequence(world).into_iter().filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def)));
+    rows.map(turned).collect()
+}
+
 fn turned((key, before): (String, PatternDef)) -> (String, PatternDef, PatternDef) {
     let after = PatternDef { turn: Some(PatternTurn::default()), ..before.clone() };
     (key, before, after)
