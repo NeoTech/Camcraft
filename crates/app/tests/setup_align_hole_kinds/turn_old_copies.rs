@@ -30,6 +30,92 @@ fn old_copy(first: &str, casting: Mesh, (p, tool): (OpParams, &'static str), act
     (world, h)
 }
 
+/// The document of review 6508098220: Setup2 is a copy of Setup1 and Setup3 a copy
+/// of Setup2, so Setup3 has an old copy of its own. The stock of Setup1 is made
+/// from the casting after that, "raw stock only". `boxed`: the copies are boxes
+/// that name no part. `First` cuts beside the part in Setup1, and `Cut` cuts along
+/// the side of the part in Setup3.
+fn copy_of_a_copy(boxed: bool) -> (World, History) {
+    let slot = |y: f64| {
+        let (mut p, tool) = a_slot();
+        let OpParams::Slot { a, b, .. } = &mut p else { panic!("expected Slot") };
+        ((a.x, a.y), (b.x, b.y)) = ((-15.0, y), (15.0, y));
+        (p, tool)
+    };
+    let (p, tool) = slot(23.0);
+    let (world, mut h) = document(Case::Baked, tool);
+    h.execute(&world, ImportModel::from_mesh("other", casting()));
+    if !boxed {
+        h.execute(&world, SetStock::new(&world, made_from("part"), Location::default()).expect("the stock of Setup1"));
+    }
+    for from in ["Setup1", "Setup2"] {
+        h.execute(&world, CreateSetup::new(&world, None, Some(from)).expect("a copy"));
+    }
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("what is left"));
+    for at in ["Setup2", "Setup3"] {
+        assert!(setup::stock_entity(&world, Some(at)).is_some(), "{at} has a block");
+        assert!(!camcraft_app::setup_stock::has_declared_stock(&world, Some(at)), "{at}: a copy that nobody edited");
+    }
+    activate(&world, &mut h, "Setup1");
+    h.execute(&world, SetStock::new(&world, made_from("other"), Location::default()).expect("a new stock of Setup1"));
+    h.execute(&world, SetStockSourceOnly::new(&world, true).expect("raw stock only"));
+    h.execute(&world, CreateOperation::new(&world, "First", tool, SrcRef::Stock, slot(-25.0).0).expect("create"));
+    activate(&world, &mut h, "Setup3");
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    (world, h)
+}
+
+/// The two bodies, and moves that no other check of the program sees.
+#[test]
+fn a_copy_of_a_copy_holds_the_cut_after_each_move_of_each_body() {
+    let program = |world: &World, h: &mut History| {
+        activate(world, h, "Setup1");
+        // A move of the casting can clear the mark: the user sets it again.
+        if let Ok(raw) = SetStockSourceOnly::new(world, true) {
+            h.execute(world, raw);
+        }
+        activate(world, h, "Setup3");
+        h.execute(world, GenerateOperation::new(world, "First").expect("its path"));
+        posts(world, h)
+    };
+    for boxed in [false, true] {
+        let (world, mut h) = copy_of_a_copy(boxed);
+        program(&world, &mut h).unwrap_or_else(|why| panic!("boxed={boxed}: the cut of the part, before a move: {why}"));
+        for body in ["other", "part"] {
+            for y in [0.05, 0.2, 2.0] {
+                let row = format!("boxed={boxed}, {body} by {y}");
+                let (world, mut h) = copy_of_a_copy(boxed);
+                let before = cut(&world);
+                h.execute(&world, MoveModel::new(&world, body, shift(0.0, y)).expect("move"));
+                assert_eq!(notes(&world, "Cut"), [LOOSE], "{row}");
+                went(&before, &cut(&world), [0.0, if body == "other" { y } else { 0.0 }], &row);
+                let why = program(&world, &mut h).expect_err(&row);
+                // The part that comes 2 mm nearer is a gouge too.
+                assert!(why.contains(LOOSE) || (body == "part" && y > 0.4), "{row}: {why}");
+            }
+        }
+    }
+}
+
+/// The block of Setup3 names the part, and it takes the slot along. The carried box
+/// and the old box in Setup2 name no part, so they say nothing against it.
+#[test]
+fn old_boxes_ask_nothing_beside_a_block_that_names_the_part() {
+    let (p, tool) = a_slot();
+    let (world, mut h) = document(Case::Baked, tool);
+    h.execute(&world, ImportModel::from_mesh("other", far()));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2 with a copy of the box"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup3"));
+    activate(&world, &mut h, "Setup3");
+    h.execute(&world, SetStock::new(&world, made_from("part"), Location::default()).expect("a block of its own"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("what is left"));
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    let before = cut(&world);
+    h.execute(&world, MoveModel::new(&world, "part", shift(4.0, 1.0)).expect("move the part"));
+    went(&before, &cut(&world), [4.0, 1.0], "the part");
+    assert!(notes(&world, "Cut").is_empty(), "{:?}", notes(&world, "Cut"));
+}
+
 /// A block around the plate.
 fn casting() -> Mesh {
     camcraft_app::geometry::cube(Point3::new(-50.0, -30.0, -HALF_T), Point3::new(50.0, 30.0, HALF_T))

@@ -147,7 +147,7 @@ fn made_from(world: &World, stock: &str) -> Option<String> {
 }
 
 /// Whether nothing says which part is in the stock.
-fn names_none(world: &World, stock: &str) -> bool {
+pub(super) fn names_none(world: &World, stock: &str) -> bool {
     matches!(part_in(world, stock), Part::Unknown(list) if list.is_empty())
 }
 
