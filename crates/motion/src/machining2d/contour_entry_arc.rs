@@ -109,7 +109,7 @@ pub(super) fn seg_dist(a: Point2, b: Point2, q: Point2) -> f64 {
 }
 
 /// Fit one wall-side arc entry without mutating the path.
-fn wall_arc_fit(eng: &Engage, e2: Point2, z: f64, z_top: f64, first: Option<&Seg>) -> Result<ArcLead, &'static str> {
+pub(super) fn wall_arc_fit(eng: &Engage, e2: Point2, z: f64, z_top: f64, first: Option<&Seg>) -> Result<ArcLead, &'static str> {
     let p = eng.p;
     let tol = slack(p);
     let holds = |a: Point2, q: Point2| segs_hold(eng.legal, a, &[Seg::Line(vec![q])], tol);

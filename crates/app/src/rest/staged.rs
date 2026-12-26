@@ -8,6 +8,7 @@ use std::cell::Cell;
 use super::across::Chain;
 use super::ahead::{Ahead, digest_of};
 use super::declared_over::DeclaredOver;
+use super::declared_past::DeclaredPast;
 use super::stock_state::{self, Kind, Source};
 use super::{PriorState, carried_grid, chain_of, prior_digest, simulate_ahead};
 use crate::machining2d::GenError;
@@ -108,7 +109,11 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
         // #9073: a taller declared block is present; the carried body is no mask of it.
         let grid = match DeclaredOver::of(world, &chain, setup) {
             Ok(Some(over)) => declared_grid(world, &chain, &over, min_r),
-            Ok(None) => carried_grid(world, &chain, min_r, true),
+            // #9139: and so is a block over an empty part of the carried stock.
+            Ok(None) => carried_grid(world, &chain, min_r, true).and_then(|left| match DeclaredPast::of(world, &chain, setup)? {
+                Some(past) => past.grid(left, chain.segments.last().map_or(&[][..], |s| &s.ops[..])),
+                None => Ok(left),
+            }),
             Err(e) => Err(e),
         }
         .map_err(|e| GenError::Invalid(format!("rest from previous setups: {e}")))?;

@@ -4,6 +4,7 @@
 //! Gate map: covers app::operation::standing_path and app::operation::standing_way.
 //! Provenance: our own blocks, our own numbers.
 
+use super::own_block_copies::high;
 use super::own_block_path::{OWN, TOOL, face, held, post};
 use super::{CreateOperation, CreateSetup, History, OpParams, SrcRef, add_tool, at, new_world};
 use camcraft_app::commands::{
@@ -178,6 +179,21 @@ fn a_cut_at_another_copy_only_does_not_hide_the_probed_block() {
         }
         h.execute(&world, RegenerateProgram::new(&world));
         held_at(&world, top);
+    }
+}
+
+/// A copy of an operation is judged against the probed block at its own place (#9210).
+#[test]
+fn a_copy_beside_the_block_meets_the_probed_one() {
+    for (by, copy) in [(8.0, true), (-8.0, false)] {
+        let world = job(vec![hold(FULL, true, Vec::new()), hold(OWN, false, vec![("Long", high(17.0))])]);
+        let mut h = History::default();
+        let kind = PatternKind::Linear { dir: [f64::signum(by), 0.0, 0.0], count: 2, spacing: f64::abs(by) };
+        h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Long".to_owned()]).expect("folder"));
+        h.execute(&world, RegenerateProgram::new(&world));
+        let held = held(&world);
+        let named = held.len() == 1 && held[0].contains("Long copy 2 (Pattern1)") && held[0].contains("standing to Z60");
+        assert!(if copy { named } else { held.is_empty() }, "{by}: {held:?}");
     }
 }
 

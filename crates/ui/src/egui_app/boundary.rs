@@ -320,6 +320,7 @@ fn add_row(ui: &mut Ui, state: &State, acts: &mut Vec<Act>) {
 
 fn collecting_line(ui: &mut Ui, state: &State, acts: &mut Vec<Act>) {
     let Some(t) = state.boundary_pick else { return };
+    crate::pick_home::drawn(ui, crate::pick_collectors::Collector::Boundary);
     let what = match t {
         BoundaryPick::Include => "a new boundary".to_owned(),
         BoundaryPick::Exclude => "a new exclude boundary".to_owned(),

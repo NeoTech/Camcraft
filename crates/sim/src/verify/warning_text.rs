@@ -247,7 +247,7 @@ impl core::fmt::Display for Warning {
             Warning::CenterCutPlunge { at } => write!(
                 f,
                 "move {at}: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - \
-                 use a ramp or helix entry, or a centre-cutting tool"
+                 use a ramp or helix entry, a centre-cutting tool, or a pre-drilled hole"
             ),
             Warning::PlungeIntoStock { at } => write!(
                 f,

@@ -480,6 +480,7 @@ pub enum CommandKind {
     /// #739: the active setup's WCS on the centre of a picked circular
     /// edge (`SetWcsAtCircleCentre`), at the pane's angles.
     SetWcsCircle { pick: GeoSel, roll_deg: f64, pitch_deg: f64, yaw_deg: f64 },
+    PickedZero { on: crate::wcs_circle_pick::ZeroOf, place: Box<CommandKind> }, // a click of the Origin page
     /// #1720: the active setup's WCS axis flips (X, Y, Z) as one undoable
     /// `SetWcsFlip`; the origin and rotation do not change.
     SetWcsFlip { flip: [bool; 3] },
@@ -1582,9 +1583,9 @@ pub struct State {
     /// chains. Ephemeral view state like the drafts above - the mode is
     /// set from the Operations page radio row, never saved or undone.
     pub geo_pick: GeoPick,
-    /// The Boundary group's pick target (M11.5); `None` routes picks to
-    /// the selection as always.
+    /// The Boundary group's pick target (M11.5); `None`: a pick is the selection's.
     pub boundary_pick: Option<BoundaryPick>,
+    pub(crate) pick_home: Option<crate::pick_home::Home>, // what the armed pick is for
     /// The Setups page's lay-on-a-plane draft (#330); `Some` routes
     /// Face picks into it ahead of the boundary and the selection.
     pub plane_pick: Option<crate::plane_pick::PlanePick>,
@@ -1597,10 +1598,8 @@ pub struct State {
     /// The locate-in-fixture mate draft (#561); `Some` routes Face and
     /// Vertex picks into it ahead of everything else.
     pub locate_pick: Option<crate::locate_pick::LocateDraft>,
-    /// Was the locate form drawn this frame? Reset before the dock, set
-    /// by the form; a draft whose form is off screen is dropped after
-    /// the dock (`locate_pick::sweep`) - a kept draft must never capture
-    /// picks with no form to show them (review of #566).
+    /// Was the locate form drawn this frame? A draft whose form is off screen is
+    /// dropped after the dock (`locate_pick::sweep`, review of #566).
     pub locate_form_drawn: bool,
     /// The Setups page's axes-in-the-plane draft (#557); while it is
     /// collecting, Edge/Vertex picks land in it ahead of everything else.
@@ -2164,6 +2163,7 @@ impl State {
             CommandKind::SetWcs { pos, roll_deg, pitch_deg, yaw_deg } => {
                 self.dispatch_set_wcs(pos, [roll_deg, pitch_deg, yaw_deg]);
             }
+            CommandKind::PickedZero { on, place } => self.place_picked_zero(&on, *place),
             CommandKind::SetWcsCircle { pick, roll_deg, pitch_deg, yaw_deg } => {
                 self.dispatch_set_wcs_circle(&pick, [roll_deg, pitch_deg, yaw_deg]);
             }

@@ -26,10 +26,16 @@ mod probe_stock_surface;
 mod probe_carried_stock;
 #[path = "setups/own_block_path.rs"] mod own_block_path; // #9175
 #[path = "setups/own_block_way.rs"] mod own_block_way; // #9175
+#[path = "setups/own_block_copies.rs"] mod own_block_copies; // #9210
 #[path = "setups/own_block_probed.rs"] mod own_block_probed; // #9220
 // #6884: the finite and range laws live in the command constructors.
 #[path = "setups/finite_placement.rs"]
 mod finite_placement;
+// #9164: the stock that stands round a setup's own block, and the first traverse.
+#[path = "setups/own_block_in_standing_stock.rs"]
+mod own_block_in_standing_stock;
+#[path = "setups/standing_stock_gaps.rs"] mod standing_stock_gaps; // #9164
+#[path = "setups/standing_stock_kinds.rs"] mod standing_stock_kinds; // #9164
 
 use flecs_ecs::prelude::World;
 
