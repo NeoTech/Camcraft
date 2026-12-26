@@ -61,8 +61,8 @@ family with no law is refused visibly instead of seeded.
 - The same for the plasma pierce and cut heights and the pierce delay: the
   controller's material table authors Auto's figure, the app computes none,
   so the seed stays a stated constant.
-- Publishing the nested seeds in the MCP catalog (`links.approach.retract_feed`,
-  `leads.contours[].lead_in`, the trochoidal `loop_width` and `return_feed`).
+- Publishing the nested seeds in the MCP catalog (`links.approach.retract_feed`
+  and `leads.contours[].lead_in`).
   Those rows are not top-level keys of the params object, so the catalog
   does not carry them. Recorded on #6888 as still owing.
 - `auto_value`'s literals (the 300 mm/min ramp feed and the 150 mm/min
@@ -79,8 +79,9 @@ it out. A ui walk over every kind and tab (`tests/auto_row_wiring.rs`)
 records each Auto row with the kind and field its seed was asked for, and
 fails on a locked toggle or a row that asks for another field. The
 catalog note says that `auto` holds for the kind's default parameters:
-the seeds that derive from `tolerance`, the slot `width` or `lead_in`
-follow the operation's own value on the page.
+the seeds that derive from `tolerance`, the slot `width`, the operation's
+`feed` (`return_feed`, `boundary_feed`) or `lead_in` follow the operation's
+own value on the page.
 
 **Semantic conflict with #5591 (this head's own repair).** #5591 added the 3D
 Finish boundary pass and drew a "Boundary feed" row with `auto_opt`'s old
@@ -182,8 +183,8 @@ with a bare number for `auto_opt`. Each number moves onto the law unchanged,
 as #7470's did:
 
 - #4095's "Pre-positioning feed" (Drill, the deep-hole group) becomes
-  `AutoField::PrepositionFeed`, 200 mm/min. The catalog does not carry it:
-  it is a nested field, like the trochoidal `loop_width`.
+  `AutoField::PrepositionFeed`, 200 mm/min. The catalog does not carry it
+  because it is a nested field.
 - #7472's radial stepdown on Rotary Parallel uses the shared
   `stepdown_rows`, so `RotaryParallel` joins the kinds of
   `AutoField::RotaryRadialStepdown`, 1.0 mm.

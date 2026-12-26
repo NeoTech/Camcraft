@@ -115,11 +115,97 @@ and virtual scroll area.
 - **Material, not a verdict.** With no part model the march has no target
   and classes every pixel "not judged", so the picture is grey with no
   deviation colours. A rapid removes material like a feed: the finding,
-  not the picture, says it is wrong. Fixtures and the machine are not drawn.
-- **A refused program** (a move the play seed cannot place, or an indexed A
-  section) keeps its findings and result; the pane gives the refusal in
-  full. The seed reads the program inside the same before-and-after read as
+  not the picture, says it is wrong. Fixtures are not drawn; the machine
+  is drawn as edges (below).
+- **A refused program** (a move the play seed cannot place) keeps its
+  findings and result; the pane gives the refusal in full. The seed reads the program inside the same before-and-after read as
   the check.
 
 Provenance: our own transport and camera (textbook spherical coordinates
 and pinhole projection) over the sim crate's playback and preview.
+
+## The machine at the playhead
+
+- **The model of the check.** The window draws the model that the
+  `machine model` check judges on: the URDF model where the machine file
+  states one, else the generated model of the part tree. One function
+  (`check::model::posable`) gives both, so the picture and the check
+  cannot use two models. When there is none, the pane gives the words of
+  the check's NOT JUDGED line.
+- **The pose.** The tool tip at the playhead (in the stock's frame, the
+  first section's work offset) plus the `--wcs` origin of that offset is
+  the machine position, as the check poses it. With no `--wcs` for the
+  stock's offset, the machine is not drawn and the pane says why: no
+  origin is guessed.
+- **An inverted axis is not drawn.** A machine file with `"direction": -1`
+  moves its part against the program, while the playback draws the tool
+  where the program puts it. Until the picture says which of the two frames
+  it shows, such a machine is named and not drawn (#373).
+- **The stock stands still, so the table does too.** The picture is in
+  the stock's frame, and the stock sits on the part that carries the work:
+  the table link of a URDF model, else the work-side part with the most
+  parents (the Y slide of a table that carries X and Y), among all the
+  parts: one with no body still moves what it carries. The posed machine
+  is moved back by how far that part moved since the pose with the tip at
+  the stock's origin. So the table stands still and the spindle comes to
+  the tool, also on a machine whose table moves.
+- **Where the stock sits on the table.** The model does not say, and the
+  check does not need it (it judges steel against steel). The window puts
+  the spindle nose at the tip with the tip at the stock's origin: the
+  centre of the lowest corners of the spindle body (generated) or of the
+  tool link (URDF), a spindle that points down -Z as on the 3-axis mills
+  that `check` judges. A model with no such body is named, not drawn.
+  Dropped: the machine frame as it is (the table then moves under a stock
+  that does not, and the spindle does not come to the tool).
+- **Edges, not a picture.** The bodies are drawn as their feature edges
+  (an edge of one face, or between two faces at an angle; not the diagonal
+  of a flat quad) over the picture, from the picture's own eye, as the
+  tool is. They are drawn over the stock and do not hide each other. No
+  new dependency, no GPU path, and the ray march does not change. The
+  spindle side and the work side have two colours that mean neither good
+  nor bad. The room of the largest tool is not steel and is not drawn. A
+  line that passes behind the eye is cut in front of it, not dropped. The
+  machine is posed once for each place of the playhead; a frame that only
+  turns the eye poses nothing.
+- **A cap.** At most 20 000 edges; a larger model is named, not drawn, so
+  that a frame costs a bounded time.
+- **Not a check.** The pane says that the `machine model` check judges the
+  machine, not the picture. A body that meets the table in the picture is
+  not a finding; the check's finding is.
+- **A switch** turns the machine off and on. It is on at the start. No
+  state is saved.
+- **Later parts.** "Fit view" fits the stock only; a fit to the machine,
+  and the machine hidden by the stock, come later.
+
+Provenance: our own mapping over `check::model` and the machine model of
+`camcraft_sim`; the feature edges are the textbook crease test.
+
+## A section cut at an A index
+
+- **The picture is the machine's view.** With `--indexed-a` the part turns
+  about X through the work offset's Y0 Z0, and the tool stays upright at
+  the program's X, Y and Z. Dropped: the part frame, where the tool leans
+  over a part that stands still. The machine cannot make that motion.
+- **The eye turns, not the stock.** The moves are in the part frame, each
+  with its tool axis, and the field cuts them as they are, as the stock
+  check does (#5120). The eye and the lamp are turned into the part frame
+  for the march. Nothing is cut or built again at a turn.
+- **The lamp stands still over the machine.** The march had one lamp, fixed
+  in the stock's frame. At A180 it was under the part, and the top was one
+  flat dark shade. `Stock::preview_lit` takes the lamp; `Stock::preview`
+  keeps the one it had.
+- **A turn is a step.** An A block moves no tool point, so it is no move of
+  the playback: the part stands turned at the next move. The check names
+  each turn as not judged. A turn that plays through its angles is a later
+  part.
+- **The fitted eye holds each turn**, so that the part does not swing out of
+  the picture. Without a turn, the fit is the one from before.
+- **A refusal, as in the check.** A section whose work offset has another Y
+  or Z origin than the stock's turns about another line. It is refused by
+  its lines.
+- **The machine is not drawn at an index.** The rotary axes of the model
+  stand at 0, and a table drawn flat under a turned part is wrong. The pane
+  names it. The pose of the rotary parts is #2592.
+- **Not read yet:** A words beside other axes, and B and C words (#2224).
+
+Provenance: RS-274 / ISO 841 for the A axis; the textbook rotation about X.

@@ -5,12 +5,14 @@
 
 use std::cell::Cell;
 
+use super::across::Chain;
 use super::ahead::{Ahead, digest_of};
+use super::declared_over::DeclaredOver;
 use super::stock_state::{self, Kind, Source};
 use super::{PriorState, carried_grid, chain_of, prior_digest, simulate_ahead};
 use crate::machining2d::GenError;
 use crate::stock_sim::carry::{self, Held};
-use crate::stock_sim::{SimOp, Stock};
+use crate::stock_sim::{Dexel, SimOp, Stock};
 use flecs_ecs::prelude::World;
 
 thread_local! {
@@ -74,6 +76,24 @@ impl StagedPrior {
     }
 }
 
+/// The rest grid under a declared block that is taller than the carried one
+/// (#9073): the block, cut by the operations ahead in the setup itself.
+fn declared_grid(world: &World, chain: &Chain, over: &DeclaredOver, min_r: f64) -> Result<Dexel, String> {
+    let origin = crate::setup::effective(world, chain.origin());
+    let held = Held::Carried(carry::first_carried(world, origin.as_deref(), min_r)?);
+    let own = chain.segments.last().map_or(&[][..], |s| &s.ops[..]);
+    over.grid(held, chain.segments.iter().filter_map(|s| s.turn.as_ref()), own)
+}
+
+/// Same-setup prior stock for the batch arm: keeps no cut records (#8212).
+pub(super) fn same_setup_held(world: &World, setup: Option<&str>, min_r: f64) -> Result<Held, String> {
+    let mut held = carry::first_held(world, setup, min_r)?;
+    if let Held::Plain(Stock::Column(dex)) = &mut held {
+        dex.drop_cut_records();
+    }
+    Ok(held)
+}
+
 /// Every world read of [`super::prior_state`], in its order and with its
 /// refusals; the same-setup simulation is left to [`StagedPrior::simulate`].
 /// A carried chain (#318) stays whole here: its body is cached per thread.
@@ -85,8 +105,13 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
         let chain = chain_of(world, name, setup, true).map_err(GenError::Invalid)?;
         let digest = prior_digest(world, name, setup);
         let min_r = chain.ops().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
-        let grid = carried_grid(world, &chain, min_r, true)
-            .map_err(|e| GenError::Invalid(format!("rest from previous setups: {e}")))?;
+        // #9073: a taller declared block is present; the carried body is no mask of it.
+        let grid = match DeclaredOver::of(world, &chain, setup) {
+            Ok(Some(over)) => declared_grid(world, &chain, &over, min_r),
+            Ok(None) => carried_grid(world, &chain, min_r, true),
+            Err(e) => Err(e),
+        }
+        .map_err(|e| GenError::Invalid(format!("rest from previous setups: {e}")))?;
         return Ok(StagedPrior::ready(PriorState { grid: Some(grid), digest }));
     }
     let mut ahead = chain.into_ops();
@@ -107,15 +132,7 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
         Source::Chain(Box::new(plan))
     } else {
         stock_state::load_moves(world, &mut ahead);
-        Source::Batch(Box::new({
-            // A same-setup prior keeps no cut records (#8212): the crossing
-            // arm above returns first, so this held is plain by construction.
-            let mut held = carry::first_held(world, setup, min_r).map_err(refused)?;
-            if let Held::Plain(Stock::Column(dex)) = &mut held {
-                dex.drop_cut_records();
-            }
-            held
-        }))
+        Source::Batch(Box::new(same_setup_held(world, setup, min_r).map_err(refused)?))
     };
     Ok(StagedPrior { ready: None, ahead: Some((source, ahead, digest)), keep_grid: true })
 }

@@ -28,7 +28,8 @@
 //! - **Membership by the setup law.** The table lists exactly the
 //!   operations [`crate::setup::effective`] resolves into this setup -
 //!   including implicit members whose declared setup is `None` - in the
-//!   one program order the post walks.
+//!   one program order the post walks. A suppressed operation is not in
+//!   the program and gets no row and no tool here (#8818).
 //! - **The sim is not free.** [`simulate_verdict`] is the only path that
 //!   runs the dexel program simulation (a grid over the stock, not
 //!   cheap); [`render`] never calls it.

@@ -10,6 +10,7 @@
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetWcsOrigin};
 use camcraft_app::geometry::Point3;
+use camcraft_app::links::Link;
 use camcraft_app::machining2d::{AdaptiveMethod, PassStart};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
@@ -26,6 +27,9 @@ use flecs_ecs::prelude::World;
 
 use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_pick, wall_point};
 use super::pocket::{R, TOP, block, check_cut, planned, wall_turn};
+
+#[path = "planner_compare_adaptive_outlines.rs"]
+mod outlines;
 
 /// The optimal load of the job, ae/D.
 const LOAD: f64 = 0.3;
@@ -121,7 +125,7 @@ fn v2_adaptive_refuses_each_feature_it_does_not_plan_by_name() {
             }
         };
     }
-    let cases: [(Edit, &str); 8] = [
+    let cases: [(Edit, &str); 10] = [
         (set!(method, AdaptiveMethod::Trochoidal), "does not plan the Trochoidal method"),
         (set!(entry, Entry3D::Plunge), "enters by a helix only"),
         (set!(entry, Entry3D::Ramp), "enters by a helix only"),
@@ -136,6 +140,22 @@ fn v2_adaptive_refuses_each_feature_it_does_not_plan_by_name() {
                 }
             },
             "helix pitch",
+        ),
+        (
+            |p| {
+                if let OpParams::Adaptive2D { links, .. } = p {
+                    links.level = Link::KeepDown;
+                }
+            },
+            "keep-down link between levels",
+        ),
+        (
+            |p| {
+                if let OpParams::Adaptive2D { links, .. } = p {
+                    links.pass = Link::KeepDown;
+                }
+            },
+            "keep-down link between passes",
         ),
     ];
     for (edit, want) in cases {
@@ -187,3 +207,6 @@ fn v2_adaptive_refuses_a_rotated_wcs_by_name() {
     let e = v2(&world, &mut h).expect_err("a rotated WCS");
     assert!(e.contains("V2 adaptive") && e.contains("does not plan a rotated WCS"), "{e}");
 }
+
+#[path = "planner_compare_adaptive_walls.rs"]
+mod walls;

@@ -9,7 +9,9 @@
 //! section's work offset). It refuses what it cannot place, by NC line:
 //! a G28, G30 or G53 move with no known position, a section in another
 //! work offset whose origin is not given, and a section cut at an A index
-//! (its moves are in the part frame, and a play op has no tool axis).
+//! about another line than the stock's Y0 Z0. The moves of a section cut
+//! at an A index are in the part frame, each with its tool axis: the field
+//! cuts them as they are.
 //! With no part model the seed plays material, not a verdict.
 //!
 //! Provenance: our own mapping over the `check` read path and the
@@ -26,6 +28,7 @@ use camcraft_sim::stock_sim::auto_cell;
 use crate::check::args::Args;
 use crate::check::frames::{shift, shifted, span};
 use crate::check::{read_inputs, Inputs};
+use crate::playback::Rig;
 
 /// A program ready to play: the inputs of `FieldPlay::from_seed` and the
 /// NC line of each move it plays.
@@ -35,6 +38,11 @@ pub struct PlaySeed {
     /// The 1-based NC line of each played move, in playing order (the
     /// moves of all ops, one after the other, as `PlayIndex` counts them).
     pub lines: Vec<usize>,
+    /// The A index (degrees, as the program states it) that each played
+    /// move is cut at; 0 for a move that is not turned.
+    pub index_a: Vec<f64>,
+    /// The machine to pose at the playhead, or why there is none.
+    pub machine: Result<Rig, String>,
 }
 
 impl PlaySeed {
@@ -82,7 +90,7 @@ fn cuboid(lo: Point3, hi: Point3) -> Vec<Triangle> {
 /// The bad input of [`read_inputs`], and each move the seed cannot place,
 /// named by its NC lines.
 pub fn seed(a: &Args) -> Result<PlaySeed, String> {
-    let Inputs { program, job, .. } = read_inputs(a)?;
+    let Inputs { program, job, machine, .. } = read_inputs(a)?;
     let name = &a.program;
     // A sim job (#2588) gives the stock and the tools; a seed never plays the empty box.
     let (tools, stock_box) = match &job {
@@ -98,18 +106,25 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         ));
     }
     let base = program.sections.first().map(|s| (s.offset, s.origin));
-    let (mut ops, mut lines) = (Vec::new(), Vec::new());
+    let (mut ops, mut lines, mut index_a) = (Vec::new(), Vec::new(), Vec::new());
     for s in &program.sections {
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
-        if let Some(index) = s.index_a {
-            return Err(format!("{name}: lines {first}-{last}: cut at A{index} (indexed A axis): the play seed does not play part-frame moves"));
-        }
         let Some(d) = base.and_then(|b| shift(b, (s.offset, s.origin))) else {
             return Err(format!(
                 "{name}: lines {first}-{last} (G{}): the machine positions of this work offset and the stock's are not both given (--wcs)",
                 53 + s.offset
             ));
         };
+        // The law of the stock check (#5120): an indexed section turns about its own offset's
+        // Y0 Z0, and that is the stock's line only when the two offsets differ along X alone.
+        if let Some(a) = s.index_a
+            && (d[1] != 0.0 || d[2] != 0.0)
+        {
+            return Err(format!(
+                "{name}: lines {first}-{last} (G{}): cut at A{a} about this work offset's Y0 Z0, and the stock's offset has another Y or Z origin",
+                53 + s.offset
+            ));
+        }
         let Some(n) = s.tool else {
             return Err(format!("{name}: lines {first}-{last}: no tool is loaded (no T word before them)"));
         };
@@ -128,6 +143,7 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
             undercut: None,
         });
         lines.extend_from_slice(&s.lines);
+        index_a.extend(std::iter::repeat_n(s.index_a.unwrap_or(0.0), s.lines.len()));
     }
     if ops.is_empty() {
         return Err(format!("{name}: the program has no move to play"));
@@ -144,5 +160,6 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         rest: Vec::new(),
         clock: monotonic,
     };
-    Ok(PlaySeed { inputs, lines })
+    let machine = Rig::new(machine.as_ref(), program.sections.first().and_then(|s| s.origin));
+    Ok(PlaySeed { inputs, lines, index_a, machine })
 }

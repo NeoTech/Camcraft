@@ -157,7 +157,8 @@ pub(super) fn op_shown_text(spindle_rpm: Option<f64>, as_vc: bool, d_mm: f64, u:
     }
 }
 
-/// Per-operation spindle speed override row (#5172): blank by default
+/// Per-operation spindle speed override row (#5172), an edit of the page's
+/// draft: `op` is the drafted operation. Blank by default
 /// (posts the tool's speed), accepts rpm or surface speed following the
 /// Feeds tab's `rpm` / `surface` switch, and clears back to blank.
 pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operation, tool: &Tool) {
@@ -222,23 +223,13 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
     });
     if clear_clicked {
         ui.data_mut(|d| d.remove::<String>(id));
-        state.pending.push_back(CommandKind::EditOperationSpindleRpm {
-            name: op_name.to_owned(),
-            spindle_rpm: None,
-            note: None,
-        });
+        state.op_ui.spindle_rpm = None;
         return;
     }
     if let Some(raw) = committed {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
-            if op.spindle_rpm.is_some() {
-                state.pending.push_back(CommandKind::EditOperationSpindleRpm {
-                    name: op_name.to_owned(),
-                    spindle_rpm: None,
-                    note: None,
-                });
-            }
+            state.op_ui.spindle_rpm = None;
             return;
         }
         let parsed = solidcraft_ui_kit::parse_number(trimmed);
@@ -253,12 +244,9 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
             let (r, held) = hold_to_machine(r, spindle_max);
             let same = op.spindle_rpm.is_some_and(|cur| (r - cur).abs() < 1e-6);
             if !same {
-                state.pending.push_back(CommandKind::EditOperationSpindleRpm {
-                    name: op_name.to_owned(),
-                    spindle_rpm: Some(r),
-                    note: held.clone(),
-                });
+                state.op_ui.spindle_rpm = Some(r);
             }
+            state.op_page.speed_held = held.clone().map(|note| (r, note));
             if let Some(note) = held {
                 *state.status = note;
             }

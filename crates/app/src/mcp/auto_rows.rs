@@ -170,6 +170,36 @@ mod tests {
     }
 
     #[test]
+    fn the_return_feed_publishes_the_operations_own_feed() {
+        // #8775: the 2D Adaptive return feed row seeds from the operation's
+        // own feed, so `list_operation_types` must publish that feed on
+        // `return_feed` with no `auto_note`.
+        let mut env = crate::script::Env::fresh();
+        let mut args = serde_json::Map::new();
+        args.insert("kind".into(), json!("adaptive2_d"));
+        let res = crate::mcp::job::list_operation_types(&mut env, &args)
+            .unwrap_or_else(|e| panic!("list_operation_types failed: {e}"));
+        let fields = res["kinds"][0]["fields"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let feed_row = fields
+            .iter()
+            .find(|r| r["name"] == "feed")
+            .cloned()
+            .unwrap_or(Value::Null);
+        let own_feed = feed_row["default"].as_f64().unwrap_or(0.0);
+        assert!(own_feed > 0.0, "the 2D Adaptive draft states no feed: {feed_row}");
+        let row = fields
+            .iter()
+            .find(|r| r["name"] == "return_feed")
+            .cloned()
+            .unwrap_or(Value::Null);
+        assert_eq!(row["auto"].as_f64(), Some(own_feed), "{row}");
+        assert!(row.get("auto_note").is_none(), "a stated feed needs no note: {row}");
+    }
+
+    #[test]
     fn the_plasma_kind_publishes_the_table_s_numbers_and_its_kerf() {
         // #6888: the sheet family on the MCP surface: the table's four
         // stated numbers, and the stated kerf (no tool needed).
@@ -210,5 +240,25 @@ mod tests {
         let want = SeedInputs::of_params(&draft).tolerance.map(|t| t * 0.25);
         assert!(want.is_some_and(|w| w > 0.0), "the draft states no cusp height");
         assert_eq!(row["auto"].as_f64(), want, "{row}");
+    }
+
+    #[test]
+    fn the_catalog_note_says_that_a_feed_seed_holds_only_for_the_default_feed() {
+        // #8856: `return_feed` and `boundary_feed` seed from the operation's
+        // own feed, so an agent must not copy the default feed's number.
+        let reply = crate::mcp::Server::new()
+            .handle(&json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": { "name": "list_operation_types", "arguments": {} }
+            }))
+            .unwrap_or_default();
+        let note = reply["result"]["structuredContent"]["note"].as_str().unwrap_or_default();
+        let marker = "holds only for that input's default";
+        let Some((list, _)) = note.split_once(marker) else {
+            panic!("the note lost its default-only sentence: {reply}");
+        };
+        assert!(list.contains("the operation's \"feed\" (return_feed, boundary_feed)"), "{note}");
     }
 }

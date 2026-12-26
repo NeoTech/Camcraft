@@ -30,7 +30,12 @@ struct Ridge {
 
 /// The ridges that stand on the path so far.
 #[derive(Default)]
-pub(super) struct Ridges(Vec<Ridge>);
+pub(super) struct Ridges {
+    stand: Vec<Ridge>,
+    /// Is the engagement now over a ridge? No other entry can lift the
+    /// refusal of its dive (`contour_step::graze_hint`).
+    pub over: bool,
+}
 
 impl Ridges {
     /// How the lead-in `lead` from `e2` onto `z` is entered: the arm, where
@@ -41,7 +46,7 @@ impl Ridges {
     /// read from the asked arm.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn enter(
-        &self,
+        &mut self,
         p: &ContourParams,
         arm: Entry3D,
         e2: Point2,
@@ -50,13 +55,14 @@ impl Ridges {
         k: usize,
         notes: &mut Vec<String>,
     ) -> (Entry3D, f64, bool) {
+        self.over = false;
         // The bore side dives in its room and lands on the plane; a cut
         // after a tab dives to the height already.
-        if p.side == Side::Inside || k > 0 || self.0.is_empty() || lead.is_empty() {
+        if p.side == Side::Inside || k > 0 || self.stand.is_empty() || lead.is_empty() {
             return (arm, lead_top, false);
         }
         let line = flatten(e2, lead);
-        if !self.0.iter().any(|r| r.z > z + SAME_LINE && meet(&r.line, &line, p.tool_diameter)) {
+        if !self.stand.iter().any(|r| r.z > z + SAME_LINE && meet(&r.line, &line, p.tool_diameter)) {
             return (arm, lead_top, false);
         }
         if arm != Entry3D::Plunge {
@@ -68,6 +74,7 @@ impl Ridges {
                 ),
             );
         }
+        self.over = true;
         (Entry3D::Plunge, z + p.links.approach.lead_height, true)
     }
 
@@ -82,11 +89,11 @@ impl Ridges {
         } else {
             push_segs(b, lead, z, feed);
         }
-        if sloped || !self.0.is_empty() {
+        if sloped || !self.stand.is_empty() {
             let line = flatten(e2, lead);
-            self.0.retain(|r| r.z < z || !r.line.iter().all(|&q| segs(&line).any(|(a, b)| seg_dist(a, b, q) <= SAME_LINE)));
+            self.stand.retain(|r| r.z < z || !r.line.iter().all(|&q| segs(&line).any(|(a, b)| seg_dist(a, b, q) <= SAME_LINE)));
             if sloped && !lead.is_empty() {
-                self.0.push(Ridge { line, z });
+                self.stand.push(Ridge { line, z });
             }
         }
         sloped
@@ -126,5 +133,55 @@ mod tests {
         assert!(!meet(&a, &pts(&[(50.0, 1.1), (50.0, 9.0)]), 1.0));
         assert!(meet(&a, &pts(&[(50.0, 0.5)]), 1.0), "a point is a line of no length");
         assert!(!meet(&a, &[], 1.0));
+    }
+
+    fn params() -> ContourParams {
+        let mut links = crate::links::Links::PLANAR;
+        links.approach.lead_height = 2.0;
+        ContourParams {
+            tool_diameter: 10.0,
+            stock_to_leave: 0.0,
+            clearance_z: 30.0,
+            retract_z: 25.0,
+            top_z: 20.0,
+            bottom_z: 0.0,
+            stepdown: 5.0,
+            feed: 500.0,
+            plunge_feed: 100.0,
+            climb: true,
+            side: Side::Outside,
+            lead: super::super::Lead::Linear { length: 6.0 },
+            tolerance: 0.01,
+            tab_count: 0,
+            tab_width: 0.0,
+            tab_height: 0.0,
+            entry: Entry3D::Plunge,
+            helix_radius: 1.0,
+            blend_turns: false,
+            blend_radius: None,
+            links,
+            picks: crate::path_picks::PathPicks::default(),
+            stock_footprint: None,
+            stock_solid: None,
+        }
+    }
+
+    /// Two tool discs share stock up to one tool diameter between their
+    /// lines; there each entry but the dive stands down, by name.
+    #[test]
+    fn an_asked_entry_stands_down_within_one_tool_diameter_of_a_ridge() {
+        let mut ridges = Ridges { stand: vec![Ridge { line: pts(&[(0.0, 0.0), (6.0, 0.0)]), z: 10.0 }], over: false };
+        let mut at = |y: f64, z: f64, arm: Entry3D| {
+            let mut notes = Vec::new();
+            let got = ridges.enter(&params(), arm, Point2::new(0.0, y), &[Seg::Line(pts(&[(6.0, y)]))], (z, z), 0, &mut notes);
+            (got, notes.len())
+        };
+        for arm in [Entry3D::Arc, Entry3D::Ramp, Entry3D::Helix] {
+            for y in [0.0, 7.0, 9.9] {
+                assert_eq!(at(y, 5.0, arm), ((Entry3D::Plunge, 7.0, true), 1), "{arm:?} {y} mm beside the ridge");
+            }
+            assert_eq!(at(10.1, 5.0, arm), ((arm, 5.0, false), 0), "{arm:?} clear of the ridge");
+            assert_eq!(at(0.0, 10.0, arm), ((arm, 10.0, false), 0), "{arm:?} at the ridge's own level");
+        }
     }
 }

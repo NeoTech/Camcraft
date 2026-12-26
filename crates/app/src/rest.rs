@@ -58,11 +58,15 @@ mod across;
 pub(crate) mod ahead;
 mod carried_cache;
 pub(crate) mod credit;
+mod declared_over;
+pub use declared_over::declares_over_carried;
 pub(crate) mod pilots;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;
 mod staged;
+mod stale;
+pub use stale::prior_stale;
 #[path = "stock_state/mod.rs"]
 mod stock_state;
 pub use stock_state::{chain_misses, op_sweeps};
@@ -71,10 +75,11 @@ pub(crate) use stock_state::reset as reset_stock_chain;
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
 pub use pilots::{drills_ahead, turned_ahead, DrillAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
-pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, carried_stock_body, entered_body};
+pub(crate) use across::standing_start;
+pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body, entered_upright_body, suppressed_cuts_ahead, suppressed_cuts_carried_in};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
-use ahead::{ahead_of, digest_of, Ahead};
+use ahead::{digest_of, Ahead};
 use crate::cl::Move;
 use crate::machining2d::GenError;
 use crate::stock_sim::carry::Held;
@@ -151,34 +156,16 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
 /// The refusal a rest reading of `name` meets (#318): `Some` when the
 /// stock its setup starts from has to be carried across a boundary the
 /// carry refuses. Generation refuses every op of that setup (#319).
+/// #9143: with no step ahead the chain has no such boundary, but the setup
+/// still takes its stock across one, so its own refusal is the reason.
 #[must_use]
 pub fn carry_refusal(world: &World, name: &str, setup: Option<&str>) -> Option<String> {
-    chain_of(world, name, setup, false).err()
-}
-
-/// The suppressed operations (#110) ahead of `name` in its setup that
-/// cut something: the program `name` was generated against holds their
-/// cut (this walk has no suppressed filter - by design, the mask is
-/// what WAS planned), so posting `name` without them would rapid and
-/// slot into stock nothing judged. Never-cutting ones (never
-/// generated, an empty path, a probe) are not named: they removed no
-/// material `name` could have assumed gone.
-#[must_use]
-pub fn suppressed_cuts_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<String> {
-    // Across every carried setup boundary too (#318); a refused carry
-    // refuses generation, so the same-setup walk is what stands then.
-    chain_of(world, name, setup, false)
-        .map(across::Chain::into_ops)
-        .unwrap_or_else(|_| ahead_of(world, name, setup, false))
-        .into_iter()
-        .filter(|a| a.cut)
-        .filter(|a| {
-            crate::model::find_by_name(world, &a.name)
-                .and_then(|e| crate::model::operation_of(world, &e))
-                .is_some_and(|op| op.suppressed)
-        })
-        .map(|a| a.name)
-        .collect()
+    chain_of(world, name, setup, false).err().or_else(|| {
+        let unknown = crate::setup_stock::uses_carried_stock(world, setup)
+            && crate::setup_stock::carried_origin_stock(world, setup).is_none();
+        let why = unknown.then(|| crate::setup_stock::carry_refusal_for(world, setup)).flatten()?;
+        Some(format!("{REST_CARRY_REFUSAL}: {why}"))
+    })
 }
 
 /// The grid the previous operations leave standing, and the digest it
@@ -212,6 +199,8 @@ pub struct PriorPlan {
     /// #7577: a crossing plan's grid in the world's store, keyed by
     /// everything its sweep reads (`None`: swept fresh every read).
     carried_grid: Option<stock_state::Keyed>,
+    /// #9073: the block that the setup declares over the carried one.
+    over: Option<declared_over::DeclaredOver>,
 }
 
 impl PriorPlan {
@@ -255,6 +244,9 @@ impl PriorPlan {
             stock_state::Source::Chain(plan) => return plan.simulate(stock_state::Kind::Left, true),
             stock_state::Source::Batch(held) => held.as_ref().clone(),
         };
+        if let (Some(over), Some((_, own))) = (&self.over, self.carried.last()) {
+            return over.grid(held, self.carried.iter().map(|(t, _)| t), own);
+        }
         if !self.carried.is_empty() {
             CARRIED_PRIOR_SWEEPS.with(|n| n.set(n.get().saturating_add(1)));
         }
@@ -359,6 +351,7 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
     let chain = chain_of(world, name, setup, false)?;
     let crosses = chain.crosses();
     let origin = crate::setup::effective(world, chain.origin());
+    let over = declared_over::DeclaredOver::of(world, &chain, setup)?;
     let mut segs = chain.segments.into_iter();
     let mut first = segs.next().map(|s| s.ops).unwrap_or_default();
     let nose_ahead = first.iter().any(|a| a.nose.is_some());
@@ -385,62 +378,19 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
     } else {
         stock_state::load_moves(world, &mut first);
         for (_, ops) in &mut carried { stock_state::load_moves(world, ops); }
-        let held = if crosses {
-            Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?)
-        } else {
-            // A same-setup prior keeps no cut records (#8212): only a
-            // carried stock crosses a setup, and a carried stock is above.
-            let mut held = stock_sim::carry::first_held(world, setup, min_r)?;
-            if let Held::Plain(stock_sim::Stock::Column(dex)) = &mut held {
-                dex.drop_cut_records();
-            }
-            held
-        };
+        let held = if crosses { Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?) }
+            else { staged::same_setup_held(world, setup, min_r)? };
         stock_state::Source::Batch(Box::new(held))
     };
-    let entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin.as_deref()), carried.iter().map(|(t, _)| t));
+    let entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin.as_deref()), carried.iter().map(|(t, _)| t))
+        .map(|t| over.as_ref().map_or(t, |o| t.max(o.top())));
     // #7577: the crossing plan's key, over the chain with its paths (the
     // key digests every cutting atom's moves).
-    let carried_grid = if crosses {
+    let carried_grid = if crosses && over.is_none() {
         let full = chain_of(world, name, setup, true)?;
         carried_cache::prior_key(world, &full, min_r).map(|k| stock_state::keyed(world, k))
     } else {
         None
     };
-    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid }))
-}
-
-/// The staleness story re-machining adds to `stale_reason`'s list of
-/// live questions - asked LAST, after every question the operation can
-/// answer about its own inputs. If the dependent still reads Stale
-/// with all of those clean, its rest digest moved, and the only terms
-/// that can move are a cutting predecessor's path or atom: a never
-/// generated predecessor contributes nothing (#6551). So naming the first
-/// cutting predecessor IS the honest attribution, whether that
-/// operation itself reads Ok (it was generated after the dependent
-/// was) or Stale (something ahead moved it, or the batch simply has
-/// not run). The order law above is what makes "ahead" mean what the
-/// machine means.
-pub fn prior_stale(world: &World, name: &str, setup: Option<&str>) -> Option<String> {
-    let chain = match chain_of(world, name, setup, false) {
-        Ok(c) => c,
-        Err(e) => return Some(e),
-    };
-    let crosses = chain.crosses();
-    let origin = chain.origin().map(str::to_owned);
-    match chain.into_ops().into_iter().find(|a| a.cut) {
-        Some(a) if crosses => Some(format!(
-            "operation '{}' ahead of it in the program, or a setup the stock is carried through, changed - regenerate the program in order",
-            a.name
-        )),
-        Some(a) => Some(format!(
-            "operation '{}' ahead of it in the program changed - regenerate the program in order",
-            a.name
-        )),
-        None if crosses => Some(format!(
-            "the stock carried from setup '{}' changed - regenerate the program in order",
-            origin.unwrap_or_default()
-        )),
-        None => None,
-    }
+    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid, over }))
 }

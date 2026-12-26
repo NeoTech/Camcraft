@@ -11,18 +11,32 @@ use crate::operation::{OpParams, SrcRef};
 use crate::schema::{Location, Operation, OperationMeta};
 use crate::setup_align::{alignment, compose, inverse};
 use crate::sketch_model::source_profiles;
-use crate::{model, setup, sketch};
+use crate::{model, setup};
 
 mod bodies;
+mod in_block;
+mod joint;
+pub(super) use joint::join;
+mod ride;
+pub(super) use ride::{Ride, ride};
+use ride::{NO_FACE, ridden};
 pub use bodies::LOOSE;
-pub(crate) use bodies::BodyMoves;
 use bodies::Part;
+mod body_moves;
+pub(crate) use body_moves::BodyMoves;
+mod block;
+pub(super) use block::{Link, Next};
+mod frame;
+use frame::{Frame, pose};
 mod holes;
 pub use holes::{CHECK, REPICK};
 mod pattern;
-pub use pattern::{DIRECTION, review_notes};
+mod tag;
+pub use pattern::review_notes;
 pub(crate) use pattern::{Folders, checked, folders as turned_folders, reviewed, waits, write as write_folders};
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
+mod shapes;
+pub use shapes::SHAPE;
 #[cfg(test)]
 mod frame_table_tests;
 #[cfg(test)]
@@ -41,73 +55,34 @@ pub struct Places {
     part: Part,
     /// Where each body lay that the operation can cut.
     lay: bodies::Lay,
+    /// How the block of its setup stood there.
+    block: Location,
     holes: holes::Recognised,
-}
-
-/// The frame in which the places of an operation are stated. The turn, the
-/// move of the part or of the operation, the paste and the load all ask here.
-#[derive(Clone, Copy, PartialEq)]
-enum Frame {
-    /// An indexed plane is defined only on the part as modelled
-    /// (`setup_align::generation_problem` refuses it under any alignment).
-    /// So its origin is a place of the document, and no alignment moves it.
-    Document,
-    /// The part as the setup holds it.
-    Setup,
-    /// The top face of the stock. A DXF profile rides the stock and does not
-    /// turn with the part (the laws of `sketch`, which takes no tilted plane).
-    Stock,
-}
-
-impl Frame {
-    fn of(world: &World, op: &Operation) -> Self {
-        if op.params.tilt().is_some() {
-            Self::Document
-        } else if source_profiles(world, &op.src).is_empty() {
-            Self::Setup
-        } else {
-            Self::Stock
-        }
-    }
-}
-
-/// Where the source of the operation lies in its [`Frame`].
-fn pose(world: &World, op: &Operation, setup: Option<&str>, part: &Part) -> Option<Location> {
-    match Frame::of(world, op) {
-        Frame::Document => Some(part_pose(world, part, Location::default())),
-        Frame::Setup => Some(part_pose(world, part, alignment(world, setup).unwrap_or_default())),
-        Frame::Stock => {
-            let profiles = source_profiles(world, &op.src);
-            sketch::find(world, profiles.first()?).and_then(|(e, _)| sketch::world_pose(world, &e))
-        }
-    }
-}
-
-fn part_pose(world: &World, part: &Part, a: Location) -> Location {
-    let Part::One(name) = part else { return a };
-    model::find_by_name(world, name).and_then(|e| model::transform_of(world, &e)).map_or(a, |p| compose(a, p))
+    shapes: shapes::Shapes,
 }
 
 impl Places {
     #[must_use]
     pub fn copy(world: &World, op: &Operation) -> Self {
-        let setup = op.setup.as_deref();
-        let part = bodies::part_of(world, op, setup);
-        Self { pose: pose(world, op, setup, &part), part, lay: bodies::Lay::of(world, op), holes: holes::Recognised::of(world, op) }
+        let part = bodies::part_of(world, op, op.setup.as_deref());
+        let pose = pose(world, op, &part);
+        Self { pose, part, lay: bodies::Lay::of(world, op), block: block::turn_in(world, op.setup.as_deref(), &Next::default()), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
         let part = bodies::part_now(world, op, &self.part);
+        // First: a return below must not skip it.
+        self.shapes.check(world, op, (&self.part, &part), notes);
         // A body moved since the copy, or the operation goes to another one
         // that nothing names: no list of fields says what went along.
-        let asks = self.lay.moved(world) || self.lay.differs(world, op, &self.part, &part);
+        let mut asks = self.lay.moved(world, op) || self.lay.differs(world, op, &self.part, &part);
         // A profile rides its stock: that needs no part.
         if asks && matches!(part, Part::Unknown(_)) && Frame::of(world, op) != Frame::Stock {
             bodies::ask(notes);
             return Ok(());
         }
-        let target = pose(world, op, op.setup.as_deref(), &part);
+        let target = pose(world, op, &part);
         if self.pose != target {
             if bodies::on_stock_of_fixture(world, op, &part) {
                 bodies::ask(notes);
@@ -117,7 +92,9 @@ impl Places {
             if let Some(delta) = ridden(op, Some(ride)).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))? {
                 carry(name, op, notes, delta, &self.holes)?;
             }
+            asks |= tag::some_stay(world, op, &part);
         }
+        asks |= block::turns_under(world, op, self.block, block::turn_in(world, op.setup.as_deref(), &Next::default()));
         if asks {
             bodies::ask(notes);
         }
@@ -138,47 +115,31 @@ fn carry(name: &str, op: &mut Operation, notes: &mut Vec<String>, delta: Locatio
     Ok(())
 }
 
-/// How the top face of a stock moves with a change: what a DXF profile on it
-/// does. An error when the stock has no such face before or after.
-pub(super) type Ride = Result<Location, &'static str>;
-
-/// The [`Ride`] from the face before to the face after.
-pub(super) fn ride(before: Result<Location, &'static str>, after: Result<Location, &'static str>) -> Ride {
-    Ok(compose(after?, inverse(before?)))
-}
-
-const NO_FACE: &str = "clear its places before this move: the stock has no flat top face for its DXF profile";
-
-fn ridden(op: &Operation, ride: Option<Ride>) -> Result<Option<Location>, &'static str> {
-    match ride {
-        Some(Err(_)) if stores_places(&op.params) => Err(NO_FACE),
-        Some(Err(_)) | None => Ok(None),
-        Some(Ok(delta)) => Ok(Some(delta)),
-    }
-}
-
 /// Only operations whose values change occupy space in undo history, with
 /// the pattern folders that remember the turn.
 pub(super) struct Changes(Vec<(String, State, State)>, Folders);
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 struct State(Operation, OperationMeta);
 
 impl Changes {
-    pub(super) fn setup(world: &World, name: &str, old: Option<Location>, new: Option<Location>, profile: Option<Ride>) -> Result<Self, CommandError> {
-        let delta = compose(new.unwrap_or_default(), inverse(old.unwrap_or_default()));
+    /// `name` is one of the setups that the command turns.
+    pub(super) fn setup(world: &World, name: &str, next: &Next, profile: Option<Ride>) -> Result<Self, CommandError> {
+        let new = next.turned.iter().find(|(n, _)| n == name).and_then(|(_, a)| *a);
+        let delta = compose(new.unwrap_or_default(), inverse(crate::setup_align::stored(world, name).unwrap_or_default()));
         let folders = pattern::folders(world, Some(name), delta);
+        let here = |op: &Operation| setup::belongs(world, op.setup.as_deref(), name);
         Self::collect(world, folders, |op| {
-            if !setup::belongs(world, op.setup.as_deref(), name) {
+            if !here(op) {
                 return Ok(None);
             }
             match Frame::of(world, op) {
                 // A tilted plane stays while its part turns.
                 Frame::Document => Ok(None),
-                Frame::Setup => Ok(Some(delta)),
+                Frame::Setup => Ok(tag::turn_with_setup(world, op).0.then_some(delta)),
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, |_| false, false)
+        }, |op| here(op) && Frame::of(world, op) == Frame::Setup && tag::turn_with_setup(world, op) == (true, true) || block::asks(world, op, name, next), false)
     }
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
@@ -187,13 +148,17 @@ impl Changes {
         }
         let delta = compose(new, inverse(old));
         let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
-        let loose = if fixture { bodies::stocks_of(world, name) } else { Vec::new() };
+        let loose = if fixture { bodies::stocks_of(world, name) } else { bodies::unnamed_stocks(world, name) };
         let stock_moves = |n: &str| ride(n).is_some();
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
-            SrcRef::Stock => stock_moves(&setup::stock_entity_name(world, op.setup.as_deref())),
+            SrcRef::Stock => stock_moves(&bodies::standing_stocks(world, op.setup.as_deref()).0),
             SrcRef::Selection(items) => items.iter().any(|i| i.entity == name || stock_moves(&i.entity)),
         };
+        // Only the second stock of the operation goes with the body: the two
+        // stocks name different parts, so nothing goes along and the user is asked.
+        let disputed = |op: &Operation| op.src == SrcRef::Stock && !follows(op)
+            && bodies::standing_stocks(world, op.setup.as_deref()).1.is_some_and(|second| stock_moves(&second));
         // A vise or a plate that no operation cuts turns under no pattern
         // folder. Each other body can be a part: its operation can be on the
         // clipboard now, and come back to the folder.
@@ -210,7 +175,7 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| fixture && bodies::cuts(world, op, name, &loose), true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
@@ -223,6 +188,9 @@ impl Changes {
                 continue;
             }
             let meta = model::operation_meta_of(world, &e);
+            if meta.setup_work_offset_probe && finds_its_target(&op.params) {
+                continue;
+            }
             let mut next = State(op.clone(), meta.clone());
             if let Some(delta) = delta {
                 carry(&name, &mut next.0, &mut next.1.needs_review, delta, &holes::Recognised::of(world, &op))?;
@@ -272,6 +240,14 @@ fn stores_places(params: &OpParams) -> bool {
 fn vertical(delta: Location) -> Option<bool> {
     let axis = quat_rotate_point(delta.rot, Point3::new(0.0, 0.0, 1.0));
     (axis.x.hypot(axis.y) < 1e-10 && (axis.z.abs() - 1.0).abs() < 1e-10).then_some(axis.z < 0.0)
+}
+
+/// #8684: the probe of "Probe work offset" as the setup makes it. Each
+/// generation puts its target on the stock top again (`operation::job`), so
+/// it has no place to carry. A user can edit the mode and the direction.
+fn finds_its_target(params: &OpParams) -> bool {
+    use crate::probing::{ProbeDir, ProbeMode};
+    matches!(params, OpParams::Probe { mode: ProbeMode::Face, dir: ProbeDir::ZNeg, .. })
 }
 
 fn carry_points(params: &mut OpParams, delta: Location) -> Result<(), &'static str> {

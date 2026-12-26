@@ -13,17 +13,18 @@ use super::{
 };
 use camcraft_app::commands::{
     ActivateSetup, AddTool, AlignPartToSetup, EditOperationParams, ImportModel, SetSetupProbeWorkOffset,
+    SetSetupStockSource,
 };
 use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
 use camcraft_app::operation::{Height, OpParams};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
+use camcraft_app::setup_stock::StockSource;
 
 /// Part X 10..70, Y -10..50, Z 0..16 in a 60 x 60 box stock from Z -2
 /// to 18 (centre X 40, Y 20). Setup1 faces the top to `cut1`. Setup2 is
-/// made from Setup1's datum and flipped about X, so it carries Setup1's
-/// cut stock: Setup1's untouched bottom (-2) stands on top at Z 18.
-fn carried_doc(cut1: f64) -> (World, History) {
+/// made from Setup1's datum.
+fn setup2_doc(cut1: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let part = cube(Point3::new(10.0, -10.0, 0.0), Point3::new(70.0, 50.0, 16.0));
@@ -35,6 +36,13 @@ fn carried_doc(cut1: f64) -> (World, History) {
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     create_face(&world, &mut h, "Face1", cut1);
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    (world, h)
+}
+
+/// [`setup2_doc`] with Setup2 flipped about X: it carries Setup1's cut
+/// stock upside down, so Setup1's untouched bottom (-2) stands on top at Z 18.
+fn carried_doc(cut1: f64) -> (World, History) {
+    let (world, mut h) = setup2_doc(cut1);
     h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
     (world, h)
 }
@@ -97,6 +105,17 @@ fn carried_setup_probe_targets_the_carried_top_not_the_declared_stock() {
     h.execute(&world, EditOperationParams::new(&world, "ProbeWCS1", low).expect("lower clearance"));
     let (_, _, clearance, target_z) = probe_path(&world, "ProbeWCS1");
     assert_eq!((clearance, target_z), (18.0 + 25.0, 18.0), "clearance raised to the carried top plus 25");
+}
+
+#[test]
+fn carried_setup_probe_targets_the_top_that_setup1_cut() {
+    // #8779 review: unflipped, Setup2 takes the stock Setup1 leaves - its
+    // top is the face Setup1 cut at Z 16, not the uncut block top 18.
+    let (world, mut h) = setup2_doc(16.0);
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+    enable_setup2_probe(&world, &mut h);
+    let (x, y, _, target_z) = probe_path(&world, "ProbeWCS1");
+    assert_eq!((x, y, target_z), (40.0, 20.0, 16.0), "the top that Setup1 cut");
 }
 
 #[test]

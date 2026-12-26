@@ -147,11 +147,15 @@ Quick prints its selection before it runs:
   the shipped examples: `example_catalog*`, `first_part_programs` and the
   others in `xtask/src/example_suites.rs` (#3521).
 - A change in `crates/app/src/` runs the UI lib tests that show the state that
-  app computes. A change of a `.cps` file in `assets/posts/`, or of
-  `crates/app/src/posting*`, runs the UI lib tests that read the built-in
-  posts. They run in the one step `ui lib (named readers)`; the list is in
-  `xtask/src/ui_readers.rs` (#8427). When `crates/ui/src/` changes, the step
-  `ui suites: lib` runs them all.
+  app computes. A change of a `.cps` file in `assets/posts/` runs the UI lib
+  tests that read the built-in posts. They run in the one step `ui lib (named readers)`; the list is in
+  `xtask/src/ui_readers.rs` (#8427). When the plan has the step
+  `ui suites: lib` (see the next line, or a change in `crates/ui/src/`), that
+  step runs them all.
+- A change in `crates/app/src/commands/`, or of `posting*` or `post_*` in
+  `crates/app/src/`, runs each suite of `camcraft-app` and the whole step `ui suites: lib`, about 18
+  minutes (#8915, `xtask/src/quick_app_rules.rs`). A diff that falls back to
+  batch gets the steps of batch.
 - A change below `crates/app/tests/` runs the step `xtask gate map pin`: a
   suite without a `Gate map` line is red there (#8427).
 - A change in geometry, cl or a `Cargo.toml` falls back to batch.
@@ -180,6 +184,10 @@ Quick prints its selection before it runs:
   calls. When other builds run, lower the budget of each one (for example
   two gates at `CAMCRAFT_GATE_JOBS=3` on 6 cores). A plain `cargo` call
   takes its own `-j`.
+- **On a host with a shared build queue** (**The host decides its builds**),
+  start the gate through the queue: `buildq cargo xtask gate quick`. The
+  shared threads replace the sum of `-j` for the compilers: add no `-j`.
+  `CAMCRAFT_GATE_JOBS` still sets `--test-threads` and the lanes.
 
 ## Stall watchdog (#3303)
 
@@ -306,6 +314,7 @@ third-party crate again. [sccache](https://github.com/mozilla/sccache) makes
 those compilations cache hits.
 
 - Install: `cargo install sccache --locked` (user account only).
+  `docs/process/roles.md`, "Tools of a build host", says who installs it.
 - `cargo xtask gate` sets `RUSTC_WRAPPER=sccache` and
   `SCCACHE_CACHE_SIZE=20G` for its cargo calls when `sccache` is on PATH.
 - An existing `RUSTC_WRAPPER`, or `CAMCRAFT_NO_SCCACHE=1`, has priority.

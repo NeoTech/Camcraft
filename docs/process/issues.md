@@ -76,15 +76,16 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   - The coordinator keeps the file current. It records status changes, closes and moves.
   - A move of an issue between areas, a change of the area order or a change of the 80 percent rule is the maintainer's decision. An agent sends one `ASK:` to the maintainer session (**ASK, one time, without a stop**).
   - An issue that is not on the roadmap is "not triaged", like an issue without a priority.
-- **`P?` is paused, not prioritised.** The maintainer holds a `P?` issue. No
+- **`P?` is paused, not prioritised.** The maintainer holds a `P?` issue
+  (with the coordinator group on: **Council stands in**). No
   agent picks it, claims it, researches it, files sub-issues for it, or
   changes its labels. Agents can read it, link it, and comment facts on it.
   `P?` is used instead of a `P1`..`P9` label, never with one: report an issue
   that has the two. An agent never sets `P?` on a new issue.
 - **Two lanes, two issues each.** Each host has its own two lanes. At most
   four issues are in work on one host: two in the bug lane and two in the
-  enhancement lane. The host label is that of the limit on local builds
-  ("Agent roles"). An issue uses a slot of the host of its claimant. This
+  enhancement lane. The host label is that of the setup record
+  (**Startup**). An issue uses a slot of the host of its claimant. This
   rule does not change the limit on local builds. An issue with
   `enhancement` and without `bug` is in the enhancement lane. All other
   issues are in the bug lane. An issue holds its slot from the claim until
@@ -379,7 +380,9 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     (`claimed:`, `/claim`, `<!-- pr-reviewer: ... -->`, `<!-- review-cost:
     ... -->`, `<!-- heavy-wave: ... -->`, `<!-- review-audit: ... -->`, `Fixes #N`, `Refs #N`, `Process
     change: yes`, `Loosened rules:`, `Agent:`, `Slot:`, `Level:`,
-    `Maintainer:`, `ASK:`, `Sessions:`, `Swarm setup:`, the verb words of **Orders over
+    `Maintainer:`, `ASK:`, `Sessions:`, `Swarm setup:`, `Council:`,
+    `Council issue:`, `Council wait:`, `Council checked:`, `Council stop:`,
+    `Council go:`, `Council members:`, `Council digest:`, `Lead:`, the verb words of **Orders over
     coor**, the release and claim comment formats).
   - The rule applies to what we write. Never reject or correct the language
     of an outside reporter.

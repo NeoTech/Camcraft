@@ -337,6 +337,7 @@ pub(crate) type FirstTraverseSlots =
 pub struct FirstTraverseCache {
     pub(crate) rev: std::sync::Arc<std::sync::atomic::AtomicU64>,
     pub(crate) slots: std::sync::Arc<FirstTraverseSlots>,
+    pub(crate) standing: std::sync::Arc<crate::operation::StandingCorners>, // #9164
 }
 
 /// A tool's modelled body (#368): a holder or assembly mesh (a vendor
@@ -635,8 +636,8 @@ pub struct FixtureDef {
     /// A built-in accessory's parameters (#789: parallels, blocks, a
     /// strap clamp, a soft jaw); `None` - not one.
     pub accessory: Option<crate::accessory::Accessory>,
-    /// #744: the editable 2D profile. #8305: the user's word that the part hangs in the jaws.
-    pub profile: Option<crate::fixture_profile::FixtureProfile>, pub hangs: Option<crate::seat_check::Hang>,
+    /// #744: the editable 2D profile. #8329: the user's word that the gap under this fixture is right. #8305: the user's word that the part hangs in the jaws.
+    pub profile: Option<crate::fixture_profile::FixtureProfile>, pub gap_word: Option<crate::fixture_stack::GapWord>, pub hangs: Option<crate::seat_check::Hang>,
 }
 
 /// The document's active setup, stored as a flecs singleton like `Units`:

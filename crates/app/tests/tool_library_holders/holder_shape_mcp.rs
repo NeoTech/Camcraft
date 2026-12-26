@@ -10,7 +10,7 @@
 //! Provenance: our own tests over our own tools.
 
 use camcraft_app::component::{ADAPTIVE_PORT, ToolComponent};
-use camcraft_app::holder_library::{self, BT30, BT40, HolderShape, ShapeClamp};
+use camcraft_app::holder_library::{self, BT30, BT40, BT50, HolderShape, ShapeClamp};
 use camcraft_app::mcp::Server;
 use camcraft_app::project::{component_to_dto, tool_to_json};
 use camcraft_app::schema::DocumentComponent;
@@ -289,4 +289,28 @@ fn a_null_in_any_field_is_not_stated() {
     m.ok("edit_user_holder", json!({ "id": ID, "clamp": "drill_chuck", "min_shank": 2.0, "max_shank": 12.0 }));
     let r = m.ok("edit_user_holder", json!({ "id": ID, "gauge_len": 135.0, "min_shank": null, "max_shank": null }));
     assert_eq!((r["shape"]["min_shank"].as_f64(), r["shape"]["max_shank"].as_f64()), (Some(2.0), Some(12.0)));
+}
+
+/// #8815: the shortest gauge on a switch to drill_chuck is checked after
+/// the call's stated diameters are applied, not with the default chuck diameters.
+#[test]
+fn a_switch_to_drill_chuck_checks_shortest_gauge_after_stated_diameters() {
+    let mut m = bare();
+    let weldon = HolderShape { taper: BT50, clamp: ShapeClamp::Weldon, bore: 6.0, gauge_len: 60.0, nose_d: 82.0, largest_d: 82.0 };
+    m.ok("upsert_tool_component", json!({ "component": shaped(&weldon) }));
+    let before = row(&mut m);
+    // Below the real minimum (56 mm for nose 80, sleeve 82 on BT50) is still refused with both numbers.
+    let why = m.refused("edit_user_holder", json!({
+        "id": ID, "clamp": "drill_chuck", "nose_d": 80.0, "largest_d": 82.0, "gauge_len": 50.0
+    }));
+    assert!(why.contains("56") && why.contains("50"), "expected real minimum 56 and stated 50: {why}");
+    assert_eq!(row(&mut m), before, "refusal changes nothing");
+    // At gauge 60 (>= 56) the switch succeeds in one step instead of being refused at the default 71.
+    let r = m.ok("edit_user_holder", json!({
+        "id": ID, "clamp": "drill_chuck", "nose_d": 80.0, "largest_d": 82.0, "gauge_len": 60.0
+    }));
+    assert_eq!(r["shape"]["clamp"], "drill_chuck");
+    assert_eq!(r["shape"]["nose_d"], 80.0);
+    assert_eq!(r["shape"]["largest_d"], 82.0);
+    assert_eq!(r["shape"]["gauge_len"], 60.0);
 }

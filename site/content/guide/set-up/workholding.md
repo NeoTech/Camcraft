@@ -142,6 +142,25 @@ the spoilboard and the clamp clearance. Fixtures are
 steel to avoid, so a screw or a clamp can be modelled as an imported or
 accessory fixture, and nothing holds the sheet for you.
 
+## Fixtures that stand on each other
+
+On the machine a block or a vise stands on what is under it. When the model
+shows a gap between a fixture under the part and the fixture below it, the
+lower one is higher on the machine than in the model, and a cut could reach
+it. The post is then held: "is modelled 2.000 mm over fixture ... and stands
+on nothing". **Issues** shows the same line. Correct the heights with
+**Place…**. If the gap is there on the machine too, press **Gap is right**.
+That answer is for this distance only: another gap asks again. When a mesh has
+too many faces to read, the message names each fixture that was not judged:
+compare those heights with the machine before you confirm. The lowest
+fixture stands on the table and needs no answer. A pin, a bolt or a nut that
+only hangs in the plate carries nothing: the message then says that the
+fixture "rests only on" it, "which is not shown to stand". Only a flat, level
+contact counts. A round bar, a V-block or a wedge "touches ... on a line or a
+slope only" or shows a distance, also when its height is right: compare it with
+the machine and press **Gap is right**. A clamp with air
+under it is not judged. MCP: `confirm_fixture_gap`.
+
 ## Second setups
 
 **New setup** with **Carry stock and WCS over** ticked copies the stock and
@@ -195,7 +214,10 @@ Soft jaws for op 2 are an accessory in the second setup. See
 | A tool or holder reaches a fixture | the gate's problem line `<operation>: <hit>` naming the move and the struck steel | move the fixture, or change the toolpath or tool |
 | A fixture cannot be judged (an open mesh) | the fixture is judged by its bounding box, which errs toward a hit | repair the mesh, or accept the box |
 | Placed a fixture inside the part or stock | warning: the part "would sit inside the fixture", or the stock "would sink into the fixture" | re-place it or re-mate |
+| Posted with a fixture drawn in the part or in the uncut stock | fixture "is drawn inside" the part or the stock, with a point | put the fixture where it stands on the machine, or correct its size, the model or the stock |
+| Fixture of a later setup drawn in stock that an earlier setup can have cut | "not checked for steel inside the work", with the fixture and the stock | make sure that the fixture stands where the stock is cut away |
 | Chuck jaw inside a carried setup's stock | fixture "stands inside the stock carried from" the earlier setup | move the fixture |
+| A fixture is modelled over a gap | fixture "is modelled N mm over fixture ... and stands on nothing" | correct the heights, or press **Gap is right** in Issues |
 | Vise fitted before the earlier setup faced its seat side | "the stock that 'NAME' leaves starts N mm over its floor" | **Seat on the stock** on its row in Issues |
 | Fit in a setup whose earlier operations are out of date | the stock that the earlier setup leaves "is not known" | generate that operation, then fit again |
 | G97 over the chuck's rating | "turns the work at N rpm (G97), over setup 'NAME''s workholding maximum of M rpm" | lower the tool's rpm, or state the chuck's real rating |

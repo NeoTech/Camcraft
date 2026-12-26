@@ -195,7 +195,7 @@ or a straight plunge (note
 When **Entry** is **Plunge** with a centre-cutting tool, or when the full disc
 is proved clear, the restart plunges without a note.
 
-If the tool has **Centre cutting (may plunge into solid)** turned off, a pass
+If the tool has **Centre cutting** turned off, a pass
 restart inside a level also checks whether earlier cutting moves at or below
 that depth cleared the tool's core (within half the tool radius, or a quarter
 of the tool diameter, of the restart axis). When the core is still in solid,
