@@ -14,7 +14,7 @@
 
 use camcraft_app::commands::ChangeTool;
 use camcraft_app::machine::AxisLimits;
-use camcraft_app::tools::Tool;
+use camcraft_app::tools::{catalog, Tool};
 
 use super::transfer_piece::four_setups;
 use super::*;
