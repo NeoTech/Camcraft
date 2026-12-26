@@ -37,13 +37,18 @@ fn full(dx: f64, dy: f64, dz: f64) -> StockShape {
 /// 100 x 40, 30 mm high at X < 0 and 10 mm high at X > 0.
 pub(super) fn stepped() -> Mesh {
     let outline = [(-50.0, 0.0), (0.0, 0.0), (50.0, 0.0), (50.0, 10.0), (0.0, 10.0), (0.0, 30.0), (-50.0, 30.0)];
+    extruded(&outline, &[[0, 1, 4], [0, 4, 5], [0, 5, 6], [1, 2, 3], [1, 3, 4]])
+}
+
+/// The outline (X, Z), counterclockwise and cut into `caps`, from Y-20 to Y20.
+pub(super) fn extruded(outline: &[(f64, f64)], caps: &[[usize; 3]]) -> Mesh {
     let p = |i: usize, y: f64| Point3::new(outline[i].0, y, outline[i].1);
     let mut f = Vec::new();
     for i in 0..outline.len() {
         let n = (i + 1) % outline.len();
         super::quad(p(i, -20.0), p(i, 20.0), p(n, 20.0), p(n, -20.0), &mut f);
     }
-    for [a, b, c] in [[0, 1, 4], [0, 4, 5], [0, 5, 6], [1, 2, 3], [1, 3, 4]] {
+    for &[a, b, c] in caps {
         f.push(super::Triangle::new(p(a, -20.0), p(b, -20.0), p(c, -20.0)));
         f.push(super::Triangle::new(p(a, 20.0), p(c, 20.0), p(b, 20.0)));
     }

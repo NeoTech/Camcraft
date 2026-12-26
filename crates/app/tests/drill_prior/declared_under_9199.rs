@@ -4,6 +4,7 @@
 //! A disc goes down in the slot, and its holder goes into the declared material
 //! under the carried bottom: verify must name it and the post must refuse it.
 //! With a block that is not deeper, nothing is there, and the job posts.
+//! A channel that lies on its side has the same fault between its two legs.
 //!
 //! Provenance: the job of the issue, our own synthetic fixture; no vendor
 //! material.
@@ -13,7 +14,7 @@
 //! app::posting (the gate).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::AlignPartToSetup;
+use camcraft_app::commands::{AlignPartToSetup, SetStockSourceOnly};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::links::Links;
@@ -22,7 +23,7 @@ use camcraft_app::rest::{self, DeclaredReach};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 
-use super::declared_gaps_9139::{held, notes, reach, stepped, takes};
+use super::declared_gaps_9139::{extruded, held, notes, reach, stepped, takes};
 use super::declared_over_9073::{Doc, channel, disc_at, posts, refused};
 
 /// The slot of Setup1: the whole length in Y, `wide` mm at X0, from Z30 to `floor`.
@@ -173,4 +174,75 @@ fn a_middle_block_under_a_carried_model_holds_the_post() {
     takes(&mut d, "Setup3", "Setup2");
     d.add("Disc", "Short", SrcRef::Stock, disc_at(0.0, 34.0));
     held("a block under the step", &d, "Setup2");
+}
+
+/// Setup1 with a channel: two legs to Z30 and a floor of 10 mm between them. It
+/// cuts the leg at X-50 down to Z10 at Y5 to Y20. Setup2 is active.
+fn from_channel() -> Doc {
+    let outline = [(-50.0, 0.0), (50.0, 0.0), (50.0, 30.0), (20.0, 30.0), (20.0, 10.0), (-20.0, 10.0), (-20.0, 30.0), (-50.0, 30.0)];
+    let mesh = extruded(&outline, &[[0, 1, 4], [0, 4, 5], [0, 5, 7], [5, 6, 7], [1, 2, 4], [2, 3, 4]]);
+    let mut d = Doc::carrying(Some(mesh), StockShape::FromModel { source: "blank".into() }, Location::default());
+    d.activate("Setup1");
+    // The model is the raw stock, and not the finished part.
+    let w = &d.world;
+    d.history.execute(w, SetStockSourceOnly::new(w, true).expect("raw stock"));
+    let mut leg = slot(18.0, 10.0);
+    if let OpParams::Slot { a, b, .. } = &mut leg {
+        (*a, *b) = (Point2::new(-55.0, 14.0), Point2::new(-24.0, 14.0));
+    }
+    d.add("Leg", "Mill", SrcRef::Stock, leg);
+    d.activate("Setup2");
+    d
+}
+
+/// The active setup `name` turned side-on: X is the old Z - 15, and Z is 15 less
+/// the old X. The channel lies between the legs at Z-5 to Z35. The holder of the
+/// disc starts at Z19 and goes 5 mm into it.
+fn lay(d: &mut Doc, name: &str) {
+    let w = &d.world;
+    d.history.execute(w, AlignPartToSetup::angles(w, name, [0.0, 90.0, 0.0]).expect("turn"));
+}
+
+fn disc_beside_the_channel(d: &mut Doc) {
+    let mut p = disc_at(12.0, 28.0);
+    if let OpParams::Circular { clearance_z, retract_z, top_z, bottom_z, .. } = &mut p {
+        (*clearance_z, *retract_z) = (Height::fixed(80.0), Some(Height::fixed(11.0)));
+        (*top_z, *bottom_z) = (Height::fixed(10.0), Height::fixed(7.0));
+    }
+    d.add("Disc", "Short", SrcRef::Stock, p);
+}
+
+/// The upper leg was cut away beside the disc. A block that Setup2 declares fills
+/// the channel under it, and the holder goes into that material.
+#[test]
+fn a_holder_in_declared_material_between_two_legs_holds_the_post() {
+    let mut d = from_channel();
+    lay(&mut d, "Setup2");
+    disc_beside_the_channel(&mut d);
+    assert!(!d.verdict().0, "nothing is declared: {:?}", d.verdict().1);
+    d.declare_at(StockShape::Box { dx: 30.0, dy: 40.0, dz: 100.0 }, Point3::new(0.0, 0.0, -35.0));
+    assert!(!d.fresh("Disc"), "the block is declared: stale");
+    d.generate("Disc");
+    refused("a block that fills the channel", &d);
+}
+
+/// The block of a middle setup fills the channel. It is held by name where the
+/// next setup declares nothing, and judged where that setup declares it too.
+#[test]
+fn a_middle_block_in_a_carried_channel_holds_the_post() {
+    for own in [false, true] {
+        let mut d = from_channel();
+        d.declare(StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 });
+        takes(&mut d, "Setup3", "Setup2");
+        lay(&mut d, "Setup3");
+        if own {
+            d.declare_at(StockShape::Box { dx: 30.0, dy: 40.0, dz: 100.0 }, Point3::new(0.0, 0.0, -35.0));
+        }
+        disc_beside_the_channel(&mut d);
+        if own {
+            refused("Setup3 declares the block too", &d);
+        } else {
+            held("Setup3 declares nothing", &d, "Setup2");
+        }
+    }
 }

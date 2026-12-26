@@ -155,8 +155,8 @@ pub(crate) fn declared_gaps(world: &World, name: &str, setup: Option<&str>) -> R
     }
 }
 
-/// Does `declared` stand over the empty part or over the top of `carried`, or go
-/// under its underside, seen from +Z? Both are in one frame.
+/// Does `declared` stand over the empty part or over the top of `carried`, go
+/// under its underside, or fill a hollow between two of its layers, seen from +Z? Both are in one frame.
 ///
 /// # Errors
 /// A stock that cannot be read.
