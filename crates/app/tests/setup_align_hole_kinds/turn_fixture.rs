@@ -4,9 +4,9 @@
 //! Provenance: the probe of a review of #8431, over the parent suite.
 use super::turn::{drill_holes, upright_drill};
 use super::turn_carried::on_the_part;
-use super::turn_pattern::{notes, row};
+use super::turn_pattern::{DIRECTION, notes, row};
 use super::*;
-use camcraft_app::commands::turn_places::{CHECK, DIRECTION, LOOSE};
+use camcraft_app::commands::turn_places::{CHECK, LOOSE};
 use camcraft_app::commands::{
     CreatePatternFolder, InsertPlate, MarkOperationReviewed, MoveFixture, MoveModel, PlaceOnPlate, PlatePlacement, TagFixture,
     TurnFixture, UntagFixture,

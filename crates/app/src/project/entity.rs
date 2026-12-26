@@ -659,24 +659,24 @@ pub struct EntityDto {
     /// Stock parameters; present exactly when `kind == Some(Stock)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockDto>,
-    /// #7741: additive (no version step): true on a setup stock cloned by
-    /// `CreateSetup` before any explicit `SetStock` on that setup.
+    /// #7741: additive (no version step): a setup stock cloned by `CreateSetup`, not yet set by `SetStock`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copied_stock: bool,
-    /// #1094: a from-model stock's source model is raw stock only, not
-    /// judged as the part. Absent is false - every older file judges it,
-    /// and an older reader that drops the key judges more, never less.
+    /// #1094: a from-model stock's source is raw stock only, not judged as the part. Absent is
+    /// false - every older file judges it; an older reader that drops the key judges more.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub raw_stock_only: bool,
-    /// #1094: the fingerprint of the source model's geometry the mark was
-    /// set on (`stock_print::to_text`). The mark loads only with it; a
-    /// flag without it (an early file, or by hand) loads unmarked.
+    /// #1094: the fingerprint of the source geometry the mark was set on (`stock_print::to_text`).
+    /// The mark loads only with it; a flag without it (an early file, or by hand) loads unmarked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_stock_print: Option<String>,
     /// #2015 (v64): the stock's workpiece material word, which picks
     /// the tools' cutting-data rows for its setup. Absent states none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_material: Option<super::StockMaterialWord>,
+    /// A stock that the window proposed and nobody confirmed (v114); absent is stated.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stock_proposed: bool,
     /// Tool definition; present exactly when `kind == Some(Tool)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<ToolDto>,

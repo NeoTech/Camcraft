@@ -21,10 +21,9 @@ use crate::state::State;
 pub(in crate::egui_app) type Holder = (&'static str, fn(&State) -> bool);
 
 /// The windows that own the scene keys while open, by title.
-pub(in crate::egui_app) const HOLDERS: [Holder; 14] = [
+pub(in crate::egui_app) const HOLDERS: [Holder; 13] = [
     ("Tool library", |s| s.tool_library.is_some()),
     ("Tool shape", |s| s.tool_shape_editor.is_some()),
-    ("New tool", |s| s.guided_tool.is_some()),
     ("Fixture library", |s| s.fixture_lib.is_some()),
     ("Machine editor", |s| s.machine_editor.is_some()),
     ("Machines", |s| s.machines_pane.window.is_some()),

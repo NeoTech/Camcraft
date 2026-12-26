@@ -51,8 +51,8 @@ impl State {
     /// history and sets the file, its read-only flag and its stamp. User
     /// preferences belong to the session (#6893), not to either document.
     pub(super) fn reset_for_open(&mut self, loaded: project::LoadedDocument) {
-        self.guided_tool = None;
         self.reset_document_work();
+        self.op_page.deleted.clear();
         self.setups_ui.guide = None;
         self.hidden_stocks.clear();
         self.hidden_offsets.clear();

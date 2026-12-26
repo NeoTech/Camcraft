@@ -25,7 +25,7 @@ pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
 mod fold_header;
 pub(crate) mod fold_state;
-mod issues_fold;
+mod issues_fold; mod issues_height;
 pub(crate) mod issues_tip;
 mod measure;
 mod places;
@@ -56,11 +56,6 @@ use crate::state::{LayoutRequest, State};
 use super::shell::Tab;
 use super::theme::Tokens;
 use engine::Engine;
-
-/// What the default Properties card takes at the right of the window: its
-/// width and the workspace's edge (the central panel's margin and inset),
-/// for a window that opens beside it (#3897).
-pub(crate) const PROPERTIES_ROOM: f32 = engine::PROPERTIES_WIDTH + 16.0;
 
 /// The shell's pane bodies, as the seam asks for them: one call for each
 /// pane that draws this frame, inside that pane's card (the view in its
@@ -267,7 +262,7 @@ impl Workspace {
         // "failed" word, opens the Issues card at that operation's row. The
         // card is a layout change: it takes no focus from a text field.
         if let Some(name) = state.issues_view.reveal.take() {
-            self.unfold(&Tab::Issues);
+            self.show_issues_fitted(state);
             state.issues_view.arrive(name);
         }
         // #7534: the Operation graph panel is not built while its setting

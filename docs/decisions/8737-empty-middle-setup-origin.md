@@ -483,3 +483,44 @@ program posted with no message.
 **What it would cost to change later.** Three lines in `old_copies::of`. The pins
 are `a_copy_of_a_copy_holds_the_cut_after_each_move_of_each_body` and
 `old_boxes_ask_nothing_beside_a_block_that_names_the_part`.
+
+## #8790 merge of #9027 - the question for a turned block reads the same setups
+
+**What was decided.** #8877 asks for a check when a turn, a link or a delete turns
+the block under a fixture that an operation can cut. It has its own walk
+(`turn_places/block.rs`), because it reads the setups as they are after the step.
+That walk now makes the same stops as `carried_origin::walk`: it steps over a copy
+that nobody edited, in the hold of the setup before it, when the program does not
+enter that setup.
+
+- **The turn** is compared for each stop, whichever operations are active, as for
+  the old copies above. So a question does not depend on a suppression, and an
+  operation that leaves its old copy empty asks too.
+- **"Another block"** is compared for the one stop that the program stands on.
+- `carried_stock` (`turn_places/bodies.rs`) and `carried_turns` (`tag.rs`) read
+  `setup_stock::carried_origin_setup`. Their readers get the same setup.
+
+**Why.** Setup1 as modelled, Setup2 turned, Setup3 an old copy in the hold of
+Setup2 with no operation, a Slot in Setup4. The program cuts the block of Setup1.
+The walk of `main` stopped at Setup3, so a turn of Setup1 turned the block under
+the jaw with no question.
+
+**Considered and dropped.**
+- *Leave the walk of `main` and show that the answer is the same*: it is not, in
+  the document above.
+- *Compare only the stop of now*: a move of an operation is read before the
+  operation leaves its setup, so that setup counts as entered.
+
+**The probe over an old copy** (#8830, #8861, also new on `main`). Setup3 takes
+what is left, Setup2 has an old copy and no operation, and the stock of Setup1 is
+lower now. The post was held, because the touch was on the copy. The touch is on
+the block of Setup1 now, so the program is right and posts. Three expectations of
+`setup_stock_copy` changed for that. The gate itself is as before. So a copy that is
+too small still holds the post behind such a setup, although the heights and the
+simulation read the block of Setup1. That is more than is necessary, and it is not
+changed here: a looser gate is a decision of its own.
+
+**What it would cost to change later.** `stops_in` and `origin_of` in `block.rs`. In
+a chain with an operation on the old copy, a turn of a setup before it costs one
+confirmation that is not needed. The pins are in
+`tests/setup_align_hole_kinds/turn_old_copy_walk.rs`.

@@ -418,7 +418,7 @@ issues go when their causes are fixed.
    copy of a model.
 3. **Place the work offset.** Click {{ <icon name="tree-wcs" /> }} **Origin** to set the work coordinate
    system (WCS) the program is written in.
-4. **Add a tool.** Click {{ <icon name="tools" /> }} **Tools**, then **New tool…**. Fill in the
+4. **Add a tool.** Click {{ <icon name="tools" /> }} **Tools**, then **New...** and **New tool…**. Fill in the
    cutter's type and size, then choose **Add tool**. See
    [Tools and tool libraries](@/guide/set-up/tools.md) for holders, tool numbers,
    and import and export of `.camtools` libraries.

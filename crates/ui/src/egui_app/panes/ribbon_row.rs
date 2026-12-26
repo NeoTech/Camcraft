@@ -72,6 +72,13 @@ impl RowDrawn {
     }
 }
 
+/// Whether a fixed group's menu is open: Esc is its key then.
+const FIXED_OPEN: egui::Id = egui::Id::NULL;
+
+pub(in crate::egui_app) fn any_fixed_open(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<(u64, bool)>(FIXED_OPEN.with("camcraft-ribbon-fixed-open"))).is_some_and(|(_, open)| open)
+}
+
 pub(super) fn key_of(g: &Group) -> MenuKey {
     g.section.map_or(MenuKey::Fixed(g.title), MenuKey::Section)
 }
@@ -142,6 +149,13 @@ pub(super) fn widths_of(painter: &egui::Painter, g: &Group) -> Vec<f32> {
 pub(in crate::egui_app) fn row(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>, base: egui::Id, rect: Rect, plan: &[Group]) -> RowDrawn {
     let accent = super::mode_button::accent();
     let open_fixed_title = open_fixed(ui, base);
+    // Several rows can draw in one pass: an open menu of any of them counts.
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| {
+        let key = FIXED_OPEN.with("camcraft-ribbon-fixed-open");
+        let earlier = d.get_temp::<(u64, bool)>(key).is_some_and(|(p, open)| p == pass && open);
+        d.insert_temp(key, (pass, earlier || open_fixed_title.is_some()));
+    });
     // Fixed commands borrow the table's strings. Only registry commands
     // need dynamic ids and captions. The accessible name can borrow either.
     let labels_for = |c: &Cmd| -> (Cow<'static, str>, Cow<'static, str>) {
