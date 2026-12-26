@@ -8,6 +8,9 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Error, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpStream};
 
+#[path = "listen_queue_tests.rs"]
+mod queue;
+
 /// On Windows a child process can inherit the accepted socket, and
 /// a second handle keeps the connection open after the listener drops
 /// its own. The session end must send the end of input explicitly.
