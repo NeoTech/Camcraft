@@ -98,9 +98,9 @@ mod tool_rename;
 pub use tool_rename::RenameDraft;
 #[path = "state_tool_drafts.rs"]
 mod tool_drafts;
-pub use tool_drafts::LeaveEditor;
+#[path = "state_tool_add.rs"] mod tool_add;
 pub use tool_library_dialog::{
-    EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolEditorTab, ToolLibraryView, ToolSource,
+    EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolLeave, ToolLibraryView, ToolSection, ToolSource,
 };
 pub use tool_library_dialog::{DerivedKey, RecipesView};
 #[path = "state_tool_convert.rs"]
@@ -140,8 +140,6 @@ pub(crate) use component_views::innermost_overhang;
 #[path = "state_tool_list.rs"]
 mod tool_list;
 pub use tool_list::{HolderKind, ListBuilds, RowHolder, ToolHits, ToolListCache, ToolRow};
-#[path = "state_guided_tool.rs"]
-pub(crate) mod guided_tool;
 #[path = "state_setup_mount.rs"]
 mod setup_mount;
 #[path = "state_guided_setup.rs"]
@@ -489,10 +487,8 @@ pub enum CommandKind {
     AddTool { name: String, tool: Tool },
     /// #6537: the tool library's Catalog Add: `AddTool`, with its speed held to the machine's spindle limit.
     AddCatalogTool { name: String, tool: Tool },
-    /// Add the reviewed guide draft through the existing AddTool command.
-    FinishGuidedTool,
-    /// Tool library: replace a tool entity's numbers (referencing
-    /// operations read Stale from their stamp - no cascade writes).
+    AddMyTool(String), // flow slice 35: import this tool of the user's own library
+    /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
     ChangeTool {
         name: String,
         tool: Tool,
@@ -1676,7 +1672,6 @@ pub struct State {
     pub tool_shape_editor: Option<String>,
     /// #3892: the tool library window - `None` closed (view state).
     pub tool_library: Option<ToolLibraryView>,
-    pub(crate) guided_tool: Option<guided_tool::GuidedTool>,
     /// #3898: the component library the tool library window reads (a
     /// cached read of the built-ins and the user's file).
     pub component_lib: ComponentLib,
@@ -1684,11 +1679,6 @@ pub struct State {
     pub component_views: ComponentViews,  pub(crate) stock_dims: crate::egui_app::browser_stock_dims::StockDims, // #7018 Browser Stock row text
     /// #4335: the tool list's rows and the search's hits.
     pub tool_list: ToolListCache,
-    /// #2397: Properties is showing the blank new-tool form. The Tool
-    /// target with the empty name is the destination; this says which of
-    /// its two faces shows - the pointer to the library, or the draft.
-    /// Ephemeral like [`State::tool_ui`]; a retarget drops it.
-    pub new_tool_form: bool,
     /// #371: the tool editor's body draft (imported mesh, placement,
     /// pick mode). Ephemeral like `tool_ui`; Apply body is the command.
     pub tool_body_ui: ToolBodyUi,
@@ -2178,14 +2168,13 @@ impl State {
                 self.dispatch_set_wcs_circle(&pick, [roll_deg, pitch_deg, yaw_deg]);
             }
             CommandKind::SetWcsFlip { flip } => self.dispatch_set_wcs_flip(flip),
-            // #828: a new tool starts with the machine's default holder,
-            // named in the status line (or why it was left off).
+            // #828: with the machine's default holder, named in the status line (or why not).
             CommandKind::AddTool { name, tool } => {
                 let command = AddTool::with_holder(&self.world, &name, tool, HolderPick::MachineDefault);
                 self.land_added_tool(&name, command);
             }
             CommandKind::AddCatalogTool { name, tool } => self.add_catalog_tool(&name, tool),
-            CommandKind::FinishGuidedTool => self.finish_guided_tool(),
+            CommandKind::AddMyTool(name) => self.add_my_tool(&name),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {
                     Ok(command) => {
@@ -2220,7 +2209,7 @@ impl State {
                         if command.unchanged() {
                             // #7569: the edit lands on the tool as it is - show
                             // the note, add no history entry, clear no redo.
-                            *self.status = note.unwrap_or_else(|| format!("tool {name} already runs that speed"));
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} is unchanged: it has these values already"));
                         } else {
                             self.history.execute(&self.world, command);
                             self.doc_version += 1;

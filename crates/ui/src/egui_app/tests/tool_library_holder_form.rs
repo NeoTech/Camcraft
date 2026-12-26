@@ -25,7 +25,7 @@ use super::tool_library_components::{A, B, INSERT, done, fly, insert, lib_dir, s
 use super::tool_library_editor::{H, click_window_button, library_window};
 use super::*;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, frame, holder_drawing, holder_form, holder_shelf, holder_view, holders, item_actions};
-use crate::state::{ComponentDraft, ErrorScope, State};
+use crate::state::{ComponentDraft, ErrorScope};
 
 // #4390: Edit outline… and Import model (STEP)… of the holder form.
 #[path = "tool_library_holder_outline.rs"]
@@ -35,8 +35,6 @@ mod outline;
 mod kit;
 
 const ID: &str = "user:holder:Shrink 20";
-pub(super) const OTHER_ID: &str = "user:holder:Second holder";
-pub(super) const BUILTIN_ROW: &str = "BT40 ER32 (built-in)";
 
 /// #4455: a gauge length at which the outline shows the Ø44 body (at 80
 /// mm the flange envelope covers it, and the form does not edit it).
@@ -85,6 +83,14 @@ pub(super) fn open_holders(h: &mut H) {
     h.get_by_role_and_label(Role::Button, "Tools").click();
     h.run_steps(2);
     click_window_button(h, HOLDERS_PAGE);
+}
+
+/// The window on the form of the user holder "Shrink 20".
+pub(super) fn open_a_user_holder(h: &mut H) {
+    holder_shop(h);
+    open_holders(h);
+    set_filter(h, "shrink 20");
+    super::tool_library_holders_ui::edit_holder(h, "Shrink 20");
 }
 
 pub(super) fn set_filter(h: &mut H, text: &str) {
@@ -163,19 +169,17 @@ fn a_still_frame_searches_reads_and_checks_nothing() {
     assert!(crate::state::holder_searches() > s, "a new text searches again");
     super::tool_library_holders_ui::edit_holder(&mut h, "Shrink 20");
     assert!(shows(&h, holder_form::NOSE), "the user holder opens in the form");
-    let (r, c, b, groups) = (crate::state::shape_reads(), holder_form::checks(), holder_drawing::builds(), State::holder_group_builds());
+    let (r, c, b) = (crate::state::shape_reads(), holder_form::checks(), holder_drawing::builds());
     h.run_steps(4);
     assert_eq!(crate::state::shape_reads(), r, "a still frame reads no shape");
     assert_eq!(holder_form::checks(), c, "a still frame checks nothing");
     assert_eq!(holder_drawing::builds(), b, "a still frame builds no drawing");
-    assert_eq!(State::holder_group_builds(), groups, "a still frame does not group the holders again");
     draft(&mut h, |d| {
         if let Some(s) = d.shape.as_mut() {
             s.gauge_len = 130.0;
         }
     });
     assert!(holder_form::checks() > c && holder_drawing::builds() > b, "a new value checks and draws again");
-    assert_eq!(State::holder_group_builds(), groups, "the rail reads the applied holders");
 }
 
 /// Each field of the form, on its own: lands on Apply as one undo step,
@@ -322,4 +326,62 @@ fn a_built_in_holder_is_read_only_and_copies_and_duplicates() {
     click_window_button(&mut h, frame::DUPLICATE);
     assert_eq!(done(&h), n0 + 2, "Duplicate is one undo step");
     assert!(ta::component(&h.state().state.world, "user:holder:BT40 ER32 (2)").is_some(), "the duplicate has its own id");
+}
+
+/// The form has the whole window, as an open tool: no list beside it. A draft is
+/// neither lost nor written by the way back, Escape or the window's close.
+#[test]
+fn the_form_has_no_list_and_keeps_its_draft_until_apply_or_revert() {
+    let mut h = shell(&lib_dir("whole-form"));
+    open_a_user_holder(&mut h);
+    let win = |h: &H| library_window(h).rect();
+    assert!(shows(&h, frame::BACK) && !shows(&h, "BT40 ER32 (built-in)") && !shows(&h, holders::SEARCH));
+    let before = done(&h);
+    draft(&mut h, |d| d.name = "Shrink 20 revised".to_owned());
+    let kept = |h: &H| h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()).map(|d| d.name.clone());
+    assert!(shows(&h, holder_form::SWITCH_DIRTY));
+    click_window_button(&mut h, frame::BACK);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    let top = win(&h).top();
+    library_window(&h).get_all_by_label(frame::CLOSE_WINDOW).find(|n| n.rect().top() < top + 40.0).expect("the title row").click();
+    h.run_steps(3);
+    assert_eq!((kept(&h).as_deref(), done(&h)), (Some("Shrink 20 revised"), before), "nothing lost, nothing written");
+    assert!(h.state().state.error_for(ErrorScope::Tool).is_some_and(|m| m.contains("Apply or Revert")));
+    // A tool that uses the holder does not open over the draft either.
+    library_window(&h).get_by_role_and_label(Role::Link, A).click();
+    h.run_steps(3);
+    assert_eq!(kept(&h).as_deref(), Some("Shrink 20 revised"));
+    click_window_button(&mut h, frame::REVERT);
+    assert_eq!((kept(&h).as_deref(), done(&h)), (Some("Shrink 20"), before));
+    // Values that are refused have no Apply.
+    use egui_kittest::kittest::NodeT;
+    let apply_off = |h: &H| library_window(h).get_by_role_and_label(Role::Button, frame::APPLY).accesskit_node().is_disabled();
+    assert!(apply_off(&h), "nothing is changed");
+    draft(&mut h, |d| d.shape.iter_mut().for_each(|s| s.largest_d = 10.0));
+    assert!(apply_off(&h), "a body narrower than its nose");
+    click_window_button(&mut h, frame::REVERT);
+    draft(&mut h, |d| d.name = "Shrink 20 revised".to_owned());
+    click_window_button(&mut h, frame::APPLY);
+    assert_eq!(done(&h), before + 1);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert_eq!(kept(&h), None, "a clean form goes back");
+    assert!(shows(&h, holders::SEARCH));
+}
+
+/// The editor of another component drops its draft with Cancel, never with a key.
+#[test]
+fn escape_keeps_the_draft_of_a_component() {
+    let mut h = shell(&lib_dir("escape-component"));
+    open_a_user_holder(&mut h);
+    crate::egui_app::tool_library_dialog::component_edit::open(&mut h.state_mut().state, "fly-25");
+    h.run_steps(3);
+    draft(&mut h, |d| d.name = "fly 25 long".to_owned());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    let name = |h: &H| h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()).map(|d| d.name.clone());
+    assert_eq!(name(&h).as_deref(), Some("fly 25 long"));
+    click_window_button(&mut h, frame::CANCEL);
+    assert_eq!(name(&h), None);
 }

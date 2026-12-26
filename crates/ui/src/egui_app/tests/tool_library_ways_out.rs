@@ -1,20 +1,20 @@
 //! Review of #8822 (#8275): no way out of the tool library drops an edit that
 //! is not applied without a word. One table: from the open editor, from the
 //! Holders page over it and from the form of a holder over it, each way out,
-//! with typed numbers and with a picked holder. After each the edit stands,
-//! or a question waits and Keep editing gives the edit back.
+//! with typed numbers and with a picked holder. After each the edit stands in
+//! the editor, or it is in the document as one undo step.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::state.
 //! Provenance: our own structural tests over the AccessKit tree and the
 //! command history; no HSMWorks material involved.
 
 use super::super::tool_library_assembly::{holder, pick, reference, window};
-use super::super::tool_library_editor::{H, click_window_button, draft, library_window, two_tools};
+use super::super::tool_library_editor::{H, click_window_button, draft, library_window, tool, two_tools};
 use super::super::*;
-use super::{TOOL, keep_editing};
-use crate::egui_app::tool_library_dialog::frame::{APPLY, BACK, CANCEL, CLOSE, CLOSE_WINDOW, DELETE, DUPLICATE};
+use super::TOOL;
+use crate::egui_app::tool_library_dialog::frame::{APPLY, BACK, CLOSE, CLOSE_WINDOW, DUPLICATE, REVERT};
 use crate::egui_app::tool_library_dialog::item_actions;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, PAGES, holder_shelf};
-use crate::state::{CommandKind, ComponentDraft, LibraryPage};
+use crate::state::{CommandKind, ComponentDraft};
 
 /// The number that the user typed and did not apply.
 const TYPED: f64 = 6.125;
@@ -107,16 +107,10 @@ const EACH_PAGE: [Way; 9] = [
 
 const HISTORY: [Way; 2] = [("undo of another command", undo), ("redo of another command", redo)];
 
-const EDITOR: [Way; 5] = [
+const EDITOR: [Way; 3] = [
     ("List", |h| click_window_button(h, BACK)),
-    ("Cancel", |h| click_window_button(h, CANCEL)),
     ("Duplicate", |h| click_window_button(h, DUPLICATE)),
-    ("Delete", |h| click_window_button(h, DELETE)),
-    ("another tool in the rail", |h| {
-        let other = other_tool(h);
-        library_window(h).get_by_role_and_label(egui::accesskit::Role::Button, &other).click_accesskit();
-        h.run_steps(3);
-    }),
+    ("Remove", |h| click_window_button(h, item_actions::REMOVE)),
 ];
 
 const HOLDERS: [Way; 6] = [
@@ -133,7 +127,7 @@ const HOLDERS: [Way; 6] = [
     }),
     ("Remove a holder", |h| {
         click_window_button(h, holder_shelf::NEW_HOLDER);
-        click_window_button(h, CANCEL);
+        click_window_button(h, BACK);
         let id = camcraft_app::tool_assembly::components(&h.state().state.world).last().map(|r| r.component.id().to_owned());
         let id = id.unwrap_or_else(|| panic!("the new holder"));
         h.state_mut().state.queue_component(crate::state::ComponentAction::DeleteFromDocument { id });
@@ -145,7 +139,7 @@ const HOLDERS: [Way; 6] = [
     }),
 ];
 
-const FORM: [Way; 2] = [("List", |h| click_window_button(h, BACK)), ("Cancel", |h| click_window_button(h, CANCEL))];
+const FORM: [Way; 1] = [("List", |h| click_window_button(h, BACK))];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Edit {
@@ -170,7 +164,9 @@ fn at(from: From, edit: Edit) -> H {
     }
     h.run_steps(2);
     if from != From::Editor {
-        click_window_button(&mut h, HOLDERS_PAGE);
+        // The tab would apply the edit; "Open holder" leaves it alone.
+        h.state_mut().state.open_holder_in_library(None);
+        h.run_steps(3);
     }
     if from == From::Form {
         click_window_button(&mut h, holder_shelf::NEW_HOLDER);
@@ -184,9 +180,21 @@ fn form(h: &H) -> Option<&ComponentDraft> {
     h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref())
 }
 
-/// A question of the window waits for its answer.
+/// The question of Remove waits for its answer.
 fn asks(h: &H) -> bool {
-    h.state().state.tool_library.as_ref().is_some_and(|v| v.leave_ask.is_some() || v.tool_delete_ask.is_some())
+    h.state().state.tool_library.as_ref().is_some_and(|v| v.tool_delete_ask.is_some())
+}
+
+/// The way out wrote the edit to the document, and one undo takes it back.
+fn landed(h: &mut H, edit: Edit) -> bool {
+    let there = |h: &H| match edit {
+        Edit::Numbers => tool(h, TOOL).diameter == TYPED,
+        Edit::Holder => reference(h, TOOL).is_some_and(|r| r.entry == PICK),
+    };
+    there(h) && {
+        undo(h);
+        !there(h)
+    }
 }
 
 /// The edit is in the editor of its tool, not applied.
@@ -204,14 +212,12 @@ fn walk(from: From, ways: impl Iterator<Item = &'static Way>) {
         for edit in [Edit::Numbers, Edit::Holder] {
             let mut h = at(from, edit);
             way(&mut h);
-            let asked = asks(&h);
-            if asked && h.query_by_label(super::KEEP).is_some() {
-                keep_editing(&mut h);
-            } else if asked {
+            if asks(&h) {
                 esc(&mut h);
             }
-            if !stands(&mut h, edit) || asks(&h) {
-                gone.push(format!("{name} with {edit:?} (asked: {asked}, status: {})", *h.state().state.status));
+            let status = h.state().state.status.to_string();
+            if asks(&h) || !(stands(&mut h, edit) || landed(&mut h, edit)) {
+                gone.push(format!("{name} with {edit:?} (status: {status})"));
             }
         }
     }
@@ -230,36 +236,16 @@ fn no_way_out_of_the_holders_page_drops_an_edit_without_a_word() {
 
 #[test]
 fn no_way_out_of_a_holder_form_drops_an_edit_without_a_word() {
-    walk(From::Form, EACH_PAGE.iter().chain(&FORM));
+    // The form shows no page tabs.
+    walk(From::Form, EACH_PAGE.iter().filter(|(name, _)| !name.starts_with("page ")).chain(&FORM));
 }
 
-/// The two tool pages cannot stand over an open editor: the way there asks,
-/// and Discard shows the list with nothing stored.
+/// The form of a holder stays with its own edits, and says why; Revert opens
+/// the way out.
 #[test]
-fn a_tool_page_opens_only_after_the_answer() {
-    for page in [PAGES[0], PAGES[1]] {
-        let mut h = at(From::Holders, Edit::Holder);
-        click_window_button(&mut h, page);
-        assert!(asks(&h), "{page} asks");
-        assert_eq!(h.state().state.tool_library.as_ref().map(|v| v.page), Some(LibraryPage::Tools), "the question stands over the editor");
-        super::discard(&mut h);
-        let v = h.state().state.tool_library.as_ref();
-        assert!(v.is_some_and(|v| v.open_tool().is_none() && v.component_edit.is_none()), "{page}: Discard shows the list");
-        assert_eq!(reference(&h, TOOL), None, "nothing was stored");
-    }
-}
-
-/// The form of a holder asks for its own edits; only Cancel drops them.
-#[test]
-fn the_form_of_a_holder_asks_for_its_own_edits() {
+fn the_form_of_a_holder_stays_with_its_own_edits() {
     const NEW: &str = "Typed holder";
-    let ways: [Way; 5] = [
-        ("List", |h| click_window_button(h, BACK)),
-        ("page This document", |h| click_window_button(h, PAGES[0])),
-        ("page Library", |h| click_window_button(h, PAGES[1])),
-        ("page Holders", |h| click_window_button(h, HOLDERS_PAGE)),
-        ("the cross", cross),
-    ];
+    let ways: [Way; 2] = [("List", |h| click_window_button(h, BACK)), ("the cross", cross)];
     for (name, way) in &ways {
         let mut h = shell_harness();
         h.run_steps(2);
@@ -271,14 +257,12 @@ fn the_form_of_a_holder_asks_for_its_own_edits() {
         }
         h.run_steps(2);
         way(&mut h);
-        assert!(asks(&h), "{name} asks while the form has changes");
-        assert!(h.query_by_label(&format!("Discard {NEW}")).is_some(), "{name}: the question names the holder");
-        keep_editing(&mut h);
-        assert_eq!(form(&h).map(|d| d.name.as_str()), Some(NEW), "{name}: Keep editing keeps the form");
+        assert_eq!(form(&h).map(|d| d.name.as_str()), Some(NEW), "{name}: the form stays");
+        assert!(h.state().state.status.contains("Apply or Revert first"), "{name}: {}", *h.state().state.status);
+        click_window_button(&mut h, REVERT);
+        assert_ne!(form(&h).map(|d| d.name.as_str()), Some(NEW), "{name}: Revert drops the edit");
         way(&mut h);
-        h.get_by_label(&format!("Discard {NEW}")).click();
-        h.run_steps(3);
-        assert!(form(&h).is_none(), "{name}: Discard closes the form");
+        assert!(form(&h).is_none(), "{name}: then the form closes");
     }
 }
 

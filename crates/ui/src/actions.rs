@@ -301,8 +301,6 @@ pub(crate) fn target(state: &mut State, t: UiTarget) {
     // belongs to its press-time target, so it never follows the new row.
     crate::move_drag::cancel(state);
     crate::turn_drag::cancel(state);
-    // A retarget ends the blank new-tool form (#2397).
-    state.new_tool_form = false;
     // #6571: the Post node opens the Post process window.
     if state.post_node_opens_window(&t) {
         return;
@@ -327,15 +325,11 @@ pub(crate) fn target(state: &mut State, t: UiTarget) {
     state.ui_target = t;
 }
 
-/// #2397: start a blank numbered tool in Properties. The empty Tool target
-/// is the destination; `new_tool_form` says which face of it shows.
+/// #2397, flow v2 slice 36b: start a numbered draft of a new tool in the tool
+/// library's editor.
 pub(crate) fn begin_new_tool(state: &mut State) {
-    let draft = state.new_tool_draft();
-    state.tool_ui = draft;
     state.close_tool_shape_editor();
-    state.new_tool_form = true;
-    state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
-    state.ui_target = UiTarget::Tool(String::new());
+    state.new_tool_in_library();
 }
 
 /// #2397: open the tool shape editor window on `name` - the body, the
@@ -346,7 +340,6 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
     state.tool_ui.name = name.to_owned();
     state.sync_tool_ui();
     state.tool_shape_editor = Some(name.to_owned());
-    state.new_tool_form = false;
     // #371: a fresh body draft per opening; it mirrors the tool's body.
     state.tool_body_ui = crate::state::ToolBodyUi::default();
     state.tool_profile_ui = crate::state::ToolProfileUi::default();

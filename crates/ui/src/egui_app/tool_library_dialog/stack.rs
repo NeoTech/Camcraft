@@ -38,13 +38,12 @@ use camcraft_app::tool_body::LATHE_HELD;
 pub(crate) use crate::state::candidates;
 use crate::egui_app::fields::numeric::{Field, add};
 use crate::egui_app::kit_table::{Face, button_width, cell_width, revealed};
-use crate::egui_app::layout::{kit_button, kit_menu, kit_primary};
+use crate::egui_app::layout::{kit_button, kit_menu};
 use crate::state::{ComponentAction, StackDraft, StackValues, State, SwapOffer};
 
 pub(crate) const HEADING: &str = "Component stack";
 pub(crate) const ADD: &str = "Add component";
 pub(crate) const REMOVE: &str = "Remove last component";
-pub(crate) const APPLY: &str = "Apply stack";
 pub(crate) const DETACH: &str = "Detach to standalone tool";
 /// The state word of a stack that the resolver refuses (#6300); the reasons are its hover text.
 pub(crate) const DOES_NOT_RESOLVE: &str = "Stack does not resolve";
@@ -69,6 +68,7 @@ pub(crate) fn swap_label(name: &str) -> String {
 }
 const HEADS: [&str; 6] = ["#", "Component", "Port", "Turn (°)", "Stick-out (mm)", "Library"];
 
+/// Draw the stack.
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     ui.add_space(6.0);
     ui.separator();
@@ -129,13 +129,6 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     }
     let mut ask = swap.map(|links| ComponentAction::SetStack { tool: name.clone(), links: Some(links) });
     ui.horizontal_wrapped(|ui| {
-        let changed = Some(&draft.links) != stored.as_ref() && !draft.links.is_empty();
-        if kit_primary(ui, changed, APPLY)
-            .on_hover_text("build the tool from this stack: its record and holder body follow (one undo step)")
-            .clicked()
-        {
-            ask = Some(ComponentAction::SetStack { tool: name.clone(), links: Some(draft.links.clone()) });
-        }
         if kit_button(ui, stored.is_some(), false, DETACH)
             .on_hover_text("drop the stack; the tool keeps its record and body as they are (one undo step)")
             .clicked()
@@ -249,7 +242,9 @@ fn table_rows(ui: &mut Ui, links: &mut [AssemblyLink], c: &RowCtx<'_>, edit: &mu
                 cells.cell(|ui| cell(ui, row.map_or("-", |(_, s, _)| super::components::status_text(s))));
                 cells.cell(|ui| {
                     let Some((r, _, users)) = row else { return };
-                    if revealed(ui, &mut reveal, |ui| named_button(ui, EDIT_SHOWN, &format!("Edit {}", r.component.name())))
+                    let edit_button = |ui: &mut Ui| named_button(ui, EDIT_SHOWN, &format!("Edit {}", r.component.name()));
+                    let shown = revealed(ui, &mut reveal, edit_button);
+                    if shown
                         .on_hover_text(format!("edit this shared component: {} tool(s) use it", users.len()))
                         .clicked()
                     {

@@ -70,6 +70,7 @@ mod contour_avoid_whole;
 mod contour_parts;
 mod contour_region;
 mod contour_finish;
+mod contour_arc_lane;
 mod contour_auto;
 mod contour_band;
 mod contour_bore;

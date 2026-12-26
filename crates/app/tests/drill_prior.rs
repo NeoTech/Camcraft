@@ -30,6 +30,9 @@ mod r_plane_after_face;
 // #8959: the holder and the shank on a hole-to-hole rapid below the stock top.
 #[path = "drill_prior/low_hop_stack_8959.rs"]
 mod low_hop_stack_8959;
+
+#[path = "drill_prior/slot_stack_9000.rs"]
+mod slot_stack_9000;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
