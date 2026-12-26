@@ -149,7 +149,9 @@ fn same_block_before(world: &World, name: &str) -> Vec<String> {
 
 /// The setup whose block `name` stands on: `name`, or the setup where its
 /// carry starts. A carry that the simulation refuses is walked too, so an old
-/// copy behind it is still named.
+/// copy behind it is still named. So is a copy that the program steps over
+/// (`setup_stock::carried_origin`, #8790): the touch is compared with the real
+/// stock, and a copy that is too small holds more than is necessary.
 fn stands_on(world: &World, name: &str) -> String {
     let mut at = name.to_owned();
     // Each step goes one setup back, so the count of setups is the limit.

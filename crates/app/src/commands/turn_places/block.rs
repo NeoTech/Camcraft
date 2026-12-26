@@ -68,33 +68,64 @@ impl Changes {
     }
 }
 
-/// How the block that a setup cuts stands there, against the block in the setup
-/// that has it. A block of its own is not turned.
-///
-/// The walk is the one of `setup_stock::walk_carried_origin`, which reads only
-/// the world as it is: a turn, a link or a delete can also make a setup take the
-/// block, or leave it.
-pub(super) fn turn_in(world: &World, declared: Option<&str>, next: &Next) -> Location {
-    origin_in(world, declared, next).map_or_else(Location::default, |(_, turn)| turn)
+/// How each block that a setup can cut stands there, against the block in the
+/// setup that has it. A block of its own is not turned.
+pub(super) fn turns_in(world: &World, declared: Option<&str>, next: &Next) -> Vec<Location> {
+    turns(&stops_in(world, declared, next))
 }
 
-/// The setup that has the block, with the turn of [`turn_in`].
-fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(String, Location)> {
-    let target = setup::effective(world, declared)?;
-    let mut origin = target.clone();
+fn turns(stops: &[Stop]) -> Vec<Location> {
+    stops.iter().map(|(_, turn)| *turn).collect()
+}
+
+/// A setup that can have the block, and how the block stands in the setup of the
+/// operation then.
+type Stop = (String, Location);
+
+/// Each setup that can have the block, the nearest one first. These are the stops
+/// of `setup_stock::carried_origin`, which reads only the world as it is: a turn,
+/// a link or a delete can also make a setup take the block, or leave it.
+///
+/// A copy that nobody edited, in the hold of the setup before it, is one stop, and
+/// the walk goes on behind it (#8790). Which of them the program stands on depends
+/// on the operations that are active ([`origin_of`]).
+fn stops_in(world: &World, declared: Option<&str>, next: &Next) -> Vec<Stop> {
+    let Some(target) = setup::effective(world, declared) else { return Vec::new() };
+    let held = |name: &str| next.held(world, name).unwrap_or_default();
+    let stop = |name: &str| (name.to_owned(), compose(held(&target), inverse(held(name))));
+    let mut stops = Vec::new();
+    let mut at = target.clone();
     for _ in setup::names(world) {
-        let Some(before) = next.previous(world, &origin) else { break };
-        let carries = match setup_stock::stored(world, &origin) {
+        let Some(before) = next.previous(world, &at) else { break };
+        let alike = setup_relative::same(next.held(world, &before), next.held(world, &at));
+        let carries = match setup_stock::stored(world, &at) {
             Some(pick) => pick == StockSource::FromPrevious,
-            None => next.relative_to(world, &origin).as_ref() == Some(&before) || !setup_relative::same(next.held(world, &before), next.held(world, &origin)),
+            None => next.relative_to(world, &at).as_ref() == Some(&before) || !alike,
         };
         if !carries {
-            break;
+            // The setup itself on its own block: no walk starts.
+            if at == target || !alike || setup_stock::has_declared_stock(world, Some(&at)) {
+                break;
+            }
+            stops.push(stop(&at));
         }
-        origin = before;
+        at = before;
     }
-    let turn = compose(next.held(world, &target).unwrap_or_default(), inverse(next.held(world, &origin).unwrap_or_default()));
-    Some((origin, turn))
+    stops.push(stop(&at));
+    stops
+}
+
+/// The setup of `stops` whose block the program cuts: the walk steps over a copy
+/// that the program does not enter, as `setup_stock::carried_origin` does. No step
+/// here changes an operation of another setup, so the world says what is entered.
+fn origin_of(world: &World, declared: Option<&str>, stops: &[Stop]) -> Option<String> {
+    let entered = setup_stock::entered_before(world, &setup::effective(world, declared)?);
+    let last = stops.len().checked_sub(1)?;
+    let at = stops.iter().position(|(name, _)| entered.as_ref().is_none_or(|list| list.contains(name))).unwrap_or(last);
+    let has_block = |name: &str| setup::stock_entity(world, Some(name)).is_some();
+    // With no block behind the copies, the nearest copy is the block.
+    let copy = stops[..at].iter().find(|(name, _)| has_block(name)).filter(|_| !has_block(&stops[at].0));
+    Some(copy.unwrap_or(&stops[at]).0.clone())
 }
 
 /// Whether a turn of setups asks for a check of the operation, in the step of
@@ -111,8 +142,9 @@ pub(super) fn asks(world: &World, op: &Operation, name: &str, next: &Next) -> bo
 /// there, and a fixture that the operation can cut stands still.
 fn block_changes(world: &World, op: &Operation, next: &Next) -> bool {
     let declared = op.setup.as_deref();
-    let (Some((from, before)), Some((to, after))) = (origin_in(world, declared, &Next::default()), origin_in(world, declared, next)) else { return false };
-    turns_under(world, op, before, after) || another(world, &from, &to, next) && on_block_of_fixture(world, op)
+    let (before, after) = (stops_in(world, declared, &Next::default()), stops_in(world, declared, next));
+    let (Some(from), Some(to)) = (origin_of(world, declared, &before), origin_of(world, declared, &after)) else { return false };
+    turns_under(world, op, &turns(&before), &turns(&after)) || another(world, &from, &to, next) && on_block_of_fixture(world, op)
 }
 
 /// Whether the setup `to` has another block than the setup `from`. An equal
@@ -125,11 +157,14 @@ fn another(world: &World, from: &str, to: &str, next: &Next) -> bool {
     from != to && (block(from) != block(to) || follows(from) || follows(to))
 }
 
-/// Whether the block under the operation stood `before` in a different way than
-/// `after`, while a fixture that the operation can cut stands still. With a part
-/// in one of its two stocks too, the places can stay as well.
-pub(super) fn turns_under(world: &World, op: &Operation, before: Location, after: Location) -> bool {
-    !setup_relative::same(Some(before), Some(after)) && on_block_of_fixture(world, op)
+/// Whether a block that the operation can cut stood `before` in a way in which
+/// none stands `after`, or the reverse, while a fixture that the operation can cut
+/// stands still. With a part in one of its two stocks too, the places can stay as
+/// well. Each stop is read, not only the one of now: a suppression changes which
+/// one it is, and the setup of a moved operation counts as entered here.
+pub(super) fn turns_under(world: &World, op: &Operation, before: &[Location], after: &[Location]) -> bool {
+    let missing = |a: &[Location], b: &[Location]| a.iter().any(|x| !b.iter().any(|y| setup_relative::same(Some(*x), Some(*y))));
+    (missing(before, after) || missing(after, before)) && on_block_of_fixture(world, op)
 }
 
 /// Whether the operation is on a block in the frame of its setup, and a fixture

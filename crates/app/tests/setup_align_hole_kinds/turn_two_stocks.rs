@@ -249,3 +249,35 @@ fn a_carry_from_a_setup_without_a_stock_reads_the_block_of_the_setup() {
     h.execute(&world, MoveModel::new(&world, "part", shift(4.0, 1.0)).expect("move the part"));
     went(&before, &cut(&world), [4.0, 1.0], "the block of Setup2");
 }
+
+/// Setup2 has no operation and an old copy of the stock of Setup1, made from the
+/// part. The stock of Setup1 is made from the casting now, and Setup3 takes what
+/// is left: the simulation cuts the casting (#8737), so the slot goes with it. The
+/// old copy names a different part, so the move of each of the two asks.
+#[test]
+fn an_old_copy_in_a_setup_without_an_operation_does_not_name_the_part() {
+    let (p, tool) = a_slot();
+    let (world, mut h) = document(Case::Baked, tool);
+    h.execute(&world, ImportModel::from_mesh("other", inside()));
+    h.execute(&world, SetStock::new(&world, made_from("part"), Location::default()).expect("the stock of Setup1"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2 with a copy"));
+    assert!(setup::stock_entity(&world, Some("Setup2")).is_some());
+    assert!(!camcraft_app::setup_stock::has_declared_stock(&world, Some("Setup2")), "a copy that nobody edited");
+    activate(&world, &mut h, "Setup1");
+    h.execute(&world, SetStock::new(&world, made_from("other"), Location::default()).expect("a new stock of Setup1"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup3"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("what is left"));
+    activate(&world, &mut h, "Setup3");
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    let before = cut(&world);
+    h.execute(&world, MoveModel::new(&world, "other", shift(4.0, 1.0)).expect("move the casting"));
+    went(&before, &cut(&world), [4.0, 1.0], "the casting");
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "the casting");
+    assert!(h.undo(&world) && notes(&world, "Cut").is_empty());
+    h.execute(&world, MoveModel::new(&world, "part", shift(4.0, 1.0)).expect("move the part"));
+    assert!(cut(&world).params == before.params, "the part of the old copy takes nothing along");
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "the part of the old copy");
+}
+
+#[path = "turn_old_copies.rs"]
+mod old_copies;

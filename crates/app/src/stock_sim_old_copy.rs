@@ -50,16 +50,27 @@ fn near(a: &Point3, b: &Point3) -> bool {
     (a.x - b.x).hypot(a.y - b.y).hypot(a.z - b.z) <= SAME
 }
 
-/// Whether `setup` takes its stock from the setup before it, and its own block
-/// is not that stock now (#8755). A copy that is still right changes no chain,
-/// so no stamp and no path of such a document changes.
-pub(super) fn is_old(world: &World, setup: Option<&str>) -> bool {
-    if !setup_stock::uses_carried_stock(world, setup) {
-        return false;
+/// The setup that holds the real block, when `setup` takes its stock from the
+/// setup before it and its own block is not that stock now (#8755). A copy that
+/// is still right changes no chain, so no stamp and no path of such a document
+/// changes.
+pub(super) fn real_block(world: &World, setup: &str) -> Option<String> {
+    if !setup_stock::uses_carried_stock(world, Some(setup)) {
+        return None;
     }
     // A refused carry gives no stock here, and has its own refusal.
-    let Some((from, _, turn)) = setup_stock::carried_origin_stock(world, setup) else { return false };
-    !same_block(world, setup, &from, turn)
+    let (from, _, turn) = setup_stock::carried_origin_stock(world, Some(setup))?;
+    (!same_block(world, Some(setup), &from, turn)).then_some(from)
+}
+
+/// Whether the own block of `setup` is not the one that it takes, also where a
+/// carry on the way is refused (#8790): then the way goes through that carry, and
+/// the simulation and the heights both refuse there. The read must be the one
+/// without the check of the carry: that check asks [`super::route`] again.
+pub(super) fn is_old(world: &World, setup: &str) -> bool {
+    setup_stock::carried_origin_setup(world, setup).is_some_and(|from| {
+        crate::setup_relative::transform_between(world, &from, setup).is_ok_and(|turn| !same_block(world, Some(setup), &from, turn))
+    })
 }
 
 /// Whether the user gave `setup` a block of its own that is not the block that

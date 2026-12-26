@@ -95,7 +95,7 @@ pub(super) fn standing_stocks(world: &World, setup: Option<&str>) -> (String, Op
 
 /// The stock where the carry into the setup starts.
 pub(super) fn carried_stock(world: &World, setup: Option<&str>) -> Option<String> {
-    let (origin, _) = crate::setup_stock::walk_carried_origin(world, setup, false)?;
+    let origin = crate::setup_stock::carried_origin_setup(world, &crate::setup::effective(world, setup)?)?;
     crate::setup::stock_entity(world, Some(&origin)).map(|_| crate::setup::stock_entity_name(world, Some(&origin)))
 }
 
@@ -126,7 +126,7 @@ fn made_from(world: &World, stock: &str) -> Option<String> {
 }
 
 /// Whether nothing says which part is in the stock.
-fn names_none(world: &World, stock: &str) -> bool {
+pub(super) fn names_none(world: &World, stock: &str) -> bool {
     matches!(part_in(world, stock), Part::Unknown(list) if list.is_empty())
 }
 
@@ -222,6 +222,7 @@ pub(super) fn can_cut(world: &World, op: &Operation) -> Vec<String> {
             Part::Unknown(list) => names.extend(list),
         }
     }
+    names.extend(super::old_copies::bodies(world, op));
     names
 }
 
@@ -321,7 +322,7 @@ fn sources(world: &World, op: &Operation) -> Vec<String> {
 /// can be the part of. Its move asks for a check of each such operation, with a
 /// stored place or not: the stock, a typed height and the work offset stay.
 pub(super) fn cuts(world: &World, op: &Operation, body: &str, stocks: &[String]) -> bool {
-    sources(world, op).iter().any(|n| n == body || stocks.contains(n))
+    sources(world, op).iter().chain(&super::old_copies::of(world, op)).any(|n| n == body || stocks.contains(n))
 }
 
 /// Whether the operation cuts one of `stocks` ([`unnamed_stocks`]), and no other

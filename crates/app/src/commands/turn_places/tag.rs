@@ -107,7 +107,7 @@ pub(super) fn has_share(world: &World, body: &str, block: &str) -> bool {
 fn carried_turns(world: &World, block: &str) -> Vec<Location> {
     let turn = |setup: &str| alignment(world, Some(setup)).unwrap_or_default();
     let carried = setup::names(world).into_iter().filter_map(|s| {
-        let (origin, _) = crate::setup_stock::walk_carried_origin(world, Some(&s), false)?;
+        let origin = crate::setup_stock::carried_origin_setup(world, &s)?;
         (setup::stock_entity_name(world, Some(&origin)) == block).then(|| compose(turn(&origin), inverse(turn(&s))))
     });
     carried.collect()

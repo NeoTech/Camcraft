@@ -331,12 +331,29 @@ fn a_cut_in_a_setup_before_brings_the_real_block_past_the_old_copy() {
     }
 }
 
+/// The Z that the work-offset probe of Setup3 expects.
+fn touch_of_setup3(world: &World) -> f64 {
+    let probe = camcraft_app::model::find_by_name(world, "ProbeWCS1").expect("probe");
+    let path = camcraft_app::model::toolpath_of(world, &probe).expect("the probe has a path").path;
+    path.moves[path.probes[0].index].to.z
+}
+
 #[test]
 fn a_probe_that_expects_the_copy_above_a_lower_source_stock_holds_the_post() {
+    // #8790: the program does not enter Setup2, so the probe expects the block of
+    // Setup1 and not the old copy.
     let (world, mut h) = standing(None, 30.0);
     first_stock(&world, &mut h, 10.0);
+    let posted = posting::post_setup_unwritten(&world);
+    assert!(posted.is_ok() && held(&world).is_empty(), "{:?}", posted.err());
+    assert!((touch_of_setup3(&world) - 10.0).abs() < 1e-6, "Z{}", touch_of_setup3(&world));
+
+    // On its own old copy the probe expects Z20.
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::Own).expect("its own copy"));
+    h.execute(&world, RegenerateProgram::new(&world));
+    assert!((touch_of_setup3(&world) - 20.0).abs() < 1e-6, "Z{}", touch_of_setup3(&world));
     let why = posting::post_setup_unwritten(&world).expect_err("the touch at Z20 is 10 mm over the stock");
-    assert!(why.contains("ProbeWCS1") && why.contains("Setup1") && why.contains("Setup2"), "{why}");
+    assert!(why.contains("ProbeWCS1") && why.contains("Setup1") && why.contains("Setup3"), "{why}");
     assert!(why.contains("10 mm lower"), "{why}");
 
     // Without the probe the larger copy is the safe side, as before.

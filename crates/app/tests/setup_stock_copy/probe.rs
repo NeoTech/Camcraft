@@ -28,15 +28,17 @@ fn only_the_probe(turn: f64) -> (World, History) {
     (world, h)
 }
 
-/// Each way out that a refusal names posts, with the touch on the real stock.
-/// Setup3 still has its own old block of 20 there, also when it is turned.
+/// The probe steps over the old copy in Setup2, which has no operation (#8790), so
+/// its touch is on the real stock. Each way out that a refusal names gives the same
+/// touch. Setup3 still has its own old block of 20 there, also when it is turned.
 #[test]
-fn the_ways_out_of_the_hold_lead_to_the_right_touch() {
+fn the_touch_past_an_old_copy_is_right_before_and_after_each_way_out() {
     for (state_it, turn) in [(false, 0.0), (true, 0.0), (false, 90.0), (false, 180.0), (true, 90.0)] {
         let (world, mut h) = only_the_probe(turn);
         first_stock(&world, &mut h, 10.0);
-        assert_eq!(held(&world).len(), 1, "state_it={state_it}, turn {turn}: {:?}", held(&world));
-        assert!(posting::post_setup_unwritten(&world).is_err());
+        let (z, posted) = (touch(&world, "ProbeWCS1"), posting::post_setup_unwritten(&world));
+        assert!(posted.is_ok() && held(&world).is_empty(), "state_it={state_it}, turn {turn}: {:?}", posted.err());
+        assert!((z - 10.0).abs() < 1e-6, "state_it={state_it}, turn {turn}: the touch expects Z{z}");
         if state_it {
             set_stock(&world, &mut h, "Setup2", square(10.0), 0.0);
         } else {

@@ -109,6 +109,61 @@ fn a_lean_in_the_middle_reads_as_a_fresh_read() {
     assert_eq!(shown(&state), Ok(top(&state) + 2.0));
 }
 
+/// #8790 (probe M): Setup2 holds an unedited copy of the stock of Setup1,
+/// which is then 20 mm higher. With its Face in the program Setup2 is the
+/// origin of the stock of Setup3; with the Face suppressed Setup1 is. No
+/// body, name or carry input changes, and the page must still follow.
+#[test]
+fn a_suppressed_operation_in_the_middle_moves_the_heights() {
+    use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams};
+    use camcraft_app::operation::{OpParams, SrcRef};
+
+    let mut state = State::new();
+    let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").expect("tool");
+    let add = AddTool::new(&state.world, name, tool).expect("add tool");
+    state.history.execute(&state.world, add);
+    let face = OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        tilt: None,
+        blend_turns: false,
+        blend_radius: None,
+        stepover: 3.0,
+        clearance_z: Height::fixed(50.0),
+        cut_z: Height::fixed(8.0),
+        top_z: None,
+        stepdown: None,
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        picks: Default::default(),
+    };
+    for (setup, from, op) in [("Setup1", None, "Face1"), ("Setup2", Some("Setup1"), "Face2")] {
+        let new = CreateSetup::new(&state.world, Some(setup), from).expect("setup");
+        state.history.execute(&state.world, new);
+        if from.is_none() {
+            stock(&mut state, setup, 0.0);
+        }
+        let create = CreateOperation::new(&state.world, op, name, SrcRef::Stock, face.clone()).expect("face");
+        state.history.execute(&state.world, create);
+    }
+    let last = CreateSetup::new(&state.world, LAST, None).expect("Setup3");
+    state.history.execute(&state.world, last);
+    source(&mut state, "Setup3", StockSource::FromPrevious);
+    stock(&mut state, "Setup1", 20.0);
+    assert_eq!((top(&state), shown(&state)), (10.0, Ok(12.0)), "Setup2 is in the program: its copy is the block");
+
+    let suppress = EditOperationParams::with_suppressed(&state.world, "Face2", true).expect("suppress");
+    state.history.execute(&state.world, suppress);
+    assert_eq!((top(&state), shown(&state)), (30.0, Ok(32.0)), "the program does not enter Setup2");
+    let builds = crate::height_memo::builds();
+    assert_eq!(shown(&state), Ok(32.0));
+    assert_eq!(crate::height_memo::builds(), builds, "a still frame reads nothing again");
+
+    state.history.undo(&state.world);
+    assert_eq!((top(&state), shown(&state)), (10.0, Ok(12.0)), "undo brings the first height back");
+}
+
 /// A still frame reads the geometry one time.
 #[test]
 fn a_still_chain_resolves_nothing_again() {

@@ -44,6 +44,7 @@
 //!   machine, never the active setup's.
 
 pub(crate) use super::held::{Held, first_carried, first_held};
+pub(crate) use super::hop::{Hop, hop};
 use super::route::route;
 use super::{bores, carry_credits};
 use crate::stock_sim::{Body, CarryTurn, Planned, SimOp, stock_grid};
@@ -275,19 +276,11 @@ pub(crate) fn walk(
         for eff in way {
             let cut = &planned[block_start..end];
             spanned = true;
-            match entry(world, frame.as_deref(), eff.as_deref())? {
-                Entry::Clip => {
-                    // #404: material never crosses a machine change. The
-                    // carry refuses in `carry_turn`; the clip keeps what the
-                    // earlier setup left standing, so it hands material
-                    // across too and refuses here. A new block hands nothing
-                    // across, so it may start on another machine.
-                    if let (Some(from), Some(to)) = (frame.as_deref(), eff.as_deref()) {
-                        one_machine(world, from, to)?;
-                    }
+            match hop(world, frame.as_deref(), eff.as_deref())? {
+                Hop::Clip => {
                     clip_to_setup_stock(&mut held, world, eff.as_deref(), min_r)?;
                 }
-                Entry::Carry(turn) => {
+                Hop::Carry(turn) => {
                     // #874, #5435: a read along the new tool axis (side-on
                     // or tilted) can hide a gouge cut so far.
                     if turn.re_read() {
@@ -296,7 +289,7 @@ pub(crate) fn walk(
                     }
                     held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_through(&turn)?);
                 }
-                Entry::NewBlock => {
+                Hop::NewBlock => {
                     let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
                     super::gouge_cell::keep(&mut left, verdict, &frame, block_start..end);
                     if let Some(left) = &mut left && left.cell.ops.start == block_start {

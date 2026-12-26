@@ -314,3 +314,5 @@ mod turn_fixture_link;
 mod turn_fixture_tag;
 #[path = "setup_align_hole_kinds/turn_fixture_untag.rs"]
 mod turn_fixture_untag;
+#[path = "setup_align_hole_kinds/turn_old_copy_walk.rs"]
+mod turn_old_copy_walk;

@@ -29,6 +29,7 @@ pub(super) use block::{Link, Next};
 mod frame;
 use frame::{Frame, pose};
 mod holes;
+mod old_copies;
 pub use holes::{CHECK, REPICK};
 mod pattern;
 mod tag;
@@ -55,8 +56,8 @@ pub struct Places {
     part: Part,
     /// Where each body lay that the operation can cut.
     lay: bodies::Lay,
-    /// How the block of its setup stood there.
-    block: Location,
+    /// How each block that its setup can cut stood there.
+    blocks: Vec<Location>,
     holes: holes::Recognised,
     shapes: shapes::Shapes,
 }
@@ -66,7 +67,7 @@ impl Places {
     pub fn copy(world: &World, op: &Operation) -> Self {
         let part = bodies::part_of(world, op, op.setup.as_deref());
         let pose = pose(world, op, &part);
-        Self { pose, part, lay: bodies::Lay::of(world, op), block: block::turn_in(world, op.setup.as_deref(), &Next::default()), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
+        Self { pose, part, lay: bodies::Lay::of(world, op), blocks: block::turns_in(world, op.setup.as_deref(), &Next::default()), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
@@ -94,7 +95,7 @@ impl Places {
             }
             asks |= tag::some_stay(world, op, &part);
         }
-        asks |= block::turns_under(world, op, self.block, block::turn_in(world, op.setup.as_deref(), &Next::default()));
+        asks |= block::turns_under(world, op, &self.blocks, &block::turns_in(world, op.setup.as_deref(), &Next::default()));
         if asks {
             bodies::ask(notes);
         }
@@ -157,8 +158,12 @@ impl Changes {
         };
         // Only the second stock of the operation goes with the body: the two
         // stocks name different parts, so nothing goes along and the user is asked.
-        let disputed = |op: &Operation| op.src == SrcRef::Stock && !follows(op)
-            && bodies::standing_stocks(world, op.setup.as_deref()).1.is_some_and(|second| stock_moves(&second));
+        // An old copy of another part asks for the move of each of the two.
+        let disputed = |op: &Operation| op.src == SrcRef::Stock && {
+            let (goes, copies) = (follows(op), old_copies::bodies(world, op));
+            !goes && bodies::standing_stocks(world, op.setup.as_deref()).1.is_some_and(|second| stock_moves(&second))
+                || copies.iter().any(|body| goes || body == name)
+        };
         // A vise or a plate that no operation cuts turns under no pattern
         // folder. Each other body can be a part: its operation can be on the
         // clipboard now, and come back to the folder.

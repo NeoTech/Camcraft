@@ -32,6 +32,9 @@ use crate::setup;
 use crate::setup_align;
 use crate::setup_relative;
 
+mod carried_origin;
+pub use carried_origin::entered_before;
+
 /// The stock a setup starts from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StockSource {
@@ -155,43 +158,25 @@ pub fn describe(world: &World, name: &str) -> Option<String> {
     })
 }
 
-pub(crate) fn walk_carried_origin(
-    world: &World,
-    setup: Option<&str>,
-    require_valid_carry: bool,
-) -> Option<(String, String)> {
-    let target = setup::effective(world, setup)?;
-    if effective(world, &target) != Some(StockSource::FromPrevious) {
-        return None;
-    }
-    let limit = setup::names(world).len();
-    let mut cur = target.clone();
-    for _ in 0..limit {
-        let prev = previous(world, &cur)?;
-        if require_valid_carry {
-            match crate::stock_sim::carry::entry(world, Some(&prev), Some(&cur)) {
-                Ok(crate::stock_sim::carry::Entry::Carry(_)) => {}
-                _ => return None,
-            }
-        }
-        cur = prev;
-        if effective(world, &cur) != Some(StockSource::FromPrevious) {
-            break;
-        }
-    }
-    if cur == target || effective(world, &cur) == Some(StockSource::FromPrevious) {
-        return None;
-    }
-    Some((cur, target))
-}
-
 /// Whether the carried origin setup for a `StockSource::FromPrevious` setup
 /// holds a stock entity, even when `carry::entry` refuses the carry itself
 /// (so operation creation still succeeds and generation surfaces the carry refusal).
 #[must_use]
 pub fn carried_origin_has_stock(world: &World, setup: Option<&str>) -> bool {
-    walk_carried_origin(world, setup, false)
+    carried_origin::walk(world, setup, false)
         .is_some_and(|(origin, _)| setup::stock_entity(world, Some(&origin)).is_some())
+}
+
+/// The setup whose block `setup` stands on, with no word on whether the carry
+/// from there is one that the simulation takes. `None` with its own stock.
+pub(crate) fn carried_origin_setup(world: &World, setup: &str) -> Option<String> {
+    carried_origin::walk(world, Some(setup), false).map(|(origin, _)| origin)
+}
+
+/// Each setup that [`carried_origin_setup`] can give for `setup`, whichever
+/// operations are active.
+pub(crate) fn possible_origins(world: &World, setup: &str) -> Vec<String> {
+    carried_origin::possible(world, setup)
 }
 
 /// The origin setup's stock box carried into `setup` when `setup` takes what
@@ -204,7 +189,7 @@ pub fn carried_origin_stock(
     world: &World,
     setup: Option<&str>,
 ) -> Option<(String, crate::geometry::Aabb, crate::schema::Location)> {
-    let (cur, target) = walk_carried_origin(world, setup, true)?;
+    let (cur, target) = carried_origin::walk(world, setup, true)?;
     let b = crate::model::stock_world_aabb_for(world, Some(&cur))?;
     let t = setup_relative::transform_between(world, &cur, &target).ok()?;
     let mut min = [f64::INFINITY; 3];

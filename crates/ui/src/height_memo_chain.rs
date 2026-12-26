@@ -16,8 +16,12 @@ type Inputs = Option<(Option<StockSource>, Option<Location>, Option<String>)>;
 #[derive(PartialEq)]
 pub(super) struct Chain {
     /// Each setup in program order up to the one that is shown: its name,
-    /// the name of its own stock, and what its carry reads.
-    links: Vec<(String, String, Inputs)>,
+    /// the name of its own stock, whether the user set that stock, and
+    /// what its carry reads.
+    links: Vec<(String, String, bool, Inputs)>,
+    /// The setups before it that the program enters (#8737): an operation
+    /// that is added, deleted or suppressed can move the origin of the stock.
+    entered: Option<Vec<String>>,
     /// Why the chain is broken: this follows the machines of the setups too.
     refusal: Option<String>,
 }
@@ -33,13 +37,15 @@ impl Chain {
         for name in setup::names(world) {
             let last = name == target;
             let stock = setup::stock_entity_name(world, Some(&name));
+            let set = setup_stock::has_declared_stock(world, Some(&name));
             let inputs = setup_stock::carry_inputs(world, &name);
-            links.push((name, stock, inputs));
+            links.push((name, stock, set, inputs));
             if last {
                 break;
             }
         }
-        Some(Self { links, refusal: setup_stock::carry_refusal(world, &target) })
+        let entered = setup_stock::entered_before(world, &target);
+        Some(Self { links, entered, refusal: setup_stock::carry_refusal(world, &target) })
     }
 }
 

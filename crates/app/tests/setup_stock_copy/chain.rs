@@ -135,10 +135,16 @@ fn judge_each(second: Second) {
         let no_cut = !doc.cut1 && !doc.cut2;
         // The stated block of 15 over a stock of 10, where the probe expects 15.
         let two_heights = doc.second == Second::Set15 && doc.dz == 10.0 && touch == Some(15.0);
-        // Rows 1 to 4: an old copy, and no cut that brings the real block.
-        let old_copy = no_cut && doc.dz != 20.0 && (doc.second == Second::Copy || doc.second == Second::Empty && doc.own3);
+        // Rows 1 to 4: an old copy, and no cut that brings the real block. The probe
+        // steps over the copy in Setup2 (#8790), so there only a copy that is too
+        // small holds the post.
+        let old_copy = no_cut && match doc.second {
+            Second::Copy => doc.dz == 40.0 || doc.dz == 10.0 && doc.own3,
+            Second::Empty => doc.dz != 20.0 && doc.own3,
+            Second::New | Second::Set15 => false,
+        };
         // The real block is carried past the copy, or the piece is a new one.
-        let allowed = doc.second == Second::Copy && !doc.own3 && (doc.cut1 && !doc.cut2 || doc.dz == 10.0) && !no_cut
+        let allowed = doc.second == Second::Copy && !doc.own3 && (doc.cut1 && !doc.cut2 || doc.dz == 10.0)
             || doc.second == Second::New && doc.dz == 10.0;
         let ok = (posted.is_err() || right || noted)
             && noted == two_heights
