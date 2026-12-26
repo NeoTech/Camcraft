@@ -217,6 +217,16 @@ fn a_holder_beside_a_raw_block_holds_the_post() {
     posts("raw block, clear", &Job { dx: 34.0, ahead: &[], ..issue(HOLDER, 30.5, 12.0) });
 }
 
+/// The law reads the holder lower by the recorded chord of a coarse part: 0.003
+/// mm over the stock top is not clear with a chord of 0.012 mm.
+#[test]
+fn a_known_chord_of_the_part_counts_in_the_air_under_the_holder() {
+    let job = |chord: Option<f64>, hop: f64| Job { dx: 34.0, ahead: &[], chord, ..issue(HOLDER, 24.0, hop) };
+    refused("chord 0.012, 0.003 mm over the top", &job(Some(0.012), 18.003));
+    posts("chord 0.012, 0.02 mm over the top", &job(Some(0.012), 18.02));
+    posts("exact, 0.003 mm over the top", &job(None, 18.003));
+}
+
 #[test]
 fn a_wall_that_an_operation_ahead_cut_down_is_air_for_the_holder() {
     posts("wall cut down", &Job { ahead: &[WELLS[0], WELLS[1], WALL], ..issue(HOLDER, 24.0, 12.0) });
@@ -251,21 +261,23 @@ fn a_low_hop_of_another_kind_over_the_cut_wall_posts() {
     assert!(posted.is_ok(), "{posted:?}");
 }
 
-/// Setup2 carries a 10 mm block of Setup1 and declares a 30 mm one: the
-/// findings of the drill after `ahead`, its hole-to-hole rapid, and what the
-/// post says.
-fn carried(ahead: &[(&str, f64, f64)], y: f64) -> (Vec<Warning>, usize, Result<(), String>) {
+/// Setup2 carries a block of Setup1, `first` mm high, and declares one of
+/// `declared` mm: the findings of the drill after `ahead`, its hole-to-hole
+/// rapid, and what the post says.
+fn carried(first: f64, declared: Option<f64>, ahead: &[(&str, f64, f64)], y: f64) -> (Vec<Warning>, usize, Result<(), String>) {
     use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
     use camcraft_app::setup_stock::StockSource;
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
     let block = |dz: f64| StockShape::Box { dx: 100.0, dy: 40.0, dz };
     history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-    history.execute(&world, SetStock::new(&world, block(10.0), Default::default()).expect("stock"));
+    history.execute(&world, SetStock::new(&world, block(first), Default::default()).expect("stock"));
     history.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
     history.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
     history.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
-    history.execute(&world, SetStock::new(&world, block(30.0), Default::default()).expect("declared"));
+    if let Some(dz) = declared {
+        history.execute(&world, SetStock::new(&world, block(dz), Default::default()).expect("declared"));
+    }
     let (shank_d, shank_len, holder_d) = HOLDER;
     let shaped = Tool { diameter: 6.0, flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("DR-0600") };
     for (name, tool) in [("Mill", catalog_tool("EM-0600-4FL")), ("Drill", shaped)] {
@@ -290,15 +302,27 @@ fn carried(ahead: &[(&str, f64, f64)], y: f64) -> (Vec<Warning>, usize, Result<(
 fn a_wall_of_a_block_declared_over_the_carried_stock_holds_the_post() {
     let far = [("Slot1", -45.0, 8.0)];
     for (what, ahead) in [("nothing ahead", &[][..]), ("a slot far from the wall", &far), ("a well on each side", &WELLS)] {
-        let (warns, link, posted) = carried(ahead, 24.0);
+        let (warns, link, posted) = carried(10.0, Some(30.0), ahead, 24.0);
         let hit = Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 };
         assert!(warns.contains(&hit), "{what}: {warns:?}");
         let refusal = posted.expect_err(what);
         assert!(refusal.contains("shank/holder at move"), "{what}: {refusal}");
     }
-    let (warns, _, posted) = carried(&far, 30.5);
+    let (warns, _, posted) = carried(10.0, Some(30.0), &far, 30.5);
     assert_eq!(warns, vec![], "clear of the block");
     assert!(posted.is_ok(), "clear of the block: {posted:?}");
+}
+
+/// What Setup2 itself cut from the stock that it carries is air: its own grid
+/// starts at the top of that stock and clears the hop over the wall.
+#[test]
+fn a_wall_that_this_setup_cut_from_the_carried_stock_is_air_for_the_holder() {
+    let (warns, _, posted) = carried(30.0, None, &[WELLS[0], WELLS[1], WALL], 24.0);
+    assert_eq!(warns, vec![], "the wall is cut down");
+    assert!(posted.is_ok(), "the wall is cut down: {posted:?}");
+    let (warns, link, posted) = carried(30.0, None, &WELLS, 24.0);
+    assert!(warns.contains(&Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }), "the wall stands: {warns:?}");
+    assert!(posted.is_err(), "the wall stands");
 }
 
 /// A 3+2 op is read in its plane's frame: a disc beside the X edge of the

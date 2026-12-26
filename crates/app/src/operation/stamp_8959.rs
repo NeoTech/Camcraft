@@ -41,7 +41,7 @@ fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) 
 /// a carried stock (`carried_stock::judged` encloses the two). A setup that has
 /// no stock and takes none is read at the op's own material alone, as the law
 /// reads it. `None`: one of them has no known top, or there is none of them.
-fn judged_top(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<f64> {
+pub(super) fn judged_top(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<f64> {
     let tops: Vec<f64> = judged_boxes(world, setup, src)?.into_iter().map(|(_, hi)| hi.z).collect();
     tops.iter().all(|z| z.is_finite()).then(|| tops.into_iter().reduce(f64::max)).flatten()
 }

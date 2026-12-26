@@ -64,6 +64,9 @@ mod circular_picks;
 mod circular_rings;
 pub(super) use circular_rings::{ring_loop, ring_walk};
 pub use circular_picks::{CIRCULAR_PICK_Z_UNREAD, CircularPicks};
+#[path = "circular_v2.rs"]
+pub(super) mod circular_v2; // #4888: Circular on the V2 path planner
+pub use circular_v2::{CircularV2Job, V2_CIRCULAR, circular_v2_settings};
 
 /// One circular ride's numbers. The circle is authored (center and
 /// radius), not picked - this is the interpolation kernel, and a
@@ -147,13 +150,13 @@ impl CircularParams {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::Invalid("cut top below cut bottom".into()));
+            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::Invalid("clearance plane below the first cut level".into()));
+            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
         if let Some(why) = circular_exit::refusal(self) {

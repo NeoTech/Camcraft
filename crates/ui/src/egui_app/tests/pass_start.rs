@@ -26,6 +26,11 @@ fn passes_of(ty: OpType) -> Harness<'static, ShellUi> {
     let passes = super::super::op_tabs::SECTIONS.iter().position(|s| *s == "Passes");
     harness.state_mut().state.op_tab = passes.unwrap_or(0);
     harness.run();
+    // Ops proposal 3.1: the pass order of a Pocket waits behind Advanced.
+    if harness.query_all_by_label(crate::egui_app::op_page::advanced::ADVANCED).count() > 0 {
+        harness.get_all_by_label(crate::egui_app::op_page::advanced::ADVANCED).for_each(|n| n.click());
+        harness.run();
+    }
     harness
 }
 

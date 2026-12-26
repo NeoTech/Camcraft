@@ -152,13 +152,28 @@ fn post_refusal_reads_a_shank_enclosure_as_a_body_finding() {
     let report = mounted(found("Contour1", &[first, enclosure(5)]));
     let summary = from_refusal(&state.world, &report).expect("findings");
     assert!(
-        summary.cause.is_some_and(|cause| cause.contains("15 mm flute")),
+        summary.cause.is_some_and(|cause| cause.contains("flutes 15 mm, the cut is 32 mm deep")),
         "the flute cause explains the enclosure"
     );
     assert_eq!(
         summary.findings,
         [format!("Contour1: {first} — moves 4-5 (2 moves)")]
     );
+}
+
+/// A contact whose cause has no remedy of its own (the enclosure and the
+/// sweep) keeps the flute fix of the notice: the way out is never empty.
+#[test]
+fn a_cause_without_a_remedy_keeps_the_flute_fix() {
+    let flute = Warning::FluteShort { at: 4, flute_mm: 15.0, depth_mm: 32.0 };
+    let enclosure = Warning::ShankEnclosure { at: 4, part: false, over_mm: 1.5 };
+    let sweep = Warning::SweepHit { at: 4, part: false };
+    for hit in [enclosure, sweep] {
+        let state = with_warnings(&[("Contour1", &[flute, hit])]);
+        let summary = from_refusal(&state.world, &mounted(found("Contour1", &[hit]))).expect("findings");
+        assert!(summary.cause.is_some(), "{hit:?} names a cause");
+        assert_eq!(summary.ways_out.as_deref(), Some(FLUTE_FIX), "{hit:?}");
+    }
 }
 
 #[test]

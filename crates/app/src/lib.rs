@@ -52,6 +52,8 @@ pub mod thread_callouts_cmd;
 pub mod thread_callout_ops;
 pub mod model_source;
 pub mod fixture_carried;
+// #1530, #8432: the mesh judgement, re-exported by fixture_carried.
+mod fixture_carried_mesh;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
 pub mod fixture_housing;
@@ -117,6 +119,8 @@ pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #8467: the mesh-judged warnings of the carried clause, one scan with its refusals.
+mod posting_mesh_judged;
 // #6896 (partial): the post orchestration that `cam.post` and the UI's post
 // in the window share; the background post job does not use it yet.
 pub mod post_run;
@@ -145,6 +149,8 @@ pub mod nc_sim;
 pub mod program_entry;
 // #3012: pattern folders - linear and grid copies of member operations.
 pub mod pattern_folder;
+// #8984: one shown name for each row of the operation list.
+pub mod row_names;
 pub use camcraft_motion::plasma;
 // #1883: the waterjet profile and the 2D sheet kernel it shares.
 pub use camcraft_motion::{sheet, waterjet};
@@ -262,6 +268,7 @@ pub mod stock_sim;
 // #1094: the model that is only the stock's source is not the part.
 pub mod stock_source;
 pub mod stock_material;
+pub mod stock_proposal;
 // #1538: fit-to-models measures the parts, never the fixtures.
 pub mod stock_fit;
 // #1094: the geometry fingerprint a raw-stock-only mark is checked by.
@@ -275,6 +282,8 @@ pub mod stock_play_worker;
 // #1666: the radius the stock sweeps about the lathe's spindle axis.
 pub mod stock_turn;
 pub mod stock_view;
+/// Flow v2 slice 35: the user's own tool library file.
+pub mod my_tools;
 pub mod tool_library;
 pub mod tool_picker_inputs;
 pub mod tool_table;
@@ -282,6 +291,7 @@ pub mod tool_list;
 pub mod tool_list_export;
 pub mod tool_holder_read;
 // #221: the number a tool posts as, and the clash law.
+pub mod tool_machines;
 pub mod tool_numbers;
 mod tool_reservations;
 pub use camcraft_tools::tools;

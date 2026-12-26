@@ -36,5 +36,16 @@ post.
 In a 3+2 operation, what the program ahead cut is not credited, so a low hop
 there can be refused although the wall is gone. That is the safe side.
 
+**Known limits.** The law refuses two kinds of correct job that posted before.
+The two are on the safe side, and a Retract plane that takes the holder over the
+top of the stock is the way round them.
+
+- A low hop over a wall that an earlier setup removed (#9059, #9092).
+- A straight hop in a channel that an operation ahead cut, when the air beside
+  the holder is less than about one grid cell (#9141). The sure grid keeps a
+  whole cell when a part of it stands. On a block of 100 mm, 0.2 mm of air is
+  refused and 0.5 mm posts. On a block of 1200 mm, 0.5 mm is refused and 1.0 mm
+  posts.
+
 **Cost to change.** Small: one module in `sim`, one call for each branch in
 `generate.rs`, and one stamp.

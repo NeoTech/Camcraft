@@ -82,6 +82,7 @@ pub(crate) mod hidden_poll;
 mod hidden_poll_tests;
 pub mod operation_state;
 pub mod issues_view;
+pub mod op_draft;
 pub mod op_groups;
 pub mod file_dialog;
 pub mod file_pick;
@@ -98,6 +99,9 @@ mod interact_heights;
 mod state_history;
 mod selection_undo;
 mod state_selection;
+mod lathe_zero;
+mod path_notes;
+mod path_notes_known;
 mod state_delete; // #5860
 mod state_closed_document;
 pub(crate) mod sketch_overlay;

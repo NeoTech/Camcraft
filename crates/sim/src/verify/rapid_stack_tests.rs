@@ -37,10 +37,14 @@ fn hop(y: f64, z: f64) -> Move {
 
 /// The findings on `moves` over the block, with `prior` ahead of them.
 fn judged(moves: Vec<Move>, mode: Mode, solid_known: bool, prior: Option<&Dexel>) -> Vec<Warning> {
-    let (solid, outline) = block();
+    judged_on(moves, mode, solid_known.then_some(&block().0.facets[..]), prior)
+}
+
+/// [`judged`] with `facets` as the known solid of the block.
+fn judged_on(moves: Vec<Move>, mode: Mode, facets: Option<&[Triangle]>, prior: Option<&Dexel>) -> Vec<Warning> {
+    let (_, outline) = block();
     let path = Toolpath::new(moves);
     let cx = VerifyContext { stock: Some(&outline), tool: &TOOL, mode, stock_top_z: 30.0, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
-    let facets = solid_known.then_some(&solid.facets[..]);
     let columns = prior.map(Columns::of_grid);
     let stock = StandingStock { solid: facets, outline: Some(&outline), prior: columns.as_ref() };
     let mut w = Vec::new();
@@ -79,6 +83,36 @@ fn a_stock_with_no_known_solid_is_read_by_its_outline() {
     let raw = |y: f64| judged(vec![hop(y, 12.0)], Mode::Boundary, false, None);
     assert_eq!(raw(24.0), hit(0));
     assert_eq!(raw(32.0), vec![]);
+}
+
+/// An open shell bounds nothing: the floor of the block alone lies under the
+/// holder, and it is no proof that the block is not there.
+#[test]
+fn an_open_shell_is_read_by_its_outline() {
+    let floor: Vec<Triangle> = block().0.facets.iter().filter(|t| [t.a.z, t.b.z, t.c.z] == [0.0; 3]).copied().collect();
+    assert_eq!(floor.len(), 2, "the floor alone");
+    assert_eq!(judged_on(vec![hop(24.0, 12.0)], Mode::Boundary, Some(&floor), None), hit(0));
+}
+
+/// A sloped rapid is read level at its low end: the holder is under the top of
+/// the block where it gets to it, and over it at the high end.
+#[test]
+fn a_sloped_rapid_is_read_at_its_low_end() {
+    for (from, to) in [(12.0, 40.0), (40.0, 12.0)] {
+        let sloped = go(MoveKind::Rapid, (-30.0, 24.0, from), (30.0, 24.0, to));
+        assert_eq!(judged(vec![sloped], Mode::Boundary, true, None), hit(0), "Z{from} to Z{to}");
+    }
+    let over = go(MoveKind::Rapid, (-30.0, 24.0, 18.0), (30.0, 24.0, 40.0));
+    assert_eq!(judged(vec![over], Mode::Boundary, true, None), vec![], "the low end is over the block");
+}
+
+/// With no known solid, a hop that is clear of the outline is named only when
+/// it takes more cells than the law reads.
+#[test]
+fn a_hop_over_too_many_cells_is_named() {
+    let away = |end: f64| judged(vec![go(MoveKind::Rapid, (30.0, -30.0, 12.0), (end, end, 12.0))], Mode::Boundary, false, None);
+    assert_eq!(away(300.0), vec![], "read, and clear");
+    assert_eq!(away(800.0), hit(0), "too many cells to read");
 }
 
 #[test]
