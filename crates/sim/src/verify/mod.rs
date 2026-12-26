@@ -243,7 +243,7 @@ mod laws;
 mod live_traverse;
 mod mesh_posed;
 mod mesh_steel;
-mod midpose;
+pub(crate) mod midpose;
 // #5770: program-order rapid-vs-stock check over a Dexel grid.
 mod nc_rapids;
 // #672: the plasma through-cut laws (cut order, kerf crossing, tip-up).
