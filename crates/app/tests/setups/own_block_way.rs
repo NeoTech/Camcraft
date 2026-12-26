@@ -20,14 +20,14 @@ const FULL: StockShape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 60.0 };
 
 /// One setup of a job: the turn of the part, its own stock (`from_previous`: it
 /// is there and not used), and its operations.
-struct Hold {
+pub(super) struct Hold {
     turn: [f64; 3],
     stock: StockShape,
     from_previous: bool,
     ops: Vec<(&'static str, OpParams)>,
 }
 
-fn hold(stock: StockShape, ops: Vec<(&'static str, OpParams)>) -> Hold {
+pub(super) fn hold(stock: StockShape, ops: Vec<(&'static str, OpParams)>) -> Hold {
     Hold { turn: [0.0; 3], stock, from_previous: false, ops }
 }
 
@@ -35,7 +35,7 @@ fn carried(turn: [f64; 3], unused: StockShape, ops: Vec<(&'static str, OpParams)
     Hold { turn, stock: unused, from_previous: true, ops }
 }
 
-fn job(holds: Vec<Hold>) -> World {
+pub(super) fn job(holds: Vec<Hold>) -> World {
     job_with(holds, |_, _| {})
 }
 
@@ -79,7 +79,7 @@ fn job_with(holds: Vec<Hold>, prepare: impl Fn(&World, &mut History)) -> World {
             let tool = match params {
                 OpParams::Probe { .. } => "PRB-0400",
                 OpParams::Facing { .. } => "TN-1600-0R8",
-                _ if op == "Long" => LONG,
+                _ if op.starts_with("Long") => LONG,
                 _ => TOOL,
             };
             h.execute(&world, CreateOperation::new(&world, op, tool, SrcRef::Stock, params).expect("operation"));
@@ -89,7 +89,7 @@ fn job_with(holds: Vec<Hold>, prepare: impl Fn(&World, &mut History)) -> World {
     world
 }
 
-fn first() -> Hold {
+pub(super) fn first() -> Hold {
     hold(FULL, vec![("Face1", face(25.0, 58.0, None))])
 }
 
@@ -109,7 +109,7 @@ fn tilted() -> OpParams {
 
 /// The refusals of this clause. Another one of the same kind reads the declared
 /// stock of the setup.
-fn beside(world: &World) -> Vec<String> {
+pub(super) fn beside(world: &World) -> Vec<String> {
     held(world).into_iter().filter(|p| p.contains("the setup before leaves standing to")).collect()
 }
 
