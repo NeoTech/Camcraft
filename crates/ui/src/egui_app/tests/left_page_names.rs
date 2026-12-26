@@ -11,6 +11,7 @@ use super::*;
 use crate::interact::Mods;
 
 type H = Harness<'static, ShellUi>;
+type Way = fn(&mut H);
 
 fn st(h: &mut H) -> &mut crate::state::State {
     &mut h.state_mut().state
@@ -44,7 +45,7 @@ fn center(h: &H) -> [f32; 2] {
 
 #[test]
 fn a_click_in_the_view_does_not_write_into_a_page_that_was_left() {
-    let ways: [(&str, fn(&mut H)); 5] = [
+    let ways: [(&str, Way); 5] = [
         ("a click", |h| { let p = center(h); interact::pick_at(st(h), p, Mods::default()) }),
         ("a click with the command key", |h| { let p = center(h); interact::pick_at(st(h), p, Mods { command: true, ..Default::default() }) }),
         ("a double-click", |h| { let p = center(h); interact::pick_at(st(h), p, Mods { double: true, ..Default::default() }) }),

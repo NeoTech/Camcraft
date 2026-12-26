@@ -33,8 +33,11 @@ pub(crate) struct Users {
     pub stale: usize,
 }
 
+/// The tool, the document and its version, and the count.
+type Kept = (String, (u64, u64), Users);
+
 thread_local! {
-    static KEPT: RefCell<Option<(String, (u64, u64), Users)>> = const { RefCell::new(None) };
+    static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) };
 }
 
 /// The operations that use tool `name`, from the cache while the document

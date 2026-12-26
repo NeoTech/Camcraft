@@ -20,6 +20,9 @@ pub(crate) struct Change {
     pub library: String,
 }
 
+/// A size of a tool, mm.
+type SizeOf = fn(&Tool) -> f64;
+
 /// How a length of a tool reads in one of the two passes: in the unit of the
 /// document, or as it is stored.
 struct Show {
@@ -107,7 +110,7 @@ pub(crate) fn changes(here: &Tool, lib: &Tool, u: Unit) -> Vec<Change> {
     };
     let hand = |right: bool| if right { "Right".to_owned() } else { "Left".to_owned() };
     let yes = |flag: bool| if flag { "Yes".to_owned() } else { "No".to_owned() };
-    let sizes: [(&str, fn(&Tool) -> f64); 12] = [
+    let sizes: [(&str, SizeOf); 12] = [
         ("Diameter", |t| t.diameter),
         ("Corner radius", |t| t.corner_r),
         ("Pitch", |t| t.pitch),
