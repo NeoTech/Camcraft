@@ -6,13 +6,17 @@
   return's profile fails the posting crossing check (`try_prof`), the
   operation is no longer refused with `MICROLIFT_REFUSAL`. That one
   return posts the full-retract shape instead - lift to the retract
-  plane, rapid across to the lead, and back down as the plain join
-  descends onto the next pass's start - the same shape the planner's
-  plain join (the 3-D ladder's `None` join in `machining3d::hsm`) and
-  the proved high return post. The descent is the plain join's own
-  dive: the 2-D `descent_dive::feed_down` at `plunge_feed`, the 3-D
-  `descent::feed_down` at `plunge_feed` with the level's guards -
-  never the cutting feed (the review of #8527).
+  plane, rapid across to the lead, and back down onto the next pass's
+  start - the shape of the planner's plain join (the 3-D ladder's
+  `None` join in `machining3d::hsm`) and of the high return's own
+  fallback (below). This fallback's descent is the caller's
+  `PlungeLaw::descend`: the 2-D `descent_dive::feed_down` at
+  `plunge_feed`, the 3-D `descent::feed_down` at `plunge_feed` with
+  the level's guards - never the cutting feed (the review of #8527).
+  A proved-high return whose profile passes `try_prof` does not take
+  this shape: `push_prof` posts its ramp (lift, rapid across, rapid
+  down to the lift, then `Feed` at the cutting feed down the lead), as
+  before.
 - This reverses #2237's point 5 ("Refuse a crossing low microlift
   without a rapid landing proof") and its dropped option "Promoting a
   crossing low return or substituting an axial entry: rejected because
@@ -44,9 +48,24 @@
   fixture with a cut that clears the disc posts the fallback at the
   plunge feed; the lift_swept crossing test (renamed
   `a_crossing_low_return_falls_back_to_a_full_retract`) pins the
-  fallback's shape. The proved-high return stays allowed exactly as
-  before (`a_rapid_landing_on_a_sub_cell_wall_strip_is_refused` keeps
-  its shape: the high branch is untouched).
+  fallback's shape. The proved-high return stays allowed and its ramp
+  is unchanged (`a_rapid_landing_on_a_sub_cell_wall_strip_is_refused`
+  keeps its shape: rapid to the hop plane, rapid across, rapid down to
+  the lift, then `Feed` at the cutting feed down the lead - no dive).
+- The high return's FALLBACK changed - the `if adjusted.high` block of
+  `link_at_retract`, taken only when the ramp profile would cross an
+  earlier move (`try_prof` fails). Its lift and its traverse at the
+  hop plane are as before #8527; its dive changed in three ways, the
+  same dive the low fallback and the tiny-gap branch now take
+  (`law.descend`):
+  1. the feed: it runs at the plunge feed, not the cutting feed;
+  2. the rapid height: it first rapids down to the plunge height over
+     the material (2-D: `descent_dive::feed_down_over` calls
+     `rapid_to_feed_start` at `feed_start.rapid_stop`; 3-D: the
+     rapid to `hz` in `machining3d::descent::feed_down`), then feeds -
+     before, it fed all the way down from the hop plane;
+  3. the guard: it runs through `plunge_law::guard` (2-D where the
+     dive is over stock), which can refuse a non-centre-cutting tool.
 
 **Why.**
 
@@ -87,12 +106,18 @@
   landing over uncleared strip stock.
 - Promoting the return to `high` at post time: dropped - the
   `LinkLaw::high` proof lives in the planner; flipping the flag in the
-  microlift module would bypass it. The high branch keeps its
-  proven shape untouched.
-- Probing the high branch's landing too: not done - its shape is
-  planner-proved, and a new test there could refuse cases that are
-  green today. The high branch and the tiny-gap branch do share the
-  corrected descent (the plain join's dive at the plunge feed).
+  microlift module would bypass it. The proved-high ramp is
+  unchanged; only the high return's fallback dive changed (the three
+  changes above: plunge feed, rapid to the plunge height, guard).
+- Probing the high fallback's landing too: not done - a new test
+  there could refuse cases that are green today. Note what the
+  planner's proof covers: `LinkLaw::high` (`adaptive/lift_link.rs`)
+  proves the tool disc at `down[0]`, where the ramp's rapid lands.
+  The fallback dives at `ret.down.last()` (`end` in
+  `link_at_retract`), a different point, and no landing test runs
+  there: the planner's proof does not cover that dive. This was so
+  before #8527 too; #8527 did not change it. The high fallback and the
+  tiny-gap branch do share the corrected descent (`law.descend`).
 
 **What it would cost to change later.**
 

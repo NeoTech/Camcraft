@@ -90,7 +90,7 @@ pub fn program_problems(world: &World) -> Vec<String> {
 /// lists: all of them, and those that cut at their own place (#9101). The rapids and
 /// the program simulation go through a member of a folder with copy 1 off, the
 /// incoming stock does not, so the real block must come past a copy on both ways.
-fn program_setups(world: &World) -> Vec<(String, [Vec<String>; 2])> {
+pub(crate) fn program_setups(world: &World) -> Vec<(String, [Vec<String>; 2])> {
     let mut out: Vec<(String, [Vec<String>; 2])> = Vec::new();
     let mut cuts: [Vec<String>; 2] = Default::default();
     let off = crate::pattern_folder::off_their_place(world, None);
@@ -325,7 +325,7 @@ fn source_setup(world: &World, name: &str) -> Option<String> {
 /// Where `points` stand outside the copy, each as a length and a side.
 /// A box and a bar are read in their own frame; a copy of a model is read
 /// by its bounds (`copy`).
-fn missing(points: &[Point3], shape: &StockShape, at: Location, copy: Option<(Point3, Point3)>) -> Result<Vec<String>, String> {
+pub(crate) fn missing(points: &[Point3], shape: &StockShape, at: Location, copy: Option<(Point3, Point3)>) -> Result<Vec<String>, String> {
     let undo = setup_align::inverse(at);
     let (lo, hi, rot, round) = match shape {
         StockShape::Box { dx, dy, dz } => {

@@ -85,6 +85,13 @@ fn law_before_8911() -> bool {
     before
 }
 
+/// The setup that the walk of [`standing_stock`] starts in (#9164). A block of a
+/// setup before it is not in that stock, also when a cut of the program is before
+/// it: a new block or a model inside another one moves the start.
+pub(crate) fn standing_start(world: &World, name: &str, setup: Option<&str>) -> Option<String> {
+    cuts_behind_a_clip(world, name, setup).ok().flatten()?.into_iter().next()?.setup
+}
+
 /// The digest of the program ahead, when a cut ahead stands in the stock of
 /// `setup` behind a clip; `None` when the rest chain reads the same stock.
 pub fn clipped_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u64> {

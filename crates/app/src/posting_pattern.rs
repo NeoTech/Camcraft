@@ -175,6 +175,19 @@ pub(crate) fn placed_sections(world: &World, ops: &[(String, Entity)]) -> Vec<(S
     }
 }
 
+/// The copy of `member` that stands at `shift`, as a refusal names it: "copy 2
+/// (Pattern1)". `None` at the member's own place (#9210).
+pub(crate) fn copy_name(world: &World, member: &str, shift: [f64; 3]) -> Option<String> {
+    if shift == [0.0; 3] {
+        return None;
+    }
+    let mut own = folders(world).into_iter().filter(|(_, def)| !def.suppressed && def.members.iter().any(|m| m == member));
+    own.find_map(|(folder, def)| {
+        let (copy, _) = enabled_offsets(&def).into_iter().find(|(_, o)| *o == shift)?;
+        Some(format!("copy {copy} ({})", label(world, &folder)))
+    })
+}
+
 /// The pattern clause of the verification gate: each shifted copy of a
 /// member is judged against its setup's machine travel and fixtures,
 /// as copy 1 is by the program's own clauses, and a 3D Finish copy also
@@ -300,7 +313,8 @@ fn tool_length(world: &World, name: &str) -> f64 {
 
 /// The not-judged line for copies: the stock sim walks each member once,
 /// at copy 1, so the stock and model verdicts say nothing of the others
-/// (a 3D Finish copy has its own envelope check, #7262).
+/// (a 3D Finish copy has its own envelope check, #7262; the stock beside a
+/// setup's own block is read for each copy, #9210).
 pub(super) fn not_judged(world: &World) -> Option<String> {
     let ops = super::program_ops(world).ok()?;
     let names: Vec<String> = active(world, &ops)
@@ -310,7 +324,7 @@ pub(super) fn not_judged(world: &World) -> Option<String> {
         .collect();
     (!names.is_empty()).then(|| {
         format!(
-            "pattern copies ({}): the stock sim judges each member at copy 1 only - the other copies are checked for machine travel and fixtures; a 3D Finish copy is also checked by the finish envelope against model and stock, each other copy not against stock or model",
+            "pattern copies ({}): the stock sim judges each member at copy 1 only - the other copies are checked for machine travel and fixtures, and against the stock that an earlier setup leaves beside the setup's own stock; a 3D Finish copy is also checked by the finish envelope against model and stock, each other copy not against the rest of the stock or the model",
             names.join(", ")
         )
     })
