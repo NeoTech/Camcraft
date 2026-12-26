@@ -14,7 +14,8 @@ use super::super::path::wall_margin;
 use super::helix::OVERLAP;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
-use crate::machining2d::{Band, MAX_HELIX_ANGLE_DEG};
+use crate::machining2d::Band;
+use crate::plunge_law::CORE;
 
 /// The rounding (mm) that the moves may have against the exact circle.
 const EXACT: f64 = 2e-6;
@@ -32,11 +33,15 @@ pub(super) struct Facts<'a> {
     pub tip: f64,
     pub clearance: f64,
     pub pitch: f64,
+    /// The largest angle (degrees) of the helix.
+    pub steepest: f64,
     pub circles: usize,
     pub feed: f64,
     pub climb: bool,
     /// The radius that is open down to the lowest stock before the operation.
     pub open: f64,
+    /// The tool cuts at its centre.
+    pub centre: bool,
     /// Each band of the tool, the flute first, with the top of the stock that it can reach.
     pub bands: &'a [(&'a Band, f64)],
 }
@@ -84,7 +89,7 @@ fn feed(m: &Move, f: &Facts<'_>, phase: Phase, turned: &mut f64) -> Result<Phase
             return Err(format!("starts the helix at Z{:.3}, in the stock that can stand up to Z{:.3}", m.from.z, f.stands));
         }
         let pitch = drop / sweep * TAU;
-        if pitch > f.pitch + 1e-5 || drop.atan2(f.rc * sweep).to_degrees() > MAX_HELIX_ANGLE_DEG + 0.01 {
+        if pitch > f.pitch + 1e-5 || drop.atan2(f.rc * sweep).to_degrees() > f.steepest + 0.01 {
             return Err(format!("planned a helix of {pitch:.3} mm for each turn at {place}"));
         }
         return Ok(Phase::Helix);
@@ -138,6 +143,9 @@ pub(super) fn judge(path: &Toolpath, f: &Facts<'_>) -> Result<(), String> {
     }
     if f.rc - f.r > EXACT && f.rc - f.r > f.open - OVERLAP + EXACT {
         return Err(format!("would leave a core of {:.3} mm", 2.0 * (f.rc - f.r)));
+    }
+    if !f.centre && f.rc < CORE * f.r - EXACT && f.open < CORE * f.r - f.rc + OVERLAP - EXACT {
+        return Err("would run its centre, which does not cut, over the solid axis".to_string());
     }
     let (mut phase, mut turned) = (Phase::In, 0.0);
     for m in &path.moves {

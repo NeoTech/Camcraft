@@ -17,21 +17,22 @@ use camcraft_pathkernel::guide::{Curve, Family};
 use camcraft_pathkernel::plan::{Cut, Plan, Step};
 use camcraft_pathkernel::{Bounds, KernelRegion, MaterialSide, PlanePoint, Selection, ToolShape, Verdict, WorkPlane, region};
 
-use super::{CircularParams, PassStart};
+use super::CircularParams;
 use crate::approach::DEFAULT_PLUNGE_HEIGHT;
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels};
-use crate::links::Link;
+use crate::links::DEFAULT_RAMP_ANGLE;
 use crate::machining2d::equal_steps::cut_levels_for;
 use crate::machining2d::face::GenError;
-use crate::machining2d::v2_links::supported_approach;
 use crate::machining2d::v2_shared::{exit_at, named, refused};
 use crate::machining2d::{Band, Obstacle};
 use crate::verify::verify_crossed_pairs;
 
+#[path = "circular_v2_angle.rs"]
+mod angle;
 #[path = "circular_v2_check.rs"]
 mod check;
 #[path = "circular_v2_load.rs"]
@@ -40,9 +41,14 @@ mod load;
 mod path;
 #[path = "circular_v2_reach.rs"]
 mod reach;
+#[path = "circular_v2_settings.rs"]
+mod settings;
 // #4889: Bore plans its levels with this recipe, so it reads its private parts.
 #[path = "bore_v2.rs"]
 pub(in crate::machining2d) mod bore_v2;
+#[cfg(test)]
+#[path = "circular_v2_angle_tests.rs"]
+mod angle_tests;
 #[cfg(test)]
 #[path = "circular_v2_edge_tests.rs"]
 mod edge_tests;
@@ -52,6 +58,8 @@ mod tests;
 
 use path::{Start, Track};
 use reach::{assembly, centre_law, steel};
+pub use settings::circular_v2_settings;
+use settings::{idle, supported};
 
 /// The text that leads each refusal that names a feature.
 pub const V2_CIRCULAR: &str = "V2 circular";
@@ -95,6 +103,8 @@ pub struct CircularV2Job<'a> {
     /// level is cut there in the air: the last level in the stock goes on to the floor.
     pub below: f64,
     pub way: Way,
+    /// The steepest descent (degrees) that the maker of the tool allows, where it is stated.
+    pub max_ramp: Option<f64>,
     /// The flute (its length is the usable edge) and the other bands above it. A job with no flute is refused.
     pub flute: Option<Band>,
     pub bands: &'a [Band],
@@ -117,70 +127,6 @@ fn kernel<T, E: std::fmt::Display>(r: Result<T, E>) -> Result<T, GenError> {
     named(V2_CIRCULAR, r)
 }
 
-/// Each setting of `p` that V2 does not plan, refused by name, and the start that it asks for. Each field is named, so a
-/// new field does not compile until its author decides.
-fn supported(p: &CircularParams) -> Result<Start, GenError> {
-    let CircularParams {
-        center: _,
-        radius: _,
-        bottom_z: _,
-        top_z: _,
-        tool_diameter: _,
-        stock_to_leave: _,
-        stepover: _,
-        stepdown: _,
-        clearance_z: _,
-        // No hop at the retract plane exists: it is only checked, as by the old planner (`idle` says so on the path).
-        retract_z: _,
-        feed: _,
-        plunge_feed: _,
-        climb: _,
-        vault,
-        pass_start,
-        entry,
-        helix_radius,
-        links,
-    } = p;
-    if *vault {
-        return Err(refuse("does not plan a Vault floor yet"));
-    }
-    if *pass_start == PassStart::Outside {
-        return Err(refuse("cuts from the inside out: it does not plan Outside as the pass start (use Auto or Inside)"));
-    }
-    supported_approach(links).map_err(refuse)?;
-    let crate::links::Links { transition, ramp_angle: _, helix_pitch, level, pass: _, max_stay_down: _, approach: _ } = links;
-    if transition.is_some_and(|t| t != *entry) {
-        return Err(refuse("does not plan a level transition that is not the entry yet: each level has the same entry"));
-    }
-    if *helix_pitch != 0.0 {
-        return Err(refuse("does not plan a typed helix pitch yet: the ramp angle gives the pitch"));
-    }
-    if !matches!(level, Link::Clearance | Link::Auto) {
-        return Err(refuse("does not plan a retract-plane or keep-down link between levels yet"));
-    }
-    match entry {
-        Entry3D::Plunge => Ok(Start::Plunge),
-        Entry3D::Helix => Ok(Start::Helix(*helix_radius)),
-        Entry3D::Ramp => Err(refuse("does not plan a Ramp entry yet: use Plunge or Helix")),
-        _ => Err(refuse("does not plan an Arc entry yet: use Plunge or Helix")),
-    }
-}
-
-/// True when V2 refuses no setting of `p` by itself. The tool, the hole and the heights do not count.
-#[must_use]
-pub fn circular_v2_settings(p: &CircularParams) -> bool {
-    supported(p).is_ok()
-}
-
-/// The settings of the page that are not at their defaults and do nothing here, for one note on the path.
-fn idle(p: &CircularParams) -> Vec<&'static str> {
-    let d = crate::links::Links::PLANAR;
-    [(p.retract_z.is_some(), "Retract Z"), (p.links.pass != d.pass, "the link between passes"), (p.links.max_stay_down != d.max_stay_down, "the longest stay-down link")]
-        .into_iter()
-        .filter_map(|(set, name)| set.then_some(name))
-        .collect()
-}
-
 /// What each level shares: the area and the tool for the entry stage, and the finish step.
 struct Shared<'a> {
     p: &'a CircularParams,
@@ -194,7 +140,7 @@ struct Shared<'a> {
 }
 
 impl<'a> Shared<'a> {
-    fn new(p: &'a CircularParams, (start, way): (Start, Way), track: Track, top: f64, flute: f64) -> Result<Self, GenError> {
+    fn new(p: &'a CircularParams, (start, way): (Start, Way), angle: f64, track: Track, top: f64, flute: f64) -> Result<Self, GenError> {
         let r = 0.5 * p.tool_diameter;
         // The outline stands round the exact circle, so the area of the tool centre holds the whole circle `rc`. The
         // proofs on the final moves hold the wall, not this outline.
@@ -208,7 +154,7 @@ impl<'a> Shared<'a> {
             Start::Plunge => (EntryKind::Plunge, None),
             Start::Helix(h) => (EntryKind::Helix, Some(h)),
         };
-        let choice = kernel(EntryChoice::new(kind, 0.0, vec![]))?.with_material(kernel(MaterialChoice::new(p.links.ramp_angle, radius))?);
+        let choice = kernel(EntryChoice::new(kind, 0.0, vec![]))?.with_material(kernel(MaterialChoice::new(angle, radius))?);
         let helix_feed = if let Way::Helix(feed) = way { feed } else { p.plunge_feed };
         Ok(Self { p, area, tool, choice, kind, track, start, helix_feed })
     }
@@ -272,26 +218,29 @@ impl<'a> Shared<'a> {
 /// at one height, over the floor that is cut, and the shared crossing law reports it. A helix that goes down a little
 /// flatter, and a way off that rises a little less, pass that place at two heights.
 pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpath, GenError> {
-    let path = planned(p, job, 1.0)?;
+    let (angle, why) = if supported(p)? == Start::Plunge { (DEFAULT_RAMP_ANGLE, "") } else { angle::entry(p, job.way, job.max_ramp)? };
+    let mut path = planned(p, job, angle, 1.0)?;
+    if p.entry == Entry3D::Helix {
+        path.notes.push(format!("{V2_CIRCULAR}: the helix of each level goes down at {angle:.1} degrees: {why}"));
+    }
     let crosses = |path: &Toolpath| path.moves.len() <= CROSS_READ && !verify_crossed_pairs(path, 0.01).is_empty();
     if p.entry != Entry3D::Helix || !crosses(&path) {
         return Ok(path);
     }
     for k in 1..=FLATTER {
-        let mut q = *p;
-        q.links.ramp_angle *= 1.0 - 0.03 * f64::from(k);
-        let Ok(mut other) = planned(&q, job, 1.0 - 0.06 * f64::from(k)) else { break };
+        let flatter = angle * (1.0 - 0.03 * f64::from(k));
+        let Ok(mut other) = planned(p, job, flatter, 1.0 - 0.06 * f64::from(k)) else { break };
         if !crosses(&other) {
-            other.notes.push(format!("{V2_CIRCULAR}: the helix goes down at {:.2} degrees and not {:.2}: so it crosses no earlier move", q.links.ramp_angle, p.links.ramp_angle));
+            other.notes.push(format!("{V2_CIRCULAR}: the helix of each level goes down at {flatter:.2} degrees and not {angle:.2} ({why}): so it crosses no earlier move"));
             return Ok(other);
         }
     }
     Ok(path)
 }
 
-/// The path, with a way off the wall that rises `rise` of what it can.
-fn planned(p: &CircularParams, job: &CircularV2Job<'_>, rise: f64) -> Result<Toolpath, GenError> {
-    let start = supported(p)?;
+/// The path with a helix of `angle` degrees at most, and a way off the wall that rises `rise` of what it can.
+fn planned(p: &CircularParams, job: &CircularV2Job<'_>, mut angle: f64, rise: f64) -> Result<Toolpath, GenError> {
+    let (start, wanted) = (supported(p)?, angle);
     let r = 0.5 * p.tool_diameter;
     if p.stepover > r {
         return Err(refuse(&format!("cannot use a stepover of {:.3} mm: it is over the tool radius ({r:.3} mm)", p.stepover)));
@@ -333,11 +282,13 @@ fn planned(p: &CircularParams, job: &CircularV2Job<'_>, rise: f64) -> Result<Too
     }
     let hole_top = if job.hole_top.is_finite() { job.hole_top.max(top) } else { raw_top };
     if let Start::Helix(h) = start {
-        let first = levels.first().filter(|_| !p.links.approach.center_cutting).map_or(0.0, |(z, _)| hole_top - z);
-        let deepest = levels.iter().map(|(z, top)| top - z).fold(first, f64::max) + HELIX_AIR;
-        let turns = deepest / (std::f64::consts::TAU * h * p.links.ramp_angle.to_radians().tan());
+        // Each floor with the height that its helix starts over.
+        let over = levels.iter().enumerate().map(|(k, &(z, top))| (z, if k == 0 && !p.links.approach.center_cutting { hole_top } else { top }));
+        let deepest = over.clone().map(|(z, top)| top - z).fold(0.0, f64::max) + HELIX_AIR;
+        angle = angle::under_clearance(angle, h, over, p.clearance_z);
+        let turns = deepest / (std::f64::consts::TAU * h * angle.to_radians().tan());
         if turns > MAX_HELIX_TURNS - 1.0 {
-            return Err(refuse(&format!("needs {turns:.0} turns of the helix for one level: use a larger helix radius or ramp angle, or a smaller stepdown")));
+            return Err(refuse(&format!("needs {turns:.0} turns of the helix for one level: use a larger helix radius or helix angle, a smaller stepdown, or a higher clearance plane")));
         }
     }
     assembly(job, &levels, r)?;
@@ -345,7 +296,7 @@ fn planned(p: &CircularParams, job: &CircularV2Job<'_>, rise: f64) -> Result<Too
     let flute = job.flute.as_ref().map_or(r, |b| b.hi);
     let mut track = path::track(sizes, rc, r, p.clearance_z - levels.first().map_or(top, |l| l.0));
     track.rise *= rise;
-    let s = Shared::new(p, (start, job.way), track, top, flute)?;
+    let s = Shared::new(p, (start, job.way), angle, track, top, flute)?;
     let read = load::load(&s.track, &s.area, r, p.stepover, start)?;
     let finish = Step::Finish(s.track.step(V2_CIRCULAR)?);
     let tool: Vec<(&Band, f64)> = job.flute.iter().map(|b| (b, raw_top)).chain(job.reached()).collect();
@@ -377,13 +328,16 @@ fn planned(p: &CircularParams, job: &CircularV2Job<'_>, rise: f64) -> Result<Too
         climb: p.climb,
         plunge: start == Start::Plunge && p.links.approach.center_cutting,
         centre: p.links.approach.center_cutting,
-        angle: p.links.ramp_angle,
+        angle,
         bands: &tool,
     };
     check::judge(&out, &facts).map_err(|why| refuse(&why))?;
     let widest = read.map_or(String::new(), |l| format!("; the widest cut reads {:.2} mm (up to {:.2} mm too high)", l.widest, l.within));
     let turns = if s.track.turns == 0 { "no turn between the entry and the ring".to_string() } else { format!("{} turns a level at a {:.3} mm step", s.track.turns, s.track.pitch) };
     out.notes.push(format!("{V2_CIRCULAR}: {turns}, then one circle on the wall{widest}"));
+    if angle < wanted - 1e-9 {
+        out.notes.push(format!("{V2_CIRCULAR}: the helix goes down at {angle:.2} degrees and not {wanted:.2}, so that it starts under the clearance plane"));
+    }
     let idle = idle(p);
     if !idle.is_empty() {
         out.notes.push(format!("{V2_CIRCULAR}: {} set and not used: each level is one path with no hop", idle.join(", ")));

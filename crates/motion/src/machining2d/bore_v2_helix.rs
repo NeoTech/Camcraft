@@ -13,7 +13,6 @@ use camcraft_pathkernel::entry::ExactHelix;
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use crate::machining2d::MAX_HELIX_ANGLE_DEG;
 use crate::plunge_law::CORE;
 
 /// The height (mm) above the material where the helix starts.
@@ -48,8 +47,8 @@ pub(super) struct Turns {
 }
 
 /// Why one helix cannot cut this hole, as the end of a sentence that starts with the hole. `flute` is the usable edge,
-/// `centre` says that the tool cuts at its centre, `open` is the radius that is open down to the lowest stock.
-pub(super) fn refusal(w: &Wall, flute: f64, centre: bool, open: f64) -> Option<String> {
+/// `steepest` is the largest angle and true where the maker of the tool states it, `centre` says that the tool cuts at its centre, `open` is the radius that is open down to the lowest stock.
+pub(super) fn refusal(w: &Wall, flute: f64, (steepest, stated): (f64, bool), centre: bool, open: f64) -> Option<String> {
     let (rc, r) = (w.rc, w.r);
     if rc > r + 1e-6 && rc - r > open - OVERLAP + 1e-9 {
         let need = (2.0 * (rc - r + OVERLAP) * 1000.0 - 1e-6).ceil() / 1000.0;
@@ -69,11 +68,15 @@ pub(super) fn refusal(w: &Wall, flute: f64, centre: bool, open: f64) -> Option<S
     }
     let round = std::f64::consts::TAU * rc;
     let angle = w.pitch.atan2(round).to_degrees();
-    if angle > MAX_HELIX_ANGLE_DEG + 1e-9 {
+    if steepest <= 0.0 {
+        return Some("cannot be cut by a helix: the maker of this tool allows no ramp. Use Rings with a Plunge entry, or another tool".to_string());
+    }
+    if angle > steepest + 1e-9 {
         // Rounded down: a value that is rounded up would be refused itself.
-        let fit = (round * MAX_HELIX_ANGLE_DEG.to_radians().tan() * 1000.0).floor() / 1000.0;
+        let who = if stated { " that the maker of the tool allows" } else { "" };
+        let fit = (round * steepest.to_radians().tan() * 1000.0).floor() / 1000.0;
         return Some(format!(
-            "needs a helix of {angle:.1} deg, steeper than {MAX_HELIX_ANGLE_DEG:.0} deg: set the stepdown (the helix pitch) to {fit:.3} mm or less, or use Rings"
+            "needs a helix of {angle:.1} deg, steeper than the {steepest:.1} deg{who}: set the stepdown (the helix pitch) to {fit:.3} mm or less, or use Rings"
         ));
     }
     let halves = turns(w).halves;

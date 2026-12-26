@@ -91,7 +91,7 @@ fn in_hole(h: &BoreHole, e: GenError) -> GenError {
     let GenError::Invalid(text) = &e else { return e };
     let what = text.strip_prefix(V2_CIRCULAR).unwrap_or(text).trim_start();
     let what = what.strip_suffix(" (turn DEBUGGING V2 PATHS off for the old planner)").unwrap_or(what);
-    let what = what.replace("a larger helix radius or ramp angle", "a larger ramp angle").replace("a larger stepover or stepdown", "a larger stepdown or a larger tool");
+    let what = what.replace("a larger helix radius or helix angle", "a larger helix angle").replace("a larger stepover or stepdown", "a larger stepdown or a larger tool");
     at_hole(h, &what)
 }
 
@@ -170,6 +170,7 @@ fn idle(p: &BoreParams) -> Vec<&'static str> {
         (p.links.max_stay_down != d.max_stay_down, "the longest stay-down link"),
         ((p.tolerance - 0.01).abs() > 1e-9, "the tolerance (the arcs are exact)"),
         (helical && p.links.approach.equal_steps, "equal depth steps"),
+        (p.links.ramp_angle != d.ramp_angle && !p.links.reads_ramp_angle(), "the ramp angle of the level links"),
     ]
     .into_iter()
     .filter_map(|(set, name)| set.then_some(name))
@@ -232,7 +233,7 @@ fn helical(p: &BoreParams, job: &BoreV2Job<'_>, flute: &Band, one: &Planned<'_>,
     let (h, r) = (one.h, 0.5 * p.tool_diameter);
     let circles = if spring_pass { 2 } else { 1 };
     let wall = helix::Wall { rc: one.rc, r, pitch: p.stepdown, stands: one.top, tip: one.tip, clearance: p.clearance_z, circles, feed: p.feed };
-    if let Some(why) = helix::refusal(&wall, flute.hi, p.links.approach.center_cutting, one.facts.open) {
+    if let Some(why) = helix::refusal(&wall, flute.hi, super::angle::steepest(job.max_ramp), p.links.approach.center_cutting, one.facts.open) {
         return Err(at_hole(h, &format!("it {why}")));
     }
     // The stock beside the hole does not change while it is cut, so the lowest tip is the worst height of each band.
@@ -252,10 +253,12 @@ fn helical(p: &BoreParams, job: &BoreV2Job<'_>, flute: &Band, one: &Planned<'_>,
         tip: one.tip,
         clearance: p.clearance_z,
         pitch: p.stepdown,
+        steepest: super::angle::steepest(job.max_ramp).0,
         circles,
         feed: p.feed,
         climb: p.climb,
         open: one.facts.open,
+        centre: p.links.approach.center_cutting,
         bands: &bands,
     };
     check::judge(&out, &facts).map_err(|why| at_hole(h, &format!("it {why}")))?;

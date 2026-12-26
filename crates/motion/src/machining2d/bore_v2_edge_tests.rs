@@ -87,23 +87,6 @@ fn a_helix_entry_crosses_no_earlier_move() {
     }
 }
 
-/// The limit that the maker of a tool states holds the entry helix; a tool that may not ramp is refused.
-#[test]
-fn the_stated_ramp_limit_of_the_tool_holds_the_entry_helix() {
-    let p = with(BoreStrategy::Rings, |p| p.entry = Entry3D::Helix);
-    let steepest = |limit: Option<f64>| {
-        let path = plan_in(&p, 20.0, |j| j.max_ramp = limit, 0.0)?;
-        let deg = |m: &crate::cl::Move| m.arc.map_or(0.0, |a| (m.from.z - m.to.z).atan2(a.radius_sweep(m.from, m.to).0 * a.radius_sweep(m.from, m.to).1).to_degrees());
-        Ok::<f64, String>(path.moves.iter().map(deg).fold(0.0, f64::max))
-    };
-    assert!(steepest(None).is_ok_and(|a| a > 8.0 && a < 10.01));
-    assert!(steepest(Some(4.0)).is_ok_and(|a| a > 3.0 && a < 4.01));
-    assert!(steepest(Some(0.0)).expect_err("no ramp").contains("allows no ramp"));
-    let typed = BoreParams { links: Links { ramp_angle: 5.0, ..p.links }, ..p.clone() };
-    let path = plan(&typed).expect("typed");
-    assert!(path.notes.iter().any(|n| n.contains("at up to 5.0 degrees")), "{:?}", path.notes);
-}
-
 /// A clearance plane just over the stock: the helix starts at it, a little less steep, and the path says so.
 #[test]
 fn a_low_clearance_plane_makes_the_pitch_smaller() {
@@ -139,7 +122,7 @@ fn each_plain_size_is_planned() {
         let steep = p.strategy != BoreStrategy::Rings && p.stepdown.atan2(std::f64::consts::TAU * rc).to_degrees() > 15.0;
         match plan_in(p, raw, |_| (), 0.0) {
             Ok(_) => planned += 1,
-            Err(e) if steep && e.contains("steeper than 15 deg") => {}
+            Err(e) if steep && e.contains("steeper than the 15.0 deg") => {}
             Err(e) => wrong.push(format!("{what}: {e}")),
         }
     };

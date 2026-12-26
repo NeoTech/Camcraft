@@ -5,6 +5,8 @@
 
 use super::path::{Sizes, Start, Track, sizes, track};
 use super::*;
+use crate::machining2d::PassStart;
+use crate::links::Link;
 use crate::cl::Move;
 use crate::links::Links;
 
@@ -39,7 +41,7 @@ pub(super) fn params() -> CircularParams {
 }
 
 pub(super) fn job(bands: &[Band]) -> CircularV2Job<'_> {
-    CircularV2Job { raw_top: 20.0, hole_top: 20.0, beside: &[], stock_bottom: 0.0, below: 0.0, way: Default::default(), flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[] }
+    CircularV2Job { raw_top: 20.0, hole_top: 20.0, beside: &[], stock_bottom: 0.0, below: 0.0, way: Default::default(), max_ramp: None, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[] }
 }
 
 pub(super) fn plan(p: &CircularParams) -> Result<Toolpath, String> {
@@ -148,7 +150,7 @@ fn each_setting_that_is_not_planned_is_refused_by_name() {
         ("Ramp entry", |p| p.entry = Entry3D::Ramp),
         ("Arc entry", |p| p.entry = Entry3D::Arc),
         ("level transition", |p| p.links.transition = Some(Entry3D::Helix)),
-        ("helix pitch", |p| p.links.helix_pitch = 0.5),
+        ("helix pitch", |p| (p.entry, p.links.transition, p.links.helix_pitch) = (Entry3D::Helix, Some(Entry3D::Helix), 0.5)),
         ("keep-down link", |p| p.links.level = Link::KeepDown),
         ("retract-plane", |p| p.links.level = Link::Retract),
         ("cutter compensation", |p| p.links.approach.compensation = crate::approach::Compensation::Control),

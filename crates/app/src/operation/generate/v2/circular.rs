@@ -132,6 +132,12 @@ pub(super) fn bands_of(g: &Gen<'_>) -> (Option<Band>, Vec<Band>) {
     (flute, bands)
 }
 
+/// The steepest descent (degrees) that the maker of the tool allows: the smaller one of the catalog and of the inserts.
+pub(super) fn max_ramp(tool: &Tool) -> Option<f64> {
+    let body = tool.indexable.as_ref().and_then(|f| f.max_ramp_angle_deg);
+    tool.catalog.max_ramp_deg.into_iter().chain(body).filter(|m| !m.is_nan()).reduce(f64::min)
+}
+
 /// The highest that the stock can stand in the box of `reach` round `c` at the start of the operation. An operation ahead
 /// lowers it only by its SURE cut: a grid that bounds each cell from above, the one that the laws of the verifier read
 /// before they let a rapid or a shank pass. Where that grid gives no answer (a doubt about the program ahead, a stock with
@@ -185,7 +191,7 @@ pub(in crate::operation::generate) fn plan(
     let mut stands = |r: f64| if rc + r > 0.0 { standing(ls, prior, raw_top, p.center, rc + r) } else { raw_top };
     let hole_top = stands(0.5 * g.d);
     let beside: Vec<f64> = bands.iter().map(|b| stands(b.r)).collect();
-    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), below: 0.0, way: Default::default(), flute, bands: &bands, obstacles: &obstacles };
+    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), below: 0.0, way: Default::default(), max_ramp: max_ramp(g.tool), flute, bands: &bands, obstacles: &obstacles };
     let first = machining2d::circular_v2(&p, &job)?;
     let mut notes = Vec::new();
     let again = ls.reread(

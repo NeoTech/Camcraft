@@ -5,7 +5,7 @@
 //! by name, and the mark that holds the post.
 //! Provenance: our own design record `docs/decisions/4889-v2-bore.md`.
 
-use super::circular::{Gen, bands_of, job_refusal, standing};
+use super::circular::{Gen, bands_of, job_refusal, max_ramp, standing};
 use crate::cl::Toolpath;
 use crate::drilling::Hole;
 use crate::geo2d::{Point2, Region};
@@ -99,7 +99,7 @@ pub(in crate::operation::generate) fn plan(
     // The fixtures only, each as its box: the part is judged by the shared laws, as on the old planner.
     let (_, _, obstacles) = super::face::steel_of(&[], g.fixtures, g.names, [&[], &[]], f64::NEG_INFINITY);
     let holes: Vec<HoleFacts> = p.holes.iter().map(|h| facts_of(&p, h, &bands, (raw_top, lo.z), (ls, &mut *prior, drills))).collect();
-    let job = BoreV2Job { raw_top, stock_bottom: lo.z, flute, bands: &bands, max_ramp: g.tool.catalog.max_ramp_deg, holes: &holes, obstacles: &obstacles };
+    let job = BoreV2Job { raw_top, stock_bottom: lo.z, flute, bands: &bands, max_ramp: max_ramp(g.tool), holes: &holes, obstacles: &obstacles };
     let mut path = machining2d::bore_v2(&p, pass_start, &job)?;
     if let (Some(top), [h, ..]) = (g.hl.top, p.holes.as_slice())
         && p.holes.iter().all(|h| (h.top_z - top).abs() > 1e-6)
@@ -138,7 +138,7 @@ mod tests {
         let refused: [Edit; 5] = [
             |p| if let OpParams::Bore { entry, .. } = p { *entry = Entry3D::Ramp },
             |p| if let OpParams::Bore { pass_start, .. } = p { *pass_start = PassStart::Outside },
-            |p| if let OpParams::Bore { links, .. } = p { links.helix_pitch = 1.0 },
+            |p| if let OpParams::Bore { entry, links, .. } = p { (*entry, links.approach.helix_angle) = (Entry3D::Helix, 45.0) },
             |p| if let OpParams::Bore { links, .. } = p { links.level = crate::links::Link::KeepDown },
             |p| if let OpParams::Bore { links, .. } = p { links.approach.compensation = crate::links::Compensation::Control },
         ];

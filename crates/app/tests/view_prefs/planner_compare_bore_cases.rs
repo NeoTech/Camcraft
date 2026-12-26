@@ -219,7 +219,7 @@ fn each_setting_that_v2_bore_does_not_plan_is_refused_and_keeps_the_old_path() {
     let cases: [(&str, Edit); 5] = [
         ("Outside", |p| if let OpParams::Bore { pass_start, .. } = p { *pass_start = PassStart::Outside }),
         ("Ramp entry", |p| if let OpParams::Bore { entry, .. } = p { *entry = Entry3D::Ramp }),
-        ("helix pitch", |p| if let OpParams::Bore { links, .. } = p { links.helix_pitch = 1.0 }),
+        ("helix pitch", |p| if let OpParams::Bore { entry, links, .. } = p { (*entry, links.transition, links.helix_pitch) = (Entry3D::Helix, Some(Entry3D::Helix), 1.0) }),
         ("keep-down link", |p| if let OpParams::Bore { links, .. } = p { links.level = camcraft_app::links::Link::KeepDown }),
         ("cutter compensation", |p| if let OpParams::Bore { links, .. } = p { links.approach.compensation = camcraft_app::links::Compensation::Control }),
     ];

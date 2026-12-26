@@ -65,9 +65,8 @@ type Edit = fn(&mut BoreParams);
 
 #[test]
 fn each_setting_that_is_not_planned_is_refused_by_name_on_both_strategies() {
-    let both: [(&str, Edit); 10] = [
+    let both: [(&str, Edit); 9] = [
         ("flat bottom", |p| p.corner_radius = 0.5),
-        ("helix pitch", |p| p.links.helix_pitch = 0.5),
         ("keep-down link", |p| p.links.level = Link::KeepDown),
         ("retract-plane", |p| p.links.level = Link::Retract),
         ("cutter compensation", |p| p.links.approach.compensation = crate::approach::Compensation::Control),
@@ -86,7 +85,7 @@ fn each_setting_that_is_not_planned_is_refused_by_name_on_both_strategies() {
             assert!(!why.contains("V2 circular"), "{why}");
         }
         // These are the settings that keep the old path current; the tool and the holes are not settings.
-        assert!(both[1..8].iter().all(|(_, edit)| !bore_v2_settings(&with(strategy, *edit), PassStart::Auto)));
+        assert!(both[1..7].iter().all(|(_, edit)| !bore_v2_settings(&with(strategy, *edit), PassStart::Auto)));
         assert!(bore_v2_settings(&with(strategy, both[0].1), PassStart::Auto) && bore_v2_settings(&params(strategy), PassStart::Auto));
         assert!(!bore_v2_settings(&params(strategy), PassStart::Outside));
     }
@@ -105,11 +104,11 @@ fn each_refusal_of_a_hole_names_the_hole_and_only_fields_of_the_page() {
         ("Use a smaller stepdown, or a smaller Break-through", rings(|p| p.stepdown = 22.5)),
         ("does not cut at its centre", rings(|p| p.links.approach.center_cutting = false)),
         ("no room to enter by a helix", rings(|p| (p.entry, p.links.approach.center_cutting, p.holes[0].radius) = (Entry3D::Helix, false, 6.0))),
-        ("use a larger ramp angle, or a smaller stepdown", rings(|p| (p.entry, p.links.ramp_angle, p.holes[0].radius) = (Entry3D::Helix, 0.05, 5.1))),
+        ("use a larger helix angle, a smaller stepdown", rings(|p| (p.entry, p.links.approach.helix_angle, p.holes[0].radius) = (Entry3D::Helix, 0.05, 5.1))),
         ("is under the bottom of the stock (Z0.000): give the hole its true floor, and use Break-through", rings(|p| p.holes[0].floor_z = -0.1)),
         ("no depth to cut", rings(|p| (p.holes[0].through, p.holes[0].floor_z) = (false, 20.0 - 1e-7))),
         ("the clearance plane must be above", rings(|p| p.holes[0].top_z = 40.0)),
-        ("steeper than 15 deg", with(HELICAL, |p| p.stepdown = 6.0)),
+        ("steeper than the 15.0 deg", with(HELICAL, |p| p.stepdown = 6.0)),
     ];
     for (words, p) in cases {
         let raw = if words.starts_with("Use a smaller stepdown") { 23.0 } else { 20.0 };

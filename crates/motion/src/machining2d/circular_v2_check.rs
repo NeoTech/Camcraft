@@ -13,9 +13,8 @@ use crate::geo2d::Point2;
 use crate::machining2d::Band;
 use super::path::{RISE, wall_margin};
 
-/// The rounding (mm) that the moves may have against the exact circle: 1 nm of the arc fit, and half a nanometre of the
-/// lattice for each of three places (the centre, two times, and the end of the arc): 2.5 nm.
-const EXACT: f64 = 3e-6;
+/// The rounding (mm) that the moves may have against the exact circle.
+const EXACT: f64 = 2e-6;
 const SAME_Z: f64 = 1e-6;
 /// The rays of the floor proof.
 const RAYS: usize = 720;
@@ -55,6 +54,26 @@ pub(super) fn column_clear<'a>(bands: &[(&'a Band, f64)], off: f64, z: f64, wall
 
 fn from_centre(f: &Facts<'_>, x: f64, y: f64) -> f64 {
     (x - f.at.x).hypot(y - f.at.y)
+}
+
+/// The largest distance of a move from the centre. An arc is farthest in the direction of its own centre, or at an end when
+/// that direction is not on it. An arc onto or off the wall touches it at an end: there the place itself counts, and not
+/// the sum of the roundings of its centre and of its other end.
+fn farthest(m: &Move, f: &Facts<'_>) -> f64 {
+    let ends = from_centre(f, m.from.x, m.from.y).max(from_centre(f, m.to.x, m.to.y));
+    let Some(a) = m.arc else { return ends };
+    let off = from_centre(f, a.center.x, a.center.y);
+    let radius = |q: crate::geometry::Point3| (q.x - a.center.x).hypot(q.y - a.center.y);
+    let most = off + radius(m.from).max(radius(m.to));
+    if off <= EXACT {
+        return most;
+    }
+    let start = (m.from.y - a.center.y).atan2(m.from.x - a.center.x);
+    let out = (a.center.y - f.at.y).atan2(a.center.x - f.at.x);
+    let gone = if a.ccw { out - start } else { start - out }.rem_euclid(TAU);
+    let sweep = a.radius_sweep(m.from, m.to).1;
+    let at_an_end = gone <= 1e-6 || gone >= sweep - 1e-6;
+    if at_an_end { ends } else { most }
 }
 
 /// The radii about the centre where the flat arc `m` crosses the ray of direction `u`.
@@ -110,10 +129,7 @@ fn floor(level: &[&Move], f: &Facts<'_>, z: f64) -> Result<(), String> {
 /// One move that feeds: inside the wall, never under its level, at its own rate, and each way down as it was chosen.
 fn feed_move(m: &Move, f: &Facts<'_>, (z, top): (f64, f64)) -> Result<(), String> {
     let place = format!("X{:.3} Y{:.3} Z{:.3}", m.to.x, m.to.y, m.to.z);
-    let far = match m.arc {
-        Some(a) => from_centre(f, a.center.x, a.center.y) + (m.from.x - a.center.x).hypot(m.from.y - a.center.y).max((m.to.x - a.center.x).hypot(m.to.y - a.center.y)),
-        None => from_centre(f, m.from.x, m.from.y).max(from_centre(f, m.to.x, m.to.y)),
-    };
+    let far = farthest(m, f);
     if far > f.rc + EXACT {
         return Err(format!("planned a move over the wall at {place}"));
     }

@@ -15,7 +15,7 @@ use crate::links::Links;
 fn the_load_stage_takes_each_stepover_and_refuses_one_that_is_a_fifth_over() {
     let p = params();
     let run = |t: &Track, step: f64, start: Start| {
-        let s = Shared::new(&p, (start, Way::Page), t.clone(), 20.0, 22.0)?;
+        let s = Shared::new(&p, (start, Way::Page), 3.0, t.clone(), 20.0, 22.0)?;
         load::load(t, &s.area, 5.0, step, start)
     };
     for step in [0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 3.0, 5.0] {
@@ -131,7 +131,7 @@ fn a_tool_with_a_dead_centre_starts_its_helix_over_all_that_can_stand() {
     }
     // The turns of that longer helix count in the bound of the work.
     let mut slow = CircularParams { helix_radius: 3.0, ..p };
-    (slow.links.approach.center_cutting, slow.links.ramp_angle, slow.clearance_z) = (false, 0.1, 1000.0);
+    (slow.links.approach.center_cutting, slow.links.approach.helix_angle, slow.clearance_z) = (false, 0.1, 1000.0);
     let why = circular_v2(&slow, &CircularV2Job { raw_top: 900.0, hole_top: 900.0, flute: Some(band("flute", 0.0, 40.0, 5.0)), ..job(&[]) }).expect_err("turns").to_string();
     assert!(why.contains("turns of the helix for one level"), "{why}");
 }
@@ -155,7 +155,7 @@ fn a_floor_under_the_stock_costs_no_level() {
     }
     // The edge reaches from the tip under the stock up to the top of the bite: 21 mm for a block of 20.
     let one = CircularParams { stepdown: 30.0, ..through };
-    let with = |flute: f64| circular_v2(&one, &CircularV2Job { below: 1.0, way: Default::default(), flute: Some(band("flute", 0.0, flute, 5.0)), ..job(&[]) }).map_err(|e| e.to_string());
+    let with = |flute: f64| circular_v2(&one, &CircularV2Job { below: 1.0, way: Default::default(), max_ramp: None, flute: Some(band("flute", 0.0, flute, 5.0)), ..job(&[]) }).map_err(|e| e.to_string());
     assert!(with(21.0).is_ok());
     assert!(with(20.9).expect_err("a ring stays at the top").contains("a level of 21.000 mm at Z-1.000: it is deeper than the flute (20.900 mm)"));
 }
@@ -186,7 +186,7 @@ fn no_helix_crosses_an_earlier_move() {
 }
 
 /// Each place is rounded to the lattice of 1 nm: the centre of an arc and its ends. This inch hole has the largest sum of
-/// them: its way off the wall was read as 2 nm over the wall.
+/// them: its way off the wall, which starts on the wall, was read as 2 nm over it.
 #[test]
 fn a_hole_whose_places_all_round_the_same_way_is_planned() {
     let mut p = CircularParams { center: Point2::new(30.757_812_5, 7.540_625), radius: 25.598_437_5, bottom_z: -1.5875, top_z: 29.368_75, tool_diameter: 7.9375, stepover: 3.175, stepdown: 1.984_375, clearance_z: 33.384_398_321_789_17, climb: false, ..params() };
@@ -206,9 +206,9 @@ fn the_edges_of_the_recipe_say_what_they_do() {
     let why = sizes("test", 0.198, 1.5, 0.8, Start::Helix(0.191)).expect_err("on the wall").to_string();
     assert!(why.contains("the largest that fits this hole is 0.149 mm"), "{why}");
     let mut slow = CircularParams { entry: Entry3D::Helix, helix_radius: 0.01, ..params() };
-    slow.links.ramp_angle = 1.0;
+    slow.links.approach.helix_angle = 1.0;
     let why = plan(&slow).expect_err("turns");
-    assert!(why.contains("use a larger helix radius or ramp angle"), "{why}");
+    assert!(why.contains("use a larger helix radius or helix angle"), "{why}");
     let mut idle = params();
     (idle.retract_z, idle.links.max_stay_down) = (Some(25.0), 4.0);
     let path = plan(&idle).expect("planned");

@@ -12,7 +12,7 @@ fn judged(moves: Vec<Move>, edit: impl Fn(&mut Facts<'_>)) -> Result<(), String>
     let flute = band("flute", 0.0, 22.0, 5.0);
     let shank = band("shank", 22.0, 62.0, 5.0);
     let bands = [(&flute, 20.0), (&shank, 20.0)];
-    let mut f = Facts { at: Point2::new(4.0, -7.0), rc: 3.0, r: 5.0, stands: 20.0, tip: -1.0, clearance: 40.0, pitch: 1.0, circles: 1, feed: 1200.0, climb: true, open: 0.0, bands: &bands };
+    let mut f = Facts { at: Point2::new(4.0, -7.0), rc: 3.0, r: 5.0, stands: 20.0, tip: -1.0, clearance: 40.0, pitch: 1.0, steepest: 15.0, circles: 1, feed: 1200.0, climb: true, open: 0.0, centre: true, bands: &bands };
     edit(&mut f);
     judge(&Toolpath::new(moves), &f)
 }
@@ -103,6 +103,12 @@ fn each_claim_of_the_helix_goes_red_on_its_own_fault() {
         let e = judged(good.clone(), edit).expect_err(why);
         assert!(e.contains(words), "{why}: {e}");
     }
+    // A dead centre: half of the radius of 7 mm stands over an axis that is 3 mm away.
+    let e = judged(good.clone(), |f| (f.r, f.centre) = (7.0, false)).expect_err("a dead centre");
+    assert!(e.contains("over the solid axis"), "{e}");
+    assert_eq!(judged(good.clone(), |f| (f.r, f.centre, f.open) = (7.0, false, 0.6)), Ok(()), "a drilled axis");
+    let e = judged(good.clone(), |f| f.steepest = 3.0).expect_err("over the limit of the tool");
+    assert!(e.contains("for each turn"), "{e}");
     assert_eq!(judged(good, |f| (f.r, f.open) = (2.5, 0.6)), Ok(()), "a drilled core");
 }
 
