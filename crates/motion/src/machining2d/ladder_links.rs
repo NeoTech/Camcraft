@@ -135,7 +135,13 @@ fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point
     }
     let n0 = b.moves_len();
     let mut fed = b.clone();
-    feed_to_floor(&mut fed, start(&d0, l, leg, m), tz, from, lv.prev_z, m.links.approach.plunge(m.plunge_feed));
+    let at = start(&d0, l, leg, m);
+    // #9219: fillet rest can still stand above the previous floor. The
+    // rapid stops at the plunge height over that rest; `from` stays the
+    // planned stop so a later rapid under it is still refused.
+    let stand = super::blend_rest::rapid_top(b, at, lv.prev_z, m);
+    let stop = lifted_from(stand, tz, m.links.approach.plunge_height);
+    feed_to_floor(&mut fed, at, tz, stop, lv.prev_z, m.links.approach.plunge(m.plunge_feed));
     let cuts = push(&mut fed, &d0, l, lv.z, lv.prev_z, m);
     if rapids_under(&fed, n0, from) {
         // The floor plan re-routed (a helix that crosses, say) and would

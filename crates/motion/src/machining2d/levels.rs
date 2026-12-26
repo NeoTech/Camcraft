@@ -196,6 +196,10 @@ pub(super) struct Motion {
     pub(super) air: Option<super::air_entry::AirRoom>,
     /// #6482: known stock footprint in XY (`None`: every plunge is over stock).
     pub(super) stock_footprint: Option<Region>,
+    /// #9219: material a blend fillet can leave standing. A plunge rapid
+    /// stops over the highest column of this region the posted cuts have
+    /// not cleared. `None` keeps the level's material top.
+    pub(super) blend_rest: Option<Region>,
 }
 
 impl Motion {
@@ -229,6 +233,7 @@ impl Motion {
             ring_links: None,
             air: None,
             stock_footprint: None,
+            blend_rest: None,
         }
     }
 
@@ -278,6 +283,12 @@ impl Motion {
     /// Known stock footprint in XY (`None`: treat all XY as stock).
     pub(super) fn with_stock_footprint(mut self, footprint: Option<Region>) -> Self {
         self.stock_footprint = footprint.filter(|r| !r.is_empty());
+        self
+    }
+
+    /// #9219: material the blend fillets can leave standing.
+    pub(super) fn with_blend_rest(mut self, region: Option<Region>) -> Self {
+        self.blend_rest = region.filter(|r| !r.is_empty());
         self
     }
 

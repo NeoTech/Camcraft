@@ -44,7 +44,8 @@ pub(super) fn feed_down_over(
 ) {
     // #4720: the feed-start choice; under the material it refuses the op.
     let a = &m.links.approach;
-    rapid_to_feed_start(b, xy, z, a.feed_start.rapid_stop(a.plunge_height, mat_top, m.hop_z));
+    let top = super::blend_rest::rapid_top(b, xy, mat_top, m);
+    rapid_to_feed_start(b, xy, z, a.feed_start.rapid_stop(a.plunge_height, top, m.hop_z));
     // The centre-cutting law's backstop (`plunge_law`): every planar
     // plunge asks it; a site that can stand a helix or ramp in asked
     // first.
