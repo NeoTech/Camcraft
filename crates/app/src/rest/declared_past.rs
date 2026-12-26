@@ -84,10 +84,8 @@ pub(super) fn can_leave_gaps(world: &World, chain: &Chain, setup: Option<&str>) 
 /// Does the declared block of `setup` go under the uncut carried block? A
 /// bottom that cannot be read is a yes: the grid law then reads the two stocks.
 fn goes_under(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
-    match (crate::model::stock_world_aabb_for(world, setup), across::carried_block(world, chain)) {
-        (Some(declared), Ok(Some((lo, _)))) if declared.min.z >= lo.z - BOTTOM_TOL => false,
-        _ => true,
-    }
+    let bounds = (crate::model::stock_world_aabb_for(world, setup), across::carried_block(world, chain));
+    !matches!(bounds, (Some(declared), Ok(Some((lo, _)))) if declared.min.z >= lo.z - BOTTOM_TOL)
 }
 
 /// `p` of the origin setup of `chain`, in the consumer's frame.
