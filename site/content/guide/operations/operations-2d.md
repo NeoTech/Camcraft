@@ -1470,6 +1470,13 @@ the stock. The edges of the engraving, and
 the ground round raised letters, are carved. Set Bottom to the floor of the
 engraving, or to the ground: a deeper Bottom is refused.
 
+The mesh of the model, or of a part in the stock, must show which side of it
+is outside. A body with facets that are wound both ways, or with an open
+shell, is refused, because an engraving in it can be missed. A model with a
+closed hollow space inside is refused too. Repair the mesh or export the model
+again, or pick the edges of the engraving. The same is true for a pick on the
+stock that covers the top face of such a part.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Top Z | the model top (the start depth) |
@@ -1494,7 +1501,10 @@ chamfer mill (V-bit)"; "the cone of ... has ... mm of flute, short of the
 ... mm maximum depth of this V-Carve"; "floor stepover ... mm leaves bands
 the tool cannot reach (at most ... mm for this carving: ...)"; "V-Carve needs Top of Part Z: set
 the height"; "this model has a flat floor ... mm under Top beside that
-outline"; "this model closes a hole of that outline under Top".
+outline"; "this model closes a hole of that outline under Top"; "the model
+has a body with facets that are wound both ways", "with an open shell" or
+"that is wound inside-out" (also a closed hollow space over Bottom of Part Z:
+set Bottom above it).
 
 ## 2D Chamfer
 

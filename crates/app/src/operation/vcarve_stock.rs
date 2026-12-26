@@ -8,6 +8,11 @@
 //! that slopes or is round. A part with such a face above Bottom is refused
 //! too: only a part with a flat top is carved.
 //!
+//! The rule of #9097 reads which side of a facet is outside, so a body over
+//! Bottom that does not tell it is refused last (#9200, `vcarve_winding`). The
+//! source itself, a whole model or a stock with the shape of a model, is
+//! judged here in the same way.
+//!
 //! A part that the carve cannot touch is not read: it is under Bottom, or
 //! beside the stock (with picks: beside the area that they enclose). A part that lies under Top, and above Bottom, is read at
 //! its own top.
@@ -18,12 +23,14 @@
 //! finished face that the carve goes through, so it is refused: Bottom at that
 //! floor carves. When the area covers no land of the part, a steep face in a
 //! recess of that part (the edges of the engraving) is a wall of the
-//! engraving, and it is carved. A flatter one is a finished floor.
+//! engraving, and it is carved. A flatter one is a finished floor. No rule
+//! for such an area reads which side is outside, so #9200 does not judge it.
 //!
 //! Provenance: our own glue over `machining2d::carving_shape` (its head names
 //! its sources). No vendor material consulted.
 
 use std::hash::{Hash, Hasher};
+use std::ops::Range;
 
 use flecs_ecs::prelude::{Entity, World};
 
@@ -45,7 +52,7 @@ const EDGE: f64 = 0.005;
 const UNDER: f64 = 1e-3;
 /// The share of a facet's normal along Z, up or down, between a wall and a
 /// flat face (0.1 degree from each, as `machining2d::carving_shape` reads a flat floor).
-const LEANS: std::ops::Range<f64> = 0.001_745..0.999_998_5;
+const LEANS: Range<f64> = 0.001_745..0.999_998_5;
 /// The same share for the flattest wall that counts as a wall of an engraving:
 /// 30 degrees from flat, the flank of a V-bit of 120 degrees. A flatter face
 /// is a floor.
@@ -63,8 +70,9 @@ fn parts(world: &World) -> Vec<(String, Entity)> {
 }
 
 /// Refuses by name a V-Carve of the stock over an engraved or a stepped part,
-/// or over one whose top is not flat.
-/// `top` is the resolved Top of Part Z. Each other kind and source passes.
+/// or over one whose top is not flat or whose winding tells no outside.
+/// `top` is the resolved Top of Part Z. The source itself, a stock or a whole
+/// model, must tell its outside too (#9200). Each other kind and source passes.
 ///
 /// # Errors
 /// The refusal of `machining2d::carving_shape`, and the errors of a mesh that
@@ -77,14 +85,44 @@ pub(in crate::operation) fn check(
     frame: Option<&TiltedFrame>,
     top: f64,
 ) -> Result<(), GenError> {
-    let (OpParams::VCarve { .. }, Some(source @ SrcRef::Stock)) = (params, src) else {
-        return Ok(());
+    let (OpParams::VCarve { .. }, Some(source)) = (params, src) else { return Ok(()) };
+    match source {
+        SrcRef::Stock => judge(world, setup, source, params, frame, top, None)?,
+        SrcRef::Entity(_) => {}
+        SrcRef::Selection(_) => return Ok(()),
+    }
+    source_tells_outside(world, setup, source, params, frame, top)
+}
+
+/// The rule of #9200 for the source itself. The region is built after this, so
+/// a source that has no section, or is no carving shape, is refused here with
+/// the words of that rule.
+fn source_tells_outside(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+    frame: Option<&TiltedFrame>,
+    top: f64,
+) -> Result<(), GenError> {
+    let OpParams::VCarve { bottom_z, .. } = params else { return Ok(()) };
+    // The generator refuses a source that it cannot read.
+    let Ok(m) = material_of(world, setup, src) else { return Ok(()) };
+    let facets = match frame {
+        Some(f) => f.local_facets(&m.facets),
+        None => m.facets,
     };
-    judge(world, setup, source, params, frame, top, None)
+    let oz = frame.map_or(0.0, |f| f.origin.z);
+    let bottom = fold_height(world, setup, Some(src), frame, *bottom_z).map(|b| b - oz);
+    let z = top - oz;
+    let shape = |read: &[Triangle]| machining2d::carving_shape(read, &section(&facets, &m.bodies, z)?, z);
+    let reached = |t: &Triangle| over(t, bottom) && t.a.z.min(t.b.z).min(t.c.z) < z;
+    super::winding::tells_outside(&facets, &m.bodies, reached, |floors| shape(floors).is_err())
+        .or_else(|why| shape(&facets).and(Err(why)))
 }
 
 /// Whether one of `items` is a pick on the stock of the setup.
-fn on_stock(world: &World, setup: Option<&str>, items: &[GeoSel]) -> bool {
+pub(in crate::operation) fn on_stock(world: &World, setup: Option<&str>, items: &[GeoSel]) -> bool {
     let stock = crate::setup::stock_entity_name(world, setup);
     items.iter().any(|g| g.entity == stock)
 }
@@ -154,9 +192,11 @@ fn judge(
         let bodies = crate::mesh_solids::of(world, &e);
         let judged = match picked {
             Some(area) => under_picks(&facets, &bodies, area, bottom, z),
-            None => outline_at(&facets, &bodies, z)
-                .and_then(|outline| machining2d::carving_shape(&facets, &outline, z))
-                .and_then(|()| flat_top(&facets, bottom, None, LEANS.start, LEANING)),
+            None => outline_at(&facets, &bodies, z).and_then(|outline| {
+                machining2d::carving_shape(&facets, &outline, z)?;
+                flat_top(&facets, bottom, None, LEANS.start, LEANING)?;
+                tells_outside(&facets, &bodies, bottom, &outline, z)
+            }),
         };
         judged.map_err(|e| {
             let place = if beside { "beside" } else { "in" };
@@ -172,9 +212,21 @@ fn judge(
     Ok(())
 }
 
+/// Whether the carve down to `bottom` reaches `t`. Each facet counts where
+/// Bottom does not resolve.
+fn over(t: &Triangle, bottom: Option<f64>) -> bool {
+    bottom.is_none_or(|b| t.a.z.max(t.b.z).max(t.c.z) > b + TOUCH)
+}
+
+/// The rule of #9200 for a part with the section `land` at `z`.
+fn tells_outside(facets: &[Triangle], bodies: &[Range<usize>], bottom: Option<f64>, land: &Region, z: f64) -> Result<(), GenError> {
+    let hides = |floors: &[Triangle]| machining2d::carving_shape(floors, land, z).is_err();
+    super::winding::tells_outside(facets, bodies, |t| over(t, bottom), hides)
+}
+
 /// The section of a part at `z`. None there (a pointed top): each flat floor
 /// under it counts.
-fn outline_at(facets: &[Triangle], bodies: &[std::ops::Range<usize>], z: f64) -> Result<Region, GenError> {
+fn outline_at(facets: &[Triangle], bodies: &[Range<usize>], z: f64) -> Result<Region, GenError> {
     match section(facets, bodies, z) {
         Err(GenError::Empty(_)) => Ok(Region::default()),
         other => other,
@@ -185,7 +237,7 @@ fn outline_at(facets: &[Triangle], bodies: &[std::ops::Range<usize>], z: f64) ->
 /// comes here, so the heights are those of the setup.
 fn under_picks(
     facets: &[Triangle],
-    bodies: &[std::ops::Range<usize>],
+    bodies: &[Range<usize>],
     area: &Region,
     bottom: Option<f64>,
     z: f64,
@@ -201,7 +253,10 @@ fn under_picks(
         )));
     }
     if on_land {
-        return flat_top(facets, bottom, Some(area), LEANS.start, LEANING);
+        flat_top(facets, bottom, Some(area), LEANS.start, LEANING)?;
+        // Only the rule for the land reads which side is outside: a pick beside
+        // the land (the edges of the engraving) carves with any winding.
+        return tells_outside(facets, bodies, bottom, &land, z);
     }
     // The picks can enclose more than the holes of this part: a letter of a
     // different part, or the ground beside this one. Only a hole has walls of
@@ -241,8 +296,7 @@ fn flat_top(facets: &[Triangle], bottom: Option<f64>, picked: Option<&Region>, f
     let leans = |t: &&Triangle| {
         let n = (t.b - t.a).cross(t.c - t.a);
         let len = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
-        let reached = bottom.is_none_or(|b| t.a.z.max(t.b.z).max(t.c.z) > b + TOUCH);
-        len > 0.0 && (from..LEANS.end).contains(&(n.z.abs() / len)) && reached
+        len > 0.0 && (from..LEANS.end).contains(&(n.z.abs() / len)) && over(t, bottom)
     };
     for t in facets.iter().filter(leans) {
         if picked.map_or(Ok(true), |area| meets(t, area))? {

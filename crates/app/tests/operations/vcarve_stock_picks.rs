@@ -21,17 +21,17 @@ const IN_IT: &str = "a pick is on the stock, and the part 'part' stands in it (r
 
 const FLOOR: &str = "the picked area has a finished floor at Z 9.800, and Bottom of Part Z is under it";
 
-fn stock_name(world: &World) -> String {
+pub(super) fn stock_name(world: &World) -> String {
     setup::stock_entity_name(world, None)
 }
 
 /// The flat face of the stock at the height `rank`: 0 is the highest.
-fn stock_face(world: &World, rank: usize) -> GeoSel {
+pub(super) fn stock_face(world: &World, rank: usize) -> GeoSel {
     flat_face(world, stock_name(world), rank)
 }
 
 /// The same for the model or the stock `entity`.
-fn flat_face(world: &World, entity: String, rank: usize) -> GeoSel {
+pub(super) fn flat_face(world: &World, entity: String, rank: usize) -> GeoSel {
     let e = model::find_by_name(world, &entity).expect("the entity");
     let f = model::features_of(world, &e).expect("features");
     let mut flat: Vec<(f64, _)> =
@@ -40,12 +40,12 @@ fn flat_face(world: &World, entity: String, rank: usize) -> GeoSel {
     GeoSel { entity, feature: FeatureSel::Face(flat.get(rank).expect("a flat face").1) }
 }
 
-fn top_face(world: &World) -> SrcRef {
+pub(super) fn top_face(world: &World) -> SrcRef {
     SrcRef::Selection(vec![stock_face(world, 0)])
 }
 
 /// `part` in a stock that is a copy of it.
-fn copy_job(part: Vec<Triangle>) -> (World, History) {
+pub(super) fn copy_job(part: Vec<Triangle>) -> (World, History) {
     let (world, mut h) = job(part);
     let shape = StockShape::FromModel { source: "part".into() };
     h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
@@ -58,7 +58,7 @@ fn ground() -> Vec<(usize, usize)> {
 }
 
 /// The V-Carve of `source` generates, and it posts.
-fn posts(world: &World, h: &mut History, source: SrcRef, params: OpParams, tag: &str) {
+pub(super) fn posts(world: &World, h: &mut History, source: SrcRef, params: OpParams, tag: &str) {
     h.execute(world, CreateOperation::new(world, "V", VBIT, source, params).expect("create"));
     h.execute(world, GenerateOperation::new(world, "V").unwrap_or_else(|e| panic!("{tag}: {e}")));
     let out = std::env::temp_dir().join(format!("camcraft-9193-{tag}-{}.nc", std::process::id()));
@@ -198,7 +198,7 @@ fn a_picked_pocket_mouth_with_a_flat_or_a_sloped_finished_floor_is_refused() {
 }
 
 /// `part` as the model 'second', 60 mm along X: beside the stock of [`job`].
-fn second(world: &World, h: &mut History, part: Vec<Triangle>) {
+pub(super) fn second(world: &World, h: &mut History, part: Vec<Triangle>) {
     h.execute(world, ImportModel::from_mesh("second", Mesh::from_facets(part)));
     let to = Location { pos: Point3::new(60.0, 0.0, 0.0), ..Location::default() };
     h.execute(world, MoveModel::new(world, "second", to).expect("move"));
