@@ -262,7 +262,7 @@ fn a_block_that_states_again_what_a_clip_took_away_holds_the_post() {
         ("a Face in the low block", sized(80.0, 80.0, 10.0), Some(9.0), SMALL, true),
         ("the last block covers the low one", sized(40.0, 40.0, 10.0), None, SMALL, false),
         ("the last block covers the stated one", sized(80.0, 80.0, 10.0), None, sized(80.0, 80.0, 12.0), false),
-        ("a block between that is not lower", full.clone(), None, SMALL, false),
+        ("a block between that is not lower", sized(40.0, 40.0, 30.0), None, sized(30.0, 30.0, 12.0), false),
     ] {
         let mut j = Job::new(full.clone());
         j.face("Setup1", "Face1", 28.0);
@@ -309,10 +309,11 @@ fn a_low_block_that_did_not_clip_the_stated_one_is_not_held() {
     j.h.execute(&j.world, CreateSetup::new(&j.world, Some("Setup3"), Some("Setup2")).expect("setup"));
     j.h.execute(&j.world, AlignPartToSetup::preset(&j.world, "Setup3", AlignPreset::FlipX).expect("flip"));
     j.h.execute(&j.world, SetSetupStockSource::new(&j.world, "Setup3", StockSource::Own).expect("own"));
-    set_stock(&j.world, &mut j.h, "Setup3", full.clone(), 0.0);
-    j.own("Setup4", "Setup3", full, 0.0);
-    j.own("Setup5", "Setup4", SMALL, 0.0);
-    j.drill("Setup5", "Drill5", 12.0);
+    // Seen in Setup2, these blocks stand from Z5 to Z35: over its low block.
+    set_stock(&j.world, &mut j.h, "Setup3", sized(90.0, 90.0, 30.0), -30.0);
+    j.own("Setup4", "Setup3", full, -30.0);
+    j.own("Setup5", "Setup4", SMALL, -30.0);
+    j.drill("Setup5", "Drill5", -18.0);
     assert_eq!(j.lines(), Vec::<String>::new(), "a new block in Setup3");
 }
 
