@@ -62,7 +62,7 @@ pub(super) fn emit_band(
     let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal, prior: &band.prior };
     let prog = &band.prog;
     let hop = p.retract_z.min(p.clearance_z);
-    let (mut first_entry, mut whole) = (true, CutLeads::default());
+    let (mut first_entry, mut whole, mut prev_dropped_out) = (true, CutLeads::default(), false);
     let mut lifted = LinkTally::default();
     // The dive links cut on one plane (the bore side's descents): planar
     // feeds a keep-down ring link at that plane must not cross.
@@ -151,7 +151,10 @@ pub(super) fn emit_band(
                 // (#2734; its `tabs:` note names the move). Before #8369 drops a lead.
                 contour_start::lead_held(p, cut.0[0], &cut.3)?;
             }
-            let (poly, walk, entry, lead, lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), cut, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), lead_notes);
+            let ((poly, walk, entry, lead, lead_off), dropped_in, dropped_out) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), cut, (k, keeps.len()), (tabbed, rz.first().is_some_and(|&t| is_tabbed(t))), lead_notes);
+            let safe_carried = super::tab_leads::carried_safe_z(p);
+            let (lift_over_carried, link_hop_z) = super::tab_leads::carried_link_hop(hop_z, safe_carried, prev_dropped_out, dropped_in);
+            prev_dropped_out = dropped_out;
             // The overlap (M11.3 C): the walk retraces its own first
             // moves - the same segments, so the same chords, never a new
             // crossing - and the lead-out leaves from where that ends.
@@ -202,12 +205,12 @@ pub(super) fn emit_band(
             let ring_to_ring = k == 0 && same_level && !first_entry;
             // A ring after another one is entered by the user's arm too, never
             // by the pass link's plunge into material (#3830, #3917 wall side).
-            let ring_in = ring_entry(p, ring_to_ring && !tabbed, inside, rzi == 0, arm, hop_z);
+            let ring_in = ring_entry(p, ring_to_ring && !tabbed, inside, rzi == 0, arm, link_hop_z);
             let enter_ring = ring_in.is_some();
             let keep = ring_to_ring && p.links.pass == Link::KeepDown;
             let wall_arc_on = !inside && arm == Entry3D::Arc && k == 0 && !keep;
             if wall_arc_on && ring_to_ring && p.links.pass == Link::Clearance {
-                wall_arc_hop(b, p, hop_z);
+                wall_arc_hop(b, p, link_hop_z);
             }
             let mut arced = false;
             // #3132: a None lead-in adds no XY travel at the seam - the
@@ -217,12 +220,12 @@ pub(super) fn emit_band(
             let asked = if rzi == 0 { p.entry } else { arm };
             // #6254: a keep-down link that fails its proof enters the wall side by the asked arc, as the retract links do.
             let keep_arc = keep && !inside && arm == Entry3D::Arc && !tabbed && !no_lead_in;
-            let kept = keep_arc && ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, true, Some(asked), None);
+            let kept = keep_arc && ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, link_hop_z, tabbed, &mut lifted, true, Some(asked), None);
             let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && !no_lead_in;
             if try_arc {
-                let z_top = wall_arc_top(p, rz, rzi, hop_z);
+                let z_top = wall_arc_top(p, rz, rzi, link_hop_z);
                 let first = lead.first().or(walk.first());
-                match wall_arc_to(b, &eng, &mut last_arc[li], e2, z, z_top, rzi, hop_z, first) {
+                match wall_arc_to(b, &eng, &mut last_arc[li], e2, z, z_top, rzi, link_hop_z, first) {
                     Ok(()) => arced = true,
                     Err(why) => say(lead_notes, format!("entry: no arc fits beside the wall at the lead-in ({:.3}, {:.3}) - {why}; grazing dive there instead", e2.x, e2.y)),
                 }
@@ -240,8 +243,8 @@ pub(super) fn emit_band(
             // the rings and this level's dive links.
             // A dive that the refused arc's note names stands in once (`try_arc`).
             let asked = (!try_arc).then_some(asked);
-            let linked = kept || !arced && ring_to_ring && if keep_arc { ring_dive(b, p, e2, z, hop_z, asked, None); true } else {
-                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, enter_ring, asked, None)
+            let linked = kept || !arced && ring_to_ring && if keep_arc { ring_dive(b, p, e2, z, link_hop_z, asked, None); true } else {
+                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, link_hop_z, tabbed, &mut lifted, enter_ring, asked, None)
             };
             if arced || linked {
                 // Engaged: the arc ends standing at (e2, z), or the pass link posted the move.
@@ -253,7 +256,9 @@ pub(super) fn emit_band(
                 // when the descent one level up was the same arm.
                 let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
                 let opened = super::contour_step::column_opened(rzi, arm, p.entry);
-                let step = Step { arm, e2, z, prev_z, first: first_entry, opened, inside, tabbed, lead_top, uncut: uncut_floor(p, rz, rzi), rzi, shallow: false, traverse: ring_in.as_ref().map(|r| r.plane) };
+                let traverse = ring_in.as_ref().map(|r| r.plane);
+                let carried_lift = (lift_over_carried && !first_entry).then_some(safe_carried);
+                let step = Step { arm, e2, z, prev_z, first: first_entry, opened, inside, tabbed, lead_top, uncut: uncut_floor(p, rz, rzi), rzi, shallow: false, traverse, carried_lift };
                 if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, said, &mut last_arc[li]) {
                     if dives.0.to_bits() != z.to_bits() {
                         dives = (z, Vec::new());
@@ -262,7 +267,8 @@ pub(super) fn emit_band(
                 }
             } else {
                 let over = (keeps.get(k - 1).map_or(ke.0, |kp| kp.1), ke.0); // #7117: over the tab on the same pass
-                super::contour_tab_ride::tab_ride(b, p, &ring, over, e2, (z, lead_top), (hop_z, rz), uncut_floor(p, rz, rzi), legal.air_left);
+                let ride_hop = if tabbed { link_hop_z.max(safe_carried) } else { link_hop_z };
+                super::contour_tab_ride::tab_ride(b, p, &ring, over, e2, (z, lead_top), (ride_hop, rz), uncut_floor(p, rz, rzi), legal.air_left);
             }
             first_entry = false;
             whole.cut(li, z, poly[0], e2, &lead); // #8369: the level below may cut it too

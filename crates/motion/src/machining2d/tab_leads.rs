@@ -45,21 +45,51 @@ impl CutLeads {
     /// The leads of keep `k` of `n` of ring `li`: a whole level (`!tabbed`)
     /// keeps them; a tabbed level keeps those that its ride and the level
     /// `above` allow (`first_tabbed`: no level of the ring is whole).
-    pub(super) fn leads(&self, li: usize, above: Option<f64>, c: KeepCut, (k, n): (usize, usize), (tabbed, first_tabbed): (bool, bool), notes: &mut Vec<String>) -> KeepCut {
+    /// Also returns `(dropped_in, dropped_out)` when #8369 cleared a lead (#8648).
+    pub(super) fn leads(&self, li: usize, above: Option<f64>, c: KeepCut, (k, n): (usize, usize), (tabbed, first_tabbed): (bool, bool), notes: &mut Vec<String>) -> (KeepCut, bool, bool) {
         let (poly, walk, mut entry, mut lead, mut lead_off) = ride_leads(c, k, n);
+        let (mut dropped_in, mut dropped_out) = (false, false);
         if tabbed && !first_tabbed {
             let start = poly.first().copied();
             let same = start.zip(above).zip(self.0.get(&li)).is_some_and(|((q, up), &(z, s, e))| z.to_bits() == up.to_bits() && dist(q, s) <= SLACK && dist(entry, e) <= SLACK);
             if !lead.is_empty() && !same {
                 lead.clear();
                 entry = start.unwrap_or(entry);
+                dropped_in = true;
                 say(notes, TAB_LEAD_IN.into());
             }
             if !lead_off.is_empty() {
                 lead_off.clear();
+                dropped_out = true;
                 say(notes, TAB_LEAD_OUT.into());
             }
         }
-        (poly, walk, entry, lead, lead_off)
+        ((poly, walk, entry, lead, lead_off), dropped_in, dropped_out)
     }
+}
+
+/// #8648: minimum traverse plane to clear carried stock (and the approach's
+/// feed-start height) after a dropped tabbed-level lead or window hop,
+/// capped at `p.clearance_z`.
+pub(super) fn carried_safe_z(p: &super::contour::ContourParams) -> f64 {
+    let ap = &p.links.approach;
+    let top = p.entry_top();
+    let h = if ap.plunge_height.is_finite() && ap.plunge_height > 0.0 { ap.plunge_height } else { 0.0 };
+    let z = match ap.feed_start.rapid_stop(h, top, p.clearance_z) {
+        Ok(Some(z)) if z.is_finite() => z,
+        _ => top + h,
+    };
+    z.min(p.clearance_z)
+}
+
+/// #8648: `(lift_over_carried, link_hop_z)` when a preceding cut dropped its
+/// lead-out (`prev_dropped_out`) or this cut dropped its lead-in (`dropped_in`).
+pub(super) fn carried_link_hop(
+    hop_z: f64,
+    safe_carried: f64,
+    prev_dropped_out: bool,
+    dropped_in: bool,
+) -> (bool, f64) {
+    let lift = prev_dropped_out || dropped_in;
+    (lift, if lift { hop_z.max(safe_carried) } else { hop_z })
 }

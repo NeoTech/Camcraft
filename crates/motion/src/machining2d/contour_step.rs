@@ -51,6 +51,9 @@ pub(super) struct Step {
     /// earlier ring, so it lifts there, crosses to the lead-in and starts
     /// the descent from it.
     pub traverse: Option<f64>,
+    /// #8648: minimum traverse plane when a dropped tabbed-level lead leaves
+    /// carried stock uncut along the hop; never lowers `clearance_z`.
+    pub carried_lift: Option<f64>,
     /// #3678: the floor with no cut under the disc on a level below the
     /// ring's first (`contour_peck::uncut_floor`); the dive pecks where it
     /// would go more than one stepdown below the floor under the disc.
@@ -216,6 +219,7 @@ pub(super) fn engage_level(
         (false, _, _) => p.clearance_z,
     };
     let tz = p.carried_hop(raw_tz);
+    let tz = s.carried_lift.map_or(tz, |lz| tz.max(lz));
     let cur = b.at();
     if !s.first {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, tz), None);

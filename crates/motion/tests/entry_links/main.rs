@@ -24,6 +24,8 @@ mod contour_tab_beside_avoid_notes;
 mod contour_tab_blend_depth;
 mod contour_tab_blend_ramp;
 mod contour_tab_lead_depth;
+mod contour_tab_carried_traverse;
+mod contour_tab_carried_table;
 mod contour_stay_down_closed;
 mod entry_ramp_angle;
 mod equal_steps;
