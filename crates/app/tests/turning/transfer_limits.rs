@@ -160,17 +160,17 @@ fn only_an_operation_that_turns_the_work_is_held_to_the_work_spindle() {
     // On a mill-turn the milling cutter turns in its own head: 3000 rpm is no speed of the work.
     let machine = slow_main("mill-turn");
     let (world, mut h) = carry_world(true, machine.clone());
-    for tool in [MILL, INSERT] {
+    for tool in [MILL, BLADE] {
         retool(&world, &mut h, tool, |t| Tool { rpm: 3000.0, turning: None, ..t });
     }
     let contour = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Contour.ordinal());
-    for (name, tool, params) in [("M1", MILL, contour), ("F1", INSERT, facing())] {
+    for (name, tool, params) in [("M1", MILL, contour), ("P1", BLADE, parting())] {
         h.execute(&world, CreateOperation::new(&world, name, tool, SrcRef::Entity("part".into()), params).expect(name));
         h.execute(&world, GenerateOperation::new(&world, name).expect(name));
     }
     let named = |op: &str| said_of(&world, &machine, op).iter().any(|p| p.contains("maximum 1500 rpm of work spindle"));
     assert!(!named("M1"), "{:?}", said_of(&world, &machine, "M1"));
-    assert!(named("F1"), "{:?}", said_of(&world, &machine, "F1"));
+    assert!(named("P1"), "{:?}", said_of(&world, &machine, "P1"));
 }
 
 #[test]

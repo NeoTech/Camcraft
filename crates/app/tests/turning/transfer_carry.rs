@@ -73,8 +73,9 @@ fn flip_at(end: f64) -> Location {
     Location { pos: Point3::new(0.0, 0.0, end + FAR_END), rot: [1.0, 0.0, 0.0, 0.0] }
 }
 
-fn cut() -> PartOffCut {
-    let part = OpParams::Part {
+/// The Part operation of the same cut.
+fn parting() -> OpParams {
+    OpParams::Part {
         tolerance: 0.05,
         clearance_z: Height::fixed(20.0),
         top_z: Height::fixed(FAR_END),
@@ -89,8 +90,11 @@ fn cut() -> PartOffCut {
         inspect_tol: 0.0,
         kerf: Default::default(),
         picks: Default::default(),
-    };
-    PartOffCut::from_part(&part).expect("the Part params carry a cut")
+    }
+}
+
+fn cut() -> PartOffCut {
+    PartOffCut::from_part(&parting()).expect("the Part params carry a cut")
 }
 
 pub(super) fn transfer() -> TransferOp {
