@@ -36,7 +36,9 @@ pub(crate) fn returned_to(world: &World, setup: &str) -> Option<String> {
         return None;
     }
     let (first, _) = held(world, setup, false).filter(|(_, left)| *left)?;
-    Some(format!("the workpiece of setup '{first}' still stands in the chuck of its work spindle"))
+    Some(format!(
+        "the workpiece of setup '{first}' still stands in the chuck of its work spindle, and the program was at another spindle since - put the work of '{setup}' in setup '{first}'"
+    ))
 }
 
 /// The nearest setup before `setup` whose workpiece stands in the same chuck and is not the block
@@ -53,7 +55,7 @@ fn held(world: &World, setup: &str, cuts: bool) -> Option<(String, bool)> {
             return None;
         } else if setup_stock::effective(world, &first) == Some(StockSource::FromPrevious)
             || (cuts && works(world, &first))
-            || crate::stock_sim::route::blocks_differ(world, Some(&first), Some(setup))
+            || crate::stock_sim::route::other_workpiece(world, &first, setup)
         {
             return Some((first, left));
         }

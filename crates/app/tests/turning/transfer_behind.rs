@@ -8,7 +8,8 @@
 //!
 //! Provenance: our own tests; the fixture is that of `transfer_carry.rs`.
 //!
-//! Gate map (#4599): covers camcraft_app::transfer_carry (behind).
+//! Gate map (#4599): covers camcraft_app::transfer_carry (behind), camcraft_app::operation::standing_path
+//! (a return to a chuck).
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::commands::{SetSetupStockSource, operation::ReorderSetup};
@@ -32,6 +33,11 @@ use Does::{Gives, Nothing, PartsOff};
 /// The setups `ahead` of Main and Sub (work spindle, diameter of its own bar, work). Then T1 in
 /// Main, and F1 in Sub: what the program gate says of T1, and F1's refusal.
 fn said(ahead: &[(&str, f64, Does)]) -> (Vec<String>, Result<(), String>) {
+    said_with(ahead, false)
+}
+
+/// [`said`], with the own stock of Main from a model of its bar when `model`.
+fn said_with(ahead: &[(&str, f64, Does)], model: bool) -> (Vec<String>, Result<(), String>) {
     let (world, mut h) = carry_world(true, sub_lathe());
     let name = |i: usize| format!("Ahead{i}");
     for (i, (spindle, diameter, _)) in ahead.iter().enumerate() {
@@ -48,6 +54,9 @@ fn said(ahead: &[(&str, f64, Does)]) -> (Vec<String>, Result<(), String>) {
         h.execute(&world, ActivateSetup::new(&world, Some(&s)).expect("activate it"));
         let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
         h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: *diameter, height: 44.0 }, at).expect("its bar"));
+    }
+    if model {
+        own_model(&world, &mut h, "Main");
     }
     for (i, (_, _, does)) in ahead.iter().enumerate() {
         let params = match does {
@@ -67,9 +76,22 @@ fn said(ahead: &[(&str, f64, Does)]) -> (Vec<String>, Result<(), String>) {
     (all.into_iter().filter(|p| p.starts_with("T1") && p.contains(STILL)).collect(), face_in_sub(&world, &mut h))
 }
 
+/// The own stock of `setup` is a model: a rod in the place of the bar of 12 mm, inside it.
+fn own_model(world: &World, h: &mut History, setup: &str) {
+    if model::find_by_name(world, "blank").is_none() {
+        h.execute(world, ImportModel::from_mesh("blank", rod_mesh(-16.0, FAR_END)));
+    }
+    h.execute(world, ActivateSetup::new(world, Some(setup)).expect("activate it"));
+    h.execute(world, SetStock::new(world, StockShape::FromModel { source: "blank".into() }, Location::default()).expect("its model"));
+}
+
 /// T1 and F1 are refused, and the text names Main and the first setup.
 fn refused_for_the_first(ahead: &[(&str, f64, Does)]) {
-    let (gate, f1) = said(ahead);
+    refused_with(ahead, false);
+}
+
+fn refused_with(ahead: &[(&str, f64, Does)], model: bool) {
+    let (gate, f1) = said_with(ahead, model);
     assert!(gate.len() == 1 && gate[0].contains("setup 'Main'") && gate[0].contains("setup 'Ahead0'"), "{gate:?}");
     assert!(f1.as_ref().is_err_and(|e| e.contains(STILL)), "{f1:?}");
 }
@@ -101,9 +123,63 @@ fn an_idle_setup_or_another_spindle_before_it_does_not_hold_the_transfer() {
     }
 }
 
+/// The control: the same model in the chuck and in Main.
+#[test]
+fn the_same_model_in_an_idle_setup_before_it_does_not_hold_the_transfer() {
+    let (world, mut h) = carry_world(true, sub_lathe());
+    own_model(&world, &mut h, "Main");
+    h.execute(&world, CreateSetup::new(&world, Some("First"), None).expect("a setup"));
+    h.execute(&world, SetSetupSpindle::new(&world, "First", Some("main".into())).expect("its spindle"));
+    h.execute(&world, SetSetupStockSource::new(&world, "First", StockSource::Own).expect("its own stock"));
+    h.execute(&world, ReorderSetup::new(&world, "First", 0).expect("ahead of Main"));
+    own_model(&world, &mut h, "First");
+    h.execute(&world, ActivateSetup::new(&world, Some("Main")).expect("activate Main"));
+    hand_over(&world, &mut h, transfer());
+    let all = camcraft_app::machine::check_document(&world, &sub_lathe()).expect("checks").problems;
+    assert!(!all.iter().any(|p| p.contains(STILL)), "{all:?}");
+}
+
 /// The control: the chuck of Main gave its whole part away, so the bar of Main is a new one.
 #[test]
 fn a_chuck_that_gave_its_whole_part_away_takes_a_new_bar() {
     let (gate, f1) = said(&[("main", 20.0, Gives), ("sub", 12.0, Nothing)]);
     assert!(gate.is_empty() && !f1.as_ref().is_err_and(|e| e.contains(STILL)), "{gate:?} {f1:?}");
+}
+
+/// A model inside the bar is not the bar: what stands round it is not in the hand-over.
+#[test]
+fn a_model_inside_the_bar_of_the_chuck_is_not_handed_over() {
+    refused_with(&[("main", 20.0, Nothing)], true);
+    refused_with(&[("main", 20.0, Nothing), ("aux", 12.0, Nothing)], true);
+}
+
+/// Main has the bar and no work, Sub and Mid are on other spindles, and Third comes back to the
+/// chuck of Main with a model inside that bar as its own stock: what the gate says of `op` there.
+fn back_to_main(op: OpParams, tool: &str) -> Vec<String> {
+    let (world, mut h) = carry_world(true, Machine { kind: Some("mill-turn".to_owned()), ..sub_lathe() });
+    for (name, spindle) in [("Mid", "aux"), ("Third", "main")] {
+        h.execute(&world, CreateSetup::new(&world, Some(name), None).expect("a setup"));
+        h.execute(&world, SetSetupSpindle::new(&world, name, Some(spindle.into())).expect("its spindle"));
+        if setup_stock::effective(&world, name) != Some(StockSource::Own) {
+            h.execute(&world, SetSetupStockSource::new(&world, name, StockSource::Own).expect("its own stock"));
+        }
+    }
+    own_model(&world, &mut h, "Third");
+    h.execute(&world, CreateOperation::new(&world, "M3", tool, SrcRef::Entity("part".into()), op).expect("M3"));
+    h.execute(&world, GenerateOperation::new(&world, "M3").expect("M3 generates"));
+    let gate = camcraft_app::posting::verification_gate(&world);
+    gate.into_iter().filter(|p| p.contains("beside this setup's own stock")).collect()
+}
+
+#[test]
+fn a_milled_setup_that_comes_back_to_a_larger_bar_is_refused_and_a_turned_one_is_not() {
+    let face = OpParams::Face {
+        floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 2.0,
+        clearance_z: Height::fixed(60.0), cut_z: Height::fixed(FAR_END - 1.0), top_z: None, stepdown: None,
+        feed: 300.0, plunge_feed: 100.0, climb: true, picks: Default::default(),
+    };
+    let said = back_to_main(face, MILL);
+    assert!(said.len() == 1 && said[0].contains("M3") && said[0].contains("in setup 'Main'"), "{said:?}");
+    let said = back_to_main(parting(), BLADE);
+    assert!(said.is_empty(), "{said:?}");
 }

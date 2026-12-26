@@ -847,11 +847,13 @@ stock heights in the second stage (the parted face is known exactly).
   spindle and part alignment) with a cut, a carried piece or another block, the transfer is refused
   by name. A setup on another spindle in between does not open that chuck, so the walk goes past it.
   It ends where a transfer with no part-off cut gave the whole part away. The remnant of an earlier
-  part-off counts as a workpiece: a second transfer from a later setup on that bar is refused, and
+  part-off counts as a workpiece, and so does a bar round an own stock from a model: a second transfer from a later setup on that bar is refused, and
   the program is run again for the next part. Dropped: a reading of that stock, because a turned
   stock has no walk there. The work goes in one setup.
 - **A milled setup that comes back to a chuck with another workpiece is refused by name**, on a
-  mill-turn, for the same reason: no walk of the stock goes past the other spindle.
+  mill-turn, for the same reason: no walk of the stock goes past the other spindle. A probe counts
+  as milled there. A setup with turning operations only is not held: no check of the stock beside a
+  block judges turning. The way out is to put the work in the earlier setup.
 - **Not changed:** on a mill-turn the suggested speed of a drill on the axis reads the machine's
   maximum, and the program gate then refuses it over the work spindle's own. The suggestion does not
   know if the hole is on the axis.

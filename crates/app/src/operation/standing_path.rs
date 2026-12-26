@@ -74,8 +74,10 @@ fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)]
         return;
     }
     let Some((first, _)) = ops.first() else { return };
-    if let Some(why) = setup.and_then(|s| crate::transfer_carry::returned_to(world, s)) {
-        out.push(format!("operation {first}: the stock beside this setup's own stock cannot be read ({why}) - {WAY_OUT}"));
+    if let Some((name, _)) = ops.iter().find(|op| judged(world, op))
+        && let Some(why) = setup.and_then(|s| crate::transfer_carry::returned_to(world, s))
+    {
+        out.push(format!("operation {name}: the stock beside this setup's own stock cannot be read: {why}"));
         return;
     }
     let standing = match crate::rest::standing_stock(world, first, setup) {
@@ -124,6 +126,14 @@ fn tool_radius(world: &World, e: &Entity) -> Option<f64> {
     let op = model::operation_of(world, e)?;
     let tool = model::tool_of(world, &model::find_by_name(world, &op.tool)?)?;
     Some(tool.diameter * 0.5).filter(|r| r.is_finite() && *r > 0.0)
+}
+
+/// Is the operation one that this file judges (the module law)? One that the
+/// program sim refuses is.
+fn judged(world: &World, op: &(String, Entity)) -> bool {
+    model::toolpath_of(world, &op.1).is_some()
+        && model::operation_of(world, &op.1).is_some_and(|o| cut_of(world, &o) != Cut::NotCounted)
+        && plan_ops(world, std::slice::from_ref(op)).map_or(true, |p| p.iter().all(|p| p.lathe.is_none() && p.electrode.is_none()))
 }
 
 /// The first move of the operation that the standing stock refuses. The cuts
