@@ -23,6 +23,10 @@
 //!    and the centre, so a sliver of its own that is thinner than a cell can
 //!    pass between them.
 //!
+//! Where the raw stock is known by the box round it only (a stock carried from
+//! an earlier setup), [`rapid_stack_unproved`] reads the first way again, on
+//! the solids that the stock is inside of. It only takes a rapid from the list.
+//!
 //! The finding is [`Warning::ShankHit`], the word of law (c) for a feed at
 //! that place. A rapid that another law named keeps that word alone. A
 //! number that is not finite, and a capsule over more than [`MAX_CELLS`]
@@ -92,20 +96,48 @@ pub fn rapid_stack_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&
     let mut shell: Option<bool> = None;
     let mut out = Vec::new();
     for (i, m) in path.moves.iter().enumerate() {
-        let Some((a, b, low)) = trace(m, cx.z_tol) else { continue };
-        let tip = low - cx.model_excess.max(0.0);
-        let clear = bands.iter().all(|&(above, r)| {
-            if tip + above >= cx.stock_top_z - cx.z_tol {
-                return true; // no column stands over the stock top
-            }
-            let Some(solid) = solid.filter(|s| *shell.get_or_insert_with(|| closed_shell(s))) else { return false };
-            (tip + above).is_finite() && r.is_finite() && top_near(solid, a, b, r).is_none_or(|top| tip + above >= top - cx.z_tol)
+        let Some(at) = trace(m, cx.z_tol) else { continue };
+        let clear = bands.iter().all(|&band| {
+            over_the_top(cx, at, band)
+                || solid.filter(|s| *shell.get_or_insert_with(|| closed_shell(s))).is_some_and(|s| clears(cx, at, band, s))
         });
         if !clear {
             out.push(i);
         }
     }
     out
+}
+
+/// The rapids of `suspects` that `solids` do not clear. The stock is inside of
+/// `solids` together, each grown by `error`, the largest distance that the true
+/// stock stands past its mesh: a band that clears each of them clears the
+/// stock. A solid that is no closed shell, no solid at all, and an error that
+/// is no number prove nothing: each suspect stays.
+#[must_use]
+pub fn rapid_stack_unproved(path: &Toolpath, cx: &VerifyContext, solids: &[Vec<Triangle>], error: f64, suspects: &[usize]) -> Vec<usize> {
+    if suspects.is_empty() || solids.is_empty() || !(error.is_finite() && error >= 0.0) || !solids.iter().all(|s| closed_shell(s)) {
+        return suspects.to_vec();
+    }
+    let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
+    let bands = bands(cx);
+    let clear = |i: usize| {
+        path.moves.get(i).and_then(|m| trace(m, cx.z_tol)).is_some_and(|at| {
+            bands.iter().all(|&band| over_the_top(cx, at, band) || solids.iter().all(|s| clears(cx, at, band, s)))
+        })
+    };
+    suspects.iter().copied().filter(|&i| !clear(i)).collect()
+}
+
+/// No column stands over the stock top.
+fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
+    low - cx.model_excess.max(0.0) + above >= cx.stock_top_z - cx.z_tol
+}
+
+/// Whether a band rides over each facet of the closed shell `solid` under its
+/// capsule, or no facet comes near it.
+fn clears(cx: &VerifyContext, (a, b, low): (Point2, Point2, f64), (above, r): WideBand, solid: &[Triangle]) -> bool {
+    let h = low - cx.model_excess.max(0.0) + above;
+    h.is_finite() && r.is_finite() && top_near(solid, a, b, r).is_none_or(|top| h >= top - cx.z_tol)
 }
 
 /// The highest that the facets within `r` of the trace stand over the strip

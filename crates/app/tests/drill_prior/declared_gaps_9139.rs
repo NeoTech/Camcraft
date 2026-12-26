@@ -23,7 +23,7 @@ use camcraft_app::verify::Warning;
 
 use super::declared_over_9073::{Doc, block, channel, disc, disc_at, posts, probe, refused, sources};
 
-const ROUND: StockShape = StockShape::Cylinder { diameter: 100.0, height: 30.0 };
+pub(super) const ROUND: StockShape = StockShape::Cylinder { diameter: 100.0, height: 30.0 };
 
 pub(super) fn full(dx: f64, dy: f64, dz: f64) -> StockShape {
     StockShape::Box { dx, dy, dz }
@@ -45,11 +45,11 @@ fn stepped() -> Mesh {
     Mesh::from_facets(f)
 }
 
-fn round() -> Doc {
+pub(super) fn round() -> Doc {
     Doc::carrying(None, ROUND, Location::default())
 }
 
-fn from_step() -> Doc {
+pub(super) fn from_step() -> Doc {
     Doc::carrying(Some(stepped()), StockShape::FromModel { source: "blank".into() }, Location::default())
 }
 

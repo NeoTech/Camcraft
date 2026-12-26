@@ -8,10 +8,53 @@ use crate::verify::{self, StandingStock, VerifyContext, Warning};
 use super::drill_prior::PriorCell;
 use super::material::FOOTPRINT_SAMPLES;
 
+/// The raw stock that [`judge`] reads, in the frame of the path.
+pub(super) struct RawStock<'a> {
+    /// The solid of the raw stock (`stock_top_law::kerf_stock`). In a setup that
+    /// takes its stock from an earlier one it is the box round that stock.
+    pub solid: Option<&'a [Triangle]>,
+    /// Its chord is known (#1056).
+    pub known: bool,
+    /// `material::judged_excess`.
+    pub excess: f64,
+    /// The true shape of a carried stock, where it is proved.
+    pub carried: Option<&'a Carried>,
+}
+
+/// The solids that a carried stock is inside of, and the largest distance that
+/// a true stock stands past its mesh.
+pub(super) struct Carried {
+    solids: Vec<Vec<Triangle>>,
+    error: f64,
+}
+
+impl Carried {
+    /// For the setup of `op_name`; `None` when no stock is carried, or when the
+    /// shape or the mesh error of one of its stocks is not known. Then the box
+    /// round the stock stands.
+    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>) -> Option<Self> {
+        let stocks = crate::rest::carried_solids(world, op_name, setup).ok().flatten()?;
+        let mut error = 0.0_f64;
+        for (setup, _) in &stocks {
+            error = error.max(super::contour_stock::allowance(world, setup.as_deref())?);
+        }
+        Some(Self { solids: stocks.into_iter().map(|(_, facets)| facets).collect(), error })
+    }
+
+    /// The same in the frame of a 3+2 plane.
+    pub(super) fn in_plane(&self, frame: &crate::cl::TiltedFrame) -> Self {
+        Self { solids: self.solids.iter().map(|s| frame.local_facets(s)).collect(), error: self.error }
+    }
+}
+
 /// Name each lateral rapid whose shank or holder meets standing stock, in
-/// the frame that `cx` was judged in. `stock` is the raw stock's own solid
-/// (`stock_top_law::kerf_stock`) and `known` whether its chord is known
-/// (#1056): an unknown chord gives an outline, never a proof of air.
+/// the frame that `cx` was judged in. An unknown chord of the raw stock gives
+/// an outline, never a proof of air.
+///
+/// A carried stock is judged as the box round it, and a round does not fill the
+/// corners of that box. So a rapid that meets the box is read against the true
+/// solids too ([`Carried`]), and one that clears them is clear. The box stands
+/// for each other rapid, and where the shape is not proved.
 ///
 /// The program ahead is cut only when the raw stock does not clear a
 /// rapid. It is read on the sure grid (#6224); where a carried stock has
@@ -26,13 +69,17 @@ pub(super) fn judge(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
-    (stock, known, excess): (Option<&[Triangle]>, bool, f64),
+    raw: &RawStock<'_>,
     prior: Option<&mut PriorCell>,
     warns: &mut Vec<Warning>,
 ) {
-    let cx = &VerifyContext { model_excess: excess, ..cx.clone() };
-    let solid = stock.filter(|_| known);
-    let suspects = verify::rapid_stack_suspects(path, cx, solid);
+    let stock = raw.solid;
+    let cx = &VerifyContext { model_excess: raw.excess, ..cx.clone() };
+    let solid = stock.filter(|_| raw.known);
+    let mut suspects = verify::rapid_stack_suspects(path, cx, solid);
+    if let Some(carried) = raw.carried {
+        suspects = verify::rapid_stack_unproved(path, cx, &carried.solids, carried.error, &suspects);
+    }
     if suspects.is_empty() {
         return;
     }

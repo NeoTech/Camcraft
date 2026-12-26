@@ -61,7 +61,7 @@ pub(crate) mod credit;
 mod declared_over;
 mod declared_past;
 pub use declared_over::{DeclaredReach, declared_reach};
-pub(crate) use declared_past::{declared_gaps, stands_past};
+pub(crate) use declared_past::{carried_solids, declared_gaps, stands_past};
 pub(crate) mod pilots;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};

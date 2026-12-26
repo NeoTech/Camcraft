@@ -221,3 +221,37 @@ fn feeds_vertical_and_leaning_rapids_and_other_laws_modes_are_not_read() {
         assert_eq!(judged(vec![hop(24.0, 12.0)], mode, true, None), vec![], "{mode:?}");
     }
 }
+
+/// The suspects over the box of 34 x 40 x 30 that `solids` with `error` leave,
+/// for hops along Y20 + `over` at Z12.
+fn left(solids: &[Vec<Triangle>], error: f64, over: &[f64]) -> Vec<usize> {
+    let path = Toolpath::new(over.iter().map(|o| hop(20.0 + o, 12.0)).collect());
+    let cx = VerifyContext { tool: &TOOL, stock_top_z: 30.0, gouge_tol: 0.0, z_tol: 1e-3, ..Default::default() };
+    let all: Vec<usize> = (0..over.len()).collect();
+    rapid_stack_unproved(&path, &cx, solids, error, &all)
+}
+
+/// The holder, radius 10, against a true solid that ends at Y15.
+#[test]
+fn a_rapid_that_clears_each_true_solid_is_no_suspect() {
+    let to = |y: f64, z: f64| cube(Point3::new(-17.0, -20.0, 0.0), Point3::new(17.0, y, z)).facets.to_vec();
+    assert_eq!(left(&[to(15.0, 30.0)], 0.0, &[4.9, 5.1]), vec![0], "0.1 mm in it, 0.1 mm clear of it");
+    assert_eq!(left(&[to(15.0, 30.0)], 0.2, &[5.1, 5.3]), vec![0], "the true stock can stand 0.2 mm past the mesh");
+    assert_eq!(left(&[to(20.0, 23.9)], 0.0, &[0.0]), Vec::<usize>::new(), "the holder rides over a low solid at Z24");
+    assert_eq!(left(&[to(20.0, 23.9)], 0.2, &[0.0]), vec![0], "and not with an error of 0.2 mm");
+    assert_eq!(left(&[to(15.0, 30.0), to(18.0, 30.0)], 0.0, &[5.1, 8.1]), vec![0], "each solid counts");
+}
+
+#[test]
+fn a_shape_that_is_not_proved_keeps_each_suspect() {
+    let solid = cube(Point3::new(-17.0, -20.0, 0.0), Point3::new(17.0, 0.0, 30.0)).facets.to_vec();
+    let clear = [0.0, 1.0];
+    assert_eq!(left(std::slice::from_ref(&solid), 0.0, &clear), Vec::<usize>::new(), "a closed shell");
+    let open = solid[1..].to_vec();
+    assert_eq!(left(&[], 0.0, &clear), vec![0, 1], "no solid");
+    assert_eq!(left(&[Vec::new()], 0.0, &clear), vec![0, 1], "no facet");
+    assert_eq!(left(&[solid.clone(), open], 0.0, &clear), vec![0, 1], "one open shell");
+    for error in [f64::NAN, f64::INFINITY, -1.0] {
+        assert_eq!(left(std::slice::from_ref(&solid), error, &clear), vec![0, 1], "error {error}");
+    }
+}

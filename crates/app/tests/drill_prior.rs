@@ -44,6 +44,9 @@ mod declared_gaps_9139;
 // #9140: a block that a setup in the middle of the carry declares.
 #[path = "drill_prior/declared_between_9140.rs"]
 mod declared_between_9140;
+// #9001: a low hop beside a carried stock that does not fill its bounds.
+#[path = "drill_prior/low_hop_carried_9001.rs"]
+mod low_hop_carried_9001;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;

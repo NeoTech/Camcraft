@@ -37,7 +37,7 @@ const NARROW: Stack = (6.0, 30.0, 6.0);
 const WELLS: [(&str, f64, f64); 2] = [("Slot1", -30.0, 26.0), ("Slot2", 30.0, 26.0)];
 const WALL: (&str, f64, f64) = ("Slot3", 0.0, 40.0);
 
-fn catalog_tool(name: &str) -> Tool {
+pub(super) fn catalog_tool(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
 }
 
@@ -76,7 +76,7 @@ fn slot(x: f64, width: f64) -> OpParams {
     }
 }
 
-fn drill(y: f64, hop: f64, radius: f64) -> OpParams {
+pub(super) fn drill(y: f64, hop: f64, radius: f64) -> OpParams {
     let hole = |x: f64| Hole { xy: Point2::new(x, y), radius, entry_z: 10.0, floor_z: 8.0, through: false, stepped: false };
     OpParams::Drill {
         clearance_z: Height::fixed(55.0),

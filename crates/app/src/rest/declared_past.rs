@@ -42,10 +42,7 @@ impl DeclaredPast {
             return Ok(None);
         }
         let origin = crate::setup::effective(world, chain.origin());
-        let carried = stock_facets(world, origin.as_deref())?
-            .iter()
-            .map(|f| Triangle::new(turned(chain, f.a), turned(chain, f.b), turned(chain, f.c)))
-            .collect();
+        let carried = turned_facets(world, chain, origin.as_deref())?;
         Ok(Some(Self { declared: stock_facets(world, setup)?, carried }))
     }
 
@@ -117,6 +114,37 @@ fn is_square_box(world: &World, setup: Option<&str>) -> bool {
     };
     let bounds = (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z);
     (bounds - dx * dy * dz).abs() <= 1e-9 * bounds
+}
+
+/// The stock that the setup of `name` takes from an earlier one is inside these
+/// solids together, in the frame of `setup`: the uncut stock of the origin setup
+/// after the turns, and the block that `setup` declares (#9001). With them, the
+/// setups whose stocks they are. `None` when nothing is carried.
+///
+/// # Errors
+/// A refused carry, or a stock with no geometry.
+pub(crate) fn carried_solids(world: &World, name: &str, setup: Option<&str>) -> Result<Option<CarriedSolids>, String> {
+    let chain = across::chain_of(world, name, setup, false)?;
+    if !chain.crosses() {
+        return Ok(None);
+    }
+    let origin = crate::setup::effective(world, chain.origin());
+    let mut out = vec![(origin.clone(), turned_facets(world, &chain, origin.as_deref())?)];
+    if crate::setup_stock::has_declared_stock(world, setup) {
+        out.push((setup.map(str::to_owned), stock_facets(world, setup)?));
+    }
+    Ok(Some(out))
+}
+
+/// Each setup of [`carried_solids`] with the facets of its stock.
+pub(crate) type CarriedSolids = Vec<(Option<String>, Vec<Triangle>)>;
+
+/// The uncut stock of `origin`, the first setup of `chain`, in the consumer's frame.
+fn turned_facets(world: &World, chain: &Chain, origin: Option<&str>) -> Result<Vec<Triangle>, String> {
+    Ok(stock_facets(world, origin)?
+        .iter()
+        .map(|f| Triangle::new(turned(chain, f.a), turned(chain, f.b), turned(chain, f.c)))
+        .collect())
 }
 
 fn stock_facets(world: &World, setup: Option<&str>) -> Result<Vec<Triangle>, String> {
