@@ -27,6 +27,9 @@ mod flat_bottom_drill_3902;
 // #5766: a drill's hole-to-hole rapid at R over a faced top is air.
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;
+// #9001: a hole-to-hole rapid beside the block, the tip outside the stock.
+#[path = "drill_prior/low_hop_beside_9001.rs"]
+mod low_hop_beside_9001;
 // #8959: the holder and the shank on a hole-to-hole rapid below the stock top.
 #[path = "drill_prior/low_hop_stack_8959.rs"]
 mod low_hop_stack_8959;

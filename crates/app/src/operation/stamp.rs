@@ -277,6 +277,7 @@ fn stamp_full(
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
     super::stamp_8330::write(params, &mut h); // #8330: a kept-down contour ramps along its rounded ring
     super::stamp_8795::write(params, &mut h); // #8795: a stay-down arc whose chord the levels above cut
+    super::stamp_9001::write(world, tool_name, setup, src, params, &mut h); // #9001: the shank and the holder on a rapid beside or over standing stock
     super::stamp_8959::write(world, setup, src, params, &mut h); // #8959: the shank and the holder on a rapid over cut stock
     super::stamp_9000::write(world, tool_name, setup, src, params, &mut h); // #9000: a wide shank or holder in open stock on a feed
     super::stamp_9073::write(world, op_name, setup, &mut h); // #9073: a declared block over the carried stock
