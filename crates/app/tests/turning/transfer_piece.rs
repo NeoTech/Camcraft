@@ -9,7 +9,8 @@
 //! Provenance: our own tests; the fixture is that of `transfer_carry.rs`.
 //!
 //! Gate map (#4599): covers camcraft_app::setup_stock (the carried box and shell),
-//! camcraft_app::posting (the posted stock top), camcraft_app::operation::transfer (the chuck that
+//! camcraft_app::posting (the posted stock top), camcraft_app::stock_turn and
+//! camcraft_app::cutting_turn (the size that turns), camcraft_app::operation::transfer (the chuck that
 //! is full), camcraft_app::transfer_carry (the second hand-over, the gap at the blade).
 //! Lane shape: all tests here run in seconds.
 
@@ -69,6 +70,16 @@ fn the_posted_stock_top_of_stage_2_is_that_of_the_piece() {
     assert!(tops[0].contains("28") && tops[1].contains("48"), "{tops:?}");
 }
 
+/// Pre-read of 3db18db2: Sub has no stock of its own, and the piece has the 12 mm of the bar.
+#[test]
+fn the_swept_radius_and_the_working_diameter_of_stage_2_are_those_of_the_piece() {
+    let (world, _h) = handed();
+    let r = camcraft_app::stock_turn::turn_radius_for(&world, Some("Sub"), [0.0, 0.0]).expect("the radius of the piece");
+    assert!((r - 6.0).abs() < 1e-3, "{r}");
+    let d = camcraft_app::cutting_turn::working_diameter(&world, Some("Sub")).expect("the diameter of the piece");
+    assert!((d - 12.0).abs() < 1e-3, "{d}");
+}
+
 /// The document after T1 and F1 with two more setups: Third on work spindle `aux` with a bar of
 /// its own, and Back on the main spindle.
 fn four_setups(machine: &Machine) -> (World, History) {
@@ -111,6 +122,19 @@ fn a_transfer_back_to_the_chuck_that_holds_the_bar_is_refused_by_name() {
     let said = said_of_t2(&world, &machine);
     assert!(said.iter().any(|p| p.contains("work spindle 'main' still holds the bar that the transfer 'T1'")), "{said:?}");
     assert!(!said.iter().any(|p| p.contains("cannot hand that piece on")), "Third has its own bar: {said:?}");
+}
+
+/// The cure is one that the door allows: `unload` in T1 is refused while an operation follows it.
+#[test]
+fn a_second_part_for_a_full_chuck_is_refused_with_a_cure_that_works() {
+    let machine = worded_lathe_with(camcraft_post::machine::ZSense::Post);
+    let (world, mut h) = four_setups(&machine);
+    h.execute(&world, ActivateSetup::new(&world, Some("Back")).expect("activate Back"));
+    t2(&world, &mut h, "Sub");
+    let op = model::operation_of(&world, &model::find_by_name(&world, "T2").expect("T2")).expect("its data");
+    let said = camcraft_app::operation::transfer::problems(&world, "T2", op.setup.as_deref(), &op.params, Some(&machine));
+    let full = said.iter().find(|p| p.contains("still holds the part that the transfer 'T1' gave it")).unwrap_or_else(|| panic!("{said:?}"));
+    assert!(full.contains("delete or suppress one of the two transfers") && !full.contains("unload"), "{full}");
 }
 
 #[test]

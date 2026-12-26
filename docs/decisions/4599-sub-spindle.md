@@ -797,6 +797,9 @@ high in the test document.
   operations, the proposed removal and the posted `StockZTop` all read the parted face. Before,
   they read the end of the bar: 6 mm too high in the test document. The origin setup and its
   transform stay as in section 14.
+- **The size that turns is that of the piece.** `StockTurnRadius` of the post and the working
+  diameter of the turning table read the same shell (pre-read of 3db18db2). Before, a setup that
+  takes the stock of the one before it gave no radius. This holds also without a transfer.
 - **A chuck that holds something is not opened.** The gate follows each work spindle through the
   program (`transfer_order::held_at`). A spindle is empty at the start, after a transfer that
   hands the whole part over, and after `unload`. After a transfer with a part-off cut it holds the

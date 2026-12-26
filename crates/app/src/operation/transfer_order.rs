@@ -47,7 +47,7 @@ fn held_at(world: &World, name: &str, id: &str, spindle: &dyn Fn(&str) -> Option
         match &o.params {
             OpParams::Transfer(p) if on(&p.to_setup) => {
                 held = (!p.unload).then(|| {
-                    format!("the part that the transfer '{n}' gave it - its chuck cannot take a second one: turn unload on in '{n}', or delete one of the two transfers")
+                    format!("the part that the transfer '{n}' gave it - its chuck cannot take a second one: delete or suppress one of the two transfers")
                 });
             }
             OpParams::Transfer(p) if home.is_some() => {

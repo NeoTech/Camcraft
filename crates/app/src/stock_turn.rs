@@ -11,28 +11,20 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::geometry::transform_point;
-use crate::model;
-
 /// The largest distance of the stock mesh of `setup` from the world Z
-/// line through `axis` (X, Y), in world mm. None when the setup has no
-/// stock, the stock has no finite vertex, or `axis` is not finite.
+/// line through `axis` (X, Y), in world mm. A setup that takes the stock
+/// of the setup before reads that stock, after a transfer the piece that
+/// the receiving chuck holds (#4599). None when the setup has no stock,
+/// the stock has no finite vertex, or `axis` is not finite.
 #[must_use]
 pub fn turn_radius_for(world: &World, setup: Option<&str>, axis: [f64; 2]) -> Option<f64> {
     if !(axis[0].is_finite() && axis[1].is_finite()) {
         return None;
     }
-    let name = crate::setup::stock_entity_name(world, setup);
-    let entity = model::find_by_name(world, &name)?;
-    if !model::is_stock(world, &entity) {
-        return None;
-    }
-    let tris = model::facets_of(world, &entity)?;
-    let loc = model::transform_of(world, &entity).unwrap_or_default();
+    let tris = crate::setup_stock::effective_stock_facets(world, setup)?;
     let mut r: Option<f64> = None;
-    for t in tris.iter() {
+    for t in &tris {
         for p in [t.a, t.b, t.c] {
-            let p = transform_point(p, loc.pos, loc.rot);
             let d = (p.x - axis[0]).hypot(p.y - axis[1]);
             if d.is_finite() {
                 r = Some(r.map_or(d, |m| m.max(d)));
