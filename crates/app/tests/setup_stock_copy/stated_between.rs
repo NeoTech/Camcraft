@@ -199,7 +199,8 @@ fn a_new_block_in_a_different_hold_is_not_held() {
     assert_eq!(j.lines(), Vec::<String>::new(), "Setup2 and Setup3 hold a different piece");
 }
 
-/// Setup3 covers the block, and Setup4 does not.
+/// Setup3 covers the block and states it again, and Setup4 does not cover it:
+/// the two setups must change, so each has a line.
 #[test]
 fn a_covered_block_is_still_missing_in_the_setup_after_it() {
     let mut j = job(FIRST, true, LARGE, 0.0, None, LARGE);
@@ -207,7 +208,10 @@ fn a_covered_block_is_still_missing_in_the_setup_after_it() {
     j.own("Setup4", "Setup3", SMALL, 0.0);
     j.drill("Setup4", "Drill4", 12.0);
     let lines = j.lines();
-    assert!(lines.len() == 1 && lines[0].contains("'Setup2'") && lines[0].contains("'Setup4'"), "{lines:?}");
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    for (line, stated) in lines.iter().zip(["setup 'Setup2' states", "setup 'Setup3' states"]) {
+        assert!(line.contains(stated) && line.contains("'Setup4'"), "{line}");
+    }
 }
 
 /// A setup that takes what Setup2 leaves is planned on the whole block of
@@ -219,6 +223,109 @@ fn a_setup_that_takes_the_stated_block_is_judged_on_it() {
     let why = j.post().expect_err("the Drill starts 45 mm under the top of the block of Setup2");
     assert!(why.contains("Drill3"), "{why}");
     assert_eq!(j.lines(), Vec::<String>::new());
+}
+
+/// The setup after the small block takes what is there, and the small block has
+/// no operation: the setup stands on the small block, not on the one of Setup2.
+#[test]
+fn a_setup_that_takes_a_later_small_block_is_held() {
+    for face in [Some(59.0), None] {
+        for (third, held) in [(SMALL, true), (LARGE, false)] {
+            let mut j = Job::new(FIRST);
+            j.face("Setup1", "Face1", 28.0);
+            j.own("Setup2", "Setup1", LARGE, 0.0);
+            if let Some(cut) = face {
+                j.face("Setup2", "Face2", cut);
+            }
+            j.own("Setup3", "Setup2", third, 0.0);
+            j.h.execute(&j.world, CreateSetup::new(&j.world, Some("Setup4"), Some("Setup3")).expect("setup"));
+            j.h.execute(&j.world, SetSetupStockSource::new(&j.world, "Setup4", StockSource::FromPrevious).expect("carry"));
+            j.drill("Setup4", "Drill4", 12.0);
+            let posted = j.post();
+            let lines = j.lines();
+            assert_eq!(lines.len(), usize::from(held), "{face:?}, held {held}: {lines:?}, post {posted:?}");
+            if held {
+                assert!(posted.is_err(), "{face:?}");
+                assert!(["'Setup2'", "'Setup3'", "'Setup4'"].iter().all(|s| lines[0].contains(s)), "{lines:?}");
+            }
+        }
+    }
+}
+
+/// The clip to a low block takes the top away, and a later setup states that
+/// top again. It is not larger than the block of Setup1.
+#[test]
+fn a_block_that_states_again_what_a_clip_took_away_holds_the_post() {
+    let full = sized(80.0, 80.0, 30.0);
+    for (what, low, face, last, held) in [
+        ("no operation in the low block", sized(80.0, 80.0, 10.0), None, SMALL, true),
+        ("a Face in the low block", sized(80.0, 80.0, 10.0), Some(9.0), SMALL, true),
+        ("the last block covers the low one", sized(40.0, 40.0, 10.0), None, SMALL, false),
+        ("the last block covers the stated one", sized(80.0, 80.0, 10.0), None, sized(80.0, 80.0, 12.0), false),
+        ("a block between that is not lower", full.clone(), None, SMALL, false),
+    ] {
+        let mut j = Job::new(full.clone());
+        j.face("Setup1", "Face1", 28.0);
+        j.own("Setup2", "Setup1", low, 0.0);
+        if let Some(cut) = face {
+            j.face("Setup2", "Face2", cut);
+        }
+        j.own("Setup3", "Setup2", full.clone(), 0.0);
+        j.own("Setup4", "Setup3", last, 0.0);
+        j.drill("Setup4", "Drill4", 12.0);
+        let posted = j.post();
+        let lines = j.lines();
+        assert_eq!(lines.len(), usize::from(held), "{what}: {lines:?}, post {posted:?}");
+        if held {
+            assert!(posted.is_err(), "{what}");
+            assert!(["'Setup2'", "'Setup3'", "'Setup4'", "20 mm"].iter().all(|s| lines[0].contains(s)), "{what}: {lines:?}");
+        }
+    }
+}
+
+/// A low block beside the stated one took nothing from it, and a new block in a
+/// different hold is not the piece that a low block clipped.
+#[test]
+fn a_low_block_that_did_not_clip_the_stated_one_is_not_held() {
+    for (first, pos) in [
+        (sized(200.0, 80.0, 30.0), Point3::new(-80.0, 0.0, 0.0)),
+        (sized(80.0, 200.0, 30.0), Point3::new(0.0, -80.0, 0.0)),
+    ] {
+        let mut j = Job::new(first);
+        j.face("Setup1", "Face1", 28.0);
+        j.own("Setup2", "Setup1", sized(40.0, 40.0, 10.0), 0.0);
+        let at = Location { pos, ..Default::default() };
+        j.h.execute(&j.world, SetStock::new(&j.world, sized(40.0, 40.0, 10.0), at).expect("stock"));
+        j.own("Setup3", "Setup2", sized(80.0, 80.0, 30.0), 0.0);
+        j.own("Setup4", "Setup3", SMALL, 0.0);
+        j.drill("Setup4", "Drill4", 12.0);
+        assert_eq!(j.lines(), Vec::<String>::new(), "a low block at {pos:?}");
+    }
+
+    let full = sized(80.0, 80.0, 30.0);
+    let mut j = Job::new(full.clone());
+    j.face("Setup1", "Face1", 28.0);
+    j.own("Setup2", "Setup1", sized(80.0, 80.0, 10.0), 0.0);
+    j.h.execute(&j.world, CreateSetup::new(&j.world, Some("Setup3"), Some("Setup2")).expect("setup"));
+    j.h.execute(&j.world, AlignPartToSetup::preset(&j.world, "Setup3", AlignPreset::FlipX).expect("flip"));
+    j.h.execute(&j.world, SetSetupStockSource::new(&j.world, "Setup3", StockSource::Own).expect("own"));
+    set_stock(&j.world, &mut j.h, "Setup3", full.clone(), 0.0);
+    j.own("Setup4", "Setup3", full, 0.0);
+    j.own("Setup5", "Setup4", SMALL, 0.0);
+    j.drill("Setup5", "Drill5", 12.0);
+    assert_eq!(j.lines(), Vec::<String>::new(), "a new block in Setup3");
+}
+
+/// Two lost blocks and two later setups: each block gets its line.
+#[test]
+fn each_lost_block_is_named() {
+    let mut j = job(FIRST, true, LARGE, 0.0, None, SMALL);
+    j.own("Setup4", "Setup3", sized(80.0, 80.0, 40.0), 0.0);
+    j.own("Setup5", "Setup4", SMALL, 0.0);
+    j.drill("Setup5", "Drill5", 12.0);
+    let lines = j.lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines[0].contains("setup 'Setup2' states") && lines[1].contains("setup 'Setup4' states"), "{lines:?}");
 }
 
 /// A model that does not fill its bounds cannot show that the block is inside

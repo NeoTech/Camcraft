@@ -5,10 +5,12 @@
 
 - The program enters a setup by a clip: its own stock, in the same hold.
 - The user stated that stock, and it stands past the uncut block on which the
-  simulation started.
-- A later setup of the program has its own stock too, in the same hold, and
-  does not cover the stated block: its outline is smaller seen from +Z, or the
-  stated block goes under both bottoms.
+  simulation started, or over a lower block that clipped the stock before it.
+- A later setup of the program stands on a stock that does not cover the stated
+  block: its outline is smaller seen from +Z, or the stated block goes under
+  both bottoms. That stock is its own, or the one on which its carry starts.
+  For a top that a lower block took away, it is sufficient to cover the outline
+  of that lower block.
 
 The line names the setups, the length and the side, and three corrections.
 
@@ -36,8 +38,6 @@ clause reads the document, so no stamp changes and no path reads Stale.
 - Setup1 cuts its block down, and Setup2 states the uncut block again. That
   block is not larger than the uncut one, so nothing is held, and the
   simulation has the cut stock there.
-- A stated block that is larger than a smaller own block between it and Setup1,
-  and not larger than the block of Setup1, is not held either.
 - A program in which Setup2 cuts all its additional material away is held.
 - A block inside the solid part of a model stock is held when that model does
   not fill its bounds.

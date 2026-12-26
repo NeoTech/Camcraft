@@ -21,8 +21,11 @@
 //!   planned on that stock. Material over its top is the user's word, as in the
 //!   clip: the stock of the setup ends there. So the outline is compared, and
 //!   the bottom.
-//! - **A setup that takes what an earlier one leaves is not held here.** Its
-//!   paths are judged on the whole block where that carry starts.
+//! - **A setup that takes what an earlier one leaves is read by the block where
+//!   that carry starts.** Its paths are judged on that whole block, so it is
+//!   not held when that is the stated block.
+//! - **A clip to a lower block takes the top away.** A later block that states
+//!   that top again is lost inside the outline of the lower one.
 //! - **A model that does not fill its bounds** cannot show that a block is
 //!   inside it, so the post is held.
 //!
@@ -38,7 +41,7 @@ use crate::setup;
 use crate::setup_align;
 use crate::setup_relative::transform_between;
 use crate::setup_stock::{self, StockSource};
-use crate::setup_stock_copy::missing;
+use crate::setup_stock_copy::{length, missing, stands_on};
 use crate::stock::StockShape;
 use crate::stock_sim::{Cut, cut_of, route};
 
@@ -48,20 +51,25 @@ const TOL: f64 = 1e-3;
 /// A stated block that the simulation does not have.
 struct Lost {
     setup: String,
+    /// The setup whose lower block took the top away; `None` where the block
+    /// stands past the one that the simulation started on.
+    low: Option<String>,
     /// Where it stands past the stock that is there.
     what: String,
 }
 
 /// Where the program stands: the setup it is in, the setup whose block the
-/// simulation started on, and the stated blocks that it does not have.
+/// simulation started on, the setups whose block clipped it, and the stated
+/// blocks that it does not have.
 struct Walk {
     at: String,
     origin: String,
+    clips: Vec<String>,
     lost: Vec<Lost>,
 }
 
 /// One line for each stated block that is not in the simulation, where a later
-/// setup of the program has its own stock and does not cover that block.
+/// setup of the program stands on a stock that does not cover that block.
 #[must_use]
 pub(crate) fn program_problems(world: &World) -> Vec<String> {
     let mut walk: Option<Walk> = None;
@@ -78,10 +86,15 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
             continue;
         }
         let here = go(world, walk.take(), &user);
-        if setup_stock::effective(world, &user) != Some(StockSource::FromPrevious) {
-            let open = here.lost.iter().find_map(|l| Some((l, not_covered(world, &here.origin, &l.setup, &user)?)));
-            if let Some((lost, why)) = open.filter(|(l, _)| !named.contains(&l.setup)) {
-                out.push(line(&here.origin, lost, &user, &why));
+        // The block that `user` is planned on: its own, or the one that its
+        // carry starts on.
+        let stands = stands_on(world, &user);
+        for lost in &here.lost {
+            if named.contains(&lost.setup) {
+                continue;
+            }
+            if let Some(why) = not_covered(world, &here.origin, lost, &stands) {
+                out.push(line(&here.origin, lost, &stands, &user, &why));
                 named.push(lost.setup.clone());
             }
         }
@@ -90,13 +103,15 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
     out
 }
 
-fn line(origin: &str, lost: &Lost, user: &str, why: &str) -> String {
-    let Lost { setup, what } = lost;
+fn line(origin: &str, lost: &Lost, stands: &str, user: &str, why: &str) -> String {
+    let Lost { setup, low, what } = lost;
+    let there = low.as_deref().unwrap_or(origin);
+    let taken = if stands == user { String::new() } else { format!(", which setup '{user}' takes,") };
     format!(
         "setup '{setup}' states its own stock, and that block {what} - the simulation does not have that material, and \
-         the own stock of setup '{user}' {why}, so a rapid in '{user}' can go into material that no check sees: set the \
-         stock of '{setup}' to the stock that is there, set the stock of '{origin}' to the full block, or set a stock \
-         in '{user}' that covers it"
+         the own stock of setup '{stands}'{taken} {why}, so a rapid in '{user}' can go into material that no check \
+         sees: set the stock of '{setup}' to the stock that is there, set the stock of '{there}' to the full block, or \
+         set a stock in '{stands}' that covers it"
     )
 }
 
@@ -108,18 +123,27 @@ fn go(world: &World, walk: Option<Walk>, user: &str) -> Walk {
     let mut walk = walk.unwrap_or_else(|| {
         let at = way.next().unwrap_or_else(|| user.to_owned());
         let origin = setup_stock::effective_stock_setup(world, Some(&at)).unwrap_or_else(|| at.clone());
-        Walk { at, origin, lost: Vec::new() }
+        Walk { at, origin, clips: Vec::new(), lost: Vec::new() }
     });
     for to in way {
         if setup_stock::between(world, &walk.at, &to) == StockSource::Own {
             if !setup_stock::same_hold(world, &walk.at, &to) {
                 // A new block: the piece before it is not on the machine.
                 walk.origin.clone_from(&to);
+                walk.clips.clear();
                 walk.lost.clear();
-            } else if setup_stock::has_declared_stock(world, Some(&to))
-                && let Some(what) = stands_past(world, &walk.origin, &to)
-            {
-                walk.lost.push(Lost { setup: to.clone(), what });
+            } else {
+                if setup_stock::has_declared_stock(world, Some(&to)) {
+                    if let Some(what) = stands_past(world, &walk.origin, &to) {
+                        walk.lost.push(Lost { setup: to.clone(), low: None, what });
+                    }
+                    for low in &walk.clips {
+                        if let Some(what) = stands_over(world, low, &to) {
+                            walk.lost.push(Lost { setup: to.clone(), low: Some(low.clone()), what });
+                        }
+                    }
+                }
+                walk.clips.push(to.clone());
             }
         }
         walk.at = to;
@@ -201,21 +225,46 @@ fn stands_past(world: &World, origin: &str, stated: &str) -> Option<String> {
     read().unwrap_or_else(|why| Some(format!("cannot be compared with the stock of setup '{origin}' ({why})")))
 }
 
-/// Why the own stock of `user` does not cover the block of `stated`, if it does
-/// not: the outline seen from +Z, or the bottom where that block also goes
-/// under the stock of `origin`.
-fn not_covered(world: &World, origin: &str, stated: &str, user: &str) -> Option<String> {
+/// Where the block of `stated` stands over the block of `low`, in words. The
+/// clip to `low` ended the stock at its top, inside its outline.
+fn stands_over(world: &World, low: &str, stated: &str) -> Option<String> {
     let read = || -> Result<Option<String>, String> {
-        let own = Block::of(world, user, user)?;
-        let block = Block::of(world, stated, user)?;
-        let bottom = block.bounds.min.z;
-        if points(&block.facets).any(|p| own.out_of_outline(p) > TOL) {
-            return Ok(Some("is smaller than that block, seen from +Z".to_owned()));
+        let there = Block::of(world, low, low)?.bounds;
+        let block = Block::of(world, stated, low)?.bounds;
+        let apart = |lo: f64, hi: f64, l: f64, h: f64| hi.min(h) - lo.max(l) <= TOL;
+        let up = block.max.z - there.max.z;
+        if up <= TOL
+            || apart(there.min.x, there.max.x, block.min.x, block.max.x)
+            || apart(there.min.y, there.max.y, block.min.y, block.max.y)
+        {
+            return Ok(None);
         }
-        let under = bottom < own.bounds.min.z - TOL && bottom < Block::of(world, origin, user)?.bounds.min.z - TOL;
+        Ok(Some(format!("stands {} over the stock of setup '{low}', where the stock ends since then", length(up))))
+    };
+    read().unwrap_or_else(|why| Some(format!("cannot be compared with the stock of setup '{low}' ({why})")))
+}
+
+/// Why the own stock of `stands` does not cover the lost block, if it does not:
+/// the outline seen from +Z, or the bottom where that block also goes under the
+/// stock of `origin`. A top that a lower block took away is lost only inside
+/// the outline of that lower block, so a stock that covers either one is right.
+fn not_covered(world: &World, origin: &str, lost: &Lost, stands: &str) -> Option<String> {
+    let read = || -> Result<Option<String>, String> {
+        let own = Block::of(world, stands, stands)?;
+        let block = Block::of(world, &lost.setup, stands)?;
+        let out = |b: &Block| points(&b.facets).any(|p| own.out_of_outline(p) > TOL);
+        let smaller = || Some("is smaller than that block, seen from +Z".to_owned());
+        if let Some(low) = &lost.low {
+            return Ok(if out(&block) && out(&Block::of(world, low, stands)?) { smaller() } else { None });
+        }
+        if out(&block) {
+            return Ok(smaller());
+        }
+        let bottom = block.bounds.min.z;
+        let under = bottom < own.bounds.min.z - TOL && bottom < Block::of(world, origin, stands)?.bounds.min.z - TOL;
         Ok(under.then(|| "ends above the bottom of that block".to_owned()))
     };
-    if stated == user {
+    if lost.setup == stands {
         return None;
     }
     read().unwrap_or_else(|why| Some(format!("cannot be compared with that block ({why})")))
