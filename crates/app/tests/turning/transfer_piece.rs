@@ -81,6 +81,7 @@ fn passed_on(spindle: &str) -> Vec<String> {
     let t2 = OpParams::Transfer(TransferOp { to_setup: "Back".to_owned(), part_off: None, ..transfer() });
     let make = CreateOperation::new(&world, "T2", BLADE, SrcRef::Entity("part".into()), t2).expect("the door lets T2 in");
     h.execute(&world, make);
+    h.execute(&world, GenerateOperation::new(&world, "T2").expect("T2 has no cut of its own"));
     let all = camcraft_app::machine::check_document(&world, &machine).expect("checks").problems;
     all.into_iter().filter(|p| p.starts_with("T2")).collect()
 }
