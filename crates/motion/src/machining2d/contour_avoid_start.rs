@@ -116,7 +116,7 @@ pub(super) fn step_to_start(
 /// ran along, move for move, at most one `step` higher at each end? Z falls
 /// in proportion to the length in both, so no point of it is deeper. The
 /// stock proof cannot see this: it reads a sloped cut at its higher end.
-fn slope_repeats(b: &PathBuilder, c: &RingCut, step: f64) -> bool {
+pub(super) fn slope_repeats(b: &PathBuilder, c: &RingCut, step: f64) -> bool {
     if c.inside || c.arm != Entry3D::Plunge || c.lead_top <= c.z {
         return false;
     }

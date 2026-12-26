@@ -258,6 +258,8 @@ pub mod stock_corner;
 pub mod setup_stock_copy;
 // #9217: a stated own stock that is larger than the stock that is there.
 mod setup_stock_stated;
+// #9140: a block that a setup in the middle of a carry declares.
+mod setup_stock_between;
 // #406: the incoming stock's sheet for the viewport.
 pub mod setup_stock_view;
 // #406 (hand check of #519): the incoming stock closed into a block.

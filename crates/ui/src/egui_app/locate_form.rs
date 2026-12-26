@@ -56,6 +56,7 @@ pub(super) fn armed_for(state: &State, fixture: &str, part: Option<&str>) -> boo
 pub(super) fn form(ui: &mut Ui, state: &mut State) {
     let Some(d) = state.locate_pick.clone() else { return };
     state.locate_form_drawn = true;
+    crate::pick_home::drawn(ui, crate::pick_collectors::Collector::Locate);
     let u = state.units();
     let part = if d.part.is_empty() { "the part" } else { &d.part };
     let title = match d.body {

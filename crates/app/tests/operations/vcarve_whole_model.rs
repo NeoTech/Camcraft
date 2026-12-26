@@ -27,18 +27,22 @@ use camcraft_app::tools::catalog;
 use camcraft_app::{model, posting};
 use flecs_ecs::prelude::World;
 
-const VBIT: &str = "CM-0600-90";
+pub(super) const VBIT: &str = "CM-0600-90";
 const XS: [f64; 6] = [0.0, 14.0, 18.0, 22.0, 26.0, 40.0];
 const YS: [f64; 6] = [-10.0, -6.0, -2.0, 2.0, 6.0, 10.0];
 
 /// The cells of the letter L, and of a square letter O.
-const L: &[(usize, usize)] = &[(1, 1), (1, 2), (1, 3), (2, 1), (3, 1)];
+pub(super) const L: &[(usize, usize)] = &[(1, 1), (1, 2), (1, 3), (2, 1), (3, 1)];
 const O: &[(usize, usize)] = &[(1, 1), (2, 1), (3, 1), (1, 2), (3, 2), (1, 3), (2, 3), (3, 3)];
 
 /// The grid from Z-10: the letter's cells up to `letter`, the others up to
 /// `land`. A height of -10 is no material.
-fn grid(cells: &[(usize, usize)], letter: f64, land: f64) -> Vec<Triangle> {
-    let h = |i: usize, j: usize| if cells.contains(&(i, j)) { letter } else { land };
+pub(super) fn grid(cells: &[(usize, usize)], letter: f64, land: f64) -> Vec<Triangle> {
+    terrain(|i, j| if cells.contains(&(i, j)) { letter } else { land })
+}
+
+/// The grid with each cell up to its own height `h`.
+pub(super) fn terrain(h: impl Fn(usize, usize) -> f64) -> Vec<Triangle> {
     // The height of the neighbour; outside the grid there is no material.
     let at = |i: Option<usize>, j: Option<usize>| match (i, j) {
         (Some(i), Some(j)) if i < 5 && j < 5 => h(i, j),
@@ -72,12 +76,12 @@ fn grid(cells: &[(usize, usize)], letter: f64, land: f64) -> Vec<Triangle> {
 }
 
 /// The model turned so that its top is its -Y side.
-fn on_the_side(f: Vec<Triangle>) -> Vec<Triangle> {
+pub(super) fn on_the_side(f: Vec<Triangle>) -> Vec<Triangle> {
     let t = |p: Point3| Point3::new(p.x, -p.z, p.y);
     f.into_iter().map(|q| Triangle::new(t(q.a), t(q.b), t(q.c))).collect()
 }
 
-fn carve(flat: bool, tilted: bool) -> OpParams {
+pub(super) fn carve(flat: bool, tilted: bool) -> OpParams {
     let mut p = seed_params(OpType::VCarve.ordinal());
     if let OpParams::VCarve { clearance_z, top_z, bottom_z, flat_clear, tilt, .. } = &mut p {
         (*clearance_z, *top_z, *bottom_z) = (Height::fixed(40.0), Height::fixed(10.0), Height::fixed(9.8));
@@ -90,7 +94,7 @@ fn carve(flat: bool, tilted: bool) -> OpParams {
     p
 }
 
-fn job(part: Vec<Triangle>) -> (World, History) {
+pub(super) fn job(part: Vec<Triangle>) -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(part)));
@@ -105,18 +109,18 @@ fn whole() -> SrcRef {
     SrcRef::Entity("part".into())
 }
 
-/// The edges of the letter in the top face, as picks.
-fn letter_rim(world: &World) -> SrcRef {
-    let e = model::find_by_name(world, "part").expect("part");
+/// The edges at `z` in the middle of `name`, as picks.
+pub(super) fn letter_rim(world: &World, name: &str, z: f64) -> Vec<GeoSel> {
+    let e = model::find_by_name(world, name).expect("the model");
     let f = model::features_of(world, &e).expect("features");
-    let on_rim = |p: &[f64; 3]| (p[2] - 10.0).abs() < 1e-6 && p[0] > 13.9 && p[0] < 26.1 && p[1].abs() < 6.1;
+    let on_rim = |p: &[f64; 3]| (p[2] - z).abs() < 1e-6 && p[0] > 13.9 && p[0] < 26.1 && p[1].abs() < 6.1;
     let picks: Vec<GeoSel> = feature::chains(&f)
         .into_iter()
         .filter(|c| feature::chain_points(&f, c).iter().all(on_rim))
-        .map(|c| GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) })
+        .map(|c| GeoSel { entity: name.into(), feature: FeatureSel::Chain(c.id) })
         .collect();
     assert!(!picks.is_empty(), "the letter has edges in the top face");
-    SrcRef::Selection(picks)
+    picks
 }
 
 /// The whole-model V-Carve of `part` is refused with `words`, it draws no
@@ -127,7 +131,7 @@ fn refused(part: Vec<Triangle>, params: OpParams, words: &str, tag: &str) {
 }
 
 /// [`refused`] for `source` in a job that stands.
-fn refused_in(world: &World, mut h: History, source: SrcRef, params: OpParams, words: &str, tag: &str) {
+pub(super) fn refused_in(world: &World, mut h: History, source: SrcRef, params: OpParams, words: &str, tag: &str) {
     h.execute(world, CreateOperation::new(world, "V", VBIT, source, params).expect("created; generate judges it"));
     let why = GenerateOperation::new(world, "V").err().map(|e| e.to_string()).expect("the operation is refused");
     assert!(why.contains(words) && why.contains("a model of only the letters"), "{tag}: {why}");
@@ -142,7 +146,7 @@ fn refused_in(world: &World, mut h: History, source: SrcRef, params: OpParams, w
 
 /// The V-Carve of `source` generates with nothing that holds the post, and
 /// each cut under Top ends in one of `cells`.
-fn carves_in(world: &World, h: &mut History, source: SrcRef, cells: &[(usize, usize)]) {
+pub(super) fn carves_in(world: &World, h: &mut History, source: SrcRef, cells: &[(usize, usize)]) {
     h.execute(world, CreateOperation::new(world, "V", VBIT, source, carve(true, false)).expect("create"));
     h.execute(world, GenerateOperation::new(world, "V").expect("it carves"));
     let e = model::find_by_name(world, "V").expect("op");
@@ -187,7 +191,7 @@ fn an_engraving_over_a_thin_floor_is_refused() {
 #[test]
 fn the_picked_letter_of_the_same_block_carves_in_the_letter() {
     let (world, mut h) = job(grid(L, 9.8, 10.0));
-    let rim = letter_rim(&world);
+    let rim = SrcRef::Selection(letter_rim(&world, "part", 10.0));
     carves_in(&world, &mut h, rim, L);
 }
 
@@ -200,7 +204,7 @@ fn a_model_of_only_the_letter_carves_in_the_letter() {
 }
 
 /// The V-Carve from `top` down to `bottom`.
-fn carve_from(top: f64, bottom: f64) -> OpParams {
+pub(super) fn carve_from(top: f64, bottom: f64) -> OpParams {
     let mut p = carve(true, false);
     if let OpParams::VCarve { top_z, bottom_z, .. } = &mut p {
         (*top_z, *bottom_z) = (Height::fixed(top), Height::fixed(bottom));
@@ -264,14 +268,14 @@ fn a_carried_stock_over_an_engraved_block_is_refused() {
 }
 
 /// `f` with its top half lowered along X by `drop(x)`.
-fn lowered(f: Vec<Triangle>, drop: impl Fn(f64) -> f64) -> Vec<Triangle> {
+pub(super) fn lowered(f: Vec<Triangle>, drop: impl Fn(f64) -> f64) -> Vec<Triangle> {
     let t = |p: Point3| if p.z > 0.0 { Point3::new(p.x, p.y, p.z - drop(p.x)) } else { p };
     f.into_iter().map(|q| Triangle::new(t(q.a), t(q.b), t(q.c))).collect()
 }
 
 /// Half a round bar along X, its top at Z 10: `n` strips. An odd `n` gives
 /// one flat strip at the top.
-fn bar(n: usize) -> Vec<Triangle> {
+pub(super) fn bar(n: usize) -> Vec<Triangle> {
     let p = Point3::new;
     let at = |k: usize| {
         let a = std::f64::consts::PI * k as f64 / n as f64;

@@ -378,12 +378,7 @@ pub(super) fn push_open_piece(
             }
         }
         sink.first_entry = false;
-        let at = b.at();
-        if at.x == e2.x && at.y == e2.y && at.z > z {
-            super::lead_ext::push_lead_down(b, &lead, at.z, z, lf);
-        } else {
-            push_segs(b, &lead, z, lf);
-        }
+        sink.said.ridges.lead_in(b, &lead, e2, z, lf); // #8925
         push_segs(b, &walk, z, p.feed);
         push_segs(b, &lead_off, z, p.feed);
         prior_z.push(flatten(e2, &lead));

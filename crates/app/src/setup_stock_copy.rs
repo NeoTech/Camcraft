@@ -90,7 +90,7 @@ pub fn program_problems(world: &World) -> Vec<String> {
 /// lists: all of them, and those that cut at their own place (#9101). The rapids and
 /// the program simulation go through a member of a folder with copy 1 off, the
 /// incoming stock does not, so the real block must come past a copy on both ways.
-fn program_setups(world: &World) -> Vec<(String, [Vec<String>; 2])> {
+pub(crate) fn program_setups(world: &World) -> Vec<(String, [Vec<String>; 2])> {
     let mut out: Vec<(String, [Vec<String>; 2])> = Vec::new();
     let mut cuts: [Vec<String>; 2] = Default::default();
     let off = crate::pattern_folder::off_their_place(world, None);
