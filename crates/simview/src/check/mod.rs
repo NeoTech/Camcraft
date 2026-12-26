@@ -153,6 +153,7 @@ pub fn judge(a: &Args) -> Result<Report, String> {
             ),
         );
     }
+    smoothing_note(&program.smoothing, &mut r);
     // #5091 (review of #5094): the part turns about X while the tool stands
     // still; no check here reads that motion, so each turn is named by line.
     for (line, from, to) in &program.turns {
@@ -175,6 +176,22 @@ pub fn judge(a: &Args) -> Result<Report, String> {
     mechanical::check(&program, machine.as_ref(), &mut r);
     model::check(&program, machine.as_ref(), &mut r);
     Ok(r)
+}
+
+/// Name the corner smoothing blocks (#9044). They move no axis, and each check here judges the
+/// programmed path, as it does under `G64`: so this is a note, not a check that did not run.
+fn smoothing_note(blocks: &[(usize, String)], r: &mut Report) {
+    const SHOWN: usize = 10;
+    if blocks.is_empty() {
+        return;
+    }
+    let list: Vec<String> = blocks.iter().take(SHOWN).map(|(line, block)| format!("line {line} {block}")).collect();
+    let more = blocks.len().saturating_sub(SHOWN);
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    r.note(&format!(
+        "corner smoothing: {}{more}: the control rounds corners by these; they move no axis, and the checks judge the programmed path",
+        list.join(", ")
+    ));
 }
 
 fn header(r: &mut Report, post: Option<&PostManifest>, machine: Option<&MachineFile>) {

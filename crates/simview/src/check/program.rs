@@ -53,6 +53,8 @@ pub struct Program {
     pub first_sweep: Option<(usize, &'static str)>,
     /// Each turn of an indexed A axis (#5091): its line and the index before and after it.
     pub turns: Vec<(usize, f64, f64)>,
+    /// Each corner smoothing block (`G187`, `G5.1`, #9044): its line and its text.
+    pub smoothing: Vec<(usize, String)>,
 }
 
 impl Program {
@@ -166,6 +168,7 @@ pub fn read_with(
         camcraft_gcode::check_span_tools(&parsed, tools).map_err(|e| e.to_string())?;
     }
     let turns = parsed.index_turns.iter().map(|t| (t.line, t.from_deg, t.to_deg)).collect();
+    let smoothing = parsed.smoothing.into_iter().map(|s| (s.line, s.block)).collect();
     let source: Vec<&str> = text.lines().collect();
     let words_at = |line: usize| source.get(line.wrapping_sub(1)).map(|l| g_words(l)).unwrap_or_default();
     let mut sections = Vec::with_capacity(parsed.sections.len());
@@ -227,7 +230,7 @@ pub fn read_with(
         }
     }
     let all: Vec<f64> = source.iter().flat_map(|l| g_words(l)).collect();
-    Ok(Program { sections, inch: all.contains(&20.0), mm: all.contains(&21.0), first_sweep, turns })
+    Ok(Program { sections, inch: all.contains(&20.0), mm: all.contains(&21.0), first_sweep, turns, smoothing })
 }
 
 const NO_START: &str = "no --start is given";

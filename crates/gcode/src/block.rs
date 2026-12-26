@@ -86,6 +86,8 @@ pub struct DecodedBlock {
     pub tsc: Option<bool>,
     /// Listed passive M codes on the block, in written order.
     pub passive_m: Vec<u16>,
+    /// A corner smoothing block (`G187`, `G5.1`, #9044): it has no other word.
+    pub smoothing: Option<crate::smoothing::SmoothingBlock>,
     /// The A word, read only with `ParseOptions::indexed_a` (#5091).
     pub a: Option<f64>,
     pub x: Option<f64>,
@@ -136,6 +138,7 @@ impl DecodedBlock {
             || self.coolant_off
             || self.tsc.is_some()
             || !self.passive_m.is_empty()
+            || self.smoothing.is_some()
             || self.has_any_param_or_axis()
     }
 
@@ -170,6 +173,10 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
         ..DecodedBlock::default()
     };
 
+    b.smoothing = crate::smoothing::smoothing_block(parsed, options.dialect.smoothing)?;
+    if b.smoothing.is_some() {
+        return Ok(b);
+    }
     for w in &parsed.words {
         match w.letter {
             'G' => apply_g(line, &mut b, w, &options.dialect)?,

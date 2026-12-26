@@ -70,8 +70,8 @@ pub struct Dialect {
     pub arc_radius_tolerance_mm: f64,
     pub chip_break_retract_mm: f64,
     pub initial_position: Point3,
-    /// `G80` is in the canned-cycle group, not in group 01 (the FANUC G-code table,
-    /// group 09). A `G80` block can then have axis words and a group 01 code: it
+    /// `G80` is in the canned-cycle group, not in group 01 (the FANUC G-code table
+    /// and the Haas mill G-code list, group 09). A `G80` block can then have axis words and a group 01 code: it
     /// stops the cycle, and the axis words move in the group 01 mode. False
     /// (RS-274/NGC): `G80` is a group 1 code, and axis words on its block are refused.
     pub g80_in_cycle_group: bool,
@@ -81,6 +81,8 @@ pub struct Dialect {
     pub g92_1_resets_offsets: bool,
     /// Axis words on a `G92.1` block are ignored by the Carvera reset.
     pub g92_1_ignores_axes: bool,
+    /// #9044: the corner smoothing word of this control.
+    pub smoothing: crate::smoothing::SmoothingWord,
     /// `G97` selects spindle speed in RPM on this control.
     pub g97_rpm_mode: bool,
 }
@@ -111,6 +113,7 @@ impl Dialect {
             g80_in_cycle_group: false,
             g92_1_resets_offsets: true,
             g92_1_ignores_axes: false,
+            smoothing: crate::smoothing::SmoothingWord::None,
             g97_rpm_mode: false,
         }
     }
@@ -126,6 +129,7 @@ impl Dialect {
             tap_dwell: true,
             g4_dwell_unit: DwellUnit::Milliseconds,
             g80_in_cycle_group: true,
+            smoothing: crate::smoothing::SmoothingWord::G5p1,
             g97_rpm_mode: true,
             g92_1_resets_offsets: false,
             ..Self::rs274()
@@ -133,7 +137,7 @@ impl Dialect {
     }
 
     /// Haas 3-axis milling profile (`G91.1`; `P` with a decimal point in seconds,
-    /// without one in milliseconds).
+    /// without one in milliseconds; `G80` in the canned-cycle group, #9044).
     #[must_use]
     pub fn haas() -> Self {
         Self {
@@ -141,6 +145,8 @@ impl Dialect {
             cycle_dwell_unit: DwellUnit::PointSecondsElseMilliseconds,
             g74_left_tap: true,
             tap_starts_spindle: true,
+            g80_in_cycle_group: true,
+            smoothing: crate::smoothing::SmoothingWord::G187,
             g4_dwell_unit: DwellUnit::PointSecondsElseMilliseconds,
             g92_1_resets_offsets: false,
             ..Self::rs274()

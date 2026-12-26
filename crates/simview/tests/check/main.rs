@@ -88,6 +88,9 @@ pub const TOOLS: &str = "T1=10:flute=20:holder=40x50:center-cut";
 // #4723: the `--passive-m` flag.
 mod passive_m;
 
+// #9044: the corner smoothing words in the report.
+mod smoothing;
+
 // #5091: the `--indexed-a` flag.
 mod indexed_a;
 

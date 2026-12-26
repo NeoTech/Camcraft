@@ -29,6 +29,8 @@ mod path_tolerance;
 // #5214: G97 and G92.1 in a safety line.
 mod preamble_modes;
 mod sections;
+// #9044: G187, G5.1 and the Haas G80 group.
+mod smoothing;
 mod subprogram;
 mod three_axis;
 mod tormach_tap;

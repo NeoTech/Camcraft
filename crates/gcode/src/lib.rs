@@ -22,6 +22,8 @@ mod lexer;
 mod motion;
 mod offset_data;
 mod section;
+// #9044: the corner smoothing words G187 and G5.1.
+mod smoothing;
 mod subprogram;
 mod tooling;
 mod passive_m;
@@ -31,6 +33,7 @@ pub mod types;
 pub use klartext::{parse_klartext, parse_klartext_with, KlartextOptions};
 pub use comp::CutterRadii;
 pub use comp_reading::{check_span_tools, DReading};
+pub use smoothing::{SmoothingEvent, SmoothingWord};
 pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
     ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,
