@@ -16,6 +16,9 @@ use super::material::{Material, section};
 use super::types::{Height, OpParams};
 use super::ResolvedHeights;
 
+#[path = "vcarve_stock.rs"]
+pub(super) mod stock;
+
 /// The kind's name in its refusals.
 pub const LABEL: &str = "V-Carve";
 

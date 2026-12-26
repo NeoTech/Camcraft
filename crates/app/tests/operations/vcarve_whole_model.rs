@@ -5,16 +5,23 @@
 //!
 //! Provenance: the issue's own block, built in code; no vendor material.
 //!
-//! Gate map (#9097): covers app::operation::material_source,
-//! app::operation::vcarve_op, motion::machining2d::vcarve_source,
-//! app::posting.
+//! #9170: the same for a V-Carve of the stock, when the engraved block
+//! stands in it.
+//!
+//! Gate map (#9097, #9170): covers app::operation::material_source,
+//! app::operation::vcarve_op, app::operation::vcarve_stock,
+//! motion::machining2d::vcarve_source, app::posting.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupRelative,
+    SetStock,
+};
 use camcraft_app::geometry::feature;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef, Tilt, seed_params};
 use camcraft_app::schema::Location;
+use camcraft_app::setup_stock;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::{model, posting};
@@ -190,4 +197,200 @@ fn a_model_of_only_the_letter_carves_in_the_letter() {
         let (world, mut h) = job(grid(cells, 10.0, -10.0));
         carves_in(&world, &mut h, whole(), cells);
     }
+}
+
+/// The V-Carve from `top` down to `bottom`.
+fn carve_from(top: f64, bottom: f64) -> OpParams {
+    let mut p = carve(true, false);
+    if let OpParams::VCarve { top_z, bottom_z, .. } = &mut p {
+        (*top_z, *bottom_z) = (Height::fixed(top), Height::fixed(bottom));
+    }
+    p
+}
+
+/// The V-Carve of the stock generates, and it posts.
+fn stock_carve_posts(world: &World, h: &mut History, params: OpParams, tag: &str) {
+    h.execute(world, CreateOperation::new(world, "V", VBIT, SrcRef::Stock, params).expect("create"));
+    h.execute(world, GenerateOperation::new(world, "V").unwrap_or_else(|e| panic!("{tag}: {e}")));
+    let out = std::env::temp_dir().join(format!("camcraft-9170-{tag}-{}.nc", std::process::id()));
+    posting::post_setup(world, &out).unwrap_or_else(|e| panic!("{tag}: {e}"));
+    let _ = std::fs::remove_file(&out);
+}
+
+fn moved(f: Vec<Triangle>, dx: f64) -> Vec<Triangle> {
+    let t = |p: Point3| Point3::new(p.x + dx, p.y, p.z);
+    f.into_iter().map(|q| Triangle::new(t(q.a), t(q.b), t(q.c))).collect()
+}
+
+const IN_IT: &str = "the source is the stock, and the part 'part' stands in it (read with Top at Z 10.000): V-Carve cuts inside the outline of the model at Top of Part Z, and this model has a flat floor 0.200 mm under Top";
+
+#[test]
+fn a_box_stock_over_an_engraved_block_is_refused() {
+    let (world, h) = job(grid(L, 9.8, 10.0));
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), IN_IT, "box");
+    let (world, h) = job(on_the_side(grid(L, 9.8, 10.0)));
+    refused_in(&world, h, SrcRef::Stock, carve(true, true), "the part 'part' stands in it", "box-side");
+}
+
+/// 0.5 mm of stock lies on the engraved block. A carve that ends in that
+/// layer cuts no part; a deeper one cuts the land.
+#[test]
+fn a_layer_of_stock_on_the_engraved_block_carves_only_above_it() {
+    let blank = |land: f64| {
+        let (world, mut h) = job(grid(L, 9.8, land));
+        let at = Location { pos: Point3::new(20.0, 0.0, -10.0), ..Location::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 20.0, dz: 20.5 }, at).expect("stock"));
+        (world, h)
+    };
+    let (world, h) = blank(10.0);
+    refused_in(&world, h, SrcRef::Stock, carve_from(10.5, 9.8), IN_IT, "layer-deep");
+    // Down to the land itself, also with the float noise of an import.
+    for (land, bottom, tag) in [(10.0, 10.3, "layer"), (10.0, 10.0, "to-the-land"), (10.0 + 1e-12, 10.0, "noise")] {
+        let (world, mut h) = blank(land);
+        stock_carve_posts(&world, &mut h, carve_from(10.5, bottom), tag);
+    }
+}
+
+/// The second setup is linked to the first, so it carries the stock of it.
+#[test]
+fn a_carried_stock_over_an_engraved_block_is_refused() {
+    let (world, mut h) = job(grid(L, 9.8, 10.0));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("link"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    assert!(setup_stock::carried_origin_stock(&world, Some("Setup2")).is_some(), "the stock is carried");
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), IN_IT, "carried");
+}
+
+/// `f` with its top half lowered along X by `drop(x)`.
+fn lowered(f: Vec<Triangle>, drop: impl Fn(f64) -> f64) -> Vec<Triangle> {
+    let t = |p: Point3| if p.z > 0.0 { Point3::new(p.x, p.y, p.z - drop(p.x)) } else { p };
+    f.into_iter().map(|q| Triangle::new(t(q.a), t(q.b), t(q.c))).collect()
+}
+
+/// Half a round bar along X, its top at Z 10: `n` strips. An odd `n` gives
+/// one flat strip at the top.
+fn bar(n: usize) -> Vec<Triangle> {
+    let p = Point3::new;
+    let at = |k: usize| {
+        let a = std::f64::consts::PI * k as f64 / n as f64;
+        // The ends of the arc lie on the bottom, with no float noise.
+        (10.0 * a.cos(), if k == 0 || k == n { 0.0 } else { 10.0 * a.sin() })
+    };
+    let mut f = Vec::new();
+    for k in 0..n {
+        let ((y0, z0), (y1, z1)) = (at(k), at(k + 1));
+        f.extend([Triangle::new(p(0.0, y0, z0), p(40.0, y1, z1), p(40.0, y0, z0))]);
+        f.extend([Triangle::new(p(0.0, y0, z0), p(0.0, y1, z1), p(40.0, y1, z1))]);
+        f.extend([Triangle::new(p(40.0, 0.0, 0.0), p(40.0, y0, z0), p(40.0, y1, z1))]);
+        f.extend([Triangle::new(p(0.0, 0.0, 0.0), p(0.0, y1, z1), p(0.0, y0, z0))]);
+    }
+    // The bottom in two halves, as the ends meet it.
+    for (y0, y1) in [(-10.0, 0.0), (0.0, 10.0)] {
+        f.push(Triangle::new(p(0.0, y0, 0.0), p(40.0, y1, 0.0), p(40.0, y0, 0.0)));
+        f.push(Triangle::new(p(0.0, y0, 0.0), p(0.0, y1, 0.0), p(40.0, y1, 0.0)));
+    }
+    f
+}
+
+const LEANS: &str = "the part 'part' stands in it (read with Top at Z 10.000): V-Carve of the stock reaches a sloped or a round face";
+
+/// The letter follows a top that slopes or is round: no floor is flat, and
+/// the section at the highest point is only a strip.
+#[test]
+fn a_box_stock_over_a_part_with_a_sloped_or_a_round_top_is_refused() {
+    let slope = 0.5_f64.to_radians().tan();
+    let (world, h) = job(lowered(grid(L, 9.8, 10.0), |x| x * slope));
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), LEANS, "slope");
+    let (world, h) = job(on_the_side(lowered(grid(L, 9.8, 10.0), |x| x * slope)));
+    refused_in(&world, h, SrcRef::Stock, carve(true, true), "a sloped or a round face", "slope-side");
+    // A flat strip at the high edge does not make the rest flat.
+    let (world, h) = job(lowered(grid(L, 9.8, 10.0), |x| (x - 14.0).max(0.0) * slope));
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), "the part 'part' stands in it", "part-slope");
+    let (world, h) = job(bar(35));
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), "a sloped or a round face", "bar");
+    // The same bar with its round faces and ends wound inwards.
+    let turned = bar(35).into_iter().map(|t| if t.a.z + t.b.z + t.c.z > 0.0 { Triangle::new(t.a, t.c, t.b) } else { t });
+    let (world, h) = job(turned.collect());
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), "a sloped or a round face", "bar-turned");
+    // A round body under a flat top, and under Bottom, is not cut.
+    let mut over = grid(&[], 10.0, 10.0);
+    let down = |p: Point3| Point3::new(p.x, p.y, p.z - 25.0);
+    over.extend(bar(35).into_iter().map(|t| Triangle::new(down(t.a), down(t.b), down(t.c))));
+    let (world, mut h) = job(over);
+    stock_carve_posts(&world, &mut h, carve(true, false), "round-under");
+}
+
+/// Bottom decides, not the length of the V: the carve of a high stock ends
+/// above the part here, and it is refused until Bottom is above the part.
+#[test]
+fn a_high_stock_over_an_engraved_block_carves_with_bottom_above_the_block() {
+    let blank = || {
+        let (world, mut h) = job(grid(L, 9.8, 10.0));
+        let at = Location { pos: Point3::new(20.0, 0.0, -10.0), ..Location::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 20.0, dz: 24.0 }, at).expect("stock"));
+        (world, h)
+    };
+    let (world, h) = blank();
+    refused_in(&world, h, SrcRef::Stock, carve_from(14.0, 9.8), IN_IT, "high");
+    let (world, mut h) = blank();
+    stock_carve_posts(&world, &mut h, carve_from(14.0, 11.0), "high-over");
+}
+
+/// The same sloped block as the source itself: its section at Top is the strip
+/// at the high edge, and the carve stays in it.
+#[test]
+fn a_whole_block_with_a_sloped_top_carves_only_at_its_high_edge() {
+    let slope = 0.5_f64.to_radians().tan();
+    let (world, mut h) = job(lowered(grid(L, 9.8, 10.0), |x| x * slope));
+    h.execute(&world, CreateOperation::new(&world, "V", VBIT, whole(), carve(true, false)).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "V").expect("it carves"));
+    let tp = model::toolpath_of(&world, &model::find_by_name(&world, "V").expect("op")).expect("a path");
+    let cuts = tp.path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.to.z < 9.999);
+    let far = cuts.map(|m| m.to.x).fold(f64::MIN, f64::max);
+    assert!((0.0..0.2).contains(&far), "a cut in the land, X {far}");
+}
+
+/// A part that has no section cannot be judged. The refusal says which one.
+#[test]
+fn a_box_stock_over_a_part_with_an_open_mesh_names_the_part() {
+    let mut open = grid(L, 9.8, 10.0);
+    open.pop();
+    let (world, mut h) = job(open);
+    h.execute(&world, CreateOperation::new(&world, "V", VBIT, SrcRef::Stock, carve(true, false)).expect("create"));
+    let why = GenerateOperation::new(&world, "V").err().map(|e| e.to_string()).expect("refused");
+    assert!(why.contains("the part 'part' stands in it"), "{why}");
+}
+
+#[test]
+fn a_box_stock_over_a_part_with_no_engraving_posts() {
+    let (world, mut h) = job(grid(&[], 10.0, 10.0));
+    // An engraved block beside the stock is not in the carve.
+    h.execute(&world, ImportModel::from_mesh("beside", Mesh::from_facets(moved(grid(L, 9.8, 10.0), 60.0))));
+    stock_carve_posts(&world, &mut h, carve(true, false), "plain");
+}
+
+/// The parts are inputs of a V-Carve of the stock, and of no other kind.
+#[test]
+fn a_part_that_changes_after_a_stock_v_carve_makes_it_stale() {
+    let (world, mut h) = job(grid(&[], 10.0, 10.0));
+    stock_carve_posts(&world, &mut h, carve(true, false), "before");
+    let pocket = seed_params(OpType::Pocket.ordinal());
+    let stamps = |world: &World| {
+        let of = |p: &OpParams| operation::current_stamp(world, VBIT, &SrcRef::Stock, p, "V", None).expect("stamp");
+        (of(&carve(true, false)), of(&pocket))
+    };
+    let before = stamps(&world);
+    h.execute(&world, ImportModel::from_mesh("late", Mesh::from_facets(grid(L, 9.8, 10.0))));
+    let after = stamps(&world);
+    assert_ne!(before.0, after.0, "the V-Carve reads the parts");
+    assert_eq!(before.1, after.1, "another kind keeps its stamp");
+    let out = std::env::temp_dir().join(format!("camcraft-9170-late-{}.nc", std::process::id()));
+    let _ = std::fs::remove_file(&out);
+    assert!(posting::post_setup(&world, &out).is_err(), "the old path does not post");
+    let why = GenerateOperation::new(&world, "V").err().map(|e| e.to_string()).expect("refused");
+    assert!(why.contains("the part 'late' stands in it"), "{why}");
+    h.undo(&world);
+    assert_eq!(before.0, stamps(&world).0, "undo gives the stamp back");
 }
