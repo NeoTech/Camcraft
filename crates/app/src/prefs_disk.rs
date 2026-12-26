@@ -83,4 +83,17 @@ pub(crate) struct OnDisk {
     /// #853 Part 2: written only when true (a deliberate language pick).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) language_pinned: Option<bool>,
+    /// #6717: written only when false (the 3D mouse is on by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) space_mouse_enabled: Option<bool>,
+    /// #6717: written only when false (roll is on by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) space_mouse_roll: Option<bool>,
+    /// #6717: written only when it is not the default 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) space_mouse_speed: Option<f32>,
+    /// #6717: written only when the inversions differ from
+    /// `DEFAULT_SPACE_MOUSE_INVERT`, as a list (including all-off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) space_mouse_invert: Option<Vec<bool>>,
 }
