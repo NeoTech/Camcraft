@@ -128,11 +128,9 @@ fn a_transfer_back_to_the_chuck_that_holds_the_bar_is_refused_by_name() {
 #[test]
 fn a_second_part_for_a_full_chuck_is_refused_with_a_cure_that_works() {
     let machine = worded_lathe_with(camcraft_post::machine::ZSense::Post);
-    let (world, mut h) = four_setups(&machine);
-    h.execute(&world, ActivateSetup::new(&world, Some("Back")).expect("activate Back"));
-    t2(&world, &mut h, "Sub");
-    let op = model::operation_of(&world, &model::find_by_name(&world, "T2").expect("T2")).expect("its data");
-    let said = camcraft_app::operation::transfer::problems(&world, "T2", op.setup.as_deref(), &op.params, Some(&machine));
+    let (world, _h) = four_setups(&machine);
+    let params = OpParams::Transfer(TransferOp { to_setup: "Sub".to_owned(), part_off: None, ..transfer() });
+    let said = camcraft_app::operation::transfer::problems(&world, "T2", Some("Back"), &params, Some(&machine));
     let full = said.iter().find(|p| p.contains("still holds the part that the transfer 'T1' gave it")).unwrap_or_else(|| panic!("{said:?}"));
     assert!(full.contains("delete or suppress one of the two transfers") && !full.contains("unload"), "{full}");
 }
