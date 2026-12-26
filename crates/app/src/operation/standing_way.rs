@@ -12,9 +12,12 @@
 //!   the sim refuses, leave their material: more stock, never less.
 //! - **Each setup on the way counts**, also one with no operation that can be
 //!   read. A new block ends all that was before it.
+//! - **A setup that the program enters has its block**, also when it only probes
+//!   there (#9220). The program sim starts at the first cut, so it does not read
+//!   that block.
 //!
-//! Provenance: our own design (`docs/decisions/9175-standing-stock-path.md`);
-//! no vendor material consulted.
+//! Provenance: our own design (`docs/decisions/9175-standing-stock-path.md`,
+//! `docs/decisions/9220-probed-block-standing.md`); no vendor material consulted.
 
 use flecs_ecs::prelude::{Entity, World};
 
@@ -26,7 +29,7 @@ use crate::setup_stock;
 use crate::stock::StockShape;
 use crate::stock_sim::carry::{Entry, Held, clip_to_setup_stock, entry, first_held, one_machine};
 use crate::stock_sim::route::carries_past;
-use crate::stock_sim::{Dexel, OwnBlock, Planned, SimOp, first_posed, plan_ops, stock_grid};
+use crate::stock_sim::{Cut, Dexel, OwnBlock, Planned, SimOp, cut_of, first_posed, plan_ops, stock_grid};
 
 /// The block that `setup` is planned on, seen from above, and the height over
 /// which stock on it is stock of an earlier setup. `standing` is the stock that
@@ -194,17 +197,73 @@ impl<'a> Way<'a> {
 /// `None` where no stock can stand outside the block of `setup`, or where
 /// turning made it.
 pub(super) fn uncut_where_unread(world: &World, before: &[(String, Entity)], setup: Option<&str>) -> Result<Option<Dexel>, String> {
+    walk(world, before, setup, 0)
+}
+
+/// The stock before `setup` where the program enters a setup before its first
+/// cut, as a probe does (#9220): `counted`, the stock of the program sim, does
+/// not have the block of that setup. In each other case it is `counted`.
+///
+/// # Errors
+/// A block that stands and cannot be read.
+pub(super) fn with_entered_blocks(world: &World, before: &[(String, Entity)], setup: Option<&str>, counted: Option<Dexel>) -> Result<Option<Dexel>, String> {
+    let Some(start) = entered_uncut(world, before, setup) else { return Ok(counted) };
+    Ok(walk(world, before, setup, start)?.or(counted))
+}
+
+/// The place of the setup whose block stands when the program enters a setup
+/// and cuts nothing there that the simulation counts. `None` when it cuts in the
+/// first setup that it enters on this block: the simulation starts there too.
+fn entered_uncut(world: &World, before: &[(String, Entity)], setup: Option<&str>) -> Option<usize> {
+    let names = crate::setup::names(world);
+    let index = |name: Option<String>| names.iter().position(|n| Some(n) == name.as_ref());
+    let last = index(setup.map(str::to_owned))?;
+    let new_block = |i: &usize| {
+        let (from, into) = (&names[i - 1], &names[*i]);
+        match entry(world, Some(from), Some(into)) {
+            Ok(Entry::NewBlock) => true,
+            Ok(Entry::Clip) => one_machine(world, from, into).is_err(),
+            _ => false,
+        }
+    };
+    let fresh = (1..=last).rev().find(new_block).unwrap_or(0);
+    // What a wire, a torch or a jet leaves is not judged.
+    let judged = |e: &Entity| model::operation_of(world, e).is_some_and(|op| cut_of(world, &op) != Cut::NotCounted);
+    let entered: Vec<_> = before
+        .iter()
+        .filter(|(_, e)| judged(e))
+        .filter_map(|op| Some((index(crate::program_entry::effective_setup(world, &op.1))?, op)))
+        .collect();
+    let first = entered.iter().map(|(at, _)| *at).find(|at| *at >= fresh)?;
+    // An undercut has no moves in the plan: it takes no column down.
+    let cuts = |op: &(String, Entity)| plan_ops(world, std::slice::from_ref(op)).is_ok_and(|planned| planned.iter().any(|p| !p.moves.is_empty()));
+    if entered.iter().any(|(at, op)| *at == first && cuts(op)) {
+        return None;
+    }
+    if entered.iter().any(|(at, _)| *at < fresh) {
+        return Some(fresh); // the program goes through the setup of the new block
+    }
+    // A setup that takes what the one before it leaves stands on that block.
+    let origin = index(setup_stock::effective_stock_setup(world, Some(&names[first])));
+    Some(origin.map_or(first, |at| at.clamp(fresh, first)))
+}
+
+/// The stock before `setup`, from the block of the setup at `start`.
+fn walk(world: &World, before: &[(String, Entity)], setup: Option<&str>, start: usize) -> Result<Option<Dexel>, String> {
     let names = crate::setup::names(world);
     let index = |name: Option<&str>| names.iter().position(|n| Some(n.as_str()) == name);
     let Some(last) = index(setup) else { return Ok(None) };
     let mut cuts = Vec::new();
     for op in before {
         let at = index(crate::program_entry::effective_setup(world, &op.1).as_deref()).ok_or("an operation has no setup")?;
+        if at < start {
+            continue;
+        }
         // An operation with no plan leaves its material.
         cuts.push((at, plan_ops(world, std::slice::from_ref(op)).unwrap_or_default()));
     }
     let radius = cuts.iter().flat_map(|(_, planned)| planned).map(|p| p.radius).fold(f64::INFINITY, f64::min);
-    let mut way = Way::new(world, &names, radius, 0);
+    let mut way = Way::new(world, &names, radius, start);
     for (at, planned) in &cuts {
         way.go(*at, last);
         planned.iter().for_each(|p| way.cut(p));

@@ -20,6 +20,7 @@
 //! - **The shank and the holder** may touch no column that stands.
 //! - **A setup that takes what a clipped setup leaves** is judged too, against
 //!   the block that its stock begins on ([`super::standing_way`]).
+//! - **A block that the program only probes** stands uncut (#9220).
 //! - **What cannot be read is held by name**: a tilted tool that comes to a
 //!   standing column, a rotary path below the top of the standing stock, and
 //!   standing stock that no carry can give.
@@ -35,7 +36,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::cl::{Move, MoveKind};
 use crate::model;
-use super::standing_way::{own_block, uncut_where_unread};
+use super::standing_way::{own_block, uncut_where_unread, with_entered_blocks};
 use crate::stock_sim::{Backend, Cut, Planned, Rim, RimPass, RimTool, cut_of, plan_ops};
 use camcraft_tools::holder_profile::HolderBand;
 
@@ -74,7 +75,8 @@ fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)]
         return;
     }
     let Some((first, _)) = ops.first() else { return };
-    let standing = match crate::rest::standing_stock(world, first, setup) {
+    let counted = crate::rest::standing_stock(world, first, setup);
+    let standing = match counted.and_then(|grid| with_entered_blocks(world, before, setup, grid)) {
         Ok(None) => return,
         Ok(Some(grid)) => grid,
         // The sim refuses the clip (a block from a model) or a cut before it.

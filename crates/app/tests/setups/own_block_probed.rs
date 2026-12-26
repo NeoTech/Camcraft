@@ -1,0 +1,167 @@
+//! #9220: the program probes the block of a setup and cuts nothing there. The
+//! next setup in the same hold has its own, smaller stock. The probed block
+//! stands round it at its full height, and a rapid went into it.
+//! Gate map: covers app::operation::standing_path and app::operation::standing_way.
+//! Provenance: our own blocks, our own numbers.
+
+use super::own_block_path::{OWN, TOOL, face, held, post};
+use super::{CreateOperation, CreateSetup, History, OpParams, SrcRef, add_tool, at, new_world};
+use camcraft_app::commands::{
+    ActivateSetup, AlignPartToSetup, ImportModel, RegenerateProgram, SetSetupProbeWorkOffset, SetSetupStockSource, SetSetupWorkOffset, SetStock,
+};
+use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::setup_stock::{self, StockSource};
+use camcraft_app::stock::StockShape;
+use flecs_ecs::prelude::World;
+
+const FULL: StockShape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 60.0 };
+
+/// One setup: its stock (`None`: what the setup before it leaves), the turn of
+/// the part, whether the program probes its work offset, and its Faces.
+struct Hold {
+    stock: Option<StockShape>,
+    /// Its own stock where it does not use it.
+    unused: Option<StockShape>,
+    turn: f64,
+    probed: bool,
+    faces: Vec<(&'static str, OpParams)>,
+}
+
+fn hold(stock: StockShape, probed: bool, faces: Vec<(&'static str, OpParams)>) -> Hold {
+    Hold { stock: Some(stock), unused: None, turn: 0.0, probed, faces }
+}
+
+/// The Face of the issue: it is entered at Z75, and its rapids go to Z17.
+fn low() -> Vec<(&'static str, OpParams)> {
+    vec![("Face2", face(60.0, 14.0, None))]
+}
+
+fn top_face(name: &'static str, cut_z: f64) -> Vec<(&'static str, OpParams)> {
+    vec![(name, face(25.0, cut_z, None))]
+}
+
+fn job(holds: Vec<Hold>) -> World {
+    let (world, mut h) = (new_world(), History::default());
+    // The part is under each cut; as the stock of a setup it is as high as `OWN`.
+    let as_stock = holds.iter().any(|h| matches!(h.stock, Some(StockShape::FromModel { .. })));
+    let high = if as_stock { 15.0 } else { 14.0 };
+    h.execute(&world, ImportModel::from_mesh("casting", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, high))));
+    add_tool(&world, &mut h, TOOL);
+    add_tool(&world, &mut h, "PRB-0400");
+    let names: Vec<String> = (1..=holds.len()).map(|i| format!("Setup{i}")).collect();
+    for i in 0..holds.len() {
+        let after = i.checked_sub(1).map(|p| names[p].as_str());
+        h.execute(&world, CreateSetup::new(&world, None, after).expect("setup"));
+    }
+    for (i, (hold, name)) in holds.iter().zip(&names).enumerate() {
+        if hold.turn != 0.0 {
+            h.execute(&world, AlignPartToSetup::angles(&world, name, [0.0, 0.0, hold.turn]).expect("turn"));
+        }
+        h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("active"));
+        if let Some(stock) = hold.stock.as_ref().or(hold.unused.as_ref()) {
+            h.execute(&world, SetStock::new(&world, stock.clone(), at(0.0, 0.0, 0.0)).expect("stock"));
+        }
+        let source = if hold.stock.is_some() { StockSource::Own } else { StockSource::FromPrevious };
+        if i > 0 && setup_stock::effective(&world, name) != Some(source) {
+            h.execute(&world, SetSetupStockSource::new(&world, name, source).expect("source"));
+        }
+    }
+    for (i, (hold, name)) in holds.into_iter().zip(&names).enumerate() {
+        h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("active"));
+        if hold.probed {
+            h.execute(&world, SetSetupWorkOffset::new(&world, name, Some(i + 2)).expect("work offset"));
+            h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some(name), true).expect("probe"));
+        }
+        for (op, params) in hold.faces {
+            h.execute(&world, CreateOperation::new(&world, op, TOOL, SrcRef::Stock, params).expect("face"));
+        }
+    }
+    h.execute(&world, RegenerateProgram::new(&world));
+    world
+}
+
+/// Face2 is held for a rapid at Z17 into stock that stands to `top`.
+#[track_caller]
+fn held_at(world: &World, top: &str) {
+    let held = held(world);
+    let stands = format!("rapids at Z17 into stock that the setup before leaves standing to {top} beside");
+    assert!(held.len() == 1 && held[0].contains("Face2") && held[0].contains(&stands), "{held:?}");
+}
+
+#[track_caller]
+fn posts(world: &World) {
+    assert!(held(world).is_empty(), "{:?}", held(world));
+    post(world).expect("no stock stands beside the block");
+}
+
+/// The two rows of the issue, and a block from a model.
+#[test]
+fn a_block_that_is_only_probed_holds_the_post() {
+    let round = StockShape::Cylinder { diameter: 40.0, height: 15.0 };
+    for own in [OWN, round, StockShape::FromModel { source: "casting".into() }] {
+        let world = job(vec![hold(FULL, true, Vec::new()), hold(own.clone(), false, low())]);
+        held_at(&world, "Z60");
+        let why = post(&world).expect_err("46 mm of stock stand in the way");
+        assert!(why.contains("Face2") && why.contains("Z60"), "{own:?}: {why}");
+    }
+}
+
+/// The own block is as wide as the probed one: nothing stands beside it.
+#[test]
+fn an_own_block_as_wide_as_the_probed_one_posts() {
+    let wide = StockShape::Box { dx: 60.0, dy: 60.0, dz: 15.0 };
+    for own in [FULL, wide] {
+        let cut = if own == FULL { top_face("Face2", 58.0) } else { low() };
+        posts(&job(vec![hold(FULL, true, Vec::new()), hold(own, false, cut)]));
+    }
+}
+
+/// The control: with a cut in the probed setup, the stock stands to that cut.
+#[test]
+fn a_cut_in_the_probed_setup_counts() {
+    held_at(&job(vec![hold(FULL, true, top_face("Face1", 58.0)), hold(OWN, false, low())]), "Z58");
+}
+
+/// The simulation starts at the cut in Setup2, and has no block of Setup1.
+#[test]
+fn a_cut_after_the_probed_setup_does_not_hide_its_block() {
+    // The rapid goes down 2 mm beside the own block, with a tool of 4 mm: over the
+    // block of Setup2 when that is 50 wide, and past its edge when it is 42 wide.
+    for (wide, top) in [(50.0, "Z30"), (42.0, "Z60")] {
+        let middle = StockShape::Box { dx: wide, dy: wide, dz: 30.0 };
+        held_at(&job(vec![hold(FULL, true, Vec::new()), hold(middle, false, Vec::new()), hold(OWN, false, low())]), top);
+    }
+    let inside = vec![("Inside", face(60.0, 14.5, None))];
+    let world = job(vec![hold(FULL, true, Vec::new()), hold(OWN, false, inside), hold(OWN, false, low())]);
+    let held = held(&world);
+    assert!(held.len() == 2 && held[0].contains("Inside") && held[1].contains("Face2") && held.iter().all(|p| p.contains("standing to Z60")), "{held:?}");
+}
+
+/// Setup2 is probed and stands on what Setup1 leaves, which is its whole block.
+/// Its own stock is not used, whatever its size.
+#[test]
+fn a_probed_setup_that_takes_the_stock_before_it_stands_on_that_block() {
+    for unused in [None, Some(OWN)] {
+        let second = Hold { stock: None, unused, turn: 0.0, probed: true, faces: Vec::new() };
+        held_at(&job(vec![hold(FULL, false, Vec::new()), second, hold(OWN, false, low())]), "Z60");
+    }
+}
+
+/// A turn of the part with its own stock is a new block. The probed block before
+/// it is gone, and the probed new one stands.
+#[test]
+fn a_new_block_ends_the_probed_one() {
+    let turned = |stock, probed, faces| Hold { turn: 90.0, ..hold(stock, probed, faces) };
+    posts(&job(vec![hold(FULL, true, Vec::new()), turned(OWN, false, low())]));
+    held_at(&job(vec![hold(OWN, true, Vec::new()), turned(FULL, true, Vec::new()), turned(OWN, false, low())]), "Z60");
+    // The cut of Setup1 is not in the new block, so it says nothing about it.
+    let model = StockShape::FromModel { source: "casting".into() };
+    held_at(&job(vec![hold(FULL, false, top_face("Face1", 58.0)), turned(FULL, true, Vec::new()), turned(model, false, low())]), "Z60");
+}
+
+/// Setup1 has a block and no operation: the program does not show that the block
+/// is there. That case is not decided here (#9210).
+#[test]
+fn a_block_that_the_program_never_enters_is_not_read() {
+    posts(&job(vec![hold(FULL, false, Vec::new()), hold(OWN, false, low())]));
+}
