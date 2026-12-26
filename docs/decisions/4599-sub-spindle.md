@@ -842,6 +842,11 @@ stock heights in the second stage (the parted face is known exactly).
 - **An own block after a hand-over is refused on a mill-turn.** A setup that takes a block of its own
   in the hold of the receiving setup has stock beside it that only the program sim can turn over.
   It is refused by name, also where the block covers the piece. The work goes in the receiving setup.
+- **A transfer gives only what its setup knows.** The hand-over reads the block and the operations of
+  the giving setup. When a setup before it stands in the same chuck (the same machine, work spindle
+  and part alignment) with a cut, a carried piece or another block, the giving setup's own block is
+  not all that the chuck holds: the transfer is refused by name. Dropped: a reading of that stock
+  across the clip, because a turned stock has no walk there. The work goes in one setup.
 - **Not changed:** on a mill-turn the suggested speed of a drill on the axis reads the machine's
   maximum, and the program gate then refuses it over the work spindle's own. The suggestion does not
   know if the hole is on the axis.
@@ -858,4 +863,4 @@ nothing, but a transfer in the program is a step with or without its own cut, so
 its hand-over. The path behind a hand-over has no note about a taller stated block: no cut ahead
 of the hand-over counts as air there.
 
-**Pinned by** `crates/app/tests/turning/transfer_limits.rs`.
+**Pinned by** `crates/app/tests/turning/transfer_limits.rs` and `transfer_behind.rs`.

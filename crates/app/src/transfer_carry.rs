@@ -29,7 +29,8 @@
 //! - **Refused by name:** a grip that is not a length (b2's rule); no part-off ahead of the
 //!   transfer; a part-off that keeps the piece in the main chuck; a cut that stops off the axis;
 //!   a grip longer than the kept piece, or so deep that the blade cuts beside the jaws; a giving
-//!   setup that took the piece from the setup before it; a stage 1 that may leave the piece not round, without a
+//!   setup that took the piece from the setup before it, or whose own block stands in the chuck
+//!   with the stock of a setup before it (`transfer_carry::behind`); a stage 1 that may leave the piece not round, without a
 //!   stated C phase; no chuck bound to B that turns with the part; a grip outside the jaws; a
 //!   part alignment of B that does not agree with the grip.
 //! - **A stage-1 cut is round when it turns.** An operation of A ahead of the transfer is round
@@ -50,6 +51,8 @@ use crate::operation::{OpParams, TransferOp};
 use crate::schema::{Location, Operation};
 use crate::stock_sim::{Handover, LatticeTurn};
 
+#[path = "transfer_carry_behind.rs"]
+mod behind;
 #[path = "transfer_carry_stock.rs"]
 mod stock;
 pub use stock::{Handed, carried_stock};
@@ -210,7 +213,7 @@ fn jaw_span(a: &Accessory) -> Option<(f64, f64)> {
 pub(crate) fn second_hand(world: &World, name: &str, from: &str) -> Option<String> {
     use crate::setup_stock;
     if setup_stock::effective(world, from) != Some(setup_stock::StockSource::FromPrevious) {
-        return None;
+        return behind::still_held(world, name, from);
     }
     let first = setup_stock::previous(world, from).unwrap_or_default();
     Some(format!(
