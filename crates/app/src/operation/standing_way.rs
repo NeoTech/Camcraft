@@ -137,12 +137,17 @@ struct Way<'a> {
     turned: bool,
     /// Stock can stand outside the block of a setup.
     clipped: bool,
+    /// Why the stock is not known after a hand-over between spindles (#4599).
+    handed: Option<String>,
+    /// The same, once stock of that hand-over can stand outside the block of a
+    /// setup. The hand-over is a turning operation, so `turned` is no answer here.
+    unread: Option<String>,
 }
 
 impl<'a> Way<'a> {
     fn new(world: &'a World, names: &'a [String], radius: f64, at: usize) -> Self {
         let held = first_held(world, names.get(at).map(String::as_str), radius);
-        Self { world, names, radius, at, origin: at, held, turned: false, clipped: false }
+        Self { world, names, radius, at, origin: at, held, turned: false, clipped: false, handed: None, unread: None }
     }
 
     /// Through each setup up to `to`. The clip to the block of `last` is not made:
@@ -157,6 +162,7 @@ impl<'a> Way<'a> {
             match entry(self.world, Some(from), Some(into)) {
                 Ok(Entry::Clip) if one_machine(self.world, from, into).is_ok() => {
                     self.clipped = true;
+                    self.unread = self.unread.take().or_else(|| self.handed.clone());
                     // A block that nobody set is a copy, and can be an old one.
                     if i != last && setup_stock::has_declared_stock(self.world, Some(into)) && let Ok(held) = &mut self.held {
                         // Refused, it takes nothing away.
@@ -169,7 +175,11 @@ impl<'a> Way<'a> {
                     self.held = held.and_then(|h| h.into_carried(world, Some(origin))?.carry_through(&turn)).map(Held::Carried);
                 }
                 // #4599: the part is in another spindle, and only the program sim turns its stock.
-                Ok(Entry::Transfer(_)) => self.held = Err(transfer_refusal(Some(from), Some(into))),
+                Ok(Entry::Transfer(_)) => {
+                    let why = transfer_refusal(Some(from), Some(into));
+                    self.handed = Some(why.clone());
+                    self.held = Err(why);
+                }
                 // On a different machine the setup starts on its own block (#404).
                 Ok(Entry::NewBlock | Entry::Clip) => *self = Way::new(self.world, self.names, self.radius, i),
                 Err(why) => self.held = Err(why),
@@ -212,6 +222,9 @@ pub(super) fn uncut_where_unread(world: &World, before: &[(String, Entity)], set
         planned.iter().for_each(|p| way.cut(p));
     }
     way.go(last, last);
+    if let Some(why) = way.unread.take() {
+        return Err(why);
+    }
     if way.turned || !way.clipped {
         return Ok(None);
     }

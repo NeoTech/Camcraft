@@ -13,6 +13,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::machine::{Kind, Machine};
 use crate::operation::{Family, OpParams};
+use crate::post::Css;
 use crate::schema::Operation;
 
 /// Why `id` cannot be a work-spindle id, or `None` when it can (the machine file's own rule:
@@ -55,6 +56,20 @@ pub fn narrowed<'a>(world: &World, setup: Option<&str>, machine: &'a Machine) ->
         spindle_power: power.or(machine.spindle_power),
         ..machine.clone()
     })
+}
+
+/// The constant surface speed `css` with the maximum of the work spindle that `setup` runs on
+/// folded into its rpm ceiling, where that is under the machine's own: each lathe post clamps G96
+/// to that ceiling, and only one of them reads the work spindles itself.
+#[must_use]
+pub fn css_of(world: &World, setup: Option<&str>, css: Option<Css>) -> Option<Css> {
+    let mut c = css?;
+    let machine = crate::machine::of_setup(world, setup).1;
+    let own = machine.and_then(|m| narrowed(world, setup, &m).spindle_max.filter(|v| m.spindle_max.is_none_or(|a| *v < a)));
+    if let Some(own) = own {
+        c.max_rpm = Some(c.max_rpm.map_or(own, |t| t.min(own)));
+    }
+    Some(c)
 }
 
 /// [`narrowed`] for the operation `op` alone: a milling cutter on a mill-turn and a driven tool

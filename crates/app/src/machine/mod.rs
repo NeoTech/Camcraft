@@ -323,6 +323,9 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
             .and_then(|id| machine.work_spindles.iter().find(|w| w.id == id));
         let lathe_judged = lathe_stroke::judge(&mut out, name, &op.params, &op.tool, &tool, &cache.path, machine, origin, spindle);
 
+        // #4599: on a mill-turn too, the slide gets the Z that the post mirrors.
+        let mut flip = flip;
+        flip[2] ^= spindle.is_some_and(|w| w.z_sense == Some(ZSense::Post));
         // #6981: only milling work on a mill's own slides is judged per axis.
         out.check_path_on(
             feeds_on_slides(world, &op), machine, Some(SourceLocation::Operation(name)), &cache.path,

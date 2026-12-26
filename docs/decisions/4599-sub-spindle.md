@@ -835,6 +835,16 @@ stock heights in the second stage (the parted face is known exactly).
   mill-turn counts there. The suggested data of a drill reads the work spindle on a lathe only.
 - **A section that names no spindle is held to the first one.** The Fanuc Lathe post clamps G96 to
   the maximum of that spindle, as it already did for a named one.
+- **Each lathe post clamps G96 to the maximum of the work spindle.** The application folds it into
+  the rpm ceiling of the section (`setup_spindle::css_of`), as it does for the workholding limit:
+  only the Fanuc Lathe post reads the work spindles itself.
+- **On a mill-turn too, the travel check reads the Z that the post mirrors.**
+- **An own block after a hand-over is refused on a mill-turn.** A setup that takes a block of its own
+  in the hold of the receiving setup has stock beside it that only the program sim can turn over.
+  It is refused by name, also where the block covers the piece. The work goes in the receiving setup.
+- **Not changed:** on a mill-turn the suggested speed of a drill on the axis reads the machine's
+  maximum, and the program gate then refuses it over the work spindle's own. The suggestion does not
+  know if the hole is on the axis.
 - **The sync speed has a floor too.** `min_speed` of each of the two spindles refuses it.
 - **`unload` is read at the end of the setup.** A new operation goes to the end of its setup, not
   of the program. An unload transfer in a later setup does not refuse it, and a new unload transfer

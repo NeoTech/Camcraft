@@ -54,8 +54,13 @@ fn mirror_lathe(band: (f64, f64)) -> Machine {
 /// The two-stage document on `mirror_lathe(band)`: T1 handed over in
 /// Main, F1 faced in Sub against the carried piece.
 fn mirrored_two_stage(band: (f64, f64)) -> World {
+    mirrored_on("lathe", band)
+}
+
+/// [`mirrored_two_stage`] on a machine of this kind.
+fn mirrored_on(kind: &str, band: (f64, f64)) -> World {
     use super::turning_transfer_carry::{carry_world, face_in_sub, hand_over, transfer as carry_transfer};
-    let (world, mut h) = carry_world(true, mirror_lathe(band));
+    let (world, mut h) = carry_world(true, Machine { kind: Some(kind.to_owned()), ..mirror_lathe(band) });
     hand_over(&world, &mut h, carry_transfer());
     face_in_sub(&world, &mut h).expect("F1 generates in Sub");
     world
@@ -108,4 +113,12 @@ fn the_mirror_acquits_a_stage_two_z_the_machine_frame_fits() {
     let world = mirrored_two_stage((-100.0, 40.0));
     let p = z_problems(&world);
     assert!(!p.iter().any(|l| l.starts_with("F1:")), "F1's machine-frame Z fits the band: {p:?}");
+}
+
+#[test]
+fn a_mill_turn_reads_the_mirrored_z_too() {
+    // The generic walk of a mill-turn: the same F1 leaves the band -20..100 and fits -100..40.
+    let said = |band| z_problems(&mirrored_on("mill-turn", band)).iter().any(|l| l.starts_with("F1:"));
+    assert!(said((-20.0, 100.0)), "F1 goes to machine Z -60");
+    assert!(!said((-100.0, 40.0)), "F1 stays in machine Z -60..-47");
 }

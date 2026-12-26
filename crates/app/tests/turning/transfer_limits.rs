@@ -10,11 +10,13 @@
 //! Provenance: our own tests; the fixture is that of `transfer_carry.rs`.
 //!
 //! Gate map (#4599): covers camcraft_app::machine (lathe_stroke, the spindle check),
-//! camcraft_app::setup_spindle (narrowed), camcraft_app::operation::transfer (sync speed, unload).
+//! camcraft_app::setup_spindle (narrowed), camcraft_app::operation::transfer (sync speed, unload),
+//! camcraft_app::operation::standing_path (stock after a hand-over).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::ChangeTool;
+use camcraft_app::commands::{ChangeTool, SetSetupStockSource};
 use camcraft_app::machine::AxisLimits;
+use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::tools::{catalog, Tool};
 
 use super::transfer_piece::four_setups;
@@ -176,12 +178,47 @@ fn only_an_operation_that_turns_the_work_is_held_to_the_work_spindle() {
 #[test]
 fn the_suggested_speed_of_a_drill_reads_the_spindle_that_turns() {
     // A lathe drills with the work turning; a mill-turn can drill with its own head.
-    for (kind, limit) in [("lathe", Some(1500.0)), ("mill-turn", Some(5000.0))] {
-        let machine = slow_main(kind);
-        let (world, mut h) = carry_world(true, machine.clone());
-        h.execute(&world, CreateOperation::new(&world, "F1", INSERT, SrcRef::Entity("part".into()), facing()).expect("F1"));
-        let mut op = model::operation_of(&world, &model::find_by_name(&world, "F1").expect("F1")).expect("an operation");
+    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0300").map(|(_, t)| t).expect("catalog drill");
+    let drill = Tool { tool_material: Some(camcraft_app::tools::ToolMaterial::Carbide), ..drill };
+    for (kind, limit) in [("lathe", 1500.0), ("mill-turn", 5000.0)] {
+        let (world, mut h) = carry_world(true, slow_main(kind));
+        h.execute(&world, CreateOperation::new(&world, "P1", BLADE, SrcRef::Entity("part".into()), parting()).expect("P1"));
+        let mut op = model::operation_of(&world, &model::find_by_name(&world, "P1").expect("P1")).expect("an operation");
         op.params = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Drill.ordinal());
-        assert_eq!(camcraft_app::setup_spindle::narrowed_for(&world, &op, &machine).spindle_max, limit, "{kind}");
+        let material = camcraft_app::tools::WorkMaterial::Aluminum6061;
+        let s = camcraft_app::cutting_hole::suggest(&world, &op, &drill, material).expect("a suggestion");
+        assert_eq!(s.rpm, limit, "{kind}: {:?}", s.notes);
     }
+}
+
+#[test]
+fn stock_beside_an_own_block_after_a_hand_over_is_refused_by_name() {
+    // Third takes a block of 6 x 6 of its own in the hold of Sub: the rest of the piece that T1
+    // brought stands round it, and only the program sim can say where. T1 is a turning cut, and
+    // that must not end the reading in silence.
+    let machine = Machine { kind: Some("mill-turn".to_owned()), ..slow_sub(None, None, None) };
+    let (world, mut h) = carry_world(true, machine);
+    hand_over(&world, &mut h, transfer());
+    face_in_sub(&world, &mut h).expect("F1 generates in Sub");
+    h.execute(&world, CreateSetup::new(&world, Some("Third"), None).expect("a setup"));
+    h.execute(&world, SetSetupSpindle::new(&world, "Third", Some("sub".into())).expect("its spindle"));
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Third", Some(2)).expect("its work offset"));
+    h.execute(&world, AlignPartToSetup::new(&world, "Third", Some(flip_at(END_B))).expect("the hold of Sub"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Third")).expect("activate Third"));
+    if setup_stock::effective(&world, "Third") != Some(StockSource::Own) {
+        h.execute(&world, SetSetupStockSource::new(&world, "Third", StockSource::Own).expect("its own stock"));
+    }
+    let block = camcraft_app::stock::StockShape::Box { dx: 6.0, dy: 6.0, dz: 30.0 };
+    let at = Location { pos: Point3::new(0.0, 0.0, END_B), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, block, at).expect("a block in Third"));
+    let face = OpParams::Face {
+        floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 2.0,
+        clearance_z: Height::fixed(60.0), cut_z: Height::fixed(END_B + 29.0), top_z: None, stepdown: None,
+        feed: 300.0, plunge_feed: 100.0, climb: true, picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "M3", MILL, SrcRef::Stock, face).expect("M3"));
+    h.execute(&world, GenerateOperation::new(&world, "M3").expect("M3 generates"));
+    let gate = camcraft_app::posting::verification_gate(&world);
+    let said = gate.iter().any(|p| p.contains("M3") && p.contains("beside this setup's own stock cannot be read"));
+    assert!(said, "{gate:?}");
 }

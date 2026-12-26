@@ -257,7 +257,9 @@ impl PreparedStreams {
             css: if op.spindle_rpm.is_some() {
                 None
             } else {
-                crate::setup_workholding::css_of(world, setup, crate::cutting_turn::css_of(&op.params, &tool))
+                // #4599: the maximum of the work spindle too.
+                let css = crate::setup_spindle::css_of(world, setup, crate::cutting_turn::css_of(&op.params, &tool));
+                crate::setup_workholding::css_of(world, setup, css)
             },
             coolant: op.coolant,
             after: if unit.last { self.afters.get(name).copied().unwrap_or_default() } else { Default::default() },
