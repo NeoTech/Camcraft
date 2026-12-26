@@ -49,6 +49,8 @@ pub enum GateProblemKind {
     CarriedStock,
     /// #8078: a setup on an unedited copy of a stock that is larger now.
     CopiedStock,
+    /// A setup whose stock is only proposed by the window, not stated.
+    ProposedStock,
     /// M2.3 D, #388: a machine limit that the program outruns.
     MachineLimits,
     /// #2598: a hole operation that feeds above its tool's stated feed.
@@ -65,6 +67,8 @@ pub enum GateProblemKind {
     SwingStanding,
     /// M3.2 B: a live collision with the workholding.
     Fixture,
+    /// #9034: a fixture drawn inside the part or the uncut stock of its setup.
+    FixtureInWork,
     /// #321: a carried setup's fixtures against the body it is entered with.
     CarriedFixture,
     /// #8329: a fixture modelled with a gap over the one that it stands on.
@@ -88,13 +92,13 @@ pub enum GateProblemKind {
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses (#5859 I2 pins the
     /// names and their order).
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 37] = [
         Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
         Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
-        Self::CarriedStock, Self::CopiedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
+        Self::CarriedStock, Self::CopiedStock, Self::ProposedStock, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
         Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
+        Self::Fixture, Self::FixtureInWork, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
         Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
@@ -120,6 +124,7 @@ impl GateProblemKind {
             Self::PartInSpindle => "part_in_spindle",
             Self::CarriedStock => "carried_stock",
             Self::CopiedStock => "copied_stock",
+            Self::ProposedStock => "proposed_stock",
             Self::MachineLimits => "machine_limits",
             Self::FeedRating => "feed_rating",
             Self::SyncedFeed => "synced_feed",
@@ -128,6 +133,7 @@ impl GateProblemKind {
             Self::SwingPivot => "swing_pivot",
             Self::SwingStanding => "swing_standing",
             Self::Fixture => "fixture",
+            Self::FixtureInWork => "fixture_in_work",
             Self::CarriedFixture => "carried_fixture",
             Self::FixtureStack => "fixture_stack",
             Self::Probe => "probe",
@@ -273,11 +279,13 @@ pub enum PostWarningKind {
     FixtureMeshError,
     /// A keyless drill chuck holds a tool that cuts sideways.
     DrillChuck,
+    /// #8830: a work-offset probe expects a stated stock above the stock that its setup was made from.
+    StatedStock,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::PostMismatch,
         Self::ExampleCondition,
         Self::YawBake,
@@ -286,6 +294,7 @@ impl PostWarningKind {
         Self::FixtureClearance,
         Self::FixtureMeshError,
         Self::DrillChuck,
+        Self::StatedStock,
     ];
 
     /// The stable name that a client reads (`kind`).
@@ -300,6 +309,7 @@ impl PostWarningKind {
             Self::FixtureClearance => "fixture_clearance",
             Self::FixtureMeshError => crate::fixture_carried::MESH_JUDGED_KIND,
             Self::DrillChuck => "drill_chuck",
+            Self::StatedStock => crate::setup_stock_copy::STATED_STOCK,
         }
     }
 }
@@ -308,8 +318,9 @@ impl PostWarningKind {
 /// the order that every post reports them: the post that differs from the
 /// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
 /// chip load pairs (#8143), the seats that were not checked (#8305), any
-/// fixture clearance below threshold (#7223), and the fixtures the real
-/// faces judged, named with their recorded mesh error (#8467).
+/// fixture clearance below threshold (#7223), the fixtures the real
+/// faces judged, named with their recorded mesh error (#8467), the
+/// drill chucks, and the probes on a stated stock (#8830).
 #[allow(clippy::too_many_arguments)] // one list per warning kind; the order is the order every post reports them
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
@@ -319,7 +330,7 @@ pub(super) fn posted_warnings(
     seat: Vec<String>,
     clearance: Vec<String>,
     mesh: Vec<String>,
-    chucks: Vec<String>,
+    [chucks, stated]: [Vec<String>; 2],
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -331,6 +342,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::FixtureClearance, clearance),
         (PostWarningKind::FixtureMeshError, mesh),
         (PostWarningKind::DrillChuck, chucks),
+        (PostWarningKind::StatedStock, stated),
     ];
     for (kind, texts) in parts {
         for text in texts {

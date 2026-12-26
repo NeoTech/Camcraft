@@ -92,6 +92,9 @@ mod carried_stock_depths;
 mod carried_stock_heights;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
+// #9038: the Arc transition under carried stock that no entry dives into.
+#[path = "operations/contour_carried_arc.rs"]
+mod contour_carried_arc;
 #[path = "operations/contour_entry_reach.rs"]
 mod contour_entry_reach;
 // #7276: sketch chains, open runs and an open boundary read the stock left too.
@@ -863,7 +866,7 @@ fn height_notes_only(world: &World) -> bool {
     use camcraft_app::verify::Warning;
     let tp = cache(world, "Slot1").expect("cached");
     let first_low = tp.warnings.iter().filter(|w| matches!(w, Warning::FirstTraverseLow { at: 0, fixture: false, .. })).count();
-    tp.path.notes.len() == 1 && tp.path.notes.iter().filter(|n| n.starts_with(TOP_STOCK_WARNING)).count() == 1 && first_low == 1
+    common::only_note_beside_flutes(&tp.path.notes, TOP_STOCK_WARNING) && first_low == 1
 }
 
 #[test]

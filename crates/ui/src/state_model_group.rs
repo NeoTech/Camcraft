@@ -193,6 +193,7 @@ impl State {
     }
 
     pub(crate) fn run_action_with_model_groups(&mut self, action: CommandKind) {
+        let Some(action) = self.tool_edits_first(action) else { return };
         let before_entries = self.history.done_entry_ids();
         let before_doc = self.doc_version;
         self.run_action(action);

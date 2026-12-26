@@ -25,7 +25,7 @@ impl State {
             let loss = last_part_loss(&self.world, &name);
             match DeleteEntity::unreferenced(&self.world, &name) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
+                    self.execute_delete(command);
                     done += 1;
                     if loss.is_some() {
                         lost = loss;
@@ -61,7 +61,7 @@ impl State {
         let loss = last_part_loss(&self.world, name);
         match DeleteEntity::unreferenced(&self.world, name) {
             Ok(command) => {
-                self.history.execute(&self.world, command);
+                self.execute_delete(command);
                 self.doc_version += 1;
                 *self.status = match loss {
                     Some(line) => format!("deleted {name}: {line}"),

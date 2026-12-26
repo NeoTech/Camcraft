@@ -78,7 +78,7 @@ pub(super) fn bore_entry(
     // #1559: on the first engagement and in an unopened column, the top is
     // the carried stock's where the application stated one (`entry_top`;
     // the top of the cut otherwise, as before).
-    let fresh = !s.first && !s.opened && prev_z < p.clearance_z && tz > prev_z;
+    let fresh = s.new_column(p);
     let mat_top = if s.first || prev_z >= p.clearance_z {
         p.entry_top().min(prev_z)
     } else if fresh {

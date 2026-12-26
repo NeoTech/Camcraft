@@ -34,6 +34,7 @@ mod app_bar_controls;
 mod app_bar_doc;
 mod app_bar_row;
 mod cmd;
+mod cmd_typing;
 mod gates;
 mod key_owner;
 mod menu_bar;
@@ -47,7 +48,7 @@ mod ribbon_fold;
 mod ribbon_ids;
 mod ribbon_layout;
 pub(in crate::egui_app) mod ribbon_menus;
-mod ribbon_row;
+pub(in crate::egui_app) mod ribbon_row;
 mod ribbon_search;
 mod ribbon_search_ui;
 mod ribbon_strip;
@@ -107,6 +108,7 @@ pub(super) use run::toggle_pin;
 pub(super) use row_plan::{RowFacts, left_groups, run_group};
 #[cfg(test)]
 pub(super) use key_owner::HOLDERS;
+pub(super) use key_owner::window_on_top;
 #[cfg(test)]
 pub(super) use mode_button::MODE_NAME;
 #[cfg(test)]
@@ -131,10 +133,13 @@ pub(crate) const TYPES: [&str; camcraft_app::operation::KIND_COUNT] =
 pub fn shortcuts(ui: &mut Ui, state: &mut State) {
     let typing = ui.memory(|m| m.focused().is_some());
     let held = ui.input(|i| key_owner::holds_scene_keys(i, state, typing));
+    // A number that is typed on the operation page is part of what is saved,
+    // posted or generated: these keys end the field and then run (`op_draft`).
+    let in_page = state.op_page.typing;
     let fired: Vec<Cmd> = ui.input(|i| {
         table::TABLE
             .iter()
-            .filter(|r| r.key.is_some_and(|k| k.fires(i, typing)))
+            .filter(|r| r.key.is_some_and(|k| k.fires(i, typing && !(in_page && r.cmd.ends_typing()))))
             .filter(|r| !(held && key_owner::is_scene_key(r)))
             .map(|r| r.cmd)
             .collect()

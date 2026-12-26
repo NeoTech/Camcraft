@@ -16,6 +16,8 @@ mod along_list;
 pub(in crate::operation) use along_list::reads_along;
 use swept_read::{BOX_READ_NOTE, sweep_top};
 pub use air_pass::AIR_PASS_NOTE;
+#[path = "bore_carry.rs"]
+mod bore_carry;
 use crate::links::Approach;
 use crate::machining2d::is_stand_in_dive;
 use crate::cl::{ArcPlane, Move, Toolpath};

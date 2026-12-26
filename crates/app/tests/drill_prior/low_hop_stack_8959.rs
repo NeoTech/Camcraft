@@ -89,7 +89,9 @@ fn job(stack: (f64, f64, f64), hop: Option<f64>) -> World {
     let stock = StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
     history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
     let shaped = Tool { flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("DR-0600") };
-    for (name, tool) in [("Mill", catalog_tool("EM-0600-4FL")), ("Drill", shaped)] {
+    // 30 mm of flute: the holder of the mill itself stays over the block (#9000).
+    let mill = Tool { flute_len: 30.0, shank_d: 6.0, shank_len: 30.0, ..catalog_tool("EM-0600-4FL") };
+    for (name, tool) in [("Mill", mill), ("Drill", shaped)] {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0))));

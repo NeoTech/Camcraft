@@ -45,8 +45,8 @@ together. The PR that merges second must run the probe again. The two conflict i
 `stamp_modules.rs` and `contour_avoid_ring_start.rs`, where each side adds
 lines.
 
-With no item, the link after a Perpendicular lead of 3 mm or more still cuts two
-stepdowns. That is #8870. The level arc of the Arc entry itself was #8537
+With no item, the link from the orbit to the lead-in could still cut two
+stepdowns, for each lead. That is #8870, which cuts it in steps. The level arc of the Arc entry itself was #8537
 and is not part of this change.
 
 **Saved projects.** The scoped salt `stamp_8835` takes a bore-side 2D Contour

@@ -44,6 +44,7 @@ mod chamfer_side;
 mod chamfer_wall;
 mod circular;
 mod circular_helix;
+mod thread_depth_law;
 mod thread_lead_law;
 mod thread_mill;
 mod thread_passes;
@@ -64,11 +65,13 @@ mod contour_avoid_emit;
 mod contour_avoid_open;
 mod contour_avoid_piece;
 mod contour_avoid_start;
+mod contour_avoid_stay;
 mod contour_avoid_stock;
 mod contour_avoid_whole;
 mod contour_parts;
 mod contour_region;
 mod contour_finish;
+mod contour_arc_lane;
 mod contour_auto;
 mod contour_band;
 mod contour_bore;
@@ -87,6 +90,7 @@ mod contour_dive_open;
 mod contour_entry;
 mod contour_entry_arc;
 mod contour_link;
+mod contour_new_column;
 mod contour_limit;
 mod contour_tab_hop;
 mod contour_tab_ride;
@@ -162,7 +166,7 @@ mod kernel_budget;
 mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
-pub(crate) mod ring_feed;
+pub mod ring_feed;
 mod ring_links;
 mod ring_side;
 mod pocket;
@@ -250,11 +254,13 @@ mod thread_pass_tests;
 mod thread_starts_tests;
 #[cfg(test)]
 mod thread_lead_tests;
+#[cfg(test)]
+mod thread_depth_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub(crate) use arc_side::area_left;
 pub use blend::MIN_BLEND_RADIUS;
-pub use bore::{bore, bore_started, BoreHole, BoreParams};
+pub use bore::{bore, bore_carried, bore_started,BoreHole, BoreParams};
 pub use bore_helix::{
     helical_entry_refusal, helical_pass_start_refusal, helix_leaves_core, max_helix_bore_diameter, min_helix_bore_diameter_no_center_cut, BoreStrategy,
     MAX_HELIX_ANGLE_DEG,

@@ -50,6 +50,8 @@ pub struct DeleteEntity {
     sketch: Option<crate::schema::Sketch>,
     /// #2015: a stock's workpiece material, restored with it.
     stock_material: Option<crate::tools::WorkMaterial>,
+    /// A deleted proposal is a proposal again after undo (`stock_proposal`).
+    stock_proposed: bool,
     /// An untouched datum copy must not turn into declared stock on undo.
     stock_copied: bool,
     wcs: bool,
@@ -128,6 +130,7 @@ impl DeleteEntity {
             stock: model::stock_def_of(world, &entity),
             sketch: crate::sketch::sketch_of(world, &entity),
             stock_material: crate::stock_material::of_entity(world, &entity),
+            stock_proposed: crate::stock_proposal::is_proposed(world, &entity),
             stock_copied: entity.entity_view(world).has(crate::schema::CopiedStock),
             wcs: model::is_wcs(world, &entity),
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
@@ -202,6 +205,7 @@ impl Command for DeleteEntity {
                 .entity_view(world)
                 .set(StockDef { shape: shape.clone() });
             crate::stock_material::land_entity(world, &entity, self.stock_material);
+            crate::stock_proposal::land_entity(world, &entity, self.stock_proposed);
             if self.stock_copied {
                 entity.entity_view(world).add(crate::schema::CopiedStock);
             }

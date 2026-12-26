@@ -97,6 +97,7 @@ fn properties_inner(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         .scope(|ui| {
             super::layout::field_ring::begin(ui);
             properties_body(ui, state, pal);
+            super::setup_commit::settle(ui, state, room);
             super::layout::field_ring::finish(ui);
         })
         .response;
@@ -128,11 +129,8 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         super::tool_settings::page(ui, state, n);
         return;
     }
-    let is_wcs = matches!(t, UiTarget::Wcs);
-    let is_stock = matches!(t, UiTarget::Stock);
-    let mut stock = None;
     let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
-    // The Close row (the WCS page's footer) stays fixed under the scroll:
+    // The Close row stays fixed under the scroll:
     // its measured height is kept free (UX review 4 Dec, finding 1).
     let band = if has_close { super::layout::band_reserve(ui, "properties_close", 40.0) } else { 0.0 };
     let content_height = (ui.available_height() - band).max(80.0);
@@ -149,7 +147,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 state.sync_setup_ui();
                 ui.heading("Stock");
                 ui.separator();
-                stock = super::stock_page::stock_page(ui, state);
+                super::stock_page::stock_page(ui, state);
                 setup_error(ui, state);
             }
             UiTarget::Wcs => {
@@ -202,14 +200,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     if has_close {
         let top = ui.cursor().min.y;
         ui.separator();
-        // #870, #8276: the WCS and Stock footers carry Apply / Set origin beside Close.
-        let close = if is_wcs {
-            super::wcs_footer::footer(ui, state)
-        } else if is_stock {
-            super::stock_page::footer::footer(ui, state, stock.as_ref())
-        } else {
-            ui.button("Close").clicked()
-        };
+        let close = ui.button("Close").clicked();
         super::layout::note_band(ui, "properties_close", ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
         if close {
             state.close_property_editor();
@@ -323,17 +314,9 @@ mod turn_tests {
         assert_eq!(state.tool_ui.diameter, tool.diameter);
         assert_eq!(state.tool_ui.shank_d, tool.shank_d);
         assert_eq!(state.tool_ui.holder_len, tool.holder_len);
-        // The new-tool door: "Tool2" - numbered past the one tool the
-        // document now holds, with the starter's plausible numbers, on the
-        // empty Tool target that Properties reads as the draft.
+        // The new-tool door: a draft in the tool library's editor, numbered
+        // past the one tool that the document holds.
         actions::begin_new_tool(&mut state);
-        assert_eq!(state.ui_target, UiTarget::Tool(String::new()));
-        assert!(state.new_tool_form);
-        assert_eq!(state.tool_ui.name, "Tool2");
-        assert!(!state.tool_ui.exists);
-        assert!(state.pending.is_empty());
-        // A retarget ends the draft.
-        actions::target(&mut state, UiTarget::Stock);
-        assert!(!state.new_tool_form);
+        assert!(state.library_draft_is_new() && state.pending.is_empty());
     }
 }

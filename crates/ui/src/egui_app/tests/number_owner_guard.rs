@@ -8,7 +8,6 @@ use camcraft_app::operation::KIND_COUNT;
 
 use super::*;
 use crate::egui_app::fields::owner::guard;
-use crate::state::ToolEditorTab;
 
 /// A page with one number field: whether it draws, its number, and the words
 /// that were said.
@@ -118,13 +117,7 @@ fn each_number_field_of_a_named_thing_has_an_owner() {
     check(&mut h, "the machine editor", 1);
     let mut h = setups();
     h.state_mut().state.open_tool_in_library("EM-0600-4FL");
-    for tab in [ToolEditorTab::Recipes, ToolEditorTab::Details, ToolEditorTab::Tool] {
-        if let Some(e) = h.state_mut().state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
-            e.face.tab = tab;
-        }
-        h.run_steps(4);
-        check(&mut h, &format!("the tool editor, {tab:?}"), 0);
-    }
+    h.run_steps(4);
     check(&mut h, "the tool editor", 1);
     let mut h = setups();
     command(&mut h, CommandKind::LoadBuiltinMachine("Tormach 770MX + microARC 4".into()));

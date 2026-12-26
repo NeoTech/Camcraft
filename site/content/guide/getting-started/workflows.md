@@ -17,17 +17,16 @@ repository, a small STEP model. Any STEP part of your own works the same.
 
 All recipes start the same way: **File > Import model…** to import the part, {{ <icon name="tree-stock" /> }} **Stock** to
 describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work offset, {{ <icon name="tools" /> }} **Tools** >
-**New tool…** to make the cutters
+**New...** > **New tool…** to make the cutters
 ([First run](@/guide/getting-started/first-run.md)).
 
 ## Face the stock top
 
-1. On the **Stock** page pick Box, and use **Fit to Models** so the block
-   covers the part. Fit to Models first applies the stock axis, shape,
-   place and turn that you drafted on the page, so you need not click Apply
-   before it. Each face of the box has its own allowance: give the top
-   the extra material you want faced off.
-2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
+1. The first import puts a block around the part. Check it on the **Stock**
+   page and click **Use this stock**, or change it: with **Around the
+   model** the block follows the part, and **Add top** gives the extra
+   material you want faced off. A value applies when you leave its field.
+2. Make a flat or face mill under **Tools** > **New...** > **New tool…**, larger than the
    pass width you want.
 3. Add **Face** on the **2D** tab. It cuts from the stock top down to the
    top of the part, in steps. To change this, use **Cut Z** and, under

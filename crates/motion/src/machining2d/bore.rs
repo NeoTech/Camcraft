@@ -158,7 +158,7 @@ impl BoreParams {
                 .map(|h| h.top_z)
                 .fold(f64::NEG_INFINITY, f64::max)
         {
-            return Err(GenError::Invalid("clearance plane below a hole entry".into()));
+            return Err(GenError::invalid_field("clearance plane below a hole entry", GenError::CLEARANCE_FIELD));
         }
         // The hop must clear the tops the ride crosses between holes.
         let top = self
@@ -167,7 +167,7 @@ impl BoreParams {
             .map(|h| h.top_z)
             .fold(f64::NEG_INFINITY, f64::max);
         if self.retract_z.is_some_and(|rz| rz < top) {
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
         // #4704: the one helix law, for the entry too (it read only the
@@ -258,6 +258,13 @@ pub fn bore(p: &BoreParams) -> Result<Toolpath, GenError> {
 /// for byte; `Outside` cuts each level's wall ring first and walks in;
 /// `Inside` is the centre-out order (the disk has no inner wall).
 pub fn bore_started(p: &BoreParams, pass_start: PassStart) -> Result<Toolpath, GenError> {
+    bore_carried(p, pass_start, &[])
+}
+
+/// [`bore_started`] with the stock that stands over each hole (#9019, by
+/// hole index). Over the mouth it is the top that a rings hole's first
+/// entry starts above; the cut levels do not move. A helix ignores it.
+pub fn bore_carried(p: &BoreParams, pass_start: PassStart, over: &[Option<f64>]) -> Result<Toolpath, GenError> {
     p.validate()?;
     if let Some(why) = bore_helix::helical_pass_start_refusal(p.strategy, pass_start) {
         return Err(GenError::Invalid(why));
@@ -279,7 +286,7 @@ pub fn bore_started(p: &BoreParams, pass_start: PassStart) -> Result<Toolpath, G
         b.note(note);
     }
 
-    for h in &p.holes {
+    for (at, h) in p.holes.iter().enumerate() {
         let rc = h.radius - (r + p.stock_to_leave);
         // Air below the floor for a through hole; the cycles' exit
         // allowance, in the ride's own words.
@@ -366,10 +373,8 @@ pub fn bore_started(p: &BoreParams, pass_start: PassStart) -> Result<Toolpath, G
         if p.entry != Entry3D::Plunge {
             hole = hole.with_zig_legs(crate::links::MAX_BORE_ZIG_LEGS);
         }
-        if h.top_z.is_finite() {
-            hole.top_z = h.top_z.min(hole.clearance_z);
-        }
-        let hole = hole.with_ring_links(Some(ring_links));
+        let over = over.get(at).copied().flatten().filter(|z| z.is_finite());
+        let hole = hole.with_top(over.map_or(h.top_z, |z| z.max(h.top_z))).with_ring_links(Some(ring_links));
 
         // The cross between holes is `run_level_walks`' own first-entry
         // law: it lifts to clearance, positions over the dive point,
