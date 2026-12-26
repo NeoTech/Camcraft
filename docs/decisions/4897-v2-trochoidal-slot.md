@@ -18,15 +18,14 @@
   returns on the floor. `lifted_cut` proves that each lifted return is in air.
 - **The moves are the judge.** The kernel calls its plan incomplete, because
   it proves no floor. So the module reads its own moves: the largest contact
-  angle on a stock (`quality::measure`), no move past the walls, no plunge
+  angle (read by geometry since #8837), no move past the walls, no plunge
   into material, and nothing left of the slot after the area that the feeds
   sweep (0.005 mm of tolerance). A plan that fails one of them is refused.
 - **The engagement limit holds for each cut after the entry**, read on the
   whole path with all levels (pre-read of #8805). The entry is the helix and
   the flat circle that closes it: they cut into solid material, where no
-  limit of the side contact can hold. The meter also counts each later cut
-  inside the circle of the helix as entry, and that circle is nearly as wide
-  as a narrow slot, so the module reads those cuts itself.
+  limit of the side contact can hold. Each later cut inside the circle of the
+  helix is read too: that circle is nearly as wide as a narrow slot.
 - **The forward step is the most that the planner may use**, as on the old
   planner. It is made 0.8 times smaller, at most 8 plans, until the angle is
   at most the engagement limit. A note names the smaller step.
@@ -46,6 +45,13 @@ each step that is tried. A slot with more levels is measured one more time as a
 whole: 32 s for 100 mm and three levels, 5 times the old planner. The move from the opening to the first stroke has the largest
 angle, so it sets the step of the whole slot: 0.77 mm where the user allows
 1.2 mm on a 12 mm slot.
+
+A smaller step does not always lower the angle: on a slot of 9.5 mm it is 72
+degrees at a step of 0.256 mm, 73 at 0.205 and 62 at 0.164. So the search reads
+each step down to its bounds (12 plans, 400 strokes), and a refusal names the
+least angle that was read. On slots of 8 to 24 mm the least angle was 58.5 to
+62.5 degrees, at steps of 0.08 to 0.13 mm (pre-read of #8936). The old planner
+plans some slots with a smaller limit.
 
 **Dropped:** a start at the middle (two chains, and a lift that no stage
 proves); strokes with stock left for the lap (the strokes then left pieces of
