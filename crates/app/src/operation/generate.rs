@@ -3317,7 +3317,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         OpParams::Trace { stepdown, feed, plunge_feed, climb, picks, .. }
         | OpParams::Engrave { stepdown, feed, plunge_feed, climb, picks, .. } => {
             let (top_z, bottom_z) = (req_z(hl.top, "Top of Part Z")?, req_z(hl.bottom, "Bottom of Part Z")?);
-            let trace = TraceParams {
+            let mut trace = TraceParams {
                 clearance_z: hl.clearance,
                 retract_z: hl.retract,
                 top_z,
@@ -3329,7 +3329,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 climb: *climb,
                 stock_top: lk.approach.stock_top,
             };
-            if let Some(strokes) = &sketch_mark {
+            // #9149, #6555 (S2): the ladder reads the stock at the start where the
+            // plan goes, so a Top on what an earlier op faced is no level.
+            let (mut lv, raw) = (Vec::new(), trace.stock_top);
+            let (region, mut path) = if let Some(strokes) = &sketch_mark {
                 // #3325: a pick re-seats a closed loop; a sketch stroke is
                 // not one, so the pick is refused by name, never dropped.
                 if !picks.is_empty() {
@@ -3341,26 +3344,32 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // #1869 with #3349: the strokes are not loops, so no
                 // keep-out is planned into them. A "Do not touch" spec
                 // judges them after fixture routing (`protect_path`).
-                (Region::empty(), strokes.trace(&trace, lk)?)
+                let first = strokes.trace(&trace, lk)?;
+                let again = ls.reread(&mut verify_prior, &mut lv, raw, &first, |st, _| { trace.stock_top = st; strokes.trace(&trace, lk) }, |p| p)?;
+                (Region::empty(), again.unwrap_or(first))
             } else {
                 let region = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
                 // #3349: Engrave plans each level clear of "Do not touch".
                 // #3325: Trace/Engrave loops without keep-out route through
                 // `trace_picked` (1.5x tool diameter reach); keep-out Engrave
                 // refuses a pick by name until `trace_avoid` supports picks.
-                let path = match (&avoid_spec, &params) {
+                let cut = |trace: &TraceParams| match (&avoid_spec, &params) {
                     (Some(spec), OpParams::Engrave { .. }) if !spec.is_empty() => {
                         if !picks.is_empty() {
                             return Err(GenError::Invalid(
                                 "Engrave: a start or exit point is not taken with 'Do not touch' yet - clear the point or the keep-out".into(),
                             ));
                         }
-                        machining2d::trace_avoid(&region, &trace, spec)?
+                        machining2d::trace_avoid(&region, trace, spec)
                     }
-                    _ => machining2d::trace_picked(&region, &trace, picks, d * 1.5)?,
+                    _ => machining2d::trace_picked(&region, trace, picks, d * 1.5),
                 };
-                (region, path)
-            }
+                let first = cut(&trace)?;
+                let again = ls.reread(&mut verify_prior, &mut lv, raw, &first, |st, _| { trace.stock_top = st; cut(&trace) }, |p| p)?;
+                (region, again.unwrap_or(first))
+            };
+            path.notes.extend(lv);
+            (region, path)
         }
         // V-carve (#1443): the picked closed region, carved by the
         // cone to the depth its width allows. The tool doors stand in
