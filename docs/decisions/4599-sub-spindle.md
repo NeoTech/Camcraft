@@ -854,6 +854,8 @@ stock heights in the second stage (the parted face is known exactly).
   mill-turn, for the same reason: no walk of the stock goes past the other spindle. A probe counts
   as milled there. A setup with turning operations only is not held: no check of the stock beside a
   block judges turning. The way out is to put the work in the earlier setup.
+- **The probe of a work offset on such a return is refused also for a cut in the same block**, when it
+  is made and at each post: it would look for the face of the uncut bar, and set a wrong zero.
 - **Not changed:** on a mill-turn the suggested speed of a drill on the axis reads the machine's
   maximum, and the program gate then refuses it over the work spindle's own. The suggestion does not
   know if the hole is on the axis.

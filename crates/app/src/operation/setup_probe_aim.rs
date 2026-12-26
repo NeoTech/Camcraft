@@ -28,6 +28,9 @@ pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, 
     // #4599: a transfer hands over a piece that is cut off the bar. Its height is
     // not that of the bar, and the grid here cannot read it.
     let to = crate::setup::effective(world, setup);
+    if let Some(why) = to.as_deref().and_then(|to| crate::transfer_carry::returned_to(world, to, true)) {
+        return Err(refuse(format!("the height of the stock for 'Probe work offset' is not known: {why}")));
+    }
     let from = to.as_deref().and_then(|to| crate::setup_stock::previous(world, to));
     if let Ok(Entry::Transfer(_)) = entry(world, from.as_deref(), to.as_deref()) {
         return Err(refuse(transfer_refusal(from.as_deref(), to.as_deref())));

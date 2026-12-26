@@ -9,10 +9,10 @@
 //! Provenance: our own tests; the fixture is that of `transfer_carry.rs`.
 //!
 //! Gate map (#4599): covers camcraft_app::transfer_carry (behind), camcraft_app::operation::standing_path
-//! (a return to a chuck).
+//! (a return to a chuck), camcraft_app::operation::job (setup_probe_aim).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::{SetSetupStockSource, operation::ReorderSetup};
+use camcraft_app::commands::{AddTool, SetSetupProbeWorkOffset, SetSetupStockSource, operation::ReorderSetup};
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 
@@ -182,4 +182,62 @@ fn a_milled_setup_that_comes_back_to_a_larger_bar_is_refused_and_a_turned_one_is
     assert!(said.len() == 1 && said[0].contains("M3") && said[0].contains("in setup 'Main'"), "{said:?}");
     let said = back_to_main(parting(), BLADE);
     assert!(said.is_empty(), "{said:?}");
+}
+
+/// Main with the bar, and Back on the chuck of Main with the same bar, on a mill-turn with a probe.
+fn back_with_a_probe(work: &dyn Fn(&World, &mut History)) -> (World, History) {
+    let (world, mut h) = carry_world(true, Machine { kind: Some("mill-turn".to_owned()), ..sub_lathe() });
+    let probe = camcraft_app::tools::catalog().into_iter().find(|(_, t)| t.kind == camcraft_app::tools::ToolKind::Probe);
+    h.execute(&world, AddTool::new(&world, "PROBE-6", probe.expect("a catalog probe").1).expect("probe"));
+    work(&world, &mut h);
+    h.execute(&world, CreateSetup::new(&world, Some("Back"), None).expect("a setup"));
+    h.execute(&world, SetSetupSpindle::new(&world, "Back", Some("main".into())).expect("its spindle"));
+    if setup_stock::effective(&world, "Back") != Some(StockSource::Own) {
+        h.execute(&world, SetSetupStockSource::new(&world, "Back", StockSource::Own).expect("its own stock"));
+    }
+    h.execute(&world, ActivateSetup::new(&world, Some("Back")).expect("activate Back"));
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.0, height: 44.0 }, at).expect("the same bar"));
+    (world, h)
+}
+
+/// The probe of Back: made and generated, or its refusal.
+fn probe(world: &World, h: &mut History) -> Result<(), String> {
+    let on = SetSetupProbeWorkOffset::new(world, Some("Back"), true).map_err(|e| e.to_string())?;
+    h.execute(world, on);
+    let run = GenerateOperation::new(world, "ProbeWCS1").map_err(|e| e.to_string())?;
+    h.execute(world, run);
+    Ok(())
+}
+
+const UNKNOWN: &str = "the height of the stock for 'Probe work offset' is not known";
+
+/// The bar was parted or cut before the program went to Sub: its face is not where Back has it.
+#[test]
+fn a_probe_that_comes_back_to_a_cut_bar_is_refused_when_it_is_made() {
+    let gives = |world: &World, h: &mut History| {
+        hand_over(world, h, transfer());
+        face_in_sub(world, h).expect("F1 generates in Sub");
+    };
+    let cuts = |world: &World, h: &mut History| {
+        h.execute(world, CreateOperation::new(world, "P0", BLADE, SrcRef::Entity("part".into()), parting()).expect("P0"));
+        h.execute(world, GenerateOperation::new(world, "P0").expect("P0 generates"));
+    };
+    for work in [&gives as &dyn Fn(&World, &mut History), &cuts] {
+        let (world, mut h) = back_with_a_probe(work);
+        let said = probe(&world, &mut h);
+        assert!(said.as_ref().is_err_and(|e| e.contains(UNKNOWN) && e.contains("setup 'Main'")), "{said:?}");
+    }
+}
+
+/// The control is the uncut bar. Then a cut comes into Main, and the kept probe holds the post.
+#[test]
+fn a_probe_that_is_older_than_the_cut_holds_the_post() {
+    let (world, mut h) = back_with_a_probe(&|_, _| {});
+    probe(&world, &mut h).expect("the bar is not cut");
+    let said = |world: &World| camcraft_app::posting::verification_gate(world).iter().filter(|p| p.contains(UNKNOWN)).count();
+    assert_eq!(said(&world), 0);
+    h.execute(&world, ActivateSetup::new(&world, Some("Main")).expect("activate Main"));
+    h.execute(&world, CreateOperation::new(&world, "P0", BLADE, SrcRef::Entity("part".into()), parting()).expect("P0"));
+    assert_eq!(said(&world), 1, "{:?}", camcraft_app::posting::verification_gate(&world));
 }

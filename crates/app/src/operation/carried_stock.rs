@@ -342,5 +342,7 @@ pub fn carried_problems(world: &World) -> Vec<String> {
         })
         // #9140: a block that a setup between declares, and that is not carried on.
         .chain(crate::setup_stock_between::program_problems(world))
+        // #4599: a probe that comes back to a chuck with a cut or another workpiece in it.
+        .chain(crate::transfer_carry::probe_problems(world))
         .collect()
 }

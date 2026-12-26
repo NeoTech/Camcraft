@@ -75,7 +75,7 @@ fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)]
     }
     let Some((first, _)) = ops.first() else { return };
     if let Some((name, _)) = ops.iter().find(|op| judged(world, op))
-        && let Some(why) = setup.and_then(|s| crate::transfer_carry::returned_to(world, s))
+        && let Some(why) = setup.and_then(|s| crate::transfer_carry::returned_to(world, s, false))
     {
         out.push(format!("operation {name}: the stock beside this setup's own stock cannot be read: {why}"));
         return;
