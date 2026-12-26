@@ -7,12 +7,13 @@
 use super::own_block_path::{OWN, TOOL, face, held, post};
 use super::{CreateOperation, CreateSetup, History, OpParams, SrcRef, add_tool, at, new_world};
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, ImportModel, RegenerateProgram, SetSetupMachine, SetSetupProbeWorkOffset, SetSetupStockSource,
-    SetSetupWorkOffset, SetStock,
+    ActivateSetup, AddTool, AlignPartToSetup, CreatePatternFolder, ImportModel, RegenerateProgram, SetPatternInstanceEnabled, SetSetupMachine,
+    SetSetupProbeWorkOffset, SetSetupStockSource, SetSetupWorkOffset, SetStock,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, SlotUndercutOp};
+use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::ToolKind;
@@ -163,6 +164,23 @@ fn a_larger_block_after_the_probed_one_stands() {
     assert!(held[1].contains("Face2") && held[1].contains("standing to Z38"), "{held:?}");
 }
 
+/// A cut in a pattern folder with copy 1 off is made at copy 2 only. The simulation
+/// does not count it, so the probed block stands uncut in the check.
+#[test]
+fn a_cut_at_another_copy_only_does_not_hide_the_probed_block() {
+    for (off, top) in [(Some(1), "Z60"), (None, "Z58")] {
+        let world = job(vec![hold(FULL, true, top_face("Face1", 58.0)), hold(OWN, false, low())]);
+        let mut h = History::default();
+        let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 8.0 };
+        h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Face1".to_owned()]).expect("folder"));
+        if let Some(n) = off {
+            h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", n, false).expect("copy off"));
+        }
+        h.execute(&world, RegenerateProgram::new(&world));
+        held_at(&world, top);
+    }
+}
+
 /// An undercut takes no column down, and the simulation starts after it.
 #[test]
 fn a_block_with_only_an_undercut_stands_uncut() {
@@ -190,14 +208,16 @@ fn a_probed_block_does_not_go_to_another_machine() {
 }
 
 /// Setup2 is probed on its own stock, which nobody set: it is a copy of the stock
-/// that Setup1 had before. No block of that size was there.
-#[test]
-fn an_old_copy_of_a_stock_is_no_block() {
-    let world = job(vec![hold(FULL, true, Vec::new())]);
+/// of Setup1, which is `FULL` then. Setup1 is probed or not entered at all, and
+/// `later` is its stock after the copy. Setup3 has the Face of the issue.
+fn copied_stock(first_probed: bool, later: Option<StockShape>) -> World {
+    let world = job(vec![hold(FULL, first_probed, Vec::new())]);
     let mut h = History::default();
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("setup"));
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("active"));
-    h.execute(&world, SetStock::new(&world, OWN, at(0.0, 0.0, 0.0)).expect("stock"));
+    if let Some(stock) = later {
+        h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("active"));
+        h.execute(&world, SetStock::new(&world, stock, at(0.0, 0.0, 0.0)).expect("stock"));
+    }
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("setup"));
     for name in ["Setup2", "Setup3"] {
         if setup_stock::effective(&world, name) != Some(StockSource::Own) {
@@ -213,9 +233,22 @@ fn an_old_copy_of_a_stock_is_no_block() {
     h.execute(&world, RegenerateProgram::new(&world));
     assert!(!setup_stock::has_declared_stock(&world, Some("Setup2")), "Setup2 has a copy");
     let copy = camcraft_app::model::stock_world_aabb_for(&world, Some("Setup2")).expect("a stock");
-    assert!(copy.max.z > 59.0, "the copy is the old block: {copy:?}");
+    assert!(copy.max.z > 59.0, "the copy is the first block: {copy:?}");
+    world
+}
+
+/// No block of the size of the copy was there.
+#[test]
+fn an_old_copy_of_a_stock_is_no_block() {
+    let world = copied_stock(true, Some(OWN));
     // The probe itself is refused by name: it expects the top of the old copy.
     assert!(held(&world).is_empty(), "{:?}", held(&world));
+}
+
+/// The first setup that the program enters stands on its copy: no block is before it.
+#[test]
+fn a_copy_of_a_stock_is_the_block_of_the_first_probed_setup() {
+    held_at(&copied_stock(false, None), "Z60");
 }
 
 /// Setup2 is probed and stands on what Setup1 leaves, which is its whole block.

@@ -245,8 +245,10 @@ fn entered_uncut(world: &World, before: &[(String, Entity)], setup: Option<&str>
         .filter_map(|op| Some((index(crate::program_entry::effective_setup(world, &op.1))?, op)))
         .filter(|(at, _)| *at >= fresh)
         .collect();
-    // An undercut has no moves in the plan: it takes no column down.
-    let cuts = |op: &(String, Entity)| plan_ops(world, std::slice::from_ref(op)).is_ok_and(|planned| planned.iter().any(|p| !p.moves.is_empty()));
+    // An undercut has no moves in the plan: it takes no column down. What a pattern
+    // folder cuts at its other copies only is no cut for the simulation (#9101).
+    let off = crate::pattern_folder::off_their_place(world, None);
+    let cuts = |op: &(String, Entity)| !off.contains(&op.0) && plan_ops(world, std::slice::from_ref(op)).is_ok_and(|planned| planned.iter().any(|p| !p.moves.is_empty()));
     let first_cut = entered.iter().find(|(_, op)| cuts(op)).map_or(last, |(at, _)| *at);
     let mut out: Vec<usize> = Vec::new();
     for (at, _) in entered.iter().take_while(|(at, _)| *at < first_cut) {
@@ -266,10 +268,12 @@ fn walk(world: &World, before: &[(String, Entity)], setup: Option<&str>, start: 
     let names = crate::setup::names(world);
     let index = |name: Option<&str>| names.iter().position(|n| Some(n.as_str()) == name);
     let Some(last) = index(setup) else { return Ok(None) };
+    // Their moves are at copy 1, where the program does not cut (#9101).
+    let off = crate::pattern_folder::off_their_place(world, None);
     let mut cuts = Vec::new();
     for op in before {
         let at = index(crate::program_entry::effective_setup(world, &op.1).as_deref()).ok_or("an operation has no setup")?;
-        if at < start {
+        if at < start || off.contains(&op.0) {
             continue;
         }
         // An operation with no plan leaves its material.
