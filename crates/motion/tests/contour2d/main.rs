@@ -10,6 +10,7 @@ mod arc_turn_kinds;
 mod arcs;
 mod climb_direction;
 mod contour_arc_lead_ramp;
+mod contour_arc_not_centre;
 mod contour_auto_side;
 mod contour_blend_arc;
 mod contour_blend_pair;
