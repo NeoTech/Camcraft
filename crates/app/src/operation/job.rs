@@ -65,6 +65,8 @@ pub struct GenJob {
     pub(super) analytic_stock: bool,
     /// #1091 review: the stock's mesh fidelity is known (`model_fidelity::stock_fidelity_known`).
     pub(super) stock_fidelity_known: bool,
+    /// #9001: the excess of the holder law, without the mark of an unknown chord (`material::judged_excess`).
+    pub(super) stack_excess: f64,
     pub(super) section_z: Option<Result<f64, GenError>>,
     pub(super) picked_region: Option<Result<Region, GenError>>,
     pub(super) contour_sel:
@@ -191,6 +193,8 @@ pub struct GenJob {
     /// #8825: the stock bottom of a Face could not be read
     /// (`face_job::entered_bounds`), said on the path.
     pub(super) floor_note: Option<String>,
+    /// #9073: the declared stock is taller than the carried one, said on the path.
+    pub(super) over_note: Option<String>,
     /// #532: the machine condition a wire EDM kind cuts with (its wire
     /// and gap); `None` for every kind that mounts a library tool.
     pub(super) wire: Option<(super::wire_op::WireCondition, Option<super::wire_op::WireCondition>)>,
@@ -477,7 +481,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let facets = if matches!(op.src, SrcRef::Stock) { &material.facets[..] } else { stock_facets.as_deref().unwrap_or(&[]) };
     let face_stock = super::face_job::FaceStock { facets, aabb: stock_aabb, entered };
     super::face_job::floor_refusal(world, &op.params, &hs, &face_stock, frame.as_ref())?;
-    let carried_overhang = carried.overhang;
+    let (carried_overhang, over_note) = (carried.overhang, carried.over_note);
     let prior_staged = match &op.params {
         OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. } => {
             // The mask the rest laws stand on: its world reads NOW, on
@@ -636,6 +640,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_cover_carried,
         analytic_stock,
         stock_fidelity_known:crate::model_fidelity::stock_fidelity_known(world, setup),
+        stack_excess: super::material::judged_excess(world, setup, &op.src),
         section_z,
         picked_region,
         contour_sel,
@@ -680,7 +685,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         post_order: super::first_traverse_posed::post_order(world, setup, &op.params),
         posed_turn_refusal: super::first_traverse_posed::chain_read_refusal(world, setup, &op.params),
         carried_overhang,
-        floor_note,
+        floor_note, over_note,
         wire, wire_ruled, wire_sketch,
         sinker_gap,
         has_marking_head: crate::machine::of_setup(world, setup).1.map(|m| m.marking_head.is_some()),
