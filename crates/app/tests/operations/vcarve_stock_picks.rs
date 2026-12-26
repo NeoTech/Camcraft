@@ -27,8 +27,12 @@ pub(super) fn stock_name(world: &World) -> String {
 
 /// The flat face of the stock at the height `rank`: 0 is the highest.
 pub(super) fn stock_face(world: &World, rank: usize) -> GeoSel {
-    let entity = stock_name(world);
-    let e = model::find_by_name(world, &entity).expect("stock");
+    flat_face(world, stock_name(world), rank)
+}
+
+/// The same for the model or the stock `entity`.
+pub(super) fn flat_face(world: &World, entity: String, rank: usize) -> GeoSel {
+    let e = model::find_by_name(world, &entity).expect("the entity");
     let f = model::features_of(world, &e).expect("features");
     let mut flat: Vec<(f64, _)> =
         f.faces.iter().filter(|f| f.normal[2].abs() > 0.999).map(|f| (f.offset * f.normal[2], f.id)).collect();
@@ -82,11 +86,23 @@ fn a_pick_of_the_stock_top_over_an_engraved_block_is_refused() {
 #[test]
 fn a_pick_of_the_stock_top_over_a_sloped_or_a_round_top_is_refused() {
     let slope = 0.5_f64.to_radians().tan();
-    for (part, tag) in [(lowered(grid(L, 9.8, 10.0), |x| x * slope), "pick-slope"), (bar(35), "pick-bar"), (bar(36), "pick-ridge")] {
+    // Steep walls count too when the area covers land: here those of a hole
+    // through the part, which is no engraving.
+    let through = with_draft(grid(&[(2, 2)], -10.0, 10.0), -10.0, 1.0);
+    let sloped = lowered(grid(L, 9.8, 10.0), |x| x * slope);
+    for (part, tag) in [(sloped, "pick-slope"), (bar(35), "pick-bar"), (bar(36), "pick-ridge"), (through, "pick-through")] {
         let (world, h) = job(part);
         let top = top_face(&world);
         refused_in(&world, h, top, carve(true, false), "a sloped or a round face", tag);
     }
+    // The sloped ground round a raised letter: the letter is the island, so the
+    // area covers no land at Top, and the ground is in no hole of the part.
+    let t = |p: Point3| if p.z > 0.0 && p.z < 9.9 { Point3::new(p.x, p.y, p.z - p.x * slope) } else { p };
+    let ground = grid(L, 10.0, 9.8).into_iter().map(|q| Triangle::new(t(q.a), t(q.b), t(q.c))).collect();
+    let (world, h) = job(ground);
+    let mut picks = letter_rim(&world, "part", 10.0);
+    picks.push(stock_face(&world, 0));
+    refused_in(&world, h, SrcRef::Selection(picks), carve_from(10.0, 9.0), "a sloped or a round face", "pick-ground");
 }
 
 #[test]
@@ -179,6 +195,47 @@ fn a_picked_pocket_mouth_with_a_flat_or_a_sloped_finished_floor_is_refused() {
         let mouth = SrcRef::Selection(letter_rim(&world, &stock_name(&world), 10.0));
         refused_in(&world, h, mouth, carve_from(10.0, 9.5), words, tag);
     }
+}
+
+/// `part` as the model 'second', 60 mm along X: beside the stock of [`job`].
+pub(super) fn second(world: &World, h: &mut History, part: Vec<Triangle>) {
+    h.execute(world, ImportModel::from_mesh("second", Mesh::from_facets(part)));
+    let to = Location { pos: Point3::new(60.0, 0.0, 0.0), ..Location::default() };
+    h.execute(world, MoveModel::new(world, "second", to).expect("move"));
+}
+
+/// The picks can reach a part that the stock does not hold: one pick is on the
+/// stock, and one is on the land of an engraved block beside it.
+#[test]
+fn a_picked_engraved_part_beside_the_stock_is_refused() {
+    let (world, mut h) = job(grid(&[], 10.0, 10.0));
+    second(&world, &mut h, grid(L, 9.8, 10.0));
+    let picks = vec![stock_face(&world, 0), flat_face(&world, "second".into(), 0)];
+    refused_in(&world, h, SrcRef::Selection(picks), carve(true, false), "the part 'second' stands beside it", "beside");
+    // Not picked, it is not in the carve.
+    let (world, mut h) = job(grid(&[], 10.0, 10.0));
+    second(&world, &mut h, grid(L, 9.8, 10.0));
+    let top = top_face(&world);
+    posts(&world, &mut h, top, carve(true, false), "beside-not-picked");
+}
+
+/// One carve of two engravings with draft, each in its own part: the recess of
+/// a part is read for that part only.
+#[test]
+fn the_picked_engravings_with_draft_of_two_parts_carve() {
+    let part = || with_draft(grid(&[(2, 2)], 9.8, 10.0), 9.8, 0.2);
+    let (world, mut h) = copy_job(part());
+    second(&world, &mut h, part());
+    let mut picks = letter_rim(&world, &stock_name(&world), 10.0);
+    picks.extend(letter_rim(&world, "second", 10.0));
+    h.execute(&world, CreateOperation::new(&world, "V", VBIT, SrcRef::Selection(picks), carve(true, false)).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "V").expect("it carves"));
+    let tp = model::toolpath_of(&world, &model::find_by_name(&world, "V").expect("op")).expect("a path");
+    for x in [18.0, 78.0] {
+        let cuts = tp.path.moves.iter().filter(|m| m.to.z < 9.999 && (x..=x + 4.0).contains(&m.to.x)).count();
+        assert!(cuts > 5, "the engraving at X {x} is carved: {cuts} cuts");
+    }
+    assert!(tp.path.moves.iter().all(|m| m.to.z >= 9.999 || [18.0, 78.0].iter().any(|x| (*x..=x + 4.0).contains(&m.to.x))));
 }
 
 /// The picked edges carve down to the floor of the engraving, and not through

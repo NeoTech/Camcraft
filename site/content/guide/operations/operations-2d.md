@@ -1465,7 +1465,8 @@ above Bottom. The message names the part. To carve only the stock above the
 part, set Bottom above the part.
 
 A pick on the stock, for example its top face, follows the same rule when the
-picked area covers the top face of such a part. The edges of the engraving, and
+picked area covers the top face of such a part, also of a picked part beside
+the stock. The edges of the engraving, and
 the ground round raised letters, are carved. Set Bottom to the floor of the
 engraving, or to the ground: a deeper Bottom is refused.
 

@@ -12,7 +12,7 @@
 use camcraft_app::geometry::cube;
 use camcraft_app::mesh_solids;
 
-use super::super::vcarve_stock_picks::{copy_job, posts, stock_face, stock_name, top_face};
+use super::super::vcarve_stock_picks::{copy_job, flat_face, posts, second, stock_face, stock_name, top_face};
 use super::*;
 
 const BOTH_WAYS: &str = "a body with facets that are wound both ways";
@@ -199,4 +199,19 @@ fn a_pick_of_the_stock_top_judges_only_the_solids_that_it_reaches() {
     let (world, mut h) = job_of_solids(grid(&[], 10.0, 10.0), at_one_edge());
     let top = top_face(&world);
     posts(&world, &mut h, top, carve(true, false), "pick-solids");
+}
+
+/// One pick is on the stock, and one on the land of a part beside it. That part
+/// is judged too, and not when it is not picked.
+#[test]
+fn a_picked_part_beside_the_stock_with_an_inward_floor_is_refused() {
+    let part = || inward(grid(L, 9.8, 10.0), &[9.8]);
+    let (world, mut h) = job(grid(&[], 10.0, 10.0));
+    second(&world, &mut h, part());
+    let picks = vec![stock_face(&world, 0), flat_face(&world, "second".into(), 0)];
+    refused_in(&world, h, SrcRef::Selection(picks), carve(true, false), BOTH_WAYS, "inward-beside");
+    let (world, mut h) = job(grid(&[], 10.0, 10.0));
+    second(&world, &mut h, part());
+    let top = top_face(&world);
+    posts(&world, &mut h, top, carve(true, false), "inward-beside-not-picked");
 }

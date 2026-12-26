@@ -12,16 +12,16 @@
 //! Bottom that does not tell it is refused last (#9200, `vcarve_winding`).
 //!
 //! A part that the carve cannot touch is not read: it is under Bottom, or
-//! beside the stock. A part that lies under Top, and above Bottom, is read at
+//! beside the stock (with picks: beside the area that they enclose). A part that lies under Top, and above Bottom, is read at
 //! its own top.
 //!
 //! Picks on the stock (#9193), for example its top face, carve only the area
 //! that they enclose. When that area covers land of the part, the same rules
 //! hold. A flat floor in the area that is under Top and above Bottom is a
 //! finished face that the carve goes through, so it is refused: Bottom at that
-//! floor carves. When the area lies in a recess
-//! of the part (the edges of the engraving), a steep face in it is a wall of
-//! the engraving, and it is carved. A flatter one is a finished floor. No rule
+//! floor carves. When the area covers no land of the part, a steep face in a
+//! recess of that part (the edges of the engraving) is a wall of the
+//! engraving, and it is carved. A flatter one is a finished floor. No rule
 //! for such an area reads which side is outside, so #9200 does not judge it.
 //!
 //! Provenance: our own glue over `machining2d::carving_shape` (its head names
@@ -144,8 +144,14 @@ fn judge(
         let Some(facets) = setup_align::facets_in(world, &e, setup).map(local) else { continue };
         let Some(own) = span(&facets) else { continue };
         let under = bottom.is_some_and(|b| own.1[2] <= b + TOUCH);
-        let beside = stock.is_some_and(|s| (0..2).any(|i| own.1[i] <= s.0[i] || own.0[i] >= s.1[i]));
-        if under || beside {
+        let apart = |lo: [f64; 2], hi: [f64; 2]| (0..2).any(|i| own.1[i] <= lo[i] || own.0[i] >= hi[i]);
+        let beside = stock.is_some_and(|s| apart([s.0[0], s.0[1]], [s.1[0], s.1[1]]));
+        // Picks carve what they enclose, also beside the stock.
+        let clear = match picked {
+            Some(area) => area.bounds().is_none_or(|(lo, hi)| apart([lo.x, lo.y], [hi.x, hi.y])),
+            None => beside,
+        };
+        if under || clear {
             continue;
         }
         let z = (top - oz).min(own.1[2]);
@@ -158,7 +164,8 @@ fn judge(
                 .and_then(|()| super::winding::tells_outside(&facets, &bodies, |t| over(t, bottom))),
         };
         judged.map_err(|e| {
-            let part = format!("{what}, and the part '{name}' stands in it (read with Top at Z {:.3})", z + oz);
+            let place = if beside { "beside" } else { "in" };
+            let part = format!("{what}, and the part '{name}' stands {place} it (read with Top at Z {:.3})", z + oz);
             match e {
                 GenError::Invalid(why) => GenError::Invalid(format!("{part}: {why}")),
                 GenError::Model(why) => GenError::Model(format!("{part}: {why}")),
@@ -195,8 +202,8 @@ fn under_picks(
     z: f64,
 ) -> Result<(), GenError> {
     let land = outline_at(facets, bodies, z - UNDER)?;
-    let covers_land = !area.intersect(&land)?.is_empty();
-    if covers_land {
+    let on_land = !area.intersect(&land)?.is_empty();
+    if on_land {
         machining2d::carving_shape(facets, &land, z)?;
     }
     if let Some(floor) = highest_floor(facets, area, bottom, z)? {
@@ -204,14 +211,18 @@ fn under_picks(
             "the picked area has a finished floor at Z {floor:.3}, and Bottom of Part Z is under it, so the V-Carve would cut that floor - set Bottom of Part Z to that floor, or use a model of only the letters as the source"
         )));
     }
-    let (flattest, why) = if in_a_recess(area, &land)? { (WALL, LEANING_FLOOR) } else { (LEANS.start, LEANING) };
-    flat_top(facets, bottom, Some(area), flattest, why)?;
-    // Only the rule for the land reads which side is outside: a pick beside
-    // the land (the edges of the engraving) carves with any winding.
-    if covers_land {
-        super::winding::tells_outside(facets, bodies, |t| over(t, bottom))?;
+    if on_land {
+        flat_top(facets, bottom, Some(area), LEANS.start, LEANING)?;
+        // Only the rule for the land reads which side is outside: a pick beside
+        // the land (the edges of the engraving) carves with any winding.
+        return super::winding::tells_outside(facets, bodies, |t| over(t, bottom));
     }
-    Ok(())
+    // The picks can enclose more than the holes of this part: a letter of a
+    // different part, or the ground beside this one. Only a hole has walls of
+    // an engraving.
+    let filled = filled(&land)?;
+    flat_top(facets, bottom, Some(&area.intersect(&filled)?), WALL, LEANING_FLOOR)?;
+    flat_top(facets, bottom, Some(&area.difference(&filled)?), LEANS.start, LEANING)
 }
 
 /// The height of the highest flat face in `area` that is over `bottom` and
@@ -229,11 +240,6 @@ fn highest_floor(facets: &[Triangle], area: &Region, bottom: Option<f64>, z: f64
         }
     }
     Ok(highest)
-}
-
-/// Whether `area` lies wholly in the holes of `outline`.
-fn in_a_recess(area: &Region, outline: &Region) -> Result<bool, GenError> {
-    Ok(!outline.is_empty() && area.intersect(outline)?.is_empty() && area.difference(&filled(outline)?)?.is_empty())
 }
 
 /// `r` with its holes filled.
