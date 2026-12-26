@@ -69,11 +69,9 @@ fn the_posted_stock_top_of_stage_2_is_that_of_the_piece() {
     assert!(tops[0].contains("28") && tops[1].contains("48"), "{tops:?}");
 }
 
-/// The document after T1 and F1 with two more setups: Third on work spindle `aux`, as modelled and
-/// with its stock from `source`, and Back on the main spindle. T2 in Third gives to Back. The
-/// problems of the program gate that name T2.
-fn passed_on(source: StockSource) -> Vec<String> {
-    let machine = worded_lathe_with(camcraft_post::machine::ZSense::Post);
+/// The document after T1 and F1 with two more setups: Third on work spindle `aux` with a bar of
+/// its own, and Back on the main spindle.
+fn four_setups(machine: &Machine) -> (World, History) {
     let (world, mut h) = carry_world(true, machine.clone());
     hand_over(&world, &mut h, transfer());
     face_in_sub(&world, &mut h).expect("F1 generates in Sub");
@@ -82,28 +80,52 @@ fn passed_on(source: StockSource) -> Vec<String> {
         h.execute(&world, SetSetupSpindle::new(&world, name, Some(spindle.into())).expect("its spindle"));
         h.execute(&world, SetSetupWorkOffset::new(&world, name, Some(offset)).expect("its work offset"));
     }
-    if setup_stock::effective(&world, "Third") != Some(source) {
-        h.execute(&world, SetSetupStockSource::new(&world, "Third", source).expect("the stock source"));
-    }
     h.execute(&world, ActivateSetup::new(&world, Some("Third")).expect("activate Third"));
-    let t2 = OpParams::Transfer(TransferOp { to_setup: "Back".to_owned(), part_off: None, ..transfer() });
-    h.execute(&world, CreateOperation::new(&world, "T2", BLADE, SrcRef::Entity("part".into()), t2).expect("the door lets T2 in"));
-    h.execute(&world, GenerateOperation::new(&world, "T2").expect("T2 has no cut of its own"));
-    let all = camcraft_app::machine::check_document(&world, &machine).expect("checks").problems;
+    if setup_stock::effective(&world, "Third") != Some(StockSource::Own) {
+        h.execute(&world, SetSetupStockSource::new(&world, "Third", StockSource::Own).expect("its own stock"));
+    }
+    let bar = camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 44.0 };
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, bar, at).expect("a bar in Third"));
+    (world, h)
+}
+
+/// T2 in the active setup, with no cut of its own, that gives to `to`.
+fn t2(world: &World, h: &mut History, to: &str) {
+    let params = OpParams::Transfer(TransferOp { to_setup: to.to_owned(), part_off: None, ..transfer() });
+    h.execute(world, CreateOperation::new(world, "T2", BLADE, SrcRef::Entity("part".into()), params).expect("the door lets T2 in"));
+}
+
+/// The problems of the program gate that name T2.
+fn said_of_t2(world: &World, machine: &Machine) -> Vec<String> {
+    let all = camcraft_app::machine::check_document(world, machine).expect("checks").problems;
     all.into_iter().filter(|p| p.starts_with("T2")).collect()
 }
 
 #[test]
 fn a_transfer_back_to_the_chuck_that_holds_the_bar_is_refused_by_name() {
-    let said = passed_on(StockSource::Own);
+    let machine = worded_lathe_with(camcraft_post::machine::ZSense::Post);
+    let (world, mut h) = four_setups(&machine);
+    t2(&world, &mut h, "Back");
+    h.execute(&world, GenerateOperation::new(&world, "T2").expect("T2 has no cut of its own"));
+    let said = said_of_t2(&world, &machine);
     assert!(said.iter().any(|p| p.contains("work spindle 'main' still holds the bar that the transfer 'T1'")), "{said:?}");
-    assert!(!said.iter().any(|p| p.contains("a transfer cannot hand that piece on")), "Third has its own bar: {said:?}");
+    assert!(!said.iter().any(|p| p.contains("cannot hand that piece on")), "Third has its own bar: {said:?}");
 }
 
 #[test]
-fn a_piece_that_came_from_the_setup_before_is_not_handed_on() {
-    let said = passed_on(StockSource::FromPrevious);
-    assert!(said.iter().any(|p| p.contains("setup 'Third' works on what setup 'Sub' leaves")), "{said:?}");
+fn a_piece_that_came_by_a_transfer_is_not_handed_on() {
+    // The generator refuses T2 in a turned setup (the next test), so the gate is the second net: a
+    // stored path, as a project file can hold it, gets T2 past the generator.
+    let machine = worded_lathe_with(camcraft_post::machine::ZSense::Post);
+    let (world, mut h) = four_setups(&machine);
+    h.execute(&world, ActivateSetup::new(&world, Some("Sub")).expect("activate Sub"));
+    t2(&world, &mut h, "Third");
+    let stored = model::toolpath_of(&world, &model::find_by_name(&world, "T1").expect("T1")).expect("its path");
+    let e = model::find_by_name(&world, "T2").expect("T2");
+    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(stored.path, Vec::new()));
+    let said = said_of_t2(&world, &machine);
+    assert!(said.iter().any(|p| p.contains("setup 'Sub' works on what setup 'Main' leaves")), "{said:?}");
 }
 
 /// The straight way back, from the setup that took the piece itself, does not even generate.
