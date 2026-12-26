@@ -63,6 +63,8 @@ mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;
 mod staged;
+mod stale;
+pub use stale::prior_stale;
 #[path = "stock_state/mod.rs"]
 mod stock_state;
 pub use stock_state::{chain_misses, op_sweeps};
@@ -399,39 +401,4 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
         None
     };
     Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid }))
-}
-
-/// The staleness story re-machining adds to `stale_reason`'s list of
-/// live questions - asked LAST, after every question the operation can
-/// answer about its own inputs. If the dependent still reads Stale
-/// with all of those clean, its rest digest moved, and the only terms
-/// that can move are a cutting predecessor's path or atom: a never
-/// generated predecessor contributes nothing (#6551). So naming the first
-/// cutting predecessor IS the honest attribution, whether that
-/// operation itself reads Ok (it was generated after the dependent
-/// was) or Stale (something ahead moved it, or the batch simply has
-/// not run). The order law above is what makes "ahead" mean what the
-/// machine means.
-pub fn prior_stale(world: &World, name: &str, setup: Option<&str>) -> Option<String> {
-    let chain = match chain_of(world, name, setup, false) {
-        Ok(c) => c,
-        Err(e) => return Some(e),
-    };
-    let crosses = chain.crosses();
-    let origin = chain.origin().map(str::to_owned);
-    match chain.into_ops().into_iter().find(|a| a.cut) {
-        Some(a) if crosses => Some(format!(
-            "operation '{}' ahead of it in the program, or a setup the stock is carried through, changed - regenerate the program in order",
-            a.name
-        )),
-        Some(a) => Some(format!(
-            "operation '{}' ahead of it in the program changed - regenerate the program in order",
-            a.name
-        )),
-        None if crosses => Some(format!(
-            "the stock carried from setup '{}' changed - regenerate the program in order",
-            origin.unwrap_or_default()
-        )),
-        None => None,
-    }
 }
