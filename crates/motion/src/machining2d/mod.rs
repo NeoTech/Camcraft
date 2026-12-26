@@ -44,6 +44,7 @@ mod chamfer_side;
 mod chamfer_wall;
 mod circular;
 mod circular_helix;
+mod thread_depth_law;
 mod thread_lead_law;
 mod thread_mill;
 mod thread_passes;
@@ -253,11 +254,13 @@ mod thread_pass_tests;
 mod thread_starts_tests;
 #[cfg(test)]
 mod thread_lead_tests;
+#[cfg(test)]
+mod thread_depth_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub(crate) use arc_side::area_left;
 pub use blend::MIN_BLEND_RADIUS;
-pub use bore::{bore, bore_started, BoreHole, BoreParams};
+pub use bore::{bore, bore_carried, bore_started,BoreHole, BoreParams};
 pub use bore_helix::{
     helical_entry_refusal, helical_pass_start_refusal, helix_leaves_core, max_helix_bore_diameter, min_helix_bore_diameter_no_center_cut, BoreStrategy,
     MAX_HELIX_ANGLE_DEG,

@@ -281,6 +281,7 @@ fn stamp_full(
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
     super::stamp_8835::write(params, &mut h); // #8835: a Contour's Helix transition into a new column
     super::stamp_8870::write(params, &mut h); // #8870: the link of that helix to the lead-in
+    super::stamp_9122::write(params, &mut h); // #9122: a Thread with no turn below its top
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
@@ -291,6 +292,7 @@ fn stamp_full(
     super::stamp_9038::write(params, &mut h); // #9038: the arc of a later depth band in a lane that nothing opened
     super::stamp_8444::write(params, &mut h);
     super::stamp_8810::write(params, &mut h);
+    super::stamp_9019::write(params, &mut h); // #9019: a rings bore starts above the stock over its mouth
     super::stamp_8825::write(world, tool_name, setup, src, params, &mut h); // #8825, #8826: a Face under the stock bottom, or typed under its widest sweep
     ring_feed::write(params, &mut h); // the feed law of 3D ring levels
     if let OpParams::WireContour(op) = params {
