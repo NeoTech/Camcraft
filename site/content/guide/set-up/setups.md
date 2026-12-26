@@ -51,13 +51,21 @@ operation, and it does not change stock, simulation or posted output.
 Right-click a model and, under **Group**, choose **Add to group…** (it
 offers **New model group…** and the existing groups), **Move to group…**
 or **Remove from group**. Right-click a group row for **Rename**, **Add
-models…**, **Hide group** or **Show group**, and **Delete group (keep
-models)**. A group row opens the Model Group page; it selects the group
+models…**, **Align members to setup Z=0**, **Hide group** or **Show
+group**, and **Delete group (keep models)**. A group row opens the Model Group page; it selects the group
 and not its members. An expand toggle on the row shows or hides the
 members. **Hide group** hides the members in the view on top of each
 model's own eye, so a model that you had hidden stays hidden when the group
 is shown again. Deleting a group keeps its models, and undoing the delete
 of a model puts it back at its place in its group.
+
+**Align members to setup Z=0** moves each member up or down until its
+lowest flat face is on Z=0 of the active setup. No member turns or moves
+sideways, and stock that follows a member moves with it. The action is one
+undo step. It is refused, with the reason and with no change, when the
+group has no members, when each member is on Z=0 already, or when a member
+has no flat horizontal face at its lowest point, for example a tilted part
+or a cylinder that lies on its side.
 
 Groups are saved in the project file, and a file without groups is
 unchanged. The MCP tools `create_model_group`, `rename_model_group`,
