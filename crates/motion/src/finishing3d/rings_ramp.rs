@@ -169,14 +169,67 @@ fn too_short(closed: bool, msg: &'static str) -> PlanError {
     if closed { PlanError::Refused(msg.into()) } else { PlanError::RunTooShort }
 }
 
+fn fmt_angle(a: f64) -> String {
+    if a == 0.0 || a.abs() >= 0.1 {
+        format!("{a:.1}")
+    } else if a.abs() >= 0.001 {
+        format!("{a:.4}").trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        format!("{a:.6}").trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
+fn dist2_pt2(a: Point2, b: Point2) -> f64 {
+    let (dx, dy) = (a.x - b.x, a.y - b.y);
+    dx * dx + dy * dy
+}
+
+fn dist2_pt_seg2(p: Point2, a: Point2, b: Point2) -> f64 {
+    let (abx, aby) = (b.x - a.x, b.y - a.y);
+    let len2 = abx * abx + aby * aby;
+    if len2 <= 1e-18 {
+        return dist2_pt2(p, a);
+    }
+    let t = (((p.x - a.x) * abx + (p.y - a.y) * aby) / len2).clamp(0.0, 1.0);
+    dist2_pt2(p, Point2::new(a.x + abx * t, a.y + aby * t))
+}
+
+/// Short open runs skipped for the lap cap, tracked so a later straight plunge
+/// below a skipped level near its remaining stock refuses like `main` (#8584).
+#[derive(Default)]
+pub(super) struct SkippedRuns {
+    runs: Vec<(f64, Vec<Point2>)>,
+}
+
+impl SkippedRuns {
+    pub(super) fn record(&mut self, z_tip: f64, poly: &[Point2]) {
+        self.runs.push((z_tip, poly.to_vec()));
+    }
+
+    pub(super) fn guard_plunge(&self, b: &mut PathBuilder, entry: Point2, z_tip: f64, margin: f64) -> bool {
+        let m2 = margin * margin;
+        let hit = self.runs.iter().find(|(skip_z, poly)| {
+            z_tip < skip_z - 1e-6
+                && (poly.windows(2).any(|w| dist2_pt_seg2(entry, w[0], w[1]) <= m2)
+                    || poly.first().is_some_and(|p| dist2_pt2(entry, *p) <= m2))
+        });
+        if let Some((skip_z, _)) = hit {
+            b.note(format!(
+                "ramp entry at z {skip_z:.4} refused: straight plunge at z {z_tip:.4} crosses stock left by skipped short open run"
+            ));
+            return true;
+        }
+        false
+    }
+}
+
 /// Report refused plunge columns and skipped short open ring runs, or refuse
 /// with the lap-cap reason when no move was emitted at all (#8584).
 pub(super) fn finish_ring_notes(
     b: &mut PathBuilder,
     any: bool,
     refused: usize,
-    skipped_short: usize,
-    skipped_z: Option<f64>,
+    skipped: &SkippedRuns,
     ramp_angle: f64,
 ) -> Result<(), GenError> {
     if refused > 0 {
@@ -184,17 +237,24 @@ pub(super) fn finish_ring_notes(
             "rings: {refused} ring entries refused - their plunge column from the approach plane crosses the solid; what hides there stands as rest, reported not cut"
         ));
     }
+    let skipped_short = skipped.runs.len();
     if skipped_short == 0 {
         return Ok(());
     }
-    let z = skipped_z.unwrap_or(0.0);
+    let z = skipped.runs.first().map_or(0.0, |(z, _)| *z);
+    let angle = fmt_angle(ramp_angle);
     if !any && !b.moves().iter().any(|m| m.kind != MoveKind::Rapid) {
+        if refused > 0 {
+            return Err(GenError::Invalid(format!(
+                "ramp entry at z {z:.4} refused: {refused} ring entries refused and all {skipped_short} short open ring runs exceed the lap cap (ramp angle {angle} deg); use a larger ramp angle or a lower clearance plane"
+            )));
+        }
         return Err(GenError::Invalid(format!(
-            "ramp entry at z {z:.4} refused: all {skipped_short} short open ring runs exceed the lap cap (ramp angle {ramp_angle:.1} deg); use a larger ramp angle or a lower clearance plane"
+            "ramp entry at z {z:.4} refused: all {skipped_short} short open ring runs exceed the lap cap (ramp angle {angle} deg); use a larger ramp angle or a lower clearance plane"
         )));
     }
     b.note_lost(format!(
-        "rings: {skipped_short} short open ring runs skipped (from z {z:.4}, ramp angle {ramp_angle:.1} deg) - too short for a certified ramp entry within the lap cap; a steeper ramp or lower clearance plane brings them back; what hides there stands as rest, reported not cut"
+        "rings: {skipped_short} short open ring runs skipped (from z {z:.4}, ramp angle {angle} deg) - too short for a certified ramp entry within the lap cap; a steeper ramp or lower clearance plane brings them back; what hides there stands as rest, reported not cut"
     ));
     Ok(())
 }

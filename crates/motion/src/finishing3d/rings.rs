@@ -178,7 +178,7 @@ pub(super) fn emit_rings_seamed(
         .fold(f64::NEG_INFINITY, f64::max);
     let steep = matches!(p.pattern, FinishPattern::SteepShallow);
     let band = matches!(p.pattern, FinishPattern::Blend);
-    let (mut any, mut refused, mut skipped_short, mut skipped_z) = (false, 0usize, 0usize, None);
+    let (mut any, mut refused, mut skipped) = (false, 0usize, ramp::SkippedRuns::default());
     crate::progress::expect(zs.len()); // #4444: one progress step per level
     for &z_tip in zs {
         crate::cancel::check()?; // #3035: a cancelled job stops at the next level
@@ -325,8 +325,7 @@ pub(super) fn emit_rings_seamed(
                     match ramp::plan_entry(facets, &poly, closed, z_tip, r, p, &approach_z_at, trim_columns.then(|| b.moves())) {
                         Ok(plan) => ramp::emit_entry(b, plan, entry, z_tip, p, *last),
                         Err(ramp::PlanError::RunTooShort) => {
-                            skipped_short += 1; // #8584: skip short open run, never plunge unproved
-                            skipped_z.get_or_insert(z_tip);
+                            skipped.record(z_tip, &poly); // #8584: skip short open run, never plunge unproved
                             continue;
                         }
                         Err(ramp::PlanError::Refused(why)) => {
@@ -338,6 +337,10 @@ pub(super) fn emit_rings_seamed(
                     false
                 };
                 if !ramped {
+                    if skipped.guard_plunge(b, entry, z_tip, 2.0 * r + p.tolerance) {
+                        refused += 1;
+                        continue;
+                    }
                     let approach_z = approach_z_at(entry.x, entry.y);
                     // The column law (M2.5 A verdict lane): the tangent
                     // stop is clear by construction - the DESCENT must
@@ -389,6 +392,6 @@ pub(super) fn emit_rings_seamed(
             }
         }
     }
-    ramp::finish_ring_notes(b, any, refused, skipped_short, skipped_z, p.ramp_angle)?;
+    ramp::finish_ring_notes(b, any, refused, &skipped, p.ramp_angle)?;
     Ok(any)
 }
