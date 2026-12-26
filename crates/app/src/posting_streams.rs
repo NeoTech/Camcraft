@@ -88,7 +88,7 @@ fn validate_unit(
         .and_then(|t| model::tool_of(world, &t))
         .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;
     let setup = op.setup.as_deref();
-    let hs = operation::resolve_params(world, setup, Some(&op.src), &op.params)
+    let hs = crate::commands::setup_probe::posted_heights(world, e, &op, &cache.path)
         .map_err(|err| format!("{name}: {err}"))?;
     let _station = crate::part_in_spindle::station_of(world, setup, &op.tool)
         .transpose()
@@ -139,7 +139,7 @@ impl PreparedStreams {
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;
         let setup = op.setup.as_deref();
-        let hs = operation::resolve_params(world, setup, Some(&op.src), &op.params)
+        let hs = crate::commands::setup_probe::posted_heights(world, e, &op, &cache.path)
             .map_err(|err| format!("{name}: {err}"))?;
         let tool_number = self
             .tool_numbers

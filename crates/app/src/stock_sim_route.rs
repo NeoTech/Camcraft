@@ -67,6 +67,13 @@ pub(crate) fn blocks_differ(world: &World, from: Option<&str>, to: Option<&str>)
     from.zip(to).is_some_and(|(from, to)| !old_copy::model_inside(world, from, to) && old_copy::differs(world, from, to))
 }
 
+/// Whether the clip from the block of `from` to the own block of `to` leaves a
+/// model that is all inside the block of `from`, and more of that block round it
+/// (#8908).
+pub(crate) fn stands_round_a_model(world: &World, from: Option<&str>, to: Option<&str>) -> bool {
+    from.zip(to).is_some_and(|(from, to)| old_copy::model_inside(world, from, to) && old_copy::differs(world, from, to))
+}
+
 fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
     if !old_copy::is_old(world, Some(name)) {
         return None;

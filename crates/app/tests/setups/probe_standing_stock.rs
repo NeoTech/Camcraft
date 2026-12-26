@@ -18,6 +18,10 @@ mod rows;
 #[path = "probe_empty_setup_block.rs"]
 mod empty_setup;
 
+// #8908: the clearance of the probe is over the higher stock beside its block.
+#[path = "probe_clearance_beside.rs"]
+mod clearance_beside;
+
 /// The top of the stock that the simulation reaches `setup` with. The program
 /// has to be generated.
 fn top(world: &World, setup: &str) -> f64 {

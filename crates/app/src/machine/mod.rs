@@ -281,6 +281,12 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
             feeds_on_slides(world, &op), machine, Some(SourceLocation::Operation(name)), &cache.path,
             origin, flip, !lathe_judged,
         );
+        if let Some(z) = machine.axis(2).filter(|z| z.direction.is_standard() && !flip[2])
+            && let Some((_, hi)) = z.travel
+            && let Some(why) = crate::commands::setup_probe::raised_past_the_stroke(world, e, &op, &cache.path, origin[2], hi)
+        {
+            say(&mut out, format!("{name}: {why}"));
+        }
         if !lathe_judged {
             // Keyed by the effective setup: no setup and the materialized
             // first setup are one clamping (#5817).

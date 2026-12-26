@@ -22,7 +22,7 @@ pub(in crate::operation) fn write(world: &World, op_name: &str, setup: Option<&s
         h.write(b"setup-probe-on-the-carried-stock-8755");
     }
     // #8770: the cuts that stand in the stock of a setup in the same hold.
-    if let Some(d) = crate::rest::clipped_digest(world, op_name, setup) {
+    if let Some(d) = crate::rest::clipped_digest(world, op_name, setup, params) {
         h.write(b"setup-probe-after-a-cut-in-the-same-hold-8770");
         h.write_u64(d);
     }

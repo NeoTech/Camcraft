@@ -7,14 +7,15 @@
 //! operation (`OpParams::Probe`); G54..G59 work-offset semantics per
 //! RS-274 / ISO 6983.
 
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 
 use crate::commands::operation::{CreateOperation, DeleteOperation};
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{Height, HeightReference, OpParams, SrcRef};
+use crate::cl::Toolpath;
+use crate::operation::{Height, HeightReference, OpParams, ResolvedHeights, SrcRef, resolve_params};
 use crate::probing::{ProbeDir, ProbeMode};
-use crate::schema::OperationMeta;
+use crate::schema::{Operation, OperationMeta};
 use crate::{setup, setup_stock};
 use crate::tools::ToolKind;
 
@@ -97,6 +98,50 @@ pub(crate) fn stock_surface_target(
     Ok(([cx, cy, hit], stock_box.max.z))
 }
 
+/// The margin of the setup probe over the stock that it touches, mm.
+pub(crate) const OVER_STOCK: f64 = 25.0;
+
+/// The clearance that `params` state for the setup probe `name`, before the stock
+/// raises it; `None` when it does not resolve.
+pub(crate) fn user_clearance(world: &World, name: &str, setup: Option<&str>, params: &OpParams) -> Option<f64> {
+    let src = model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e)).map(|op| op.src);
+    resolve_params(world, setup, src.as_ref(), params).ok().map(|h| h.clearance)
+}
+
+/// Why the setup probe `op` is over the Z stroke, for the operator (#8908): `None`
+/// when the stock did not raise it. `origin_z` is the zero of its work offset, and
+/// `hi` the end of the stroke, as the program states Z.
+pub(crate) fn raised_past_the_stroke(world: &World, entity: &Entity, op: &Operation, path: &Toolpath, origin_z: f64, hi: f64) -> Option<String> {
+    let asked = resolve_params(world, op.setup.as_deref(), Some(&op.src), &op.params).ok()?.clearance;
+    let goes = posted_heights(world, entity, op, path).ok()?.clearance;
+    if goes <= asked || goes - origin_z <= hi {
+        return None;
+    }
+    let own = setup_stock::effective_stock_aabb(world, op.setup.as_deref())?.max.z;
+    let way = if own + OVER_STOCK - origin_z <= hi && goes - OVER_STOCK - origin_z < hi {
+        " - set its clearance over that stock and in the stroke"
+    } else {
+        ""
+    };
+    Some(format!("the stock in its setup stands to Z{:.3} and the probe goes {OVER_STOCK:.0} over it, but the Z stroke ends at {hi:.3}{way}", goes - OVER_STOCK - origin_z))
+}
+
+/// The heights that the post states for `op`. The setup probe starts over all the
+/// stock that stands in its setup (#8908), which can be over its own clearance, and
+/// a post goes down to the stated clearance, then across at it. So the clearance is
+/// the start of its path.
+///
+/// # Errors
+/// A height that does not resolve.
+pub(crate) fn posted_heights(world: &World, entity: &Entity, op: &Operation, path: &Toolpath) -> Result<ResolvedHeights, String> {
+    let mut heights = resolve_params(world, op.setup.as_deref(), Some(&op.src), &op.params)?;
+    if model::operation_meta_of(world, entity).setup_work_offset_probe && matches!(op.params, OpParams::Probe { .. }) {
+        let start = path.start().map(|p| p.z).filter(|z| z.is_finite());
+        heights.clearance = start.map_or(heights.clearance, |z| z.max(heights.clearance));
+    }
+    Ok(heights)
+}
+
 fn next_probe_name(world: &World) -> String {
     (1..100_000)
         .map(|n| format!("ProbeWCS{n}"))
@@ -145,7 +190,7 @@ impl SetSetupProbeWorkOffset {
                 .map_err(CommandError::Invalid)?;
             let op_name = next_probe_name(world);
             let params = OpParams::Probe {
-                clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
+                clearance_z: Height::of(HeightReference::TopOfStock, OVER_STOCK),
                 mode: ProbeMode::Face,
                 dir: ProbeDir::ZNeg,
                 dir_y: ProbeDir::YPos,

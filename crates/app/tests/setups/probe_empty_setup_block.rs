@@ -131,7 +131,10 @@ fn a_changed_block_of_the_empty_setup_makes_the_probe_stale() {
 #[test]
 fn equal_blocks_add_nothing_to_the_stamp() {
     let job = Job { block2: B20, block3: None, drill3: false, source4: Some(StockSource::Own) };
-    let digest = |world: &World| clipped_digest(world, "ProbeWCS1", Some("Setup4"));
+    let digest = |world: &World| {
+        let op = model::operation_of(world, &model::find_by_name(world, "ProbeWCS1").expect("the probe")).expect("op");
+        clipped_digest(world, "ProbeWCS1", Some("Setup4"), &op.params)
+    };
     assert_eq!(digest(&job.make().0), None);
     assert!(digest(&Job { block2: high(15.0), ..job }.make().0).is_some());
 }
