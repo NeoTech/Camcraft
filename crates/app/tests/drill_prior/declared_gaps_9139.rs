@@ -273,6 +273,21 @@ fn a_smaller_round_beside_the_axis_is_read() {
     }
 }
 
+/// The holder is 0.1 mm in the side of a block that is narrower than the carried
+/// model, over its low half. That is less than half a column, so the disc of the
+/// holder can hold no column centre of the block: the columns beside it name it.
+#[test]
+fn a_holder_just_in_the_side_of_the_declared_block_is_refused() {
+    for i in 0..8 {
+        // The holder is 13 mm about the centre of the disc.
+        let side = 14.0 + 0.05 * f64::from(i);
+        let mut d = from_step();
+        d.declare(full(100.0, 2.0 * side, 30.0));
+        d.add("Disc", "Short", SrcRef::Stock, disc_at(25.0, side + 12.9));
+        refused(&format!("0.1 mm in the side at Y{side}"), &d);
+    }
+}
+
 /// A probe ahead cuts nothing and must not refuse the read of the gap.
 #[test]
 fn a_probe_ahead_does_not_refuse_the_gap() {
