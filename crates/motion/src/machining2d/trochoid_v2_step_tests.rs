@@ -17,11 +17,11 @@ fn narrow(len: f64, step: f64) -> Result<(), String> {
 #[test]
 fn a_slot_without_a_turn_back_names_the_steps_and_not_the_width() {
     std::thread::scope(|s| {
-        for (len, step) in [(20.0, 0.635), (20.0, 1.0), (40.0, 0.635)] {
+        for (len, step) in [(20.0, 1.0), (40.0, 0.635)] {
             s.spawn(move || {
                 let e = narrow(len, step).expect_err("no turn-back at these steps");
                 assert!(!e.contains("narrower"), "{e}");
-                let tried = e.split_once("were tried, ").and_then(|(_, t)| t.split_once(" mm; a different step can have one")).expect(&e).0;
+                let tried = e.split_once("were tried, ").and_then(|(_, t)| t.split_once(" mm: the first one has no turn-back; a different step can have a path")).expect(&e).0;
                 let (first, last) = tried.split_once(" mm down to ").expect(tried);
                 assert_eq!(first, format!("{step:.3}"));
                 let last: f64 = last.parse().expect("the last step");

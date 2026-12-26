@@ -52,7 +52,7 @@ slots of the review (tool 6 mm, slot of 20 mm):
 **Known limit.** A slot of 8 mm in 9 mm (10 in 11, 12 in 13) plans from a step
 of 0.2, 0.4, 0.5, 1.2 or 1.6 mm, but not from 0.635, 0.8 or 1.0 mm: no
 turn-back is found at the steps that are tried from there. The refusal names
-these steps and says that a different one can have a turn-back. It does not say
+these steps and says that a different one can have a path. It does not say
 that the slot is too narrow. It is a refusal and no wrong path.
 
 **Dropped:** a margin on the limit with the grid meter (it hides an error that

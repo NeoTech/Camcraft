@@ -93,6 +93,7 @@ fn a_steep_boss_that_the_old_planner_cuts_keeps_its_groove() {
             for climb in [false, true] {
                 let mut p = params(1, true, hand, climb);
                 (p.tool_diameter, p.pitch, p.passes.starts, p.holes[0].radius) = (tool, pitch, starts, radius);
+                p.clearance_z = 200.0; // the run-out of a lead of 48 mm
                 let name = format!("{tool} {radius} {pitch} {starts} {hand:?} {climb}");
                 thread_mill(&p).unwrap_or_else(|e| panic!("old {name}: {e:?}"));
                 let path = thread_v2(&p).unwrap_or_else(|e| panic!("{name}: {e:?}"));
