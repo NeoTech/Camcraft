@@ -135,6 +135,10 @@ impl State {
             return;
         }
         self.park_left_page();
+        // A Boundary pick ends with its page; the initial value is no page.
+        if self.op_synced.0 != ident && self.op_synced != (String::new(), 0) {
+            self.boundary_pick = None;
+        }
         self.op_synced = (ident, self.doc_version);
         let name = self.op_synced.0.clone();
         if name.is_empty() {

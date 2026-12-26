@@ -67,9 +67,9 @@ fn block_state() -> State {
     let part = ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0)));
     state.history.execute(&state.world, part);
     state.doc_version += 1;
-    let e = model::find_by_name(&state.world, "Face1").expect("op");
-    let op = model::operation_of(&state.world, &e).expect("op");
-    state.op_ui = OpUi::from_op("Face1", &op);
+    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
+    state.drain_actions();
+    state.sync_ops_ui();
     state
 }
 
@@ -364,4 +364,37 @@ fn extend_to_loop_button_uses_the_operations_aligned_setup() {
         let pts = feature::chain_points(&f, &c);
         assert!(pts.iter().all(|q| (q[1] - 10.0).abs() < 1e-6), "selected y=10 loop, got {pts:?}");
     }
+}
+
+#[test]
+fn a_boundary_pick_ends_when_the_page_of_another_operation_opens() {
+    let mut state = block_state();
+    state.pending.push_back(CommandKind::CreateOperation {
+        name: "Face2".into(),
+        tool: "EM-0400-2FL".into(),
+        src: SrcRef::Stock,
+        params: face_params(),
+    });
+    let open = |state: &mut State, name: &str| {
+        state.pending.push_back(CommandKind::Select(Some(name.into())));
+        state.drain_actions();
+        state.sync_ops_ui();
+    };
+    open(&mut state, "Face2");
+    let shape = BoundaryShape::Picks(vec![top_face(&state)]);
+    state.op_ui.area.extra.push(ExtraBoundary { mode: BoundaryMode::Include, shape });
+    let own = state.op_ui.area.clone();
+    state.apply_operation_params("Face2");
+    state.drain_actions();
+    open(&mut state, "Face1");
+    state.boundary_pick = Some(BoundaryPick::Extra(0));
+    // The same page after a document change: the pick stays.
+    state.doc_version += 1;
+    state.sync_ops_ui();
+    assert_eq!(state.boundary_pick, Some(BoundaryPick::Extra(0)));
+    open(&mut state, "Face2");
+    assert_eq!(state.boundary_pick, None, "the pick ends with its page");
+    let edge = east(&state);
+    queue_boundary_pick(&mut state, edge, PLAIN);
+    assert_eq!(state.op_ui.area, own, "the boundary of Face2 keeps its picks");
 }
