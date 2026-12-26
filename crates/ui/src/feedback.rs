@@ -24,8 +24,9 @@ pub struct FeedbackCtx {
     pub op: Option<String>,
     /// [`State::doc_version`] at the refusal.
     pub doc_version: u64,
-    /// The page draft at the refusal: its name, parameters and area.
+    /// The page draft at the refusal: its name, tool, parameters and area.
     pub draft_name: String,
+    pub draft_tool: String,
     pub draft: OpParams,
     pub draft_area: AreaControls,
 }
@@ -46,6 +47,7 @@ impl State {
             op,
             doc_version: self.doc_version,
             draft_name: self.op_ui.name.clone(),
+            draft_tool: self.op_ui.tool.clone(),
             draft: self.op_ui.params.clone(),
             draft_area: self.op_ui.area.clone(),
         })
@@ -71,6 +73,7 @@ impl State {
         // The draft the user is correcting: any edit retires the old
         // sentence - it was about the values before the edit.
         self.op_ui.name == ctx.draft_name
+            && self.op_ui.tool == ctx.draft_tool
             && self.op_ui.params == ctx.draft
             && self.op_ui.area == ctx.draft_area
     }

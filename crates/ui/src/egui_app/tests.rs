@@ -1469,7 +1469,7 @@ fn every_field_lives_on_exactly_one_section() {
                     "Minimum step",
                     "Ramp between lines",
                     "Steep flanks",
-                    "Cusp height",
+                    "Stock to leave", "Cusp height",
                     "Chord tolerance",
                 ]),
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
