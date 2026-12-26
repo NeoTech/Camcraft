@@ -41,6 +41,9 @@ mod declared_gaps_9139;
 // #9140: a block that a setup in the middle of the carry declares.
 #[path = "drill_prior/declared_between_9140.rs"]
 mod declared_between_9140;
+// #9226: that block, where the simulation carries the stock past an old copy.
+#[path = "drill_prior/old_copy_between_9226.rs"]
+mod old_copy_between_9226;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
