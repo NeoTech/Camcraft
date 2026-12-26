@@ -50,6 +50,9 @@ fn a_replaced_stock_changes_the_cached_origin_words() {
         )
         .expect("stock"),
     );
+    // read() runs first and stores the new stamp, so only its `.clear()` keeps
+    // the old words out of the next origin_words read.
+    let _ = super::read(&state, None);
     let after = super::origin_words(&state, None, u, &len);
     let fresh = camcraft_app::setup_origin::origin_words(&state.world, None, &len);
     assert_eq!(after, fresh, "the cached words are the words of the new stock");

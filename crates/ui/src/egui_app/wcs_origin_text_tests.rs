@@ -26,7 +26,7 @@ fn block_100() -> State {
     state
 }
 
-/// Two reads of the header line on a carried stock give the same text, and
+/// Two reads of the header line on an own-block setup give the same text, and
 /// the second one computes nothing: the words are in the cache.
 #[test]
 fn the_origin_line_reads_its_words_from_the_cache() {
