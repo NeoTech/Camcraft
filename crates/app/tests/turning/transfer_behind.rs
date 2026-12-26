@@ -166,7 +166,9 @@ fn the_same_model_in_an_idle_setup_before_it_does_not_hold_the_transfer() {
 #[test]
 fn a_chuck_that_gave_its_whole_part_away_takes_a_new_bar() {
     let (gate, f1) = said(&[("main", 20.0, Gives), ("sub", 12.0, Nothing)]);
-    assert!(gate.is_empty() && !f1.as_ref().is_err_and(|e| e.contains(STILL)), "{gate:?} {f1:?}");
+    // The chuck of Sub is a different matter: it has the part of P0, and the order says so.
+    assert!(gate.len() == 1 && gate[0].contains("'sub' still holds the part"), "{gate:?}");
+    assert!(!f1.as_ref().is_err_and(|e| e.contains(STILL)), "{f1:?}");
 }
 
 /// A model inside the bar is not the bar: what stands round it is not in the hand-over.
