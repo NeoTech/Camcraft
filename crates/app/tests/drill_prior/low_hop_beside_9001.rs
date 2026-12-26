@@ -269,12 +269,12 @@ fn a_low_hop_of_another_kind_over_the_cut_wall_posts() {
 
 /// Setup2 carries a block of Setup1, `first` mm high and cut by `before`, and
 /// declares one of `declared` mm: the findings of the drill after the cuts
-/// `ahead` in Setup2, its hole-to-hole rapid, and what the post says.
+/// `ahead` in Setup2, its long rapid and the post's answer, or why it has no path.
 fn carried(
     (first, before): (f64, &[(&str, f64, f64)]),
     (declared, ahead): (f64, &[(&str, f64, f64)]),
     y: f64,
-) -> (Vec<Warning>, usize, Result<(), String>) {
+) -> Result<(Vec<Warning>, usize, Result<(), String>), String> {
     use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
     use camcraft_app::setup_stock::StockSource;
     let world = camcraft_app::world::new_world();
@@ -303,27 +303,33 @@ fn carried(
     for &(name, x, width) in ahead {
         add(&mut history, name, "Mill", SrcRef::Stock, slot(x, width));
     }
-    add(&mut history, "Drill1", "Drill", SrcRef::Entity("part".into()), drill(y, 12.0, 3.0));
+    history.execute(&world, CreateOperation::new(&world, "Drill1", "Drill", SrcRef::Entity("part".into()), drill(y, 12.0, 3.0)).expect("drill"));
+    let post = || posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}"));
+    let path = GenerateOperation::new(&world, "Drill1").map_err(|e| {
+        assert!(post().is_err(), "a drill with no path posts");
+        format!("{e:?}")
+    })?;
+    history.execute(&world, path);
     let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Drill1").expect("op")).expect("path");
     let long = |m: &camcraft_app::cl::Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 50.0;
     let link = tp.path.moves.iter().position(long).expect("a hole-to-hole rapid");
-    (tp.warnings.clone(), link, posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}")))
+    Ok((tp.warnings.clone(), link, post()))
 }
 
-/// Such a setup is judged against the higher block: its wall stands to the
-/// declared top with nothing ahead, with a slot far from the wall ahead, and
-/// with a well on each side of it. A holder clear of the block posts.
+/// Such a setup is judged against the higher block. With a well at each hole this
+/// law names the wall between them. With none the holder meets the block at the
+/// hole: the drill gets no path (#9073). A holder clear of the block posts.
 #[test]
 fn a_wall_of_a_block_declared_over_the_carried_stock_holds_the_post() {
     let far = [("Slot1", -45.0, 8.0)];
-    for (what, ahead) in [("nothing ahead", &[][..]), ("a slot far from the wall", &far), ("a well on each side", &WELLS)] {
-        let (warns, link, posted) = carried((10.0, &[]), (30.0, ahead), 24.0);
-        let hit = Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 };
-        assert!(warns.contains(&hit), "{what}: {warns:?}");
-        let refusal = posted.expect_err(what);
-        assert!(refusal.contains("shank/holder at move"), "{what}: {refusal}");
+    for (what, ahead) in [("nothing ahead", &[][..]), ("a slot far from the wall", &far)] {
+        let refusal = carried((10.0, &[]), (30.0, ahead), 24.0).expect_err(what);
+        assert!(refusal.contains("below the material top 30.000"), "{what}: {refusal}");
     }
-    let (warns, _, posted) = carried((10.0, &[]), (30.0, &far), 30.5);
+    let (warns, link, posted) = carried((10.0, &[]), (30.0, &WELLS), 24.0).expect("a path");
+    assert!(warns.contains(&Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }), "{warns:?}");
+    assert!(posted.is_err_and(|e| e.contains("shank/holder at move")), "a well on each side");
+    let (warns, _, posted) = carried((10.0, &[]), (30.0, &far), 30.5).expect("a path");
     assert_eq!(warns, vec![], "clear of the block");
     assert!(posted.is_ok(), "clear of the block: {posted:?}");
 }
@@ -334,10 +340,10 @@ fn a_wall_of_a_block_declared_over_the_carried_stock_holds_the_post() {
 #[test]
 fn a_wall_that_this_setup_cut_from_the_carried_stock_is_air_for_the_holder() {
     let before = [("Slot0", -46.0, 8.0)];
-    let (warns, _, posted) = carried((30.0, &before), (30.0, &[WELLS[0], WELLS[1], WALL]), 24.0);
+    let (warns, _, posted) = carried((30.0, &before), (30.0, &[WELLS[0], WELLS[1], WALL]), 24.0).expect("a path");
     assert_eq!(warns, vec![], "the wall is cut down");
     assert!(posted.is_ok(), "the wall is cut down: {posted:?}");
-    let (warns, link, posted) = carried((30.0, &before), (30.0, &WELLS), 24.0);
+    let (warns, link, posted) = carried((30.0, &before), (30.0, &WELLS), 24.0).expect("a path");
     assert!(warns.contains(&Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }), "the wall stands: {warns:?}");
     assert!(posted.is_err(), "the wall stands");
 }
