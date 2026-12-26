@@ -256,14 +256,12 @@ fn a_tool_max_rpm_holds_the_suggestion_and_clamps_both_dialects() {
 
 #[test]
 fn the_maximum_of_the_work_spindle_clamps_g96_in_each_lathe_post() {
-    // #4599: the machine 12000, the tool 4000, the spindle that turns the work 3000.
+    // #4599: machine 12000, tool 4000, work spindle 3000. Each of the six posts reads MaxSpindleSpeed.
     let own = camcraft_post::machine::WorkSpindle { id: "main".into(), max_speed: Some(3000.0), ..Default::default() };
     let css = Tool { rpm: 1200.0, turning: Some(TurningData { vc: 100.0, feed_per_rev: 0.1, max_rpm: Some(4000.0) }), ..insert() };
     let (world, mut h) = faced_on(css, Machine { work_spindles: vec![own], ..lathe(Some(12000.0)) });
     generate(&world, &mut h);
-    // The ceiling of the section, which each of the six lathe posts reads.
-    let ceiling = |r: &cnc::Record| matches!(r, cnc::Record::Param { name, value } if name == "MaxSpindleSpeed" && value.as_f64() == Some(3000.0));
-    assert!(posting::stream_records(&world).expect("generated").iter().any(ceiling));
+    assert!(posting::stream_records(&world).expect("generated").iter().any(|r| matches!(r, cnc::Record::Param { name, value } if name == "MaxSpindleSpeed" && value.as_f64() == Some(3000.0))));
     for name in ["Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe"] {
         let p = post(posting::builtin_post_text(name).expect("a lathe post"), &world).program;
         assert!(p.contains("G96") && p.contains("3000") && !p.contains("4000"), "{name}: {p}");
