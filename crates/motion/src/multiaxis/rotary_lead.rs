@@ -23,6 +23,11 @@
 //! A lead that is not proven is not written: the pass keeps its plunge
 //! or its lift, and the caller's notes name the pass and the reason.
 //!
+//! #8079 adds two shapes a machinist means by "tangent": the 90 degree
+//! tangent arc and the straight tangent line (`rotary_lead_shape`). The
+//! half circle keeps its stored name `tangential` and its program; the
+//! UI calls it "Half circle". Every shape is read by the same proofs.
+//!
 //! Provenance: the half-circle tangential lead of 2D contouring (this
 //! codebase's own `Lead::Tangential`), set into the plane of the pass
 //! tangent and the radial of 4-axis rotary milling from general
@@ -45,6 +50,16 @@ use super::rotary_flow_unwrap::Basis;
 #[path = "rotary_lead_tests.rs"]
 mod tests;
 
+// #8079: the tangent arc and the tangent line.
+#[path = "rotary_lead_shape.rs"]
+pub(super) mod shape;
+// #8079: no point of a tangent arc or line stands past the part's ends.
+#[path = "rotary_lead_reach.rs"]
+pub(super) mod reach;
+// #8079: the workholding law a lead is judged by, the caller's.
+#[path = "rotary_lead_judge.rs"]
+pub(super) mod judge;
+
 /// The chord cap of one lead half circle.
 const MAX_CHORDS: usize = 512;
 
@@ -57,31 +72,72 @@ pub enum RotaryLead {
     /// rotary pass rode before #6762.
     #[default]
     None,
-    /// A half circle of `radius`, mm, tangent to the pass at its start
-    /// and at its end (the 2D Contour's tangential lead law): the tool
+    /// The HALF CIRCLE ("Half circle" in the UI; stored `tangential`): a
+    /// half circle of `radius`, mm, tangent to the pass at its start and
+    /// at its end (the 2D Contour's tangential lead law): the tool
     /// stands `2 * radius` off the pass where the lead begins.
     Tangential { radius: f64 },
+    /// The tangent arc (#8079): a 90 degree arc of `radius`, mm. The
+    /// lead-in starts `radius` off the pass and `radius` back along it,
+    /// moving in toward the pass, and meets the pass tangentially; the
+    /// lead-out is its mirror (`rotary_lead_shape`).
+    TangentArc { radius: f64 },
+    /// The tangent line (#8079): one straight line of `length`, mm,
+    /// along the pass tangent at its start (and its end).
+    TangentLine { length: f64 },
 }
 
 impl RotaryLead {
-    /// The door's read: a tangential radius that is not finite or not
+    /// The door's read: a radius or a length that is not finite or not
     /// above 0 is refused by name.
     pub fn validate(&self, kind: &str) -> Result<(), GenError> {
+        let (what, v) = match *self {
+            RotaryLead::None => return Ok(()),
+            RotaryLead::Tangential { radius } => ("tangential lead radius", radius),
+            RotaryLead::TangentArc { radius } => ("tangent arc lead radius", radius),
+            RotaryLead::TangentLine { length } => ("tangent line lead length", length),
+        };
+        if v.is_finite() && v > 0.0 {
+            return Ok(());
+        }
+        let set = if matches!(self, RotaryLead::TangentLine { .. }) { "a length" } else { "a radius" };
+        Err(GenError::Invalid(format!(
+            "{kind}: the {what} must be a finite number above 0 mm, not {v} - set {set}, or turn the lead off"
+        )))
+    }
+
+    /// The door of Rotary Parallel and Rotary Contour (#7479): their
+    /// posed lead plans the half circle only, so the tangent arc and the
+    /// tangent line are refused there by name; then [`Self::validate`].
+    pub fn validate_posed(&self, kind: &str) -> Result<(), GenError> {
+        if matches!(self, RotaryLead::TangentArc { .. } | RotaryLead::TangentLine { .. }) {
+            return Err(GenError::Invalid(format!(
+                "{kind}: the {} lead is planned for Rotary Flow and Rotary Guided only - this \
+                 kind writes the half circle lead; pick Half circle, or turn the lead off",
+                self.name()
+            )));
+        }
+        self.validate(kind)
+    }
+
+    /// The lead's size: the radius of the half circle or the tangent
+    /// arc, the length of the tangent line; `None` with the lead off.
+    pub fn size(&self) -> Option<f64> {
         match *self {
-            RotaryLead::None => Ok(()),
-            RotaryLead::Tangential { radius } if radius.is_finite() && radius > 0.0 => Ok(()),
-            RotaryLead::Tangential { radius } => Err(GenError::Invalid(format!(
-                "{kind}: the tangential lead radius must be a finite number above 0 mm, not \
-                 {radius} - set a radius, or turn the lead off"
-            ))),
+            RotaryLead::None => None,
+            RotaryLead::Tangential { radius } | RotaryLead::TangentArc { radius } => Some(radius),
+            RotaryLead::TangentLine { length } => Some(length),
         }
     }
 
-    /// The tangential radius, or `None` with the lead off.
-    pub fn radius(&self) -> Option<f64> {
-        match *self {
-            RotaryLead::None => None,
-            RotaryLead::Tangential { radius } => Some(radius),
+    /// The shape's name in the notes: `tangential` for the half circle,
+    /// the words the notes wrote before #8079.
+    pub fn name(&self) -> &'static str {
+        match self {
+            RotaryLead::None => "no",
+            RotaryLead::Tangential { .. } => "tangential",
+            RotaryLead::TangentArc { .. } => "tangent arc",
+            RotaryLead::TangentLine { .. } => "tangent line",
         }
     }
 }
@@ -153,15 +209,23 @@ pub(super) fn half_circle(
 
 /// The lead's fit: every point of the circle stands at or under the hop
 /// cylinder (`hop`, a ball-centre radius), or the reason it does not.
-pub(super) fn fits(ax: &Axis, basis: &Basis, pts: &[Point3], radius: f64, hop: f64) -> Result<(), String> {
+pub(super) fn fits(ax: &Axis, basis: &Basis, pts: &[Point3], lead: RotaryLead, hop: f64) -> Result<(), String> {
+    let size = lead.size().unwrap_or(0.0);
     for q in pts {
         let (_, _, rho) = cyl_of(ax, basis, *q);
         let Some(rho) = rho else {
             return Err("the lead circle crosses the axis line".into());
         };
         if rho.is_nan() || rho > hop + 1e-9 {
+            if !matches!(lead, RotaryLead::Tangential { .. }) {
+                return Err(format!(
+                    "the {size:.3} mm {} lead rises to R {rho:.3} mm, over the hop cylinder at R {hop:.3} mm - \
+                     the lead does not fit under the hop",
+                    lead.name()
+                ));
+            }
             return Err(format!(
-                "a {radius:.3} mm radius rises to R {rho:.3} mm, over the hop cylinder at R {hop:.3} mm - \
+                "a {size:.3} mm radius rises to R {rho:.3} mm, over the hop cylinder at R {hop:.3} mm - \
                  the radius does not fit under the hop"
             ));
         }
@@ -209,6 +273,20 @@ impl Body {
             holder_len: 0.0,
         };
         Body { cutter: Cutter { corner_r: r, ..Cutter::flat(&g) }, leave: 0.0 }
+    }
+
+    /// #8079 round 4: how far the body stands past its ball centre (ball
+    /// radius `r`) along the unit `d` while the tool's axis is the unit
+    /// `u`: the ball, then each band's rim (flute, shank, holder) at its
+    /// two ends, a band of radius `w` from `a` to `b` over the tip standing
+    /// `(t - r) u.d + w |d x u|` along `d` at height `t`.
+    pub(in crate::multiaxis) fn ahead(&self, r: f64, u: [f64; 3], d: Point3) -> f64 {
+        let c = &self.cutter;
+        let a = u[0] * d.x + u[1] * d.y + u[2] * d.z;
+        let s = (1.0 - a * a).max(0.0).sqrt();
+        let (fl, sh) = (c.flute_len, c.flute_len + c.shank_len);
+        let bands = [(0.0, fl, c.radius), (fl, sh, c.shank_radius), (sh, sh + c.holder_len, c.holder_radius)];
+        bands.iter().flat_map(|&(lo, hi, w)| [lo, hi].map(|t| (t - r) * a + w * s)).fold(r, f64::max)
     }
 
     /// The column read of one lead (`rotary_lead_column`): `chain` the

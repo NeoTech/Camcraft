@@ -84,3 +84,24 @@ fn the_lead_round_trips_as_its_key_and_the_loader_refuses_a_bad_radius() {
     };
     assert!(why.contains("Rotary Flow") && why.contains("tangential lead radius"), "{why}");
 }
+
+/// #8079: the tangent arc and the tangent line ride their own stored
+/// names next to `tangential` (the half circle), round-trip byte for
+/// byte, and the loader refuses a size not above 0 by the shape's name.
+#[test]
+fn the_tangent_arc_and_line_round_trip_as_their_own_keys() {
+    for (lead, stored, size, words) in [
+        (RotaryLead::TangentArc { radius: 1.75 }, "\"pass_lead\":{\"tangent_arc\":{\"radius\":1.75}}", "1.75", "tangent arc lead radius"),
+        (RotaryLead::TangentLine { length: 3.25 }, "\"pass_lead\":{\"tangent_line\":{\"length\":3.25}}", "3.25", "tangent line lead length"),
+    ] {
+        let on = round_trip(lead);
+        let key = on.find("\"pass_lead\"").unwrap_or_else(|| panic!("the lead rides the file: {on}"));
+        let tail: String = on[key..].chars().filter(|c| !c.is_whitespace()).take(stored.len()).collect();
+        assert_eq!(tail, stored, "{lead:?}");
+        let bad = on.replacen(size, "-1.0", 1);
+        let Err(ProjectError::Corrupt(why)) = project::open(&new_world(), &bad) else {
+            panic!("{lead:?}: a size below 0 must not load");
+        };
+        assert!(why.contains("Rotary Flow") && why.contains(words), "{why}");
+    }
+}

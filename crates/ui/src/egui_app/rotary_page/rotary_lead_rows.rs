@@ -29,7 +29,7 @@ pub(super) fn rows(ui: &mut Ui, u: Unit, params: &mut OpParams) -> bool {
     let (OpParams::RotaryContour { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. }) = params else {
         return false;
     };
-    let mut idx = usize::from(pass_lead.radius().is_some());
+    let mut idx = usize::from(pass_lead.size().is_some());
     let before = idx;
     prop_row(ui, "Lead in/out", |ui| combo(ui, "rotary_pass_lead", &mut idx, &KINDS));
     if idx != before {

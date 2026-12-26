@@ -31,7 +31,7 @@ fn params(t: &Tool) -> RotaryFlowParams<'_> {
         link_style: RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
         pass_lead: RotaryLead::None,
-        lean_about_axis: false,
+        lean_about_axis: false, steel: None,
     }
 }
 

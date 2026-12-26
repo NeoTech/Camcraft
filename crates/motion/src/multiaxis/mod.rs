@@ -213,7 +213,7 @@ pub use rotary_flow_shaped::rotary_flow_shaped;
 pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_lead_posed::{rotary_lead_posed, rotary_lead_posed_avoiding};
-pub use rotary_lead::RotaryLead;
+pub use rotary_lead::{judge::LeadSteel, RotaryLead};
 pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
 pub use rotary_guided_shaped::{rotary_guided_shaped, GuidedShapedOptions};
 pub use rotary_leave::{check_leave, lay_down, leave_note, rotary_flow_leave, rotary_guided_leave, rotary_parallel_leave};

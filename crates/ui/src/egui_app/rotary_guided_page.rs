@@ -15,7 +15,7 @@ use camcraft_app::multiaxis::RotaryLead;
 /// offset origin along the axis.
 const WINDOW_SEED: [f64; 2] = [-10.0, 10.0];
 
-/// The tangential lead radius a freshly armed group seeds, mm.
+/// The lead radius (or line length) a fresh lead shape seeds, mm.
 const LEAD_SEED: f64 = 2.0;
 
 /// #7471: the close of this kind's stepdown hint - what its ladder needs.
@@ -81,20 +81,57 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     }
 }
 
-/// The tangential lead (#6762 part 2; Rotary Flow's too, part 1b): a
-/// group armed by its checkbox, then its radius. Off is the radial
-/// plunge and lift.
+/// The lead shapes of the Lead in / Lead out tab (#8079): off first,
+/// then the tangent arc (the shape a new lead is offered first), the
+/// tangent line, and the half circle (stored `tangential`, #6762), kept
+/// so that a saved job keeps its program.
+const LEAD_KINDS: [&str; 4] = ["None", "Tangent arc", "Tangent line", "Half circle"];
+/// The shape drop-down's width: the compact width would cut "Tangent".
+const LEAD_W: f32 = 132.0;
+
+/// The pass lead (#6762 part 2; Rotary Flow's too, part 1b; the shapes
+/// of #8079): the "Lead in/out" shape, then its Radius or Length row.
+/// A new shape keeps the size already set. None is the radial plunge
+/// and lift.
 pub(super) fn pass_lead_editor(ui: &mut Ui, u: Unit, lead: &mut RotaryLead) {
-    let mut armed = lead.radius().is_some();
-    let g = group(ui, "Tangential lead", Some(&mut armed), |ui| {
-        if let RotaryLead::Tangential { radius } = lead {
-            prop_row(ui, "Radius", |ui| num(ui, u, radius));
-        }
-    });
-    if g.toggled {
-        *lead = if armed { RotaryLead::Tangential { radius: LEAD_SEED } } else { RotaryLead::None };
+    let mut idx = match lead {
+        RotaryLead::None => 0,
+        RotaryLead::TangentArc { .. } => 1,
+        RotaryLead::TangentLine { .. } => 2,
+        RotaryLead::Tangential { .. } => 3,
+    };
+    let before = idx;
+    // Wide enough to show "Tangent arc" and "Tangent line" whole.
+    super::layout::prop_row_wide(ui, "Lead in/out", LEAD_W, |ui| super::layout::kit_dropdown(ui, "rotary_pass_lead_shape", &mut idx, &LEAD_KINDS, LEAD_W));
+    if idx != before {
+        let size = lead.size().unwrap_or(LEAD_SEED);
+        *lead = match idx {
+            1 => RotaryLead::TangentArc { radius: size },
+            2 => RotaryLead::TangentLine { length: size },
+            3 => RotaryLead::Tangential { radius: size },
+            _ => RotaryLead::None,
+        };
     }
-    hint(ui, "each pass a lift joins enters along a half circle that meets it moving along it, and leaves along the mirrored one, so no plunge or lift marks the finished surface. The tool holds its pose through the lead. A lead that does not fit under the retract radius, or would touch the part, is left out: that pass keeps its plunge or lift, and the notes say which and why. Off: the radial plunge and lift");
+    let shape = match lead {
+        RotaryLead::None => "Off: the radial plunge and lift",
+        RotaryLead::TangentArc { radius } => {
+            prop_row(ui, "Radius", |ui| num(ui, u, radius));
+            "each pass a lift joins enters along a quarter circle: the tool comes down along the radial to the radius above the pass and the radius back along it, then turns into the pass moving along it; it leaves along the mirrored quarter circle"
+        }
+        RotaryLead::TangentLine { length } => {
+            prop_row(ui, "Length", |ui| num(ui, u, length));
+            "each pass a lift joins enters along one straight line, the length long, that runs into the pass along its direction; it leaves along the same line on past the pass end"
+        }
+        RotaryLead::Tangential { radius } => {
+            prop_row(ui, "Radius", |ui| num(ui, u, radius));
+            "each pass a lift joins enters along a half circle that rises twice the radius off it and meets it moving along it, and leaves along the mirrored one"
+        }
+    };
+    if lead.size().is_some() {
+        hint(ui, &format!("{shape}. The tool holds its pose through the lead. A lead that does not fit under the retract radius, or would touch the part, is left out: that pass keeps its plunge or lift, and the notes say which and why"));
+    } else {
+        hint(ui, shape);
+    }
 }
 
 /// The axial window: a group armed by its checkbox, then the two ends

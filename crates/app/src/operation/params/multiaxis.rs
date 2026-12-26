@@ -6,6 +6,7 @@ use super::digest::{self, w};
 use super::*;
 
 mod rotary_parallel_ladder; // #7472: split out (the 400-line law).
+mod lead_digest; // #8079: the pass lead's bytes.
 
 impl OpParams {
     /// The digest bytes of the 5-axis, rotary and swarf kinds;
@@ -201,7 +202,7 @@ impl OpParams {
                         w(h, *c);
                     }
                 }
-                digest::w_tagged(h, b"rotary-pass-lead-tangential", self.pass_lead_radius()); // #7479
+                lead_digest::w_lead(h, b"rotary-pass-lead-tangential", self.pass_lead()); // #7479, #8079
                 // #4627: only a stated chord tolerance digests (a tag
                 // byte, then the number), so every op from before it and
                 // every op at Auto keeps the stamp it had. Read back the
@@ -287,7 +288,7 @@ impl OpParams {
                     w(h, v);
                 }
                 // #6762 part 1b: a lead edit regenerates; off keeps the hash.
-                digest::w_tagged(h, b"rotary-flow-tangential-lead", pass_lead.radius());
+                lead_digest::w_lead(h, b"rotary-flow-tangential-lead", *pass_lead); // #8079
                 if let Some(v) = stated_axis {
                     h.write(b"rotary-op-stated-axis");
                     for c in v {
@@ -360,10 +361,9 @@ impl OpParams {
                 }
                 // #6762 part 2: a lead edit regenerates; off adds no
                 // bytes, so every op without one keeps its hash.
-                if let Some(radius) = pass_lead.radius() {
-                    h.write(b"rotary-guided-tangential-lead");
-                    w(h, radius);
-                }
+                // #8079: one write of tag and bits, as two writes, hashes
+                // alike (a byte stream); pinned by `w_lead`'s own test.
+                lead_digest::w_lead(h, b"rotary-guided-tangential-lead", *pass_lead);
                 if let Some(v) = stated_axis {
                     h.write(b"rotary-op-stated-axis");
                     for c in v {

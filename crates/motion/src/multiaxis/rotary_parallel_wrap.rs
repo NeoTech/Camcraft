@@ -110,6 +110,10 @@ pub fn rotary_parallel_wrap_avoiding(
         lateral_shift: 0.0,
         window: None,
         stock,
+        // No steel: this kind's passes take no lead (`pass_lead` below is
+        // `None`), and only a tangent arc or line reads the steel (#8079).
+        // A kind that brings leads here (#7479) passes the workholding.
+        steel: None,
         min_lead: None,
         agree_deg: None,
         max_passes: None,

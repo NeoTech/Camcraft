@@ -14,6 +14,11 @@
 
 use super::*;
 
+// #8079: a tangent lead under the post gate's workholding law, for this
+// arm and the Rotary Flow one.
+#[path = "rotary_lead_gate.rs"]
+pub(super) mod lead_gate;
+
 /// The kind's name in every refusal and note.
 const KIND: &str = "Rotary Guided";
 
@@ -34,6 +39,8 @@ pub(super) struct Ctx<'a> {
     /// The "Do not touch" items (#7407), in the generation frame.
     pub avoid: Option<&'a crate::verify::AvoidSpec>,
     pub work: &'a super::rotary_traverse::Work<'a>,
+    /// The post gate's workholding law (#8079); the arm states its C line.
+    pub gate: lead_gate::LeadGate<'a>,
 }
 
 /// The guided seed (#6462): Rotary Flow's pace and heights - a ball
@@ -128,6 +135,11 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         None => crate::multiaxis::axis::fit(cx.facets)?,
     };
     let axis = crate::multiaxis::AxisControl { lead_deg: *lead_deg, lag_deg: *lag_deg, max_tilt_deg: Some(*max_tilt_deg) };
+    // M13.5 B: the letter is the machine's - the line the kernel turns
+    // the part about must be a rotary the mounted machine states.
+    let spindle_c = super::rotary_gate::letter_gate(cx.machine, lines.as_ref().map(|_| &ax), cx.facets, KIND)?;
+    // #8079: each tangent arc or line lead is judged by the post gate's law.
+    let gate = lead_gate::LeadGate { stamp: (spindle_c, *tolerance, KIND), ..cx.gate };
     let gp = crate::multiaxis::RotaryGuidedParams {
         tool,
         stepover: *stepover,
@@ -140,6 +152,7 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         lateral_shift: *lateral_shift,
         window: axial_window.map(|w| kernel_window(w, &ax, cx.wcs_origin)),
         stock: cx.stock,
+        steel: gate.law(),
         min_lead: None,
         agree_deg: None,
         max_passes: None,
@@ -152,9 +165,6 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         // #6762 part 2: the tangential lead where a Lift hop joins a pass.
         pass_lead: *pass_lead,
     };
-    // M13.5 B: the letter is the machine's - the line the kernel turns
-    // the part about must be a rotary the mounted machine states.
-    let spindle_c = super::rotary_gate::letter_gate(cx.machine, lines.as_ref().map(|_| &ax), cx.facets, KIND)?;
     // #7409: the stock to leave plans a grown ball (0: the kind as it was), #7407: kept clear of "Do not touch".
     let mut path = match (shaped, stepdown) {
         // #7523: the ball's passes, each point seated for the real cutter;

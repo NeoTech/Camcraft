@@ -90,7 +90,7 @@ mod tests {
         assert!(why.contains("Rotary Guided: 'Do not touch' reads the links with the tool on the radial"), "{why}");
         assert!(why.contains("set the tool lead and side tilt to 0"), "the refusal says the remedy: {why}");
         let e = Emitter::new(&ax, &b, &lead, 3.0, 20.0, 500.0, 200.0).named("Rotary Guided").keeping(Some(&keep));
-        let lr = super::super::LeadRead { radius: 1.5, hop: 16.0, model: (&[], &[]), tol: 0.01, column: None };
+        let lr = super::super::LeadRead { lead: crate::multiaxis::RotaryLead::Tangential { radius: 1.5 }, hop: 16.0, model: (&[], &[]), tol: 0.01, column: None, reach: None, off: None };
         let l_why = e.plan_in(lr, &pass, 16.0).err().expect("a lean with a keep-out lead-in");
         assert!(l_why.contains("set the tool lead and side tilt to 0"), "{l_why}");
     }

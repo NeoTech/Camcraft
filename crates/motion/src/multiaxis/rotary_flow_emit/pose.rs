@@ -34,7 +34,7 @@ const TURN_FLOOR: f64 = 1e-3;
 
 /// The pass about to be entered: its first chord's travel (the pose the
 /// plunge arrives under) and, on a one-rotary machine, its turn.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Aim {
     first: Option<Point3>,
     turn: Option<f64>,

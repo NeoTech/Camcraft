@@ -96,10 +96,10 @@ pub fn rotary_lead_posed_avoiding(
     tol: f64,
     kind: &'static str,
 ) -> Result<Toolpath, GenError> {
-    let Some(radius) = lead.radius() else {
+    let Some(radius) = lead.size() else {
         return Ok(path);
     };
-    lead.validate(kind)?;
+    lead.validate_posed(kind)?; // #8079: the half circle only
     if !(r.is_finite() && r > 0.0 && s.is_finite() && s >= 0.0) {
         return Err(GenError::Invalid(format!(
             "{kind}: the tangential lead needs a ball radius above 0 mm and a stock to leave of 0 or more mm, not {r} and {s}"

@@ -100,7 +100,7 @@ fn plan(c: &AxisControl, tool: &Tool, pass: &[Point3], (radius, hop): (f64, f64)
     let b = basis(&ax).map_err(|e| e.to_string())?;
     let r = 0.5 * tool.diameter;
     let bx = boxes(model);
-    let read = LeadRead { radius, hop, model: (model, &bx), tol: 0.01, column: Some(Body::of(tool)) };
+    let read = LeadRead { lead: crate::multiaxis::RotaryLead::Tangential { radius }, hop, model: (model, &bx), tol: 0.01, column: Some(Body::of(tool)), reach: None, off: None };
     let mut e = Emitter::new(&ax, &b, c, r, hop, 500.0, 200.0);
     e.aim(pass).map_err(|e| e.to_string())?;
     e.plan_in(read, pass, hop)
@@ -113,7 +113,7 @@ fn plan_out(tool: &Tool, pass: &[Point3], (radius, hop, rise): (f64, f64, f64), 
     let ax = Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(1.0, 0.0, 0.0) };
     let b = basis(&ax).map_err(|e| e.to_string())?;
     let bx = boxes(model);
-    let read = LeadRead { radius, hop, model: (model, &bx), tol: 0.01, column: Some(Body::of(tool)) };
+    let read = LeadRead { lead: crate::multiaxis::RotaryLead::Tangential { radius }, hop, model: (model, &bx), tol: 0.01, column: Some(Body::of(tool)), reach: None, off: None };
     let c = AxisControl::default();
     let mut e = Emitter::new(&ax, &b, &c, 0.5 * tool.diameter, rise, 500.0, 200.0);
     e.held = Some([0.0, 1.0, 0.0]);
@@ -124,7 +124,7 @@ fn plan_out(tool: &Tool, pass: &[Point3], (radius, hop, rise): (f64, f64, f64), 
 /// A short tool: a 2 mm ball on a 2 mm flute, a 1 mm shank and a 1 mm
 /// holder, all of the ball's radius, 3 mm over the ball centre. Its
 /// column runs on at that radius up to the link cylinder (`run_on`).
-fn stub() -> Tool {
+pub(super) fn stub() -> Tool {
     let mut t = ball(2.0, 2.0);
     (t.shank_len, t.holder_d, t.holder_len) = (1.0, 2.0, 1.0);
     t

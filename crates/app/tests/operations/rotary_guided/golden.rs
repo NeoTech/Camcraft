@@ -19,6 +19,10 @@ use crate::common::twisted_bar::{self, guided, hand_change};
 
 const GOLDEN: &str = "crates/app/tests/golden/nc/tormach/rotary_guided_microarc4.nc";
 
+// #8079: a saved `tangential` lead (the half circle) posts main's program.
+#[path = "half_circle.rs"]
+mod half_circle;
+
 fn repo(rel: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)
 }

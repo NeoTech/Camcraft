@@ -33,7 +33,7 @@ mod flecs_module;
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]
 mod rotary_flow_spiral;
-#[path = "operations/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: Rotary Flow's tangential lead.
+#[path = "operations/rotary_flow_lead.rs"] mod rotary_flow_lead; #[path = "operations/rotary_flow_lead_beside.rs"] mod rotary_flow_lead_beside; // #6762 part 1b: Rotary Flow's tangential lead; #8079: beside workholding.
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
 mod rotary_guided;

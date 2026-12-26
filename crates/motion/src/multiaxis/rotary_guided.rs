@@ -56,6 +56,7 @@ use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
 use super::rotary_guided_stop::stop_notes;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
+use super::rotary_lead::reach::Reach;
 use super::rotary_ladder::{Air, AirSpec};
 use super::tilt::AxisControl;
 
@@ -102,6 +103,9 @@ pub struct RotaryGuidedParams<'a> {
     /// The setup stock, when stated: an end of the model it goes on
     /// past is a held end, said in the notes.
     pub stock: Option<&'a [Triangle]>,
+    /// The post gate's workholding law over the setup's steel, as
+    /// Rotary Flow's `steel` (#8079). `None`: no workholding.
+    pub steel: Option<&'a dyn super::rotary_lead::judge::LeadSteel>,
     /// The shortest guide lead allowed, mm per turn. `None`: the lead
     /// of an 80-degree helix at the largest ball-centre radius.
     pub min_lead: Option<f64>,
@@ -141,7 +145,7 @@ impl RotaryGuidedParams<'_> {
             link_style: RotaryLinkStyle::Lift,
             lateral_shift: self.lateral_shift,
             pass_lead: super::rotary_lead::RotaryLead::None,
-            lean_about_axis: false,
+            lean_about_axis: false, steel: None,
         }
     }
 }
@@ -311,6 +315,8 @@ pub(super) fn planned(
         climb: p.climb,
         hop,
         lead: (p.pass_lead, super::rotary_lead::Body::of(p.tool).leaving(leave)),
+        reach: Some(Reach::stated((m_lo, m_hi), (lo, hi), p.stock.and_then(|s| span(ax, s)))), // #8079
+        judge: (p.steel, leave),
         tol,
         band: &band,
         keep,

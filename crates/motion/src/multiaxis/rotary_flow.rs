@@ -63,16 +63,13 @@ use super::rotary_flow_guard::prove_path;
 use super::rotary_flow_pass::boxes_of;
 use super::rotary_flow_plan::{plan_band, Passes, PatternMemo};
 use super::rotary_flow_sense::SenseCtx;
-use super::rotary_flow_set::{
-    band_shape, lap_of, meet_or_cross, normalize_set, refuse_backtrack, refuse_ring_lap,
-};
+use super::rotary_flow_set::{band_shape, lap_of, meet_or_cross, normalize_set, refuse_backtrack, refuse_ring_lap};
 use super::rotary_flow_spiral::{EdgeRings, band_is_full, spiral_range};
 use super::rotary_flow_unwrap::{self, TAU, Unwrapped};
 use super::rotary_flow_wind::{emit_lap_wind, emit_wind};
 use super::rotary_ladder::{Air, AirSpec};
-use super::rotary_lead::{Body, RotaryLead};
+use super::rotary_lead::RotaryLead;
 pub use super::rotary_flow_style::RotaryLinkStyle;
-use super::rotary_lead_drive::Leads;
 use super::tilt::AxisControl;
 
 #[cfg(test)]
@@ -139,6 +136,9 @@ pub struct RotaryFlowParams<'a> {
     pub pass_lead: RotaryLead,
     /// One rotary (#7342): the lead turns the tool about the part axis only; a lag is refused.
     pub lean_about_axis: bool,
+    /// The post gate's workholding law over the setup's steel (#8079): a tangent arc or
+    /// line lead it finds striking is not written. `None`: no workholding.
+    pub steel: Option<&'a dyn super::rotary_lead::judge::LeadSteel>,
 }
 
 /// The Rotary Flow program: the picked guide chains of the work's
@@ -286,7 +286,7 @@ pub(super) fn flow_core(
         .filter(|s| !s.is_empty())
         .map(|s| rotary_flow_unwrap::mesh_radius(ax, s).max(rho_mesh));
     let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).with_stock(stock_rho).leaning_about(p.lean_about_axis);
-    let mut ld = Leads::new(p.pass_lead, (facets, &boxes), hop, tol_chord, "Rotary Flow").with_column(Body::of(p.tool).leaving(leave)); // #7985
+    let mut ld = super::rotary_lead_drive::flow_leads(chains, (facets, &boxes), stock, ax, p, c, air, (memo, leave), (r, hop, tol_chord)); // #7985, #8079
     let air = air.map(|s| Air::new(ax, &basis, s, c));
     let mut cur = Cursor { opened: false, prev_last: None };
     let mut prev_dir: Option<(f64, f64)> = None;

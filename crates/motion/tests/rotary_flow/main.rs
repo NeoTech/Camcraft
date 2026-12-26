@@ -29,9 +29,11 @@ mod flat_shapes;
 mod flat_stepdown;
 mod guides;
 mod lead;
+mod lead_beside_steel; // #8079: a tangent lead beside workholding.
 mod lean;
 mod lobes;
 mod rotary_guided;
+mod tangent_shapes; // #8079: the tangent arc and the tangent line.
 mod lead_pose; // #6762 part 1b: the lead under a lean or a shift (apart from #7385's line).
 mod rotor;
 mod seams;

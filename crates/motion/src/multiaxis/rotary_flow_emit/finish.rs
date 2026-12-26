@@ -6,12 +6,25 @@
 //! `rotary_flow_emit.rs` (#6461), to keep that file under 400 lines
 //! once #6356 merged; our own code.
 
-use crate::cl::Toolpath;
+use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::machining2d::GenError;
 
 use super::Emitter;
 
 impl Emitter<'_> {
+    /// #8079: the moves `run` writes from where the tool stands, in the
+    /// pose it holds, on a program of their own - this one is untouched.
+    /// It opens on a move of no length that states the held pose.
+    pub(in crate::multiaxis) fn trial(&self, run: impl FnOnce(&mut Self) -> Result<(), GenError>) -> Result<Toolpath, GenError> {
+        let at = self.builder.as_ref().map(PathBuilder::at).ok_or_else(|| GenError::Invalid(format!("{}: the emitter was not opened", self.kind)))?;
+        let mut b = PathBuilder::new(at);
+        b.set_axis(self.held);
+        b.push(MoveKind::Rapid, at, None);
+        let mut one = Emitter { builder: Some(b), ..*self };
+        run(&mut one)?;
+        one.finish(Vec::new())
+    }
+
     /// The moves written so far (#7574: the ladder's trace reads which
     /// moves a pass wrote).
     pub(in crate::multiaxis) fn count(&self) -> usize {

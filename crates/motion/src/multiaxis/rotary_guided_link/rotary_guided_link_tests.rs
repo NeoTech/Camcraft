@@ -149,6 +149,8 @@ fn link_to(facets: &[Triangle], to: f64) -> Result<PassOut, String> {
         climb: true,
         hop: 16.0,
         lead: (RotaryLead::None, Body::ball(r)),
+        reach: None,
+        judge: (None, 0.0),
         tol: 0.01,
         band: &Band::NONE,
         keep: None,

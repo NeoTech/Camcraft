@@ -1570,7 +1570,7 @@ impl OpParams {
 /// #7479: the rotary pass lead's door, the message without the error's
 /// own prefix.
 fn lead_refusal(lead: &crate::multiaxis::RotaryLead, kind: &str) -> Option<String> {
-    match lead.validate(kind) {
+    match lead.validate_posed(kind) { // #8079: the half circle only
         Ok(()) => None,
         Err(crate::machining2d::GenError::Invalid(why)) => Some(why),
         Err(e) => Some(e.to_string()),

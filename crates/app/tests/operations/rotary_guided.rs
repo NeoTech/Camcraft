@@ -20,16 +20,22 @@
 //! rotary_guided_arm, the guide grouping of side_chains),
 //! app::rotary_stated, app::posting, camcraft-motion (rotary_guided).
 
+#[path = "rotary_guided/chuck_past_end.rs"]
+mod chuck_past_end;
 #[path = "rotary_guided/golden.rs"]
 mod golden;
 #[path = "rotary_guided/grbl.rs"]
 mod grbl;
+#[path = "rotary_guided/housing_past_end.rs"]
+mod housing_past_end;
 #[path = "rotary_guided/leads.rs"]
 mod leads;
 #[path = "rotary_guided/refusals.rs"]
 mod refusals;
 #[path = "rotary_guided/screw.rs"]
 mod screw;
+#[path = "rotary_guided/table_past_end.rs"]
+mod table_past_end;
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::model;

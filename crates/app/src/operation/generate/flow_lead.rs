@@ -14,23 +14,25 @@ use crate::multiaxis::RotaryLead;
 /// level's own floor, and a lead whose pose turns can bring the posted
 /// tool nearer than the grown column holds. Off, or neither set, passes.
 pub(super) fn refuse(lead: RotaryLead, s: f64, stepped: bool) -> Result<(), GenError> {
-    if lead.radius().is_none() {
+    if lead.size().is_none() {
         return Ok(());
     }
     if stepped {
-        return Err(GenError::Invalid(
-            "Rotary Flow: the tangential lead is not proved on a stepdown level - a level's lead \
+        // #8079: the words name the shape (the half circle's, as before).
+        return Err(GenError::Invalid(format!(
+            "Rotary Flow: the {} lead is not proved on a stepdown level - a level's lead \
              is read against the part, not the stock the level above left or the level's own \
-             floor; turn the lead off, or clear the stepdown"
-                .into(),
-        ));
+             floor; turn the lead off, or clear the stepdown",
+            lead.name()
+        )));
     }
     if s > 0.0 {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow: the tangential lead is not proved with a stock to leave - the lead's \
+            "Rotary Flow: the {} lead is not proved with a stock to leave - the lead's \
              tool column reads the tool grown by the {s:.3} mm allowance, but a lead with an \
              allowance is not yet proved end to end through this operation; turn the lead off, \
-             or set the stock to leave to 0"
+             or set the stock to leave to 0",
+            lead.name()
         )));
     }
     Ok(())

@@ -46,7 +46,7 @@ mod keep;
 mod lead;
 mod pose;
 
-pub(super) use lead::{LeadRead, Rise};
+pub(super) use lead::{LeadPlan, LeadRead, Rise};
 
 /// Chord cap of one cylinder index (`rotary_links`' own clamp).
 const INDEX_CHORDS: usize = 8192;
@@ -191,7 +191,7 @@ impl<'a> Emitter<'a> {
 
     /// Plunge from the `cyl` cylinder above `into`, along `into`'s
     /// own radial, at plunge feed.
-    fn plunge_from(&mut self, cyl: f64, into: Point3) -> Result<(), GenError> {
+    pub(super) fn plunge_from(&mut self, cyl: f64, into: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, into);
         let above = station(self.ax, self.basis, th, v, cyl);
         self.kept(above, into)?;
@@ -283,7 +283,7 @@ impl<'a> Emitter<'a> {
     /// The straight station-to-station chords over `centers` (its first
     /// station the one the tool already stands on), each posed by the
     /// lean law on its own travel - the pass's own emission.
-    fn chords(&mut self, centers: &[Point3]) -> Result<(), GenError> {
+    pub(super) fn chords(&mut self, centers: &[Point3]) -> Result<(), GenError> {
         let feed = self.feed;
         for w in centers.windows(2) {
             let pose = self.cut_pose(w[1], w[1] - w[0])?;

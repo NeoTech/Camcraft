@@ -29,13 +29,13 @@ use crate::verify::{AvoidSpec, Cutter};
 mod tests;
 
 impl OpParams {
-    /// #7479: the pass lead's radius where Rotary Parallel or Rotary
-    /// Contour set one. The stamp digests it only then, so every op
-    /// without a lead keeps the stamp it had.
-    pub(in crate::operation) fn pass_lead_radius(&self) -> Option<f64> {
+    /// #7479: the pass lead Rotary Parallel or Rotary Contour set (off
+    /// for every other kind). The stamp digests it only when set, so
+    /// every op without a lead keeps the stamp it had.
+    pub(in crate::operation) fn pass_lead(&self) -> crate::multiaxis::RotaryLead {
         match self {
-            OpParams::RotaryContour { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. } => pass_lead.radius(),
-            _ => None,
+            OpParams::RotaryContour { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. } => *pass_lead,
+            _ => crate::multiaxis::RotaryLead::None,
         }
     }
 }
@@ -58,7 +58,7 @@ pub(in crate::operation) fn led(
     else {
         return Ok(path);
     };
-    if pass_lead.radius().is_none() {
+    if pass_lead.size().is_none() {
         return Ok(path);
     }
     // #7471 with #7479: a lead's arc is proven against the part, not against
