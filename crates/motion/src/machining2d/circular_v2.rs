@@ -40,6 +40,9 @@ mod load;
 mod path;
 #[path = "circular_v2_reach.rs"]
 mod reach;
+// #4889: Bore plans its levels with this recipe, so it reads its private parts.
+#[path = "bore_v2.rs"]
+pub(in crate::machining2d) mod bore_v2;
 #[cfg(test)]
 #[path = "circular_v2_edge_tests.rs"]
 mod edge_tests;
