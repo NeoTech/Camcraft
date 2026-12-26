@@ -380,3 +380,7 @@ fn the_plunge_in_place_of_a_ramp_cuts_one_stepdown_beside_a_box_at_any_place() {
 
 #[path = "contour_avoid_ring_start/stay_lead_out.rs"]
 mod stay_lead_out;
+#[path = "contour_avoid_ring_start/stay_ring.rs"]
+mod stay_ring;
+#[path = "contour_avoid_ring_start/stock_top_only.rs"]
+mod stock_top_only;

@@ -249,6 +249,7 @@ fn stamp_full(
     super::stamp_7117::write(params, &mut h); // #7117: tab rides
     super::stamp_8369::write(params, &mut h); // #8369: tab leads
     super::stamp_8471::write(params, &mut h); // #8471: tabs with Blend turns
+    super::stamp_9043::write(params, &mut h); // #9043: a stay-down arc's chord on the second level under carried stock
     super::stamp_7342::write(params, &mut h); // #7342: lean and shift
     super::stamp_7346::write(params, &mut h); // #7346: contour travel reach
     let stamp_face = matches!(params, OpParams::Face { .. });
@@ -259,6 +260,7 @@ fn stamp_full(
     }
     face_sweep::write(params, &mut h); // #8152: a Face reads the stock under its tool's swept disc
     super::stamp_8398::write(params, &mut h); // #8398: the bore side's straight Ramp chord meets at most one step of stock
+    super::stamp_9133::write(params, &mut h); // #9133: the bore side of a Contour under stock that only `stock_top` states
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
     super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
     super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs

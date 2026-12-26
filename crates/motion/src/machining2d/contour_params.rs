@@ -318,6 +318,14 @@ impl ContourParams {
         }
     }
 
+    /// The highest Z that uncut stock can have: Top Z, or the top of the
+    /// stock carried over it, by each of the two values that state one.
+    /// `contour_arc_lane::stock_ceiling` stops at the clearance plane. This
+    /// value does not: a feed that needs no proof must see the full stock.
+    pub(super) fn raw_stock_top(&self) -> f64 {
+        self.entry_top().max(self.links.approach.stock_top.unwrap_or(self.top_z))
+    }
+
     /// Safe traverse plane over carried stock (`entry_top + plunge_height`,
     /// capped at `clearance_z`), never below `plane` (#8810).
     pub(super) fn carried_hop(&self, plane: f64) -> f64 {

@@ -90,6 +90,9 @@ mod contour_dive_carried;
 mod carried_stock_depths;
 #[path = "operations/carried_stock_heights.rs"]
 mod carried_stock_heights;
+// #9133: a hole under carried stock that no entry dives into.
+#[path = "operations/contour_carried_bore.rs"]
+mod contour_carried_bore;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
 // #9038: the Arc transition under carried stock that no entry dives into.
