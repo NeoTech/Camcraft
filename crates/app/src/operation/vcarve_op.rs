@@ -18,6 +18,8 @@ use super::ResolvedHeights;
 
 #[path = "vcarve_stock.rs"]
 pub(super) mod stock;
+#[path = "vcarve_winding.rs"]
+mod winding;
 
 /// The kind's name in its refusals.
 pub const LABEL: &str = "V-Carve";
@@ -46,13 +48,15 @@ pub(super) fn seed_vcarve(c: &Carried) -> OpParams {
 
 /// The outline of a whole source at the section height `z` (#9097). The
 /// carve is inside it, so a part with an engraving in it is refused by
-/// name, never carved on its land.
+/// name, never carved on its land. #9200: a body with material under `z` must
+/// tell its outside, or that engraving is not seen.
 ///
 /// # Errors
 /// The section's own refusals, and a source that is not a carving shape.
 pub(super) fn whole_outline(material: &Material, z: f64) -> Result<Region, GenError> {
     let outline = section(&material.facets, &material.bodies, z)?;
     machining2d::carving_shape(&material.facets, &outline, z)?;
+    winding::tells_outside(&material.facets, |t| t.a.z.min(t.b.z).min(t.c.z) < z)?;
     Ok(outline)
 }
 

@@ -27,6 +27,8 @@ use camcraft_app::tools::catalog;
 use camcraft_app::{model, posting};
 use flecs_ecs::prelude::World;
 
+#[path = "vcarve_winding.rs"] mod winding; // #9200
+
 const VBIT: &str = "CM-0600-90";
 const XS: [f64; 6] = [0.0, 14.0, 18.0, 22.0, 26.0, 40.0];
 const YS: [f64; 6] = [-10.0, -6.0, -2.0, 2.0, 6.0, 10.0];

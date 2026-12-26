@@ -1,0 +1,103 @@
+//! #9200: the floor of an engraved letter is wound inwards, so it looks down
+//! and the rules of #9097 and #9170 do not find it. A V-Carve of the whole
+//! model, or of the stock over the part, is refused by name when a body that
+//! it reaches does not tell its outside.
+//!
+//! Provenance: the issue's own block, built in code; no vendor material.
+//!
+//! Gate map (#9200): covers app::operation::vcarve_op,
+//! app::operation::vcarve_stock, app::operation::vcarve_winding.
+
+use super::*;
+
+const BOTH_WAYS: &str = "a body with facets that are wound both ways";
+
+/// `f` with each facet turned that lies flat at one of `heights`.
+fn inward(f: Vec<Triangle>, heights: &[f64]) -> Vec<Triangle> {
+    let at = |t: &Triangle| heights.iter().any(|z| [t.a, t.b, t.c].iter().all(|p| (p.z - z).abs() < 1e-9));
+    f.into_iter().map(|t| if at(&t) { Triangle::new(t.a, t.c, t.b) } else { t }).collect()
+}
+
+/// `f` moved down by `dz`.
+fn down(f: Vec<Triangle>, dz: f64) -> impl Iterator<Item = Triangle> {
+    let t = move |p: Point3| Point3::new(p.x, p.y, p.z - dz);
+    f.into_iter().map(move |q| Triangle::new(t(q.a), t(q.b), t(q.c)))
+}
+
+#[test]
+fn an_engraving_whose_floor_is_wound_inwards_is_refused() {
+    for (cells, heights, tag) in [(L, &[9.8][..], "floor"), (L, &[9.8, 10.0], "floor-land"), (O, &[9.8], "island")] {
+        for source in [whole(), SrcRef::Stock] {
+            let tag = format!("inward-{tag}-{}", source == SrcRef::Stock);
+            let (world, h) = job(inward(grid(cells, 9.8, 10.0), heights));
+            refused_in(&world, h, source.clone(), carve(true, false), BOTH_WAYS, &tag);
+            // The same block on its side, on the tilted plane.
+            let (world, h) = job(on_the_side(inward(grid(cells, 9.8, 10.0), heights)));
+            refused_in(&world, h, source, carve(true, true), BOTH_WAYS, &format!("{tag}-side"));
+        }
+    }
+}
+
+/// The refusal of a stock names the part.
+#[test]
+fn the_refusal_of_a_stock_names_the_part_that_is_wound_both_ways() {
+    let (world, h) = job(inward(grid(L, 9.8, 10.0), &[9.8]));
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), "the part 'part' stands in it", "inward-name");
+}
+
+/// Where the rule of the flat floor sees the engraving, its words stay.
+#[test]
+fn a_land_that_is_wound_inwards_keeps_the_words_of_the_floor() {
+    for source in [whole(), SrcRef::Stock] {
+        let (world, h) = job(inward(grid(L, 9.8, 10.0), &[10.0]));
+        refused_in(&world, h, source, carve(true, false), "flat floor 0.200 mm under Top", "inward-land");
+    }
+}
+
+/// A body that the carve of the stock does not reach is not judged.
+#[test]
+fn a_body_under_bottom_that_is_wound_both_ways_is_not_judged() {
+    let mut part = grid(&[], 10.0, 10.0);
+    part.extend(down(inward(grid(L, 9.8, 10.0), &[9.8]), 25.0));
+    let (world, mut h) = job(part);
+    stock_carve_posts(&world, &mut h, carve(true, false), "both-ways-under");
+}
+
+#[test]
+fn a_flat_block_with_no_engraving_still_carves_as_the_source() {
+    let all: Vec<(usize, usize)> = (0..5).flat_map(|i| (0..5).map(move |j| (i, j))).collect();
+    let (world, mut h) = job(grid(&[], 10.0, 10.0));
+    carves_in(&world, &mut h, whole(), &all);
+}
+
+/// A round stock is a solid of our own: its winding tells its outside.
+#[test]
+fn a_round_stock_still_carves() {
+    let (world, mut h) = job(grid(&[], -5.0, -5.0));
+    let at = Location { pos: Point3::new(20.0, 0.0, -10.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 20.0, height: 20.0 }, at).expect("stock"));
+    stock_carve_posts(&world, &mut h, carve(false, false), "round-stock");
+}
+
+/// The refusal of the whole-model V-Carve of `part`.
+fn why_not(part: Vec<Triangle>) -> String {
+    let (world, mut h) = job(part);
+    h.execute(&world, CreateOperation::new(&world, "V", VBIT, whole(), carve(true, false)).expect("create"));
+    GenerateOperation::new(&world, "V").err().map(|e| e.to_string()).expect("refused")
+}
+
+/// Two cells of a letter that meet at one edge only have no section, so the
+/// slicer refuses them before this rule.
+#[test]
+fn a_letter_whose_cells_meet_at_one_edge_has_no_section() {
+    let why = why_not(grid(&[(1, 1), (2, 2)], 10.0, -10.0));
+    assert!(why.contains("cannot be sliced") && why.contains("non-manifold contact"), "{why}");
+}
+
+/// The section at Top is whole, but the shell has no bottom.
+#[test]
+fn a_letter_with_an_open_bottom_is_refused() {
+    let no_bottom = |t: &Triangle| [t.a, t.b, t.c].iter().any(|p| p.z > -10.0);
+    let why = why_not(grid(L, 10.0, -10.0).into_iter().filter(no_bottom).collect());
+    assert!(why.contains("a body with an open shell"), "{why}");
+}

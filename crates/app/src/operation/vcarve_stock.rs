@@ -8,6 +8,9 @@
 //! that slopes or is round. A part with such a face above Bottom is refused
 //! too: only a part with a flat top is carved.
 //!
+//! The two rules read which side of a facet is outside, so a body over Bottom
+//! that does not tell it is refused last (#9200, `vcarve_winding`).
+//!
 //! A part that the carve cannot touch is not read: it is under Bottom, or
 //! beside the stock. A part that lies under Top, and above Bottom, is read at
 //! its own top.
@@ -41,7 +44,7 @@ fn parts(world: &World) -> Vec<(String, Entity)> {
 }
 
 /// Refuses by name a V-Carve of the stock over an engraved or a stepped part,
-/// or over one whose top is not flat.
+/// or over one whose top is not flat or whose winding tells no outside.
 /// `top` is the resolved Top of Part Z. Each other kind and source passes.
 ///
 /// # Errors
@@ -83,7 +86,8 @@ pub(in crate::operation) fn check(
             other => other,
         }
         .and_then(|outline| machining2d::carving_shape(&facets, &outline, z))
-        .and_then(|()| flat_top(&facets, bottom));
+        .and_then(|()| flat_top(&facets, bottom))
+        .and_then(|()| super::winding::tells_outside(&facets, |t| over(t, bottom)));
         let part = format!("the source is the stock, and the part '{name}' stands in it (read with Top at Z {:.3})", z + oz);
         judged.map_err(|e| match e {
             GenError::Invalid(why) => GenError::Invalid(format!("{part}: {why}")),
@@ -95,14 +99,19 @@ pub(in crate::operation) fn check(
     Ok(())
 }
 
+/// Whether the carve down to `bottom` reaches `t`. Each facet counts where
+/// Bottom does not resolve.
+fn over(t: &Triangle, bottom: Option<f64>) -> bool {
+    bottom.is_none_or(|b| t.a.z.max(t.b.z).max(t.c.z) > b + TOUCH)
+}
+
 /// Refuses a part with a face that leans over `bottom`. Which side of the face
 /// is outside is not read: a mesh can be wound the wrong way.
 fn flat_top(facets: &[Triangle], bottom: Option<f64>) -> Result<(), GenError> {
     let leans = |t: &Triangle| {
         let n = (t.b - t.a).cross(t.c - t.a);
         let len = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
-        let reached = bottom.is_none_or(|b| t.a.z.max(t.b.z).max(t.c.z) > b + TOUCH);
-        len > 0.0 && LEANS.contains(&(n.z.abs() / len)) && reached
+        len > 0.0 && LEANS.contains(&(n.z.abs() / len)) && over(t, bottom)
     };
     if facets.iter().any(leans) {
         return Err(GenError::Invalid(
