@@ -9,13 +9,17 @@ such a face with no warning.
 **How the cut is read.** At a point with the distance `d` from the edge of the
 picked area, the carve goes `d / tan(angle / 2)` under Top. It never goes under
 Bottom, or deeper than the height of the cone. This is the surface that the
-inscribed circles of the V-Carve leave, without the small wall allowance of the
-path. A face that stands above it is cut. The greatest cut is searched in the
+inscribed circles of the V-Carve leave. The path keeps 0.0025 mm of its wall
+allowance on each move, and only that part is taken off `d`. A face that stands above it is cut. The greatest cut is searched in the
 facets themselves, with no grid of samples: each cut deeper than 0.01 mm is
 found, and the depth in the message is within 0.005 mm.
 
-So a wall as steep as the flank of the V-bit, or steeper, carves. A flatter
-wall is refused, and also a ridge that stands in the recess.
+So along a straight edge a wall as steep as the flank of the V-bit, or steeper,
+carves. A flatter wall is refused, and also a ridge that stands in the recess.
+At a corner of the land the two walls meet in a line that is flatter than each
+of them, and the V-bit goes round that corner as a cone. For a corner of 90
+degrees and a V-bit of 90 degrees the walls must have 55 degrees or more: with
+45 degrees the carve cuts 0.29 mm into that line, and it is refused.
 
 **Beside the area.** The flank goes on over Top: at the distance `e` from the
 picked area it is `e / tan(angle / 2)` over Top, out to the radius of the tool.
@@ -37,6 +41,10 @@ degrees cuts into those walls.
 
 - A pick on the edges of the part, not of the stock, is not checked. That is
   the case of #9123.
+- The chords of a coarse mesh can read as a cut with a sharp V-bit. A round wall
+  that the same V-bit left is refused when its chords are about 0.009 mm off the
+  round and the V-bit has 30 degrees (0.02 mm deep). With chords of 0.0045 mm it
+  carves. To take off more than the path keeps would hide a true cut.
 - With flat clearing off, the V-bit leaves the middle of a wide recess. The
   check reads it as cleared, so a ridge there is refused too.
 - Beside the area, the V-bit is read as if its tip went along the whole edge. In

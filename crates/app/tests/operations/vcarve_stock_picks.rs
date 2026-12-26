@@ -21,7 +21,7 @@ const IN_IT: &str = "a pick is on the stock, and the part 'part' stands in it (r
 
 const FLOOR: &str = "the picked area has a finished floor at Z 9.800, and Bottom of Part Z is under it";
 
-fn stock_name(world: &World) -> String {
+pub(super) fn stock_name(world: &World) -> String {
     setup::stock_entity_name(world, None)
 }
 
@@ -45,7 +45,7 @@ fn top_face(world: &World) -> SrcRef {
 }
 
 /// `part` in a stock that is a copy of it.
-fn copy_job(part: Vec<Triangle>) -> (World, History) {
+pub(super) fn copy_job(part: Vec<Triangle>) -> (World, History) {
     let (world, mut h) = job(part);
     let shape = StockShape::FromModel { source: "part".into() };
     h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
@@ -58,7 +58,7 @@ fn ground() -> Vec<(usize, usize)> {
 }
 
 /// The V-Carve of `source` generates, and it posts.
-fn posts(world: &World, h: &mut History, source: SrcRef, params: OpParams, tag: &str) {
+pub(super) fn posts(world: &World, h: &mut History, source: SrcRef, params: OpParams, tag: &str) {
     h.execute(world, CreateOperation::new(world, "V", VBIT, source, params).expect("create"));
     h.execute(world, GenerateOperation::new(world, "V").unwrap_or_else(|e| panic!("{tag}: {e}")));
     let out = std::env::temp_dir().join(format!("camcraft-9193-{tag}-{}.nc", std::process::id()));
@@ -152,7 +152,7 @@ fn a_picked_pocket_floor_round_an_engraving_carves_only_down_to_that_floor() {
 
 /// `f` with walls that lean at the cell (2, 2): its corners at `z` go `d` to
 /// the middle of the cell.
-fn with_draft(f: Vec<Triangle>, z: f64, d: f64) -> Vec<Triangle> {
+pub(super) fn with_draft(f: Vec<Triangle>, z: f64, d: f64) -> Vec<Triangle> {
     let t = |p: Point3| {
         if (p.z - z).abs() > 1e-9 {
             return p;

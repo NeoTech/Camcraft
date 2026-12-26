@@ -1472,8 +1472,9 @@ engraving, or to the ground: a deeper Bottom is refused. The V-bit must also
 follow the walls of the engraving. When a wall is flatter than the flank of the
 V-bit, or when a steep face stands in the picked recess, the V-Carve is refused
 and the message gives the depth of the cut. A V-bit with a wider angle can
-follow a flatter wall. Set Top to the height of the part beside the picked
-outline: when the part is higher than Top there, the flank of the V-bit cuts it,
+follow a flatter wall. Where two walls meet at a corner of the part that points
+into the engraving, they must be steeper than the flank. Set Top to the height
+of the part beside the picked outline: when the part is higher than Top there, the flank of the V-bit cuts it,
 and the V-Carve is refused.
 
 | Tab | Setting | Default |

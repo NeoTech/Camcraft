@@ -6,8 +6,9 @@
 //! distance `d` from the outline the carve goes `d / tan(angle / 2)` under
 //! Top, and never under the maximum depth or the height of the cone. This is
 //! the depth on the whole region: the point nearest on the outline, the point
-//! itself and the centre of an inscribed circle lie on one line. A face that
-//! stands above that surface is cut.
+//! itself and the centre of an inscribed circle lie on one line. The path keeps
+//! a part of its wall allowance on each move, and that part is taken off `d`. A
+//! face that stands above that surface is cut.
 //!
 //! The greatest cut is searched by halving each facet. The bound of a piece
 //! is tight: the distance to ONE edge of the outline is convex, so its
@@ -23,9 +24,13 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 
 use super::face::GenError;
+use super::vcarve_walk::ALLOW;
 
 /// Each cut deeper than this is found, mm: the gouge laws read no less.
 const CUT: f64 = 0.01;
+/// What each feed move of `v_carve` keeps from the outline, mm: `link_ok` lets
+/// a move use three quarters of the allowance, and no more.
+const SPARE: f64 = 0.25 * ALLOW;
 /// The answer is this near to the greatest cut, mm.
 const BAND: f64 = 0.005;
 /// The most pieces that one call halves.
@@ -88,18 +93,18 @@ pub fn cut_into(faces: &[Triangle], region: &Region, cone: &CarveCone) -> Result
             for q in &piece.v {
                 best = best.max(cone.cut_at(q, &close, region, piece.within));
             }
-            if cone.most(&piece.v, &edge) <= CUT.max(best + BAND) {
+            if cone.most(&piece.v, &edge) <= enough(best) {
                 continue;
             }
             if left == 0 {
                 // A cut that is found already is a cut.
-                return if best > BAND { Ok(Some(best)) } else { Err(too_many()) };
+                return if best > CUT { Ok(Some(best)) } else { Err(too_many()) };
             }
             left -= 1;
             open.extend(piece.halves());
         }
     }
-    Ok((best > BAND).then_some(best))
+    Ok((best > CUT).then_some(best))
 }
 
 /// The deepest cut of a carve of `region` into `faces` that stand over Top
@@ -133,21 +138,26 @@ pub fn cut_beside(faces: &[Triangle], region: &Region, cone: &CarveCone) -> Resu
             for q in &piece.v {
                 let e = nearest(&close, flat(q)).map_or(0.0, |n| n.1);
                 if e <= cone.radius + BAND && (e <= BAND || !region.contains(flat(q))) {
-                    best = best.max(q.z - cone.top - e / cone.tan_half);
+                    best = best.max(q.z - cone.top - cone.flank(e));
                 }
             }
             let most = close.iter().map(|e| cone.most_beside(&piece.v, mid, e)).fold(f64::NEG_INFINITY, f64::max);
-            if most <= CUT.max(best + BAND) {
+            if most <= enough(best) {
                 continue;
             }
             if left == 0 {
-                return if best > BAND { Ok(Some(best)) } else { Err(too_many()) };
+                return if best > CUT { Ok(Some(best)) } else { Err(too_many()) };
             }
             left -= 1;
             open.extend(piece.halves());
         }
     }
-    Ok((best > BAND).then_some(best))
+    Ok((best > CUT).then_some(best))
+}
+
+/// A piece that goes no deeper than this needs no split.
+fn enough(best: f64) -> f64 {
+    if best > CUT { best + BAND } else { CUT }
 }
 
 fn too_many() -> GenError {
@@ -163,6 +173,16 @@ impl CarveCone {
         ((z - self.top) * self.tan_half).clamp(0.0, self.radius)
     }
 
+    /// How far the carve goes under Top at the distance `d` in the region.
+    fn under(&self, d: f64) -> f64 {
+        (d - SPARE).max(0.0) / self.tan_half
+    }
+
+    /// How far over Top the flank is at the distance `e` from the region.
+    fn flank(&self, e: f64) -> f64 {
+        (e + SPARE) / self.tan_half
+    }
+
     /// No point of the piece about `mid` stands farther over the flank at
     /// `edge` than this.
     fn most_beside(&self, v: &[Point3; 3], mid: Point2, (a, b): &Edge) -> f64 {
@@ -175,7 +195,7 @@ impl CarveCone {
         }
         let along = |x: f64, y: f64| (x * ux + y * uy) / d;
         let line = along(a.x, a.y).max(along(b.x, b.y));
-        let flank = |q: &Point3| q.z - self.top - (along(q.x, q.y) - line) / self.tan_half;
+        let flank = |q: &Point3| q.z - self.top - self.flank(along(q.x, q.y) - line);
         v.iter().map(flank).fold(f64::NEG_INFINITY, f64::max).min(over)
     }
 
@@ -187,14 +207,14 @@ impl CarveCone {
             return 0.0;
         }
         let d = nearest(edges, p).map_or(0.0, |n| n.1);
-        (q.z - self.top).min(0.0) + (d / self.tan_half).min(self.depth)
+        (q.z - self.top).min(0.0) + self.under(d).min(self.depth)
     }
 
     /// No point of the piece stands farther over the cut surface than this.
     /// It holds for each edge of the outline; the nearest one is the tightest.
     fn most(&self, v: &[Point3; 3], edge: &Edge) -> f64 {
         let over = |f: &dyn Fn(&Point3) -> f64| v.iter().map(f).fold(f64::NEG_INFINITY, f64::max);
-        let deep = |q: &Point3| dist(flat(q), edge) / self.tan_half;
+        let deep = |q: &Point3| self.under(dist(flat(q), edge));
         let sloped = over(&|q| q.z - self.top + deep(q));
         let floor = over(&|q| (q.z - self.top).min(0.0)) + self.depth;
         sloped.min(floor).min(over(&deep))

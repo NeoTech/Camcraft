@@ -144,3 +144,63 @@ fn a_face_that_goes_over_top_beside_the_region_is_not_cut() {
     let got = cut_into(&over, &square(12.0), &cone(90.0, 1.0)).expect("judged").expect("a cut");
     assert!((got - 1.0).abs() < 0.006, "{got}");
 }
+
+/// The outline is a round of `n` chords, and the wall under it has its lower
+/// corners at the middle of the chords, `run` farther in and 1 mm down.
+fn round(n: usize, run: f64) -> (Region, Vec<Triangle>) {
+    let at = |r: f64, k: f64| {
+        let a = k * std::f64::consts::TAU / n as f64;
+        (r * a.cos(), r * a.sin())
+    };
+    let hi = |k: usize| at(4.0, k as f64);
+    let rim = (0..n).map(|k| Point2::new(hi(k).0, hi(k).1)).collect();
+    let up = |k: usize| Point3::new(hi(k).0, hi(k).1, 10.0);
+    let low = |k: usize| {
+        let (x, y) = at(4.0 - run, k as f64 + 0.5);
+        Point3::new(x, y, 9.0)
+    };
+    let wall = (0..n).flat_map(|k| [Triangle::new(up(k), up(k + 1), low(k)), Triangle::new(low(k), up(k + 1), low(k + 1))]);
+    (Region::new(vec![Loop::new(rim).expect("a loop")]).expect("a region"), wall.collect())
+}
+
+/// The mesh of a round wall that the same V-bit left. The chords put parts of
+/// it over the cone: 0.004 mm to the side is 0.014 mm deep at 30 degrees.
+#[test]
+fn the_chords_of_a_round_wall_that_the_same_v_bit_left_are_not_a_cut() {
+    let cut = |n: usize, angle: f64, run: f64| {
+        let (region, wall) = round(n, run);
+        cut_into(&wall, &region, &cone(angle, 1.0)).expect("judged")
+    };
+    let own = |angle: f64| (angle.to_radians() * 0.5).tan();
+    // 67 chords are 0.0044 mm off the round, and 46 are 0.0093 mm off.
+    for (n, angle) in [(67, 30.0), (67, 60.0), (67, 90.0), (46, 60.0), (46, 90.0)] {
+        assert_eq!(cut(n, angle, own(angle)), None, "{n} chords, {angle} degrees");
+    }
+    // A coarse mesh with a sharp V-bit is refused: a limit of the decision file.
+    assert!(cut(46, 30.0, own(30.0)).is_some_and(|d| d < 0.03));
+    // A wall that is flatter than the flank is cut, also with a sharp V-bit.
+    let got = cut(67, 30.0, 0.3).expect("a cut");
+    assert!((0.08..0.13).contains(&got), "{got}");
+}
+
+/// Two walls meet at a corner of the land. The carve goes round that corner as
+/// a cone, and the walls meet in a line that is flatter than each of them.
+#[test]
+fn the_corner_of_the_land_needs_steeper_walls() {
+    let p = Point2::new;
+    let l = [p(0.0, 0.0), p(8.0, 0.0), p(8.0, 4.0), p(4.0, 4.0), p(4.0, 8.0), p(0.0, 8.0)];
+    let region = Region::new(vec![Loop::new(l.to_vec()).expect("a loop")]).expect("a region");
+    let cut = |deg: f64| {
+        let i = 4.0 - run_of(deg);
+        let q = Point3::new;
+        let (a, c, b) = (q(8.0, 4.0, 10.0), q(4.0, 4.0, 10.0), q(4.0, 8.0, 10.0));
+        let (la, lc, lb) = (q(8.0, i, 9.0), q(i, i, 9.0), q(i, 8.0, 9.0));
+        let walls = [Triangle::new(a, c, lc), Triangle::new(a, lc, la), Triangle::new(c, b, lb), Triangle::new(c, lb, lc)];
+        cut_into(&walls, &region, &cone(90.0, 1.0)).expect("judged")
+    };
+    let got = cut(45.0).expect("a cut");
+    assert!((got - (1.0 - 0.5_f64.sqrt())).abs() < 0.008, "{got}");
+    assert!(cut(53.0).is_some());
+    // The line is as steep as the flank when the tangent of the walls is 1.414.
+    assert_eq!(cut(55.0), None);
+}
