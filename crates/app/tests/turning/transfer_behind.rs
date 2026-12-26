@@ -10,7 +10,7 @@
 //! Gate map (#4599): covers camcraft_app::transfer_carry (behind).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::ReorderSetup;
+use camcraft_app::commands::operation::ReorderSetup;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 
@@ -40,7 +40,7 @@ fn said(spindle: &str, diameter: f64, cut: bool) -> (Vec<String>, Result<(), Str
 }
 
 #[test]
-fn a_smaller_block_in_the_chuck_of_the_bar_is_not_handed_over() {
+fn a_smaller_block_in_the_chuck_of_a_bar_is_not_handed_over() {
     let (gate, f1) = said("main", 20.0, false);
     assert!(gate.len() == 1 && gate[0].contains("setup 'Main'") && gate[0].contains("setup 'First'"), "{gate:?}");
     assert!(f1.as_ref().is_err_and(|e| e.contains(STILL)), "{f1:?}");
