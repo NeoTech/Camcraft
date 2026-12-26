@@ -104,6 +104,38 @@ fn each_height_of_the_stock_is_read_where_it_counts() {
     assert!(run(14.0, &[f64::NAN, 22.0]).expect_err("unknown").contains("Z22.000"));
 }
 
+/// #8986: a tool with a dead centre is fed straight down only over all that can stand over the hole: its first helix starts
+/// there. A tool that cuts at its centre keeps the start of the ladder.
+#[test]
+fn a_tool_with_a_dead_centre_starts_its_helix_over_all_that_can_stand() {
+    let mut p = CircularParams { radius: 20.0, top_z: 14.0, clearance_z: 60.0, entry: Entry3D::Helix, helix_radius: 3.0, ..params() };
+    p.links.approach.stock_top = Some(14.0);
+    let run = |hole_top: f64, centre: bool| {
+        let mut p = p;
+        p.links.approach.center_cutting = centre;
+        circular_v2(&p, &CircularV2Job { raw_top: 22.0, hole_top, flute: Some(band("flute", 0.0, 40.0, 5.0)), ..job(&[]) }).unwrap_or_else(|e| panic!("{hole_top}: {e}"))
+    };
+    // The lowest end of a straight feed, and the first helix arc, of the first level.
+    let first = |path: &Toolpath| {
+        let k = path.moves.iter().position(|m| m.arc.is_some()).expect("a helix");
+        let straight = path.moves[..k].iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+        (straight.min(path.moves[k].from.z), path.moves[k].from.z)
+    };
+    let ladder = first(&run(14.0, false)).1;
+    assert!(ladder < 15.0);
+    for hole_top in [22.0, 20.0, 17.0] {
+        let (straight, helix) = first(&run(hole_top, false));
+        assert!(straight >= hole_top + HELIX_AIR - 1e-9, "stock can stand up to Z{hole_top}, straight down to Z{straight}");
+        assert!(helix <= hole_top + HELIX_AIR + 0.5 && helix < 60.0, "{helix}");
+        assert_eq!(first(&run(hole_top, true)).1, ladder, "a tool that cuts at its centre");
+    }
+    // The turns of that longer helix count in the bound of the work.
+    let mut slow = CircularParams { helix_radius: 3.0, ..p };
+    (slow.links.approach.center_cutting, slow.links.ramp_angle, slow.clearance_z) = (false, 0.1, 1000.0);
+    let why = circular_v2(&slow, &CircularV2Job { raw_top: 900.0, hole_top: 900.0, flute: Some(band("flute", 0.0, 40.0, 5.0)), ..job(&[]) }).expect_err("turns").to_string();
+    assert!(why.contains("turns of the helix for one level"), "{why}");
+}
+
 /// The way off the wall stays under the clearance plane, a helix next to the wall is refused with the largest radius, a
 /// helix with too many turns says what to change, and settings with no use are named on the path.
 #[test]

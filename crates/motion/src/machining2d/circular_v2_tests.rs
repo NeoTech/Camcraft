@@ -252,6 +252,7 @@ fn judged(moves: Vec<Move>, edit: impl Fn(&mut check::Facts<'_>)) -> Result<(), 
         plunge_feed: 200.0,
         climb: true,
         plunge: true,
+        centre: true,
         angle: 3.0,
         bands: &bands,
     };
@@ -299,6 +300,11 @@ fn the_proofs_read_the_moves_and_name_what_is_wrong() {
     assert!(e.contains("leave material on the floor"), "{e}");
     let e = judged(good.clone(), |f| f.plunge = false).expect_err("no plunge");
     assert!(e.contains("no helix"), "{e}");
+    // #8986: stock can stand 2 mm over the ladder. The feed straight down from there is only for a tool that cuts at its centre.
+    let helix = circular_v2(&CircularParams { entry: Entry3D::Helix, ..params() }, &CircularV2Job { raw_top: 22.0, hole_top: 22.0, ..job(&[]) }).expect("planned").moves;
+    let over = |centre: bool| judged(helix.clone(), |f| (f.plunge, f.raw_top, f.hole_top, f.centre) = (false, 22.0, 22.0, centre));
+    assert_eq!(over(true), Ok(()));
+    assert!(over(false).expect_err("a dead centre").contains("no helix"));
     let e = judged(good.clone(), |f| f.at.x += 0.01).expect_err("off the centre");
     assert!(e.contains("over the wall"), "{e}");
 }

@@ -240,7 +240,9 @@ impl<'a> Shared<'a> {
     /// than `stands`: the rapid down stops over it.
     fn level(&self, (z, top): (f64, f64), stands: f64, finish: &Step, tool: &[(&Band, f64)]) -> Result<Toolpath, GenError> {
         let p = self.p;
-        let air = if self.start == Start::Plunge { DEFAULT_PLUNGE_HEIGHT } else { HELIX_AIR }.min(p.clearance_z - top);
+        let air = if self.start == Start::Plunge { DEFAULT_PLUNGE_HEIGHT } else { HELIX_AIR };
+        // A tool with a dead centre is never fed straight down where stock can stand: its helix starts over all of it.
+        let air = if p.links.approach.center_cutting { air } else { stands.max(top) - top + air }.min(p.clearance_z - top);
         let heights = kernel(Heights::new(top - z, air, p.clearance_z - z))?;
         let stage = kernel(EntryStage::new(heights, kernel(ArcChoice::new(self.tool.radius(), 90.0))?, FIT_TOL))?;
         let r0 = self.track.xs.first().copied().unwrap_or(0.0);
@@ -326,8 +328,10 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
     ladder.stock_top = None;
     let mut above = top;
     let levels: Vec<(f64, f64)> = cut_levels_for(top, &ladder, p.bottom_z, p.stepdown)?.into_iter().map(|z| (z, std::mem::replace(&mut above, z))).collect();
+    let hole_top = if job.hole_top.is_finite() { job.hole_top.max(top) } else { raw_top };
     if let Start::Helix(h) = start {
-        let deepest = levels.iter().map(|(z, top)| top - z).fold(0.0, f64::max) + HELIX_AIR;
+        let first = levels.first().filter(|_| !p.links.approach.center_cutting).map_or(0.0, |(z, _)| hole_top - z);
+        let deepest = levels.iter().map(|(z, top)| top - z).fold(first, f64::max) + HELIX_AIR;
         let turns = deepest / (std::f64::consts::TAU * h * p.links.ramp_angle.to_radians().tan());
         if turns > MAX_HELIX_TURNS - 1.0 {
             return Err(refuse(&format!("needs {turns:.0} turns of the helix for one level: use a larger helix radius or ramp angle, or a smaller stepdown")));
@@ -340,7 +344,6 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
     let read = load::load(&s.track, &s.area, r, p.stepover, start)?;
     let finish = Step::Finish(s.track.step(V2_CIRCULAR)?);
     let tool: Vec<(&Band, f64)> = job.flute.iter().map(|b| (b, raw_top)).chain(job.reached()).collect();
-    let hole_top = if job.hole_top.is_finite() { job.hole_top.max(top) } else { raw_top };
     let mut out = Toolpath::new(Vec::new());
     for (k, &level) in levels.iter().enumerate() {
         crate::cancel::check_inner()?;
@@ -367,6 +370,7 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
         plunge_feed: p.plunge_feed,
         climb: p.climb,
         plunge: start == Start::Plunge && p.links.approach.center_cutting,
+        centre: p.links.approach.center_cutting,
         angle: p.links.ramp_angle,
         bands: &tool,
     };

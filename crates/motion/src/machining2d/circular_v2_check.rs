@@ -35,6 +35,8 @@ pub(super) struct Facts<'a> {
     pub climb: bool,
     /// The tool may go straight down into material.
     pub plunge: bool,
+    /// The tool cuts at its centre. One that does not goes straight down only over all that can stand there.
+    pub centre: bool,
     /// The angle (deg) of a helix.
     pub angle: f64,
     /// Each band of the tool, the flute first, with the top of the stock that it can reach.
@@ -191,14 +193,15 @@ pub(super) fn judge(path: &Toolpath, f: &Facts<'_>) -> Result<(), String> {
             }
             return Err("has more levels than it should".to_string());
         };
+        // The first level: the stock over the hole can stand higher than the ladder starts.
+        let stands = if cuts.len() == 1 { top.max(f.hole_top) } else { top };
         if m.kind == MoveKind::Rapid {
-            // The first level: the stock over the hole can stand higher than the ladder starts.
-            rapid_move(m, f, if cuts.len() == 1 { top.max(f.hole_top) } else { top })?;
+            rapid_move(m, f, stands)?;
             if m.to.z >= f.clearance - SAME_Z && cuts.last().is_some_and(|c| !c.is_empty()) {
                 cuts.push(Vec::new());
             }
         } else {
-            feed_move(m, f, (z, top))?;
+            feed_move(m, f, (z, if f.centre { top } else { stands }))?;
             if let Some(c) = cuts.last_mut() {
                 c.push(m);
             }
