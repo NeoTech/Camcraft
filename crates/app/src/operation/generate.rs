@@ -105,7 +105,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         post_order,
         posed_turn_refusal,
         carried_overhang: _,
-        floor_note: _,
+        floor_note: _, over_note: _,
         op_name: _,
         wire,
         wire_ruled,
@@ -698,15 +698,19 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // box of the first plan, then plan once more (`LevelStock::reread`).
                 let again = ls.may_read(&verify_prior).then(|| (plan.clone(), area.clone()));
                 let mut carry = |reach: &Region, candidate: &Toolpath| ls.carry_need(reach, candidate, &mut verify_prior);
-                let mut got = super::contour_sketch::generate_plan(plan, &cp, *side, *climb, area.take(), d, comp_name, avoid_spec.as_ref(), &mut carry)?;
+                let first_area = area.take();
+                let (mut got, mut refused) = super::contour_first_plan::first_plan(&cp, again.is_some(), |cp| {
+                    super::contour_sketch::generate_plan(plan.clone(), cp, *side, *climb, first_area.clone(), d, comp_name, avoid_spec.as_ref(), &mut carry)
+                })?;
                 if let Some((plan, a)) = again {
                     let raw = cp.links.approach.stock_top;
                     match ls.reread(&mut verify_prior, &mut lv, raw, &got.1, |st, prior| {
                         cp.links.approach.stock_top = st;
                         let mut carry = |reach: &Region, candidate: &Toolpath| ls.carry_need(reach, candidate, prior);
                         super::contour_sketch::generate_plan(plan, &cp, *side, *climb, a, d, comp_name, avoid_spec.as_ref(), &mut carry)
-                    }, |g| &g.1)? { Some(g) => { got = g; lk.approach.stock_top = cp.links.approach.stock_top; } None => cp.links.approach.stock_top = raw }
+                    }, |g| &g.1)? { Some(g) => { (got, refused) = (g, None); lk.approach.stock_top = cp.links.approach.stock_top; } None => cp.links.approach.stock_top = raw }
                 }
+                if let Some(e) = refused { return Err(e); } // #9115: the stock is not proved lower.
                 let (reg, path, mat_top, cut_tabs) = got;
                 tabs_cut = cut_tabs;
                 lk.approach.material_top = mat_top;
@@ -726,13 +730,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     _ => region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?,
                 };
                 let ctx = area.take().ok_or_else(|| unreached("contour open boundary"))?;
-                let mut path = super::contour_open::open_pass(&base, &ctx, &cp, avoid_spec.as_ref())?;
+                let (mut path, mut refused) = super::contour_first_plan::first_plan(&cp, ls.may_read(&verify_prior), |cp| super::contour_open::open_pass(&base, &ctx, cp, avoid_spec.as_ref()))?;
                 // #6555 (S2): the levels read the stock at the start over the box the run sweeps.
                 let raw = cp.links.approach.stock_top;
                 match ls.reread(&mut verify_prior, &mut lv, raw, &path, |st, _| { cp.links.approach.stock_top = st; super::contour_open::open_pass(&base, &ctx, &cp, avoid_spec.as_ref()) }, |p| p)? {
-                    Some(p) => { lk = cp.links; path = p; }
+                    Some(p) => { lk = cp.links; (path, refused) = (p, None); }
                     None => cp.links.approach.stock_top = raw,
                 }
+                if let Some(e) = refused { return Err(e); } // #9115
                 (base, path)
             } else { match &src {
                 SrcRef::Selection(_) => {
@@ -838,7 +843,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         Err(e) => Err(e),
                     };
                     let raw = cp.links.approach.stock_top;
-                    let (mut path, blocked_err) = rings_or_blocked(rings(&cp))?;
+                    let ((mut path, blocked_err), mut refused) = super::contour_first_plan::first_plan(&cp, ls.may_read(&verify_prior), |cp| rings_or_blocked(rings(cp)))?;
                     if runs.is_empty() {
                         let band = (ls.may_read(&verify_prior) && !cp.links.approach.compensation.in_control()
                             && cp.entry == crate::machining3d::Entry3D::Plunge)
@@ -851,12 +856,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             carried(&mut next, plain, prior)
                         })? {
                             cp = next;
-                            path = q;
+                            (path, refused) = (q, None);
+                        } else if let Some(e) = refused.take() {
+                            return Err(e); // #9115: the stock is not proved lower.
                         } else {
                             path = carried(&mut cp, path, &mut verify_prior)?;
                         }
                         lv.extend(ls.air_pass_note(&path, cp.lead, &mut verify_prior));
-                    } else if blocked_err.is_none() {
+                    } else if blocked_err.is_none() && refused.is_none() {
                         path = carried(&mut cp, path, &mut verify_prior)?;
                     }
                     // #1777: a run on a part is cut on its air side, read
@@ -971,7 +978,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         path = again;
                         cut_tabs = again_tabs;
                         cp = next;
+                        refused = None;
                     }
+                    if let Some(e) = refused { return Err(e); } // #9115
                     if cp.links.approach.stock_top != raw || cp.links.approach.material_top.is_some() {
                         lk = cp.links;
                     }
@@ -1037,16 +1046,29 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         cp.links.approach.stock_top = Some(m);
                         lk = cp.links;
                     }
-                    let (mut path, reach) = run(&cp)?;
+                    let ((mut path, mut reach), mut refused) = super::contour_first_plan::first_plan(&cp, ls.may_read(&verify_prior), &run)?;
                     // A local predecessor may clear these bands while stock
                     // elsewhere stays taller. Credit their entire reach only.
                     if let Some(m) = ls.remaining(&reach, &mut verify_prior)
                         && cp.links.approach.stock_top != Some(m)
                     {
-                        cp.links.approach.stock_top = Some(m);
-                        lk = cp.links;
-                        (path, _) = run(&cp)?;
+                        let raw = cp.links.approach.stock_top.replace(m);
+                        let (again, reach2) = run(&cp)?;
+                        // #9115: from the lower top, an arc can start further
+                        // out, over stock that still stands. A tool that may
+                        // not plunge keeps the new plan only where its own
+                        // travel reads no higher. Without an arc, only a plan
+                        // that ends a refusal is read: no path of it is saved.
+                        let read = !cp.links.approach.center_cutting && (refused.is_some() || super::stamp_9115::arc_descent(&params));
+                        if !read {
+                            (path, refused, lk) = (again, None, cp.links);
+                        } else if ls.remaining(&reach2, &mut verify_prior).is_some_and(|z| z <= m + Z_TOL) {
+                            (path, reach, refused, lk) = (again, reach2, None, cp.links);
+                        } else {
+                            cp.links.approach.stock_top = raw;
+                        }
                     }
+                    if let Some(e) = refused { return Err(e); } // #9115
                     if let Some(m) = ls.carry_need(&reach, &path, &mut verify_prior) {
                         cp.links.approach.material_top = Some(m);
                         lk = cp.links;
@@ -3918,7 +3940,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #3328: the picked first and last hole.
             let holes = params.holes_in_pick_order(holes).map_err(GenError::Invalid)?;
             // #3360: the shared ring order; Auto is the old ladder.
-            let path = machining2d::bore_started(&machining2d::BoreParams {
+            // #9019: a hole whose rapid ends in stock starts above that stock.
+            let (path, over) = ls.bore(&machining2d::BoreParams {
                 links: lk,
                 holes: holes
                     .iter()
@@ -3948,7 +3971,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 helix_radius: 1.0,
                 // #2830: rings or one helix per hole.
                 strategy: *strategy,
-            }, *pass_start)?;
+            }, *pass_start, &mut verify_prior)?;
+            lk.approach.material_top = over; // read by the carried-stock note only
             (region, path)
         }
         // M2.4 C, #894: helical thread milling with a thread mill

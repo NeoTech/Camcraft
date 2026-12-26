@@ -73,6 +73,18 @@ pub(super) fn helix_onto(
         let first = sites.peek().copied();
         let placed = if prior.is_empty() { first } else { sites.find(|s| !crosses(s)).or(first) };
         if let Some((d, c)) = placed {
+            // #9163: turns are a whole number, so the real drop of one turn is
+            // not the same on each level. Over the floor of a turn that drops
+            // `up`, the last turn of a helix that drops `own` cuts up to
+            // `stepdown + up - own`, and never more than `own` (its first turn
+            // cuts no deeper). That is over one stepdown only where
+            // `up > own > stepdown`; a turn of one stepdown is safe there.
+            let own = (from - z) / t;
+            let steep = own > p.stepdown + 1e-6 && floor_drop(b.moves(), prior, d, c, z).is_some_and(|up| up > own + 1e-6);
+            let pitch = if steep { p.stepdown } else { pitch_of(r) };
+            let Some(turns) = (if steep { helix_turns(from - z, r, pitch) } else { Some(t) }) else {
+                continue;
+            };
             if leg.x != d.x || leg.y != d.y {
                 b.push(MoveKind::Rapid, Point3::new(d.x, d.y, tz), None);
             }
@@ -80,10 +92,26 @@ pub(super) fn helix_onto(
                 b.note_once(&format!("entry: the helix fits only under its radius - flown at {r:.3} mm, within the minimum radius"));
             }
             b.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
-            return Some((d, helix_with_link(b, eng, s, lvl, &Orbit { start: d, center: c, from, turns: t, pitch: pitch_of(r) })));
+            return Some((d, helix_with_link(b, eng, s, lvl, &Orbit { start: d, center: c, from, turns, pitch })));
         }
     }
     None
+}
+
+/// The drop of one turn of the last helix that landed over `z` on the orbit
+/// about `c` through `d` (#9163): the slope of the floor that the next helix
+/// on this orbit meets. `None` where no level above flew the orbit.
+fn floor_drop(done: &[Move], prior: &[Move], d: Point2, c: Point2, z: f64) -> Option<f64> {
+    let lands = |m: &&Move| {
+        m.kind == MoveKind::Feed
+            && m.to.z < m.from.z
+            && m.to.z > z
+            && dist(Point2::new(m.to.x, m.to.y), d) <= 1e-6
+            && m.arc.as_ref().is_some_and(|a| dist(Point2::new(a.center.x, a.center.y), c) <= 1e-6)
+    };
+    let last = done.iter().chain(prior).filter(lands).min_by(|a, b| a.to.z.total_cmp(&b.to.z))?;
+    // A turn is two arcs of one drop (`entry::helix_about`).
+    Some(2.0 * (last.from.z - last.to.z))
 }
 
 /// Does the circle about `c` through `d` cross a feed of `prior` at any

@@ -3,6 +3,10 @@
 //! runs over uncut stock. A cache made before can hold a feed that cuts all
 //! levels at once there, so it reads Stale once.
 //!
+//! #9096: the same contours no longer stay down where the ring itself runs
+//! over uncut stock (a corner blend that the item changed). It has its own
+//! salt, so a path cached between the two fixes reads Stale too.
+//!
 //! Scope, read from the motion code: only the stated Keep down link stays
 //! down beside an item (`contour_avoid_stay`); the Auto link lifts there.
 //! Which lead-out an item moves needs the whole plan, so each such contour
@@ -15,15 +19,18 @@ use std::hash::Hasher;
 use super::{OpParams, Operation};
 use crate::links::Link;
 
-/// Whether #9057 can change the path of this operation.
+/// Whether #9057 or #9096 can change the path of this operation.
 fn applies(op: &Operation) -> bool {
     matches!(&op.params, OpParams::Contour { links, .. } if links.level == Link::KeepDown) && !op.area.do_not_touch.is_empty()
 }
 
-/// Write the #9057 salt into `h` where [`applies`] holds.
+/// Write the #9057 and #9096 salts into `h` where [`applies`] holds.
 pub(super) fn write(op: &Operation, h: &mut std::hash::DefaultHasher) {
     if applies(op) && !skip_salt() {
         h.write(b"camcraft-contour-keep-down-lead-out-9057");
+        if !skip_ring_salt() {
+            h.write(b"camcraft-contour-keep-down-ring-9096");
+        }
     }
 }
 
@@ -31,6 +38,18 @@ pub(super) fn write(op: &Operation, h: &mut std::hash::DefaultHasher) {
 thread_local! {
     /// Test seam (#9057): digest as a project saved before the salt did.
     static SKIP_9057: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#9096): digest as a project saved after #9057 and before #9096.
+    static SKIP_9096: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_ring_salt() -> bool {
+    SKIP_9096.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_ring_salt() -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -81,6 +100,23 @@ mod tests {
         }
         let pocket = with_level(&seed_params(OpType::Pocket.ordinal()), Link::KeepDown);
         assert!(!moves(pocket, beside_item(&world)), "another kind keeps its stamp");
+    }
+
+    #[test]
+    fn a_path_cached_between_9057_and_9096_reads_stale() {
+        let (world, _) = scene();
+        let e = model::find_by_name(&world, "C").expect("the op");
+        let mut op = model::operation_of(&world, &e).expect("op");
+        op.params = with_level(&op.params, Link::KeepDown);
+        for (area, stale) in [(beside_item(&world), true), (AreaControls::default(), false)] {
+            op.area = area;
+            SKIP_9096.set(true);
+            let old = op_stamp(&world, &op, "C");
+            SKIP_9096.set(false);
+            let now = op_stamp(&world, &op, "C");
+            assert!(old.is_some() && now.is_some(), "both laws digest");
+            assert_eq!(old != now, stale, "only a contour beside an item takes the #9096 salt");
+        }
     }
 
     #[test]

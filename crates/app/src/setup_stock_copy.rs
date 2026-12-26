@@ -65,11 +65,11 @@ pub fn program_problems(world: &World) -> Vec<String> {
     // is of one setup of the program only, so it is not kept here.
     let mut judged: Vec<(String, bool)> = Vec::new();
     let mut out = Vec::new();
-    for (name, cut) in program_setups(world) {
+    for (name, cuts) in program_setups(world) {
         let stands = stands_on(world, &name);
         let held = if let Some((_, held)) = judged.iter().find(|(s, _)| *s == stands) {
             *held
-        } else if stands != name && real_block_passes(world, &stands, &name, &cut) {
+        } else if stands != name && cuts.iter().all(|cut| real_block_passes(world, &stands, &name, cut)) {
             false
         } else {
             // A setup that cuts on its own copy is judged always (#8078).
@@ -86,11 +86,15 @@ pub fn program_problems(world: &World) -> Vec<String> {
     out
 }
 
-/// Each setup of the program in its order, with the setups that cut before it.
-fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
-    let mut out: Vec<(String, Vec<String>)> = Vec::new();
-    let mut cut: Vec<String> = Vec::new();
-    for (_, e) in setup::operation_order(world) {
+/// Each setup of the program in its order, with the setups that cut before it in two
+/// lists: all of them, and those that cut at their own place (#9101). The rapids and
+/// the program simulation go through a member of a folder with copy 1 off, the
+/// incoming stock does not, so the real block must come past a copy on both ways.
+fn program_setups(world: &World) -> Vec<(String, [Vec<String>; 2])> {
+    let mut out: Vec<(String, [Vec<String>; 2])> = Vec::new();
+    let mut cuts: [Vec<String>; 2] = Default::default();
+    let off = crate::pattern_folder::off_their_place(world, None);
+    for (op_name, e) in setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else {
             continue;
         };
@@ -98,11 +102,18 @@ fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
             continue;
         };
         if out.iter().all(|(seen, _)| *seen != name) {
-            out.push((name.clone(), cut.clone()));
+            out.push((name.clone(), cuts.clone()));
         }
         // The simulation starts at the first operation that it counts as a cut.
-        if cut_of(world, &op) == Cut::Counted && !cut.contains(&name) {
-            cut.push(name);
+        if cut_of(world, &op) != Cut::Counted {
+            continue;
+        }
+        let [all, own_place] = &mut cuts;
+        if !off.contains(&op_name) && !own_place.contains(&name) {
+            own_place.push(name.clone());
+        }
+        if !all.contains(&name) {
+            all.push(name);
         }
     }
     out
