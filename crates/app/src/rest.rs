@@ -61,8 +61,10 @@ mod copies;
 pub use copies::{CopyGap, copy_gap};
 pub(crate) mod credit;
 mod declared_over;
+mod declared_past;
 mod highest;
-pub use declared_over::declares_over_carried;
+pub use declared_over::{DeclaredReach, declared_reach};
+pub(crate) use declared_past::{declared_gaps, stands_past};
 pub(crate) mod pilots;
 mod plan;
 pub use plan::prior_plan;
@@ -80,6 +82,7 @@ pub(crate) use stock_state::reset as reset_stock_chain;
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
 pub use pilots::{drills_ahead, turned_ahead, DrillAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
+pub(crate) use across::standing_start;
 pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body, entered_upright_body, suppressed_cuts_ahead, suppressed_cuts_carried_in};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
@@ -207,6 +210,8 @@ pub struct PriorPlan {
     carried_grid: Option<stock_state::Keyed>,
     /// #9073: the block that the setup declares over the carried one.
     over: Option<declared_over::DeclaredOver>,
+    /// #9139: the block that it declares over an empty part of the carried one.
+    past: Option<declared_past::DeclaredPast>,
     /// #9212: what each copy of a pattern folder sees beside the operations of this plan, which cut them all.
     copies: Vec<PriorPlan>,
     /// Where the grids of `copies` are kept.
@@ -253,9 +258,14 @@ impl PriorPlan {
         }
         // #7577: a carried prior is read once per distinct input, not swept
         // from the origin block by every generation that reads it.
-        match &self.carried_grid {
+        let left = match &self.carried_grid {
             Some(grid) => grid.get_or(|| self.sweep_batch()),
             None => self.sweep_batch(),
+        }?;
+        // The store holds the carried grid only: no key of it reads the declared block.
+        match (&self.past, self.carried.last()) {
+            (Some(past), Some((_, own))) => past.grid(left, own),
+            _ => Ok(left),
         }
     }
 

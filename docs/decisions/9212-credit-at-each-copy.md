@@ -7,6 +7,8 @@
 - The grid of what cuts them all is the one that a job without a folder has, from the same chain of kept grids. It is lowered to the highest grid of the copies (`rest::highest`). That second grid is the same for each operation of the folder, so it is kept in the store of the document. A cut that proves one height for the whole block (a Face) is that number, and not a sweep of each row for each copy.
 - A through-hole of an earlier setup is written into the grids of the copies as open: each column that is cut through with the columns around it, and at its rim, or in the reach of a drill, each one that the exact record reads lower. The grids are laid over each other, and the record of one copy does not go with them.
 - A drilled hole counts when each copy has it at the same place, as wide and as deep.
+- A block that the setup declares over a carried stock (#9073, #9139) is read at each copy (`rest::declared_past`, `rest::declared_over`): the highest declared material of all places stands in each column, and only the operations of that setup cut it. So a copy over an empty part of a round, or past a side of the carried block, is not read as cut by the earlier setup. The edge of the plate is the edge of the two blocks together. That block is in the stamp of each member of such a folder. This can refuse a copy that is clear when another copy stands in such material.
+- What stands behind a clip is read at the first place, as before: a cut whose folder has copy 1 off does not count there, also for a member of a folder.
 - When a copy meets nothing of such an operation, its cut does not count at all. The same holds for more than 256 copies or 1,000,000 moved moves.
 - A tap, a thread mill, a pilot and a drill whose R plane is under the stock are then refused by the text that they have without a folder. The refusal begins with the number of the copy that lacks the hole or the cut. A pre-drilled entry goes back to the entry that the user asked for, with a note.
 - The copies, and the places of each operation ahead that does not cut them all in the same way, are in the stamp. So a folder that is made or changed after Generate, and a saved path from before this change, are out of date, and the post holds the job. No other stamp moves. An operation after one that is not in the folder is thus made again when a copy goes on or off, also where its path stays the same.
@@ -24,6 +26,6 @@
 - To read the copies in verify or at the post. That finds a bad path and does not plan a good one. The check of the moves of each copy is #3013 and #9210.
 - A probe that sets the work offset between the drill and the operation. The credit of the drill stays as it is on `main`: to end it refuses each finish after such a probe.
 
-**Limits:** the raw stock is the one at the first place. A stock that is a model or a cylinder and is higher at another copy is not read there. The grid has the cell that the tools give, as for one place.
+**Limits:** the raw stock is the one at the first place. A stock that is a model or a cylinder and is higher at another copy is not read there, beside a block that the setup declares over a carried stock. The grid has the cell that the tools give, as for one place.
 
 **Cost to change later:** one module and one term in the stamp. No stored field and no file format changes.

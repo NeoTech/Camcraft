@@ -9,9 +9,9 @@ use flecs_ecs::prelude::World;
 
 use super::across::{Chain, carried_body};
 use super::ahead::digest_of;
-use super::copies::{Plate, Seen, reach};
+use super::copies::{Plate, Seen, V, reach};
 use super::stock_state::{self, Keyed, Source};
-use super::{PriorPlan, atoms, nose_tips, sweep};
+use super::{PriorPlan, atoms, nose_tips, setup_sure, sweep};
 use crate::cl::Move;
 use crate::stock_sim::{self, Columns, Dexel, SimOp, carry::Held};
 
@@ -29,7 +29,7 @@ pub(super) enum Reading {
 }
 
 /// Where the grids of the copies are kept, one for each [`Reading`].
-pub(super) fn kept(world: &World, setup: Option<&str>, min_r: f64, seen: &[Seen]) -> Vec<Keyed> {
+pub(super) fn kept(world: &World, setup: Option<&str>, min_r: f64, seen: &[Seen], at: &[V]) -> Vec<Keyed> {
     let key = |reading: u8| {
         let mut h = std::hash::DefaultHasher::new();
         h.write(b"camcraft-pattern-copies-grid-9212");
@@ -37,6 +37,7 @@ pub(super) fn kept(world: &World, setup: Option<&str>, min_r: f64, seen: &[Seen]
         h.write(format!("{:?}", stock_sim::carry_engine()).as_bytes());
         h.write_u64(min_r.to_bits());
         crate::operation::write_setup_stock(world, setup, &mut h)?;
+        at.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
         for (chain, plate) in seen {
             crate::operation::write_setup_stock(world, chain.origin(), &mut h)?;
             h.write_u8(u8::from(plate.is_some()));
@@ -124,8 +125,8 @@ impl PriorPlan {
     /// opening and in the reach of a drill each one that the record reads lower.
     fn opened(&self) -> Result<Dexel, String> {
         let Source::Batch(held) = &self.source else { return self.left() };
-        if self.over.is_some() {
-            return self.left();
+        if self.over.is_some() || self.fills_a_gap()? {
+            return self.left(); // the declared material hides what an earlier setup opened, as for one place
         }
         let mut held = held.as_ref().clone();
         sweep(&mut held, &self.ahead)?;
@@ -151,6 +152,13 @@ impl PriorPlan {
         open.extend(self.recorded(&dex, &rim));
         open.into_iter().for_each(|(k, z)| dex.set(k, z));
         Ok(dex)
+    }
+
+    /// The setup declares material where the carried stock has none (#9139): that material is not cut by an earlier setup, and
+    /// its grid has no exact record.
+    fn fills_a_gap(&self) -> Result<bool, String> {
+        let (Some(past), Source::Batch(held)) = (&self.past, &self.source) else { return Ok(false) };
+        past.fills(&setup_sure::box_on_lattice(held.as_ref().clone(), self.carried.iter().map(|(t, _)| t), 0.0)?)
     }
 
     /// The columns of `rim`, and the ones in the reach of a drill of an earlier setup, that the exact record of `dex` reads lower

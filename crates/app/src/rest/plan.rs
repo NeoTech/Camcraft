@@ -5,8 +5,9 @@ use flecs_ecs::prelude::World;
 
 use super::across::{Chain, Segment};
 use super::ahead::Ahead;
-use super::copies::{Credited, credited};
+use super::copies::{Credited, V, credited, shifts};
 use super::declared_over::DeclaredOver;
+use super::declared_past::DeclaredPast;
 use super::stock_state::{self, Source};
 use super::{PriorPlan, carried_cache, highest, setup_sure, sources, staged};
 use crate::stock_sim::{self, CarryTurn, carry::Held};
@@ -16,6 +17,7 @@ use crate::stock_sim::{self, CarryTurn, carry::Held};
 /// IS the prior), an error when the stock grid cannot be built (the
 /// caller treats that as an unknown prior - raw stock).
 pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Result<Option<PriorPlan>, String> {
+    let at = &shifts(world, name)[..];
     match credited(world, name, setup, false)? {
         Credited::Whole(chain) => {
             // #7577: the crossing plan's key, over the chain with its paths (the
@@ -24,24 +26,24 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
                 Some(Credited::Whole(full)) => Some(full),
                 _ => None,
             };
-            plan_of(world, setup, tool_r, (chain, full))
+            plan_of(world, setup, tool_r, (chain, full), at)
         }
         // #9212: what cuts each copy in the same way, and the rest of the program ahead as each of them sees it.
         Credited::Copies(common, seen) => {
             // One lattice for all: it resolves each tool that a copy meets.
             let radii = common.ops().filter(|a| a.cut).chain(seen.iter().flat_map(|(c, _)| c.ops())).map(|a| a.nose.unwrap_or(a.radius));
             let min_r = radii.filter(|r| *r > 0.0).fold(tool_r, f64::min);
-            let kept = highest::kept(world, setup, min_r, &seen);
+            let kept = highest::kept(world, setup, min_r, &seen, at);
             let mut copies = Vec::with_capacity(seen.len());
             for (chain, plate) in seen {
-                let plan = seen_plan(world, setup, min_r, chain)?;
+                let plan = seen_plan(world, setup, min_r, chain, at)?;
                 let box_xy = plan.box_xy.map(|b| plate.map_or(b, |p| p.shared()));
                 copies.push(PriorPlan { box_xy, plate, in_folder: true, ..plan }.proved());
             }
             let bare = Chain { segments: common.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: Vec::new() }).collect() };
-            let plan = match plan_of(world, setup, min_r, (common, None))? {
+            let plan = match plan_of(world, setup, min_r, (common, None), at)? {
                 Some(plan) => plan,
-                None => seen_plan(world, setup, min_r, bare)?,
+                None => seen_plan(world, setup, min_r, bare, at)?,
             };
             Ok(Some(PriorPlan { copies, kept, in_folder: true, ..plan }))
         }
@@ -53,29 +55,36 @@ fn entry_top(world: &World, origin: Option<&str>, carried: &[(CarryTurn, Vec<Ahe
     setup_sure::carried_top(stock_sim::stock_bounds(world, origin), carried.iter().map(|(t, _)| t)).map(|t| over.map_or(t, |o| t.max(o.top())))
 }
 
+/// The block that the setup declares over an empty part of the carried stock (#9139); a taller one has its own rule.
+fn past_of(world: &World, chain: &Chain, setup: Option<&str>, over: Option<&DeclaredOver>, at: &[V]) -> Result<Option<DeclaredPast>, String> {
+    if over.is_some() { Ok(None) } else { DeclaredPast::of(world, chain, setup, at) }
+}
+
 /// The plan of a chain that holds its moves as one copy sees them: never read from the stock chain, which reads the
 /// recorded paths.
-fn seen_plan(world: &World, setup: Option<&str>, min_r: f64, chain: Chain) -> Result<PriorPlan, String> {
+fn seen_plan(world: &World, setup: Option<&str>, min_r: f64, chain: Chain, at: &[V]) -> Result<PriorPlan, String> {
     let crosses = chain.crosses();
     let origin = crate::setup::effective(world, chain.origin());
     if let Some(why) = sources::turning_refusal(world, setup, chain.ops()) {
         return Err(why);
     }
-    let over = DeclaredOver::of(world, &chain, setup)?;
+    let over = DeclaredOver::of(world, &chain, setup, at)?;
+    let past = past_of(world, &chain, setup, over.as_ref(), at)?;
     let mut segs = chain.segments.into_iter();
     let ahead = segs.next().map(|s| s.ops).unwrap_or_default();
     let carried: Vec<_> = segs.filter_map(|s| s.turn.map(|t| (t, s.ops))).collect();
     let held = if crosses { Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?) } else { staged::same_setup_held(world, setup, min_r)? };
     let entry_top = entry_top(world, origin.as_deref(), &carried, over.as_ref());
     let box_xy = (!crosses).then(|| stock_sim::stock_box_xy(world, setup)).flatten();
-    Ok(PriorPlan { source: Source::Batch(Box::new(held)), ahead, carried, box_xy, entry_top, carried_grid: None, over, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false })
+    Ok(PriorPlan { source: Source::Batch(Box::new(held)), ahead, carried, box_xy, entry_top, carried_grid: None, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false })
 }
 
 /// The plan of one chain, and the same chain with its paths when it crosses a setup.
-fn plan_of(world: &World, setup: Option<&str>, tool_r: f64, (chain, full): (Chain, Option<Chain>)) -> Result<Option<PriorPlan>, String> {
+fn plan_of(world: &World, setup: Option<&str>, tool_r: f64, (chain, full): (Chain, Option<Chain>), at: &[V]) -> Result<Option<PriorPlan>, String> {
     let crosses = chain.crosses();
     let origin = crate::setup::effective(world, chain.origin());
-    let over = DeclaredOver::of(world, &chain, setup)?;
+    let over = DeclaredOver::of(world, &chain, setup, at)?;
+    let past = past_of(world, &chain, setup, over.as_ref(), at)?;
     let mut segs = chain.segments.into_iter();
     let mut first = segs.next().map(|s| s.ops).unwrap_or_default();
     let nose_ahead = first.iter().any(|a| a.nose.is_some());
@@ -110,6 +119,6 @@ fn plan_of(world: &World, setup: Option<&str>, tool_r: f64, (chain, full): (Chai
     // #7577: the crossing plan's key, over the chain with its paths (the
     // key digests every cutting atom's moves).
     let carried_grid = full.filter(|_| over.is_none()).and_then(|full| carried_cache::prior_key(world, &full, min_r)).map(|k| stock_state::keyed(world, k));
-    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid, over, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false }))
+    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false }))
 }
 

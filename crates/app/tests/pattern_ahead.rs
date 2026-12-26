@@ -26,6 +26,8 @@ use camcraft_app::world::new_world;
 use camcraft_app::{model, posting};
 use flecs_ecs::prelude::World;
 
+#[path = "pattern_ahead/declared.rs"]
+mod declared;
 #[path = "pattern_ahead/edges.rs"]
 mod edges;
 #[path = "pattern_ahead/field.rs"]

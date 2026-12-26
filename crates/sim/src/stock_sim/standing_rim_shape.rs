@@ -88,9 +88,17 @@ pub(super) fn strip_distance(q: Point2, strip: &[Point2; 4]) -> f64 {
     edges.iter().map(|(a, b)| distance(q, *a, *b)).fold(f64::INFINITY, f64::min)
 }
 
-/// From the chord to the square of half edge `h` round `c`, for a chord that
-/// does not cross it (one that does passes the centre nearer than any radius).
+/// From the chord to the square of half edge `h` round `c`; 0 for a chord that
+/// comes into it. A thin tool can go through a square and stay further than its
+/// radius from the centre and from each corner (#9210).
 pub(super) fn square_distance(c: Point2, h: f64, a: Point2, b: Point2) -> f64 {
+    let apart = |p: f64, q: f64, m: f64| p.min(q) > m + h || p.max(q) < m - h;
+    // How far the square reaches along the normal of the chord, times its length.
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let off = (dx * (c.y - a.y) - dy * (c.x - a.x)).abs() > h * (dx.abs() + dy.abs());
+    if !apart(a.x, b.x, c.x) && !apart(a.y, b.y, c.y) && !off {
+        return 0.0;
+    }
     let end = |p: Point2| ((p.x - c.x).abs() - h).max(0.0).hypot(((p.y - c.y).abs() - h).max(0.0));
     let corners = [(-h, -h), (-h, h), (h, -h), (h, h)];
     corners.iter().map(|(x, y)| distance(Point2::new(c.x + x, c.y + y), a, b)).fold(end(a).min(end(b)), f64::min)

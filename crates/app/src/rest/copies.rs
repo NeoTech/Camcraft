@@ -102,6 +102,17 @@ impl Placing {
     }
 }
 
+/// The places of the path of `name` beside its own one: the enabled copies of its folder.
+pub(super) fn shifts(world: &World, name: &str) -> Vec<V> {
+    Placing::of(world, name).map_or_else(Vec::new, |p| p.own.into_iter().map(|(_, c)| c).filter(|c| !near(*c, [0.0; 3])).collect())
+}
+
+/// The setup that the chain leads to, when it crosses one and declares a block of its own.
+fn declares(world: &World, chain: &Chain) -> Option<String> {
+    let setup = chain.segments.last().filter(|_| chain.crosses())?.setup.clone();
+    crate::setup_stock::has_declared_stock(world, setup.as_deref()).then_some(setup).flatten()
+}
+
 /// A direction through the turns.
 fn turned(turns: &[CarryTurn], v: V) -> V {
     let at = |p: V| {
@@ -240,7 +251,11 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         stock_sim::stock_bounds(world, origin.as_deref())
     };
     let Some((lo, hi)) = block else { return Ok(None) };
-    let block = [lo.x, hi.x, lo.y, hi.y];
+    let mut block = [lo.x, hi.x, lo.y, hi.y];
+    // A block that the setup declares stands past the carried one too (#9073, #9139).
+    if let Some(b) = declares(world, chain).and_then(|setup| crate::model::stock_world_aabb_for(world, Some(&setup))) {
+        block = [block[0].min(b.min.x), block[1].max(b.max.x), block[2].min(b.min.y), block[3].max(b.max.y)];
+    }
     let turns = turns_after(chain);
     let square = stock_sim::stock_box_xy(world, origin.as_deref()).is_some() && turns.iter().flatten().all(|t| !matches!(t, CarryTurn::Tilted(_)));
     if p.own.len() > MOST_COPIES {
@@ -288,10 +303,15 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
 /// that does not cut them all in the same way. None when there is no such one, so no other stamp moves.
 pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
     let p = Placing::of(world, name)?;
-    if whole(&p, chain) {
+    let declared = declares(world, chain);
+    if whole(&p, chain) && declared.is_none() {
         return None;
     }
     let mut h = std::hash::DefaultHasher::new();
+    if let Some(setup) = declared {
+        h.write(b"declared-at-each-copy");
+        crate::operation::write_setup_stock(world, Some(&setup), &mut h)?;
+    }
     h.write(b"camcraft-pattern-copies-9212");
     let put = |places: &mut dyn Iterator<Item = V>, h: &mut std::hash::DefaultHasher| {
         let all: Vec<V> = places.collect();

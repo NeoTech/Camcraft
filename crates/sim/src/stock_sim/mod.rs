@@ -105,6 +105,7 @@ mod dexel_bull;
 mod dexel_tip;
 // #1152: the sinker body electrode's outline atom.
 mod dexel_outline;
+mod declared_gaps;
 mod deviate;
 // #7192: how far a convicted gouge reaches into the part.
 mod overcut;
@@ -212,6 +213,7 @@ pub(crate) use cut::{check_ops, subtract_moves};
 pub use standing_rim::{Rim, RimMet, RimPass, RimTool};
 pub use standing_rim_shape::OwnBlock;
 pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};
+pub use declared_gaps::DeclaredGaps;
 pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
 pub use taper_tip::{TaperTip, FIELD_TIP_REFUSAL};
