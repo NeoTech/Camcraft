@@ -258,3 +258,53 @@ fn a_paste_leaves_the_page_as_a_new_operation_does() {
         assert_eq!((ops(&h).len(), contour_leave(&params_of(&h, "Contour1"))), (1, 0.25), "{e:?}: the first undo takes the copy only");
     }
 }
+
+fn speed(h: &H) -> Option<f64> {
+    let w = &h.state().state.world;
+    model::find_by_name(w, "Contour1").and_then(|e| model::operation_of(w, &e)).expect("Contour1").spindle_rpm
+}
+
+/// A refused spindle speed of -5 on the open page: no tool and no operation, and
+/// the reason is said, before the library opens and before "Use for".
+#[test]
+fn a_refused_spindle_speed_makes_no_tool_and_no_operation() {
+    for opened_before in [false, true] {
+        let mut h = page();
+        if opened_before {
+            run_cmd(Cmd::Create(kind(OpType::Drill)), st(&mut h));
+            h.run_steps(5);
+            assert!(h.state().state.tool_library.is_some(), "a page without edits opens it: {}", status(&h));
+        }
+        let (n, tools) = (done(&h), h.state().state.tool_names());
+        st(&mut h).op_ui.spindle_rpm = Some(-5.0);
+        if opened_before {
+            select(&mut h, DRILL);
+            press(&mut h, &new_drill());
+        } else {
+            run_cmd(Cmd::Create(kind(OpType::Drill)), st(&mut h));
+        }
+        h.run_steps(5);
+        let s = &h.state().state;
+        assert_eq!((ops(&h), s.tool_names(), done(&h)), (vec!["Contour1".to_owned()], tools, n), "{}", s.status);
+        assert_eq!((s.op_ui.spindle_rpm, speed(&h), s.tool_library.is_some()), (Some(-5.0), None, opened_before));
+        assert!(s.status.contains("operation not added: the edits of Contour1 are not applied"), "{}", s.status);
+    }
+}
+
+/// A good spindle speed goes in first: the first undo takes the new operation
+/// and its tool, the second takes the speed.
+#[test]
+fn a_good_spindle_speed_is_the_undo_step_before_the_new_operation() {
+    let mut h = page();
+    run_cmd(Cmd::Create(kind(OpType::Drill)), st(&mut h));
+    h.run_steps(5);
+    st(&mut h).op_ui.spindle_rpm = Some(4321.0);
+    select(&mut h, DRILL);
+    press(&mut h, &new_drill());
+    h.run_steps(5);
+    assert_eq!((ops(&h).len(), speed(&h)), (2, Some(4321.0)), "{}", status(&h));
+    undo(&mut h);
+    assert_eq!((ops(&h).len(), h.state().state.tool_names().contains(&DRILL.to_owned()), speed(&h)), (1, false, Some(4321.0)), "{}", status(&h));
+    undo(&mut h);
+    assert_eq!(speed(&h), None, "{}", status(&h));
+}

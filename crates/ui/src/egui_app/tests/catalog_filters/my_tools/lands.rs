@@ -111,3 +111,40 @@ fn two_holders_that_read_the_same_are_said_to_differ() {
     assert!(holders.iter().any(|w| w.ends_with(" in (different shape or setting)")), "{holders:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The shipped tool beside the same tool with a longer flute, on a machine with
+/// a limit of 6000 rpm and a default holder: the flute is the one difference. A
+/// tool that came in with the longer flute sits 3 mm further out of the holder,
+/// and the row of the holder says that and no more.
+#[test]
+fn a_longer_flute_is_the_one_difference_of_a_shipped_tool() {
+    for ground_later in [true, false] {
+        let dir = folder("flute");
+        let mut h = shell_harness();
+        h.run_steps(2);
+        slow_mill(&mut h);
+        let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == FAST).expect("shipped").1;
+        let longer = |t: &Tool| Tool { flute_len: t.flute_len + 3.0, ..t.clone() };
+        if ground_later {
+            run(&mut h, CommandKind::AddCatalogTool { name: FAST.into(), tool });
+            let long = longer(&landed(&h, FAST).0);
+            run(&mut h, CommandKind::ChangeTool { name: FAST.into(), tool: long });
+        } else {
+            run(&mut h, CommandKind::AddCatalogTool { name: FAST.into(), tool: longer(&tool) });
+        }
+        open(&mut h, &dir, ToolSource::Catalog);
+        segment(&mut h, ALL);
+        select(&mut h, FAST);
+        click_window_button(&mut h, list::ADD);
+        h.run_steps(3);
+        assert!(cells(&h, "Flute length").iter().any(|c| c == "Flute length"), "{}", status(&h));
+        assert!(cells(&h, "Speed and feed").is_empty() && cells(&h, "different shape").is_empty(), "{:?}", cells(&h, "mm"));
+        let holders = cells(&h, "gauge ");
+        assert!(holders.len() == 2 && (holders[0] == holders[1]) == ground_later && holders.iter().all(|w| w.contains(DEFAULT_HOLDER)), "{holders:?}");
+        h.get_by_role_and_label(Role::Button, "Add library tool").click();
+        h.run_steps(4);
+        let (added, body) = landed(&h, &format!("{FAST} (2)"));
+        assert!((added.rpm, added.feed) == (6000.0, 360.0) && body.is_some_and(|b| b.machine_default), "{}", status(&h));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
