@@ -6,6 +6,10 @@
 
 use super::fields::*;
 
+// #8072: declared here because `egui_app/mod.rs` is over the file size limit.
+#[path = "finish3d_leave_row.rs"]
+pub(super) mod leave_row;
+
 /// What the row does: its hover text.
 const STEPDOWN_HINT: &str = "Auto: a ball-nose spaces its levels by the scallop law from the cusp height. A flat end mill or bull-nose needs a stated stepdown: every level from Top to Bottom is cut as whole loops around the part, so shallow ground between levels keeps step marks. Stated with a ball-nose, the operation is refused";
 
