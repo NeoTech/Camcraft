@@ -115,6 +115,7 @@ mod radial_view_fixture;
 pub mod locate_pick;
 pub mod model_align_pick;
 pub(crate) mod pick_collectors;
+pub(crate) mod pick_home;
 pub mod move_drag;
 pub(crate) mod transform_target;
 pub mod turn_drag;

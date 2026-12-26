@@ -19,6 +19,7 @@ use crate::geometry::Point3;
 use crate::links::helix_turns;
 
 use super::arcs::Seg;
+use super::contour_arc_lane::stock_ceiling;
 use super::contour_bore_chord::{ChordColumn, chord_within_step};
 use super::contour_bore_helix::helix_onto;
 use super::contour_entry::{Engage, OpenedArc, bore_arc_entry, flatten, seg_dist};
@@ -79,13 +80,16 @@ pub(super) fn bore_entry(
     // the carried stock's where the application stated one (`entry_top`;
     // the top of the cut otherwise, as before).
     let fresh = s.new_column(p);
-    let mat_top = if s.first || prev_z >= p.clearance_z {
-        p.entry_top().min(prev_z)
-    } else if fresh {
-        p.entry_top().max(prev_z)
-    } else {
-        prev_z
+    let top_under = |top: f64| {
+        if s.first || prev_z >= p.clearance_z {
+            top.min(prev_z)
+        } else if fresh {
+            top.max(prev_z)
+        } else {
+            prev_z
+        }
     };
+    let mat_top = top_under(p.entry_top());
     // #6138: an opened column's lower level lifted to `tz` first, so its
     // ramp, arc and helix start the plunge height over the floor above
     // (capped at `tz`), never on that floor - the start plane the pocket
@@ -184,7 +188,7 @@ pub(super) fn bore_entry(
             // it is a full-depth feed, never a ramp.
             let thin = |b: &PathBuilder, zf: f64| {
                 // `top_at` at each read, with the path and the plunges near the chord taken once.
-                let col = (!(s.first || prev_z >= p.clearance_z)).then(|| ChordColumn::new(b.moves(), &path, st, e2, prev_z, p.entry_top()));
+                let col = (!(s.first || prev_z >= p.clearance_z)).then(|| ChordColumn::new(b.moves(), &path, st, e2, prev_z, stock_ceiling(p)));
                 chord_within_step(st, e2, zf, z, mat_top - z, p.tool_diameter, |q| col.as_ref().map_or(mat_top, |c| c.top(q)))
             };
             let go = |b: &mut PathBuilder, leg: Point2, zf: f64| {
@@ -208,11 +212,18 @@ pub(super) fn bore_entry(
         Entry3D::Arc => {
             // The circular ramp onto the lead-in's own first move,
             // certified by the ramp's chord law (see `entry_arc`).
+            // #9133: in a column that no level opened, the lane is stepped
+            // down from the stock's own top. The rapid stop (`from`) keeps
+            // the entry's top (`contour_arc_lane::rapid_top` says why).
+            let mat_top = if fresh { stock_ceiling(p).max(prev_z) } else { mat_top };
             let first = lead.first().or(walk.first());
             let err = std::cell::Cell::new("the arc entry does not fit");
             let next_open = std::cell::Cell::new(None);
+            // #9115: `entry_top` does not say it where the stock stands over
+            // Top Z by no more than the plunge height.
+            let solid_top = top_under(super::contour_arc_lane::stock_ceiling(p));
             let go = |b: &mut PathBuilder, _: Point2, zf: f64| {
-                bore_arc_entry(b, p, center, *arc_opened, e2, z, prev_z, tz, zf, mat_top, s.first, s.rzi, first)
+                bore_arc_entry(b, p, center, *arc_opened, e2, z, prev_z, tz, zf, mat_top, solid_top, s.first, s.rzi, first)
                     .map(|opened| {
                         next_open.set(Some(opened));
                         (opened.start, None)

@@ -294,6 +294,7 @@ fn locate_and_points_drafts_take_box_corners_as_points() {
     crate::locate_pick::disarm(&mut harness.state_mut().state);
 
     show_setup(&mut harness, crate::state::SetupPage::Settings);
+    menu_acts::choose(&mut harness, "Axes", "Points");
     crate::points_pick::arm(&mut harness.state_mut().state, "Setup1");
     let geo_before = harness.state().state.op_ui.geo.clone();
     for c in [[0.0, 0.0, 30.0], [60.0, 0.0, 30.0], [60.0, 60.0, 30.0]] {

@@ -37,6 +37,7 @@ fn three_clicked_top_corners_are_points_1_2_3_of_the_plane() {
         UiTarget::SetupNode(setup.clone(), crate::state::SetupPage::Settings),
     );
     harness.run();
+    menu_acts::choose(&mut harness, "Axes", "Points");
     crate::points_pick::arm(&mut harness.state_mut().state, &setup);
     assert_eq!(harness.state().state.geo_pick, GeoPick::Vertex, "the points row arms vertices");
     let geo_before = harness.state().state.op_ui.geo.clone();

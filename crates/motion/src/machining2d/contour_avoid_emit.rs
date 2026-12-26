@@ -15,6 +15,7 @@ pub(super) use super::contour_avoid_piece::AvoidSink;
 use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start, tabbed_pieces};
 use super::contour_avoid_start::{RingCut, step_to_orbit, step_to_start, transition_link_is_deep};
 use super::contour_avoid_stay::{StayCut, stay_down};
+use super::contour_band_start::{band_arm, open_band_start};
 use super::contour_comp::{self, SpanCtx};
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
@@ -253,15 +254,22 @@ pub(super) fn emit_band_avoid(
                 }
             }
 
-            let arm = if sink.first_entry { p.entry } else { p.links.arm(p.entry) };
             let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
             let use_inside = inside && center_avoid.contains(e2);
-            // #8529: a start that the levels above did not cut is stepped down to.
             let above = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
-            let start = RingCut { e2, poly: &poly, lead: &lead, walk: &walk, out: &lead_off, z, above, lead_top, arm, inside: use_inside };
+            // #9037: a later band's leads, as `contour::emit_band`.
+            let own = band_arm(p, sink.first_entry, same_level && rzi == 0);
+            let start = RingCut { e2, poly: &poly, lead: &lead, walk: &walk, out: &lead_off, z, above, lead_top, arm: own, inside: use_inside };
+            let begins = rzi == 0 && k == 0 && !tabbed && !inside;
+            let banded = open_band_start(b, &eng, &start, begins, &mut sink.opened, (sink.first_entry, hop_z), &mut sink.said, &mut sink.lead_notes, &mut last_arc[li])?;
+            // #8925: over the ridge of an earlier vertical lead-in, a dive.
+            let asked = if sink.first_entry || banded.is_some() { own } else { p.links.arm(p.entry) };
+            let (arm, lead_top, ridged) = sink.said.ridges.enter(p, asked, e2, &lead, (z, lead_top), k, &mut sink.lead_notes);
+            // #8529: a start that the levels above did not cut is stepped down to.
+            let start = RingCut { lead_top, arm, ..start };
             let whole_ring = rzi > 0 && k == 0 && !tabbed;
-            let stepped = if whole_ring { step_to_start(b, &eng, &start, hop_z, sink, &mut last_arc[li])? } else { None };
-            let ring_to_ring = stepped.is_none() && k == 0 && same_level && !sink.first_entry;
+            let stepped = if whole_ring { step_to_start(b, &eng, &start, hop_z, sink, &mut last_arc[li])? } else { banded };
+            let ring_to_ring = stepped.is_none() && k == 0 && same_level && !sink.first_entry && !ridged;
             // #3830, #3917: a ring after another one is entered by the user's arm.
             let ring_in = ring_entry(p, ring_to_ring && !tabbed, inside, rzi == 0, arm, hop_z);
             let enter_ring = ring_in.is_some();
@@ -281,7 +289,7 @@ pub(super) fn emit_band_avoid(
             let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && p.lead != Lead::None;
             if try_arc {
                 let first = lead.first().or(walk.first());
-                match wall_arc_to(b, &eng, &mut last_arc[li], e2, z, arc_top, rzi, hop_z, first) {
+                match wall_arc_to(b, &eng, &mut last_arc[li], e2, z, arc_top, rzi.max(usize::from(banded.is_some())), hop_z, first) {
                     Ok(()) => arced = true,
                     // #6254: named, as `contour::emit_band` names it.
                     Err(why) => say(
@@ -334,13 +342,8 @@ pub(super) fn emit_band_avoid(
             }
             sink.first_entry = false;
             whole.cut(li, z, poly[0], e2, &lead); // #8369: the level below may cut it too
-            let at = b.at();
             let lead_at = b.moves_len();
-            if at.x == e2.x && at.y == e2.y && at.z > z {
-                super::lead_ext::push_lead_down(b, &lead, at.z, z, lf);
-            } else {
-                push_segs(b, &lead, z, lf);
-            }
+            sink.said.ridges.lead_in(b, &lead, e2, z, lf);
             let walk_at = b.moves_len();
             push_segs(b, &walk, z, p.feed);
             let out_at = b.moves_len();

@@ -57,6 +57,7 @@ mod fixture_carried_mesh;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
 pub mod fixture_housing;
+pub mod fixture_in_work;
 pub mod fixture_locate;
 pub mod fixture_stack;
 pub mod fixture_struck;
@@ -255,6 +256,8 @@ pub mod setup_stock;
 pub mod stock_corner;
 // #8078: an own stock that is a copy, and that its source stock outgrew.
 pub mod setup_stock_copy;
+// #9140: a block that a setup in the middle of a carry declares.
+mod setup_stock_between;
 // #406: the incoming stock's sheet for the viewport.
 pub mod setup_stock_view;
 // #406 (hand check of #519): the incoming stock closed into a block.

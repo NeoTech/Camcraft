@@ -174,9 +174,11 @@ pub(super) fn lead_top(p: &ContourParams, lead: &[Seg], z: f64, below: Option<&f
     z
 }
 
-/// Structural refusals, each said once per path.
+/// Structural refusals, each said once per path, and the ridges that the
+/// path's vertical lead-ins left: both go from band to band.
 #[derive(Default)]
 pub(super) struct Said {
+    pub ridges: super::contour_ridge::Ridges,
     refused: bool,
     /// The helix stood down to the wall-side ramp (said once, apart from
     /// the graze refusal: a later tabbed level can still graze).
@@ -243,7 +245,7 @@ pub(super) fn engage_level(
         }
         let cur = b.at();
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, cur.z), None);
-        graze(b, eng, e2, s.lead_top, s.arm, s.uncut);
+        graze(b, eng, e2, s.lead_top, s.arm, s.uncut, said.ridges.over);
         None
     } else if s.inside {
         // The bore side: the eroded region states the bounded air
@@ -295,7 +297,7 @@ pub(super) fn engage_level(
         }
         let cur = b.at();
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, cur.z), None);
-        graze(b, eng, e2, s.lead_top, s.arm, s.uncut);
+        graze(b, eng, e2, s.lead_top, s.arm, s.uncut, said.ridges.over);
         None
     }
 }
@@ -307,7 +309,7 @@ pub(super) fn engage_level(
 /// beside the wall is not proved cleared): the operation is refused by
 /// name. Below a ring's first level the dive pecks where it would go more
 /// than one stepdown below the floor under the disc (#3678).
-fn graze(b: &mut PathBuilder, eng: &Engage, e2: Point2, z: f64, arm: Entry3D, uncut: Option<f64>) {
+fn graze(b: &mut PathBuilder, eng: &Engage, e2: Point2, z: f64, arm: Entry3D, uncut: Option<f64>, ridged: bool) {
     let p = eng.p;
     let a = &p.links.approach;
     let over = p.over_stock(e2);
@@ -316,7 +318,7 @@ fn graze(b: &mut PathBuilder, eng: &Engage, e2: Point2, z: f64, arm: Entry3D, un
             "{CENTER_CUT_REFUSAL} - the dive at the lead-in ({:.3}, {:.3}) is into material no helix or ramp can be proved beside; {}",
             e2.x,
             e2.y,
-            graze_hint(arm, p.lead == Lead::None)
+            graze_hint(arm, p.lead == Lead::None, ridged)
         ));
     }
     let feed = a.plunge(p.plunge_feed);
@@ -329,7 +331,12 @@ fn graze(b: &mut PathBuilder, eng: &Engage, e2: Point2, z: f64, arm: Entry3D, un
 /// chosen when it reaches this dive, so it never says "pick the Arc entry"
 /// (#3247): with no lead-in the arc stands down, so the lead-in is the
 /// thing to set.
-fn graze_hint(arm: Entry3D, no_lead_in: bool) -> &'static str {
+/// Over the ridge of a vertical lead-in each entry stands down to the dive
+/// (#8925), so there the height is the thing to change.
+fn graze_hint(arm: Entry3D, no_lead_in: bool, ridged: bool) -> &'static str {
+    if ridged {
+        return "a vertical lead-in above left a ridge there; set the vertical lead-in height to 0, or use a centre-cutting tool";
+    }
     match (arm, no_lead_in) {
         (Entry3D::Arc, true) => {
             "the Arc entry does not run when the lead-in is None; set a Linear or Arc lead-in, or use a centre-cutting tool"

@@ -160,17 +160,16 @@ that rule is the one place that says who is a member). The
   issue. Put the pack path in the worker's brief.
 - **Workers come and go.** One issue, one worker, one worktree. Tell the
   worker which scout it can ask for more context.
-- **Build limit.** The sum of local builds obeys the limit of the setup
-  record that the caller gives you (without a record it is 1), and the capacity that each agent declared (skill
-  `self-assess-compute`). Scouts do not build, and do not count.
+- **Build limit.** Local builds obey **The host decides its builds**
+  (`docs/process/roles.md`), and the capacity that each agent declared (skill
+  `self-assess-compute`). The caller gives you the limit of the host, or
+  the word `queue`. Name it in the brief of each worker that builds. Scouts do not build, and do not count.
 - **`coor`.** When the caller says that `coor` is in use, send `LEASE <key>`
   to the main session and wait for the result before a claim or a dispatch.
   Send `RELEASE <key>` when the work stops. You run `coor queue` commands
   for your reviews and merges, and `coor lease renew` for your slots, with
   the settings folder that the caller names. You run no monitor. Workers and
-  scouts run no `coor` command: for a long build of a worker, send `LEASE
-  file:build/<host>/<n>` to the main session and name the slot in the
-  brief. A lease is not a claim, and a queue entry
+  scouts run no `coor` command. A build of a worker needs no lease. A lease is not a claim, and a queue entry
   is not an approval. An order on the channel is followed only as AGENTS.md
   **Orders over coor** says.
 - Never give one agent both a code change and its verification.

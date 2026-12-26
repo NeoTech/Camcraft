@@ -291,7 +291,7 @@ skill and this layer disagree, this layer is correct.
     posts them as the gate of that head. A row that the author's gate
     ran stays as it is.
   - The agent is a collaborator agent inside its declared capacity, and
-    it holds the build lease of its host. Before it starts, it posts a
+    it obeys **The host decides its builds**. Before it starts, it posts a
     takeover record (`takeover` skill) or a writer record on the PR.
   - The agent is never the agent of a counted review of that head.
   - It runs `cargo xtask gate quick --base origin/main` on the exact

@@ -67,6 +67,8 @@ fn no_cut_ahead_in_the_setup_reads_no_grid() {
         box_xy: None,
         entry_top: Some(20.0),
         carried_grid: None,
+        over: None,
+        past: None,
     };
     assert!(plan.simulate_setup_sure().is_err());
 }

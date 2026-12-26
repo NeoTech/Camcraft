@@ -312,14 +312,16 @@ pub fn taken(world: &World, declared: Option<&str>) -> Option<(String, String)> 
 }
 
 /// The operations of the program from setup `origin` (the first one when it
-/// is not known) up to setup `name`.
+/// is not known) up to setup `name`. One that the program cuts at the other
+/// copies of its pattern folder only is not in it (#9101).
 fn ahead(world: &World, origin: Option<&str>, name: &str) -> crate::active_program::OpList {
     let order = setup::names(world);
     let (first, end) = (setup::rank(&order, origin), setup::rank(&order, Some(name)));
+    let off = crate::pattern_folder::off_their_place(world, None);
     let mut ops = crate::active_program::active(world);
-    ops.retain(|(_, e)| {
+    ops.retain(|(n, e)| {
         let at = setup::rank(&order, crate::program_entry::effective_setup(world, e).as_deref());
-        (first..end).contains(&at)
+        (first..end).contains(&at) && !off.contains(n)
     });
     ops
 }
