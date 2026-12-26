@@ -122,51 +122,40 @@ fn ring_runs(
 }
 
 /// The ring ladder proper: one pass of the levels loop, appended to
-/// `b`. `last` is the tip-Z of the path's last cut (or `None` when
-/// the builder has never cut) - the choreography reads it exactly
-/// like the waterline's own loop did, so a parallel path can hand
-/// over after its raster with `last = Some(clearance_z)` and climb
-/// in from there.
+/// Emit waterline rings into `b`, returning `(emitted, first_skipped_z)` for Morph (#8584).
 pub(super) fn emit_rings(
-    b: &mut PathBuilder,
-    p: &Finish3DParams,
-    _r: f64,
-    facets: &[Triangle],
-    zs: &[f64],
-    ds: &[(f64, f64)],
-    last: &mut Option<f64>,
-) -> Result<bool, GenError> {
-    emit_rings_with_trim(b, p, facets, zs, ds, last, true)
+    b: &mut PathBuilder, p: &Finish3DParams, _r: f64, facets: &[Triangle],
+    zs: &[f64], ds: &[(f64, f64)], last: &mut Option<f64>,
+) -> Result<(bool, Option<f64>), GenError> {
+    let mut skipped_z = None;
+    let any = emit_rings_inner(b, p, facets, zs, ds, last, true, None, None, Some(&mut skipped_z))?;
+    Ok((any, skipped_z))
 }
 
-/// [`emit_rings`] with control over whether vertical-column overhang trimming
-/// runs along ring paths. 3-axis passes trim so no move passes beneath a canopy;
-/// 5-axis swarf tilts the tool off +Z later and keeps under-equator rings.
+/// [`emit_rings`] with control over whether vertical-column overhang trimming runs along ring paths.
 pub(super) fn emit_rings_with_trim(
-    b: &mut PathBuilder,
-    p: &Finish3DParams,
-    facets: &[Triangle],
-    zs: &[f64],
-    ds: &[(f64, f64)],
-    last: &mut Option<f64>,
-    trim_columns: bool,
+    b: &mut PathBuilder, p: &Finish3DParams, facets: &[Triangle],
+    zs: &[f64], ds: &[(f64, f64)], last: &mut Option<f64>, trim_columns: bool,
 ) -> Result<bool, GenError> {
-    emit_rings_seamed(b, p, facets, zs, ds, last, trim_columns, None, None)
+    emit_rings_inner(b, p, facets, zs, ds, last, trim_columns, None, None, None)
 }
 
-/// [`emit_rings_with_trim`] with the user's start and exit points
-/// (#3330, `ring_seam`): `None` walks every ring exactly as before.
-#[allow(clippy::too_many_arguments)] // the ladder's flat inputs plus the seam
+/// [`emit_rings_with_trim`] with the user's start and exit points (#3330, `ring_seam`).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn emit_rings_seamed(
-    b: &mut PathBuilder,
-    p: &Finish3DParams,
-    facets: &[Triangle],
-    zs: &[f64],
-    ds: &[(f64, f64)],
-    last: &mut Option<f64>,
-    trim_columns: bool,
-    mut seam: Option<&mut super::ring_seam::SeamRun<'_>>,
-    inside: Option<&str>,
+    b: &mut PathBuilder, p: &Finish3DParams, facets: &[Triangle],
+    zs: &[f64], ds: &[(f64, f64)], last: &mut Option<f64>, trim_columns: bool,
+    seam: Option<&mut super::ring_seam::SeamRun<'_>>, inside: Option<&str>,
+) -> Result<bool, GenError> {
+    emit_rings_inner(b, p, facets, zs, ds, last, trim_columns, seam, inside, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_rings_inner(
+    b: &mut PathBuilder, p: &Finish3DParams, facets: &[Triangle],
+    zs: &[f64], ds: &[(f64, f64)], last: &mut Option<f64>, trim_columns: bool,
+    mut seam: Option<&mut super::ring_seam::SeamRun<'_>>, inside: Option<&str>,
+    skipped_z: Option<&mut Option<f64>>,
 ) -> Result<bool, GenError> {
     let r = p.tool_diameter * 0.5;
     let hop = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
@@ -323,7 +312,13 @@ pub(super) fn emit_rings_seamed(
                 // the ring on vertical walls).
                 let ramped = if p.entry_ramp {
                     match ramp::plan_entry(facets, &poly, closed, z_tip, r, p, &approach_z_at, trim_columns.then(|| b.moves())) {
-                        Ok(plan) => ramp::emit_entry(b, plan, entry, z_tip, p, *last),
+                        Ok(plan) => {
+                            if skipped.guard_normal(b, &plan, r, p.tolerance) {
+                                refused += 1;
+                                continue;
+                            }
+                            ramp::emit_entry(b, plan, entry, z_tip, p, *last)
+                        }
                         Err(ramp::PlanError::RunTooShort) => {
                             skipped.record(z_tip, &poly); // #8584: skip short open run, never plunge unproved
                             continue;
@@ -391,6 +386,9 @@ pub(super) fn emit_rings_seamed(
                 any = true;
             }
         }
+    }
+    if let Some(out) = skipped_z {
+        *out = skipped.first_z();
     }
     ramp::finish_ring_notes(b, any, refused, &skipped, p.ramp_angle)?;
     Ok(any)

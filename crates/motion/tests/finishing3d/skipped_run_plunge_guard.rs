@@ -9,7 +9,7 @@
 
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::finishing3d::{
-    Finish3DParams, FinishPattern, blend, center_cut_guard_shaped, waterline,
+    Finish3DParams, FinishPattern, blend, center_cut_guard_shaped, morph, waterline,
 };
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::plunge_law::Solid;
@@ -136,5 +136,38 @@ fn small_nonzero_ramp_angle_is_not_formatted_as_zero() {
     assert!(
         msg.contains("ramp angle 0.02 deg") && !msg.contains("ramp angle 0.0 deg"),
         "expected 0.02 deg (not 0.0 deg) in refusal: {msg}"
+    );
+}
+
+#[test]
+fn morph_refuses_loft_pass_after_skipped_short_open_ring_run() {
+    let facets = prism(
+        &[
+            (0.0, 0.0),
+            (18.0, 0.0),
+            (18.0, 1.0),
+            (12.0, 1.0),
+            (12.01, 7.0),
+            (6.0, 7.0),
+            (6.0, 10.0),
+            (0.0, 10.0),
+        ],
+        10.0,
+    );
+    let mut p = waterline_params(10.0, 0.0, 0.5);
+    p.pattern = FinishPattern::Morph;
+    let err = center_cut_guard_shaped(
+        "3D Finish",
+        true,
+        &Solid { top: f64::INFINITY, footprint: None },
+        true,
+        &p,
+        |cfg| morph(&facets, cfg),
+    )
+    .expect_err("Morph loft pass after a skipped short open ring run must refuse");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("ramp entry at z") && msg.contains("refused") && msg.contains("skipped short open"),
+        "expected morph loft/skip refusal, got: {msg}"
     );
 }

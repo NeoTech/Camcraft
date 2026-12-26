@@ -206,6 +206,10 @@ impl SkippedRuns {
         self.runs.push((z_tip, poly.to_vec()));
     }
 
+    pub(super) fn first_z(&self) -> Option<f64> {
+        self.runs.first().map(|(z, _)| *z)
+    }
+
     pub(super) fn guard_plunge(&self, b: &mut PathBuilder, entry: Point2, z_tip: f64, margin: f64) -> bool {
         let m2 = margin * margin;
         let hit = self.runs.iter().find(|(skip_z, poly)| {
@@ -220,6 +224,13 @@ impl SkippedRuns {
             return true;
         }
         false
+    }
+
+    pub(super) fn guard_normal(&self, b: &mut PathBuilder, plan: &RampEntry, r: f64, tol: f64) -> bool {
+        match plan {
+            RampEntry::Normal { cs, .. } => self.guard_plunge(b, Point2::new(cs.x, cs.y), cs.z - r, 2.0 * r + tol),
+            _ => false,
+        }
     }
 }
 
@@ -355,5 +366,28 @@ pub(super) fn emit_entry(
             ramp.emit(b, p.plunge_feed);
             true
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_plunge_checks_margin_and_level_and_normal_entry() {
+        let mut s = SkippedRuns::default();
+        s.record(5.0, &[Point2::new(0.0, 0.0), Point2::new(10.0, 0.0)]);
+        let (r, tol) = (2.0, 0.03);
+        let margin = 2.0 * r + tol;
+        let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 20.0));
+        // Inside 2r + tol (at 1.5r): must refuse (kills margin = r mutation).
+        assert!(s.guard_plunge(&mut b, Point2::new(5.0, 1.5 * r), 4.0, margin));
+        // Outside 2r + tol: must allow (kills margin = 1e9 mutation).
+        assert!(!s.guard_plunge(&mut b, Point2::new(5.0, margin + 0.1), 4.0, margin));
+        // Above skipped level: must allow (kills removing z_tip < skip_z check).
+        assert!(!s.guard_plunge(&mut b, Point2::new(5.0, 0.0), 5.1, margin));
+        // Certified Normal entry whose vertical plunge lands below skip_z within margin.
+        let plan = RampEntry::Normal { cs: Point3::new(5.0, 1.5 * r, 4.0 + r), approach_z: 10.0 };
+        assert!(s.guard_normal(&mut b, &plan, r, tol));
     }
 }
