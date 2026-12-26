@@ -118,6 +118,16 @@ pub(crate) fn plan_program(world: &flecs_ecs::prelude::World) -> Result<Vec<Plan
     plan_ops(world, &crate::posting::program_ops(world)?)
 }
 
+/// [`plan_program`] without the operations that a pattern folder cuts at its
+/// other copies only (#9101): what a setup takes over still has that material.
+/// The verdict keeps them in its plan, because it judges their gouges.
+pub(crate) fn plan_left_standing(world: &flecs_ecs::prelude::World) -> Result<Vec<Planned>, String> {
+    let off = crate::pattern_folder::off_their_place(world, None);
+    let mut planned = plan_program(world)?;
+    planned.retain(|p| !off.contains(&p.name));
+    Ok(planned)
+}
+
 /// The playback's plan (#2280): [`plan_program`] up to the first op
 /// with no toolpath, and that op and every op after it, in program
 /// order (empty when every op has a toolpath). The verdict and the

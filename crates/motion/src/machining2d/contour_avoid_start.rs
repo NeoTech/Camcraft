@@ -74,7 +74,7 @@ pub(super) fn step_to_start(
     };
     let (lead, walk, out) = (flatten(c.e2, c.lead), flatten(start, c.walk), flatten(end, c.out));
     sink.opened.read(b.moves());
-    let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
+    let (top, tool_r) = (super::contour_arc_lane::stock_ceiling(p), p.tool_diameter * 0.5);
     let planes_to = |paths: &[&[Point2]], z: f64| stock_planes(&sink.opened, top, p.stepdown, tool_r, paths, z);
     let walk_shut = planes_to(&[&walk], c.z).len() > 1;
     // Each lead-in ends on the level, thus it is judged there and not at the
@@ -155,7 +155,7 @@ pub(super) fn step_to_orbit(
     }
     sink.opened.read(b.moves());
     let paths: Vec<&[Point2]> = orbit.iter().map(Vec::as_slice).collect();
-    let mut planes = stock_planes(&sink.opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
+    let mut planes = stock_planes(&sink.opened, super::contour_arc_lane::stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
     planes.pop();
     if planes.is_empty() {
         return None;
@@ -196,7 +196,7 @@ pub(super) fn transition_link_is_deep(b: &PathBuilder, eng: &Engage, c: &RingCut
     opened.read(helix);
     let feeds: Vec<Vec<Point2>> = link.iter().filter(|m| m.kind != MoveKind::Rapid).map(polyline).collect();
     let paths: Vec<&[Point2]> = feeds.iter().map(Vec::as_slice).collect();
-    stock_planes(&opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &paths, c.z).len() > 1
+    stock_planes(&opened, super::contour_arc_lane::stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &paths, c.z).len() > 1
 }
 
 /// A copy of the path with the engagement onto `c` flown at its end, in a

@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 
 use super::bodies::{self, Part, can_cut, naming_sources, part_in, source_of, stock_at, tagged_now};
 use super::in_block::{self, is_at_one_of, meets};
@@ -25,8 +25,15 @@ impl Changes {
         }
         // The blocks that name no part, and that the body can be the part of
         // while it has no tag (#8906). A body that loses its tag was cut there
-        // or not, and nothing says it: so each block that it has a share of.
-        let loose = if tags { bodies::unnamed_stocks(world, name) } else { blocks_with(world, name) };
+        // or not, and nothing says it: so each block that it has a share of. A tag
+        // can take the body into a block that it was away from (#9131).
+        let loose = if tags {
+            let mut stocks = bodies::unnamed_stocks(world, name);
+            stocks.extend(blocks(world, |block| has_share_as_fixture(world, name, block)));
+            stocks
+        } else {
+            blocks(world, |block| has_share(world, name, block))
+        };
         // How the body moves in the setup of the operation. A tilted plane is a
         // place of the document, where the body stands still.
         let step = |op: &Operation| -> Option<Location> {
@@ -87,18 +94,28 @@ pub(super) fn turn_with_setup(world: &World, op: &Operation) -> (bool, bool) {
     (fixtures == 0 || fixtures < names.len(), fixtures > 0)
 }
 
-/// The blocks that the fixture `body` has a share of. A block that is made from
-/// a model names its part, so it is not one here.
-fn blocks_with(world: &World, body: &str) -> Vec<String> {
-    model::named_entities(world).into_iter().map(|(name, _)| name).filter(|name| has_share(world, body, name)).collect()
+fn blocks(world: &World, with: impl Fn(&str) -> bool) -> Vec<String> {
+    model::named_entities(world).into_iter().map(|(name, _)| name).filter(|name| with(name)).collect()
+}
+
+/// A body and a block. A block that is made from a model names its part, so it is
+/// not one here.
+fn body_and_block(world: &World, body: &str, block: &str) -> Option<(Entity, Entity)> {
+    let (e, stock) = model::find_by_name(world, body).zip(model::find_by_name(world, block))?;
+    model::stock_def_of(world, &stock).is_some_and(|s| !matches!(s, StockShape::FromModel { .. })).then_some((e, stock))
 }
 
 /// Whether the fixture `body` has a share of the block, in the setup of the
 /// block or in one that takes it from there.
 pub(super) fn has_share(world: &World, body: &str, block: &str) -> bool {
-    let (Some(e), Some(stock)) = (model::find_by_name(world, body), model::find_by_name(world, block)) else { return false };
-    let is_block = model::stock_def_of(world, &stock).is_some_and(|s| !matches!(s, StockShape::FromModel { .. }));
-    is_block && (in_block::has_share(world, &e, block, &stock) || is_at_one_of(world, &e, carried_turns(world, block), &stock, meets))
+    body_and_block(world, body, block).is_some_and(|(e, stock)| in_block::has_share(world, &e, block, &stock)) || has_share_as_fixture(world, body, block)
+}
+
+/// Whether `body` has a share of the block where a tag puts it: no setup turns a
+/// fixture, so it stands at its place in the document. It is read before the tag.
+fn has_share_as_fixture(world: &World, body: &str, block: &str) -> bool {
+    let turns = || std::iter::once(Location::default()).chain(carried_turns(world, block)).collect();
+    body_and_block(world, body, block).is_some_and(|(e, stock)| is_at_one_of(world, &e, turns(), &stock, meets))
 }
 
 /// How a body that stands still in a setup with the carried block lies to that

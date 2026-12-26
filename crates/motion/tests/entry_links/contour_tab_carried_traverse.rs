@@ -292,3 +292,42 @@ fn plain_contour_tab_ride_fallback_lifts_window_hop_over_carried_stock() {
     let t = contour(&reg, &p).expect("plain stadium contour with Lead::None and tab_ride fallback");
     assert_no_rapid_in_carried_stock(&t, &reg, &p, mat_top, "plain contour tab_ride fallback");
 }
+
+#[test]
+fn contour_avoid_two_squares_lifts_hop_after_dropped_open_piece_lead() {
+    let reg = Region::new(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 80.0, 30.0)]).unwrap();
+    let mut p = stadium_params(Link::Retract, Link::Retract, None);
+    p.lead = Lead::Linear { length: 5.0 };
+    p.tab_count = 2;
+    p.tab_width = 4.0;
+    let mat_top = p.links.approach.material_top.unwrap();
+    let safe_carried = (mat_top + p.links.approach.plunge_height).min(p.clearance_z);
+    let tri = Triangle::new(
+        Point3::new(87.0, 10.0, 0.0),
+        Point3::new(87.0, 20.0, 0.0),
+        Point3::new(94.0, 15.0, 15.0),
+    );
+    let spec = AvoidSpec {
+        items: vec![AvoidItem { label: "right block".into(), tris: vec![tri], edges: vec![] }],
+        cutter: Cutter::flat(&tool_geom()),
+        clearance: 1.0,
+    };
+    let t = contour_avoid(&reg, &p, &spec).expect("contour_avoid two squares with right block and tabs");
+    assert!(t.notes.iter().any(|n| n.contains("trimmed blocked contour")), "item must trim right square: {:?}", t.notes);
+    assert_no_rapid_in_carried_stock(&t, &reg, &p, mat_top, "two squares avoid right block");
+    // Pin that the XY rapid between trimmed open pieces stays at or above safe_carried.
+    let low_retract_xy: Vec<_> = t
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| {
+            m.kind == MoveKind::Rapid
+                && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6
+                && m.from.z.min(m.to.z) < safe_carried - 1e-6
+        })
+        .collect();
+    assert!(
+        low_retract_xy.is_empty(),
+        "two squares avoid right block: XY rapid dropped below safe_carried {safe_carried}: {low_retract_xy:?}"
+    );
+}
