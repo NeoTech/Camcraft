@@ -35,7 +35,6 @@ pub(super) fn shell() -> Harness<'static, ShellUi> {
 pub(super) fn new_engrave(h: &mut Harness<'static, ShellUi>) -> String {
     let kind = OpType::Engrave;
     camcraft_app::ribbon::pinned_set(&h.state().state.world, &[kind.ordinal()]);
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(kind.info().section));
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, kind.info().label).click();
     h.run_steps(3);
@@ -56,6 +55,13 @@ pub(super) fn choose_source(h: &mut Harness<'static, ShellUi>, from: &str, to: &
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, to).click();
     h.run_steps(3);
+    // A source is an edit of the page (flow slice 19): Apply takes it.
+    if to != NEW_TEXT {
+        let st = &mut h.state_mut().state;
+        let name = st.op_ui.name.clone();
+        st.apply_operation_params(&name);
+        h.run_steps(3);
+    }
 }
 
 fn enter_text(h: &mut Harness<'static, ShellUi>, text: &str) {

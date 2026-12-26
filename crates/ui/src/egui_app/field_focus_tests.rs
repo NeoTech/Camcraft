@@ -44,6 +44,7 @@ fn on_tab(tab: usize) -> H {
     let mut state = opened(pocket(Entry3D::Plunge));
     state.op_tab = tab;
     let mut h = page(state);
+    crate::egui_app::op_page::advanced::open_all(&h.ctx); // ops proposal 3.1
     h.run();
     h
 }

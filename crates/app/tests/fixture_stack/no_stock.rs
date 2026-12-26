@@ -4,10 +4,11 @@
 //! Provenance: the job of #8329 without `SetStock` and an explicit-hole drill
 //! job with no stock and no part; no vendor material consulted.
 
-use camcraft_app::commands::{ActivateSetup, CreateSetup, DeleteEntity, SetSetupStockSource};
+use camcraft_app::commands::{ActivateSetup, AlignPartToSetup, CreateSetup, DeleteEntity, SetSetupStockSource};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::fixture_stack::{gaps, stack_problems, unjudged};
 use camcraft_app::geo2d::Point2;
+use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::{model, setup_align};
 
@@ -183,5 +184,100 @@ fn carried_stock_with_small_part_not_over_block_holds_low_plate_gap() {
             && problems[0].contains(PLATE)
             && problems[0].contains("2.000 mm"),
         "expected 2.000 mm gap under carried stock: {problems:?}"
+    );
+}
+
+/// Setup1 with a 10 x 10 x 12 part inside a 60 x 48 x 12 stock; Setup2 turned
+/// over X (`AlignPreset::FlipX`) carrying Setup1's stock (`FromPrevious`, no
+/// own stock block). A 30 x 30 x 3 block sits under the turned carried stock
+/// outside both Setup1's un-turned stock and the small part, over a plate
+/// `plate_gap` mm below the block.
+fn turned_carried_stock_job(plate_gap: f64) -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 12.0))));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("drill");
+    h.execute(&world, AddTool::new(&world, "DR-0600", tool).expect("tool"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("from prev"));
+
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"));
+    h.execute(
+        &world,
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 48.0, dz: 12.0 }, at(0.0, 30.0, 0.0)).expect("stock"),
+    );
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0600", SrcRef::Stock, explicit_drill()).expect("op1"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("gen1"));
+
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip Setup2"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"));
+    assert!(model::stock_world_aabb_for(&world, Some("Setup2")).is_none(), "Setup2 has no own stock block");
+    let raw1 = model::stock_world_aabb_for(&world, Some("Setup1")).expect("Setup1 stock");
+    let carried = setup_stock::effective_stock_aabb(&world, Some("Setup2")).expect("Setup2 carried stock");
+    let part2 = setup_align::part_aabb_in(&world, Some("Setup2")).expect("Setup2 part");
+    let (bx, by) = (carried.max.x - 15.0, carried.min.y + 15.0);
+    assert!(by + 15.0 <= raw1.min.y + 1e-6, "block must lie outside Setup1 raw stock Y: by={by}, raw1={raw1:?}");
+    assert!(by + 15.0 <= part2.min.y + 1e-6, "block must lie outside turned part Y: by={by}, part2={part2:?}");
+
+    let drill2 = OpParams::Drill {
+        clearance_z: Height::fixed(carried.max.z + 18.0),
+        retract_z: None,
+        top_z: Height::fixed(carried.max.z),
+        bottom_z: None,
+        cycle: CycleChoice::Auto,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 300.0,
+        plunge_feed: 100.0,
+        holes: vec![Hole {
+            xy: Point2::new(bx, by),
+            radius: 3.0,
+            entry_z: carried.max.z,
+            floor_z: carried.min.z,
+            through: false,
+            stepped: false,
+        }],
+        cross: vec![],
+        break_through: None,
+        break_through_from: Default::default(),
+        picks: Default::default(),
+        deep_peck: None,
+    };
+    h.execute(&world, CreateOperation::new(&world, "Drill2", "DR-0600", SrcRef::Stock, drill2).expect("op2"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill2").expect("gen2"));
+    let b = Accessory::Block { length: 30.0, width: 30.0, height: 3.0 };
+    h.execute(&world, InsertAccessory::new(&world, &b, Some("Setup2"), AccessoryPlacement::At(at(bx, by, carried.min.z - 3.0))).expect("block"));
+    let p = plate::preset("12 x 12 in").expect("preset").params();
+    let plate_top = carried.min.z - 3.0 - plate_gap;
+    h.execute(&world, InsertPlate::new(&world, &p, Some("Setup2"), PlatePlacement::At(at(bx - 152.4, by - 152.4, plate_top))).expect("plate"));
+    (world, h)
+}
+
+/// #8944 turned carried-stock row 1: Setup2 turned over X carrying Setup1's
+/// stock, plate flush under the block -> 0 problems.
+#[test]
+fn turned_carried_stock_at_right_plate_height_has_no_problems() {
+    let (world, _h) = turned_carried_stock_job(0.0);
+    assert_eq!(unjudged(&world), Vec::new(), "Setup2 carries turned stock from Setup1");
+    assert_eq!(gaps(&world), Vec::new(), "block stands flush on plate");
+    assert_eq!(stack_problems(&world), Vec::<String>::new(), "0 stack problems");
+}
+
+/// #8944 turned carried-stock row 2: Setup2 turned over X carrying Setup1's
+/// stock, plate 2 mm low -> held with "2.000 mm" gap (reads Setup2's turned
+/// carried stock, not Setup1's raw block).
+#[test]
+fn turned_carried_stock_holds_low_plate_gap_in_setup2_frame() {
+    let (world, _h) = turned_carried_stock_job(2.0);
+    assert_eq!(unjudged(&world), Vec::new(), "Setup2 carries turned stock from Setup1");
+    let problems = stack_problems(&world);
+    assert!(
+        problems.len() == 1
+            && problems[0].contains("Setup2")
+            && problems[0].contains("1-2-3 block")
+            && problems[0].contains(PLATE)
+            && problems[0].contains("2.000 mm"),
+        "expected 2.000 mm gap under turned carried stock in Setup2: {problems:?}"
     );
 }

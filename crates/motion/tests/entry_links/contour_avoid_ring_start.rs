@@ -14,7 +14,7 @@
 //! (contour_avoid_start, contour_avoid_emit).
 //! Provenance: the input of issue #8529, our own test; no vendor material.
 
-use camcraft_motion::approach::Compensation;
+use camcraft_motion::approach::{Compensation, refusal};
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -25,6 +25,15 @@ use camcraft_motion::path_picks::PathPicks;
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
+#[path = "contour_avoid_ring_start/helix_transition.rs"]
+mod helix_transition;
+#[path = "contour_avoid_ring_start/lead_height.rs"]
+mod lead_height;
+#[path = "contour_avoid_ring_start/helix_link.rs"]
+mod helix_link;
+#[path = "contour_avoid_ring_start/perpendicular_lead.rs"]
+mod perpendicular_lead;
+
 const STEP: f64 = 4.0;
 const R: f64 = 3.0;
 const INSET: f64 = 0.05;
@@ -32,15 +41,15 @@ const CELL: f64 = 0.25;
 /// Half of the grid: the 40 mm pocket and a margin.
 const HALF: f64 = 25.0;
 const EPS: f64 = 1e-6;
-const LEAD: Lead = Lead::Arc { radius: 2.0 };
+pub(super) const LEAD: Lead = Lead::Arc { radius: 2.0 };
 const ENTRIES: [Entry3D; 4] = [Entry3D::Ramp, Entry3D::Plunge, Entry3D::Helix, Entry3D::Arc];
 
-fn square(h: f64) -> Region {
+pub(super) fn square(h: f64) -> Region {
     let points = [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point2::new(x, y));
     Region::new(vec![Loop::new(points.to_vec()).unwrap()]).unwrap()
 }
 
-fn params(entry: Entry3D, lead: Lead, level: Link) -> ContourParams {
+pub(super) fn params(entry: Entry3D, lead: Lead, level: Link) -> ContourParams {
     let mut links = Links { level, ..Links::PLANAR };
     links.approach.center_cutting = true;
     links.approach.plunge_height = 1.0;
@@ -102,7 +111,7 @@ fn item(x: f64, y: f64, top: f64) -> AvoidSpec {
 }
 
 /// The issue's box: X-8 to X-4, Y-13 to Y-9, top at Z-5.
-fn issue_item() -> AvoidSpec {
+pub(super) fn issue_item() -> AvoidSpec {
     item(-8.0, -13.0, -5.0)
 }
 
@@ -112,13 +121,13 @@ struct Grid {
 }
 
 impl Grid {
-    fn new() -> Self {
+    fn new(top: f64) -> Self {
         let n = ((2.0 * HALF) / CELL) as usize;
-        Self { n, h: vec![0.0; n * n] }
+        Self { n, h: vec![top; n * n] }
     }
 
-    fn under(&self, x: f64, y: f64) -> Vec<usize> {
-        let reach = R - INSET;
+    fn under(&self, x: f64, y: f64, r: f64) -> Vec<usize> {
+        let reach = r - INSET;
         let at = |i: usize| -HALF + (i as f64 + 0.5) * CELL;
         let span = |v: f64| {
             let lo = ((v - reach + HALF) / CELL).floor().max(0.0) as usize;
@@ -152,13 +161,19 @@ fn samples(m: &Move) -> Vec<Point3> {
 /// Deepest engagement of a cutting move and of a rapid, each with its
 /// move index. The stock of a move is what the moves before it left.
 fn deepest(t: &Toolpath) -> [(f64, usize); 2] {
-    let mut grid = Grid::new();
+    deepest_in(t, 0.0, R, 0)
+}
+
+/// [`deepest`] for stock that stands to `top` and a tool of radius `r`.
+/// Each move cuts the stock; only the moves from `since` on are measured.
+fn deepest_in(t: &Toolpath, top: f64, r: f64, since: usize) -> [(f64, usize); 2] {
+    let mut grid = Grid::new(top);
     let mut worst = [(0.0_f64, 0usize); 2];
     for (k, m) in t.moves.iter().enumerate() {
         let w = &mut worst[usize::from(m.kind == MoveKind::Rapid)];
         let cuts: Vec<(Vec<usize>, f64)> =
-            samples(m).iter().filter(|q| q.z < 0.0).map(|q| (grid.under(q.x, q.y), q.z)).collect();
-        for (cells, z) in &cuts {
+            samples(m).iter().filter(|q| q.z < top).map(|q| (grid.under(q.x, q.y, r), q.z)).collect();
+        for (cells, z) in cuts.iter().filter(|_| k >= since) {
             for &c in cells {
                 if grid.h[c] - z > w.0 {
                     *w = (grid.h[c] - z, k);
@@ -310,15 +325,13 @@ fn sweep(entry: Entry3D, lead: Lead, level: Link, limit: f64) -> Vec<String> {
     places().filter_map(run).collect()
 }
 
-/// The feeds of the Plunge entry are not judged here: its dive point can
-/// move at a lower level (#8399).
 fn assert_no_rapid_in_stock(lead: Lead) {
     let cases = [
         (Entry3D::Ramp, Link::Clearance, STEP),
         (Entry3D::Ramp, Link::KeepDown, STEP),
         (Entry3D::Helix, Link::Clearance, STEP),
         (Entry3D::Helix, Link::KeepDown, STEP),
-        (Entry3D::Plunge, Link::Clearance, f64::INFINITY),
+        (Entry3D::Plunge, Link::Clearance, STEP),
     ];
     std::thread::scope(|s| {
         let runs = cases.map(|(entry, level, limit)| (entry, level, s.spawn(move || sweep(entry, lead, level, limit))));
@@ -348,3 +361,22 @@ fn an_item_anywhere_never_puts_a_rapid_in_stock_with_a_linear_lead() {
 fn an_item_anywhere_never_puts_a_rapid_in_stock_with_a_perpendicular_lead() {
     assert_no_rapid_in_stock(Lead::Perpendicular { length: 3.0 });
 }
+
+/// #8399: the stand-in plunge of a ramp that does not fit, beside a box at any
+/// place, with a perpendicular lead and an overlap. No entry here is refused.
+#[test]
+fn the_plunge_in_place_of_a_ramp_cuts_one_stepdown_beside_a_box_at_any_place() {
+    let mut p = params(Entry3D::Ramp, Lead::Perpendicular { length: 5.0 }, Link::Clearance);
+    p.links.approach.overlap = 3.0;
+    let bad: Vec<String> = places()
+        .chain([(-13.0, -13.0)])
+        .filter_map(|(x, y)| {
+            let t = contour_avoid(&square(20.0), &p, &item(x, y, -5.0)).expect("a path at each place");
+            refusal(&t).or_else(|| fault(&t, STEP)).map(|why| format!("({x}, {y}): {why}"))
+        })
+        .collect();
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
+}
+
+#[path = "contour_avoid_ring_start/stay_lead_out.rs"]
+mod stay_lead_out;

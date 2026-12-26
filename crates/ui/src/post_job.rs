@@ -277,10 +277,15 @@ impl State {
     /// generation, import or other frame services.
     pub(crate) fn drain_window_commands(&mut self) {
         self.sync_planner_choice();
-        while let Some(action) = self.pending.pop_front() {
-            let _span = crate::frame_cost::span("commands/run");
-            self.run(action);
+        // The pages that the click left: their edits first. A refusal keeps
+        // the user there, and drops what the click queued.
+        self.settle_left_pages();
+        if self.run_queue() {
+            return;
         }
+        // What waited for a field to commit goes after the edit that it made.
+        self.release_held_for_caret();
+        self.run_queue();
     }
 
     /// The non-interactive drain also lands completed posts. Interactive

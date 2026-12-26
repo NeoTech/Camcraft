@@ -145,6 +145,7 @@ fn an_unjudged_setup_has_a_failed_row_and_fails_the_fixture_check() {
         crate::egui_app::issues_card::gap_rows::rows(&st).into_iter().filter(|r| matches!(r.fix, Fix::ShowStockSource(_))).collect();
     assert_eq!(unjudged.len(), 1, "{unjudged:?}");
     assert_eq!(unjudged[0].level, Level::Failed);
+    assert_eq!(unjudged[0].say, rows::Say::stops());
     assert!(
         unjudged[0].cause.contains("Plate 12 x 12 in") && unjudged[0].cause.contains("could not be judged"),
         "{unjudged:?}"
