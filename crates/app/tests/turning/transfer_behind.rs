@@ -41,6 +41,9 @@ fn said(ahead: &[(&str, f64, Does)]) -> (Vec<String>, Result<(), String>) {
         if setup_stock::effective(&world, &s) != Some(StockSource::Own) {
             h.execute(&world, SetSetupStockSource::new(&world, &s, StockSource::Own).expect("its own stock"));
         }
+        if i > 0 {
+            h.execute(&world, SetSetupWorkOffset::new(&world, &s, Some(2)).expect("its own part zero"));
+        }
         h.execute(&world, ReorderSetup::new(&world, &s, i).expect("ahead of Main"));
         h.execute(&world, ActivateSetup::new(&world, Some(&s)).expect("activate it"));
         let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
