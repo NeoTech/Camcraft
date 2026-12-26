@@ -40,16 +40,18 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
             report.not_judged(CHECK, &format!("lines {first}-{last}: no machine position is given for G{} (--wcs)", 53 + s.offset));
             continue;
         };
-        for ((mv, line), skip) in s.moves.iter().zip(&s.lines).zip(&s.skip) {
+        for (k, ((mv, line), skip)) in s.moves.iter().zip(&s.lines).zip(&s.skip).enumerate() {
             if *skip {
                 continue;
             }
+            // A move on a turned part is in the part frame; the slides go to its program words.
+            let Some(words) = s.line_at_words(k, mv) else { continue };
             judged += 1;
             // The worst finding of the move: the extreme point farthest
             // past a stop. A chord stops short of an arc's bulge, so the
             // quarter points are read, not samples along the chords.
             let mut worst: Option<(LimitFinding, [f64; 3])> = None;
-            for p in move_extremes(mv) {
+            for p in move_extremes(&words) {
                 let at = [p.x + o[0], p.y + o[1], p.z + o[2]];
                 let values: Vec<(&str, f64)> = u
                     .letters

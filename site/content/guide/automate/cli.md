@@ -482,6 +482,17 @@ check. A block that has an A word beside X, Y or Z, an arc word, a tool
 change, a plane, units or cutter compensation word, an arc or a canned cycle
 at an index other than 0, or any B or C word, is refused by line.
 
+**A continuous A axis.** `--continuous-a +X` (or `-X`) states an A axis that
+also turns while the tool moves. An A word can then stand beside X, Y and Z on
+a G0 or G1 line, and `G93` inverse-time feeds are read. Each such line is
+judged on the part as short moves of at most 1 degree. A block with an A word
+alone is a motion too, so the check reads what the tool meets while the part
+turns. The X, Y and Z travel is judged at the program words. The feed and the A
+travel of a turning line are named as not judged, and so are the fixtures and
+the machine model on each move that is not at A0. So a program that turns A
+does not exit 0. A program with many turns takes minutes. An arc, a canned cycle or cutter compensation at an angle
+other than 0, and any B or C word, is refused by line.
+
 **A URDF machine model.** `--machine <file.mch>` reads the machine file. When
 that file states `kinematics.default.urdf`, the machine model is built from
 the URDF file, which is read from the folder of the `.mch` file, and its

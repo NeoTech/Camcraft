@@ -71,11 +71,9 @@ pub(super) fn walk(
     let base = program.sections.first().map(|s| (s.offset, s.origin));
     let (mut judged, mut found) = (0usize, 0usize);
     for s in &program.sections {
-        // #5120: which fixtures turn with an indexed A axis is not known; the section is named.
-        if s.index_a.is_some() {
-            continue;
-        }
-        let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
+        // #5120: which fixtures turn with an A axis is not known; a move on a turned part is named.
+        let skip = s.skip_on_part();
+        let Some((first, last)) = span(&s.lines, &skip) else { continue };
         let Some(d) = base.and_then(|b| shift(b, (s.offset, s.origin))) else {
             report.not_judged(CHECK, &format!("lines {first}-{last}: the machine positions of G{} and the stock's offset are not both given (--wcs)", 53 + s.offset));
             continue;
@@ -89,7 +87,7 @@ pub(super) fn walk(
             .moves
             .iter()
             .zip(&s.lines)
-            .zip(&s.skip)
+            .zip(&skip)
             .filter(|(_, k)| !**k)
             .map(|((m, l), _)| (shifted(m, d), *l))
             .unzip();

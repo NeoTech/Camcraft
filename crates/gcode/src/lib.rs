@@ -24,6 +24,8 @@ mod offset_data;
 mod section;
 mod subprogram;
 mod tooling;
+// #2224: a continuous A axis.
+mod turning_a;
 mod passive_m;
 pub mod readback;
 pub mod types;
@@ -33,7 +35,7 @@ pub use comp::CutterRadii;
 pub use comp_reading::{check_span_tools, DReading};
 pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
-    ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,
+    AAngles, ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,
     DwellUnit, FeedMode, GcodeError, IndexTurn, LineMap, ModalState, MotionMode, MoveLine, ParseOptions,
     ParsedProgram, ParsedSection, PassiveMEvent, PathControlMode, PathToleranceEvent, ProgramEnd, ReferencePositions, SpindleDir,
     StopEvent, StopKind, WorkOffset,

@@ -35,6 +35,8 @@ pub struct Feed<'a> {
     pub blind: bool,
     /// The move has a tool axis, or comes after a cut at one.
     pub posed: bool,
+    /// A turns during the move (#2224).
+    pub turns: bool,
     pub t_no: u32,
     pub tool: &'a ToolSpec,
     /// The shape that cuts the stock: a drill leaves its cone, a bull nose its corner.
@@ -109,7 +111,7 @@ impl Entry {
         if f.blind {
             self.unread();
         } else if f.posed {
-            self.posed(f.mv, f.line);
+            self.posed(f.mv, f.line, f.turns);
         } else if self.step(f.mv) {
             let plunge = Plunge { mv: f.mv, line: f.line, r, z: f.z };
             if self.needs_surface() {

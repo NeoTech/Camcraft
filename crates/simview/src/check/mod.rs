@@ -17,11 +17,13 @@ mod limits;
 mod mechanical;
 pub(crate) mod model;
 mod posed;
+mod probe;
 pub mod program;
 pub mod report;
 mod sat;
 mod stock;
 mod stopped;
+pub mod turning;
 pub mod urdf;
 
 use std::sync::Arc;
@@ -96,9 +98,16 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
     // #4784: the cutter radii of G41/G42 are the `--tools` radii under the stated `--comp` reading.
     let radii: Vec<(u32, f64)> = tools.iter().map(|(n, t)| (*n, 0.5 * t.diameter)).collect();
     let comp = a.comp.map(|reading| (reading, radii.as_slice()));
-    let program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a.indexed_a, comp).map_err(|e| {
+    let a_axis = a.indexed_a.map(|sense| turning::AAxis { sense, continuous: a.continuous_a });
+    let program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a_axis, comp).map_err(|e| {
         // #5091: an A word refused for want of the flag names the flag; `--job` refuses that flag.
-        let hint = if a.job.is_none() && a.indexed_a.is_none() && e.contains("rotary axis word 'A'") { " (state an indexed A axis with --indexed-a +X or -X)" } else { "" };
+        let hint = match a.indexed_a {
+            None if a.job.is_none() && e.contains("rotary axis word 'A'") => {
+                " (state an indexed A axis with --indexed-a +X or -X, or one that turns while the tool moves with --continuous-a)"
+            }
+            Some(_) if !a.continuous_a && e.contains("an indexed A stands on its block") => " (state an A axis that turns while the tool moves with --continuous-a)",
+            _ => "",
+        };
         // #4784: a compensated program with no stated reading names the flag.
         let hint = if a.comp.is_none() && e.contains("cutter radius compensation") { COMP_HINT } else { hint };
         format!("{}: {e}{hint}", a.program)
@@ -164,6 +173,7 @@ pub fn judge(a: &Args) -> Result<Report, String> {
             &format!("lines {first}-{last}: cut at A{index} (indexed A axis); the fixtures and the machine model are not judged on these moves (which fixtures turn with the A axis is not known)"),
         );
     }
+    turning::name_unjudged(&program, &mut r);
     match &job {
         Some(j) => j.check(&program, a.cell, &mut r),
         None => {

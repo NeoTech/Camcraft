@@ -24,6 +24,8 @@ mod urdf_mill;
 mod viewer;
 // #2587: the 3D playback, with no UI and in the window.
 mod playback;
+// #2587: the sections cut at an A index.
+mod indexed_play;
 // #2587: the machine at the playhead.
 mod machine_pose;
 #[cfg(feature = "window")]
@@ -88,6 +90,9 @@ mod passive_m;
 
 // #5091: the `--indexed-a` flag.
 mod indexed_a;
+
+// #2224: the `--continuous-a` flag.
+mod continuous_a;
 
 // #5120: the indexed-A sections judged against the stock and the travel.
 mod indexed_judge;

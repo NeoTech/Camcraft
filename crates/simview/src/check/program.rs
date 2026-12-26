@@ -11,6 +11,7 @@ use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::geometry::Point3;
 
 use super::height::Heights;
+use super::turning::{self, AAxis};
 
 /// One section of the program: one tool, one work offset.
 #[derive(Clone, Debug)]
@@ -36,6 +37,11 @@ pub struct Section {
     /// the stock and limit checks judge them (#5120), the fixture and model checks leave the
     /// section out, and [`Program::indexed`] names it.
     pub index_a: Option<f64>,
+    /// With a continuous A axis (#2224): the A words at the two ends of each move, and `index_a`
+    /// is `None`. A move at another angle than A0 is in the part frame (`turning`).
+    pub a_angles: Vec<camcraft_gcode::AAngles>,
+    /// A turns the part in the other sense (`-X`).
+    pub a_reversed: bool,
     /// The spindle direction while the section ran (`M3`, `M4` or `M5`, #7966).
     /// `Off` is the state before the first spindle word, after `M5` and after a tool
     /// change `M6` until the next `M3` or `M4` (RS-274/NGC §3.7.3).
@@ -53,6 +59,9 @@ pub struct Program {
     pub first_sweep: Option<(usize, &'static str)>,
     /// Each turn of an indexed A axis (#5091): its line and the index before and after it.
     pub turns: Vec<(usize, f64, f64)>,
+    /// The lines that turn a continuous A axis before the tool has a known position (#2224). The
+    /// sections do not have them.
+    pub unplaced: Vec<usize>,
 }
 
 impl Program {
@@ -124,7 +133,7 @@ pub fn read(text: &str, dialect: Dialect, wcs: &BTreeMap<u8, [f64; 3]>, start: O
 /// zero, the reference point of a control that states no other.
 /// `start` is the tool tip before the first move, in its work frame.
 /// `passive_m` lists the machine M codes that move no axis (`--passive-m`,
-/// #4723). `indexed_a` states the machine's indexed A axis (`--indexed-a`, #5091).
+/// #4723). `a_axis` states the machine's A axis (`--indexed-a`, #5091; `--continuous-a`, #2224).
 /// `comp` is the stated D reading (`--comp`, #4784) with the `(T number, radius mm)` of each
 /// `--tools` entry; with none, a `G41`/`G42` program is refused (its radius is unset).
 ///
@@ -136,13 +145,15 @@ pub fn read_with(
     wcs: &BTreeMap<u8, [f64; 3]>,
     start: Option<[f64; 3]>,
     passive_m: &[u16],
-    indexed_a: Option<camcraft_gcode::IndexedA>,
+    a_axis: Option<AAxis>,
     comp: Option<(DReading, &[(u32, f64)])>,
 ) -> Result<Program, String> {
     let cutter_radii = comp.map(|(reading, tools)| reading.radii(tools)).unwrap_or_default();
-    // The parse below gets the caller's passive M codes and indexed A axis.
+    // The parse below gets the caller's passive M codes and A axis.
+    let (indexed_a, continuous_a) = (a_axis.map(|a| a.sense), a_axis.is_some_and(|a| a.continuous));
+    let reversed = indexed_a.is_some_and(|a| a.reversed);
     let parse_with = |text: &str, options: &ParseOptions| {
-        camcraft_gcode::parse_with(text, &ParseOptions { passive_m: passive_m.to_vec(), indexed_a, cutter_radii: cutter_radii.clone(), ..options.clone() })
+        camcraft_gcode::parse_with(text, &ParseOptions { passive_m: passive_m.to_vec(), indexed_a, continuous_a, cutter_radii: cutter_radii.clone(), ..options.clone() })
     };
     let mut references = ReferencePositions {
         g28: Some(Point3::ZERO),
@@ -160,12 +171,13 @@ pub fn read_with(
         let Some(at) = wcs.get(&n).copied() else { continue };
         *slot = Some(Point3::new(at[0], at[1], at[2]));
     }
-    let parsed = parse_with(text, &ParseOptions { dialect, references, ..Default::default() }).map_err(|e| e.to_string())?;
+    let mut parsed = parse_with(text, &ParseOptions { dialect, references, ..Default::default() }).map_err(|e| e.to_string())?;
     // #4784: under the radius reading a D word must name the cutting tool.
     if let Some((DReading::Radius, tools)) = comp {
         camcraft_gcode::check_span_tools(&parsed, tools).map_err(|e| e.to_string())?;
     }
     let turns = parsed.index_turns.iter().map(|t| (t.line, t.from_deg, t.to_deg)).collect();
+    let unplaced = turning::drop_unplaced(&mut parsed.sections, reversed);
     let source: Vec<&str> = text.lines().collect();
     let words_at = |line: usize| source.get(line.wrapping_sub(1)).map(|l| g_words(l)).unwrap_or_default();
     let mut sections = Vec::with_capacity(parsed.sections.len());
@@ -191,7 +203,7 @@ pub fn read_with(
             skip.push(here || end_unknown);
             let feed = s.toolpath.moves.get(k).is_none_or(|mv| mv.kind != MoveKind::Rapid && mv.arc.is_none());
             blind.push(heights.take(*line, feed, end_unknown, here));
-            end_unknown = here;
+            end_unknown = here || (end_unknown && turning::stays_unknown(&s, reversed, k));
         }
         sections.push(Section {
             tool: s.tool_number,
@@ -202,6 +214,8 @@ pub fn read_with(
             skip,
             blind,
             index_a: s.index_a,
+            a_angles: s.a_angles,
+            a_reversed: reversed,
             spindle_dir: s.spindle_dir,
         });
     }
@@ -211,7 +225,7 @@ pub fn read_with(
     let mut first_sweep = None;
     // `--start` is in the work frame: it cannot start a part-frame move (#5091).
     let first = sections.iter_mut().find_map(|s| {
-        let at = (s.lines.first().copied()?, s.skip.first().copied().unwrap_or(true) || s.index_a.is_some());
+        let at = (s.lines.first().copied()?, s.skip.first().copied().unwrap_or(true) || s.on_part(0).is_some());
         s.moves.first_mut().zip(s.blind.first_mut()).map(|m| (m, at))
     });
     if let Some(((mv, blind), (line, skip))) = first {
@@ -227,7 +241,7 @@ pub fn read_with(
         }
     }
     let all: Vec<f64> = source.iter().flat_map(|l| g_words(l)).collect();
-    Ok(Program { sections, inch: all.contains(&20.0), mm: all.contains(&21.0), first_sweep, turns })
+    Ok(Program { sections, inch: all.contains(&20.0), mm: all.contains(&21.0), first_sweep, turns, unplaced })
 }
 
 const NO_START: &str = "no --start is given";

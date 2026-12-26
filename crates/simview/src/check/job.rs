@@ -77,7 +77,7 @@ pub(super) fn check_options(a: &Args, stock: bool, tools: bool) -> Result<(), St
         (stock, "--stock", "the job gives the stock"),
         (tools, "--tools", "the job gives the tools"),
         (!a.fixtures.is_empty(), "--fixture", "the job gives the workholding"),
-        (a.indexed_a.is_some(), "--indexed-a", "a sim job states no rotary work"),
+        (a.indexed_a.is_some(), if a.continuous_a { "--continuous-a" } else { "--indexed-a" }, "a sim job states no rotary work"),
     ] {
         if given {
             return Err(format!("{option} is refused with --job: {why}"));
