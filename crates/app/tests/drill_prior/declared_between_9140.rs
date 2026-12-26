@@ -18,7 +18,7 @@ use super::declared_gaps_9139::{full, holder_hits, jobs};
 use super::declared_over_9073::{Doc, block, disc, disc_at, posts, refused};
 
 /// A new setup, active, after `before`, that takes the stock of `before`.
-fn takes(d: &mut Doc, name: &str, before: &str) {
+pub(super) fn takes(d: &mut Doc, name: &str, before: &str) {
     let w = &d.world;
     d.history.execute(w, CreateSetup::new(w, Some(name), Some(before)).expect("setup"));
     d.history.execute(w, SetSetupStockSource::new(w, name, StockSource::FromPrevious).expect("carry"));
