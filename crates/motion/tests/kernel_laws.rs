@@ -48,3 +48,7 @@ mod circular_measure;
 mod circular_measure_tests;
 #[path = "kernel_laws/circular_v2.rs"]
 mod circular_v2;
+#[path = "kernel_laws/bore_measure.rs"]
+mod bore_measure;
+#[path = "kernel_laws/bore_measure_tests.rs"]
+mod bore_measure_tests;
