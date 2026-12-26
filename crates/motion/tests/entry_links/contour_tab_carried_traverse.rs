@@ -279,14 +279,15 @@ fn contour_avoid_drop_hi_checks_lifted_carried_band() {
 
 #[test]
 fn plain_contour_tab_ride_fallback_lifts_window_hop_over_carried_stock() {
-    // M3 pin: Lead::None drops no lead (link_hop_z == retract_z), and ride = tab_top + 0.05
-    // exceeds hop_z = retract_z so tab_ride falls back to tab_window_dive using ride_hop.
+    // M3 pin: Lead::None drops no lead (link_hop_z == retract_z), and tab_height == cut depth
+    // keeps tab_top out of ring_levels() (whole == false), forcing tab_ride into the
+    // tab_window_dive fallback where ride_hop must lift the hop over carried stock.
     let reg = stadium_region();
     let mut p = stadium_params(Link::Retract, Link::Retract, None);
     p.lead = Lead::None;
     p.top_z = 3.15;
     p.retract_z = 3.18;
-    p.tab_height = p.top_z - p.bottom_z - 0.01;
+    p.tab_height = p.top_z - p.bottom_z;
     let mat_top = p.links.approach.material_top.unwrap();
     let t = contour(&reg, &p).expect("plain stadium contour with Lead::None and tab_ride fallback");
     assert_no_rapid_in_carried_stock(&t, &reg, &p, mat_top, "plain contour tab_ride fallback");
