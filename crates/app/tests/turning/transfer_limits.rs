@@ -3,8 +3,9 @@
 //! judged by that spindle's own speeds; and the `unload` law reads the end of the setup that a new
 //! operation goes to.
 //!
-//! Expected values come from the inputs: the part-off of T1 has its blade centre at Main z -10,
-//! the blade is 3 mm wide, so its corner stands at -11.5 (orientation 2) or -8.5 (orientation 1).
+//! Expected values come from the inputs: the near edge of the blade cuts the parting plane at
+//! Main z -10 and the blade is 3 mm wide. Its centre stands at -11.5, its +Z corner (orientation
+//! 1) at -10 and its -Z corner (orientation 2) at -13.
 //!
 //! Provenance: our own tests; the fixture is that of `transfer_carry.rs`.
 //!
@@ -34,7 +35,7 @@ fn said_of(world: &World, machine: &Machine, op: &str) -> Vec<String> {
 #[test]
 fn the_part_off_of_a_transfer_is_judged_on_the_posted_corner_of_the_blade() {
     // (orientation, the floor of the Z band, whether T1 leaves it)
-    for (orientation, floor, leaves) in [(2, -11.0, true), (2, -12.0, false), (1, -9.0, false), (1, -8.0, true)] {
+    for (orientation, floor, leaves) in [(2, -12.5, true), (2, -13.5, false), (1, -10.5, false), (1, -9.5, true)] {
         let mut machine = sub_lathe();
         machine.axes.insert(0, AxisLimits { name: "Z".to_owned(), travel: Some((floor, 100.0)), ..AxisLimits::default() });
         let (world, mut h) = carry_world(true, machine.clone());
@@ -42,7 +43,7 @@ fn the_part_off_of_a_transfer_is_judged_on_the_posted_corner_of_the_blade() {
         hand_over(&world, &mut h, transfer());
         let path = model::toolpath_of(&world, &model::find_by_name(&world, "T1").expect("T1")).expect("a path").path;
         let low = path.moves.iter().map(|m| m.to.z).fold(f64::MAX, f64::min);
-        assert!((low + 10.0).abs() < 1e-6, "the blade centre stands at {low}");
+        assert!((low + 11.5).abs() < 1e-6, "the blade centre stands at {low}");
         let said = said_of(&world, &machine, "T1");
         assert_eq!(said.iter().any(|p| p.contains("in Z, the stroke is")), leaves, "{orientation}, {floor}: {said:?}");
     }
@@ -65,7 +66,7 @@ fn an_operation_on_the_sub_spindle_is_held_to_the_speed_of_that_spindle() {
         hand_over(&world, &mut h, transfer());
         face_in_sub(&world, &mut h).expect("F1 generates in Sub");
         let all = camcraft_app::machine::check_document(&world, &machine).expect("checks").problems;
-        let named = all.iter().any(|p| p.contains("above") && p.contains("work spindle 'sub'") && p.contains("1500"));
+        let named = all.iter().any(|p| p.contains("above the maximum 1500 rpm of work spindle 'sub'"));
         assert_eq!(named, over, "{rpm}: {all:?}");
         let gate = camcraft_app::posting::verification_gate(&world);
         assert_eq!(gate.iter().any(|p| p.contains("work spindle 'sub'")), over, "{rpm}: {gate:?}");
@@ -80,6 +81,10 @@ fn only_a_tighter_limit_of_the_work_spindle_counts() {
         (own.spindle_max, own.spindle_min, own.spindle_power)
     };
     let machine = slow_sub(Some(1500.0), Some(100.0), Some(5.0));
+    // One finding for one limit: what is over the limit of the machine is its own finding.
+    let own = Machine { spindle_max: Some(1500.0), spindle_min: Some(100.0), ..machine.clone() };
+    let count = |rpm: f64| camcraft_app::setup_spindle::outside(&own, &machine, rpm).len();
+    assert_eq!([0.0, 50.0, 100.0, 1500.0, 1501.0, 5000.0, 5001.0].map(count), [0, 1, 0, 0, 1, 1, 0]);
     assert_eq!(read("Sub", &machine), (Some(1500.0), Some(100.0), Some(5.0)));
     assert_eq!(read("Main", &machine), (Some(5000.0), None, Some(15.0)));
     // A spindle that states more than its machine does not lift the limit of the machine.

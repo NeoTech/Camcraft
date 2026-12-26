@@ -225,7 +225,10 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         let rpm = posting::posted_rpm_in(world, &op, &tool);
         // #4599: the work spindle that the setup runs on can state a tighter range.
         let own = crate::setup_spindle::narrowed(world, op.setup.as_deref(), machine);
-        out.check_spindle(&own, Some(SourceLocation::Operation(name)), &op.tool, rpm);
+        out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
+        for why in crate::setup_spindle::outside(&own, machine, rpm) {
+            say(&mut out, format!("{name}: tool {} runs {why} - {SPINDLE_FIX}", op.tool));
+        }
         if let Some(msg) = turning_max_rpm_problem(name, &op, &tool, rpm) {
             say(&mut out, msg);
         }
@@ -250,11 +253,12 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
             say(
                 &mut out,
                 format!(
-                    "{name}: spindle power estimated {:.2} kW ({:.1} cm3/min of {} at kc {:.0} N/mm2), above the machine's {limit:.2} kW",
+                    "{name}: spindle power estimated {:.2} kW ({:.1} cm3/min of {} at kc {:.0} N/mm2), above {}'s {limit:.2} kW",
                     p.kw,
                     p.mrr / 1000.0,
                     mat.label(),
-                    p.kc
+                    p.kc,
+                    if machine.spindle_power == Some(limit) { "the machine" } else { own.model.as_str() }
                 ),
             );
         }

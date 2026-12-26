@@ -55,6 +55,20 @@ pub fn narrowed<'a>(world: &World, setup: Option<&str>, machine: &'a Machine) ->
     })
 }
 
+/// Each speed limit of `own` (the [`narrowed`] machine) that `rpm` is outside of and that the
+/// limits of `machine` itself allow, in words. A speed of 0 is a tool that does not turn.
+#[must_use]
+pub fn outside(own: &Machine, machine: &Machine, rpm: f64) -> Vec<String> {
+    if rpm.is_nan() || rpm <= 0.0 {
+        return Vec::new();
+    }
+    let above = own.spindle_max.filter(|v| rpm > *v && machine.spindle_max.is_none_or(|m| rpm <= m));
+    let below = own.spindle_min.filter(|v| rpm < *v && machine.spindle_min.is_none_or(|m| rpm >= m));
+    let above = above.map(|v| format!("{rpm:.0} rpm, above the maximum {v:.0} rpm of {}", own.model));
+    let below = below.map(|v| format!("{rpm:.0} rpm, below the minimum {v:.0} rpm of {}", own.model));
+    above.into_iter().chain(below).collect()
+}
+
 /// Why `machine` cannot run a setup on work spindle `id`, or `None`.
 #[must_use]
 pub fn missing(machine: &Machine, id: &str) -> Option<String> {
