@@ -25,7 +25,9 @@ that runs the test is Windows, and only Windows is targeted. The module
 is written so the rest of the world compiles unchanged (the reader is
 `cfg(target_os = "windows")`; everywhere else the slot stays empty and the
 frame update does nothing), so a Linux (spacenavd/hidraw) or macOS (IOKit)
-reader can be added later without touching the mapping or the settings.
+reader can be added later without touching the mapping or the preferences
+(state and `prefs.json` are platform-independent). The Settings rows are
+Windows-only, so such a reader must also un-gate them.
 
 **Why no new dependency:** the build must work offline; only `flecs_ecs` is
 vendored and the cargo registry cache holds `windows-sys` 0.61.2 (already a

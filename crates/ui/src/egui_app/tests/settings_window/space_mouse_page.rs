@@ -135,6 +135,43 @@ fn render_3d_mouse_evidence_6717() {
     h.render().expect("render").save(out.join("navigation-3d-mouse-invert-toggled.png")).expect("save image");
 }
 
+/// Cancel puts the 3D mouse choices back, on every platform: the rows
+/// are Windows-only, but the choices are saved on Windows and can be
+/// opened here, and only `restore_settings` brings them back after a
+/// "Restore page defaults". All four fields are seeded non-default, so
+/// deleting any one restore line turns this red.
+#[test]
+fn cancel_restores_the_3d_mouse_choices_saved_on_another_platform() {
+    let dir = temp_dir("spacemouse-cancel");
+    std::fs::write(
+        dir.join(prefs::FILE_NAME),
+        r#"{"format":"camcraft-prefs/1","spaceMouseEnabled":false,"spaceMouseRoll":false,"spaceMouseSpeed":2.5,"spaceMouseInvert":[true,false,true,false,false,true]}"#,
+    )
+    .expect("write prefs");
+    let mut h = open_on(&dir, Section::Navigation);
+    let st = &h.state().state;
+    assert!(!st.space_mouse_enabled && !st.space_mouse_roll, "the file's switch and roll load");
+    assert_eq!(st.space_mouse_speed, 2.5, "the file's speed loads");
+    assert_eq!(st.space_mouse_invert, [true, false, true, false, false, true], "the file's inversions load");
+    press(&mut h, settings::RESET);
+    let st = &h.state().state;
+    assert!(st.space_mouse_enabled && st.space_mouse_roll, "Restore page defaults turns them on");
+    assert_eq!(st.space_mouse_speed, 1.0, "Restore page defaults resets the speed");
+    assert_eq!(st.space_mouse_invert, prefs::DEFAULT_SPACE_MOUSE_INVERT, "Restore page defaults resets the inversions");
+    press(&mut h, settings::CANCEL);
+    let st = &h.state().state;
+    assert!(!st.space_mouse_enabled, "Cancel puts the switch back");
+    assert!(!st.space_mouse_roll, "Cancel puts the roll back");
+    assert_eq!(st.space_mouse_speed, 2.5, "Cancel puts the speed back");
+    assert_eq!(st.space_mouse_invert, [true, false, true, false, false, true], "Cancel puts the inversions back");
+    let saved = prefs::load(&dir.join(prefs::FILE_NAME)).0;
+    assert!(
+        !saved.space_mouse_enabled && !saved.space_mouse_roll && saved.space_mouse_speed == 2.5
+            && saved.space_mouse_invert == [true, false, true, false, false, true],
+        "Cancel writes the choices back, not the defaults"
+    );
+}
+
 /// A file that states a 3D mouse choice shows it on the page: the file's
 /// speed, roll and inversions are the rows' values at the first frame.
 #[test]
@@ -153,4 +190,29 @@ fn a_stated_3d_mouse_choice_loads_into_the_rows() {
     assert!(!st.space_mouse_roll);
     assert_eq!(st.space_mouse_speed, 2.5);
     assert_eq!(st.space_mouse_invert, [true, false, true, false, false, true]);
+}
+
+/// Off Windows the 3D mouse rows are not drawn: no platform but Windows
+/// has a reader, so a ticked switch there would do nothing. The labels
+/// are spelled out (the row-name constants are Windows-only with them).
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn the_3d_mouse_rows_are_not_drawn_off_windows() {
+    let h = open_on(&temp_dir("spacemouse-absent"), Section::Navigation);
+    // Positive control: the ungated mapping row draws, so the page
+    // really drew and the absences below are not vacuous.
+    assert!(h.query_all_by_label("Mouse mapping").next().is_some(), "the mapping row draws");
+    for name in [
+        "3D mouse navigation",
+        "3D mouse roll (Ry)",
+        "3D mouse speed",
+        "3D mouse invert X (left and right)",
+        "3D mouse invert Y (in and out)",
+        "3D mouse invert Z (up and down)",
+        "3D mouse invert tilt (Rx)",
+        "3D mouse invert roll (Ry)",
+        "3D mouse invert twist (Rz)",
+    ] {
+        assert!(h.query_all_by_label(name).next().is_none(), "{name:?} is not drawn off Windows");
+    }
 }
