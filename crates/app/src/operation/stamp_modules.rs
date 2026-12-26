@@ -45,6 +45,8 @@ pub(super) mod stamp_9097;
 pub(super) mod stamp_8135;
 #[path = "stamp_8136.rs"]
 pub(super) mod stamp_8136;
+#[path = "stamp_8881.rs"]
+pub(super) mod stamp_8881;
 #[path = "stamp_8137.rs"]
 pub(super) mod stamp_8137;
 #[path = "stamp_8191.rs"]

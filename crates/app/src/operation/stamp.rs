@@ -270,6 +270,7 @@ fn stamp_full(
     super::stamp_7469::write(world, tool_name, params, &mut h); // #7469: a feed plunge into stock the cuts before it left standing
     super::stamp_8540::write(world, tool_name, params, &mut h); // #8540: a 2D Pocket stepover wider than the tip of the tool clears
     super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
+    super::stamp_8881::write(params, &mut h); // #8881: a ring arc cut past the finish surface
     super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
     super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
     super::stamp_9097::write(src, params, &mut h); // #9097: a V-Carve of a whole model - an engraved part is refused
@@ -292,9 +293,6 @@ fn stamp_full(
     super::stamp_9142::write(params, &mut h); // #9142: the default run past the exit of a Thread with more than 4 starts
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
-    if crate::part_in_spindle::of(world, setup).is_some() {
-        h.write(crate::part_in_spindle::work_kind(world, setup).word().as_bytes());
-    }
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
     super::stamp_9038::write(params, &mut h); // #9038: the arc of a later depth band in a lane that nothing opened
