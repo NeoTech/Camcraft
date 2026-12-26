@@ -20,7 +20,8 @@
 //! - **The shank and the holder** may touch no column that stands.
 //! - **A setup that takes what a clipped setup leaves** is judged too, against
 //!   the block that its stock begins on ([`super::standing_way`]).
-//! - **A block that the program only probes** stands uncut (#9220).
+//! - **A block that the program only probes** stands uncut (#9220). A path is
+//!   judged against it and against the stock of the program sim, each by itself.
 //! - **What cannot be read is held by name**: a tilted tool that comes to a
 //!   standing column, a rotary path below the top of the standing stock, and
 //!   standing stock that no carry can give.
@@ -36,7 +37,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::cl::{Move, MoveKind};
 use crate::model;
-use super::standing_way::{own_block, uncut_where_unread, with_entered_blocks};
+use super::standing_way::{own_block, stocks};
 use crate::stock_sim::{Backend, Cut, Planned, Rim, RimPass, RimTool, cut_of, plan_ops};
 use camcraft_tools::holder_profile::HolderBand;
 
@@ -75,33 +76,26 @@ fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)]
         return;
     }
     let Some((first, _)) = ops.first() else { return };
-    let counted = crate::rest::standing_stock(world, first, setup);
-    let standing = match counted.and_then(|grid| with_entered_blocks(world, before, setup, grid)) {
-        Ok(None) => return,
-        Ok(Some(grid)) => grid,
-        // The sim refuses the clip (a block from a model) or a cut before it.
-        // What it cannot cut stands: more stock, never less.
-        Err(why) => match uncut_where_unread(world, before, setup) {
-            Ok(None) => return,
-            Ok(Some(grid)) => grid,
-            Err(also) => {
-                out.push(format!("operation {first}: the stock that the setup before leaves beside this setup's own stock cannot be read ({why}; {also}) - {WAY_OUT}"));
-                return;
-            }
-        },
+    let standing = match stocks(world, first, before, setup) {
+        Ok(standing) => standing,
+        Err(why) => {
+            out.push(format!("operation {first}: the stock that the setup before leaves beside this setup's own stock cannot be read ({why}) - {WAY_OUT}"));
+            return;
+        }
     };
     let radius = ops.iter().filter_map(|(_, e)| tool_radius(world, e)).fold(f64::INFINITY, f64::min);
-    let rim = own_block(world, before, setup, &standing, radius).and_then(|(own, top)| Rim::new(&standing, own, top, radius).map_err(|e| e.to_string()));
-    let mut rim = match rim {
-        Ok(Some(rim)) => rim,
-        Ok(None) => return,
+    let rim = |stock| own_block(world, before, setup, stock, radius).and_then(|(own, top)| Rim::new(stock, own, top, radius).map_err(|e| e.to_string()));
+    let mut rims: Vec<Rim> = match standing.iter().filter_map(|stock| rim(stock).transpose()).collect() {
+        Ok(rims) => rims,
         Err(why) => {
             out.push(format!("operation {first}: the stock beside this setup's own stock cannot be judged ({why}) - {WAY_OUT}"));
             return;
         }
     };
     for (name, e) in ops {
-        if let Some(why) = of_operation(world, name, e, setup, &mut rim) {
+        // Each stock loses the cut of the operation, also after a refusal.
+        let found: Vec<String> = rims.iter_mut().filter_map(|rim| of_operation(world, name, e, setup, rim)).collect();
+        if let Some(why) = found.first() {
             out.push(format!("operation {name}: {why} - {WAY_OUT}"));
         }
     }

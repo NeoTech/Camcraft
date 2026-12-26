@@ -10,9 +10,14 @@ the first cut. So the clause got no stock, or a stock without the probed block. 
 the uncut blocks only where the simulation refuses.
 
 **How.** `standing_way` had a walk from setup to setup for the refused case. The same walk
-now starts at the block that the first entered setup stands on. It cuts what the
-simulation cuts. The walk is used only when that setup has no counted cut, so each other
-job keeps the stock of the simulation.
+now starts at the block of each setup that the program enters before its first counted
+cut. It cuts what the simulation cuts. A path is judged against each of these stocks and
+against the stock of the simulation, each by itself. The first refusal is the message.
+
+**No stock stands in for another one.** The first version used the walk in place of the
+simulation. A walk keeps the block that it starts on and only clips it, so a larger block
+of a later setup was lost, and a hold that the simulation gave was lost with it. The
+review of the first head found this.
 
 **The same for an undercut tool.** It takes no column down, so a setup with only such a
 cut is read as uncut too: more stock, never less.
@@ -32,5 +37,6 @@ setup of the block.
   the first traverse read it, so files without this fault would become stale.
 - To use the walk for each job: it is a second simulation, and the first one is right
   where the program cuts first.
+- To join the stocks into one grid: their cells differ, and a read again adds an error.
 
-**Cost to change later.** Small. The rule is one function, `entered_uncut`.
+**Cost to change later.** Small. The rule is two functions, `stocks` and `entered_uncut`.

@@ -7,28 +7,33 @@
 use super::own_block_path::{OWN, TOOL, face, held, post};
 use super::{CreateOperation, CreateSetup, History, OpParams, SrcRef, add_tool, at, new_world};
 use camcraft_app::commands::{
-    ActivateSetup, AlignPartToSetup, ImportModel, RegenerateProgram, SetSetupProbeWorkOffset, SetSetupStockSource, SetSetupWorkOffset, SetStock,
+    ActivateSetup, AddTool, AlignPartToSetup, ImportModel, RegenerateProgram, SetSetupMachine, SetSetupProbeWorkOffset, SetSetupStockSource,
+    SetSetupWorkOffset, SetStock,
 };
+use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::operation::{Height, SlotUndercutOp};
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
+use camcraft_app::tools::ToolKind;
 use flecs_ecs::prelude::World;
 
 const FULL: StockShape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 60.0 };
 
 /// One setup: its stock (`None`: what the setup before it leaves), the turn of
-/// the part, whether the program probes its work offset, and its Faces.
+/// the part, whether the program probes its work offset, and its operations.
 struct Hold {
     stock: Option<StockShape>,
     /// Its own stock where it does not use it.
     unused: Option<StockShape>,
     turn: f64,
     probed: bool,
+    machine: Option<&'static str>,
     faces: Vec<(&'static str, OpParams)>,
 }
 
 fn hold(stock: StockShape, probed: bool, faces: Vec<(&'static str, OpParams)>) -> Hold {
-    Hold { stock: Some(stock), unused: None, turn: 0.0, probed, faces }
+    Hold { stock: Some(stock), unused: None, turn: 0.0, probed, machine: None, faces }
 }
 
 /// The Face of the issue: it is entered at Z75, and its rapids go to Z17.
@@ -48,6 +53,8 @@ fn job(holds: Vec<Hold>) -> World {
     h.execute(&world, ImportModel::from_mesh("casting", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, high))));
     add_tool(&world, &mut h, TOOL);
     add_tool(&world, &mut h, "PRB-0400");
+    let cutter = camcraft_app::undercut::cutter(ToolKind::TSlot, 10.0, 6.0, 4.0, 30.0, 0.0);
+    h.execute(&world, AddTool::new(&world, "TS", cutter).expect("T-slot"));
     let names: Vec<String> = (1..=holds.len()).map(|i| format!("Setup{i}")).collect();
     for i in 0..holds.len() {
         let after = i.checked_sub(1).map(|p| names[p].as_str());
@@ -56,6 +63,9 @@ fn job(holds: Vec<Hold>) -> World {
     for (i, (hold, name)) in holds.iter().zip(&names).enumerate() {
         if hold.turn != 0.0 {
             h.execute(&world, AlignPartToSetup::angles(&world, name, [0.0, 0.0, hold.turn]).expect("turn"));
+        }
+        if let Some(machine) = hold.machine {
+            h.execute(&world, SetSetupMachine::builtin(&world, name, machine).expect("machine"));
         }
         h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("active"));
         if let Some(stock) = hold.stock.as_ref().or(hold.unused.as_ref()) {
@@ -73,7 +83,8 @@ fn job(holds: Vec<Hold>) -> World {
             h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some(name), true).expect("probe"));
         }
         for (op, params) in hold.faces {
-            h.execute(&world, CreateOperation::new(&world, op, TOOL, SrcRef::Stock, params).expect("face"));
+            let tool = if matches!(params, OpParams::SlotUndercut(_)) { "TS" } else { TOOL };
+            h.execute(&world, CreateOperation::new(&world, op, tool, SrcRef::Stock, params).expect("operation"));
         }
     }
     h.execute(&world, RegenerateProgram::new(&world));
@@ -137,12 +148,48 @@ fn a_cut_after_the_probed_setup_does_not_hide_its_block() {
     assert!(held.len() == 2 && held[0].contains("Inside") && held[1].contains("Face2") && held.iter().all(|p| p.contains("standing to Z60")), "{held:?}");
 }
 
+/// A block that is larger than the probed one before it stands too: with a cut the
+/// simulation has it, and with a probe only it stands uncut.
+#[test]
+fn a_larger_block_after_the_probed_one_stands() {
+    let small = || hold(OWN, true, Vec::new());
+    held_at(&job(vec![small(), hold(FULL, false, top_face("Face1", 58.0)), hold(OWN, false, low())]), "Z58");
+    held_at(&job(vec![small(), hold(FULL, true, Vec::new()), hold(OWN, false, low())]), "Z60");
+    // The cut comes after the two: the second probed block stands in its way too.
+    let high = StockShape::Box { dx: 44.0, dy: 44.0, dz: 40.0 };
+    let held = held(&job(vec![small(), hold(FULL, true, Vec::new()), hold(high, false, top_face("Face1", 38.0)), hold(OWN, false, low())]));
+    // Face1 goes past its own block into the probed one, and cuts it to Z38 there.
+    assert!(held.len() == 2 && held[0].contains("Face1") && held[0].contains("standing to Z60"), "{held:?}");
+    assert!(held[1].contains("Face2") && held[1].contains("standing to Z38"), "{held:?}");
+}
+
+/// An undercut takes no column down, and the simulation starts after it.
+#[test]
+fn a_block_with_only_an_undercut_stands_uncut() {
+    let slot = || OpParams::SlotUndercut(SlotUndercutOp {
+        a: Point2::new(-30.0, 0.0), b: Point2::new(30.0, 0.0), bulge: 0.0, width: 40.0, run_in: 15.0, neck_slot: 35.0,
+        clearance_z: Height::fixed(80.0), retract_z: Some(Height::fixed(75.0)), top_z: Height::fixed(60.0), bottom_z: Height::fixed(48.0),
+        stepover: 3.0, feed: 120.0, plunge_feed: 60.0, climb: true, picks: Default::default(),
+    });
+    held_at(&job(vec![hold(FULL, false, vec![("Slot1", slot())]), hold(OWN, false, low())]), "Z60");
+}
+
+/// The part goes to a different machine: the block there is a new one.
+#[test]
+fn a_probed_block_does_not_go_to_another_machine() {
+    let there = |stock, probed, faces| Hold { machine: Some("Tormach 770M"), ..hold(stock, probed, faces) };
+    let alone = job(vec![hold(FULL, true, Vec::new()), there(OWN, false, low())]);
+    assert!(held(&alone).is_empty(), "{:?}", held(&alone));
+    let lower = StockShape::Box { dx: 60.0, dy: 60.0, dz: 50.0 };
+    held_at(&job(vec![hold(FULL, true, Vec::new()), there(lower, true, Vec::new()), there(OWN, false, low())]), "Z50");
+}
+
 /// Setup2 is probed and stands on what Setup1 leaves, which is its whole block.
 /// Its own stock is not used, whatever its size.
 #[test]
 fn a_probed_setup_that_takes_the_stock_before_it_stands_on_that_block() {
     for unused in [None, Some(OWN)] {
-        let second = Hold { stock: None, unused, turn: 0.0, probed: true, faces: Vec::new() };
+        let second = Hold { stock: None, unused, ..hold(FULL, true, Vec::new()) };
         held_at(&job(vec![hold(FULL, false, Vec::new()), second, hold(OWN, false, low())]), "Z60");
     }
 }

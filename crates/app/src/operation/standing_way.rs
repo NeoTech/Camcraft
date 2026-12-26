@@ -196,28 +196,38 @@ impl<'a> Way<'a> {
 /// The stock before `setup`, for a clip or a cut that the program sim refuses.
 /// `None` where no stock can stand outside the block of `setup`, or where
 /// turning made it.
-pub(super) fn uncut_where_unread(world: &World, before: &[(String, Entity)], setup: Option<&str>) -> Result<Option<Dexel>, String> {
+fn uncut_where_unread(world: &World, before: &[(String, Entity)], setup: Option<&str>) -> Result<Option<Dexel>, String> {
     walk(world, before, setup, 0)
 }
 
-/// The stock before `setup` where the program enters a setup before its first
-/// cut, as a probe does (#9220): `counted`, the stock of the program sim, does
-/// not have the block of that setup. In each other case it is `counted`.
+/// The stocks that a path of `setup` is judged against, each by itself: the
+/// blocks that the program enters before its first cut (#9220), then the stock of
+/// the program sim before `first`. None of them stands in for another one: a
+/// later block can be larger than the one before it.
 ///
 /// # Errors
-/// A block that stands and cannot be read.
-pub(super) fn with_entered_blocks(world: &World, before: &[(String, Entity)], setup: Option<&str>, counted: Option<Dexel>) -> Result<Option<Dexel>, String> {
-    let Some(start) = entered_uncut(world, before, setup) else { return Ok(counted) };
-    Ok(walk(world, before, setup, start)?.or(counted))
+/// Stock that stands and cannot be read.
+pub(super) fn stocks(world: &World, first: &str, before: &[(String, Entity)], setup: Option<&str>) -> Result<Vec<Dexel>, String> {
+    let mut out = Vec::new();
+    for start in entered_uncut(world, before, setup) {
+        out.extend(walk(world, before, setup, start)?);
+    }
+    out.extend(match crate::rest::standing_stock(world, first, setup) {
+        Ok(grid) => grid,
+        // The sim refuses the clip (a block from a model) or a cut before it.
+        // What it cannot cut stands: more stock, never less.
+        Err(why) => uncut_where_unread(world, before, setup).map_err(|also| format!("{why}; {also}"))?,
+    });
+    Ok(out)
 }
 
-/// The place of the setup whose block stands when the program enters a setup
-/// and cuts nothing there that the simulation counts. `None` when it cuts in the
-/// first setup that it enters on this block: the simulation starts there too.
-fn entered_uncut(world: &World, before: &[(String, Entity)], setup: Option<&str>) -> Option<usize> {
+/// The places of the setups that the program enters, on the block that `setup`
+/// is in, before the first setup with a cut that the simulation counts. The
+/// simulation starts at that cut, so it does not have their blocks.
+fn entered_uncut(world: &World, before: &[(String, Entity)], setup: Option<&str>) -> Vec<usize> {
     let names = crate::setup::names(world);
     let index = |name: Option<String>| names.iter().position(|n| Some(n) == name.as_ref());
-    let last = index(setup.map(str::to_owned))?;
+    let Some(last) = index(setup.map(str::to_owned)) else { return Vec::new() };
     let new_block = |i: &usize| {
         let (from, into) = (&names[i - 1], &names[*i]);
         match entry(world, Some(from), Some(into)) {
@@ -233,19 +243,22 @@ fn entered_uncut(world: &World, before: &[(String, Entity)], setup: Option<&str>
         .iter()
         .filter(|(_, e)| judged(e))
         .filter_map(|op| Some((index(crate::program_entry::effective_setup(world, &op.1))?, op)))
+        .filter(|(at, _)| *at >= fresh)
         .collect();
-    let first = entered.iter().map(|(at, _)| *at).find(|at| *at >= fresh)?;
     // An undercut has no moves in the plan: it takes no column down.
     let cuts = |op: &(String, Entity)| plan_ops(world, std::slice::from_ref(op)).is_ok_and(|planned| planned.iter().any(|p| !p.moves.is_empty()));
-    if entered.iter().any(|(at, op)| *at == first && cuts(op)) {
-        return None;
+    let first_cut = entered.iter().find(|(_, op)| cuts(op)).map_or(last, |(at, _)| *at);
+    let mut out: Vec<usize> = Vec::new();
+    for (at, _) in entered.iter().take_while(|(at, _)| *at < first_cut) {
+        // A setup that takes what the one before it leaves stands on that block.
+        let origin = index(setup_stock::effective_stock_setup(world, Some(&names[*at])));
+        let start = origin.map_or(*at, |origin| origin.clamp(fresh, *at));
+        // A block that nobody set is a copy, and can be an old one.
+        if !out.contains(&start) && (out.is_empty() || setup_stock::has_declared_stock(world, Some(&names[start]))) {
+            out.push(start);
+        }
     }
-    if entered.iter().any(|(at, _)| *at < fresh) {
-        return Some(fresh); // the program goes through the setup of the new block
-    }
-    // A setup that takes what the one before it leaves stands on that block.
-    let origin = index(setup_stock::effective_stock_setup(world, Some(&names[first])));
-    Some(origin.map_or(first, |at| at.clamp(fresh, first)))
+    out
 }
 
 /// The stock before `setup`, from the block of the setup at `start`.
