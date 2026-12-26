@@ -108,6 +108,7 @@ impl State {
             sim: None,
             post_view: None,
             post_refusal: None,
+            origin_notice: crate::origin_notice::OriginNotice::default(),
             program_sim: None,
             play_elsewhere: false,
             field_view: None,

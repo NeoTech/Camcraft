@@ -63,6 +63,7 @@ pub mod repair_model;
 pub mod ribbon_pins;
 pub mod select_entity;
 pub mod set_stock;
+pub mod wcs_follow_stock;
 pub mod stock_source_only;
 pub mod stock_material;
 pub mod setup;

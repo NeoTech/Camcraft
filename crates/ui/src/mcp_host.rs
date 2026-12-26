@@ -114,6 +114,9 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
             None => return,
         }
     };
+    // #8281: an agent's call (an in-window chat, an MCP client, the CLI's
+    // `--ui`) names on the status line each anchored origin it carried.
+    let watch = camcraft_app::wcs_origin_watch::OriginWatch::take(&state.world);
     let answer = camcraft_app::mcp::answer_live_with(
         &state.world,
         &mut state.history,
@@ -133,6 +136,7 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     if let Some(tool) = &answer.tool {
         *state.status = format!("agent: {tool}");
     }
+    state.tell_moved_origins(&watch);
     if before_groups != camcraft_app::model_group::groups(&state.world) {
         state.note_external_model_group_change();
     }

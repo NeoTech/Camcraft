@@ -139,6 +139,9 @@ pub use deep_peck_version::DEEP_PECK_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
+// #8281: a WCS origin anchored on a stock point.
+mod wcs_stock_anchor_dto;
+pub use wcs_stock_anchor_dto::WcsStockAnchorDto;
 pub use wcs_flip_dto::WcsFlipDto;
 pub use post_source_dto::PostDto;
 pub use pick_dto::*;

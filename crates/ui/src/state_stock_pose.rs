@@ -11,6 +11,7 @@ use camcraft_app::geometry::stock_axis::stock_axis_rot;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_follow::sim_frame;
+use camcraft_app::wcs_origin_watch::OriginWatch;
 
 use super::{ErrorScope, State, StockUi};
 
@@ -124,10 +125,50 @@ impl State {
             Ok(command) => {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                *self.status = String::from("stock set");
+                *self.status = "stock set".into();
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("stock not set: {err}")),
         }
+    }
+}
+
+impl State {
+    /// #8281: append to the status line "; G57 moved with the stock from
+    /// X.. to X.." for each anchored origin the command since `watch`
+    /// carried with a changed stock, and "; G57 stayed: moved off its
+    /// point" for each such change left behind; the posted word names the
+    /// WCS. The drain calls this after each frame's batch of commands,
+    /// every landed import, every agent call and the AI chat's Undo Turn,
+    /// so no path moves an anchored origin without a word. The same words
+    /// go to the origin notice, a toast that stays until it is closed.
+    pub(crate) fn tell_moved_origins(&mut self, watch: &OriginWatch) {
+        // A stock that is only proposed goes to the parts after the command,
+        // and its origins with it: one word for both, from before to after.
+        self.follow_with_proposed_stock();
+        let notes = watch.notes(&self.world);
+        if notes.is_empty() {
+            return;
+        }
+        let text: String = notes.iter().map(|n| format!("; {n}")).collect();
+        *self.status = format!("{}{text}", self.status);
+        // The status is written over at the next click or agent call; the
+        // notice keeps the words, whole, until it is closed.
+        self.origin_notice.tell(&notes);
+    }
+
+    /// The AI chat's Undo Turn (it takes back the turn's history steps
+    /// directly, not through the queue), naming the origins it carried.
+    pub(crate) fn undo_ai_turn(&mut self, turn_id: u64) {
+        let watch = OriginWatch::take(&self.world);
+        self.ai_chat.undo_turn(turn_id, &self.world, &mut self.history, &mut self.doc_version, &mut self.status);
+        self.tell_moved_origins(&watch);
+    }
+
+    /// #8281: "; G54 kept where it is (program Z holds); click a cell to
+    /// place it on the new stock" for each origin a face to size held
+    /// (its anchor dropped). Empty when none.
+    pub(super) fn fixed_origins_text(fixed: &[String]) -> String {
+        fixed.iter().map(|w| format!("; {w} kept where it is (program Z holds); click a cell to place it on the new stock")).collect()
     }
 }
 

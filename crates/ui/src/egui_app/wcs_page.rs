@@ -295,7 +295,7 @@ fn box_anchor(ui: &mut Ui, state: &mut State) {
 
 /// The nine box points as a centred 3x3 compass of equal cells.
 fn compass(ui: &mut Ui, state: &mut State) {
-    let pts = interact::anchor_points(state);
+    let (pts, bracket) = (interact::anchor_points(state), crate::wcs_anchor_z::bracket_cell(state)); // #8281
     let avail = ui.available_width();
     let w = cell_w(ui, avail, 3).min(CELL_MAX.x);
     let size = Vec2::new(w, CELL_MAX.y);
@@ -309,7 +309,7 @@ fn compass(ui: &mut Ui, state: &mut State) {
         for col in 0..3usize {
             let k = row * 3 + col;
             let code = pts.get(k).map_or("?", |(_, name)| *name);
-            let label = if state.wcs_ui.anchor_xy == k { format!("[{code}]") } else { code.to_owned() };
+            let label = if bracket == Some(k) { format!("[{code}]") } else { code.to_owned() };
             let at = strip.min + Vec2::new(pad + col as f32 * (w + gap), 0.0);
             if ui.put(egui::Rect::from_min_size(at, size), Button::new(label)).clicked() {
                 hit = Some(col);

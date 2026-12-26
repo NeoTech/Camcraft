@@ -14,7 +14,10 @@ impl State {
     /// Called on this thread when a worker result arrives (or inline
     /// fallback completes). Execution stays a normal history command.
     pub(super) fn finish_import(&mut self, result: Result<ImportModel, CommandError>) {
+        // #8281: a re-import or a linked reload names the origins it carried.
+        let watch = camcraft_app::wcs_origin_watch::OriginWatch::take(&self.world);
         self.finish_import_inner(result);
+        self.tell_moved_origins(&watch);
         // #3659: the next unit question comes after this import has landed.
         self.promote_step_units_question();
     }

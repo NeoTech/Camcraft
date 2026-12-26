@@ -2118,12 +2118,12 @@ fn origin_page_shows_the_anchor_grid_and_arms_pick_mode() {
     let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Wcs;
     harness.run();
-    // The draft default highlight is center (anchor_xy 4), so that cell
-    // already reads bracketed - imgui's law, pinned here too.
+    // #8281 done means 4: the bracket is the live cell's, so before a
+    // cell placed the origin no cell reads bracketed (the old draft
+    // default bracketed C wherever the origin was).
     for name in ["NW", "N", "NE", "W", "C", "E", "SW", "S", "SE"] {
-        let label = if name == "C" { "[C]" } else { name };
         assert!(
-            harness.query_by_label(label).is_some(),
+            harness.query_by_label(name).is_some() && harness.query_by_label(&format!("[{name}]")).is_none(),
             "the compass cell {name} must be on the Origin page"
         );
     }

@@ -152,6 +152,7 @@ pub fn rows() -> Vec<Row> {
         row!(Wcs, tag),
         row!(Sketch, entity),
         row!(WcsFlip, entity),
+        row!(WcsStockAnchor, entity),
         row!(ToolDef, entity),
         row!(ToolPickerRevisions, session),
         row!(FirstTraverseCache, derived),

@@ -113,6 +113,8 @@ pub struct MoveModel {
     stock: Vec<StockMove>,
     places: super::turn_places::Changes,
     warning: Option<String>,
+    /// #8281: the origins anchored on a stock that follows, moved with it.
+    follow: Box<super::wcs_follow_stock::WcsFollow>,
 }
 
 impl MoveModel {
@@ -236,11 +238,25 @@ impl MoveModel {
         let places = super::turn_places::Changes::model(world, name, prev, next, |n| {
             stock.iter().find(|m| m.name == n).map(|m| m.ride(world))
         })?;
-        let mut command = MoveModel { places, name: name.to_string(), prev, next, stock, warning: None };
+        let mut command = MoveModel { places, name: name.to_string(), prev, next, stock, warning: None, follow: Default::default() };
+        Self::carry_origins(world, std::slice::from_mut(&mut command))?;
         if check {
             command.warning = crate::fixture_clash::after_part_move(world, name, next, &command.moved_stock(world));
         }
         Ok(command)
+    }
+
+    /// #8281: one question for all the stocks that `moves`, one undo step,
+    /// take along. The last one holds the answer, so no origin is asked for
+    /// twice with only a part of the stocks moved.
+    pub(super) fn carry_origins(world: &World, moves: &mut [Self]) -> Result<(), CommandError> {
+        let moved: Vec<_> = moves.iter().flat_map(|m| m.moved_stock(world)).collect();
+        let boxes = moved.iter().map(|(n, tris)| (n.as_str(), tris.as_slice(), Location::default()));
+        let mut follow = super::wcs_follow_stock::WcsFollow::of(world, boxes)?;
+        for m in moves.iter_mut().rev() {
+            *m.follow = std::mem::take(&mut follow);
+        }
+        Ok(())
     }
 
     /// Several moves in one command agree on each operation, in any order of
@@ -338,9 +354,11 @@ impl Command for MoveModel {
         for m in &self.stock {
             write_stock(world, &m.name, m.after, m.reshape.as_ref().map(|(_, after)| after));
         }
+        self.follow.apply(world);
     }
 
     fn invert(&self, world: &World) {
+        self.follow.invert(world);
         self.places.write(world, false);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::set_transform(world, &entity, self.prev);

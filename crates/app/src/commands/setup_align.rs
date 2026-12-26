@@ -103,6 +103,8 @@ pub struct AlignPartToSetup {
     /// #316: the setups linked below this one, re-placed with it (parents
     /// before children).
     carried: Vec<Step>,
+    /// #8281: the origins anchored on a stock that moves, moved with it.
+    follow: super::wcs_follow_stock::WcsFollow,
 }
 
 impl AlignPartToSetup {
@@ -152,7 +154,16 @@ impl AlignPartToSetup {
             carried.push(Step { places, setup: child, prev: c_prev, next: c_next, stock });
         }
         let places = super::turn_places::Changes::setup(world, setup, &change, ride_of(&stock, prev, next))?;
-        Ok(AlignPartToSetup { main: Step { places, setup: setup.to_string(), prev, next, stock }, carried })
+        let main = Step { places, setup: setup.to_string(), prev, next, stock };
+        let steps = || std::iter::once(&main).chain(&carried);
+        let rehold = crate::setup_rehold::Rehold {
+            turned: steps().map(|s| (s.setup.as_str(), s.next)).collect(),
+            linked: change.link.as_ref().map(|(name, to)| (name.as_str(), to.as_deref())),
+            stocks: steps().filter_map(|s| s.stock.as_ref()).map(|(n, _, (_, at, tris))| (n.as_str(), &tris[..], *at)).collect(),
+            ..Default::default()
+        };
+        let follow = super::wcs_follow_stock::WcsFollow::after(world, &rehold)?;
+        Ok(AlignPartToSetup { main, carried, follow })
     }
 
     /// The main setup's following stock where the change leaves it
@@ -366,9 +377,11 @@ impl Command for AlignPartToSetup {
             step.places.write(world, true);
             step.write(world, step.next, step.stock.as_ref().map(|(_, _, after)| after));
         }
+        self.follow.apply(world);
     }
 
     fn invert(&self, world: &World) {
+        self.follow.invert(world);
         for step in self.carried.iter().rev().chain(std::iter::once(&self.main)) {
             step.places.write(world, false);
             step.write(world, step.prev, step.stock.as_ref().map(|(_, before, _)| before));

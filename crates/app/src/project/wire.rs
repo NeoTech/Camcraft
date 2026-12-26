@@ -237,6 +237,7 @@ pub fn collect(world: &World) -> ProjectFile {
                     .then(|| crate::setup_wcs_flip::of_entity(world, &entity))
                     .filter(|f| f.iter().any(|v| *v))
                     .map(|[x, y, z]| super::WcsFlipDto { x, y, z }),
+                stock_anchor: super::wcs_stock_anchor_dto::collect(world, &entity, kind),
             }
         })
         .collect();

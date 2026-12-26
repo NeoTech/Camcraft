@@ -346,13 +346,13 @@ pub(crate) fn anchor_reference(state: &State) -> Option<(Aabb, &'static str)> {
     let stock = crate::stock_corner_cache::read(state, active.as_deref());
     if state.wcs_ui.anchor_source == 1 {
         let fallback = match stock {
-            camcraft_app::stock_corner::Read::Box(b) => Some((b, "stock box")),
+            camcraft_app::stock_corner::Read::Box(b) => Some((b, crate::wcs_anchor_z::STOCK_BOX)),
             _ => None,
         };
         return solid().or(fallback);
     }
     match stock {
-        camcraft_app::stock_corner::Read::Box(b) => Some((b, "stock box")),
+        camcraft_app::stock_corner::Read::Box(b) => Some((b, crate::wcs_anchor_z::STOCK_BOX)),
         camcraft_app::stock_corner::Read::NoStock => solid(),
         camcraft_app::stock_corner::Read::Unknown(_) => None,
     }

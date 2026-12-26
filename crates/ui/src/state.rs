@@ -21,7 +21,7 @@ use camcraft_app::commands::{
     ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
-    SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
+    SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits,
     SetWorkMaterial, TagFixture, UntagFixture, from_euler_degrees, theme_of,
 };
 use camcraft_app::cut_recipe::CutRecipe;
@@ -477,6 +477,8 @@ pub enum CommandKind {
         pitch_deg: f64,
         yaw_deg: f64,
     },
+    /// #8281: the WCS on stock box point `cell` (0/1/2 per axis); it then follows the stock.
+    SetWcsStockCell { cell: [usize; 3], roll_deg: f64, pitch_deg: f64, yaw_deg: f64 },
     /// #739: the active setup's WCS on the centre of a picked circular
     /// edge (`SetWcsAtCircleCentre`), at the pane's angles.
     SetWcsCircle { pick: GeoSel, roll_deg: f64, pitch_deg: f64, yaw_deg: f64 },
@@ -1309,6 +1311,9 @@ pub struct State {
     /// has no close). The status says it too, but the next click or
     /// command writes over the status; this keeps the reason.
     pub post_refusal: Option<crate::egui_app::post_refusal::PostRefusal>,
+    /// #8281: the last anchored origin a command carried, as a toast that
+    /// stays until closed (the status line's note is replaced at the next write).
+    pub origin_notice: crate::origin_notice::OriginNotice,
     /// #157, #2262: the Debug info panel is in the dock (docked or
     /// floating). Mirrored from the dock each frame by `Workspace::settle`;
     /// view state - never a command.
@@ -1943,6 +1948,15 @@ impl State {
     }
 
     pub(crate) fn run(&mut self, action: CommandKind) {
+        // #8281: every command names the anchored origins it moved, also
+        // when the open page refuses its edits and the command does not run.
+        let watch = camcraft_app::wcs_origin_watch::OriginWatch::take(&self.world);
+        self.run_queued(action);
+        self.tell_moved_origins(&watch);
+    }
+
+    /// [`State::run`] for the queue, whose drain watches the whole batch.
+    pub(crate) fn run_queued(&mut self, action: CommandKind) {
         // The one door of every command: what reads the document, or leaves
         // it, gets the edits of the open operation page first (`op_draft`).
         if let Some(what) = crate::op_draft::needs_the_page(&action, &self.op_ui.name)
@@ -2163,6 +2177,7 @@ impl State {
             CommandKind::SetWcs { pos, roll_deg, pitch_deg, yaw_deg } => {
                 self.dispatch_set_wcs(pos, [roll_deg, pitch_deg, yaw_deg]);
             }
+            CommandKind::SetWcsStockCell { cell, roll_deg, pitch_deg, yaw_deg } => self.dispatch_set_wcs_stock_cell(cell, [roll_deg, pitch_deg, yaw_deg]),
             CommandKind::PickedZero { on, place } => self.place_picked_zero(&on, *place),
             CommandKind::SetWcsCircle { pick, roll_deg, pitch_deg, yaw_deg } => {
                 self.dispatch_set_wcs_circle(&pick, [roll_deg, pitch_deg, yaw_deg]);
@@ -2539,29 +2554,7 @@ impl State {
                     }
                 }
             }
-            CommandKind::PlaceSetupOrigin { setup, at } => {
-                match camcraft_app::commands::place_setup_origin(&self.world, &setup, &at) {
-                    Ok(location) => match SetWcsOrigin::moved_for_setup(&self.world, &setup, location) {
-                        Ok(command) => {
-                            let label = camcraft_app::setup::wcs_label(&self.world, Some(&setup));
-                            self.history.execute(&self.world, command);
-                            self.doc_version += 1;
-                            *self.status = format!(
-                                "{setup} {label} origin placed: {:.3} {:.3} {:.3} (rotation kept)",
-                                location.pos.x,
-                                location.pos.y,
-                                location.pos.z
-                            );
-                        }
-                        Err(err) => {
-                            self.refuse(ErrorScope::Setup, format!("origin not placed: {err}"));
-                        }
-                    },
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("origin not placed: {err}"));
-                    }
-                }
-            }
+            CommandKind::PlaceSetupOrigin { setup, at } => self.dispatch_place_setup_origin(&setup, &at),
             CommandKind::SetOperationSetup { name, setup } => {
                 match SetOperationSetup::new(&self.world, &name, setup.as_deref()) {
                     Ok(command) => {

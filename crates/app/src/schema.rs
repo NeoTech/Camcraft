@@ -303,6 +303,7 @@ pub struct Wcs;
 /// X or Y into the program (#1649) and refuses a flipped Z by name.
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WcsFlip(pub [bool; 3]);
+pub use crate::wcs_stock_anchor::WcsStockAnchor; // #8281: the stock point a WCS origin is on
 
 /// A cutting tool definition, on the entity named by the catalog or the
 /// user. Tools never have facets; operations and the verifier read their
@@ -1137,6 +1138,7 @@ pub fn register_schema(world: &World) {
     world.component::<Wcs>();
     world.component::<Sketch>();
     world.component::<WcsFlip>();
+    world.component::<WcsStockAnchor>();
     world.component::<ToolDef>();
     world.component::<ToolPickerRevisions>();
     world.component::<FirstTraverseCache>();

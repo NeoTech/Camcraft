@@ -57,6 +57,8 @@ pub struct DeleteEntity {
     wcs: bool,
     /// #1720: a deleted WCS's flipped axes come back with its undo.
     wcs_flip: [bool; 3],
+    /// #8281: and its stock anchor.
+    wcs_anchor: Option<crate::wcs_stock_anchor::WcsStockAnchor>,
     /// A deleted tool's records (number, body, cutter, component stack):
     /// the one list `DeleteTool` keeps too (#4201 review).
     tool: Option<ToolRecords>,
@@ -134,6 +136,7 @@ impl DeleteEntity {
             stock_copied: entity.entity_view(world).has(crate::schema::CopiedStock),
             wcs: model::is_wcs(world, &entity),
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
+            wcs_anchor: crate::wcs_stock_anchor::of_entity(world, &entity),
             tool: ToolRecords::for_delete(world, &entity, name)?,
             operation: model::operation_of(world, &entity),
             operation_meta: crate::program_entry::is_sequenced(world, &entity)
@@ -213,6 +216,7 @@ impl Command for DeleteEntity {
         if self.wcs {
             entity.entity_view(world).add(Wcs);
             crate::setup_wcs_flip::set(world, &entity, self.wcs_flip);
+            crate::wcs_stock_anchor::set(world, &entity, self.wcs_anchor.as_ref());
         }
         if let Some(sketch) = &self.sketch {
             entity.entity_view(world).set(sketch.clone());

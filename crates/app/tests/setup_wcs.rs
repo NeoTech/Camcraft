@@ -17,8 +17,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History,
-    SetSetupWorkOffset, SetStock, SetWcsOrigin,
+    AddTool, BoxPoint, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History,
+    OriginAt, SetSetupWorkOffset, SetStock, SetWcsOrigin,
 };
 use camcraft_app::geometry::{IDENTITY_Q, Point3};
 use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef};
@@ -326,12 +326,12 @@ fn the_setup_sheet_says_where_the_origin_is_in_words() {
 #[test]
 fn placing_the_origin_a_setup_already_holds_is_refused_by_the_command() {
     let (world, mut h) = faced_block();
-    let at = Location { pos: Point3::new(5.0, 6.0, 7.0), rot: IDENTITY_Q };
-    h.execute(&world, SetWcsOrigin::moved_for_setup(&world, "Setup1", at).expect("a move"));
-    let door = SetWcsOrigin::moved_for_setup(&world, "Setup1", at).err().expect("refused");
+    let at = OriginAt::StockBox(BoxPoint::Corner);
+    h.execute(&world, SetWcsOrigin::moved_for_setup(&world, "Setup1", &at).expect("a move"));
+    let door = SetWcsOrigin::moved_for_setup(&world, "Setup1", &at).err().expect("refused");
     assert_eq!(door.to_string(), "setup 'Setup1' already holds that origin");
-    let next = Location { pos: Point3::new(5.0, 6.0, 8.0), rot: IDENTITY_Q };
-    assert!(SetWcsOrigin::moved_for_setup(&world, "Setup1", next).is_ok(), "a real move is taken");
+    let next = OriginAt::StockBox(BoxPoint::Centre);
+    assert!(SetWcsOrigin::moved_for_setup(&world, "Setup1", &next).is_ok(), "a real move is taken");
 
     let mut s = camcraft_app::mcp::Server::new();
     let mut call = |id: i64, name: &str, args: serde_json::Value| {

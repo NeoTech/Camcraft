@@ -38,25 +38,25 @@ pub(super) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "place_setup_origin",
-        description: "Place a named setup's WCS origin (default active setup) from source model_box, stock_box or vertex. Boxes take point corner (default) or centre; vertex takes one list_features pick. Keeps the WCS rotation and uses the GUI's undoable command. Refuses missing geometry, invalid picks and unchanged origins by name; one undo step.",
+        description: "Place a named setup's WCS origin (default active setup) from source model_box, stock_box or vertex. Boxes take point corner (default) or centre; vertex takes one list_features pick. Keeps the WCS rotation and uses the GUI's undoable command. A stock_box point stays on that point when the stock changes (stock_anchor; origins_moved names it). Refuses missing geometry, invalid picks and unchanged origins by name; one undo step.",
         schema: s_place_setup_origin,
         run: place_setup_origin,
     },
     Tool {
         name: "set_part_axes",
-        description: "Align the part from picked axes, as the Setups page's \"Part axes\" rows do. Picks are list_features ids: one edge chain, or two points (first to second) - a point is a vertex id, or the chain id of a circular edge (a hole rim, a boss edge) for its centre; flip_y / flip_x reverse a pick. One axis (+Y or +X): the part turns in the setup's work plane (its XY) so the pick, projected into the plane, runs along that axis (turn_deg reports the turn). Both axes: their 3D directions define the full frame (frame \"full_3d\") - primary (default \"y\") lands exactly, the other is made square to it, and +Z lands on the right-hand cross of the picks, so a left-handed pair is honoured literally (the part lands on its head), not refused. The part turns about its bounds' centre, composed onto the setup's current part alignment; the work offset is untouched; one undo step. Refused by name: a face, a curved edge as the one pick, an edge in a point pair that is not circular (straight, or no circle within tolerance), coincident points, a single pick along Z, X and Y picks running (nearly) along each other.",
+        description: "Align the part from picked axes, as the Setups page's \"Part axes\" rows do. Picks are list_features ids: one edge chain, or two points (first to second) - a point is a vertex id, or the chain id of a circular edge (a hole rim, a boss edge) for its centre; flip_y / flip_x reverse a pick. One axis (+Y or +X): the part turns in the setup's work plane (its XY) so the pick, projected into the plane, runs along that axis (turn_deg reports the turn). Both axes: their 3D directions define the full frame (frame \"full_3d\") - primary (default \"y\") lands exactly, the other is made square to it, and +Z lands on the right-hand cross of the picks, so a left-handed pair is honoured literally (the part lands on its head), not refused. The part turns about its bounds' centre, composed onto the setup's current part alignment; the work offset is untouched (except that a WCS anchored on a stock point moves with the re-fitted stock, named in origins_moved); one undo step. Refused by name: a face, a curved edge as the one pick, an edge in a point pair that is not circular (straight, or no circle within tolerance), coincident points, a single pick along Z, X and Y picks running (nearly) along each other.",
         schema: s_set_part_axes,
         run: set_part_axes,
     },
     Tool {
         name: "lay_part_on_points",
-        description: "Lay the part on a setup's G17 (XY), G18 (ZX) or G19 (YZ) plane through three picked points (list_features vertex ids, or the chain id of a circular edge - a hole rim, a boss edge - for its centre). The plane through them is turned so its outside (the side away from the part's material) faces the plane's axis (+Z for G17), or the opposite way with flip (G17 + flip: the points rest on the table, part above), and point 1 is set onto the plane's level (place, default true). frame (3-2-1) also turns the part so point 1 -> 2 runs along +X (+Y for G19) and moves point 1 to the setup origin. Absolute like the face pick; one undo step; the work offset is untouched. Refused by name: not three points, a face, an edge that is not circular (straight, or no circle within tolerance), points closer than 0.001 mm, (nearly) collinear points (under 1 degree of spread), a pick off the part, no model.",
+        description: "Lay the part on a setup's G17 (XY), G18 (ZX) or G19 (YZ) plane through three picked points (list_features vertex ids, or the chain id of a circular edge - a hole rim, a boss edge - for its centre). The plane through them is turned so its outside (the side away from the part's material) faces the plane's axis (+Z for G17), or the opposite way with flip (G17 + flip: the points rest on the table, part above), and point 1 is set onto the plane's level (place, default true). frame (3-2-1) also turns the part so point 1 -> 2 runs along +X (+Y for G19) and moves point 1 to the setup origin. Absolute like the face pick; one undo step; the work offset is untouched (except that a WCS anchored on a stock point moves with the re-fitted stock, named in origins_moved). Refused by name: not three points, a face, an edge that is not circular (straight, or no circle within tolerance), points closer than 0.001 mm, (nearly) collinear points (under 1 degree of spread), a pick off the part, no model.",
         schema: s_lay_part_on_points,
         run: lay_part_on_points,
     },
     Tool {
         name: "lay_part_on_face",
-        description: "Lay the part on a setup's G17 (XY), G18 (ZX) or G19 (YZ) plane by one picked flat face (a list_features face id, as {model, id}). The face's outward normal is turned to face the plane's axis (+Z for G17), or the opposite way with flip (G17 + flip: the face rests on the table, part above), and the face's centroid is set onto the plane's level (place, default true). Absolute like the face pick on the Setups page; one undo step; the work offset is untouched. Returns the setup, the face's outside, the stored alignment and its description. Refused by name: an edge, a vertex, a curved or degenerate face, more than one face, a pick off the part, no model, and a lay the setup already holds.",
+        description: "Lay the part on a setup's G17 (XY), G18 (ZX) or G19 (YZ) plane by one picked flat face (a list_features face id, as {model, id}). The face's outward normal is turned to face the plane's axis (+Z for G17), or the opposite way with flip (G17 + flip: the face rests on the table, part above), and the face's centroid is set onto the plane's level (place, default true). Absolute like the face pick on the Setups page; one undo step; the work offset is untouched (except that a WCS anchored on a stock point moves with the re-fitted stock, named in origins_moved). Returns the setup, the face's outside, the stored alignment and its description. Refused by name: an edge, a vertex, a curved or degenerate face, more than one face, a pick off the part, no model, and a lay the setup already holds.",
         schema: s_lay_part_on_face,
         run: lay_part_on_face,
     },
@@ -126,8 +126,8 @@ fn place_setup_origin(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         }
         other => return Err(format!("\"source\" must be model_box, stock_box or vertex, got \"{other}\"")),
     };
-    let location = crate::commands::place_setup_origin(env.session.world(), &setup, &at).map_err(cmd_err)?;
-    let cmd = SetWcsOrigin::moved_for_setup(env.session.world(), &setup, location).map_err(cmd_err)?;
+    let cmd = SetWcsOrigin::moved_for_setup(env.session.world(), &setup, &at).map_err(cmd_err)?;
+    let location = cmd.location();
     env.session.execute(cmd);
     let mut out = loc_view(&location);
     out["setup"] = json!(setup);

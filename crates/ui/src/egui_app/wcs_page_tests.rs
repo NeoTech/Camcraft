@@ -119,7 +119,7 @@ fn quarter_turns_are_equal_buttons_filling_the_pane() {
 #[test]
 fn the_anchor_points_are_a_centred_compass_of_equal_cells() {
     let h = page(with_stock());
-    let names = ["NW", "N", "NE", "W", "[C]", "E", "SW", "S", "SE"];
+    let names = ["NW", "N", "NE", "W", "C", "E", "SW", "S", "SE"]; // #8281: no cell placed it, no bracket
     let r: Vec<Rect> = names.iter().map(|l| rect(&h, l)).collect();
     for (i, l) in names.iter().enumerate() {
         assert!(live(&h, l), "{l} is live");
@@ -388,3 +388,6 @@ fn the_z_level_moves_an_origin_that_a_cell_placed() {
 // so this one stays under the 400-line law.
 #[path = "wcs_turn_refusal_tests.rs"]
 mod turn_refusal;
+// #8281 done means 4: the bracket is the live cell's.
+#[path = "wcs_bracket_tests.rs"]
+mod bracket;

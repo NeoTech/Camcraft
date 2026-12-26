@@ -35,8 +35,8 @@ pub(crate) use facet_key::facet_key;
 pub use patch_memo::{patch_builds, patch_rings, patches};
 pub use world_rev::{geometry_revision, model_revision};
 pub use spatial::{
-    anchor_point, entity_world_aabb, solid_world_aabb, solid_world_radius_about, stock_world_aabb,
-    stock_world_aabb_for, world_facets,
+    anchor_point, entity_world_aabb, placed_facets_aabb, solid_world_aabb, solid_world_radius_about,
+    stock_world_aabb, stock_world_aabb_for, stock_world_aabb_named, world_facets,
 };
 pub use toolpath::toolpath_nonempty;
 pub use tool_attachment::{ToolAttachment, tool_attachment_of};
