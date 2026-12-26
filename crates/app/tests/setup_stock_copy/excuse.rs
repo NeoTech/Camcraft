@@ -2,10 +2,13 @@
 //! setup of the copy or after it, and only when the simulation carries the real
 //! block past the copy. In each other chain the simulation starts on the old
 //! copy, so the copy holds the post.
-//! Gate map: covers app::setup_stock_copy, app::stock_sim (route).
+//! Gate map: covers app::setup_stock_copy, app::stock_sim (route), app::pattern_folder
+//! (off_their_place).
 //! Provenance: our own blocks, our own numbers.
 
 use super::*;
+use camcraft_app::commands::{CreatePatternFolder, SetPatternInstanceEnabled};
+use camcraft_app::schema::{PatternKind, PatternOrder};
 
 /// Setup1 with a block of 60 x 60 x `dz`, and the two tools.
 fn first(dz: f64) -> (World, History) {
@@ -207,4 +210,86 @@ fn a_cut_in_the_source_setup_excuses_the_copy() {
     assert!(held(&world).is_empty(), "{:?}", held(&world));
     let posted = posting::post_setup_unwritten(&world);
     assert!(posted.is_ok(), "the program is right for the block of 30: {:?}", posted.err());
+}
+
+/// A pattern folder with `op` and a second copy 200 mm along X.
+fn folder_of(world: &World, h: &mut History, op: &str) -> String {
+    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+    let folder = CreatePatternFolder::new(world, &row, PatternOrder::ByTool, &[op.to_owned()]).expect("folder");
+    let key = folder.name().to_owned();
+    h.execute(world, folder);
+    key
+}
+
+/// #9101: the Face of the source setup is in a pattern folder with copy 1 off, so
+/// the incoming stock does not have its cut and starts on the old copy of 20. The
+/// copy then holds the post. With each copy on, the Face excuses it.
+#[test]
+fn a_cut_that_only_the_other_copies_make_does_not_excuse_the_copy() {
+    let (world, mut h) = first(20.0);
+    next(&world, &mut h, "Setup1");
+    next(&world, &mut h, "Setup2");
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("carry"));
+    set_stock(&world, &mut h, "Setup1", square(40.0), 0.0);
+    face_from(&world, &mut h, "Setup1", "Face1", 39.5, 80.0);
+    face_from(&world, &mut h, "Setup3", "Last", 38.5, 80.0);
+    let key = folder_of(&world, &mut h, "Face1");
+    h.execute(&world, RegenerateProgram::new(&world));
+    assert!(held(&world).is_empty(), "each copy on: {:?}", held(&world));
+    let top = setup_stock::incoming(&world, "Setup3").expect("incoming").max[2];
+    assert!((top - 39.5).abs() < 1e-6, "each copy on: {top}");
+    let posted = posting::post_setup_unwritten(&world);
+    assert!(posted.is_ok(), "each copy on: {:?}", posted.err());
+
+    h.execute(&world, SetPatternInstanceEnabled::new(&world, &key, 1, false).expect("copy 1"));
+    h.execute(&world, RegenerateProgram::new(&world));
+    assert_held(&world, "Setup2", "Setup1", "Setup3", "20 mm in +Z", "copy 1 off");
+    // The carry starts on the copy now, and the Face is before it: the sheet names it too.
+    let sheet = camcraft_app::setup_sheet::render(&world, Some("Setup3")).expect("sheet");
+    assert!(sheet.contains("not in these numbers: what 'Face1' cuts at the other copies"), "{sheet}");
+}
+
+/// #9101: Setup3 and Setup5 are turned, and the Face of Setup3 is in a folder. The
+/// rapids of Setup5 are judged after Setup3, with a clip to the old block of 20.
+/// Copy 1 off takes that Face out of the incoming stock only: the copy is held as
+/// before, although the way from Setup1 carries the real block.
+#[test]
+fn a_member_with_copy_1_off_does_not_hide_the_clip_behind_its_setup() {
+    let (world, mut h) = first(20.0);
+    next(&world, &mut h, "Setup1");
+    next(&world, &mut h, "Setup2");
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup3", [0.0, 0.0, 90.0]).expect("turn"));
+    next(&world, &mut h, "Setup2");
+    next(&world, &mut h, "Setup3");
+    assert!(setup_stock::same_hold(&world, "Setup3", "Setup5") && !setup_stock::same_hold(&world, "Setup4", "Setup5"));
+    assert_eq!(setup_stock::effective(&world, "Setup5"), Some(StockSource::FromPrevious));
+    set_stock(&world, &mut h, "Setup1", square(40.0), 0.0);
+    face_from(&world, &mut h, "Setup1", "Face1", 39.5, 80.0);
+    face_from(&world, &mut h, "Setup3", "Middle", 39.0, 80.0);
+    face_from(&world, &mut h, "Setup5", "Last", 19.0, 24.0);
+    let key = folder_of(&world, &mut h, "Middle");
+    for on in [true, false] {
+        if !on {
+            h.execute(&world, SetPatternInstanceEnabled::new(&world, &key, 1, false).expect("copy 1"));
+        }
+        h.execute(&world, RegenerateProgram::new(&world));
+        assert_held(&world, "Setup2", "Setup1", "Setup5", "20 mm in +Z", &format!("copy 1 on: {on}"));
+    }
+}
+
+/// #9101, the control: one more Face of Setup1 is in a folder with copy 1 off. The
+/// cuts in no folder bring the real block past the copy in both ways, so the job posts.
+#[test]
+fn a_member_with_copy_1_off_beside_the_real_cuts_holds_nothing() {
+    let cuts = |world: &World, h: &mut History| {
+        face_from(world, h, "Setup1", "Extra", 39.25, 80.0);
+        face_from(world, h, "Setup3", "Middle", 39.0, 80.0);
+    };
+    let (world, mut h) = turned_between(cuts, 38.5, 80.0);
+    let key = folder_of(&world, &mut h, "Extra");
+    h.execute(&world, SetPatternInstanceEnabled::new(&world, &key, 1, false).expect("copy 1"));
+    h.execute(&world, RegenerateProgram::new(&world));
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
+    let posted = posting::post_setup_unwritten(&world);
+    assert!(posted.is_ok(), "the program is right for the block of 40: {:?}", posted.err());
 }

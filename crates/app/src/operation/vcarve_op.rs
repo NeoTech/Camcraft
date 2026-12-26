@@ -12,8 +12,12 @@ use crate::machining2d::{self, GenError, VCarveParams};
 use crate::tools::{Tool, ToolKind};
 
 use super::kinds::Carried;
+use super::material::{Material, section};
 use super::types::{Height, OpParams};
 use super::ResolvedHeights;
+
+#[path = "vcarve_stock.rs"]
+pub(super) mod stock;
 
 /// The kind's name in its refusals.
 pub const LABEL: &str = "V-Carve";
@@ -38,6 +42,18 @@ pub(super) fn seed_vcarve(c: &Carried) -> OpParams {
         tilt: c.tilt,
         picks: crate::path_picks::PathPicks::default(),
     }
+}
+
+/// The outline of a whole source at the section height `z` (#9097). The
+/// carve is inside it, so a part with an engraving in it is refused by
+/// name, never carved on its land.
+///
+/// # Errors
+/// The section's own refusals, and a source that is not a carving shape.
+pub(super) fn whole_outline(material: &Material, z: f64) -> Result<Region, GenError> {
+    let outline = section(&material.facets, &material.bodies, z)?;
+    machining2d::carving_shape(&material.facets, &outline, z)?;
+    Ok(outline)
 }
 
 /// Generate the V-carve of `region` with `tool`. The tool must be a

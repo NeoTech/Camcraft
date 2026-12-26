@@ -84,8 +84,8 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   that has the two. An agent never sets `P?` on a new issue.
 - **Two lanes, two issues each.** Each host has its own two lanes. At most
   four issues are in work on one host: two in the bug lane and two in the
-  enhancement lane. The host label is that of the limit on local builds
-  ("Agent roles"). An issue uses a slot of the host of its claimant. This
+  enhancement lane. The host label is that of the setup record
+  (**Startup**). An issue uses a slot of the host of its claimant. This
   rule does not change the limit on local builds. An issue with
   `enhancement` and without `bug` is in the enhancement lane. All other
   issues are in the bug lane. An issue holds its slot from the claim until

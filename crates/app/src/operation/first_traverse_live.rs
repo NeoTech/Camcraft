@@ -74,6 +74,7 @@ fn live_warnings(
         stock_facets = Some(facets);
         stock_aabb = Some(aabb);
     }
+    let standing = super::standing_top::corners(world, op_name, setup); // #9164
     let stock_top = match frame.as_ref() {
         Some(f) => {
             let is_stock = matches!(op.src, SrcRef::Stock);
@@ -82,7 +83,7 @@ fn live_warnings(
             tilted_stock_top(f, stock_aabb, own, is_stock && stock_facets.is_none(), &material.facets)
         }
         None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
-    };
+    }.max(standing.iter().map(|&p| frame.as_ref().map_or(p.z, |f| f.z_local(p))).fold(f64::NEG_INFINITY, f64::max));
     let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =
         crate::fixture::named_boxes_for(world, setup).into_iter().unzip();
     let workholding = crate::fixture::workholding_for(world, setup);
@@ -111,7 +112,7 @@ fn live_warnings(
         super::first_traverse_posed::turn_of_chain(world, setup, &op.params, mill_order, rots, wcs_origin).ok()?
     };
     let rides = if turned_axis.is_some() || posed_turn.is_some() {
-        rides_of(stock_facets.as_deref(), stock_aabb, &material.facets)
+        rides_of(stock_facets.as_deref(), stock_aabb, &material.facets).into_iter().chain(standing).collect()
     } else {
         Vec::new()
     };
@@ -264,8 +265,9 @@ pub fn post_warnings(
         .iter()
         .filter(|w| w.blocks_post())
         .map(|w| match &m.held {
+            // A kept refusal names its own generation's moves (#7469).
             Some((kept, note)) if kept.contains(w) => post_warning(op_name, format!("{op_name}: {w} - this refusal is kept from the last generation, because it cannot be judged again: {note}"), w),
-            _ => post_warning(op_name, format!("{op_name}: {w}"), w),
+            _ => post_warning(op_name, format!("{op_name}: {w}{}", super::plunge_text::plunge_named(w, op, path)), w),
         })
         .collect()
 }
@@ -318,7 +320,7 @@ fn observe_rev<T: flecs_ecs::prelude::ComponentId + flecs_ecs::core::DataCompone
         });
 }
 
-fn cache_of(world: &World) -> crate::schema::FirstTraverseCache {
+pub(super) fn cache_of(world: &World) -> crate::schema::FirstTraverseCache {
     use flecs_ecs::core::WorldGet;
     if let Some(cache) = world.try_get::<&crate::schema::FirstTraverseCache>(Clone::clone) {
         return cache;
