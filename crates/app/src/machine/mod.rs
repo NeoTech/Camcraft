@@ -223,8 +223,8 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // which is never spun, is not judged against the spindle range
         // (#565); every cutter is, by its own override or tool rpm (#5172).
         let rpm = posting::posted_rpm_in(world, &op, &tool);
-        // #4599: the work spindle that the setup runs on can state a tighter range.
-        let own = crate::setup_spindle::narrowed(world, op.setup.as_deref(), machine);
+        // #4599: the work spindle that turns the part can state a tighter range.
+        let own = crate::setup_spindle::narrowed_at(world, e, &op, machine);
         out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
         for why in crate::setup_spindle::outside(&own, machine, rpm) {
             say(&mut out, format!("{name}: tool {} runs {why} - {SPINDLE_FIX}", op.tool));

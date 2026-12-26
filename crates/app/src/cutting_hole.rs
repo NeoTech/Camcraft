@@ -80,7 +80,9 @@ pub fn suggest(
         .tool_material
         .ok_or_else(|| format!("tool {} states no tool material (HSS or carbide)", op.tool))?;
     let (machine, default) = crate::cutting_limits::judged_machine(world, op.setup.as_deref());
-    let mut s = compute(&op.tool, tool, tm, material, machine.as_ref())?;
+    // #4599: on a lathe the work turns, so the drill is held to the speed of its work spindle.
+    let own = machine.as_ref().map(|m| crate::setup_spindle::narrowed_for(world, op, m));
+    let mut s = compute(&op.tool, tool, tm, material, own.as_deref())?;
     if default {
         for n in &mut s.notes {
             *n = n.replace("the machine's", "the default machine's");

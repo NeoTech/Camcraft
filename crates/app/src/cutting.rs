@@ -145,7 +145,7 @@ pub fn spindle_override_notes(world: &World, op: &crate::schema::Operation, tool
         ));
     }
     if let (_, Some(m)) = crate::machine::of_setup(world, op.setup.as_deref()) {
-        let m = crate::setup_spindle::narrowed(world, op.setup.as_deref(), &m);
+        let m = crate::setup_spindle::narrowed_for(world, op, &m);
         if let Some(hi) = m.spindle_max
             && rpm > hi
         {

@@ -612,9 +612,14 @@ function setDirection(rev) {
 // The rpm ceiling the section's own work spindle states (#4599): the named work
 // spindle's `max` when it states one, else 0. The machine's ceiling stands beside it -
 // a section on a work spindle that is not the machine's first is judged by that spindle's
-// own maximum, never by the machine's alone.
+// own maximum, never by the machine's alone. A section that names no spindle runs on the
+// first one (spinWord), so that spindle's maximum holds it too.
+function sectionSpindle() {
+  var list = (typeof machine !== "undefined" && machine.workSpindles) || [];
+  return wsId ? workSpindleOf(wsId) : (list[0] || null);
+}
 function wsCeiling() {
-  var w = wsId ? workSpindleOf(wsId) : null;
+  var w = sectionSpindle();
   return (w && w.max > 0) ? w.max : 0;
 }
 
@@ -696,7 +701,7 @@ function startPreamble() {
       // Judged here, where the section's spindle is known: the stream may name it after the
       // speed (#7357). Over the machine's own maximum, onSpindleSpeed has said it.
       var wm = wsCeiling(), top = (typeof machine !== "undefined" && machine.spindleMax > 0) ? machine.spindleMax : 0;
-      if (wm > 0 && sRpm > wm && !(top > 0 && sRpm > top)) msg("spindle rpm over work spindle '" + wsId + "' maximum");
+      if (wm > 0 && sRpm > wm && !(top > 0 && sRpm > top)) msg("spindle rpm over work spindle '" + sectionSpindle().id + "' maximum");
       block(["G97", "S" + ff(sRpm), m]);
     }
     spindleWait = false;

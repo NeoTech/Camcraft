@@ -104,6 +104,31 @@ fn a_g96_section_on_the_sub_spindle_clamps_to_the_sub_spindle_own_maximum() {
 }
 
 #[test]
+fn a_section_that_names_no_spindle_is_held_to_the_first_one() {
+    // The machine 5000, its first work spindle 3000: a G96 section and a G97 one, with no name.
+    let mut machine = ceiling_lathe();
+    machine["workSpindles"][0]["max"] = json!(3000.0);
+    let css = |spindle: Option<&str>| {
+        let mut r: Vec<Record> = spindle.map(|id| Record::Param { name: "WorkSpindle".into(), value: json!(id) }).into_iter().collect();
+        r.extend([
+            Record::Param { name: "SurfaceSpeed".into(), value: json!(180.0) },
+            Record::Param { name: "SpindleSpeed".into(), value: json!(1200.0) },
+            Record::Tool { number: 2, name: "BLADE".into() },
+            Record::Section { begin: true },
+            mv(MoveKind::Feed, 0.0, -10.0, Some(40.0)),
+            Record::Section { begin: false },
+        ]);
+        post(&machine, &cnc::serialize(&r), &Value::Null).program
+    };
+    for named in [None, Some("main")] {
+        let p = css(named);
+        assert!(at(&p, "G50 S3000") < at(&p, "G96 S180"), "{named:?}: {p}");
+    }
+    let out = post(&machine, &section_on(None, 3500.0), &Value::Null);
+    assert!(out.warnings.iter().any(|w| w.contains("spindle rpm over work spindle 'main' maximum")), "{:?}", out.warnings);
+}
+
+#[test]
 fn the_machine_ceiling_still_judges_a_section_that_names_no_spindle_or_names_the_main() {
     // A section on the main spindle (which states no maximum of its own): the machine's 5000
     // judges it.

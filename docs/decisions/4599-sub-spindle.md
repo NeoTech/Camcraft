@@ -829,6 +829,12 @@ stock heights in the second stage (the parted face is known exactly).
   with the speed range and the power of the setup's work spindle, where these are tighter. The
   program gate, the power estimate and the suggested cutting data read it. A sub-spindle that
   states more than the machine does not lift the machine's limit.
+- **Only what turns the work is held to the work spindle.** A milling cutter on a mill-turn and a
+  driven tool turn in a spindle of their own. The program gate reads the path of the operation
+  (`lathe_voice::on_work_spindle`), as the workholding limit does; a hole on the axis of a
+  mill-turn counts there. The suggested data of a drill reads the work spindle on a lathe only.
+- **A section that names no spindle is held to the first one.** The Fanuc Lathe post clamps G96 to
+  the maximum of that spindle, as it already did for a named one.
 - **The sync speed has a floor too.** `min_speed` of each of the two spindles refuses it.
 - **`unload` is read at the end of the setup.** A new operation goes to the end of its setup, not
   of the program. An unload transfer in a later setup does not refuse it, and a new unload transfer

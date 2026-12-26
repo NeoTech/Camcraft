@@ -9,9 +9,11 @@
 
 use std::borrow::Cow;
 
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 
-use crate::machine::Machine;
+use crate::machine::{Kind, Machine};
+use crate::operation::{Family, OpParams};
+use crate::schema::Operation;
 
 /// Why `id` cannot be a work-spindle id, or `None` when it can (the machine file's own rule:
 /// 1-32 letters, digits, '_' or '-').
@@ -53,6 +55,30 @@ pub fn narrowed<'a>(world: &World, setup: Option<&str>, machine: &'a Machine) ->
         spindle_power: power.or(machine.spindle_power),
         ..machine.clone()
     })
+}
+
+/// [`narrowed`] for the operation `op` alone: a milling cutter on a mill-turn and a driven tool
+/// turn in a spindle of their own, so the work spindle's limits do not hold them. The work turns
+/// in a turning operation, and in a Drill along the axis of a lathe. A transfer reads the limits
+/// of its two spindles itself (`operation::transfer`).
+#[must_use]
+pub fn narrowed_for<'a>(world: &World, op: &Operation, machine: &'a Machine) -> Cow<'a, Machine> {
+    let setup = op.setup.as_deref();
+    let turns_the_work = match &op.params {
+        OpParams::Transfer(_) => false,
+        OpParams::Drill { cross, .. } => cross.is_empty() && crate::machine::kind_of_setup(world, setup) == Kind::Lathe,
+        p => p.kind().info().family() == Family::Turn,
+    };
+    if turns_the_work { narrowed(world, setup, machine) } else { Cow::Borrowed(machine) }
+}
+
+/// [`narrowed`] for the generated operation `e`, by what its path does
+/// ([`crate::lathe_voice::on_work_spindle`]): a hole on the axis counts on a mill-turn too, as for
+/// the workholding limit (#1174).
+#[must_use]
+pub fn narrowed_at<'a>(world: &World, e: &Entity, op: &Operation, machine: &'a Machine) -> Cow<'a, Machine> {
+    let turns_the_work = !matches!(op.params, OpParams::Transfer(_)) && crate::lathe_voice::on_work_spindle(world, e);
+    if turns_the_work { narrowed(world, op.setup.as_deref(), machine) } else { Cow::Borrowed(machine) }
 }
 
 /// Each speed limit of `own` (the [`narrowed`] machine) that `rpm` is outside of and that the

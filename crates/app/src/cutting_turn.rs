@@ -194,6 +194,6 @@ pub fn suggest(world: &World, op: &crate::schema::Operation, tool: &Tool, materi
     let hold = crate::setup_workholding::of(world, setup);
     // #4599: a setup on a sub-spindle is held to that spindle's own range.
     let machine = crate::machine::of_setup(world, setup).1;
-    let own = machine.as_ref().map(|m| crate::setup_spindle::narrowed(world, setup, m));
+    let own = machine.as_ref().map(|m| crate::setup_spindle::narrowed_for(world, op, m));
     compute(&op.tool, tool, tm, material, d, own.as_deref(), hold)
 }
