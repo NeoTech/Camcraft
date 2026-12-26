@@ -20,7 +20,7 @@
 //! - **A later own stock that covers the block is not held.** Its setup is
 //!   planned on that stock. Material over its top is the user's word, as in the
 //!   clip: the stock of the setup ends there. So the outline is compared, and
-//!   the bottom.
+//!   the bottom: material under a later stock is in no check of that setup.
 //! - **A setup that takes what an earlier one leaves is read by the block where
 //!   that carry starts.** Its paths are judged on that whole block, so it is
 //!   not held when that is the stated block.
@@ -32,8 +32,8 @@
 //!   that top again is lost inside the outline of the lower one. After a turn
 //!   of the part, that top can stand beside the lower block or under it, so
 //!   then the whole stated block must be covered.
-//! - **A model that does not fill its bounds** cannot show that a block is
-//!   inside it, so the post is held.
+//! - **A model that is not proved to fill its bounds** cannot show that a block
+//!   is inside it, so the post is held.
 //!
 //! Provenance: our own design; plain re-clamp practice and standard geometry.
 //! No vendor material consulted.
@@ -101,7 +101,7 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
             if named.contains(&lost.setup) {
                 continue;
             }
-            if let Some(why) = not_covered(world, &here.origin, lost, &stands) {
+            if let Some(why) = not_covered(world, lost, &stands) {
                 out.push(line(&here.origin, lost, &stands, &user, &why));
                 named.push(lost.setup.clone());
             }
@@ -224,17 +224,31 @@ impl Block {
         Ok(Self { shape, at, facets, bounds })
     }
 
-    /// Does the solid fill its bounds? Read from the volume of the mesh.
+    /// Is the solid the full block of its bounds? Each facet must lie in a side
+    /// of the bounds, and the facets must cover each side one time, all of them
+    /// outward or all inward. The volume is no proof: bodies that overlap count
+    /// two times, and that can hide a gap. A full block of several bodies that
+    /// touch reads `false`: the safe side.
     fn fills_its_bounds(&self) -> bool {
-        let o = self.bounds.min;
-        let six = |f: &Triangle| {
-            let [a, b, c] = [f.a, f.b, f.c].map(|p| [p.x - o.x, p.y - o.y, p.z - o.z]);
-            a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+        let (lo, hi) = (self.bounds.min, self.bounds.max);
+        let sides = [(0, lo.x), (0, hi.x), (1, lo.y), (1, hi.y), (2, lo.z), (2, hi.z)];
+        let mut covered = [0.0_f64; 6];
+        for f in &self.facets {
+            let [a, b, c] = [f.a, f.b, f.c].map(|p| [p.x, p.y, p.z]);
+            let on = |&(k, at): &(usize, f64)| [a, b, c].iter().all(|p| (p[k] - at).abs() <= TOL);
+            let Some(side) = sides.iter().position(on) else { return false };
+            let (u, v) = ((side / 2 + 1) % 3, (side / 2 + 2) % 3);
+            let twice = (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u]);
+            covered[side] += if side.is_multiple_of(2) { -twice * 0.5 } else { twice * 0.5 };
+        }
+        let size = [hi.x - lo.x, hi.y - lo.y, hi.z - lo.z];
+        let full = |sign: f64| {
+            covered.iter().enumerate().all(|(side, got)| {
+                let area = size[(side / 2 + 1) % 3] * size[(side / 2 + 2) % 3];
+                (got * sign - area).abs() <= area * 1e-6
+            })
         };
-        let volume = (self.facets.iter().map(six).sum::<f64>() / 6.0).abs();
-        let m = self.bounds.max;
-        let full = (m.x - o.x) * (m.y - o.y) * (m.z - o.z);
-        volume >= full * (1.0 - 1e-6)
+        full(1.0) || full(-1.0)
     }
 
     /// How far `p` stands outside the outline of this own stock, seen from +Z.
@@ -268,7 +282,7 @@ fn stands_past(world: &World, origin: &str, stated: &str) -> Option<String> {
             return Ok(Some(format!("stands past the stock of setup '{origin}' by {}, seen in '{origin}'", sides.join(", "))));
         }
         let open = matches!(there.shape, StockShape::FromModel { .. }) && !there.fills_its_bounds();
-        Ok(open.then(|| format!("can stand past the stock of setup '{origin}', a model that does not fill its bounds")))
+        Ok(open.then(|| format!("can stand past the stock of setup '{origin}', a model that is not a plain full block")))
     };
     read().unwrap_or_else(|why| Some(format!("cannot be compared with the stock of setup '{origin}' ({why})")))
 }
@@ -292,30 +306,27 @@ fn stands_over(world: &World, low: &str, stated: &str) -> Option<String> {
     read().unwrap_or_else(|why| Some(format!("cannot be compared with the stock of setup '{low}' ({why})")))
 }
 
-/// Why the own stock of `stands` does not cover the lost block, if it does not:
-/// the outline seen from +Z, or the bottom where that block also goes under the
-/// stock of `origin`. A top that a lower block took away is lost only inside
-/// the outline of that lower block, so a stock that covers either one is right.
-/// This is not so where the part is turned after the lower block.
+/// Why the own stock of `stands` does not cover the lost material, if it does
+/// not: the outline seen from +Z, or the bottom, which must not be over a part
+/// of that material. A top that a lower block took away is lost only inside the
+/// outline of that lower block and over it, so a stock that covers either
+/// outline is right. This is not so where the part is turned after the lower
+/// block: then the whole stated block is read.
 ///
 /// A lost block of `stands`, or of a setup after it, is not judged: the later
 /// setup is that setup, or its carry goes through it.
-fn not_covered(world: &World, origin: &str, lost: &Lost, stands: &str) -> Option<String> {
+fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
     let read = || -> Result<Option<String>, String> {
         let own = Block::of(world, stands, stands)?;
         let block = Block::of(world, &lost.setup, stands)?;
+        let low = lost.low.as_ref().filter(|low| setup_stock::same_hold(world, low, stands));
+        let low = low.map(|low| Block::of(world, low, stands)).transpose()?;
         let out = |b: &Block| points(&b.facets).any(|p| own.out_of_outline(p) > TOL);
-        let smaller = || Some("is smaller than that block, seen from +Z".to_owned());
-        if let Some(low) = lost.low.as_ref().filter(|low| setup_stock::same_hold(world, low, stands)) {
-            return Ok(if out(&block) && out(&Block::of(world, low, stands)?) { smaller() } else { None });
+        if out(&block) && low.as_ref().is_none_or(out) {
+            return Ok(Some("is smaller than that block, seen from +Z".to_owned()));
         }
-        if out(&block) {
-            return Ok(smaller());
-        }
-        let bottom = block.bounds.min.z;
-        let under = bottom < own.bounds.min.z - TOL
-            && (lost.low.is_some() || bottom < Block::of(world, origin, stands)?.bounds.min.z - TOL);
-        Ok(under.then(|| "ends above the bottom of that block".to_owned()))
+        let from = low.map_or(block.bounds.min.z, |low| low.bounds.max.z.max(block.bounds.min.z));
+        Ok((own.bounds.min.z > from + TOL).then(|| "starts over a part of that material".to_owned()))
     };
     if not_before(world, &lost.setup, stands) {
         return None;

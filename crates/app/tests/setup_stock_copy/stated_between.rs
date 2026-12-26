@@ -11,7 +11,7 @@
 
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::Mesh;
+use camcraft_app::geometry::{Mesh, Triangle};
 
 use super::*;
 
@@ -332,16 +332,59 @@ fn each_lost_block_is_named() {
     assert!(lines[0].contains("setup 'Setup2' states") && lines[1].contains("setup 'Setup4' states"), "{lines:?}");
 }
 
-/// A model that does not fill its bounds cannot show that the block is inside
-/// it; one that is a full block can.
+/// A later stock that covers the outline, with its bottom over a part of the
+/// material that is lost: that part is in no check of the setup.
+#[test]
+fn a_later_stock_that_starts_over_the_lost_material_is_held() {
+    let wide = sized(80.0, 80.0, 30.0);
+    let flat = sized(80.0, 80.0, 12.0);
+    for (what, first, low, stated, z, held) in [
+        ("a ring under it", FIRST, None, wide.clone(), 18.0, true),
+        ("the ring, from the same bottom", FIRST, None, wide.clone(), 0.0, false),
+        ("a higher top under it", wide.clone(), None, LARGE, 40.0, true),
+        ("the top over a low block", wide.clone(), Some(10.0), wide.clone(), 18.0, true),
+        ("a stock from the top of the low block", wide.clone(), Some(10.0), wide.clone(), 10.0, false),
+    ] {
+        let mut j = Job::new(first);
+        j.face("Setup1", "Face1", 28.0);
+        let mut before = "Setup1";
+        if let Some(dz) = low {
+            j.own("Low", before, sized(80.0, 80.0, dz), 0.0);
+            before = "Low";
+        }
+        j.own("Setup2", before, stated, 0.0);
+        j.own("Setup3", "Setup2", flat.clone(), z);
+        j.drill("Setup3", "Drill3", z + 12.0);
+        let lines = j.lines();
+        assert_eq!(lines.len(), usize::from(held), "{what}: {lines:?}");
+        assert!(lines.iter().all(|l| l.contains("starts over a part of that material")), "{what}: {lines:?}");
+    }
+}
+
+/// A model that is not proved to be a full block cannot show that the stated
+/// block is inside it. The volumes of bodies that overlap add up to more than
+/// the block, or to exactly the block, while a gap is open.
 #[test]
 fn a_model_stock_is_read_by_what_it_fills() {
-    let full = cube(Point3::new(-40.0, -40.0, 0.0), Point3::new(40.0, 40.0, 30.0));
-    let walls = [(-40.0, -10.0), (10.0, 40.0)].map(|(a, b)| cube(Point3::new(a, -40.0, 0.0), Point3::new(b, 40.0, 30.0)));
-    let two = Mesh { facets: walls.iter().flat_map(|w| w.facets.iter().copied()).collect(), solids: Default::default() };
-    for (what, mesh, held) in [("a full block", full, false), ("two walls", two, true)] {
+    let boxes = |walls: &[(f64, f64)]| -> Vec<Triangle> {
+        let wall = |&(a, b): &(f64, f64)| cube(Point3::new(a, -40.0, 0.0), Point3::new(b, 40.0, 30.0)).facets.to_vec();
+        walls.iter().flat_map(wall).collect()
+    };
+    let full = boxes(&[(-40.0, 40.0)]);
+    let inward = full.iter().map(|f| Triangle::new(f.a, f.c, f.b)).collect();
+    let open = full.iter().filter(|f| [f.a, f.b, f.c].iter().any(|p| p.x > -40.0)).copied().collect();
+    for (what, facets, held) in [
+        ("a full block", full, false),
+        ("a full block with its facets inward", inward, false),
+        ("two walls", boxes(&[(-40.0, -10.0), (10.0, 40.0)]), true),
+        ("an overlap larger than the gap", boxes(&[(-40.0, -5.0), (-35.0, -5.0), (10.0, 40.0)]), true),
+        ("an overlap equal to the gap", boxes(&[(-40.0, -10.0), (-40.0, -20.0), (10.0, 40.0)]), true),
+        ("the same, and each end covered one time", boxes(&[(-40.0, -5.0), (-20.0, -5.0), (10.0, 40.0)]), true),
+        ("the same block two times", boxes(&[(-40.0, 40.0), (-40.0, 40.0)]), true),
+        ("a block with one side open", open, true),
+    ] {
         let mut j = job(sized(80.0, 80.0, 30.0), true, sized(80.0, 80.0, 30.0), 0.0, None, SMALL);
-        j.h.execute(&j.world, ImportModel::from_mesh("blank", mesh));
+        j.h.execute(&j.world, ImportModel::from_mesh("blank", Mesh { facets: facets.into(), solids: Default::default() }));
         set_stock(&j.world, &mut j.h, "Setup1", StockShape::FromModel { source: "blank".into() }, 0.0);
         assert_eq!(j.lines().len(), usize::from(held), "{what}: {:?}", j.lines());
     }
