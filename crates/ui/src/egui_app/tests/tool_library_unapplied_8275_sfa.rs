@@ -11,7 +11,7 @@ use camcraft_app::schema::AssemblyLink;
 use camcraft_app::tool_assembly as ta;
 
 use super::super::tool_library_assembly::{body, holder, open_body, pick, reference, tall_window, window};
-use super::super::tool_library_components::{A, INSERT, done, lib_dir, shell, shop};
+use super::super::tool_library_components::{A, INSERT, done, lib_dir, shell, shop, undo};
 use super::super::tool_library_editor::{H, click_window_button, two_tools};
 use super::super::*;
 use super::{TOOL, open_tool};
@@ -167,6 +167,85 @@ fn another_command_keeps_the_stack_draft() {
     assert_eq!(kept.as_ref(), Some(&links), "the draft stays");
     assert_eq!(drafts(&h).len(), 1, "and still waits for Apply: {:?}", drafts(&h));
     assert!(!h.state().state.status.contains("replaced its"), "{}", h.state().state.status);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Import a holder mesh into the body draft of the open tool, not applied.
+fn import_body(h: &mut H, path: &std::path::Path) {
+    super::super::tool_body::prism_stl(path, 15.0, 0.0, 30.0, 24);
+    let top = super::super::tool_body::shank_top(&h.state().state);
+    h.state_mut().state.with_library_draft(|st, _| {
+        st.import_tool_body_from(path);
+        st.tool_body_ui.offset = top;
+    });
+    h.run_steps(2);
+}
+
+/// #9088: an imported body that a holder command takes is named.
+#[test]
+fn an_imported_body_that_a_holder_takes_is_named() {
+    let mut h = tall_window(TOOL);
+    open_body(&mut h);
+    let path = super::super::tool_body::temp_stl("unapplied9088body");
+    import_body(&mut h, &path);
+    assert_eq!(drafts(&h), ["the body"], "the import is a draft");
+    let set = CommandKind::SetToolHolder { name: TOOL.to_owned(), entry: "BT30 ER20".to_owned(), gauge: None, projection: None };
+    h.state_mut().state.pending.push_back(set);
+    h.run_steps(4);
+    assert_eq!(reference(&h, TOOL).map(|r| r.entry), Some("BT30 ER20".to_owned()), "status: {}", h.state().state.status);
+    assert!(drafts(&h).is_empty(), "the import is gone: {:?}", drafts(&h));
+    let status = h.state().state.status.to_string();
+    assert!(status.contains("replaced its unapplied edits in the body"), "{status}");
+    let _ = std::fs::remove_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
+}
+
+/// #9088: a redo that brings back an applied body takes a later import, and
+/// names it: that import is not the one that was applied.
+#[test]
+fn an_imported_body_that_a_redo_takes_is_named() {
+    let mut h = tall_window(TOOL);
+    open_body(&mut h);
+    let path = super::super::tool_body::temp_stl("unapplied9088redo");
+    import_body(&mut h, &path);
+    click_window_button(&mut h, APPLY);
+    h.run_steps(3);
+    assert!(landed(&h, TOOL).is_some(), "status: {}", h.state().state.status);
+    assert!(!h.state().state.status.contains("replaced its"), "{}", h.state().state.status);
+    undo(&mut h);
+    assert!(landed(&h, TOOL).is_none(), "status: {}", h.state().state.status);
+    import_body(&mut h, &path);
+    assert_eq!(drafts(&h), ["the body"], "the second import is a draft");
+    h.state_mut().state.pending.push_back(CommandKind::Redo);
+    h.run_steps(4);
+    assert!(landed(&h, TOOL).is_some(), "status: {}", h.state().state.status);
+    assert!(drafts(&h).is_empty(), "the import is gone: {:?}", drafts(&h));
+    let status = h.state().state.status.to_string();
+    assert!(status.contains("replaced its unapplied edits in the body"), "{status}");
+    let _ = std::fs::remove_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
+}
+
+/// #9088: a stack draft that was emptied, and that another stack takes, is
+/// named.
+#[test]
+fn an_emptied_stack_that_a_new_stack_takes_is_named() {
+    let dir = lib_dir("unapplied9088stack");
+    let mut h = shell(&dir);
+    shop(&mut h, true);
+    open_in(&mut h);
+    // The same parts, with the insert turned on its pocket.
+    let mut other = stored_stack(&h, A).unwrap_or_default();
+    if let Some(m) = other.last_mut().and_then(|l| l.mount.as_mut()) {
+        m.z_rot_deg = 90.0;
+    }
+    assert!(stored_stack(&h, A).is_some_and(|s| !s.is_empty() && s != other), "the tool has another stack");
+    draft_stack(&mut h, &[]);
+    assert_eq!(drafts(&h), ["the component stack"], "the emptied stack is a draft");
+    let set = CommandKind::Component(ComponentAction::SetStack { tool: A.to_owned(), links: Some(other.clone()) });
+    h.state_mut().state.pending.push_back(set);
+    h.run_steps(4);
+    assert_eq!(stored_stack(&h, A), Some(other), "status: {}", h.state().state.status);
+    let status = h.state().state.status.to_string();
+    assert!(status.contains("replaced its unapplied edits in the component stack"), "{status}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

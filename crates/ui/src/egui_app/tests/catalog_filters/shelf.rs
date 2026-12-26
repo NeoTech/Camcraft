@@ -2,8 +2,9 @@
 //! through the real shell: the window opens on the document's tools, the
 //! Library page groups the tools by category, "Fits <setup>" hides the
 //! tools of another machine kind and says how many, "Add to document" adds
-//! one tool and keeps the window open, and each cell stands whole at the
-//! initial width (#7023). A flute length never hides or marks a tool (D33).
+//! one tool and keeps the window open, and each head, the footer and the
+//! card stand whole at the initial width (#7023). A flute length never hides
+//! or marks a tool (D33).
 //! Gate map: covers ui::egui_app::tool_library_dialog and
 //! ui::egui_app::library_view.
 //! Provenance: our own structural tests; no HSMWorks material involved.
@@ -61,7 +62,7 @@ fn off(h: &H, label: &str) -> bool {
 
 /// The named layout check of the window: the pages, the header row, the heads
 /// left to right, the table left of the detail and the footer under both, at
-/// the two small screens; each head and each cell of the first row is whole.
+/// the two small screens; each head, the footer and the card are whole.
 #[test]
 fn layout_window_tool_library_list_pages() {
     let _g = snapshot_guard();

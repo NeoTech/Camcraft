@@ -71,6 +71,8 @@ pub struct ToolBodyUi {
     /// The world body the draft last mirrored (identity, not value):
     /// a change there (Apply, Undo, Redo, Open) re-mirrors.
     seen: Option<Arc<[Triangle]>>,
+    /// The draft mesh that an Apply landed, and the facets that it made.
+    pub(super) landed: Option<super::tool_drafts::LandedBody>,
     /// Placement preview, cached against the (mesh, axis, offset) it read.
     preview: Option<(PreviewKey, Result<ToolBody, String>)>,
     /// #361 / #1040: named CSYS carried by the imported piece 0 (model frame
@@ -351,6 +353,7 @@ impl State {
     /// lands on the Tool pane by name and the draft stays for correction.
     pub(crate) fn run_set_tool_body(&mut self, name: &str, body: Option<BodyDraft>) {
         let clearing = body.is_none();
+        let from = body.as_ref().map(|b| Arc::clone(&b.facets));
         let res = match body {
             None => SetToolBody::new(&self.world, name, None),
             Some(b) if !b.pieces.is_empty() => {
@@ -370,6 +373,7 @@ impl State {
             Ok(command) => {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
+                if let Some(f) = &from { self.body_draft_landed(name, f); }
                 *self.status = if clearing {
                     format!("tool {name}: body cleared")
                 } else {

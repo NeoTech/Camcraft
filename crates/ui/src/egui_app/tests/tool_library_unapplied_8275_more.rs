@@ -77,6 +77,7 @@ fn a_lathe_body_from_the_footer_is_applied() {
     );
     assert_eq!(done(&h), before + 1, "one undo step");
     assert!(drafts(&h).is_empty(), "the applied lathe body is not unapplied: {:?}", drafts(&h));
+    assert!(!h.state().state.status.contains("replaced its"), "{}", h.state().state.status);
     click_window_button(&mut h, CLOSE_EDITOR);
     assert_eq!(open_tool(&h), None, "Cancel went back to the list");
 }

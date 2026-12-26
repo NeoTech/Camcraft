@@ -17,6 +17,9 @@ use super::{CommandKind, State, ToolUi};
 
 const EPS: f64 = 1e-9;
 
+/// The draft mesh of an Apply body, and the facets that the Apply made.
+pub(super) type LandedBody = (std::sync::Arc<[camcraft_app::geometry::Triangle]>, std::sync::Arc<[camcraft_app::geometry::Triangle]>);
+
 impl super::ToolProfileUi {
     /// #8275: the draft last mirrored the body `landed` (by identity).
     #[must_use]
@@ -115,15 +118,7 @@ impl State {
         if d.tool != name || !d.mirrors(landed.as_ref().map(|b| &b.facets)) {
             return false;
         }
-        match landed.as_ref() {
-            None => !d.facets.is_empty(),
-            Some(b) => {
-                !std::sync::Arc::ptr_eq(&b.facets, &d.facets)
-                    || d.axis != [0.0, 0.0, 1.0]
-                    || d.offset.abs() > EPS
-                    || d.pieces != camcraft_app::tool_body_assembly::pieces_of(b)
-            }
-        }
+        body_edited(d, landed.as_ref())
     }
 
     /// The component stack draft differs from the stack the tool has. A
@@ -167,6 +162,30 @@ impl State {
         }
         out
     }
+}
+
+/// The body draft `d` holds an edit over `body`, the one that it mirrored.
+fn body_edited(d: &super::ToolBodyUi, body: Option<&ToolBody>) -> bool {
+    match body {
+        None => !d.facets.is_empty(),
+        Some(b) => {
+            !std::sync::Arc::ptr_eq(&b.facets, &d.facets)
+                || d.axis != [0.0, 0.0, 1.0]
+                || d.offset.abs() > EPS
+                || d.pieces != camcraft_app::tool_body_assembly::pieces_of(b)
+        }
+    }
+}
+
+/// The body draft `d` was not applied, and the body that is there now takes
+/// its place (`sync_tool_body_ui`).
+fn body_goes(d: &super::ToolBodyUi, was: &StoredTool, now: &StoredTool) -> bool {
+    let facets = now.body.as_ref().map(|b| &b.facets);
+    // The body that this draft's own Apply made: the draft is not lost.
+    let applied = d.landed.as_ref().zip(facets).is_some_and(|((from, made), now)| {
+        std::sync::Arc::ptr_eq(from, &d.facets) && std::sync::Arc::ptr_eq(made, now)
+    });
+    !applied && !d.mirrors(facets) && d.mirrors(was.body.as_ref().map(|b| &b.facets)) && body_edited(d, was.body.as_ref())
 }
 
 /// What the document held of the editor's tool when its drafts read it.
@@ -218,16 +237,27 @@ impl State {
             let mut lost = Vec::new();
             lost.extend(form.then_some("the tool form"));
             lost.extend((e.holder.tool == name && self.pick_goes(&name, &e.holder, was, now)).then_some("the holder"));
+            lost.extend((e.body.tool == name && body_goes(&e.body, was, now)).then_some("the body"));
             if let Some(d) = self.tool_library.as_mut().and_then(|v| v.stack.as_mut()).filter(|d| d.tool == name && d.synced != self.doc_version) {
                 if was.stack == now.stack {
                     d.synced = self.doc_version;
-                } else if Some(&d.links) != was.stack.as_ref() && Some(&d.links) != now.stack.as_ref() && !d.links.is_empty() {
+                } else if d.links != was.stack.as_deref().unwrap_or_default() && d.links != now.stack.as_deref().unwrap_or_default() {
                     lost.push("the component stack");
                 }
             }
             self.say_beside_status(&format!("{name} changed, which replaced its unapplied edits in {}", lost.join(", ")), !lost.is_empty());
         }
         e.stored = now;
+    }
+
+    /// The library editor's body draft made the body that tool `name` has
+    /// now from the mesh `from`: `follow_document` does not call it lost.
+    pub(super) fn body_draft_landed(&mut self, name: &str, from: &std::sync::Arc<[camcraft_app::geometry::Triangle]>) {
+        let made = model::find_by_name(&self.world, name).and_then(|x| tool_body::body_of(&self.world, &x));
+        let draft = self.tool_library.as_mut().and_then(|v| v.editor.as_mut()).map(|e| &mut e.body);
+        if let (Some(d), Some(b)) = (draft.filter(|d| d.tool == name && std::sync::Arc::ptr_eq(&d.facets, from)), made) {
+            d.landed = Some((std::sync::Arc::clone(from), b.facets));
+        }
     }
 
     fn say_beside_status(&mut self, word: &str, say: bool) {

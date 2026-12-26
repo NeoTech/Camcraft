@@ -220,6 +220,7 @@ impl State {
             Ok(command) => {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
+                self.body_draft_landed(name, &body.facets);
                 *self.status = format!("tool {name}: lathe body set");
             }
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool body not set: {err}")),

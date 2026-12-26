@@ -146,6 +146,7 @@ fn the_footer_apply_writes_the_body() {
     let landed = model::find_by_name(&st.world, TOOL).and_then(|e| camcraft_app::tool_body::body_of(&st.world, &e));
     assert!(landed.is_some_and(|b| !b.facets.is_empty()), "the body landed; status: {}", st.status);
     assert_eq!(done(&h), before + 1, "one undo step");
+    assert!(!h.state().state.status.contains("replaced its"), "{}", h.state().state.status);
     assert!(h.state().state.unapplied_drafts().is_empty(), "{:?}", h.state().state.unapplied_drafts());
     let _ = std::fs::remove_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
 }
