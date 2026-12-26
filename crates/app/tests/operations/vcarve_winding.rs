@@ -8,6 +8,9 @@
 //! Gate map (#9200): covers app::operation::vcarve_op,
 //! app::operation::vcarve_stock, app::operation::vcarve_winding.
 
+use camcraft_app::geometry::cube;
+use camcraft_app::mesh_solids;
+
 use super::*;
 
 const BOTH_WAYS: &str = "a body with facets that are wound both ways";
@@ -86,12 +89,65 @@ fn why_not(part: Vec<Triangle>) -> String {
     GenerateOperation::new(&world, "V").err().map(|e| e.to_string()).expect("refused")
 }
 
-/// Two cells of a letter that meet at one edge only have no section, so the
-/// slicer refuses them before this rule.
+/// Two cells of a letter that meet at one edge only, in a mesh with no solids
+/// (an STL file), have no section: the slicer refuses them before this rule.
 #[test]
 fn a_letter_whose_cells_meet_at_one_edge_has_no_section() {
     let why = why_not(grid(&[(1, 1), (2, 2)], 10.0, -10.0));
     assert!(why.contains("cannot be sliced") && why.contains("non-manifold contact"), "{why}");
+}
+
+/// A block that meets the grid at one edge only: X40 Y10.
+fn at_one_edge() -> Vec<Triangle> {
+    cube(Point3::new(40.0, 10.0, -10.0), Point3::new(50.0, 20.0, 10.0)).facets.to_vec()
+}
+
+/// [`job`] for a model of two solids, with their ranges as the STEP reader
+/// lands them.
+fn job_of_solids(a: Vec<Triangle>, b: Vec<Triangle>) -> (World, History) {
+    let (first, len) = (a.len(), a.len() + b.len());
+    let (world, h) = job(a.into_iter().chain(b).collect());
+    let e = model::find_by_name(&world, "part").expect("part");
+    mesh_solids::set(&world, &e, &[0..first, first..len]);
+    assert_eq!(mesh_solids::of(&world, &e).len(), 2, "the model has two solids");
+    (world, h)
+}
+
+/// Each solid is closed and wound outwards, so the edge that they share is no
+/// fault: the section reads each solid alone too.
+#[test]
+fn two_solids_that_meet_at_one_edge_still_carve() {
+    let (world, mut h) = job_of_solids(grid(&[(1, 1)], 10.0, -10.0), grid(&[(2, 2)], 10.0, -10.0));
+    carves_in(&world, &mut h, whole(), &[(1, 1), (2, 2)]);
+    let (world, mut h) = job_of_solids(grid(&[], 10.0, 10.0), at_one_edge());
+    stock_carve_posts(&world, &mut h, carve(true, false), "solids-at-an-edge");
+}
+
+/// The solid with the floor that is wound inwards is found in each place.
+#[test]
+fn an_inward_floor_in_one_of_two_solids_is_refused() {
+    let engraved = || inward(grid(L, 9.8, 10.0), &[9.8]);
+    for source in [whole(), SrcRef::Stock] {
+        let (world, h) = job_of_solids(engraved(), at_one_edge());
+        refused_in(&world, h, source.clone(), carve(true, false), BOTH_WAYS, "solids-first");
+        let (world, h) = job_of_solids(at_one_edge(), engraved());
+        refused_in(&world, h, source, carve(true, false), BOTH_WAYS, "solids-second");
+    }
+}
+
+/// One facet of the bottom is split at the middle of an edge, and the facet
+/// beside it is not. The mesh is open there: a floor that is cut loose in the
+/// same way reads the same, so this is refused too.
+#[test]
+fn a_letter_with_an_edge_that_two_facets_divide_differently_is_refused() {
+    let mut part = grid(L, 10.0, -10.0);
+    let i = part.iter().position(|t| [t.a, t.b, t.c].iter().all(|p| p.z == -10.0)).expect("a bottom facet");
+    // The corners a and c are the ends of the diagonal of the cell.
+    let Triangle { a, b, c, .. } = part.swap_remove(i);
+    let m = Point3::new((a.x + c.x) / 2.0, (a.y + c.y) / 2.0, a.z);
+    part.extend([Triangle::new(a, b, m), Triangle::new(b, c, m)]);
+    let why = why_not(part);
+    assert!(why.contains("a body with an open shell"), "{why}");
 }
 
 /// The section at Top is whole, but the shell has no bottom.

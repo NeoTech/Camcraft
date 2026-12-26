@@ -56,7 +56,7 @@ pub(super) fn seed_vcarve(c: &Carried) -> OpParams {
 pub(super) fn whole_outline(material: &Material, z: f64) -> Result<Region, GenError> {
     let outline = section(&material.facets, &material.bodies, z)?;
     machining2d::carving_shape(&material.facets, &outline, z)?;
-    winding::tells_outside(&material.facets, |t| t.a.z.min(t.b.z).min(t.c.z) < z)?;
+    winding::tells_outside(&material.facets, &material.bodies, |t| t.a.z.min(t.b.z).min(t.c.z) < z)?;
     Ok(outline)
 }
 

@@ -81,13 +81,14 @@ pub(in crate::operation) fn check(
         }
         let z = (top - oz).min(own.1[2]);
         // No section there (a pointed top): each flat floor under it counts.
-        let judged = match section(&facets, &crate::mesh_solids::of(world, &e), z) {
+        let solids = crate::mesh_solids::of(world, &e);
+        let judged = match section(&facets, &solids, z) {
             Err(GenError::Empty(_)) => Ok(Region::default()),
             other => other,
         }
         .and_then(|outline| machining2d::carving_shape(&facets, &outline, z))
         .and_then(|()| flat_top(&facets, bottom))
-        .and_then(|()| super::winding::tells_outside(&facets, |t| over(t, bottom)));
+        .and_then(|()| super::winding::tells_outside(&facets, &solids, |t| over(t, bottom)));
         let part = format!("the source is the stock, and the part '{name}' stands in it (read with Top at Z {:.3})", z + oz);
         judged.map_err(|e| match e {
             GenError::Invalid(why) => GenError::Invalid(format!("{part}: {why}")),

@@ -16,7 +16,13 @@ body with some facets the wrong way.
 - The stock over a part: each body with a facet over Bottom of Part Z. A body
   that is wholly under Bottom is not cut, so it is not judged. When Bottom
   does not resolve, each body is judged.
-- A whole model: each body with a facet that goes under Top of Part Z.
+- A whole model: each body with a facet that goes under Top of Part Z, also
+  one that is wholly under Bottom. The outline of a whole model is made
+  without the document, so Bottom is not known there, and the rule of the
+  flat floor reads below Bottom too.
+- Each solid of a STEP file is read alone, as the section reads it (#917).
+  Two solids that meet at one edge are two closed bodies. The floor of an
+  engraving is in the same solid as its walls, so this does not hide it.
 
 **The order.** The rule comes last. Where the flat floor, the closed hole or
 the sloped face is found, those words stay: they say more.
@@ -31,11 +37,18 @@ wrong cuts a finished face.
 
 - A model of only the letters with a mesh fault that does not touch its
   section: facets wound both ways, or an open shell (a letter with no bottom
-  face). An open shell can be wrong as a whole, and nothing shows it. Two
-  parts of a letter that meet only at one vertical edge are no new refusal:
-  the slicer refuses them already.
-- A part with a closed void in it that the carve reaches: the shell of the
-  void is wound inwards by right.
+  face). An open shell can be wrong as a whole, and nothing shows it.
+- A mesh in which two facets divide the same edge in a different way (a
+  T-vertex). There is no hole to see, but no facet pairs with its neighbour
+  there, so the mesh reads as an open shell. A floor that is cut loose from
+  its walls in this way, and wound inwards, reads the same. The two cannot be
+  told apart by the edges, so both are refused.
+- A part with a closed void: the shell of the void is wound inwards by right.
+  For the stock, only a void that goes over Bottom counts. For a whole model,
+  each void under Top counts, also one that the carve does not reach.
+
+Two parts of a letter that meet only at one vertical edge, in a mesh with no
+solids (an STL file), are no new refusal: the slicer refuses them already.
 
 **Stamp.** The digest of a model does not read the winding, so an old path of
 this kind stays Fresh. Each V-Carve without picks reads Stale one time
