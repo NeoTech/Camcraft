@@ -199,13 +199,13 @@ fn stated_matches_automatic(stepover: f64, climb: bool) {
     let p = face_params(stepover, climb, tool.diameter);
     let band = plate(&region);
     let auto =
-        face_picked(&band, &p, 0.0, None, None, &PathPicks::default()).expect("automatic path");
+        face_picked(&band, &p, 0.0, None, None, &PathPicks::default(), camcraft_app::units::Unit::Millimeters).expect("automatic path");
     let stated = PathPicks {
         start: vec![PathPick::xy(s.expect("start"))],
         exit: vec![PathPick::xy(e.expect("exit"))],
         tabs: Vec::new(),
     };
-    let got = face_picked(&band, &p, 0.0, None, None, &stated).expect("stated path");
+    let got = face_picked(&band, &p, 0.0, None, None, &stated, camcraft_app::units::Unit::Millimeters).expect("stated path");
     assert_eq!(
         auto, got,
         "stepover {stepover} climb {climb}: stating the switches leaves the path"

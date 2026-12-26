@@ -93,6 +93,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_PASSES {
                 prop_row(ui, "Stepover (Y spacing)", |ui| num(ui, u, stepover));
                 hint(ui, "Stepover is the Y distance from one row to the next.");
+                if let Some(used) = &cx.face_stepover {
+                    super::layout::consequence(ui, used); // #8124
+                }
                 // M11.1 A: row ends turn on one arc where it is legal;
                 // the status line names every turn left sharp.
                 // #3356: Face rows run edge to edge - no ring order.

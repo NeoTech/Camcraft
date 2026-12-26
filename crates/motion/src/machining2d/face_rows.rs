@@ -9,7 +9,8 @@
 use super::face::FaceParams;
 use super::gen_error::GenError;
 use super::pocket::MIN_STEP;
-use crate::geo2d::Region;
+use crate::geo2d::{Point2, Region};
+use crate::path_picks::PathPicks;
 
 /// The limit that a refusal names for a `reach`, mm: rounded down to the
 /// three decimals of the text, so the number in the text is always accepted.
@@ -84,6 +85,35 @@ pub(super) fn face_rows(lo: f64, hi: f64, p: &FaceParams) -> Result<Vec<f64>, Ge
         }
     }
     band(lo, hi, r, p.stepover)
+}
+
+/// The rows of the picked raster: [`face_rows`], or one more row where the
+/// exit pick needs it (`face_raster::reach`, #8124). `picks` are in the
+/// frame of `lo..hi`.
+pub(super) fn picked_rows(bounds: (Point2, Point2), p: &FaceParams, picks: &PathPicks) -> Result<Vec<f64>, GenError> {
+    let mut ys = face_rows(bounds.0.y, bounds.1.y, p)?;
+    super::face_raster::reach(picks, bounds, &mut ys, p, crate::units::Unit::Millimeters)?; // its note is not read
+    Ok(ys)
+}
+
+/// The rows `ys` with one more between the same first and last row, at an
+/// even pitch, and that pitch (#8124). It is always smaller than the
+/// stepover that laid `ys`: `n` rows need a stepover of at least the span
+/// over `n - 1`, and this is the span over `n`. The stepovers that lay
+/// `n + 1` rows have no largest one: nearer to the typed stepover the last
+/// two rows only close up until one of them cuts nothing. `None` for a face
+/// of one row (its span is 0, and no stepover changes its count), and where the pitch is
+/// under the posting lattice or over the pass budget.
+pub(super) fn one_more_row(ys: &[f64]) -> Option<(Vec<f64>, f64)> {
+    let (&first, &last) = (ys.first()?, ys.last()?);
+    let strides = ys.len();
+    let (span, pitch) = (last - first, (last - first) / strides as f64);
+    if pitch < MIN_STEP || pass_budget("stepover", span, pitch).is_err() {
+        return None;
+    }
+    let mut more: Vec<f64> = (0..strides).map(|i| first + span * (i as f64 / strides as f64)).collect();
+    more.push(last);
+    Some((more, pitch))
 }
 
 /// Row centers banding [a + r, b - r]: start at the low edge's coverage

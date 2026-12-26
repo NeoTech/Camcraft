@@ -2,7 +2,7 @@
 //! the registry says the Face takes them, `EditOperationParams` sets them
 //! (undo and redo put the previous path back), the generated raster enters
 //! at the picked corner and leaves on the picked side, an exit that the row
-//! count cannot reach is refused by name, a tilted face refuses a pick at
+//! count cannot reach takes one more row (#8124), a tilted face refuses a pick at
 //! the door, and the MCP `edit_operation` patch reaches the picks.
 //!
 //! Gate map (#3326): covers app::operation (pick_kinds, generate Face arm,
@@ -10,10 +10,13 @@
 //! app::mcp (edit).
 
 mod common;
+#[path = "face_start_exit/open_boundary.rs"]
+mod open_boundary;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, SetStock};
 use camcraft_app::geo2d::Point2;
+use camcraft_app::machining2d::EXIT_STEPOVER_NOTE;
 use camcraft_app::mcp::Server;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, HeightReference, KindInfo, OpParams, OpType, PickCapability, SrcRef, Tilt};
@@ -116,26 +119,56 @@ fn the_picked_corner_over_the_stock_matches_golden() {
     common::write_golden("face_start_exit.cl", &common::gen_to_cltext(&t));
 }
 
+/// The path's note that gives the typed and the used stepover (#8124).
+fn stepover_note(t: &Toolpath) -> Option<&String> {
+    t.notes.iter().find(|n| n.starts_with(EXIT_STEPOVER_NOTE))
+}
+
+/// #8124: an exit on the other side takes one more row at a smaller stepover.
 #[test]
-fn an_exit_the_rows_cannot_reach_is_refused_by_name_and_a_reachable_one_is_cut() {
+fn an_exit_the_rows_cannot_reach_takes_one_more_row_and_says_both_stepovers() {
     // Five rows from the low corner end across from it; six on its own side.
-    for (stepover, reached, refused, rows) in [(7.5, (29.0, 19.0), (-29.0, 19.0), "5 rows"), (6.0, (-29.0, 19.0), (29.0, 19.0), "6 rows")] {
+    for (stepover, reached, other, used) in [(7.5, (29.0, 19.0), (-29.0, 19.0), "used 6.000 mm - 5 rows"), (6.0, (-29.0, 19.0), (29.0, 19.0), "used 5.000 mm - 6 rows")] {
         let (world, mut h) = job();
         let start = Some((-29.0, -19.0));
         h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, face_op(stepover, start, Some(reached))).expect("create"));
         let t = generate(&world, &mut h);
         assert_eq!(leave(&t).0, if reached.0 > 0.0 { 35.0 } else { -35.0 }, "the last row ends on the exit's side");
-        h.execute(&world, EditOperationParams::new(&world, "Op1", face_op(stepover, start, Some(refused))).expect("edit"));
-        let why = GenerateOperation::new(&world, "Op1").map(|_| ()).expect_err("refused").to_string();
-        assert!(why.contains("exit point") && why.contains(rows), "{why}");
+        assert_eq!(stepover_note(&t), None, "the typed stepover is used");
+        h.execute(&world, EditOperationParams::new(&world, "Op1", face_op(stepover, start, Some(other))).expect("edit"));
+        let t = generate(&world, &mut h);
+        assert_eq!(leave(&t), (if other.0 > 0.0 { 35.0 } else { -35.0 }, 15.0), "and on the other one");
+        let note = stepover_note(&t).expect("a note");
+        assert!(note.contains(&format!("typed {stepover:.3} mm")) && note.contains(used), "{note}");
+        assert_eq!(params_of(&world), face_op(stepover, start, Some(other)), "the typed stepover stays in the operation");
     }
+}
+
+/// #8124: a document in inches says both stepovers in inches.
+#[test]
+fn an_inch_document_says_both_stepovers_in_inches() {
+    let (world, mut h) = job();
+    h.execute(&world, camcraft_app::commands::SetUnits::new(&world, camcraft_app::units::Unit::Inches).expect("units"));
+    h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, face_op(6.0, Some((-29.0, -19.0)), Some((29.0, 19.0)))).expect("create"));
+    let t = generate(&world, &mut h);
+    assert!(stepover_note(&t).is_some_and(|n| n.contains("typed 0.23622 in, used 0.19685 in")), "{:?}", t.notes);
+}
+
+/// A face of one row has no row count to change: the refusal stays (#8124).
+#[test]
+fn an_exit_across_from_one_row_is_refused_by_name() {
+    let (world, mut h) = job();
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 8.0, dz: 20.0 }, Default::default()).expect("stock"));
+    h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, face_op(6.0, Some((-29.0, -3.0)), Some((-29.0, 3.0)))).expect("create"));
+    let why = GenerateOperation::new(&world, "Op1").map(|_| ()).expect_err("refused").to_string();
+    assert!(why.contains("exit point") && why.contains("1 row"), "{why}");
 }
 
 /// #3326 review: a pick is stated in the setup's frame. Under a work
 /// offset turned 90 degrees about (5, 7) the rows run along the setup's Y:
 /// ten rows from the picked corner, which end on the start corner's own
-/// side. The entry is beside the picked corner, the exit pick is read in
-/// the same frame, and the refusal names the exit.
+/// side. The entry is beside the picked corner, and the exit pick is read in
+/// the same frame: the far side takes an eleventh row (#8124).
 #[test]
 fn a_rotated_work_offset_reads_the_picks_in_the_setup_frame() {
     use camcraft_app::commands::SetWcsOrigin;
@@ -152,8 +185,10 @@ fn a_rotated_work_offset_reads_the_picks_in_the_setup_frame() {
     assert!(near(entry(&t), (25.0, 25.0)), "the entry is beside the picked corner (30, 20): {:?}", entry(&t));
     assert!(near(leave(&t), (-25.0, 25.0)), "ten rows end on the exit's side, high Y: {:?}", leave(&t));
     h.execute(&world, EditOperationParams::new(&world, "Op1", face_op(6.0, start, Some((-29.0, -19.0)))).expect("edit"));
-    let why = GenerateOperation::new(&world, "Op1").map(|_| ()).expect_err("refused").to_string();
-    assert!(why.contains("exit point") && why.contains("10 rows"), "{why}");
+    let t = generate(&world, &mut h);
+    assert!(near(entry(&t), (25.0, 25.0)), "the same entry: {:?}", entry(&t));
+    assert!(near(leave(&t), (-25.0, -25.0)), "eleven rows end on the other side, low Y: {:?}", leave(&t));
+    assert!(stepover_note(&t).is_some_and(|n| n.contains("used 5.000 mm - 10 rows")), "{:?}", t.notes);
 }
 
 #[test]
@@ -306,4 +341,22 @@ fn mcp_edit_operation_sets_the_face_picks() {
     // Clearing puts the automatic raster back.
     let (err, r) = mcp(&mut s, "edit_operation", json!({ "name": "F", "params": { "picks": {} } }));
     assert!(!err, "clearing is taken: {r}");
+}
+
+/// #8124: the MCP answers of `generate` and `get_job` give the typed and the
+/// used stepover with the reason; the operation keeps the typed one.
+#[test]
+fn mcp_answers_the_typed_and_the_used_stepover() {
+    let mut s = Server::new();
+    assert!(!mcp(&mut s, "set_stock", json!({ "box": { "dx": 60.0, "dy": 40.0, "dz": 20.0 } })).0);
+    assert!(!mcp(&mut s, "add_tool", json!({ "catalog": "EM-1000-4FL" })).0);
+    let picks = json!({ "start": [[-29.0, -19.0]], "exit": [[29.0, 19.0]] });
+    let args = json!({ "kind": "Face", "tool": "EM-1000-4FL", "name": "F", "params": { "stepover": 6.0, "picks": picks } });
+    let (err, r) = mcp(&mut s, "add_operation", args);
+    assert!(!err, "{r}");
+    let words = "typed 6.000 mm, used 5.000 mm - 6 rows end on the other side, 7 rows end on the exit point's side";
+    let (err, r) = mcp(&mut s, "generate", json!({ "name": "F" }));
+    assert!(!err && r.to_string().contains(words), "{r}");
+    let (err, r) = mcp(&mut s, "get_job", json!({}));
+    assert!(!err && r.to_string().contains(words), "{r}");
 }

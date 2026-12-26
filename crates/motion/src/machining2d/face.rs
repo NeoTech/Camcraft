@@ -188,7 +188,7 @@ impl FaceParams {
 /// left standing. With `p.blend_turns` each row-end
 /// step becomes a tangent semicircle with the same endpoints, bulging into
 /// the overrun, where `blend.rs`'s law proves it; every refusal keeps its
-/// sharp corner and rides the path's notes. Rows never change.
+/// sharp corner and rides the path's notes. No turn moves a row.
 pub fn face(region: &Region, p: &FaceParams) -> Result<Toolpath, GenError> {
     face_led(region, p, 0.0)
 }
@@ -238,12 +238,12 @@ pub fn face_over_kept(
     solid: Option<&Region>,
     keep: Option<&FaceKeep<'_>>,
 ) -> Result<Toolpath, GenError> {
-    face_picked(region, p, lead, solid, keep, &PathPicks::default())
+    face_picked(region, p, lead, solid, keep, &PathPicks::default(), crate::units::Unit::Millimeters)
 }
 
 /// [`face_over_kept`] under the user's start and exit picks (#3326), in
 /// the region's frame: `face_raster` orders the same rows from the start
-/// corner and refuses an exit the row count cannot reach. No pick: unchanged.
+/// corner, with one more row where the exit needs it, said in `unit` (#8124). No pick: unchanged.
 pub fn face_picked(
     region: &Region,
     p: &FaceParams,
@@ -251,6 +251,7 @@ pub fn face_picked(
     solid: Option<&Region>,
     keep: Option<&FaceKeep<'_>>,
     picks: &PathPicks,
+    unit: crate::units::Unit,
 ) -> Result<Toolpath, GenError> {
     p.validate()?;
     if !(lead.is_finite() && lead >= 0.0) {
@@ -267,11 +268,11 @@ pub fn face_picked(
     let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = levels(p)?;
 
+    // #3326: the picks order the rows; #8124: an exit can take one more row.
+    let raster = face_raster::reach(picks, (lo, hi), &mut ys, p, unit)?;
     // Rows are the same at every level, so the reversal plan is too:
     // decided once, its refusals stated once.
     let (mut turns, blend_notes) = plan_reversals(&ys, r, p.blend_turns, p.blend_radius);
-    // #3326: the picks order the rows; the rows themselves never change.
-    let raster = face_raster::plan(picks, (lo, hi), ys.len(), p.climb, p.cut_z)?;
     raster.order(&mut ys, &mut turns);
     // The rows' extents and their pieces around the bridged holes,
     // decided once like the reversals: a hole-free region keeps every
@@ -281,18 +282,16 @@ pub fn face_picked(
     let rows = raster.rows(&ys, x_in, x_out, lead);
     let pieces: Vec<Vec<(f64, f64)>> =
         rows.iter().map(|&(y, a, b)| face_holes::pieces(&forbidden, y, a, b)).collect();
-    // Two bridged holes closer than the tool leave the strip between
-    // them standing, with no row piece to cut it: refused by name.
-    // Material beside a hole that only a tangent row would reach is the
-    // rows' own limit (rows never change), stated in the notes -
-    // visible, never silent.
+    // Two bridged holes closer than the tool leave the strip between them
+    // standing, with no row piece to cut it: refused by name. Material beside
+    // a hole that only a tangent row would reach is stated in the notes.
     let mut unfaced = None;
     if !forbidden.is_empty() {
         if let Some((y, gap, x)) = face_holes::narrow_gap(&bridged.holes, &rows, &pieces, p.tool_diameter) {
             return Err(GenError::invalid_at(
                 format!(
-                    "two holes stand {gap:.2} mm apart on the row at Y={y:.2}, no wider than the {:.3} mm tool: the strip between them would stay standing - use a smaller tool, or, if no earlier operation has cut these holes yet, set the Face holes law to \"through\" (Holes: Cut straight through)",
-                    p.tool_diameter
+                    "two holes stand {gap:.2} mm apart on the row at Y={y:.2}, no wider than the {:.3} mm tool: the strip between them would stay standing - use a smaller tool, or, if no earlier operation has cut these holes yet, set the Face holes law to \"through\" (Holes: Cut straight through){}",
+                    p.tool_diameter, raster.way_out(y)
                 ),
                 Point3::new(x, y, p.cut_z),
             ));
@@ -305,7 +304,7 @@ pub fn face_picked(
     // call is a G00 there - never a feed from wherever the tool change
     // left the spindle. Facing starts the cursor where the others do.
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    for n in blend_notes.into_iter().chain(raster.note.clone()) {
+    for n in blend_notes.into_iter().chain(raster.notes.iter().cloned()) {
         b.note(n);
     }
     if let Some(n) = hole_note {

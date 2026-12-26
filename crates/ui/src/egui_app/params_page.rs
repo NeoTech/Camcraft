@@ -56,6 +56,7 @@ pub(super) struct Cx<'a> {
     /// edge picks into the exclusion list. Empty for every other kind.
     pub picks: &'a [camcraft_app::operation::GeoSel],
     pub spacing_note: &'a Option<std::sync::Arc<str>>, // #6371: the 3D Finish Parallel spacing note
+    pub face_stepover: Option<String>, // #8124: the stepover a Face used for its exit point
     /// #6893: the session's theme and colour vision (a page's text inks).
     pub session: camcraft_app::prefs::SessionPrefs,
 }
@@ -267,6 +268,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         op_src: &draft_src,
         picks: &picks,
         spacing_note: &spacing_note,
+        face_stepover: if tab == SEC_PASSES { super::face_start_rows::used_stepover(state, u) } else { None },
         session: state.session_prefs.clone(),
     };
     let (world, params) = (&state.world, &mut state.op_ui.params);
