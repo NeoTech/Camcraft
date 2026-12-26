@@ -23,7 +23,7 @@ use crate::start_exit_pick::{StartExitAct, StartExitRole, act_id, armed_id};
 
 use super::fields::num;
 use super::layout::{GROUP_GAP, check_row, checkbox, consequence, fold_open, group, group_id, hint, list_row, note, prop_row, small_button};
-use super::pick_button::pick_button;
+use super::pick_button::collect_button;
 
 /// The two group titles, as the tab's structural tests find them.
 pub(super) const START_GROUP: &str = "Start point";
@@ -218,7 +218,7 @@ fn pick_row(ui: &mut Ui, role: StartExitRole, help: &str) {
     // One row high: `with_layout` alone would take the whole space below.
     let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
     ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
-        if pick_button(ui, is_armed, label).on_hover_text(help).clicked() {
+        if collect_button(ui, crate::pick_collectors::Collector::StartExit, is_armed, label).on_hover_text(help).clicked() {
             ui.ctx().data_mut(|d| d.insert_temp(act_id(), Some(StartExitAct::Toggle(role))));
             ui.ctx().request_repaint();
         }
@@ -351,7 +351,7 @@ fn point_group(ui: &mut Ui, u: Unit, rows: &PointRows, p: &mut Option<Point2>, s
         checkbox(ui, &mut on, "").on_hover_text(format!("use {}", rows.title));
         list_row(ui, RichText::new(rows.title).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if pick_button(ui, is_armed, pick_label).on_hover_text(rows.pick_help).clicked() {
+            if collect_button(ui, crate::pick_collectors::Collector::StartExit, is_armed, pick_label).on_hover_text(rows.pick_help).clicked() {
                 picked = true;
             }
         });

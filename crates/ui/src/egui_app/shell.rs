@@ -192,7 +192,7 @@ pub(crate) fn shell_layout(
     // #5958: an API key entry that no pane drew drops the typed key.
     state.ai_chat.settings.sweep_editor();
     state.sweep_text_profile();
-    crate::axis_pick::disarm_hidden(state); // #664/#667: undrawn rows' picks stop
+    crate::pick_home::end_undrawn(ui.ctx(), state); crate::axis_pick::disarm_hidden(state); // #664, #667, #9162
     // Last, so it floats over the dock: the #2397 tool shape editor - the
     // body, the profile and the holder in their own window, with the
     // settings in Properties. An in-app egui::Window - this is the shell's
