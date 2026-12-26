@@ -2,7 +2,7 @@
 //! cusp height rows under it (moved here from the page, which is over the
 //! file size limit). The row edits the page draft; Apply sends the undoable
 //! `EditOperationParams`. A draft that the command will refuse for the
-//! mounted tool is named ahead of Apply, in the command's own words, by the
+//! drafted tool is named ahead of Apply, in the command's own words, by the
 //! state word and the Issues row of #6300.
 //! Provenance: our own page code over the slice 1 refusal; no vendor
 //! material consulted.
@@ -24,19 +24,20 @@ pub(crate) fn rows(ui: &mut Ui, u: Unit, stock_to_leave: &mut f64, cusp_height: 
 }
 
 /// Why the command door will refuse the page draft on Apply: the parameter
-/// refusals of `feedback::apply_refusal`, then the stock to leave on a tool
-/// that cannot leave it. The second is asked only when the draft changes the
-/// value, as the edit command asks it.
-pub(crate) fn draft_refusal(world: &World, live: Option<&Operation>, draft: &OpParams) -> Option<String> {
+/// refusals of `feedback::apply_refusal`, then the 3D Finish tool law for the
+/// drafted tool. The law is asked only when the draft changes the tool, the
+/// pattern or the stock to leave, as the edit commands ask it, and of the
+/// drafted values, which are what Apply lands.
+pub(crate) fn draft_refusal(world: &World, live: Option<&Operation>, tool: &str, draft: &OpParams) -> Option<String> {
     crate::feedback::apply_refusal(live.map(|o| &o.params), draft).or_else(|| {
         let live = live?;
-        let (OpParams::Finish3D { stock_to_leave, .. }, OpParams::Finish3D { stock_to_leave: stored, .. }) = (draft, &live.params) else {
+        let (OpParams::Finish3D { pattern, stock_to_leave, .. }, OpParams::Finish3D { pattern: p0, stock_to_leave: l0, .. }) = (draft, &live.params) else {
             return None;
         };
-        if *stock_to_leave == *stored {
+        if tool == live.tool && pattern == p0 && stock_to_leave == l0 {
             return None;
         }
-        finish3d_tool::door(world, draft, &live.tool).map(|why| format!("{why}."))
+        finish3d_tool::door(world, draft, tool).map(|why| format!("{why}."))
     })
 }
 

@@ -6,6 +6,9 @@ ball-nose limit. With a flat end mill or bull-nose, a draft value other than
 0 is named ahead of Apply the way #6300 names each refused draft: the page
 shows "Apply will be refused - see Issues", and the Issues row carries the
 command's own reason. The command refuses the Apply, so nothing is stored.
+The page asks about the drafted tool, and also when the draft changes only
+the tool or the pattern, so a ball put on together with a stock to leave is
+not named.
 
 **Why.** A reason printed under the row would be a second refusal style on
 one page. #6300 puts the reason in the Issues card.

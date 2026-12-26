@@ -7,6 +7,7 @@ use crate::egui_app::dialog_tests::page;
 use crate::egui_app::issues_card::rows::collect;
 use crate::state::{CommandKind, State, UiTarget};
 use camcraft_app::commands::{AddTool, ImportModel};
+use camcraft_app::finishing3d::FinishPattern;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{OpParams, OpType};
 use camcraft_app::stock::StockShape;
@@ -135,4 +136,82 @@ fn a_tool_that_cannot_leave_stock_shows_the_refusal_and_commits_nothing() {
         assert!(h.query_by_label(crate::feedback::APPLY_REFUSED).is_none(), "{tool}");
         assert!(collect(h.state()).iter().all(|r| !r.cause.contains("Apply will be refused")));
     }
+}
+
+/// A change of the open draft on a stored 3D Finish (tool, leave), and what
+/// Apply does with it: `refused` is a piece of the reason, `None` lands.
+fn judged(stored_as: (&str, f64), tool: Option<&str>, leave: Option<f64>, pattern: Option<FinishPattern>, refused: Option<&str>) {
+    let case = format!("{stored_as:?} -> {tool:?} {leave:?} {pattern:?}");
+    let (mut st, name) = opened(stored_as.0, Unit::Millimeters);
+    for other in ["BN-0600", "EM-0600-4FL", "BB-0600-R1"].into_iter().filter(|t| *t != stored_as.0) {
+        let def = catalog().into_iter().find(|(n, _)| *n == other).map(|(_, t)| t).expect("catalog entry");
+        st.history.execute(&st.world, AddTool::new(&st.world, other, def).expect("tool"));
+    }
+    // A ball is stored on Waterline, so that the pattern law lets a flat tool
+    // have the operation and the stock to leave is what is judged.
+    if stored_as.0 == "BN-0600" {
+        let mut params = st.op_ui.params.clone();
+        let OpParams::Finish3D { pattern, waterlines, stock_to_leave, .. } = &mut params else { panic!("3D Finish parameters") };
+        (*pattern, *waterlines, *stock_to_leave) = (FinishPattern::Waterline, true, stored_as.1);
+        st.pending.push_back(CommandKind::EditOperationParams { name: name.clone(), params });
+        st.drain_actions();
+        assert_eq!(self::stored(&st, &name), stored_as.1, "{case}: {}", *st.status);
+    }
+    st.sync_ops_ui();
+    let mut h = page(st);
+    h.run();
+    if let Some(tool) = tool {
+        h.state_mut().put_tool_in_draft(tool);
+    }
+    let OpParams::Finish3D { stock_to_leave, pattern: draft_pattern, .. } = &mut h.state_mut().op_ui.params else { panic!("3D Finish parameters") };
+    *stock_to_leave = leave.unwrap_or(*stock_to_leave);
+    *draft_pattern = pattern.unwrap_or(*draft_pattern);
+    h.run();
+    let warned = h.query_by_label(crate::feedback::APPLY_REFUSED).is_some();
+    let rows: Vec<String> = collect(h.state()).into_iter().map(|r| r.cause).filter(|c| c.contains("Apply will be refused")).collect();
+    let before = h.state().doc_version;
+    apply(&mut h);
+    let landed = h.state().doc_version != before;
+    eprintln!("{case}: warned={warned} rows={rows:?} landed={landed} status={}", *h.state().status);
+    match refused {
+        Some(why) => {
+            assert!(!landed && h.state().status.contains(why), "{case}: the command refuses: {}", *h.state().status);
+            assert!(warned, "{case}: the page says so before Apply");
+            assert!(rows.len() == 1 && rows.iter().all(|r| r.contains(why)), "{case}: {rows:?}");
+        }
+        None => {
+            assert!(landed, "{case}: the command takes it: {}", *h.state().status);
+            assert!(!warned && rows.is_empty(), "{case}: no refusal is told: {rows:?}");
+        }
+    }
+}
+
+#[test]
+fn a_pattern_change_that_a_flat_tool_cannot_cut_is_named_before_apply() {
+    judged(("EM-0600-4FL", 0.0), None, None, Some(FinishPattern::Parallel), Some("pick the Waterline pattern"));
+}
+
+#[test]
+fn a_tool_change_alone_with_a_stored_stock_to_leave_is_named_before_apply() {
+    judged(("BN-0600", 0.3), Some("EM-0600-4FL"), None, None, Some("set the stock to leave to 0"));
+}
+
+#[test]
+fn a_new_flat_tool_with_a_new_stock_to_leave_is_named_before_apply() {
+    judged(("BN-0600", 0.0), Some("BB-0600-R1"), Some(0.3), None, Some("set the stock to leave to 0"));
+}
+
+#[test]
+fn a_new_ball_with_a_new_stock_to_leave_is_not_refused() {
+    judged(("EM-0600-4FL", 0.0), Some("BN-0600"), Some(0.3), None, None);
+}
+
+#[test]
+fn a_new_flat_tool_with_the_stock_to_leave_taken_back_is_not_refused() {
+    judged(("BN-0600", 0.3), Some("EM-0600-4FL"), Some(0.0), None, None);
+}
+
+#[test]
+fn a_negative_stock_to_leave_is_named_before_apply() {
+    judged(("BN-0600", 0.0), None, Some(-0.1), None, Some("0 or more mm"));
 }
