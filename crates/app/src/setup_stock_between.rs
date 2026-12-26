@@ -17,6 +17,8 @@
 //!   setup between can be the top in a setup that is turned.
 //! - **A model is also read from +Z** in the frame of the setup that takes it:
 //!   it can leave a part of its bounds empty.
+//! - **A setup that declares the whole block itself is not held.** It is judged
+//!   against its own declared stock, so the material is not lost.
 //! - **The document is read, not a cached path.** A block that is made larger
 //!   after the path was made holds the post too, and no stamp is necessary.
 //!
@@ -43,7 +45,7 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
     for (user, _) in program_setups(world) {
         let Some((origin, between)) = way_back(world, &user) else { continue };
         for mid in between {
-            if named.contains(&mid) || !setup_stock::has_declared_stock(world, Some(&mid)) {
+            if named.contains(&mid) || !setup_stock::has_declared_stock(world, Some(&mid)) || declares_all_of(world, &mid, &user) {
                 continue;
             }
             let what = match past(world, &origin, &mid, &user) {
@@ -79,7 +81,15 @@ fn way_back(world: &World, user: &str) -> Option<(String, Vec<String>)> {
     Some((at, between))
 }
 
-/// Where the block of `mid` stands outside the stock of `origin`, in words.
+/// Does `user` declare a stock that holds the whole block of `mid`? It is then
+/// judged against that stock (#9073, #9139), and no material is lost. Two
+/// stocks that cannot be compared read `false`: the post stays held.
+fn declares_all_of(world: &World, mid: &str, user: &str) -> bool {
+    setup_stock::has_declared_stock(world, Some(user)) && matches!(past(world, user, mid, user), Ok(None))
+}
+
+/// Where the block of `mid` stands outside the stock of `origin`, in words. A
+/// model is also read from +Z of `user`.
 fn past(world: &World, origin: &str, mid: &str, user: &str) -> Result<Option<String>, String> {
     let stock = |s: &str| {
         let e = setup::stock_entity(world, Some(s))?;

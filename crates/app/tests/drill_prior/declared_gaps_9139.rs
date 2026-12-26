@@ -237,6 +237,33 @@ fn an_edit_of_the_declared_block_reads_stale() {
     }
 }
 
+/// The same round, or a smaller one on its axis, has no gap at each turn about
+/// Z. The facets of the two agree only at a step of 11.25 degrees, so 30 and 60
+/// degrees left slivers at the rim. A round that stands past it is read.
+#[test]
+fn an_equal_round_has_no_gap_after_a_turn_about_z() {
+    let wide = |diameter: f64| StockShape::Cylinder { diameter, height: 30.0 };
+    for turn in [30.0, 45.0, 60.0, 90.0] {
+        let doc = || {
+            let mut d = round();
+            let w = &d.world;
+            d.history.execute(w, AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, turn]).expect("turn"));
+            d
+        };
+        for same in [ROUND, wide(90.0)] {
+            let mut d = doc();
+            d.declare(same.clone());
+            d.add("Disc", "Short", SrcRef::Stock, disc_at(0.0, 90.0));
+            assert_eq!(reach(&d, "Setup2"), None, "{turn} degrees, {same:?}");
+            assert_eq!(notes(&d), Vec::<String>::new(), "{turn} degrees, {same:?}");
+        }
+        let mut d = doc();
+        d.declare(wide(104.0));
+        d.add("Disc", "Short", SrcRef::Stock, disc_at(0.0, 90.0));
+        assert_eq!(reach(&d, "Setup2"), Some(DeclaredReach::Gaps), "{turn} degrees: 2 mm past the carried round");
+    }
+}
+
 /// A probe ahead cuts nothing and must not refuse the read of the gap.
 #[test]
 fn a_probe_ahead_does_not_refuse_the_gap() {
@@ -351,6 +378,45 @@ fn a_middle_block_over_an_empty_part_holds_the_post() {
         d.activate("Setup3");
         held(what, &d, "Setup2");
     }
+}
+
+/// A setup that declares the whole middle block itself is judged against that
+/// block: the post is not held for the middle setup, and a holder in the
+/// declared material is still refused. A lower block does not hold it all.
+#[test]
+fn a_setup_that_declares_the_middle_block_itself_is_judged_on_it() {
+    let doc = |dz: f64, y: f64| {
+        let mut d = Doc::new(10.0, Some(block(100.0, 30.0)));
+        takes(&mut d, "Setup3", "Setup2");
+        d.declare(block(100.0, dz));
+        d.add("Disc", "Short", SrcRef::Stock, disc(y));
+        d
+    };
+    for dz in [30.0, 40.0] {
+        let what = format!("Setup3 declares {dz} mm");
+        let d = doc(dz, 34.0);
+        not_held(&what, &d);
+        posts(&what, &d);
+        let d = doc(dz, 28.0);
+        not_held(&what, &d);
+        refused(&what, &d);
+    }
+    held("Setup3 declares 20 mm", &doc(20.0, 34.0), "Setup2");
+
+    // A block that is wider and not taller: the holder over its edge at Y30.
+    let wide = |y: f64| {
+        let mut d = Doc::new(30.0, Some(full(100.0, 60.0, 30.0)));
+        takes(&mut d, "Setup3", "Setup2");
+        d.declare(full(100.0, 60.0, 30.0));
+        d.add("Disc", "Short", SrcRef::Stock, disc(y));
+        d
+    };
+    let d = wide(38.0);
+    not_held("a wider block", &d);
+    refused("a wider block", &d);
+    let d = wide(44.0);
+    not_held("clear of a wider block", &d);
+    assert!(!holder_hits(&d), "clear of a wider block: {:?}", d.verdict().1);
 }
 
 /// A setup that has its own stock takes nothing through the middle one.

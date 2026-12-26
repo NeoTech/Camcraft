@@ -20,6 +20,9 @@ material with no finding.
   center, so the edge of a gap can be a part of a column away.
 - A box that is square to each setup fills its bounds. Nothing is read for it,
   and its grid and its stamp do not change.
+- A declared bar inside the carried bar on one axis has no gap. The two are
+  compared as true rounds: their facets agree only at a step of 11.25 degrees,
+  and a turn of 30 degrees left slivers of 0.24 mm at the rim of 100 mm.
 - The section of a lying bar reads each column beside the bar as air. A grid
   that is raised to a declared top drops that section, also in the case of
   #9073.
@@ -46,7 +49,9 @@ bounds that a face enters read the carried body itself (#9091).
 **Decided.** Setup3 takes the stock of Setup1 through Setup2, and Setup2
 declares a block that stands outside that stock. The post is refused, and the
 refusal names the three setups and the correction. All sides are compared. A
-stock from a model is also read from +Z of the setup that takes it.
+stock from a model is also read from +Z of the setup that takes it. A setup that
+declares the whole block of Setup2 itself is not held: it is judged against its
+own declared stock.
 
 **Why.** The carry starts at the stock of Setup1 and does not have the block of
 Setup2. One of the two stocks is wrong, and the document does not say which
