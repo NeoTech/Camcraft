@@ -10,7 +10,7 @@
 //! Gate map (#4599): covers camcraft_app::transfer_carry (behind).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::operation::ReorderSetup;
+use camcraft_app::commands::{SetSetupStockSource, operation::ReorderSetup};
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 
@@ -24,6 +24,7 @@ fn said(spindle: &str, diameter: f64, cut: bool) -> (Vec<String>, Result<(), Str
     let (world, mut h) = carry_world(true, sub_lathe());
     h.execute(&world, CreateSetup::new(&world, Some("First"), None).expect("a setup"));
     h.execute(&world, SetSetupSpindle::new(&world, "First", Some(spindle.into())).expect("its spindle"));
+    h.execute(&world, SetSetupStockSource::new(&world, "First", StockSource::Own).expect("its own stock"));
     h.execute(&world, ReorderSetup::new(&world, "First", 0).expect("First ahead of Main"));
     h.execute(&world, ActivateSetup::new(&world, Some("First")).expect("activate First"));
     let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
