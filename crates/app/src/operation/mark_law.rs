@@ -225,9 +225,10 @@ pub(super) fn mark_into(
 
 /// Run the same physical checks on the marked part or stock. The stack warning
 /// identifies the solid it struck, including when both solids are present.
-/// #7112: `reread_deep` may drop depth convictions that the surface the mark
-/// is cut into (the stock the program ahead left) acquits; it is called only
-/// when there is one, before the count.
+/// #7112: `reread` may drop depth convictions, and shank, holder and rapid
+/// ones, that the surface the mark is cut into (the stock the program ahead
+/// left) acquits; it is called for each of the two readings only when it
+/// found something, before the count.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mark_surface_into(
     warns: &mut Vec<Warning>,
@@ -238,7 +239,7 @@ pub(super) fn mark_surface_into(
     excess: f64,
     file_tolerance: bool,
     part: bool,
-    reread_deep: &mut dyn FnMut(&mut Vec<Warning>),
+    reread: &mut dyn FnMut(&mut Vec<Warning>),
 ) -> Marked {
     let law = verify::SolidLaw {
         step: STEP,
@@ -252,7 +253,7 @@ pub(super) fn mark_surface_into(
     // findings there are dropped: it is judged below, unlowered.
     let mut deep: Vec<Warning> = verify::solid_hits(path, &lowered(facets, budget), cutter, &law).into_iter().filter(is_gouge).collect();
     if !deep.is_empty() {
-        reread_deep(&mut deep);
+        reread(&mut deep);
     }
     // The edge against the floor the mark must leave on every underside.
     // A mesh whose undersides cannot be read fails closed in the reading
@@ -260,7 +261,10 @@ pub(super) fn mark_surface_into(
     let skin = verify::seat_skin(facets, MARK_FLOOR).unwrap_or_default();
     let through: Vec<Warning> = verify::solid_hits(path, &skin, cutter, &law).into_iter().filter(is_gouge).collect();
     // Shank, holder and rapids against the part as it stands.
-    let stack = verify::stack_hits(path, facets, cutter, &law);
+    let mut stack = verify::stack_hits(path, facets, cutter, &law);
+    if !stack.is_empty() {
+        reread(&mut stack);
+    }
     let found = Marked { deep: deep.len(), through: through.len(), stack: stack.len() };
     for mut w in deep.into_iter().chain(through).chain(stack) {
         if let Warning::ShankHit { part: struck_part, .. } = &mut w {

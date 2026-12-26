@@ -66,13 +66,17 @@ pub(super) fn acquit_undercut(path: &Toolpath, geom: &ToolGeom, cutter: Cutter, 
     verify::acquit_undercut_by_prior(path, &judged, &Columns::of_grid(dex), Z_TOL, GOUGE_TOL, warns);
 }
 
-/// #7112: a sketch mark's depth convictions against the raw stock re-read
-/// on what the program ahead SURELY left (a faced top), so the budget is
-/// measured from the surface the mark is cut into. `tool_r` is the
-/// cutter's widest cutting radius. No sure grid: the convictions stand.
-pub(super) fn acquit_marks(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, budget: f64, deep: &mut Vec<Warning>) {
+/// #7112: a sketch mark's convictions against the raw stock re-read on
+/// what the program ahead SURELY left (a faced top): its depth, so the
+/// budget is measured from the surface the mark is cut into, and its
+/// shank, holder and rapids, so they answer to the stock that stands
+/// there. `tool_r` is the cutter's widest cutting radius. No sure grid:
+/// the convictions stand.
+pub(super) fn acquit_marks(path: &Toolpath, prior: &mut PriorCell, cutter: &Cutter, tool_r: f64, budget: f64, found: &mut Vec<Warning>) {
     let Some(dex) = prior.sure() else { return };
-    verify::acquit_marks_by_prior(path, &Columns::of_grid(dex), tool_r, budget, GOUGE_TOL, deep);
+    let columns = Columns::of_grid(dex);
+    verify::acquit_marks_by_prior(path, &columns, tool_r, budget, GOUGE_TOL, found);
+    verify::acquit_mark_stack_by_prior(path, &columns, cutter, tool_r, found);
 }
 
 #[cfg(test)]
