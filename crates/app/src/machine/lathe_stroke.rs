@@ -75,7 +75,9 @@ pub(super) fn judge(
     // An orientation the nose cannot cut with is refused by name at
     // the post (`posting::nose`); until it is fixed, its nose centre
     // is judged - a path is never left unjudged.
-    let posted = crate::posting::nose::posted_path(params, tool_name, tool, path, origin)
+    // A transfer's own part-off cut posts the blade's touched-off corner, as its Part does (#4599).
+    let cutting = crate::operation::transfer_cut::cutting(params);
+    let posted = crate::posting::nose::posted_path(&cutting, tool_name, tool, path, origin)
         .map_or(Cow::Borrowed(path), |(p, _)| p);
     for (i, mv) in posted.moves.iter().enumerate() {
         let spindle_arc = mv.arc.is_some_and(|a| {

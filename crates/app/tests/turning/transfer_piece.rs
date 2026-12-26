@@ -82,7 +82,7 @@ fn the_swept_radius_and_the_working_diameter_of_stage_2_are_those_of_the_piece()
 
 /// The document after T1 and F1 with two more setups: Third on work spindle `aux` with a bar of
 /// its own, and Back on the main spindle.
-fn four_setups(machine: &Machine) -> (World, History) {
+pub(super) fn four_setups(machine: &Machine) -> (World, History) {
     let (world, mut h) = carry_world(true, machine.clone());
     hand_over(&world, &mut h, transfer());
     face_in_sub(&world, &mut h).expect("F1 generates in Sub");

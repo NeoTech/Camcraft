@@ -223,7 +223,9 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // which is never spun, is not judged against the spindle range
         // (#565); every cutter is, by its own override or tool rpm (#5172).
         let rpm = posting::posted_rpm_in(world, &op, &tool);
-        out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
+        // #4599: the work spindle that the setup runs on can state a tighter range.
+        let own = crate::setup_spindle::narrowed(world, op.setup.as_deref(), machine);
+        out.check_spindle(&own, Some(SourceLocation::Operation(name)), &op.tool, rpm);
         if let Some(msg) = turning_max_rpm_problem(name, &op, &tool, rpm) {
             say(&mut out, msg);
         }
@@ -235,7 +237,7 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // #7211: an estimate over the limit is read again at the depth
         // and the wall skin the pass bites in the stock the ops ahead
         // leave; a read that fails keeps the nominal ceiling.
-        if let Some(limit) = machine.spindle_power
+        if let Some(limit) = own.spindle_power
             && let Some(mat) = crate::stock_material::in_force(world, op.setup.as_deref())
             && let Some(p) = crate::cutting::power_of_rpm(&op.params, &tool, mat, rpm)
             && p.kw > limit

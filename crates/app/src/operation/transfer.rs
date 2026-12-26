@@ -10,7 +10,7 @@
 //! Provenance: our own design (docs/decisions/4599-sub-spindle.md 4.2-4.3) over the work
 //! spindles of `camcraft_post::machine` (#4599 part a).
 
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 
 use super::{Carried, OpParams, TransferOp};
 use crate::machine::Machine;
@@ -144,7 +144,7 @@ fn door_problems(world: &World, name: &str, op_setup: Option<&str>, params: &OpP
     // release, so the program is complete after it. Any operation behind it would generate
     // and post cuts against nothing: refused at the door and in the gate alike.
     if t.unload {
-        out.extend(unload_behind(world, name));
+        out.extend(unload_behind(world, name, from.as_deref()));
     }
     let Some(machine) = machine else {
         out.push(format!("{name}: a transfer needs a machine with two work spindles; its setup has no machine mounted"));
@@ -178,13 +178,15 @@ fn door_problems(world: &World, name: &str, op_setup: Option<&str>, params: &OpP
     if t.sync_rpm.is_finite() && t.sync_rpm > 0.0 {
         for id in [from_spindle.as_deref(), to_spindle.as_deref()].into_iter().flatten() {
             if let Some(w) = machine.work_spindles.iter().find(|w| w.id == id)
-                && let Some(max) = w.max_speed
-                && t.sync_rpm > max
             {
-                out.push(format!(
-                    "{name}: the transfer's sync speed {} rpm is above the {max} rpm that work spindle '{id}' states",
-                    t.sync_rpm
-                ));
+                let above = w.max_speed.filter(|max| t.sync_rpm > *max).map(|v| ("above", v));
+                let below = w.min_speed.filter(|min| t.sync_rpm < *min).map(|v| ("below", v));
+                for (side, limit) in above.into_iter().chain(below) {
+                    out.push(format!(
+                        "{name}: the transfer's sync speed {} rpm is {side} the {limit} rpm that work spindle '{id}' states",
+                        t.sync_rpm
+                    ));
+                }
             }
         }
     }
@@ -200,10 +202,14 @@ fn door_problems(world: &World, name: &str, op_setup: Option<&str>, params: &OpP
 /// catcher at the release, so the program is complete after the transfer: a stage two behind it
 /// would generate and post cuts against nothing. Mirrors `part_ahead` over the same order; a
 /// suppressed operation posts nothing and does not refuse.
-fn unload_behind(world: &World, name: &str) -> Option<String> {
+/// A transfer that is not made yet goes to the end of its setup `from`.
+fn unload_behind(world: &World, name: &str, from: Option<&str>) -> Option<String> {
     let order = crate::setup::operation_order(world);
-    let at = order.iter().position(|(n, _)| n == name)?;
-    order[at + 1..].iter().find_map(|(n, e)| {
+    let behind = match order.iter().position(|(n, _)| n == name) {
+        Some(at) => at + 1,
+        None => order.iter().position(|(_, e)| stands_behind(world, e, from)).unwrap_or(order.len()),
+    };
+    order[behind..].iter().find_map(|(n, e)| {
         crate::model::operation_of(world, e).filter(|o| !o.suppressed)?;
         Some(format!(
             "{name}: the transfer states unload - the part drops to the catcher at its release, and the operation '{n}' behind it would cut against nothing: delete '{n}', or turn unload off if the part stays on the machine"
@@ -211,11 +217,23 @@ fn unload_behind(world: &World, name: &str) -> Option<String> {
     })
 }
 
-/// #7357 item 3: the first transfer of the document that states `unload`, refused as the reason
-/// a new operation cannot be made. The part drops to the catcher at its release: the program is
-/// complete after it, and a new operation is made behind it, cutting against nothing.
-pub fn unload_ahead(world: &World) -> Option<String> {
+/// Whether the operation `e` is in a setup behind `setup` in the program.
+fn stands_behind(world: &World, e: &Entity, setup: Option<&str>) -> bool {
+    let names = crate::setup::names(world);
+    let place = |s: Option<String>| s.and_then(|s| names.iter().position(|n| *n == s));
+    let of = crate::model::operation_of(world, e).and_then(|o| crate::setup::effective(world, o.setup.as_deref()));
+    matches!((place(of), place(crate::setup::effective(world, setup))), (Some(a), Some(b)) if a > b)
+}
+
+/// #7357 item 3: the first transfer ahead of the end of `setup` that states `unload`, refused as
+/// the reason a new operation cannot be made there. The part drops to the catcher at its release:
+/// the program is complete after it, and the new operation would cut against nothing. A new
+/// operation goes to the end of its setup, so a transfer in a setup behind it does not refuse.
+pub fn unload_ahead(world: &World, setup: Option<&str>) -> Option<String> {
     for (name, e) in crate::setup::operation_order(world) {
+        if stands_behind(world, &e, setup) {
+            continue;
+        }
         let Some(op) = crate::model::operation_of(world, &e) else { continue };
         if op.suppressed {
             continue;

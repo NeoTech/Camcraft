@@ -105,7 +105,7 @@ fn validate_unit(
     let display_name = model::operation_label(world, name, e);
     let path = pattern::path_for(unit, &cache.path, hs.clearance)
         .map_err(|e| format!("{display_name}: {e}"))?;
-    let _posted = nose::posted_path(&op.params, &op.tool, &tool, &path, origin)
+    let _posted = nose::posted_path(&operation::transfer_cut::cutting(&op.params), &op.tool, &tool, &path, origin)
         .map_err(|e| format!("{display_name}: {e}"))?;
     let _trunnion = crate::setup_trunnion::effective(world, setup)
         .map_err(|e| format!("{display_name}: {e}"))?;

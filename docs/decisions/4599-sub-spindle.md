@@ -817,3 +817,24 @@ check would each need the kept field of the first one; no user asked for it), an
 stock heights in the second stage (the parted face is known exactly).
 
 **Pinned by** `crates/app/tests/turning/transfer_piece.rs` and `transfer_seat.rs`.
+
+## 26. The limits of the machine around a transfer (pre-read of cf845ffc)
+
+**Chosen:**
+
+- **The slides are judged on the posted corner of the blade.** `lathe_stroke` reads the part-off
+  cut of a transfer as the Part that it is, as the post does. Before, it read the blade centre:
+  half a blade width beyond the travel posted with no word.
+- **An operation is held to its own work spindle.** `setup_spindle::narrowed` gives the machine
+  with the speed range and the power of the setup's work spindle, where these are tighter. The
+  program gate, the power estimate and the suggested cutting data read it. A sub-spindle that
+  states more than the machine does not lift the machine's limit.
+- **The sync speed has a floor too.** `min_speed` of each of the two spindles refuses it.
+- **`unload` is read at the end of the setup.** A new operation goes to the end of its setup, not
+  of the program. An unload transfer in a later setup does not refuse it, and a new unload transfer
+  is refused at the door when a later setup has an operation.
+
+**Kept strict:** a constant-surface-speed operation is judged by its rpm, as the machine's own
+limit does. Some posts could clamp it, but the gate cannot know that for each post.
+
+**Pinned by** `crates/app/tests/turning/transfer_limits.rs`.

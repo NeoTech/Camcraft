@@ -7,6 +7,8 @@
 //! Provenance: our own design (docs/decisions/4599-sub-spindle.md 4.2), over the work spindles
 //! of `camcraft_post::machine` (#4599 part a).
 
+use std::borrow::Cow;
+
 use flecs_ecs::prelude::World;
 
 use crate::machine::Machine;
@@ -24,6 +26,33 @@ pub fn invalid_id(id: &str) -> Option<String> {
 pub fn of(world: &World, setup: Option<&str>) -> Option<String> {
     let name = crate::setup::effective(world, setup)?;
     crate::setup::def_of(world, &name)?.spindle
+}
+
+/// `machine` with the speed range and the power of the work spindle that `setup` runs on, where
+/// that spindle states a tighter one (#4599): the machine's own numbers are those of its main
+/// spindle, and a sub-spindle is often slower and weaker. The model then names the spindle, so a
+/// finding says whose limit it is. The machine itself where no limit is tighter.
+#[must_use]
+pub fn narrowed<'a>(world: &World, setup: Option<&str>, machine: &'a Machine) -> Cow<'a, Machine> {
+    let stated = of(world, setup);
+    let spindle = match stated.as_deref() {
+        Some(id) => machine.work_spindles.iter().find(|w| w.id == id),
+        None => machine.work_spindles.first(),
+    };
+    let Some(w) = spindle else { return Cow::Borrowed(machine) };
+    let low = |own: Option<f64>, all: Option<f64>| own.filter(|v| all.is_none_or(|a| *v < a));
+    let (max, power) = (low(w.max_speed, machine.spindle_max), low(w.power, machine.spindle_power));
+    let min = w.min_speed.filter(|v| machine.spindle_min.is_none_or(|a| *v > a));
+    if max.is_none() && min.is_none() && power.is_none() {
+        return Cow::Borrowed(machine);
+    }
+    Cow::Owned(Machine {
+        model: format!("work spindle '{}' of {}", w.id, machine.model),
+        spindle_max: max.or(machine.spindle_max),
+        spindle_min: min.or(machine.spindle_min),
+        spindle_power: power.or(machine.spindle_power),
+        ..machine.clone()
+    })
 }
 
 /// Why `machine` cannot run a setup on work spindle `id`, or `None`.

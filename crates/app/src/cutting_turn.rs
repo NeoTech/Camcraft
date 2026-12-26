@@ -192,5 +192,8 @@ pub fn suggest(world: &World, op: &crate::schema::Operation, tool: &Tool, materi
     let setup = op.setup.as_deref();
     let d = working_diameter(world, setup).ok_or("no stock to read a working diameter from - set the stock first")?;
     let hold = crate::setup_workholding::of(world, setup);
-    compute(&op.tool, tool, tm, material, d, crate::machine::of_setup(world, setup).1.as_ref(), hold)
+    // #4599: a setup on a sub-spindle is held to that spindle's own range.
+    let machine = crate::machine::of_setup(world, setup).1;
+    let own = machine.as_ref().map(|m| crate::setup_spindle::narrowed(world, setup, m));
+    compute(&op.tool, tool, tm, material, d, own.as_deref(), hold)
 }
