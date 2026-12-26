@@ -3,11 +3,15 @@
 //! than the second one. The second then met the steep floor of the first and
 //! cut more than one stepdown: 4.40 mm with a 4 mm stepdown.
 //!
-//! Provenance: the inputs of issue #9163 and of its scope comment, our own
-//! test; no vendor material.
+//! #9213: the same in a hole that is turned, where the start of the helix is
+//! off the 1e-6 mm lattice.
+//!
+//! Provenance: the inputs of issues #9163 and #9213 and of the scope comment of
+//! #9163, our own test; no vendor material.
 
 use camcraft_motion::cl::Toolpath;
 use camcraft_motion::entry::Entry3D;
+use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Link;
 use camcraft_motion::machining2d::{ContourParams, Lead, contour, contour_avoid};
 
@@ -129,4 +133,38 @@ fn a_helix_that_cuts_one_stepdown_keeps_its_turns() {
     let drops: Vec<f64> = t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z).map(|m| m.from.z - m.to.z).collect();
     assert_eq!(drops, vec![4.5; 6], "three levels of one turn");
     assert_eq!(fault(&t, &p, 0.0), None);
+}
+
+/// A square of half side `h`, turned by `deg` degrees.
+fn turned(h: f64, deg: f64) -> Region {
+    let (sn, cs) = deg.to_radians().sin_cos();
+    let points = [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point2::new(x * cs - y * sn, x * sn + y * cs));
+    Region::new(vec![Loop::new(points.to_vec()).unwrap()]).unwrap()
+}
+
+/// #9213: the helix of the next level goes down on the same circle, so it does
+/// not cross the one above, also where its start is off the lattice. It was fed
+/// straight down to the steep floor of that helix and cut up to 5.478 mm.
+#[test]
+fn a_turned_hole_leaves_the_second_helix_within_one_stepdown() {
+    let mut faults = Vec::new();
+    for deg in [17.3, 33.7, 41.9, 63.1] {
+        for lead in [Lead::Linear { length: 3.0 }, Lead::Arc { radius: 2.0 }, Lead::None] {
+            for radius in [2.5, 3.0, 3.5, 4.0] {
+                for (step, pitch, top) in [(2.0, 4.0, 0.0), (3.0, 4.0, 0.0), (4.0, 0.0, 3.0), (4.0, 0.0, 4.0)] {
+                    let mut p = helix(step, 3.0, radius);
+                    p.lead = lead;
+                    p.links.transition = Some(Entry3D::Helix);
+                    p.links.helix_pitch = pitch;
+                    p.links.approach.stock_top = (top > 0.0).then_some(top);
+                    p.links.approach.material_top = (top > 0.0).then_some(top);
+                    let t = contour(&turned(15.0, deg), &p).expect("a turned hole");
+                    faults.extend(fault(&t, &p, top).map(|w| {
+                        format!("{deg} deg, {lead:?}, radius {radius}, step {step}, pitch {pitch}, stock +{top}: {w}")
+                    }));
+                }
+            }
+        }
+    }
+    assert_none(faults);
 }

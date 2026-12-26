@@ -77,7 +77,6 @@ pub(crate) fn helix_about(
     }
     let half_turns = ((turns * 2.0).ceil() as u32).max(2);
     let far = Point2::new(lattice(2.0 * center.x - xy.x), lattice(2.0 * center.y - xy.y));
-    let near = Point2::new(lattice(xy.x), lattice(xy.y));
     for h in 0..half_turns {
         let frac = f64::from(h + 1) / f64::from(half_turns);
         let last = h + 1 == half_turns;
@@ -90,9 +89,10 @@ pub(crate) fn helix_about(
         } else {
             lattice(z0 - span * frac).min(z1)
         };
-        // Alternating far/near point of the circle; even counts close on
-        // xy at the last leg.
-        let q = if h % 2 == 0 { far } else if last { xy } else { near };
+        // Alternating far/near point of the circle. #9213: each turn closes
+        // on `xy` as it is: a near point snapped to the lattice makes a
+        // second polygon of the circle, and the next helix reads as crossing it.
+        let q = if h % 2 == 0 { far } else { xy };
         b.push_arc(MoveKind::Feed, Point3::new(q.x, q.y, tz), Some(feed), center, ccw);
     }
 }
@@ -275,5 +275,25 @@ mod tests {
         let path = b.finish();
         let c = crossed_pairs(&path, 0.01);
         assert!(c.is_empty(), "ULP helix step caused false crossing: {c:?}");
+    }
+
+    /// #9213: the start of a helix in a turned hole is off the lattice. One
+    /// turn, then two turns on the same circle that begin over its floor.
+    #[test]
+    fn a_start_off_the_lattice_gives_one_circle_for_each_count_of_turns() {
+        let center = Point2::new(12.0, 5.0);
+        for off in [-4.9e-7, -1e-7, 2e-9, 2.5e-7, 4.9e-7] {
+            for start in [Point2::new(8.5, 5.0 + off), Point2::new(8.5 + off, 5.0), Point2::new(8.5 + off, 5.0 - off)] {
+                let mut b = PathBuilder::new(Point3::new(start.x, start.y, 5.0));
+                helix_about(&mut b, start, center, 5.0, -2.0, 1.0, 500.0, true);
+                b.push(MoveKind::Rapid, Point3::new(start.x, start.y, 3.0), None);
+                helix_about(&mut b, start, center, 3.0, -4.0, 2.0, 500.0, true);
+                let path = b.finish();
+                let near = path.moves.iter().filter(|m| m.arc.is_some()).skip(1).step_by(2).map(|m| m.to);
+                assert!(near.clone().count() == 3 && near.into_iter().all(|q| q.x == start.x && q.y == start.y), "{off:e}: each turn closes on the start");
+                let c = crossed_pairs(&path, 0.01);
+                assert!(c.is_empty(), "{off:e}: the same circle does not cross itself: {c:?}");
+            }
+        }
     }
 }

@@ -5,10 +5,13 @@
 //! no such stock where the transition has its own pitch. Both jobs posted with
 //! no warning.
 //!
-//! Gate map (#9163): covers app::operation (generate),
-//! motion::machining2d (contour_bore_helix).
+//! #9213: the hole is a square that is turned. The start of the helix is then
+//! off the 1e-6 mm lattice, and the next helix read as one that crosses it.
 //!
-//! Provenance: the inputs of issue #9163, our own plate
+//! Gate map (#9163, #9213): covers app::operation (generate),
+//! motion::machining2d (contour_bore_helix), motion::entry (helix_about).
+//!
+//! Provenance: the inputs of issues #9163 and #9213, our own plate
 //! (`common::solid_part`) and our own height map; no vendor material.
 
 use super::common::solid_part::{cap, rect, walls};
@@ -29,9 +32,8 @@ use camcraft_app::{model, posting};
 const TOOL: &str = "EM-0600-4FL";
 const R: f64 = 3.0;
 const TOP: f64 = 20.0;
-/// Half the side of the plate and its stock, and of the hole.
+/// Half the side of the plate and its stock.
 const HALF: f64 = 35.0;
-const HOLE: f64 = 20.0;
 
 struct Job {
     entry: Entry3D,
@@ -43,6 +45,9 @@ struct Job {
     pitch: f64,
     radius: f64,
     stepdown: f64,
+    /// Half the side of the hole, and its turn about Z in degrees.
+    hole: f64,
+    turn: f64,
 }
 
 /// The Helix entry at plunge height 5, two stepdowns deep: one level deeper the
@@ -56,13 +61,17 @@ const HELIX: Job = Job {
     pitch: 0.0,
     radius: 3.0,
     stepdown: 4.0,
+    hole: 20.0,
+    turn: 0.0,
 };
 
 /// The path of `job` with stock `carried` mm over Top Z. The job posts.
 fn path(job: &Job, carried: f64) -> Toolpath {
     let world = new_world();
     let mut h = History::default();
-    let (o, i) = (rect(-HALF, -HALF, HALF, HALF), rect(-HOLE, -HOLE, HOLE, HOLE));
+    let (sn, cs) = job.turn.to_radians().sin_cos();
+    let o = rect(-HALF, -HALF, HALF, HALF);
+    let i: Vec<_> = rect(-job.hole, -job.hole, job.hole, job.hole).into_iter().map(|(x, y)| (x * cs - y * sn, x * sn + y * cs)).collect();
     let mut f = Vec::new();
     walls(&o, 0.0, TOP, true, &mut f);
     walls(&i, 0.0, TOP, false, &mut f);
@@ -75,7 +84,7 @@ fn path(job: &Job, carried: f64) -> Toolpath {
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let part = model::find_by_name(&world, "part").expect("part");
     let features = model::features_of(&world, &part).expect("features");
-    let on_rim = |q: &[f64; 3]| (q[2] - TOP).abs() < 1e-6 && q[0].abs().max(q[1].abs()) < HOLE + 1e-6;
+    let on_rim = |q: &[f64; 3]| (q[2] - TOP).abs() < 1e-6 && q[0].hypot(q[1]) < job.hole * std::f64::consts::SQRT_2 + 1e-6;
     let rim: Vec<GeoSel> = feature::chains(&features)
         .into_iter()
         .filter(|c| {
@@ -163,7 +172,10 @@ fn bites(t: &Toolpath, stock: f64) -> [f64; 2] {
 fn assert_one_stepdown(job: &Job, carried: f64) {
     let t = path(job, carried);
     let [feed, rapid] = bites(&t, TOP + carried);
-    let label = format!("{:?} entry, radius {}, stepdown {}, pitch {}, stock +{carried}", job.entry, job.radius, job.stepdown, job.pitch);
+    let label = format!(
+        "{:?} entry, radius {}, stepdown {}, pitch {}, stock +{carried}, turned {}",
+        job.entry, job.radius, job.stepdown, job.pitch, job.turn
+    );
     assert!(feed > 1.0, "{label}: the path cuts the stock");
     assert!(feed <= job.stepdown + 1e-3, "{label}: {feed:.3} mm deep; notes {:?}", t.notes);
     assert!(rapid <= 1e-3, "{label}: a rapid {rapid:.3} mm in stock; notes {:?}", t.notes);
@@ -202,5 +214,16 @@ fn the_helix_onto_the_fourth_level_cuts_one_stepdown_after_each_other_entry() {
             ..HELIX
         };
         assert_one_stepdown(&job, 0.0);
+    }
+}
+
+/// #9213, a 30 mm square hole turned by 33.7 degrees: 3.364 mm with a 2 mm
+/// stepdown, and 5.028 mm with a 4 mm one, before the fix.
+#[test]
+fn the_second_helix_in_a_turned_hole_cuts_one_stepdown() {
+    let turned = Job { hole: 15.0, turn: 33.7, ..HELIX };
+    assert_one_stepdown(&Job { transition: Some(Entry3D::Helix), pitch: 4.0, radius: 3.5, stepdown: 2.0, ..turned }, 0.0);
+    for transition in [None, Some(Entry3D::Helix)] {
+        assert_one_stepdown(&Job { transition, radius: 4.0, ..turned }, 3.0);
     }
 }

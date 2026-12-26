@@ -285,6 +285,7 @@ fn stamp_full(
     super::stamp_8835::write(params, &mut h); // #8835: a Contour's Helix transition into a new column
     super::stamp_8870::write(params, &mut h); // #8870: the link of that helix to the lead-in
     super::stamp_9163::write(params, &mut h); // #9163: a Contour's second helix over the floor of the first
+    super::stamp_9213::write(params, &mut h); // #9213: that helix from a start off the lattice
     super::stamp_9122::write(params, &mut h); // #9122: a Thread with no turn below its top
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
