@@ -265,13 +265,14 @@ fn an_equal_round_has_no_gap_after_a_turn_about_z() {
 }
 
 /// A smaller round beside the axis is not a bar in the bar: it is inside the
-/// bounds of the carried round and stands 5.5 mm past it on the diagonal.
+/// bounds of the carried round and stands 5.5 mm past it on the diagonal. The
+/// holder is 0.6 mm clear of the carried round, so only the gap can name it.
 #[test]
 fn a_smaller_round_beside_the_axis_is_read() {
     for src in sources() {
         let mut d = round();
         d.declare_at(StockShape::Cylinder { diameter: 60.0, height: 30.0 }, Point3::new(18.0, 18.0, 0.0));
-        d.add("Disc", "Short", src.clone(), disc_at(44.5, 44.5));
+        d.add("Disc", "Short", src.clone(), disc_at(45.0, 45.0));
         assert_eq!(reach(&d, "Setup2"), Some(DeclaredReach::Gaps), "{src:?}");
         refused(&format!("{src:?}"), &d);
     }
