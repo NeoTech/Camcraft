@@ -8,7 +8,7 @@
 //! material consulted.
 
 use super::super::fields::*;
-use camcraft_app::operation::finish3d_tool;
+use camcraft_app::operation::{finish3d_tool, tool_gate};
 use camcraft_app::schema::Operation;
 
 /// What the row does: its hint.
@@ -23,12 +23,19 @@ pub(crate) fn rows(ui: &mut Ui, u: Unit, stock_to_leave: &mut f64, cusp_height: 
     hint(ui, "stepdown follows from cusp height and tool - it is not a second knob");
 }
 
-/// Why the command door will refuse the page draft on Apply: the parameter
-/// refusals of `feedback::apply_refusal`, then the 3D Finish tool law for the
-/// drafted tool. The law is asked only when the draft changes the tool, the
+/// Why the command door will refuse the page draft on Apply: for another
+/// drafted tool, first that its kind can cut a 3D Finish, as the link door
+/// asks; then the parameter refusals of `feedback::apply_refusal`, then the
+/// 3D Finish tool law for the drafted tool. The law is asked only when the draft changes the tool, the
 /// pattern or the stock to leave, as the edit commands ask it, and of the
 /// drafted values, which are what Apply lands.
 pub(crate) fn draft_refusal(world: &World, live: Option<&Operation>, tool: &str, draft: &OpParams) -> Option<String> {
+    if matches!(draft, OpParams::Finish3D { .. })
+        && live.is_some_and(|l| l.tool != tool)
+        && let Some(why) = tool_gate::tool_refusal(world, draft.kind().info(), tool, tool_gate::requests_reverse(draft))
+    {
+        return Some(format!("{why}."));
+    }
     crate::feedback::apply_refusal(live.map(|o| &o.params), draft).or_else(|| {
         let live = live?;
         let (OpParams::Finish3D { pattern, stock_to_leave, .. }, OpParams::Finish3D { pattern: p0, stock_to_leave: l0, .. }) = (draft, &live.params) else {

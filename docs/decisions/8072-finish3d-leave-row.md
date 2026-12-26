@@ -8,7 +8,8 @@ shows "Apply will be refused - see Issues", and the Issues row carries the
 command's own reason. The command refuses the Apply, so nothing is stored.
 The page asks about the drafted tool, and also when the draft changes only
 the tool or the pattern, so a ball put on together with a stock to leave is
-not named.
+not named. A drafted tool of a kind 3D Finish never takes is named as that
+first, as Apply names it.
 
 **Why.** A reason printed under the row would be a second refusal style on
 one page. #6300 puts the reason in the Issues card.

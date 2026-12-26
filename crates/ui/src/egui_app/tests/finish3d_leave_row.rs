@@ -5,7 +5,7 @@
 
 use crate::egui_app::dialog_tests::page;
 use crate::egui_app::issues_card::rows::collect;
-use crate::state::{CommandKind, State, UiTarget};
+use crate::state::{CommandKind, ErrorScope, State, UiTarget};
 use camcraft_app::commands::{AddTool, ImportModel};
 use camcraft_app::finishing3d::FinishPattern;
 use camcraft_app::geometry::{Point3, cube};
@@ -143,13 +143,14 @@ fn a_tool_that_cannot_leave_stock_shows_the_refusal_and_commits_nothing() {
 fn judged(stored_as: (&str, f64), tool: Option<&str>, leave: Option<f64>, pattern: Option<FinishPattern>, refused: Option<&str>) {
     let case = format!("{stored_as:?} -> {tool:?} {leave:?} {pattern:?}");
     let (mut st, name) = opened(stored_as.0, Unit::Millimeters);
-    for other in ["BN-0600", "EM-0600-4FL", "BB-0600-R1"].into_iter().filter(|t| *t != stored_as.0) {
+    for other in ["BN-0600", "EM-0600-4FL", "BB-0600-R1", "DR-0600"].into_iter().filter(|t| *t != stored_as.0) {
         let def = catalog().into_iter().find(|(n, _)| *n == other).map(|(_, t)| t).expect("catalog entry");
         st.history.execute(&st.world, AddTool::new(&st.world, other, def).expect("tool"));
     }
     // A ball is stored on Waterline, so that the pattern law lets a flat tool
-    // have the operation and the stock to leave is what is judged.
-    if stored_as.0 == "BN-0600" {
+    // have the operation and the stock to leave is what is judged. A case that
+    // drafts a pattern starts from the ball's own Parallel.
+    if stored_as.0 == "BN-0600" && pattern.is_none() {
         let mut params = st.op_ui.params.clone();
         let OpParams::Finish3D { pattern, waterlines, stock_to_leave, .. } = &mut params else { panic!("3D Finish parameters") };
         (*pattern, *waterlines, *stock_to_leave) = (FinishPattern::Waterline, true, stored_as.1);
@@ -172,7 +173,6 @@ fn judged(stored_as: (&str, f64), tool: Option<&str>, leave: Option<f64>, patter
     let before = h.state().doc_version;
     apply(&mut h);
     let landed = h.state().doc_version != before;
-    eprintln!("{case}: warned={warned} rows={rows:?} landed={landed} status={}", *h.state().status);
     match refused {
         Some(why) => {
             assert!(!landed && h.state().status.contains(why), "{case}: the command refuses: {}", *h.state().status);
@@ -214,4 +214,37 @@ fn a_new_flat_tool_with_the_stock_to_leave_taken_back_is_not_refused() {
 #[test]
 fn a_negative_stock_to_leave_is_named_before_apply() {
     judged(("BN-0600", 0.0), None, Some(-0.1), None, Some("0 or more mm"));
+}
+
+/// A drill is a tool that 3D Finish never takes: the page says that, as Apply
+/// does, not that the stock to leave should be 0.
+#[test]
+fn a_drill_is_named_as_the_wrong_tool_not_as_a_stock_to_leave() {
+    let wrong = Some("cuts with a ball-nose, flat end mill or bull-nose");
+    judged(("BN-0600", 0.3), Some("DR-0600"), None, None, wrong);
+    // Taking the stock to leave back does not make the drill fit.
+    judged(("BN-0600", 0.3), Some("DR-0600"), Some(0.0), None, wrong);
+}
+
+#[test]
+fn a_new_flat_tool_with_its_waterline_pattern_is_not_refused() {
+    judged(("BN-0600", 0.0), Some("EM-0600-4FL"), None, Some(FinishPattern::Waterline), None);
+}
+
+#[test]
+fn putting_another_tool_on_retires_the_banner_of_a_refused_apply() {
+    let (st, name) = opened("BN-0600", Unit::Millimeters);
+    let mut st = st;
+    let def = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog entry");
+    st.history.execute(&st.world, AddTool::new(&st.world, "EM-0600-4FL", def).expect("tool"));
+    st.sync_ops_ui();
+    let mut h = page(st);
+    h.run();
+    h.state_mut().put_tool_in_draft("EM-0600-4FL");
+    h.run();
+    apply(&mut h);
+    assert!(h.state().error_for(ErrorScope::Operation).is_some(), "{name}: {}", *h.state().status);
+    h.state_mut().put_tool_in_draft("BN-0600");
+    h.run();
+    assert_eq!(h.state().error_for(ErrorScope::Operation), None, "the sentence was about the flat tool");
 }
