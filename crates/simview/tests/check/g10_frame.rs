@@ -46,7 +46,7 @@ fn near(a: Option<[f64; 3]>, b: [f64; 3]) -> bool {
 
 #[test]
 fn a_g10_after_a_move_frames_the_next_moves_at_the_machine_point() {
-    let wcs = BTreeMap::from([(1u8, [0.0, 0.0, 0.0])]);
+    let wcs = BTreeMap::from([(camcraft_gcode::WorkOffset::G54, [0.0, 0.0, 0.0])]);
     let p = program::read(PROBE, Dialect::fanuc(), &wcs, None).expect("the probe parses with --wcs G54=0,0,0");
     let origins: Vec<Option<[f64; 3]>> = p.sections.iter().filter(|s| !s.moves.is_empty()).map(|s| s.origin).collect();
     assert_eq!(origins, vec![Some([0.0; 3]), Some([100.0, 0.0, 0.0])], "each section has the origin that the machine used");

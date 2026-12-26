@@ -129,15 +129,14 @@ impl HoleWalk {
             Some(_) => {}
         }
         if let Some(w) = plan.work_offset {
-            let read = s.work_offset.number();
-            if read != w {
+            let read = s.work_offset;
+            if read.number() != u16::from(w) {
                 let what = format!(
-                    "cuts in G{}; the plan's work offset is G{} ({})",
-                    u32::from(read).saturating_add(53),
+                    "cuts in {read}; the plan's work offset is G{} ({})",
                     u32::from(w).saturating_add(53),
                     plan.name
                 );
-                let compared = Compared::words(Quantity::WorkOffset, Some(format!("G{}", u32::from(w).saturating_add(53))), Some(format!("G{}", s.work_offset.g_code())));
+                let compared = Compared::words(Quantity::WorkOffset, Some(format!("G{}", u32::from(w).saturating_add(53))), Some(read.to_string()));
                 out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
             }
         }

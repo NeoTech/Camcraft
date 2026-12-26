@@ -326,6 +326,43 @@ fn refuses_an_offset_change_whose_other_zero_is_unknown_without_a_machine() {
     );
 }
 
+/// #9044: a setup at work offset 7 is `G154 P1` in the Haas dialect. The program in that offset
+/// is simulated in the setup's frame, `work_origin_machine_mm` is its zero, another extended
+/// offset is refused by its word, and a dialect with no such offset refuses the origin.
+#[test]
+fn a_setup_at_an_extended_offset_reads_the_word_of_the_dialect() {
+    let dir = tempfile::tempdir_in(".").expect("temporary directory in server scope");
+    let path = dir.path().join("g154.nc");
+    fs::write(&path, "G21 G90 G154 P1\nG53 G0 Z0\nT7 M6\nG0 X1 Y0 Z9\nG0 Z2\nG0 Z9\nM30\n").expect("NC fixture");
+    let mut client = Client::new();
+    client.ok("add_setup", json!({}));
+    client.ok("set_stock", json!({ "box": { "dx": 12, "dy": 12, "dz": 5 } }));
+    client.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    client.ok("select_post", json!({ "post": "Haas" }));
+    client.ok("set_work_offset", json!({ "index": 7 }));
+    let mut input = args(&path);
+    input["dialect"] = json!("haas");
+    input["tool_map"] = json!({ "7": "EM-0400-2FL" });
+    input["work_origin_machine_mm"] = json!([-100, -50, -250]);
+    let report = client.ok(TOOL, input.clone());
+    assert!(
+        report["findings"].as_array().is_some_and(|f| f.iter().any(|f| f["kind"] == "rapid_in_stock" && f["line"] == 5)),
+        "the rapid to Z2 is in the 5 mm stock: {report}"
+    );
+
+    fs::write(&path, "G21 G90 G154 P2\nT7 M6\nG0 X1 Y0 Z9\nM30\n").expect("NC fixture");
+    let why = client.refused(TOOL, input.clone());
+    assert!(why.contains("the program uses G154 P2, the setup states G154 P1"), "{why}");
+
+    fs::write(&path, "G21 G90 G154 P1\nT7 M6\nG0 X1 Y0 Z9\nG154 P2 X0\nM30\n").expect("NC fixture");
+    let why = client.refused(TOOL, input.clone());
+    assert!(why.contains("the machine zero of G154 P2 is unknown") && why.contains("(G154 P1)") && !why.contains("G10 L2"), "{why}");
+
+    input["dialect"] = json!("rs274");
+    let why = client.refused(TOOL, input);
+    assert!(why.contains("a work offset that this dialect does not have"), "{why}");
+}
+
 #[test]
 fn discovers_the_tool_only_in_headless_mcp() {
     use camcraft_app::commands::History;
@@ -411,4 +448,31 @@ fn leaked_temp_dirs_in_the_server_cwd_are_git_ignored() {
     if let Ok(status) = git {
         assert!(status.success(), "a leaked .tmp* directory is not ignored");
     }
+}
+
+/// #9044: `tormach.cps` writes offset 16 as `G54.1 P16`, and extended offset 10 is number 16 when
+/// it is counted from `G59`. The words decide: `G54.1 P10` is another place on the machine.
+#[test]
+fn an_extended_offset_is_compared_by_its_word_and_not_by_its_number() {
+    let dir = tempfile::tempdir_in(".").expect("temporary directory in server scope");
+    let path = dir.path().join("p16.nc");
+    let mut client = Client::new();
+    client.ok("add_setup", json!({}));
+    client.ok("set_stock", json!({ "box": { "dx": 12, "dy": 12, "dz": 5 } }));
+    client.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    client.ok("select_post", json!({ "post": "Tormach PathPilot" }));
+    client.ok("set_work_offset", json!({ "index": 16 }));
+    let mut input = args(&path);
+    input["dialect"] = json!("fanuc");
+    input["tool_map"] = json!({ "7": "EM-0400-2FL" });
+    fs::write(&path, "G21 G90 G54.1 P16\nT7 M6\nG0 X1 Y0 Z9\nM30\n").expect("NC fixture");
+    client.ok(TOOL, input.clone());
+    // The stated origin is the origin of this offset: `G53` needs it.
+    let mut home = input.clone();
+    home["work_origin_machine_mm"] = json!([0, 0, -20]);
+    fs::write(&path, "G21 G90 G54.1 P16\nT7 M6\nG0 X1 Y0 Z9\nG53 G0 Z0\nM30\n").expect("NC fixture");
+    client.ok(TOOL, home);
+    fs::write(&path, "G21 G90 G54.1 P10\nT7 M6\nG0 X1 Y0 Z9\nM30\n").expect("NC fixture");
+    let why = client.refused(TOOL, input);
+    assert!(why.contains("the program uses G54.1 P10, the setup states G54.1 P16 - simulate it under the setup"), "{why}");
 }

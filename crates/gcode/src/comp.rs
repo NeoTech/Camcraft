@@ -190,7 +190,7 @@ impl<'a> Interpreter<'a> {
         if writes_active {
             return Err(refuse(
                 line,
-                format!("a G10 L2 of the active work offset ({active:?}) while cutter compensation ({code}) is active moves the frame of the held moves: {after}"),
+                format!("a G10 L2 of the active work offset ({active}) while cutter compensation ({code}) is active moves the frame of the held moves: {after}"),
             ));
         }
         Ok(())

@@ -9,7 +9,7 @@ use crate::dialect::Dialect;
 use crate::lexer::Word;
 use crate::passive_m::apply_passive_m;
 use crate::types::{
-    ArcCenterMode, CycleReturnMode, CycleType, DistanceMode, FeedMode, GcodeError, SpindleDir,
+    ArcCenterMode, CycleReturnMode, CycleType, DistanceMode, ExtendedOffsets, FeedMode, GcodeError, SpindleDir,
     StopKind, WorkOffset,
 };
 
@@ -78,6 +78,13 @@ pub fn apply_g(
         (57, None) => set_group(line, "Group 12 (work offset)", &mut b.work_offset, WorkOffset::G57),
         (58, None) => set_group(line, "Group 12 (work offset)", &mut b.work_offset, WorkOffset::G58),
         (59, None) => set_group(line, "Group 12 (work offset)", &mut b.work_offset, WorkOffset::G59),
+        // #9044: the number is the P word, read when the whole block is decoded (`take_extended_p`).
+        (154, None) if dialect.extended_offsets == ExtendedOffsets::G154 => {
+            set_group(line, "Group 12 (work offset)", &mut b.work_offset, WorkOffset::G154(0))
+        }
+        (54, Some(1)) if dialect.extended_offsets == ExtendedOffsets::G54p1 => {
+            set_group(line, "Group 12 (work offset)", &mut b.work_offset, WorkOffset::G54p1(0))
+        }
         (61, None) => set_group(line, "Group 13 (path control)", &mut b.path_control, PathControlG::ExactStop),
         (64, None) => set_group(line, "Group 13 (path control)", &mut b.path_control, PathControlG::Continuous),
         (73, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::ChipBreakPeck)),
@@ -269,7 +276,7 @@ pub fn check_unused_words(
     if !allow_p && b.p.is_some() {
         return Err(GcodeError::InvalidModal {
             line,
-            message: "word 'P' is only valid with G4, G64, or canned cycles".to_string(),
+            message: "word 'P' is only valid with G4, G64, canned cycles, or an extended work offset (G154 P1 on a Haas, G54.1 P1 on a FANUC)".to_string(),
         });
     }
     if !allow_q && b.q.is_some() {

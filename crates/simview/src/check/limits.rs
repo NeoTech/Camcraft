@@ -54,7 +54,7 @@ pub fn check(program: &Program, m: Option<&MachineFile>, tools: &BTreeMap<u32, T
     let (mut judged, mut found) = (0usize, 0usize);
     // #5817: one set-up is one work offset at one origin (the frame of the
     // app's NC check); each keeps the NC line of its first move.
-    let mut frames: Vec<(u8, Option<[f64; 3]>, usize, Extent)> = Vec::new();
+    let mut frames: Vec<(camcraft_gcode::WorkOffset, Option<[f64; 3]>, usize, Extent)> = Vec::new();
     for s in &program.sections {
         for ((mv, line), skip) in s.moves.iter().zip(&s.lines).zip(&s.skip) {
             if *skip {

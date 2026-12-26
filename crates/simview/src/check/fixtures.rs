@@ -77,7 +77,7 @@ pub(super) fn walk(
         }
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(d) = base.and_then(|b| shift(b, (s.offset, s.origin))) else {
-            report.not_judged(CHECK, &format!("lines {first}-{last}: the machine positions of G{} and the stock's offset are not both given (--wcs)", 53 + s.offset));
+            report.not_judged(CHECK, &format!("lines {first}-{last}: the machine positions of {} and the stock's offset are not both given (--wcs)", s.offset));
             continue;
         };
         let Some(g) = s.tool.and_then(|n| tools.get(&n)).and_then(geom) else {

@@ -212,7 +212,7 @@ pub fn check(
         };
         entry.arrive((first, last));
         let Some(shift) = base.and_then(|b| super::frames::shift(b, (s.offset, s.origin))) else {
-            let why = format!("lines {first}-{last} (G{}): the machine positions of this work offset and the stock's are not both given (--wcs)", 53 + s.offset);
+            let why = format!("lines {first}-{last} ({}): the machine positions of this work offset and the stock's are not both given (--wcs)", s.offset);
             report.not_judged(CHECK, &why);
             spindle_open = true;
             spindle_gap(report, &why);
@@ -223,7 +223,7 @@ pub fn check(
         if let Some(a) = s.index_a
             && (shift[1] != 0.0 || shift[2] != 0.0)
         {
-            let why = format!("lines {first}-{last} (G{}): cut at A{a} about this work offset's Y0 Z0, and the stock's offset has another Y or Z origin", 53 + s.offset);
+            let why = format!("lines {first}-{last} ({}): cut at A{a} about this work offset's Y0 Z0, and the stock's offset has another Y or Z origin", s.offset);
             report.not_judged(CHECK, &why);
             spindle_open = true;
             spindle_gap(report, &why);

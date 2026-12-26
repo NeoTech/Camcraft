@@ -76,7 +76,7 @@ struct Hole {
 }
 
 /// `(tool, offset, origin, index_a)` of the open hole's section.
-type SectionKey = (u32, u8, Option<[f64; 3]>, Option<f64>);
+type SectionKey = (u32, camcraft_gcode::WorkOffset, Option<[f64; 3]>, Option<f64>);
 
 /// The state of the check over the program.
 #[derive(Default)]
@@ -151,7 +151,7 @@ impl Entry {
     /// The section starts with this tool, work offset, origin and A index.
     /// Keeps an open hole when all four match; the next move's start is
     /// checked against the previous endpoint in [`Self::step`].
-    pub fn section(&mut self, t_no: u32, tool: &ToolSpec, offset: u8, origin: Option<[f64; 3]>, index_a: Option<f64>) {
+    pub fn section(&mut self, t_no: u32, tool: &ToolSpec, offset: camcraft_gcode::WorkOffset, origin: Option<[f64; 3]>, index_a: Option<f64>) {
         self.waiting = None;
         let key = (t_no, offset, origin, index_a);
         if self.section != Some(key) {

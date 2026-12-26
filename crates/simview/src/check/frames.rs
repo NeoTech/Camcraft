@@ -6,6 +6,7 @@
 //! Provenance: the RS-274/NGC work offset rule (NISTIR 6556, G54..G59); the
 //! rotation about X is the textbook one, with the `cl::pose` axis `Rx(A) z`.
 
+use camcraft_gcode::WorkOffset;
 use camcraft_sim::cl::Move;
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
@@ -16,7 +17,7 @@ use camcraft_sim::geometry::Point3;
 /// A program `G10 L2` can give one offset two origins (#4722): then the
 /// offset number alone does not give the frame.
 #[must_use]
-pub fn shift(base: (u8, Option<[f64; 3]>), to: (u8, Option<[f64; 3]>)) -> Option<[f64; 3]> {
+pub fn shift(base: (WorkOffset, Option<[f64; 3]>), to: (WorkOffset, Option<[f64; 3]>)) -> Option<[f64; 3]> {
     match (base.1, to.1) {
         (Some(b), Some(t)) => Some([t[0] - b[0], t[1] - b[1], t[2] - b[2]]),
         (None, None) if base.0 == to.0 => Some([0.0; 3]),

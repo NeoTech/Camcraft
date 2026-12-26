@@ -343,6 +343,7 @@ fn reference_moves_g53_g28_g30_execute_when_configured_and_refuse_when_missing()
             g30: Some(Point3::new(50.0, 50.0, 180.0)),
             g53_origin: Some(Point3::new(100.0, 100.0, 100.0)),
             wcs_origins: [None; 6],
+            ..Default::default()
         },
         ..Default::default()
     };

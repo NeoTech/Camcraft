@@ -37,7 +37,7 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
     for s in &program.sections {
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(o) = s.origin else {
-            report.not_judged(CHECK, &format!("lines {first}-{last}: no machine position is given for G{} (--wcs)", 53 + s.offset));
+            report.not_judged(CHECK, &format!("lines {first}-{last}: no machine position is given for {} (--wcs)", s.offset));
             continue;
         };
         for ((mv, line), skip) in s.moves.iter().zip(&s.lines).zip(&s.skip) {

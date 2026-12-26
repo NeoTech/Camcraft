@@ -4,7 +4,7 @@
 //! (`post::invert`). Provenance: plane geometry and the RS-274 rule that
 //! G2/G3 read from the plane normal's positive end.
 
-use camcraft_gcode::{ParsedProgram, ParsedSection};
+use camcraft_gcode::{ParsedProgram, ParsedSection, WorkOffset};
 use flecs_ecs::prelude::World;
 
 use crate::cl::{ArcPlane, Move};
@@ -25,10 +25,6 @@ pub struct NcFrame {
     pub sign: [f64; 3],
 }
 
-fn offset_word(index: usize) -> String {
-    format!("G{}", 54 + index)
-}
-
 /// The refusal of work offset `index` in an active part-in-spindle setup
 /// (#5199), `None` for each other setup. Such a setup posts each section
 /// at the work offset of its tool's table station, never at its own slot
@@ -40,10 +36,17 @@ fn offset_word(index: usize) -> String {
 /// (`post::table_station`). A translation and a sign cannot invert that.
 /// Any other word is a mismatch, named with the station words; a caller
 /// origin (`has_origin`) maps it as before.
-fn station_refusal(world: &World, setup: Option<&str>, index: usize, has_origin: bool) -> Option<String> {
+///
+/// A station after `G59` is the program's only when its word is the program's `offset` (#9044).
+fn station_refusal(world: &World, setup: Option<&str>, index: usize, offset: Option<WorkOffset>, uses: &str, has_origin: bool) -> Option<String> {
     let (name, stations) = crate::part_in_spindle::stations_in_use(world, setup)?;
     let word = |n: usize| crate::setup::offset_name(world, setup, u32::try_from(n).unwrap_or(u32::MAX));
-    if let Some(s) = stations.iter().find(|s| s.work_offset.checked_sub(1) == Some(index)) {
+    let extended = index >= WorkOffset::ALL.len();
+    let is_station = |n: usize| match offset {
+        Some(o) if extended => WorkOffset::from_word(&word(n)) == Some(o),
+        _ => n.checked_sub(1) == Some(index),
+    };
+    if let Some(s) = stations.iter().find(|s| is_station(s.work_offset)) {
         return Some(format!(
             "the program uses {}, the work offset of table tool {} in setup '{name}', which holds the part in the mill spindle (part-in-spindle mode) - the spindle moves the part and the tool stands on the table; the NC simulation maps a program that moves the tool only",
             word(s.work_offset),
@@ -59,13 +62,14 @@ fn station_refusal(world: &World, setup: Option<&str>, index: usize, has_origin:
         let words: Vec<String> = stations.iter().map(|s| word(s.work_offset)).collect();
         format!("the work offsets of its table stations ({})", words.join(", "))
     };
+    // `wcs_origins` has a place for `G54` to `G59` only.
+    let hint = if extended { String::new() } else { format!(" - give an origin for {uses} to simulate it") };
     Some(format!(
-        "the program uses {0}, setup '{name}' holds the part in the mill spindle (part-in-spindle mode) and posts at {stated}, never at its own work offset - give an origin for {0} to simulate it",
-        offset_word(index)
+        "the program uses {uses}, setup '{name}' holds the part in the mill spindle (part-in-spindle mode) and posts at {stated}, never at its own work offset{hint}"
     ))
 }
 
-/// The frame of work offset `index` (0 for `G54` .. 5 for `G59`).
+/// The frame of work offset `index` (0 for `G54` .. 5 for `G59`, then the extended offsets).
 ///
 /// The origin is the caller's override for that offset, else the setup's
 /// own WCS when the setup states that offset. Any other offset is refused
@@ -77,22 +81,33 @@ fn station_refusal(world: &World, setup: Option<&str>, index: usize, has_origin:
 /// # Errors
 /// Returns the refusal text.
 pub fn frame_for(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, index: usize) -> Result<NcFrame, String> {
+    let word = WorkOffset::ALL.get(index).map_or_else(|| format!("work offset {}", index.saturating_add(1)), ToString::to_string);
+    named_frame(world, opts, machine, index, WorkOffset::ALL.get(index).copied(), &word)
+}
+
+/// [`frame_for`] with the program's own `offset` and its `word` (`G154 P3`, #9044). An offset
+/// after `G59` is the setup's only when the post of the setup writes the same word: posts do not
+/// count these offsets alike.
+fn named_frame(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, index: usize, offset: Option<WorkOffset>, word: &str) -> Result<NcFrame, String> {
     let setup = opts.setup.as_deref();
     let caller = opts.wcs_origins.get(index).copied().flatten();
-    if let Some(why) = station_refusal(world, setup, index, caller.is_some()) {
+    if let Some(why) = station_refusal(world, setup, index, offset, word, caller.is_some()) {
         return Err(why);
     }
     let origin = match caller {
         Some(o) => o,
         None => {
             let slot = crate::setup::wcs_slot(world, setup);
-            if slot != index {
-                return Err(format!(
-                    "the program uses {}, the setup states {} - give an origin for {} to simulate it",
-                    offset_word(index),
-                    crate::setup::wcs_name(world, setup),
-                    offset_word(index)
-                ));
+            let name = crate::setup::wcs_name(world, setup);
+            let extended = index >= WorkOffset::ALL.len();
+            let same = match offset {
+                Some(o) if extended => WorkOffset::from_word(&name) == Some(o),
+                _ => slot == index,
+            };
+            if !same {
+                // `wcs_origins` has a place for `G54` to `G59` only.
+                let hint = if extended { "simulate it under the setup that posts at it".to_owned() } else { format!("give an origin for {word} to simulate it") };
+                return Err(format!("the program uses {word}, the setup states {name} - {hint}"));
             }
             if let Some(loc) = crate::setup::wcs_entity(world, setup).and_then(|e| crate::model::transform_of(world, &e))
                 && !crate::setup_align::is_identity_rot(loc.rot)
@@ -106,7 +121,7 @@ pub fn frame_for(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, 
         }
     };
     if !origin.iter().all(|v| v.is_finite()) {
-        return Err(format!("the origin of {} is not finite: {origin:?}", offset_word(index)));
+        return Err(format!("the origin of {} is not finite: {origin:?}", word));
     }
     let flip = crate::setup_wcs_flip::of_setup(world, setup);
     let mut sign = [1.0; 3];
@@ -129,7 +144,8 @@ pub fn frame_for(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, 
 /// # Errors
 /// The refusals of [`frame_for`], and the refusal of an unknown origin change.
 pub(super) fn section_frame(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, program: &ParsedProgram, src: &ParsedSection) -> Result<NcFrame, String> {
-    let mut frame = frame_for(world, opts, machine, src.work_offset.index())?;
+    let word = src.work_offset.to_string();
+    let mut frame = named_frame(world, opts, machine, src.work_offset.index(), Some(src.work_offset), &word)?;
     let first = program.sections.iter().find(|s| s.work_offset == src.work_offset && !s.toolpath.moves.is_empty());
     match (first.and_then(|s| s.work_origin), src.work_origin) {
         (Some(a), Some(b)) => {
@@ -138,14 +154,14 @@ pub(super) fn section_frame(world: &World, opts: &NcSimOptions, machine: Option<
                 *o += frame.sign[k] * d[k];
             }
             if !frame.origin.iter().all(|v| v.is_finite()) {
-                return Err(format!("the origin of {} after G10 L2 is not finite: {:?}", offset_word(src.work_offset.index()), frame.origin));
+                return Err(format!("the origin of {} after G10 L2 is not finite: {:?}", word, frame.origin));
             }
             Ok(frame)
         }
         (None, None) => Ok(frame),
         _ => Err(format!(
             "the program changes the origin of {0} with G10 L2, and the {0} origin before or after the change is not known - give the {0} origin in the parse references to simulate it",
-            offset_word(src.work_offset.index())
+            word
         )),
     }
 }

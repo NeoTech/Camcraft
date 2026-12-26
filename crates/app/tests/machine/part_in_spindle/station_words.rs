@@ -6,9 +6,11 @@
 //! Gate map (M4.4): covers app::part_in_spindle, app::posting (the turned-WCS clause), app::nc_sim (frame_for).
 use super::post_section::{bench, face};
 use super::*;
-use camcraft_app::commands::SetWcsOrigin;
+use camcraft_app::commands::{SelectPost, SetWcsOrigin};
 use camcraft_app::geometry::quat_from_euler;
-use camcraft_app::nc_sim::{NcSimOptions, frame_for};
+use camcraft_app::nc_sim::{NcSimOptions, frame_for, simulate_nc_text};
+use camcraft_app::schema::PostRef;
+use camcraft_gcode::{Dialect, ParseOptions};
 
 const LEFT: &str = "TURN-LEFT";
 
@@ -80,6 +82,29 @@ fn a_word_that_no_table_station_states_is_still_refused_by_name() {
     opts.wcs_origins[3] = Some([10.0, 0.0, 0.0]);
     let frame = frame_for(&world, &opts, None, 3).expect("the caller's origin for G57");
     assert_eq!(frame.origin, [10.0, 0.0, 0.0]);
+}
+
+/// #9044: `tormach.cps` writes offset 16 as `G54.1 P16`. `G54.1 P10` is number 16 when it is
+/// counted from `G59`, and it is another place on the machine.
+#[test]
+fn an_extended_station_is_compared_by_its_word_and_not_by_its_number() {
+    let (world, mut h) = bench();
+    h.execute(&world, SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("the post"));
+    h.execute(&world, SetTableStation::put(&world, "Setup1", station(LEFT, 16)).expect("-X station"));
+    face(&world, &mut h, "F1", LEFT);
+    let drill = catalog().into_iter().find(|(n, _)| *n == DRILL).map(|(_, t)| t).expect("catalog entry");
+    h.execute(&world, AddTool::new(&world, DRILL, drill).expect("catalog tool"));
+    let opts = NcSimOptions { initial_position_known: true, tool_map: vec![(7, DRILL.into())], target: Some(Vec::new()), ..setup1() };
+    let parse = ParseOptions { dialect: Dialect::fanuc(), ..Default::default() };
+    let refused = |word: &str| {
+        let nc = format!("G21 G90 {word}\nT7 M6\nG0 X1. Y0 Z30.\nM30\n");
+        simulate_nc_text(&world, &nc, &parse, &opts).expect_err("a part-in-spindle program").to_string()
+    };
+    let own = refused("G54.1 P16");
+    assert!(own.contains("the program uses G54.1 P16, the work offset of table tool TURN-LEFT"), "{own}");
+    let other = refused("G54.1 P10");
+    assert!(other.contains("the program uses G54.1 P10") && other.contains("table stations (G54.1 P16)"), "{other}");
+    assert!(!other.contains("table tool") && !other.contains("give an origin"), "no origin can be given for it: {other}");
 }
 
 #[test]

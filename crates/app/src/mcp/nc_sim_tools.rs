@@ -47,7 +47,7 @@ fn schema() -> Value {
                     "items": { "type": "number", "minimum": -MAX_ABS_MM, "maximum": MAX_ABS_MM },
                     "description": "Actual initial tool tip [X, Y, Z] in millimetres, in the work frame of the first motion."
                 },
-                "work_origin_machine_mm": machine_point("Machine position [X, Y, Z] in millimetres of the zero of the setup's work offset (the offset the setup posts at, for example G54), as set on the control. It is for that offset only: each other offset stays unknown, and a program that uses one is refused unless the program states its zero (G10 L2). Needed by G53 moves (for example a G53 G0 Z0 retract), G28, G30 and a work offset change after motion. The machine travel check measures from the work zero, so it does not prove this value."),
+                "work_origin_machine_mm": machine_point("Machine position [X, Y, Z] in millimetres of the zero of the setup's work offset (the offset the setup posts at, for example G54), as set on the control. It is for that offset only: each other offset stays unknown, and a program that uses one is refused unless the program states its zero (G10 L2, for G54 to G59 only). Needed by G53 moves (for example a G53 G0 Z0 retract), G28, G30 and a work offset change after motion. The machine travel check measures from the work zero, so it does not prove this value."),
                 "g28_machine_mm": machine_point("Machine position [X, Y, Z] in millimetres of the G28 home, as set on the control. Needed by G28. The machine travel check does not prove this value."),
                 "g30_machine_mm": machine_point("Machine position [X, Y, Z] in millimetres of the G30 reference, as set on the control. Needed by G30. The machine travel check does not prove this value.")
         }),
@@ -109,23 +109,31 @@ fn references(args: &Map<String, Value>, wcs: Option<WorkOffset>) -> Result<Refe
     };
     if let Some(origin) = opt_position(args, ORIGIN_PARAM)? {
         let wcs = wcs.ok_or_else(|| {
-            format!("{ORIGIN_PARAM} cannot be placed: the setup posts at a work offset outside G54..G59")
+            format!("{ORIGIN_PARAM} cannot be placed: the setup posts at a work offset that this dialect does not have")
         })?;
-        refs.wcs_origins[wcs.index()] = Some(origin);
+        refs.set_origin(wcs, origin);
     }
     Ok(refs)
 }
 
-/// The setup's work offset (`G54`..`G59`), or `None` for an offset outside them.
-fn setup_offset(env: &Env, setup: Option<&str>) -> Option<WorkOffset> {
-    WorkOffset::ALL.get(crate::setup::wcs_slot(env.session.world(), setup)).copied()
+/// The setup's work offset in the words of `dialect` (`G54`..`G59`, then `G154 P1` or
+/// `G54.1 P1` on, #9044), or `None` for an offset that the dialect does not have. After `G59`
+/// the post of the setup gives the word: posts do not count alike (offset 16 is `G154 P10` on a
+/// Haas and `G54.1 P16` on a Tormach).
+fn setup_offset(env: &Env, setup: Option<&str>, dialect: &Dialect) -> Option<WorkOffset> {
+    let slot = crate::setup::wcs_slot(env.session.world(), setup);
+    let plain = WorkOffset::ALL.get(slot).copied();
+    let word = || WorkOffset::from_word(&crate::setup::wcs_name(env.session.world(), setup));
+    plain.or_else(|| word().filter(|o| dialect.extended_offsets.has(*o)))
 }
 
-/// The work offsets (`G54`..`G59`) that a refusal's code names.
+/// The work offsets that a refusal's code names (`G154 P2 after motion in G54`).
 fn offsets_named(code: &str) -> impl Iterator<Item = WorkOffset> + '_ {
-    code.split(|c: char| !c.is_ascii_alphanumeric())
-        .filter_map(|w| w.strip_prefix('G')?.parse::<u8>().ok())
-        .filter_map(|n| WorkOffset::ALL.into_iter().find(|o| o.g_code() == n))
+    let words: Vec<&str> = code.split_whitespace().collect();
+    (0..words.len()).filter_map(move |i| {
+        let pair = words.get(i..i + 2).and_then(|w| WorkOffset::from_word(&w.concat()));
+        pair.or_else(|| WorkOffset::from_word(words.get(i)?))
+    })
 }
 
 /// A parse refusal, naming the parameter that supplies a missing machine
@@ -141,13 +149,16 @@ fn parse_refusal(err: &GcodeError, wcs: Option<WorkOffset>) -> String {
         "G30" => (G30_PARAM, "the machine position of the G30 reference"),
         _ => {
             if let Some(other) = offsets_named(code).find(|o| Some(*o) != wcs) {
-                let ours = wcs.map_or_else(|| "an offset outside G54..G59".to_owned(), |w| format!("G{}", w.g_code()));
+                let ours = wcs.map_or_else(|| "an offset that this dialect does not have".to_owned(), |w| w.to_string());
+                // A program value of an extended offset is not read (G10 L20, #9044).
+                let program = if WorkOffset::ALL.contains(&other) {
+                    format!("state the zero of {other} in the program (G10 L2 P{}) or ", other.number())
+                } else {
+                    String::new()
+                };
                 return format!(
-                    "{refused}; the machine zero of G{} is unknown: {ORIGIN_PARAM} gives only the zero of the setup's work offset ({ours}); \
-                     state the zero of G{} in the program (G10 L2 P{}) or simulate under the setup that posts at it",
-                    other.g_code(),
-                    other.g_code(),
-                    other.number()
+                    "{refused}; the machine zero of {other} is unknown: {ORIGIN_PARAM} gives only the zero of the setup's work offset ({ours}); \
+                     {program}simulate under the setup that posts at it"
                 );
             }
             (ORIGIN_PARAM, "the machine position of the zero of the setup's work offset")
@@ -218,7 +229,7 @@ fn run(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let mut dialect = dialect(opt_str(args, "dialect")?)?;
     dialect.initial_position = initial_position(args)?;
     let setup = setup_or_active(env, args)?;
-    let wcs = setup_offset(env, setup.as_deref());
+    let wcs = setup_offset(env, setup.as_deref(), &dialect);
     let parse = ParseOptions {
         dialect,
         references: references(args, wcs)?,

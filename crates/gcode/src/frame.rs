@@ -61,7 +61,7 @@ impl<'a> Interpreter<'a> {
             let (Some(o_prev), Some(o_next)) = (self.frame_origin(prev), self.frame_origin(next)) else {
                 return Err(GcodeError::MissingReferencePosition {
                     line,
-                    code: format!("G{} after motion in G{}", next.g_code(), prev.g_code()),
+                    code: format!("{next} after motion in {prev}"),
                 });
             };
             let moved = Point3::new(
@@ -80,7 +80,7 @@ impl<'a> Interpreter<'a> {
         self.frame_origin(self.modal.work_offset)
             .ok_or_else(|| GcodeError::MissingReferencePosition {
                 line,
-                code: format!("{code} in G{}", self.modal.work_offset.g_code()),
+                code: format!("{code} in {}", self.modal.work_offset),
             })
     }
 

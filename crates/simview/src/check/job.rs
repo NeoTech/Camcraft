@@ -13,6 +13,7 @@ mod tools;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use camcraft_gcode::WorkOffset;
 use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::fixture_mesh::MeshedFixture;
 use camcraft_sim::sim_bundle::{load_bundle, SimBundle};
@@ -46,8 +47,7 @@ pub struct Shapes {
 pub struct Job {
     /// The path given to `--job`.
     name: String,
-    /// 1 = G54 .. 6 = G59.
-    offset: u8,
+    offset: WorkOffset,
     /// The work offset origin in the setup frame.
     origin: [f64; 3],
     /// The stock box, or why the stock is not judged.
@@ -108,16 +108,13 @@ pub fn load(job: &str, setup: Option<&str>) -> Result<Job, String> {
 }
 
 /// The one work offset of the job and its origin, on the setup's own axes.
-fn work_offset(bundle: &SimBundle) -> Result<(u8, [f64; 3]), String> {
+fn work_offset(bundle: &SimBundle) -> Result<(WorkOffset, [f64; 3]), String> {
     let mut frames = bundle.wcs_frames.iter();
     let (Some((word, frame)), None) = (frames.next(), frames.next()) else {
         return Err(format!("wcs_frames states {} work offsets, and a job holds one", bundle.wcs_frames.len()));
     };
-    let offset = ["G54", "G55", "G56", "G57", "G58", "G59"]
-        .iter()
-        .position(|g| g == word)
-        .and_then(|i| u8::try_from(i + 1).ok())
-        .ok_or_else(|| format!("wcs_frames names {word:?}: use G54 to G59"))?;
+    let offset = WorkOffset::from_word(word)
+        .ok_or_else(|| format!("wcs_frames names {word:?}: use G54 to G59, G154 P1 to P99 or G54.1 P1 to P300"))?;
     let axes = (frame.x_axis, frame.y_axis, frame.z_axis);
     if axes != (Some([1.0, 0.0, 0.0]), Some([0.0, 1.0, 0.0]), Some([0.0, 0.0, 1.0])) {
         return Err(format!("wcs_frames.{word}: the axes are not the setup's X, Y and Z"));
@@ -143,7 +140,7 @@ fn from_bundle(name: &str, dir: &Path) -> Result<Job, String> {
 
 impl Job {
     fn word(&self) -> String {
-        format!("G{}", 53 + u32::from(self.offset))
+        self.offset.to_string()
     }
 
     /// Refuse a program that writes a work offset or shifts the frame: the job's relation
@@ -169,8 +166,8 @@ impl Job {
                 && let Some(line) = s.lines.first()
             {
                 return Err(format!(
-                    "{name}: line {line}: the program uses G{}, and the job states {} only",
-                    53 + u32::from(s.offset),
+                    "{name}: line {line}: the program uses {}, and the job states {} only",
+                    s.offset,
                     self.word()
                 ));
             }

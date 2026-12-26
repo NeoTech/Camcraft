@@ -73,6 +73,9 @@ pub fn check_options(options: &ParseOptions) -> Result<(), GcodeError> {
     for (i, o) in r.wcs_origins.iter().enumerate() {
         point_option(&format!("references.wcs_origins[{i}]"), *o)?;
     }
+    for (offset, o) in &r.extended_origins {
+        point_option(&format!("references.extended_origins[{offset}]"), Some(*o))?;
+    }
     crate::passive_m::check_passive_m(options)
 }
 

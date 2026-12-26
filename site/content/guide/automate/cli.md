@@ -372,7 +372,8 @@ that tool. A move with the spindle stopped that runs within about two stock
 cells of material without a cut that the stock grid can show is named as not
 judged. `--wcs G54=x,y,z`
 gives the machine position of a work offset, one for each offset from G54
-to G59. A check that needs the machine position of an offset that no
+to G59. An extended offset is `--wcs G154P3=x,y,z` in the `haas` dialect and
+`--wcs G54.1P3=x,y,z` in the `fanuc` dialect. A check that needs the machine position of an offset that no
 `--wcs` gives is named as not judged. `--cell <mm>` sets the cell of the
 stock grid; without it the cell comes from the smallest tool.
 `--passive-m 10,11` (or `M10,M11`) names machine M codes that move no

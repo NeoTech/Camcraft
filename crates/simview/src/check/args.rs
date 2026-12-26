@@ -5,6 +5,8 @@
 
 use std::collections::BTreeMap;
 
+use camcraft_gcode::WorkOffset;
+
 pub const USAGE: &str = "\
 camcraft-sim check - judge a posted 3-axis G-code file (headless)
 
@@ -37,7 +39,8 @@ USAGE:
     --dialect  rs274, linuxcnc, fanuc, haas, tormach, grblhal, tinyg or carvera (overrides the post's)
     --machine  the machine file: travel limits and the machine model (its URDF model
                where the file states kinematics.default.urdf, else a generated one)
-    --wcs      the machine position of a work offset (one for each offset)
+    --wcs      the machine position of a work offset (one for each offset); an extended
+               offset is G154P3=x,y,z (Haas) or G54.1P3=x,y,z (FANUC)
     --fixture  a fixture box, in the frame of the stock
     --cell     the stock grid cell in mm (default: from the smallest tool)
     --start    the tool tip before the first move, in mm, in the frame of its work offset;
@@ -90,8 +93,8 @@ pub struct Args {
     /// x0, y0, z0, x1, y1, z1
     pub stock: [f64; 6],
     pub tools: BTreeMap<u32, ToolSpec>,
-    /// Offset number (1 = G54 .. 6 = G59) to its machine position.
-    pub wcs: BTreeMap<u8, [f64; 3]>,
+    /// Work offset to its machine position.
+    pub wcs: BTreeMap<WorkOffset, [f64; 3]>,
     pub fixtures: Vec<[f64; 6]>,
     pub cell: Option<f64>,
     /// The tool tip before the first move, in its work frame.
@@ -146,7 +149,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
             "--wcs" => {
                 let (n, at) = wcs(&value("--wcs")?)?;
                 if a.wcs.insert(n, at).is_some() {
-                    return Err(format!("--wcs states G{} two times", 53 + u32::from(n)));
+                    return Err(format!("--wcs states {n} two times"));
                 }
             }
             "--cell" => {
@@ -222,18 +225,11 @@ fn boxed(name: &str, s: &str) -> Result<[f64; 6], String> {
     Ok(b)
 }
 
-/// `G54=x,y,z`: the offset number (1..6) and its machine position.
-fn wcs(s: &str) -> Result<(u8, [f64; 3]), String> {
+/// `G54=x,y,z` or `G154 P3=x,y,z`: the work offset and its machine position.
+fn wcs(s: &str) -> Result<(WorkOffset, [f64; 3]), String> {
     let (word, at) = s.split_once('=').ok_or_else(|| format!("--wcs needs G54=x,y,z, not {s:?}"))?;
-    let n = match word.trim().to_ascii_uppercase().as_str() {
-        "G54" => 1,
-        "G55" => 2,
-        "G56" => 3,
-        "G57" => 4,
-        "G58" => 5,
-        "G59" => 6,
-        other => return Err(format!("--wcs names {other:?}: use G54 to G59")),
-    };
+    let n = WorkOffset::from_word(word)
+        .ok_or_else(|| format!("--wcs names {:?}: use G54 to G59, G154 P1 to P99 (Haas) or G54.1 P1 to P300 (FANUC)", word.trim()))?;
     let v = numbers("--wcs", at, ',', 3)?;
     Ok((n, [v[0], v[1], v[2]]))
 }

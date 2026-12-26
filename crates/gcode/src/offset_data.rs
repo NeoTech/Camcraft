@@ -16,6 +16,8 @@
 //! in an offset that no caller value or G10 states. A G10 never uses it as the
 //! old value, and [`crate::ParsedSection::work_origin`] never reports it.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use camcraft_geometry::geometry::Point3;
 
 use crate::block::DecodedBlock;
@@ -24,12 +26,12 @@ use crate::domain::check_point;
 use crate::interp::Interpreter;
 use crate::types::{DistanceMode, GcodeError, MotionMode, ReferencePositions, WorkOffset};
 
-/// The machine origins of `G54`..`G59`.
+/// The machine origins of the work offsets.
 pub(crate) struct WcsTable {
     /// The known origin of each offset: the caller's value, then each program G10.
-    known: [Option<Point3>; 6],
+    known: BTreeMap<WorkOffset, Point3>,
     /// A program G10 wrote the offset: the shared default does not apply to it.
-    written: [bool; 6],
+    written: BTreeSet<WorkOffset>,
     /// The shared default (`g53_origin`).
     default: Option<Point3>,
 }
@@ -37,13 +39,15 @@ pub(crate) struct WcsTable {
 impl WcsTable {
     /// The known origin of `wcs`, or `None`.
     pub(crate) fn known(&self, wcs: WorkOffset) -> Option<Point3> {
-        self.known[wcs.index()]
+        self.known.get(&wcs).copied()
     }
 }
 
-/// The work origins of `G54`..`G59` at program start: the caller's values.
+/// The work origins at program start: the caller's values.
 pub(crate) fn wcs_table(refs: &ReferencePositions) -> WcsTable {
-    WcsTable { known: refs.wcs_origins, written: [false; 6], default: refs.g53_origin }
+    let plain = WorkOffset::ALL.into_iter().zip(refs.wcs_origins).filter_map(|(w, o)| Some((w, o?)));
+    let extended = refs.extended_origins.iter().map(|(w, o)| (*w, *o));
+    WcsTable { known: plain.chain(extended).collect(), written: BTreeSet::new(), default: refs.g53_origin }
 }
 
 impl<'a> Interpreter<'a> {
@@ -56,8 +60,7 @@ impl<'a> Interpreter<'a> {
     /// origin, else the shared default if no program G10 wrote the offset.
     pub(crate) fn frame_origin(&self, wcs: WorkOffset) -> Option<Point3> {
         let t = &self.wcs_table;
-        let i = wcs.index();
-        t.known[i].or(if t.written[i] { None } else { t.default })
+        t.known(wcs).or(if t.written.contains(&wcs) { None } else { t.default })
     }
 
     /// Run one `G10` block. Only `L2` with `P1`..`P6` in `G90` is read.
@@ -123,7 +126,7 @@ impl<'a> Interpreter<'a> {
             let (Some(o_old), Some(o_new)) = (old, new) else {
                 return Err(GcodeError::MissingReferencePosition {
                     line,
-                    code: format!("G10 L2 P{} after motion in G{}", target.number(), target.g_code()),
+                    code: format!("G10 L2 P{} after motion in {target}", target.number()),
                 });
             };
             let moved = Point3::new(
@@ -133,8 +136,11 @@ impl<'a> Interpreter<'a> {
             );
             self.pos = check_point(line, "cursor in the new work origin", moved)?;
         }
-        self.wcs_table.known[target.index()] = new;
-        self.wcs_table.written[target.index()] = true;
+        match new {
+            Some(o) => self.wcs_table.known.insert(target, o),
+            None => self.wcs_table.known.remove(&target),
+        };
+        self.wcs_table.written.insert(target);
         Ok(())
     }
 }
@@ -160,14 +166,14 @@ pub(crate) fn offset_of_p(line: usize, p: f64) -> Result<WorkOffset, GcodeError>
         code: format!("G10 L2 P{p}"),
         reason: format!(
             "P{p} is outside the work offset table: P1 to P6 (G54 to G59) are read; \
-             the extended offsets (G54.1) and G59.1 to G59.3 are not read"
+             the extended offsets (G54.1, G154) and G59.1 to G59.3 are not written"
         ),
     })
 }
 
 fn not_read_reason(l: u32) -> String {
     let what = match l {
-        20 => "the extended work offsets (G54.1) are not read",
+        20 => "a program value of an extended work offset (G54.1, G154) is not read",
         1 | 10..=13 => "tool offset data is not read",
         _ => "this L value is not read",
     };
