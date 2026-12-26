@@ -1,5 +1,5 @@
 //! Issues rows and their buttons, each with the road that it walks: a button
-//! that opens another operation says that it drops the edits that are not applied; Show move in a view that
+//! that opens another operation applies the edits of this one; Show move in a view that
 //! does not draw the path; a chip load refusal beside an advisory finding;
 //! what the simulation leaves out; a dependency row for an operation that
 //! never generated.
@@ -246,27 +246,28 @@ fn an_undo_in_another_tab_leaves_the_page_of_this_tab_alone() {
     assert!((plunge_feed(&st.op_ui.params) - 123.0).abs() < 1e-9 && (before - 123.0).abs() > 1e-9);
 }
 
-/// A typed edit over an operation that was then undone is dropped: the page
-/// shows what is stored.
+/// A typed edit lands when its page is left, as a step of its own: the undo
+/// takes that edit back, and the page shows what is stored.
 #[test]
-fn a_typed_edit_is_dropped_after_an_undo_of_the_same_operation() {
+fn an_undo_after_a_page_was_left_takes_its_edit_back() {
     let mut shell = two_operations();
     let st = &mut shell.state;
-    let before = feed_of(st, "Contour1");
     apply_feed(st, 123.0);
     type_a_plunge_feed(st, 777.0);
     open(st, UiTarget::Stock);
+    st.drain_actions();
+    assert!((feed_of(st, "Contour1") - 777.0).abs() < 1e-9, "leaving applies the edit: {}", feed_of(st, "Contour1"));
     step(st, CommandKind::Undo);
     open(st, UiTarget::Operation("Contour1".into()));
-    assert!((plunge_feed(&st.op_ui.params) - before).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
-    assert!(!st.op_ui.typed(), "no edit is left on the page");
+    assert!((plunge_feed(&st.op_ui.params) - 123.0).abs() < 1e-9, "{}", plunge_feed(&st.op_ui.params));
+    assert!(!st.has_page_edits(), "no edit is left on the page");
 }
 
 /// The Issues row of a rest-pocket draft is about the page's own typing. A
 /// draft that mirrors an operation that has changed since (a command from
 /// outside, while a page that is not an operation page was open) gives none.
 #[test]
-fn an_old_rest_pocket_draft_gives_no_issues_row() {
+fn a_rest_pocket_row_is_there_as_long_as_the_page_holds_the_edit() {
     use camcraft_app::commands::CreateOperation;
     use camcraft_app::machining2d::{PocketStrategy, RestParams};
     use camcraft_app::operation::{OpType, SrcRef, seed_params};
@@ -294,20 +295,26 @@ fn an_old_rest_pocket_draft_gives_no_issues_row() {
         *stock_to_leave = 0.3;
     }
     step(st, CommandKind::EditOperationParams { name: "P1".into(), params });
-    assert!(!adaptive(st), "the draft is over an operation that changed");
+    // The document refuses this edit, so the page does not leave (`op_draft`),
+    // and its row stays with it; a page that did leave has no row.
+    let on_page = st.has_page_edits() && st.pane_target() == UiTarget::Operation("P1".into());
+    assert_eq!(adaptive(st), on_page, "{:?}, {}", st.pane_target(), *st.status);
 }
 
-/// A button in Issues that opens another operation drops the edits of this
-/// page that are not applied (as a tree click does), and the line says so.
+/// A button in Issues that opens another operation is a way off the page:
+/// the edits of this one are applied, and nothing is said without edits.
 #[test]
-fn a_button_that_opens_another_operation_says_that_it_drops_the_edits() {
+fn a_button_that_opens_another_operation_applies_the_edits_of_this_one() {
     let mut shell = two_operations();
     let st = &mut shell.state;
     type_a_plunge_feed(st, 777.0);
     crate::egui_app::issues_card::apply(st, Fix::Open("Contour1 Copy".into()));
-    assert_eq!(*st.status, "Contour1: the edits that were not applied are dropped");
+    st.sync_ops_ui();
+    st.drain_window_commands();
+    assert!((feed_of(st, "Contour1") - 777.0).abs() < 1e-9, "{}: {}", feed_of(st, "Contour1"), *st.status);
     let mut shell = two_operations();
     let st = &mut shell.state;
     crate::egui_app::issues_card::apply(st, Fix::Open("Contour1 Copy".into()));
-    assert!(!st.status.contains("dropped"), "nothing was typed: {}", st.status);
+    st.drain_window_commands();
+    assert!(!st.status.contains("applied"), "nothing was typed: {}", st.status);
 }

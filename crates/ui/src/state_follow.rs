@@ -5,12 +5,16 @@
 
 use crate::state::{CommandKind, State};
 
+#[path = "state_heights_follow.rs"]
+mod heights;
 #[path = "state_stock_follow.rs"]
 mod stock;
 
 /// What each follower saw at its last look.
 #[derive(Default)]
 pub(crate) struct Follow {
+    /// The work zeros: a fixed height keeps its place in the part.
+    zeros: heights::ZeroSeen,
     /// The proposed stocks: each is a block around the parts.
     proposals: stock::ProposalsSeen,
     /// A number field with the focus holds a value that is not in the
@@ -31,11 +35,36 @@ struct Caret {
 
 impl State {
     pub(crate) fn follow_the_document(&mut self) {
+        self.note_moved_zero();
+        self.say_applied_edits();
+        self.start_waiting_mode();
         self.follow_with_proposed_stock();
     }
 }
 
 impl State {
+    /// Run the queued commands. True when one of them waits for a number that
+    /// is still typed on the operation page: it stays first in the queue.
+    pub(crate) fn run_queue(&mut self) -> bool {
+        while let Some(action) = self.pending.pop_front() {
+            // A number that is still being typed is on the screen and not in
+            // the draft: let its field end first (a drawn frame), then run the
+            // command. Two drains without a draw hold both times. For a
+            // field of the page every command waits, so a new one needs no entry.
+            let waits = crate::op_draft::needs_the_page(&action, &self.op_ui.name).is_some()
+                || (self.op_page.typing_here && !crate::op_draft::leaves_the_caret(&action));
+            if self.op_page.typing && waits {
+                self.pending.push_front(action);
+                self.op_page.end_typing = true;
+                return true;
+            }
+            let Some(action) = self.hold_for_caret(action) else { continue };
+            let _span = crate::frame_cost::span("commands/run");
+            self.run(action);
+        }
+        false
+    }
+
     /// A Quit, Close or Activate that comes while a number field has the focus
     /// waits for the field to give its value up: the document is dirty, or not,
     /// only after the value landed. Gives the action back when it may run now.

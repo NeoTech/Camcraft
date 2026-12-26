@@ -54,8 +54,22 @@ pub struct ToolRow {
     pub holder: Option<RowHolder>,
     /// The document has a tool of this name.
     pub in_document: bool,
+    /// #7637: the document has this very tool. A tool of the user is compared
+    /// whole; a document row and a shipped tool go by the name.
+    pub same: bool,
+    /// Flow v2 slice 35: a tool of the user's own library file.
+    pub mine: bool,
     /// The row's text for the search, lowered.
     pub(crate) text: String,
+}
+
+impl ToolRow {
+    /// What a list page selects it by: its name, or "mine:<name>" (a tool of
+    /// the user can have the name of a shipped one).
+    #[must_use]
+    pub fn id(&self) -> String {
+        if self.mine { format!("mine:{}", self.name) } else { self.name.clone() }
+    }
 }
 
 /// The rows of a source with the rows that match the search.
@@ -87,8 +101,14 @@ pub struct ToolListCache {
     pub(crate) builds: ListBuilds,
     /// Flow v2 slice 34a: the list page as last built from the hits.
     pub(crate) shelf: crate::egui_app::tool_library_dialog::shelf_rows::Cache,
+    /// Flow v2 slice 35: the user's own tools as last read.
+    pub mine: crate::egui_app::tool_library_dialog::my_tools::Mine,
     /// Flow v2 slice 34b: the holder list as last built.
     pub(crate) holders: crate::egui_app::tool_library_dialog::holder_shelf::Cache,
+    /// A field of the window had the keyboard when it drew last, and the
+    /// commands that wait until it gave its number (`state_tool_door`).
+    pub(crate) typing: bool,
+    pub(crate) waiting: Vec<super::CommandKind>,
 }
 
 impl ToolListCache {

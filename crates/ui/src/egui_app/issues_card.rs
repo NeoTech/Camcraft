@@ -248,10 +248,6 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::Regenerate(name) => state.generate_operation(&name),
         // #6442: `draw` adds the field request, as it holds the context.
         Fix::ChooseTool(name) | Fix::Open(name) | Fix::Field(name, _) => {
-            // Another page opens: the edits of this one that are not applied are lost, and the line says so.
-            if state.op_ui.typed() && state.op_ui.name != name && !state.op_ui.name.is_empty() {
-                *state.status = format!("{}: the edits that were not applied are dropped", state.op_ui.name);
-            }
             actions::target(state, UiTarget::Operation(name.clone()));
             state.pending.push_back(CommandKind::Select(Some(name)));
         }

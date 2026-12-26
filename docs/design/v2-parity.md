@@ -160,9 +160,10 @@ Stock above Top of Part is planned: the levels start at the stock top (#7793,
 
 ## 2D Adaptive
 
-V2 plans closed, star-shaped pocket outlines of arcs without islands with
-the Spiral method, a helix entry and a finish lap (#7798); several outlines
-are planned one after the other (#7800). Each option that it
+V2 plans closed, star-shaped pocket outlines without islands with the
+Spiral method, a helix entry and a finish lap (#7798); several outlines
+are planned one after the other, and straight walls are finished by line
+moves (#7800). Each option that it
 does not plan is refused by name. Each gap issue names the parameters that it
 plans.
 
@@ -195,8 +196,10 @@ plans.
 Inputs of the job that are not fields: several outlines are planned, each
 whole in turn (#7800,
 `planner_compare_adaptive_outlines::v2_adaptive_of_two_outlines_cuts_each_whole_without_gouge_and_no_worse_than_the_old_planner`);
-straight walls, outlines that are not star-shaped and islands are refused
-(#7800), and a rotated WCS,
+straight walls are planned (#7800,
+`planner_compare_adaptive_walls::v2_adaptive_of_a_pocket_with_straight_walls_finishes_them_with_lines_and_is_no_worse_than_the_old_planner`);
+outlines that are not star-shaped and islands are refused (#7800), and a
+rotated WCS,
 compensation, Boundary, the other sources and the tool kinds (#7802). The
 old planner's fallback to offset rings is #7377.
 

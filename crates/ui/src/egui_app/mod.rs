@@ -95,9 +95,9 @@ mod app_icon;
 mod icons;
 mod op_icons;
 mod tool_icons;
-mod layout;
+pub(crate) mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
-mod load_field;
+mod load_field; mod unread_file;
 mod pass_start_row;
 pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
 mod finish3d_boundary_row;
@@ -175,14 +175,12 @@ mod tool_hole_kind_row;
 // #898: the tool editor's catalog rows (part number, vendor, ...).
 mod tool_catalog_rows;
 mod tool_settings;
-mod guided_tool;
 // #3930: a saved tool's Properties summary and its "Edit in tool library" door.
 mod tool_summary;
 // #2014: the tool Properties' label-left property grid and its groups.
 mod tool_settings_grid;
 // #3892: the tool library window (U1 of #3663).
 pub(crate) mod tool_library_dialog;
-pub(crate) use tool_library_dialog::assembly_group::{clamp_result, clamp_text};
 pub(crate) mod tool_preview;
 // #890: the tool editor's per-material cutting data.
 mod tool_cutting_rows;
@@ -247,7 +245,7 @@ pub(crate) use boundary::hints as boundary_hints;
 #[cfg(test)]
 pub(crate) use geo_page::{click_selects_hint, edge_hint};
 mod heights_page;
-mod heights_row;
+pub(crate) mod heights_row;
 mod holes_page;
 mod pockets_page;
 #[cfg(test)]
@@ -287,7 +285,7 @@ mod rest_adaptive_page;
 mod mill3d_page;
 mod multiaxis_page;
 mod multiaxis_deburr_page;
-mod op_page;
+pub(crate) mod op_page;
 // #144: macOS Cmd+Q / app-menu Quit routed through the guarded Quit.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod os_quit;

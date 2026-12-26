@@ -23,23 +23,25 @@ use crate::state::{CommandKind, State};
 
 use super::colorvision::text_inks;
 mod actions;
+pub(super) mod advanced; // ops proposal 3.1
 mod band;
+mod bodies;
 mod groups;
 mod header;
+pub(super) mod keys;
 mod menu;
 mod plan_b;
 mod summary;
+pub(crate) mod table;
 #[cfg(test)]
 pub(crate) use band::{Band, band as band_of};
-#[cfg(test)]
-pub(crate) use groups::GROUPS;
 #[cfg(test)]
 pub(crate) use menu::MENU_NAME;
 #[cfg(test)]
 pub(crate) use plan_b::{GONE, feeds_warn};
 #[cfg(test)]
-pub(crate) use summary::summary as group_summary;
-use super::layout::{button, group, list_row, small_button, status_banner_located};
+pub(crate) use table::{names_of, summary_of as group_summary};
+use super::layout::{button, group, list_row, status_banner_located};
 use super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
 use super::theme::Tokens;
 
@@ -76,8 +78,15 @@ pub(super) fn no_operation_page(ui: &mut Ui, state: &mut State) {
 }
 
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
+    let pane = ui.available_rect_before_wrap();
     state.sync_ops_ui();
     super::issues_card::refusal_field::pump(ui.ctx(), state, name); // #6442: a Show field click
+    keys::mark(ui.ctx(), state, name);
+    draw_page(ui, state, name, pal);
+    keys::note(ui, state, pane);
+}
+
+fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     // #7202: this page answers an open field search; a field that never
     // took the focus is named.
     if let Some(field) = super::layout::field_find::on_page(ui.ctx(), name) {
@@ -111,12 +120,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         // a check_row is 18 px - then sits under the bar and the bar
         // takes clicks meant for it. Stop the content short of that zone.
         super::layout::keep_scroll_gutter(ui, 120.0);
-        ui.horizontal(|ui| {
-            ui.heading(format!("Operation: {label}"));
-            if exists && small_button(ui, "Rename").clicked() {
-                state.rename_draft = Some((target.clone(), label.clone()));
-            }
-        });
+        menu::header(ui, state, &target, &label, live.as_ref(), pal);
         if let Some(op) = &live {
             list_row(ui, format!("Type: {}", op.params.kind()));
         }
@@ -221,7 +225,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
     });
     ui.set_max_width((out.inner_rect.width() - 12.0).max(120.0));
     let top = ui.cursor().min.y;
-    crate::frame_cost::time("ui/properties.op.actions", || actions::actions(ui, state, &target, live.as_ref(), exists, actions::Verbs::Legacy));
+    crate::frame_cost::time("ui/properties.op.actions", || actions::actions(ui, state, &target, live.as_ref()));
     super::layout::note_band(ui, BAND, ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
 }
 

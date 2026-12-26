@@ -4771,9 +4771,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     };
     match &frame {
         None => {
+            // #9000: the stock beside a region that is less than it (a Slot off the stock).
+            let outline = super::stock_top_law::outline(stock_region.as_ref(), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets));
             let ctx = VerifyContext {
                 region: &region,
                 stock: stock_region.as_ref(),
+                stock_outline: outline.as_ref(),
                 // Only the mesh-driven kinds' laws are depth-dependent;
                 // every other op verifies against its static region,
                 // untouched.
@@ -5281,9 +5284,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 .and_then(|t| slice::project(t, FOOTPRINT_SAMPLES).ok())
                 .filter(|r| !r.is_empty());
             let cap_stock = super::stock_top_law::tilted_solid(stock_local.as_deref(), stock_fidelity_known, || stock_aabb.map(|(lo, hi)| f.local_facets(crate::geometry::cube(lo, hi).facets.as_ref())));
+            // #9000: as upright, in the plane's frame.
+            let outline = super::stock_top_law::outline(stock_region_local.as_ref(), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref());
             let ctx_plane = VerifyContext {
                 region: &region,
                 stock: stock_region_local.as_ref(),
+                stock_outline: outline.as_ref(),
                 // The local facets: the path is local here, and
                 // the depth law reads the part in the same frame.
                 model: (depth_law == DepthLaw::Section).then_some(&m_gen.facets[..]),

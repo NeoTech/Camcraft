@@ -11,7 +11,7 @@ use super::super::operation_state::generate_shallow;
 use super::super::pane_fold::{H, make_stale, seeded};
 use super::super::structural::painted;
 use super::*;
-use crate::egui_app::op_tabs::SEC_FEEDS;
+use crate::egui_app::op_tabs::SEC_GEO;
 use camcraft_app::cl::MoveKind;
 use camcraft_app::schema::Toolpath;
 use camcraft_app::verify::Warning;
@@ -52,7 +52,7 @@ fn a_refused_path_leads_with_its_cause_and_offers_the_tool() {
     h.run_steps(5);
     let st = &h.state().state;
     assert!(matches!(st.pane_target(), crate::state::UiTarget::Operation(n) if n == "Contour1"));
-    assert_eq!(st.op_tab, SEC_FEEDS, "the group with the tool is open");
+    assert_eq!(st.op_tab, SEC_GEO, "the Tool row stands in the header, over the first group");
 }
 
 /// Review notes hold the post as well as the findings do. The row says so

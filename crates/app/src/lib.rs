@@ -149,6 +149,8 @@ pub mod nc_sim;
 pub mod program_entry;
 // #3012: pattern folders - linear and grid copies of member operations.
 pub mod pattern_folder;
+// #8984: one shown name for each row of the operation list.
+pub mod row_names;
 pub use camcraft_motion::plasma;
 // #1883: the waterjet profile and the 2D sheet kernel it shares.
 pub use camcraft_motion::{sheet, waterjet};
@@ -283,6 +285,8 @@ pub mod stock_turn;
 pub mod stock_view;
 // #4599 part c: the kept piece a transfer hands to the stage-2 setup.
 pub mod transfer_carry;
+/// Flow v2 slice 35: the user's own tool library file.
+pub mod my_tools;
 pub mod tool_library;
 pub mod tool_picker_inputs;
 pub mod tool_table;

@@ -21,6 +21,8 @@ use crate::operation_state::{OperationState, Word};
 mod generation_lifecycle;
 #[path = "contour_geo_summary.rs"]
 mod geo_summary;
+#[path = "contour_page_table.rs"]
+mod table;
 
 const KIND: camcraft_app::operation::OpType = camcraft_app::operation::OpType::Contour;
 
@@ -28,6 +30,8 @@ const KIND: camcraft_app::operation::OpType = camcraft_app::operation::OpType::C
 pub(super) fn contour() -> H {
     let mut h = seeded();
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    // Ops proposal 3.1: these tests read every row, the Advanced ones too.
+    crate::egui_app::op_page::advanced::open_all(&h.ctx);
     h.run_steps(3);
     h
 }
@@ -78,8 +82,11 @@ fn the_six_groups_have_titles_and_summaries() {
     let mut h = contour();
     fold_all(&mut h);
     let painted: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
-    for (sec, title) in op_page::GROUPS {
-        let node = h.get_by_label(title);
+    let groups = op_page::names_of(KIND);
+    assert_eq!(groups.len(), 6);
+    for (sec, group) in groups {
+        let title = group.title();
+        let node = h.get_by_label(group.name());
         let want = op_page::group_summary(&h.state().state, sec);
         assert!(!want.is_empty(), "{title} has a summary");
         let desc = node.accesskit_node().description().map(|d| d.to_string()).unwrap_or_default();
@@ -87,24 +94,6 @@ fn the_six_groups_have_titles_and_summaries() {
         assert!(painted.iter().any(|p| p == &title.to_uppercase()), "{title} is painted in capitals: {painted:?}");
         assert!(painted.iter().any(|p| want.starts_with(p.trim_end_matches('\u{2026}')) && !p.is_empty()), "{title}'s summary is painted: {painted:?}");
     }
-}
-
-#[test]
-fn delete_is_in_the_more_menu_and_is_one_undo_step() {
-    let mut h = contour();
-    assert!(h.query_by_label("Delete operation").is_none(), "no Delete before the menu opens");
-    let undo_before = h.state().state.history.done_len();
-    more_menu(&mut h);
-    h.get_by_label("Delete operation").click();
-    h.run_steps(3);
-    let st = &h.state().state;
-    assert!(model::find_by_name(&st.world, "Contour1").is_none(), "the operation is gone");
-    assert_eq!(st.history.done_len(), undo_before + 1, "one undo step");
-    h.state_mut().state.pending.push_back(CommandKind::Undo);
-    h.run_steps(3);
-    let st = &h.state().state;
-    let e = model::find_by_name(&st.world, "Contour1").expect("undo restores the operation");
-    assert!(model::has_toolpath(&st.world, &e), "and its path");
 }
 
 #[test]
@@ -387,11 +376,12 @@ fn the_action_band_has_generate_apply_close_and_apply_says_why_it_is_dark() {
 fn a_click_on_the_first_group_header_opens_it() {
     let mut h = shell_harness();
     h.run();
-    h.get_by_label("Tool and cutting data").click();
+    h.get_by_label("Tool group").click();
     h.run();
     let st = &h.state().state;
     assert!(st.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_FEEDS), "{:?}", pane_labels(&h));
-    assert!(h.query_by_role_and_label(Role::SpinButton, "Plunge feed").is_some(), "{:?}", pane_labels(&h));
+    // The plunge feed waits behind Advanced (ops proposal 3.1); the feed shows.
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Feed").is_some(), "{:?}", pane_labels(&h));
 }
 
 // #6441: the heights key's cached-path label.

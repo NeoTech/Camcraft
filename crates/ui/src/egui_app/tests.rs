@@ -198,7 +198,7 @@ mod page_layout_setup;
 mod pocket_climb;
 // #4601: Contour Feeds -> Climb milling through the kit checkbox.
 mod contour_climb;
-mod contour_page;
+mod contour_page; mod op_page_edits;
 mod page_layout_contour;
 // #7195: the Engrave page with its text form open.
 mod page_layout_engrave;
@@ -242,7 +242,7 @@ mod tool_library_indexable;
 mod tool_library_holders_ui;
 // #4338 (U12 of #3663): the holder search and the holder form.
 mod tool_library_holder_form;
-mod tool_library_holder_rail;
+mod tool_library_whole;
 // #4455: the holder form's largest diameter and an Apply with no edit.
 mod tool_library_holder_largest;
 // #4389: the Holders page's holder files.
@@ -388,7 +388,6 @@ mod tool_undercut;
 // #2397: the new-tool flow in Properties and the shape window it opens.
 mod tool_shape_window;
 mod tool_shape_size;
-mod guided_tool;
 // #441: the Theme ribbon door; the Stock page shows stock only.
 mod theme_door;
 mod recent_door;
@@ -1204,7 +1203,7 @@ fn drag_and_type_edit_the_same_staged_number() {
 /// `every_registry_kind_gets_its_tab_bar`.
 #[test]
 fn every_field_lives_on_exactly_one_section() {
-    let mut harness = shell_harness();
+    let mut harness = shell_harness(); crate::egui_app::op_page::advanced::open_all(&harness.ctx); // a row behind "Advanced" is on its tab too
     let all = super::op_tabs::SECTIONS;
     // Kind order == KindInfo::ALL table order == the ribbon's TYPES;
     // `retype` points at the app's retype law, which both doors run (#6882).
@@ -2302,21 +2301,12 @@ fn tool_settings_edit_live_and_the_shape_editor_follows_its_tool() {
         harness.state().state.tool_shape_editor.as_deref(),
         Some("EM-0600-4FL")
     );
-    assert!(library_window(&harness).query_by_label("Apply holder").is_some(), "the tool library window holds the holder library");
-    assert!(harness.query_all_by_label("Apply holder").count() == 1, "the shape window has none");
+    let holder = |n: &egui_kittest::Node<'_>| ["Holder gauge length", "Stick-out (tip to holder)"].iter().any(|l| n.query_by_label(l).is_some());
+    assert!(holder(&library_window(&harness)), "the tool library window holds the holder library");
     assert!(harness.query_all_by_label("Diameter").next().is_some(), "the settings stay in view");
     // Ghost law: deleting the tool from the library closes the shape window.
-    let pane_top = harness
-        .state()
-        .dock
-        .body_of(&Tab::Properties)
-        .map(|r| r.top())
-        .expect("the properties leaf");
-    harness
-        .get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete")
-        .find(|n| n.rect().center().y >= pane_top)
-        .expect("Tools page Delete button")
-        .click();
+    click_window_button(&mut harness, crate::egui_app::tool_library_dialog::item_actions::REMOVE);
+    harness.get_by_label("Delete EM-0600-4FL").click();
     harness.run();
     harness.run();
     assert!(
@@ -5301,7 +5291,7 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     click_viewport(&mut harness, p);
     let st = &harness.state().state;
     assert_eq!(st.status, "geometry selection updated for Deburr1");
-    harness.get_by_label("Set origin").click();
+    crate::origin_pick::arm(&mut harness.state_mut().state, "Setup"); harness.run_steps(2); harness.get_by_label("Set origin").click(); // the walk of 22 Dec: origin acts in an origin pick
     harness.run_steps(2);
     let st = &harness.state().state;
     let g54 = model::find_by_name(&st.world, "G54").expect("G54");

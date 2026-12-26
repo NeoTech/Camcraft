@@ -84,7 +84,10 @@ fn never_lands(h: &mut H, label: &str, window: bool, owner: &str, way: &str, go:
     type_in(h, label, window);
     go(h);
     h.run_steps(4);
-    assert!(status(h).contains(&format!("{owner}: {LEFT}")), "{way}, {label}: {}", status(h));
+    // An operation page takes the number before it is left (`op_draft`): it
+    // lands where it was typed. Each other page says that it was dropped.
+    let said = [format!("{owner}: {LEFT}"), format!("{owner}: 1 edit applied")];
+    assert!(said.iter().any(|w| status(h).contains(w)), "{way}, {label}: {}", status(h));
     press(h, egui::pos2(3.0, 1397.0));
     let on: Vec<_> = fields(h, window).into_iter().filter(|(.., v)| v.contains(TYPED)).collect();
     assert!(on.is_empty(), "{way}, {label}: the number is on {on:?}");
@@ -179,6 +182,26 @@ fn a_number_typed_for_a_setup_never_lands_in_the_next_one() {
         setup_two(h);
         target(h, UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     });
+}
+
+/// Close by a screen reader or an agent ends no field: a number that is still
+/// typed is not applied, and it is said. One that was ended is the stock's.
+#[test]
+fn a_number_that_is_typed_when_the_stock_page_closes_is_said() {
+    for ended in [false, true] {
+        let mut h = setups();
+        target(&mut h, UiTarget::Stock);
+        type_in(&mut h, "Add sides", false);
+        if ended {
+            h.key_press(egui::Key::Enter);
+            h.run_steps(3);
+        }
+        h.state_mut().state.close_property_editor();
+        h.run_steps(4);
+        assert_eq!(status(&h).contains(&format!("Stock: {LEFT}")), !ended, "{}", status(&h));
+        target(&mut h, UiTarget::Stock);
+        assert_eq!(fields(&h, false).iter().any(|(.., v)| v.contains(TYPED)), ended, "the page opens on the stock as it is");
+    }
 }
 
 /// Open puts a document in the blank tab: the same tab, another document.

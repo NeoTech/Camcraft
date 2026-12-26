@@ -14,10 +14,10 @@ use super::super::tool_library_assembly::{body, holder, open_body, pick, referen
 use super::super::tool_library_components::{A, INSERT, done, lib_dir, shell, shop};
 use super::super::tool_library_editor::{H, click_window_button, two_tools};
 use super::super::*;
-use super::{TOOL, asking, keep_editing, open_tool};
+use super::{TOOL, open_tool};
 use crate::egui_app::tool_library_dialog::frame::APPLY;
 use crate::egui_app::tool_library_dialog::stack;
-use crate::state::{CommandKind, ComponentAction, LibraryPage, StackDraft, ToolEditorTab};
+use crate::state::{CommandKind, ComponentAction, LibraryPage, StackDraft};
 
 fn landed(h: &H, name: &str) -> Option<camcraft_app::schema::ToolBody> {
     let st = &h.state().state;
@@ -181,33 +181,11 @@ fn a_door_from_the_holders_page_shows_the_tools_page() {
     h.state_mut().state.open_holder_in_library(Some("BT30 ER20"));
     h.run_steps(3);
     assert_eq!(page(&h), Some(LibraryPage::Holders));
-    crate::egui_app::tool_library_dialog::leave_prompt::open_tool(&mut h.state_mut().state, &other);
+    crate::egui_app::tool_library_dialog::leave::open_tool(&mut h.state_mut().state, &other);
     h.run_steps(3);
-    assert_eq!(page(&h), Some(LibraryPage::Tools), "the question shows over the Tools page");
-    assert!(asking(&h), "another tool asks while the holder is not applied");
-    keep_editing(&mut h);
     assert_eq!(page(&h), Some(LibraryPage::Tools));
-    assert_eq!(open_tool(&h).as_deref(), Some(TOOL), "Keep editing stays on {TOOL}");
-    assert_eq!(holder(&mut h).library.as_deref(), Some("BT30 ER20"), "the pick is kept");
-}
-
-/// NIT-3: Properties' door to another tool, while it asks, moves neither
-/// the tab nor the focus of the tool that stays open.
-#[test]
-fn a_door_that_asks_leaves_the_open_tab_alone() {
-    let mut h = window();
-    let (a, b) = two_tools(&mut h);
-    let other = if a == TOOL { b } else { a };
-    pick(&mut h, "BT30 ER20");
-    if let Some(e) = h.state_mut().state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
-        e.face.tab = ToolEditorTab::Recipes;
-    }
-    h.run_steps(2);
-    crate::egui_app::tool_summary::open_numbers(&mut h.state_mut().state, &other, Some("Diameter"));
-    h.run_steps(3);
-    assert!(asking(&h), "another tool asks while the holder is not applied");
-    let face = h.state().state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).map(|e| (e.face.tab, e.focus));
-    assert_eq!(face, Some((ToolEditorTab::Recipes, None)), "the open tool keeps its tab and focus");
+    assert_eq!(open_tool(&h), Some(other));
+    assert_eq!(reference(&h, TOOL), Some(super::bt30()));
 }
 
 fn open_in(h: &mut H) {

@@ -355,6 +355,8 @@ mod ramp_limit;
 mod upright;
 // The body length an upright ball reaches through (finish envelope, `scan_reach`).
 mod upright_reach;
+// #9000: law (c5), open stock under a band wider than the cutter.
+mod wide_reach;
 mod workholding;
 mod corner_relief;
 

@@ -10,6 +10,9 @@ use std::hash::Hasher;
 use super::super::types::{BoundaryMode, OpParams, SrcRef};
 use crate::schema::Operation;
 
+#[path = "stamp_9057.rs"]
+mod stamp_9057;
+
 /// Write the salts that `op` takes; one of the three switches off is the
 /// stamp of a project saved before that fix (the test seams; #8397 has its
 /// own, below).
@@ -48,6 +51,7 @@ pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063:
     if matches!(op.params, OpParams::Contour { .. }) && !a.do_not_touch.is_empty() && !skip_8499() {
         h.write(b"camcraft-contour-open-do-not-touch-stepdown-8499");
     }
+    stamp_9057::write(op, h); // #9057: a Keep down contour beside an item
     if tabs_beside_an_item(op) {
         h.write(b"camcraft-contour-tabs-beside-item-8472");
     }

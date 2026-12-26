@@ -95,6 +95,21 @@ fn show_field_opens_the_operation_at_the_side_row_and_writes_nothing() {
     assert!(camcraft_app::operation::failure_of(w, &e).is_some(), "the record stays until the inputs change");
 }
 
+/// The row that the click opens has the mark; a change of the document takes
+/// the mark away.
+#[test]
+fn show_field_marks_the_side_row_until_the_document_changes() {
+    use crate::egui_app::layout::field_mark;
+    let mut h = refused(field_error());
+    open_card(&mut h);
+    let _ = field_mark::drawn();
+    assert_eq!(click_show_field(&mut h), 1);
+    assert_eq!((field_mark::count(&h.ctx), field_mark::drawn()), (1, Some("Side")));
+    h.state_mut().state.doc_version += 1;
+    h.run_steps(3);
+    assert_eq!(field_mark::count(&h.ctx), 0, "the mark goes with the document's revision");
+}
+
 /// A folded Properties pane opens, and the row still takes the request.
 #[test]
 fn show_field_opens_a_folded_properties_pane() {

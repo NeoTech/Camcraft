@@ -5,17 +5,36 @@
 //! Provenance: our own glue over the SolidCraft kit's `CardSurface` and
 //! button (flow v2 design 2.1); no HSMWorks material involved.
 
-use egui::{ScrollArea, Ui, Vec2};
+use egui::{Id, ScrollArea, Ui, Vec2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::CardSurface;
 
 use super::list::{ADD, REMOVE};
 use crate::egui_app::layout::button;
 
+/// [`detail`] of the page of one item, `of`: another item starts at the top.
+/// The scroll has one place in egui's memory, not one for each name.
+pub(crate) fn page_of(ui: &mut Ui, salt: &str, of: &str, content: impl FnOnce(&mut Ui)) {
+    let last = Id::unique("library-page-of").with(salt);
+    let same = ui.data_mut(|d| {
+        let was = d.get_temp_mut_or_default::<String>(last);
+        let same = was == of;
+        if !same {
+            of.clone_into(was);
+        }
+        same
+    });
+    card(ui, salt, None, !same, content);
+}
+
 /// The detail card in the room `ui` has. `star`: the selected entry's mark
 /// (`None` with nothing selected: no button). `salt` names the scroll.
 /// Returns whether the star button was clicked.
 pub(crate) fn detail(ui: &mut Ui, salt: &str, star: Option<bool>, content: impl FnOnce(&mut Ui)) -> bool {
+    card(ui, salt, star, false, content)
+}
+
+fn card(ui: &mut Ui, salt: &str, star: Option<bool>, top: bool, content: impl FnOnce(&mut Ui)) -> bool {
     let t = Tokens::get();
     let room = ui.available_size();
     let pad = t.space_16;
@@ -28,7 +47,9 @@ pub(crate) fn detail(ui: &mut Ui, salt: &str, star: Option<bool>, content: impl 
         if let Some(on) = star {
             clicked = button(ui, if on { REMOVE } else { ADD }).clicked();
         }
-        ScrollArea::vertical().id_salt(salt).max_height((inner.y - spare).max(0.0)).auto_shrink([false, false]).show(ui, content);
+        let area = ScrollArea::vertical().id_salt(salt).max_height((inner.y - spare).max(0.0)).auto_shrink([false, false]);
+        let area = if top { area.vertical_scroll_offset(0.0) } else { area };
+        area.show(ui, content);
     });
     clicked
 }

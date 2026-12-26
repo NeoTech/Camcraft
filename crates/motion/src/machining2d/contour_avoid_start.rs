@@ -187,6 +187,11 @@ pub(super) fn transition_link_is_deep(b: &PathBuilder, eng: &Engage, c: &RingCut
         return false;
     };
     let (helix, link) = moves.split_at(last + 1);
+    // #8870: a helix that cut its link on the way down read it deep itself.
+    let cut = |m: &Move| m.kind == MoveKind::Feed && m.arc.is_none() && m.from.z == m.to.z && m.to.z > c.z;
+    if helix.iter().skip(from).any(cut) {
+        return true;
+    }
     let mut opened = Opened::default();
     opened.read(helix);
     let feeds: Vec<Vec<Point2>> = link.iter().filter(|m| m.kind != MoveKind::Rapid).map(polyline).collect();

@@ -11,6 +11,7 @@
 //! material.
 
 use camcraft_app::model;
+use camcraft_app::machining2d::GenError;
 use camcraft_app::operation::{self, OpType};
 use camcraft_app::schema::Operation;
 use camcraft_app::world::{Entity, EntityViewGet, World};
@@ -19,14 +20,27 @@ use egui::{Context, Id};
 use super::causes::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
 
 use crate::actions;
-use crate::egui_app::layout::field_find;
-use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, has_section};
+use crate::egui_app::layout::{field_find, field_mark};
+use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key
 /// is the row's label on the page.
 const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO), ("Side", OpType::Contour, SEC_GEO)];
+
+/// The kinds whose generators name a height or the stepdown, and whose Heights
+/// section has its row. A new pair needs a row in `every_named_height_has_its_row`.
+const HEIGHT_FIELDS: &[(&str, &[OpType])] = &[
+    (GenError::CLEARANCE_FIELD, &[OpType::Face, OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
+    (GenError::RETRACT_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
+    (GenError::BOTTOM_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Circular]),
+    (GenError::STEPDOWN_FIELD, &[OpType::Face]),
+    (field_mark::TOP, &[OpType::Face]),
+];
+
+/// What the Face generator calls its first cut level.
+const FACE_TOP: &str = "Top Z (first cut level)";
 
 /// Frames a click waits for its operation's page (the selection lands and
 /// the page draws in the next frames). An older want is dropped.
@@ -35,15 +49,18 @@ const FRESH_FRAMES: u64 = 10;
 /// The row to find and its section, for the stored `key` of an operation
 /// of `kind`; `None` when this kind's page has no such row.
 fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
-    let on = |key: &'static str, section: usize| has_section(kind, section).then_some((key, section));
+    let key = if key == FACE_TOP { field_mark::TOP } else { key };
     match key {
-        // Each kind that mounts a tool has its Tool row in Feeds, and each
-        // kind has a Heights section.
-        TOOL_FIELD => kind.info().mounts_tool().then(|| on(TOOL_FIELD, SEC_FEEDS)).flatten(),
-        CLEARANCE_FIELD => on(CLEARANCE_FIELD, SEC_HEIGHTS),
-        STEPDOWN_FIELD => STEPDOWN_KINDS.contains(&kind).then_some((STEPDOWN_FIELD, SEC_HEIGHTS)),
-        _ => FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)),
+        // The Tool row stands in the page's header, over each section; a kind
+        // that mounts a tool has it.
+        TOOL_FIELD => return kind.info().mounts_tool().then_some((TOOL_FIELD, SEC_GEO)),
+        // A Rotary Offset has a clearance radius and a wire cut has none.
+        CLEARANCE_FIELD if !matches!(kind, OpType::RotaryOffset | OpType::WireContour) => return Some((CLEARANCE_FIELD, SEC_HEIGHTS)),
+        STEPDOWN_FIELD if STEPDOWN_KINDS.contains(&kind) => return Some((STEPDOWN_FIELD, SEC_HEIGHTS)),
+        _ => {}
     }
+    let height = HEIGHT_FIELDS.iter().find(|(k, kinds)| *k == key && kinds.contains(&kind)).map(|&(k, _)| (k, SEC_HEIGHTS));
+    height.or_else(|| FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)))
 }
 
 /// The kinds whose Heights section draws a "Stepdown" row.
@@ -113,9 +130,11 @@ pub(crate) fn open(state: &mut State, ctx: &Context, name: &str, key_name: &str)
 
 /// Called by the operation page of `page_op` before it draws its groups:
 /// a waiting click for that operation, with the draft of that operation
-/// loaded, opens the group of the field and asks for its row. A click for
+/// loaded, opens the group of the field, asks for its row and marks it
+/// (`layout::field_mark`). A click for
 /// another operation waits; a stale one is dropped. No want: no work.
 pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
+    field_mark::on_page(ctx, page_op, state.doc_version);
     let Some(want) = ctx.data_mut(|d| d.get_temp::<Want>(key())) else { return };
     if ctx.cumulative_frame_nr().saturating_sub(want.frame) > FRESH_FRAMES {
         ctx.data_mut(|d| d.remove::<Want>(key()));
@@ -131,6 +150,17 @@ pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
     let kind = state.op_ui.params.kind();
     state.op_groups.show_only(kind, want.section);
     field_find::request_row(ctx, want.label, page_op);
+    field_mark::set(ctx, page_op, want.label, want.section, state.doc_version);
+}
+
+/// Wait for the page of `op`, of `kind`, as a click on a refusal that names
+/// `key` does; the label of its row. For the table of rows.
+#[cfg(test)]
+pub(crate) fn want(ctx: &Context, op: &str, kind: OpType, key_name: &str) -> Option<&'static str> {
+    let (label, section) = find(kind, key_name)?;
+    let want = Want { op: op.to_owned(), label, section, frame: ctx.cumulative_frame_nr() };
+    ctx.data_mut(|d| d.insert_temp(key(), want));
+    Some(label)
 }
 
 /// The number of waiting clicks (0 or 1); for the leak pin.
@@ -149,6 +179,7 @@ mod tests {
         assert_eq!(find(OpType::Contour, "Side"), Some(("Side", SEC_GEO)));
         assert_eq!(find(OpType::Pocket, "Side"), None, "another kind");
         assert_eq!(find(OpType::Chamfer2D, "Stepdown"), None, "another key");
+        assert_eq!(find(OpType::Slot, "Retract Z"), None, "a Slot has no retract row");
     }
 
     fn pass(ctx: &Context) {

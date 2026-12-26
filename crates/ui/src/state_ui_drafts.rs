@@ -223,16 +223,18 @@ pub struct OpUi {
     /// The Boundary group's draft (M11.5): rides the same Apply as the
     /// parameters, one undo unit.
     pub area: AreaControls,
+    /// The coolant and the operation's own spindle speed ride the same Apply.
+    pub coolant: operation::CoolantMode,
+    pub spindle_rpm: Option<f64>,
+    /// The operation as the draft last read it: what differs from it is an
+    /// edit of the user (`op_draft`).
+    pub base: Option<Box<crate::op_draft::Fields>>,
+    /// The entity that the draft was read from.
+    pub entity: Option<camcraft_app::world::Entity>,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
     /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
     pub picks: crate::op_picks::OpPicks,
-    /// What the page mirrored from the stored operation (`from_op`): the
-    /// values that the draft was typed over. The draft is the user's own
-    /// typing only where it differs from these, never where it differs from
-    /// the document as it is now (that may have moved while the page was
-    /// not open).
-    pub mirrored: (OpParams, AreaControls),
 }
 
 impl Default for OpUi {
@@ -244,9 +246,12 @@ impl Default for OpUi {
             src_name: String::new(),
             geo: Vec::new(),
             area: AreaControls::default(),
+            coolant: Default::default(),
+            spindle_rpm: None,
+            base: None,
+            entity: None,
             start_exit_pick: None,
             picks: Default::default(),
-            mirrored: (operation::seed_params(operation::OpType::Face.ordinal()), AreaControls::default()),
             // #6887: the draft is the app seed itself, never a copy of it.
             // The hand-kept facing literal that stood here drifted from
             // `operation::seed_params` every time the seed moved, and the
@@ -281,32 +286,44 @@ impl OpUi {
             geo,
             params: op.params.clone(),
             area: op.area.clone(),
+            coolant: op.coolant,
+            spindle_rpm: op.spindle_rpm,
+            base: Some(Box::new(crate::op_draft::Fields::of(op))),
+            entity: None,
             start_exit_pick: None,
             picks: Default::default(),
-            mirrored: (op.params.clone(), op.area.clone()),
         }
     }
 
-    /// The page holds typing that is not applied: the draft differs from
-    /// the values that it mirrored.
-    #[must_use]
-    pub fn typed(&self) -> bool {
-        self.params != self.mirrored.0 || self.area != self.mirrored.1
+    /// The parameters of a command that the page queued itself: they are the
+    /// document's next ones, not an edit to apply on top of it.
+    pub(crate) fn queued_params(&mut self, params: OpParams) {
+        if let Some(base) = self.base.as_deref_mut() {
+            base.params = params.clone();
+        }
+        self.params = params;
     }
 
-    /// The draft is still over this stored operation: the page mirrored
-    /// exactly these values. A draft over an operation that has changed
-    /// since is old, and says nothing about what the user wants.
-    #[must_use]
-    pub fn over(&self, op: &OperationDef) -> bool {
-        self.mirrored.0 == op.params && self.mirrored.1 == op.area
+    /// The draft was read from the operation as it is stored now. A draft over
+    /// an operation that changed since is old: it is not what Apply would send.
+    pub(crate) fn over(&self, op: &OperationDef) -> bool {
+        self.base.as_deref().is_some_and(|base| *base == crate::op_draft::Fields::of(op))
     }
 
-    /// The user's typing over this stored operation: what a click on
-    /// Apply or Generate has to carry.
-    #[must_use]
-    pub fn edits_over(&self, op: &OperationDef) -> bool {
-        self.over(op) && self.typed()
+    /// Take the edited fields; `base` stays the operation as it stands.
+    pub(crate) fn take_fields(&mut self, fields: crate::op_draft::Fields) {
+        let crate::op_draft::Fields { tool, src, params, area, coolant, spindle_rpm } = fields;
+        self.tool = tool;
+        self.set_src(&src);
+        (self.params, self.area, self.coolant, self.spindle_rpm) = (params, area, coolant, spindle_rpm);
+    }
+
+    fn set_src(&mut self, src: &SrcRef) {
+        (self.src_kind, self.src_name, self.geo) = match src {
+            SrcRef::Stock => (0, String::new(), Vec::new()),
+            SrcRef::Entity(n) => (1, n.clone(), Vec::new()),
+            SrcRef::Selection(items) => (2, String::new(), items.clone()),
+        };
     }
 
     /// The source the drafts describe, for the queue.

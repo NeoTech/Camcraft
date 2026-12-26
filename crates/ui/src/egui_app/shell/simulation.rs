@@ -92,7 +92,9 @@ pub(crate) fn sim_script(state: &State) -> camcraft_app::sim::Script {
     let tr = sim::Traverse::from_machine(&posting::machine_value(&state.world));
     let paths: Vec<(String, camcraft_app::cl::Toolpath)> = setup::operation_order(&state.world)
         .into_iter()
-        .filter(|(_, e)| !camcraft_app::active_program::is_suppressed(&state.world, e))
+        // No suppressed operation and no path of older numbers is played: the
+        // timeline is what the program would post (`left_out_of_modes` names the rest).
+        .filter(|(_, e)| !camcraft_app::active_program::is_suppressed(&state.world, e) && camcraft_app::operation::status_of(&state.world, e) == camcraft_app::operation::OpStatus::Ok)
         .filter_map(|(n, e)| model::toolpath_of(&state.world, &e).map(|tp| (n, tp.path)))
         .collect();
     let mut sc = sim::script(paths.iter().map(|(n, t)| (n.as_str(), t)), &tr);

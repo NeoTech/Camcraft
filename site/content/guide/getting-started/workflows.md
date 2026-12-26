@@ -26,7 +26,7 @@ describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work 
    page and click **Use this stock**, or change it: with **Around the
    model** the block follows the part, and **Add top** gives the extra
    material you want faced off. A value applies when you leave its field.
-2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
+2. Make a flat or face mill under **Tools** > **New...** > **New tool…**, larger than the
    pass width you want.
 3. Add **Face** on the **2D** tab. It cuts from the stock top down to the
    top of the part, in steps. To change this, use **Cut Z** and, under
