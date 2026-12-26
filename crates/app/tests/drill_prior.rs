@@ -33,6 +33,8 @@ mod low_hop_stack_8959;
 
 #[path = "drill_prior/slot_stack_9000.rs"]
 mod slot_stack_9000;
+#[path = "drill_prior/declared_over_9073.rs"]
+mod declared_over_9073;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
