@@ -1,13 +1,13 @@
 //! Subtract earlier wire cuts from a section's stock and from
-//! `part.union(stock)` (#8360, #8510).
+//! `part.union(stock)` (or `part` when no stock is stated) (#8360, #8510).
 //!
-//! Each earlier cut's swept kerf (and for a closed cut, every enclosed
-//! piece and loose scrap wholly inside the kerf's convex hull) is
-//! removed from `s.stock` and from `s.material` (initialized from
-//! `part.union(stock)`). Because the subtraction is per-region rather
-//! than a single boolean per height, an earlier cut at one X/Y location
-//! removes the part only where it actually cut; an untouched body at
-//! another location keeps `main`'s material and findings.
+//! For `s.stock`, `cut_stock` removes each earlier cut's swept kerf and,
+//! for a closed cut, every enclosed piece and loose scrap wholly inside
+//! the kerf's convex hull (preserving `#8360`'s split-plate refusal and
+//! `#8968`). For `s.material`, `cut_material` removes only what each
+//! earlier cut's swept kerf takes and what its closed outline encloses
+//! (positive-area outer loops of the kerf, never its convex hull), so a
+//! piece in a concave notch or an untouched separate block stays intact.
 //!
 //! Provenance: polygon booleans over `geo2d` (clipper2) and the slug
 //! law helpers of `super::slug`. Our own code.
@@ -30,6 +30,49 @@ pub struct PriorCut<'a> {
     pub z_span: (f64, f64),
 }
 
+fn prior_kerf(z: f64, prior: &PriorCut<'_>) -> Result<(bool, Region), String> {
+    if !(prior.kerf_offset.is_finite() && prior.kerf_offset > 0.0) {
+        return Err(format!("earlier wire cut '{}' has kerf offset {} (not a positive number)", prior.name, prior.kerf_offset));
+    }
+    let wire = kerf::polyline(prior.path, prior.taper).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
+    let open = matches!(prior.side, CutSide::Open | CutSide::Centre);
+    let passes = if open {
+        passes::split_open(&wire, prior.kerf_offset, prior.skim_offsets)
+    } else {
+        passes::split(&wire.pts, prior.kerf_offset, prior.skim_offsets)
+    }
+    .map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
+    let kerf = kerf_of(&wire, &passes, z).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
+    Ok((open, kerf))
+}
+
+/// Remove only what `prior`'s swept kerf takes and, for a closed cut,
+/// what its filled outline encloses (positive-area outer loops of the
+/// kerf, never its convex hull) (#8510). Untouched pieces inside a
+/// concave notch or at another location stay intact, and splitting a
+/// multi-region union never triggers the split-plate refusal.
+fn cut_material(material: &Region, z: f64, prior: &PriorCut<'_>) -> Result<Region, String> {
+    if material.is_empty() || z < prior.z_span.0 - 1e-6 || z > prior.z_span.1 + 1e-6 {
+        return Ok(material.clone());
+    }
+    let (open, kerf) = prior_kerf(z, prior)?;
+    let e = |e: crate::geo2d::GeoError| e.to_string();
+    let after = if open {
+        material.difference(&kerf).map_err(e)?
+    } else {
+        let fill = Region::new(kerf.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(e)?;
+        material.difference(&kerf).map_err(e)?.difference(&fill).map_err(e)?
+    };
+    let mut it = components(&after)?.into_iter().filter(|p| p.area() > SLUG_AREA_TOL);
+    let Some(mut acc) = it.next() else {
+        return Ok(Region::empty());
+    };
+    for p in it {
+        acc = acc.union(&p).map_err(e)?;
+    }
+    Ok(acc)
+}
+
 /// Remove the material cut away by an earlier wire operation `prior`
 /// from `stock` at height `z` (#8360): its swept kerf across all
 /// passes, and for a closed cut every enclosed piece (and any loose
@@ -50,18 +93,7 @@ pub fn cut_stock(
     if stock.is_empty() || z < prior.z_span.0 - 1e-6 || z > prior.z_span.1 + 1e-6 {
         return Ok(stock.clone());
     }
-    if !(prior.kerf_offset.is_finite() && prior.kerf_offset > 0.0) {
-        return Err(format!("earlier wire cut '{}' has kerf offset {} (not a positive number)", prior.name, prior.kerf_offset));
-    }
-    let wire = kerf::polyline(prior.path, prior.taper).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
-    let open = matches!(prior.side, CutSide::Open | CutSide::Centre);
-    let passes = if open {
-        passes::split_open(&wire, prior.kerf_offset, prior.skim_offsets)
-    } else {
-        passes::split(&wire.pts, prior.kerf_offset, prior.skim_offsets)
-    }
-    .map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
-    let kerf = kerf_of(&wire, &passes, z).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
+    let (open, kerf) = prior_kerf(z, prior)?;
     let hull = if open {
         None
     } else {
@@ -101,24 +133,28 @@ pub fn cut_stock(
 }
 
 /// Apply every earlier wire cut in `priors` to each section's `stock`
-/// and to `part.union(stock)` (#8360, #8510). Storing the cut union in
-/// `s.material` removes part material only where an earlier cut
-/// actually removed it, leaving untouched regions at the same height
-/// intact.
+/// (when present) and to `part.union(stock)` (or `part` when no stock
+/// is stated) (#8360, #8510). Storing the cut material in `s.material`
+/// removes only what each earlier cut's kerf and closed outline take,
+/// leaving untouched regions at the same height intact.
 ///
 /// # Errors
-/// Any error returned by [`cut_stock`] on `s.stock` or on the union.
+/// Any error returned by [`cut_stock`] on `s.stock` or `cut_material`
+/// on the section material.
 pub fn cut_sections(sections: &mut [WireSection], priors: &[PriorCut<'_>], closed_follower: bool) -> Result<(), String> {
     if priors.is_empty() {
         return Ok(());
     }
     for s in sections.iter_mut() {
-        let Some(st) = s.stock.as_mut() else { continue };
-        let mut mat = s.part.union(st).map_err(|e| e.to_string())?;
+        let mut mat = match s.stock.as_ref() {
+            Some(st) => s.part.union(st).map_err(|e| e.to_string())?,
+            None => s.part.clone(),
+        };
         for prior in priors {
-            let next_st = cut_stock(st, s.z, prior, closed_follower)?;
-            mat = cut_stock(&mat, s.z, prior, false)?;
-            *st = next_st;
+            if let Some(st) = s.stock.as_mut() {
+                *st = cut_stock(st, s.z, prior, closed_follower)?;
+            }
+            mat = cut_material(&mat, s.z, prior)?;
         }
         s.material = Some(mat);
     }

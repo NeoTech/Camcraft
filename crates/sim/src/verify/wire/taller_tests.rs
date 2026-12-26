@@ -150,3 +150,117 @@ fn stepped_stock_prior_cut_at_x0_keeps_tabs_refusal_at_x25() {
         "{v:?}"
     );
 }
+
+fn u_shaped_region() -> Region {
+    // 40 x 20 outer box (-20..20, -10..10) with a notch slot x -6..6, y -2..10.
+    Region::new(vec![Loop::new(vec![
+        Point2::new(-20.0, -10.0),
+        Point2::new(20.0, -10.0),
+        Point2::new(20.0, 10.0),
+        Point2::new(6.0, 10.0),
+        Point2::new(6.0, -2.0),
+        Point2::new(-6.0, -2.0),
+        Point2::new(-6.0, 10.0),
+        Point2::new(-20.0, 10.0),
+    ])
+    .expect("u loop")])
+    .expect("u region")
+}
+
+fn u_shaped_path() -> Toolpath {
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let mut b = PathBuilder::new(p(-23.0, -6.0));
+    for (x, y) in [
+        (-20.0 - K, -6.0),
+        (-20.0 - K, -10.0 - K),
+        (20.0 + K, -10.0 - K),
+        (20.0 + K, 10.0 + K),
+        (6.0 - K, 10.0 + K),
+        (6.0 - K, -2.0 - K),
+        (-6.0 + K, -2.0 - K),
+        (-6.0 + K, 10.0 + K),
+        (-20.0 - K, 10.0 + K),
+        (-20.0 - K, -6.0),
+        (-23.0, -6.0),
+    ] {
+        b.push(MoveKind::Feed, p(x, y), None);
+    }
+    b.finish()
+}
+
+/// Review 8087889881 BLOCKER 1 & 2: a concave (U-shaped) earlier cut removes
+/// only what its kerf takes and what its closed outline encloses. An island
+/// or separate block in the notch (inside the convex hull, outside the
+/// outline) stays in `s.material`.
+#[test]
+fn concave_prior_cut_keeps_island_and_separate_block_in_its_notch() {
+    let tp_u = u_shaped_path();
+    let island = rect(-4.0, 1.0, 4.0, 8.0); // 8 x 7 = 56 mm^2
+    let prior = PriorCut { name: "U", path: &tp_u, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, taper: false, z_span: (0.0, 12.0) };
+
+    // BLOCKER 1: uniform shorter stock (empty at Z11.999); island stays in material.
+    let wide = rect(-50.0, -30.0, 50.0, 30.0);
+    let mut secs = stock_rows(&island, [wide.clone(), wide, Region::empty()]);
+    cut_sections(&mut secs, &[prior], true).expect("cut_sections u notch");
+    let mat_top = secs[2].material.as_ref().expect("material");
+    assert!((mat_top.area() - 56.0).abs() < 1e-2, "expected 56 mm^2 island kept, got {}", mat_top.area());
+    // Tabbed punch of the island with cutoff_from still refuses TabsDoNotHold at Z11.999.
+    let start_n = Point2::new(-7.0, 4.5);
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let mut b = PathBuilder::new(p(start_n.x, start_n.y));
+    let (l, r, bot, top) = (-4.0 - K, 4.0 + K, 1.0 - K, 8.0 + K);
+    for (x, y) in [(l, 4.5), (l, top), (r, top), (r, bot), (l, bot), (l, 3.5), (l, 4.5), (start_n.x, start_n.y)] {
+        b.push(MoveKind::Feed, p(x, y), None);
+    }
+    let tp_n = b.finish();
+    let v = job(CutSide::Punch, &tp_n, start_n, secs, Some(6));
+    assert!(matches!(v.findings.as_slice(), [WireFinding::TabsDoNotHold { z, .. }] if (*z - 11.999).abs() < 1e-9), "{v:?}");
+
+    // BLOCKER 2: two separate stock blocks; prior U cut never touches the block in the notch.
+    let block_n = rect(-4.5, 0.5, 4.5, 8.5);
+    let block_far = rect(30.0, -5.0, 45.0, 5.0);
+    let two_blocks = block_n.union(&block_far).expect("two blocks");
+    let prior2 = PriorCut { name: "U", path: &tp_u, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, taper: false, z_span: (0.0, 12.0) };
+    let mut secs2 = stock_rows(&island, [two_blocks.clone(), two_blocks.clone(), two_blocks]);
+    cut_sections(&mut secs2, &[prior2], true).expect("cut_sections two blocks");
+    let u_part = u_shaped_region();
+    assert!(u_part.area() > 0.0);
+    let mat0 = secs2[0].material.as_ref().expect("material");
+    assert!(mat0.area() >= 72.0 - 1e-2, "expected untouched notch block (>= 72 mm^2), got {}", mat0.area());
+}
+
+/// Review 8087889881 SHOULD-FIX: with no stock stated (`stock: None`),
+/// `cut_sections` still subtracts earlier cuts from `s.part` into
+/// `s.material` so a captured second cut in the same opening refuses.
+#[test]
+fn no_stock_prior_cut_subtracts_from_part_and_refuses_nothing_freed() {
+    let part = square(5.0);
+    let start = Point2::new(-8.0, 0.0);
+    let tp = path(5.0 + K, start);
+    let prior = PriorCut { name: "P1", path: &tp, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, taper: false, z_span: (0.0, 12.0) };
+    let mut secs: Vec<WireSection> = ZS.into_iter().map(|z| WireSection { z, part: part.clone(), stock: None, material: None }).collect();
+    cut_sections(&mut secs, &[prior], true).expect("cut_sections no stock");
+    assert!(secs.iter().all(|s| s.material.as_ref().is_some_and(Region::is_empty)));
+    let v = job(CutSide::Punch, &tp, start, secs, None);
+    assert_eq!(v.findings, vec![WireFinding::NothingFreed { z: 0.001 }], "{v:?}");
+}
+
+/// Review 8087889881 NIT: an earlier cut that splits the part above the
+/// stock (where `s.stock` is empty) does not trigger the split-plate refusal.
+#[test]
+fn prior_cut_splitting_part_above_stock_does_not_refuse() {
+    let wide_part = rect(-20.0, -10.0, 20.0, 10.0);
+    let start = Point2::new(-2.0, -15.0);
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let mut b = PathBuilder::new(p(start.x, start.y));
+    for (x, y) in [(-2.0, -12.0), (2.0, -12.0), (2.0, 12.0), (-2.0, 12.0), (-2.0, -12.0), (start.x, start.y)] {
+        b.push(MoveKind::Feed, p(x, y), None);
+    }
+    let tp_split = b.finish();
+    let prior = PriorCut { name: "Split", path: &tp_split, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, taper: false, z_span: (0.0, 12.0) };
+    let mut secs = stock_rows(&wide_part, [rect(-20.0, -10.0, 20.0, 10.0), Region::empty(), Region::empty()]);
+    // Only Z11.999 is above stock; run with Z11.999 alone so `closed_follower` only sees the part split.
+    let mut top_only = vec![secs.pop().expect("top")];
+    cut_sections(&mut top_only, &[prior], true).expect("part split above stock must not refuse");
+    assert_eq!(super::slug::components(top_only[0].material.as_ref().expect("mat")).expect("comps").len(), 2);
+}

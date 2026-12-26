@@ -248,7 +248,7 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
         // Burnouts always keep `main`'s union so `Core` / `TabsDoNotHold` are
         // still reported when remaining stock holds none of the part.
         let material = match (&s.material, &s.stock) {
-            (Some(m), Some(_)) if !job.burnout => Ok(m.clone()),
+            (Some(m), _) if !job.burnout => Ok(m.clone()),
             (_, Some(st)) => s.part.union(st),
             (_, None) => Ok(s.part.clone()),
         };
