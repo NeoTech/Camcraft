@@ -29,7 +29,15 @@ the end of each move whose Z is such a place (`ParsedSection::machine_z`), and
 `gauge::settle` puts the tip one length lower there. An absolute Z word ends
 it. An increment (`G91`) from there does not. A drilling cycle with `G98` that
 starts there goes back to it. The intermediate point of a `G28` is a place of
-the tip.
+the tip. Each level of a cycle, and each move of a `G41`/`G42` span, has the
+kind of its own word. Dropped: the kind from an equal number. `R50.` and a
+start at Z50 of the nose have one number and are two places.
+
+The reader leaves out a move that ends where it starts. The numbers of a tip
+and of the nose can be the same and the places one tool length apart. So
+`camcraft-sim` asks the reader to keep such a move
+(`ParseOptions::keep_nose_moves`). Other callers do not ask, so nothing changes
+for them.
 
 Dropped: a second reading of the text of each line in the check. It took the
 `G90` or `G91` of the line before in the file, not in the run, so it was wrong
@@ -69,7 +77,8 @@ machine checks. The tip after `G53 G0 Z0` is now where it is on the machine.
   its start, as the program states the centre from there. An arc that starts
   there and ends at an absolute Z word joins two heights, and its radius can
   then be different at the two ends.
-- The reader leaves out a move that ends where it starts. After `G53 G0 Z..`, a
-  Z word with the same number in the work frame moves the slide up by one tool
-  length, and no check sees that move. The next move is read at the right
-  height.
+- The centre of a `G90.1` arc is stated in the work frame. Where a G18 or G19
+  arc starts at the gauge line, `gauge::settle` lowers that centre too.
+- The reader has no tool length. Where a cycle has one level at the nose and
+  one at the tip, it compares their numbers: the higher number is the clear
+  level of `G98`, and the pecks count down to the number of the bottom.

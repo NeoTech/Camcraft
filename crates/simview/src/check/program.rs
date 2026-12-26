@@ -159,7 +159,7 @@ pub fn read_with(
     let cutter_radii = comp.map(|(reading, tools)| reading.radii(tools)).unwrap_or_default();
     // The parse below gets the caller's passive M codes and indexed A axis.
     let parse_with = |text: &str, options: &ParseOptions| {
-        camcraft_gcode::parse_with(text, &ParseOptions { passive_m: passive_m.to_vec(), indexed_a, cutter_radii: cutter_radii.clone(), ..options.clone() })
+        camcraft_gcode::parse_with(text, &ParseOptions { passive_m: passive_m.to_vec(), indexed_a, cutter_radii: cutter_radii.clone(), keep_nose_moves: true, ..options.clone() })
     };
     let mut references = ReferencePositions {
         g28: Some(Point3::ZERO),

@@ -296,6 +296,24 @@ fn a_line_with_no_reference_word_is_never_named_for_the_slide_stop() {
 }
 
 #[test]
+fn a_reference_move_to_the_number_of_the_tip_moves_the_slide() {
+    // The tip is at machine Z-120 with the nose at Z-50; then the nose goes to Z-120, past the
+    // stop at -100. It is the last move, so no later move shows it.
+    let tools = "T1=10:flute=20:holder=40x50:center-cut";
+    let out = run("same-number", &program("G0 Z-120.\nG53 G0 Z-120.\n"), tools, "0");
+    assert!(out.contains("FAIL        mechanical limits: line 13: axis Z (URDF joint z_ram): the joint value -120 mm is past"), "{out}");
+    // With no known length the nose is still there.
+    let out = run("same-number-none", &program("G0 Z-120.\nG53 G0 Z-120.\n"), "T1=10", "0");
+    assert!(out.contains("line 13: axis Z (URDF joint z_ram): the joint value -120 mm is past"), "{out}");
+    // The way back is a move too: the tip goes up by one length.
+    assert_eq!(ends("G53 G0 Z0.\nG0 Z500.\n", true), [(6, 10.0, 430.0), (7, 430.0, 500.0)]);
+    // On a machine with no slide stop the line is named.
+    let (nc, post, mch) = (tmp("same-number-slide.nc", &program("G0 Z390.\nG53 G0 Z390.\nG0 X5.\n")), at("assets/posts/fanuc.cps"), tree_mch());
+    let out = text(&check(&[&nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", tools, "--wcs", "G54=0,0,0"]));
+    assert!(out.contains("NOT JUDGED  machine limits: line 13: G28, G30 or G53"), "{out}");
+}
+
+#[test]
 fn a_reversed_z_joint_has_its_upper_stop_at_its_lower_limit() {
     // The joint goes down while Z goes up: its limits -400..100 are the stops 400 and -100.
     let block = URDF_BLOCK.replace(r#""Z": "z_ram""#, r#""Z": { "joint": "z_ram", "sign": -1 }"#);

@@ -24,6 +24,8 @@ pub struct SectionBuilder {
     pub z_is_machine: bool,
     /// The same for the end of the last move, also of one that the builder left out.
     last_is_machine: bool,
+    /// `ParseOptions::keep_nose_moves`.
+    pub keep_nose_moves: bool,
     /// The A index (degrees) of an indexed 4th axis (#5091) and its reversed sense.
     pub index_a: f64,
     pub a_reversed: bool,
@@ -45,6 +47,7 @@ impl SectionBuilder {
             machine_z: Vec::new(),
             z_is_machine: false,
             last_is_machine: false,
+            keep_nose_moves: false,
             index_a: 0.0,
             a_reversed: false,
         }
@@ -54,6 +57,7 @@ impl SectionBuilder {
     #[must_use]
     pub fn after(mut self, prev: &Self) -> Self {
         (self.z_is_machine, self.last_is_machine) = (prev.z_is_machine, prev.last_is_machine);
+        self.keep_nose_moves = prev.keep_nose_moves;
         self
     }
 
@@ -65,17 +69,6 @@ impl SectionBuilder {
             self.last_is_machine = self.z_is_machine;
         }
         self.last_is_machine = self.z_is_machine;
-    }
-
-    /// Record the kind of Z of the moves that a canned cycle added: an end at `level`, the
-    /// machine place that the cycle started from, is one too.
-    pub fn log_cycle(&mut self, level: Option<f64>) {
-        for mv in self.builder.moves().iter().skip(self.machine_z.len()) {
-            let end = level.is_some_and(|z| (mv.to.z - z).abs() < 1e-6);
-            self.machine_z.push([self.last_is_machine, end]);
-            self.last_is_machine = end;
-        }
-        self.z_is_machine = self.last_is_machine;
     }
 
     pub fn has_moves(&self) -> bool {
@@ -95,6 +88,10 @@ impl SectionBuilder {
     pub fn push_move(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>) {
         let before = self.builder.moves_len();
         self.builder.push(kind, to, feed);
+        // The same numbers for the tip and for the nose are two places (#9060).
+        if self.keep_nose_moves && self.builder.moves_len() == before && self.last_is_machine != self.z_is_machine {
+            self.builder.push_standing(kind, feed);
+        }
         self.log(line, before);
     }
 
@@ -116,11 +113,9 @@ impl SectionBuilder {
     /// Append one cutter-centre move of a compensated span (#2223): a line, or an XY arc
     /// about `arc.0` (`arc.1` = counter-clockwise) of any move kind.
     pub fn push_centre(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>, arc: Option<(Point2, bool)>) {
+        let Some((center, ccw)) = arc else { return self.push_move(line, kind, to, feed) };
         let before = self.builder.moves_len();
-        match arc {
-            Some((center, ccw)) => self.builder.push_arc(kind, to, feed, center, ccw),
-            None => self.builder.push(kind, to, feed),
-        }
+        self.builder.push_arc(kind, to, feed, center, ccw);
         self.log(line, before);
     }
 

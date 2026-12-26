@@ -60,8 +60,6 @@ enum Mode {
 struct Held {
     cfg: Engage,
     engage: Element,
-    /// Whether the span starts at a machine Z (#9060, `SectionBuilder::z_is_machine`).
-    machine_z: bool,
     body: Vec<Element>,
     /// The line of the `G40` that waits for its XY line.
     cancel: Option<usize>,
@@ -280,12 +278,11 @@ impl<'a> Interpreter<'a> {
 
     /// Lay down a straight move, or hold it while compensation is active.
     pub(crate) fn emit_line(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>) -> Result<(), GcodeError> {
-        let e = Element { line, kind, from: self.pos, to, feed, arc: None };
+        let e = Element { line, kind, from: self.pos, to, feed, arc: None, machine_z: self.current.z_is_machine };
         match std::mem::take(&mut self.comp.mode) {
             Mode::Off => self.current.push_move(line, kind, to, feed),
             Mode::Armed(cfg) if e.has_xy() => {
-                let machine_z = self.current.z_is_machine;
-                self.comp.mode = Mode::Active(Box::new(Held { cfg, engage: e, machine_z, body: Vec::new(), cancel: None }));
+                self.comp.mode = Mode::Active(Box::new(Held { cfg, engage: e, body: Vec::new(), cancel: None }));
             }
             Mode::Armed(cfg) => {
                 self.comp.mode = Mode::Armed(cfg);
@@ -303,6 +300,7 @@ impl<'a> Interpreter<'a> {
     /// Lay down an arc from `from`, or hold it while compensation is active.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_arc(&mut self, line: usize, from: Point3, to: Point3, feed: f64, centre: Point2, ccw: bool, plane: ArcPlane) -> Result<(), GcodeError> {
+        let machine_z = self.current.z_is_machine;
         let lines_only = "must be a G0 or G1 line with XY motion, not an arc";
         match &mut self.comp.mode {
             Mode::Off => self.current.push_arc(line, to, feed, centre, ccw, plane),
@@ -317,7 +315,7 @@ impl<'a> Interpreter<'a> {
                 return Err(refuse(line, format!("a {p} arc while cutter compensation is active: compensation runs in the G17 (XY) plane only")));
             }
             Mode::Active(h) => {
-                h.body.push(Element { line, kind: MoveKind::Feed, from, to, feed: Some(feed), arc: Some((centre, ccw)) });
+                h.body.push(Element { line, kind: MoveKind::Feed, from, to, feed: Some(feed), arc: Some((centre, ccw)), machine_z });
             }
         }
         Ok(())
@@ -325,14 +323,14 @@ impl<'a> Interpreter<'a> {
 
     /// Expand the held span with its optional cancel line, lay down the centre moves and record the span.
     fn lay_down(&mut self, held: Held, cancel: Option<&Element>) -> Result<(), GcodeError> {
-        let Held { cfg, engage, machine_z, body, .. } = held;
+        let Held { cfg, engage, body, .. } = held;
         let centre = expand(cfg.side, cfg.radius, &engage, &body, cancel)?;
         let first = self.current.builder.moves_len();
-        // The Z words of the span are read, its moves are not laid down: a move that ends at the
-        // height of a machine Z that the span started from ends at that machine Z (#9060).
+        // The Z words of the span are read, its moves are not laid down: each move has the kind
+        // of Z that its own block gave (#9060).
         let after = self.current.z_is_machine;
         for m in &centre {
-            self.current.z_is_machine = machine_z && m.to.z == engage.to.z;
+            self.current.z_is_machine = m.machine_z;
             self.current.push_centre(m.line, m.kind, m.to, m.feed, m.arc);
         }
         self.current.z_is_machine = after;
