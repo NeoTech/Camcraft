@@ -77,6 +77,10 @@ mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source};
+// #4599 b2: the Transfer operation's checks and work-spindle numbers.
+pub mod transfer;
+// #4599 b3: the part-off cut a Transfer owns, as the Part it generates.
+pub mod transfer_cut;
 // #6888: the seed behind every Auto row, one home for the pages and MCP.
 mod auto_seed;
 mod auto_seed_field;

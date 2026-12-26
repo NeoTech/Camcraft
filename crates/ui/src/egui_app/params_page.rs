@@ -303,6 +303,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     super::rotary_guided_page::fields(ui, world, params, &mut cx);
     super::turning_page::fields(ui, world, params, &mut cx);
     super::turning_more_page::fields(ui, world, params, &mut cx);
+    super::transfer_page::fields(ui, world, params, &mut cx);
     super::hole_pick_row::row(ui, state, tab);
     sheet_tab_pick_row::row(ui, state, tab);
     let sync_toggle = cx.sync_toggle;

@@ -16,7 +16,10 @@
 //! Since #647 a lathe is judged on the POSTED path's meridian radius
 //! (the kernels put the radius on Y; the post writes the control
 //! point): a control point past the floor or an OD past the ceiling
-//! refuses by name, one on the band edge passes.
+//! refuses by name, one on the band edge passes. Since #7357 a section
+//! on a work spindle whose Z the post mirrors (`z_sense: post`) is
+//! judged on the negated Z - the machine frame the slide receives,
+//! never the program value.
 //!
 //! Provenance: general lathe practice (Z0 on the finished face, the
 //! part in -Z, X from the centreline); every number is our own fixture.
@@ -27,16 +30,20 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock, SetWcsOrigin,
+    ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
+    SetSetupSpindle, SetStock, SetWcsOrigin,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
-use camcraft_app::machine::{self, check_document};
+use camcraft_app::machine::{self, check_document, AxisLimits, Machine};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
+
+#[path = "lathe_stroke/mirror.rs"]
+mod mirror;
 
 const TAU: f64 = std::f64::consts::TAU;
 const TOOL: &str = "TN-1600-0R8";

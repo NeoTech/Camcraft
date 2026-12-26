@@ -189,6 +189,8 @@ mod standing_rim;
 mod standing_rim_shape;
 mod taper_tip;
 mod tiles;
+// #4599 part c: the kept piece handed to a second work spindle.
+mod transfer_carry;
 mod wall_slack;
 // #2846: wall cells judged again on a finer lattice with the moves that cut them.
 mod wall_refine;
@@ -258,4 +260,5 @@ pub use scan::{
 };
 pub use scan_reach::{envelope_scan_upright, envelope_scan_upright_scope};
 pub use scan_hidden::{HiddenRest, ScanBudget};
+pub use transfer_carry::{deepest as deepest_cut, Handover, SEVER_TOL};
 pub use scan_leave::{envelope_scan_leave, envelope_scan_leave_scope};

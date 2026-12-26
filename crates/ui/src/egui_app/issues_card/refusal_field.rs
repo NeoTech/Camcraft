@@ -54,8 +54,8 @@ fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
         // The Tool row stands in the page's header, over each section; a kind
         // that mounts a tool has it.
         TOOL_FIELD => return kind.info().mounts_tool().then_some((TOOL_FIELD, SEC_GEO)),
-        // A Rotary Offset has a clearance radius and a wire cut has none.
-        CLEARANCE_FIELD if !matches!(kind, OpType::RotaryOffset | OpType::WireContour) => return Some((CLEARANCE_FIELD, SEC_HEIGHTS)),
+        // A Rotary Offset has a clearance radius; a wire cut and a transfer (#4599) have none.
+        CLEARANCE_FIELD if !matches!(kind, OpType::RotaryOffset | OpType::WireContour | OpType::Transfer) => return Some((CLEARANCE_FIELD, SEC_HEIGHTS)),
         STEPDOWN_FIELD if STEPDOWN_KINDS.contains(&kind) => return Some((STEPDOWN_FIELD, SEC_HEIGHTS)),
         _ => {}
     }

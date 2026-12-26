@@ -31,6 +31,8 @@ impl OpParams {
             // torch stands vertical over a flat plate (#670); the
             // trochoid carries no index (#220 slice 1).
             OpParams::Probe { .. } | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) | OpParams::TrochoidalSlot { .. } => None,
+            // #4599 b2: a transfer moves no tool.
+            OpParams::Transfer(_) => None,
             // The wire stands vertical (#532): a taper is a pose per
             // move (#290 D2, #536), never a 3+2 index.
             OpParams::WireContour(_) => None,

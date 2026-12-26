@@ -62,6 +62,9 @@ pub(super) struct Segment {
 /// The program ahead of one operation as its rest reads it.
 pub(super) struct Chain {
     pub(super) segments: Vec<Segment>,
+    /// The digest of the transfer hand-over the chain starts from (#4599 part c): the stock of
+    /// the first segment is the kept piece, not a column body, so the chain ends there.
+    pub(super) transfer: Option<u64>,
 }
 
 impl Chain {
@@ -114,10 +117,11 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
     reached(world, &mut segments)?;
     segments = passed(world, steps_of(segments), crate::setup::effective(world, setup));
     loop {
-        let start = reached(world, &mut segments)?;
-        // #9143: the sim does not stop in a setup whose operations it leaves out.
+        let (start, transfer) = reached(world, &mut segments)?;
+        // #9143: the sim does not stop in a setup whose operations it leaves out. A transfer in
+        // the program is a step, with or without its own cut, so its hand-over stays (#4599).
         if !skip_before(&mut segments, start) {
-            return Ok(Chain { segments: segments.split_off(start) });
+            return Ok(Chain { segments: segments.split_off(start), transfer });
         }
         let ahead = segments.into_iter().flat_map(|s| s.ops).collect();
         segments = passed(world, ahead, crate::setup::effective(world, setup));
@@ -126,13 +130,18 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
 
 /// The segment that the chain starts at. Back from the consumer: every carried
 /// boundary extends the chain, the first clip or new block (#320, "Its own
-/// stock") ends it.
-fn reached(world: &World, segments: &mut [Segment]) -> Result<usize, String> {
+/// stock") ends it. So does a transfer: its hand-over's digest is the second value.
+fn reached(world: &World, segments: &mut [Segment]) -> Result<(usize, Option<u64>), String> {
     let mut start = segments.len().saturating_sub(1);
+    let mut transfer = None;
     while start > 0 {
         let (from, to) = (segments[start - 1].setup.as_deref(), segments[start].setup.as_deref());
         match carry::entry(world, from, to) {
             Ok(Entry::Clip | Entry::NewBlock) => break,
+            Ok(Entry::Transfer(d)) => {
+                transfer = Some(d);
+                break;
+            }
             Ok(Entry::Carry(t)) => {
                 segments[start].turn = Some(t);
                 start -= 1;
@@ -140,7 +149,7 @@ fn reached(world: &World, segments: &mut [Segment]) -> Result<usize, String> {
             Err(e) => return Err(format!("{REST_CARRY_REFUSAL}: {e}")),
         }
     }
-    Ok(start)
+    Ok((start, transfer))
 }
 
 /// The body the crossing chain leaves standing, in the consumer's frame:
@@ -382,7 +391,7 @@ pub fn crosses_setup(world: &World, name: &str, setup: Option<&str>) -> bool {
 #[must_use]
 pub fn carried_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u64> {
     match chain_of(world, name, setup, false) {
-        Ok(c) if !c.crosses() => None,
+        Ok(c) if !c.crosses() && c.transfer.is_none() => None,
         _ => super::prior_digest(world, name, setup),
     }
 }

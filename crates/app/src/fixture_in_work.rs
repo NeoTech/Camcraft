@@ -137,14 +137,14 @@ fn setups_of(world: &World) -> Vec<Held> {
 /// Can the stock be cut when the program comes into `to` from `from`, where
 /// it was `cut` or not? A clip in the same hold keeps the cuts (#320) and a
 /// new block has none. A body that is carried need not be the block that a
-/// later setup declares, so it counts as cut.
+/// later setup declares, so it counts as cut, as the piece of a transfer does.
 fn cut_on_entry(world: &World, from: Option<&str>, to: Option<&str>, mut cut: bool) -> bool {
     let mut frame = from.map(str::to_owned);
     for next in route(world, from, to) {
         cut = match carry::entry(world, frame.as_deref(), next.as_deref()) {
             Ok(carry::Entry::Clip) => cut,
             Ok(carry::Entry::NewBlock) => false,
-            Ok(carry::Entry::Carry(_)) | Err(_) => true,
+            Ok(carry::Entry::Carry(_) | carry::Entry::Transfer(_)) | Err(_) => true,
         };
         frame = next;
     }

@@ -530,6 +530,8 @@ mod edm_params;
 mod laser_params;
 #[path = "posting_stock_shape.rs"]
 mod stock_shape;
+#[path = "posting_transfer.rs"]
+mod transfer;
 #[path = "posting_nose.rs"]
 pub mod nose;
 #[path = "posting_index_swing.rs"]
@@ -1222,6 +1224,8 @@ impl HeightRefs for OpParams {
     fn heights(&self) -> Vec<&Height> {
         match self {
             OpParams::Probe { clearance_z, .. } => vec![clearance_z],
+            // #4599 b3: a transfer with a cut states the heights of its Part.
+            OpParams::Transfer(t) => t.part_off.as_ref().map_or_else(Vec::new, |c| vec![&c.clearance_z, &c.top_z, &c.bottom_z]),
             OpParams::PlasmaProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::WaterjetProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
             OpParams::LaserProfile(p) => vec![&p.clearance_z, &p.top_z, &p.bottom_z],
