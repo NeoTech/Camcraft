@@ -8,7 +8,7 @@ use std::thread::Builder;
 
 use camcraft_sim::play_worker::{PlayFrame, PlayWorker};
 
-use super::{Camera, Picture, Playback, Shot, Tracer};
+use super::{Camera, Face, Picture, Playback, Shot, Tracer};
 
 /// The worker that cuts. Its drop joins its thread, and a stock that is
 /// being built does not read the stop flag, so that takes seconds: it is
@@ -31,7 +31,7 @@ pub struct Engine {
     tracer: Tracer,
     frame: Option<PlayFrame>,
     /// What the last shot asked for.
-    sent: Option<(usize, u64, Camera, u32, u32)>,
+    sent: Option<(usize, u64, Camera, u32, u32, bool)>,
     picture: Option<Picture>,
 }
 
@@ -46,10 +46,11 @@ impl Engine {
 
     /// Ask for a `w` x `h` picture from `camera` with the stock cut to the
     /// playhead, and take what is ready. A new picture answers `true`.
+    /// `machine` gives the faces to draw at a place of the playhead.
     ///
     /// # Errors
     /// The refusal or the loss of either thread. Drop the engine then.
-    pub fn drive(&mut self, at: usize, frac: f64, camera: Camera, w: u32, h: u32) -> Result<bool, String> {
+    pub fn drive(&mut self, at: usize, frac: f64, camera: Camera, (w, h): (u32, u32), machine: impl Fn(usize, f64) -> Option<Arc<[Face]>>) -> Result<bool, String> {
         let Some(worker) = &self.worker.0 else { return Err("the playback worker is closed".to_owned()) };
         worker.request_at(at, frac);
         if let Some(frame) = worker.take() {
@@ -61,9 +62,11 @@ impl Engine {
             new = true;
         }
         if let Some(frame) = &self.frame {
-            let want = (frame.at, frame.frac.to_bits(), camera, w, h);
+            // At the playhead of the cut stock, not at the newer one asked for.
+            let machine = machine(frame.at, frame.frac);
+            let want = (frame.at, frame.frac.to_bits(), camera, w, h, machine.is_some());
             if self.sent != Some(want) {
-                self.tracer.request(Shot { stock: Arc::clone(&frame.view), camera, w, h, at: frame.at, frac: frame.frac });
+                self.tracer.request(Shot { stock: Arc::clone(&frame.view), camera, w, h, at: frame.at, frac: frame.frac, machine });
                 self.sent = Some(want);
             }
         }
@@ -80,7 +83,7 @@ impl Engine {
     /// and size can give something new.
     #[must_use]
     pub fn busy(&self) -> bool {
-        let drawn = self.picture.as_ref().map(|p| (p.at, p.frac.to_bits(), p.camera, p.w, p.h));
+        let drawn = self.picture.as_ref().map(|p| (p.at, p.frac.to_bits(), p.camera, p.w, p.h, p.machine.is_some()));
         self.worker.0.as_ref().is_some_and(PlayWorker::needs_poll) || drawn != self.sent
     }
 }

@@ -26,6 +26,8 @@ pub const MAX_BLOCK_MOVES: usize = 100_000;
 pub struct ActiveCycle {
     pub kind: CycleType,
     pub initial_z: f64,
+    /// Whether `initial_z` is a machine Z (#9060, `SectionBuilder::z_is_machine`).
+    pub machine_z: bool,
     pub r_z: f64,
     pub bottom_z: f64,
     pub peck_mm: f64,
@@ -50,6 +52,8 @@ pub struct CycleBlockInput {
     pub chip_break_retract_mm: f64,
     /// `Dialect::tap_dwell` (#5072).
     pub tap_dwell: bool,
+    /// Whether the block starts at a machine Z (#9060).
+    pub machine_z: bool,
 }
 
 fn invalid(line: usize, message: String) -> GcodeError {
@@ -80,6 +84,7 @@ fn execute_cycle_block(
     let line = input.line;
     let prev = *active;
     let initial_z = prev.map_or(cur.z, |a| a.initial_z);
+    let machine_z = prev.map_or(input.machine_z, |a| a.machine_z);
     let r_z = match (input.r_mm, input.distance) {
         (Some(r), DistanceMode::Absolute) => r,
         (Some(r), DistanceMode::Incremental) => initial_z + r,
@@ -119,7 +124,7 @@ fn execute_cycle_block(
     }
     check_budget(total)?;
 
-    *active = Some(ActiveCycle { kind: input.kind, initial_z, r_z, bottom_z, peck_mm, dwell_s });
+    *active = Some(ActiveCycle { kind: input.kind, initial_z, machine_z, r_z, bottom_z, peck_mm, dwell_s });
 
     let clear_z = match input.return_mode {
         CycleReturnMode::InitialZ => initial_z.max(r_z),
@@ -268,6 +273,7 @@ impl<'a> Interpreter<'a> {
             feed_mm_min: feed,
             chip_break_retract_mm: self.options.dialect.chip_break_retract_mm,
             tap_dwell: self.options.dialect.tap_dwell,
+            machine_z: self.current.z_is_machine,
         };
         // #8015: on a control whose `G84` starts a stopped spindle (`Dialect::tap_starts_spindle`),
         // the cycle's moves run in a section turning clockwise; the spindle is stopped again
@@ -304,6 +310,7 @@ impl<'a> Interpreter<'a> {
             self.modal.spindle_dir = SpindleDir::Off;
         }
         let estimated_moves = expanded?;
+        self.current.log_cycle(self.active_cycle.filter(|a| a.machine_z).map(|a| a.initial_z));
         if budget.is_some() {
             // Charge the estimate even when the builder elides positioning moves.
             let emitted = self.current.move_lines.len() - before;

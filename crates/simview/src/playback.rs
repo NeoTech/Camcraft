@@ -3,6 +3,8 @@
 //! it judges nothing.
 //! Provenance: our own model over `play_seed` and the sim crate's moves.
 
+use std::sync::Arc;
+
 use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::{Point3, Triangle};
 use camcraft_sim::play::PlayInputs;
@@ -13,11 +15,13 @@ mod camera;
 mod engine;
 mod machine;
 mod render;
+mod solid;
 mod transport;
 pub use camera::Camera;
 pub use engine::Engine;
-pub use machine::{Edge, MAX_EDGES, MeshEdge, Rig, feature_edges};
+pub use machine::{MAX_FACES, Rig};
 pub use render::{Picture, Shot, Tracer, trace};
+pub use solid::{Band, Face, Side, Steel};
 pub use transport::{FACTORS, SPEED, Transport};
 
 /// The most cells of the stock box that the picture is cut in: a finer
@@ -41,11 +45,19 @@ pub struct Tool {
     pub tip: Point3,
     pub radius: f64,
     pub ball: bool,
+    /// The whole length, tip to gauge line, where it is stated (#9060).
+    pub length: Option<f64>,
 }
 
 impl Tool {
+    /// Where the spindle nose is: one length over the tip.
+    #[must_use]
+    pub fn nose(&self) -> Option<Point3> {
+        self.length.map(|l| Point3::new(self.tip.x, self.tip.y, self.tip.z + l))
+    }
+
     /// The lines that draw the tool from `camera`: its end, its two sides
-    /// and a ring `6 * radius` up. The tool's length is not known here.
+    /// and a ring `6 * radius` up. It does not show the tool's length.
     #[must_use]
     pub fn outline(&self, camera: &Camera) -> Vec<Vec<Point3>> {
         let Some(eye) = camera.preview() else { return Vec::new() };
@@ -65,8 +77,8 @@ impl Tool {
 }
 
 /// The machine as it was posed for one place of the playhead: the move and
-/// the fraction along it, and the edges or why there are none.
-type PosedMachine = ((usize, u64), Result<Vec<Edge>, String>);
+/// the fraction along it, and the faces or why there are none.
+type PosedMachine = ((usize, u64), Result<Arc<[Face]>, String>);
 
 /// The playhead on a program.
 #[derive(Debug)]
@@ -77,12 +89,16 @@ pub struct Playback {
     lines: Vec<usize>,
     /// Each move with its tool's radius and whether it is a ball.
     moves: Vec<(Move, f64, bool)>,
+    /// The whole length of the tool of each move, where it is stated.
+    lengths: Vec<Option<f64>>,
+    /// The shank and the holder of the tool of each move, where they are stated.
+    bands: Vec<Arc<[Band]>>,
     pub transport: Transport,
     /// Why the last jump to a line did not move the playhead.
     note: Option<String>,
     /// The machine to pose at the playhead, or why there is none.
     machine: Result<Rig, String>,
-    /// The edges at the last playhead they were posed for: the move and the
+    /// The faces at the last playhead they were posed for: the move and the
     /// fraction along it. A frame that only turns the eye poses nothing.
     machine_at: std::cell::RefCell<Option<PosedMachine>>,
     /// How often the machine was posed; tests read it.
@@ -123,7 +139,7 @@ fn bounds(facets: &[Triangle]) -> (Point3, Point3) {
 impl Playback {
     #[must_use]
     pub fn new(seed: PlaySeed) -> Self {
-        let PlaySeed { mut inputs, lines, machine } = seed;
+        let PlaySeed { mut inputs, lines, lengths, bands, machine } = seed;
         let moves: Vec<(Move, f64, bool)> =
             inputs.ops.iter().flat_map(|op| op.moves.iter().map(|mv| (*mv, op.radius, op.ball))).collect();
         let transport = Transport::new(moves.iter().map(|(mv, ..)| length(mv)).collect());
@@ -132,7 +148,7 @@ impl Playback {
         let face = (x * y).max(x * z).max(y * z);
         let by_face = (face / FACE_CELLS).sqrt().min(WITHIN * thinnest(lo, hi));
         inputs.cell = inputs.cell.max((x * y * z / CELLS).cbrt()).max(by_face);
-        Self { inputs, lines, moves, transport, note: None, machine, machine_at: std::cell::RefCell::new(None), poses: std::cell::Cell::new(0) }
+        Self { inputs, lines, moves, lengths, bands, transport, note: None, machine, machine_at: std::cell::RefCell::new(None), poses: std::cell::Cell::new(0) }
     }
 
     /// The side of a cell of the picture, in mm.
@@ -185,7 +201,8 @@ impl Playback {
                 (mv, *radius, *ball, 1.0)
             }
         };
-        Some(Tool { tip: point(mv, f), radius, ball })
+        let length = self.lengths.get(at.min(self.moves.len().saturating_sub(1))).copied().flatten();
+        Some(Tool { tip: point(mv, f), radius, ball, length })
     }
 
     /// The machine, or why it is not drawn.
@@ -196,22 +213,31 @@ impl Playback {
         self.machine.as_ref().map_err(String::as_str)
     }
 
-    /// The edges of the machine with the tool `frac` of the way along move
+    /// The faces of the machine, and of the shank and the holder, with the tool `frac` of the way along move
     /// `at` (as [`Playback::tool_at`]), in the stock's frame.
     ///
     /// # Errors
     /// Why the machine is not drawn, or why it does not pose there.
-    pub fn machine_at(&self, at: usize, frac: f64) -> Result<Vec<Edge>, String> {
+    pub fn machine_at(&self, at: usize, frac: f64) -> Result<Arc<[Face]>, String> {
         let key = (at, frac.to_bits());
-        if let Some((last, edges)) = self.machine_at.borrow().as_ref()
+        if let Some((last, faces)) = self.machine_at.borrow().as_ref()
             && *last == key
         {
-            return edges.clone();
+            return faces.clone();
         }
-        let edges = self.pose_machine(at, frac);
+        let faces = self.pose_machine(at, frac);
         self.poses.set(self.poses.get() + 1);
-        *self.machine_at.borrow_mut() = Some((key, edges.clone()));
-        edges
+        *self.machine_at.borrow_mut() = Some((key, faces.clone()));
+        faces
+    }
+
+    /// The box of the stock and of the machine at this place of the playhead.
+    #[must_use]
+    pub fn machine_bounds(&self, at: usize, frac: f64) -> Option<(Point3, Point3)> {
+        let faces = self.machine_at(at, frac).ok()?;
+        let steel: Vec<Triangle> = faces.iter().map(|f| Triangle::new(f.corners[0], f.corners[1], f.corners[2])).collect();
+        let ((a, b), (c, d)) = (bounds(&steel), self.bounds());
+        Some((Point3::new(a.x.min(c.x), a.y.min(c.y), a.z.min(c.z)), Point3::new(b.x.max(d.x), b.y.max(d.y), b.z.max(d.z))))
     }
 
     /// How often the machine was posed for the picture.
@@ -221,10 +247,16 @@ impl Playback {
     }
 
     /// [`Playback::machine_at`] without the remembered result.
-    fn pose_machine(&self, at: usize, frac: f64) -> Result<Vec<Edge>, String> {
+    fn pose_machine(&self, at: usize, frac: f64) -> Result<Arc<[Face]>, String> {
         let rig = self.machine.as_ref().map_err(Clone::clone)?;
         let tool = self.tool_at(at, frac).ok_or("the program has no move")?;
-        rig.edges_at(tool.tip)
+        let nose = tool.nose().ok_or("the whole length of this tool is not stated (flute=, holder=): the spindle nose is not known")?;
+        let mut faces = rig.faces_at(nose)?;
+        let body = faces.iter().map(|f| f.body + 1).max().unwrap_or(0);
+        if let Some(bands) = self.bands.get(at.min(self.moves.len().saturating_sub(1))) {
+            faces.extend(bands.iter().enumerate().flat_map(|(i, b)| b.faces(tool.tip, body + i)));
+        }
+        Ok(faces.into())
     }
 
     /// What to say over a picture with `drawn` moves cut while the paused

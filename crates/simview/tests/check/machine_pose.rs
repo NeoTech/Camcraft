@@ -1,6 +1,6 @@
 //! #2587: the machine of the 3D playback, with no UI: the model that the
-//! check judges on, posed with the tool tip at the playhead, in the stock's
-//! frame, and why there is none.
+//! check judges on, posed with the spindle nose at a place of the stock's
+//! frame, and why there is none. The tool length is in `gauge` (#9060).
 //!
 //! Gate map: covers camcraft-simview src/playback/machine.rs,
 //! src/playback.rs, src/play_seed.rs and src/check/model.rs.
@@ -10,7 +10,7 @@
 use camcraft_sim::geometry::Point3;
 use camcraft_simview::check::args::{parse, Args, Parsed};
 use camcraft_simview::play_seed::seed;
-use camcraft_simview::playback::{Edge, MAX_EDGES, Playback, Rig};
+use camcraft_simview::playback::{Face, MAX_FACES, Playback, Rig, Side};
 
 use super::{at, check, program, text, tmp, tree_mch, STOCK, TOOLS};
 
@@ -27,30 +27,33 @@ fn rig(name: &str, g54: &str) -> Rig {
     seed(&args_with(name, &tree_mch(), &["--wcs", g54])).expect("the slot program seeds").machine.expect("a machine to draw")
 }
 
-/// How far each body moved from `a` to `b`, with its side; `None` for a
-/// body that turned or changed shape.
-fn moved(a: &[Edge], b: &[Edge]) -> Vec<(usize, bool, Option<Point3>)> {
+/// How far each body moved from `a` to `b`, with whether it is on the
+/// spindle side; `None` for a body that turned or changed shape.
+fn moved(a: &[Face], b: &[Face]) -> Vec<(usize, bool, Option<Point3>)> {
     let mut out: Vec<(usize, bool, Option<Point3>)> = Vec::new();
     for (x, y) in a.iter().zip(b) {
-        assert_eq!((x.body, x.head), (y.body, y.head), "the same edges in the same order");
-        let d = y.from - x.from;
-        let rigid = near(y.to - x.to, d);
+        assert_eq!((x.body, x.side), (y.body, y.side), "the same faces in the same order");
+        let d = y.corners[0] - x.corners[0];
+        let rigid = x.corners.iter().zip(&y.corners).all(|(p, q)| near(*q - *p, d));
         match out.iter_mut().find(|m| m.0 == x.body) {
             Some(m) => m.2 = m.2.filter(|have| rigid && near(*have, d)),
-            None => out.push((x.body, x.head, rigid.then_some(d))),
+            None => out.push((x.body, x.side == Side::Head, rigid.then_some(d))),
         }
     }
     out
 }
 
-/// The centre of the lowest ends of the spindle side's edges: where the
-/// spindle nose is drawn.
-fn nose(edges: &[Edge]) -> Point3 {
-    let ends: Vec<Point3> = edges.iter().filter(|e| e.head).flat_map(|e| [e.from, e.to]).collect();
+/// The centre of the box of the lowest corners of the spindle side: where
+/// the spindle nose is drawn.
+fn nose(faces: &[Face]) -> Point3 {
+    let ends: Vec<Point3> = faces.iter().filter(|f| f.side == Side::Head).flat_map(|f| f.corners).collect();
     let z = ends.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
     let low: Vec<&Point3> = ends.iter().filter(|p| p.z - z < 1e-6).collect();
-    let n = low.len() as f64;
-    low.iter().fold(Point3::ZERO, |s, p| Point3::new(s.x + p.x / n, s.y + p.y / n, z))
+    let mid = |of: fn(&Point3) -> f64| {
+        let all = low.iter().map(|p| of(p));
+        0.5 * (all.clone().fold(f64::INFINITY, f64::min) + all.fold(f64::NEG_INFINITY, f64::max))
+    };
+    Point3::new(mid(|p| p.x), mid(|p| p.y), z)
 }
 
 fn near(a: Point3, b: Point3) -> bool {
@@ -61,8 +64,8 @@ fn near(a: Point3, b: Point3) -> bool {
 fn the_spindle_side_moves_by_the_tip_against_the_work_side() {
     let rig = rig("pose-relative.nc", "G54=0,0,50");
     let (a, b) = (Point3::new(0.0, 0.0, 10.0), Point3::new(12.0, -7.0, 3.0));
-    let (at_a, at_b) = (rig.edges_at(a).expect("poses"), rig.edges_at(b).expect("poses"));
-    assert_eq!(at_a.len(), at_b.len(), "the same edges at each pose");
+    let (at_a, at_b) = (rig.faces_at(a).expect("poses"), rig.faces_at(b).expect("poses"));
+    assert_eq!(at_a.len(), at_b.len(), "the same faces at each pose");
     let bodies = moved(&at_a, &at_b);
     assert!(bodies.iter().all(|m| m.2.is_some()), "each body moves straight: {bodies:?}");
     let tip = b - a;
@@ -102,12 +105,12 @@ fn the_machine_is_posed_at_the_work_position_plus_the_origin() {
     // two stock frames 30 mm apart in Z.
     let (low, high) = (rig("pose-low.nc", "G54=0,0,50"), rig("pose-high.nc", "G54=0,0,80"));
     let tip = Point3::new(5.0, 4.0, 20.0);
-    let from_low = low.edges_at(tip).expect("poses");
-    let from_high = high.edges_at(Point3::new(tip.x, tip.y, tip.z - 30.0)).expect("poses");
+    let from_low = low.faces_at(tip).expect("poses");
+    let from_high = high.faces_at(Point3::new(tip.x, tip.y, tip.z - 30.0)).expect("poses");
     assert_eq!(from_low.len(), from_high.len());
     for (l, h) in from_low.iter().zip(&from_high) {
         let down = |p: Point3| Point3::new(p.x, p.y, p.z - 30.0);
-        assert!(near(down(l.from), h.from) && near(down(l.to), h.to) && l.head == h.head, "{l:?} against {h:?}");
+        assert!(l.corners.iter().zip(&h.corners).all(|(p, q)| near(down(*p), *q)) && l.side == h.side, "{l:?} against {h:?}");
     }
 }
 
@@ -117,11 +120,11 @@ fn the_spindle_nose_follows_the_tip_and_the_table_stands_still() {
     // not either; the spindle comes to the tool. The room of the tool
     // below the nose is not steel and is not drawn.
     let rig = rig("pose-nose.nc", "G54=100,-40,50");
-    let start = rig.edges_at(Point3::ZERO).expect("poses");
+    let start = rig.faces_at(Point3::ZERO).expect("poses");
     for tip in [Point3::new(0.0, 0.0, 2.0), Point3::new(-30.0, 12.0, -2.0), Point3::new(25.0, -15.0, 40.0)] {
-        let edges = rig.edges_at(tip).expect("poses");
-        assert!(near(nose(&edges), tip), "the nose at {:?}, the tip at {tip:?}", nose(&edges));
-        let still = moved(&start, &edges).iter().any(|m| !m.1 && m.2.is_some_and(|d| near(d, Point3::ZERO)));
+        let faces = rig.faces_at(tip).expect("poses");
+        assert!(near(nose(&faces), tip), "the nose at {:?}, the tip at {tip:?}", nose(&faces));
+        let still = moved(&start, &faces).iter().any(|m| !m.1 && m.2.is_some_and(|d| near(d, Point3::ZERO)));
         assert!(still, "no work-side body stands still at {tip:?}");
     }
 }
@@ -132,8 +135,10 @@ fn the_machine_at_the_playhead_is_posed_at_the_tool() {
     let playback = Playback::new(seed);
     let rig = playback.machine().expect("a machine");
     for (at, frac) in [(0, 0.0), (2, 0.5), (4, 1.0), (99, 0.0)] {
-        let tip = playback.tool_at(at, frac).expect("a tool").tip;
-        assert_eq!(playback.machine_at(at, frac).expect("poses"), rig.edges_at(tip).expect("poses"), "move {at} at {frac}");
+        // #9060: the nose stands one tool length over the tip.
+        let nose = playback.tool_at(at, frac).and_then(|t| t.nose()).expect("a tool with a length");
+        let shown: Vec<Face> = playback.machine_at(at, frac).expect("poses").iter().filter(|f| f.side != Side::Tool).copied().collect();
+        assert_eq!(shown, rig.faces_at(nose).expect("poses"), "move {at} at {frac}");
     }
     // Along the slot (line 11, X-30 to X30) the table moves under the tool.
     assert_ne!(playback.machine_at(3, 0.0).expect("poses"), playback.machine_at(3, 1.0).expect("poses"));
@@ -173,31 +178,36 @@ fn the_check_still_notes_a_body_that_the_generated_model_does_not_make() {
     assert!(seed(&args_with("pose-no-station-seed.nc", &bare, &["--wcs", "G54=0,0,50"])).expect("seeds").machine.is_ok());
 }
 
-/// The machine of a part tree with `heads` spindles, or why the slot
-/// program has none. Only a tree with many round bodies makes a generated
-/// model that reaches the cap on the edges, so that is the fixture.
-fn many_heads(name: &str, heads: usize) -> Result<Rig, String> {
-    let mut mch = String::from(r#"{"general": { "model": "Many heads", "vendor": "Camcraft", "kind": "mill" }, "kinematics": { "default": { "units": { "length": "mm", "angle": "degrees" }, "parts": [ { "id": "z", "name": "Z", "type": "linear", "travel": { "min": -100.0, "max": 400.0 }, "parts": [ "#);
-    let list: Vec<String> = (0..heads)
-        .map(|i| format!(r#"{{ "id": "h{i}", "name": "head{i}", "type": "head", "spindle": {{ "min_speed": 100.0, "max_speed": 12000.0, "body_diameter": 100.0, "body_length": 150.0 }} }}"#))
-        .collect();
-    mch.push_str(&list.join(","));
-    mch.push_str(r#" ] } ] } }, "controller": { "post": "Fanuc", "synced_configuration": { "parts": { "Z": { "coordinate": 2, "max_normal_speed": 3000.0, "max_rapid_speed": 8000.0 } } } } }"#);
-    let file = tmp(&format!("{name}.mch"), &mch);
-    seed(&args_with(name, &file, &["--wcs", "G54=0,0,50"])).expect("the slot program seeds").machine
+/// The closed box of the gantry's spindle (m), each side cut in `n` by `n`.
+fn dense(n: u32) -> Vec<super::urdf_mill::Tri> {
+    let at = |k: u32| -0.04 + 0.08 * f64::from(k) / f64::from(n);
+    let mut out = Vec::new();
+    for (i, j) in (0..n).flat_map(|i| (0..n).map(move |j| (i, j))) {
+        let quad = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)].map(|(a, b)| (at(a), at(b)));
+        // The place of (u, v) on each side; the turn keeps the normal outward.
+        let sides: [fn(f64, f64) -> [f64; 3]; 6] = [
+            |u, v| [u, v, 0.08], |u, v| [v, u, 0.0], |u, v| [0.04, u, v + 0.04], |u, v| [-0.04, v, u + 0.04], |u, v| [v, 0.04, u + 0.04], |u, v| [u, -0.04, v + 0.04],
+        ];
+        for side in sides {
+            let [a, b, c, d] = quad.map(|(u, v)| side(u, v));
+            out.extend([[a, b, c], [a, c, d]]);
+        }
+    }
+    out
 }
 
 #[test]
-fn a_model_with_more_edges_than_the_cap_is_named_and_not_drawn() {
+fn a_model_with_more_faces_than_the_cap_is_named_and_not_drawn() {
     // A frame costs a bounded time: over the cap nothing is drawn, and the
     // pane gives the count, so that nobody looks for a machine in the picture.
-    let why = match many_heads("pose-cap.nc", 250) {
-        Err(why) => why,
-        Ok(_) => panic!("a model of 250 spindles is under the cap"),
+    let rig = |name: &str, n: u32| {
+        let m = super::urdf_mill::Mill::new(name);
+        m.write("models/spindle.stl", &super::urdf_mill::binary_stl(&dense(n)));
+        seed(&args_with(&format!("{name}.nc"), &m.path("mill.mch"), &["--wcs", "G54=0,0,50"])).expect("the slot program seeds").machine
     };
-    assert!(why.contains("the model has") && why.contains("edges, more than the") && why.contains(&MAX_EDGES.to_string()), "{why}");
-    // Under the cap the same tree is drawn.
-    assert!(many_heads("pose-under-cap.nc", 200).is_ok());
+    let Err(why) = rig("pose-cap", 92) else { panic!("101568 faces and more are over the cap") };
+    assert!(why.contains("the model has") && why.contains("faces, more than the") && why.contains(&MAX_FACES.to_string()), "{why}");
+    assert!(rig("pose-under-cap", 20).is_ok(), "under the cap the same machine is drawn");
 }
 
 #[test]
@@ -213,8 +223,8 @@ fn a_table_slide_with_no_travel_still_holds_the_stock_still() {
         let rig = seed(&args_with(&format!("{name}.nc"), &file, &["--wcs", "G54=0,0,50"])).expect("seeds").machine.expect("a machine");
         assert!(rig.name().ends_with(".mch") && rig.source() == camcraft_sim::machine_model::BodySource::Generated, "{name}");
         for tip in [Point3::new(25.0, -15.0, 40.0), Point3::new(-30.0, 12.0, -2.0)] {
-            let edges = rig.edges_at(tip).expect("poses");
-            assert!(near(nose(&edges), tip), "{name}: the nose at {:?}, the tip at {tip:?}", nose(&edges));
+            let faces = rig.faces_at(tip).expect("poses");
+            assert!(near(nose(&faces), tip), "{name}: the nose at {:?}, the tip at {tip:?}", nose(&faces));
         }
     }
 }
@@ -226,7 +236,7 @@ fn the_machine_is_posed_once_while_the_playhead_stands_still() {
     let playback = Playback::new(seed(&args_with("pose-once.nc", &tree_mch(), &["--wcs", "G54=0,0,50"])).expect("seeds"));
     let first = playback.machine_at(3, 0.25).expect("poses");
     for _ in 0..5 {
-        assert_eq!(playback.machine_at(3, 0.25).expect("poses"), first, "the same edges at the same playhead");
+        assert_eq!(playback.machine_at(3, 0.25).expect("poses"), first, "the same faces at the same playhead");
     }
     assert_eq!(playback.machine_poses(), 1, "one pose for six frames at one playhead");
     assert_ne!(playback.machine_at(3, 0.75).expect("poses"), first, "another place on the move");
@@ -238,33 +248,4 @@ fn the_machine_is_posed_once_while_the_playhead_stands_still() {
         assert!(none.machine_at(0, 0.0).is_err());
     }
     assert_eq!(none.machine_poses(), 1);
-}
-
-#[test]
-fn an_edge_that_passes_the_eye_is_cut_and_not_dropped() {
-    // "Fit view" fits the stock, so a long edge of the machine often has one
-    // end behind the eye. Dropped, the machine would lose lines as the eye
-    // turns; cut, the line ends in front of the eye.
-    use camcraft_simview::playback::Camera;
-    let camera = Camera::fit(Point3::new(-50.0, -50.0, -50.0), Point3::new(50.0, 50.0, 50.0), 4.0 / 3.0);
-    let eye = camera.preview().expect("the eye looks at the stock");
-    let before = |d: f64| Point3::new(eye.eye.x + eye.fwd.x * d, eye.eye.y + eye.fwd.y * d, eye.eye.z + eye.fwd.z * d);
-    let (w, h) = (640.0, 480.0);
-    // A line in space with both ends off the axis of the eye, so that it
-    // crosses the picture: from one side and behind the eye to the other.
-    let point = |d: f64, r: f64, u: f64| {
-        Point3::new(eye.eye.x + eye.fwd.x * d + eye.right.x * r + eye.up.x * u, eye.eye.y + eye.fwd.y * d + eye.right.y * r + eye.up.y * u, eye.eye.z + eye.fwd.z * d + eye.right.z * r + eye.up.z * u)
-    };
-    let (near_end, far_end) = (point(50.0, -20.0, 10.0), point(200.0, 80.0, -40.0));
-    let whole = camera.project(far_end, w, h).expect("in front");
-    let both = camera.project_line([near_end, far_end], w, h).expect("both ends are in front");
-    assert_eq!(both, [camera.project(near_end, w, h).expect("in front"), whole], "a line in front is drawn as it is");
-    // The same line, started behind the eye.
-    let behind = point(-100.0, 40.0, -20.0);
-    assert!(camera.project(behind, w, h).is_none(), "the start is behind the eye");
-    let cut = camera.project_line([behind, far_end], w, h).expect("one end is behind: the line is cut, not dropped");
-    assert_eq!(cut[1], whole, "the end in front is where it was");
-    let len = |a: (f64, f64), b: (f64, f64)| ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-    assert!(len(cut[0], cut[1]) > len(both[0], both[1]) + 1.0, "the cut line is longer than the part between the two points in front: {cut:?} {both:?}");
-    assert!(camera.project_line([before(-200.0), before(-100.0)], w, h).is_none(), "a line all behind the eye is not drawn");
 }

@@ -1,6 +1,7 @@
-//! The 3D pane of the window (#2587): the picture of the cut stock with
-//! the tool drawn over it, and the controls of the playhead. It shows
-//! material, so it has no colour that means good or bad.
+//! The 3D pane of the window (#2587): the picture of the cut stock and of
+//! the solid machine (#9061) with the tool drawn over it, and the controls
+//! of the playhead. It shows material, so it has no colour that means good
+//! or bad.
 //! Provenance: our own layout over egui's painter and widgets.
 
 use egui::{Color32, ColorImage, Key, PointerButton, Rect, Role, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2};
@@ -8,7 +9,7 @@ use egui::{Color32, ColorImage, Key, PointerButton, Rect, Role, Sense, Shape, St
 use super::{Kind, ink, weak};
 use camcraft_sim::machine_model::BodySource;
 
-use crate::playback::{Camera, Engine, FACTORS, Picture, Playback, SPEED};
+use crate::playback::{Camera, Engine, FACTORS, Picture, Playback, SPEED, Side, Steel};
 use crate::viewer::Model;
 
 /// The most pixels of a picture, and the part of each side that is traced
@@ -17,10 +18,14 @@ const PIXELS: f32 = 640.0 * 480.0;
 const MOVING: f32 = 0.5;
 /// How long the pane counts as moving after the last change, in seconds.
 const SETTLE: f64 = 0.2;
-/// The machine's edges: the spindle side, and the work side. Neither
-/// means good or bad.
-pub const HEAD: Color32 = Color32::from_rgb(0x8C, 0xC8, 0xFF);
-pub const WORK: Color32 = Color32::from_gray(190);
+/// The machine in full light: the spindle side, the work side, and the
+/// shank and the holder. None means good or bad.
+const HEAD: [u8; 3] = [0x8C, 0xC8, 0xFF];
+const WORK: [u8; 3] = [0xB4, 0xAA, 0x96];
+const TOOL: [u8; 3] = [0xD8, 0xD8, 0xE0];
+/// How much of the light of a pixel is the machine's where it stands
+/// before the stock: the cut is seen through it.
+const VEIL: f32 = 0.25;
 
 #[derive(Default)]
 pub(super) struct Scene {
@@ -32,6 +37,8 @@ pub(super) struct Scene {
     moved: f64,
     /// Whether the user turned the machine off.
     no_machine: bool,
+    /// Whether the next picture is fitted to the machine.
+    fit_machine: bool,
 }
 
 impl Scene {
@@ -99,6 +106,12 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
             scene.camera = None;
         }
         if playback.machine().is_ok() {
+            // A machine that has no pose has no box to fit; the pane says why. The picture tells it:
+            // a pose at the playhead, asked for here, would replace the pose of the cut stock.
+            let posed = !scene.no_machine && scene.picture().is_none_or(|p| p.machine.is_some());
+            if ui.add_enabled(posed, egui::Button::new("Fit machine")).clicked() {
+                scene.fit_machine = true;
+            }
             let mut shown = !scene.no_machine;
             ui.checkbox(&mut shown, "Machine");
             scene.no_machine = !shown;
@@ -133,7 +146,7 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
     let machine = match playback.machine() {
         Ok(rig) => {
             let source = if rig.source() == BodySource::Urdf { "URDF" } else { "generated" };
-            format!("Machine {}: its {source} model at the playhead, as edges. The machine model check judges it, not the picture.", rig.name())
+            format!("Machine {}: its {source} model at the playhead. The stock shows through it. The machine model check judges it, not the picture.", rig.name())
         }
         Err(why) => format!("The machine is not drawn: {why}"),
     };
@@ -158,7 +171,22 @@ fn image(picture: &Picture) -> ColorImage {
             Color32::from_rgb(light, light, light.saturating_add(8))
         }
     };
-    ColorImage::new([picture.w as usize, picture.h as usize], picture.shade.iter().map(grey).collect())
+    let steel = |s: Steel| {
+        let base = match s.side {
+            Side::Head => HEAD,
+            Side::Work => WORK,
+            Side::Tool => TOOL,
+        };
+        let [r, g, b] = base.map(|c| (u16::from(c) * u16::from(s.light) / 255) as u8);
+        Color32::from_rgb(r, g, b)
+    };
+    let mut pixels: Vec<Color32> = picture.shade.iter().map(grey).collect();
+    for (pixel, s) in pixels.iter_mut().zip(picture.machine.iter().flatten()) {
+        if let Some(s) = *s {
+            *pixel = if s.before_stock { pixel.lerp_to_gamma(steel(s), VEIL) } else { steel(s) };
+        }
+    }
+    ColorImage::new([picture.w as usize, picture.h as usize], pixels)
 }
 
 fn steer(ui: &Ui, response: &egui::Response, camera: &mut Camera) {
@@ -197,19 +225,25 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Respons
     ui.painter().rect_filled(rect, 0.0, visuals.extreme_bg_color);
     let engine = scene.engine.get_or_insert_with(|| Engine::spawn(playback));
     let (lo, hi) = playback.bounds();
+    let (at, frac) = (playback.transport.at(), playback.transport.frac());
+    if std::mem::take(&mut scene.fit_machine)
+        && let Some((lo, hi)) = playback.machine_bounds(at, frac)
+    {
+        scene.camera = Some(Camera::fit(lo, hi, f64::from(rect.width() / rect.height())));
+    }
     let camera = scene.camera.get_or_insert_with(|| Camera::fit(lo, hi, f64::from(rect.width() / rect.height())));
     steer(ui, &response, camera);
     let camera = *camera;
     let now = ui.input(|i| i.time);
-    let (at, frac) = (playback.transport.at(), playback.transport.frac());
     let state = (playback.transport.position(), camera);
     if scene.seen.replace(state).is_some_and(|last| last != state) {
         scene.moved = now;
     }
     let moving = playback.transport.playing() || response.dragged() || (scene.moved > 0.0 && now - scene.moved < SETTLE);
     let (w, h) = frame_of(rect.size(), moving);
+    let no_machine = scene.no_machine;
     let driven = match engine {
-        Ok(engine) => engine.drive(at, frac, camera, w, h).map(|new| (engine, new)),
+        Ok(engine) => engine.drive(at, frac, camera, (w, h), |at, frac| if no_machine { None } else { playback.machine_at(at, frac).ok() }).map(|new| (engine, new)),
         Err(why) => Err(why.clone()),
     };
     let (engine, new) = match driven {
@@ -235,7 +269,7 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Respons
         }
         draw(ui, rect, playback, picture, scene.texture.as_ref());
         if !scene.no_machine {
-            machine(ui, rect, playback, picture);
+            unposed(ui, rect, playback, picture);
         }
     } else {
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Drawing the stock...", egui::TextStyle::Body.resolve(ui.style()), visuals.text_color());
@@ -243,33 +277,14 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Respons
     response
 }
 
-/// The edges of the machine over the picture, from the picture's own eye
-/// and at its playhead: the spindle side and the work side in two colours,
-/// dark under light so that they read on any ground.
-fn machine(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) {
-    let shown = fitted(rect, picture);
-    let painter = ui.painter_at(rect);
-    let edges = match playback.machine_at(picture.at, picture.frac) {
-        Ok(edges) => edges,
-        Err(why) => {
-            let font = egui::TextStyle::Small.resolve(ui.style());
-            let at = rect.left_bottom() + vec2(4.0, -4.0);
-            painter.text(at, egui::Align2::LEFT_BOTTOM, format!("The machine does not pose here: {why}"), font, ui.visuals().text_color());
-            return;
-        }
-    };
-    let (w, h) = (f64::from(shown.width()), f64::from(shown.height()));
-    let place = |(x, y): (f64, f64)| shown.min + vec2(x as f32, y as f32);
-    let lines: Vec<_> = edges
-        .iter()
-        .filter_map(|e| picture.camera.project_line([e.from, e.to], w, h).map(|[a, b]| (place(a), place(b), e.head)))
-        .collect();
-    for (a, b, _) in &lines {
-        painter.line_segment([*a, *b], Stroke::new(2.0, Color32::from_black_alpha(140)));
-    }
-    for (a, b, head) in &lines {
-        let colour = if *head { HEAD } else { WORK };
-        painter.line_segment([*a, *b], Stroke::new(1.0, colour));
+/// Why a machine that has a model is not in the picture.
+fn unposed(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) {
+    if picture.machine.is_none() && playback.machine().is_ok()
+        && let Err(why) = playback.machine_at(picture.at, picture.frac)
+    {
+        let font = egui::TextStyle::Small.resolve(ui.style());
+        let at = rect.left_bottom() + vec2(4.0, -4.0);
+        ui.painter_at(rect).text(at, egui::Align2::LEFT_BOTTOM, format!("The machine does not pose here: {why}"), font, ui.visuals().text_color());
     }
 }
 
@@ -305,5 +320,27 @@ fn draw(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture, texture: Op
                 painter.add(Shape::line(points, stroke));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cut_is_seen_through_the_machine_and_the_machine_is_solid_elsewhere() {
+        let camera = Camera::fit(zero(), zero(), 1.0);
+        let steel = |before_stock| Some(Steel { light: 255, side: Side::Head, before_stock });
+        let picture = |machine| Picture { camera, at: 0, frac: 0.0, w: 4, h: 1, shade: vec![200, 200, 0, 0], unresolved: 0, machine };
+        let bare = image(&picture(None)).pixels;
+        let with = image(&picture(Some(vec![None, steel(true), steel(false), None]))).pixels;
+        assert_eq!((with[0], with[3]), (bare[0], bare[3]), "no machine there");
+        assert_eq!(with[2], Color32::from_rgb(HEAD[0], HEAD[1], HEAD[2]), "solid with no stock behind");
+        let far = |a: Color32, b: Color32| (0..3).map(|k| u32::from(a[k].abs_diff(b[k]))).sum::<u32>();
+        assert!(with[1] != bare[1] && far(with[1], bare[1]) < far(with[1], with[2]), "nearer to the stock than to the machine: {with:?}");
+    }
+
+    fn zero() -> camcraft_sim::geometry::Point3 {
+        camcraft_sim::geometry::Point3::ZERO
     }
 }

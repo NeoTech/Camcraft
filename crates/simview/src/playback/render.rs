@@ -14,6 +14,7 @@ use camcraft_sim::field_view::FieldView;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::preview::PreviewCamera;
 
+use super::solid::{Face, Scan, Steel};
 use super::Camera;
 
 /// One picture to trace.
@@ -26,6 +27,8 @@ pub struct Shot {
     /// The playhead that the stock is cut to.
     pub at: usize,
     pub frac: f64,
+    /// The faces of the machine at that playhead, where it is drawn.
+    pub machine: Option<Arc<[Face]>>,
 }
 
 /// A traced picture.
@@ -40,8 +43,11 @@ pub struct Picture {
     /// For each pixel, row 0 on top: 0 where no material is seen, else
     /// the light on it, 1 to 255.
     pub shade: Vec<u8>,
-    /// Pixels that the march could not answer. They are left blank.
+    /// Pixels that the march could not answer. No stock is drawn there, so a machine that stands
+    /// behind the stock can show in one.
     pub unresolved: usize,
+    /// The machine at each pixel, where it was asked for.
+    pub machine: Option<Vec<Option<Steel>>>,
 }
 
 /// The camera of the rows `from..to` of a frame `h` high: its rays are
@@ -69,6 +75,7 @@ pub fn trace(shot: &Shot) -> Result<Picture, String> {
     if w == 0 || h == 0 {
         return Err("the picture has no pixel".to_owned());
     }
+    let scan = shot.machine.as_ref().and_then(|faces| Scan::new(faces, &shot.camera, w, h));
     let threads = available_parallelism().map_or(1, NonZero::get).saturating_sub(1).max(1);
     let bands = u32::try_from(4 * threads).unwrap_or(1).min(h);
     let row = |i: u32| (u64::from(h) * u64::from(i) / u64::from(bands)) as u32;
@@ -82,7 +89,11 @@ pub fn trace(shot: &Shot) -> Result<Picture, String> {
             }
             let eye = band(camera, row(i), row(i + 1), h);
             let seen = shot.stock.stock.preview(None, &eye, w, row(i + 1) - row(i), shot.stock.tol);
-            done.push((i, seen.map_err(|e| e.to_string())));
+            let seen = seen.map_err(|e| e.to_string()).map(|rows| {
+                let steel = scan.as_ref().map(|s| s.rows(row(i), row(i + 1), &rows.depth));
+                (rows, steel)
+            });
+            done.push((i, seen));
         }
     };
     let mut seen: Vec<_> = std::thread::scope(|scope| {
@@ -96,13 +107,17 @@ pub fn trace(shot: &Shot) -> Result<Picture, String> {
     seen.sort_unstable_by_key(|(i, _)| *i);
     let mut shade = Vec::with_capacity(w as usize * h as usize);
     let mut unresolved = 0;
+    let mut machine = scan.as_ref().map(|_| Vec::with_capacity(w as usize * h as usize));
     for (_, rows) in seen {
-        let rows = rows?;
+        let (rows, steel) = rows?;
+        if let (Some(all), Some(steel)) = (&mut machine, steel) {
+            all.extend(steel);
+        }
         unresolved += rows.unresolved;
         let light = |(d, s): (&f64, &f32)| if d.is_finite() { 1 + (s.clamp(0.0, 1.0) * 254.0) as u8 } else { 0 };
         shade.extend(rows.depth.iter().zip(&rows.shade).map(light));
     }
-    Ok(Picture { camera: shot.camera, at: shot.at, frac: shot.frac, w, h, shade, unresolved })
+    Ok(Picture { camera: shot.camera, at: shot.at, frac: shot.frac, w, h, shade, unresolved, machine })
 }
 
 #[derive(Default)]

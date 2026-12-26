@@ -60,6 +60,8 @@ enum Mode {
 struct Held {
     cfg: Engage,
     engage: Element,
+    /// Whether the span starts at a machine Z (#9060, `SectionBuilder::z_is_machine`).
+    machine_z: bool,
     body: Vec<Element>,
     /// The line of the `G40` that waits for its XY line.
     cancel: Option<usize>,
@@ -282,7 +284,8 @@ impl<'a> Interpreter<'a> {
         match std::mem::take(&mut self.comp.mode) {
             Mode::Off => self.current.push_move(line, kind, to, feed),
             Mode::Armed(cfg) if e.has_xy() => {
-                self.comp.mode = Mode::Active(Box::new(Held { cfg, engage: e, body: Vec::new(), cancel: None }));
+                let machine_z = self.current.z_is_machine;
+                self.comp.mode = Mode::Active(Box::new(Held { cfg, engage: e, machine_z, body: Vec::new(), cancel: None }));
             }
             Mode::Armed(cfg) => {
                 self.comp.mode = Mode::Armed(cfg);
@@ -322,12 +325,17 @@ impl<'a> Interpreter<'a> {
 
     /// Expand the held span with its optional cancel line, lay down the centre moves and record the span.
     fn lay_down(&mut self, held: Held, cancel: Option<&Element>) -> Result<(), GcodeError> {
-        let Held { cfg, engage, body, .. } = held;
+        let Held { cfg, engage, machine_z, body, .. } = held;
         let centre = expand(cfg.side, cfg.radius, &engage, &body, cancel)?;
         let first = self.current.builder.moves_len();
+        // The Z words of the span are read, its moves are not laid down: a move that ends at the
+        // height of a machine Z that the span started from ends at that machine Z (#9060).
+        let after = self.current.z_is_machine;
         for m in &centre {
+            self.current.z_is_machine = machine_z && m.to.z == engage.to.z;
             self.current.push_centre(m.line, m.kind, m.to, m.feed, m.arc);
         }
+        self.current.z_is_machine = after;
         let len = self.current.builder.moves_len();
         if cfg.radius > 0.0 && len > first {
             if let Some(cancel_elem) = cancel {

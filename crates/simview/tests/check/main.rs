@@ -26,6 +26,8 @@ mod viewer;
 mod playback;
 // #2587: the machine at the playhead.
 mod machine_pose;
+// #9060: the tool length between the tip and the spindle nose.
+mod gauge;
 #[cfg(feature = "window")]
 mod window;
 #[cfg(feature = "window")]
