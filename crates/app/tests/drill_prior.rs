@@ -60,6 +60,9 @@ mod stored_solid;
 // #7453: a tap in a cycle that does not tap is refused by tool and cycle.
 #[path = "drill_prior/tap_cycle_7453.rs"]
 mod tap_cycle_7453;
+// #9101: a wall that only the other copies of a pattern folder cut.
+#[path = "drill_prior/copy_one_off_9101.rs"]
+mod copy_one_off_9101;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

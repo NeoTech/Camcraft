@@ -44,6 +44,8 @@ mod chamfer_side;
 mod chamfer_wall;
 mod circular;
 mod circular_helix;
+mod thread_depth_law;
+mod thread_exit_law;
 mod thread_lead_law;
 mod thread_mill;
 mod thread_passes;
@@ -227,6 +229,9 @@ mod undercut_reach;
 mod unreached;
 mod vcarve;
 mod vcarve_reach;
+mod vcarve_source;
+#[cfg(test)]
+mod vcarve_source_tests;
 mod vcarve_axis;
 mod vcarve_walk;
 mod waterscan;
@@ -253,11 +258,15 @@ mod thread_pass_tests;
 mod thread_starts_tests;
 #[cfg(test)]
 mod thread_lead_tests;
+#[cfg(test)]
+mod thread_depth_tests;
+#[cfg(test)]
+mod thread_exit_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub(crate) use arc_side::area_left;
 pub use blend::MIN_BLEND_RADIUS;
-pub use bore::{bore, bore_started, BoreHole, BoreParams};
+pub use bore::{bore, bore_carried, bore_started,BoreHole, BoreParams};
 pub use bore_helix::{
     helical_entry_refusal, helical_pass_start_refusal, helix_leaves_core, max_helix_bore_diameter, min_helix_bore_diameter_no_center_cut, BoreStrategy,
     MAX_HELIX_ANGLE_DEG,
@@ -376,6 +385,7 @@ pub use tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
 pub use undercut_reach::undercut_step_limit;
 pub use undercut::{undercut, undercut_band, undercut_station, undercut_in_material, UndercutParams, MAX_BULGE as UNDERCUT_MAX_BULGE};
 pub use vcarve::{v_carve, VCarveParams};
+pub use vcarve_source::carving_shape;
 pub use unreached::{unreached_corner_note, unreached_corners, unreached_note, unreached_pieces};
 pub use adaptive::{REST_HELD_BACK_NOTE_PREFIX, rest_adaptive, rest_held_back_move, rest_levels, RestStock, StockFloor, REST_STOCK_FILM};
 pub use adaptive_method::AdaptiveMethod;
@@ -392,6 +402,7 @@ pub use trochoid_slot::{
 };
 pub use thread_lead_law::boss_lead_refusal;
 pub use thread_step::resolve_thread_steps;
+pub use thread_exit_law::{thread_exit_note, thread_exit_run};
 pub use thread_mill::{thread_mill, PassSchedule, ThreadForm, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
 pub(crate) use pocket::plan_passes;
 pub(crate) use pocket_zigzag::{SeamWrap, ringed_passes as zigzag_ringed_passes};

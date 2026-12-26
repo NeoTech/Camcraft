@@ -34,6 +34,7 @@ mod contour_outside_floor;
 mod contour_part_gap;
 mod contour_start;
 mod contour_start_comp;
+mod contour_stock_top_only;
 mod contour_tab_at;
 mod contour_tab_band;
 mod contour_tab_bridge;

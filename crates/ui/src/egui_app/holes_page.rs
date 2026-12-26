@@ -251,7 +251,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "thread.retract");
                     hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "thread.bottom");
                     if !*external {
-                        break_through_row(ui, u, kind, break_through, "one pitch");
+                        break_through_row(ui, u, kind, break_through, super::thread_page::exit_default(passes.starts));
                     }
                 });
             }
