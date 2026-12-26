@@ -245,7 +245,8 @@ fn old(d: f64, strategy: BoreStrategy, stepdown: f64, mouth: f64, stock: f64, fl
 }
 
 /// The faults of the old planner, each found by the measure: the corner and the lift on the wall and the slot on each
-/// level, the last level in the air, the corner at the bottom of the helix, and the rapid into stock over the mouth.
+/// level, the last level in the air and the corner at the bottom of the helix. A rapid into stock over the mouth is
+/// found too.
 #[test]
 fn the_faults_of_the_old_planner_are_found() {
     let (r, h) = old(20.0, BoreStrategy::Rings, 5.0, 20.0, 20.0, 8.0, 0.0);
@@ -253,6 +254,8 @@ fn the_faults_of_the_old_planner_are_found() {
     assert_eq!((r.holes[0].0.wall_breaks, r.holes[0].0.wall_verticals), (3, 3));
     let (r, h) = old(16.0, BoreStrategy::Rings, 5.0, 20.0, 20.0, 0.0, 1.0);
     assert!(r.has(&h, "air level"), "{:?}", r.problems(&h));
+    // The plain plan of the kernel, which is not told of stock over the mouth: a path with a rapid into it. The application
+    // tells it since #9019.
     let (r, h) = old(20.0, BoreStrategy::Rings, 5.0, 20.0, 25.0, 8.0, 0.0);
     assert!(r.has(&h, "rapid"), "{:?}", r.problems(&h));
     for spring_pass in [false, true] {
