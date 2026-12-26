@@ -44,7 +44,7 @@ const SAME_POSE: f64 = 1e-9;
 /// (radians) on the angle between `am` and ANY pose the interval
 /// holds - never under the end poses' own angles.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Interval {
+pub(crate) struct Interval {
     pub p0: Point3,
     pub p1: Point3,
     pub pm: Point3,
@@ -55,13 +55,13 @@ pub(super) struct Interval {
 }
 
 /// A move's pose as stated: an axis, or `None` for the upright.
-pub(super) type Pose = Option<[f64; 3]>;
+pub(crate) type Pose = Option<[f64; 3]>;
 
 /// The (from, to) pose of every move by the modal rule: the first
 /// move starts on its own stated pose; every move starts on the pose
 /// held coming in and ends on the one it states, or keeps the held
 /// one when it states nothing. `None` is the upright.
-pub(super) fn poses(path: &Toolpath) -> Vec<(Pose, Pose)> {
+pub(crate) fn poses(path: &Toolpath) -> Vec<(Pose, Pose)> {
     let mut held: Option<[f64; 3]> = path.moves.first().and_then(|m| m.axis);
     path.moves
         .iter()
@@ -104,7 +104,7 @@ pub(super) fn intervals_short_way(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64
 /// a law that sweeps the tip segment exactly (the fixture mesh law,
 /// #339 slice 3) and needs the intervals only to bound the swing. A
 /// constant pose is one interval per chord piece.
-pub(super) fn turn_intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
+pub(crate) fn turn_intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
     walk(m, a, b, reach, chord_tol, false, false)
 }
 

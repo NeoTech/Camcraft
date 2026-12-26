@@ -57,6 +57,7 @@ mod fixture_carried_mesh;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
 pub mod fixture_housing;
+pub mod fixture_in_work;
 pub mod fixture_locate;
 pub mod fixture_stack;
 pub mod fixture_struck;
@@ -149,6 +150,8 @@ pub mod nc_sim;
 pub mod program_entry;
 // #3012: pattern folders - linear and grid copies of member operations.
 pub mod pattern_folder;
+// #8984: one shown name for each row of the operation list.
+pub mod row_names;
 pub use camcraft_motion::plasma;
 // #1883: the waterjet profile and the 2D sheet kernel it shares.
 pub use camcraft_motion::{sheet, waterjet};

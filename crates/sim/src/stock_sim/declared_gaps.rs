@@ -12,7 +12,9 @@
 //!   neighbour starts at the declared top too. For a box over a convex stock
 //!   (a box, a bar, at each turn) this is a proof: the top of a convex stock
 //!   is concave, so nine samples at or over a plane hold the column between
-//!   them. In a mesh that is not convex, a slot narrower than a column can
+//!   them. The column beside a side of the block is raised too: a holder that
+//!   is less than half a column in the side covers no centre inside of it. In a
+//!   mesh that is not convex, a slot narrower than a column can
 //!   be missed, as in each grid of this module.
 //! - **Under the carried stock is a gap too** (#9199). A column holds one top
 //!   and no bottom, so a column that an earlier setup cut through reads as air
@@ -88,10 +90,10 @@ impl DeclaredGaps {
                 any = true;
                 for b in j.saturating_sub(1)..(j + 2).min(dex.ny) {
                     for a in i.saturating_sub(1)..(i + 2).min(dex.nx) {
-                        if meets(a, b) {
-                            let n = a + b * dex.nx;
-                            tops[n] = tops[n].max(top);
-                        }
+                        // Also past the side of the block: the readers take column
+                        // centres, and a disc just in the side holds none inside.
+                        let n = a + b * dex.nx;
+                        tops[n] = tops[n].max(top);
                     }
                 }
             }

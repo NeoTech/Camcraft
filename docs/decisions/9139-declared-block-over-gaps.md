@@ -17,7 +17,10 @@ material with no finding.
 **Details.**
 
 - The gap is made one column wider on each side. A column is read at its
-  center, so the edge of a gap can be a part of a column away.
+  center, so the edge of a gap can be a part of a column away. This goes past
+  the side of the declared block too. Without it, a holder that was 0.1 mm in
+  that side covered no column center of the block and was not named. The cost is
+  a refusal of a holder that is clear of the side by less than about a column.
 - A box that is square to each setup fills its bounds. Nothing is read for it,
   and its grid and its stamp do not change.
 - A declared bar inside the carried bar on one axis has no gap. The two are
