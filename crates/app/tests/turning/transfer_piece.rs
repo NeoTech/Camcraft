@@ -14,7 +14,8 @@
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::operation::HeightReference;
-use camcraft_app::setup_stock;
+use camcraft_app::commands::SetSetupStockSource;
+use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_post::post::cnc::Record;
 
 use super::*;
@@ -68,19 +69,25 @@ fn the_posted_stock_top_of_stage_2_is_that_of_the_piece() {
     assert!(tops[0].contains("28") && tops[1].contains("48"), "{tops:?}");
 }
 
-/// The document after T1 with a third setup Back on work spindle `spindle`, that takes what Sub
-/// leaves, and T2 in Sub that gives to it. The problems of the program gate that name T2.
-fn passed_on(spindle: &str) -> Vec<String> {
+/// The document after T1 and F1 with two more setups: Third on work spindle `aux`, as modelled and
+/// with its stock from `source`, and Back on the main spindle. T2 in Third gives to Back. The
+/// problems of the program gate that name T2.
+fn passed_on(source: StockSource) -> Vec<String> {
     let machine = worded_lathe_with(camcraft_post::machine::ZSense::Post);
     let (world, mut h) = carry_world(true, machine.clone());
     hand_over(&world, &mut h, transfer());
-    h.execute(&world, CreateSetup::new(&world, Some("Back"), None).expect("setup 3"));
-    h.execute(&world, SetSetupSpindle::new(&world, "Back", Some(spindle.into())).expect("its spindle"));
-    h.execute(&world, SetSetupWorkOffset::new(&world, "Back", Some(2)).expect("G56"));
     face_in_sub(&world, &mut h).expect("F1 generates in Sub");
+    for (name, spindle, offset) in [("Third", "aux", 2), ("Back", "main", 3)] {
+        h.execute(&world, CreateSetup::new(&world, Some(name), None).expect("a setup"));
+        h.execute(&world, SetSetupSpindle::new(&world, name, Some(spindle.into())).expect("its spindle"));
+        h.execute(&world, SetSetupWorkOffset::new(&world, name, Some(offset)).expect("its work offset"));
+    }
+    if setup_stock::effective(&world, "Third") != Some(source) {
+        h.execute(&world, SetSetupStockSource::new(&world, "Third", source).expect("the stock source"));
+    }
+    h.execute(&world, ActivateSetup::new(&world, Some("Third")).expect("activate Third"));
     let t2 = OpParams::Transfer(TransferOp { to_setup: "Back".to_owned(), part_off: None, ..transfer() });
-    let make = CreateOperation::new(&world, "T2", BLADE, SrcRef::Entity("part".into()), t2).expect("the door lets T2 in");
-    h.execute(&world, make);
+    h.execute(&world, CreateOperation::new(&world, "T2", BLADE, SrcRef::Entity("part".into()), t2).expect("the door lets T2 in"));
     h.execute(&world, GenerateOperation::new(&world, "T2").expect("T2 has no cut of its own"));
     let all = camcraft_app::machine::check_document(&world, &machine).expect("checks").problems;
     all.into_iter().filter(|p| p.starts_with("T2")).collect()
@@ -88,15 +95,31 @@ fn passed_on(spindle: &str) -> Vec<String> {
 
 #[test]
 fn a_transfer_back_to_the_chuck_that_holds_the_bar_is_refused_by_name() {
-    let said = passed_on("main");
+    let said = passed_on(StockSource::Own);
     assert!(said.iter().any(|p| p.contains("work spindle 'main' still holds the bar that the transfer 'T1'")), "{said:?}");
+    assert!(!said.iter().any(|p| p.contains("a transfer cannot hand that piece on")), "Third has its own bar: {said:?}");
 }
 
 #[test]
-fn a_piece_that_came_by_a_transfer_is_not_handed_on() {
-    let said = passed_on("aux");
-    assert!(said.iter().any(|p| p.contains("setup 'Sub' works on what setup 'Main' leaves")), "{said:?}");
-    assert!(!said.iter().any(|p| p.contains("still holds")), "the third chuck is empty: {said:?}");
+fn a_piece_that_came_from_the_setup_before_is_not_handed_on() {
+    let said = passed_on(StockSource::FromPrevious);
+    assert!(said.iter().any(|p| p.contains("setup 'Third' works on what setup 'Sub' leaves")), "{said:?}");
+}
+
+/// The straight way back, from the setup that took the piece itself, does not even generate.
+#[test]
+fn a_transfer_out_of_the_receiving_setup_is_refused_by_name() {
+    let (world, mut h) = handed();
+    face_in_sub(&world, &mut h).expect("F1 generates in Sub");
+    let t2 = OpParams::Transfer(TransferOp { to_setup: "Main".to_owned(), part_off: None, ..transfer() });
+    let said = match CreateOperation::new(&world, "T2", BLADE, SrcRef::Entity("part".into()), t2) {
+        Err(e) => e.to_string(),
+        Ok(make) => {
+            h.execute(&world, make);
+            GenerateOperation::new(&world, "T2").err().map(|e| e.to_string()).unwrap_or_default()
+        }
+    };
+    assert!(said.contains("T2"), "refused by name: {said}");
 }
 
 /// T1 with a grip of `grip` in a chuck whose jaws are 40 mm high, and F1 behind it.
