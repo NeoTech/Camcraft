@@ -155,7 +155,7 @@ fn region_turn_core(
                 | OpParams::RotaryGuided { .. }
         )
     {
-        return controlled(selection_region(world, op.setup.as_deref(), items, &op.params, &op.area).ok()).map(|(r, t)| (r, t, None));
+        return controlled(selection_region(world, op.setup.as_deref(), items, &op.params, &op.area, &op.tool).ok()).map(|(r, t)| (r, t, None));
     }
     // A whole part under the pocket family draws the stock around it.
     // A stock Pocket with a floor allowance also shows the islands its
