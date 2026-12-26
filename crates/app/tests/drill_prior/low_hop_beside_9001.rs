@@ -267,34 +267,43 @@ fn a_low_hop_of_another_kind_over_the_cut_wall_posts() {
     assert!(posted.is_ok(), "{posted:?}");
 }
 
-/// Setup2 carries a block of Setup1, `first` mm high, and declares one of
-/// `declared` mm: the findings of the drill after `ahead`, its hole-to-hole
-/// rapid, and what the post says.
-fn carried(first: f64, declared: Option<f64>, ahead: &[(&str, f64, f64)], y: f64) -> (Vec<Warning>, usize, Result<(), String>) {
+/// Setup2 carries a block of Setup1, `first` mm high and cut by `before`, and
+/// declares one of `declared` mm: the findings of the drill after the cuts
+/// `ahead` in Setup2, its hole-to-hole rapid, and what the post says.
+fn carried(
+    (first, before): (f64, &[(&str, f64, f64)]),
+    (declared, ahead): (f64, &[(&str, f64, f64)]),
+    y: f64,
+) -> (Vec<Warning>, usize, Result<(), String>) {
     use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
     use camcraft_app::setup_stock::StockSource;
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
     let block = |dz: f64| StockShape::Box { dx: 100.0, dy: 40.0, dz };
+    let add = |history: &mut History, name: &str, tool: &str, src: SrcRef, params: OpParams| {
+        history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+    };
     history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
     history.execute(&world, SetStock::new(&world, block(first), Default::default()).expect("stock"));
-    history.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-    history.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
-    history.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
-    if let Some(dz) = declared {
-        history.execute(&world, SetStock::new(&world, block(dz), Default::default()).expect("declared"));
-    }
     let (shank_d, shank_len, holder_d) = HOLDER;
     let shaped = Tool { diameter: 6.0, flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("DR-0600") };
     for (name, tool) in [("Mill", long_mill()), ("Drill", shaped)] {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0))));
-    let ops = ahead.iter().map(|&(name, x, width)| (name, "Mill", SrcRef::Stock, slot(x, width)));
-    for (name, tool, src, params) in ops.chain([("Drill1", "Drill", SrcRef::Entity("part".into()), drill(y, 12.0, 3.0))]) {
-        history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
-        history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+    history.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+    for &(name, x, width) in before {
+        add(&mut history, name, "Mill", SrcRef::Stock, slot(x, width));
     }
+    history.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    history.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+    history.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    history.execute(&world, SetStock::new(&world, block(declared), Default::default()).expect("declared"));
+    for &(name, x, width) in ahead {
+        add(&mut history, name, "Mill", SrcRef::Stock, slot(x, width));
+    }
+    add(&mut history, "Drill1", "Drill", SrcRef::Entity("part".into()), drill(y, 12.0, 3.0));
     let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Drill1").expect("op")).expect("path");
     let long = |m: &camcraft_app::cl::Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 50.0;
     let link = tp.path.moves.iter().position(long).expect("a hole-to-hole rapid");
@@ -308,25 +317,27 @@ fn carried(first: f64, declared: Option<f64>, ahead: &[(&str, f64, f64)], y: f64
 fn a_wall_of_a_block_declared_over_the_carried_stock_holds_the_post() {
     let far = [("Slot1", -45.0, 8.0)];
     for (what, ahead) in [("nothing ahead", &[][..]), ("a slot far from the wall", &far), ("a well on each side", &WELLS)] {
-        let (warns, link, posted) = carried(10.0, Some(30.0), ahead, 24.0);
+        let (warns, link, posted) = carried((10.0, &[]), (30.0, ahead), 24.0);
         let hit = Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 };
         assert!(warns.contains(&hit), "{what}: {warns:?}");
         let refusal = posted.expect_err(what);
         assert!(refusal.contains("shank/holder at move"), "{what}: {refusal}");
     }
-    let (warns, _, posted) = carried(10.0, Some(30.0), &far, 30.5);
+    let (warns, _, posted) = carried((10.0, &[]), (30.0, &far), 30.5);
     assert_eq!(warns, vec![], "clear of the block");
     assert!(posted.is_ok(), "clear of the block: {posted:?}");
 }
 
 /// What Setup2 itself cut from the stock that it carries is air: its own grid
-/// starts at the top of that stock and clears the hop over the wall.
+/// starts at the top of that stock and clears the hop over the wall. The cut in
+/// Setup1 makes it a carried stock: an uncut one is a block like any other.
 #[test]
 fn a_wall_that_this_setup_cut_from_the_carried_stock_is_air_for_the_holder() {
-    let (warns, _, posted) = carried(30.0, None, &[WELLS[0], WELLS[1], WALL], 24.0);
+    let before = [("Slot0", -46.0, 8.0)];
+    let (warns, _, posted) = carried((30.0, &before), (30.0, &[WELLS[0], WELLS[1], WALL]), 24.0);
     assert_eq!(warns, vec![], "the wall is cut down");
     assert!(posted.is_ok(), "the wall is cut down: {posted:?}");
-    let (warns, link, posted) = carried(30.0, None, &WELLS, 24.0);
+    let (warns, link, posted) = carried((30.0, &before), (30.0, &WELLS), 24.0);
     assert!(warns.contains(&Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }), "the wall stands: {warns:?}");
     assert!(posted.is_err(), "the wall stands");
 }
