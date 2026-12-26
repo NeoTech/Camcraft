@@ -115,16 +115,14 @@ fn a_transfer_back_to_the_chuck_that_holds_the_bar_is_refused_by_name() {
 
 #[test]
 fn a_piece_that_came_by_a_transfer_is_not_handed_on() {
-    // The generator refuses T2 in a turned setup (the next test), so the gate is the second net: a
-    // stored path, as a project file can hold it, gets T2 past the generator.
+    // T2 in a turned setup does not generate (the next test) and a stored path of it reads as
+    // outdated, so the gate's own words are read from the check of the operation.
     let machine = worded_lathe_with(camcraft_post::machine::ZSense::Post);
     let (world, mut h) = four_setups(&machine);
     h.execute(&world, ActivateSetup::new(&world, Some("Sub")).expect("activate Sub"));
     t2(&world, &mut h, "Third");
-    let stored = model::toolpath_of(&world, &model::find_by_name(&world, "T1").expect("T1")).expect("its path");
-    let e = model::find_by_name(&world, "T2").expect("T2");
-    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(stored.path, Vec::new()));
-    let said = said_of_t2(&world, &machine);
+    let op = model::operation_of(&world, &model::find_by_name(&world, "T2").expect("T2")).expect("its data");
+    let said = camcraft_app::operation::transfer::problems(&world, "T2", op.setup.as_deref(), &op.params, Some(&machine));
     assert!(said.iter().any(|p| p.contains("setup 'Sub' works on what setup 'Main' leaves")), "{said:?}");
 }
 
