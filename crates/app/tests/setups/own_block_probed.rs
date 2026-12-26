@@ -181,7 +181,41 @@ fn a_probed_block_does_not_go_to_another_machine() {
     let alone = job(vec![hold(FULL, true, Vec::new()), there(OWN, false, low())]);
     assert!(held(&alone).is_empty(), "{:?}", held(&alone));
     let lower = StockShape::Box { dx: 60.0, dy: 60.0, dz: 50.0 };
-    held_at(&job(vec![hold(FULL, true, Vec::new()), there(lower, true, Vec::new()), there(OWN, false, low())]), "Z50");
+    held_at(&job(vec![hold(FULL, true, Vec::new()), there(lower.clone(), true, Vec::new()), there(OWN, false, low())]), "Z50");
+    // The cut on the first machine is not in the block on the second one.
+    let model = StockShape::FromModel { source: "casting".into() };
+    for own in [OWN, model] {
+        held_at(&job(vec![hold(FULL, false, top_face("Face1", 58.0)), there(lower.clone(), true, Vec::new()), there(own, false, low())]), "Z50");
+    }
+}
+
+/// Setup2 is probed on its own stock, which nobody set: it is a copy of the stock
+/// that Setup1 had before. No block of that size was there.
+#[test]
+fn an_old_copy_of_a_stock_is_no_block() {
+    let world = job(vec![hold(FULL, true, Vec::new())]);
+    let mut h = History::default();
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("setup"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("active"));
+    h.execute(&world, SetStock::new(&world, OWN, at(0.0, 0.0, 0.0)).expect("stock"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("setup"));
+    for name in ["Setup2", "Setup3"] {
+        if setup_stock::effective(&world, name) != Some(StockSource::Own) {
+            h.execute(&world, SetSetupStockSource::new(&world, name, StockSource::Own).expect("source"));
+        }
+    }
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup2", Some(3)).expect("work offset"));
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup2"), true).expect("probe"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup3")).expect("active"));
+    h.execute(&world, SetStock::new(&world, OWN, at(0.0, 0.0, 0.0)).expect("stock"));
+    let (name, params) = low().remove(0);
+    h.execute(&world, CreateOperation::new(&world, name, TOOL, SrcRef::Stock, params).expect("operation"));
+    h.execute(&world, RegenerateProgram::new(&world));
+    assert!(!setup_stock::has_declared_stock(&world, Some("Setup2")), "Setup2 has a copy");
+    let copy = camcraft_app::model::stock_world_aabb_for(&world, Some("Setup2")).expect("a stock");
+    assert!(copy.max.z > 59.0, "the copy is the old block: {copy:?}");
+    // The probe itself is refused by name: it expects the top of the old copy.
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
 }
 
 /// Setup2 is probed and stands on what Setup1 leaves, which is its whole block.
