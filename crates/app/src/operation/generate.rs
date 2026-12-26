@@ -2172,9 +2172,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 ));
             }
             path.notes.extend(picked.note.into_iter().chain(include_only.then(|| super::FINISH_INCLUDE_NOTE.to_owned())));
-            if let Some((f, w)) = &land {
-                path.notes.push(f.note(*w));
-            }
+            path.notes.extend(land.as_ref().map(|(f, w)| f.note(*w)));
+            // #8072: ground that takes the tool, but not with the stock to leave around it.
+            path.notes.extend(finishing3d::tight_spot(drive, &path, &fp, leave, clip.as_ref())?.map(|t| super::finish3d_tool::narrow_note(&t, leave.mm(), unit, frame.is_some() || was_yaw)));
             // The holder tilt: the finished path leans about each ball
             // centre only where the tool above the ball would meet the
             // part - judged on the real model, never the lidded drive.

@@ -144,7 +144,7 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
                 && let Some(leave) = fields.iter_mut().find(|f| f["name"] == "stock_to_leave")
             {
                 leave["description"] = json!(
-                    "Material left on the model, mm (0 or more), measured along the surface normal on flats, slopes and walls. Ball-nose only: a flat end mill or bull-nose refuses a value that is not 0. A concave corner tighter than the ball radius plus this value keeps more. verify judges the path against the part grown by it: a cut into the allowance past the tolerance is a gouge and holds the post."
+                    "Material left on the model, mm (0 or more), measured along the surface normal on flats, slopes and walls. Ball-nose only: a flat end mill or bull-nose refuses a value that is not 0. A concave corner tighter than the ball radius plus this value keeps more; where the tool fits and the tool with this value around it does not, a note of the operation names one such place (model coordinates, the document's unit) and how far the pass stays off the model there. verify judges the path against the part grown by it: a cut into the allowance past the tolerance is a gouge and holds the post."
                 );
             }
             // #7189: the spot cycle's own depth law, said where the word is chosen.
