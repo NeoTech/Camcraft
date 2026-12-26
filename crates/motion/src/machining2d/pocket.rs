@@ -388,6 +388,7 @@ pub(super) fn pocket_over_with_relief(
             air,
             seam: *seam,
             stock_footprint,
+            blend_stock: p.blend_turns.then_some(region),
         },
     )
 }

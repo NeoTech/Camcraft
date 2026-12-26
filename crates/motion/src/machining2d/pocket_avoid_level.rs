@@ -279,6 +279,7 @@ pub(super) fn emit_rest_avoid_guarded(
             air: None,
             seam: LevelSeam::default(),
             stock_footprint: None,
+            blend_stock: None,
         },
     )
 }

@@ -32,6 +32,7 @@ mod arcs;
 mod axial_entry;
 mod blend;
 mod blend_cross;
+mod blend_rest;
 mod bore;
 mod bore_core;
 mod bore_helix;
