@@ -14,11 +14,12 @@
 
 use camcraft_app::commands::{ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource, SetStock};
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::links::{Link, Links};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{DECLARED_OVER_NOTED, Height, OpParams, OpStatus, SrcRef, status_of};
 use camcraft_app::probing::{ProbeDir, ProbeMode};
+use camcraft_app::schema::Location;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
@@ -29,11 +30,15 @@ use flecs_ecs::prelude::World;
 /// The disc of the issue: radius 6 about X0, `y`, from Z11 to Z8. The 6 mm
 /// cutter's path has a radius of 3, and the 20 mm holder starts 12 mm over
 /// the tip.
-fn disc(y: f64) -> OpParams {
+pub(super) fn disc(y: f64) -> OpParams {
+    disc_at(0.0, y)
+}
+
+pub(super) fn disc_at(x: f64, y: f64) -> OpParams {
     OpParams::Circular {
         pass_start: Default::default(),
         links: Links { level: Link::Retract, ..Links::PLANAR },
-        center: Point2::new(0.0, y),
+        center: Point2::new(x, y),
         radius: 6.0,
         vault: false,
         stepover: 1.5,
@@ -54,7 +59,7 @@ fn disc(y: f64) -> OpParams {
 }
 
 /// A channel 40 mm wide over the edge at Y20, from Z30 down to Z10.
-fn channel() -> OpParams {
+pub(super) fn channel() -> OpParams {
     OpParams::Slot {
         links: Links::PLANAR,
         a: Point2::new(0.0, 0.0),
@@ -82,7 +87,7 @@ fn channel() -> OpParams {
     }
 }
 
-fn probe() -> OpParams {
+pub(super) fn probe() -> OpParams {
     OpParams::Probe {
         clearance_z: Height::fixed(55.0),
         mode: ProbeMode::Face,
@@ -103,23 +108,36 @@ fn probe() -> OpParams {
     }
 }
 
-fn block(dx: f64, dz: f64) -> StockShape {
+pub(super) fn block(dx: f64, dz: f64) -> StockShape {
     StockShape::Box { dx, dy: 40.0, dz }
 }
 
-struct Doc {
-    world: World,
-    history: History,
+pub(super) struct Doc {
+    pub(super) world: World,
+    pub(super) history: History,
 }
 
 impl Doc {
     /// Setup1 with a block of `carried` mm, and Setup2, active, that takes
     /// its stock and declares `declared`.
-    fn new(carried: f64, declared: Option<StockShape>) -> Self {
+    pub(super) fn new(carried: f64, declared: Option<StockShape>) -> Self {
+        let mut d = Self::carrying(None, block(100.0, carried), Default::default());
+        if let Some(shape) = declared {
+            d.declare(shape);
+        }
+        d
+    }
+
+    /// Setup1 with `stock` at `at`, after the import of the model "blank", and
+    /// Setup2, active, that takes its stock and declares none.
+    pub(super) fn carrying(blank: Option<Mesh>, stock: StockShape, at: Location) -> Self {
         let mut d = Self { world: camcraft_app::world::new_world(), history: History::default() };
         let w = &d.world;
         d.history.execute(w, CreateSetup::new(w, Some("Setup1"), None).expect("Setup1"));
-        d.history.execute(w, SetStock::new(w, block(100.0, carried), Default::default()).expect("stock"));
+        if let Some(mesh) = blank {
+            d.history.execute(w, ImportModel::from_mesh("blank", mesh));
+        }
+        d.history.execute(w, SetStock::new(w, stock, at).expect("stock"));
         d.history.execute(w, CreateSetup::new(w, Some("Setup2"), Some("Setup1")).expect("Setup2"));
         d.history.execute(w, SetSetupStockSource::new(w, "Setup2", StockSource::FromPrevious).expect("carry"));
         d.history.execute(w, ActivateSetup::new(w, Some("Setup2")).expect("activate"));
@@ -132,41 +150,38 @@ impl Doc {
         }
         let part = cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0));
         d.history.execute(w, ImportModel::from_mesh("part", part));
-        if let Some(shape) = declared {
-            d.declare(shape);
-        }
         d
     }
 
-    fn activate(&mut self, setup: &str) {
+    pub(super) fn activate(&mut self, setup: &str) {
         let w = &self.world;
         self.history.execute(w, ActivateSetup::new(w, Some(setup)).expect("activate"));
     }
 
-    fn declare(&mut self, shape: StockShape) {
+    pub(super) fn declare(&mut self, shape: StockShape) {
         let w = &self.world;
         self.history.execute(w, SetStock::new(w, shape, Default::default()).expect("declared"));
     }
 
-    fn add(&mut self, name: &str, tool: &str, src: SrcRef, params: OpParams) {
+    pub(super) fn add(&mut self, name: &str, tool: &str, src: SrcRef, params: OpParams) {
         let w = &self.world;
         self.history.execute(w, CreateOperation::new(w, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
         self.generate(name);
     }
 
-    fn generate(&mut self, name: &str) {
+    pub(super) fn generate(&mut self, name: &str) {
         let w = &self.world;
         self.history.execute(w, GenerateOperation::new(w, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
     }
 
-    fn fresh(&self, name: &str) -> bool {
+    pub(super) fn fresh(&self, name: &str) -> bool {
         let e = model::find_by_name(&self.world, name).expect("op");
         matches!(status_of(&self.world, &e), OpStatus::Ok)
     }
 
     /// Whether a feed of the disc is named for its holder, all its findings,
     /// and what the post says.
-    fn verdict(&self) -> (bool, Vec<Warning>, Result<(), String>) {
+    pub(super) fn verdict(&self) -> (bool, Vec<Warning>, Result<(), String>) {
         let tp = model::toolpath_of(&self.world, &model::find_by_name(&self.world, "Disc").expect("op")).expect("path");
         let feed = |w: &Warning| {
             matches!(w, Warning::ShankHit { at, .. } if tp.path.moves.get(*at).is_some_and(|m| m.kind != camcraft_app::cl::MoveKind::Rapid))
@@ -176,18 +191,18 @@ impl Doc {
     }
 }
 
-fn sources() -> [SrcRef; 2] {
+pub(super) fn sources() -> [SrcRef; 2] {
     [SrcRef::Stock, SrcRef::Entity("part".into())]
 }
 
-fn refused(what: &str, d: &Doc) {
+pub(super) fn refused(what: &str, d: &Doc) {
     let (feed, warns, posted) = d.verdict();
     assert!(feed, "{what}: a feed must be named: {warns:?}");
     let refusal = posted.expect_err(what);
     assert!(refusal.contains("shank/holder at move"), "{what}: {refusal}");
 }
 
-fn posts(what: &str, d: &Doc) {
+pub(super) fn posts(what: &str, d: &Doc) {
     let (_, warns, posted) = d.verdict();
     assert_eq!(warns, vec![], "{what}");
     assert!(posted.is_ok(), "{what}: {posted:?}");

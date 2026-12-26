@@ -35,6 +35,9 @@ mod low_hop_stack_8959;
 mod slot_stack_9000;
 #[path = "drill_prior/declared_over_9073.rs"]
 mod declared_over_9073;
+// #9139, #9140: a declared block over an empty part of the carried stock, and in a middle setup.
+#[path = "drill_prior/declared_gaps_9139.rs"]
+mod declared_gaps_9139;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;

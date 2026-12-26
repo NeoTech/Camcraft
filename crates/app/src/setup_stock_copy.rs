@@ -87,7 +87,7 @@ pub fn program_problems(world: &World) -> Vec<String> {
 }
 
 /// Each setup of the program in its order, with the setups that cut before it.
-fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
+pub(crate) fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     let mut cut: Vec<String> = Vec::new();
     for (_, e) in setup::operation_order(world) {
@@ -314,7 +314,7 @@ fn source_setup(world: &World, name: &str) -> Option<String> {
 /// Where `points` stand outside the copy, each as a length and a side.
 /// A box and a bar are read in their own frame; a copy of a model is read
 /// by its bounds (`copy`).
-fn missing(points: &[Point3], shape: &StockShape, at: Location, copy: Option<(Point3, Point3)>) -> Result<Vec<String>, String> {
+pub(crate) fn missing(points: &[Point3], shape: &StockShape, at: Location, copy: Option<(Point3, Point3)>) -> Result<Vec<String>, String> {
     let undo = setup_align::inverse(at);
     let (lo, hi, rot, round) = match shape {
         StockShape::Box { dx, dy, dz } => {
