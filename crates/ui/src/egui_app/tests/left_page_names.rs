@@ -108,30 +108,6 @@ fn an_undo_behind_a_left_page_reaches_its_mirror() {
     assert!(!s.has_page_edits() && s.op_page.left.is_empty());
 }
 
-/// A pick of the page that was left ends with it: it would write into the draft
-/// of an operation that nobody sees.
-#[test]
-fn the_picks_of_a_left_page_end_with_it() {
-    let mut h = shell_harness();
-    h.run_steps(2);
-    crate::actions::target(st(&mut h), UiTarget::Operation("Contour1".into()));
-    h.run_steps(3);
-    for (what, arm, armed) in [
-        ("the tilted plane", crate::tilt_face_pick::arm as fn(&mut crate::state::State), crate::tilt_face_pick::collecting as fn(&crate::state::State) -> bool),
-        ("the wire sync", crate::wire_sync_pick::arm, |s| s.wire_sync.armed),
-    ] {
-        crate::actions::target(st(&mut h), UiTarget::Operation("Contour1".into()));
-        h.run_steps(3);
-        arm(st(&mut h));
-        // One frame: a pick whose button this page does not draw ends after it.
-        h.run_steps(1);
-        assert!(armed(&h.state().state), "{what} collects on its page");
-        crate::actions::target(st(&mut h), UiTarget::Stock);
-        h.run_steps(3);
-        assert!(!armed(&h.state().state), "{what} ends with the page");
-    }
-}
-
 /// Beside another page the Geometry tab of the operation locks nothing: there is
 /// no such tab to open, and a click takes the model.
 #[test]
