@@ -255,3 +255,16 @@ fn model_to_machine_claims_no_moving_machine_in_simulation() {
     assert!(!page.contains("simulates the machine"), "no machine simulation ships");
     assert!(page.contains("**show work envelope**"), "the page must name Show work envelope");
 }
+
+/// #9086: the 4-axis getting-started pages send the reader to the group of the
+/// Stock page that holds X center, by the name that the page draws.
+#[test]
+fn getting_started_pages_name_the_stock_position_group() {
+    const GROUP: &str = "Position and rotation";
+    let source = read("crates/ui/src/egui_app/stock_page.rs");
+    assert!(source.contains(&format!("group_open(ui, \"{GROUP}\"")), "the Stock page has no group {GROUP:?}");
+    for page in ["first-4axis-part.md", "first-continuous-4axis-part.md"] {
+        let text = read(&format!("site/content/guide/getting-started/{page}"));
+        assert!(text.contains(&format!("**{GROUP}**")), "{page} does not name the group {GROUP:?}");
+    }
+}

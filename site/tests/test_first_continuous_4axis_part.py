@@ -49,7 +49,7 @@ UI_STRINGS = {
     "Program units": UI + "post_options.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
     "Box": UI + "stock_page.rs",
-    "Stock": UI + "panes/table.rs", "Fixed size": UI + "stock_page.rs",
+    "Position and rotation": UI + "stock_page.rs", "Fixed size": UI + "stock_page.rs",
     "Length (X)": UI + "stock_page.rs",
     "Width (Y)": UI + "stock_page.rs",
     "Height (Z)": UI + "stock_page.rs",

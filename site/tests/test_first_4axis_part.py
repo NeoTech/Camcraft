@@ -52,6 +52,7 @@ UI_STRINGS = {
     "Length (X)": UI + "stock_page.rs",
     "Width (Y)": UI + "stock_page.rs",
     "Height (Z)": UI + "stock_page.rs",
+    "Position and rotation": UI + "stock_page.rs",
     "X center": UI + "stock_page.rs",
     "Y center": UI + "stock_page.rs",
     "Z bottom": UI + "stock_page.rs",
