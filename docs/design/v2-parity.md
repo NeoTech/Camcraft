@@ -37,9 +37,10 @@ The test `crates/app/tests/view_prefs/v2_parity.rs` (binary
 `files_u_to_w`) reads this file. It fails when:
 
 - a field of `OpParams::Contour`, `OpParams::Pocket`,
-  `OpParams::Adaptive2D`, `OpParams::Offset2D` or `OpParams::TrochoidalSlot`
-  (`crates/app/src/operation/types/params.rs`) has
-  no row, or a row names no field. A new field of one of these five
+  `OpParams::Adaptive2D`, `OpParams::Offset2D`, `OpParams::TrochoidalSlot`,
+  `OpParams::Face`, `OpParams::Circular` or `OpParams::Thread`
+  (`crates/app/src/operation/types/params.rs`) has no row, or a row names no
+  field. A new field of one of these eight
   variants does not compile until its author names it in the test, and
   then it needs a row here;
 - a row of the 2D Contour job inputs is missing or new: the test keeps
@@ -293,7 +294,35 @@ All parameters: not wired. Kind issue #4889.
 
 ## Thread
 
-All parameters: not wired. Kind issue #4890.
+V2 plans each Thread as one exact helix for each start, pass and level, with
+an arc into it and an arc out of it (#4890). The hand, the groove, the depth,
+the floor and the whole length of the thread are read off the moves. The checks
+of the operation (the R plane, the open hole, the clear boss, the wall) read
+the V2 path as they read a path of the old planner.
+
+| Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
+|---|---|---|---|---|---|
+| `clearance_z` | yes | planned | the rapid plane before the first feature and after the last one | motion thread_v2.rs:236 | #4890 |
+| `retract_z` | yes | planned | the plane of the links between features; a run-out above it is refused | `thread_v2_tests::a_through_hole_runs_out_and_two_features_link_above_them` | #4890 |
+| `top_z` | yes | planned | where each rapid stops and the feed starts | motion thread_v2.rs:232 | #4890 |
+| `bottom_z` | yes | planned | the floor of each thread | `planner_compare_thread::v2_thread_cuts_the_thread_of_the_old_planner_and_is_held` | #4890 |
+| `infeed` | yes | planned | the largest step in depth of one pass | `thread_v2_tests::each_pass_is_at_most_the_infeed_deeper_and_the_allowance_stays` | #4890 |
+| `feed` | yes | planned | the feed of the tooth; the centre and the arcs in and out are scaled to it | `thread_v2_tests::the_tooth_never_goes_faster_than_the_stated_feed` | #4890 |
+| `plunge_feed` | yes | planned | the feed down to each pass, beside the wall | motion thread_v2.rs:112 | #4890 |
+| `climb` | yes | planned | climb and conventional | `thread_v2_tests::each_hand_sense_tool_and_start_cuts_the_whole_thread_of_the_old_planner` | #4890 |
+| `holes` | yes | planned | each hole or boss in its order | `thread_v2_tests::a_through_hole_runs_out_and_two_features_link_above_them` | #4890 |
+| `pitch` | yes | planned | the pitch of the thread or of the mill | `planner_compare_thread::v2_thread_cuts_the_thread_of_the_old_planner_and_is_held` | #4890 |
+| `hand` | yes | planned | right and left | `thread_v2_tests::each_hand_sense_tool_and_start_cuts_the_whole_thread_of_the_old_planner` | #4890 |
+| `external` | yes | planned | a hole or a boss | `thread_v2_tests::each_hand_sense_tool_and_start_cuts_the_whole_thread_of_the_old_planner` | #4890 |
+| `passes` | yes | planned | schedule, finish and spring passes, allowance, spindle and cutter hand, starts | `thread_v2_tests::each_hand_sense_tool_and_start_cuts_the_whole_thread_of_the_old_planner` | #4890 |
+| `break_through` | yes | planned | the run past a through hole; none is one pitch | `thread_v2_tests::a_through_hole_runs_out_and_two_features_link_above_them` | #4890 |
+| `insert` | yes | planned | the hole of a wire thread insert, as the operation resolves it | motion thread_v2.rs:178 | #4890 |
+| `picks` | yes | planned | the first and the last hole, resolved ahead of the planner | motion thread_v2.rs:216 | #4890 |
+
+Inputs of the job that are not fields: a 3+2 tilt, a DXF sketch, Boundary
+settings and 'Do not touch' items are refused by name. A rotated WCS is
+planned. The post holds a V2 Thread on each route
+(`planner_compare_thread::a_v2_thread_is_held_on_each_of_the_four_routes`).
 
 ## Trace
 
@@ -327,21 +356,21 @@ name.
 | `a` | yes | planned | the end where the cut starts | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
 | `b` | yes | planned | the other end of the straight slot | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
 | `width` | yes | partly planned | each width in which the kernel finds a turn-back; a slot not much wider than the tool is refused | `trochoid_v2_tests::what_v2_does_not_plan_is_refused_by_name` | #4897 |
-| `loop_width` | yes | refused by name | Auto only: the slot is cut to its walls | motion trochoid_v2.rs:88-90 | #4897 |
+| `loop_width` | yes | refused by name | Auto only: the slot is cut to its walls | motion trochoid_v2.rs:84-86 | #4897 |
 | `step` | yes | planned | the largest forward step; smaller where the engagement limit asks for it | `trochoid_v2_tests::a_coarse_step_is_cut_to_hold_the_limit_and_the_note_says_so` | #4897 |
 | `max_engagement` | yes | planned | the limit of the measured contact angle | `trochoid_v2_tests::a_slot_is_cleared_to_its_walls_within_the_engagement_limit` | #4897 |
 | `ret` | yes | planned | Microlift and Retract | `trochoid_v2_tests::the_returns_are_lifted_by_the_user_setting` | #4897 |
-| `smoothing` | yes | ignored | the strokes round each turn by the forward step; a note of the path says so | motion trochoid_v2.rs:380-385 | #4897 |
+| `smoothing` | yes | ignored | the strokes round each turn by the forward step; a note of the path says so | motion trochoid_v2.rs:361-366 | #4897 |
 | `stock_to_leave` | yes | planned | stays on the walls | `trochoid_v2_tests::each_level_is_cleared_and_stock_to_leave_stays_on_the_walls` | #4897 |
-| `clearance_z` | yes | planned | the rapid plane between levels | motion trochoid_v2.rs:302 | #4897 |
-| `retract_z` | yes | planned | the plane of the hops of one level | motion trochoid_v2.rs:297 | #4897 |
+| `clearance_z` | yes | planned | the rapid plane between levels | motion trochoid_v2.rs:298 | #4897 |
+| `retract_z` | yes | planned | the plane of the hops of one level | motion trochoid_v2.rs:293 | #4897 |
 | `top_z` | yes | planned | the first level; stock over it is cut too | `planner_compare_slot::v2_trochoidal_slot_cuts_stock_over_top_of_part_and_follows_a_rotated_wcs` | #4897 |
 | `bottom_z` | yes | planned | the last level | `planner_compare_slot::v2_trochoidal_slot_clears_the_slot_within_the_limit_and_is_held` | #4897 |
-| `stepdown` | yes | planned | the level ladder | motion trochoid_v2.rs:319 | #4897 |
-| `feed` | yes | planned | the feed of the strokes and the lap | motion trochoid_v2.rs:287 | #4897 |
-| `return_feed` | yes | planned | the feed of a lifted return | motion trochoid_v2.rs:218 | #4897 |
-| `plunge_feed` | yes | planned | the feed of the helix and of each move down | motion trochoid_v2.rs:287 | #4897 |
-| `climb` | yes | partly planned | climb; conventional is refused | motion trochoid_v2.rs:85-87 | #4897 |
+| `stepdown` | yes | planned | the level ladder | motion trochoid_v2.rs:330 | #4897 |
+| `feed` | yes | planned | the feed of the strokes and the lap | motion trochoid_v2.rs:283 | #4897 |
+| `return_feed` | yes | planned | the feed of a lifted return | motion trochoid_v2.rs:214 | #4897 |
+| `plunge_feed` | yes | planned | the feed of the helix and of each move down | motion trochoid_v2.rs:283 | #4897 |
+| `climb` | yes | partly planned | climb; conventional is refused | motion trochoid_v2.rs:81-83 | #4897 |
 | `picks` | yes | refused by name | no start pick and no exit pick; the equal-steps ladder is planned | app v2/trochoid.rs:45-47 | #4897 |
 
 Inputs of the job that are not fields: a curved centerline, a 3+2 tilt, a DXF

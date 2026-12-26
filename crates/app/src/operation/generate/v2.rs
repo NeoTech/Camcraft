@@ -11,6 +11,7 @@ pub(in crate::operation) mod circular;
 pub(super) mod contour;
 pub(super) mod face;
 pub(in crate::operation) mod pocket;
+pub(super) mod thread;
 pub(in crate::operation) mod trochoid;
 
 use super::run_job::pocket_reach;
@@ -44,14 +45,13 @@ impl V2Kind {
     /// (#8181); a unit test holds the two equal.
     const fn has_arm(self) -> bool {
         match self {
-            Self::Contour | Self::Pocket | Self::Adaptive2D | Self::Offset2D | Self::TrochoidalSlot | Self::Face | Self::Circular => true,
+            Self::Contour | Self::Pocket | Self::Adaptive2D | Self::Offset2D | Self::TrochoidalSlot | Self::Face | Self::Circular | Self::Thread => true,
             Self::Engrave
             | Self::VCarve
             | Self::Chamfer2D
             | Self::Slot
             | Self::Trace
             | Self::SlotUndercut
-            | Self::Thread
             | Self::Bore
             | Self::Pocket3D => false,
         }
@@ -112,7 +112,8 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
         // plans with `contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
         // #7786, #7798, #4884: so do the Pocket, Adaptive and Offset arms, with `pocket`,
-        // the Trochoidal Slot arm (#4897), with `trochoid`, the Face arm (#4885), with `face`, and the Circular arm (#4888), with `circular`.
+        // the Trochoidal Slot arm (#4897), with `trochoid`, the Face arm (#4885), with `face`,
+        // the Circular arm (#4888), with `circular`, and the Thread arm (#4890), with `thread`.
         // Each of these arms (`OpParams::<Kind> .. if planner.engine() == New`) joins the checks of the old arms after the match.
         Some(v) if v.has_arm() => run_job_arms(job),
         // A kind added to `PHASE1_KINDS` alone is refused too.

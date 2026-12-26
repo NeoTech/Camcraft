@@ -3982,7 +3982,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 };
                 if thread_round { super::thread_rims::major_rims_in_gen(region, holes, plan.depth(), insert, &thread_walls, yaw_ctx.as_ref().map(|(yw, _)| *yw))? } else { region }
             };
-            let path = machining2d::thread_mill(&plan)?;
+            let path = if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New { v2::thread::plan_job(&plan, frame.is_some(), planner.sketch, planner.boundary, avoid_spec.as_ref().is_some_and(|s| !s.is_empty()))? } else { machining2d::thread_mill(&plan)? };
             // #1557: one pitch past an internal through hole unless stated.
             let run = plan.through_run.unwrap_or(plan.pitch);
             broke = super::break_through::deepest(plan.holes.iter().filter(|x| x.through).map(|x| (x.xy, x.floor_z - run)), run);
