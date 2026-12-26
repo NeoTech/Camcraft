@@ -337,6 +337,7 @@ pub(crate) type FirstTraverseSlots =
 pub struct FirstTraverseCache {
     pub(crate) rev: std::sync::Arc<std::sync::atomic::AtomicU64>,
     pub(crate) slots: std::sync::Arc<FirstTraverseSlots>,
+    pub(crate) standing: std::sync::Arc<crate::operation::StandingCorners>, // #9164
 }
 
 /// A tool's modelled body (#368): a holder or assembly mesh (a vendor

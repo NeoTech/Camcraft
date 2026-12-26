@@ -39,7 +39,9 @@
 //!   verify's prior are not read, and the raw stock judges. Where it
 //!   reaches over the carried block's top only, both grids start at the
 //!   declared top and hold the cuts of this setup alone (#9073,
-//!   `rest::declared_over`).
+//!   `rest::declared_over`). Where the carried stock leaves a part of its own
+//!   bounds empty, the same holds in that part only (#9139,
+//!   `rest::declared_past`).
 //! - **Containment is a mesh reading, not an air proof** (#5438). The
 //!   tests above compare mesh bounds: a true round stands past its mesh,
 //!   and a yawed declared box stands inside its world bounds. So every
@@ -66,6 +68,10 @@ pub const CARRIED_OUTSIDE_NOTED: &str =
 /// (#9073): why a cut of an earlier setup does not count as air here.
 pub const DECLARED_OVER_NOTED: &str = "this setup's declared stock is taller than the stock carried into it";
 
+/// The note's head where the declared stock has material in an empty part of
+/// the carried one (#9139).
+pub const DECLARED_GAPS_NOTED: &str = "this setup's declared stock has material where the stock carried into it has none";
+
 /// Containment slack: float noise of a carried corner, never material.
 const TOL: f64 = 1e-6;
 
@@ -85,8 +91,9 @@ pub(super) struct Judged {
     /// rest mask and verify's prior - does not cover it, so neither is
     /// read; the raw stock judges (more material, never less).
     pub distrust_prior: bool,
-    /// #9073: the declared stock is taller than the carried block, said on
-    /// the path ([`DECLARED_OVER_NOTED`]).
+    /// #9073, #9139: the declared stock is taller than the carried block, or
+    /// it has material in an empty part of it, said on the path
+    /// ([`DECLARED_OVER_NOTED`], [`DECLARED_GAPS_NOTED`]).
     pub over_note: Option<String>,
 }
 
@@ -142,6 +149,12 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
             "{DECLARED_OVER_NOTED} (from setup '{origin}' into setup '{to}': {over:.4} mm taller) - the declared stock was judged as present, and what the setups before '{to}' cut does not count as air; if that material is not there, lower setup '{to}'s stock to the top of the carried stock"
         )
     });
+    let over_note = match over_note {
+        None if !distrust_prior && crate::rest::declared_gaps(world, op_name, setup).map_err(named)? => Some(format!(
+            "{DECLARED_GAPS_NOTED} (from setup '{origin}' into setup '{to}') - the declared stock was judged as present there; if that material is not there, give setup '{to}' the shape of the carried stock"
+        )),
+        note => note,
+    };
     let incoming = Incoming { origin: Some(origin.clone()).filter(|o| !o.is_empty()), block };
     let unchanged = |incoming| Judged { distrust_prior, incoming: Some(incoming), over_note: over_note.clone(), ..Judged::default() };
     let boxed = crate::setup::stock_entity(world, setup)
@@ -327,5 +340,7 @@ pub fn carried_problems(world: &World) -> Vec<String> {
                 .map(|n| format!("operation {name}: {n}"))
                 .collect::<Vec<_>>()
         })
+        // #9140: a block that a setup between declares, and that is not carried on.
+        .chain(crate::setup_stock_between::program_problems(world))
         .collect()
 }

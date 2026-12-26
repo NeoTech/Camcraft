@@ -350,7 +350,7 @@ mod drill_prior; mod deep_start_note; // #4095: the note of a deepened start wit
 mod carried_stock;
 pub(crate) mod standing_path; // #9175: a path in the stock beside the own block
 mod standing_way;
-pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, DECLARED_OVER_NOTED, carried_problems};
+pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, DECLARED_GAPS_NOTED, DECLARED_OVER_NOTED, carried_problems};
 pub(crate) use drill_prior::reads_prior;
 mod plunge_solid;
 mod predrilled_typed;
@@ -398,7 +398,7 @@ mod clearance_stock; mod exact_loop; pub mod exact_ride; mod exact_words; // #65
 mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
-mod first_traverse_live;
+mod first_traverse_live; mod standing_top; pub(crate) use standing_top::StandingCorners; // #9164
 mod first_traverse_script_cache;
 // #7469: the words a post refusal gives.
 mod plunge_text;
