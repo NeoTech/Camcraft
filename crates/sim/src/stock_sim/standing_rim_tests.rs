@@ -110,6 +110,23 @@ fn a_slope_is_read_where_the_tool_is_over_the_stock() {
     assert_eq!(met, RimMet { cut: None, body: Some(58.0) });
 }
 
+/// The tip is at Z58 over the edge of the block. It comes to each column of the
+/// stock above that, and is under it only where it leaves the last ones (#9210).
+#[test]
+fn a_slope_that_goes_under_the_top_over_the_stock_meets_it() {
+    let (high, low) = ((-32.0, 0.0, 62.0), (-8.0, 0.0, 54.0));
+    for kind in [MoveKind::Rapid, MoveKind::Feed] {
+        for (from, to) in [(high, low), (low, high)] {
+            assert_eq!(rim(2.0).take(&go(kind, from, to), &mill(2.0, false)).expect("judged").cut, Some(58.0), "{kind:?}");
+        }
+    }
+    // The same with a shank that starts 5 mm over the tip.
+    let mut t = mill(1.0, false);
+    t.bands = vec![HolderBand { above: 5.0, len: 30.0, r: 1.5 }];
+    let down = go(MoveKind::Feed, (-32.0, 0.0, 57.0), (-8.0, 0.0, 49.0));
+    assert_eq!(rim(1.0).take(&down, &t).expect("judged").body, Some(58.0));
+}
+
 /// Seen from above the tool points to Y+ at one end of the move and to Y- at
 /// the other. Between the two it points to X+, through the stock at X20.
 #[test]
@@ -147,6 +164,35 @@ fn a_tool_smaller_than_a_column_meets_new_stock_and_not_its_own_cut() {
     assert_eq!(rim.take(&go(MoveKind::Rapid, b, a), &t).expect("back").cut, None);
     assert_eq!(rim.take(&go(MoveKind::Rapid, b, (-20.0, y, 57.0)), &t).expect("on").cut, Some(58.0), "past its cut");
     assert_eq!(rim.take(&go(MoveKind::Rapid, (a.0, y, 30.0), (b.0, y, 30.0)), &t).expect("deeper").cut, Some(58.0));
+}
+
+/// The tool goes through the columns between their centres and an edge, and is
+/// further than its radius from the centres and from each corner (#9210).
+#[test]
+fn a_thin_tool_that_crosses_a_column_off_its_centre_meets_it() {
+    let standing = Dexel::block(-600.0, -600.0, 600.0, 600.0, 58.0, 2.0).expect("grid");
+    let own = OwnBlock::Box { lo: Point2::new(-20.0, -20.0), hi: Point2::new(20.0, 20.0) };
+    let mut rim = Rim::new(&standing, own, f64::INFINITY, 0.25).expect("lattice").expect("a rim stands");
+    let (cell, y0) = rim.grid().map(|g| (g.cell, g.y0)).expect("columns");
+    assert!(cell * 0.25 > 0.25, "{cell}");
+    let t = mill(0.25, false);
+    for part in [0.25, 0.75] {
+        let y = y0 + (100.0 + part) * cell;
+        let (a, b) = ((-700.0, y, 57.0), (700.0, y, 57.0));
+        assert_eq!(rim.take(&go(MoveKind::Rapid, a, b), &t).expect("judged").cut, Some(58.0), "{part}");
+        assert_eq!(rim.take(&go(MoveKind::Rapid, b, a), &t).expect("back").cut, None, "{part}");
+        rim = Rim::new(&standing, OwnBlock::Box { lo: Point2::new(-20.0, -20.0), hi: Point2::new(20.0, 20.0) }, f64::INFINITY, 0.25)
+            .expect("lattice")
+            .expect("a rim stands");
+    }
+}
+
+#[test]
+fn a_chord_is_no_distance_from_a_square_that_it_crosses() {
+    let far = |a: (f64, f64), b: (f64, f64)| square_distance(Point2::new(0.0, 0.0), 1.0, Point2::new(a.0, a.1), Point2::new(b.0, b.1));
+    assert_eq!((far((-5.0, 0.5), (5.0, 0.5)), far((0.2, 0.3), (0.2, 0.3)), far((-3.0, 1.5), (1.5, -3.0))), (0.0, 0.0, 0.0));
+    assert_eq!((far((-5.0, 1.5), (5.0, 1.5)), far((3.0, 0.5), (5.0, 0.5))), (0.5, 2.0));
+    assert!((far((0.0, 3.0), (3.0, 0.0)) - 0.5_f64.sqrt()).abs() < 1e-12, "past a corner");
 }
 
 /// After a turn of the part the stock can stand over the block too.
