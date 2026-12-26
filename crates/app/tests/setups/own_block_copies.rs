@@ -26,9 +26,16 @@ fn slot(x: f64, clearance: f64, top: f64) -> OpParams {
     }
 }
 
-/// The slot of the issue.
+/// The slot of the issue. Its clearance is under Z58, so the post holds it for
+/// its first traverse also where no stock is in its own way (#9164).
 fn low(x: f64) -> OpParams {
     slot(x, 18.0, 15.0)
+}
+
+/// The same slot with a clearance over all the stock: only what the tool meets
+/// on its way down, or in the cut, can hold it.
+fn high(x: f64) -> OpParams {
+    slot(x, 65.0, 15.0)
 }
 
 /// Setup1 leaves 60 x 60 to Z58. Setup2 has its own block of 40 x 40 x 15 and
@@ -55,9 +62,12 @@ fn posts(world: &World) {
 /// Rows SL0 and SL1: the operation itself, in the block and beside it.
 #[test]
 fn an_operation_with_no_copy_is_judged_at_its_own_place() {
-    let alone = |x| job(vec![first(), hold(OWN, vec![("Long", low(x))])]);
-    posts(&alone(17.0));
-    let held = beside(&alone(25.0));
+    let alone = |params| job(vec![first(), hold(OWN, vec![("Long", params)])]);
+    posts(&alone(high(17.0)));
+    let held = beside(&alone(high(25.0)));
+    assert!(held.len() == 1 && held[0].starts_with("operation Long: move ") && held[0].contains("Z58"), "{held:?}");
+    assert!(beside(&alone(low(17.0))).is_empty(), "{:?}", beside(&alone(low(17.0))));
+    let held = beside(&alone(low(25.0)));
     assert!(held.len() == 1 && held[0].starts_with("operation Long: move 0 rapids at Z18") && held[0].contains("Z58"), "{held:?}");
 }
 
@@ -65,9 +75,11 @@ fn an_operation_with_no_copy_is_judged_at_its_own_place() {
 #[test]
 fn a_copy_beside_the_block_is_held_by_its_number() {
     for order in ORDERS {
-        let world = copied(vec![("Long", low(17.0))], 8.0, order, None);
-        let held = beside(&world);
+        let held = beside(&copied(vec![("Long", low(17.0))], 8.0, order, None));
         assert!(held.len() == 1 && held[0].starts_with("operation Long copy 2 (Pattern1): ") && held[0].contains("Z58"), "{order:?}: {held:?}");
+        // No other check has a reason to hold this one.
+        let world = copied(vec![("Long", high(17.0))], 8.0, order, None);
+        assert!(beside(&world).len() == 1, "{order:?}: {:?}", beside(&world));
         let why = post(&world).expect_err("43 mm of stock stand in the way");
         assert!(why.contains("Long copy 2 (Pattern1)") && why.contains("Z58"), "{order:?}: {why}");
     }
@@ -76,7 +88,7 @@ fn a_copy_beside_the_block_is_held_by_its_number() {
 #[test]
 fn a_copy_in_the_block_posts() {
     for order in ORDERS {
-        posts(&copied(vec![("Long", low(-17.0))], 8.0, order, None));
+        posts(&copied(vec![("Long", high(-17.0))], 8.0, order, None));
     }
 }
 
@@ -103,9 +115,9 @@ fn a_later_operation_in_the_cut_of_a_copy_is_not_held() {
 #[test]
 fn a_copy_that_is_off_is_not_judged_and_takes_nothing_away() {
     for order in ORDERS {
-        posts(&copied(vec![("Long", low(25.0))], -8.0, order, Some(1)));
-        posts(&copied(vec![("Long", low(17.0))], 8.0, order, Some(2)));
-        let held = beside(&copied(vec![("Long", low(17.0))], 8.0, order, Some(1)));
+        posts(&copied(vec![("Long", high(25.0))], -8.0, order, Some(1)));
+        posts(&copied(vec![("Long", high(17.0))], 8.0, order, Some(2)));
+        let held = beside(&copied(vec![("Long", high(17.0))], 8.0, order, Some(1)));
         assert!(held.len() == 1 && held[0].contains("Long copy 2"), "{order:?}: {held:?}");
     }
     // Copy 1 of the first slot would clear X25 for the slot after the folder.
@@ -130,7 +142,14 @@ fn the_rapid_from_one_copy_to_the_next_is_judged() {
     let held = |order| beside(&copied(vec![("Long", low(-34.0))], 68.0, order, None));
     let by_tool = held(PatternOrder::ByTool);
     assert!(by_tool.len() == 1 && by_tool[0].contains("Long copy 2 (Pattern1): the link to it rapids at Z18 into stock"), "{by_tool:?}");
+    // By part, the two are two sections. The way between them is not read here:
+    // the law of the first traverse holds the post (#9164).
     assert!(held(PatternOrder::ByPart).is_empty(), "{:?}", held(PatternOrder::ByPart));
+    let why = post(&copied(vec![("Long", low(-34.0))], 68.0, PatternOrder::ByPart, None)).expect_err("a traverse at Z18 under Z58");
+    assert!(why.contains("58"), "{why}");
+    for order in ORDERS {
+        posts(&copied(vec![("Long", high(-34.0))], 68.0, order, None));
+    }
 }
 
 /// The cutter stays 3 mm in the block, and only one band over it is wide enough

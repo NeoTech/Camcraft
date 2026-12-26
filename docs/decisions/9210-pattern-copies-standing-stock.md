@@ -27,7 +27,9 @@ stock beside the own block. The rest of the stock and the model stay not judged 
 - The stock that the clause starts from is the one of the program simulation. It cuts the
   folders of the setups before at copy 1 only. The cut of another copy there is not taken
   away: more stock, never less. A copy 1 that is off is not cut there (#9101).
-- The way between two sections, as before (#9164).
+- The way between two sections, for example between two copies in a folder by part. This
+  clause does not read it. The law of the first traverse (#9164) holds the post when the
+  clearance is under the standing stock.
 
 **Dropped.** To change `placed_sections` so that it gives the number of each copy: it has
 another reader, and the shift finds the number.

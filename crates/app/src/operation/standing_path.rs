@@ -117,13 +117,14 @@ fn of_section(world: &World, (name, e): (&str, &Entity), shifts: &[[f64; 3]], se
     let plane = super::resolve_params(world, setup, Some(&op.src), &op.params).map_or(0.0, |hs| hs.clearance);
     let mut before = None;
     for shift in shifts {
-        let at = copy_name(world, name, *shift).map_or_else(|| name.to_owned(), |copy| format!("{name} {copy}"));
+        // Read for a refusal only: it goes through all the copies of the folder.
+        let at = || copy_name(world, name, *shift).map_or_else(|| name.to_owned(), |copy| format!("{name} {copy}"));
         let moved = (*shift != [0.0; 3]).then(|| copies(&cache.path, &[*shift], plane));
         let path = match &moved {
             None => &cache.path,
             Some(Ok(path)) => path,
             Some(Err(why)) => {
-                out.push(format!("operation {at}: it cannot be judged against the stock beside this setup's own stock ({why}) - {WAY_OUT}"));
+                out.push(format!("operation {}: it cannot be judged against the stock beside this setup's own stock ({why}) - {WAY_OUT}", at()));
                 continue;
             }
         };
@@ -132,7 +133,7 @@ fn of_section(world: &World, (name, e): (&str, &Entity), shifts: &[[f64; 3]], se
         let n = path.moves.len();
         let links = joined.get(n..joined.len().saturating_sub(n)).unwrap_or_default();
         if let Some(why) = of_operation(world, (name, e), (links, path), setup, rim) {
-            out.push(format!("operation {at}: {why} - {WAY_OUT}"));
+            out.push(format!("operation {}: {why} - {WAY_OUT}", at()));
         }
         before = Some(*shift);
     }
