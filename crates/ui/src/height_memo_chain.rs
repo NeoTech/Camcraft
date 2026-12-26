@@ -20,6 +20,9 @@ pub(super) struct Chain {
     links: Vec<(String, String, Inputs)>,
     /// Why the chain is broken: this follows the machines of the setups too.
     refusal: Option<String>,
+    /// The box that the chain ends in, low and high corner: the part-off cut of a transfer moves
+    /// it, and no setup record says so.
+    stock: Option<[f64; 6]>,
 }
 
 impl Chain {
@@ -39,7 +42,9 @@ impl Chain {
                 break;
             }
         }
-        Some(Self { links, refusal: setup_stock::carry_refusal(world, &target) })
+        let stock = setup_stock::effective_stock_aabb(world, setup)
+            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]);
+        Some(Self { links, refusal: setup_stock::carry_refusal(world, &target), stock })
     }
 }
 

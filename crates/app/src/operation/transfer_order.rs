@@ -8,7 +8,10 @@
 //!   reads the setup directly ahead. A receiving setup that stands ahead of the giving one has
 //!   run already; one that stands further behind would start with no check of the piece.
 //! - **An empty spindle does no work.** A transfer with no part-off cut hands over the whole part.
-//! - **A full spindle takes no second part.** Only `unload` frees the receiving spindle.
+//! - **A full spindle takes no second part.** Only `unload` frees the receiving spindle. A spindle
+//!   that a part was cut off in still holds the bar.
+//! - **A piece is handed over once.** Its place and length are read from the giving setup's own
+//!   stock, so a setup that took the piece from the one before it cannot hand it on.
 //! - **The receiving setup starts from the piece.** With work in it, its own stock would be cut
 //!   in place of the part that the chuck holds, and no check of the grip would run.
 //! - **The withdraw moves.** A withdraw at the pick-off leaves the piece where the blade cuts.
@@ -33,6 +36,37 @@ fn active(world: &World) -> Vec<(String, Operation)> {
         .collect()
 }
 
+/// What the chuck of work spindle `id` is closed on when transfer `name` would open it, and what to
+/// change; `None` when it is empty. A cut in a setup on that spindle needs a workpiece in it, and
+/// only a transfer that hands the whole part over, or one that unloads, leaves it empty.
+fn held_at(world: &World, name: &str, id: &str, spindle: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let on = |s: &str| spindle(s).as_deref() == Some(id);
+    let mut held = None;
+    for (n, o) in active(world).into_iter().take_while(|(n, _)| n != name) {
+        let home = crate::setup::effective(world, o.setup.as_deref()).filter(|s| on(s));
+        match &o.params {
+            OpParams::Transfer(p) if on(&p.to_setup) => {
+                held = (!p.unload).then(|| {
+                    format!("the part that the transfer '{n}' gave it - its chuck cannot take a second one: turn unload on in '{n}', or delete one of the two transfers")
+                });
+            }
+            OpParams::Transfer(p) if home.is_some() => {
+                held = p.part_off.is_some().then(|| {
+                    format!("the bar that the transfer '{n}' cut the part off - opening its chuck would drop the bar: hand the part to a spindle that is empty")
+                });
+            }
+            _ => {
+                if let (Some(s), None) = (home, &held) {
+                    held = Some(format!(
+                        "the workpiece that '{n}' cuts in setup '{s}' - opening its chuck would drop it: hand the part to a spindle that is empty"
+                    ));
+                }
+            }
+        }
+    }
+    held
+}
+
 /// What only the program gate says of transfer `name` of setup `from`: a new transfer starts with
 /// both Z at 0, the stock of a setup can follow the transfer only when the transfer is made, and a
 /// copy of a transfer names the same setup until it is edited. `spindle` gives the work spindle of
@@ -48,14 +82,13 @@ pub(super) fn gate(world: &World, name: &str, from: Option<&str>, t: &TransferOp
     }
     let to = t.to_setup.as_str();
     let taker = spindle(to);
-    let full = active(world).into_iter().take_while(|(n, _)| n != name).find(|(_, o)| {
-        matches!(&o.params, OpParams::Transfer(p) if !p.unload && taker.is_some() && spindle(&p.to_setup) == taker)
-    });
-    if let Some((n, _)) = full {
-        out.push(format!(
-            "{name}: work spindle '{}' still holds the part that the transfer '{n}' gave it - its chuck cannot take a second one: turn unload on in '{n}', or delete one of the two transfers",
-            taker.as_deref().unwrap_or_default()
-        ));
+    if let Some(id) = taker.as_deref()
+        && let Some(why) = held_at(world, name, id, spindle)
+    {
+        out.push(format!("{name}: work spindle '{id}' still holds {why}"));
+    }
+    if let Some(from) = from {
+        out.extend(crate::transfer_carry::second_hand(world, name, from));
     }
     let ahead = setup_stock::previous(world, to);
     if let Some(from) = from.filter(|f| ahead.as_deref() == Some(*f)) {

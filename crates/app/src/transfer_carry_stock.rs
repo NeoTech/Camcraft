@@ -14,18 +14,20 @@
 //!   envelope holds more material than the piece, never less: an approach clears the bar, and
 //!   the parted face is exact. The rest laws that read the program ahead in columns do not read
 //!   it (`distrust_prior`): the raw envelope judges.
-//! - **A stated stock of B must hold the piece.** The heights of B (top of stock, bottom of
-//!   stock) read B's own stock. When B states one that does not hold the kept piece, a clearance
-//!   read from it could stand in the material: refused by name. A B with no stock of its own
-//!   leaves those heights unresolved (their own refusal).
+//! - **Each reader of B's stock reads the piece.** The heights of B (top of stock, bottom of
+//!   stock), its stock-sourced operations and the posted stock top read the box of the kept
+//!   piece ([`box_into`], [`shell_into`]), never that of the bar it was cut off.
+//! - **A stated stock of B must hold the piece.** A stock that B states beside it and that does
+//!   not hold the kept piece says something else than the transfer: refused by name.
 //!
 //! Provenance: our own design (docs/decisions/4599-sub-spindle.md 4.4, 9). No vendor material
 //! consulted.
 
 use flecs_ecs::prelude::World;
 
-use crate::geometry::{Point3, Triangle};
+use crate::geometry::{Aabb, Point3, Triangle, transform_point};
 use crate::model;
+use crate::schema::Location;
 use crate::stock_sim::carry::Entry;
 use crate::stock_sim::{CarriedField, Handover};
 
@@ -52,6 +54,74 @@ fn entered(world: &World, to: &str) -> Result<Option<super::Grab>, String> {
     match crate::stock_sim::carry::entry(world, Some(&from), Some(to))? {
         Entry::Transfer(_) => super::grab(world, &from, to).transpose(),
         _ => Ok(None),
+    }
+}
+
+/// The hand-over that the stock of setup `target` comes through: the nearest transfer on the way
+/// back from it. `None` where no transfer stands on that way.
+fn last_grab(world: &World, target: &str) -> Option<super::Grab> {
+    let mut cur = target.to_owned();
+    for _ in 0..crate::setup::names(world).len() {
+        if crate::setup_stock::effective(world, &cur) != Some(crate::setup_stock::StockSource::FromPrevious) {
+            return None;
+        }
+        if let Ok(Some(g)) = entered(world, &cur) {
+            return Some(g);
+        }
+        cur = crate::setup_stock::previous(world, &cur)?;
+    }
+    None
+}
+
+/// The box of the stock of setup `origin` in the frame of `target`, `t` away from it. Behind a
+/// transfer it is the box of the piece that the transfer hands over. `None` where the setup has no
+/// stock or a corner is not finite.
+pub(crate) fn box_into(world: &World, origin: &str, target: &str, t: &Location) -> Option<Aabb> {
+    let (lo, hi, t) = match last_grab(world, target) {
+        Some(g) => {
+            let (lo, hi) = g.handover.kept_box();
+            (lo, hi, crate::setup_relative::transform_between(world, &g.to, target).ok()?)
+        }
+        None => {
+            let b = model::stock_world_aabb_for(world, Some(origin))?;
+            (b.min, b.max, *t)
+        }
+    };
+    let mut out: Option<Aabb> = None;
+    for i in 0..8usize {
+        let pick = |bit: usize, a: f64, b: f64| if (i >> bit) & 1 == 0 { a } else { b };
+        let p = transform_point(Point3::new(pick(2, lo.x, hi.x), pick(1, lo.y, hi.y), pick(0, lo.z, hi.z)), t.pos, t.rot);
+        if !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
+            return None;
+        }
+        out = Some(match out {
+            None => Aabb { min: p, max: p },
+            Some(b) => Aabb {
+                min: Point3::new(b.min.x.min(p.x), b.min.y.min(p.y), b.min.z.min(p.z)),
+                max: Point3::new(b.max.x.max(p.x), b.max.y.max(p.y), b.max.z.max(p.z)),
+            },
+        });
+    }
+    out
+}
+
+/// The shell `tris` of the stock of setup `origin` in the frame of `target`, `t` away from it.
+/// Behind a transfer it is cut at the kerf plane, as [`box_into`] is.
+pub(crate) fn shell_into(world: &World, origin: &str, target: Option<&str>, tris: &[Triangle], t: &Location) -> Option<Vec<Triangle>> {
+    let target = crate::setup::effective(world, target)?;
+    let put = |tris: &[Triangle], t: &Location| {
+        let at = |p| transform_point(p, t.pos, t.rot);
+        tris.iter().map(|f| Triangle::new(at(f.a), at(f.b), at(f.c))).collect()
+    };
+    match last_grab(world, &target) {
+        // The shell is that of the giving setup: a hand-over of a piece that came from another
+        // setup is refused (`super::build`).
+        Some(g) if g.from == origin => {
+            let t = crate::setup_relative::transform_between(world, &g.to, &target).ok()?;
+            Some(put(&g.handover.envelope(tris), &t))
+        }
+        Some(_) => None,
+        None => Some(put(tris, t)),
     }
 }
 
@@ -115,7 +185,7 @@ pub(crate) fn job_stock(world: &World, setup: Option<&str>) -> Result<Option<(Sh
     {
         let (lo, hi) = kept;
         return Err(format!(
-            "{}: setup '{to}' states a stock that does not hold the piece the transfer hands over (x {:.3}..{:.3}, y {:.3}..{:.3}, z {:.3}..{:.3}) - its heights would read the wrong stock; enlarge that stock or remove it",
+            "{}: setup '{to}' states a stock that does not hold the piece the transfer hands over (x {:.3}..{:.3}, y {:.3}..{:.3}, z {:.3}..{:.3}) - the two say different things of the stock on the machine; enlarge that stock or remove it",
             grab.transfer, lo.x, hi.x, lo.y, hi.y, lo.z, hi.z
         ));
     }

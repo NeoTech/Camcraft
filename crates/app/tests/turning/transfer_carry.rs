@@ -40,6 +40,8 @@ use super::turning_transfer::{add_tool, rod_mesh, sub_lathe};
 
 #[path = "transfer_readers.rs"]
 mod transfer_readers;
+#[path = "transfer_piece.rs"]
+mod transfer_piece;
 
 const BLADE: &str = "GT-0300";
 const INSERT: &str = "TN-1600-0R8";

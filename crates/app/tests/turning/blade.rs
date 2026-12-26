@@ -652,4 +652,3 @@ fn the_gate_refuses_a_setup_on_a_spindle_the_machine_lacks() {
     let got = problems(&one);
     assert_eq!(got.iter().filter(|x| x.contains("spindle its machine lacks")).count(), 1, "one line per setup: {got:?}");
 }
-

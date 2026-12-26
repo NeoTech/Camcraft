@@ -28,7 +28,8 @@
 //!   before it names, and only when every check below passes.
 //! - **Refused by name:** a grip that is not a length (b2's rule); no part-off ahead of the
 //!   transfer; a part-off that keeps the piece in the main chuck; a cut that stops off the axis;
-//!   a grip longer than the kept piece; a stage 1 that may leave the piece not round, without a
+//!   a grip longer than the kept piece, or so deep that the blade cuts beside the jaws; a giving
+//!   setup that took the piece from the setup before it; a stage 1 that may leave the piece not round, without a
 //!   stated C phase; no chuck bound to B that turns with the part; a grip outside the jaws; a
 //!   part alignment of B that does not agree with the grip.
 //! - **A stage-1 cut is round when it turns.** An operation of A ahead of the transfer is round
@@ -52,10 +53,12 @@ use crate::stock_sim::{Handover, LatticeTurn};
 #[path = "transfer_carry_stock.rs"]
 mod stock;
 pub use stock::{Handed, carried_stock};
-pub(crate) use stock::job_stock;
+pub(crate) use stock::{box_into, job_stock, shell_into};
 
 /// How far (mm) the gripped end and the spindle lines may miss what the transfer states.
 const FRAME_TOL: f64 = 1e-6;
+/// The least gap (mm) between the blade's flank and the jaws that grip the piece while it cuts.
+const BLADE_GAP: f64 = 1.0;
 
 /// The hand-over of one transfer: who, and the numbers.
 #[derive(Clone, Debug)]
@@ -202,9 +205,25 @@ fn jaw_span(a: &Accessory) -> Option<(f64, f64)> {
     }
 }
 
+/// Why setup `from` cannot hand a part over that it took from the setup before it, or `None`: the
+/// place and the length of the piece are read from a stock that `from` states itself.
+pub(crate) fn second_hand(world: &World, name: &str, from: &str) -> Option<String> {
+    use crate::setup_stock;
+    if setup_stock::effective(world, from) != Some(setup_stock::StockSource::FromPrevious) {
+        return None;
+    }
+    let first = setup_stock::previous(world, from).unwrap_or_default();
+    Some(format!(
+        "{name}: setup '{from}' works on what setup '{first}' leaves, and a transfer cannot hand that piece on: only a part cut from the giving setup's own stock can be handed over - finish the piece in '{from}'"
+    ))
+}
+
 /// Every check, in order; the grab when all pass.
 fn build(world: &World, from: &str, to: &str, tr: (&str, Entity, &TransferOp), ahead: &[ProgramOp]) -> Result<Grab, String> {
     let (name, _, t) = tr;
+    if let Some(why) = second_hand(world, name, from) {
+        return Err(why);
+    }
     if let Some(why) = crate::operation::transfer::grip_problem(name, t) {
         return Err(why);
     }
@@ -239,6 +258,14 @@ fn build(world: &World, from: &str, to: &str, tr: (&str, Entity, &TransferOp), a
         return Err(format!(
             "{name}: the grip length {} mm is longer than the piece the transfer hands over: {len:.3} mm, from the kerf at z {flank:.3} to the stock end at z {:.3}",
             t.grip_length, stock.max.z
+        ));
+    }
+    let gap = len - t.grip_length;
+    if gap < BLADE_GAP - FRAME_TOL {
+        return Err(format!(
+            "{name}: the grip length {} mm leaves {:.3} mm between the jaws of the receiving chuck and the blade that cuts the {len:.3} mm piece off - at least {BLADE_GAP} mm is needed: grip the piece less deep",
+            t.grip_length,
+            gap.max(0.0)
         ));
     }
     if t.phase_deg.is_none()

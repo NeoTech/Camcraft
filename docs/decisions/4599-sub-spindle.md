@@ -787,3 +787,30 @@ piece: the stock behind a clip (`rest/standing.rs`), the stock of the setup shee
 (`setup_probe_aim.rs`). The first one took the piece for a new block. The probe
 aimed at the end of the bar, not at the parted face of the kept piece: 6 mm too
 high in the test document.
+
+## 25. The second stage stands on the piece, and a closed chuck stays closed (pre-read of 51afbc03)
+
+**Chosen:**
+
+- **One box.** `carried_origin_stock` and `effective_stock_facets` give the kept piece behind a
+  transfer (`transfer_carry::box_into`, `shell_into`). Thus the heights, the stock-sourced
+  operations, the proposed removal and the posted `StockZTop` all read the parted face. Before,
+  they read the end of the bar: 6 mm too high in the test document. The origin setup and its
+  transform stay as in section 14.
+- **A chuck that holds something is not opened.** The gate follows each work spindle through the
+  program (`transfer_order::held_at`). A spindle is empty at the start, after a transfer that
+  hands the whole part over, and after `unload`. After a transfer with a part-off cut it holds the
+  bar. After a cut of a setup on it, it holds that workpiece.
+- **A piece is handed over once.** The place and the length of the piece are read from the giving
+  setup's own stock. A setup that took the piece from the one before it is refused as a giver.
+- **1 mm between the blade and the jaws.** A grip that leaves less is refused.
+
+**Why 1 mm:** the kept piece and the jaws are placed from stated numbers, and the pick-off itself
+is not verified (section 24). A grip as long as the piece put the blade on the jaws with no gap.
+The number is our own choice, not one from a source.
+
+**Dropped:** a follow-up of the piece through two transfers (the grip, the envelope and the seat
+check would each need the kept field of the first one; no user asked for it), and a refusal of the
+stock heights in the second stage (the parted face is known exactly).
+
+**Pinned by** `crates/app/tests/turning/transfer_piece.rs` and `transfer_seat.rs`.
