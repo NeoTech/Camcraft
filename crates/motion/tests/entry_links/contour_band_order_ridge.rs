@@ -104,7 +104,7 @@ pub(crate) fn params(height: f64, pass: Link, transition: Option<Entry3D>) -> Co
 }
 
 /// An item far from each cut: the path goes through the "Do not touch" emitter.
-fn far_item() -> AvoidSpec {
+pub(crate) fn far_item() -> AvoidSpec {
     AvoidSpec {
         items: vec![AvoidItem { label: "clamp".into(), tris: stepped(200.0, 0.0, &[(5.0, TOP)]), edges: vec![] }],
         cutter: Cutter::flat(&ToolGeom {

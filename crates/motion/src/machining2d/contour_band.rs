@@ -20,8 +20,10 @@ pub(super) struct PreparedBand {
     /// The lead room's region when it is not `center`: `center` with the
     /// rings that another band cuts on a shared level fenced off (#2677).
     pub room: Option<Region>,
-    /// #2562: the tab cores of the bands below, which this band's cuts keep off (`tab_band`).
-    pub below: Vec<Vec<Point2>>,
+    /// #2562: the tabs of the bands below, which this band's cuts keep off (`tab_band`).
+    pub below: Vec<super::tab_band::TabsBelow>,
+    /// #8995: what the bands above left, which this band's cuts keep out of (`tab_above`).
+    pub above: Vec<super::tab_above::BandAbove>,
     pub prior: Vec<crate::cl::Move>, // #7158: the moves of the bands cut before this one (`helix_onto` reads them)
 }
 
@@ -63,5 +65,5 @@ pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<Prepare
             v
         })
         .collect();
-    Ok(PreparedBand { center, prog, loops, plan, room: None, below: Vec::new(), prior: Vec::new() })
+    Ok(PreparedBand { center, prog, loops, plan, room: None, below: Vec::new(), above: Vec::new(), prior: Vec::new() })
 }

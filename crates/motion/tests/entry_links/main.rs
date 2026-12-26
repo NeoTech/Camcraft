@@ -11,6 +11,7 @@ mod contour_arc_transition_depth;
 mod contour_band_order_ridge;
 mod contour_band_arc_lane;
 mod contour_band_start_stock;
+mod contour_band_tab_depth;
 mod contour_bore_arc_depth;
 mod contour_dive_column_depth;
 mod contour_lead_height_ridge;
