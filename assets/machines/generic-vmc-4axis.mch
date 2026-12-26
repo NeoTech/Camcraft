@@ -9,7 +9,7 @@
           { "id": "xslide", "name": "X", "type": "linear",
             "travel": { "min": -1270.0, "max": 1270.0 }, "stroke": 1270.0, "parts": [
             { "id": "rotary", "name": "A", "type": "rotary",
-              "axis": [ -1.0, 0.0, 0.0 ],
+              "axis": [ 1.0, 0.0, 0.0 ],
               "travel": { "min": -360.0, "max": 360.0 },
               "nose_to_axis": 310.0, "axis_to_table": 155.0 }
           ] }

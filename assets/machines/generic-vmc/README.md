@@ -63,17 +63,19 @@ rest is overhang space for clamps and fixtures, as on real machines.
 
 ## 4th axis (generic-vmc-4axis.mch)
 
-The same machine with a right-side A trunnion on the table, axis along
-X (`axis [-1, 0, 0]`, the right-side convention): a low-profile unit
-bolted to the table's +X end (top at the rotary centerline), a 200 mm
-platter cantilevered on its inner face, and a hub — `rotary_base.stl`
-rides the table link, `rotary_platter.stl` + `rotary_hub.stl` are the
-revolving `platter` link on the `a_rotary` revolute joint (±360°).
-`nose_to_axis` 310 mm, `axis_to_table` 155 mm, both measured from this
-geometry. `generic-vmc-4axis.urdf` is a separate URDF (a 3-axis `.mch`
-must not point at a URDF with an unmapped joint). Validation example:
-work bolted to the platter face, `--wcs G54=225,104,-310`,
-`--indexed-a -X`, cuts at the work's outer end clear the spindle stack.
+The same machine with a left-side A trunnion on the table, axis along
+X (`axis [1, 0, 0]`, the left-side convention, same as the shipped
+microarc4 precedent): a low-profile unit bolted to the table's -X end
+(top at the rotary centerline), a 200 mm platter cantilevered on its
+inner face, and a hub — `rotary_base.stl` rides the table link,
+`rotary_platter.stl` + `rotary_hub.stl` are the revolving `platter`
+link on the `a_rotary` revolute joint (±360°). `nose_to_axis` 310 mm,
+`axis_to_table` 155 mm, both measured from this geometry.
+`generic-vmc-4axis.urdf` is a separate URDF (a 3-axis `.mch` must not
+point at a URDF with an unmapped joint). Validation example: work
+bolted to the platter face (which faces +X), `--wcs G54=-585,104,-310`,
+`--indexed-a +X`, cuts at the work's far end from the face clear the
+spindle stack.
 
 Collision facts (computed, at the modeled pose): the platter sweep
 clears the table face by 55 mm; the unit's low profile keeps the

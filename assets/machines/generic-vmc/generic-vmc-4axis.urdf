@@ -1,10 +1,10 @@
 <?xml version="1.0"?>
 <!-- Generic 4-axis vertical machining centre (clean-room model).
 
-     Same machine as generic-vmc.urdf with a right-side A trunnion bolted
-     to the table's +X end: the rotary unit body is part of the table
+     Same machine as generic-vmc.urdf with a left-side A trunnion bolted
+     to the table's -X end: the rotary unit body is part of the table
      link, and the platter (disc + hub) is its own link on a revolute
-     joint about X, axis (-1 0 0) per the right-side sign convention.
+     joint about X, axis (1 0 0) per the left-side sign convention.
 
      Provenance: original geometry authored from scratch for CamCraft in
      a parametric CAD model (generic-vmc.sc in this folder). No vendor
@@ -22,12 +22,12 @@
      (single-direction strokes from the home end; the .mch joint "zero"
      values place machine X0/Y0 mid-stroke, machine Z0 at the top of
      travel). The A joint turns the WORK: a positive joint value rotates
-     the platter about -X. The rotary centerline sits 155 mm above the
+     the platter about +X. The rotary centerline sits 155 mm above the
      table face (axis_to_table) and 310 mm below the spindle nose at
      machine Z0 (nose_to_axis); the unit is low-profile (its top is the
      centerline height) so the spindle envelope beside it stays clear,
      the 200 mm platter is cantilevered on the unit's inner face, and
-     the platter face is 410 mm from the table's +X end. The platter
+     the platter face is 380 mm from the table's -X end. The platter
      sweep clears the table face by 55 mm. Deep cuts close to the
      platter face can still meet the disc or the unit, exactly as on a
      real trunnion; the sim judges those moves against these meshes. -->
@@ -81,7 +81,7 @@
   <joint name="a_rotary" type="revolute">
     <parent link="table"/>
     <child link="platter"/>
-    <axis xyz="-1 0 0"/>
+    <axis xyz="1 0 0"/>
     <limit lower="-6.2832" upper="6.2832" effort="1" velocity="1"/>
   </joint>
   <joint name="z_head" type="prismatic">
