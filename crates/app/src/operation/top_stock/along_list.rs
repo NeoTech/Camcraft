@@ -1,9 +1,11 @@
 //! #7370: the list of the settings whose levels read the stock along the plan.
 //! A lower first level takes away a pass at Top that can hide a fault of the
 //! generator under it, so a setting is on the list only when a sweep of
-//! generated paths showed no move over the stepdown and no axial dive that
-//! the read over the box does not have. Each other setting keeps the read
-//! over the box, and its moves. Provenance: our own design notes and
+//! generated paths showed no axial dive that the read over the box does not
+//! have, and no move over the stepdown beyond the strips that the decision
+//! file names (`docs/decisions/7370-level-read-over-sweep.md`, "Strips": a
+//! foil about 5 micrometres wide). Each other setting keeps the read over
+//! the box, and its moves. Provenance: our own design notes and
 //! measurements; no vendor material.
 
 use super::super::super::OpParams;
