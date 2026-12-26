@@ -27,3 +27,4 @@ mod full_turn_halves;
 mod helix_radius_law;
 mod predrilled_adaptive;
 mod predrilled_entry;
+mod circular_vault_transition;

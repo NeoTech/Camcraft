@@ -248,7 +248,7 @@ pub(super) fn plan_arm(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, pr
             }
         }
         Entry3D::Helix => {
-            let from = descent_from(m, prev_z, false);
+            let from = descent_from(m, prev_z, false).max(m.helix_over);
             let pitch = |r: f64| if zig { m.links.helix_pitch } else { a.entry_pitch(r) };
             match super::descent_helix::plan_helix(l, e, z, from, pitch, m) {
                 Ok(h) => Descent::Helix(h),

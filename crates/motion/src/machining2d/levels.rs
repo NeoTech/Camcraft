@@ -196,6 +196,9 @@ pub(super) struct Motion {
     pub(super) air: Option<super::air_entry::AirRoom>,
     /// #6482: known stock footprint in XY (`None`: every plunge is over stock).
     pub(super) stock_footprint: Option<Region>,
+    /// #9290: the least start plane of a helix onto this level, over a core
+    /// that stands beside the ring; negative infinity where there is none.
+    pub(super) helix_over: f64,
 }
 
 impl Motion {
@@ -229,6 +232,7 @@ impl Motion {
             ring_links: None,
             air: None,
             stock_footprint: None,
+            helix_over: f64::NEG_INFINITY,
         }
     }
 

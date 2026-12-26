@@ -22,6 +22,8 @@ mod f0_update_model_stock_copies;
 mod f0_v_carve_op;
 #[path = "../vault_auto_depth.rs"]
 mod f0_vault_auto_depth;
+#[path = "../vault_auto_transition.rs"]
+mod f0_vault_auto_transition;
 #[path = "../vendor_tool_body.rs"]
 mod f0_vendor_tool_body;
 #[path = "../verify.rs"]

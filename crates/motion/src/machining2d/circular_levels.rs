@@ -79,11 +79,13 @@ fn steps_down_to(p: &CircularParams, opening: f64) -> Result<Vec<f64>, GenError>
 /// floor. The helix starts over that core, not a Ramp entry's 0.1 mm over
 /// the floor.
 fn lower_plunge_height(p: &CircularParams, set: f64) -> f64 {
+    if opens_column(p) { set.max(p.stepdown + 0.1) } else { set }
+}
+
+/// Whether a helix can open a new column under a ring's first level.
+fn opens_column(p: &CircularParams) -> bool {
     let helix = p.links.transition.is_some_and(|t| t == Entry3D::Helix || !p.links.approach.center_cutting);
-    if p.pass_start != PassStart::Auto || !p.vault || !helix {
-        return set;
-    }
-    set.max(p.stepdown + 0.1)
+    p.pass_start == PassStart::Auto && p.vault && helix
 }
 
 /// One ring down its ladder, each level under the first with
@@ -99,11 +101,16 @@ pub(super) fn walk_ring(
 ) {
     let set = m.links.approach.plunge_height;
     let mut ws = WalkState::new(m.top_z);
-    for &z in zs {
+    for (i, &z) in zs.iter().enumerate() {
         walk_one_level(b, z, pass, Some(runs), m, cert, cert, None, &mut ws);
         m.links.approach.plunge_height = lower_plunge_height(p, set);
+        // #9290: a Keep-down link starts the helix at the level above and does
+        // not read the plunge height. The first helix opens the column, and
+        // each later one follows it.
+        m.helix_over = if i == 0 && opens_column(p) { (z + p.stepdown + 0.1).min(m.clearance_z) } else { f64::NEG_INFINITY };
     }
     m.links.approach.plunge_height = set;
+    m.helix_over = f64::NEG_INFINITY;
     ws.finish(b, m);
 }
 
