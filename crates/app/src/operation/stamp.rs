@@ -260,6 +260,7 @@ fn stamp_full(
     }
     face_sweep::write(params, &mut h); // #8152: a Face reads the stock under its tool's swept disc
     super::stamp_8398::write(params, &mut h); // #8398: the bore side's straight Ramp chord meets at most one step of stock
+    super::stamp_9133::write(params, &mut h); // #9133: the bore side of a Contour under stock that only `stock_top` states
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
     super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
     super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs
@@ -271,6 +272,7 @@ fn stamp_full(
     super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
     super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
     super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
+    super::stamp_9097::write(src, params, &mut h); // #9097: a V-Carve of a whole model - an engraved part is refused
     super::stamp_8135::write(world, tool_name, params, &mut h); // #8135: a Slot Undercut stepover that leaves strips
     super::stamp_8271::write(world, tool_name, params, &mut h); // #8271: a Face whose flat is narrower than its tool states what stays
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
@@ -278,10 +280,12 @@ fn stamp_full(
     super::stamp_8795::write(params, &mut h); // #8795: a stay-down arc whose chord the levels above cut
     super::stamp_8959::write(world, setup, src, params, &mut h); // #8959: the shank and the holder on a rapid over cut stock
     super::stamp_9000::write(world, tool_name, setup, src, params, &mut h); // #9000: a wide shank or holder in open stock on a feed
+    super::stamp_9073::write(world, op_name, setup, &mut h); // #9073: a declared block over the carried stock
     super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
     super::stamp_8835::write(params, &mut h); // #8835: a Contour's Helix transition into a new column
     super::stamp_8870::write(params, &mut h); // #8870: the link of that helix to the lead-in
+    super::stamp_9163::write(params, &mut h); // #9163: a Contour's second helix over the floor of the first
     super::stamp_9122::write(params, &mut h); // #9122: a Thread with no turn below its top
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
@@ -291,6 +295,7 @@ fn stamp_full(
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
     super::stamp_9038::write(params, &mut h); // #9038: the arc of a later depth band in a lane that nothing opened
+    super::stamp_9115::write(world, tool_name, params, &mut h); // #9115: the axial drop to the Arc entry in stock over Top Z
     super::stamp_8444::write(params, &mut h);
     super::stamp_8810::write(params, &mut h);
     super::stamp_9019::write(params, &mut h); // #9019: a rings bore starts above the stock over its mouth
