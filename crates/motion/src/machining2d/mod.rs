@@ -386,7 +386,7 @@ pub use tab_bridge::TABS_HELD_NOTE;
 pub use tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
 pub use undercut_reach::undercut_step_limit;
 pub use undercut::{undercut, undercut_band, undercut_station, undercut_in_material, UndercutParams, MAX_BULGE as UNDERCUT_MAX_BULGE};
-pub use vcarve::{v_carve, VCarveParams};
+pub use vcarve::{goes_round_recess, has_recess, v_carve, VCarveParams, RECESS_NOTE};
 pub use vcarve_source::carving_shape;
 pub use unreached::{unreached_corner_note, unreached_corners, unreached_note, unreached_pieces};
 pub use adaptive::{REST_HELD_BACK_NOTE_PREFIX, rest_adaptive, rest_held_back_move, rest_levels, RestStock, StockFloor, REST_STOCK_FILM};

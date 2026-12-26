@@ -3438,7 +3438,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         // `vcarve_op`, where the Tool is visible.
         OpParams::VCarve { .. } => {
             let region = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
-            let path = super::vcarve_op::carve(&region, &tool, &tool_name, &hl, &params)?;
+            let path = super::vcarve_op::carve(&region, &src, &m_gen.facets, &tool, &tool_name, &hl, &params)?;
             (region, path)
         }
         // The 2D chamfer (M2.4 B): a cone ride on the picked edge.
@@ -5277,7 +5277,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             super::drill_size::undersize_into(&mut warns, &path, &tool, &params);
             // #3035: Adaptive areas cut by Offset rings - a warning, not
             // only a note; advisory (the rings are verified above).
-            warns.extend(strategy_fallback(&path));
+            warns.extend(path_warnings::noted(&path));
             // #3849: trochoidal clean-up passes that still exceed the
             // engagement limit - advisory (verified path, load risk).
             warns.extend(cleanup_engagement_warning(&path));
