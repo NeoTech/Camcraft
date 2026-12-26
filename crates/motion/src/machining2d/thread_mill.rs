@@ -42,7 +42,7 @@
 //! one pitch apart, so on every turned ride each row lies in a groove.
 //!
 //! Prime Directive: the tool tip never goes below the feature's floor
-//! (a through hole's floor is one pitch below its exit); no rapid runs
+//! (a through hole's floor is its break-through below its exit); no rapid runs
 //! below the feature's top - every move in the bore or beside the boss
 //! is a feed; a mill too wide for the hole, a stepped hole, an unstated
 //! pitch, an infeed past the thread depth, a run-out above the link
@@ -74,7 +74,7 @@ pub struct ThreadHole {
     /// a boss's shoulder.
     pub floor_z: f64,
     pub stepped: bool,
-    /// A through hole: the tip may run one pitch past `floor_z`, so the
+    /// A through hole: the tip may run past `floor_z` (`run_past`), so the
     /// thread is cut whole at the exit.
     pub through: bool,
 }
@@ -122,8 +122,8 @@ pub struct ThreadParams {
     pub feed: f64,
     pub plunge_feed: f64,
     /// How far past a through hole's floor the tip runs (#1557): `None`
-    /// is one pitch, so the thread is cut whole at the exit (every
-    /// thread before the option); `Some` is the operation's stated
+    /// is one pitch, or a quarter of the lead where that is more (#9142,
+    /// `run_past`), so the thread is cut whole at the exit; `Some` is the stated
     /// break-through.
     pub through_run: Option<f64>,
 }

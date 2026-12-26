@@ -172,7 +172,7 @@ pub(super) fn major_rims_in_gen(
 /// is cut to (the solid law's own [`thread_bores`] reading),
 /// the entry, and the deepest the cutter goes - a blind hole's floor, or
 /// a through hole's exit less its run-out (#1557: the stated
-/// break-through, else one pitch). Empty for every other op.
+/// break-through, else the kernel default, #9142). Empty for every other op.
 #[must_use]
 pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraft_sim::stock_sim::InsertBore> {
     let OpParams::Thread { holes, pitch, external: false, insert: Some(insert), passes, break_through, .. } = params else {
@@ -194,7 +194,7 @@ pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraf
             nominal: insert.nominal_radius(),
             major: h.radius + depth,
             top: h.entry_z,
-            floor: if h.through { h.floor_z - break_through.unwrap_or(p) } else { h.floor_z },
+            floor: if h.through { h.floor_z - break_through.unwrap_or_else(|| crate::machining2d::thread_exit_run(p, passes.starts)) } else { h.floor_z },
         })
         .collect()
 }

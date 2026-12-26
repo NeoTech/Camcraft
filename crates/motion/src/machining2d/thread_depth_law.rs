@@ -15,23 +15,28 @@ use super::thread_mill::{ThreadHole, ThreadParams};
 /// [`short_note`] names that thread on each control.
 const LEAST_START: f64 = 0.001;
 
+/// The axial travel of the lead arc in a hole: the semicircle from the
+/// axis, a quarter of the `lead`.
+pub(super) fn hole_climb(lead: f64) -> f64 {
+    lead * 0.25
+}
+
 /// What the stated depths are measured to. The ride is planned at the tip,
 /// and no tool record states how far over it the lowest tooth stands, so
 /// the thread on the wall is shorter by that height.
-const AT_TIP: &str = "read at the tool tip; the lowest tooth stands higher, so add its height over the tip";
+pub(super) const AT_TIP: &str = "read at the tool tip; the lowest tooth stands higher, so add its height over the tip";
 
 /// The axial travel of the lead arc of a pass on the centre circle `rho`:
-/// on a hole the semicircle from the axis, a quarter lead; beside a boss a
-/// quarter arc of the tool's own radius, at the helix's rate per unit of
-/// path.
+/// [`hole_climb`] in a hole; beside a boss a quarter arc of the tool's own
+/// radius, at the helix's rate per unit of path.
 pub(super) fn lead_z(p: &ThreadParams, rho: f64) -> f64 {
-    if p.external { p.lead() * p.tool_diameter * 0.5 / (4.0 * rho) } else { p.lead() * 0.25 }
+    if p.external { p.lead() * p.tool_diameter * 0.5 / (4.0 * rho) } else { hole_climb(p.lead()) }
 }
 
 /// The lowest height the tool tip reaches in `x`: its floor, or past it by
-/// the break-through on a through hole.
+/// the break-through on a through hole (#9142: `ThreadParams::run_past`).
 pub(super) fn tip_floor(p: &ThreadParams, x: &ThreadHole) -> f64 {
-    if x.through { x.floor_z - p.through_run.unwrap_or(p.pitch) } else { x.floor_z }
+    if x.through { x.floor_z - p.run_past() } else { x.floor_z }
 }
 
 /// How far above the tip's lowest height the helix of `x` starts: the

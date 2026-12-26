@@ -30,6 +30,7 @@ mod tips;
 #[path = "mcp/thread_external.rs"]
 mod thread_external;
 #[path = "mcp/thread_shallow.rs"] mod thread_shallow; // #9122: a thread with no turn below its top
+#[path = "mcp/thread_exit.rs"] mod thread_exit; // #9142: a through thread is cut to its exit
 // #1511: stock soft-jaw presets, by command, MCP and script.
 #[path = "mcp/soft_jaw_presets.rs"]
 mod soft_jaw_presets;

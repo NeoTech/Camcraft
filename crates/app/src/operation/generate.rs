@@ -4010,9 +4010,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 };
                 if thread_round { super::thread_rims::major_rims_in_gen(region, holes, plan.depth(), insert, &thread_walls, yaw_ctx.as_ref().map(|(yw, _)| *yw))? } else { region }
             };
-            let path = machining2d::thread_mill(&plan)?;
-            // #1557: one pitch past an internal through hole unless stated.
-            let run = plan.through_run.unwrap_or(plan.pitch);
+            let mut path = machining2d::thread_mill(&plan)?;
+            path.notes.extend(machining2d::thread_exit_note(&plan, unit)); // #9142: a stated break-through under the climb
+            // #1557, #9142: past an internal through hole by the stated run or the kernel default.
+            let run = plan.run_past();
             broke = super::break_through::deepest(plan.holes.iter().filter(|x| x.through).map(|x| (x.xy, x.floor_z - run)), run);
             // #992: the mill is not centre-cutting - each hole must be
             // open in the stock the program ahead leaves, or refused.
