@@ -27,6 +27,8 @@ use camcraft_app::verify::Warning;
 
 /// The stack over the 8 mm flute: (shank diameter, shank length, holder diameter).
 type Stack = (f64, f64, f64);
+/// The findings of the drill, its hole-to-hole rapid, and what the post says.
+type Found = (Vec<Warning>, usize, Result<(), String>);
 const HOLDER: Stack = (6.0, 4.0, 20.0);
 const SHANK: Stack = (12.0, 30.0, 12.0);
 const NARROW: Stack = (6.0, 30.0, 6.0);
@@ -134,8 +136,7 @@ struct Job<'a> {
     chord: Option<f64>,
 }
 
-/// The findings of the drill, its hole-to-hole rapid, and what the post says.
-fn run(job: &Job) -> (Vec<Warning>, usize, Result<(), String>) {
+fn run(job: &Job) -> Found {
     let (shank_d, shank_len, holder_d) = job.stack;
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
@@ -267,14 +268,13 @@ fn a_low_hop_of_another_kind_over_the_cut_wall_posts() {
     assert!(posted.is_ok(), "{posted:?}");
 }
 
-/// Setup2 carries a block of Setup1, `first` mm high and cut by `before`, and
-/// declares one of `declared` mm: the findings of the drill after the cuts
-/// `ahead` in Setup2, its long rapid and the post's answer, or why it has no path.
+/// The drill in Setup2 after the cuts `ahead`. Setup2 declares a block of `declared`
+/// mm over that of Setup1, `first` mm and cut by `before`. `Err`: why it has no path.
 fn carried(
     (first, before): (f64, &[(&str, f64, f64)]),
     (declared, ahead): (f64, &[(&str, f64, f64)]),
     y: f64,
-) -> Result<(Vec<Warning>, usize, Result<(), String>), String> {
+) -> Result<Found, String> {
     use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
     use camcraft_app::setup_stock::StockSource;
     let world = camcraft_app::world::new_world();
