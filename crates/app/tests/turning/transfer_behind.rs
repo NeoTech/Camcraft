@@ -239,5 +239,6 @@ fn a_probe_that_is_older_than_the_cut_holds_the_post() {
     assert_eq!(said(&world), 0);
     h.execute(&world, ActivateSetup::new(&world, Some("Main")).expect("activate Main"));
     h.execute(&world, CreateOperation::new(&world, "P0", BLADE, SrcRef::Entity("part".into()), parting()).expect("P0"));
+    h.execute(&world, GenerateOperation::new(&world, "P0").expect("P0 generates"));
     assert_eq!(said(&world), 1, "{:?}", camcraft_app::posting::verification_gate(&world));
 }
