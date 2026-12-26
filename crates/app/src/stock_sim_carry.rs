@@ -371,7 +371,7 @@ fn judge(
 /// Every refusal of the program sim, and a setup the program never
 /// enters.
 pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<Body, String> {
-    let planned = crate::stock_sim::plan_program(world)?;
+    let planned = crate::stock_sim::plan_left_standing(world)?;
     crate::stock_sim::refuse_unjudged(&planned)?;
     let w = walk(world, &planned, Vec::new(), Some(setup), false)?;
     w.held.into_carried(world, w.origin.as_deref())?.into_body()

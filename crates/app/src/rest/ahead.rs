@@ -100,6 +100,9 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
     else {
         return Vec::new();
     };
+    // #9101: a member of a pattern folder with copy 1 off is posted at the
+    // other copies only. Its cached moves are at copy 1, so they prove no air.
+    let off = crate::pattern_folder::off_their_place(world, Some(name));
     let mut out = Vec::with_capacity(self_ix);
     for (n, e) in &ops[..self_ix] {
         let Some(op) = model::operation_of(world, e) else {
@@ -124,7 +127,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false, corner: None }),
         };
         let lift = credit.map_or(0.0, |c| c.lift);
-        let (cut, sig, moves) = if credit.is_none() {
+        let (cut, sig, moves) = if credit.is_none() || off.contains(n) {
             (false, 0, Vec::new())
         } else {
             e.entity_view(world)
