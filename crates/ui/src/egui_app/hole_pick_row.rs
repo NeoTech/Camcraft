@@ -13,7 +13,7 @@ use crate::state::State;
 
 use super::layout::hint;
 use super::op_tabs::SEC_GEO;
-use super::pick_button::pick_button;
+use super::pick_button::collect_button;
 
 /// Draw the row on the Geometry tab of a hole kind; other tabs and kinds
 /// draw nothing and disarm the pick.
@@ -29,7 +29,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, tab: usize) {
     let armed = state.op_ui.picks.holes;
     let label = if armed { STOP_PICKING } else { PICK_HOLES };
     let help = "click a hole's round wall or round edge in the viewport: a hole not in the list goes in, a listed hole comes out - one undo step each";
-    if pick_button(ui, armed, label).on_hover_text(help).clicked() {
+    if collect_button(ui, crate::pick_collectors::Collector::HolePick, armed, label).on_hover_text(help).clicked() {
         crate::hole_pick::toggle(state);
     }
     if armed {

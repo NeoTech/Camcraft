@@ -264,8 +264,9 @@ pub fn post_warnings(
         .iter()
         .filter(|w| w.blocks_post())
         .map(|w| match &m.held {
+            // A kept refusal names its own generation's moves (#7469).
             Some((kept, note)) if kept.contains(w) => post_warning(op_name, format!("{op_name}: {w} - this refusal is kept from the last generation, because it cannot be judged again: {note}"), w),
-            _ => post_warning(op_name, format!("{op_name}: {w}"), w),
+            _ => post_warning(op_name, format!("{op_name}: {w}{}", super::plunge_text::plunge_named(w, op, path)), w),
         })
         .collect()
 }

@@ -66,6 +66,7 @@ fn a_click_beside_an_edge_picks_the_face_for_the_plane_and_the_edge_for_an_axis(
         .is_some(),
         "the pixel is inside the edge-snap radius - an Edge-mode click there would take the edge"
     );
+    menu_acts::choose(&mut harness, "Axes", "Face");
     crate::plane_pick::arm(&mut harness.state_mut().state, "Setup1");
     assert_eq!(harness.state().state.geo_pick, GeoPick::Face, "the plane row arms faces only");
     click_viewport(&mut harness, p);
@@ -75,6 +76,7 @@ fn a_click_beside_an_edge_picks_the_face_for_the_plane_and_the_edge_for_an_axis(
     assert!(harness.state().state.op_ui.geo.len() <= 1, "nothing joins an operation");
 
     // The axis row takes the edge at the same pixel.
+    menu_acts::choose(&mut harness, "Face", "Axes");
     crate::axis_pick::arm(&mut harness.state_mut().state, "Setup1", InPlaneAxis::Y);
     assert!(harness.state().state.plane_pick.is_none(), "one draft collects at a time");
     assert_eq!(harness.state().state.geo_pick, GeoPick::Edge, "an axis by edge picks edges");

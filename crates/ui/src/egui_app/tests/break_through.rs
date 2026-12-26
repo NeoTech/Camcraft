@@ -103,6 +103,21 @@ fn thread_break_through_is_one_pitch_for_internal_and_absent_for_external() {
     );
 }
 
+/// #9142: the default grows with the climb of the lead-in arc, from 5
+/// starts on; the row says so.
+#[test]
+fn thread_break_through_default_names_a_quarter_of_the_lead_from_five_starts() {
+    let _g = snapshot_guard();
+    let mut h = heights(OpType::Thread);
+    for (starts, words) in [(4, "one pitch"), (5, "a quarter of the lead")] {
+        if let OpParams::Thread { passes, .. } = &mut h.state_mut().state.op_ui.params {
+            passes.starts = starts;
+        }
+        h.run_steps(2);
+        assert_default(&h, words);
+    }
+}
+
 #[test]
 fn break_through_edits_apply_through_command_history_and_undo() {
     let _g = snapshot_guard();

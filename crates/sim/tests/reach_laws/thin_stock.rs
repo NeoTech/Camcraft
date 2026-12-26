@@ -70,7 +70,7 @@ fn judged_on(moves: Vec<Move>, center_cutting: bool, named: bool, facets: Vec<Tr
         clearance_z: 46.0,
         gouge_tol: 0.01,
         z_tol: 1e-6,
-        thin_stock: named.then_some(ThinStock { facets: &facets, missed: &missed, center_cutting }),
+        thin_stock: named.then_some(ThinStock { facets: &facets, missed: Some(&missed), center_cutting }),
         ..Default::default()
     };
     verify(&p, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::CenterCutPlunge { .. })).collect()
@@ -139,4 +139,133 @@ fn a_plunge_that_grazes_the_skirt_top_is_clean_and_a_deeper_one_is_not() {
     };
     assert!(judged(to(21.6 - 0.005), false, true).is_empty());
     assert_eq!(judged(to(21.6 - 0.010), false, true), vec![Warning::CenterCutPlunge { at: 1 }]);
+}
+
+/// #7469: the stock is a prism - a box, no missed zone. The law still
+/// reads every feed descent of a tool that is not centre-cutting against
+/// the whole footprint: a plunge into the middle of the stock convicts,
+/// a centre-cutting tool's plunge stays clean, and a plunge where an
+/// earlier cut cleared the disc stays clean. A rapid is law (d)'s word
+/// over the prism footprint, never this law's.
+#[test]
+fn a_feed_plunge_into_prism_stock_is_read_against_the_whole_stock() {
+    let prism = |center_cutting: bool, moves: Vec<Move>| -> Vec<Warning> {
+        let facets = skirted();
+        let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+        let (region, footprint) = (rect(40.0), rect(15.0));
+        let tool = ToolGeom { radius: 5.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 5.0, shank_len: 20.0, holder_radius: 5.0, holder_len: 1.0 };
+        let cx = VerifyContext {
+            region: &region,
+            stock: Some(&footprint),
+            tool: &tool,
+            mode: Mode::Area,
+            stock_top_z: 26.0,
+            clearance_z: 46.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-6,
+            thin_stock: Some(ThinStock { facets: &facets, missed: None, center_cutting }),
+            ..Default::default()
+        };
+        verify(&p, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::CenterCutPlunge { .. })).collect()
+    };
+    let dive = || vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 10.0))];
+    assert_eq!(prism(false, dive()), vec![Warning::CenterCutPlunge { at: 0 }], "the #7469 dive: a feed down into the middle of a prism stock");
+    assert!(prism(true, dive()).is_empty(), "a centre-cutting tool may plunge into the prism stock");
+    let cleared = vec![
+        at(MoveKind::Feed, (-20.0, 0.0, 10.0), (20.0, 0.0, 10.0)),
+        at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 10.0)),
+    ];
+    assert!(prism(false, cleared).is_empty(), "a plunge where an earlier cut cleared the disc is clean");
+}
+
+/// #7469 permission: a plunge into air. A descent that stops above the
+/// stock, and one where no facet of the stock stands under its disc,
+/// are clean for a tool that is not centre-cutting alike.
+#[test]
+fn a_face_mill_plunge_into_air_is_clean() {
+    let above = vec![at(MoveKind::Plunge, (0.0, 0.0, 46.0), (0.0, 0.0, 30.0))];
+    assert!(judged(above, false, true).is_empty(), "a descent that stops above the stock cuts air");
+    let beside = vec![at(MoveKind::Plunge, (35.0, 35.0, 25.0), (35.0, 35.0, 10.0))];
+    assert!(judged(beside, false, true).is_empty(), "no stock stands under the disc at (35, 35)");
+}
+
+/// #7469 pre-check (comment 8084526389): the planner's wall
+/// hand-off leaves a sliver at the rim of the wall pass's dive disc, and
+/// the feed descent's rim margin (`FEED_RIM_MARGIN`, 0.02 mm) keeps it
+/// clear. A D4 (R2) mill, gouge_tol 0.01: the rapid read reaches
+/// R - 0.01 = 1.99, the feed read R - 0.02 = 1.98. A thin wall band at
+/// radii 1.985..1.999 stands only in the rim annulus outside the margin:
+/// the dive posts. The same band reaching in to 1.975 stands under the
+/// feed disc's own samples: it convicts. The two rows together pin the
+/// margin: removing it (a 1.99 feed read) reddens the first row, and a
+/// margin past 0.025 reddens the second.
+#[test]
+fn a_feed_dive_over_a_rim_sliver_is_clean_and_metal_inside_the_margin_still_convicts() {
+    let judged_band = |lo: f64, hi: f64| -> Vec<Warning> {
+        let facets = cube(Point3::new(lo, -0.2, 0.0), Point3::new(hi, 0.2, 20.0)).facets.to_vec();
+        let p = Toolpath { moves: vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+        let (region, footprint) = (rect(40.0), rect(8.0));
+        let tool = ToolGeom { radius: 2.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 2.0, shank_len: 20.0, holder_radius: 2.0, holder_len: 1.0 };
+        let cx = VerifyContext {
+            region: &region,
+            stock: Some(&footprint),
+            tool: &tool,
+            mode: Mode::Area,
+            stock_top_z: 20.0,
+            clearance_z: 46.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-6,
+            thin_stock: Some(ThinStock { facets: &facets, missed: None, center_cutting: false }),
+            ..Default::default()
+        };
+        verify(&p, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::CenterCutPlunge { .. })).collect()
+    };
+    assert!(judged_band(1.985, 1.999).is_empty(), "the planner's wall-hand-off sliver is not the plunge's fault");
+    assert_eq!(judged_band(1.975, 1.999), vec![Warning::CenterCutPlunge { at: 0 }], "real metal inside the rim margin still convicts");
+}
+
+/// A rectangular region from its bounds, for the missed-zone pins.
+fn strip_region(x0: f64, x1: f64, y0: f64, y1: f64) -> Region {
+    let l = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]);
+    match l.and_then(|l| Region::new(vec![l])) {
+        Ok(r) => r,
+        Err(e) => panic!("strip: {e:?}"),
+    }
+}
+
+/// #7469 review: the zone split. The missed zone is read with the
+/// rapid's own disc (no rim margin) - main's verdict - and the prism
+/// footprint with the margin disc. The rim sliver band (radii
+/// 1.985..1.999) that the prism read's margin clears is convicted where
+/// the missed zone reaches the disc's rim (the ring-8 sample at
+/// (1.99, 0)); a zone the disc never reaches convicts nothing. The
+/// same band with `missed: None` stays clean (the pin above).
+#[test]
+fn the_missed_zone_keeps_main_s_disc_and_a_disc_away_from_it_stays_clean() {
+    let facets = cube(Point3::new(1.985, -0.2, 0.0), Point3::new(1.999, 0.2, 20.0)).facets.to_vec();
+    let p = Toolpath { moves: vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let (region, footprint) = (rect(40.0), rect(8.0));
+    let tool = ToolGeom { radius: 2.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 2.0, shank_len: 20.0, holder_radius: 2.0, holder_len: 1.0 };
+    let judged_with = |missed: &Region| -> Vec<Warning> {
+        let cx = VerifyContext {
+            region: &region,
+            stock: Some(&footprint),
+            tool: &tool,
+            mode: Mode::Area,
+            stock_top_z: 20.0,
+            clearance_z: 46.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-6,
+            thin_stock: Some(ThinStock { facets: &facets, missed: Some(missed), center_cutting: false }),
+            ..Default::default()
+        };
+        verify(&p, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. } | Warning::CenterCutPlunge { .. })).collect()
+    };
+    // The strip covers the disc's rim sample at (1.99, 0): main's disc,
+    // read without the margin, meets the sliver and convicts.
+    let strip = strip_region(1.4, 3.1, -1.0, 1.0);
+    assert_eq!(judged_with(&strip), vec![Warning::CenterCutPlunge { at: 0 }], "the missed zone keeps main's disc: the sliver there convicts");
+    // A zone the disc never reaches convicts nothing.
+    let far = strip_region(10.0, 30.0, -1.0, 1.0);
+    assert!(judged_with(&far).is_empty(), "a missed zone the disc stays clear of convicts nothing");
 }

@@ -306,7 +306,7 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
         Warning::CenterCutPlunge { .. } => say(
             "centre cut",
             "a tool that does not cut at its centre plunges into the stock",
-            "use a ramp or a helix entry, or a centre-cutting tool",
+            "use a centre-cutting tool, or a pre-drilled hole",
             tool_field,
         ),
         Warning::UndercutLift { .. } => say("undercut", "the undercut cutter moves up or down inside the material", "it must go in and out sideways", None),

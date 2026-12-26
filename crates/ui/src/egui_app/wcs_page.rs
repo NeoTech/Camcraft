@@ -288,7 +288,7 @@ fn box_anchor(ui: &mut Ui, state: &mut State) {
         crate::wcs_circle_pick::arm_anchor(state);
     }
     if state.wcs_ui.pick_anchor {
-        ui.label("Click a yellow marker, a corner or a circle centre of the part in the viewport to set the origin.");
+        super::pick_button::collect_line(ui, crate::pick_collectors::Collector::WcsAnchor, "Click a yellow marker, a corner or a circle centre of the part in the viewport to set the origin.");
     }
     compass(ui, state);
 }
@@ -345,7 +345,7 @@ pub(super) fn circle_line(state: &State) -> String {
 fn circle_anchor(ui: &mut Ui, state: &mut State) {
     let avail = ui.available_width();
     let armed = state.wcs_ui.pick_circle;
-    if ui.add_sized(Vec2::new(avail, BUTTON_H), super::pick_button::pick_widget(ui, armed, "Pick a circular edge")).clicked() {
+    if ui.add_sized(Vec2::new(avail, BUTTON_H), super::pick_button::collect_widget(ui, crate::pick_collectors::Collector::WcsCircle, armed, "Pick a circular edge")).clicked() {
         if armed {
             state.wcs_ui.pick_circle = false;
         } else {

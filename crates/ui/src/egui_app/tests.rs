@@ -2058,6 +2058,8 @@ fn face_mode_click_replaces_geometry_of_the_open_op() {
 #[test]
 fn anchor_click_queues_setwcs() {
     let mut harness = shell_harness();
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Wcs);
+    harness.run();
     let slot = "G54";
     let pos0 = {
         let e = model::find_by_name(&harness.state().state.world, slot).expect("seed sets G54");
@@ -2088,16 +2090,14 @@ fn anchor_click_queues_setwcs() {
     assert!(
         !st.pending
             .iter()
-            .any(|c| matches!(c, CommandKind::SetWcs { .. })),
+            .any(|c| matches!(c.placed(), CommandKind::SetWcs { .. })),
         "the queued command outlived the drain"
     );
     let e = model::find_by_name(&st.world, slot).expect("G54 exists");
     let q = model::transform_of(&st.world, &e).unwrap_or_default().pos;
     let pos = [q.x, q.y, q.z];
     assert!(
-        (pos[0] - want[0]).abs() < 1e-6
-            && (pos[1] - want[1]).abs() < 1e-6
-            && (pos[2] - want[2]).abs() < 1e-6,
+        (0..3).all(|i| (pos[i] - want[i]).abs() < 1e-6),
         "the anchor click did not place {slot} at the marker (got {pos:?}, wanted {want:?})"
     );
 }

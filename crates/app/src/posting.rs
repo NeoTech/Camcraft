@@ -413,6 +413,8 @@ pub(crate) use wcs_slot::same_placement;
 mod mounts;
 #[path = "posting_setup_change.rs"]
 mod setup_change;
+#[path = "posting_setup_probe_gate.rs"]
+mod setup_probe_gate;
 #[path = "posting_split_note.rs"]
 mod split_note;
 pub use split_note::{posted_files_note, split_kind, SplitKind};
@@ -802,39 +804,7 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
         Some(i) if stop_at_ungenerated => ops.split_off(i),
         _ => Vec::new(),
     };
-    // #6645: safety floor - if a setup has a managed "Probe work offset"
-    // operation in the document, every active program that posts operations
-    // from that setup must include that probe as the setup's first operation
-    // (never suppressed, never after a cut).
-    for (probe_name, probe_e) in crate::setup::operation_order(world) {
-        if !model::operation_meta_of(world, &probe_e).setup_work_offset_probe {
-            continue;
-        }
-        let Some(probe_op) = model::operation_of(world, &probe_e) else {
-            continue;
-        };
-        let setup_name = crate::setup::effective(world, probe_op.setup.as_deref())
-            .unwrap_or_default();
-        let mut setup_ops = ops.iter().filter(|(_, e)| {
-            model::operation_of(world, e).is_some_and(|op| {
-                crate::setup::belongs(world, op.setup.as_deref(), &setup_name)
-            })
-        });
-        if let Some((first_name, _)) = setup_ops.next() {
-            let probe_present = first_name == &probe_name
-                || ops.iter().any(|(n, _)| n == &probe_name);
-            if !probe_present {
-                return Err(format!(
-                    "{probe_name}: setup '{setup_name}' has 'Probe work offset' enabled, so '{probe_name}' cannot be suppressed or omitted before posting"
-                ));
-            }
-            if first_name != &probe_name {
-                return Err(format!(
-                    "{first_name}: appears before setup '{setup_name}'s work-offset probe '{probe_name}' - move '{probe_name}' first or turn 'Probe work offset' off"
-                ));
-            }
-        }
-    }
+    setup_probe_gate::check_order(world, &ops)?;
     for (name, e) in &ops {
         // M10.1 C first: an op whose tool is gone or cannot cut its kind
         // is blocked by name - "regenerate" would be the wrong advice,
@@ -855,19 +825,7 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
         if let Some(why) = operation::spindle_law::post_problem(world, name, e) {
             return Err(why);
         }
-        // #6645: safety floor - a setup's work-offset probe must set the
-        // setup's current work offset (never post a stale G10 P<old>).
-        if model::operation_meta_of(world, e).setup_work_offset_probe
-            && let Some(op) = model::operation_of(world, e)
-            && let OpParams::Probe { set_wcs, .. } = op.params
-        {
-            let expected = u8::try_from(crate::setup::wcs_slot(world, op.setup.as_deref())).ok();
-            if set_wcs != expected {
-                return Err(format!(
-                    "{name}: probe work offset does not match setup's work offset - update the setup's work offset or recreate 'Probe work offset'"
-                ));
-            }
-        }
+        setup_probe_gate::check_work_offset(world, name, e)?;
         match operation::status_of(world, e) {
             OpStatus::Never => {
                 return Err(format!("{name}: no toolpath yet - generate it first"))
@@ -982,6 +940,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::PartInSpindle, crate::part_in_spindle::program_problems(world));
     // #319: a feed into carried material outside a setup's declared stock is not verified.
     gate.add(K::CarriedStock, crate::operation::carried_problems(world));
+    gate.add(K::CarriedStock, crate::operation::standing_path::problems(world)); // #9175: ... or a path into stock beside its own block.
     gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); // #8078: a copy its source outgrew
     gate.add(K::ProposedStock, crate::stock_proposal::program_problems(world)); // a stock that nobody stated
     // The limit check (M2.3 D), each op against the machine its own
