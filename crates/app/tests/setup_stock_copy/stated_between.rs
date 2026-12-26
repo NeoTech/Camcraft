@@ -15,6 +15,9 @@ use camcraft_app::geometry::Mesh;
 
 use super::*;
 
+#[path = "stated_carried.rs"]
+mod stated_carried;
+
 const DRILL: &str = "DR-0600";
 
 struct Job {
@@ -80,7 +83,7 @@ impl Job {
 
     /// The lines of this clause.
     fn lines(&self) -> Vec<String> {
-        posting::verification_report(&self.world).problems.into_iter().filter(|p| p.contains("states its own stock")).collect()
+        posting::verification_report(&self.world).problems.into_iter().filter(|p| p.contains("the simulation does not have that material")).collect()
     }
 
     fn post(&mut self) -> Result<(), String> {

@@ -1,4 +1,4 @@
-//! A stated block that the simulation does not have (#9217).
+//! A stated block that the simulation does not have (#9217, #9239).
 //!
 //! Setup2 has its own stock in the same hold as Setup1, and its block is larger
 //! than the stock that is there. The simulation enters Setup2 by a clip, and a
@@ -24,8 +24,14 @@
 //! - **A setup that takes what an earlier one leaves is read by the block where
 //!   that carry starts.** Its paths are judged on that whole block, so it is
 //!   not held when that is the stated block.
+//! - **Such a setup can state a block too** (#9239). A carry adds no material,
+//!   so that block is lost in the same way. The route can leave the setup out,
+//!   so each setup between two steps is read. A later setup whose carry goes
+//!   through it is not the work of this clause.
 //! - **A clip to a lower block takes the top away.** A later block that states
-//!   that top again is lost inside the outline of the lower one.
+//!   that top again is lost inside the outline of the lower one. After a turn
+//!   of the part, that top can stand beside the lower block or under it, so
+//!   then the whole stated block must be covered.
 //! - **A model that does not fill its bounds** cannot show that a block is
 //!   inside it, so the post is held.
 //!
@@ -51,6 +57,8 @@ const TOL: f64 = 1e-3;
 /// A stated block that the simulation does not have.
 struct Lost {
     setup: String,
+    /// The setup takes the stock "from previous", and states a block too.
+    carried: bool,
     /// The setup whose lower block took the top away; `None` where the block
     /// stands past the one that the simulation started on.
     low: Option<String>,
@@ -104,11 +112,12 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
 }
 
 fn line(origin: &str, lost: &Lost, stands: &str, user: &str, why: &str) -> String {
-    let Lost { setup, low, what } = lost;
+    let Lost { setup, carried, low, what } = lost;
+    let states = if *carried { "takes the stock 'from previous' and states a block too" } else { "states its own stock" };
     let there = low.as_deref().unwrap_or(origin);
     let taken = if stands == user { String::new() } else { format!(", which setup '{user}' takes,") };
     format!(
-        "setup '{setup}' states its own stock, and that block {what} - the simulation does not have that material, and \
+        "setup '{setup}' {states}, and that block {what} - the simulation does not have that material, and \
          the own stock of setup '{stands}'{taken} {why}, so a rapid in '{user}' can go into material that no check \
          sees: set the stock of '{setup}' to the stock that is there, set the stock of '{there}' to the full block, or \
          set a stock in '{stands}' that covers it"
@@ -123,9 +132,18 @@ fn go(world: &World, walk: Option<Walk>, user: &str) -> Walk {
     let mut walk = walk.unwrap_or_else(|| {
         let at = way.next().unwrap_or_else(|| user.to_owned());
         let origin = setup_stock::effective_stock_setup(world, Some(&at)).unwrap_or_else(|| at.clone());
-        Walk { at, origin, clips: Vec::new(), lost: Vec::new() }
+        let mut walk = Walk { at: at.clone(), origin: origin.clone(), clips: Vec::new(), lost: Vec::new() };
+        for name in carried_and_stated(world, &origin, &at) {
+            walk.compare(world, &name, true);
+        }
+        walk
     });
     for to in way {
+        // Before the own stock of `to`: a new block takes these away too, and
+        // a clip to `to` is after them.
+        for name in carried_and_stated(world, &walk.at, &to) {
+            walk.compare(world, &name, true);
+        }
         if setup_stock::between(world, &walk.at, &to) == StockSource::Own {
             if !setup_stock::same_hold(world, &walk.at, &to) {
                 // A new block: the piece before it is not on the machine.
@@ -134,14 +152,7 @@ fn go(world: &World, walk: Option<Walk>, user: &str) -> Walk {
                 walk.lost.clear();
             } else {
                 if setup_stock::has_declared_stock(world, Some(&to)) {
-                    if let Some(what) = stands_past(world, &walk.origin, &to) {
-                        walk.lost.push(Lost { setup: to.clone(), low: None, what });
-                    }
-                    for low in &walk.clips {
-                        if let Some(what) = stands_over(world, low, &to) {
-                            walk.lost.push(Lost { setup: to.clone(), low: Some(low.clone()), what });
-                        }
-                    }
+                    walk.compare(world, &to, false);
                 }
                 walk.clips.push(to.clone());
             }
@@ -149,6 +160,43 @@ fn go(world: &World, walk: Option<Walk>, user: &str) -> Walk {
         walk.at = to;
     }
     walk
+}
+
+impl Walk {
+    /// Record where the stated block of `name` is not in the simulation.
+    fn compare(&mut self, world: &World, name: &str, carried: bool) {
+        let past = stands_past(world, &self.origin, name).map(|what| (None, what));
+        let over = self.clips.iter().filter_map(|low| stands_over(world, low, name).map(|what| (Some(low.clone()), what)));
+        let found: Vec<_> = past.into_iter().chain(over).collect();
+        self.lost.extend(found.into_iter().map(|(low, what)| Lost { setup: name.to_owned(), carried, low, what }));
+    }
+}
+
+/// The setups after `from`, up to and with `to`, that take their stock "from
+/// previous" and state a block.
+fn carried_and_stated(world: &World, from: &str, to: &str) -> Vec<String> {
+    let after = setup::names(world).into_iter().skip_while(|n| n != from).skip(1);
+    let mut out = Vec::new();
+    if from == to {
+        return out;
+    }
+    for name in after {
+        let last = name == to;
+        if setup_stock::effective(world, &name) == Some(StockSource::FromPrevious)
+            && setup_stock::has_declared_stock(world, Some(&name))
+        {
+            out.push(name);
+        }
+        if last {
+            break;
+        }
+    }
+    out
+}
+
+/// Whether the setup `a` is `b`, or is after it.
+fn not_before(world: &World, a: &str, b: &str) -> bool {
+    setup::names(world).iter().skip_while(|n| *n != b).any(|n| n == a)
 }
 
 /// The own stock of a setup, in the frame of the setup `seen`.
@@ -248,23 +296,28 @@ fn stands_over(world: &World, low: &str, stated: &str) -> Option<String> {
 /// the outline seen from +Z, or the bottom where that block also goes under the
 /// stock of `origin`. A top that a lower block took away is lost only inside
 /// the outline of that lower block, so a stock that covers either one is right.
+/// This is not so where the part is turned after the lower block.
+///
+/// A lost block of `stands`, or of a setup after it, is not judged: the later
+/// setup is that setup, or its carry goes through it.
 fn not_covered(world: &World, origin: &str, lost: &Lost, stands: &str) -> Option<String> {
     let read = || -> Result<Option<String>, String> {
         let own = Block::of(world, stands, stands)?;
         let block = Block::of(world, &lost.setup, stands)?;
         let out = |b: &Block| points(&b.facets).any(|p| own.out_of_outline(p) > TOL);
         let smaller = || Some("is smaller than that block, seen from +Z".to_owned());
-        if let Some(low) = &lost.low {
+        if let Some(low) = lost.low.as_ref().filter(|low| setup_stock::same_hold(world, low, stands)) {
             return Ok(if out(&block) && out(&Block::of(world, low, stands)?) { smaller() } else { None });
         }
         if out(&block) {
             return Ok(smaller());
         }
         let bottom = block.bounds.min.z;
-        let under = bottom < own.bounds.min.z - TOL && bottom < Block::of(world, origin, stands)?.bounds.min.z - TOL;
+        let under = bottom < own.bounds.min.z - TOL
+            && (lost.low.is_some() || bottom < Block::of(world, origin, stands)?.bounds.min.z - TOL);
         Ok(under.then(|| "ends above the bottom of that block".to_owned()))
     };
-    if lost.setup == stands {
+    if not_before(world, &lost.setup, stands) {
         return None;
     }
     read().unwrap_or_else(|why| Some(format!("cannot be compared with that block ({why})")))
