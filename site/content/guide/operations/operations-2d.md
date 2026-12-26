@@ -1464,11 +1464,17 @@ to reach the part. The same is true for a part with a sloped or a round face
 above Bottom. The message names the part. To carve only the stock above the
 part, set Bottom above the part.
 
+A pick on the stock, for example its top face, follows the same rule when the
+picked area covers the top face of such a part. The edges of the engraving, and
+the ground round raised letters, are carved. Set Bottom to the floor of the
+engraving, or to the ground: a deeper Bottom is refused.
+
 The mesh of the model, or of a part in the stock, must show which side of it
 is outside. A body with facets that are wound both ways, or with an open
 shell, is refused, because an engraving in it can be missed. A model with a
 closed hollow space inside is refused too. Repair the mesh or export the model
-again, or pick the edges of the engraving.
+again, or pick the edges of the engraving. The same is true for a pick on the
+stock that covers the top face of such a part.
 
 | Tab | Setting | Default |
 |---|---|---|

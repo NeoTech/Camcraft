@@ -1,7 +1,8 @@
 //! #9200: the floor of an engraved letter is wound inwards, so it looks down
 //! and the rules of #9097 and #9170 do not find it. A V-Carve of the whole
 //! model, or of the stock over the part, is refused by name when a body that
-//! it reaches does not tell its outside.
+//! it reaches does not tell its outside. The same holds for a pick on the stock
+//! that covers land of the part (#9193).
 //!
 //! Provenance: the issue's own block, built in code; no vendor material.
 //!
@@ -11,6 +12,7 @@
 use camcraft_app::geometry::cube;
 use camcraft_app::mesh_solids;
 
+use super::super::vcarve_stock_picks::{copy_job, posts, stock_face, stock_name, top_face};
 use super::*;
 
 const BOTH_WAYS: &str = "a body with facets that are wound both ways";
@@ -156,4 +158,45 @@ fn a_letter_with_an_open_bottom_is_refused() {
     let no_bottom = |t: &Triangle| [t.a, t.b, t.c].iter().any(|p| p.z > -10.0);
     let why = why_not(grid(L, 10.0, -10.0).into_iter().filter(no_bottom).collect());
     assert!(why.contains("a body with an open shell"), "{why}");
+}
+
+/// The pick covers the land, and Bottom is at the floor: no rule of #9193
+/// sees the floor. The letter as an island of the pick is the same.
+#[test]
+fn a_pick_of_the_stock_top_over_an_inward_floor_is_refused() {
+    const PICKED: &str = "a pick is on the stock, and the part 'part' stands in it (read with Top at Z 10.000): V-Carve finds an engraving in a model by the side of each facet that is outside, and the model has a body with facets that are wound both ways";
+    for (heights, tag) in [(&[9.8][..], "floor"), (&[9.8, 10.0], "floor-land")] {
+        let part = || inward(grid(L, 9.8, 10.0), heights);
+        let (world, h) = job(part());
+        let top = top_face(&world);
+        refused_in(&world, h, top, carve(true, false), PICKED, &format!("inward-pick-{tag}"));
+        let (world, h) = job(part());
+        let mut picks = letter_rim(&world, "part", 10.0);
+        picks.push(stock_face(&world, 0));
+        refused_in(&world, h, SrcRef::Selection(picks), carve(true, false), PICKED, &format!("inward-island-{tag}"));
+    }
+}
+
+/// The way out that the refusal names: the edges of the engraving, picked on a
+/// stock that is a copy of the part. The pick covers no land, so no rule reads
+/// which side is outside.
+#[test]
+fn the_picked_edges_of_an_engraving_with_an_inward_floor_carve_in_the_letter() {
+    let (world, mut h) = copy_job(inward(grid(L, 9.8, 10.0), &[9.8]));
+    let rim = SrcRef::Selection(letter_rim(&world, &stock_name(&world), 10.0));
+    carves_in(&world, &mut h, rim, L);
+}
+
+/// A body under Bottom, and two solids that meet at one edge, are no fault
+/// for a pick on the stock either.
+#[test]
+fn a_pick_of_the_stock_top_judges_only_the_solids_that_it_reaches() {
+    let mut part = grid(&[], 10.0, 10.0);
+    part.extend(down(inward(grid(L, 9.8, 10.0), &[9.8]), 25.0));
+    let (world, mut h) = job(part);
+    let top = top_face(&world);
+    posts(&world, &mut h, top, carve(true, false), "pick-under");
+    let (world, mut h) = job_of_solids(grid(&[], 10.0, 10.0), at_one_edge());
+    let top = top_face(&world);
+    posts(&world, &mut h, top, carve(true, false), "pick-solids");
 }
