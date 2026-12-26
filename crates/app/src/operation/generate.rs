@@ -5250,7 +5250,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 && matches!(params.kind().info().section, Section::Mill2D | Section::Mill3D)
             {
                 super::top_stock::note(
-                    &mut path, hl.face_top.or(hl.top), &region,
+                    &mut path, v2::pocket::noted_top(&params, planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New, hl.face_top.or(hl.top), lk.approach.stock_top), &region,
                     stock_facets.as_deref().unwrap_or(&material.facets), analytic_stock.then_some(&mut verify_prior),
                 );
             }
