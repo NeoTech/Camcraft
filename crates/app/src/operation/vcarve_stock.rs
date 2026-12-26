@@ -247,13 +247,8 @@ fn under_picks(
 /// Refuses a steep face in `recess` that the cone cuts (#9229). `whole` is the
 /// carved region: its edges say how deep the cone goes.
 fn clear_of_walls(facets: &[Triangle], bottom: Option<f64>, recess: &Region, whole: &Region, cone: &CarveCone) -> Result<(), GenError> {
-    let mut steep = Vec::new();
-    for t in facets.iter().filter(|t| leans(t, bottom, LEANS.start)) {
-        if meets(t, recess)? {
-            steep.push(*t);
-        }
-    }
-    match machining2d::cut_into(&steep, whole, cone)? {
+    let steep = facets.iter().filter(|t| leans(t, bottom, LEANS.start));
+    match deepest(steep, recess, |f| machining2d::cut_into(f, whole, cone))? {
         Some(deep) => Err(GenError::Invalid(format!(
             "the picked recess has a steep finished face that the V-bit cannot follow, and the V-Carve would cut up to {deep:.2} mm into it - use a V-bit with a wider angle, set Bottom of Part Z above that face, or use a model of only the letters as the source"
         ))),
@@ -271,18 +266,35 @@ fn clear_of_land(facets: &[Triangle], picked: &Picked<'_>, high: f64) -> Result<
         return Ok(());
     }
     let ring = picked.whole.offset(reach)?.difference(&picked.whole.offset(EDGE)?)?;
-    let mut over = Vec::new();
-    for t in facets.iter().filter(|t| cone.reach(t.a.z.max(t.b.z).max(t.c.z)) > EDGE) {
-        if meets(t, &ring)? {
-            over.push(*t);
-        }
-    }
-    match machining2d::cut_beside(&over, picked.whole, cone)? {
+    let over = facets.iter().filter(|t| cone.reach(t.a.z.max(t.b.z).max(t.c.z)) > EDGE);
+    match deepest(over, &ring, |f| machining2d::cut_beside(f, picked.whole, cone))? {
         Some(deep) => Err(GenError::Invalid(format!(
             "this part stands over Top of Part Z beside the picked area, and the flank of the V-bit would cut up to {deep:.2} mm into it - set Top of Part Z to the height of the part there, or use a model of only the letters as the source"
         ))),
         None => Ok(()),
     }
+}
+
+/// The deepest `cut` into the `faces` that meet `area`. The faces in the box of
+/// the area are read first: with no cut there, no face has one, and the slow
+/// [`meets`] is not needed.
+fn deepest<'a>(
+    faces: impl Iterator<Item = &'a Triangle>,
+    area: &Region,
+    cut: impl Fn(&[Triangle]) -> Result<Option<f64>, GenError>,
+) -> Result<Option<f64>, GenError> {
+    let Some(bounds) = area.bounds() else { return Ok(None) };
+    let near: Vec<Triangle> = faces.filter(|t| in_box(t, bounds)).copied().collect();
+    if let Ok(None) = cut(&near) {
+        return Ok(None);
+    }
+    let mut met = Vec::new();
+    for t in near {
+        if meets(&t, area)? {
+            met.push(t);
+        }
+    }
+    cut(&met)
 }
 
 /// Whether `t` leans and reaches over `bottom`. `from` is the least share of
@@ -328,12 +340,16 @@ fn flat_top(facets: &[Triangle], bottom: Option<f64>, picked: Option<&Region>, f
     Ok(())
 }
 
-/// Whether the XY shadow of `t` meets `area`.
-fn meets(t: &Triangle, area: &Region) -> Result<bool, GenError> {
-    let Some((lo, hi)) = area.bounds() else { return Ok(false) };
+/// Whether the XY shadow of `t` is not wholly beside the box `lo` to `hi`.
+fn in_box(t: &Triangle, (lo, hi): (Point2, Point2)) -> bool {
     let (xs, ys) = ([t.a.x, t.b.x, t.c.x], [t.a.y, t.b.y, t.c.y]);
     let apart = |v: [f64; 3], lo: f64, hi: f64| v.iter().all(|x| *x < lo) || v.iter().all(|x| *x > hi);
-    if apart(xs, lo.x, hi.x) || apart(ys, lo.y, hi.y) {
+    !apart(xs, lo.x, hi.x) && !apart(ys, lo.y, hi.y)
+}
+
+/// Whether the XY shadow of `t` meets `area`.
+fn meets(t: &Triangle, area: &Region) -> Result<bool, GenError> {
+    if !area.bounds().is_some_and(|b| in_box(t, b)) {
         return Ok(false);
     }
     // A shadow with no width on the grid covers nothing.

@@ -9,10 +9,10 @@
 use super::*;
 
 /// The cutting region of an operation as the world stands now - the same
-/// construction `generate` runs, without the path (and without the tool,
-/// which the region never consults). This is the viewport's "what gets
-/// cut" outline. None when there is nothing honest to draw: a vanished
-/// source or an unsliceable level shows nothing, never a stale loop
+/// construction `generate` runs, without the path. Only the check
+/// of a V-Carve with a pick on the stock reads the tool: the angle and the
+/// width of its cone (#9229). This is the viewport's "what gets cut" outline.
+/// None when there is nothing honest to draw: a vanished source or an unsliceable level shows nothing, never a stale loop
 /// (Prime Directive: a wrong preview is as bad as a wrong toolpath).
 #[must_use]
 pub fn region_of(world: &World, op: &Operation) -> Option<Region> {
