@@ -3878,7 +3878,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         // M2.4 C: standalone boring. #4889: the V2 path planner has its own arm. The old one: `bottom_z` overrides the model's floor of every hole; a hole no wider than the cutter and a counterbore fold are the refusals of the kernel.
         OpParams::Bore { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
             let gen_v2 = v2::circular::Gen { d, hl, links: lk, tool: &tool, framed: frame.is_some(), yawed: yaw_ctx.is_some(), planner: &planner, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), picked: false, unit, aabb: stock_aabb, stack: verify::steel_stack(&steel_geom, &holder, spindle), fixtures: &fixtures, names: &fixture_names, unread: &unread_steel };
-            let (region, path, tips) = v2::bore::plan(&params, gen_v2, (&ls, &mut verify_prior, &drills_ahead), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?;
+            let (region, path, tips) = v2::bore::plan(&params, gen_v2, (&ls, &mut verify_prior), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?;
             broke = tips; (region, path)
         }
         OpParams::Bore {

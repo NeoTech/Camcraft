@@ -12,30 +12,39 @@ use circular_measure::{Job, Patch};
 
 /// A drill of `d` ahead of the Bore: its axis, the floor of its hole and how far its tip goes under that.
 #[derive(Clone, Copy)]
-struct Drilled {
-    d: f64,
-    x: f64,
-    floor: f64,
-    run: f64,
+pub(super) struct Drilled {
+    pub d: f64,
+    pub x: f64,
+    pub floor: f64,
+    pub run: f64,
     /// The run is that of the tip, not of the whole width.
-    tip: bool,
+    pub tip: bool,
     /// The drill has a flat bottom and no point.
-    flat: bool,
+    pub flat: bool,
 }
 
 /// The hole through its depth with the whole width of the drill.
-const fn through(d: f64) -> Drilled {
+pub(super) const fn through(d: f64) -> Drilled {
     Drilled { d, x: 0.0, floor: 0.0, run: 5.0, tip: false, flat: false }
 }
 
 /// The Bore of `f` on V2 after the drill.
 fn after(f: &Fix, drill: Drilled) -> (World, Planned) {
     let (world, mut h) = base(f);
+    drilled(&world, &mut h, f, "Ahead", drill);
+    add(&world, &mut h, f);
+    let planned = generated(&world, &mut h, true);
+    (world, planned)
+}
+
+/// The generated operation `name` with this drill.
+pub(super) fn drilled(world: &World, h: &mut History, f: &Fix, name: &str, drill: Drilled) {
+    let tool = format!("DRILL-{name}");
     let like = catalog().into_iter().find(|(n, _)| *n == "DR-1200").map(|(_, t)| t).expect("drill");
     let t = Tool { diameter: drill.d, tip_angle: if drill.flat { 180.0 } else { like.tip_angle }, ..like };
-    h.execute(&world, AddTool::new(&world, "DRILL", t.clone()).expect("drill"));
+    h.execute(world, AddTool::new(world, &tool, t.clone()).expect("drill"));
     let mut p = operation::seed_params(OpType::Drill.ordinal());
-    operation::seed_for_tool(&world, &mut p, &t);
+    operation::seed_for_tool(world, &mut p, &t);
     if let OpParams::Drill { clearance_z, holes, break_through, break_through_from, .. } = &mut p {
         *clearance_z = Height::fixed(CLEAR);
         *holes = vec![Hole { through: drill.floor <= 0.0, ..hole(drill.x, 0.0, drill.d, f.top, drill.floor) }];
@@ -44,11 +53,8 @@ fn after(f: &Fix, drill: Drilled) -> (World, Planned) {
             *break_through_from = camcraft_app::drilling::BreakThroughFrom::Tip;
         }
     }
-    h.execute(&world, CreateOperation::new(&world, "Ahead", "DRILL", SrcRef::Entity(PART.into()), p).expect("create the drill"));
-    h.execute(&world, GenerateOperation::new(&world, "Ahead").unwrap_or_else(|e| panic!("the drill: {e}")));
-    add(&world, &mut h, f);
-    let planned = generated(&world, &mut h, true);
-    (world, planned)
+    h.execute(world, CreateOperation::new(world, name, &tool, SrcRef::Entity(PART.into()), p).expect("create the drill"));
+    h.execute(world, GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("the drill: {e}")));
 }
 
 /// The jobs of the measure with a hole of radius `r` open through the stock.

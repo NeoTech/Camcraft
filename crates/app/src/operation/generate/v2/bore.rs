@@ -18,7 +18,7 @@ use crate::operation::drill_prior::PriorCell;
 use crate::operation::heights::ResolvedHeights;
 use crate::operation::planner_choice::V2_EXPERIMENTAL;
 use crate::operation::top_stock::LevelStock;
-use crate::rest::DrillAhead;
+use crate::rest::placed::Placed;
 
 fn refuse(what: &str) -> GenError {
     GenError::Invalid(format!("{V2_BORE} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
@@ -68,16 +68,16 @@ pub(in crate::operation) fn settings_planned(params: &OpParams) -> bool {
 
 /// What stands at one hole at the start of the operation, and what a drill ahead opened there down to the lowest stock that
 /// the hole cuts. The drill is read by its moves and its point: no slack, so a hole that is a little too narrow or too
-/// short is never taken as open.
-fn facts_of(p: &BoreParams, h: &BoreHole, bands: &[machining2d::Band], (raw, bottom): (f64, f64), (ls, prior, drills): (&LevelStock<'_>, &mut PriorCell, &[DrillAhead])) -> HoleFacts {
+/// short is never taken as open. An operation in a pattern folder is read at each of its copies (#4889).
+fn facts_of(p: &BoreParams, h: &BoreHole, bands: &[machining2d::Band], (raw, bottom): (f64, f64), (ls, prior, placed): (&LevelStock<'_>, &mut PriorCell, &Placed)) -> HoleFacts {
     let rc = h.radius - p.stock_to_leave - 0.5 * p.tool_diameter;
-    let mut stands = |r: f64| if rc + r > 0.0 { standing(ls, prior, raw, h.xy, rc + r) } else { raw };
+    let mut stands = |r: f64| if rc + r > 0.0 { placed.highest(raw, |o| standing(ls, prior, raw, Point2::new(h.xy.x + o[0], h.xy.y + o[1]), rc + r)) } else { raw };
     let tip = if h.through { h.floor_z - p.through_allowance } else { h.floor_z };
-    let hole = Hole { xy: h.xy, radius: h.radius, entry_z: h.top_z, floor_z: h.floor_z, through: h.through, stepped: h.stepped };
+    let hole = |o: [f64; 3]| Hole { xy: Point2::new(h.xy.x + o[0], h.xy.y + o[1]), radius: h.radius, entry_z: h.top_z, floor_z: h.floor_z, through: h.through, stepped: h.stepped };
     HoleFacts {
         stands: stands(0.5 * p.tool_diameter),
         beside: bands.iter().map(|b| stands(b.r)).collect(),
-        open: drilled_radius(drills, &hole, tip.max(bottom)).unwrap_or(0.0),
+        open: placed.open(|drill, o| drilled_radius(std::slice::from_ref(drill), &hole(o), tip.max(bottom))),
     }
 }
 
@@ -86,7 +86,7 @@ fn facts_of(p: &BoreParams, h: &BoreHole, bands: &[machining2d::Band], (raw, bot
 pub(in crate::operation::generate) fn plan(
     params: &OpParams,
     g: Gen<'_>,
-    (ls, prior, drills): (&LevelStock<'_>, &mut PriorCell, &[DrillAhead]),
+    (ls, prior): (&LevelStock<'_>, &mut PriorCell),
     region: impl FnOnce() -> Result<Region, GenError>,
 ) -> Result<(Region, Toolpath, Option<Broke>), GenError> {
     if let Some(why) = job_refusal(&g) {
@@ -98,7 +98,7 @@ pub(in crate::operation::generate) fn plan(
     let (flute, bands) = bands_of(&g);
     // The fixtures only, each as its box: the part is judged by the shared laws, as on the old planner.
     let (_, _, obstacles) = super::face::steel_of(&[], g.fixtures, g.names, [&[], &[]], f64::NEG_INFINITY);
-    let holes: Vec<HoleFacts> = p.holes.iter().map(|h| facts_of(&p, h, &bands, (raw_top, lo.z), (ls, &mut *prior, drills))).collect();
+    let holes: Vec<HoleFacts> = p.holes.iter().map(|h| facts_of(&p, h, &bands, (raw_top, lo.z), (ls, &mut *prior, &g.planner.placed))).collect();
     let job = BoreV2Job { raw_top, stock_bottom: lo.z, flute, bands: &bands, max_ramp: max_ramp(g.tool), holes: &holes, obstacles: &obstacles };
     let mut path = machining2d::bore_v2(&p, pass_start, &job)?;
     if let (Some(top), [h, ..]) = (g.hl.top, p.holes.as_slice())

@@ -188,13 +188,20 @@ pub(in crate::operation::generate) fn plan(
     let (_, _, obstacles) = super::face::steel_of(&[], g.fixtures, g.names, [&[], &[]], f64::NEG_INFINITY);
     let raw_top = raw.unwrap_or(f64::INFINITY);
     let rc = p.radius - p.stock_to_leave - 0.5 * g.d;
-    let mut stands = |r: f64| if rc + r > 0.0 { standing(ls, prior, raw_top, p.center, rc + r) } else { raw_top };
+    // The path is posted at each copy of a pattern folder: what stands is read at each of them.
+    let placed = &g.planner.placed;
+    let mut stands = |r: f64| if rc + r > 0.0 { placed.highest(raw_top, |o| standing(ls, prior, raw_top, Point2::new(p.center.x + o[0], p.center.y + o[1]), rc + r)) } else { raw_top };
     let hole_top = stands(0.5 * g.d);
     let beside: Vec<f64> = bands.iter().map(|b| stands(b.r)).collect();
     let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), below: 0.0, way: Default::default(), max_ramp: max_ramp(g.tool), flute, bands: &bands, obstacles: &obstacles };
+    if !placed.alone() {
+        // The read of the levels sees the first copy only: the ladder starts at the highest stock of all copies.
+        p.links.approach.stock_top = raw.map(|_| hole_top);
+        *stock_top = p.links.approach.stock_top;
+    }
     let first = machining2d::circular_v2(&p, &job)?;
     let mut notes = Vec::new();
-    let again = ls.reread(
+    let again = if !placed.alone() { None } else { ls.reread(
         prior,
         &mut notes,
         raw,
@@ -204,7 +211,7 @@ pub(in crate::operation::generate) fn plan(
             machining2d::circular_v2(&p, &job)
         },
         |path| path,
-    )?;
+    )? };
     let mut path = match again {
         Some(path) => {
             *stock_top = p.links.approach.stock_top;

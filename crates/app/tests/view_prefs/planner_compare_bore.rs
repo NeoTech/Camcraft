@@ -28,6 +28,8 @@ mod bore_measure;
 mod cases;
 #[path = "planner_compare_bore_drills.rs"]
 mod drills;
+#[path = "planner_compare_bore_places.rs"]
+mod places;
 
 use bore_measure::{BoreReport, Rule, measure_bore};
 pub(super) use super::circular::{path_of, refusal};

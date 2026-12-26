@@ -17,6 +17,7 @@ use flecs_ecs::prelude::World;
 /// With explicit flat credit, `cone` is `None`. The full radius ends at
 /// the bottom of the credited moves: the tip for a 180-degree drill, the
 /// raised face for a piloted counterbore or a reamer with a lead.
+#[derive(Debug, Clone)]
 pub struct DrillAhead {
     pub radius: f64,
     pub cone: Option<f64>,
@@ -54,20 +55,14 @@ pub(crate) const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 /// the meridian law reads it without the column grid (the prior plan's
 /// facing-only rule is unchanged).
 pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<DrillAhead> {
-    drills(world, name, setup, false)
+    drills_by_name(world, name, setup).into_iter().map(|(_, d)| d).collect()
 }
 
-/// [`drills_ahead`] without a suppressed one: the program does not drill
-/// its hole (#4889, the core of a Bore).
-pub fn drills_in_program(world: &World, name: &str, setup: Option<&str>) -> Vec<DrillAhead> {
-    drills(world, name, setup, true)
-}
-
-fn drills(world: &World, name: &str, setup: Option<&str>, in_program: bool) -> Vec<DrillAhead> {
-    let suppressed = |n: &str| crate::model::find_by_name(world, n).is_some_and(|e| crate::active_program::is_suppressed(world, &e));
+/// [`drills_ahead`], each with the name of its operation (#4889).
+pub(super) fn drills_by_name(world: &World, name: &str, setup: Option<&str>) -> Vec<(String, DrillAhead)> {
     ahead_of(world, name, setup, true)
         .into_iter()
-        .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0 && !(in_program && suppressed(&a.name)))
+        .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
         .map(|a| {
             // The meridian reader takes a cylinder or cone. An oversize nose reaches full width at its rim;
             // a corner steeper than the standard drill point uses the convex nose secant `corner / radius` (#7659).
@@ -85,14 +80,15 @@ fn drills(world: &World, name: &str, setup: Option<&str>, in_program: bool) -> V
             } else {
                 a.cone.or(Some(STANDARD_POINT_COT))
             };
-            DrillAhead {
+            let drill = DrillAhead {
                 radius: a.radius,
                 cone,
                 moves: match oversize {
                     Some(c) => credit::raised(&a.moves, c).into_owned(),
                     None => a.moves,
                 },
-            }
+            };
+            (a.name, drill)
         })
         .collect()
 }
