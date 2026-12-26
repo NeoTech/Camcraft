@@ -74,6 +74,10 @@ fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)]
         return;
     }
     let Some((first, _)) = ops.first() else { return };
+    if let Some(why) = setup.and_then(|s| crate::transfer_carry::returned_to(world, s)) {
+        out.push(format!("operation {first}: the stock beside this setup's own stock cannot be read ({why}) - {WAY_OUT}"));
+        return;
+    }
     let standing = match crate::rest::standing_stock(world, first, setup) {
         Ok(None) => return,
         Ok(Some(grid)) => grid,

@@ -55,6 +55,7 @@ use crate::stock_sim::{Handover, LatticeTurn};
 mod behind;
 #[path = "transfer_carry_stock.rs"]
 mod stock;
+pub(crate) use behind::returned_to;
 pub use stock::{Handed, carried_stock};
 pub(crate) use stock::{box_into, job_stock, shell_into};
 

@@ -193,6 +193,16 @@ fn the_suggested_speed_of_a_drill_reads_the_spindle_that_turns() {
 
 #[test]
 fn stock_beside_an_own_block_after_a_hand_over_is_refused_by_name() {
+    third_on_the_sub_spindle(false);
+}
+
+/// The same when the program was at spindle `aux` in between: nothing opened the chuck of Sub.
+#[test]
+fn a_return_to_the_chuck_of_a_piece_with_an_own_block_is_refused_by_name() {
+    third_on_the_sub_spindle(true);
+}
+
+fn third_on_the_sub_spindle(between: bool) {
     // Third takes a block of 6 x 6 of its own in the hold of Sub: the rest of the piece that T1
     // brought stands round it, and only the program sim can say where. T1 is a turning cut, and
     // that must not end the reading in silence.
@@ -200,6 +210,13 @@ fn stock_beside_an_own_block_after_a_hand_over_is_refused_by_name() {
     let (world, mut h) = carry_world(true, machine);
     hand_over(&world, &mut h, transfer());
     face_in_sub(&world, &mut h).expect("F1 generates in Sub");
+    if between {
+        h.execute(&world, CreateSetup::new(&world, Some("Mid"), None).expect("a setup"));
+        h.execute(&world, SetSetupSpindle::new(&world, "Mid", Some("aux".into())).expect("its spindle"));
+        if setup_stock::effective(&world, "Mid") != Some(StockSource::Own) {
+            h.execute(&world, SetSetupStockSource::new(&world, "Mid", StockSource::Own).expect("its own stock"));
+        }
+    }
     h.execute(&world, CreateSetup::new(&world, Some("Third"), None).expect("a setup"));
     h.execute(&world, SetSetupSpindle::new(&world, "Third", Some("sub".into())).expect("its spindle"));
     h.execute(&world, SetSetupWorkOffset::new(&world, "Third", Some(2)).expect("its work offset"));

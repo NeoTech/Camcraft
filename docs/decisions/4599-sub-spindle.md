@@ -843,10 +843,15 @@ stock heights in the second stage (the parted face is known exactly).
   in the hold of the receiving setup has stock beside it that only the program sim can turn over.
   It is refused by name, also where the block covers the piece. The work goes in the receiving setup.
 - **A transfer gives only what its setup knows.** The hand-over reads the block and the operations of
-  the giving setup. When a setup before it stands in the same chuck (the same machine, work spindle
-  and part alignment) with a cut, a carried piece or another block, the giving setup's own block is
-  not all that the chuck holds: the transfer is refused by name. Dropped: a reading of that stock
-  across the clip, because a turned stock has no walk there. The work goes in one setup.
+  the giving setup. When an earlier setup left a workpiece in the same chuck (the same machine, work
+  spindle and part alignment) with a cut, a carried piece or another block, the transfer is refused
+  by name. A setup on another spindle in between does not open that chuck, so the walk goes past it.
+  It ends where a transfer with no part-off cut gave the whole part away. The remnant of an earlier
+  part-off counts as a workpiece: a second transfer from a later setup on that bar is refused, and
+  the program is run again for the next part. Dropped: a reading of that stock, because a turned
+  stock has no walk there. The work goes in one setup.
+- **A milled setup that comes back to a chuck with another workpiece is refused by name**, on a
+  mill-turn, for the same reason: no walk of the stock goes past the other spindle.
 - **Not changed:** on a mill-turn the suggested speed of a drill on the axis reads the machine's
   maximum, and the program gate then refuses it over the work spindle's own. The suggestion does not
   know if the hole is on the axis.
