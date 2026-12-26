@@ -123,7 +123,8 @@ fn the_picks_of_a_left_page_end_with_it() {
         crate::actions::target(st(&mut h), UiTarget::Operation("Contour1".into()));
         h.run_steps(3);
         arm(st(&mut h));
-        h.run_steps(3);
+        // One frame: a pick whose button this page does not draw ends after it.
+        h.run_steps(1);
         assert!(armed(&h.state().state), "{what} collects on its page");
         crate::actions::target(st(&mut h), UiTarget::Stock);
         h.run_steps(3);
