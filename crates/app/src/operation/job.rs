@@ -521,7 +521,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         OpParams::Pocket { .. } | OpParams::Pocket3D { .. } | OpParams::Adaptive2D { .. } | OpParams::Slot { .. }
     )
         && op.params.links().is_some_and(|l| l.approach.predrilled);
-    let bore = matches!(op.params, OpParams::Drill { .. });
+    let bore = matches!(op.params, OpParams::Drill { .. } | OpParams::Bore { .. }); // #4889: the core of a V2 Bore
     let drills_ahead =
         if turned || predrilled || bore { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
