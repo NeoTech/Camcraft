@@ -36,7 +36,7 @@ pub(in crate::operation) struct LevelStock<'a> {
 }
 
 impl LevelStock<'_> {
-    fn stock(&self) -> &[Triangle] {
+    pub(super) fn stock(&self) -> &[Triangle] {
         self.declared.unwrap_or(self.part)
     }
 

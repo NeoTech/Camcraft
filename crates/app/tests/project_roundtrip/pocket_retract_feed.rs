@@ -304,46 +304,39 @@ fn refusals_by_name_non_pocket_exclusion_and_mcp_edit() {
 
 #[test]
 fn stock_and_part_checks_still_apply_to_fed_retract_rapid_tails() {
-    // 1. Tall stock standing to Z = 8.0 above retract_z = 5.0: normal stock checks
-    // still catch RapidInStock and block posting when retract_feed is set.
-    let world = new_world();
-    let mut history = History::default();
-    let stock_cmd = SetStock::new(
-        &world,
-        StockShape::Box { dx: 40.0, dy: 30.0, dz: 18.0 },
-        camcraft_app::schema::Location {
-            pos: Point3::new(20.0, 15.0, -10.0),
-            ..Default::default()
-        },
-    )
-    .expect("tall stock");
-    history.execute(&world, stock_cmd);
-    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool("EM-0600-4FL")).expect("tool"));
-    history.execute(
-        &world,
-        ImportModel::from_mesh("boss", cube(Point3::new(15.0, 10.0, -10.0), Point3::new(25.0, 20.0, 0.0))),
-    );
-    history.execute(
-        &world,
-        CreateOperation::new(&world, "P1", "EM-0600-4FL", SrcRef::Entity("boss".into()), pocket_40x30(Some(RF)))
-            .expect("create pocket"),
-    );
-    history.execute(&world, GenerateOperation::new(&world, "P1").expect("gen pocket"));
-    let ep = model::find_by_name(&world, "P1").expect("P1");
-    let cache = model::toolpath_of(&world, &ep).expect("cache");
-    assert!(
-        cache.path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.feed == Some(RF)),
-        "expected fed retract move"
-    );
-    assert!(
-        cache.warnings.iter().any(|w| matches!(w, Warning::RapidInStock { .. })),
-        "rapids at retract_z = 5.0 inside Z = 8.0 stock must still flag RapidInStock: {:?}",
-        cache.warnings
-    );
+    // 1. Stock that stands over the clearance plane (Z = 10.0): no link can clear it, so
+    // the normal stock checks catch RapidInStock and block posting when retract_feed is set.
+    let tall = |top: f64| {
+        let world = new_world();
+        let mut history = History::default();
+        let (shape, pos) = (StockShape::Box { dx: 40.0, dy: 30.0, dz: top + 10.0 }, Point3::new(20.0, 15.0, -10.0));
+        let at = camcraft_app::schema::Location { pos, ..Default::default() };
+        history.execute(&world, SetStock::new(&world, shape, at).expect("tall stock"));
+        history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool("EM-0600-4FL")).expect("tool"));
+        let boss = cube(Point3::new(15.0, 10.0, -10.0), Point3::new(25.0, 20.0, 0.0));
+        history.execute(&world, ImportModel::from_mesh("boss", boss));
+        let op = CreateOperation::new(&world, "P1", "EM-0600-4FL", SrcRef::Entity("boss".into()), pocket_40x30(Some(RF)));
+        history.execute(&world, op.expect("create pocket"));
+        history.execute(&world, GenerateOperation::new(&world, "P1").expect("gen pocket"));
+        let ep = model::find_by_name(&world, "P1").expect("P1");
+        let cache = model::toolpath_of(&world, &ep).expect("cache");
+        assert!(
+            cache.path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.feed == Some(RF)),
+            "expected fed retract move"
+        );
+        let convicted = cache.warnings.iter().any(|w| matches!(w, Warning::RapidInStock { .. }));
+        (world, convicted, cache.warnings)
+    };
+    let (world, convicted, warnings) = tall(12.0);
+    assert!(convicted, "rapids at clearance_z = 10.0 inside Z = 12.0 stock must still flag RapidInStock: {warnings:?}");
     let nc_stock = std::env::temp_dir().join(format!("camcraft-4719-stock-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&nc_stock);
     assert!(posting::post_setup(&world, &nc_stock).is_err(), "RapidInStock must block posting");
     assert!(!nc_stock.exists(), "refused post writes no NC file");
+    // #8946: stock to Z = 8.0 stands over retract_z = 5.0 only: the links and their fed
+    // retracts clear it, so there is no such rapid left to flag.
+    let (_, convicted, warnings) = tall(8.0);
+    assert!(!convicted, "the links clear the Z = 8.0 stock: {warnings:?}");
 
     // 2. #4062: an overhanging part canopy above the switch height (Z 3..4.5)
     // is still caught as RapidInPart on the vertical rapid tail and blocks posting.

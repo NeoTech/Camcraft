@@ -255,7 +255,9 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
             links.level = Link::KeepDown;
         }
     }
-    let motion = motion.with_arc_radius(p.tool_diameter).with_links(links, p.helix_radius).with_top(top).with_ring_zig();
+    // #8946: the user's own links first: a lift clears carried stock by the stated plunge height, not by the ramp's 0.1.
+    let motion = motion.with_arc_radius(p.tool_diameter).with_links(p.links, p.helix_radius).with_links(links, p.helix_radius);
+    let motion = motion.with_top(top).with_ring_zig();
     // #3109: on a flat disk every ring's helix shares each level's band.
     let helix = (!p.vault || forced) && (p.entry == Entry3D::Helix || p.links.transition == Some(Entry3D::Helix));
     let mut flown = Descents::default();

@@ -178,7 +178,9 @@ pub(super) fn trochoidal_inside(
     let final_cleared = clean.cleared;
 
     let zs = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach,p.bottom_z, p.stepdown)?;
-    let hop = p.retract_z.unwrap_or(p.clearance_z);
+    // #8946: the hops between lanes and clean-up chains cross over carried stock.
+    let (carried, plane) = (p.links.approach.entry_top(p.top_z), p.retract_z.unwrap_or(p.clearance_z));
+    let hop = super::start_plane::carried_hop(carried, crate::approach::DEFAULT_PLUNGE_HEIGHT, p.clearance_z, plane);
     let p3 = |q: Point2, z: f64| Point3::new(lattice(q.x), lattice(q.y), lattice(z));
     let first_entry = planned.layouts[0].entry;
     let mut bld = PathBuilder::approached(p3(first_entry, p.clearance_z));

@@ -145,12 +145,12 @@ pub(super) fn stock_over(top: f64, stock_top: Option<f64>, tol: f64) -> bool {
 pub(super) struct Motion {
     pub(super) clearance_z: f64,
     pub(super) hop_z: f64,
+    /// The retract plane itself: `hop_z` before [`Motion::over_carried`] (#8946).
+    pub(super) low_hop: f64,
     pub(super) feed: f64,
     pub(super) plunge_feed: f64,
-    /// How the first engagement goes. `Plunge` is the legacy climb-and-
-    /// dive every depth-stepping operation has always posted; the
-    /// pocket's validation already proved the other arms' radii against
-    /// the tool, the way `machining3d`'s does.
+    /// How the first engagement goes. `Plunge` is the legacy climb-and-dive;
+    /// the pocket's validation already proved the other arms' radii.
     pub(super) entry: Entry3D,
     pub(super) helix_radius: f64,
     /// The arc entry's nominal radius (M11.1); 0 asks the quarter turn.
@@ -162,8 +162,7 @@ pub(super) struct Motion {
     /// by the approach's plunge height and ramp-to-depth (M11.3 B);
     /// clearance until a ladder states it, which leaves both inert.
     pub(super) top_z: f64,
-    /// Per pass: reached from the last by a microlift return (the HSM
-    /// plan's, `microlift`) instead of the pass link; empty: none is.
+    /// Per pass: reached by a microlift return (HSM, `microlift`), not the pass link; empty: none is.
     pub(super) micro: Vec<Option<super::adaptive::Return>>,
     /// Per pass: cutting feed scale (`1.0` nominal, `< 1.0` near thin walls).
     pub(super) feed_scales: Vec<f64>,
@@ -211,6 +210,7 @@ impl Motion {
         Self {
             clearance_z,
             hop_z: retract_z.unwrap_or(clearance_z).min(clearance_z),
+            low_hop: retract_z.unwrap_or(clearance_z).min(clearance_z),
             feed,
             plunge_feed,
             entry: Entry3D::default(),

@@ -61,12 +61,17 @@ pub(super) fn ring_dive(
     }
     // #4131: a clipped wall dive names its own material top (the stock cap).
     // The scalar entry top sits under a tilted stock, so a rapid to it meets
-    // the part. `None` is the closed-ring stop.
+    // the part. `None` is the closed-ring stop. #8946: both stops are held under
+    // the traverse's own plane, so the plunge height stays over carried stock.
     if let Some(mat) = mat_top {
         let a = &p.links.approach;
-        super::axial_entry::rapid_to_feed_start(b, e2, z, a.feed_start.rapid_stop(a.plunge_height, mat, hop_z));
+        super::axial_entry::rapid_to_feed_start(b, e2, z, a.feed_start.rapid_stop(a.plunge_height, mat, traverse_z));
         b.push(MoveKind::Plunge, Point3::new(e2.x, e2.y, z), Some(p.plunge_feed));
     } else {
-        plunge_contour_auto(b, p, e2, z, hop_z, p.plunge_feed);
+        plunge_contour_auto(b, p, e2, z, traverse_z, p.plunge_feed);
     }
 }
+
+#[cfg(test)]
+#[path = "contour_ring_link_tests.rs"]
+mod tests;

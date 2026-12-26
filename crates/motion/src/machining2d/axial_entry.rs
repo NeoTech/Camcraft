@@ -71,20 +71,27 @@ pub(super) fn plunge_contour_auto(
 
 impl Motion {
     /// Level transitions and links for ladders outside 2D Contour and Pocket.
+    /// The links cross over carried stock (#8946).
     pub(super) fn with_links(self, mut links: Links, helix_radius: f64) -> Self {
         links.approach.feed_start = FeedStart::Auto;
         links.approach.retract_feed = None;
-        self.with_links_and_feed_start(links, helix_radius)
+        self.with_links_and_feed_start(links, helix_radius).over_carried()
     }
 
     /// Level transitions and links for 2D Contour (#4720 feed start, no fed retract).
+    /// The contour raises its own traverses (`ContourParams::carried_hop`), so its hop plane stays.
     pub(super) fn with_links_and_feed_start(self, mut links: Links, helix_radius: f64) -> Self {
         links.approach.retract_feed = None;
-        self.with_pocket_links(links, helix_radius)
+        self.with_link_settings(links, helix_radius)
     }
 
     /// Level transitions and links for 2D Pocket (#4720 feed start + #4719 fed retract).
-    pub(super) fn with_pocket_links(mut self, links: Links, helix_radius: f64) -> Self {
+    /// The links cross over carried stock (#8946).
+    pub(super) fn with_pocket_links(self, links: Links, helix_radius: f64) -> Self {
+        self.with_link_settings(links, helix_radius).over_carried()
+    }
+
+    fn with_link_settings(mut self, links: Links, helix_radius: f64) -> Self {
         self.links = links;
         if links.transition == Some(Entry3D::Helix) {
             self.helix_radius = helix_radius;

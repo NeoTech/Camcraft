@@ -227,10 +227,9 @@ fn stamp_full(
     if super::area_sketch::lost_picked_geometry(world, src, params) {
         h.write(b"picked-layer-lost-loop-5609");
     }
-    // #5680: a 3D Pocket that keeps less stock than an operation ahead of
-    // it feeds its links through the skin that operation left, and verify
-    // judges its rapids against that skin. Only those caches read Stale
-    // once; a 3D Pocket with no thicker leave ahead keeps its stamp.
+    // #5680: a 3D Pocket that keeps less stock than an operation ahead of it feeds its links
+    // through the skin that operation left, and verify judges its rapids against that skin. Only
+    // those caches read Stale once; a 3D Pocket with no thicker leave ahead keeps its stamp.
     if !skin_salt.is_empty() && crate::rest::thicker_leave_ahead(world, op_name, params) {
         h.write(skin_salt);
     }
@@ -301,6 +300,7 @@ fn stamp_full(
     super::stamp_9115::write(world, tool_name, params, &mut h); // #9115: the axial drop to the Arc entry in stock over Top Z
     super::stamp_8444::write(params, &mut h);
     super::stamp_8810::write(params, &mut h);
+    super::stamp_8946::write(world, setup, src, params, &mut h); // #8946: 2D links and dives over carried stock
     super::stamp_9019::write(params, &mut h); // #9019: a rings bore starts above the stock over its mouth
     super::stamp_8825::write(world, tool_name, setup, src, params, &mut h); // #8825, #8826: a Face under the stock bottom, or typed under its widest sweep
     ring_feed::write(params, &mut h); // the feed law of 3D ring levels

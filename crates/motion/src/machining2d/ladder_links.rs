@@ -17,7 +17,7 @@ use super::arcs::Seg;
 use super::descent::{Cuts, Descent, Lvl, entry_restart, feed_down, plan, push, restart, start};
 use super::descent_dive::moves_clear;
 use super::link_proofs::{feed_meets_a_ring, link_proof, through_cut, RING_CROSSING};
-use super::start_plane::{feed_to_floor, lifted_from, push_held, rapids_under};
+use super::start_plane::{Posted, feed_to_floor, lifted_from, main_level_link, push_held, push_restart, rapids_under};
 use crate::plunge_law;
 use super::levels::{Cert, Motion};
 use super::slots::chord_clears;
@@ -111,17 +111,28 @@ pub(super) fn descend(
 /// entry of a different shape there (the verifier's Crossing law), or no
 /// longer fit where the arm from the floor did. Then the arm starts on the
 /// floor above as before, and the band over its start is fed straight down
-/// at the plunge feed, named: never a rapid to the floor.
+/// at the plunge feed, named: never a rapid to the floor. Over carried stock
+/// the plane is raised (#8946): [`main_level_link`] keeps the link
+/// of the retract plane where the raised one stands down more.
 #[allow(clippy::too_many_arguments)]
 fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, lv: &LevelWalk, tz: f64, m: &Motion) -> Cuts {
+    let low = (lv.prev_z < tz && !matches!(m.links.level, Link::Clearance | Link::Auto)).then_some(m.low_hop);
+    main_level_link(b, leg, tz, low.filter(|low| *low < tz && *low >= lv.prev_z), m, |b, tz| lifted(b, arm, zig, l, leg, lv, tz, m))
+}
+
+/// [`push_lifted`] on one plane: the cuts, how far the posted arm stood
+/// down, and the XY where it starts.
+#[allow(clippy::too_many_arguments)]
+fn lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, lv: &LevelWalk, tz: f64, m: &Motion) -> Posted {
     let from = lifted_from(lv.prev_z, tz, m.links.approach.plunge_height);
     let d = plan(arm, zig, l, leg, lv.z, from, m);
+    let post = |b: &mut PathBuilder, d: &Descent, tz: f64| (push(b, d, l, lv.z, tz, m), stand_down(d), start(d, l, leg, m));
     if from <= lv.prev_z {
-        return push(b, &d, l, lv.z, tz, m);
+        return post(b, &d, tz);
     }
     let clear = moves_clear(b, &d, l, lv.z, tz, m);
     if clear && stand_down(&d) == StandDown::None {
-        return push(b, &d, l, lv.z, tz, m);
+        return post(b, &d, tz);
     }
     // Only where the lift made the crossing or a worse stand-in (a ramp to
     // depth, say, starts over the top on both plans): the floor plan where
@@ -131,27 +142,27 @@ fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point
     // never turns it into an axial dive into the uncut stock of the level.
     let d0 = plan(arm, zig, l, leg, lv.z, lv.prev_z, m);
     if (clear && stand_down(&d0) >= stand_down(&d)) || !moves_clear(b, &d0, l, lv.z, tz, m) {
-        return push(b, &d, l, lv.z, tz, m);
+        return post(b, &d, tz);
     }
     let n0 = b.moves_len();
     let mut fed = b.clone();
     feed_to_floor(&mut fed, start(&d0, l, leg, m), tz, from, lv.prev_z, m.links.approach.plunge(m.plunge_feed));
-    let cuts = push(&mut fed, &d0, l, lv.z, lv.prev_z, m);
+    let out = post(&mut fed, &d0, lv.prev_z);
     if rapids_under(&fed, n0, from) {
         // The floor plan re-routed (a helix that crosses, say) and would
         // rapid down to the floor again: the lifted plan stands, and the
         // verifier names any crossing it makes.
-        return push(b, &d, l, lv.z, tz, m);
+        return post(b, &d, tz);
     }
     *b = fed;
-    cuts
+    out
 }
 
 /// How far the asked arm stood down, least first: not at all, to a named
 /// fallback arm, to an axial dive into the stock (a substituted dive, or a
 /// named plunge into material), or to a refusal.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum StandDown {
+pub(super) enum StandDown {
     None,
     Fallback,
     Dive,
@@ -159,7 +170,7 @@ enum StandDown {
 }
 
 /// The [`StandDown`] of a planned descent.
-fn stand_down(d: &Descent) -> StandDown {
+pub(super) fn stand_down(d: &Descent) -> StandDown {
     match d {
         Descent::Refused(_) => StandDown::Refused,
         Descent::Sub(_) => StandDown::Dive,
@@ -317,9 +328,10 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
         && let Some(cen) = cert
     {
         let l = Lvl { cen, passes, pass: lv.pass, walk: lv.walk, mat_top, lift_mat_top: lv.lift_mat_top };
-        let from = (mat_top + m.links.approach.plunge_height).min(plane);
-        let d = if cc { entry_restart(b, &l, at, z, from, plane, m) } else { restart(b, &l, at, z, from, plane, m) };
-        st.level.extend(push(b, &d, &l, z, plane, m));
+        let cuts = push_restart(b, &l, at, z, plane, m, |b, from, plane| {
+            if cc { entry_restart(b, &l, at, z, from, plane, m) } else { restart(b, &l, at, z, from, plane, m) }
+        });
+        st.level.extend(cuts);
         return;
     }
     // #3884: a start-side pass start in material that the feed below
