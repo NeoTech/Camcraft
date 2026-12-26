@@ -6,7 +6,9 @@
 //! setups on the same spindle:
 //!
 //! - It ends where the chuck was emptied (a transfer with no part-off cut hands the whole part
-//!   over), at a different part alignment (a new hold) and at a different machine.
+//!   over), and at a different part alignment (a new hold).
+//! - It goes past a setup on a different machine: the post writes one file for each machine, so the
+//!   setups of this machine follow each other there.
 //! - **A hand-over** reads the block and the operations of the giving setup only. A bar round that
 //!   block, or a cut in it (a flat, a part-off), is not read: the transfer is refused by name.
 //! - **A milled path** in a setup that comes back to the spindle has the same bar beside its block.
@@ -52,8 +54,9 @@ fn held(world: &World, setup: &str, cuts: bool, back: bool) -> Option<String> {
     let mut at = setup.to_owned();
     // Each step goes to an earlier setup, so the walk ends at the first one.
     while let Some(first) = setup_stock::previous(world, &at) {
-        if !one_spindle(world, &first, setup)? {
-            left = true;
+        let same = one_spindle(world, &first, setup);
+        if same != Some(true) {
+            left |= same.is_some();
         } else if !setup_stock::same_hold(world, &first, setup) || emptied(world, &first) {
             return None;
         } else if (left || !back)

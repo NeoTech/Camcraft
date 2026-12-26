@@ -12,13 +12,15 @@
 //! (a return to a chuck), camcraft_app::operation::job (setup_probe_aim).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::{AddTool, SetSetupProbeWorkOffset, SetSetupStockSource, operation::ReorderSetup};
+use camcraft_app::commands::{AddTool, SetSetupMachine, SetSetupProbeWorkOffset, SetSetupStockSource, operation::ReorderSetup};
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 
 use super::*;
 
 const STILL: &str = "still stands in the same chuck";
+/// What the hand-over order says of a chuck that is not empty.
+const HOLDS: &str = "still holds";
 
 /// What a setup ahead of Main does.
 #[derive(Clone, Copy, PartialEq)]
@@ -30,7 +32,8 @@ enum Does {
 }
 use Does::{Gives, Nothing, PartsOff};
 
-/// The setups `ahead` of Main and Sub (work spindle, diameter of its own bar, work). Then T1 in
+/// The setups `ahead` of Main and Sub (work spindle, diameter of its own bar, work). A spindle
+/// `x@other` is spindle `x` of a second machine of the same kind. Then T1 in
 /// Main, and F1 in Sub: what the program gate says of T1, and F1's refusal.
 fn said(ahead: &[(&str, f64, Does)]) -> (Vec<String>, Result<(), String>) {
     said_with(ahead, false)
@@ -43,7 +46,7 @@ fn said_with(ahead: &[(&str, f64, Does)], model: bool) -> (Vec<String>, Result<(
     for (i, (spindle, diameter, _)) in ahead.iter().enumerate() {
         let s = name(i);
         h.execute(&world, CreateSetup::new(&world, Some(&s), None).expect("a setup"));
-        h.execute(&world, SetSetupSpindle::new(&world, &s, Some((*spindle).into())).expect("its spindle"));
+        h.execute(&world, SetSetupSpindle::new(&world, &s, spindle.split('@').next().map(Into::into)).expect("its spindle"));
         if setup_stock::effective(&world, &s) != Some(StockSource::Own) {
             h.execute(&world, SetSetupStockSource::new(&world, &s, StockSource::Own).expect("its own stock"));
         }
@@ -69,11 +72,15 @@ fn said_with(ahead: &[(&str, f64, Does)], model: bool) -> (Vec<String>, Result<(
         h.execute(&world, CreateOperation::new(&world, &op, BLADE, SrcRef::Entity("part".into()), params).expect("its work"));
         h.execute(&world, GenerateOperation::new(&world, &op).expect("its work generates"));
     }
+    for (i, _) in ahead.iter().enumerate().filter(|(_, (spindle, ..))| spindle.ends_with("@other")) {
+        let other = Some(("other.mch".to_owned(), Some(sub_lathe())));
+        h.execute(&world, SetSetupMachine::new(&world, &name(i), other).expect("its own machine"));
+    }
     h.execute(&world, ActivateSetup::new(&world, Some("Main")).expect("activate Main"));
     assert_eq!(setup_stock::effective(&world, "Main"), Some(StockSource::Own), "Main keeps its own bar");
     hand_over(&world, &mut h, transfer());
     let all = camcraft_app::machine::check_document(&world, &sub_lathe()).expect("checks").problems;
-    (all.into_iter().filter(|p| p.starts_with("T1") && p.contains(STILL)).collect(), face_in_sub(&world, &mut h))
+    (all.into_iter().filter(|p| p.starts_with("T1") && (p.contains(STILL) || p.contains(HOLDS))).collect(), face_in_sub(&world, &mut h))
 }
 
 /// The own stock of `setup` is a model: a rod in the place of the bar of 12 mm, inside it.
@@ -112,6 +119,22 @@ fn a_setup_on_another_spindle_in_between_does_not_hide_the_bar() {
     refused_for_the_first(&[("main", 20.0, Nothing), ("aux", 12.0, Nothing)]);
     refused_for_the_first(&[("main", 12.0, PartsOff), ("aux", 12.0, PartsOff)]);
     refused_for_the_first(&[("main", 20.0, Nothing), ("sub", 12.0, Nothing)]);
+}
+
+/// Nor does a setup on another machine: the file of this machine runs its own setups in a row.
+#[test]
+fn a_setup_on_another_machine_in_between_does_not_hide_the_bar() {
+    refused_for_the_first(&[("main", 20.0, Nothing), ("main@other", 12.0, Nothing)]);
+    refused_for_the_first(&[("main", 12.0, PartsOff), ("sub@other", 12.0, PartsOff)]);
+}
+
+/// The control: work on another machine is in no chuck of this one, also with the same spindle name.
+#[test]
+fn a_workpiece_on_another_machine_does_not_hold_the_transfer() {
+    for ahead in [("main@other", 20.0, PartsOff), ("sub@other", 12.0, PartsOff)] {
+        let (gate, f1) = said(&[ahead]);
+        assert!(gate.is_empty() && f1.is_ok(), "{}: {gate:?} {f1:?}", ahead.0);
+    }
 }
 
 /// The control: the same bar with no cut in it, and a cut in the chuck of another spindle.

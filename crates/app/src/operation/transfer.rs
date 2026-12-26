@@ -87,8 +87,11 @@ pub(crate) fn grip_problem(name: &str, t: &TransferOp) -> Option<String> {
 pub fn problems(world: &World, name: &str, op_setup: Option<&str>, params: &OpParams, machine: Option<&Machine>) -> Vec<String> {
     let mut out = door_problems(world, name, op_setup, params, machine);
     if let OpParams::Transfer(t) = params {
-        let spindle = |s: &str| machine.and_then(|m| spindle_of(world, s, m));
-        out.extend(order::gate(world, name, crate::setup::effective(world, op_setup).as_deref(), t, &spindle));
+        let from = crate::setup::effective(world, op_setup);
+        // A setup on a different machine is on no spindle of this one, whatever its spindle is called.
+        let here = |s: &str| from.as_deref().is_none_or(|f| crate::stock_sim::carry::one_machine(world, f, s).is_ok());
+        let spindle = |s: &str| machine.filter(|_| here(s)).and_then(|m| spindle_of(world, s, m));
+        out.extend(order::gate(world, name, from.as_deref(), t, &spindle));
     }
     out
 }

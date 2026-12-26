@@ -846,6 +846,8 @@ stock heights in the second stage (the parted face is known exactly).
   the giving setup. When an earlier setup left a workpiece in the same chuck (the same machine, work
   spindle and part alignment) with a cut, a carried piece or another block, the transfer is refused
   by name. A setup on another spindle in between does not open that chuck, so the walk goes past it.
+  Nor does a setup on another machine: the post writes one file for each machine, and the setups of
+  this machine follow each other there. Work on another machine is in no chuck of this one.
   It ends where a transfer with no part-off cut gave the whole part away. The remnant of an earlier
   part-off counts as a workpiece, and so does a bar round an own stock from a model: a second transfer from a later setup on that bar is refused, and
   the program is run again for the next part. Dropped: a reading of that stock, because a turned
