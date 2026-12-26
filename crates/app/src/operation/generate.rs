@@ -85,7 +85,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         prior_staged: _,
         verify_prior, stock_doubt,
         mut drills_ahead,
-        turned_ahead, tap_pair, thread_walls,
+        turned_ahead, tap_pair, thread_walls, copy_gap: _,
         is_mill,
         machine_kind,
         machine_rotaries,

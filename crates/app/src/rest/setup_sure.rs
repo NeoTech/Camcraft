@@ -24,10 +24,14 @@ impl PriorPlan {
     /// cut the sure law refuses, is an error: the caller reads it as
     /// unknown, the raw stock.
     pub fn simulate_setup_sure(&self) -> Result<Dexel, String> {
+        self.at_each_copy(super::highest::Reading::SetupSure)
+    }
+
+    pub(super) fn setup_sure(&self) -> Result<Dexel, String> {
         let Some((_, own)) = self.carried.last() else {
-            return self.simulate_sure();
+            return self.sure();
         };
-        if own.is_empty() {
+        if own.is_empty() && !self.in_folder {
             return Err("no operation ahead in this setup cuts".into());
         }
         let top = self.entry_top.ok_or("no bound of the uncut stock after the setup turns")?;
