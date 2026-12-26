@@ -344,7 +344,7 @@ pub use bore_reach::DetectedHoles;
 pub use break_through::BELOW_STOCK_NOTE;
 mod drill_prior; mod deep_start_note; // #4095: the note of a deepened start with no pilot hole
 mod carried_stock;
-pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, carried_problems};
+pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, DECLARED_OVER_NOTED, carried_problems};
 pub(crate) use drill_prior::reads_prior;
 mod plunge_solid;
 mod predrilled_typed;

@@ -4,7 +4,8 @@
 //!
 //! - **Keyed by everything the check reads**: each setup with its stock and the
 //!   kind of its machine, each operation of the program with its paths and its
-//!   status, each model with its place, its part or fixture record, how exact it
+//!   status, the ones that a pattern folder cuts at its other copies only (#9101),
+//!   each model with its place, its part or fixture record, how exact it
 //!   is, and its very mesh. An operation with no path is in the key as such.
 //! - **One state only**: the last one.
 
@@ -77,6 +78,9 @@ fn sum(world: &World) -> Option<u64> {
         let sigs = e.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| (t.path_sig(), t.pose_sig()));
         h.write(format!("{n:?} {op:?} {tool:?} {sigs:?} {:?}", operation::status_of(world, &e)).as_bytes());
     }
+    // In a fixed order: the names come from a hash set.
+    let off: std::collections::BTreeSet<String> = crate::pattern_folder::off_their_place(world, None).into_iter().collect();
+    h.write(format!("{off:?}").as_bytes());
     for (n, e) in model::model_entities(world) {
         let part = crate::setup_align::is_part(world, &e);
         // How exact its mesh is decides if the mesh judges it.
