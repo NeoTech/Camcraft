@@ -159,8 +159,13 @@ impl Doc {
     }
 
     pub(super) fn declare(&mut self, shape: StockShape) {
+        self.declare_at(shape, Point3::ZERO);
+    }
+
+    pub(super) fn declare_at(&mut self, shape: StockShape, pos: Point3) {
         let w = &self.world;
-        self.history.execute(w, SetStock::new(w, shape, Default::default()).expect("declared"));
+        let at = Location { pos, ..Default::default() };
+        self.history.execute(w, SetStock::new(w, shape, at).expect("declared"));
     }
 
     pub(super) fn add(&mut self, name: &str, tool: &str, src: SrcRef, params: OpParams) {

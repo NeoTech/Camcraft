@@ -264,6 +264,19 @@ fn an_equal_round_has_no_gap_after_a_turn_about_z() {
     }
 }
 
+/// A smaller round beside the axis is not a bar in the bar: it is inside the
+/// bounds of the carried round and stands 5.5 mm past it on the diagonal.
+#[test]
+fn a_smaller_round_beside_the_axis_is_read() {
+    for src in sources() {
+        let mut d = round();
+        d.declare_at(StockShape::Cylinder { diameter: 60.0, height: 30.0 }, Point3::new(18.0, 18.0, 0.0));
+        d.add("Disc", "Short", src.clone(), disc_at(44.5, 44.5));
+        assert_eq!(reach(&d, "Setup2"), Some(DeclaredReach::Gaps), "{src:?}");
+        refused(&format!("{src:?}"), &d);
+    }
+}
+
 /// A probe ahead cuts nothing and must not refuse the read of the gap.
 #[test]
 fn a_probe_ahead_does_not_refuse_the_gap() {
@@ -417,6 +430,27 @@ fn a_setup_that_declares_the_middle_block_itself_is_judged_on_it() {
     let d = wide(44.0);
     not_held("clear of a wider block", &d);
     assert!(!holder_hits(&d), "clear of a wider block: {:?}", d.verdict().1);
+}
+
+/// A middle block that goes under the bottom of the carried stock is held, also
+/// when the later setup declares it: no rule there reads material under the
+/// carried bottom, and a column that was cut through reads as air.
+#[test]
+fn a_middle_block_under_the_carried_bottom_is_held_when_it_is_declared_again() {
+    for (under, holds) in [(0.0, false), (10.0, true)] {
+        let what = format!("{under} mm under the carried bottom");
+        let own = |d: &mut Doc| d.declare_at(full(100.0, 60.0, 30.0 + under), Point3::new(0.0, 0.0, -under));
+        let mut d = Doc::new(30.0, None);
+        own(&mut d);
+        takes(&mut d, "Setup3", "Setup2");
+        own(&mut d);
+        d.add("Disc", "Short", SrcRef::Stock, disc(44.0));
+        if holds {
+            held(&what, &d, "Setup2");
+        } else {
+            not_held(&what, &d);
+        }
+    }
 }
 
 /// A setup that has its own stock takes nothing through the middle one.

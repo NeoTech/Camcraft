@@ -37,8 +37,9 @@ material with no finding.
   each status read. So a path can read Stale one time with an equal result.
 
 **Known limits.** A slot of a model that is narrower than one column can be
-missed. A lying bar whose facets do not agree in the two setups can give a
-refusal that is not necessary (the safe side). The aim of a setup probe and the
+missed. A lying bar that is not inside the carried bar on one axis, and whose
+facets do not agree in the two setups, can give a refusal that is not necessary
+(the safe side). The aim of a setup probe and the
 bounds that a face enters read the carried body itself (#9091).
 
 **Cost to change later.** Low: `stock_sim::DeclaredGaps`,
@@ -51,7 +52,9 @@ declares a block that stands outside that stock. The post is refused, and the
 refusal names the three setups and the correction. All sides are compared. A
 stock from a model is also read from +Z of the setup that takes it. A setup that
 declares the whole block of Setup2 itself is not held: it is judged against its
-own declared stock.
+own declared stock. It is still held when that block goes under the bottom of
+the carried stock, seen in that setup: no rule there reads material under the
+carried bottom, and a column that was cut through reads as air.
 
 **Why.** The carry starts at the stock of Setup1 and does not have the block of
 Setup2. One of the two stocks is wrong, and the document does not say which

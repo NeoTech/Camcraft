@@ -18,7 +18,9 @@
 //! - **A model is also read from +Z** in the frame of the setup that takes it:
 //!   it can leave a part of its bounds empty.
 //! - **A setup that declares the whole block itself is not held.** It is judged
-//!   against its own declared stock, so the material is not lost.
+//!   against its own declared stock, so the material is not lost. A block that
+//!   goes under the bottom of the carried stock is still held: that judgement
+//!   has no rule for material there.
 //! - **The document is read, not a cached path.** A block that is made larger
 //!   after the path was made holds the post too, and no stamp is necessary.
 //!
@@ -36,6 +38,9 @@ use crate::setup_stock::{self, StockSource};
 use crate::setup_stock_copy::{missing, program_setups};
 use crate::stock::StockShape;
 
+/// The slack of two bottoms, mm: over the noise of a turned block.
+const BOTTOM_TOL: f64 = 1e-5;
+
 /// One line for each setup that declares more than it takes, where a later
 /// setup of the program takes its stock through it.
 #[must_use]
@@ -45,7 +50,10 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
     for (user, _) in program_setups(world) {
         let Some((origin, between)) = way_back(world, &user) else { continue };
         for mid in between {
-            if named.contains(&mid) || !setup_stock::has_declared_stock(world, Some(&mid)) || declares_all_of(world, &mid, &user) {
+            if named.contains(&mid)
+                || !setup_stock::has_declared_stock(world, Some(&mid))
+                || declares_all_of(world, &origin, &mid, &user)
+            {
                 continue;
             }
             let what = match past(world, &origin, &mid, &user) {
@@ -82,10 +90,38 @@ fn way_back(world: &World, user: &str) -> Option<(String, Vec<String>)> {
 }
 
 /// Does `user` declare a stock that holds the whole block of `mid`? It is then
-/// judged against that stock (#9073, #9139), and no material is lost. Two
-/// stocks that cannot be compared read `false`: the post stays held.
-fn declares_all_of(world: &World, mid: &str, user: &str) -> bool {
-    setup_stock::has_declared_stock(world, Some(user)) && matches!(past(world, user, mid, user), Ok(None))
+/// judged against that stock (#9073, #9139), and no material is lost. That
+/// judgement has no rule for material under the bottom of the carried stock: a
+/// column that an earlier setup cut through reads as air at each depth. So a
+/// block of `mid` that goes under it reads `false`. Two stocks that cannot be
+/// compared read `false` too: the post stays held.
+fn declares_all_of(world: &World, origin: &str, mid: &str, user: &str) -> bool {
+    setup_stock::has_declared_stock(world, Some(user))
+        && matches!(past(world, user, mid, user), Ok(None))
+        && matches!(goes_under(world, origin, mid, user), Ok(false))
+}
+
+/// Does the block of `mid` go under the bottom of the stock of `origin`, seen
+/// in `user`?
+fn goes_under(world: &World, origin: &str, mid: &str, user: &str) -> Result<bool, String> {
+    let bottom = |s: &str| -> Result<f64, String> {
+        let none = || format!("the stock of '{s}' has no geometry");
+        let e = setup::stock_entity(world, Some(s)).ok_or_else(none)?;
+        let facets = seen(world, &model::world_facets(world, &e).ok_or_else(none)?, s, user)?;
+        setup_align::bounds(facets.iter().flat_map(|f| [f.a, f.b, f.c])).map(|b| b.min.z).ok_or_else(none)
+    };
+    let (declared, carried) = (bottom(mid)?, bottom(origin)?);
+    if !(declared.is_finite() && carried.is_finite()) {
+        return Err("the bottom of a stock is not a finite number".into());
+    }
+    Ok(declared < carried - BOTTOM_TOL)
+}
+
+/// `facets` of the setup `from`, in the frame of the setup `to`.
+fn seen(world: &World, facets: &[Triangle], from: &str, to: &str) -> Result<Vec<Triangle>, String> {
+    let t = transform_between(world, from, to)?;
+    let p = |q: Point3| transform_point(q, t.pos, t.rot);
+    Ok(facets.iter().map(|f| Triangle::new(p(f.a), p(f.b), p(f.c))).collect())
 }
 
 /// Where the block of `mid` stands outside the stock of `origin`, in words. A
@@ -98,19 +134,14 @@ fn past(world: &World, origin: &str, mid: &str, user: &str) -> Result<Option<Str
     let of = |s: &str| stock(s).ok_or_else(|| format!("the stock of '{s}' has no geometry"));
     let (shape, at, carried) = of(origin)?;
     let (_, _, declared) = of(mid)?;
-    let seen = |facets: &[Triangle], from: &str, to: &str| -> Result<Vec<Triangle>, String> {
-        let t = transform_between(world, from, to)?;
-        let p = |q: Point3| transform_point(q, t.pos, t.rot);
-        Ok(facets.iter().map(|f| Triangle::new(p(f.a), p(f.b), p(f.c))).collect())
-    };
     let points = |facets: &[Triangle]| -> Vec<Point3> { facets.iter().flat_map(|f| [f.a, f.b, f.c]).collect() };
     let bounds = setup_align::bounds(points(&carried).into_iter()).map(|b| (b.min, b.max));
-    let sides = missing(&points(&seen(&declared, mid, origin)?), &shape, at, bounds)?;
+    let sides = missing(&points(&seen(world, &declared, mid, origin)?), &shape, at, bounds)?;
     if !sides.is_empty() {
         return Ok(Some(format!("stands past it by {}, seen in '{origin}'", sides.join(", "))));
     }
     if matches!(shape, StockShape::FromModel { .. })
-        && crate::rest::stands_past(&seen(&declared, mid, user)?, &seen(&carried, origin, user)?)?
+        && crate::rest::stands_past(&seen(world, &declared, mid, user)?, &seen(world, &carried, origin, user)?)?
     {
         return Ok(Some(format!("has material where it has none, seen in '{user}'")));
     }
