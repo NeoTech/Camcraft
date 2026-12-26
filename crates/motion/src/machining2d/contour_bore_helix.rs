@@ -7,7 +7,7 @@
 //! consulted.
 
 use crate::cl::{Move, MoveKind, PathBuilder, lattice};
-use crate::entry::{disc_clears, dive_room, helix_about};
+use crate::entry::{disc_clears, dive_room, helix_closed};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::helix_turns;
@@ -110,7 +110,7 @@ fn floor_drop(done: &[Move], prior: &[Move], d: Point2, c: Point2, z: f64) -> Op
             && m.arc.as_ref().is_some_and(|a| dist(Point2::new(a.center.x, a.center.y), c) <= 1e-6)
     };
     let last = done.iter().chain(prior).filter(lands).min_by(|a, b| a.to.z.total_cmp(&b.to.z))?;
-    // A turn is two arcs of one drop (`entry::helix_about`).
+    // A turn is two arcs of one drop (`entry::helix_closed`).
     Some(2.0 * (last.from.z - last.to.z))
 }
 
@@ -120,7 +120,7 @@ fn floor_drop(done: &[Move], prior: &[Move], d: Point2, c: Point2, z: f64) -> Op
 /// each level of the band, and it never misses a crossing of one of them.
 fn orbit_crosses(d: Point2, c: Point2, top: f64, bottom: f64, prior: &[Move]) -> bool {
     let mut orbit = PathBuilder::new(Point3::new(d.x, d.y, top));
-    helix_about(&mut orbit, d, c, top, bottom, 1.0, 1.0, true);
+    helix_closed(&mut orbit, d, c, top, bottom, 1.0, 1.0, true);
     orbit.moves().iter().flat_map(|m| m.chords(ARC_FIT_TOL)).any(|(a0, a1)| seg_crosses_prior(a0, a1, top, bottom, prior))
 }
 

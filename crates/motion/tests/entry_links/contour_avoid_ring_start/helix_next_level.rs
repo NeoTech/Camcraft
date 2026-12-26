@@ -142,8 +142,17 @@ fn turned(h: f64, deg: f64) -> Region {
     Region::new(vec![Loop::new(points.to_vec()).unwrap()]).unwrap()
 }
 
+/// The first turn end of a helix that is not exactly on the start of its circle.
+fn open_turn(t: &Toolpath) -> Option<String> {
+    let falls = |m: &camcraft_motion::cl::Move| m.arc.is_some() && m.to.z < m.from.z;
+    let turns = t.moves.windows(2).filter(|w| falls(&w[0]) && falls(&w[1]));
+    let mut open = turns.filter(|w| (w[0].from.x, w[0].from.y) != (w[1].to.x, w[1].to.y));
+    open.next().map(|w| format!("a turn from {:?} ends on {:?}", w[0].from, w[1].to))
+}
+
 /// #9213: the helix of the next level goes down on the same circle, so it does
-/// not cross the one above, also where its start is off the lattice. It was fed
+/// not cross the one above. In a turned hole the widest room gave a start off
+/// the lattice, and the turns did not close on it. The next helix was fed
 /// straight down to the steep floor of that helix and cut up to 5.478 mm.
 #[test]
 fn a_turned_hole_leaves_the_second_helix_within_one_stepdown() {
@@ -159,7 +168,7 @@ fn a_turned_hole_leaves_the_second_helix_within_one_stepdown() {
                     p.links.approach.stock_top = (top > 0.0).then_some(top);
                     p.links.approach.material_top = (top > 0.0).then_some(top);
                     let t = contour(&turned(15.0, deg), &p).expect("a turned hole");
-                    faults.extend(fault(&t, &p, top).map(|w| {
+                    faults.extend(fault(&t, &p, top).or_else(|| open_turn(&t)).map(|w| {
                         format!("{deg} deg, {lead:?}, radius {radius}, step {step}, pitch {pitch}, stock +{top}: {w}")
                     }));
                 }
