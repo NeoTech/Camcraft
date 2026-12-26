@@ -156,8 +156,33 @@ fn each_way_to_stand_past_the_stock_is_read() {
 /// The program starts on the block of Setup2 when nothing cuts before it.
 #[test]
 fn a_program_that_starts_on_the_stated_block_is_not_held() {
-    let j = job(FIRST, false, LARGE, 0.0, Some(59.0), SMALL);
+    let mut j = job(FIRST, false, LARGE, 0.0, Some(59.0), SMALL);
     assert_eq!(j.lines(), Vec::<String>::new());
+
+    // A touch probe in Setup1 cuts nothing, so it does not start the program.
+    let tool = catalog().into_iter().find(|(n, _)| *n == "PRB-0400").map(|(_, t)| t).expect("tool");
+    j.h.execute(&j.world, AddTool::new(&j.world, "PRB-0400", tool).expect("add tool"));
+    j.h.execute(&j.world, SetSetupProbeWorkOffset::new(&j.world, Some("Setup1"), true).expect("probe"));
+    assert!(camcraft_app::model::find_by_name(&j.world, "ProbeWCS1").is_some());
+    assert_eq!(j.lines(), Vec::<String>::new(), "a probe before it");
+}
+
+/// A copy that nobody edited is not the user's word: Setup1 was made smaller
+/// after Setup2 was made from it.
+#[test]
+fn an_unedited_copy_that_is_larger_is_not_held() {
+    let mut j = Job::new(LARGE);
+    j.face("Setup1", "Face1", 28.0);
+    j.h.execute(&j.world, CreateSetup::new(&j.world, Some("Setup2"), Some("Setup1")).expect("setup"));
+    j.face("Setup2", "Face2", 59.0);
+    j.own("Setup3", "Setup2", SMALL, 0.0);
+    j.drill("Setup3", "Drill3", 12.0);
+    set_stock(&j.world, &mut j.h, "Setup1", FIRST, 0.0);
+    assert!(!setup_stock::has_declared_stock(&j.world, Some("Setup2")));
+    assert_eq!(j.lines(), Vec::<String>::new());
+    // The same block, stated.
+    set_stock(&j.world, &mut j.h, "Setup2", LARGE, 0.0);
+    assert_eq!(j.lines().len(), 1, "{:?}", j.lines());
 }
 
 /// A setup in a different hold takes a new block: the piece before it is gone.
