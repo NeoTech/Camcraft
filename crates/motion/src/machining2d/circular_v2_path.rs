@@ -26,6 +26,8 @@ pub(super) const WALL_ALLOWANCE: f64 = crate::machining2d::V2_FINISH_ALLOWANCE;
 pub(super) const MIN_ROOM: f64 = 0.05;
 /// The room (mm) up to which the level has no spiral and no ring.
 const SHORT_ROOM: f64 = 0.3;
+/// A helix nearer to the ring than this (mm) is on it.
+const NEAR_RING: f64 = 0.05;
 /// The most a sampled half circle stands off its chords (mm): under the fit tolerance of the kernel.
 const SAG: f64 = 0.001;
 /// The most that the last half circle rises off the floor (mm). It goes over the tracks of the spiral: at their depth it
@@ -88,6 +90,8 @@ pub(super) fn sizes(lead: &str, rc: f64, r: f64, step: f64, start: Start) -> Res
     match start {
         Start::Plunge if rc <= SHORT_ROOM && 0.5 * rc <= step => Ok(short),
         Start::Plunge => Ok(spiral((step / 3.0).min(r / 3.0).min(0.5 * ring))),
+        // A helix that ends just inside the ring would need a turn next to it: the ring is then the circle of the helix.
+        Start::Helix(h) if h <= ring.min(clear) + 1e-9 && ring - h < NEAR_RING && rc - h <= step + 1e-9 => Ok(Sizes { r0: h.min(ring), ring: Some(h.min(ring)), turns: 0.0 }),
         Start::Helix(h) if h <= ring.min(clear) + 1e-9 => Ok(spiral(h.min(ring))),
         Start::Helix(h) if rc <= SHORT_ROOM && h <= clear => Ok(Sizes { r0: h, ..short }),
         Start::Helix(h) => {

@@ -13,8 +13,9 @@ use crate::geo2d::Point2;
 use crate::machining2d::Band;
 use super::path::{RISE, wall_margin};
 
-/// The rounding (mm) that the moves may have against the exact circle.
-const EXACT: f64 = 2e-6;
+/// The rounding (mm) that the moves may have against the exact circle: 1 nm of the arc fit, and half a nanometre of the
+/// lattice for each of three places (the centre, two times, and the end of the arc): 2.5 nm.
+const EXACT: f64 = 3e-6;
 const SAME_Z: f64 = 1e-6;
 /// The rays of the floor proof.
 const RAYS: usize = 720;

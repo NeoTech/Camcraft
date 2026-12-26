@@ -160,6 +160,41 @@ fn a_floor_under_the_stock_costs_no_level() {
     assert!(with(20.9).expect_err("a ring stays at the top").contains("a level of 21.000 mm at Z-1.000: it is deeper than the flute (20.900 mm)"));
 }
 
+/// A helix that ends just inside the ring needs no turn of its own there, and one that would cross the way off the level
+/// above goes down a little flatter: the shared crossing law reports none of them.
+#[test]
+fn no_helix_crosses_an_earlier_move() {
+    use crate::verify::verify_crossed_pairs;
+    let mut flatter = 0;
+    for tenths in (62..=130).step_by(2) {
+        for h in [1.0, 1.7, 2.45, 3.3, 4.6] {
+            for near in [0.0, 0.012, 0.03, 0.049, 0.07] {
+                let radius = f64::from(tenths) * 0.1;
+                let ring = radius - 5.0 - 0.2;
+                let helix = if near > 0.0 { ring - near } else { h };
+                if !(0.2..=ring).contains(&helix) || helix > 5.0 {
+                    continue;
+                }
+                let p = CircularParams { radius, entry: Entry3D::Helix, helix_radius: helix, stepdown: 2.0 + 0.7 * h, ..params() };
+                let path = plan(&p).unwrap_or_else(|e| panic!("R{radius} helix {helix}: {e}"));
+                assert_eq!(verify_crossed_pairs(&path, 0.01), Vec::<[usize; 2]>::new(), "R{radius} helix {helix}");
+                flatter += usize::from(path.notes.iter().any(|n| n.contains("crosses no earlier move")));
+            }
+        }
+    }
+    assert!(flatter > 0, "some of them are made flatter");
+}
+
+/// Each place is rounded to the lattice of 1 nm: the centre of an arc and its ends. This inch hole has the largest sum of
+/// them: its way off the wall was read as 2 nm over the wall.
+#[test]
+fn a_hole_whose_places_all_round_the_same_way_is_planned() {
+    let mut p = CircularParams { center: Point2::new(30.757_812_5, 7.540_625), radius: 25.598_437_5, bottom_z: -1.5875, top_z: 29.368_75, tool_diameter: 7.9375, stepover: 3.175, stepdown: 1.984_375, clearance_z: 33.384_398_321_789_17, climb: false, ..params() };
+    p.links.approach.stock_top = Some(33.3375);
+    let planned = circular_v2(&p, &CircularV2Job { raw_top: 33.3375, hole_top: 33.3375, below: 1.5875, flute: Some(band("flute", 0.0, 29.0, 3.96875)), ..job(&[]) });
+    assert!(planned.is_ok(), "{:?}", planned.err().map(|e| e.to_string()));
+}
+
 /// The way off the wall stays under the clearance plane, a helix next to the wall is refused with the largest radius, a
 /// helix with too many turns says what to change, and settings with no use are named on the path.
 #[test]

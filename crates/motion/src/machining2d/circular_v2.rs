@@ -31,6 +31,7 @@ use crate::machining2d::v2_links::supported_approach;
 use crate::machining2d::v2_shared::{exit_at, named, refused};
 use crate::machining2d::{Band, Obstacle};
 use crate::plunge_law::CORE;
+use crate::verify::verify_crossed_pairs;
 
 #[path = "circular_v2_check.rs"]
 mod check;
@@ -62,6 +63,9 @@ const MAX_WORK: f64 = 20_000.0;
 const MAX_HELIX_TURNS: f64 = 1024.0;
 /// The height (mm) above the material where a helix starts.
 const HELIX_AIR: f64 = 0.5;
+/// How many flatter helices are tried when one crosses an earlier move, and the most moves that are read for that.
+const FLATTER: u32 = 12;
+const CROSS_READ: usize = 1500;
 /// The sides of the outline that the entry stage reads; it stands outside the exact circle.
 const SIDES: usize = 64;
 
@@ -264,8 +268,29 @@ impl<'a> Shared<'a> {
 }
 
 /// The V2 path of a Circular: for each level one unbroken path from the entry near the centre to the wall and away from
-/// it. Refused, never cut in part, when anything cannot be proved.
+/// it. Refused, never cut in part, when anything cannot be proved. The way off a level can cross the helix of the next one
+/// at one height, over the floor that is cut, and the shared crossing law reports it. A helix that goes down a little
+/// flatter, and a way off that rises a little less, pass that place at two heights.
 pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpath, GenError> {
+    let path = planned(p, job, 1.0)?;
+    let crosses = |path: &Toolpath| path.moves.len() <= CROSS_READ && !verify_crossed_pairs(path, 0.01).is_empty();
+    if p.entry != Entry3D::Helix || !crosses(&path) {
+        return Ok(path);
+    }
+    for k in 1..=FLATTER {
+        let mut q = *p;
+        q.links.ramp_angle *= 1.0 - 0.03 * f64::from(k);
+        let Ok(mut other) = planned(&q, job, 1.0 - 0.06 * f64::from(k)) else { break };
+        if !crosses(&other) {
+            other.notes.push(format!("{V2_CIRCULAR}: the helix goes down at {:.2} degrees and not {:.2}: so it crosses no earlier move", q.links.ramp_angle, p.links.ramp_angle));
+            return Ok(other);
+        }
+    }
+    Ok(path)
+}
+
+/// The path, with a way off the wall that rises `rise` of what it can.
+fn planned(p: &CircularParams, job: &CircularV2Job<'_>, rise: f64) -> Result<Toolpath, GenError> {
     let start = supported(p)?;
     let r = 0.5 * p.tool_diameter;
     if p.stepover > r {
@@ -318,7 +343,9 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
     assembly(job, &levels, r)?;
     steel(p, job, rc)?;
     let flute = job.flute.as_ref().map_or(r, |b| b.hi);
-    let s = Shared::new(p, start, path::track(sizes, rc, r, p.clearance_z - levels.first().map_or(top, |l| l.0)), top, flute)?;
+    let mut track = path::track(sizes, rc, r, p.clearance_z - levels.first().map_or(top, |l| l.0));
+    track.rise *= rise;
+    let s = Shared::new(p, start, track, top, flute)?;
     let read = load::load(&s.track, &s.area, r, p.stepover, start)?;
     let finish = Step::Finish(s.track.step(V2_CIRCULAR)?);
     let tool: Vec<(&Band, f64)> = job.flute.iter().map(|b| (b, raw_top)).chain(job.reached()).collect();
