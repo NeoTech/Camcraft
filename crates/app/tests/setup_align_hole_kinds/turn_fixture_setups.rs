@@ -165,7 +165,8 @@ fn a_place_goes_from_part_to_part_or_stays_and_asks() {
             }
             let (mut pasted, mut said) = (Operation { setup: Some("Setup2".into()), ..before }, Vec::new());
             places.place(&world, "Cut2", &mut pasted, &mut said).expect("a paste");
-            let moved = mover.is_some_and(|m| m == old || (old == SEVERAL && known(m)));
+            // The box holds all four bodies, so each of them can be its part (#8952).
+            let moved = mover.is_some_and(|m| m == old || old == SEVERAL);
             check("paste", x_of(&pasted), &said, start, moved);
         }
     }
@@ -274,7 +275,7 @@ fn a_change_that_is_undone_before_the_paste_asks_nothing() {
 /// and the holes are on no hole of any body.
 #[test]
 fn an_older_file_with_two_bodies_asks_for_the_holes_beside_a_turned_part() {
-    use camcraft_app::commands::turn_places::{CHECK, DIRECTION};
+    use camcraft_app::commands::turn_places::CHECK;
     use camcraft_app::project::{open, save_text};
     let read = |w: &World| serde_json::from_str::<serde_json::Value>(&save_text(w).unwrap()).unwrap();
     let row_of = |file: &serde_json::Value| file["entities"].as_array().unwrap().iter().position(|e| e["name"] == "part").expect("the part");
@@ -302,7 +303,7 @@ fn a_place_goes_with_its_part_or_stays_and_asks() {
     for (old, body, goes, asks) in [
         ("part", "part", true, false), ("part", "jaw", false, false), ("part", "other", false, false),
         ("jaw", "jaw", false, true), ("jaw", "clamp", false, false), ("jaw", "part", false, false),
-        (SEVERAL, "jaw", false, false),
+        (SEVERAL, "jaw", false, true),
     ] {
         let (world, mut h) = pair(old, "part", false);
         let before = cut(&world);

@@ -259,3 +259,37 @@ fn a_pick_on_a_fixtures_row_activates_that_setup() {
     assert!(matches!(order.first(), Some(CommandKind::ActivateSetup(Some(s))) if *s == setup), "activate first: {}", order.len());
     assert!(matches!(order.get(1), Some(CommandKind::BuiltinViseDialog(_))), "then the dialog");
 }
+
+/// Simulate reads the document at the press, so the
+/// open page's edits go first, one undo step. Post and the two Regenerate
+/// commands take them when they run (`op_draft_tests`).
+#[test]
+fn a_run_applies_the_edits_of_the_open_page_first() {
+    type Run = fn(&mut State);
+    let runs: [(&str, Run); 1] = [("simulate", |st| panes::run_cmd(Cmd::Simulate, st))];
+    for (what, run) in runs {
+        let mut h = shell_harness();
+        h.run_steps(3);
+        let state = &mut h.state_mut().state;
+        assert_eq!(state.pane_target(), UiTarget::Operation("Contour1".into()));
+        state.pending.clear();
+        run(state);
+        assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::EditOperationPage { .. })), "{what}: no edit, no command");
+        state.pending.clear();
+        state.sim = None;
+        let depth = |st: &mut State, v: f64| {
+            let camcraft_app::operation::OpParams::Contour { bottom_z, .. } = &mut st.op_ui.params else { panic!("a contour") };
+            *bottom_z = camcraft_app::operation::Height::fixed(v);
+        };
+        depth(state, 29.5);
+        run(state);
+        assert!(matches!(state.pending.front(), Some(CommandKind::EditOperationPage { name, .. }) if name == "Contour1"), "{what}: {:?}", state.pending.front());
+        // Edits that the document refuses: the run does not start.
+        state.pending.clear();
+        state.sim = None;
+        depth(state, f64::NAN);
+        run(state);
+        assert!(state.pending.is_empty() && state.sim.is_none(), "{what}: {:?}", state.pending);
+        assert!(state.status.contains("the edits of Contour1 are not applied"), "{what}: {}", state.status);
+    }
+}

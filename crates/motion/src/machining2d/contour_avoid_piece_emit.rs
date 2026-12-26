@@ -221,6 +221,7 @@ pub(in crate::machining2d) fn push_open_piece(
                 // A piece's first entry is the path's first engagement, from clearance.
                 uncut: None,
                 rzi: 0,
+                shallow: false,
                 traverse: None,
                 carried_lift: None,
             };

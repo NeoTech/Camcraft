@@ -126,15 +126,15 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     assert!(h.query_by_label("View").is_some(), "browser View door");
     // Properties: the seed's page, its sections, and the draft law's
     // disabled Apply (nothing staged on a fresh frame).
-    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool and cutting data", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output"] {
+    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool group", "Geometry", "Heights", "Passes", "Lead in / Lead out", "Accuracy and output"] {
         assert!(h.query_by_label(label).is_some(), "property page must show {label:?}");
     }
     assert!(!disabled(h, "Generate"), "Generate is live on a valid op");
     assert!(disabled(h, "Apply"), "Apply waits for a staged edit");
-    assert!(disabled(h, "Align WCS (3-2-1)"), "3-2-1 waits for three picks");
+    assert!(h.query_by_label("Align WCS (3-2-1)").is_none(), "the walk of 22 Dec: no origin acts on an operation page outside an origin pick");
     // The status (#5955: a kit toast over the view) and the Debug info door.
     let status = h.state().state.status.clone();
-    assert!(status.starts_with("generated Contour1"), "seed status: {status}");
+    assert!(status.starts_with("Contour1 is "), "seed status: {status}");
     // #1696: the Report door stands beside it. The window it opens stays
     // closed by the next pin (no floating window open by default).
     assert!(h.get_by_label("Report an issue").rect().min.y > 600.0, "the Report door is on the status strip");

@@ -13,14 +13,12 @@ use super::contour::{ContourParams, Lead, PreparedBand, Side};
 use super::contour_avoid_clip::{Clip, clip_polyline, legal_regions, segs_clear_of};
 pub(super) use super::contour_avoid_piece::AvoidSink;
 use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start, tabbed_pieces};
-use super::contour_avoid_start::{RingCut, step_to_orbit, step_to_start};
+use super::contour_avoid_start::{RingCut, step_to_orbit, step_to_start, transition_link_is_deep};
+use super::contour_avoid_stay::{StayCut, stay_down};
 use super::contour_comp::{self, SpanCtx};
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
 use super::contour_link::{plan_links, ring_entry, ring_link, tab_window_dive, wall_arc_hop};
-
-#[path = "contour_avoid_emit_stay.rs"]
-mod stay_emit;
 use super::contour_peck::uncut_floor;
 use super::contour_start;
 use super::contour_stay_default::push_lead_out;
@@ -250,10 +248,12 @@ pub(super) fn emit_band_avoid(
             let lf = ap.lead_feed(p.feed);
             let lead_top = super::contour_step::lead_top(p, &lead, z, rz.get(rzi + 1), is_tabbed, inside, &mut sink.lead_notes);
 
-            if stay_emit::try_stay_down(
-                b, stay_in, stay_out, rz, rzi, z, &poly, &walk, &lead_off, p, avoid, base_legal, inside, pad, &ko_cut, sink,
-            )? {
-                continue;
+            // #9057: a stay whose lead-out runs over uncut stock is refused here too, and stepped down below.
+            if let (Some(stay), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i))) {
+                let c = StayCut { stay, zp, z, poly: &poly, walk: &walk, out: &lead_off, ko_cut: &ko_cut, again: stay_out };
+                if stay_down(b, p, base_legal, avoid, pad, &c, sink)? {
+                    continue;
+                }
             }
 
             let arm = if sink.first_entry { p.entry } else { p.links.arm(p.entry) };
@@ -304,7 +304,8 @@ pub(super) fn emit_band_avoid(
                     let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
                     let open = super::contour_step::column_opened(rzi, arm, p.entry);
                     let stepped = match stepped {
-                        None if whole_ring && open => step_to_orbit(b, &eng, &start, hop_z, sink, &mut last_arc[li]),
+                        // #8835: a helix transition's first orbit is new too: stepped down where its link to the lead-in cuts deep.
+                        None if whole_ring && (open || transition_link_is_deep(b, &eng, &start)) => step_to_orbit(b, &eng, &start, hop_z, sink, &mut last_arc[li]),
                         s => s,
                     };
                     let prev_z = stepped.map_or(above, |s| s.prev_z);
@@ -321,6 +322,7 @@ pub(super) fn emit_band_avoid(
                         lead_top,
                         uncut: uncut_floor(p, rz, rzi),
                         rzi,
+                        shallow: false,
                         traverse: ring_in.as_ref().map(|r| r.plane).or(stepped.map(|s| s.plane)),
                         carried_lift: (lift_over_carried && !sink.first_entry).then_some(safe_carried),
                     };

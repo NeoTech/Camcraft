@@ -101,8 +101,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         940.0,
         ("Apply", Some("Revert to mounted")),
         |ui| {
-            // #8935: a number belongs to the machine that it was typed for.
-            let id = format!("machine {}", ed.path);
+            // #8935: a number belongs to the machine that it was typed for;
+            // each document tab has its own editor, also on the same machine.
+            let id = format!("machine {}|{}", ed.path, state.document_key());
             fields::owner::owned(ui, &id, &title, |ui| body(ui, u, &mut ed.machine));
         },
     );

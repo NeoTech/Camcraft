@@ -367,7 +367,7 @@ mod rotary_leave_tests;
 mod rotary_stepdown_tests;
 mod rotary_window;
 pub(crate) mod spindle_law;
-pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
+pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL}; mod spindle_zero; pub use spindle_zero::spindle_zero;
 mod rotary_gate;
 mod rotary_guided_arm; // #6462: the Rotary Guided generate arm.
 mod rotary_flow_lean; // #7342: Rotary Flow's lean or shift, one or the other.
@@ -436,7 +436,7 @@ pub(crate) use turning_pick_verdict::fixture_pick_links;
 mod turning_pick_steel;
 pub(crate) use turning_pick_steel::{lathe_footprint_steel_hits, picked_tool_steel_hits};
 mod turning_stock;
-pub use air_law::{AIR_NOTE, FACE_AIR_LEAD, FACE_AIR_NOTE};
+pub use air_law::{AIR_NOTE, CUTS_AIR_TAIL, FACE_AIR_LEAD, FACE_AIR_NOTE, is_air_note};
 pub use generate::*;
 // #5680: the program ahead (`crate::rest`) reads each operation's leave.
 pub(crate) use generate::stock_to_leave_of;

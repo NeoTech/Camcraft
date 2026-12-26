@@ -258,7 +258,7 @@ pub(super) fn emit_band(
                 let opened = super::contour_step::column_opened(rzi, arm, p.entry);
                 let traverse = ring_in.as_ref().map(|r| r.plane);
                 let carried_lift = (lift_over_carried && !first_entry).then_some(safe_carried);
-                let step = Step { arm, e2, z, prev_z, first: first_entry, opened, inside, tabbed, lead_top, uncut: uncut_floor(p, rz, rzi), rzi, traverse, carried_lift };
+                let step = Step { arm, e2, z, prev_z, first: first_entry, opened, inside, tabbed, lead_top, uncut: uncut_floor(p, rz, rzi), rzi, shallow: false, traverse, carried_lift };
                 if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, said, &mut last_arc[li]) {
                     if dives.0.to_bits() != z.to_bits() {
                         dives = (z, Vec::new());
