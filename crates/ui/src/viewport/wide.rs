@@ -42,8 +42,9 @@ pub(super) const WIDE_SHADER: &str = "
 struct WideOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) rgb: vec3<f32>,
-    @location(1) @interpolate(linear) dist: f32,
-    @location(2) @interpolate(linear) along: f32,
+    // Screen-linear values, sent times clip w: see `fs_wide` (#8796).
+    @location(1) dist_w: f32,
+    @location(2) along_w: f32,
     @location(3) @interpolate(flat) len: f32,
     @location(4) @interpolate(flat) dash: f32,
 };
@@ -94,8 +95,8 @@ fn vs_wide(@builtin(vertex_index) vi: u32,
     if (qa.z < 0.0 && qb.z < 0.0) {
         out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0);
         out.rgb = vec3<f32>(0.0);
-        out.dist = 0.0;
-        out.along = 0.0;
+        out.dist_w = 0.0;
+        out.along_w = 0.0;
         out.len = 0.0;
         out.dash = 0.0;
         return out;
@@ -115,8 +116,8 @@ fn vs_wide(@builtin(vertex_index) vi: u32,
     let off = (n * side * ext + along) / half_vp * me.w;
     out.clip = me + vec4<f32>(off, 0.0, 0.0);
     out.rgb = select(rgb_a.rgb, rgb_b.rgb, at_b);
-    out.dist = side * ext;
-    out.along = select(-ext, len + ext, at_b);
+    out.dist_w = side * ext * me.w;
+    out.along_w = select(-ext, len + ext, at_b) * me.w;
     out.len = len;
     // A start alpha under 1 marks a dashed line (`dashed`).
     out.dash = select(0.0, 1.0, rgb_a.a < 0.999);
@@ -124,12 +125,17 @@ fn vs_wide(@builtin(vertex_index) vi: u32,
 }
 
 // Coverage: one pixel of fade at the sides and past each end; the end
-// reaches half the width past its point.
+// reaches half the width past its point. Both distances are linear on the
+// screen. WebGL has no `noperspective`, so `@interpolate(linear)` does not
+// build there (#8796): the vertex sends each value times its clip w, and
+// the fragment's clip.w (1 / w, linear on the screen) takes it out again.
 @fragment
 fn fs_wide(in: WideOut) -> @location(0) vec4<f32> {
     let hw = u.vp.z;
-    let side = clamp(hw + 0.5 - abs(in.dist), 0.0, 1.0);
-    let beyond = max(-in.along, in.along - in.len);
+    let dist = in.dist_w * in.clip.w;
+    let along = in.along_w * in.clip.w;
+    let side = clamp(hw + 0.5 - abs(dist), 0.0, 1.0);
+    let beyond = max(-along, along - in.len);
     let cap = clamp(hw + 0.5 - beyond, 0.0, 1.0);
     if (in.dash > 0.5) {
         // #8695: a dash is 4 line widths and a gap 3, in pixels from the start of the
