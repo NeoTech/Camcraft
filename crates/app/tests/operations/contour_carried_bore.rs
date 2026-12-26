@@ -22,7 +22,7 @@ use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::catalog;
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 use camcraft_app::{model, posting};
 
@@ -39,18 +39,24 @@ struct Job {
     lead: Lead,
     stepdown: f64,
     plunge_height: f64,
+    /// Levels under Top Z.
+    levels: f64,
+    center_cutting: bool,
 }
 
 /// The issue's helix: the link from its orbit to the lead-in crosses the core.
 const HELIX: Job =
-    Job { entry: Entry3D::Arc, transition: Entry3D::Helix, lead: Lead::Perpendicular { length: 3.0 }, stepdown: 4.0, plunge_height: 5.0 };
+    Job { entry: Entry3D::Arc, transition: Entry3D::Helix, lead: Lead::Perpendicular { length: 3.0 }, stepdown: 4.0, plunge_height: 5.0, levels: 1.0, center_cutting: true };
 
 /// The Arc transition in the column that the first entry did not open.
 const fn arc(entry: Entry3D) -> Job {
-    Job { entry, transition: Entry3D::Arc, lead: Lead::Arc { radius: 1.5 }, stepdown: 3.0, plunge_height: 2.0 }
+    Job { entry, transition: Entry3D::Arc, lead: Lead::Arc { radius: 1.5 }, stepdown: 3.0, plunge_height: 2.0, levels: 1.0, center_cutting: true }
 }
 
-/// The path of `job` one level deep with stock `carried` mm over Top Z. The
+/// #9183: the arcs of a tool that does not cut on center.
+const NOT_CENTRE: Job = Job { levels: 2.0, center_cutting: false, stepdown: 4.0, plunge_height: 5.0, ..arc(Entry3D::Arc) };
+
+/// The path of `job` with stock `carried` mm over Top Z. The
 /// job posts, and its verdict has no warning.
 fn path(job: &Job, carried: f64) -> Toolpath {
     let world = new_world();
@@ -65,7 +71,7 @@ fn path(job: &Job, carried: f64) -> Toolpath {
     let shape = StockShape::Box { dx: 2.0 * HALF, dy: 2.0 * HALF, dz: TOP + carried };
     h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
-    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    h.execute(&world, AddTool::new(&world, TOOL, Tool { center_cutting: job.center_cutting, ..tool }).expect("tool"));
     let part = model::find_by_name(&world, "part").expect("part");
     let features = model::features_of(&world, &part).expect("features");
     let on_rim = |q: &[f64; 3]| (q[2] - TOP).abs() < 1e-6 && q[0].abs().max(q[1].abs()) < HOLE + 1e-6;
@@ -87,7 +93,7 @@ fn path(job: &Job, carried: f64) -> Toolpath {
         clearance_z: Height::fixed(35.0),
         retract_z: Height::fixed(26.0),
         top_z: Height::fixed(TOP),
-        bottom_z: Height::fixed(TOP - job.stepdown),
+        bottom_z: Height::fixed(TOP - job.levels * job.stepdown),
         stepdown: job.stepdown,
         feed: 800.0,
         plunge_feed: 200.0,
@@ -175,5 +181,15 @@ fn the_arc_transition_in_a_hole_cuts_one_stepdown_under_stock_that_no_entry_dive
         for carried in [0.0, 1.0, 2.0] {
             assert_one_stepdown(&arc(entry), carried, 0.05);
         }
+    }
+}
+
+/// #9183: the lower arc of such a tool has a larger radius than the one above
+/// it. Before #9133 it cut 4.671 mm at a stepdown of 4 mm (this measure), and
+/// the job posted.
+#[test]
+fn the_arc_descents_of_a_tool_that_does_not_cut_on_center_cut_one_stepdown() {
+    for carried in [0.0, 0.4, 2.0, 4.0] {
+        assert_one_stepdown(&NOT_CENTRE, carried, 1e-3);
     }
 }
