@@ -17,12 +17,13 @@ use flecs_ecs::prelude::World;
 /// One operation ahead of the consumer: name and the hash of its
 /// recorded path signature (both digest terms), its tool atom (the grid depends
 /// on it), and the cached moves themselves when it has cut anything.
+#[derive(Clone)]
 pub(super) struct Ahead {
     pub(super) name: String,
     /// The operation's kind: on a lathe only the Facing kind is read
     /// ([`super::prior_plan`], #89 review).
     pub(super) kind: crate::operation::OpType,
-    path: u64,
+    pub(super) path: u64,
     /// The surely removed radius ([`credit::of`]).
     pub(super) radius: f64,
     /// How far the surely removed column ends above the tool's tip (#7441);
@@ -94,6 +95,15 @@ pub(super) fn all_ahead(world: &World, name: &str, with_moves: bool) -> Vec<Ahea
     collect(world, name, with_moves, |_| true)
 }
 
+/// #9101, #9212: `ops` as they cut the block at the place of `name` itself, for a reader of that block and not of the copies.
+pub(super) fn at_own_place<'a>(world: &World, name: &str, ops: impl Iterator<Item = &'a mut Ahead>) {
+    let off = crate::pattern_folder::off_their_place(world, Some(name));
+    for a in ops.filter(|a| off.contains(&a.name)) {
+        (a.cut, a.path) = (false, 0);
+        a.moves.clear();
+    }
+}
+
 /// The walk both readings share: the program in order up to `name`,
 /// keeping the operations whose effective setup `keep` accepts.
 fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
@@ -106,7 +116,11 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
     };
     // #9101: a member of a pattern folder with copy 1 off is posted at the
     // other copies only. Its cached moves are at copy 1, so they prove no air.
-    let off = crate::pattern_folder::off_their_place(world, Some(name));
+    // #9212: a member of a folder with copies reads where each one ahead cuts (`super::copies`).
+    let mut off = crate::pattern_folder::off_their_place(world, Some(name));
+    if !off.is_empty() && super::copies::Placing::of(world, name).is_some() {
+        off.clear();
+    }
     let mut out = Vec::with_capacity(self_ix);
     for (n, e) in &ops[..self_ix] {
         let Some(op) = model::operation_of(world, e) else {
@@ -289,7 +303,11 @@ pub(crate) use prior_cuts::posted;
 /// cuts are not read.
 #[must_use]
 pub fn wall_passes(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Vec<WallPass> {
-    let ahead = ahead_of(world, name, setup, true);
+    let mut ahead = ahead_of(world, name, setup, true);
+    // #9212: a pass that not each copy of a pattern folder has clears no wall.
+    if let Some(p) = super::copies::Placing::of(world, name) {
+        ahead.retain(|a| p.covers(a));
+    }
     let flat = |op_name: &str| {
         crate::model::find_by_name(world, op_name)
             .and_then(|e| crate::model::operation_of(world, &e))

@@ -1,0 +1,29 @@
+## #9212 - An operation in a pattern folder counts only on what each copy has
+
+**Decided:** The drilled holes and the lowered stock ahead of an operation are read at each enabled copy of its pattern folder. The post writes one path at each copy, so the path may count only on what stands at all of them.
+
+- An operation ahead that cuts each copy in the same way counts as before: it is in the same folder, or its own folder has a copy at each place, also through a setup turn. The path and the stamp of such a job do not change.
+- For each other operation ahead the stock is read one time for each copy, in the frame of the plan (`rest::copies`). Its path is moved to where it cuts as that copy sees it, and the highest stock of all copies counts. So one Face over a plate, or one Drill that makes the holes of all copies, counts for a folder that holds only the next operation.
+- The grid of what cuts them all is the one that a job without a folder has, from the same chain of kept grids. It is lowered to the highest grid of the copies (`rest::highest`). That second grid is the same for each operation of the folder, so it is kept in the store of the document. A cut that proves one height for the whole block (a Face) is that number, and not a sweep of each row for each copy.
+- A through-hole of an earlier setup is written into the grids of the copies as open: each column that is cut through with the columns around it, and at its rim, or in the reach of a drill, each one that the exact record reads lower. The grids are laid over each other, and the record of one copy does not go with them.
+- A drilled hole counts when each copy has it at the same place, as wide and as deep.
+- When a copy meets nothing of such an operation, its cut does not count at all. The same holds for more than 256 copies or 1,000,000 moved moves.
+- A tap, a thread mill, a pilot and a drill whose R plane is under the stock are then refused by the text that they have without a folder. The refusal begins with the number of the copy that lacks the hole or the cut. A pre-drilled entry goes back to the entry that the user asked for, with a note.
+- The copies, and the places of each operation ahead that does not cut them all in the same way, are in the stamp. So a folder that is made or changed after Generate, and a saved path from before this change, are out of date, and the post holds the job. No other stamp moves. An operation after one that is not in the folder is thus made again when a copy goes on or off, also where its path stays the same.
+
+- A folder ahead that has copy 1 off: #9101 leaves out its cut for every reader at its own place. An operation with copies reads the copies that are on, so two folders with the same copies still work together when copy 1 of both is off.
+- Where no enabled copy meets the plate, nothing stands: such a hole is drilled in air.
+
+**One plate or a block for each copy:** the document has one stock. A copy whose shift is shorter than the block along both axes stands on the same plate: past the edge of the plate it meets nothing. Any other copy is read as a block of its own, like the first one and not yet cut.
+
+**Why:** the Prime Directive. A tap, a thread mill, a drill and a mill went into solid at the second copy, and the program posted.
+
+**Considered and dropped:**
+
+- To leave out each operation that is not in the folder. That refuses one Face over a plate and one Drill for all holes, which are good jobs.
+- To read the copies in verify or at the post. That finds a bad path and does not plan a good one. The check of the moves of each copy is #3013 and #9210.
+- A probe that sets the work offset between the drill and the operation. The credit of the drill stays as it is on `main`: to end it refuses each finish after such a probe.
+
+**Limits:** the raw stock is the one at the first place. A stock that is a model or a cylinder and is higher at another copy is not read there. The grid has the cell that the tools give, as for one place.
+
+**Cost to change later:** one module and one term in the stamp. No stored field and no file format changes.

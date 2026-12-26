@@ -38,6 +38,8 @@ pub use steps::{suppressed_cuts_ahead, suppressed_cuts_carried_in};
 use steps::{all_segments, passed, skip_before, steps_of};
 
 use super::ahead::{all_ahead, Ahead};
+use super::copies::Credited;
+use super::highest::body_of_copies;
 use crate::stock_sim::carry::{self, Entry};
 use crate::geometry::Point3;
 use crate::stock_sim::{Body, CarryTurn, Dexel, SimOp};
@@ -322,7 +324,11 @@ pub fn carried_stock_body(
     tool_r: f64,
     block: (Point3, Point3),
 ) -> Result<Option<(Bounds, Dexel)>, String> {
-    let chain = chain_of(world, name, setup, true)?;
+    // #9212: the body as each copy of a pattern folder has it.
+    let chain = match super::copies::credited(world, name, setup, true)? {
+        Credited::Whole(chain) => chain,
+        Credited::Copies(common, seen) => return Ok(body_of_copies(world, &common, &seen, tool_r)?.and_then(|dex| bounds_in(&dex, block).map(|b| (b, dex)))),
+    };
     if !chain.crosses() {
         return Ok(None);
     }
@@ -344,7 +350,9 @@ pub fn entered_body(
     setup: Option<&str>,
     tool_r: f64,
 ) -> Result<Option<(String, Arc<Body>)>, String> {
-    entered_by(world, &chain_of(world, name, setup, true)?, tool_r)
+    let mut chain = chain_of(world, name, setup, true)?;
+    super::ahead::at_own_place(world, name, chain.segments.iter_mut().flat_map(|s| s.ops.iter_mut()));
+    entered_by(world, &chain, tool_r)
 }
 
 /// [`entered_body`] of a chain in hand.

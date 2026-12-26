@@ -182,6 +182,7 @@ mod scan_reach;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
 mod sure;
+mod lay; // #9212
 // #9175: the stock that stands beside the own block of a setup.
 mod standing_rim;
 mod standing_rim_shape;

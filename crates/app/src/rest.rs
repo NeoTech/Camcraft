@@ -57,10 +57,15 @@
 mod across;
 pub(crate) mod ahead;
 mod carried_cache;
+mod copies;
+pub use copies::{CopyGap, copy_gap};
 pub(crate) mod credit;
 mod declared_over;
+mod highest;
 pub use declared_over::declares_over_carried;
 pub(crate) mod pilots;
+mod plan;
+pub use plan::prior_plan;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;
@@ -141,7 +146,8 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
             return Some(h.finish());
         }
     };
-    if !chain.crosses() {
+    let copies = copies::term(world, name, &chain); // #9212
+    if !chain.crosses() && copies.is_none() {
         let ahead = chain.into_ops();
         return ahead.iter().any(|a| a.cut).then(|| digest_of(&ahead));
     }
@@ -149,6 +155,7 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
     chain.term(world, &mut h);
     let ahead: Vec<Ahead> = chain.into_ops();
     h.write_u64(digest_of(&ahead));
+    copies.into_iter().for_each(|c| h.write_u64(c));
     Some(h.finish())
 }
 
@@ -200,6 +207,16 @@ pub struct PriorPlan {
     carried_grid: Option<stock_state::Keyed>,
     /// #9073: the block that the setup declares over the carried one.
     over: Option<declared_over::DeclaredOver>,
+    /// #9212: what each copy of a pattern folder sees beside the operations of this plan, which cut them all.
+    copies: Vec<PriorPlan>,
+    /// Where the grids of `copies` are kept.
+    kept: Vec<stock_state::Keyed>,
+    /// The copy stands on the plate of the first place.
+    plate: Option<copies::Plate>,
+    /// The height that the operations left out of a copy cut the whole block to.
+    top: Option<f64>,
+    /// This plan, or the one that it is a copy of, has copies.
+    in_folder: bool,
 }
 
 impl PriorPlan {
@@ -212,6 +229,7 @@ impl PriorPlan {
             .chain(self.carried.iter().flat_map(|(_, ops)| ops.iter()))
             .filter(|a| a.cut)
             .map(|a| a.leave)
+            .chain(self.copies.iter().map(Self::leave))
             .fold(0.0, f64::max)
     }
 
@@ -219,13 +237,17 @@ impl PriorPlan {
         let Some(box_xy) = self.box_xy.filter(|_| self.carried.is_empty()) else { return };
         let tips = nose_tips(&self.ahead);
         let ops: Vec<SimOp> = atoms(&self.ahead, &tips).into_iter().filter(|(_, d)| !*d).map(|(o, _)| o).collect();
-        if let Some(top) = stock_sim::sure_box_top(&ops, box_xy, dex.stock_z) { stock_sim::cap_finite_top(dex, top); }
+        if let Some(top) = self.top.or_else(|| stock_sim::sure_box_top(&ops, box_xy, dex.stock_z)) { stock_sim::cap_finite_top(dex, top); }
     }
 
     /// The grid the plan's operations leave standing; a refusal (a
     /// posed predecessor the column grid cannot cut) is the caller's
     /// "prior unknown" - the raw stock, never an acquittal.
     pub fn simulate(&self) -> Result<Dexel, String> {
+        self.at_each_copy(highest::Reading::Left)
+    }
+
+    fn left(&self) -> Result<Dexel, String> {
         if let stock_state::Source::Chain(plan) = &self.source {
             return plan.simulate(stock_state::Kind::Left, true);
         }
@@ -266,6 +288,10 @@ impl PriorPlan {
     /// #6224: the sure grid bounds the material in every whole cell.
     /// The traverse law reads it, and refuses a carried or non-column grid.
     pub fn simulate_sure(&self) -> Result<Dexel, String> {
+        self.at_each_copy(highest::Reading::Sure)
+    }
+
+    fn sure(&self) -> Result<Dexel, String> {
         let block = match &self.source {
             stock_state::Source::Chain(plan) => return plan.simulate(stock_state::Kind::Sure, true),
             stock_state::Source::Batch(held) => match held.as_ref() {
@@ -340,56 +366,4 @@ fn simulate_ahead(held: &mut Held, ops: &[(SimOp, bool)]) -> Result<(), String> 
         i = end;
     }
     Ok(())
-}
-
-/// The program ahead of `name` in its setup, collected for verify's
-/// prior reading: `Ok(None)` when nothing ahead has cut (the raw stock
-/// IS the prior), an error when the stock grid cannot be built (the
-/// caller treats that as an unknown prior - raw stock).
-pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Result<Option<PriorPlan>, String> {
-    let chain = chain_of(world, name, setup, false)?;
-    let crosses = chain.crosses();
-    let origin = crate::setup::effective(world, chain.origin());
-    let over = declared_over::DeclaredOver::of(world, &chain, setup)?;
-    let mut segs = chain.segments.into_iter();
-    let mut first = segs.next().map(|s| s.ops).unwrap_or_default();
-    let nose_ahead = first.iter().any(|a| a.nose.is_some());
-    first.retain(|a| a.cut);
-    let mut carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)> = segs
-        .filter_map(|s| s.turn.map(|t| (t, s.ops.into_iter().filter(|a| a.cut).collect())))
-        .collect();
-    let every = || first.iter().chain(carried.iter().flat_map(|(_, o)| o.iter()));
-    // A crossing plan is read even when nothing cut: the carried block
-    // is not the consumer's own (#318).
-    if !crosses && first.is_empty() {
-        return Ok(None);
-    }
-    let ahead: Vec<&Ahead> = every().collect();
-    if let Some(why) = sources::turning_refusal(world, setup, ahead.iter().copied()) {
-        return Err(why);
-    }
-    let min_r = ahead.iter().map(|a| a.nose.unwrap_or(a.radius)).filter(|r| *r > 0.0).fold(tool_r, f64::min);
-    let box_xy = (!crosses).then(|| stock_sim::stock_box_xy(world, setup)).flatten();
-    let source = if let Some(plan) = (!crosses && !nose_ahead)
-        .then(|| stock_state::stage(world, setup, min_r, &first)).transpose()?.flatten()
-    {
-        stock_state::Source::Chain(Box::new(plan))
-    } else {
-        stock_state::load_moves(world, &mut first);
-        for (_, ops) in &mut carried { stock_state::load_moves(world, ops); }
-        let held = if crosses { Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?) }
-            else { staged::same_setup_held(world, setup, min_r)? };
-        stock_state::Source::Batch(Box::new(held))
-    };
-    let entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin.as_deref()), carried.iter().map(|(t, _)| t))
-        .map(|t| over.as_ref().map_or(t, |o| t.max(o.top())));
-    // #7577: the crossing plan's key, over the chain with its paths (the
-    // key digests every cutting atom's moves).
-    let carried_grid = if crosses && over.is_none() {
-        let full = chain_of(world, name, setup, true)?;
-        carried_cache::prior_key(world, &full, min_r).map(|k| stock_state::keyed(world, k))
-    } else {
-        None
-    };
-    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid, over }))
 }
