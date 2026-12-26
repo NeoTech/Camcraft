@@ -26,8 +26,7 @@ stock beside the own block. The rest of the stock and the model stay not judged 
 **Not covered.**
 - The stock that the clause starts from is the one of the program simulation. It cuts the
   folders of the setups before at copy 1 only. The cut of another copy there is not taken
-  away: more stock, never less. A copy 1 that is off is cut there although it is not
-  posted (#9101): less stock than there is.
+  away: more stock, never less. A copy 1 that is off is not cut there (#9101).
 - The way between two sections, as before (#9164).
 
 **Dropped.** To change `placed_sections` so that it gives the number of each copy: it has

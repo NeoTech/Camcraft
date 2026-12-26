@@ -4,12 +4,13 @@
 //! Gate map: covers app::operation::standing_path and app::posting::pattern.
 //! Provenance: our own blocks, our own numbers (the rows of the issue).
 
-use super::own_block_path::{OWN, post};
+use super::own_block_path::{OWN, TOOL, post};
 use super::own_block_way::{beside, first, hold, job};
-use super::{Height, History, OpParams};
-use camcraft_app::commands::{CreatePatternFolder, RegenerateProgram, SetPatternInstanceEnabled};
+use super::{CreateOperation, Height, History, OpParams, SrcRef, catalog_tool};
+use camcraft_app::commands::{AddTool, CreatePatternFolder, RegenerateProgram, SetPatternInstanceEnabled};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::schema::{PatternKind, PatternOrder};
+use camcraft_app::tools::Tool;
 use flecs_ecs::prelude::World;
 
 const ORDERS: [PatternOrder; 2] = [PatternOrder::ByTool, PatternOrder::ByPart];
@@ -114,6 +115,7 @@ fn a_copy_that_is_off_is_not_judged_and_takes_nothing_away() {
         let kind = PatternKind::Linear { dir: [-1.0, 0.0, 0.0], count: 2, spacing: 8.0 };
         h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Long".to_owned()]).expect("folder"));
         h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", off, false).expect("copy off"));
+        h.execute(&world, RegenerateProgram::new(&world));
         beside(&world)
     };
     assert!(cleared(2).is_empty(), "{:?}", cleared(2));
@@ -129,4 +131,25 @@ fn the_rapid_from_one_copy_to_the_next_is_judged() {
     let by_tool = held(PatternOrder::ByTool);
     assert!(by_tool.len() == 1 && by_tool[0].contains("Long copy 2 (Pattern1): the link to it rapids at Z18 into stock"), "{by_tool:?}");
     assert!(held(PatternOrder::ByPart).is_empty(), "{:?}", held(PatternOrder::ByPart));
+}
+
+/// The cutter stays 3 mm in the block, and only one band over it is wide enough
+/// to come to the stock at X20. The check must get the shank and the holder.
+#[test]
+fn the_shank_and_the_holder_each_meet_the_stock_beside_the_block() {
+    let held = |shank_d: f64, shank_len: f64, holder_d: f64| {
+        let world = job(vec![first(), hold(OWN, Vec::new())]);
+        let mut h = History::default();
+        let tool = Tool { flute_len: 10.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool(TOOL) };
+        h.execute(&world, AddTool::new(&world, "BANDS", tool).expect("tool"));
+        h.execute(&world, CreateOperation::new(&world, "Slot1", "BANDS", SrcRef::Stock, slot(15.0, 65.0, 15.0)).expect("slot"));
+        h.execute(&world, RegenerateProgram::new(&world));
+        beside(&world)
+    };
+    let (shank, holder) = (held(14.0, 60.0, 14.0), held(4.0, 20.0, 30.0));
+    for held in [&shank, &holder] {
+        assert!(held.len() == 1 && held[0].contains("the shank or holder meets") && held[0].contains("Z58"), "{held:?}");
+    }
+    // The same holder over a longer shank stays above Z58.
+    assert!(held(4.0, 40.0, 30.0).is_empty(), "{:?}", held(4.0, 40.0, 30.0));
 }
