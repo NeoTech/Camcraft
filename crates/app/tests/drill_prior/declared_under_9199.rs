@@ -104,6 +104,27 @@ fn a_column_that_is_not_cut_through_under_the_whole_holder_is_refused_too() {
     }
 }
 
+/// An operation ahead in Setup2 cuts the declared material under the carried
+/// bottom. The holder is clear where that cut is wide enough for it, and it is
+/// named where the cut is narrower than the holder.
+#[test]
+fn an_own_cut_under_the_carried_bottom_is_air_for_the_holder() {
+    for (wide, clear) in [(40.0, true), (14.0, false)] {
+        let mut d = side_on(Some(40.0));
+        declare(&mut d, 20.0);
+        let mut own = slot(wide, -33.0);
+        if let OpParams::Slot { a, b, top_z, .. } = &mut own {
+            (*a, *b) = (Point2::new(0.0, 0.0), Point2::new(0.0, 40.0));
+            *top_z = Height::fixed(23.0);
+        }
+        d.add("Own", "Mill", SrcRef::Stock, own);
+        disc(&mut d);
+        // The post is not read: only the holder of the disc is the question.
+        let (feed, warns, _) = d.verdict();
+        assert_eq!(feed, !clear, "an own cut of {wide} mm: {warns:?}");
+    }
+}
+
 /// The slot is air down to the carried bottom and material under it, in the two
 /// grids of the program ahead. The uncut part keeps its top.
 #[test]
