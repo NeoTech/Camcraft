@@ -125,11 +125,9 @@ impl Planner<'_> {
         // revolution is planned (`budget`). Use the larger of seed clearance
         // and average half-width (`area / perimeter`) so a pick near a wall
         // of a wide pocket is not misread as a narrow band round a part (#8298).
-        let chan_clear = clear.max(budget::channel_half_width(&d0));
-        let len = budget::channel_len(d0.area(), chan_clear);
-        let (least, revs) = budget::least_work(len, CAP * self.width(1.0), s.r);
-        if least > budget::LEAST_WORK_MAX {
-            self.refused = Some(budget::too_long(2.0 * (chan_clear + s.r), len, revs));
+        let hw = budget::channel_half_width(&d0);
+        if let Some(text) = budget::channel_refusal(d0.area(), (clear, hw), CAP * self.width(1.0), s.r) {
+            self.refused = Some(text);
             return Ok(Grown::Refused);
         }
         let eps0 = (EPS0 * scale).min(0.25 * s.r).min(clear - a0 - 0.01);

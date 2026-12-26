@@ -194,12 +194,32 @@ pub(super) fn least_work(len: f64, cap: f64, r: f64) -> (f64, f64) {
     (revs * len / r.max(1e-9), revs)
 }
 
-/// The refusal for a channel `width` mm wide (cutter reach included)
-/// and `len` long that would need `revs` revolutions at least.
+/// A refused area reads as a long narrow channel only when its length is
+/// at least this many times its width (#8691); a wide pocket round a small
+/// island is refused with plain words (measured: islands 3.7 to 4.5,
+/// the T pocket 6.7, channels and bands 16 and more).
+const CHANNEL_RATIO: f64 = 5.0;
+
+/// The refusal for an area `width` mm wide (cutter reach included) and
+/// `len` long that would need `revs` revolutions at least.
 pub(super) fn too_long(width: f64, len: f64, revs: f64) -> String {
-    format!(
-        "is refused: the area is a long narrow channel {width:.1} mm wide and ~{len:.0} mm long; at this load one adaptive spiral would need at least {revs:.0} revolutions along it, each round a ring up to ~{:.0} mm long: too narrow and long to plan (split the area or use another strategy)", 2.0 * len
-    )
+    let ring = 2.0 * len;
+    if len >= CHANNEL_RATIO * width {
+        format!("is refused: the area is a long narrow channel {width:.1} mm wide and ~{len:.0} mm long; at this load one adaptive spiral would need at least {revs:.0} revolutions along it, each round a ring up to ~{ring:.0} mm long: too narrow and long to plan (split the area or use another strategy)")
+    } else {
+        format!("is refused: the area is {width:.1} mm wide and ~{len:.0} mm long, too large for one adaptive spiral at this load: it would need at least {revs:.0} revolutions along it, each round a ring up to ~{ring:.0} mm long: too much work to plan (use another strategy)")
+    }
+}
+
+/// The refusal of the area `area` (mm^2) for a tool of radius `r`, fronts
+/// stepping at most `cap` mm a revolution, when it reads as too long for
+/// one spiral: the seed clearance `clear` or the average half-width `hw`,
+/// whichever is wider, gives the length and the width of the text.
+pub(super) fn channel_refusal(area: f64, (clear, hw): (f64, f64), cap: f64, r: f64) -> Option<String> {
+    let chan_clear = clear.max(hw);
+    let len = channel_len(area, chan_clear);
+    let (least, revs) = least_work(len, cap, r);
+    (least > LEAST_WORK_MAX).then(|| too_long(2.0 * (chan_clear + r), len, revs))
 }
 
 /// The refusal once the growth work ran past [`WORK_MAX`].
@@ -244,6 +264,12 @@ mod tests {
         assert!(text.contains("14.0 mm wide"), "{text}");
         assert!(text.contains("a long narrow channel") && text.contains("; at this load one adaptive spiral"), "{text}");
         assert!(!text.contains("band round a part"), "{text}");
+        // A wide pocket round a small island (200 x 150, island 10, tool 4)
+        // is no channel; the ratio boundary is 5 (#8691).
+        let wide = too_long(89.3, 333.0, 50.0);
+        assert!(!wide.contains("narrow channel") && wide.contains("89.3 mm wide") && wide.contains("too much work"), "{wide}");
+        assert!(too_long(10.0, 50.0, 9.0).contains("a long narrow channel 10.0 mm wide"));
+        assert!(!too_long(10.0, 49.9, 9.0).contains("narrow channel"));
         assert_eq!(channel_len(10.0, 0.0), f64::INFINITY);
     }
 
@@ -274,9 +300,8 @@ mod tests {
         // (> LEAST_WORK_MAX = 2000), recorded in docs/decisions/8298-adaptive-t-pocket-channel.md.
         assert!(new_work > LEAST_WORK_MAX && new_work < 3_000.0, "unexpected new_work {new_work}");
         // The refusal for this T pocket reads as a long narrow channel at this load.
-        let len = channel_len(reg.area(), hw);
-        let (_, revs) = least_work(len, cap, 4.0);
-        let text = too_long(2.0 * (hw + 4.0), len, revs);
+        // Through the caller's helper (the width of `grow`): a 4 mm wall pick.
+        let text = channel_refusal(reg.area(), (4.0, hw), cap, 4.0).expect("T pocket refused");
         assert!(text.contains("a long narrow channel 27.4 mm wide"), "{text}");
         assert!(!text.contains("round a part"), "{text}");
     }
