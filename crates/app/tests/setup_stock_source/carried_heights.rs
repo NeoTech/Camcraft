@@ -71,11 +71,12 @@ fn an_unused_own_block_edit_does_not_move_a_carried_stock_op() {
     h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
     assert!(fresh(&world, "Face2"), "the generated op reads fresh");
 
-    // An own block that stays at or under the carried top is not an input of
-    // the op: editing it must not move the stamp. One that reaches over it is
-    // judged as present (#9073, `drill_prior/declared_over_9073.rs`).
-    let moved = Location { pos: Point3::new(0.0, 0.0, -3.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 21.0 }, moved).expect("move the unused block"));
+    // An own block that stays inside the height of the carried one is not an
+    // input of the op: editing it must not move the stamp. One that reaches over
+    // it (#9073, `drill_prior/declared_over_9073.rs`) or under it (#9199,
+    // `drill_prior/declared_under_9199.rs`) is judged as present.
+    let moved = Location { pos: Point3::new(0.0, 0.0, -1.5), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 19.0 }, moved).expect("move the unused block"));
     assert!(fresh(&world, "Face2"),
         "an unused own block edit must not move a carried stock op: the heights stand on the carried box");
 
