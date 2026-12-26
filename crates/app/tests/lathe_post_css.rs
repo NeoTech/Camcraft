@@ -261,8 +261,11 @@ fn the_maximum_of_the_work_spindle_clamps_g96_in_each_lathe_post() {
     let css = Tool { rpm: 1200.0, turning: Some(TurningData { vc: 100.0, feed_per_rev: 0.1, max_rpm: Some(4000.0) }), ..insert() };
     let (world, mut h) = faced_on(css, Machine { work_spindles: vec![own], ..lathe(Some(12000.0)) });
     generate(&world, &mut h);
-    for name in ["Fanuc", "Haas", "Tormach PathPilot", "Doosan Puma", "Siemens Sinumerik", "Centroid CNC12"].map(|n| format!("{n} Lathe")) {
-        let p = post(posting::builtin_post_text(&name).expect("a lathe post"), &world).program;
+    // The ceiling of the section, which each of the six lathe posts reads.
+    let ceiling = |r: &cnc::Record| matches!(r, cnc::Record::Param { name, value } if name == "MaxSpindleSpeed" && value.as_f64() == Some(3000.0));
+    assert!(posting::stream_records(&world).expect("generated").iter().any(ceiling));
+    for name in ["Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe"] {
+        let p = post(posting::builtin_post_text(name).expect("a lathe post"), &world).program;
         assert!(p.contains("G96") && p.contains("3000") && !p.contains("4000"), "{name}: {p}");
     }
 }

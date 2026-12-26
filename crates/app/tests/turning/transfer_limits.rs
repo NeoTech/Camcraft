@@ -185,7 +185,7 @@ fn the_suggested_speed_of_a_drill_reads_the_spindle_that_turns() {
         h.execute(&world, CreateOperation::new(&world, "P1", BLADE, SrcRef::Entity("part".into()), parting()).expect("P1"));
         let mut op = model::operation_of(&world, &model::find_by_name(&world, "P1").expect("P1")).expect("an operation");
         op.params = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Drill.ordinal());
-        let material = camcraft_app::tools::WorkMaterial::Aluminum6061;
+        let material = camcraft_app::tools::WorkMaterial::Aluminium6061;
         let s = camcraft_app::cutting_hole::suggest(&world, &op, &drill, material).expect("a suggestion");
         assert_eq!(s.rpm, limit, "{kind}: {:?}", s.notes);
     }
