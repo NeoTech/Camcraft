@@ -97,6 +97,16 @@ fn plunge_room_open(
 /// opened down to `prev_z` (after a Ramp, Helix or Arc entry), diving in
 /// the room would plunge and feed across uncut core: dive at `e2` instead
 /// (already cut at `prev_z`, or pecked by `contour_peck::dive`).
+///
+/// No input of the public generators reaches that peck (#8800: about 5,000
+/// probed bores, with and without "Do not touch", none pecked); the unit test
+/// `bore_plunge_pecks_over_uncut_stock` (`contour_step_tests.rs`) pins it
+/// directly. Each level of a ring dives
+/// where the level above cut a centreline through the same point (its
+/// lead-in or ring start), or through the room's own column, so the floor
+/// under the disc is `prev_z`. A start beside "Do not touch" that the
+/// levels above left standing is stepped down first
+/// (`contour_avoid_start::step_to_start`). The peck stays as the guard.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn bore_plunge(
     b: &mut PathBuilder,
@@ -338,3 +348,7 @@ fn graze_hint(arm: Entry3D, no_lead_in: bool) -> &'static str {
         _ => "pick the Arc entry or a centre-cutting tool",
     }
 }
+
+#[cfg(test)]
+#[path = "contour_step_tests.rs"]
+mod tests;
