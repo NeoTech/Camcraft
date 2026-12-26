@@ -35,7 +35,7 @@ fn full(dx: f64, dy: f64, dz: f64) -> StockShape {
 }
 
 /// 100 x 40, 30 mm high at X < 0 and 10 mm high at X > 0.
-fn stepped() -> Mesh {
+pub(super) fn stepped() -> Mesh {
     let outline = [(-50.0, 0.0), (0.0, 0.0), (50.0, 0.0), (50.0, 10.0), (0.0, 10.0), (0.0, 30.0), (-50.0, 30.0)];
     let p = |i: usize, y: f64| Point3::new(outline[i].0, y, outline[i].1);
     let mut f = Vec::new();
@@ -77,7 +77,7 @@ fn holder_hits(d: &Doc) -> bool {
     d.verdict().1.iter().any(|w| matches!(w, Warning::ShankHit { .. }))
 }
 
-fn reach(d: &Doc, setup: &str) -> Option<DeclaredReach> {
+pub(super) fn reach(d: &Doc, setup: &str) -> Option<DeclaredReach> {
     declared_reach(&d.world, "Disc", Some(setup))
 }
 
@@ -206,7 +206,7 @@ fn a_declared_stock_equal_to_the_carried_one_changes_nothing() {
     assert_eq!(notes(&d), Vec::<String>::new());
 }
 
-fn notes(d: &Doc) -> Vec<String> {
+pub(super) fn notes(d: &Doc) -> Vec<String> {
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Disc").expect("op")).expect("path");
     tp.path.notes.iter().filter(|n| n.starts_with(DECLARED_GAPS_NOTED)).cloned().collect()
 }
@@ -294,7 +294,7 @@ fn a_probe_ahead_does_not_refuse_the_gap() {
 }
 
 /// A new setup, active, after `before`, that takes the stock of `before`.
-fn takes(d: &mut Doc, name: &str, before: &str) {
+pub(super) fn takes(d: &mut Doc, name: &str, before: &str) {
     let w = &d.world;
     d.history.execute(w, CreateSetup::new(w, Some(name), Some(before)).expect("setup"));
     d.history.execute(w, SetSetupStockSource::new(w, name, StockSource::FromPrevious).expect("carry"));
@@ -302,7 +302,7 @@ fn takes(d: &mut Doc, name: &str, before: &str) {
 }
 
 /// The post of the active setup is held for the block of `mid`.
-fn held(what: &str, d: &Doc, mid: &str) {
+pub(super) fn held(what: &str, d: &Doc, mid: &str) {
     let lines = carried_problems(&d.world);
     assert!(lines.iter().any(|l| l.contains(&format!("setup '{mid}' declares a stock that"))), "{what}: {lines:?}");
     let refusal = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")).expect_err(what);

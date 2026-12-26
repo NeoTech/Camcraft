@@ -1,0 +1,155 @@
+//! #9199: Setup1 cuts a slot through the whole length of a box. Setup2 takes that
+//! stock turned side-on, so the slot is open from the top to the bottom, and
+//! declares a box with the same top and the same sides that goes 20 mm deeper.
+//! A disc goes down in the slot, and its holder goes into the declared material
+//! under the carried bottom: verify must name it and the post must refuse it.
+//! With a block that is not deeper, nothing is there, and the job posts.
+//!
+//! Provenance: the job of the issue, our own synthetic fixture; no vendor
+//! material.
+//!
+//! Gate map (#9199): covers app::rest (declared_past, declared_over, staged),
+//! app::operation (carried_stock, stamp_9073), app::setup_stock_between,
+//! app::posting (the gate).
+//! Lane shape: all tests here run in seconds.
+
+use camcraft_app::commands::AlignPartToSetup;
+use camcraft_app::geo2d::Point2;
+use camcraft_app::geometry::{Mesh, Point3, Triangle};
+use camcraft_app::links::Links;
+use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::rest::{self, DeclaredReach};
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
+
+use super::declared_gaps_9139::{held, notes, reach, stepped, takes};
+use super::declared_over_9073::{Doc, channel, disc_at, posts, refused};
+
+/// The slot of Setup1: the whole length in Y, `wide` mm at X0, from Z30 to `floor`.
+fn slot(wide: f64, floor: f64) -> OpParams {
+    let mut p = channel();
+    if let OpParams::Slot { a, b, width, bottom_z, .. } = &mut p {
+        (*a, *b, *width) = (Point2::new(0.0, -20.0), Point2::new(0.0, 20.0), wide);
+        *bottom_z = Height::fixed(floor);
+    }
+    p
+}
+
+/// The disc of Setup2, from `top` down to `bottom`. The holder starts 12 mm over
+/// the tip and reaches 13 mm from the centre.
+fn deep_disc(y: f64, top: f64, bottom: f64) -> OpParams {
+    let mut p = disc_at(0.0, y);
+    if let OpParams::Circular { links, clearance_z, retract_z, top_z, bottom_z, .. } = &mut p {
+        *links = Links::PLANAR;
+        *clearance_z = Height::fixed(top + 25.0);
+        *retract_z = Some(Height::fixed(top + 2.0));
+        (*top_z, *bottom_z) = (Height::fixed(top), Height::fixed(bottom));
+    }
+    p
+}
+
+/// Setup1 with the slot, and Setup2, active, that takes the box side-on: it is
+/// Y -3 to 27 and Z -17 to 23 there, and the slot is Y 7 to 27.
+fn side_on(wide: Option<f64>) -> Doc {
+    let mut d = Doc::new(30.0, None);
+    if let Some(wide) = wide {
+        d.activate("Setup1");
+        d.add("Long", "Mill", SrcRef::Stock, slot(wide, 10.0));
+        d.activate("Setup2");
+    }
+    let w = &d.world;
+    d.history.execute(w, AlignPartToSetup::angles(w, "Setup2", [-90.0, 0.0, 0.0]).expect("turn"));
+    d
+}
+
+/// The box that Setup2 declares: that of the carried stock, `deeper` mm deeper.
+fn declare(d: &mut Doc, deeper: f64) {
+    d.declare_at(StockShape::Box { dx: 100.0, dy: 30.0, dz: 40.0 + deeper }, Point3::new(0.0, 12.0, -17.0 - deeper));
+}
+
+fn disc(d: &mut Doc) {
+    d.add("Disc", "Short", SrcRef::Stock, deep_disc(21.0, 23.0, -32.0));
+}
+
+/// The job of the issue. A path that was made before the deeper block was
+/// declared posts, reads Stale one time, and is then refused.
+#[test]
+fn a_holder_in_declared_material_under_the_carried_bottom_holds_the_post() {
+    let mut d = side_on(Some(40.0));
+    declare(&mut d, 0.0);
+    disc(&mut d);
+    assert_eq!(reach(&d, "Setup2"), None, "the same box: nothing is read");
+    posts("the same box", &d);
+    assert_eq!(notes(&d), Vec::<String>::new());
+
+    declare(&mut d, 20.0);
+    assert!(!d.fresh("Disc"), "a deeper box: stale");
+    d.generate("Disc");
+    assert!(d.fresh("Disc"), "stale one time only");
+    assert_eq!(reach(&d, "Setup2"), Some(DeclaredReach::Gaps));
+    refused("a deeper box", &d);
+    let said = notes(&d);
+    assert!(said.len() == 1 && said[0].contains("'Setup1'") && said[0].contains("'Setup2'"), "{said:?}");
+}
+
+/// With no slot the uncut stock names the holder. With a slot that is open under
+/// a part of the holder only, its wall does.
+#[test]
+fn a_column_that_is_not_cut_through_under_the_whole_holder_is_refused_too() {
+    for wide in [None, Some(16.0)] {
+        let mut d = side_on(wide);
+        declare(&mut d, 20.0);
+        disc(&mut d);
+        refused(&format!("a slot of {wide:?}"), &d);
+    }
+}
+
+/// The slot is air down to the carried bottom and material under it, in the two
+/// grids of the program ahead. The uncut part keeps its top.
+#[test]
+fn the_slot_is_air_down_to_the_carried_bottom_only() {
+    for (deeper, in_slot) in [(0.0, f64::NEG_INFINITY), (20.0, -17.0)] {
+        let mut d = side_on(Some(40.0));
+        declare(&mut d, deeper);
+        disc(&mut d);
+        let left = rest::prior_plan(&d.world, "Disc", Some("Setup2"), 3.0).expect("readable").expect("a plan").simulate().expect("left");
+        let mask = rest::stage_prior(&d.world, "Disc", Some("Setup2"), 3.0).expect("staged").simulate().expect("cut").grid.expect("a mask");
+        for (what, grid) in [("left", &left), ("mask", &mask)] {
+            let top = |x: f64, y: f64| grid.top_at(grid.col(Point2::new(x, y)).expect("on the grid"));
+            let near = |a: f64, b: f64| a == b || (a - b).abs() < 1e-6;
+            assert!(near(top(0.0, 17.0), in_slot), "{what}, {deeper} mm deeper: {}", top(0.0, 17.0));
+            assert!(near(top(40.0, 17.0), 23.0), "{what}, {deeper} mm deeper: {}", top(40.0, 17.0));
+        }
+    }
+}
+
+/// With no turn: Setup1 cuts 5 mm past the bottom of its box. That cut was in
+/// air, and the block that Setup2 declares there is not cut. The grid is read,
+/// not the post: the part of the fixture stands in the slot.
+#[test]
+fn a_cut_past_the_carried_bottom_does_not_cut_the_deeper_block() {
+    for (deeper, in_slot) in [(0.0, -5.0), (20.0, 0.0)] {
+        let mut d = Doc::new(30.0, None);
+        d.activate("Setup1");
+        d.add("Long", "Mill", SrcRef::Stock, slot(40.0, -5.0));
+        d.activate("Setup2");
+        d.declare_at(StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 + deeper }, Point3::new(0.0, 0.0, -deeper));
+        d.add("Disc", "Short", SrcRef::Stock, disc_at(0.0, 34.0));
+        let left = rest::prior_plan(&d.world, "Disc", Some("Setup2"), 3.0).expect("readable").expect("a plan").simulate().expect("left");
+        let top = |x: f64| left.top_at(left.col(Point2::new(x, 0.0)).expect("on the grid"));
+        assert_eq!([top(0.0), top(40.0)], [in_slot, 30.0], "{deeper} mm deeper");
+    }
+}
+
+/// The stepped model upside down: it is empty under its high side. A middle block
+/// that fills that part is not carried on, so the post is held by name.
+#[test]
+fn a_middle_block_under_a_carried_model_holds_the_post() {
+    let over = |p: Point3| Point3::new(p.x, p.y, 30.0 - p.z);
+    let mesh = Mesh::from_facets(stepped().facets.iter().map(|f| Triangle::new(over(f.a), over(f.c), over(f.b))).collect());
+    let mut d = Doc::carrying(Some(mesh), StockShape::FromModel { source: "blank".into() }, Location::default());
+    d.declare(StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 });
+    takes(&mut d, "Setup3", "Setup2");
+    d.add("Disc", "Short", SrcRef::Stock, disc_at(0.0, 34.0));
+    held("a block under the step", &d, "Setup2");
+}

@@ -12,6 +12,10 @@
 //! model, a turned box) has its own salt, with the stock that the setup
 //! declares and the one that it takes. The stamp cuts no grid to see if there
 //! is a gap, so a path of such a setup can read Stale once with an equal result.
+//!
+//! #9199: the same salt answers for a declared block that goes under the carried
+//! stock, also under a box that fills its bounds. Its word is a new one: a path
+//! made with the word of #9139 was not judged on the material under that stock.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #8825
 //! pattern); no vendor material.
 
@@ -32,7 +36,7 @@ pub(in crate::operation) fn write(world: &World, op_name: &str, setup: Option<&s
             }
         }
         Some(DeclaredReach::Gaps) => {
-            h.write(b"declared-gaps-9139");
+            h.write(b"declared-gaps-9199");
             if crate::operation::write_setup_stock(world, setup, h).is_none() {
                 h.write_u8(0xfe);
             }

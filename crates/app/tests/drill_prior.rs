@@ -38,6 +38,9 @@ mod declared_over_9073;
 // #9139, #9140: a declared block over an empty part of the carried stock, and in a middle setup.
 #[path = "drill_prior/declared_gaps_9139.rs"]
 mod declared_gaps_9139;
+// #9199: a declared block under the bottom of a carried stock that was cut through.
+#[path = "drill_prior/declared_under_9199.rs"]
+mod declared_under_9199;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;

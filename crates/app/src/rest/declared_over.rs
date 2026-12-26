@@ -99,7 +99,7 @@ pub enum DeclaredReach {
     /// It is taller than the carried block (#9073).
     Over,
     /// It is not taller, but the carried stock can leave a part of its own
-    /// bounds empty (#9139).
+    /// bounds empty (#9139), or the block goes under it (#9199).
     Gaps,
 }
 
