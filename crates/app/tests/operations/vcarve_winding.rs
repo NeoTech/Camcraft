@@ -15,6 +15,8 @@ use camcraft_app::mesh_solids;
 use super::super::vcarve_stock_picks::{copy_job, flat_face, posts, second, stock_face, stock_name, top_face};
 use super::*;
 
+#[path = "vcarve_winding_gaps.rs"] mod gaps;
+
 const BOTH_WAYS: &str = "a body with facets that are wound both ways";
 
 /// `f` with each facet turned that lies flat at one of `heights`.
@@ -135,21 +137,6 @@ fn an_inward_floor_in_one_of_two_solids_is_refused() {
         let (world, h) = job_of_solids(at_one_edge(), engraved());
         refused_in(&world, h, source, carve(true, false), BOTH_WAYS, "solids-second");
     }
-}
-
-/// One facet of the bottom is split at the middle of an edge, and the facet
-/// beside it is not. The mesh is open there: a floor that is cut loose in the
-/// same way reads the same, so this is refused too.
-#[test]
-fn a_letter_with_an_edge_that_two_facets_divide_differently_is_refused() {
-    let mut part = grid(L, 10.0, -10.0);
-    let i = part.iter().position(|t| [t.a, t.b, t.c].iter().all(|p| p.z == -10.0)).expect("a bottom facet");
-    // The corners a and c are the ends of the diagonal of the cell.
-    let Triangle { a, b, c, .. } = part.swap_remove(i);
-    let m = Point3::new((a.x + c.x) / 2.0, (a.y + c.y) / 2.0, a.z);
-    part.extend([Triangle::new(a, b, m), Triangle::new(b, c, m)]);
-    let why = why_not(part);
-    assert!(why.contains("a body with an open shell"), "{why}");
 }
 
 /// The section at Top is whole, but the shell has no bottom.

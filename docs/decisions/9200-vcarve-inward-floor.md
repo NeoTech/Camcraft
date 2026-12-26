@@ -4,7 +4,8 @@
 over a part, is refused by name when a body that it reaches does not tell its
 outside. The same holds for a pick on the stock that covers land of a part
 (#9193). The test is `pick::winding::winding_of`: each body that is not
-`Outward`. The refusal says what is wrong with the body, and the way out.
+`Outward`, after the gaps of the mesh are closed (see "Gaps"). The refusal says
+what is wrong with the body, and the way out.
 
 **Why.** The rules of #9097 and #9170 find an engraving by the faces that look
 up. When the facets of the floor are wound inwards, the floor looks down. It
@@ -17,10 +18,11 @@ body with some facets the wrong way.
 - The stock over a part: each body with a facet over Bottom of Part Z. A body
   that is wholly under Bottom is not cut, so it is not judged. When Bottom
   does not resolve, each body is judged.
-- A whole model: each body with a facet that goes under Top of Part Z, also
-  one that is wholly under Bottom. The outline of a whole model is made
-  without the document, so Bottom is not known there, and the rule of the
-  flat floor reads below Bottom too.
+- The source itself, a whole model or a stock with the shape of a model: each
+  body with a facet that goes under Top and over Bottom. A body wholly under
+  Bottom, or wholly over Top, is not judged. The rule stands in
+  `vcarve_stock::check`, because Bottom is known there. The region is built
+  after it, so the words of the other rules are asked for first.
 - A pick on the stock (#9193): when the picked area covers land of the part,
   each body with a facet over Bottom, as for the stock. When it covers no land
   (the edges of the engraving, the ground round raised letters), no body. The
@@ -34,6 +36,23 @@ body with some facets the wrong way.
 **The order.** The rule comes last. Where the flat floor, the closed hole or
 the sloped face is found, those words stay: they say more.
 
+**Gaps.** A mesh can have each facet wound the right way and still read as an
+open shell: one corner is a little off, or two facets divide one edge in a
+different way (a T-vertex). `main` carves such a mesh with the correct path. So
+before a refusal the gaps are closed for the reading (`pick::winding::healed`):
+corners weld, and an edge with no partner is split at the corners on it. This is
+done at 0.1 um (the weld of the winding check and of the section), then at
+0.005 mm (half of the least floor depth of #9097). The model of the user does
+not change. An inward floor that is cut loose in this way then reads as wound
+both ways, and it is refused. With a wider gap the shell stays open: refused.
+
+**A loose fragment in one plane** (a stray facet, a plate with no thickness)
+beside a closed body has no outside. It is laid level, turned to look up, and
+given to the rule of the flat floor. In the material it hides nothing, so it is
+no fault. As the floor of a letter that goes through the part it is refused.
+A level one is read also under Bottom, as that rule reads a floor. A mesh with
+no closed body keeps its refusal.
+
 **Dropped.** To read a flat floor on its two sides: a letter with a hidden
 flat face, and the bottom of a model, then look like a floor too, and an
 engraving with no flat floor is still missed. A repair of the winding in the
@@ -45,14 +64,10 @@ wrong cuts a finished face.
 - A model of only the letters with a mesh fault that does not touch its
   section: facets wound both ways, or an open shell (a letter with no bottom
   face). An open shell can be wrong as a whole, and nothing shows it.
-- A mesh in which two facets divide the same edge in a different way (a
-  T-vertex). There is no hole to see, but no facet pairs with its neighbour
-  there, so the mesh reads as an open shell. A floor that is cut loose from
-  its walls in this way, and wound inwards, reads the same. The two cannot be
-  told apart by the edges, so both are refused.
-- A part with a closed void: the shell of the void is wound inwards by right.
-  For the stock, only a void that goes over Bottom counts. For a whole model,
-  each void under Top counts, also one that the carve does not reach.
+- A part with a closed void that goes over Bottom: the carve goes into the void.
+  The shell of the void is wound inwards by right, so the refusal names the
+  void and the way out (Bottom above it). This holds for each source. A void
+  wholly under Bottom carves as before.
 
 Two parts of a letter that meet only at one vertical edge, in a mesh with no
 solids (an STL file), are no new refusal: the slicer refuses them already.
@@ -61,5 +76,8 @@ solids (an STL file), are no new refusal: the slicer refuses them already.
 this kind stays Fresh. Each V-Carve without picks, and each one with a pick on
 the stock, reads Stale one time (`stamp_9200`). A V-Carve with other picks
 keeps its stamp.
+
+**Not found.** A loose fragment under Bottom that is not level, as the floor of
+a letter that goes through the part.
 
 **Cost to change.** Small: one function, `vcarve_op::winding::tells_outside`.

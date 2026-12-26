@@ -48,15 +48,14 @@ pub(super) fn seed_vcarve(c: &Carried) -> OpParams {
 
 /// The outline of a whole source at the section height `z` (#9097). The
 /// carve is inside it, so a part with an engraving in it is refused by
-/// name, never carved on its land. #9200: a body with material under `z` must
-/// tell its outside, or that engraving is not seen.
+/// name, never carved on its land. That a body tells its outside (#9200) is
+/// judged before, in `stock::check`: it reads Bottom from the document.
 ///
 /// # Errors
 /// The section's own refusals, and a source that is not a carving shape.
 pub(super) fn whole_outline(material: &Material, z: f64) -> Result<Region, GenError> {
     let outline = section(&material.facets, &material.bodies, z)?;
     machining2d::carving_shape(&material.facets, &outline, z)?;
-    winding::tells_outside(&material.facets, &material.bodies, |t| t.a.z.min(t.b.z).min(t.c.z) < z)?;
     Ok(outline)
 }
 
