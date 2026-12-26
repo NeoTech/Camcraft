@@ -39,6 +39,12 @@ fn catalog_tool(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
 }
 
+/// The 6 mm mill of the cuts ahead: 30 mm of flute and a shank as thin as the
+/// cutter, so that its own stack stays clear of the 20 mm deep walls (#9000).
+fn long_mill() -> Tool {
+    Tool { flute_len: 30.0, shank_d: 6.0, shank_len: 30.0, ..catalog_tool("EM-0600-4FL") }
+}
+
 /// A channel along Y at `x`, from Y 0 out over the edge at Y 20, down to Z 10.
 fn slot(x: f64, width: f64) -> OpParams {
     OpParams::Slot {
@@ -136,8 +142,8 @@ fn run(job: &Job) -> (Vec<Warning>, usize, Result<(), String>) {
     let stock = StockShape::Box { dx: job.dx, dy: 40.0, dz: 30.0 };
     history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
     let shaped = Tool { diameter: job.cutter, flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("DR-0600") };
-    let mill = if job.cutter > 6.0 { "EM-1200-2FL" } else { "EM-0600-4FL" };
-    for (name, tool) in [("Mill", catalog_tool(mill)), ("Drill", shaped)] {
+    let mill = if job.cutter > 6.0 { catalog_tool("EM-1200-2FL") } else { long_mill() };
+    for (name, tool) in [("Mill", mill), ("Drill", shaped)] {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     let half = job.dx / 2.0;
@@ -241,7 +247,7 @@ fn a_low_hop_of_another_kind_over_the_cut_wall_posts() {
     let stock = StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
     history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
     let (shank_d, shank_len, holder_d) = HOLDER;
-    let mill = catalog_tool("EM-0600-4FL");
+    let mill = long_mill();
     let short = Tool { flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..mill.clone() };
     for (name, tool) in [("Mill", mill), ("Short", short)] {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
@@ -280,7 +286,7 @@ fn carried(first: f64, declared: Option<f64>, ahead: &[(&str, f64, f64)], y: f64
     }
     let (shank_d, shank_len, holder_d) = HOLDER;
     let shaped = Tool { diameter: 6.0, flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("DR-0600") };
-    for (name, tool) in [("Mill", catalog_tool("EM-0600-4FL")), ("Drill", shaped)] {
+    for (name, tool) in [("Mill", long_mill()), ("Drill", shaped)] {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0))));
