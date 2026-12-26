@@ -25,7 +25,9 @@
 //!   carry can start on an unedited copy, and the simulation can carry the stock
 //!   of an earlier setup past that copy. The copy can be old and taller, so the
 //!   blocks are compared with that earlier stock too. A block that the user
-//!   stated ends the walk: the later setups are judged on that block.
+//!   stated ends the walk when it differs from the block of the setup directly
+//!   before it: the later setups are judged on it. The simulation goes past the
+//!   same block stated again, so that one is compared as a middle block.
 //! - **The document is read, not a cached path.** A block that is made larger
 //!   after the path was made holds the post too, and no stamp is necessary.
 //!
@@ -90,10 +92,15 @@ fn lost(world: &World, origin: &str, mid: &str, user: &str) -> Option<String> {
         Ok(Some(what)) => format!("declares a stock that {what}"),
         Err(why) => format!("declares a stock that cannot be compared with it ({why})"),
     };
+    let repair = if setup_stock::effective(world, mid) == Some(StockSource::Own) {
+        format!("let '{mid}' take what the setup before it leaves behind")
+    } else {
+        format!("set the stock of '{mid}' to the stock that it takes")
+    };
     Some(format!(
         "setup '{user}' takes the stock of setup '{origin}' through setup '{mid}', and setup '{mid}' {what} - \
          that material is not carried into '{user}', so a move there can go into material that no check sees: \
-         set the stock of '{mid}' to the stock that it takes, or set the stock of '{origin}' to the full block"
+         {repair}, or set the stock of '{origin}' to the full block"
     ))
 }
 

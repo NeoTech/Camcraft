@@ -16,7 +16,10 @@ had no finding, and the post went out.
 
 - The walk goes back from cut to cut, as the simulation does, and asks
   `route::carries_past` if a copy is passed. It ends at a block that the user
-  stated: the paths of the later setups are judged on that block (measured).
+  stated and that differs from the block of the setup directly before it: the
+  paths of the later setups are judged on that block (measured).
+- The simulation goes past a stated block that is the same as an old copy
+  directly before it. That block is compared as the block of a middle setup.
 - With no cut before the copy, or with a cut in the setup of the copy, the paths
   are judged on the copy. Nothing is held then.
 - The two lists of cuts of #9101 are read (all, and those at their own place).

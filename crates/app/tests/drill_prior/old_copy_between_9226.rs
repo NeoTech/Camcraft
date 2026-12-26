@@ -8,9 +8,10 @@
 //! Gate map (#9226): covers app::setup_stock_between, app::posting (the gate).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::SetSetupStockSource;
+use camcraft_app::commands::{CreatePatternFolder, SetPatternInstanceEnabled, SetSetupStockSource};
 use camcraft_app::operation::{SrcRef, carried_problems};
 use camcraft_app::posting;
+use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::setup_stock::StockSource;
 
 use super::declared_between_9140::takes;
@@ -102,6 +103,45 @@ fn a_cut_in_the_middle_setup_does_not_hide_the_block() {
     takes(&mut d, "Setup4", "Setup3");
     d.add("Disc", "Short", SrcRef::Stock, disc(28.0));
     held("a cut in Setup3", &d, "Setup1", "Setup3");
+}
+
+/// The simulation also goes past a block that the user stated, when it is the
+/// same as the old copy directly before it.
+#[test]
+fn the_block_of_the_old_copy_stated_again_holds_the_post() {
+    let mut d = old_copy(30.0, 10.0);
+    cut_in(&mut d, "Setup1");
+    takes(&mut d, "Setup3", "Setup2");
+    own(&mut d, "Setup3");
+    d.declare(block(100.0, 30.0));
+    takes(&mut d, "Setup4", "Setup3");
+    d.add("Disc", "Short", SrcRef::Stock, disc(28.0));
+    let (hit, warns, _) = d.verdict();
+    assert!(!hit && warns.is_empty(), "no path check sees the block: {warns:?}");
+    held("the same block stated again", &d, "Setup1", "Setup3");
+    let line = carried_problems(&d.world).remove(0);
+    assert!(line.contains("let 'Setup3' take what the setup before it leaves behind"), "{line}");
+}
+
+/// #9101: a member of a folder with copy 1 off does not cut at its own place, so
+/// there are two lists of cuts, and each is read. Such a member is the only cut
+/// in Setup1, or it is in the setup of the copy.
+#[test]
+fn a_member_with_copy_1_off_does_not_hide_the_block() {
+    for (cuts, off) in [(&["Setup1"][..], "InSetup1"), (&["Setup1", "Setup2"], "InSetup2")] {
+        let mut d = old_copy(30.0, 10.0);
+        for setup in cuts {
+            cut_in(&mut d, setup);
+        }
+        let w = &d.world;
+        let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+        let folder = CreatePatternFolder::new(w, &row, PatternOrder::ByTool, &[off.to_owned()]).expect("folder");
+        let key = folder.name().to_owned();
+        d.history.execute(w, folder);
+        d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, 1, false).expect("copy 1"));
+        rest_of_it(&mut d, Some(30.0), 28.0);
+        held(&format!("copy 1 of {off} off"), &d, "Setup1", "Setup3");
+    }
 }
 
 /// Nothing is lost when no setup declares more than the real stock.
