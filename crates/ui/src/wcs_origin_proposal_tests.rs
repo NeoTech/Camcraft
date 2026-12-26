@@ -268,3 +268,49 @@ fn a_zero_that_went_with_a_proposal_says_the_fixed_heights_in_that_frame() {
     st.follow_the_document();
     assert!(st.status.contains("G54 moved") && st.status.contains("1 fixed height keeps its place in the part"), "{}", *st.status);
 }
+
+/// #9215 with #8281: a click on a marker in the view is a command round another
+/// one in the queue. The command before it in the batch changes the parts, and
+/// the proposed block goes to them after that command, or in it (a move). The
+/// origin is named one time, from before the batch to after it, and the click
+/// is one undo step: its undo puts back the origin that the click found.
+#[test]
+fn a_picked_zero_in_a_batch_names_the_origin_once_and_is_one_undo_step() {
+    const NE: usize = 2;
+    let mut bad = Vec::new();
+    for (what, two, found, step) in [
+        ("an undo of an import", true, 0.0, CommandKind::Undo),
+        ("a delete", true, 0.0, CommandKind::DeleteByName("b".into())),
+        ("a move", false, 25.0, CommandKind::MoveModel { name: "a".into(), pos: [25.0, 0.0, 0.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 }),
+    ] {
+        let mut st = proposed();
+        if two {
+            second_part(&mut st);
+            st.drain_actions();
+            st.sync_setup_ui();
+        }
+        let from = origin(&st, None);
+        st.viewport_rect = ([0.0, 0.0], [800.0, 600.0]);
+        st.wcs_ui.pick_anchor = true;
+        let uv = interact::project_uv(&st.cam.mvp(800.0 / 600.0), interact::anchor_points(&st)[NE].0).expect("in the view");
+        st.pending.push_back(step);
+        assert!(crate::wcs_circle_pick::take_click(&mut st, [uv[0] * 800.0, uv[1] * 600.0]));
+        assert!(matches!(st.pending.back(), Some(CommandKind::PickedZero { .. })), "{what}: the click is in the queue");
+        st.drain_actions();
+        st.sync_setup_ui();
+        let (to, b) = (origin(&st, None), model::stock_world_aabb_for(&st.world, None).expect("the block"));
+        let steps = st.history.done_len();
+        let placed = near(to, [b.max.x, b.max.y, b.max.z]) && !near(to, from);
+        let told = st.status.matches("G54 moved").count();
+        let whole = st.status.contains(&words(from, to)) && st.origin_notice.text() == words(from, to);
+        let status = st.status.to_string();
+        run(&mut st, CommandKind::Undo);
+        let back = st.history.done_len() + 1 == steps && near(origin(&st, None), [from[0] + found, from[1], from[2]]);
+        run(&mut st, CommandKind::Redo);
+        let again = st.history.done_len() == steps && near(origin(&st, None), to);
+        if !(placed && told == 1 && whole && back && again) {
+            bad.push(format!("{what}: placed={placed} told={told} whole={whole} undo={back} redo={again} {from:?} -> {to:?}: {status}"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
