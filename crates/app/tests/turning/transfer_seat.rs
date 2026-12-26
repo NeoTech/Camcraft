@@ -13,12 +13,14 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::accessory::{Accessory, JawChuck};
-use camcraft_app::commands::{AccessoryPlacement, ConfirmHang, CreateOperation, GenerateOperation, History, InsertAccessory, SetAccessory};
+use camcraft_app::commands::{AccessoryPlacement, ConfirmHang, CreateOperation, GenerateOperation, History, InsertAccessory, SetAccessory, SetStock};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
+use camcraft_app::geometry::Point3;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::seat_check::{self, Finding, Level};
+use camcraft_app::stock::StockShape;
 
 use super::turning_transfer::{add_tool, sub_lathe};
 use super::turning_transfer_carry::{carry_world, face_in_sub, hand_over, sub_chuck, transfer};
@@ -100,6 +102,42 @@ fn a_piece_that_stage_1_worked_waits_for_the_users_look_at_the_machine() {
     let after = holds(&world);
     assert_eq!(after.len(), 1, "{after:?}");
     assert!(after[0].hang.is_none() && after[0].text().contains("inside that"), "{}", after[0].text());
+}
+
+/// A 16 mm bar that stage 1 turns to 12 mm where the chuck grips (Sub z 10 to 30 is Main z 28
+/// down to 8). A chuck that is still set to the bar does not touch the piece: 2 mm on each side.
+#[test]
+fn a_bar_turned_smaller_ahead_of_the_transfer_is_held_at_the_diameter_of_the_bar() {
+    let (world, mut h) = carry_world(true, sub_lathe());
+    let bar = StockShape::Cylinder { diameter: 16.0, height: 44.0 };
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, bar, at).expect("the 16 mm bar"));
+    let rough = OpParams::ProfileRough {
+        tolerance: 0.05,
+        clearance_z: Height::fixed(40.0),
+        top_z: Height::fixed(28.0),
+        bottom_z: Height::fixed(4.0),
+        stepdown: 0.8,
+        stock_to_leave: 0.0,
+        feed: 150.0,
+        plunge_feed: 80.0,
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "R0", "TN-1600-0R8", SrcRef::Entity("part".into()), rough).expect("R0"));
+    h.execute(&world, GenerateOperation::new(&world, "R0").expect("R0 generates"));
+    hand_over(&world, &mut h, transfer());
+    face_in_sub(&world, &mut h).expect("F1 generates in Sub");
+    // Closed on the turned 12 mm: the piece is known to a cell only, so the user looks.
+    let turned = holds(&world);
+    assert_eq!(turned.len(), 1, "{turned:?}");
+    assert!(turned[0].by_eye() && turned[0].text().contains("one grid cell"), "{}", turned[0].text());
+    // Closed on the bar as it came: the post is held and no word of the user lifts it.
+    grip(&world, &mut h, 16.0);
+    let bar = holds(&world);
+    assert_eq!(bar.len(), 1, "{bar:?}");
+    assert!(bar[0].hang.is_none() && bar[0].text().contains("inside that"), "{}", bar[0].text());
+    let gate = camcraft_app::posting::verification_gate(&world);
+    assert!(gate.iter().any(|p| p.contains("16.000") && p.contains("inside that")), "{gate:?}");
 }
 
 #[test]
