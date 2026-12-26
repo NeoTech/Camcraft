@@ -837,4 +837,9 @@ stock heights in the second stage (the parted face is known exactly).
 **Kept strict:** a constant-surface-speed operation is judged by its rpm, as the machine's own
 limit does. Some posts could clamp it, but the gate cannot know that for each post.
 
+**With #9143 and #9073 (merge of `main`):** the chain of the rest goes past a setup that cuts
+nothing, but a transfer in the program is a step with or without its own cut, so the chain ends at
+its hand-over. The path behind a hand-over has no note about a taller stated block: no cut ahead
+of the hand-over counts as air there.
+
 **Pinned by** `crates/app/tests/turning/transfer_limits.rs`.

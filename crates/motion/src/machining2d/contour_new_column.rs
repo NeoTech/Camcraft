@@ -15,6 +15,7 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::helix_turns;
 
+use super::contour_arc_lane::stock_ceiling;
 use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_bore::BoreStep;
 use super::contour_entry::Engage;
@@ -80,7 +81,7 @@ fn link_planes(b: &PathBuilder, eng: &Engage, s: &BoreStep, lvl: &Lvl, o: &Orbit
     helix_about(&mut trial, d, o.center, o.from, s.z, o.turns, p.feed, !p.links.approach.helix_cw);
     let mut opened = Opened::default();
     opened.read(trial.moves());
-    let mut planes = stock_planes(&opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &[&[d, s.e2]], s.z);
+    let mut planes = stock_planes(&opened, stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &[&[d, s.e2]], s.z);
     planes.pop();
     planes
 }

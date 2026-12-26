@@ -129,3 +129,21 @@ fn an_unload_transfer_does_not_refuse_a_new_operation_in_a_setup_ahead_of_it() {
         assert!(said.contains("the transfer 'T2' states unload"), "{behind}: {said}");
     }
 }
+
+#[test]
+fn the_rest_of_stage_two_starts_from_the_hand_over() {
+    // #9143 lets the chain of the rest go past a setup that cuts nothing. A transfer is a step of
+    // the program, so the chain of F1 ends at the hand-over and reads its piece.
+    let read = |t: TransferOp| {
+        let (world, mut h) = carry_world(true, sub_lathe());
+        hand_over(&world, &mut h, t);
+        face_in_sub(&world, &mut h).expect("F1 generates in Sub");
+        camcraft_app::rest::carried_digest(&world, "F1", Some("Sub"))
+    };
+    let piece = read(transfer());
+    assert!(piece.is_some(), "the chain of F1 has no hand-over");
+    assert_eq!(piece, read(transfer()), "one document has one digest");
+    // The piece is 1 mm longer when the parting plane is 1 mm lower.
+    let longer = PartOffCut { bottom_z: Height::fixed(PLANE - 1.0), ..cut() };
+    assert_ne!(piece, read(TransferOp { part_off: Some(longer), ..transfer() }));
+}
