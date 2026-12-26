@@ -30,6 +30,9 @@ const HARMLESS: &[&str] = &[
     "~ has a flute length of # mm; this operation cuts # mm below the stock top; above the flutes, the shank or the holder goes into the cut and can rub or collide - use a tool with a flute length of at least # mm, or cut less deep",
     // Where the first level of a Face stands when no Top Z is set.
     "facing staged from the stock top by the stepdown: no Top Z was set, so the stock top is the first level's top",
+    // One more row for the picked exit point (#8124): the exit is reached, the
+    // rows stand closer than typed, and Passes shows both stepovers.
+    "stepover for the exit point: typed # [mm|in], used # [mm|in] - # rows end on the other side, # rows end on the exit point's side",
     // The levels, the bands and the sides of a rotary cut.
     "Rotary [Flow|Guided|Parallel|Contour]: radial stepdown # mm from the stock's # mm radius - # levels[|, held outside radii @ mm], the last one the part at its stock to leave",
     "Rotary [Flow|Guided|Parallel|Contour]: level # of # ([outside # mm|the part at # mm]) skipped # air moves (outside the stock, or the level above's own)",
@@ -178,6 +181,7 @@ mod tests {
         "adaptive: wall corners rounded at R2.50 to keep the load - up to 0.00 mm corner scallop (worst at (-5.30, -5.30)) left for the finishing pass",
         "EM-1000-4FL has a flute length of 22.000 mm; this operation cuts 27.000 mm below the stock top; above the flutes, the shank or the holder goes into the cut and can rub or collide - use a tool with a flute length of at least 27.000 mm, or cut less deep",
         "facing staged from the stock top by the stepdown: no Top Z was set, so the stock top is the first level's top",
+        "stepover for the exit point: typed 3.000 mm, used 2.800 mm - 20 rows end on the other side, 21 rows end on the exit point's side",
         "Rotary Parallel: radial stepdown 2.000 mm from the stock's 25.000 mm radius - 3 levels, held outside radii 23.000, 21.000 mm, the last one the part at its stock to leave",
         "Rotary Flow: level 2 of 3 (outside 21.000 mm) skipped 0 air moves (outside the stock, or the level above's own)",
         "Rotary Flow: band 1 spans 40.000 mm developed at R 20.000 mm; one continuous spiral of 12 revolutions at a 3.333 mm stepover, no whole-turn alignment, closed by a ring on each edge",

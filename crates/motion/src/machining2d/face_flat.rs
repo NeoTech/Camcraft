@@ -11,6 +11,7 @@ use super::face_holes;
 use super::gen_error::GenError;
 use super::pocket::MIN_STEP;
 use crate::geo2d::Region;
+use crate::path_picks::PathPicks;
 
 /// The material that the flat of the tool does not reach at Cut Z.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -25,10 +26,10 @@ pub struct FlatRest {
 
 /// Reads the rows of [`super::face_over`] with the flat `width` (what the
 /// tool cuts at Cut Z in one row, `Tool::face_width`) in place of the
-/// diameter. `solid` is the outline that the face got. The picks and the
-/// lead-in do not matter: they move no row. A tool as wide at its tip as its
+/// diameter. `solid` is the outline that the face got, and `picks` its picks:
+/// an exit can take one more row (#8124). The lead-in moves no row. A tool as wide at its tip as its
 /// diameter leaves nothing here: `face` states what such a tool leaves.
-pub fn face_flat_rest(region: &Region, p: &FaceParams, solid: Option<&Region>, width: f64) -> Result<FlatRest, GenError> {
+pub fn face_flat_rest(region: &Region, p: &FaceParams, solid: Option<&Region>, width: f64, picks: &PathPicks) -> Result<FlatRest, GenError> {
     p.validate()?;
     let d = p.tool_diameter;
     let Some((lo, hi)) = region.bounds() else {
@@ -38,7 +39,7 @@ pub fn face_flat_rest(region: &Region, p: &FaceParams, solid: Option<&Region>, w
         return Ok(FlatRest::default());
     }
     let (r, half) = (d * 0.5, width.max(0.0) * 0.5); // `max` reads a NaN as 0: no flat
-    let ys = super::face_rows::face_rows(lo.y, hi.y, p)?;
+    let ys = super::face_rows::picked_rows((lo, hi), p, picks)?;
     let (Some(first), Some(last)) = (ys.first(), ys.last()) else {
         return Ok(FlatRest::default());
     };
@@ -98,7 +99,7 @@ mod tests {
             (30.0, [1.0, 1.0], 8.0, [0.0, 0.0]),  // both edges free
             (30.0, [0.0, 0.0], 10.0, [0.0, 0.0]), // a square mill
         ] {
-            let got = face_flat_rest(&strip(wide), &p(over), None, width).expect("rest");
+            let got = face_flat_rest(&strip(wide), &p(over), None, width, &PathPicks::default()).expect("rest");
             assert!(got.edges.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-9), "{wide} {over:?} {width}: {got:?}");
             assert_eq!(got.holes, None);
         }
@@ -113,10 +114,10 @@ mod tests {
         }])
         .expect("region");
         // The rows stop tangent to the hole, and the flat 1 mm before it.
-        let rest = face_flat_rest(&region, &p([1.0; 2]), None, 8.0).expect("rest");
+        let rest = face_flat_rest(&region, &p([1.0; 2]), None, 8.0, &PathPicks::default()).expect("rest");
         assert!(rest.holes.is_some_and(|a| a >= 40.0 - 1e-6), "two sides of 20 x 1 mm at least: {rest:?}");
-        assert_eq!(face_flat_rest(&region, &p([0.0; 2]), None, 10.0).expect("rest"), FlatRest::default(), "a square mill");
+        assert_eq!(face_flat_rest(&region, &p([0.0; 2]), None, 10.0, &PathPicks::default()).expect("rest"), FlatRest::default(), "a square mill");
         let through = FaceParams { holes: FaceHoles::Through, ..p([1.0; 2]) };
-        assert_eq!(face_flat_rest(&region, &through, None, 8.0).expect("rest").holes, None, "no hole is bridged");
+        assert_eq!(face_flat_rest(&region, &through, None, 8.0, &PathPicks::default()).expect("rest").holes, None, "no hole is bridged");
     }
 }

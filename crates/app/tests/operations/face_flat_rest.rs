@@ -12,9 +12,11 @@
 use super::face_stepover::{FACE_MILL, face, indexable_job, mill};
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, FaceToSize, FaceToSizeSpec, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::path_picks::{PathPick, PathPicks};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, ToolKind};
@@ -98,10 +100,16 @@ fn plate() -> Mesh {
 
 /// The plate faced to its top with `tool`, 4 mm deep in one level.
 fn plate_faced(tool: Tool, step: f64) -> Toolpath {
+    plate_picked(tool, step, PathPicks::default())
+}
+
+/// [`plate_faced`] under the start and exit picks `ends`.
+fn plate_picked(tool: Tool, step: f64, ends: PathPicks) -> Toolpath {
     let (world, mut h) = indexable_job(FACE_MILL[0], FACE_MILL[1], 40.0, 4.0, Some(plate()));
     h.execute(&world, AddTool::new(&world, "C", tool).expect("tool"));
     let mut p = face(Some(step));
-    if let OpParams::Face { cut_z, top_z, stepdown, .. } = &mut p {
+    if let OpParams::Face { cut_z, top_z, stepdown, picks, .. } = &mut p {
+        *picks = ends.into();
         (*cut_z, *top_z, *stepdown) = (Height::fixed(16.0), Some(Height::fixed(20.0)), Some(4.0));
     }
     h.execute(&world, CreateOperation::new(&world, "G", "C", SrcRef::Entity("wall".into()), p).expect("create"));
@@ -124,6 +132,19 @@ fn a_tool_with_a_narrow_flat_says_the_strip_it_leaves_beside_a_bridged_hole() {
         assert!(says(&path, why), "{why}: {:?}", path.lost);
     }
     assert!(!plate_faced(mill("EM-1000-4FL"), 5.0).lost_coverage(), "a square end mill is tangent to this hole");
+}
+
+/// #8124: 20 rows at 8 mm end on the start's side, so an exit across takes 21
+/// at 7.6 mm. The strip beside the hole is the one of the rows that are cut.
+#[test]
+fn the_strip_beside_a_hole_is_read_on_the_rows_that_the_exit_point_made() {
+    let at = |x, y| vec![PathPick::xy(Point2::new(x, y))];
+    let ends = PathPicks { start: at(-99.0, -79.0), exit: at(99.0, 79.0), tabs: Vec::new() };
+    let tool = || bull(10.0, 1.0);
+    let picked = plate_picked(tool(), 8.0, ends);
+    assert!(picked.notes.iter().any(|n| n.contains("typed 8.000 mm, used 7.600 mm")), "{:?}", picked.notes);
+    assert_eq!(picked.lost, plate_faced(tool(), 7.6).lost, "the used rows");
+    assert_ne!(picked.lost, plate_faced(tool(), 8.0).lost, "not the typed ones");
 }
 
 #[test]

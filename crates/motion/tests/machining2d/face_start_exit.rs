@@ -1,14 +1,15 @@
 //! #3326: the Face raster reads the start and exit picks - the start pick's
 //! nearest corner sets the first row and the step direction, the exit pick
-//! names the side where the last row ends (refused by name when the row
-//! count cannot reach it), the rows themselves never change, and no pick
-//! is `face_over_kept` to the byte.
+//! names the side where the last row ends, and no pick is `face_over_kept`
+//! to the byte. #8124 (`face_exit_stepover`): an exit that the row count
+//! cannot reach takes one more row.
 //!
 //! Gate map (#3326): covers camcraft_motion::machining2d (face, face_raster).
 
 use camcraft_motion::cl::{text::to_text, MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::machining2d::{face_over, face_picked, FaceHoles, FaceKeep, FaceParams, GenError};
+use camcraft_motion::units::Unit;
 use camcraft_motion::path_picks::{PathPick, PathPicks};
 
 const CUT_Z: f64 = -2.0;
@@ -54,7 +55,7 @@ fn picks(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> PathPicks {
 }
 
 fn run(region: &Region, p: &FaceParams, k: &PathPicks) -> Result<Toolpath, GenError> {
-    face_picked(region, p, 0.0, None, None, k)
+    face_picked(region, p, 0.0, None, None, k, Unit::Millimeters)
 }
 
 /// Where the first plunge lands.
@@ -173,17 +174,6 @@ fn an_exit_on_the_side_the_last_row_reaches_is_taken() {
 }
 
 #[test]
-fn an_exit_the_row_count_cannot_reach_is_refused_by_name() {
-    let start = Some((-19.0, -9.5));
-    for (stepover, exit, rows) in [(3.0, (19.0, 9.5), "6 rows"), (3.5, (-19.0, 9.5), "5 rows")] {
-        let why = refusal(run(&plate(), &p(stepover), &picks(start, Some(exit))));
-        assert!(why.contains("exit point"), "names the pick: {why}");
-        assert!(why.contains(rows), "names the row count: {why}");
-        assert!(why.contains("start"), "names the start corner as the cause: {why}");
-    }
-}
-
-#[test]
 fn an_exit_alone_ends_the_last_row_at_its_corner() {
     for stepover in [3.0, 3.5] {
         for (exit, out) in [
@@ -256,7 +246,7 @@ fn the_holes_bound_the_same_row_pieces_from_every_corner() {
 
 #[test]
 fn the_lead_runs_on_along_the_picked_first_row() {
-    let t = face_picked(&plate(), &p(3.0), 5.0, None, None, &picks(Some((19.0, 9.5)), None)).expect("led");
+    let t = face_picked(&plate(), &p(3.0), 5.0, None, None, &picks(Some((19.0, 9.5)), None), Unit::Millimeters).expect("led");
     assert_eq!(entry(&t), (28.0, 7.0), "the entry stands the lead farther out, on the first row");
 }
 
@@ -274,7 +264,7 @@ fn a_pick_no_planner_can_read_is_refused() {
 fn kept(ko: &Region, k: &PathPicks) -> Result<Toolpath, GenError> {
     let at = |_z: f64| Ok(ko.clone());
     let keep = FaceKeep { names: "Clamp".to_owned(), at: &at };
-    face_picked(&plate(), &p(3.0), 0.0, None, Some(&keep), k)
+    face_picked(&plate(), &p(3.0), 0.0, None, Some(&keep), k, Unit::Millimeters)
 }
 
 /// #3326 review: the picks are judged on the rows that are cut. A keep-out

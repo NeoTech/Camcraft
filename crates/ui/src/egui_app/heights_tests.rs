@@ -94,6 +94,8 @@ fn combos_showing(h: &Harness<'static, State>, text: &str) -> usize {
 mod heights_floor_stock_tests;
 #[path = "face_hint_tests.rs"]
 mod face_hint_tests;
+#[path = "face_exit_stepover_tests.rs"]
+mod face_exit_stepover_tests;
 
 #[test]
 fn a_selection_height_echoes_the_z_of_the_ops_own_source() {

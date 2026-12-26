@@ -134,7 +134,11 @@ Face cuts from the stock top down to the top of the part, in steps.
 On the **Geometry** tab the Start point and the Exit point groups each have a
 **Pick** button: a click on the part or the stock writes the point, and the
 generator snaps it to a corner of the face. The pick is armed on that tab
-only.
+only. The last row ends on the side nearest the Exit point. When the number
+of rows ends it on the other side, Face cuts one more row at a smaller, even
+stepover. After **Generate**, the **Passes** tab and the note of the path give
+the typed and the used stepover. A face of one row cannot do this, so CamCraft
+refuses that Exit point by name.
 Choose it over a pocket when the area to clear is the whole stock top, not
 a region inside the part.
 

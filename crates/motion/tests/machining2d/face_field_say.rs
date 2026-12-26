@@ -118,7 +118,7 @@ fn stated_automatic_corners_match_the_unpicked_raster() {
             tabs: Vec::new(),
         };
         let auto = face(&region, &p).expect("automatic path");
-        let got = face_picked(&region, &p, 0.0, None, None, &stated).expect("stated path");
+        let got = face_picked(&region, &p, 0.0, None, None, &stated, camcraft_motion::units::Unit::Millimeters).expect("stated path");
         assert_eq!(auto, got, "stepover {stepover} climb {climb}");
     }
 }
