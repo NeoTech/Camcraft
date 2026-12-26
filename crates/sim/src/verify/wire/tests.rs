@@ -31,7 +31,7 @@ fn path(h: f64, start: Point2) -> Toolpath {
 }
 
 fn sections(part: &Region, stock: Option<&Region>) -> Vec<WireSection> {
-    [0.001, 6.0, 11.999].iter().map(|&z| WireSection { z, part: part.clone(), stock: stock.cloned(), stock_cut: false }).collect()
+    [0.001, 6.0, 11.999].iter().map(|&z| WireSection { z, part: part.clone(), stock: stock.cloned(), material: None }).collect()
 }
 
 fn run(side: CutSide, tp: &Toolpath, start: Option<Point2>, part: &Region, stock: Option<&Region>) -> WireVerdict {
@@ -315,7 +315,7 @@ fn empty_remaining_stock_refuses_closed_cuts_and_keeps_burnout_findings() {
     .expect("loop")])
     .expect("region");
     let cut_sections = |stock: &Region| {
-        [0.001, 6.0, 11.999].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), stock_cut: true }).collect::<Vec<_>>()
+        [0.001, 6.0, 11.999].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), material: Some(stock.clone()) }).collect::<Vec<_>>()
     };
     let start_punch = Point2::new(-10.0, 0.0);
     let punch_path = path(5.0 + K, start_punch);

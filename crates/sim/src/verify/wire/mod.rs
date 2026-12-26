@@ -75,6 +75,7 @@
 //! manual or CAM product behaviour was consulted.
 
 mod arcs;
+mod cut_sections;
 mod dist;
 mod finding;
 mod kerf;
@@ -85,6 +86,8 @@ mod undercut;
 mod arc_tests;
 #[cfg(test)]
 mod depth_tests;
+#[cfg(test)]
+mod hold_split_tests;
 #[cfg(test)]
 mod hold_tests;
 #[cfg(test)]
@@ -100,8 +103,9 @@ use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
 pub use arcs::ARC_SAG;
+pub use cut_sections::{cut_sections, cut_stock, PriorCut};
 pub use finding::{slugs_said, WireFinding, WireUnder};
-pub use slug::{cut_sections, cut_stock, PriorCut, Slug};
+pub use slug::Slug;
 
 use kerf::{polyline, Wire};
 use passes::Pass;
@@ -158,9 +162,9 @@ pub struct WireSection {
     pub z: f64,
     pub part: Region,
     pub stock: Option<Region>,
-    /// True when an earlier wire cut removed material here (#8510);
-    /// untouched stock keeps `part.union(stock)` for taller parts.
-    pub stock_cut: bool,
+    /// Remaining material after earlier cuts are subtracted from
+    /// `part.union(stock)` (#8510); `None` uses `part.union(stock)`.
+    pub material: Option<Region>,
 }
 
 /// One wire cut to judge.

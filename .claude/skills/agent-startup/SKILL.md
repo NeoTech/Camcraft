@@ -35,7 +35,7 @@ the leases, and the brief gives them the rest.
 3. **Find the others.** Who runs on this machine, and who is the maintainer
    session:
    `coor who --live` (each agent with an open stream) · `ListAgents` (local
-   sessions; never start a second coordinator) · `git worktree list` (the
+   sessions; never start a second coordinator; with the coordinator group, never a second one of your account) · `git worktree list` (the
    tasks that have a tree) · `coor lease list` (who holds what) ·
    `gh issue view 681 --comments` (the newest `Sessions:` comment of the
    account `NeoTech` has the agent ids of the maintainer session and of the
@@ -109,12 +109,16 @@ the leases, and the brief gives them the rest.
       --label conflicts` and the same with `--label needs-rework`.
    b. `gh issue list --state open --search "main is red in:title"`: with
       **Red main hold**, only its fix merges.
-   c. The next review or audit from the list, when your role and your level
+   c. An open `P1` issue that nobody works: **Pick** among `P1` issues, when
+      your role and your level of step 5 allow it (maintainer decision,
+      #8421, 2026-12-23).
+   d. The next review or audit from the list, when your role and your level
       of step 5 allow it (**Audit order**; `coor` skill, "Take the next
       review or audit yourself"). Do not wait for an order.
-   d. Only then a new issue: **Pick** by priority, then age, inside **Two
-      lanes, two issues each**. Take no work above your level of step 5.
-   e. The lease, then the claim (`coor lease take N`, then **Claim before
+   e. Only then any other new issue: **Pick** by priority, then age, inside
+      **Two lanes, two issues each**. Take no work above your level of step
+      5.
+   f. The lease, then the claim (`coor lease take N`, then **Claim before
       any code**; `issue-claims` skill for a claim that has comments). The
       main session takes the lease for the coordinator's `LEASE` line.
 9. **Make the worktree and the branch.** From the main checkout, these two
@@ -122,10 +126,16 @@ the leases, and the brief gives them the rest.
    or tree**): `git fetch origin && git worktree add --no-track -b
    issue/N-<slug> .claude/worktrees/issue-N origin/main`. Work only in that
    tree. A sub-PR of a side branch starts from `origin/side/<name>`.
-10. **Report one STATUS line.** `coor send "STATUS: can take <level> | host
-    <host label> | builds <n>/<limit> | budget <ok|low|n/a>"`
-    (`self-assess-compute`, section 4). A subagent gives the line to its
-    caller. No load, core count, path or hostname in the line.
+10. **Report one STATUS line.** `coor send --to <coordinator> "STATUS: can
+    take <level> | host <host label> | builds <n>/<limit> | budget
+    <ok|low|n/a>"` (`self-assess-compute`, section 4). `<coordinator>` is
+    the agent id of the coordinator of the newest `Sessions:` comment on
+    #681; if there is none, the main session of the agent's account. The
+    line goes to the coordinator, not to all agents: to `all` goes only
+    what many agents must act on (`HOLD`, `GO`, `FREEZE`, a red or green
+    main, a rule or host change, `COUNCIL` lines), and what `AGENTS.md`
+    sends to `all`. A subagent gives the line to its caller. No load,
+    core count, path or hostname in the line.
 11. **Keep the heartbeat.** At each tick (the 60-minute nudge of the main
     session, the coordinator's stall check, each wake of a monitor):
     - measure again (step 5) and send `STATUS` only if the level changed;
@@ -139,8 +149,8 @@ the leases, and the brief gives them the rest.
       first**); the main session lists the open `ASK:` comments;
     - release what you stopped: the lease, the review slot, the build slot,
       the claim (**Giving up without a fix**);
-    - when you are free, do step 8 again in its order, 8c before a new
-      issue.
+    - when you are free, do step 8 again in its order: an open `P1` issue
+      (8c) and the review list (8d) come before any other new issue.
     Stay quiet when nothing changed. An event for or from a different agent
     is not your task. Do not ask again, do not recap, do not repeat a
     `STATUS` with the same level.
@@ -238,7 +248,7 @@ the answer. Continue with other work. Do not ask again.
 |---|---|
 | Maintainer session (main session of `NeoTech`) | All steps but step 7, and the session roster (section 2); then `start-orchestrator`, and the `Sessions:` comment on #681 when an id changed |
 | Coordinator | Its brief and `.claude/agents/coordinator.md`; steps 1, 3, 5, 8; no monitor; `LEASE` lines to the main session |
-| Worker | The issue and the effort of its brief; `work-issue`; steps 1, 5, 8a, 8e, 9, 10; no `coor` command. A worker that is a session with `coor` does all steps |
+| Worker | The issue and the effort of its brief; `work-issue`; steps 1, 5, 8a, 8f, 9, 10; no `coor` command. A worker that is a session with `coor` does all steps |
 | Context scout | The question; reads only; no build, no GitHub write, no step 8 or 9 |
 | Reviewer | One PR and its full head, no verdict in the brief; a review slot before it posts; its own worktree; the `Agent:` line |
 | Second session | All eleven steps, with its own settings folder; the setup record of step 4 decides its tasks. Without a setup record: step 7 |

@@ -182,10 +182,16 @@ its diameter. A bull-nose clears its flat, the diameter less two corner
 radii: a 10 mm bull-nose with a 1 mm corner radius takes at most 8 mm. An
 indexable face mill clears its cutting diameter at the tip (DC) less two
 nose radii, not the wider diameter at the top of its cut: a 45 degree mill
-with DC 50 and a 0.8 mm nose takes at most 48.4 mm. Beside a wall, such a
-mill leaves a band that it cannot reach, and the operation says so. A
+with DC 50 and a 0.8 mm nose takes at most 48.4 mm. A
 new Face starts at 3 mm for each tool, so set a smaller stepover for a
 2 mm end mill. A face that takes only one row reads no stepover.
+
+**What the flat does not reach.** A bull-nose or a mill with a lead angle
+leaves material above Cut Z where its flat does not reach: along a wall,
+along the edges of a face wider than the flat that takes one row, and
+beside a bridged hole. The operation then reads incomplete, and its note
+gives the size: the width of a band, the height and the width of a corner
+ridge, or the area beside the holes. A flat end mill leaves no such ridge.
 
 **Common refusals:** "stepover ... mm leaves bands the tool cannot reach
 (at most ... mm for this tool)";
@@ -242,7 +248,7 @@ passes remove on top of **Stock to leave** `S`), **Finishing passes** (`N`)
   `0.10` mm larger (`0.40, 0.25, 0.10, 0.10`) and `0.10` mm of stock to
   leave remains; the finishing allowance `A` is the material between the
   rough band and `S`, not the final stock.
-- **Finish feed:** **Override finish feed** (Tool and cutting data group)
+- **Finish feed:** **Override finish feed** (Tool group)
   copies the current **Feed** into **Finish feed** when enabled, and then
   holds it independent of later **Feed** edits; clearing it makes the
   finishing and spring passes inherit **Feed** again. The override stays

@@ -145,3 +145,52 @@ fn a_part_taller_than_its_stock_keeps_main_refusal_and_prior_emptying() {
     let _ = std::fs::remove_file(&outt);
     assert!(errt.contains("the cut frees no material"), "{errt}");
 }
+
+/// Review 6509971314 BLOCKER (first row of worker-1's table): on a
+/// stepped model stock (base 80 x 60 from Z0 to Z2, boss 10.4 x 10.4 up
+/// to Z12 at X0) with 10 x 10 x 12 bodies at X0 and X25, a captured cut
+/// at X0 removes only the boss at X0; a tabbed cut on the untouched body
+/// at X25 must still refuse with `TabsDoNotHold` and not post.
+#[test]
+fn stepped_stock_prior_cut_at_x0_keeps_tabbed_refusal_at_x25() {
+    let cps = posting::builtin_post_text("Generic ISO Wire EDM").expect("registered");
+    let (mut h, world) = wire_iso_world();
+    let body_x0 = camcraft_app::geometry::cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 12.0));
+    let body_x25 = camcraft_app::geometry::cube(Point3::new(20.0, -5.0, 0.0), Point3::new(30.0, 5.0, 12.0));
+    let base = camcraft_app::geometry::cube(Point3::new(-40.0, -30.0, 0.0), Point3::new(40.0, 30.0, 2.0));
+    let boss = camcraft_app::geometry::cube(Point3::new(-5.2, -5.2, 2.0), Point3::new(5.2, 5.2, 12.0));
+    let n_base = base.facets.len();
+    let n_boss = boss.facets.len();
+    let mut facets = Vec::with_capacity(n_base + n_boss);
+    facets.extend_from_slice(&base.facets);
+    facets.extend_from_slice(&boss.facets);
+    let stepped = camcraft_app::geometry::Mesh {
+        facets: facets.into(),
+        solids: [0..n_base, n_base..n_base + n_boss].into(),
+    };
+    h.execute(&world, ImportModel::from_mesh("body_x0", body_x0));
+    h.execute(&world, ImportModel::from_mesh("body_x25", body_x25));
+    h.execute(&world, ImportModel::from_mesh("stepped_stock", stepped));
+    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "stepped_stock".into() }, Location::default()).expect("stock"));
+
+    let mut op1 = wire_op(WireSide::Punch, Some([-8.0, 0.0]), None);
+    if let OpParams::WireContour(w) = &mut op1 {
+        w.capture = true;
+    }
+    h.execute(&world, CreateOperation::new(&world, "Punch1", "EDM-W025", SrcRef::Entity("body_x0".into()), op1).expect("op1"));
+    h.execute(&world, GenerateOperation::new(&world, "Punch1").expect("gen1"));
+
+    let op2 = wire_op(WireSide::Punch, Some([17.0, 0.0]), Some([25.0, -5.0]));
+    h.execute(&world, CreateOperation::new(&world, "Punch2", "EDM-W025", SrcRef::Entity("body_x25".into()), op2).expect("op2"));
+    h.execute(&world, GenerateOperation::new(&world, "Punch2").expect("gen2"));
+
+    let problems = posting::verification_gate(&world);
+    assert!(
+        problems.iter().any(|p| p.contains("the tabs do not hold it")),
+        "expected Punch2 TabsDoNotHold refusal on stepped stock, got: {problems:?}"
+    );
+    let out = std::env::temp_dir().join(format!("camcraft-8510-stepped-{}.nc", std::process::id()));
+    let err = posting::post_script(&world, &out, cps).expect_err("stepped stock tabbed punch must not post");
+    let _ = std::fs::remove_file(&out);
+    assert!(err.contains("the tabs do not hold it"), "{err}");
+}

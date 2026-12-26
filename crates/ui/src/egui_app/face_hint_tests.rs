@@ -21,6 +21,8 @@ fn page_on(tab: usize) -> Harness<'static, State> {
     state.op_tab = tab;
     let mut harness = page(state);
     harness.run();
+    // The plunge feed waits behind "Advanced" (ops proposal 3.1).
+    super::super::op_page::advanced::open_all(&harness.ctx);
     harness.run_steps(2);
     harness
 }

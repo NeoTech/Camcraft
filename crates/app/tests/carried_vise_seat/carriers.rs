@@ -4,7 +4,7 @@
 
 use super::*;
 
-use camcraft_app::commands::{ConfirmHang, MoveFixture};
+use camcraft_app::commands::{ConfirmFixtureGap, ConfirmHang, MoveFixture};
 use camcraft_app::geometry::quat_from_axis_angle;
 
 fn holds(world: &World) -> Vec<seat_check::Finding> {
@@ -135,9 +135,14 @@ fn a_carrier_with_an_unknown_top_is_said_and_a_tilted_one_holds() {
 fn the_word_for_a_height_covers_a_plate_too_and_ends_with_a_move() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let name = plate_at(&world, &mut h, -10.0);
+    op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
     let cmd = ConfirmHang::new(&world, &name).expect("a gap only");
+    assert!(cmd.held_unseen(), "no jaws are in the setup");
     h.execute(&world, cmd);
     assert!(holds(&world).is_empty());
+    // The post writes, and says each time what holds the part.
+    let gate = posting::verification_report(&world);
+    assert!(gate.warnings.iter().any(|w| format!("{w:?}").contains("something that is not in the model holds the part")), "{:?}", gate.warnings);
     h.execute(&world, MoveFixture::new(&world, &name, at(-150.0, -150.0, -9.0)).expect("move"));
     assert_eq!(holds(&world).len(), 1);
 }
@@ -154,12 +159,39 @@ fn a_gap_between_fixtures_that_stand_on_each_other_is_said() {
     h.execute(&world, cmd);
     let says = |w: &str| w.contains("CamCraft does not check them yet") && w.contains("2.000 mm over") && w.contains(&low);
     let gate = posting::verification_report(&world);
-    assert!(gate.problems.is_empty(), "{:?}", gate.problems);
+    // #8329: the gap is a problem now, held by name until the user's word.
+    let held = gate
+        .problems
+        .iter()
+        .any(|p| p.contains("stands on nothing") && p.contains("2.000 mm over") && p.contains(&vise) && p.contains(&low));
+    assert!(held, "{:?}", gate.problems);
     assert!(gate.warnings.iter().any(|w| says(&w.message)), "{:?}", gate.warnings);
+    assert!(posting::post_setup_unwritten(&world).is_err());
+    h.execute(&world, ConfirmFixtureGap::new(&world, &vise).expect("the user's word"));
     let posted = posting::post_setup_unwritten(&world).expect("posts");
     assert!(posted.warnings.iter().any(|w| says(w)), "{:?}", posted.warnings);
     h.execute(&world, MoveFixture::new(&world, &low, at(-150.0, -150.0, -base)).expect("up"));
     assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+}
+
+#[test]
+fn a_gap_word_does_not_unconfirm_a_seat_word() {
+    // #8329 pre-read: the word that a gap is right is not a size of the
+    // fixture. The seat check remembers the scene by every fixture's sizes;
+    // confirming the gap under the plate must not change those sizes and
+    // unconfirm the hang word, or the hold comes back.
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let up = plate_at(&world, &mut h, -10.0);
+    // A block whose top lies 2 mm under the plate's bottom (the plate spans
+    // Z -29.05..-10, the block -51.05..-31.05), beside the part: it plays no
+    // part in the seat, and the gap is the plate's alone.
+    accessory(&world, &mut h, &block(20.0), at(90.0, 0.0, -51.05));
+    op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
+    let cmd = ConfirmHang::new(&world, &up).expect("the part hangs");
+    h.execute(&world, cmd);
+    assert!(holds(&world).is_empty(), "{:?}", holds(&world));
+    h.execute(&world, ConfirmFixtureGap::new(&world, &up).expect("the user's word"));
+    assert!(holds(&world).is_empty(), "the gap word unconfirmed the seat word: {:?}", holds(&world));
 }
 
 #[test]

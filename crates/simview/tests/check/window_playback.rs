@@ -18,7 +18,7 @@ use super::window_contrast::{over, ratio};
 use super::{program, tmp, TOOLS};
 
 /// Draw one frame and give the texts it painted, each with its place.
-fn frame(ctx: &egui::Context, window: &mut Window, events: Vec<Event>) -> Vec<(String, Rect)> {
+pub(super) fn frame(ctx: &egui::Context, window: &mut Window, events: Vec<Event>) -> Vec<(String, Rect)> {
     fn texts(shape: &Shape, out: &mut Vec<(String, Rect)>) {
         match shape {
             Shape::Text(t) => out.push((t.galley.text().to_owned(), t.galley.rect.translate(t.pos.to_vec2()))),
@@ -38,7 +38,7 @@ fn frame(ctx: &egui::Context, window: &mut Window, events: Vec<Event>) -> Vec<(S
     out
 }
 
-fn words(ctx: &egui::Context, window: &mut Window) -> String {
+pub(super) fn words(ctx: &egui::Context, window: &mut Window) -> String {
     frame(ctx, window, Vec::new()).into_iter().map(|(t, _)| t + "\n").collect()
 }
 
@@ -55,12 +55,12 @@ fn place(ctx: &egui::Context, window: &mut Window, label: &str) -> Rect {
     painted.iter().find(|(t, _)| t == label).unwrap_or_else(|| panic!("{label:?} is not painted: {painted:?}")).1
 }
 
-fn button(ctx: &egui::Context, window: &mut Window, label: &str) {
+pub(super) fn button(ctx: &egui::Context, window: &mut Window, label: &str) {
     let pos = place(ctx, window, label).center();
     press(ctx, window, pos);
 }
 
-fn open(model: Model) -> (egui::Context, Window) {
+pub(super) fn open(model: Model) -> (egui::Context, Window) {
     let mut window = Window::new("part.nc".to_owned(), Job::spawn(move || Ok(model)));
     let ctx = egui::Context::default();
     for _ in 0..2000 {
@@ -74,12 +74,12 @@ fn open(model: Model) -> (egui::Context, Window) {
     panic!("the check did not end");
 }
 
-fn playback(window: &Window) -> &Playback {
+pub(super) fn playback(window: &Window) -> &Playback {
     window.model().and_then(Model::playback).and_then(Result::ok).expect("a playback")
 }
 
 /// Frames until the settled picture of move `at` is shown.
-fn drawn(ctx: &egui::Context, window: &mut Window, at: usize) -> (u32, Vec<u8>) {
+pub(super) fn drawn(ctx: &egui::Context, window: &mut Window, at: usize) -> (u32, Vec<u8>) {
     let mut last = None;
     for _ in 0..6000 {
         frame(ctx, window, Vec::new());
@@ -231,8 +231,8 @@ pub fn thick(name: &str, z: f64) -> Model {
 }
 
 #[test]
-fn the_pane_says_when_the_stock_is_thinner_than_a_cell() {
-    const SAYS: &str = "The stock is thinner than a cell: the picture can be empty.";
+fn the_pane_says_when_the_stock_is_at_most_a_cell_thick() {
+    const SAYS: &str = "The stock is not thicker than a cell: the picture can be empty.";
     let (ctx, mut window) = open(thick("pane-thin.nc", 0.5));
     let at = place(&ctx, &mut window, SAYS);
     // In full: on one line, left of the findings, above the listing.
@@ -241,7 +241,13 @@ fn the_pane_says_when_the_stock_is_thinner_than_a_cell() {
     assert!(at.left() >= 0.0 && at.right() < row.left() && at.bottom() <= first.top(), "{at:?} {row:?} {first:?}");
     assert!(at.height() < 20.0, "{at:?}");
     let (ctx, mut window) = open(thick("pane-normal.nc", 10.0));
-    assert!(!words(&ctx, &mut window).contains("thinner than a cell"));
+    assert!(!words(&ctx, &mut window).contains("not thicker than a cell"));
+    // A stock exactly one cell thick, by the check's cell (#8543).
+    let mut a = args(&tmp("pane-equal.nc", &program("")), TOOLS);
+    a.stock = [-40.0, -20.0, -2.0, 40.0, 20.0, 0.0];
+    a.cell = Some(2.0);
+    let (ctx, mut window) = open(load(&a).expect("the inputs are good"));
+    place(&ctx, &mut window, SAYS);
 }
 
 fn key(key: Key) -> Vec<Event> {

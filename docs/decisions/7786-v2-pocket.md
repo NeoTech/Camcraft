@@ -38,30 +38,30 @@
 | `stepover`, `optimal_load` | supported (the ring step) |
 | `stepdown`, `feed`, `plunge_feed` | supported; the helix runs at the plunge feed |
 | `clearance_z`, `top_z`, `bottom_z` | supported |
-| `retract_z` | not read: V2 makes no hop between cuts |
+| `retract_z` | the plane of the retract link (#7796, `7796-v2-pocket-links.md`) |
 | `climb` | true supported; false refused |
 | `entry` | Helix only; else refused |
 | `helix_radius`, `links.ramp_angle` | supported |
-| `stock_to_leave`, `floor_stock` | 0 only; else refused |
+| `stock_to_leave`, `floor_stock` | planned (#7793, `7793-v2-pocket-stock.md`) |
 | `blend_turns` | false only; else refused |
 | `blend_radius` | irrelevant without blends |
 | `corner_relief` | off only; else refused |
 | `rest` | off only; else refused |
-| `tilt`, rotated WCS | refused |
+| `tilt`, rotated WCS | a rotated WCS planned (#7796); a tilt refused (#7945) |
 | `pass_start` | Auto only; else refused |
 | `picks` | refused when not empty |
-| `links.level` | Clearance, Auto; else refused |
-| `links.pass` | Clearance, Retract (no lift is made); else refused |
-| `links.transition` | none only; else refused |
+| `links.level` | Clearance, Auto, Retract, Keep down, each link proved (#7796) |
+| `links.pass` | Clearance, Auto, Retract, Keep down, each link proved (#7796) |
+| `links.transition` | none or Helix; Plunge, Ramp and the others refused (#7796) |
 | `links.helix_pitch` | 0 only; else refused |
-| `links.max_stay_down` | irrelevant: the recipe's link proof decides |
+| `links.max_stay_down` | read by the keep-down link (#7796, `7796-v2-pocket-links.md`) |
 | `links.approach.compensation` | In computer only; else refused |
 | `links.approach.equal_steps` | supported (the level ladder) |
 | `links.approach.*` set by the app | irrelevant |
 | each other `links.approach.*` (pre-drilled entry too) | default only; else refused |
 | Boundary settings, open boundary, 'Do not touch', DXF sketch | refused (the sketch and Boundary refusals read at the source, see below) |
 | tool | flat end mill only |
-| stock above Top of Part | refused |
+| stock above Top of Part | planned: the ladder starts at the stock top (#7793) |
 | two or more pocket outlines, islands | refused |
 
 **Refused by the kernel stages**, by their own names: a sharp inside corner
@@ -108,15 +108,15 @@ picks, pass start, blends), #7795 (conventional, rest, corner relief), #7796
 **The planner stamp (#8181).** `OpType::Pocket` is in `V2_PLANNED` and has
 its V2 arm. The stamp digests the choice only for a 2D Pocket that V2 does
 not refuse by a setting of the operation (`settings_planned`, over the same
-checks as the plan). Cause: the V2 Contour needs a roughing ahead of it, a
-2D Pocket with stock to leave, and V2 refuses that pocket. With a stamp by
-kind alone the v1 roughing was Stale under V2 with no way to make it
-current, so no job with a V2 Contour could be simulated (six tests were
-red). This is point 3 of `8181-planner-stamp.md`: no Stale mark where V2 can
-never replace the path. A pocket that V2 refuses for the job and not for a
-setting (an island, Boundary, a rotated WCS, stock above the top) is Stale
-under V2, and current again when the choice is off. Dropped: a stamp by kind
-alone; a stamp that plans first (the stamp is read live, a plan is slow).
+checks as the plan). Cause: V2 cannot replace a v1 2D Pocket whose settings
+V2 refuses, for example conventional milling (#7795). With a stamp by kind
+alone, that v1 pocket was Stale under V2 with no way to make it current, so
+no job with it could be simulated. This is point 3 of `8181-planner-stamp.md`:
+no Stale mark where V2 can never replace the path. A pocket that V2 refuses
+for the job and not for a setting (an island, Boundary, a rotated WCS) is
+Stale under V2, and current again when the choice is off. Dropped: a stamp
+by kind alone; a stamp that plans first (the stamp is read live, a plan is
+slow).
 
 **Cost to change later.** Low: one adapter module, one app module, one arm.
 

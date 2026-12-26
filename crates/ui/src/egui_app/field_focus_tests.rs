@@ -44,6 +44,7 @@ fn on_tab(tab: usize) -> H {
     let mut state = opened(pocket(Entry3D::Plunge));
     state.op_tab = tab;
     let mut h = page(state);
+    crate::egui_app::op_page::advanced::open_all(&h.ctx); // ops proposal 3.1
     h.run();
     h
 }
@@ -109,3 +110,6 @@ fn enter_commits_the_value_and_moves_to_the_next_field_of_its_group() {
 
 // #6443: the command search's field rows.
 mod op_field_search;
+
+// #7557: the selection inks stay apart from the other overlay inks.
+mod selection_ink_tests;

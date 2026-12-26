@@ -68,6 +68,12 @@ impl core::fmt::Display for Warning {
             Warning::RapidNotJudged { at } => {
                 write!(f, "rapid move {at} was not judged (station budget spent)")
             }
+            Warning::PlungeNotJudged { at } => write!(
+                f,
+                "move {at}: the feed down into stock was not judged (a straight plunge where stock stands only at \
+                 the rim of the tool, thinner than the stock probe can read; or a feed that is not straight and is \
+                 steeper than a ramp, by a tool that is not centre-cutting)"
+            ),
             Warning::RapidInPart { at } => {
                 write!(f, "tool meets the part on rapid move {at}")
             }
@@ -224,6 +230,12 @@ impl core::fmt::Display for Warning {
                 "feed plunge at move {at} reaches {mm:.3} mm below the floor that no level above cut, deeper than one \
                  stepdown ({limit_mm:.3} mm) - cut the levels above first, or plunge in pecks of one stepdown (the post is \
                  not held: the risk is the tool load)"
+            ),
+            Warning::RampTooSteep { at, deg, limit_deg, mm } => write!(
+                f,
+                "feed move {at} goes down at {deg:.1} deg into stock, {mm:.3} mm under the cutter's flat, steeper than the \
+                 tool's maximum ramp angle ({limit_deg:.1} deg) - set the entry's ramp or helix angle to the tool's limit or \
+                 less, or clear the stock under the entry first (the post is not held: the risk is the tool)"
             ),
             Warning::EntryNotRecommended { at, entry, inside } => write!(
                 f,

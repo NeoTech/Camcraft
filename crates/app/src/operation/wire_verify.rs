@@ -106,7 +106,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             let (lo, hi) = (sketch.stock.min.z, sketch.stock.max.z);
             check_guide_span(world, setup, lo, hi)?;
             // Both sections are constant through the complete analytic prism.
-            [lo, hi].into_iter().map(|z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), stock_cut: false }).collect()
+            [lo, hi].into_iter().map(|z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), material: None }).collect()
         } else {
             model_sections(world, e, &op, &hs, closed)?
         };
@@ -354,7 +354,7 @@ fn model_sections(
     for z in planes(lo, hi) {
         let part = slice_at(&material.facets, z, "part")?;
         let stock = stock.as_deref().map(|f| slice_at(f, z, "stock")).transpose()?;
-        sections.push(WireSection { z, part, stock, stock_cut: false });
+        sections.push(WireSection { z, part, stock, material: None });
     }
     let refs: Vec<PriorCut<'_>> = priors.iter().map(OwnedPriorCut::as_ref).collect();
     cut_sections(&mut sections, &refs, closed_follower)?;

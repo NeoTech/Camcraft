@@ -58,7 +58,7 @@ use crate::stock_follow;
 
 /// The part alignment of the setup that names `stock` as its stock, when
 /// that setup holds the part turned (#326).
-fn aligned_owner(world: &World, stock: &str) -> Option<Location> {
+pub(super) fn aligned_owner(world: &World, stock: &str) -> Option<Location> {
     crate::setup::names(world)
         .into_iter()
         .filter(|s| crate::setup::def_of(world, s).is_some_and(|d| d.stock == stock))
@@ -75,6 +75,21 @@ struct StockMove {
     before: Location,
     after: Location,
     reshape: Option<Reshape>,
+}
+
+impl StockMove {
+    /// What the move does to a DXF profile on this stock (#8412).
+    fn ride(&self, world: &World) -> super::turn_places::Ride {
+        let entity = model::find_by_name(world, &self.name).ok_or(crate::sketch::NO_STOCK_TOP)?;
+        let shape = model::stock_def_of(world, &entity).ok_or(crate::sketch::NO_STOCK_TOP)?;
+        let mesh = model::facets_of(world, &entity).ok_or(crate::sketch::NO_STOCK_TOP)?;
+        let a = aligned_owner(world, &self.name);
+        let (s1, m1) = self.reshape.as_ref().map_or((&shape, &mesh), |(_, (s, m))| (s, m));
+        super::turn_places::ride(
+            crate::sketch::face_of(&shape, self.before, &mesh, a),
+            crate::sketch::face_of(s1, self.after, m1, a),
+        )
+    }
 }
 
 /// Does going from `prev` to `next` turn the part? (q and -q are one turn.)
@@ -96,6 +111,7 @@ pub struct MoveModel {
     prev: Location,
     next: Location,
     stock: Vec<StockMove>,
+    places: super::turn_places::Changes,
     warning: Option<String>,
 }
 
@@ -217,11 +233,20 @@ impl MoveModel {
             let after = check_location(after, &format!("stock '{stock_name}'"))?;
             stock.push(StockMove { name: stock_name, before, after, reshape: None });
         }
-        let mut command = MoveModel { name: name.to_string(), prev, next, stock, warning: None };
+        let places = super::turn_places::Changes::model(world, name, prev, next, |n| {
+            stock.iter().find(|m| m.name == n).map(|m| m.ride(world))
+        })?;
+        let mut command = MoveModel { places, name: name.to_string(), prev, next, stock, warning: None };
         if check {
             command.warning = crate::fixture_clash::after_part_move(world, name, next, &command.moved_stock(world));
         }
         Ok(command)
+    }
+
+    /// Several moves in one command agree on each operation, in any order of
+    /// the bodies (#8952).
+    pub(super) fn join(moves: &mut [Self]) -> Result<(), CommandError> {
+        super::turn_places::join(moves.iter_mut().map(|m| &mut m.places))
     }
 
     /// The placement this move stores, as validated (#4565: the
@@ -244,6 +269,27 @@ impl MoveModel {
     /// stock is easy to miss from the part's own pose.
     pub fn following_stock(&self) -> impl Iterator<Item = &str> {
         self.stock.iter().map(|m| m.name.as_str())
+    }
+
+    /// Exact before and after placements for every following stock.
+    pub fn following_stock_poses(
+        &self,
+    ) -> impl Iterator<Item = (&str, Location, Location)> {
+        self.stock
+            .iter()
+            .map(|m| (m.name.as_str(), m.before, m.after))
+    }
+
+    /// The exact document placement before this command.
+    #[must_use]
+    pub fn before(&self) -> Location {
+        self.prev
+    }
+
+    /// The exact solved document placement after this command.
+    #[must_use]
+    pub fn after(&self) -> Location {
+        self.next
     }
 
     /// Each following stock's facets where the move leaves it (setup
@@ -285,6 +331,7 @@ fn write_stock(world: &World, name: &str, at: Location, block: Option<&(StockSha
 
 impl Command for MoveModel {
     fn apply(&self, world: &World) {
+        self.places.write(world, true);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::set_transform(world, &entity, self.next);
         }
@@ -294,6 +341,7 @@ impl Command for MoveModel {
     }
 
     fn invert(&self, world: &World) {
+        self.places.write(world, false);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::set_transform(world, &entity, self.prev);
         }

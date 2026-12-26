@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
+    ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
@@ -33,12 +33,13 @@ use camcraft_app::operation::{
 };
 use camcraft_app::schema::{ColorVision, Location, Operation as OperationDef, PostRef, ThemeRef};
 use camcraft_app::sketch_recipe::SketchRecipe;
-use camcraft_app::geometry::stock_axis::{StockAxis, stock_axis_of};
+use camcraft_app::geometry::stock_axis::{StockAxis, stock_axis_of, stock_axis_rot};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::FitKind as StockFitKind;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
 use camcraft_app::units::{self, Unit};
 use camcraft_app::{machine, model, posting::{self, job::PostRequest}, project, world::new_world};
+use camcraft_i18n::Lang;
 
 #[path = "state_model_group.rs"]
 mod model_group_ui;
@@ -97,9 +98,9 @@ mod tool_rename;
 pub use tool_rename::RenameDraft;
 #[path = "state_tool_drafts.rs"]
 mod tool_drafts;
-pub use tool_drafts::LeaveEditor;
+#[path = "state_tool_add.rs"] mod tool_add;
 pub use tool_library_dialog::{
-    EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolEditorTab, ToolLibraryView, ToolSource,
+    EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolLeave, ToolLibraryView, ToolSection, ToolSource,
 };
 pub use tool_library_dialog::{DerivedKey, RecipesView};
 #[path = "state_tool_convert.rs"]
@@ -139,8 +140,6 @@ pub(crate) use component_views::innermost_overhang;
 #[path = "state_tool_list.rs"]
 mod tool_list;
 pub use tool_list::{HolderKind, ListBuilds, RowHolder, ToolHits, ToolListCache, ToolRow};
-#[path = "state_guided_tool.rs"]
-pub(crate) mod guided_tool;
 #[path = "state_setup_mount.rs"]
 mod setup_mount;
 #[path = "state_guided_setup.rs"]
@@ -229,6 +228,8 @@ mod view_prefs_ui;
 mod components_location_ui;
 #[path = "state_prefs.rs"]
 mod prefs_ui;
+#[path = "state_prefs_language.rs"]
+mod prefs_language_ui;
 #[path = "state_settings.rs"]
 mod settings_ui;
 pub use settings_ui::{PrefsHold, SettingsSnapshot};
@@ -461,6 +462,12 @@ pub enum CommandKind {
     /// gated (separation + readability through the simulated eye)
     /// before it is set, so a failing mode is never worn or stored.
     SelectColorVision(ColorVision),
+    /// #853 Part 2: the interface language (`en`, `zh-CN` ...). A pick sets
+    /// `ViewPrefs.language` and `language_pinned` and writes the file at once.
+    /// `CAMCRAFT_LANG` wins over a pick for this run and is never written
+    /// back; the bundled CJK face is always installed as a fallback, so no
+    /// face switch rides on the language.
+    SelectLanguage(Lang),
     /// The active setup's WCS (#342: one per setup): origin plus full
     /// orientation as yaw-pitch-roll degrees (R = Rz ⊗ Ry ⊗ Rx). The world
     /// stores a unit quaternion; pure-yaw setups use roll = pitch = 0.
@@ -480,10 +487,8 @@ pub enum CommandKind {
     AddTool { name: String, tool: Tool },
     /// #6537: the tool library's Catalog Add: `AddTool`, with its speed held to the machine's spindle limit.
     AddCatalogTool { name: String, tool: Tool },
-    /// Add the reviewed guide draft through the existing AddTool command.
-    FinishGuidedTool,
-    /// Tool library: replace a tool entity's numbers (referencing
-    /// operations read Stale from their stamp - no cascade writes).
+    AddMyTool(String), // flow slice 35: import this tool of the user's own library
+    /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
     ChangeTool {
         name: String,
         tool: Tool,
@@ -593,6 +598,13 @@ pub enum CommandKind {
     },
     ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
     PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String> },
+    /// The edits of an operation page, in one undo unit (`op_draft`), and how
+    /// many controls they are.
+    EditOperationPage {
+        name: String,
+        edit: Box<camcraft_app::commands::PageEdit>,
+        count: usize,
+    },
     /// The properties page's parameter draft.
     EditOperationParams {
         name: String,
@@ -696,6 +708,8 @@ pub enum CommandKind {
         name: Option<String>,
         datum_from: Option<String>,
     },
+    /// "New setup": one more, also beside the unnamed one of an older project.
+    AddSetup { carry: bool },
     FinishGuidedSetup,
     DeleteSetup(String),
     /// Move the active-setup cursor. Inert for every stamp - it decides
@@ -712,6 +726,11 @@ pub enum CommandKind {
     /// Undoable (`SetSetupWorkOffset::for_context(world, None, slot)`).
     SetDocumentWorkOffset {
         slot: Option<usize>,
+    },
+    /// #6645: toggle a setup's leading Probe work-offset operation.
+    SetSetupProbeWorkOffset {
+        setup: Option<String>,
+        enabled: bool,
     },
     /// Turn the part in a setup (#326): about X, then Y, then Z, degrees,
     /// about `pivot` (#606: the setup's WCS origin, or the centre of the
@@ -1050,7 +1069,7 @@ pub enum CommandKind {
 
 #[path = "state_ui_drafts.rs"]
 mod ui_drafts;
-pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockUi, WcsUi};
+pub use ui_drafts::{FixtureUi, ModelUi, OpUi, RepairUi, SetupsUi, StockEdit, StockUi, WcsUi};
 
 #[path = "state_geo_chips.rs"]
 mod geo_chips;
@@ -1064,6 +1083,8 @@ pub use tool_ui::ToolUi;
 mod new_state;
 #[path = "state_sync.rs"]
 mod pane_sync;
+#[path = "state_follow.rs"]
+mod follow;
 #[path = "state_visibility.rs"]
 mod visibility;
 #[path = "state_ai.rs"]
@@ -1344,18 +1365,12 @@ pub struct State {
     pub field_mode: Option<(bool, bool, u64)>,
     /// M7.2 D: the machined stock's mesh, one extraction per field view.
     pub stock_mesh: camcraft_app::stock_export::MeshCache,
-    /// The open ribbon section dropdown (M6.2): while `Some`, that
-    /// section's overflow button stands pressed and its folded kinds
-    /// draw as a popup column. View state like the sim's playhead -
+    /// The open menu of an operation family on the ribbon (M6.2): its
+    /// "More" button and its caption open it. View state like the sim's playhead -
     /// not undoable, not saved; the ribbon's draw retires it when a
     /// machine or document change takes the section away.
     pub ribbon_more: Option<camcraft_app::operation::Section>,
-    /// The View door's open flag. At most one ribbon dropdown is open.
-    pub ribbon_view_open: bool,
-    /// The Theme door's open flag (#441): the same dropdown law as
-    /// `ribbon_view_open` - a frame fact, one door open at a time.
-    pub ribbon_theme_open: bool,
-    /// #5500: the ribbon's workflow tab and mode list (view state).
+    /// #5500: the ribbon's fold, search and machine type list (view state).
     pub ribbon_view: crate::ribbon_tabs::RibbonView,
     /// #2384: the start page is up, opened over this `doc_version`; a
     /// changed document closes it (`egui_app::home::is_open`). View state.
@@ -1367,9 +1382,6 @@ pub struct State {
     pub show_start_tip: bool,
     /// #7552: reopen the last open saved project at startup.
     pub reopen_last_project: bool,
-    /// The open recent-files drop-down (#662) under the Open (projects)
-    /// or Model (models) button - the same door law, one open at a time.
-    pub ribbon_recent_open: Option<camcraft_app::recent::RecentKind>,
     /// The recent projects and models (#662): user preference state,
     /// never document state and never on the history.
     pub recent: camcraft_app::recent::RecentFiles,
@@ -1408,6 +1420,12 @@ pub struct State {
     /// under View > Panels. A per-user preference, off by default; while it
     /// is off the panel is not built and its row is not listed.
     pub debug_op_graph: bool,
+    /// #853 Part 2: the interface language (`None` follows the system locale).
+    /// View state: worn this session, written back on a deliberate pick.
+    pub language: Option<camcraft_i18n::Lang>,
+    /// #853 Part 2: true when the person deliberately picked a language.
+    /// An unrelated save never clears it; an environment override never sets it.
+    pub language_pinned: bool,
     /// #7534: the node positions of the Operation graph pane. Layout only:
     /// a node move writes here, never to the document.
     pub op_graph_layout: crate::egui_app::operation_graph::Layout,
@@ -1431,7 +1449,7 @@ pub struct State {
     pub(crate) update_watcher: crate::update_check::UpdateWatcher,
     /// The dock's closable panels as of this frame (see [`PanelsOpen`]).
     pub panels_open: PanelsOpen,
-    /// The View door's pending dock ask (see [`LayoutRequest`]).
+    /// The pending dock ask of View > Panels (see [`LayoutRequest`]).
     pub layout_request: Option<LayoutRequest>,
     /// #2339: the saved panel arrangements. Application settings like the
     /// theme - the screen's, never the project file's.
@@ -1612,9 +1630,9 @@ pub struct State {
     /// The Boundary group's view state and caches (M11.5 UX): open this
     /// frame, the draft's machined-area preview, the entries' shapes.
     pub boundary_view: crate::boundary_draft::BoundaryView,
-    /// The incoming stock's viewport sheet (#406), cached per document
-    /// version while a carried setup's settings page is open.
+    /// Incoming stock sheet (#406) and the stock-corner read (#8438).
     pub incoming_view: crate::incoming_view::IncomingView,
+    pub stock_corners: crate::stock_corner_cache::CornerCache,
     /// The Geometry list row under the pointer this frame, if any: the
     /// pane answers "which one is that?" by lighting the feature in the
     /// viewport, like pointer hover does. Ephemeral view state (the
@@ -1654,7 +1672,6 @@ pub struct State {
     pub tool_shape_editor: Option<String>,
     /// #3892: the tool library window - `None` closed (view state).
     pub tool_library: Option<ToolLibraryView>,
-    pub(crate) guided_tool: Option<guided_tool::GuidedTool>,
     /// #3898: the component library the tool library window reads (a
     /// cached read of the built-ins and the user's file).
     pub component_lib: ComponentLib,
@@ -1662,11 +1679,6 @@ pub struct State {
     pub component_views: ComponentViews,  pub(crate) stock_dims: crate::egui_app::browser_stock_dims::StockDims, // #7018 Browser Stock row text
     /// #4335: the tool list's rows and the search's hits.
     pub tool_list: ToolListCache,
-    /// #2397: Properties is showing the blank new-tool form. The Tool
-    /// target with the empty name is the destination; this says which of
-    /// its two faces shows - the pointer to the library, or the draft.
-    /// Ephemeral like [`State::tool_ui`]; a retarget drops it.
-    pub new_tool_form: bool,
     /// #371: the tool editor's body draft (imported mesh, placement,
     /// pick mode). Ephemeral like `tool_ui`; Apply body is the command.
     pub tool_body_ui: ToolBodyUi,
@@ -1704,6 +1716,8 @@ pub struct State {
     /// (draft identity, `doc_version` it was fetched at) per pane; see
     /// [`State::sync_ops_ui`] for the rule.
     pub(crate) op_synced: (String, u64),
+    pub(crate) follow: follow::Follow,
+    pub(crate) op_page: crate::op_draft::PageState,
     tool_synced: (String, u64),
     /// Which entity the docked context panes edit right now. Ephemeral view
     /// state like the camera - not a command, not undoable (AGENTS.md); the
@@ -1796,7 +1810,7 @@ impl State {
     }
 
     pub(crate) fn refuse(&mut self, scope: ErrorScope, msg: String) {
-        self.status.clone_from(&msg);
+        let msg = msg.replacen("invalid parameters: ", "", 1); self.status.clone_from(&msg); // no developer's lead for the user
         // The page's draft as the next frame will show it: a document
         // bump earlier in this drain re-mirrors now, not after the
         // snapshot (else the re-mirror would read as a user edit).
@@ -1846,11 +1860,6 @@ impl State {
         }
     }
 
-    pub(crate) fn close_operation_editor(&mut self, name: &str) {
-        self.close_property_editor();
-        *self.status = format!("closed operation {name}");
-    }
-
     /// Close the tool shape editor window and drop its shape drafts
     /// (#2397). The settings draft in Properties is not touched: it
     /// belongs to that page, not to this window.
@@ -1859,23 +1868,6 @@ impl State {
         self.tool_body_ui = ToolBodyUi::default();
         self.tool_profile_ui = ToolProfileUi::default();
         self.tool_cutter_ui = ToolCutterUi::default();
-    }
-
-    pub(crate) fn copy_operation(&mut self, name: &str) {
-        let Some(entity) = model::find_by_name(&self.world, name) else {
-            *self.status = format!("copy failed: operation '{name}' was not found");
-            return;
-        };
-        let Some(operation) = model::operation_of(&self.world, &entity) else {
-            *self.status = format!("copy failed: '{name}' is not an operation");
-            return;
-        };
-        let label = model::operation_label(&self.world, name, &entity);
-        self.operation_clipboard = Some(OperationClipboard {
-            label: label.clone(), operation,
-            needs_review: model::operation_meta_of(&self.world, &entity).needs_review,
-        });
-        *self.status = format!("copied operation {label}");
     }
 
     /// Names of the tool entities, in document order.
@@ -1912,6 +1904,7 @@ impl State {
         // #2428: non-blocking check for the one-shot startup update result.
         self.poll_update_check(); self.sync_model_group_view();
         drop(s);
+        crate::frame_cost::time("commands/follow", || self.follow_the_document());
         // A refusal that no longer describes the page retires, with its
         // status-strip mirror (crate::feedback).
         crate::frame_cost::time("commands/retire_feedback", || self.retire_stale_feedback());
@@ -1951,6 +1944,13 @@ impl State {
     }
 
     pub(crate) fn run(&mut self, action: CommandKind) {
+        // The one door of every command: what reads the document, or leaves
+        // it, gets the edits of the open operation page first (`op_draft`).
+        if let Some(what) = crate::op_draft::needs_the_page(&action, &self.op_ui.name)
+            && !self.flush_open_page(what)
+        {
+            return;
+        }
         self.run_action_with_model_groups(action);
     }
 
@@ -2022,23 +2022,7 @@ impl State {
             CommandKind::PostProgramFolder(dir) => self.post(PostRequest::PerOp { dir, program: self.program_name() }),
             CommandKind::Undo => self.apply_undo(),
             CommandKind::Redo => self.apply_redo(),
-            CommandKind::DeleteSelected => {
-                let names = self.selected_names();
-                let mut done = 0usize;
-                for name in names {
-                    match DeleteEntity::new(&self.world, &name) {
-                        Ok(command) => {
-                            self.history.execute(&self.world, command);
-                            done += 1; self.clear_reason("Delete");
-                        }
-                        Err(err) => self.fail("Delete", "delete failed", err.to_string()),
-                    }
-                }
-                if done > 0 {
-                    self.doc_version += 1; self.drop_gone_picks();
-                    *self.status = format!("deleted {done} model(s)");
-                }
-            }
+            CommandKind::DeleteSelected => self.delete_selected_entities(),
             CommandKind::Select(name) => self.select(name.as_deref()),
             CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
@@ -2048,14 +2032,7 @@ impl State {
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
-            CommandKind::DeleteByName(name) => match DeleteEntity::new(&self.world, &name) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted {name}");
-                }
-                Err(err) => self.refuse(ErrorScope::Setup, format!("delete failed: {err}")),
-            },
+            CommandKind::DeleteByName(name) => self.delete_by_name(&name),
             CommandKind::DuplicateModel(name) => self.run_duplicate_model(&name),
             CommandKind::SetStock { shape, pos, yaw_deg } => self.dispatch_set_stock_yaw(shape, pos, yaw_deg),
             CommandKind::SetStockPose { shape, pos, rot } => self.dispatch_set_stock(shape, pos, rot),
@@ -2152,6 +2129,7 @@ impl State {
             }
             CommandKind::SelectTheme(next) => self.select_theme(next),
             CommandKind::SelectColorVision(next) => self.select_color_vision(next),
+            CommandKind::SelectLanguage(next) => self.select_language(next),
             CommandKind::SelectThemeDialog => {
                 if let Some(path) = pick_theme_file() {
                     self.select_theme(ThemeRef::File(path.display().to_string()));
@@ -2190,14 +2168,13 @@ impl State {
                 self.dispatch_set_wcs_circle(&pick, [roll_deg, pitch_deg, yaw_deg]);
             }
             CommandKind::SetWcsFlip { flip } => self.dispatch_set_wcs_flip(flip),
-            // #828: a new tool starts with the machine's default holder,
-            // named in the status line (or why it was left off).
+            // #828: with the machine's default holder, named in the status line (or why not).
             CommandKind::AddTool { name, tool } => {
                 let command = AddTool::with_holder(&self.world, &name, tool, HolderPick::MachineDefault);
                 self.land_added_tool(&name, command);
             }
             CommandKind::AddCatalogTool { name, tool } => self.add_catalog_tool(&name, tool),
-            CommandKind::FinishGuidedTool => self.finish_guided_tool(),
+            CommandKind::AddMyTool(name) => self.add_my_tool(&name),
             CommandKind::SetToolNumber { name, number } => {
                 match SetToolNumber::new(&self.world, &name, number) {
                     Ok(command) => {
@@ -2232,7 +2209,7 @@ impl State {
                         if command.unchanged() {
                             // #7569: the edit lands on the tool as it is - show
                             // the note, add no history entry, clear no redo.
-                            *self.status = note.unwrap_or_else(|| format!("tool {name} already runs that speed"));
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} is unchanged: it has these values already"));
                         } else {
                             self.history.execute(&self.world, command);
                             self.doc_version += 1;
@@ -2316,11 +2293,11 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("paste failed: {err}")),
                 }
             }
+            CommandKind::EditOperationPage { name, edit, count } => self.run_page_edit(&name, &edit, count),
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
+                        self.execute_edit(command);
                         *self.status = format!("parameters updated for {name}");
                     }
                     Err(err) => {
@@ -2335,8 +2312,7 @@ impl State {
             CommandKind::DetectedHoles { name, params, notes } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
+                        self.execute_edit(command);
                         *self.status = if notes.is_empty() {
                             format!("parameters updated for {name}")
                         } else {
@@ -2425,7 +2401,7 @@ impl State {
             CommandKind::ReplaceOperationGeometry { name, items } => self.set_geometry(&name, items, true),
             CommandKind::DeleteOperation(name) => match DeleteOperation::new(&self.world, &name) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
+                    self.execute_delete(command);
                     self.doc_version += 1;
                     *self.status = format!("deleted operation {name}");
                 }
@@ -2487,17 +2463,9 @@ impl State {
             CommandKind::CreateSetup { name, datum_from } => {
                 self.create_setup(name.as_deref(), datum_from.as_deref());
             }
+            CommandKind::AddSetup { carry } => self.add_setup(carry),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
-            CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted setup {name}");
-                }
-                Err(err) => {
-                    self.refuse(ErrorScope::Setup, format!("setup not deleted: {err}"));
-                }
-            },
+            CommandKind::DeleteSetup(name) => self.delete_setup_named(&name),
             CommandKind::ActivateSetup(name) => {
                 match ActivateSetup::new(&self.world, name.as_deref()) {
                     Ok(command) => {
@@ -2515,6 +2483,24 @@ impl State {
             }
             CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
             CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
+            CommandKind::SetSetupProbeWorkOffset { setup, enabled } => {
+                match camcraft_app::commands::SetSetupProbeWorkOffset::run(
+                    &self.world,
+                    &mut self.history,
+                    setup.as_deref(),
+                    enabled,
+                ) {
+                    Ok(setup_name) => {
+                        self.doc_version += 1;
+                        *self.status = if enabled {
+                            format!("{setup_name} probe work offset enabled")
+                        } else {
+                            format!("{setup_name} probe work offset disabled")
+                        };
+                    }
+                    Err(err) => self.refuse(ErrorScope::Setup, format!("probe work offset not changed: {err}")),
+                }
+            }
             k @ (CommandKind::AlignPart { .. }
             | CommandKind::TurnPart { .. }
             | CommandKind::LayPartOnPlane { .. }

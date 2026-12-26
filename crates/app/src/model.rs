@@ -18,16 +18,20 @@ use crate::schema::{
 use crate::stock::StockShape;
 
 mod chain_memo;
+mod facet_key;
 mod face_memo;
 mod patch_memo;
 mod geometry;
+pub(crate) use geometry::remember_features;
 mod spatial;
+pub(crate) mod tiling;
 mod toolpath;
 mod tool_attachment;
 mod world_rev;
 
-pub use chain_memo::{chain_walks, resolve_chain, resolve_chain_in};
+pub use chain_memo::{chain_index_in, chain_walks, resolve_chain, resolve_chain_in};
 pub use face_memo::face_ids;
+pub(crate) use facet_key::facet_key;
 pub use patch_memo::{patch_builds, patch_rings, patches};
 pub use world_rev::{geometry_revision, model_revision};
 pub use spatial::{
@@ -161,7 +165,7 @@ pub fn find_by_name(world: &World, name: &str) -> Option<Entity> {
 /// A fresh stable entity key must not shadow an existing entity, a
 /// model-group display label or a geometry label (#5985). Load and undo
 /// restore names through [`spawn`], while every fresh-name constructor
-/// must use this door;
+/// must use this door (a new row of the operation list: `row_names::is_free`);
 /// otherwise a later project save refuses the duplicate name.
 #[must_use]
 pub fn name_is_free(world: &World, name: &str) -> bool {

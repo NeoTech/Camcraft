@@ -147,6 +147,7 @@ pub(crate) fn copy_finish_problems(
     let ctx = VerifyContext {
         region: &empty_region,
         stock: None,
+        stock_outline: None,
         model: Some(&job.material.facets[..]),
         stock_model: judged_stock.filter(|_| job.stock_fidelity_known),
         finish_scope: copy_scope.as_ref(),
@@ -174,6 +175,8 @@ pub(crate) fn copy_finish_problems(
         level_stepdown: *stepdown,
         thin_stock: None,
         cap_solids: &[],
+        // #5447: no ramp limit stated, so the ramp law stays silent.
+        max_ramp_deg: None,
         open_centerline: false,
     };
     crate::verify::verify_finish_envelope(shifted_path, &ctx)

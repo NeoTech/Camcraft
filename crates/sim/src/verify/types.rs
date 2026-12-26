@@ -106,6 +106,11 @@ pub struct VerifyContext<'a> {
     /// The stock prism footprint; pass it when part islands must be
     /// checked too - otherwise the region stands in for it.
     pub stock: Option<&'a Region>,
+    /// The footprint of the stock where `stock` is `None` and `region` may
+    /// be less than it: a Slot off the stock has its own channel for a
+    /// region, and material stands beside it (#9000). Law (c5) alone reads
+    /// it ([`super::wide_reach`]); `None` leaves `region` in its place.
+    pub stock_outline: Option<&'a Region>,
     /// The mesh a model-driven op cuts to (M2.1's 3-D pocket): the cut
     /// target changes with depth, so the static region cannot be the
     /// whole law. Given, the gouge law checks each move against the
@@ -231,6 +236,13 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The tool's maximum ramp angle in degrees (#5447), the steepest a
+    /// feed may go down into stock: the ramp law (d5) judges every
+    /// descending feed against it. `None` - a tool that states no
+    /// limit, and every context that reads none - keeps the law silent
+    /// and every stored verdict byte-identical, the same discipline as
+    /// `plunge_stepdown`.
+    pub max_ramp_deg: Option<f64>,
     /// #5811: the op's source is open drawn centre-line chains, so the
     /// path runs the drawing's own centre-lines. Two runs may cross each
     /// other - a plus-shaped slot, a grid of oil grooves, a slot with a
@@ -282,6 +294,7 @@ impl Default for VerifyContext<'_> {
         VerifyContext {
             region: &NO_REGION,
             stock: None,
+            stock_outline: None,
             model: None,
             stock_model: None,
             finish_scope: None,
@@ -305,6 +318,7 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            max_ramp_deg: None,
             open_centerline: false,
             level_stepdown: None,
             thin_stock: None,
