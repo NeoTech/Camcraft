@@ -248,3 +248,27 @@ fn putting_another_tool_on_retires_the_banner_of_a_refused_apply() {
     h.run();
     assert_eq!(h.state().error_for(ErrorScope::Operation), None, "the sentence was about the flat tool");
 }
+
+/// Tool, pattern and stock to leave changed together on a ball stored on
+/// Parallel: the page warns and Apply refuses. Which sentence the command's
+/// banner gives is not pinned here (docs/decisions, follow-up issue).
+#[test]
+fn a_new_flat_tool_with_its_pattern_and_a_stock_to_leave_is_refused() {
+    let (mut st, name) = opened("BN-0600", Unit::Millimeters);
+    let def = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog entry");
+    st.history.execute(&st.world, AddTool::new(&st.world, "EM-0600-4FL", def).expect("tool"));
+    st.sync_ops_ui();
+    let mut h = page(st);
+    h.run();
+    h.state_mut().put_tool_in_draft("EM-0600-4FL");
+    let OpParams::Finish3D { stock_to_leave, pattern, .. } = &mut h.state_mut().op_ui.params else { panic!("3D Finish parameters") };
+    (*stock_to_leave, *pattern) = (0.3, FinishPattern::Waterline);
+    h.run();
+    assert!(h.query_by_label(crate::feedback::APPLY_REFUSED).is_some(), "the page says so before Apply");
+    assert!(collect(h.state()).iter().any(|r| r.cause.contains("set the stock to leave to 0")), "the drafted values' reason");
+    let before = h.state().doc_version;
+    apply(&mut h);
+    assert_eq!(h.state().doc_version, before, "nothing is stored: {}", *h.state().status);
+    assert!(h.state().error_for(ErrorScope::Operation).is_some(), "Apply refuses");
+    assert_eq!(stored(h.state(), &name), 0.0);
+}

@@ -10,6 +10,10 @@ The page asks about the drafted tool, and also when the draft changes only
 the tool or the pattern, so a ball put on together with a stock to leave is
 not named. A drafted tool of a kind 3D Finish never takes is named as that
 first, as Apply names it.
+One case differs (follow-up issue): a ball on Parallel changed to a flat tool,
+Waterline and a stock to leave at once. The Issues row names the reason of the
+drafted values; the command's banner can name the first order's reason (the
+Parallel pattern).
 
 **Why.** A reason printed under the row would be a second refusal style on
 one page. #6300 puts the reason in the Issues card.
