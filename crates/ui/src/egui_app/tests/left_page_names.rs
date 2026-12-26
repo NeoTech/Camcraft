@@ -43,9 +43,18 @@ fn center(h: &H) -> [f32; 2] {
     [(x0 + x1) / 2.0, (y0 + y1) / 2.0]
 }
 
+fn an_edge(h: &H) -> GeoSel {
+    let w = &h.state().state.world;
+    let e = model::find_by_name(w, "Block").expect("the block");
+    let id = camcraft_app::geometry::feature::chains(&model::features_of(w, &e).expect("features")).first().expect("an edge").id;
+    GeoSel { entity: "Block".into(), feature: camcraft_app::operation::FeatureSel::Chain(id) }
+}
+
 #[test]
 fn a_click_in_the_view_does_not_write_into_a_page_that_was_left() {
-    let ways: [(&str, Way); 5] = [
+    let ways: [(&str, Way); 7] = [
+        ("a double-click on an edge", |h| { let e = an_edge(h); crate::edge_pick::queue_edge_pick(st(h), e, Mods { double: true, ..Default::default() }) }),
+        ("an edge with the command key", |h| { let e = an_edge(h); crate::edge_pick::queue_edge_pick(st(h), e, Mods { command: true, ..Default::default() }) }),
         ("a click", |h| { let p = center(h); interact::pick_at(st(h), p, Mods::default()) }),
         ("a click with the command key", |h| { let p = center(h); interact::pick_at(st(h), p, Mods { command: true, ..Default::default() }) }),
         ("a double-click", |h| { let p = center(h); interact::pick_at(st(h), p, Mods { double: true, ..Default::default() }) }),
@@ -58,6 +67,7 @@ fn a_click_in_the_view_does_not_write_into_a_page_that_was_left() {
     for mode in [GeoPick::Face, GeoPick::Edge] {
         for (what, way) in ways {
             let mut h = left(mode);
+            assert!(!crate::box_pick::armed_plain(&h.state().state), "no box starts beside the Stock page");
             let (was, done) = (source(&h), h.state().state.history.done_len());
             way(&mut h);
             h.run_steps(3);

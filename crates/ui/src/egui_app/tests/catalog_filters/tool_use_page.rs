@@ -160,7 +160,9 @@ fn a_refused_edit_beside_the_library_adds_neither_the_tool_nor_the_operation() {
     waits(&h, Edit::Refused, "Use for a new operation");
     assert_eq!((ops(&h), h.state().state.tool_names(), done(&h)), (vec!["Contour1".to_owned()], tools, before), "{}", status(&h));
     assert!(status(&h).contains("the edits of Contour1 are not applied"), "{}", status(&h));
-    assert!(h.query_all_by_label_contains("the edits of Contour1 are not applied").next().is_some(), "the window says it too");
+    let named = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.starts_with("Tool library"));
+    let window = h.query_all_by_role(Role::Window).find(named).expect("the library stays open");
+    assert!(window.query_all_by_label_contains("the edits of Contour1 are not applied").next().is_some(), "the window says it too");
 }
 
 #[test]
@@ -228,6 +230,9 @@ fn an_undo_behind_another_page_is_what_unused_reads() {
     assert!(remove_unused::names(&h.state().state).contains(&"EM-0600-4FL".to_owned()), "{}", status(&h));
     undo(&mut h);
     assert_eq!(remove_unused::names(&h.state().state), ["EM-0800-4FL"], "{}", status(&h));
+    st(&mut h).pending.push_back(CommandKind::DeleteOperation("Contour1".into()));
+    h.run_steps(4);
+    assert_eq!(remove_unused::names(&h.state().state), ["EM-0600-4FL", "EM-0800-4FL"], "the operation is gone: {}", status(&h));
 }
 
 /// Paste opens the page of the copy: the edits of the page that it leaves go in
