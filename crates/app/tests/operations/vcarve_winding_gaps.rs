@@ -20,9 +20,11 @@ fn path(part: Vec<Triangle>, source: impl Fn(&World) -> SrcRef, tag: &str) -> Ve
     model::toolpath_of(&world, &e).expect("a path").path.moves.iter().map(|m| m.to).collect()
 }
 
+type Source = fn(&World) -> SrcRef;
+
 /// `part` carves as the clean mesh does.
 fn carves_as(clean: &[Triangle], part: &[Triangle], tag: &str) {
-    let sources: [(&str, fn(&World) -> SrcRef); 3] =
+    let sources: [(&str, Source); 3] =
         [("whole", |_| whole()), ("stock", |_| SrcRef::Stock), ("pick", top_face)];
     for (name, source) in sources {
         let tag = format!("{tag}-{name}");
@@ -240,6 +242,20 @@ fn a_step_solid_with_a_void_carves_over_the_void_only() {
         let tag = format!("step-into-{stock}");
         refused_in(&world, h, source, carve_from(20.0, 10.0), "a closed hollow space over Bottom", &tag);
     }
+}
+
+/// An open body that is not in one plane can be a solid with a hole in it, so a
+/// closed body beside it does not make it a loose fragment.
+#[test]
+fn an_open_shell_beside_a_closed_body_is_refused() {
+    let beside = cube(Point3::new(50.0, -10.0, -10.0), Point3::new(60.0, 10.0, 10.0)).facets.to_vec();
+    let mut closed = block();
+    closed.extend(beside.iter().copied());
+    assert!(!path(closed, |_| whole(), "closed").is_empty(), "two closed bodies carve");
+    let mut open = block();
+    open.extend(beside.into_iter().filter(|t| [t.a, t.b, t.c].iter().any(|p| p.z > -10.0)));
+    let (world, h) = job(open);
+    refused_in(&world, h, whole(), carve(true, false), "a body with an open shell", "open-beside");
 }
 
 /// A whole model is judged under Top only: a body over Top is not cut.
