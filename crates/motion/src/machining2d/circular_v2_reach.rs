@@ -4,10 +4,12 @@
 //! the reach of a disc whose centre stays in a circle is elementary plane
 //! geometry.
 
+use super::path::Start;
 use super::{CircularV2Job, refuse};
 use crate::geo2d::Point2;
 use crate::machining2d::face::GenError;
 use crate::machining2d::{Band, CircularParams, Obstacle};
+use crate::plunge_law::CORE;
 
 /// The first band above the flute that is wider than the cutter and goes down to the stock beside the hole when the tip is
 /// at `tip`, with the top of that stock: contact counts, as in the shared shank law. The stock is taken as solid up to the
@@ -20,14 +22,15 @@ pub(super) fn too_wide<'b>(mut reached: impl Iterator<Item = (&'b Band, f64)>, t
 /// wall. A floor under the stock counts: the edge must reach from the tip up to the top of the bite.
 pub(super) fn assembly(job: &CircularV2Job<'_>, levels: &[(f64, f64)], r: f64) -> Result<(), GenError> {
     let Some(flute) = &job.flute else { return Err(refuse("needs the flute of the tool: its length is the usable edge, and none is known")) };
+    let or_run = if job.below > 0.0 { ", or a smaller Break-through" } else { "" };
     for &(z, top) in levels {
         let bite = top - z;
         if bite > flute.hi + 1e-6 {
-            return Err(refuse(&format!("cannot cut a level of {bite:.3} mm at Z{z:.3}: it is deeper than the flute ({:.3} mm)", flute.hi)));
+            return Err(refuse(&format!("cannot cut a level of {bite:.3} mm at Z{z:.3}: it is deeper than the flute ({:.3} mm). Use a smaller stepdown{or_run}", flute.hi)));
         }
         if let Some((b, stock)) = too_wide(job.reached(), z, r) {
             return Err(refuse(&format!(
-                "cannot cut at Z{z:.3}: the {} (Ø{:.1}) is {:.3} mm too wide for the hole, from Z{:.3} up, and the stock beside the hole stands up to Z{:.3}",
+                "cannot cut at Z{z:.3}: the {} (Ø{:.1}) is {:.3} mm too wide for the hole, from Z{:.3} up, and the stock beside the hole stands up to Z{:.3}. Use a tool with a longer flute or a neck{or_run}",
                 b.name, 2.0 * b.r, b.r - r, z + b.lo, stock
             )));
         }
@@ -54,5 +57,19 @@ pub(super) fn steel(p: &CircularParams, job: &CircularV2Job<'_>, rc: f64) -> Res
     match hit {
         Some((b, o)) => Err(refuse(&format!("cannot keep the {} (Ø{:.1}) off the {}: it stands in the reach of the tool", b.name, 2.0 * b.r, o.who))),
         None => Ok(()),
+    }
+}
+
+/// The entry against the end cutting edges: a tool that does not cut at its centre takes no plunge, and a helix so small
+/// that the dead centre rubs over the core is refused.
+pub(super) fn centre_law(p: &CircularParams, start: Start) -> Result<(), GenError> {
+    let (r, cuts) = (0.5 * p.tool_diameter, p.links.approach.center_cutting);
+    match start {
+        Start::Plunge if !cuts => Err(refuse("cannot plunge this tool: it does not cut at its centre. Set Entry to Helix")),
+        Start::Helix(h) if h > r + 1e-9 => Err(refuse(&format!("cannot use a helix of radius {h:.3} mm: over the tool radius ({r:.3} mm) a core stays standing"))),
+        Start::Helix(h) if !cuts && h < CORE * r - 1e-9 => {
+            Err(refuse(&format!("cannot use a helix of radius {h:.3} mm: this tool does not cut at its centre, so its helix needs a radius of {:.3} mm or more", CORE * r)))
+        }
+        _ => Ok(()),
     }
 }

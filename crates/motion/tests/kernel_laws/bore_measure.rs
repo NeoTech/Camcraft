@@ -21,6 +21,8 @@ pub use helix::Turns;
 pub enum Rule {
     /// Levels, each cleared from the centre to the wall.
     Rings,
+    /// The same, each level entered by a helix of at most this angle (degrees) at the cut feed.
+    RingsByHelix { deg: f64 },
     /// One helix on the wall of this drop for each turn, then this many circles at the bottom.
     Helix { pitch: f64, circles: usize },
 }
@@ -40,6 +42,7 @@ impl Hole {
         let j = self.job.clone();
         match self.rule {
             Rule::Rings => j,
+            Rule::RingsByHelix { deg } => Job { helix_deg: deg, plunge_r: 0.0, ..j },
             Rule::Helix { pitch, .. } => Job {
                 helix_deg: pitch.atan2(std::f64::consts::TAU * j.rc()).to_degrees(),
                 // The replay reads a bite of up to one step of its own too much; `Turns::bite` reads it on rays.
@@ -93,7 +96,7 @@ pub fn measure_bore(moves: &[Move], holes: &[Hole]) -> BoreReport {
     for (k, h) in holes.iter().enumerate() {
         let mine: Vec<Move> = groups.iter().filter(|(i, _)| *i == k).flat_map(|(_, g)| g.clone()).collect();
         let job = h.as_circular();
-        let one = measure_under(&mine, &job, if h.rule == Rule::Rings { f64::INFINITY } else { helix::over_hole(&job) });
+        let one = measure_under(&mine, &job, if matches!(h.rule, Rule::Helix { .. }) { helix::over_hole(&job) } else { f64::INFINITY });
         r.time_s += one.time_s;
         r.rapid_mm += one.rapid_mm;
         r.low_across += one.low_across;
@@ -113,7 +116,12 @@ impl BoreReport {
         for (k, (h, (one, turns))) in holes.iter().zip(&self.holes).enumerate() {
             let job = h.as_circular();
             // The tip may go below the stock, to the floor of the job and no further; there the circle of a helix cuts air.
-            let out_of_stock = |n: &&str| *n == "below floor" || (*n == "air level" && h.rule != Rule::Rings);
+            let out_of_stock = |n: &&str| match h.rule {
+                Rule::Rings => *n == "below floor",
+                // `Turns` reads the two feeds of its way down.
+                Rule::RingsByHelix { .. } => ["below floor", "feeds"].contains(n),
+                Rule::Helix { .. } => ["below floor", "air level"].contains(n),
+            };
             let base = one.problems(&job).into_iter().filter(|n| !out_of_stock(n)).chain((one.min_tip < job.floor - 1e-6).then_some("below floor"));
             out.extend(base.chain(turns.problems(&job, h.rule)).map(|n| format!("hole {k}: {n}")));
         }

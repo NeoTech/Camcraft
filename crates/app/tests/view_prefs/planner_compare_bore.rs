@@ -180,6 +180,7 @@ pub(super) fn holes_of(f: &Fix) -> Vec<bore_measure::Hole> {
             bands: vec![(0.0, t.flute_len, r), (t.flute_len, shank, 0.5 * t.shank_d), (shank, shank + t.holder_len, 0.5 * t.holder_d)],
         };
         let rule = match strategy {
+            BoreStrategy::Rings if entry == camcraft_app::machining3d::Entry3D::Helix => Rule::RingsByHelix { deg: if f.centre { 10.0 } else { 3.0 } },
             BoreStrategy::Rings => Rule::Rings,
             BoreStrategy::Helical { spring_pass } => Rule::Helix { pitch: stepdown, circles: 1 + usize::from(spring_pass) },
         };

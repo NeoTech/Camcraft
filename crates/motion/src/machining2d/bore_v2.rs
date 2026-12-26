@@ -10,8 +10,8 @@
 
 use std::ops::Range;
 
-use super::path::{self, Start, largest_helix};
-use super::{CircularV2Job, V2_CIRCULAR, circular_v2, reach};
+use super::path::{self, Start};
+use super::{V2_CIRCULAR, reach};
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::entry::Entry3D;
 use crate::geo2d::Point2;
@@ -21,13 +21,13 @@ use crate::machining2d::bore_core::bore_step;
 use crate::machining2d::face::GenError;
 use crate::machining2d::v2_shared::refused;
 use crate::machining2d::{Band, BoreHole, BoreParams, BoreStrategy, CircularParams, Obstacle, PassStart, helical_entry_refusal, helical_pass_start_refusal};
-use crate::plunge_law::CORE;
-use crate::verify::verify_crossed_pairs;
 
 #[path = "bore_v2_check.rs"]
 mod check;
 #[path = "bore_v2_helix.rs"]
 mod helix;
+#[path = "bore_v2_rings.rs"]
+mod rings;
 #[path = "bore_v2_way.rs"]
 mod way;
 #[cfg(test)]
@@ -44,12 +44,6 @@ mod tests;
 pub const V2_BORE: &str = "V2 bore";
 /// The most turns of all holes: the work bound of one plan.
 const MAX_WORK: f64 = 20_000.0;
-/// The helix of an entry by Helix: this share of the tool radius, or the largest that fits. The page has no field for it.
-const ENTRY_HELIX: f64 = 0.6;
-/// The share of the room inside which the helix never meets the way off the wall.
-const FREE_HELIX: f64 = 0.45;
-/// How many other radii of that helix are tried.
-const HELIX_TRIES: u32 = 6;
 
 /// What stands at one hole of [`BoreParams::holes`], in the same order.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +64,8 @@ pub struct BoreV2Job<'a> {
     /// The flute (its length is the usable edge) and the other bands above it. A job with no flute is refused.
     pub flute: Option<Band>,
     pub bands: &'a [Band],
+    /// The steepest descent (degrees) that the maker of the tool allows, where it is stated.
+    pub max_ramp: Option<f64>,
     pub holes: &'a [HoleFacts],
     /// The fixtures, each as its box. The part is judged by the shared laws, as in the V2 Circular.
     pub obstacles: &'a [Obstacle],
@@ -201,7 +197,7 @@ fn prepare<'a>(p: &BoreParams, job: &BoreV2Job<'_>, flute: &Band, h: &'a BoreHol
         return Err(at_hole(h, &format!("the clearance plane must be above the top of the stock (Z{top:.3})")));
     }
     if tip < job.stock_bottom - run - 1e-6 || job.stock_bottom.is_nan() {
-        return Err(at_hole(h, &format!("its floor (Z{:.3}) is under the bottom of the stock (Z{:.3})", tidy(h.floor_z), tidy(job.stock_bottom))));
+        return Err(at_hole(h, &format!("its floor (Z{:.3}) is under the bottom of the stock (Z{:.3}): give the hole its true floor, and use Break-through to go under the stock", tidy(h.floor_z), tidy(job.stock_bottom))));
     }
     if top - tip.max(job.stock_bottom) <= 1e-6 {
         return Err(at_hole(h, "it has no depth to cut in the stock"));
@@ -231,68 +227,6 @@ fn prepare<'a>(p: &BoreParams, job: &BoreV2Job<'_>, flute: &Band, h: &'a BoreHol
     Ok(Planned { h, facts, tip, top, rc, work })
 }
 
-/// The level path of one hole. A tool that does not cut at its centre goes straight down only in a hole that is open for
-/// it, and needs a helix that is wide enough.
-fn rings(p: &BoreParams, pass_start: PassStart, job: &BoreV2Job<'_>, one: &Planned<'_>) -> Result<Toolpath, GenError> {
-    let (h, r) = (one.h, 0.5 * p.tool_diameter);
-    let mut c = as_circular(p, pass_start, h);
-    c.links.approach.stock_top = Some(one.top);
-    let centre = p.links.approach.center_cutting;
-    let say = |need: f64| format!("Drill {:.3} mm or more through its whole depth first and enter by Plunge, use Helical, or use a tool that cuts at its centre", need);
-    match p.entry {
-        Entry3D::Helix => {
-            // The way off a level ends half the room from the axis or farther: a helix inside that never meets it. A tool that
-            // does not cut at its centre can need a wider one.
-            let inside = if centre { FREE_HELIX * one.rc } else { (FREE_HELIX * one.rc).max(CORE * r) };
-            c.helix_radius = (ENTRY_HELIX * r).min(largest_helix(one.rc, c.stepover)).min(inside);
-            if !centre && c.helix_radius < CORE * r - 1e-9 {
-                return Err(at_hole(h, &format!("it has no room to enter by a helix of {:.3} mm radius, and this tool does not cut at its centre. {}", CORE * r, say(plunge_room(one, r, c.stepover)?))));
-            }
-        }
-        _ if !centre => {
-            let need = plunge_room(one, r, c.stepover)?;
-            if 2.0 * one.facts.open < need - 1e-9 {
-                return Err(at_hole(h, &format!("this tool cannot plunge there: it does not cut at its centre. Set Entry to Helix. {}", say(need))));
-            }
-            // The whole tool goes down in the open hole: nothing is under its centre.
-            c.links.approach.center_cutting = true;
-        }
-        _ => {}
-    }
-    let below = if h.through { p.through_allowance } else { 0.0 };
-    let job = CircularV2Job {
-        raw_top: job.raw_top,
-        hole_top: one.top,
-        beside: &one.facts.beside,
-        stock_bottom: job.stock_bottom,
-        below,
-        flute: job.flute.clone(),
-        bands: job.bands,
-        obstacles: job.obstacles,
-    };
-    let mut path = circular_v2(&c, &job).map_err(|e| in_hole(h, e))?;
-    if p.entry == Entry3D::Helix && c.helix_radius > FREE_HELIX * one.rc + 1e-9 {
-        // The way off a level can cross this helix of the next one at one height, in the air over that level: the shared
-        // crossing law reports it. The radius is a choice of this recipe, so another one is taken.
-        let (least, most) = (c.helix_radius, (ENTRY_HELIX * r).min(largest_helix(one.rc, c.stepover)));
-        for k in 1..=HELIX_TRIES {
-            if verify_crossed_pairs(&path, 0.01).is_empty() {
-                break;
-            }
-            c.helix_radius = least + (most - least) * f64::from(k) / f64::from(HELIX_TRIES);
-            path = circular_v2(&c, &job).map_err(|e| in_hole(h, e))?;
-        }
-    }
-    path.notes.iter_mut().for_each(|n| *n = n.replace(V2_CIRCULAR, V2_BORE));
-    Ok(path)
-}
-
-/// The diameter that must be open for a plunge in the hole: the tool, at the place where the first turn starts.
-fn plunge_room(one: &Planned<'_>, r: f64, step: f64) -> Result<f64, GenError> {
-    let start = path::sizes(V2_BORE, one.rc, r, step, Start::Plunge)?.r0;
-    Ok(((2.0 * (r + start + helix::OVERLAP)) * 1000.0 - 1e-6).ceil() / 1000.0)
-}
-
 /// The helix of one hole, proved on its final moves.
 fn helical(p: &BoreParams, job: &BoreV2Job<'_>, flute: &Band, one: &Planned<'_>, spring_pass: bool) -> Result<Toolpath, GenError> {
     let (h, r) = (one.h, 0.5 * p.tool_diameter);
@@ -305,7 +239,7 @@ fn helical(p: &BoreParams, job: &BoreV2Job<'_>, flute: &Band, one: &Planned<'_>,
     let reached = || job.bands.iter().enumerate().map(|(i, b)| (b, one.facts.beside.get(i).copied().filter(|z| z.is_finite()).unwrap_or(job.raw_top)));
     if let Some((b, stock)) = reach::too_wide(reached(), one.tip, r) {
         let from = one.tip + b.lo;
-        let what = format!("the {} (Ø{:.1}) is {:.3} mm too wide for it, from Z{from:.3} up with the tip at Z{:.3}, and the stock beside the hole stands up to Z{stock:.3}", b.name, 2.0 * b.r, b.r - r, one.tip);
+        let what = format!("the {} (Ø{:.1}) is {:.3} mm too wide for it, from Z{from:.3} up with the tip at Z{:.3}, and the stock beside the hole stands up to Z{stock:.3}. Use a tool with a longer flute or a neck{}", b.name, 2.0 * b.r, b.r - r, one.tip, if h.through { ", or a smaller Break-through" } else { "" });
         return Err(at_hole(h, &what));
     }
     let mut out = path::placed(&helix::path(&wall).map_err(|why| at_hole(h, &format!("it {why}")))?, h.xy, !p.climb);
@@ -359,7 +293,7 @@ pub fn bore_v2(p: &BoreParams, pass_start: PassStart, job: &BoreV2Job<'_>) -> Re
     for one in &planned {
         crate::cancel::check_inner()?;
         let path = match p.strategy {
-            BoreStrategy::Rings => rings(p, pass_start, job, one)?,
+            BoreStrategy::Rings => rings::path(p, pass_start, job, one)?,
             BoreStrategy::Helical { spring_pass } => helical(p, job, flute, one, spring_pass)?,
         };
         if let (Some(end), Some(start)) = (out.end(), path.start()) {

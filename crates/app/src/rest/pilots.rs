@@ -54,9 +54,20 @@ pub(crate) const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 /// the meridian law reads it without the column grid (the prior plan's
 /// facing-only rule is unchanged).
 pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<DrillAhead> {
+    drills(world, name, setup, false)
+}
+
+/// [`drills_ahead`] without a suppressed one: the program does not drill
+/// its hole (#4889, the core of a Bore).
+pub fn drills_in_program(world: &World, name: &str, setup: Option<&str>) -> Vec<DrillAhead> {
+    drills(world, name, setup, true)
+}
+
+fn drills(world: &World, name: &str, setup: Option<&str>, in_program: bool) -> Vec<DrillAhead> {
+    let suppressed = |n: &str| crate::model::find_by_name(world, n).is_some_and(|e| crate::active_program::is_suppressed(world, &e));
     ahead_of(world, name, setup, true)
         .into_iter()
-        .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
+        .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0 && !(in_program && suppressed(&a.name)))
         .map(|a| {
             // The meridian reader takes a cylinder or cone. An oversize nose reaches full width at its rim;
             // a corner steeper than the standard drill point uses the convex nose secant `corner / radius` (#7659).

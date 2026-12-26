@@ -32,6 +32,8 @@ pub struct Turns {
     /// Straight feeds down that end under the top.
     pub vertical: usize,
     pub wrong_hand: usize,
+    /// Feeds that are not the cut feed, or not the plunge feed on a straight way down.
+    pub wrong_feed: usize,
 }
 
 /// The tip height and the reach along the ray `a` (rad) of each feed that can be the farthest there: its two ends, and
@@ -110,6 +112,8 @@ pub fn turns(all: &[Piece], j: &Job) -> Turns {
         if first.is_none_or(|f| i < f) && !p.rapid {
             r.before = r.before.min(p.a[2]).min(p.b[2]);
         }
+        let straight = p.xy_len() < 1e-9 && p.b[2] < p.a[2];
+        r.wrong_feed += usize::from(!p.rapid && (p.feed - if straight { j.plunge_feed } else { j.feed }).abs() > 1e-6);
         r.vertical += usize::from(!p.rapid && p.xy_len() < 1e-9 && p.b[2] < p.a[2] && p.b[2] < top - 1e-6);
         let Some(n) = all.get(i + 1).filter(|n| !p.rapid && !n.rapid && p.xy_len() > 1e-9 && n.xy_len() > 1e-9) else { continue };
         let turn = (n.heading(0.0) - p.heading(1.0) + PI).rem_euclid(TAU) - PI;
@@ -122,6 +126,9 @@ pub fn turns(all: &[Piece], j: &Job) -> Turns {
 impl Turns {
     pub fn problems(&self, j: &Job, rule: Rule) -> Vec<&'static str> {
         let mut bad = vec![("wall at a height", self.over > 0.002 || self.short > 0.002), ("mark on the wall", self.marks > 0)];
+        if matches!(rule, Rule::RingsByHelix { .. }) {
+            bad.push(("feeds of the entry", self.wrong_feed > 0));
+        }
         if let Rule::Helix { pitch, circles } = rule {
             bad.extend([
                 ("not one helix", self.helices != 1 || self.between > 0),

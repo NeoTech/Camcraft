@@ -46,7 +46,7 @@ pub(super) fn plan_in<'a>(p: &BoreParams, raw: f64, edit: impl Fn(&mut BoreV2Job
     // The few bands and facts of a test may stay in memory.
     let bands: &'static [Band] = vec![band("shank", 22.0, 62.0, 5.0), band("holder", 62.0, 97.0, 22.0)].leak();
     let facts: &'static [HoleFacts] = p.holes.iter().map(|_| HoleFacts { stands: raw, beside: vec![raw, raw], open }).collect::<Vec<_>>().leak();
-    let mut job = BoreV2Job { raw_top: raw, stock_bottom: 0.0, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, holes: facts, obstacles: &[] };
+    let mut job = BoreV2Job { raw_top: raw, stock_bottom: 0.0, max_ramp: None, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, holes: facts, obstacles: &[] };
     edit(&mut job);
     bore_v2(p, PassStart::Auto, &job).map_err(|e| e.to_string())
 }
@@ -102,17 +102,17 @@ fn each_refusal_of_a_hole_names_the_hole_and_only_fields_of_the_page() {
     let rings = |edit: Edit| with(BoreStrategy::Rings, edit);
     let cases: [(&str, BoreParams); 9] = [
         ("Use Drill, or a smaller tool", rings(|p| p.holes[0].radius = 5.04)),
-        ("deeper than the flute", rings(|p| p.stepdown = 22.5)),
+        ("Use a smaller stepdown, or a smaller Break-through", rings(|p| p.stepdown = 22.5)),
         ("does not cut at its centre", rings(|p| p.links.approach.center_cutting = false)),
         ("no room to enter by a helix", rings(|p| (p.entry, p.links.approach.center_cutting, p.holes[0].radius) = (Entry3D::Helix, false, 6.0))),
-        ("use a larger ramp angle, or a smaller stepdown", rings(|p| (p.entry, p.links.ramp_angle, p.holes[0].radius) = (Entry3D::Helix, 0.1, 5.1))),
-        ("is under the bottom of the stock (Z0.000)", rings(|p| p.holes[0].floor_z = -0.1)),
+        ("use a larger ramp angle, or a smaller stepdown", rings(|p| (p.entry, p.links.ramp_angle, p.holes[0].radius) = (Entry3D::Helix, 0.05, 5.1))),
+        ("is under the bottom of the stock (Z0.000): give the hole its true floor, and use Break-through", rings(|p| p.holes[0].floor_z = -0.1)),
         ("no depth to cut", rings(|p| (p.holes[0].through, p.holes[0].floor_z) = (false, 20.0 - 1e-7))),
         ("the clearance plane must be above", rings(|p| p.holes[0].top_z = 40.0)),
         ("steeper than 15 deg", with(HELICAL, |p| p.stepdown = 6.0)),
     ];
     for (words, p) in cases {
-        let raw = if words == "deeper than the flute" { 23.0 } else { 20.0 };
+        let raw = if words.starts_with("Use a smaller stepdown") { 23.0 } else { 20.0 };
         let why = plan_in(&p, raw, |_| (), 0.0).expect_err(words);
         assert!(why.contains(words) && why.contains("V2 bore, the hole at (4.000, -7.000): "), "{words}: {why}");
         assert!(["V2 circular", "stepover", "helix radius"].iter().all(|w| !why.contains(w)) && why.matches("turn DEBUGGING V2 PATHS off").count() == 1, "{why}");
@@ -120,6 +120,7 @@ fn each_refusal_of_a_hole_names_the_hole_and_only_fields_of_the_page() {
     let shank = [band("shank", 15.0, 60.0, 6.0)];
     for strategy in [BoreStrategy::Rings, HELICAL] {
         let why = plan_in(&params(strategy), 20.0, |j| j.bands = &shank, 0.0).expect_err("the shank");
+        assert!(why.contains("Use a tool with a longer flute or a neck, or a smaller Break-through"), "{why}");
         assert!(why.contains("the shank (Ø12.0) is 1.000 mm too wide") && why.contains("the hole at (4.000, -7.000)"), "{why}");
         assert!(plan_in(&params(strategy), 20.0, |j| j.flute = None, 0.0).expect_err("no flute").contains("needs the flute"));
         assert!(plan_in(&params(strategy), 20.0, |j| j.holes = &[], 0.0).expect_err("no facts").contains("the stock at each hole"));

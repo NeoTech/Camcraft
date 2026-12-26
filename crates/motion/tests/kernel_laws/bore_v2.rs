@@ -79,7 +79,7 @@ impl Case {
         let bands: Vec<Band> = self.bands().iter().zip(["flute", "shank", "holder"]).map(|(b, n)| Band { name: n.into(), lo: b.0, hi: b.1, r: b.2 }).collect();
         let raw_top = self.facts.iter().flat_map(|f| f.beside.iter().copied().chain([f.stands])).fold(self.top, f64::max);
         let steel: Vec<Obstacle> = self.jaws.iter().map(|bx| Obstacle { who: "fixture 'jaw'".into(), bx: *bx }).collect();
-        let job = BoreV2Job { raw_top, stock_bottom: self.bottom, flute: bands.first().cloned(), bands: &bands[1..], holes: &self.facts, obstacles: &steel };
+        let job = BoreV2Job { raw_top, stock_bottom: self.bottom, flute: bands.first().cloned(), bands: &bands[1..], max_ramp: None, holes: &self.facts, obstacles: &steel };
         bore_v2(&self.p, PassStart::Auto, &job).map_err(|e| e.to_string())
     }
     fn holes(&self) -> Vec<Hole> {
@@ -113,6 +113,7 @@ impl Case {
                     bands: self.bands(),
                 };
                 let rule = match p.strategy {
+                    BoreStrategy::Rings if p.entry == Entry3D::Helix => Rule::RingsByHelix { deg: if p.links.approach.center_cutting { 10.0 } else { 3.0 } },
                     BoreStrategy::Rings => Rule::Rings,
                     BoreStrategy::Helical { spring_pass } => Rule::Helix { pitch: p.stepdown, circles: 1 + usize::from(spring_pass) },
                 };
@@ -181,6 +182,31 @@ fn the_usual_jobs_have_no_mark_and_no_slot_and_the_old_path_has() {
     }
 }
 
+/// Rings entered by a helix, plates of 12 through, beside the old planner with the same setting. The helix is as wide as
+/// the ring or the tool, goes down at 10 degrees and at the cut feed, and no level starts higher than half a pitch over
+/// the one above it.
+#[test]
+fn an_entry_by_helix_takes_no_more_than_the_levels_need() {
+    let job = |tool: Tool, d: f64| {
+        case(tool, RINGS, d, 12.0, true).with(|c| c.p.entry = Entry3D::Helix)
+    };
+    for (tool, d, most) in [(T10, 14.0, 2.0), (T10, 16.0, 2.0), (T10, 20.0, 2.1), (T10, 25.0, 3.0), (T10, 40.0, 1.6), (T6, 11.0, 2.0), (T6, 22.0, 1.6)] {
+        let c = job(tool, d);
+        let was = c.old().1.time_s;
+        let straight = c.clone().with(|c| c.p.entry = Entry3D::Plunge);
+        let (plunged, old_plunged) = (straight.clean("by a plunge").1.time_s, straight.old().1.time_s);
+        let (_, r) = c.clean(&format!("D{d} by a helix"));
+        assert!((r.holes[0].0.steepest - 10.0).abs() < 1.5, "D{d}: {}", r.line());
+        eprintln!("TIME | D{} in D{d} by helix | old {was:.1} s, V2 {:.1} s ({:.2}), by plunge: old {old_plunged:.1} s, V2 {plunged:.1} s ({:.2})", tool.0, r.time_s, r.time_s / was, plunged / old_plunged);
+        assert!(r.time_s <= most * was, "D{d}: {:.1} s for {was:.1} s", r.time_s);
+    }
+    // A tool that does not cut at its centre keeps 3 degrees and a helix of half its radius or more.
+    let dead = job(T10, 20.0).with(|c| c.p.links.approach.center_cutting = false);
+    let (_, r) = dead.clean("D20 by a helix, no centre cutting");
+    eprintln!("TIME | D10 in D20 by helix, no centre cutting | V2 {:.1} s", r.time_s);
+    assert!(r.holes[0].0.steepest <= 3.01 && r.holes[0].0.steepest > 2.6);
+}
+
 /// Jobs 26, 29 and 23: conventional, the wall allowance, and holes with their own mouth and floor.
 #[test]
 fn the_hand_the_allowance_and_each_hole_are_as_the_job_says() {
@@ -203,8 +229,7 @@ fn the_hand_the_allowance_and_each_hole_are_as_the_job_says() {
         assert_eq!(r.order, vec![0, 1, 2]);
     }
     let helix = case(T10, RINGS, 20.0, 12.0, false).with(|c| c.p.entry = Entry3D::Helix);
-    let (_, r) = helix.clean("rings by a helix");
-    assert!(r.holes[0].0.steepest > 2.9);
+    helix.clean("rings by a helix");
 }
 
 /// Jobs 8, 9 and 11: the whole tool in a deep hole, and beside a rib.

@@ -79,6 +79,18 @@ fn a_drill_opens_the_core_of_a_wide_helix_only_with_its_whole_width_and_depth() 
     }
 }
 
+/// A drill that is suppressed drills nothing in the program: its hole opens no core.
+#[test]
+fn a_suppressed_drill_opens_nothing() {
+    let f = Fix { edit: helical, ..Fix::one(EM10, 30.0, 20.0, 0.0) };
+    let (world, planned) = after(&f, through(12.0));
+    path_of(planned, "the drill is in the program");
+    let mut h = History::default();
+    h.execute(&world, camcraft_app::commands::EditOperationParams::with_suppressed(&world, "Ahead", true).expect("suppress"));
+    let why = refusal(generated(&world, &mut h, true), "the drill is suppressed");
+    assert!(why.contains("a core of 10.000 mm would stay"), "{why}");
+}
+
 /// Jobs 16 and 17: a tool that does not cut at its centre goes where a drill was, and nowhere else.
 #[test]
 fn a_tool_with_a_dead_centre_needs_a_drill_or_a_wide_helix() {
@@ -88,12 +100,15 @@ fn a_tool_with_a_dead_centre_needs_a_drill_or_a_wide_helix() {
     clean("16: after a drill of 8", after(&small, through(8.0)), &opened(&small, 4.0));
     let rings = Fix { centre: false, ..Fix::one(EM10, 20.0, 20.0, 0.0) };
     let why = refusal(under(&rings, true).1, "17: a plunge");
-    assert!(why.contains("Set Entry to Helix. Drill 12.867 mm or more") && why.contains("use Helical"), "{why}");
-    let why = refusal(after(&rings, through(12.0)).1, "17: after 12");
+    assert!(why.contains("Set Entry to Helix. Drill 10.200 mm or more") && why.contains("use Helical"), "{why}");
+    let why = refusal(after(&rings, through(10.1)).1, "17: after 10.1");
     assert!(why.contains("cannot plunge there"), "{why}");
+    clean("17: after a drill of 12, on the axis", after(&rings, through(12.0)), &opened(&rings, 6.0));
     clean("17: after a drill of 13.5", after(&rings, through(13.5)), &opened(&rings, 6.75));
     let helix = Fix { edit: |p| if let OpParams::Bore { entry, .. } = p { *entry = camcraft_app::machining3d::Entry3D::Helix }, ..rings };
     clean("17: rings by a helix", under(&helix, true), &holes_of(&helix));
+    let cuts = Fix { centre: true, ..helix };
+    clean("rings by a helix, a tool that cuts at its centre", under(&cuts, true), &holes_of(&cuts));
 }
 
 /// An operation ahead with the 10 mm mill: a Face to `z`, or a Circular of this radius down to `z`.

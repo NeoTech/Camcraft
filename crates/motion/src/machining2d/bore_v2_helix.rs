@@ -64,7 +64,7 @@ pub(super) fn refusal(w: &Wall, flute: f64, centre: bool, open: f64) -> Option<S
             "is too small for a helix of this tool: it does not cut at its centre, and that would run over the solid axis of the hole. Drill {need:.3} mm or more through its whole depth first, or use a smaller tool or one that cuts at its centre"
         ));
     }
-    if w.pitch > flute + 1e-6 {
+    if flute.is_nan() || w.pitch > flute + 1e-6 {
         return Some(format!("cannot take a helix of {:.3} mm for each turn: that is deeper than the flute ({flute:.3} mm). Use a smaller stepdown", w.pitch));
     }
     let round = std::f64::consts::TAU * rc;

@@ -39,7 +39,7 @@ pub(super) fn params() -> CircularParams {
 }
 
 pub(super) fn job(bands: &[Band]) -> CircularV2Job<'_> {
-    CircularV2Job { raw_top: 20.0, hole_top: 20.0, beside: &[], stock_bottom: 0.0, below: 0.0, flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[] }
+    CircularV2Job { raw_top: 20.0, hole_top: 20.0, beside: &[], stock_bottom: 0.0, below: 0.0, way: Default::default(), flute: Some(band("flute", 0.0, 22.0, 5.0)), bands, obstacles: &[] }
 }
 
 pub(super) fn plan(p: &CircularParams) -> Result<Toolpath, String> {
@@ -250,6 +250,7 @@ fn judged(moves: Vec<Move>, edit: impl Fn(&mut check::Facts<'_>)) -> Result<(), 
         clearance: 30.0,
         feed: 800.0,
         plunge_feed: 200.0,
+        helix_feed: 200.0,
         climb: true,
         plunge: true,
         centre: true,

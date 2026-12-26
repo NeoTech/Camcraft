@@ -30,7 +30,6 @@ use crate::machining2d::face::GenError;
 use crate::machining2d::v2_links::supported_approach;
 use crate::machining2d::v2_shared::{exit_at, named, refused};
 use crate::machining2d::{Band, Obstacle};
-use crate::plunge_law::CORE;
 use crate::verify::verify_crossed_pairs;
 
 #[path = "circular_v2_check.rs"]
@@ -52,7 +51,7 @@ mod edge_tests;
 mod tests;
 
 use path::{Start, Track};
-use reach::{assembly, steel};
+use reach::{assembly, centre_law, steel};
 
 /// The text that leads each refusal that names a feature.
 pub const V2_CIRCULAR: &str = "V2 circular";
@@ -69,6 +68,18 @@ const CROSS_READ: usize = 1500;
 /// The sides of the outline that the entry stage reads; it stands outside the exact circle.
 const SIDES: usize = 64;
 
+/// How a level is entered.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Way {
+    /// As the page of Circular says: a plunge beside the centre, or a helix at the plunge feed.
+    #[default]
+    Page,
+    /// #4889: a plunge on the centre itself, in a hole that is open for the whole tool.
+    Axis,
+    /// #4889: the helix at this feed. Where it is as wide as the ring, its closing circle is the ring.
+    Helix(f64),
+}
+
 /// The tool and the stock of one V2 Circular, beyond [`CircularParams`]. The top of the stock over the hole is
 /// `links.approach.stock_top`: the ladder starts there. That read may lower a feed only, so three more heights are given,
 /// each an upper bound of what stands: `raw_top` is the top of the stock ANYWHERE, `hole_top` the one over the hole (the
@@ -83,6 +94,7 @@ pub struct CircularV2Job<'a> {
     /// How far the floor may be under the bottom of the stock: 0 for a Circular, the Break-through of a through hole. No
     /// level is cut there in the air: the last level in the stock goes on to the floor.
     pub below: f64,
+    pub way: Way,
     /// The flute (its length is the usable edge) and the other bands above it. A job with no flute is refused.
     pub flute: Option<Band>,
     pub bands: &'a [Band],
@@ -169,20 +181,6 @@ fn idle(p: &CircularParams) -> Vec<&'static str> {
         .collect()
 }
 
-/// The entry against the end cutting edges: a tool that does not cut at its centre takes no plunge, and a helix so small
-/// that the dead centre rubs over the core is refused.
-fn centre_law(p: &CircularParams, start: Start) -> Result<(), GenError> {
-    let (r, cuts) = (0.5 * p.tool_diameter, p.links.approach.center_cutting);
-    match start {
-        Start::Plunge if !cuts => Err(refuse("cannot plunge this tool: it does not cut at its centre. Set Entry to Helix")),
-        Start::Helix(h) if h > r + 1e-9 => Err(refuse(&format!("cannot use a helix of radius {h:.3} mm: over the tool radius ({r:.3} mm) a core stays standing"))),
-        Start::Helix(h) if !cuts && h < CORE * r - 1e-9 => {
-            Err(refuse(&format!("cannot use a helix of radius {h:.3} mm: this tool does not cut at its centre, so its helix needs a radius of {:.3} mm or more", CORE * r)))
-        }
-        _ => Ok(()),
-    }
-}
-
 /// What each level shares: the area and the tool for the entry stage, and the finish step.
 struct Shared<'a> {
     p: &'a CircularParams,
@@ -192,10 +190,11 @@ struct Shared<'a> {
     kind: EntryKind,
     track: Track,
     start: Start,
+    helix_feed: f64,
 }
 
 impl<'a> Shared<'a> {
-    fn new(p: &'a CircularParams, start: Start, track: Track, top: f64, flute: f64) -> Result<Self, GenError> {
+    fn new(p: &'a CircularParams, (start, way): (Start, Way), track: Track, top: f64, flute: f64) -> Result<Self, GenError> {
         let r = 0.5 * p.tool_diameter;
         // The outline stands round the exact circle, so the area of the tool centre holds the whole circle `rc`. The
         // proofs on the final moves hold the wall, not this outline.
@@ -210,7 +209,8 @@ impl<'a> Shared<'a> {
             Start::Helix(h) => (EntryKind::Helix, Some(h)),
         };
         let choice = kernel(EntryChoice::new(kind, 0.0, vec![]))?.with_material(kernel(MaterialChoice::new(p.links.ramp_angle, radius))?);
-        Ok(Self { p, area, tool, choice, kind, track, start })
+        let helix_feed = if let Way::Helix(feed) = way { feed } else { p.plunge_feed };
+        Ok(Self { p, area, tool, choice, kind, track, start, helix_feed })
     }
 
     /// The path of the level at `z` under material up to `top`, about the origin. Nothing over the hole can stand higher
@@ -224,7 +224,7 @@ impl<'a> Shared<'a> {
         let stage = kernel(EntryStage::new(heights, kernel(ArcChoice::new(self.tool.radius(), 90.0))?, FIT_TOL))?;
         let r0 = self.track.xs.first().copied().unwrap_or(0.0);
         // The first cut as the entry stage reads it: along +Y, so a helix that ends tangent to it is about the centre.
-        let first = vec![kernel(PlanePoint::flat(Point2::new(r0, 0.0)))?, kernel(PlanePoint::flat(Point2::new(r0, r0)))?];
+        let first = vec![kernel(PlanePoint::flat(Point2::new(r0, 0.0)))?, kernel(PlanePoint::flat(Point2::new(r0, if r0 > 0.0 { r0 } else { 1.0 })))?];
         let first = kernel(Cut::new(kernel(Curve::new(first, None, false, 0, Family::Row))?, None))?;
         let entry = match kernel(stage.entry(&first, &self.area, &Region::empty(), &self.choice))? {
             Verdict::Done { out, fallbacks, .. } if fallbacks.is_empty() && out.kind() == self.kind => out,
@@ -235,7 +235,7 @@ impl<'a> Shared<'a> {
             return Err(refuse("cannot enter by a helix about the centre of the hole"));
         }
         let plan = kernel(Plan::new(vec![Step::Entry(entry), finish.clone(), Step::Exit(exit_at(V2_CIRCULAR, heights)?)]))?;
-        let feeds = kernel(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
+        let feeds = kernel(EmitFeeds::new(p.feed, p.plunge_feed, self.helix_feed))?;
         let emitted = kernel(emit_levels(&[LevelPlan { plan: &plan, plane: kernel(WorkPlane::setup_xy(z))? }], kernel(EmitHeights::new(p.clearance_z, top))?, feeds))?;
         Ok(self.fast_down(&emitted.path, stands.max(top) + DEFAULT_PLUNGE_HEIGHT, tool))
     }
@@ -318,7 +318,7 @@ fn planned(p: &CircularParams, job: &CircularV2Job<'_>, rise: f64) -> Result<Too
     if rc < path::MIN_ROOM - 1e-9 {
         return Err(refuse(&format!("has no room: a tool of {:.3} mm in a hole of {:.3} mm. Use Drill or Bore", p.tool_diameter, 2.0 * (p.radius - p.stock_to_leave))));
     }
-    let sizes = path::sizes(V2_CIRCULAR, rc, r, p.stepover, start)?;
+    let sizes = path::sizes(V2_CIRCULAR, rc, r, p.stepover, start)?.entered(job.way, rc, p.stepover);
     // The work bound, before anything is allocated.
     let count = ((top - p.bottom_z) / p.stepdown).ceil().max(1.0);
     if !(sizes.turns <= MAX_TURNS && (sizes.turns + 1.0) * count <= MAX_WORK) {
@@ -345,7 +345,7 @@ fn planned(p: &CircularParams, job: &CircularV2Job<'_>, rise: f64) -> Result<Too
     let flute = job.flute.as_ref().map_or(r, |b| b.hi);
     let mut track = path::track(sizes, rc, r, p.clearance_z - levels.first().map_or(top, |l| l.0));
     track.rise *= rise;
-    let s = Shared::new(p, start, track, top, flute)?;
+    let s = Shared::new(p, (start, job.way), track, top, flute)?;
     let read = load::load(&s.track, &s.area, r, p.stepover, start)?;
     let finish = Step::Finish(s.track.step(V2_CIRCULAR)?);
     let tool: Vec<(&Band, f64)> = job.flute.iter().map(|b| (b, raw_top)).chain(job.reached()).collect();
@@ -373,6 +373,7 @@ fn planned(p: &CircularParams, job: &CircularV2Job<'_>, rise: f64) -> Result<Too
         clearance: p.clearance_z,
         feed: p.feed,
         plunge_feed: p.plunge_feed,
+        helix_feed: s.helix_feed,
         climb: p.climb,
         plunge: start == Start::Plunge && p.links.approach.center_cutting,
         centre: p.links.approach.center_cutting,
@@ -381,7 +382,8 @@ fn planned(p: &CircularParams, job: &CircularV2Job<'_>, rise: f64) -> Result<Too
     };
     check::judge(&out, &facts).map_err(|why| refuse(&why))?;
     let widest = read.map_or(String::new(), |l| format!("; the widest cut reads {:.2} mm (up to {:.2} mm too high)", l.widest, l.within));
-    out.notes.push(format!("{V2_CIRCULAR}: {} turns a level at a {:.3} mm step, then one circle on the wall{widest}", s.track.turns, s.track.pitch));
+    let turns = if s.track.turns == 0 { "no turn between the entry and the ring".to_string() } else { format!("{} turns a level at a {:.3} mm step", s.track.turns, s.track.pitch) };
+    out.notes.push(format!("{V2_CIRCULAR}: {turns}, then one circle on the wall{widest}"));
     let idle = idle(p);
     if !idle.is_empty() {
         out.notes.push(format!("{V2_CIRCULAR}: {} set and not used: each level is one path with no hop", idle.join(", ")));

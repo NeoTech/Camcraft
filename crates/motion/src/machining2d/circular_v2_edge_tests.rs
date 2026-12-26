@@ -15,7 +15,7 @@ use crate::links::Links;
 fn the_load_stage_takes_each_stepover_and_refuses_one_that_is_a_fifth_over() {
     let p = params();
     let run = |t: &Track, step: f64, start: Start| {
-        let s = Shared::new(&p, start, t.clone(), 20.0, 22.0)?;
+        let s = Shared::new(&p, (start, Way::Page), t.clone(), 20.0, 22.0)?;
         load::load(t, &s.area, 5.0, step, start)
     };
     for step in [0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 3.0, 5.0] {
@@ -155,7 +155,7 @@ fn a_floor_under_the_stock_costs_no_level() {
     }
     // The edge reaches from the tip under the stock up to the top of the bite: 21 mm for a block of 20.
     let one = CircularParams { stepdown: 30.0, ..through };
-    let with = |flute: f64| circular_v2(&one, &CircularV2Job { below: 1.0, flute: Some(band("flute", 0.0, flute, 5.0)), ..job(&[]) }).map_err(|e| e.to_string());
+    let with = |flute: f64| circular_v2(&one, &CircularV2Job { below: 1.0, way: Default::default(), flute: Some(band("flute", 0.0, flute, 5.0)), ..job(&[]) }).map_err(|e| e.to_string());
     assert!(with(21.0).is_ok());
     assert!(with(20.9).expect_err("a ring stays at the top").contains("a level of 21.000 mm at Z-1.000: it is deeper than the flute (20.900 mm)"));
 }

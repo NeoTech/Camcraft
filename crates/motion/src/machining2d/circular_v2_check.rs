@@ -33,6 +33,8 @@ pub(super) struct Facts<'a> {
     pub clearance: f64,
     pub feed: f64,
     pub plunge_feed: f64,
+    /// The feed of a helix.
+    pub helix_feed: f64,
     pub climb: bool,
     /// The tool may go straight down into material.
     pub plunge: bool,
@@ -133,7 +135,7 @@ fn feed_move(m: &Move, f: &Facts<'_>, (z, top): (f64, f64)) -> Result<(), String
         // at the level.
         return Ok(());
     }
-    if drop < 0.0 || m.feed != Some(f.plunge_feed) {
+    if drop < 0.0 || m.feed != Some(if m.arc.is_some() { f.helix_feed } else { f.plunge_feed }) {
         return Err(format!("planned a way down at the wrong feed or upwards at {place}"));
     }
     if m.arc.is_none() {

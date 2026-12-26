@@ -521,9 +521,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         OpParams::Pocket { .. } | OpParams::Pocket3D { .. } | OpParams::Adaptive2D { .. } | OpParams::Slot { .. }
     )
         && op.params.links().is_some_and(|l| l.approach.predrilled);
-    let bore = matches!(op.params, OpParams::Drill { .. } | OpParams::Bore { .. }); // #4889: the core of a V2 Bore
+    let bore = matches!(op.params, OpParams::Drill { .. });
     let drills_ahead =
-        if turned || predrilled || bore { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
+        if matches!(op.params, OpParams::Bore { .. }) { crate::rest::drills_in_program(world, op_name, setup) } else if turned || predrilled || bore { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.
