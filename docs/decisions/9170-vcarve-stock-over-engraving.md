@@ -52,6 +52,11 @@ that has a slope, a round face, a chamfer or a side with draft above Bottom.
   of #9193.
 - A blank that is a model of its own, picked as the source, is not the stock:
   the parts in it are not read.
+- An engraving with its flat floor wound inwards is not found, and the land is
+  carved: the rule of #9097 reads only a floor that looks up. #9200 has the
+  fault.
+- A letter that goes through the part leaves a part with no engraving for this
+  rule, and its top is carved. It is the limit of #9097 for through holes.
 - A part with a mesh that has no section (an open one) is refused by name when
   the carve can reach it: with no section there is no verdict.
 
