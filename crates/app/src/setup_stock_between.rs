@@ -16,11 +16,12 @@
 //! - **Each side is compared**, not only the top: a side or the bottom in the
 //!   setup between can be the top in a setup that is turned.
 //! - **A model is also read from +Z** in the frame of the setup that takes it:
-//!   it can leave a part of its bounds empty.
+//!   it can leave a part of its bounds empty, over its top, under it or between
+//!   two of its layers (#9199).
 //! - **A setup that declares the whole block itself is not held.** It is judged
 //!   against its own declared stock, so the material is not lost. A block that
-//!   goes under the bottom of the carried stock is still held: that judgement
-//!   has no rule for material there.
+//!   goes under the bounds of the carried stock is still held. That judgement
+//!   reads material there now (#9199), and this hold stays as the stricter one.
 //! - **The document is read, not a cached path.** A block that is made larger
 //!   after the path was made holds the post too, and no stamp is necessary.
 //!
@@ -90,10 +91,9 @@ fn way_back(world: &World, user: &str) -> Option<(String, Vec<String>)> {
 }
 
 /// Does `user` declare a stock that holds the whole block of `mid`? It is then
-/// judged against that stock (#9073, #9139), and no material is lost. That
-/// judgement has no rule for material under the bottom of the carried stock: a
-/// column that an earlier setup cut through reads as air at each depth. So a
-/// block of `mid` that goes under it reads `false`. Two stocks that cannot be
+/// judged against that stock (#9073, #9139, #9199), and no material is lost. A
+/// block of `mid` that goes under the bounds of the carried stock reads `false`
+/// all the same, the stricter answer. Two stocks that cannot be
 /// compared read `false` too: the post stays held.
 fn declares_all_of(world: &World, origin: &str, mid: &str, user: &str) -> bool {
     setup_stock::has_declared_stock(world, Some(user))

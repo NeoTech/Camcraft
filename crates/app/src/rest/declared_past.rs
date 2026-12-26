@@ -1,4 +1,4 @@
-//! #9139: the program ahead in a carried setup that declares a block over an empty part of the carried stock - our own design notes (the grid law is `camcraft_sim::stock_sim::DeclaredGaps`), no vendor material consulted.
+//! #9139, #9199: the program ahead in a carried setup that declares a block over an empty part of the carried stock, or under it - our own design notes (the grid law is `camcraft_sim::stock_sim::DeclaredGaps`), no vendor material consulted.
 //!
 //! The declared block is not taller than the carried one here
 //! (`rest::declared_over` has that case), but a round, a model or a turned box
@@ -6,8 +6,13 @@
 //! present, and only the operations ahead in the setup itself cut it. Each
 //! other column keeps the cuts of the earlier setups.
 //!
+//! A declared block that goes under the carried stock has material there that no
+//! earlier setup cut (#9199). A column that an earlier setup cut through, seen
+//! after a side-on turn, read as air at that depth too.
+//!
 //! A box that no turn off the quarter turns moved fills its bounds: nothing is
-//! read for it, and its grid and its stamp are as before. The same holds for a
+//! read for it, and its grid and its stamp are as before, when the declared
+//! block does not go under it. The same holds for a
 //! declared bar inside the carried bar on one axis, at each turn.
 
 use flecs_ecs::prelude::World;
@@ -23,9 +28,11 @@ use crate::stock_sim::{CarryTurn, DeclaredGaps, Dexel};
 const READ_COLUMNS: f64 = 256.0;
 /// The slack of a bar inside a bar, mm: over the noise of a turned block.
 const BAR_TOL: f64 = 1e-5;
+/// The slack of the two bottoms, mm: that of `DeclaredGaps`.
+const BOTTOM_TOL: f64 = 1e-5;
 
 /// A declared block, and the uncut carried stock that can leave a part of its
-/// own bounds empty, in the consumer's frame.
+/// own bounds empty or that the block goes under, in the consumer's frame.
 pub(super) struct DeclaredPast {
     declared: Vec<Triangle>,
     carried: Vec<Triangle>,
@@ -33,7 +40,8 @@ pub(super) struct DeclaredPast {
 
 impl DeclaredPast {
     /// The case of the consumer `setup` of `chain`; `None` when the carried
-    /// stock surely fills its bounds, or when `setup` declares no block.
+    /// stock surely fills its bounds and the block does not go under it, or when
+    /// `setup` declares no block.
     ///
     /// # Errors
     /// A stock with no geometry.
@@ -63,12 +71,21 @@ impl DeclaredPast {
 }
 
 /// The cheap half, for the stamp: does `setup` declare a block, and can the
-/// stock that `chain` carries into it leave a part of its bounds empty?
+/// stock that `chain` carries into it leave a part of its bounds empty, or end
+/// over the bottom of that block?
 pub(super) fn can_leave_gaps(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
     chain.crosses()
         && crate::setup_stock::has_declared_stock(world, setup)
-        && !(chain.segments.iter().all(|s| !matches!(s.turn, Some(CarryTurn::Tilted(_)))) && is_square_box(world, chain.origin()))
+        && (goes_under(world, chain, setup)
+            || !(chain.segments.iter().all(|s| !matches!(s.turn, Some(CarryTurn::Tilted(_)))) && is_square_box(world, chain.origin())))
         && !is_bar_in_bar(world, chain, setup)
+}
+
+/// Does the declared block of `setup` go under the uncut carried block? A
+/// bottom that cannot be read is a yes: the grid law then reads the two stocks.
+fn goes_under(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
+    let bounds = (crate::model::stock_world_aabb_for(world, setup), across::carried_block(world, chain));
+    !matches!(bounds, (Some(declared), Ok(Some((lo, _)))) if declared.min.z >= lo.z - BOTTOM_TOL)
 }
 
 /// `p` of the origin setup of `chain`, in the consumer's frame.
@@ -138,8 +155,8 @@ pub(crate) fn declared_gaps(world: &World, name: &str, setup: Option<&str>) -> R
     }
 }
 
-/// Does `declared` stand over the empty part or over the top of `carried`,
-/// seen from +Z? Both are in one frame.
+/// Does `declared` stand over the empty part or over the top of `carried`, go
+/// under its underside, or fill a hollow between two of its layers, seen from +Z? Both are in one frame.
 ///
 /// # Errors
 /// A stock that cannot be read.

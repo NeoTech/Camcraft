@@ -18,7 +18,7 @@ use super::declared_gaps_9139::{full, holder_hits, jobs};
 use super::declared_over_9073::{Doc, block, disc, disc_at, posts, refused};
 
 /// A new setup, active, after `before`, that takes the stock of `before`.
-fn takes(d: &mut Doc, name: &str, before: &str) {
+pub(super) fn takes(d: &mut Doc, name: &str, before: &str) {
     let w = &d.world;
     d.history.execute(w, CreateSetup::new(w, Some(name), Some(before)).expect("setup"));
     d.history.execute(w, SetSetupStockSource::new(w, name, StockSource::FromPrevious).expect("carry"));
@@ -26,7 +26,7 @@ fn takes(d: &mut Doc, name: &str, before: &str) {
 }
 
 /// The post of the active setup is held for the block of `mid`.
-fn held(what: &str, d: &Doc, mid: &str) {
+pub(super) fn held(what: &str, d: &Doc, mid: &str) {
     let lines = carried_problems(&d.world);
     assert!(lines.iter().any(|l| l.contains(&format!("setup '{mid}' declares a stock that"))), "{what}: {lines:?}");
     let refusal = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")).expect_err(what);

@@ -1,4 +1,4 @@
-//! #9139: the columns where a declared block has material that the uncut carried stock does not have - our own design notes (a height field read at sample points, a concave top is at or over the hull of its samples), no vendor material consulted.
+//! #9139, #9199: the columns where a declared block has material that the uncut carried stock does not have - our own design notes (a height field read at sample points, a concave top is at or over the hull of its samples), no vendor material consulted.
 //!
 //! A round, a stepped model and a turned box do not fill their bounding box.
 //! Where a later setup declares a block over the empty part, the carried grid
@@ -16,9 +16,19 @@
 //!   is less than half a column in the side covers no centre inside of it. In a
 //!   mesh that is not convex, a slot narrower than a column can
 //!   be missed, as in each grid of this module.
+//! - **Under the carried stock is a gap too** (#9199). A column holds one top
+//!   and no bottom, so a column that an earlier setup cut through reads as air
+//!   at each depth. Where the declared block goes under the uncut carried
+//!   stock, the column starts at the underside of that stock: the material from
+//!   there down is declared, and no earlier setup had it to cut. The underside
+//!   of a convex stock is convex, so the proof above holds for it.
+//! - **Between two layers of the carried stock is a gap too** (#9199,
+//!   `declared_layers`): an open channel is a hollow after a side-on turn. The
+//!   column then starts at the top of the highest such material.
 //! - **Only a gap changes.** Each other column keeps the cuts of the earlier
 //!   setups, and a gap keeps the higher one of the two tops.
 
+use super::declared_layers::uncovered_tops;
 use super::dexel::Dexel;
 use crate::geometry::{Point3, Triangle};
 
@@ -26,16 +36,21 @@ use crate::geometry::{Point3, Triangle};
 const RIM: f64 = 2e-6;
 /// The least height of a gap, mm: float noise, never material.
 const LEVEL: f64 = 1e-6;
+/// The slack of two undersides, mm: over the noise of a turned block. Under it
+/// a tool that breaks through the carried stock would meet noise.
+pub(super) const UNDER: f64 = 1e-5;
 
-/// The declared top of each column with a gap; `-inf` elsewhere.
+/// The top of the declared material in each column with a gap; `-inf`
+/// elsewhere. It is the declared top, or the underside of the layer of the
+/// carried stock that lies over that material.
 #[derive(Debug, Clone)]
 pub struct DeclaredGaps {
     tops: Vec<f64>,
 }
 
 impl DeclaredGaps {
-    /// The gaps of `declared` over the uncut `carried` stock on the lattice of
-    /// `dex`, all three in one frame. `None` without a gap.
+    /// The gaps of `declared` over and under the uncut `carried` stock on the
+    /// lattice of `dex`, all three in one frame. `None` without a gap.
     ///
     /// # Errors
     /// A point that is not a finite number, or a lattice with no columns.
@@ -54,21 +69,31 @@ impl DeclaredGaps {
             (c.x - xs[i]).abs() < half - LEVEL && (c.y - ys[j]).abs() < half - LEVEL
         };
         let (want, have) = (tops_at(declared, &xs, &ys), tops_at(carried, &xs, &ys));
+        let (deep, under) = (bottoms_at(declared, &xs, &ys), bottoms_at(carried, &xs, &ys));
+        let between = uncovered_tops(declared, carried, &xs, &ys);
+        // The top of the declared material that the carried stock does not have.
+        let gap = |k: usize| {
+            let inner = between.as_ref().map_or(f64::NEG_INFINITY, |b| b[k]);
+            if want[k] > have[k] + LEVEL {
+                Some(want[k])
+            } else if inner.is_finite() {
+                Some(inner)
+            } else {
+                (deep[k] < under[k] - UNDER).then(|| want[k].min(under[k]))
+            }
+        };
         let mut tops = vec![f64::NEG_INFINITY; want.len()];
         let mut any = false;
         for j in 0..dex.ny {
             for i in 0..dex.nx {
-                let k = i + j * dex.nx;
-                if !(meets(i, j) && want[k] > have[k] + LEVEL) {
-                    continue;
-                }
+                let Some(top) = gap(i + j * dex.nx).filter(|_| meets(i, j)) else { continue };
                 any = true;
                 for b in j.saturating_sub(1)..(j + 2).min(dex.ny) {
                     for a in i.saturating_sub(1)..(i + 2).min(dex.nx) {
                         // Also past the side of the block: the readers take column
                         // centres, and a disc just in the side holds none inside.
                         let n = a + b * dex.nx;
-                        tops[n] = tops[n].max(want[k]);
+                        tops[n] = tops[n].max(top);
                     }
                 }
             }
@@ -142,6 +167,14 @@ fn bounds(facets: &[Triangle]) -> Result<Option<(Point3, Point3)>, String> {
 /// facet is over it.
 fn tops_at(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<f64> {
     let mut out = vec![f64::NEG_INFINITY; xs.len() * ys.len()];
+    crossings(facets, xs, ys, |k, z, _| out[k] = out[k].max(z));
+    out
+}
+
+/// Each crossing of `facets` with the vertical line at each point (`xs[i]`,
+/// `ys[j]`): the column `i + j * xs.len()`, the Z, and if the winding of the
+/// facet is counterclockwise seen from +Z.
+pub(super) fn crossings(facets: &[Triangle], xs: &[f64], ys: &[f64], mut met: impl FnMut(usize, f64, bool)) {
     let span = |v: &[f64], lo: f64, hi: f64| v.partition_point(|x| *x < lo - RIM)..v.partition_point(|x| *x <= hi + RIM);
     for f in facets {
         let (a, b, c) = (f.a, f.b, f.c);
@@ -164,12 +197,17 @@ fn tops_at(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<f64> {
                 let u = ((x - a.x) * (c.y - a.y) - (y - a.y) * (c.x - a.x)) / det;
                 let v = ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / det;
                 let z = (a.z + u * (b.z - a.z) + v * (c.z - a.z)).clamp(z0, z1);
-                let top = &mut out[i + j * xs.len()];
-                *top = top.max(z);
+                met(i + j * xs.len(), z, det > 0.0);
             }
         }
     }
-    out
+}
+
+/// The lowest Z of `facets` over each point, as [`tops_at`]; `+inf` over none.
+fn bottoms_at(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<f64> {
+    let down = |p: Point3| Point3::new(p.x, p.y, -p.z);
+    let mirrored: Vec<Triangle> = facets.iter().map(|f| Triangle::new(down(f.a), down(f.b), down(f.c))).collect();
+    tops_at(&mirrored, xs, ys).into_iter().map(|z| -z).collect()
 }
 
 #[cfg(test)]

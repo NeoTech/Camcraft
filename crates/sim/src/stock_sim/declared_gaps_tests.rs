@@ -1,4 +1,4 @@
-//! Pins of [`super::DeclaredGaps`] (#9139): our own synthetic blocks.
+//! Pins of [`super::DeclaredGaps`] (#9139, #9199): our own synthetic blocks.
 
 use super::*;
 use crate::geo2d::Point2;
@@ -90,6 +90,38 @@ fn a_gap_is_cut_by_the_given_cut_only() {
     assert_eq!([top(&filled, 5.25, 0.0), top(&filled, 7.25, 0.0), top(&filled, 8.25, 0.0)], [12.0, 5.0, 30.0]);
     let small = Dexel::block(0.0, 0.0, 1.0, 1.0, 1.0, 0.5).expect("grid");
     assert!(gaps(&full, &step).expect("a gap").fill(&small, Ok).is_err(), "a different grid is refused");
+}
+
+/// #9199: a column that was cut through is air down to the underside of the
+/// carried stock and material under it. A higher top stands, the setup's own cut
+/// counts, and noise on the bottom is no gap.
+#[test]
+fn material_under_the_carried_stock_is_a_gap() {
+    let full = block(-10.0, -10.0, 10.0, 10.0, 30.0);
+    let deeper = |z: f64| cube(Point3::new(-10.0, -10.0, z), Point3::new(10.0, 10.0, 30.0)).facets.to_vec();
+    assert!(gaps(&deeper(-5e-6), &full).is_none(), "noise");
+    let mut left = grid().with_tops(&vec![f64::NEG_INFINITY; 1600]);
+    let high = left.col(Point2::new(5.25, 0.0)).expect("on the grid");
+    left.set(high, 12.0);
+    let cut = |mut d: Dexel| {
+        let k = d.col(Point2::new(7.25, 0.0)).ok_or("off")?;
+        d.set(k, -4.0);
+        Ok(d)
+    };
+    let filled = gaps(&deeper(-20.0), &full).expect("a gap").fill(&left, cut).expect("filled");
+    assert_eq!([top(&filled, 0.0, 0.0), top(&filled, 5.25, 0.0), top(&filled, 7.25, 0.0)], [0.0, 12.0, -4.0]);
+}
+
+/// #9199: only the columns under the high side of a step are a gap, one column
+/// wider than they read, and the gap ends at the underside of the step.
+#[test]
+fn the_empty_part_under_a_step_is_a_gap() {
+    let full = block(-10.0, -10.0, 10.0, 10.0, 30.0);
+    let high = cube(Point3::new(0.0, -10.0, 20.0), Point3::new(10.0, 10.0, 30.0)).facets.to_vec();
+    let step = [block(-10.0, -10.0, 0.0, 10.0, 30.0), high].concat();
+    let left = grid().with_tops(&vec![f64::NEG_INFINITY; 1600]);
+    let filled = gaps(&full, &step).expect("a gap").fill(&left, Ok).expect("filled");
+    assert_eq!([top(&filled, 5.0, 0.0), top(&filled, -0.25, 0.0), top(&filled, -0.75, 0.0)], [20.0, 20.0, f64::NEG_INFINITY]);
 }
 
 /// A laid bar's section says "air" beside the bar at each height. The block
