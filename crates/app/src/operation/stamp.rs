@@ -254,6 +254,7 @@ fn stamp_full(
     super::stamp_7117::write(params, &mut h); // #7117: tab rides
     super::stamp_8369::write(params, &mut h); // #8369: tab leads
     super::stamp_8471::write(params, &mut h); // #8471: tabs with Blend turns
+    super::stamp_9043::write(params, &mut h); // #9043: a stay-down arc's chord on the second level under carried stock
     super::stamp_7342::write(params, &mut h); // #7342: lean and shift
     super::stamp_7346::write(params, &mut h); // #7346: contour travel reach
     let stamp_face = matches!(params, OpParams::Face { .. });

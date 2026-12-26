@@ -7,6 +7,10 @@
 //! stepdown at a time, because it stands on the seam under it. Thus the
 //! level does not stay down there: it is entered from above, where
 //! `contour_avoid_start::step_to_start` steps it down as for each other link.
+//!
+//! #9096: the same holds for the ring itself. With Blend turns, an item near
+//! a corner changes the blend that fits there from one level on, so the ring
+//! of that level runs over a corner that no level above cut.
 //! Provenance: our own stepdown law of #8397 and #8529 on the input of issue
 //! #9057. No vendor material consulted.
 
@@ -66,6 +70,8 @@ pub(super) fn stay_down(
         Stay::Plunge | Stay::Arc => !ko_stay.contains(seam),
     } {
         format!("protected 'Do not touch' {} blocks the descent", avoid.names_list())
+    } else if over_stock(b, p, &flatten(seam, c.walk), c.z, sink) {
+        "the ring runs beside 'Do not touch' over stock that no level above cut".into()
     } else if way_out && over_stock(b, p, &flatten(end, c.out), c.z, sink) {
         "the lead-out runs beside 'Do not touch' over stock that no level above cut".into()
     } else {
