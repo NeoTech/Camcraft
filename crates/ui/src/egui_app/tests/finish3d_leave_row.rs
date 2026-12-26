@@ -122,8 +122,16 @@ fn a_tool_that_cannot_leave_stock_shows_the_refusal_and_commits_nothing() {
         assert!(row.cause.contains("3D Finish leaves stock with a ball-nose only - set the stock to leave to 0"), "{}", row.cause);
         apply(&mut h);
         assert_eq!(stored(h.state(), &name), 0.0, "{tool}: the command refuses, nothing is committed");
-        // Back to 0: the word and the row are gone.
-        type_value(&mut h, "0");
+        // The refused field has the focus. Select its text
+        // and type 0: the word and the row are gone.
+        assert!(field(&h).is_focused(), "{tool}: the refused field takes the focus");
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.run_steps(1);
+        field(&h).type_text("0");
+        h.run_steps(2);
+        h.key_press(Key::Enter);
+        h.run_steps(2);
+        assert_eq!(leave_of(&h.state().op_ui.params), 0.0, "{tool}: 0 replaces the refused value");
         assert!(h.query_by_label(crate::feedback::APPLY_REFUSED).is_none(), "{tool}");
         assert!(collect(h.state()).iter().all(|r| !r.cause.contains("Apply will be refused")));
     }
