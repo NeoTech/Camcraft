@@ -1458,6 +1458,12 @@ the letters engraved in it, or that has a lower flat face beside the outline,
 is refused: the carve would cut its finished top face. Pick the edges of the
 engraving instead.
 
+With the stock as the source, the V-bit cuts inside the outline of the stock.
+A stock that holds such a part is refused too, when the carve goes deep enough
+to reach the part. The same is true for a part with a sloped or a round face
+above Bottom. The message names the part. To carve only the stock above the
+part, set Bottom above the part.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Top Z | the model top (the start depth) |
@@ -1733,6 +1739,14 @@ thread's floor ("thread milling cuts only a bore it can see"); a thread
 that reaches into the step, where the narrow bore is less than one pitch
 deep above the thread's floor; and a step that stands inside the thread's
 major diameter, where the mill's teeth would cut it.
+
+**A through hole** is threaded to its exit. The mill runs past the exit by
+the **Break-through** (Heights tab). The default is one pitch, or a quarter
+of the lead for a thread with more than 4 starts, because the lead-in arc
+climbs a quarter of the lead before the thread starts. If you state a shorter
+break-through than that climb, the operation has a note that says how much of
+the hole at its exit has no thread. The mill needs that much free space below
+the part.
 
 **Common refusals:** "thread milling needs at least one hole"; "a thread mill
 needs a positive pitch to time its helix against"; "infeed must sit between

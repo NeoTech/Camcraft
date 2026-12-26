@@ -67,6 +67,16 @@ pub(super) fn click_off_ribbon(h: &mut H, label: &str) {
     }
 }
 
+/// Take the row `choice` of the dropdown that shows `now`.
+pub(super) fn choose(h: &mut H, now: &str, choice: &str) {
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now)).scroll_to_me();
+    h.run_steps(3);
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now)).click();
+    h.run_steps(3);
+    click_off_ribbon(h, choice);
+    h.run_steps(3);
+}
+
 /// Open the flyout `via` of the bar menu `title`, and wait for its row `row`
 /// of `role`.
 pub(super) fn open_flyout(h: &mut H, title: &str, via: &str, (role, row): (Role, &str)) {

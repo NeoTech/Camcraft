@@ -184,6 +184,10 @@ Quick prints its selection before it runs:
   calls. When other builds run, lower the budget of each one (for example
   two gates at `CAMCRAFT_GATE_JOBS=3` on 6 cores). A plain `cargo` call
   takes its own `-j`.
+- **On a host with a shared build queue** (**The host decides its builds**),
+  start the gate through the queue: `buildq cargo xtask gate quick`. The
+  shared threads replace the sum of `-j` for the compilers: add no `-j`.
+  `CAMCRAFT_GATE_JOBS` still sets `--test-threads` and the lanes.
 
 ## Stall watchdog (#3303)
 
@@ -310,6 +314,7 @@ third-party crate again. [sccache](https://github.com/mozilla/sccache) makes
 those compilations cache hits.
 
 - Install: `cargo install sccache --locked` (user account only).
+  `docs/process/roles.md`, "Tools of a build host", says who installs it.
 - `cargo xtask gate` sets `RUSTC_WRAPPER=sccache` and
   `SCCACHE_CACHE_SIZE=20G` for its cargo calls when `sccache` is on PATH.
 - An existing `RUSTC_WRAPPER`, or `CAMCRAFT_NO_SCCACHE=1`, has priority.

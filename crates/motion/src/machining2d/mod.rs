@@ -45,6 +45,7 @@ mod chamfer_wall;
 mod circular;
 mod circular_helix;
 mod thread_depth_law;
+mod thread_exit_law;
 mod thread_lead_law;
 mod thread_mill;
 mod thread_passes;
@@ -68,6 +69,7 @@ mod contour_avoid_start;
 mod contour_avoid_stay;
 mod contour_avoid_stock;
 mod contour_avoid_whole;
+mod contour_band_start;
 mod contour_parts;
 mod contour_region;
 mod contour_finish;
@@ -103,6 +105,7 @@ mod offset_v2;
 mod v2_shared;
 mod v2_links;
 mod contour_peck;
+mod contour_ridge;
 mod contour_ring_link;
 mod contour_run_pick;
 mod contour_run_offset;
@@ -259,6 +262,8 @@ mod thread_starts_tests;
 mod thread_lead_tests;
 #[cfg(test)]
 mod thread_depth_tests;
+#[cfg(test)]
+mod thread_exit_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub(crate) use arc_side::area_left;
@@ -399,6 +404,7 @@ pub use trochoid_slot::{
 };
 pub use thread_lead_law::boss_lead_refusal;
 pub use thread_step::resolve_thread_steps;
+pub use thread_exit_law::{thread_exit_note, thread_exit_run};
 pub use thread_mill::{thread_mill, PassSchedule, ThreadForm, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
 pub(crate) use pocket::plan_passes;
 pub(crate) use pocket_zigzag::{SeamWrap, ringed_passes as zigzag_ringed_passes};
