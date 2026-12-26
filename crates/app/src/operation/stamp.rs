@@ -338,7 +338,7 @@ fn stamp_full(
     // path of the other planner reads Stale after DEBUGGING V2 PATHS flips;
     // the v1 stamp is the stamp of before, and other kinds do not change.
     if super::planner_choice::Planner::of(world).plans_v2(params) {
-        h.write(b"planner-v2-8181");
+        h.write(b"planner-v2-8181"); if matches!(params, OpParams::Bore { .. } | OpParams::Circular { .. }) { crate::rest::placed::write(world, op_name, setup, &mut h); }
     }
     setup_frame::write(world, setup, params, &mut h);
     source::write(world, setup, src, params, op_name, sketch_chamfer, &mut h)?;

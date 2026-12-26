@@ -58,7 +58,7 @@ mod across;
 pub(crate) mod ahead;
 mod carried_cache;
 pub(crate) mod credit;
-pub(crate) mod pilots;
+pub(crate) mod pilots; pub mod placed; // #4889: the places of the copies
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;

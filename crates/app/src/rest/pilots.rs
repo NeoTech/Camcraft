@@ -17,6 +17,7 @@ use flecs_ecs::prelude::World;
 /// With explicit flat credit, `cone` is `None`. The full radius ends at
 /// the bottom of the credited moves: the tip for a 180-degree drill, the
 /// raised face for a piloted counterbore or a reamer with a lead.
+#[derive(Debug, Clone)]
 pub struct DrillAhead {
     pub radius: f64,
     pub cone: Option<f64>,
@@ -54,6 +55,11 @@ pub(crate) const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 /// the meridian law reads it without the column grid (the prior plan's
 /// facing-only rule is unchanged).
 pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<DrillAhead> {
+    drills_by_name(world, name, setup).into_iter().map(|(_, d)| d).collect()
+}
+
+/// [`drills_ahead`], each with the name of its operation (#4889).
+pub(super) fn drills_by_name(world: &World, name: &str, setup: Option<&str>) -> Vec<(String, DrillAhead)> {
     ahead_of(world, name, setup, true)
         .into_iter()
         .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
@@ -74,14 +80,15 @@ pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Drill
             } else {
                 a.cone.or(Some(STANDARD_POINT_COT))
             };
-            DrillAhead {
+            let drill = DrillAhead {
                 radius: a.radius,
                 cone,
                 moves: match oversize {
                     Some(c) => credit::raised(&a.moves, c).into_owned(),
                     None => a.moves,
                 },
-            }
+            };
+            (a.name, drill)
         })
         .collect()
 }
