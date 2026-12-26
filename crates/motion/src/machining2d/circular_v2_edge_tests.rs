@@ -136,6 +136,30 @@ fn a_tool_with_a_dead_centre_starts_its_helix_over_all_that_can_stand() {
     assert!(why.contains("turns of the helix for one level"), "{why}");
 }
 
+/// The last level in the stock goes on to a floor under it: no level is cut in the air, no bite is over the stepdown, and
+/// a job that does not allow it is refused.
+#[test]
+fn a_floor_under_the_stock_costs_no_level() {
+    let through = CircularParams { radius: 8.0, stepover: 4.0, bottom_z: -1.0, ..params() };
+    let run = |p: &CircularParams, stock_bottom: f64, below: f64| circular_v2(p, &CircularV2Job { stock_bottom, below, ..job(&[]) }).map_err(|e| e.to_string());
+    let levels = |path: &Toolpath| {
+        let mut z: Vec<f64> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z).map(|m| m.to.z).collect();
+        z.dedup();
+        z
+    };
+    assert_eq!(levels(&run(&through, 0.0, 1.0).expect("planned")), vec![15.0, 10.0, 5.0, -1.0]);
+    // Stock that goes on under the part is cut in levels of its own.
+    assert_eq!(levels(&run(&through, -2.0, 1.0).expect("planned")), vec![15.0, 10.0, 5.0, 0.0, -1.0]);
+    for (bottom, below) in [(0.0, 0.0), (0.0, 0.99), (0.0, f64::NAN)] {
+        assert!(run(&through, bottom, below).expect_err("under the stock").contains("under the bottom of the stock"));
+    }
+    // The edge reaches from the tip under the stock up to the top of the bite: 21 mm for a block of 20.
+    let one = CircularParams { stepdown: 30.0, ..through };
+    let with = |flute: f64| circular_v2(&one, &CircularV2Job { below: 1.0, flute: Some(band("flute", 0.0, flute, 5.0)), ..job(&[]) }).map_err(|e| e.to_string());
+    assert!(with(21.0).is_ok());
+    assert!(with(20.9).expect_err("a ring stays at the top").contains("a level of 21.000 mm at Z-1.000: it is deeper than the flute (20.900 mm)"));
+}
+
 /// The way off the wall stays under the clearance plane, a helix next to the wall is refused with the largest radius, a
 /// helix with too many turns says what to change, and settings with no use are named on the path.
 #[test]

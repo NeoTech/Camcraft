@@ -73,6 +73,9 @@ pub struct CircularV2Job<'a> {
     pub hole_top: f64,
     pub beside: &'a [f64],
     pub stock_bottom: f64,
+    /// How far the floor may be under the bottom of the stock: 0 for a Circular, the Break-through of a through hole. No
+    /// level is cut there in the air: the last level in the stock goes on to the floor.
+    pub below: f64,
     /// The flute (its length is the usable edge) and the other bands above it. A job with no flute is refused.
     pub flute: Option<Band>,
     pub bands: &'a [Band],
@@ -275,10 +278,12 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
     if !(p.clearance_z > raw_top && p.clearance_z > top) {
         return Err(refuse(&format!("needs the clearance plane above the top of the stock (Z{:.3})", raw_top.max(top))));
     }
-    if p.bottom_z < job.stock_bottom - 1e-6 || job.stock_bottom.is_nan() {
+    if p.bottom_z < job.stock_bottom - job.below - 1e-6 || job.stock_bottom.is_nan() || job.below.is_nan() {
         return Err(refuse(&format!("cannot cut Z{:.3}: it is under the bottom of the stock (Z{:.3})", p.bottom_z, job.stock_bottom)));
     }
-    if top - p.bottom_z <= 1e-6 {
+    // Nothing is cut under the bottom of the stock.
+    let solid = p.bottom_z.max(job.stock_bottom);
+    if top - solid <= 1e-6 {
         return Err(refuse("has no depth to cut: the floor is at the top of the stock"));
     }
     let rc = p.radius - p.stock_to_leave - r;
@@ -294,7 +299,10 @@ pub fn circular_v2(p: &CircularParams, job: &CircularV2Job<'_>) -> Result<Toolpa
     let mut ladder = p.links.approach;
     ladder.stock_top = None;
     let mut above = top;
-    let levels: Vec<(f64, f64)> = cut_levels_for(top, &ladder, p.bottom_z, p.stepdown)?.into_iter().map(|z| (z, std::mem::replace(&mut above, z))).collect();
+    let mut levels: Vec<(f64, f64)> = cut_levels_for(top, &ladder, solid, p.stepdown)?.into_iter().map(|z| (z, std::mem::replace(&mut above, z))).collect();
+    if let Some(last) = levels.last_mut() {
+        last.0 = p.bottom_z;
+    }
     let hole_top = if job.hole_top.is_finite() { job.hole_top.max(top) } else { raw_top };
     if let Start::Helix(h) = start {
         let first = levels.first().filter(|_| !p.links.approach.center_cutting).map_or(0.0, |(z, _)| hole_top - z);

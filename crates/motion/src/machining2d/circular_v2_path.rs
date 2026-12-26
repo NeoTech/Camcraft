@@ -71,6 +71,13 @@ pub(super) struct Sizes {
     pub turns: f64,
 }
 
+/// The largest helix that fits in the room `rc` at the stepover `step`: on the ring, and never on the wall, because the
+/// helix starts with a way straight down.
+pub(super) fn largest_helix(rc: f64, step: f64) -> f64 {
+    let clear = rc - wall_margin(rc);
+    if rc <= SHORT_ROOM { clear } else { clear.min(rc - WALL_ALLOWANCE.min(step)) }
+}
+
 /// The start, the ring and the turns in the room `rc` of a tool of radius `r` at the stepover `step`.
 pub(super) fn sizes(lead: &str, rc: f64, r: f64, step: f64, start: Start) -> Result<Sizes, GenError> {
     let ring = rc - WALL_ALLOWANCE.min(step);
@@ -84,7 +91,7 @@ pub(super) fn sizes(lead: &str, rc: f64, r: f64, step: f64, start: Start) -> Res
         Start::Helix(h) if h <= ring.min(clear) + 1e-9 => Ok(spiral(h.min(ring))),
         Start::Helix(h) if rc <= SHORT_ROOM && h <= clear => Ok(Sizes { r0: h, ..short }),
         Start::Helix(h) => {
-            let largest = if rc <= SHORT_ROOM { clear } else { ring.min(clear) }.min(r);
+            let largest = largest_helix(rc, step).min(r);
             Err(refused(lead, &format!("has no room for a helix of radius {h:.3} mm: the largest that fits this hole is {largest:.3} mm")))
         }
     }

@@ -180,7 +180,7 @@ pub(in crate::operation::generate) fn plan(
     let mut stands = |r: f64| if rc + r > 0.0 { standing(ls, prior, raw_top, p.center, rc + r) } else { raw_top };
     let hole_top = stands(0.5 * g.d);
     let beside: Vec<f64> = bands.iter().map(|b| stands(b.r)).collect();
-    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), flute, bands: &bands, obstacles: &obstacles };
+    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), below: 0.0, flute, bands: &bands, obstacles: &obstacles };
     let first = machining2d::circular_v2(&p, &job)?;
     let mut notes = Vec::new();
     let again = ls.reread(
