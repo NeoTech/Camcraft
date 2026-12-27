@@ -208,7 +208,7 @@ fn review_n5_post_warning_expires_on_document_edit() {
 fn review_n5_post_warning_follows_the_shown_file() {
     use crate::state::PostView;
     let mut state = State::new();
-    state.post_view = Some(PostView { path: PathBuf::from("first.nc"), program: String::new(), line_pos: Vec::new(), open: false, line: 0, blocks: Vec::new(), trace: false, not_judged: None });
+    state.post_view = Some(PostView { path: PathBuf::from("first.nc"), program: String::new(), line_pos: Vec::new(), open: false, line: 0, blocks: Vec::new(), trace: false, not_judged: None, record: None });
     state.warn_post("first file warning");
     assert!(row_of(&state, "Post warning").is_some());
     state.post_view.as_mut().expect("file").path = PathBuf::from("second.nc");

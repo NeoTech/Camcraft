@@ -360,6 +360,7 @@ mod rotary_flow_lead_page; // #6762 part 1b: Rotary Flow's Lead in / Lead out ta
 mod setup_eye;
 // #155: Pause / Home entries in the operation list.
 mod program_entry;
+mod program_page;
 // #2055: "Do not touch" protected faces/edges in Boundaries.
 mod do_not_touch;
 // #3349: Engrave takes "Do not touch" protected faces/edges.
@@ -4659,6 +4660,7 @@ fn gcode_segment_highlights_the_move_the_scroll_line_posts() {
             blocks: Vec::new(),
             trace: false,
             not_judged: None,
+            record: None,
         });
         super::shell::gcode_segment(&st)
     };
@@ -4777,6 +4779,7 @@ fn the_viewer_window_publishes_the_scroll_cursor() {
         blocks: Vec::new(),
         trace: false,
         not_judged: None,
+        record: None,
     });
     harness.run();
     {

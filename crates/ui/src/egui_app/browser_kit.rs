@@ -109,6 +109,7 @@ fn leaf_key(leaf: &Leaf, label: &str) -> String {
         Leaf::Sketch(_, name) => format!("profile:{name}"),
         Leaf::Op(name) => format!("op:{name}"),
         Leaf::Entry(name) => format!("entry:{name}"),
+        Leaf::Program(path) => format!("program:{}", path.display()),
     }
 }
 

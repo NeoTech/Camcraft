@@ -67,6 +67,8 @@ pub(crate) enum Leaf {
     Op(String),
     /// A Pause / Home entry of the operation list (#155).
     Entry(String),
+    /// Flow slices 28 and 46: a posted program, by its file; opens the Program page.
+    Program(std::path::PathBuf),
 }
 
 /// Append one tree row and its parallel leaf. `icon` is the bundled glyph
@@ -174,7 +176,10 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
             let suffix = if is_active { "active".to_owned() } else { String::new() };
             push_row(&mut rows, &mut leaves, name.clone(), suffix, tree_rows::Kind::Setup(is_active), None, selected, !state.setup_displayed(&name), 1, Leaf::Setup(name.clone()));
             setup_children(state, &t, &name, 2, &mut rows, &mut leaves);
+            // Flow slices 28 and 46: a posted program after its last setup.
+            super::program_page::rows(state, &t, &name, &mut rows, &mut leaves);
         }
+        super::program_page::rows(state, &t, "", &mut rows, &mut leaves);
     }
 
     let models_open = state.section_open(BrowserSection::Models);
