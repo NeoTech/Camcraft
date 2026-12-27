@@ -16,6 +16,7 @@ use camcraft_app::units::{self, Unit};
 use camcraft_app::{cutting, cutting_rows};
 
 use super::layout::{list_row_wrapped, prop_row_hint};
+use crate::state::State;
 
 /// What the row says of a tool without a table.
 pub(crate) const NO_RECORD: &str = "no row in the tool";

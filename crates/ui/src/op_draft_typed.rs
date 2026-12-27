@@ -115,7 +115,7 @@ impl OpUi {
     }
 
     /// The user gave the operation the speed `rpm`, or took its own speed away.
-    pub(super) fn speed_by_user(&mut self, rpm: Option<f64>) {
+    pub(crate) fn speed_by_user(&mut self, rpm: Option<f64>) {
         *write(&mut self.spindle_rpm) = rpm;
         self.gave(&[SPEED.to_owned()]);
     }

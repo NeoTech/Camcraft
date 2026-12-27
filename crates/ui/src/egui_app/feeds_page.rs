@@ -190,8 +190,10 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                     state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
                 } else {
                     // This operation's own (owner's rule, 22 Dec): the draft.
-                    state.op_ui.params = super::suggestion_own::own_params(&state.op_ui.params, &s);
-                    state.op_ui.spindle_rpm = Some(s.rpm);
+                    // The user confirmed the numbers: they count as typed.
+                    let own = super::suggestion_own::own_params(state.op_ui.params(), &s);
+                    *state.op_ui.by_user() = own;
+                    state.op_ui.speed_by_user(Some(s.rpm));
                 }
             }
             if s.turning.is_none() && !dirty {
