@@ -15,6 +15,8 @@ use crate::verify::wire::{cut_stock, judge, CutSide, WireFinding, WireJob, WireS
 use super::types::{OpParams, WireSide};
 use super::SrcRef;
 
+#[path = "wire_verify_drilled.rs"]
+mod drilled;
 #[path = "wire_verify_passage.rs"]
 mod passage;
 #[path = "wire_verify_prior.rs"]
@@ -152,7 +154,7 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             },
             taper_chord: w.four_axis.is_none() && (w.taper_deg != 0.0 || facet_arcs),
         };
-        Ok(judge(&job))
+        drilled::judged(world, e, &job, judge(&job))
     })())
 }
 
