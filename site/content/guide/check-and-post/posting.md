@@ -79,9 +79,10 @@ and M6800 have separate documentation. A generic VMC file cannot establish
 the settings for either machine.
 
 Before setting **Verified M6800 NC software** to the exact identifier,
-check the installed software and the machine builder's instructions. Confirm
-the same native units on the control, machine and job. The post issues no
-unit switch. Check that the control accepts three decimal places in mm or
+check the installed software and the machine builder's instructions. Set
+**Verified control units** to the active unit on the control. It must match
+the document. The machine file's length unit only describes stored lengths.
+The post issues no unit switch. Check that the control accepts three decimal places in mm or
 four in inches. Configure the actual tool table limit in the machine file.
 Verify T with M06, the H number matching the tool, and clearance at the
 changer position and across the full XY traverse. The post stops the spindle
@@ -93,7 +94,9 @@ hop at a lower retract plane is refused. Spindle speeds round to whole
 rpm. Both the requested and rounded speeds must fit the spindle limits.
 
 For a machine with a part-turning A table about +X, XYZ work requires
-**A verified and locked at zero**. Check that A stays at zero and locked
+**A verified and locked at zero**. The machine file must state finite A
+travel spanning zero, with no zero offset, parent axis or RTCP.
+Check that A stays at zero and locked
 throughout the job and tool changes. The post issues no brake or A command.
 It refuses indexing and simultaneous rotary motion.
 

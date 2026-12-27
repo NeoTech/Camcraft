@@ -19,6 +19,11 @@ declaredOptions = {
     type: "string", title: "Verified M6800 NC software", group: "Machine", default: "",
     description: "After checking native units and resolution, Z retract, T/M06, matching H numbers and the SYIL M codes on this installation, enter its exact NC software identifier."
   },
+  verifiedControlUnits: {
+    type: "enum", title: "Verified control units", group: "Machine", default: "unverified",
+    choices: ["unverified", "inch", "mm"],
+    description: "Confirm the active unit on the control. It must match the document. The post never switches units."
+  },
   verifiedParkedA: {
     type: "boolean", title: "A verified and locked at zero", group: "Machine", default: false,
     description: "For XYZ work only. Confirm A is at zero and stays locked through the program, including tool changes. No rotary or brake command is written."
@@ -71,8 +76,8 @@ function onOpen() {
   }
   // PDF p. 22: unit conversion resets coordinates and compensation. No unit switch.
   var units = postOptions.Units || "mm";
-  if (machine.units !== units)
-    return refuse("metric and inch modes differ: match the document, machine and control units");
+  if (postOptions.verifiedControlUnits !== units)
+    return refuse("verify control units (inch or mm) and match the document");
   if (units === "inch") { unit = 25.4; digits = 4; step = unit / 10000; }
   if (machine.toolChangeMode !== "changer" || machine.toolChangeCall || !positive(machine.toolNumberMax))
     return refuse("requires a T/M06 changer and tooling.max_tool_number");

@@ -1,0 +1,2 @@
+; lnc-m6800.cps refused live_then_stop: the post stopped, nothing written
+post: operation Cross drill: asks an optional stop after it, but this post script does not declare afterModes (it does not read PARAM AfterOperation) - set the operation to Continue or use a post that reads it; operation Cross drill: is C-axis live-tool work (the spindle turns as C under a radial live tool), but this post script does not declare liveTooling - use a lathe post that voices the C axis; [script message] SYIL X7 LNC M6800: requires SYIL X7 and controller.identity.model LNC M6800

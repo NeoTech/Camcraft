@@ -39,7 +39,7 @@ Feed X 2000 Y 3000 Z 3000 F 50000
 ENDSECTION
 ";
 
-fn machine() -> Value {
+pub(super) fn machine() -> Value {
     let mut m: Value =
         serde_json::from_str(include_str!("../../../../assets/machines/3axis-vmc.mch")).unwrap();
     m["name"] = json!("SYIL X7");
@@ -50,8 +50,8 @@ fn machine() -> Value {
     m
 }
 
-fn options() -> Value {
-    json!({"verifiedM6800Software":"synthetic"})
+pub(super) fn options() -> Value {
+    json!({"verifiedM6800Software":"synthetic", "verifiedControlUnits":"mm"})
 }
 
 fn post(input: &str) -> String {
@@ -128,6 +128,22 @@ fn app_machine_file_and_mirror_produce_the_same_program() {
         &options(),
         "rpm",
     );
+    // Installation facts make checked_input parse and mirror even raw inch files.
+    file["kinematics"]["default"]["units"]["length"] = json!("inch");
+    file["kinematics"]["default"]["parts"][0]["parts"][1]["safe_retract"] = json!(-0.1);
+    file["controller"]["arc_tolerance"] = json!(0.0001);
+    let parsed = camcraft_post::machine::parse_mch(&file.to_string()).unwrap();
+    let mirror = camcraft_post::post::machine::mirror(&parsed);
+    let mut opts = options();
+    opts["Units"] = json!("inch");
+    opts["verifiedControlUnits"] = json!("inch");
+    let path = PATH.replace("X 5000 Y 0", "X 6414 Y -586");
+    let raw = engine::run_with(SCRIPT, &file, &path, &opts).unwrap();
+    let mirrored = engine::run_with(SCRIPT, &mirror, &path, &opts).unwrap();
+    assert_eq!(raw.program, mirrored.program);
+    assert!(raw.program.contains("G03 X0.0557 Y0.0557 I-0.0787 J0.0000"));
+    file["controller"]["arc_tolerance"] = json!(0.000001);
+    refused(&file, &path, &opts, "50048");
 }
 
 #[test]
@@ -170,9 +186,11 @@ fn installation_and_units_must_match() {
         *m.pointer_mut(field).unwrap() = value;
         refused(&m, PATH, &options(), why);
     }
-    let mut m = machine();
-    m["units"] = json!("inch");
-    refused(&m, PATH, &options(), "metric");
+    let unconfirmed = json!({"verifiedM6800Software":"synthetic"});
+    refused(&machine(), PATH, &unconfirmed, "verify control units");
+    opts["Units"] = json!("mm");
+    opts["verifiedControlUnits"] = json!("inch");
+    refused(&machine(), PATH, &opts, "verify control units");
     let mut m = machine();
     m["kinematics"]["static"]["axes"]
         .as_array_mut()
@@ -217,6 +235,7 @@ ENDSECTION
     }]);
     let mut opts = options();
     opts["Units"] = json!("inch");
+    opts["verifiedControlUnits"] = json!("inch");
     refused(&m, path, &opts, "locked at zero");
     opts["verifiedParkedA"] = json!(true);
     let out = engine::run_with(SCRIPT, &m, path, &opts).unwrap().program;
@@ -241,6 +260,9 @@ ENDSECTION
         .replace("\r\n", "\n");
     assert_eq!(home.matches("G91 G28 Z0.0000\nG90\n").count(), 2);
     assert!(!home.contains("G53"));
+    m["kinematics"]["static"]["rotaries"][0]["travel"] = Value::Null;
+    refused(&m, path, &opts, "locked at zero");
+    m["kinematics"]["static"]["rotaries"][0]["travel"] = json!([-180,180]);
     m["kinematics"]["static"]["rotaries"][0]["direction"] = json!([0, 1, 0]);
     refused(&m, path, &opts, "locked at zero");
 }

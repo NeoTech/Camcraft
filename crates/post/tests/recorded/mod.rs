@@ -217,10 +217,11 @@ pub fn check_on_machine(script: &str, case: &str, machine: &Path) -> String {
 
 /// #2528: the posts whose `drill_full_diameter` golden is a refusal
 /// because they post no drilling cycle at all (EDM, wire, plasma,
-/// waterjet, and a lathe that refuses the off-axis hole). Each other
+/// waterjet, the XYZ-only M6800 without canned cycles, and a lathe
+/// that refuses the off-axis hole). Each other
 /// post records the cycle's depth in an NC golden, plain or
 /// `_on_machine`.
-pub const NO_MILL_DRILL_CYCLE: [&str; 16] = [
+pub const NO_MILL_DRILL_CYCLE: [&str; 17] = [
     "agie-native",
     "brother-hs-wire",
     "centroid-lathe",
@@ -229,6 +230,7 @@ pub const NO_MILL_DRILL_CYCLE: [&str; 16] = [
     "g-edm",
     "grbl-laser",
     "haas-lathe",
+    "lnc-m6800",
     "sinker-iso",
     "sinumerik-lathe",
     "sodick-ln2w",
