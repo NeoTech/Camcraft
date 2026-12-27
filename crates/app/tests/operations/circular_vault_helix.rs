@@ -125,17 +125,25 @@ fn deepest_from(t: &Toolpath, stock: f64) -> f64 {
 }
 
 /// The rows of the issue that post. Radius 2.5 was 2.779 mm deep.
+/// #9238: on the 12 mm vault, `(outside, helix 3, stepdown 3)` crosses an
+/// earlier ring's helix on the lattice (`Y = 0`) too; once `tangent_center`
+/// uses `TOUCH`, `Y = 10/3` agrees with `Y = 0` instead of falling back to a
+/// ramp.
 #[test]
 fn a_vault_helix_about_a_center_off_the_lattice_cuts_one_stepdown() {
     let off = 10.0 / 3.0;
     for (y, start, helix, stepdown) in
-        [(off, "outside", 2.5, 2.0), (off, "outside", 3.0, 3.0), (off, "inside", 3.0, 2.0), (0.0, "outside", 3.0, 2.0)]
+        [(off, "outside", 2.5, 2.0), (off, "outside", 3.0, 2.0), (off, "inside", 3.0, 2.0), (0.0, "outside", 3.0, 2.0)]
     {
         let label = format!("center Y {y:.3}, {start}, helix {helix}, stepdown {stepdown}");
         let t = vault(y, start, helix, stepdown).unwrap_or_else(|e| panic!("{label}: {e}"));
         let d = deepest(&t);
         assert!(d > 1.0, "{label}: the path cuts the stock");
         assert!(d <= stepdown + 1e-3, "{label}: {d:.3} mm deep; notes {:?}", t.path.notes);
+    }
+    for y in [0.0, off] {
+        let why = vault(y, "outside", 3.0, 3.0).map(|t| deepest(&t)).expect_err("crossing helices refused");
+        assert!(why.contains("crosses the descent of an earlier ring"), "Y {y:.3}: {why}");
     }
 }
 
@@ -152,13 +160,21 @@ fn the_helix_in_the_place_of_an_arc_entry_cuts_one_stepdown() {
     }
 }
 
-/// Radius 3 at a 2 mm stepdown was 2.764 mm deep. It is refused by name now:
-/// the innermost ring has no helix that fits by 0.33 nm, and the ramp in its
-/// place crosses the helix of the ring around it.
+/// #9238 (updating #9231): with `tangent_center` matching `helix_fits_disk`
+/// (`TOUCH = 1e-6`), radius 3 at Y = 10/3 with a 2 mm stepdown fits its
+/// helix inside the inner ring within `1e-6` mm and cuts one stepdown.
 #[test]
 fn the_vault_whose_inner_ring_stands_down_to_a_ramp_is_refused_by_name() {
-    let why = vault(10.0 / 3.0, "outside", 3.0, 2.0).map(|t| deepest(&t)).expect_err("refused");
-    assert!(why.contains("crosses the descent of an earlier ring"), "{why}");
+    let t = vault(10.0 / 3.0, "outside", 3.0, 2.0).expect("off-lattice center posts under TOUCH tolerance");
+    let d = deepest(&t);
+    assert!(d > 1.0 && d <= 2.0 + 1e-3, "deepest {d:.3} mm must stay within one 2 mm stepdown");
+    let axis = (0.0_f64, 10.0_f64 / 3.0_f64);
+    for m in t.path.moves.iter().filter(|m| m.arc.is_some() && (m.to.z - m.from.z).abs() > 1e-6) {
+        for q in [m.from, m.to] {
+            let r = (q.x - axis.0).hypot(q.y - axis.1);
+            assert!(r <= 15.0 + 1e-6, "helix point outside cutter-center disk: r={r:.9}, {m:?}");
+        }
+    }
 }
 
 /// How far the rim of the tool goes below the bowl on a feed: the paraboloid

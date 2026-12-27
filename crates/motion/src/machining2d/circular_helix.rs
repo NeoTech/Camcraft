@@ -170,7 +170,9 @@ pub(super) fn tangent_center(axis: Point2, radius: f64, q: Point2, r: f64) -> Op
         return None;
     }
     let orbit = [q, near, far].iter().map(|p| (p.x - c.x).hypot(p.y - c.y)).fold(0.0, f64::max);
-    ((c.x - axis.x).hypot(c.y - axis.y) + orbit <= radius + 1e-10).then_some(c)
+    // Match `helix_fits_disk` (`1e-6`): a lattice snap on an off-grid center
+    // (e.g. Y = 10/3) shifts `q` by sub-nanometre rounding (#9238).
+    ((c.x - axis.x).hypot(c.y - axis.y) + orbit <= radius + TOUCH).then_some(c)
 }
 
 /// The center the descent places a helix of radius `r` at for a pass
@@ -296,5 +298,49 @@ mod tests {
         // helix's depth: no crossing at a shared depth, so it is filed.
         assert!(flown.add(descents(&helix(c, 2.0, 1.0))).is_ok(), "other depths where the orbits cross");
         assert_eq!(flown.orbits(1.0).len(), 2);
+    }
+
+    /// #9238: off-lattice ring centres (e.g. Y = 10/3) still fit a helix
+    /// of radius equal to the ring radius within `TOUCH` (1e-6 mm), matching
+    /// `helix_fits_disk`, and every posted arc stays inside that ring.
+    #[test]
+    fn tangent_center_allows_lattice_snap_within_touch() {
+        let axis = Point2::new(0.0, 10.0 / 3.0);
+        let q = Point2::new(3.0, 10.0 / 3.0);
+        let c = tangent_center(axis, 3.0, q, 3.0).expect("off-lattice center within TOUCH fits");
+        assert!((c.x - axis.x).hypot(c.y - axis.y) <= TOUCH, "center offset {c:?}");
+        // Beyond TOUCH (with `r <= radius`, exercising the `TOUCH` bound itself) is still refused.
+        let q_far = Point2::new(3.0 + 2.0 * TOUCH, 10.0 / 3.0);
+        assert!(tangent_center(axis, 3.0, q_far, 3.0).is_none());
+
+        let mut links = crate::links::Links::PLANAR;
+        links.approach.plunge_height = 5.0;
+        let p = super::super::circular::CircularParams {
+            center: axis,
+            radius: 20.0,
+            bottom_z: 2.0,
+            top_z: 20.0,
+            tool_diameter: 10.0,
+            stock_to_leave: 0.0,
+            stepover: 4.0,
+            stepdown: 3.0,
+            clearance_z: 30.0,
+            retract_z: None,
+            feed: 800.0,
+            plunge_feed: 200.0,
+            climb: true,
+            vault: true,
+            pass_start: super::super::PassStart::Outside,
+            entry: crate::entry::Entry3D::Helix,
+            helix_radius: 3.0,
+            links,
+        };
+        let path = super::super::circular::circular(&crate::geo2d::Region::empty(), &p)
+            .expect("18 mm vault at Y=10/3 posts");
+        for m in path.moves.iter().filter(|m| m.arc.is_some()) {
+            let r_from = (m.from.x - axis.x).hypot(m.from.y - axis.y);
+            let r_to = (m.to.x - axis.x).hypot(m.to.y - axis.y);
+            assert!(r_from <= 15.0 + TOUCH && r_to <= 15.0 + TOUCH, "arc outside disk: {m:?}");
+        }
     }
 }
