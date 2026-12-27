@@ -188,7 +188,12 @@ pub(super) fn carried_over(params: &super::OpParams, top: Option<f64>, a: &camcr
     match params {
         super::OpParams::Circular { vault: true, pass_start: crate::machining2d::PassStart::Auto, stepdown, .. } => {
             let over = a.stock_top.filter(|&m| top.is_some_and(|t| m > t + Z_TOL));
-            (a.material_top.or(over), *stepdown)
+            let mat = a.material_top.or(over);
+            let step = match (mat, top) {
+                (Some(m), Some(t)) if m > t => camcraft_motion::machining2d::ladder_stepdown(a, m, t, *stepdown),
+                _ => *stepdown,
+            };
+            (mat, step)
         }
         _ => (a.material_top, f64::INFINITY),
     }
@@ -350,6 +355,31 @@ mod tests {
         let mut unknown = PriorCell::of_grids(None, None);
         assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut unknown)), Some(10.0));
         assert_eq!(remaining(&patch(1.0, 3.0), &stock, &mut unknown), None);
+    }
+
+    #[test]
+    fn carried_over_reports_equal_steps_first_step() {
+        use crate::operation::{Height, OpParams};
+        let params = OpParams::Circular {
+            center: Point2::new(0.0, 0.0), radius: 20.0, vault: true,
+            pass_start: crate::machining2d::PassStart::Auto, stepover: 4.0, stock_to_leave: 0.0,
+            clearance_z: Height::fixed(30.0), retract_z: None, top_z: Height::fixed(20.0), bottom_z: Height::fixed(8.0),
+            stepdown: 2.0, feed: 800.0, plunge_feed: 200.0, climb: true,
+            entry: crate::machining3d::Entry3D::Plunge, helix_radius: 1.0,
+            links: camcraft_motion::links::Links::PLANAR, tilt: None, picks: crate::path_picks::PathPicks::default(),
+        };
+        let equal = camcraft_motion::approach::Approach { stock_top: Some(23.0), equal_steps: true, ..Default::default() };
+        let got_eq = carried_over(&params, Some(20.0), &equal);
+        assert_eq!(got_eq, (Some(23.0), 1.5));
+        let mut path_eq = Toolpath::new(Vec::new());
+        carried_note(&mut path_eq, Some(20.0), got_eq);
+        assert!(path_eq.notes[0].contains("the first level engages 1.500 mm"), "{:?}", path_eq.notes);
+        let rem = camcraft_motion::approach::Approach { equal_steps: false, ..equal };
+        let got_rem = carried_over(&params, Some(20.0), &rem);
+        assert_eq!(got_rem, (Some(23.0), 2.0));
+        let mut path_rem = Toolpath::new(Vec::new());
+        carried_note(&mut path_rem, Some(20.0), got_rem);
+        assert!(path_rem.notes[0].contains("the first level engages 2.000 mm"), "{:?}", path_rem.notes);
     }
 }
 
