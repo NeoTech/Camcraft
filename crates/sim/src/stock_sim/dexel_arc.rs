@@ -43,6 +43,7 @@
 
 use super::dexel::Dexel;
 use super::dexel_bull::{corner_floor, golden};
+use super::form_outline::FormPiece;
 use super::taper_tip::TaperTip;
 
 use crate::cl::{ArcMove, Move};
@@ -68,6 +69,9 @@ pub(super) enum Atom {
     Bull(f64),
     /// A flat- or ball-tip tapered mill (#3371): face, arc and flank.
     Tip(TaperTip),
+    /// One piece of a form mill's outline (#3371), cut out to its own
+    /// outer radius (`dexel_form`).
+    Form(FormPiece),
 }
 
 impl Atom {
@@ -80,6 +84,7 @@ impl Atom {
             Atom::Cone(cot) => cot * d,
             Atom::Bull(c) => corner_floor(0.0, d, r, c),
             Atom::Tip(tip) => tip.lift(d),
+            Atom::Form(piece) => piece.lift(d),
         }
     }
 
@@ -117,15 +122,19 @@ impl Atom {
             // pins the result (`helical_arcs_near_the_tip_edges_miss_no_
             // minimum`). They stay as the law's guarantee, not a known fix.
             Atom::Tip(tip) => {
-                let edge = |e: f64| {
-                    let s = (e * e - (rad - rho).powi(2)) / (4.0 * rad * rho);
-                    (s > 0.0 && s < 1.0 && s.is_finite()).then(|| 2.0 * s.sqrt().asin())
-                };
                 let [face, tangent] = tip.edges();
-                [dist_bend, edge(face), edge(tangent)]
+                [dist_bend, edge_bend(rad, rho, face), edge_bend(rad, rho, tangent)]
             }
+            Atom::Form(piece) => [dist_bend, edge_bend(rad, rho, piece.r0), None],
         }
     }
+}
+
+/// The `|u|` at which a column at `rho` from the arc's centre stands `e`
+/// from the axis; `None` when it never does.
+fn edge_bend(rad: f64, rho: f64, e: f64) -> Option<f64> {
+    let s = (e * e - (rad - rho).powi(2)) / (4.0 * rad * rho);
+    (s > 0.0 && s < 1.0 && s.is_finite()).then(|| 2.0 * s.sqrt().asin())
 }
 
 /// One XY arc read as a circle: centre, radius, start bearing, travel
@@ -212,6 +221,8 @@ impl Dexel {
                 Atom::Cone(cot) => self.cut_cone(m.from, m.to, r, cot),
                 Atom::Bull(c) => self.cut_bull(m.from, m.to, r, c),
                 Atom::Tip(tip) => self.cut_tip(m.from, m.to, r, tip),
+                // `subtract_form` cuts its own chord and never comes here.
+                Atom::Form(_) => {}
             }
             return;
         };
@@ -239,7 +250,7 @@ impl Dexel {
 
 /// The lowest steel the arc sweep puts above the column at `(qx, qy)`,
 /// or `+inf` when the tool never reaches it.
-fn column_cut(sw: &ArcSweep, qx: f64, qy: f64, r: f64, atom: Atom) -> f64 {
+pub(super) fn column_cut(sw: &ArcSweep, qx: f64, qy: f64, r: f64, atom: Atom) -> f64 {
     let mut cut = f64::INFINITY;
     // The end discs, judged from the move's own end points.
     for (p, tau) in [(sw.from, 0.0), (sw.to, sw.span)] {

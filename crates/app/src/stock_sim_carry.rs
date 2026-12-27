@@ -235,7 +235,7 @@ pub(crate) fn walk(
     world: &flecs_ecs::prelude::World, planned: &[Planned], lead: Vec<Option<String>>,
     until: Option<&str>, measure: bool,
 ) -> Result<Walked, String> {
-    let min_r = planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
+    let min_r = planned.iter().map(super::Planned::cell_radius).fold(f64::INFINITY, f64::min);
     let no_cut = planned.is_empty() && !lead.is_empty();
     let mut steps = if no_cut { vec![until.map(str::to_owned)] } else { step_setups(world, planned)? };
     let planned = match until {
@@ -324,12 +324,14 @@ pub(crate) fn walk(
             burned.map_err(|why| format!("{}: {why}", p.name))?;
             continue;
         }
+        if let Some(form) = &p.form {
+            held.simulate_form(&p.moves, form).map_err(|why| format!("{}: {why}", p.name))?;
+            continue;
+        }
         let sim_ops = [SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner }];
         if p.drill {
             held.simulate_drill(&sim_ops)?;
-        } else {
-            held.simulate(&sim_ops)?;
-        }
+        } else { held.simulate(&sim_ops)?; }
     }
     if let Some(u) = until {
         return Err(format!("the program never enters setup '{u}'"));

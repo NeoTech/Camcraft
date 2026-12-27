@@ -221,6 +221,17 @@ impl Held {
         .map_err(|e| e.to_string())
     }
 
+    /// Cut a form mill's moves by its outline (#3371) into the column
+    /// grid; the field engine refuses by name.
+    pub(crate) fn simulate_form(&mut self, moves: &[crate::cl::Move], form: &super::form::FormPlan) -> Result<(), String> {
+        match self {
+            Held::Plain(Stock::Column(d)) => crate::stock_sim::simulate_form(d, moves, &form.outline, form.bound),
+            Held::Plain(Stock::Field(_)) => return Err(crate::stock_sim::FIELD_FORM_REFUSAL.into()),
+            Held::Carried(c) => c.simulate_form(moves, &form.outline, form.bound),
+        }
+        .map_err(|e| e.to_string())
+    }
+
     /// Burn a sinker electrode's box atom (#541) into the column grid;
     /// the field engine has no box atom and refuses by name.
     pub(crate) fn simulate_box(&mut self, moves: &[crate::cl::Move], hx: f64, hy: f64, gap: f64) -> Result<(), String> {

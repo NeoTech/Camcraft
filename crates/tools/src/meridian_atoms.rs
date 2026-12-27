@@ -131,6 +131,15 @@ impl ArcGeom {
 }
 
 impl Meridian {
+    /// The circle `(zc, rc, rad)` of segment `i` (0-based), as the atoms
+    /// read it; `None` for a line and past the last segment. The signed
+    /// `arc` of the segment's first point tells which way it bulges.
+    #[must_use]
+    pub fn circle(&self, i: usize) -> Option<(f64, f64, f64)> {
+        let g = ArcGeom::of(*self.points.get(i)?, *self.points.get(i + 1)?)?;
+        Some((g.c.0, g.c.1, g.rad))
+    }
+
     /// The convex atoms bottom-up. Lines and convex arcs are exact; a
     /// concave arc splits to `bound` with each part within `sag` mm of
     /// the arc. A flat (zero-height) segment is a face, not an atom.

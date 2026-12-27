@@ -117,7 +117,14 @@ impl History {
         self.record && !self.active && self.cuts.is_empty() && self.clips.is_empty()
     }
 
+    #[cfg(test)]
     pub(super) fn add_ops(&mut self, ops: &[SimOp]) -> Result<(), String> {
+        self.add_cuts(ops, None)
+    }
+
+    /// Record the cuts of `ops`; `form` is the outline that the upright
+    /// rays read in place of the op's own atom (`cut::run`).
+    pub(super) fn add_cuts(&mut self, ops: &[SimOp], form: Option<&super::form_outline::FormCut>) -> Result<(), String> {
         let top = if self.lo.z.is_finite() { self.bounds().1.z } else { self.hi.z };
         let chord_tol = (self.cell * 0.25).max(1e-9);
         self.reach_cache.clear();
@@ -144,7 +151,7 @@ impl History {
                 if !self.record {
                     continue;
                 }
-                let profile = Arc::new(Profile::new(op, *m, chord_tol));
+                let profile = Arc::new(Profile::new(op, *m, chord_tol).with_form(form));
                 if let Some(cot) = op.cone {
                     self.cuts.push(Cut { frame: Frame::IDENTITY, shape: Shape::Cone(cot), profile });
                     continue;

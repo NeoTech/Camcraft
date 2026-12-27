@@ -17,6 +17,9 @@ pub(crate) struct Planned {
     pub cone: Option<f64>,
     /// The bull nose's corner radius (M13.1), `bull_corner`'s law.
     pub corner: Option<f64>,
+    /// A form mill's outline (#3371, `form`): the verdict cuts it. The
+    /// atom above is then the cone inside it.
+    pub form: Option<super::form::FormPlan>,
     pub setup: Option<String>,
     /// A rotary op's fitted axis (M13.1): the eye chords its turns
     /// about it (`rotary::simulate_rotary_slice`); the column verdict
@@ -125,6 +128,7 @@ pub(crate) fn plan_left_standing(world: &flecs_ecs::prelude::World) -> Result<Ve
     let off = crate::pattern_folder::off_their_place(world, None);
     let mut planned = plan_program(world)?;
     planned.retain(|p| !off.contains(&p.name));
+    super::form::left_standing(&mut planned);
     Ok(planned)
 }
 
@@ -251,6 +255,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
             }
             _ => (None, false),
         };
+        let form = super::form::plan(&tool).map_err(|e| format!("{name}: tool {}: {e}", op.tool))?;
         // #3371: a flat or ball tip rides the cone as its corner.
         let tip = match cone {
             Some(_) => taper_tip(&tool).map_err(|e| format!("{name}: tool {}: {e}", op.tool))?,
@@ -326,8 +331,9 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
             mark: crate::operation::mark_law::sim_mark_of(world, &op, crate::operation::mark_law::cutter_depth_limit(&op.params, &tool)),
             radius,
             ball: tool.kind == crate::tools::ToolKind::BallNose || tip.is_some_and(|(ball, _)| ball),
-            cone,
+            cone: form.as_ref().map(|f| f.outline.inside_cone()).or(cone),
             corner,
+            form,
             setup: op.setup,
             rotary,
             lathe,
@@ -369,6 +375,7 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         ball: false,
         cone: None,
         corner: None,
+        form: None,
         setup: face.setup.clone(),
         rotary: face.rotary,
         lathe: None,

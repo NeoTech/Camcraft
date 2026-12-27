@@ -192,6 +192,8 @@ mod lay; // #9212
 // #9175: the stock that stands beside the own block of a setup.
 mod standing_rim;
 mod standing_rim_shape;
+mod form_outline;
+mod dexel_form;
 mod taper_tip;
 mod tiles;
 mod wall_slack;
@@ -223,6 +225,7 @@ pub use declared_gaps::DeclaredGaps;
 pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
 pub use laid_outline::LaidBar;
+pub use form_outline::{simulate_form, FormOutline, FIELD_FORM_REFUSAL, FORM_PILOT_REFUSAL, FORM_SAG};
 pub use taper_tip::{TaperTip, FIELD_TIP_REFUSAL};
 pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};

@@ -199,7 +199,7 @@ impl<'a> Way<'a> {
         };
         let ops = [SimOp { moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner }];
         if let Ok(held) = &mut self.held
-            && let Err(why) = if p.drill { held.simulate_drill(&ops) } else { held.simulate(&ops) }
+            && let Err(why) = if let Some(form) = &p.form { held.simulate_form(moves, form) } else if p.drill { held.simulate_drill(&ops) } else { held.simulate(&ops) }
         {
             self.held = Err(why);
         }
@@ -288,9 +288,11 @@ pub(super) fn walk(world: &World, before: &[(String, Entity)], setup: Option<&st
             continue;
         }
         // An operation with no plan leaves its material.
-        cuts.push((at, plan_ops(world, &[(name, e)]).unwrap_or_default(), shifts));
+        let mut planned = plan_ops(world, &[(name, e)]).unwrap_or_default();
+        crate::stock_sim::form::left_standing(&mut planned);
+        cuts.push((at, planned, shifts));
     }
-    let radius = cuts.iter().flat_map(|(_, planned, _)| planned).map(|p| p.radius).fold(f64::INFINITY, f64::min);
+    let radius = cuts.iter().flat_map(|(_, planned, _)| planned).map(Planned::cell_radius).fold(f64::INFINITY, f64::min);
     let mut way = Way::new(world, &names, radius, start);
     for (at, planned, shifts) in &cuts {
         way.go(*at, last);

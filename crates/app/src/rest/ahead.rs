@@ -50,6 +50,9 @@ pub(super) struct Ahead {
     /// the program sim cuts it; a tip that law cannot state keeps the
     /// pointed cone, which lies inside the tool (the inner bound).
     pub(super) tip: Option<(crate::tools::TaperTip, f64)>,
+    /// #3371: a form mill's outline, for the digest; its atom is the cone
+    /// inside it ([`credit::form_cone`]).
+    pub(super) form: Option<Vec<[f64; 3]>>,
     /// A turning insert's nose radius (issue #89): its moves carry the
     /// nose CENTRE, so the prior plan cuts it as a ball of that radius
     /// (tip = centre - nose) - the insert's real cutting edge, never
@@ -143,7 +146,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .unwrap_or((false, 0, Vec::new()))
         };
         let flat_bottom = credit.is_some_and(|c| c.flat_bottom);
-        let cone = tool.as_ref().filter(|_| !flat_bottom).and_then(credit::point_cot);
+        let cone = tool.as_ref().filter(|_| !flat_bottom).and_then(|t| credit::point_cot(t).or_else(|| credit::form_cone(t)));
         let drill = cone.is_some()
             && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
         // #3371: a flat or ball tip sweeps its own atom. A tip the pair law
@@ -176,6 +179,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .as_ref()
                 .filter(|t| camcraft_tools::taper::is_unread_tip(t))
                 .map(|t| (t.tip_form, t.tip_diameter)),
+            form: tool.as_ref().and_then(|t| t.form.as_ref()).map(|f| f.points.clone()),
             nose: tool
                 .as_ref()
                 // A boring bar's moves carry its nose centre too (#146
@@ -261,6 +265,12 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
             h.write_u8(7);
             h.write(form.word().as_bytes());
             h.write(&td.to_bits().to_le_bytes());
+        }
+        // #3371: a form mill's outline. Only a form mill writes the byte.
+        if let Some(points) = &a.form {
+            h.write_u8(8);
+            h.write_usize(points.len());
+            points.iter().flatten().for_each(|v| h.write(&v.to_bits().to_le_bytes()));
         }
         // #7441: a column that ends above the tip (a pilot, a lead chamfer).
         // Only such a tool writes the byte, so every other stamp stands.

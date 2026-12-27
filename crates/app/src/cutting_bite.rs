@@ -131,7 +131,8 @@ pub fn power_bitten(p: &crate::operation::OpParams, tool: &Tool, m: WorkMaterial
 /// (keep the nominal).
 #[must_use]
 pub fn bitten(world: &World, name: &str, op: &crate::schema::Operation, tool: &Tool, moves: &[Move]) -> Option<Bite> {
-    if !(tool.diameter.is_finite() && tool.diameter > 0.0) || moves.is_empty() {
+    // #3371: a form mill's bite is not its disc's; the nominal stands.
+    if tool.kind == ToolKind::FormMill || !(tool.diameter.is_finite() && tool.diameter > 0.0) || moves.is_empty() {
         return None;
     }
     let r = tool.diameter * 0.5;

@@ -27,6 +27,13 @@ pub(crate) struct Credit {
     pub(crate) corner: Option<f64>,
 }
 
+/// Slope of the widest cone inside a form mill with no pilot (#3371): the rest grid sweeps it, so it
+/// credits less than the bit cut and never more. `None` for every other tool.
+pub(crate) fn form_cone(tool: &Tool) -> Option<f64> {
+    let form = crate::stock_sim::form::plan(tool).ok().flatten()?;
+    (!form.outline.has_pilot()).then(|| form.outline.inside_cone())
+}
+
 /// What `tool` surely removed in an operation of `params`; `None` credits nothing, so the material stays
 /// standing (the safe side: air at worst, never a gouge). The match is exhaustive on purpose: a new tool
 /// kind does not compile until its author decides what it removes.
@@ -40,8 +47,11 @@ pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
         // The head is wider than its neck and cuts under a roof: the column above it still stands. The
         // neck runs in a slot that an earlier operation cut, and that operation has the credit.
         K::TSlot | K::Keyseat | K::Dovetail | K::Lollipop => None,
-        // No cycle proves the pilot and cone of a center drill, and no operation cuts with a form mill yet.
-        K::CenterDrill | K::FormMill => None,
+        // No cycle proves the pilot and cone of a center drill.
+        K::CenterDrill => None,
+        // #3371: the cone inside its outline ([`form_cone`]). A pilot does not cut, so what it stands in is
+        // not known to be gone, and a form that is not sound proves nothing.
+        K::FormMill => form_cone(tool).map(|_| full),
         // The cutting face stands one pilot length above the tip. The pilot does not cut: it runs in a bore
         // that an earlier operation made (`operation::bore_ahead`), and that bore keeps its own credit.
         K::Counterbore => Some(camcraft_tools::hole_kinds::pilot(tool).map_or(full, |(_, lift)| Credit {

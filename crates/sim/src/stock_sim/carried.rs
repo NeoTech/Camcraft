@@ -26,6 +26,7 @@
 use super::carry::{Body, LatticeTurn};
 use super::carry_exact::Frame;
 use super::cut::SimOp;
+use camcraft_tools::meridian::Bound;
 use super::deviate::Deviation;
 use super::dexel::Dexel;
 use super::field::SdfField;
@@ -208,6 +209,24 @@ impl FieldBody {
     }
 }
 
+/// Cut a carried column body: its tops, or the whole body read again
+/// from its cut history where that is active.
+fn cut_body(b: &mut Body, cut: impl FnOnce(&mut Dexel) -> Result<(), StockError>) -> Result<(), StockError> {
+    if !b.dex.history.as_ref().is_some_and(|h| h.active) {
+        return cut(&mut b.dex);
+    }
+    let mut dex = b.dex.clone();
+    cut(&mut dex)?;
+    if let Some(h) = dex.history.as_ref().filter(|h| h.active) {
+        let mut read = h.read(b.floor_judged()).map_err(StockError::Invalid)?;
+        read.memory = std::mem::take(&mut b.memory);
+        *b = read;
+    } else {
+        b.dex = dex;
+    }
+    Ok(())
+}
+
 impl CarriedStock {
     /// The same stock seen through `turn`.
     ///
@@ -239,20 +258,20 @@ impl CarriedStock {
 
     fn simulate_with(&mut self, ops: &[SimOp], drill: bool) -> Result<(), StockError> {
         match self {
-            CarriedStock::Column(b) => {
-                if !b.dex.history.as_ref().is_some_and(|h| h.active) {
-                    return super::cut::simulate(&mut b.dex, ops);
-                }
-                let mut dex = b.dex.clone();
-                super::cut::simulate(&mut dex, ops)?;
-                if let Some(h) = dex.history.as_ref().filter(|h| h.active) {
-                    let mut read = h.read(b.floor_judged()).map_err(StockError::Invalid)?;
-                    read.memory = std::mem::take(&mut b.memory);
-                    *b = read;
-                } else { b.dex = dex; }
-                Ok(())
-            }
+            CarriedStock::Column(b) => cut_body(b, |dex| super::cut::simulate(dex, ops)),
             CarriedStock::Field(f) => if drill { f.simulate_drill(ops) } else { f.simulate(ops) },
+        }
+    }
+
+    /// Run one form mill's moves in the current frame (#3371,
+    /// `form_outline::simulate_form`).
+    ///
+    /// # Errors
+    /// `simulate_form`'s, and the field engine's refusal by name.
+    pub fn simulate_form(&mut self, moves: &[crate::cl::Move], outline: &std::sync::Arc<super::FormOutline>, bound: Bound) -> Result<(), StockError> {
+        match self {
+            CarriedStock::Column(b) => cut_body(b, |dex| super::simulate_form(dex, moves, outline, bound)),
+            CarriedStock::Field(_) => Err(StockError::Invalid(super::FIELD_FORM_REFUSAL.into())),
         }
     }
 

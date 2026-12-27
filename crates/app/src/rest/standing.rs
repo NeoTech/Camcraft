@@ -126,7 +126,8 @@ pub fn standing_stock(world: &World, name: &str, setup: Option<&str>) -> Result<
     let Some(segments) = cuts_behind_a_clip(world, name, setup)? else { return Ok(None) };
     let into = segments.last().and_then(|s| s.setup.clone()).ok_or("no setup")?;
     let ops: Vec<_> = segments.iter().flat_map(|s| &s.ops).filter_map(|a| crate::model::find_by_name(world, &a.name).map(|e| (a.name.clone(), e))).collect();
-    let planned = plan_ops(world, &ops)?;
+    let mut planned = plan_ops(world, &ops)?;
+    crate::stock_sim::form::left_standing(&mut planned);
     if planned.is_empty() && !ops.is_empty() {
         return Err("the simulation cuts no operation before this setup".into());
     }

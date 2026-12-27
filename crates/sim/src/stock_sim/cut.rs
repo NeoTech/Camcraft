@@ -138,6 +138,14 @@ impl Dexel {
 /// Refusals happen BEFORE any subtraction, so a bad op cannot leave a
 /// half-run grid that looks like a sim.
 pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
+    run(dex, ops, None)
+}
+
+/// [`simulate`], with the cut of a form mill (#3371, `dexel_form`) when
+/// `form` is set: `ops` is then the one op of its inside cone, which the
+/// gates and the carried history's side rays read; the columns and the
+/// upright rays are cut by the outline.
+pub(super) fn run(dex: &mut Dexel, ops: &[SimOp], form: Option<&super::form_outline::FormCut>) -> Result<(), StockError> {
     check_ops(ops)?;
     // The column atom is an UPRIGHT solid: every subtract below reads
     // the tool as standing on +Z whatever `Move::axis` says. A posed
@@ -164,7 +172,7 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
     if let Some(arc) = &mut history {
         let h = std::sync::Arc::make_mut(arc);
         let n = h.cuts.len();
-        let read = h.add_ops(ops).and_then(|()| if h.active { h.read(false).map(Some) } else { Ok(None) });
+        let read = h.add_cuts(ops, form).and_then(|()| if h.active { h.read(false).map(Some) } else { Ok(None) });
         match read {
             Ok(Some(r)) => {
                 *dex = r.dex;
@@ -184,7 +192,10 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
     }
     let chord_tol = (dex.cell * 0.25).max(1e-9);
     for op in ops {
-        subtract_moves(dex, op, op.moves, chord_tol);
+        match form {
+            Some(f) => op.moves.iter().for_each(|m| dex.subtract_form(m, f, chord_tol)),
+            None => subtract_moves(dex, op, op.moves, chord_tol),
+        }
     }
     dex.history = history;
     Ok(())
