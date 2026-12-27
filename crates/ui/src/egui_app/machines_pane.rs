@@ -67,6 +67,11 @@ pub struct MachinesPane {
     /// that setup (`""` - the implicit context). View state: never a
     /// command, never saved. What the window starts is a command.
     pub window: Option<String>,
+    /// Slice 32: the outcome of the last file action (Export..., Remove...).
+    pub note: Option<String>,
+    /// Slice 32: the machine file that the Remove question asks about, as the
+    /// window showed it. A file that changed since is kept.
+    pub remove: Option<Arc<MachineEntry>>,
 }
 
 impl MachinesPane {

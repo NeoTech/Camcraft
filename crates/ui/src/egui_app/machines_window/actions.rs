@@ -1,24 +1,45 @@
-//! #6570: the footer's left slot of the Machines Library page: New...,
-//! Duplicate, Edit machine, Load other... and "Set as default". The three
-//! that open a draft wait while a machine file is open in the editor. The
-//! default is a mark in the user's preferences: it queues no command.
+//! #6570, flow v2 slice 32: the item actions at the left of the Machines
+//! Library page's footer: New..., Duplicate, Edit machine, Import... and More
+//! (Set as default, Export..., Show the file, Remove...). The three that open
+//! a draft wait while a machine file is open in the editor. The default is a
+//! mark in the user's preferences, Export and Remove work on files: none of
+//! them queues a command, and a setup keeps its own copy of its machine.
+//! Export and Remove go through the changes of one file under a lock
+//! (`machine::store`): a file that changed since the window showed it stays.
 //! Provenance: our own page over the SolidCraft kit's public controls; no
 //! HSMWorks material involved.
 
-use egui::{RichText, Ui};
+use std::path::Path;
+
+use egui::{Id, Ui};
+use solidcraft_ui_kit::{Action, Tone};
 
 use camcraft_app::machine::draft::MachineDraft;
+use camcraft_app::machine::library::{MachineEntry, MachineSource, text_of};
+use camcraft_app::machine::store;
 
-use super::library::{EDIT, selected};
+use super::library::{EDIT, PICK_FIRST, selected};
 use super::rows::GROUPS;
-use crate::egui_app::layout::{button, button_enabled, kit_menu};
+use crate::egui_app::kit_prompt::{self, Labels, Prompt};
+use crate::egui_app::layout::{button_enabled, kit_menu};
+use crate::egui_app::library_view::item_menu::{entry, show_file};
 use crate::egui_app::machine_file_editor::MachineFileEditor;
 use crate::egui_app::machines_pane::KINDS;
 use crate::state::{CommandKind, State};
 
-/// The library's file actions, at the left of the footer: New..., Duplicate,
-/// Edit and Load other.... The three that open a draft wait while a machine
-/// file is open in the editor.
+/// Import...: a machine file for the active setup (the old "Load other").
+pub(crate) const IMPORT_FILE: &str = "Machine file...";
+/// The entries of More.
+pub(crate) const SET_DEFAULT: &str = "Set as default";
+pub(crate) const EXPORT: &str = "Export...";
+pub(crate) const SHOW_FILE: &str = "Show the file";
+pub(crate) const REMOVE: &str = "Remove...";
+/// Why More shuts an entry.
+pub(crate) const SHIPPED: &str = "A shipped machine is part of CamCraft: it has no file of yours";
+const NOT_MINE: &str = "Only a file in your machines folder can be removed here";
+
+/// The library's item actions, at the left of the footer. The three that open
+/// a draft wait while a machine file is open in the editor.
 pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
     let free = state.machines_pane.editor.is_none();
     let mut open: Option<Result<MachineDraft, String>> = None;
@@ -33,7 +54,8 @@ pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
         });
         r.on_hover_text("A new machine file with the keys its kind requires");
     });
-    let source = selected(&state.machines_pane).map(|e| e.source.clone());
+    let picked = selected(&state.machines_pane).cloned();
+    let source = picked.as_ref().map(|e| e.source.clone());
     let ready = free && source.is_some();
     if button_enabled(ui, ready, "Duplicate")
         .on_hover_text("A new machine file copied from the selected machine")
@@ -51,13 +73,13 @@ pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
     {
         open = Some(MachineDraft::open(src).map_err(|r| r.to_string()));
     }
-    let load = match state.browser_refusal_of(&CommandKind::LoadMachineDialog) {
-        None => button(ui, "Load other...").on_hover_text("Load a machine file (.mch) for the active setup").clicked(),
-        Some(why) => button_enabled(ui, false, RichText::new("Load other...")).on_disabled_hover_text(why).clicked(),
-    };
-    if load {
-        state.pending.push_back(CommandKind::LoadMachineDialog);
-    }
+    kit_menu(ui, (host, "import"), "Import...", 0.0, |ui| {
+        if entry(ui, IMPORT_FILE, state.browser_refusal_of(&CommandKind::LoadMachineDialog)) {
+            state.pending.push_back(CommandKind::LoadMachineDialog);
+        }
+    })
+    .on_hover_text("Load a machine file (.mch) for the active setup");
+    more(ui, state, host, picked.as_ref());
     let p = &mut state.machines_pane;
     match open {
         Some(Ok(draft)) => {
@@ -67,19 +89,109 @@ pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
         Some(Err(why)) => p.open_error = Some((source.map_or_else(String::new, |s| s.label()), why)),
         None => {}
     }
-    set_default(ui, state);
 }
 
-/// "Set as default": the selected machine becomes the one the library marks
-/// as the default. It stands apart from "Use for": no setup changes.
-fn set_default(ui: &mut Ui, state: &mut State) {
-    let id = selected(&state.machines_pane).map(|e| e.source.mount_path());
+/// The More menu, about the selected machine.
+fn more(ui: &mut Ui, state: &mut State, host: &str, picked: Option<&MachineEntry>) {
+    let file = picked.and_then(|e| match &e.source {
+        MachineSource::File(p) => Some(p.clone()),
+        MachineSource::Builtin(_) => None,
+    });
+    let mine = file.as_ref().is_some_and(|f| state.machines_pane.user_dir.iter().flatten().any(|dir| f.parent() == Some(dir.as_path())));
+    let id = picked.map(|e| e.source.mount_path());
+    let mut remove = false;
     let already = id.is_some() && state.session_prefs.library.default_machine == id;
-    let ready = id.is_some() && !already;
-    let hover = "Mark the selected machine as the default of the library";
-    let why = if already { "It is the default already" } else { "Select a machine first" };
-    if button_enabled(ui, ready, "Set as default").on_hover_text(hover).on_disabled_hover_text(why).clicked() {
-        state.session_prefs.library.default_machine = id;
-        state.persist_prefs();
+    kit_menu(ui, (host, "more"), "More", 0.0, |ui| {
+        let first = picked.is_none().then_some(PICK_FIRST);
+        // The default stands apart from "Use for": no setup changes.
+        if entry(ui, SET_DEFAULT, first.or(already.then_some("It is the default already"))) {
+            state.session_prefs.library.default_machine = id;
+            state.persist_prefs();
+        }
+        if entry(ui, EXPORT, first)
+            && let Some(e) = picked
+        {
+            export(state, e);
+        }
+        let shown = file.as_deref().filter(|f| f.is_file());
+        if entry(ui, SHOW_FILE, first.or(shown.is_none().then_some(SHIPPED)))
+            && let Some(f) = shown
+        {
+            state.machines_pane.note = show_file(f).err().map(|why| format!("The file does not show: {why}"));
+        }
+        remove |= entry(ui, REMOVE, first.or((!mine).then_some(NOT_MINE)));
+    });
+    if remove {
+        if mine {
+            state.machines_pane.remove = picked.cloned().map(std::sync::Arc::new);
+        } else {
+            let why = if picked.is_none() { PICK_FIRST } else if file.is_none() { SHIPPED } else { NOT_MINE };
+            state.machines_pane.note = Some(why.into());
+        }
     }
+}
+
+/// A file name for the machine `name`, as Export... offers it.
+fn file_name(name: &str) -> String {
+    crate::browser_files::file_name(&name.replace(['/', '\\'], "-"), "mch")
+}
+
+/// Export...: the machine's file text, as it is, under a name that the user
+/// picks (a download in the browser).
+fn export(state: &mut State, e: &MachineEntry) {
+    let name = file_name(&e.name);
+    if state.browser_build {
+        let done = text_of(&e.source).and_then(|t| crate::browser_files::offer(&name, t.as_bytes(), "application/json"));
+        state.machines_pane.note = Some(done.map_or_else(|why| format!("Not exported: {why}"), |()| format!("Exported {name}")));
+        return;
+    }
+    let picked = crate::file_dialog::FileDialog::new().add_filter("Machine", &["mch"]).set_file_name(name).save_file();
+    if let Some(path) = picked {
+        export_to(state, e, &path);
+    }
+}
+
+/// Write the file text of `e` to `path`, under a name that is free.
+pub(crate) fn export_to(state: &mut State, e: &MachineEntry, path: &Path) {
+    let done = text_of(&e.source).and_then(|t| store::export_new(path, &t));
+    state.machines_pane.note = Some(done.map_or_else(|why| format!("Not exported: {why}"), |()| format!("Exported {}", path.display())));
+}
+
+/// The Remove question: a kit prompt over the window.
+pub(crate) fn confirms(ctx: &egui::Context, state: &mut State) {
+    let Some(entry) = state.machines_pane.remove.clone() else { return };
+    let MachineSource::File(path) = &entry.source else { return };
+    let name = &entry.name;
+    let ok = kit_prompt::named("Remove", std::slice::from_ref(name));
+    let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
+    let keys = kit_prompt::takes_keys(state, Prompt::CutRecipe);
+    let answer = kit_prompt::ask(ctx, Id::unique("machines-remove-prompt"), ("delete", "Remove from My machines", Tone::Danger), &labels, keys, |ui| {
+        kit_prompt::message(ui, format!("Delete the machine file {}? This cannot be undone. A setup that uses the machine keeps its copy.", path.display()));
+    });
+    match answer {
+        Some(Action::Ok) => {
+            state.machines_pane.remove = None;
+            remove(state, &entry);
+        }
+        Some(_) => state.machines_pane.remove = None,
+        None => {}
+    }
+}
+
+/// Delete the user's machine file as the window showed it, take its star off
+/// and read the catalogue again. A file that changed since is kept.
+fn remove(state: &mut State, entry: &MachineEntry) {
+    let dir = state.machines_pane.user_dir.clone().flatten().unwrap_or_default();
+    let note = match store::remove_shown(&dir, entry) {
+        Ok(()) => {
+            let id = entry.source.mount_path();
+            if state.session_prefs.library.machine_is_favorite(&id) {
+                super::marks::toggle(state, &id);
+            }
+            state.machines_pane.list = None;
+            format!("Removed {}", entry.name)
+        }
+        Err(why) => format!("Not removed: {why}"),
+    };
+    state.machines_pane.note = Some(note);
 }
