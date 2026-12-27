@@ -147,3 +147,85 @@ fn no_incoming_stock_for_own_stock_or_another_page() {
     assert!(incoming_parts(&state).is_empty(), "its own stock is the Stock node, not a carried body");
     assert_eq!(state.incoming_view.measured, 0, "nothing was measured");
 }
+
+/// Review of 22 Dec (Setup2 starts from the full box, point 5): with an
+/// operation of the carried Setup2 selected, the view starts from the body
+/// Setup1 leaves (the teal incoming sheet), not from Setup2's raw box, and
+/// a program with toolpaths in both setups says in plain words that the
+/// simulation starts from the carried stock.
+#[test]
+fn an_operation_of_a_carried_setup_draws_the_stock_setup1_leaves() {
+    let mut state = carried_setups();
+    state.pending.push_back(crate::state::CommandKind::Select(Some("Face2".into())));
+    state.drain_actions();
+    assert_eq!(crate::stock_as_left::carried_setup(&state).as_deref(), Some("Setup2"));
+    assert_eq!(incoming_view::wanted(&state).as_deref(), Some("Setup2"), "the incoming body is wanted");
+    assert!(!incoming_parts(&state).is_empty(), "the body Setup1 leaves stands in the view");
+    let raw = std::sync::Arc::new(vec![[0.0_f32, 0.0, 18.0]; 3]);
+    assert!(crate::stock_as_left::verts(&state, &raw).is_empty(), "the raw box gives way to it");
+    let note = crate::stock_as_left::carried_note(&state, Some("Setup2")).expect("toolpaths in both setups");
+    assert!(note.contains("left by Setup1"), "{note}");
+    // "Show the raw stock" keeps the old picture.
+    state.session_prefs.library.raw_stock = true;
+    assert!(crate::stock_as_left::carried_setup(&state).is_none());
+}
+
+/// Cuts that take too long at a border are tried once for each version of the
+/// document: after that the measured body stands there at once, with the word.
+#[test]
+fn cuts_that_take_too_long_are_not_tried_again() {
+    use camcraft_app::stock_play::TOO_LONG;
+    let mut state = crate::play_setup::tests::turned_job();
+    state.sim = Some(crate::state::Sim { t: 1e9, playing: false, speed: 1.0 });
+    crate::egui_app::shell::cached_script(&mut state);
+    assert!(crate::play_setup::seed(&state, false).is_ok(), "{}", *state.status);
+    crate::actions::ensure_field_view(&mut state);
+    (state.field_play, state.field_view) = (None, Some(Err(TOO_LONG.to_owned())));
+    incoming_view::refresh(&mut state);
+    assert_eq!(crate::play_setup::seed(&state, false).err().as_deref(), Some(TOO_LONG));
+    let note = crate::play_setup::uncut_note(&state).expect("a word");
+    assert!(note.contains("without the cuts of Setup2: on this computer it takes more than 10 seconds"), "{note}");
+    state.doc_version += 1;
+    crate::egui_app::shell::cached_script(&mut state);
+    assert!(crate::play_setup::seed(&state, false).is_ok(), "another version is tried");
+}
+
+/// The display field of a setup that takes the stock over is no judgement: with
+/// Deviate on it plays without colours and says so, and neither the program's
+/// verdict nor its post is another one, whatever the size of the cells.
+#[test]
+fn a_carried_playback_judges_nothing() {
+    use camcraft_app::posting::job::{PostRequest, check_here};
+    use camcraft_app::stock_play::{FieldPlay, PlaySeed};
+    let mut state = crate::play_setup::tests::turned_job();
+    let answers = |state: &State| {
+        let sim = camcraft_app::stock_sim::simulate_document(&state.world).expect("a verdict");
+        let cells: Vec<u64> = sim.dev.dev.iter().map(|d| d.to_bits()).collect();
+        let post = check_here(&state.world, PostRequest::Program("job.nc".into()));
+        let post = post.map(|p| p.texts().iter().map(|(_, text)| (*text).to_owned()).collect::<Vec<_>>()).map_err(|why| why.to_string());
+        (cells, sim.dev.gouge_cells, sim.dev.rest_volume.to_bits(), post)
+    };
+    let before = answers(&state);
+    let mut sizes = Vec::new();
+    for coarser in [1.0, 8.0] {
+        let seed = PlaySeed::gather_carried(&state.world, camcraft_app::stock_view::DEFAULT_TEXELS / coarser, "Setup2").expect("a seed");
+        let view = FieldPlay::from_seed(seed).expect("a field").view();
+        assert!(view.target.is_none(), "nothing to judge against");
+        sizes.push(view.cell);
+        assert_eq!(answers(&state), before, "with cells of {}", view.cell);
+    }
+    assert!(sizes[1] > sizes[0], "{sizes:?}");
+
+    crate::actions::toggle_deviate(&mut state);
+    let at = |state: &mut State, t: f64| {
+        state.sim = Some(crate::state::Sim { t, playing: false, speed: 1.0 });
+        crate::egui_app::shell::cached_script(state);
+        crate::actions::ensure_field_view(state);
+        crate::play_setup::colours_note(state)
+    };
+    assert_eq!(at(&mut state, 0.0), None, "Setup1 has its colours");
+    let note = at(&mut state, 1e9).expect("a word");
+    assert!(note.contains("not shown while Setup2 plays") && note.contains("no verdict"), "{note}");
+    state.program_sim = None;
+    assert_eq!(crate::play_setup::colours_note(&state), None);
+}

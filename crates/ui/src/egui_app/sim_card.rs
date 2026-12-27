@@ -241,12 +241,19 @@ fn stock(ui: &mut Ui, state: &mut State) {
         Some(Err(why)) => Some(why.clone()),
         _ => None,
     };
-    let missing = missing_line(camcraft_app::machine::kind_of(&state.world), refusal.as_deref());
-    let calc = state.field_play.as_ref().and_then(|p| stock_line(&p.precalc()));
+    let playing = crate::play_setup::playing(state);
+    let uncut = crate::play_setup::uncut_note(state);
+    let refusal = refusal.filter(|_| uncut.is_none());
+    let kind = playing.map_or_else(|| camcraft_app::machine::kind_of(&state.world), |(_, of)| camcraft_app::setup_mount::kind_of_setup(&state.world, Some(&of)));
+    // A setup that plays without its cuts: said in shop words.
+    let missing = uncut.or_else(|| missing_line(kind, refusal.as_deref()));
+    let border = crate::play_setup::calculating_line(state).is_some(); // said above
+    let calc = state.field_play.as_ref().filter(|_| !border).and_then(|p| stock_line(&p.precalc()));
     let stop = state.field_play.as_ref().and_then(|p| p.index().stop().map(|op| format!("Stops before {op}: it has no toolpath.")));
     let hidden = crate::play_precalc::stock_hidden_note(state).map(|_| HIDDEN);
+    let colours = crate::play_setup::colours_note(state);
     solidcraft_ui_kit::section(ui, "sim_card_stock_section", "Stock", true, |ui| {
-        let lines = [("sim_card_missing", missing.as_deref()), ("sim_card_calc", calc.as_deref()), ("sim_card_stop", stop.as_deref()), ("sim_card_hidden", hidden)];
+        let lines = [("sim_card_missing", missing.as_deref()), ("sim_card_colours", colours.as_deref()), ("sim_card_calc", calc.as_deref()), ("sim_card_stop", stop.as_deref()), ("sim_card_hidden", hidden)];
         let mut any = false;
         for (key, line) in lines {
             if let Some(line) = line {

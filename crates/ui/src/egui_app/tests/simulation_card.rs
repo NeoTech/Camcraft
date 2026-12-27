@@ -207,7 +207,8 @@ fn esc_in_an_open_window_closes_the_window_and_not_the_simulation() {
     assert!(h.state().state.sim.is_none(), "the next Esc closes the simulation");
 }
 
-/// With two setups the card names the setup that plays, with its operation.
+/// With two setups the card names the setup that plays with its operation, and
+/// says in shop words that this view does not cut the stock.
 #[test]
 fn the_card_names_the_setup_that_plays() {
     let mut sh = ShellUi::seeded();
@@ -222,8 +223,14 @@ fn the_card_names_the_setup_that_plays() {
     );
     h.run_steps(3);
     assert!(h.query_by_label("Setup1 \u{b7} Face1").is_some(), "the playing setup, not the active one");
+    assert!(h.query_by_label_contains("the raw block of Setup1, without its cuts").is_some());
+    assert!(h.query_by_label("The stock follows the playhead.").is_none(), "it does not, with two setups");
     let end = crate::egui_app::shell::cached_script(&mut h.state_mut().state).total;
     h.state_mut().state.sim = Some(Sim { t: end, playing: false, speed: 1.0 });
     h.run_steps(3);
     assert!(h.query_by_label("Setup2 \u{b7} Face2").is_some());
+    assert!(h.query_by_label("Setup2: calculating what Setup1 leaves").is_some(), "nobody measured it yet");
+    crate::incoming_view::refresh(&mut h.state_mut().state);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("without the cuts of Setup2").is_some());
 }
