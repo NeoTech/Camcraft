@@ -15,7 +15,8 @@ class ReferencePages(unittest.TestCase):
     def test_units_page_names_each_millimetre_only_post(self):
         labels = {
             "agie-native": "Agie Wire EDM", "carvera": "Carvera", "heidenhain": "Heidenhain",
-            "heidenhain-klartext": "Heidenhain Klartext", "richauto": "RichAuto",
+            "heidenhain-klartext": "Heidenhain Klartext", "lnc-m6800": "LNC M6800",
+            "richauto": "RichAuto",
             "sinumerik-810m": "Siemens 810M", "sodick-ln2w": "Sodick LN2W",
         }
         only = sorted(

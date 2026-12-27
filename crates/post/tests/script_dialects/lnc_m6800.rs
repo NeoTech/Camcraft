@@ -221,6 +221,11 @@ fn unsupported_commands_and_unsafe_moves_fail_the_whole_program() {
         ("TOOL 3", "PARAM ToolManualLoad 1\nTOOL 3", "ToolManualLoad"),
         ("TOOL 3", "PARAM SurfaceSpeed 100\nTOOL 3", "SurfaceSpeed"),
         ("TOOL 3", "TOOL 17", "tool"),
+        (
+            "TOOL 3",
+            "PARAM ToolKind touch probe\nTOOL 3",
+            "probe tools",
+        ),
         ("WorkOffset 2", "WorkOffset 7", "offset"),
         ("ENDSECTION", "PROBE 20\nENDSECTION", "probing"),
         ("ENDSECTION", "GUARD 0 0 0 F 5000\nENDSECTION", "prob"),

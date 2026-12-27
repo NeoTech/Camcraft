@@ -23,9 +23,10 @@ document's unit: each post is told that choice, never the machine file's.
 
 - Most posts write millimetre or inch programs. Set the document to inches
   and generate the program in inches.
-- The Carvera, Heidenhain, Heidenhain Klartext, RichAuto, Siemens 810M, Agie
-  Wire EDM and Sodick LN2W posts write millimetres only, and refuse an inch
-  document by name.
+- The Carvera, Heidenhain, Heidenhain Klartext, LNC M6800, RichAuto,
+  Siemens 810M, Agie Wire EDM and Sodick LN2W posts write millimetres only
+  and refuse an inch document by name. The draft LNC M6800 post requires
+  the control to be in metric mode already. It sends no unit command.
 - The **Post** page's end-units choice ("Program's unit", "Inch (G20)",
   "mm (G21)") only sets which unit word a post that supports it writes
   before the program end, so the control is not left in the other unit. The

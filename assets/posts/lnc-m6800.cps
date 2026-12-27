@@ -73,6 +73,7 @@ function onOpen() {
 function onParameter(name, value) {
   if (active) return refuse("parameter change within a section: " + name);
   if (name === "OperationName") op = String(value);
+  if (name === "ToolKind" && /probe/i.test(String(value))) return refuse("probe tools cannot start the spindle");
   if (name === "WorkOffset") offset = value;
   if (name === "OriginX") ox = value;
   if (name === "OriginY") oy = value;
