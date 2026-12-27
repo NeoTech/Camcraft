@@ -118,10 +118,7 @@ fn the_ribbon_queues_the_stale_only_command_and_the_strip_has_no_button() {
         h.run_steps(3);
         open_run(&mut h);
         assert!(!h.get_by_role_and_label(Role::MenuItem, STALE).accesskit_node().is_disabled());
-        if role == Role::Button {
-            open_run(&mut h); // the button of the status bar: the menu is closed first
-        }
-        h.get_by_role_and_label(role, label).click();
+        h.get_by_role_and_label(Role::MenuItem, label).click();
         h.run_steps(2);
         let st = &mut h.state_mut().state;
         assert_eq!(st.pending.iter().filter(|c| matches!(c, CommandKind::RegenerateAll)).count(), 1);

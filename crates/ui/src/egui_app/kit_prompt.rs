@@ -41,6 +41,8 @@ pub(crate) enum Prompt {
     /// D30: where an operation goes that the active machine cannot run; and
     /// the question of "New setup…". Only one of the two is open.
     OpElsewhere,
+    /// The question before a setup is deleted that other setups stand on.
+    DocumentDelete,
     Unsaved,
     /// The fixture library's Replace and Delete confirms (#5958).
     FixtureLibrary,
@@ -116,6 +118,8 @@ pub(crate) fn top_prompt(state: &State) -> Option<&'static str> {
         Prompt::DxfUnits => "DXF units",
         Prompt::Overwrite => "Overwrite",
         Prompt::MachineMode => "Machine mode",
+        Prompt::OpElsewhere => "Operation on another machine",
+        Prompt::DocumentDelete => "Delete setup",
         Prompt::Unsaved => "Unsaved changes",
         Prompt::LiveApproval => "Live approval",
         Prompt::ToolLibraryDelete | Prompt::ToolLibraryToolDelete => "Tool library",

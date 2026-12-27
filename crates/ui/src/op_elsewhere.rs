@@ -140,7 +140,7 @@ pub(crate) fn put_in(state: &mut State, name: String, cargo: &Cargo) {
             Err(err) => return state.refuse(ErrorScope::Operation, format!("setup not moved: {err}")),
         }
     }
-    state.follow_setup(Some(name));
+    follow_setup(state, name);
     if let Cargo::New(i) = cargo {
         add_now(state, *i);
     }
@@ -245,5 +245,19 @@ impl State {
             line.push_str(&format!(" (the next one was refused: {why})"));
         }
         line
+    }
+}
+
+/// Make `name` the active setup, inside the open undo group of the answer.
+fn follow_setup(state: &mut State, name: String) {
+    if setup::active(&state.world).as_deref() == Some(name.as_str()) {
+        return;
+    }
+    match camcraft_app::commands::ActivateSetup::new(&state.world, Some(&name)) {
+        Ok(command) => {
+            state.history.execute(&state.world, command);
+            state.doc_version += 1;
+        }
+        Err(err) => state.refuse(ErrorScope::Setup, format!("setup not activated: {err}")),
     }
 }

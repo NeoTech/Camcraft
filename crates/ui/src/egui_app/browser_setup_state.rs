@@ -34,7 +34,6 @@ fn weight(word: Word) -> u8 {
         Word::Never => 2,
         Word::Review => 3,
         Word::Incomplete => 4,
-        Word::Waiting => 5,
         Word::Stale => 6,
         Word::PostRefused => 7,
         Word::Failed => 8,

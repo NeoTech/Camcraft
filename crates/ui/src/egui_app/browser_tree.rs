@@ -224,6 +224,7 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     let mount = setup_mount::machine_of(w, ctx);
     let icon = if machine_missing(&mount) { Icon::Setup } else { setup_state::kind_icon(camcraft_app::machine::kind(mount.1.as_ref())) };
     push_row(rows, leaves, label.to_owned(), facts(state, ctx, &ops), tree_rows::Kind::Setup { radio, open }, Some(icon), selected, hidden, 0, Leaf::Setup(name.to_owned()));
+    let post = super::panes::status_chips::setup_post_words(w, ctx);
     if let Some(row) = rows.last_mut() {
         row.subtitle = match inside {
             Some(what) => format!("{what} is marked"),

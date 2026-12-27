@@ -124,15 +124,6 @@ impl Fix {
             Fix::SetWorkZero(_) => "Set work zero", Fix::KeepModelOrigin(_) => super::setup_refusals::MODEL_ORIGIN_RIGHT,
         }
     }
-
-    /// The second answer of a row that asks a question, beside its fix.
-    pub(crate) fn or_else(&self) -> Option<Fix> {
-        match self {
-            Fix::SetWorkZero(setup) => Some(Fix::KeepModelOrigin(setup.clone())),
-            Fix::MoveToSetup(_, setup) => Some(Fix::ChooseMachine(setup.clone())),
-            _ => None,
-        }
-    }
 }
 
 /// The words of the button that opens the field `key`.

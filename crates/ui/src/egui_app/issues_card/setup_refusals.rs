@@ -42,6 +42,7 @@ impl Fix {
     pub(crate) fn or_else(&self) -> Option<Fix> {
         match self {
             Fix::SetWorkZero(setup) => Some(Fix::KeepModelOrigin(setup.clone())),
+            Fix::MoveToSetup(_, setup) => Some(Fix::ChooseMachine(setup.clone())),
             _ => None,
         }
     }
