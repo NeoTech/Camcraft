@@ -37,6 +37,8 @@ pub(crate) mod gpu_select;
 // #4394: the module lives in the UI kit crate; the old path stays.
 pub use camcraft_ui_kit::contrast;
 mod boundary;
+mod cutting_record;
+mod suggestion_own;
 mod pick_button;
 mod gcode_highlight;
 mod gcode_view;

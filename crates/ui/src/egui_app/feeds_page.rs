@@ -63,6 +63,8 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     // (the tool is shared by every op that names it - the hover says so).
     let tool_name = op.tool.clone();
     if let Some(tool) = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t)) {
+        let in_force = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
+        super::cutting_record::row(ui, state, op, &tool, in_force);
         let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
         let mut tm_idx = tool.tool_material.map_or(0, |m| m as usize + 1);
         prop_row_hint(ui, "Tool material", &format!("edits tool '{tool_name}' - every operation using it"), |ui| {
@@ -176,13 +178,33 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             } else {
                 None
             };
-            let mut ok = button_enabled(ui, !dirty && !same, "Apply suggestion")
-                .on_hover_text("write the suggested spindle and feed (one undoable command)");
+            let mut ok = button_enabled(ui, !dirty && !same, super::suggestion_own::USE)
+                .on_hover_text("this operation's own speed and feeds; Apply writes them (one undo step) - the tool and its other operations keep theirs");
             if let Some(w) = why {
                 ok = ok.on_disabled_hover_text(w);
             }
             if ok.clicked() {
-                state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+                if s.turning.is_some() {
+                    // A turning suggestion's Vc and feed per rev are the tool's
+                    // G96 words: they stay main's (#891, #5172).
+                    state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+                } else {
+                    // This operation's own (owner's rule, 22 Dec): the draft.
+                    state.op_ui.params = super::suggestion_own::own_params(&state.op_ui.params, &s);
+                    state.op_ui.spindle_rpm = Some(s.rpm);
+                }
+            }
+            if s.turning.is_none() && !dirty {
+                let others = super::suggestion_own::others_on(state, name, &tool_name);
+                let moves = match others {
+                    0 => "no other operation runs it".to_owned(),
+                    1 => "1 other operation without its own speed runs it too".to_owned(),
+                    n => format!("{n} other operations without their own speed run it too"),
+                };
+                let hover = format!("writes the suggestion into the row of tool '{tool_name}' for this material: {moves}");
+                if ui.link(egui::RichText::new(super::suggestion_own::SAVE).small()).on_hover_text(hover).clicked() {
+                    state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+                }
             }
         }
     }
