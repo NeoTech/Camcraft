@@ -224,7 +224,7 @@ function onParameter(name, value) {
     if (threaded) skimPending = true;
   }
   else if (name === "WireSide") side = String(value).toLowerCase();
-  else if (name === "WireThreadOutside") threadOutside = value === true || value === "true";
+  else if (name === "WireThreadOutside") threadOutside = value === true || value === "true"; else if (name === "WireSkimSection") refuse("skimsection" + opName, who() + "cuts its skims in a section of their own after the tab cut-off - the Brother wire post does not post a section that opens on a skim; post with the Generic ISO or the Sodick Mark 21 wire post, or remove the tabs or the skims"); // it would write skim 1 as a rough cut
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = String(value);

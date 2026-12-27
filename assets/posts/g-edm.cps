@@ -159,6 +159,7 @@ function onParameter(name, value) {
     }
   }
   else if (name === "WireSide") side = clean(value);
+  else if (name === "WireSkimSection") refuse("skimsection" + opName, who() + "cuts its skims in a section of their own after the tab cut-off - the G-EDM wire post does not post a section that opens on a skim; post with the Generic ISO or the Sodick Mark 21 wire post, or remove the tabs or the skims"); // it would write skim 1 as a rough cut
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper") {
     taper = has(value) ? Number(value) : NaN;
