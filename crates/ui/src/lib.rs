@@ -103,6 +103,7 @@ mod state_selection;
 mod lathe_zero;
 mod path_notes;
 mod path_notes_known;
+mod stock_as_left; mod view_clear; mod fixture_fade;
 mod state_delete; // #5860
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
