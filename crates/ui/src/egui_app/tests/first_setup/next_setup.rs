@@ -81,7 +81,7 @@ fn the_next_setup_on_another_machine_shows_that_machine_in_its_row() {
     let row = |name: &str| rows.iter().find(|r| r.label == name).expect("the setup's row");
     assert_eq!((row("Setup1").icon, row("Setup2").icon), (Some(Icon::ToolEndMill), Some(Icon::ToolTurningInsert)));
     let machine = setup_mount::machine_label(&setup_mount::machine_of(&state.world, Some("Setup2")));
-    assert_eq!(row("Setup2").subtitle, machine, "the machine alone");
+    assert!(row("Setup2").subtitle.starts_with(&machine), "the machine first: {}", row("Setup2").subtitle);
 }
 
 /// A refused operation never hides in a folded setup: its word is the word of

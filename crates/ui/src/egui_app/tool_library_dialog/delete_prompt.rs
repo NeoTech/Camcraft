@@ -69,8 +69,12 @@ pub(super) fn show_tool(ctx: &egui::Context, state: &mut State) {
     let ok = kit_prompt::named("Delete", std::slice::from_ref(&name));
     let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let title = format!("Confirm delete {name}");
+    let users = state.tool_users(&name);
     let answer = kit_prompt::ask(ctx, Id::unique("tool-library-tool-delete-prompt"), ("delete", title.as_str(), Tone::Danger), &labels, keys, |ui| {
         kit_prompt::message(ui, format!("Delete the tool '{name}' from this document? Every operation that uses it is blocked by name until you undo or pick another tool."));
+        if !users.is_empty() {
+            kit_prompt::message(ui, format!("Used by {}. Undo brings the tool back with all of them.", users.join(", ")));
+        }
     });
     match answer {
         Some(Action::Ok) => {

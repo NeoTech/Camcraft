@@ -163,16 +163,14 @@ fn an_unknown_name_is_still_refused_as_not_found() {
     assert_eq!(*state.status, "delete failed: no entity named 'nobody'");
 }
 
-/// A tool that an operation uses stays, and the refusal names the operation.
-/// An unused one still goes, and Undo brings it back.
+/// The operations that use a tool are named for the question before its delete.
+/// The delete itself still goes, and Undo brings the tool back.
 #[test]
-fn a_tool_that_an_operation_uses_is_not_removed() {
+fn the_operations_that_use_a_tool_are_named() {
     let mut state = document();
+    assert!(state.tool_users(TOOL).is_empty());
     face(&mut state, SrcRef::Stock);
-    run(&mut state, CommandKind::DeleteTool(TOOL.into()));
-    assert!(has(&state, TOOL), "the tool stays");
-    assert_eq!(state.tool_delete_refusal(TOOL).as_deref(), Some("Cannot remove EM-0400-2FL. Used by Face1"));
-    run(&mut state, CommandKind::DeleteOperation("Face1".into()));
+    assert_eq!(state.tool_users(TOOL), ["Face1"]);
     run(&mut state, CommandKind::DeleteTool(TOOL.into()));
     assert!(!has(&state, TOOL), "{}", *state.status);
     run(&mut state, CommandKind::Undo);
